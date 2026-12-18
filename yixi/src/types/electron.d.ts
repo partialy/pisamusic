@@ -1636,9 +1636,6 @@ type ElectronIpcApi = {
   markAllNotificationsRead: (
     category?: import("./notification").NotificationCategory | "all",
   ) => Promise<{ markedCount: number } & import("./notification").NotificationSummary>;
-  deleteNotification: (
-    id: string,
-  ) => Promise<{ id: string } & import("./notification").NotificationSummary>;
 };
 
 declare global {

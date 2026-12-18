@@ -44,7 +44,7 @@ function scopedSession() {
 
 async function scopedRequest<T>(
   path: string,
-  options: { method?: "GET" | "POST" | "DELETE"; body?: Record<string, unknown> } = {},
+  options: { method?: "GET" | "POST"; body?: Record<string, unknown> } = {},
 ): Promise<T> {
   const current = scopedSession();
   const send = () => {
@@ -129,13 +129,5 @@ export function markAllNotificationsRead(
   return scopedRequest("/api/notifications/read-all", {
     method: "POST",
     body: category && category !== "all" ? { category } : {},
-  });
-}
-
-export function deleteNotification(id: string): Promise<{ id: string } & NotificationSummary> {
-  const cleanId = id.trim();
-  if (!cleanId) throw new NotificationClientError(400, "通知编号不能为空");
-  return scopedRequest(`/api/notifications/${encodeURIComponent(cleanId)}`, {
-    method: "DELETE",
   });
 }

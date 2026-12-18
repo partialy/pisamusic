@@ -20,6 +20,7 @@ import type { ColumnsType } from "antd/es/table";
 import {
   BellOutlined,
   CopyOutlined,
+  DeleteOutlined,
   EditOutlined,
   EyeOutlined,
   ReloadOutlined,
@@ -28,13 +29,17 @@ import {
   SendOutlined,
 } from "@ant-design/icons";
 import {
+  deleteNotificationCampaign,
+  deleteNotificationRecord,
   fetchNotificationCampaigns,
+  fetchNotificationRecords,
   fetchNotificationTemplates,
   resetNotificationTemplate,
   saveNotificationTemplate,
   sendNotificationCampaign,
   setNotificationTemplateEnabled,
   type AdminNotificationCampaign,
+  type AdminNotificationRecord,
   type AdminNotificationTemplate,
   type NotificationCategory,
   type NotificationTargetType,
@@ -83,7 +88,7 @@ function createDefaultDoc(text = ""): PmDoc {
 export default function NotificationCenterPage() {
   const [modal, modalHolder] = Modal.useModal();
   const { registerPageActions } = useAdminLayout();
-  const [activeTab, setActiveTab] = useState<"templates" | "send" | "campaigns">("templates");
+  const [activeTab, setActiveTab] = useState<"templates" | "send" | "campaigns" | "records">("templates");
 
   // 1. 模板管理
   const [templates, setTemplates] = useState<AdminNotificationTemplate[]>([]);
@@ -111,7 +116,20 @@ export default function NotificationCenterPage() {
   const [campaignsCategory, setCampaignsCategory] = useState<NotificationCategory | "all">("all");
   const [campaignsLoading, setCampaignsLoading] = useState(false);
   const [campaignsError, setCampaignsError] = useState("");
+  const [deletingCampaignId, setDeletingCampaignId] = useState<string | null>(null);
   const [previewCampaign, setPreviewCampaign] = useState<AdminNotificationCampaign | null>(null);
+
+  // 4. 用户通知明细
+  const [records, setRecords] = useState<AdminNotificationRecord[]>([]);
+  const [recordsTotal, setRecordsTotal] = useState(0);
+  const [recordsPage, setRecordsPage] = useState(1);
+  const [recordsCategory, setRecordsCategory] = useState<NotificationCategory | "all">("all");
+  const [recordsReadStatus, setRecordsReadStatus] = useState<"all" | "read" | "unread">("all");
+  const [recordsKeyword, setRecordsKeyword] = useState("");
+  const [recordsLoading, setRecordsLoading] = useState(false);
+  const [recordsError, setRecordsError] = useState("");
+  const [deletingRecordId, setDeletingRecordId] = useState<string | null>(null);
+  const [previewRecord, setPreviewRecord] = useState<AdminNotificationRecord | null>(null);
 
   const loadTemplates = useCallback(async () => {
     setTemplatesLoading(true);
@@ -143,9 +161,38 @@ export default function NotificationCenterPage() {
     }
   }, [campaignsCategory, campaignsPage]);
 
+  const loadRecords = useCallback(
+    async (
+      page = recordsPage,
+      cat = recordsCategory,
+      readStatus = recordsReadStatus,
+      keyword = recordsKeyword,
+    ) => {
+      setRecordsLoading(true);
+      setRecordsError("");
+      try {
+        const res = await fetchNotificationRecords({
+          offset: (page - 1) * 15,
+          limit: 15,
+          category: cat,
+          readStatus,
+          keyword,
+        });
+        setRecords(res.list);
+        setRecordsTotal(res.total);
+      } catch (err) {
+        setRecordsError(err instanceof Error ? err.message : "加载通知明细失败");
+      } finally {
+        setRecordsLoading(false);
+      }
+    },
+    [recordsCategory, recordsKeyword, recordsPage, recordsReadStatus],
+  );
+
   useEffect(() => {
     void loadTemplates();
     void loadCampaigns(1, "all");
+    void loadRecords(1, "all", "all", "");
   }, []);
 
   useEffect(() => {
@@ -153,10 +200,23 @@ export default function NotificationCenterPage() {
       refresh: () => {
         if (activeTab === "templates") void loadTemplates();
         else if (activeTab === "campaigns") void loadCampaigns(campaignsPage, campaignsCategory);
+        else if (activeTab === "records") void loadRecords(recordsPage, recordsCategory, recordsReadStatus, recordsKeyword);
       },
     });
     return () => registerPageActions(null);
-  }, [activeTab, campaignsCategory, campaignsPage, loadCampaigns, loadTemplates, registerPageActions]);
+  }, [
+    activeTab,
+    campaignsCategory,
+    campaignsPage,
+    loadCampaigns,
+    loadRecords,
+    loadTemplates,
+    recordsCategory,
+    recordsKeyword,
+    recordsPage,
+    recordsReadStatus,
+    registerPageActions,
+  ]);
 
   const templatePreviewData = useMemo(() => {
     if (!editingTpl) return null;
@@ -257,7 +317,7 @@ export default function NotificationCenterPage() {
 
     modal.confirm({
       title: "确认发送站内通知？",
-      content: `标题：「${title}」，发送范围：${targetDesc}。发送后将立即投递至用户站内通知中心，不可撤回。`,
+      content: `标题：「${title}」，发送范围：${targetDesc}。发送后将立即投递至用户站内通知中心，可在「发送记录」或「用户通知明细」中管理或删除。`,
       okText: "确认发送",
       cancelText: "取消",
       onOk: async () => {
@@ -278,6 +338,8 @@ export default function NotificationCenterPage() {
           setActiveTab("campaigns");
           setCampaignsPage(1);
           void loadCampaigns(1, campaignsCategory);
+          setRecordsPage(1);
+          void loadRecords(1, recordsCategory, recordsReadStatus, recordsKeyword);
         } catch (err) {
           void message.error(err instanceof Error ? err.message : "发送通知失败");
         } finally {
@@ -285,6 +347,41 @@ export default function NotificationCenterPage() {
         }
       },
     });
+  }
+
+  async function handleDeleteCampaign(row: AdminNotificationCampaign) {
+    setDeletingCampaignId(row.id);
+    try {
+      const res = await deleteNotificationCampaign(row.id);
+      if (previewCampaign?.id === row.id) setPreviewCampaign(null);
+      void message.success(
+        `已删除该发送批次，并同步撤回 ${res.deletedNotifications} 条用户通知`,
+      );
+      const nextPage = campaigns.length === 1 && campaignsPage > 1 ? campaignsPage - 1 : campaignsPage;
+      setCampaignsPage(nextPage);
+      void loadCampaigns(nextPage, campaignsCategory);
+      void loadRecords(recordsPage, recordsCategory, recordsReadStatus, recordsKeyword);
+    } catch (err) {
+      void message.error(err instanceof Error ? err.message : "删除发送记录失败");
+    } finally {
+      setDeletingCampaignId(null);
+    }
+  }
+
+  async function handleDeleteRecord(row: AdminNotificationRecord) {
+    setDeletingRecordId(row.id);
+    try {
+      await deleteNotificationRecord(row.id);
+      if (previewRecord?.id === row.id) setPreviewRecord(null);
+      void message.success("已删除该条用户通知");
+      const nextPage = records.length === 1 && recordsPage > 1 ? recordsPage - 1 : recordsPage;
+      setRecordsPage(nextPage);
+      void loadRecords(nextPage, recordsCategory, recordsReadStatus, recordsKeyword);
+    } catch (err) {
+      void message.error(err instanceof Error ? err.message : "删除用户通知失败");
+    } finally {
+      setDeletingRecordId(null);
+    }
   }
 
   const templateColumns: ColumnsType<AdminNotificationTemplate> = [
@@ -420,12 +517,118 @@ export default function NotificationCenterPage() {
     {
       title: "操作",
       key: "actions",
-      width: 72,
+      width: 108,
       align: "right",
       render: (_, row) => (
-        <Tooltip title="查看正文">
-          <Button type="link" size="small" icon={<EyeOutlined />} onClick={() => setPreviewCampaign(row)} />
-        </Tooltip>
+        <Space size={2}>
+          <Tooltip title="查看正文">
+            <Button type="link" size="small" icon={<EyeOutlined />} onClick={() => setPreviewCampaign(row)} />
+          </Tooltip>
+          <Popconfirm
+            title="删除该发送记录？"
+            description="将同步删除（撤回）该批次下所有用户的对应站内通知。"
+            okText="确认删除"
+            okButtonProps={{ danger: true }}
+            cancelText="取消"
+            onConfirm={() => void handleDeleteCampaign(row)}
+          >
+            <Tooltip title="删除并撤回该批次通知">
+              <Button
+                type="link"
+                size="small"
+                danger
+                loading={deletingCampaignId === row.id}
+                icon={<DeleteOutlined />}
+              />
+            </Tooltip>
+          </Popconfirm>
+        </Space>
+      ),
+    },
+  ];
+
+  const recordColumns: ColumnsType<AdminNotificationRecord> = [
+    {
+      title: "接收用户",
+      key: "user",
+      width: 185,
+      render: (_, row) => (
+        <div className="space-y-0.5">
+          <div className="font-medium truncate">{row.nickname || row.username || "—"}</div>
+          <div className="text-[11px] font-mono pisa-text-tertiary truncate">
+            {row.email || row.userId}
+          </div>
+        </div>
+      ),
+    },
+    {
+      title: "通知内容",
+      key: "title",
+      render: (_, row) => (
+        <div className="space-y-0.5 min-w-0">
+          <Space size={6} wrap>
+            <Tag color={CATEGORY_META[row.category].color} style={{ marginInlineEnd: 0 }}>
+              {CATEGORY_META[row.category].label}
+            </Tag>
+            <span className="font-medium">{row.title}</span>
+            {row.templateCode && (
+              <Tag style={{ marginInlineEnd: 0 }} className="font-mono text-[11px]">
+                {row.templateCode}
+              </Tag>
+            )}
+          </Space>
+          {row.summary && (
+            <div className="text-xs pisa-text-secondary line-clamp-1">{row.summary}</div>
+          )}
+        </div>
+      ),
+    },
+    {
+      title: "状态",
+      key: "read",
+      width: 90,
+      align: "center",
+      render: (_, row) => (
+        <Tag color={row.read ? "default" : "processing"} style={{ marginInlineEnd: 0 }}>
+          {row.read ? "已读" : "未读"}
+        </Tag>
+      ),
+    },
+    {
+      title: "发送时间",
+      dataIndex: "createdAt",
+      width: 165,
+      render: (ts: number) => <span className="text-xs pisa-text-secondary">{formatTimestamp(ts)}</span>,
+    },
+    {
+      title: "操作",
+      key: "actions",
+      width: 108,
+      align: "right",
+      render: (_, row) => (
+        <Space size={2}>
+          <Tooltip title="查看正文">
+            <Button type="link" size="small" icon={<EyeOutlined />} onClick={() => setPreviewRecord(row)} />
+          </Tooltip>
+          <Popconfirm
+            title="删除该条用户通知？"
+            description="删除后用户端收件箱将不再显示，且若未读会同步扣减未读数。"
+            okText="确认删除"
+            okButtonProps={{ danger: true }}
+            cancelText="取消"
+            onConfirm={() => void handleDeleteRecord(row)}
+          >
+            <Tooltip title="删除通知">
+              <Button
+                type="link"
+                size="small"
+                danger
+                loading={deletingRecordId === row.id}
+                icon={<DeleteOutlined />}
+              />
+            </Tooltip>
+          </Popconfirm>
+        </Space>
       ),
     },
   ];
@@ -636,6 +839,93 @@ export default function NotificationCenterPage() {
                 </div>
               ),
             },
+            {
+              key: "records",
+              label: "用户通知明细",
+              children: (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Space wrap size={8}>
+                      <Select
+                        style={{ width: 140 }}
+                        value={recordsCategory}
+                        options={[
+                          { value: "all", label: "全部分类" },
+                          { value: "system", label: "系统与安全" },
+                          { value: "benefit", label: "权益与活动" },
+                          { value: "interaction", label: "互动与审核" },
+                        ]}
+                        onChange={(val) => {
+                          setRecordsCategory(val);
+                          setRecordsPage(1);
+                          void loadRecords(1, val, recordsReadStatus, recordsKeyword);
+                        }}
+                      />
+                      <Select
+                        style={{ width: 120 }}
+                        value={recordsReadStatus}
+                        options={[
+                          { value: "all", label: "全部状态" },
+                          { value: "unread", label: "仅未读" },
+                          { value: "read", label: "仅已读" },
+                        ]}
+                        onChange={(val) => {
+                          setRecordsReadStatus(val);
+                          setRecordsPage(1);
+                          void loadRecords(1, recordsCategory, val, recordsKeyword);
+                        }}
+                      />
+                      <Input.Search
+                        allowClear
+                        style={{ width: 260 }}
+                        placeholder="搜索用户、邮箱、标题或摘要"
+                        value={recordsKeyword}
+                        onChange={(e) => {
+                          const next = e.target.value;
+                          setRecordsKeyword(next);
+                          if (!next) {
+                            setRecordsPage(1);
+                            void loadRecords(1, recordsCategory, recordsReadStatus, "");
+                          }
+                        }}
+                        onSearch={(val) => {
+                          setRecordsKeyword(val);
+                          setRecordsPage(1);
+                          void loadRecords(1, recordsCategory, recordsReadStatus, val);
+                        }}
+                      />
+                    </Space>
+                    <Button
+                      icon={<ReloadOutlined />}
+                      loading={recordsLoading}
+                      onClick={() => void loadRecords(recordsPage, recordsCategory, recordsReadStatus, recordsKeyword)}
+                    >
+                      刷新
+                    </Button>
+                  </div>
+                  {recordsError && <Alert type="error" showIcon message={recordsError} />}
+                  <Table<AdminNotificationRecord>
+                    rowKey="id"
+                    size="middle"
+                    bordered
+                    loading={recordsLoading}
+                    dataSource={records}
+                    columns={recordColumns}
+                    pagination={{
+                      current: recordsPage,
+                      pageSize: 15,
+                      total: recordsTotal,
+                      showSizeChanger: false,
+                      showTotal: (t) => `共 ${t} 条用户通知`,
+                      onChange: (p) => {
+                        setRecordsPage(p);
+                        void loadRecords(p, recordsCategory, recordsReadStatus, recordsKeyword);
+                      },
+                    }}
+                  />
+                </div>
+              ),
+            },
           ]}
         />
         </div>
@@ -768,6 +1058,39 @@ export default function NotificationCenterPage() {
               doc={previewCampaign.bodyDoc ?? createDefaultDoc("（正文不可用）")}
               title={previewCampaign.title}
               subtitle={`${CATEGORY_META[previewCampaign.category].label} · ${formatTimestamp(previewCampaign.createdAt)}`}
+            />
+          </div>
+        )}
+      </Modal>
+
+      {/* 用户通知明细正文预览弹窗 */}
+      <Modal
+        open={previewRecord !== null}
+        centered
+        width={MODAL_WIDTH.md}
+        title={
+          previewRecord && (
+            <ModalTitle
+              icon={<BellOutlined className="text-indigo-500" />}
+              title={previewRecord.title}
+              idText={previewRecord.id}
+            />
+          )
+        }
+        onCancel={() => setPreviewRecord(null)}
+        footer={[
+          <Button key="close" type="primary" onClick={() => setPreviewRecord(null)}>
+            关闭
+          </Button>,
+        ]}
+        destroyOnClose
+      >
+        {previewRecord && (
+          <div className={MODAL_BODY_SCROLL_CLASS}>
+            <PmDocPreview
+              doc={previewRecord.bodyDoc ?? createDefaultDoc("（正文不可用）")}
+              title={previewRecord.title}
+              subtitle={`${CATEGORY_META[previewRecord.category].label} · ${previewRecord.nickname || previewRecord.username || previewRecord.userId} · ${formatTimestamp(previewRecord.createdAt)}`}
             />
           </div>
         )}

@@ -10,10 +10,12 @@ import { sqliteExpectedFingerprint, verifySqliteCatalog } from "../db/schema/sql
 import { readLatestLedger } from "../db/schema/ledger";
 import { SCHEMA_VERSION, schemaFingerprintV48 } from "../db/schema/version";
 import {
-  deleteClientNotification,
+  deleteAdminNotificationCampaign,
+  deleteAdminNotificationRecord,
   getClientNotificationDetail,
   getClientNotificationSummary,
   listAdminNotificationCampaigns,
+  listAdminNotificationRecords,
   listAdminNotificationTemplates,
   listClientNotifications,
   markAllClientNotificationsRead,
@@ -136,7 +138,7 @@ test("模板发信幂等去重、模板自定义与恢复默认、以及禁用�
   }
 });
 
-test("管理员群发（VIP / 全部）与客户端收件箱阅读、一键已读、软删除", async () => {
+test("管理员群发（VIP / 全部）、客户端阅读与一键已读，仅管理员可删除单条通知或群发批次", async () => {
   const db = await createFixture();
   try {
     const vipCampaign = await sendAdminNotificationCampaign(
@@ -200,10 +202,21 @@ test("管理员群发（VIP / 全部）与客户端收件箱阅读、一键已�
     assert.equal(markAll.markedCount, 1);
     assert.equal(markAll.unreadCount, 0);
 
-    // 软删除后列表不再出现
-    await deleteClientNotification("u1", u1List.list[0]!.id, db);
-    const afterDel = await listClientNotifications("u1", { offset: "0", limit: "10" }, db);
-    assert.equal(afterDel.total, 1);
+    // 管理员查看用户通知明细并删除单条通知
+    const recordsBefore = await listAdminNotificationRecords({ offset: "0", limit: "10" }, db);
+    assert.equal(recordsBefore.total, 3);
+    await deleteAdminNotificationRecord(u1List.list[0]!.id, db);
+    const afterSingleDel = await listClientNotifications("u1", { offset: "0", limit: "10" }, db);
+    assert.equal(afterSingleDel.total, 1);
+    await assert.rejects(() => getClientNotificationDetail("u1", u1List.list[0]!.id, false, db), /通知不存在/);
+
+    // 管理员删除群发批次：批次记录与关联用户未读通知同步移除
+    const delCampaignRes = await deleteAdminNotificationCampaign(allCampaign.id, db);
+    assert.equal(delCampaignRes.id, allCampaign.id);
+    assert.ok(delCampaignRes.deletedNotifications >= 1);
+    assert.equal((await listAdminNotificationCampaigns({ offset: "0", limit: "10" }, db)).total, 1);
+    assert.equal((await getClientNotificationSummary("u2", db)).unreadCount, 0);
+    assert.equal((await listClientNotifications("u2", { offset: "0", limit: "10" }, db)).total, 0);
   } finally {
     await db.close();
   }

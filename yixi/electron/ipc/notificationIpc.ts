@@ -1,7 +1,6 @@
 import { ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from "electron";
 import type { NotificationCategory, NotificationListQuery } from "../../src/types/notification";
 import {
-  deleteNotification,
   getNotificationDetail,
   getNotificationSummary,
   listNotifications,
@@ -39,10 +38,5 @@ export function setupNotificationIpc(getMainWindow: () => BrowserWindow | null) 
   ipcMain.handle("notifications:mark-all-read", (event, category?: NotificationCategory | "all") => {
     assertMainWindowFrame(event, getMainWindow);
     return markAllNotificationsRead(category);
-  });
-
-  ipcMain.handle("notifications:delete", (event, id: string) => {
-    assertMainWindowFrame(event, getMainWindow);
-    return deleteNotification(id);
   });
 }

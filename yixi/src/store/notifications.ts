@@ -29,7 +29,6 @@ export const useNotificationStore = defineStore("notifications", () => {
   const detailError = ref("");
 
   const markingAll = ref(false);
-  const deletingId = ref<string | null>(null);
 
   let currentUserId = "";
   let sessionRevision = 0;
@@ -50,7 +49,6 @@ export const useNotificationStore = defineStore("notifications", () => {
     detailLoading.value = false;
     detailError.value = "";
     markingAll.value = false;
-    deletingId.value = null;
   }
 
   async function initForUser(loggedIn: boolean, userId: string, online: boolean) {
@@ -227,30 +225,6 @@ export const useNotificationStore = defineStore("notifications", () => {
     }
   }
 
-  async function removeItem(id: string) {
-    if (deletingId.value) return;
-    deletingId.value = id;
-    const rev = sessionRevision;
-    try {
-      const res = await window.electronAPI.deleteNotification(id);
-      if (rev !== sessionRevision) return;
-      unreadCount.value = res.unreadCount;
-      latestAt.value = res.latestAt;
-      items.value = items.value.filter((item) => item.id !== id);
-      total.value = Math.max(0, total.value - 1);
-      if (activeId.value === id) {
-        backToList();
-      }
-      window.$message?.success("已删除通知");
-    } catch (err) {
-      window.$message?.error(getUserErrorMessage(err));
-    } finally {
-      if (rev === sessionRevision) {
-        deletingId.value = null;
-      }
-    }
-  }
-
   return {
     drawerOpen,
     unreadCount,
@@ -268,7 +242,6 @@ export const useNotificationStore = defineStore("notifications", () => {
     detailLoading,
     detailError,
     markingAll,
-    deletingId,
     initForUser,
     refreshSummary,
     openDrawer,
@@ -279,7 +252,6 @@ export const useNotificationStore = defineStore("notifications", () => {
     loadList,
     openDetail,
     markAllRead,
-    removeItem,
     resetAll,
   };
 });

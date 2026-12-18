@@ -1,7 +1,10 @@
 import { Router, type Response } from "express";
 import { getAdminAuth } from "../middleware/requireAdminJwt";
 import {
+  deleteAdminNotificationCampaign,
+  deleteAdminNotificationRecord,
   listAdminNotificationCampaigns,
+  listAdminNotificationRecords,
   listAdminNotificationTemplates,
   NotificationError,
   resetAdminNotificationTemplate,
@@ -84,5 +87,31 @@ adminNotificationsRouter.get("/campaigns", async (req, res) => {
     return res.json(ok(await listAdminNotificationCampaigns(req.query as Record<string, unknown>)));
   } catch (error) {
     return handleError(res, error, "读取发送记录失败");
+  }
+});
+
+adminNotificationsRouter.delete("/campaigns/:id", async (req, res) => {
+  try {
+    const result = await deleteAdminNotificationCampaign(String(req.params.id ?? ""));
+    return res.json(ok(result, "发送记录及对应站内通知已删除"));
+  } catch (error) {
+    return handleError(res, error, "删除发送记录失败");
+  }
+});
+
+adminNotificationsRouter.get("/records", async (req, res) => {
+  try {
+    return res.json(ok(await listAdminNotificationRecords(req.query as Record<string, unknown>)));
+  } catch (error) {
+    return handleError(res, error, "读取用户通知明细失败");
+  }
+});
+
+adminNotificationsRouter.delete("/records/:id", async (req, res) => {
+  try {
+    const result = await deleteAdminNotificationRecord(String(req.params.id ?? ""));
+    return res.json(ok(result, "站内通知已删除"));
+  } catch (error) {
+    return handleError(res, error, "删除站内通知失败");
   }
 });

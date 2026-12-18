@@ -40,6 +40,24 @@ export type AdminNotificationCampaign = {
   createdAt: number;
 };
 
+export type AdminNotificationRecord = {
+  id: string;
+  userId: string;
+  username: string;
+  nickname: string;
+  email: string;
+  category: NotificationCategory;
+  templateCode: string | null;
+  campaignId: string | null;
+  title: string;
+  summary: string;
+  tone: PmDocCardTone;
+  bodyDoc: PmDoc | null;
+  read: boolean;
+  readAt: number | null;
+  createdAt: number;
+};
+
 export type SendNotificationPayload = {
   title: string;
   category: NotificationCategory;
@@ -116,4 +134,42 @@ export function fetchNotificationCampaigns(params: {
     query.set("category", params.category);
   }
   return request<PaginatedListData<AdminNotificationCampaign>>(`/campaigns?${query.toString()}`);
+}
+
+export function deleteNotificationCampaign(
+  id: string,
+): Promise<{ id: string; deletedNotifications: number }> {
+  return request<{ id: string; deletedNotifications: number }>(
+    `/campaigns/${encodeURIComponent(id)}`,
+    { method: "DELETE" },
+  );
+}
+
+export function fetchNotificationRecords(params: {
+  offset: number;
+  limit: number;
+  category?: NotificationCategory | "all";
+  readStatus?: "all" | "read" | "unread";
+  keyword?: string;
+}): Promise<PaginatedListData<AdminNotificationRecord>> {
+  const query = new URLSearchParams({
+    offset: String(params.offset),
+    limit: String(params.limit),
+  });
+  if (params.category && params.category !== "all") {
+    query.set("category", params.category);
+  }
+  if (params.readStatus && params.readStatus !== "all") {
+    query.set("readStatus", params.readStatus);
+  }
+  if (params.keyword?.trim()) {
+    query.set("keyword", params.keyword.trim());
+  }
+  return request<PaginatedListData<AdminNotificationRecord>>(`/records?${query.toString()}`);
+}
+
+export function deleteNotificationRecord(id: string): Promise<{ id: string }> {
+  return request<{ id: string }>(`/records/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
 }

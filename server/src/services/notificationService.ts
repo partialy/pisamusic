@@ -2,10 +2,13 @@ import { createHash, randomUUID } from "node:crypto";
 import { getAppDb } from "../db/appDb";
 import type { DbClient, DbTransaction } from "../db/core/types";
 import {
+  adminDeleteNotificationCampaign,
+  adminSoftDeleteUserNotification,
   deleteStoredNotificationTemplate,
   getUserNotificationUnreadSummary,
   insertNotificationCampaign,
   insertUserNotification,
+  listAdminUserNotifications,
   listNotificationCampaigns,
   listStoredNotificationTemplates,
   listTargetUserIds,
@@ -14,7 +17,6 @@ import {
   markUserNotificationRead,
   readStoredNotificationTemplate,
   readUserNotification,
-  softDeleteUserNotification,
   updateNotificationCampaignProgress,
   upsertNotificationTemplate,
   type NotificationCategory,
@@ -222,19 +224,6 @@ export async function markAllClientNotificationsRead(
   const markedCount = await markAllUserNotificationsRead(userId, category, Date.now(), db);
   const summary = await getUserNotificationUnreadSummary(userId, db);
   return { markedCount, ...summary };
-}
-
-export async function deleteClientNotification(
-  userId: string,
-  id: string,
-  db: DbClient = getAppDb(),
-) {
-  const cleanId = id.trim();
-  if (!cleanId) throw new NotificationError("通知编号无效");
-  const deleted = await softDeleteUserNotification(userId, cleanId, Date.now(), db);
-  if (!deleted) throw new NotificationError("通知不存在", 404, "NOTIFICATION_NOT_FOUND");
-  const summary = await getUserNotificationUnreadSummary(userId, db);
-  return { id: cleanId, ...summary };
 }
 
 /** 合并内置模板与数据库自定义模板 */
@@ -541,4 +530,73 @@ export async function listAdminNotificationCampaigns(
       createdAt: Number(row.created_at),
     })),
   };
+}
+
+export async function deleteAdminNotificationCampaign(
+  id: string,
+  db: DbClient = getAppDb(),
+) {
+  const cleanId = id.trim();
+  if (!cleanId) throw new NotificationError("发送记录编号无效");
+  const result = await adminDeleteNotificationCampaign(cleanId, Date.now(), db);
+  if (!result.existed) {
+    throw new NotificationError("发送记录不存在", 404, "CAMPAIGN_NOT_FOUND");
+  }
+  return { id: cleanId, deletedNotifications: result.deletedNotifications };
+}
+
+export async function listAdminNotificationRecords(
+  rawQuery: Record<string, unknown>,
+  db: DbClient = getAppDb(),
+) {
+  const category = normalizeCategory(rawQuery.category, true);
+  const keyword = typeof rawQuery.keyword === "string" ? rawQuery.keyword.trim().slice(0, 100) : "";
+  const userId = typeof rawQuery.userId === "string" ? rawQuery.userId.trim().slice(0, 64) : "";
+  const campaignId = typeof rawQuery.campaignId === "string" ? rawQuery.campaignId.trim().slice(0, 64) : "";
+  const readStatus =
+    rawQuery.readStatus === "read" || rawQuery.readStatus === "unread" ? rawQuery.readStatus : undefined;
+  const page = normalizePagination(rawQuery.offset, rawQuery.limit, { defaultLimit: 20, maxLimit: 100 });
+  const result = await listAdminUserNotifications(
+    {
+      offset: page.offset,
+      limit: page.limit,
+      category,
+      keyword: keyword || undefined,
+      userId: userId || undefined,
+      campaignId: campaignId || undefined,
+      readStatus,
+    },
+    db,
+  );
+  return {
+    ...result,
+    list: result.list.map((row) => ({
+      id: row.id,
+      userId: row.user_id,
+      username: row.user_username ?? "",
+      nickname: (row.user_display_name ?? "").trim() || (row.user_username ?? ""),
+      email: row.user_email ?? "",
+      category: row.category,
+      templateCode: row.template_code ?? null,
+      campaignId: row.campaign_id ?? null,
+      title: row.title,
+      summary: row.summary,
+      tone: row.tone,
+      bodyDoc: parseStoredPmDoc(row.body_doc_json, "notification"),
+      read: row.read_at !== null && row.read_at !== undefined,
+      readAt: row.read_at === null || row.read_at === undefined ? null : Number(row.read_at),
+      createdAt: Number(row.created_at),
+    })),
+  };
+}
+
+export async function deleteAdminNotificationRecord(
+  id: string,
+  db: DbClient = getAppDb(),
+) {
+  const cleanId = id.trim();
+  if (!cleanId) throw new NotificationError("通知编号无效");
+  const deleted = await adminSoftDeleteUserNotification(cleanId, Date.now(), db);
+  if (!deleted) throw new NotificationError("通知不存在或已删除", 404, "NOTIFICATION_NOT_FOUND");
+  return { id: cleanId };
 }

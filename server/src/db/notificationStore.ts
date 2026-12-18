@@ -319,17 +319,106 @@ export async function markAllUserNotificationsRead(
   return res.affectedRows ?? 0;
 }
 
-export async function softDeleteUserNotification(
-  userId: string,
+export async function adminSoftDeleteUserNotification(
   id: string,
   now = Date.now(),
   db: DbTransaction = getAppDb(),
 ): Promise<boolean> {
   const res = await db.execute(
-    "UPDATE user_notifications SET deleted_at = ? WHERE id = ? AND user_id = ? AND deleted_at IS NULL",
-    [now, id, userId],
+    "UPDATE user_notifications SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL",
+    [now, id],
   );
   return (res.affectedRows ?? 0) > 0;
+}
+
+export async function adminDeleteNotificationCampaign(
+  id: string,
+  now = Date.now(),
+  db: DbClient = getAppDb(),
+): Promise<{ existed: boolean; deletedNotifications: number }> {
+  return db.transaction(async (tx) => {
+    const existing = await tx.queryOne<{ id: string }>(
+      "SELECT id FROM notification_campaigns WHERE id = ?",
+      [id],
+    );
+    if (!existing) {
+      return { existed: false, deletedNotifications: 0 };
+    }
+    const notifRes = await tx.execute(
+      "UPDATE user_notifications SET deleted_at = ? WHERE campaign_id = ? AND deleted_at IS NULL",
+      [now, id],
+    );
+    await tx.execute("DELETE FROM notification_campaigns WHERE id = ?", [id]);
+    return {
+      existed: true,
+      deletedNotifications: notifRes.affectedRows ?? 0,
+    };
+  });
+}
+
+export type AdminUserNotificationRow = UserNotificationRow & {
+  user_username: string | null;
+  user_display_name: string | null;
+  user_email: string | null;
+};
+
+export async function listAdminUserNotifications(
+  query: {
+    offset: number;
+    limit: number;
+    category?: NotificationCategory;
+    keyword?: string;
+    userId?: string;
+    campaignId?: string;
+    readStatus?: "read" | "unread";
+  },
+  db: DbTransaction = getAppDb(),
+) {
+  const where: string[] = ["n.deleted_at IS NULL"];
+  const args: SqlValue[] = [];
+  if (query.category) {
+    where.push("n.category = ?");
+    args.push(query.category);
+  }
+  if (query.userId) {
+    where.push("n.user_id = ?");
+    args.push(query.userId);
+  }
+  if (query.campaignId) {
+    where.push("n.campaign_id = ?");
+    args.push(query.campaignId);
+  }
+  if (query.readStatus === "read") {
+    where.push("n.read_at IS NOT NULL");
+  } else if (query.readStatus === "unread") {
+    where.push("n.read_at IS NULL");
+  }
+  if (query.keyword) {
+    const like = `%${query.keyword}%`;
+    where.push(
+      "(n.title LIKE ? OR n.summary LIKE ? OR n.user_id LIKE ? OR u.username LIKE ? OR u.display_name LIKE ? OR u.email LIKE ?)",
+    );
+    args.push(like, like, like, like, like, like);
+  }
+  const filter = ` WHERE ${where.join(" AND ")}`;
+  const total = await db.queryOne<{ total: number }>(
+    `SELECT COUNT(*) AS total
+       FROM user_notifications n
+       LEFT JOIN users u ON u.id = n.user_id${filter}`,
+    args,
+  );
+  const rows = await db.query<AdminUserNotificationRow>(
+    `SELECT n.*,
+            u.username AS user_username,
+            u.display_name AS user_display_name,
+            u.email AS user_email
+       FROM user_notifications n
+       LEFT JOIN users u ON u.id = n.user_id${filter}
+      ORDER BY n.created_at DESC, n.id DESC
+      LIMIT ? OFFSET ?`,
+    [...args, query.limit, query.offset],
+  );
+  return buildPaginatedList(rows, Number(total?.total ?? 0), query.offset, query.limit);
 }
 
 export async function listTargetUserIds(

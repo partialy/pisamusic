@@ -58,20 +58,6 @@
               </template>
               <span>当前分类全部已读</span>
             </n-tooltip>
-            <n-tooltip v-if="store.activeId && store.detail" trigger="hover" placement="bottom">
-              <template #trigger>
-                <button
-                  type="button"
-                  class="notif-icon-btn danger"
-                  :disabled="store.deletingId === store.activeId"
-                  aria-label="删除通知"
-                  @click="store.removeItem(store.activeId)"
-                >
-                  <Trash2 :size="15" />
-                </button>
-              </template>
-              <span>删除通知</span>
-            </n-tooltip>
             <button
               type="button"
               class="notif-icon-btn"
@@ -170,15 +156,6 @@
                 </div>
                 <div class="notif-card-right">
                   <span class="notif-time">{{ formatQaRelativeTime(item.createdAt) }}</span>
-                  <button
-                    type="button"
-                    class="notif-card-del"
-                    aria-label="删除"
-                    :disabled="store.deletingId === item.id"
-                    @click.stop="store.removeItem(item.id)"
-                  >
-                    <Trash2 :size="13" />
-                  </button>
                 </div>
               </div>
               <div class="notif-card-title">{{ item.title }}</div>
@@ -206,7 +183,7 @@
 import { ref } from "vue";
 import { useRouter } from "vue-router";
 import { NButton, NDrawer, NSpin, NTooltip } from "naive-ui";
-import { ArrowLeft, Bell, BellOff, CheckCheck, RefreshCw, Trash2, X } from "lucide-vue-next";
+import { ArrowLeft, Bell, BellOff, CheckCheck, RefreshCw, X } from "lucide-vue-next";
 import PmDocViewer from "@/components/pmDoc/PmDocViewer.vue";
 import { executeDesktopAction } from "@/action/desktopDispatcher";
 import { selectAction, type ActionBinding } from "@/action/protocol";
@@ -345,10 +322,6 @@ async function handleDocAction(binding: ActionBinding) {
   &:hover:not(:disabled) {
     background: var(--surface-muted, var(--surface-input));
     color: var(--text-primary);
-  }
-
-  &.danger:hover:not(:disabled) {
-    color: #ef4444;
   }
 
   &:disabled {
@@ -526,30 +499,6 @@ async function handleDocAction(binding: ActionBinding) {
 .notif-time {
   font-size: 11.5px;
   color: var(--text-tertiary, var(--text-secondary));
-}
-
-.notif-card-del {
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-  border: none;
-  background: transparent;
-  color: var(--text-tertiary, var(--text-secondary));
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity 0.14s ease, color 0.14s ease, background-color 0.14s ease;
-
-  &:hover:not(:disabled) {
-    color: #ef4444;
-    background: color-mix(in srgb, #ef4444 10%, transparent);
-  }
-}
-
-.notif-card:hover .notif-card-del {
-  opacity: 1;
 }
 
 .notif-card-title {

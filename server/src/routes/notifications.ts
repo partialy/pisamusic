@@ -1,7 +1,6 @@
 import { Router, type Response } from "express";
 import { getUserAuth, requireUserJwt } from "../middleware/requireUserJwt";
 import {
-  deleteClientNotification,
   getClientNotificationDetail,
   getClientNotificationSummary,
   listClientNotifications,
@@ -62,13 +61,5 @@ notificationsRouter.post("/:id/read", async (req, res) => {
     return res.json(ok(await markClientNotificationRead(getUserAuth(req).userId, String(req.params.id ?? ""))));
   } catch (error) {
     return handleError(res, error, "标记通知已读失败");
-  }
-});
-
-notificationsRouter.delete("/:id", async (req, res) => {
-  try {
-    return res.json(ok(await deleteClientNotification(getUserAuth(req).userId, String(req.params.id ?? ""))));
-  } catch (error) {
-    return handleError(res, error, "删除通知失败");
   }
 });

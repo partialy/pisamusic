@@ -877,8 +877,6 @@ const notificationIpc = {
     ipcRenderer.invoke("notifications:mark-read", id),
   markAllNotificationsRead: (category?: import("../src/types/notification").NotificationCategory | "all") =>
     ipcRenderer.invoke("notifications:mark-all-read", category),
-  deleteNotification: (id: string) =>
-    ipcRenderer.invoke("notifications:delete", id),
 };
 
 const imIpc = {
