@@ -327,6 +327,9 @@ function handleTabChange(nextTab: "qr" | "sms") {
 }
 
 onMounted(() => {
+  if (props.source === "qq" || props.source === "wy") {
+    window.$message?.info("目前扫码有概率登录失败，若失败请使用网页登录。", { duration: 4000 });
+  }
   tickTimer = setInterval(() => {
     now.value = Date.now();
   }, 1000);

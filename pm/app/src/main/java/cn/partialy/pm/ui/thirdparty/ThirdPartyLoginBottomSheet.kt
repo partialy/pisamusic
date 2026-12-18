@@ -114,6 +114,9 @@ internal class ThirdPartyLoginBottomSheet(
         render()
         startTicker()
         dialog.show()
+        if (source == "wy" || source == "qq") {
+            PmMessage.info(activity, R.string.third_party_accounts_qr_login_hint, durationMs = 4000L, dialog = dialog)
+        }
     }
 
     fun dismiss() {

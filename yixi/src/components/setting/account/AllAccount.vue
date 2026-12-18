@@ -1,5 +1,5 @@
 <template>
-  <SettingSection title="三方账号" :description="lastRefreshSummary">
+  <SettingSection title="三方账号">
     <template #actions>
       <div class="refresh-controls">
         <n-button
@@ -11,10 +11,7 @@
         >
           导入歌单
         </n-button>
-        <label
-          class="auto-refresh-toggle"
-          title="按各平台周期自动续期：KG 20~25 天、WY 30~170 天、QQ 48~68 小时；KL 请从 KLAUTO 导入"
-        >
+        <label class="auto-refresh-toggle">
           <span>自动刷新凭据</span>
           <n-switch
             :value="refreshState.autoRefresh"
@@ -52,6 +49,8 @@
       </div>
     </template>
 
+    <p class="auto-refresh-description">按各平台周期自动续期：KG 20~25 天、WY 30~170 天、QQ 48~68 小时；KL 请从 KLAUTO 导入</p>
+    <p class="last-refresh-summary">{{ lastRefreshSummary }}</p>
     <div class="tp-grid">
       <ThirdPartyAccountCard
         v-for="item in accounts"
@@ -258,7 +257,7 @@ watch(
 );
 
 const lastRefreshSummary = computed(() => {
-  if (!refreshState.lastAttemptAt) return "KG 20~25天 · WY 30~170天 · QQ 48~68h · KL 不自动刷新";
+  if (!refreshState.lastAttemptAt) return "暂无刷新记录";
   const timeText = new Date(refreshState.lastAttemptAt).toLocaleString("zh-CN", { hour12: false });
   if (refreshState.lastSucceeded === true) return `上次刷新：${timeText} · 全部成功`;
   if (refreshState.lastSucceeded === false) {
@@ -495,5 +494,18 @@ onMounted(() => {
   &:hover {
     text-decoration: underline;
   }
+}
+.auto-refresh-description {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.last-refresh-summary {
+  margin: 4px 0 12px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
 }
 </style>
