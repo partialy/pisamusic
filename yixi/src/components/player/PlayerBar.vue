@@ -76,20 +76,27 @@
         </template>
       </n-button>
       <PlayControlBtn></PlayControlBtn>
-      <n-button
-        quaternary
-        circle
-        class="middle-action refreshed-glass-btn"
-        title="下载"
-        :disabled="!canDownloadCurrent"
-        @click="songDownload.openDownloadDialog(currentSong || undefined)">
-        <template #icon>
-          <n-icon :component="DownloadIcon" size="22px" />
+      <PlayerMoreActionsPicker
+        :can-download="canDownloadCurrent"
+        placement="top"
+        @download="songDownload.openDownloadDialog(currentSong || undefined)"
+      >
+        <template #default="{ active }">
+          <n-button
+            quaternary
+            circle
+            class="middle-action refreshed-glass-btn"
+            :class="{ 'more-actions-active': active }"
+            title="更多操作"
+            aria-label="更多操作">
+            <template #icon>
+              <n-icon :component="EllipsisIcon" size="22px" />
+            </template>
+          </n-button>
         </template>
-      </n-button>
+      </PlayerMoreActionsPicker>
     </div>
     <div class="right">
-      <ListenTogetherEntry />
       <MusicQualityPicker
         :model-value="currentQualityKey"
         :options="qualityOptions"
@@ -172,6 +179,7 @@
       </n-drawer>
     </div>
     <DownloadSongDialog :ref="songDownload.downloadDialogRef" />
+    <ListenTogetherEntry headless />
   </div>
 </template>
 
@@ -192,7 +200,7 @@ import { PlayControlBtn, PlaySequence, VolumePanel } from ".";
 import { debounce, defaultSongCover, formatDuration } from '@/utils/common';
 import { EMPTY_LYRIC_TEXT, getLyricLineText } from "@/utils/lyricLine";
 import { computed, ref, watch } from "vue";
-import { Download as DownloadIcon } from "lucide-vue-next";
+import { Ellipsis as EllipsisIcon } from "lucide-vue-next";
 import {
   PlayListIcon,
   VolumeMutedIcon,
@@ -212,6 +220,7 @@ import { getQualityOption, getQualityOptionsForSong } from "@/utils/musicQuality
 import { getQualityAccessLevel } from "@/musicQuality/musicQualityPolicy";
 import MusicQualityPicker from "./MusicQualityPicker.vue";
 import PlayModePicker from "./PlayModePicker.vue";
+import PlayerMoreActionsPicker from "./PlayerMoreActionsPicker.vue";
 import DownloadSongDialog from "./DownloadSongDialog.vue";
 import { useSongDownload } from "@/composables/useSongDownload";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
@@ -503,6 +512,10 @@ const handleBarGlassPointerDown = (event: PointerEvent) => {
 
     .middle-action {
       flex-shrink: 0;
+
+      &.more-actions-active {
+        color: var(--color-primary);
+      }
     }
   }
 

@@ -1,5 +1,6 @@
 <template>
   <button
+    v-if="!headless"
     type="button"
     class="listen-entry"
     :class="{ active: listenTogether.enabled, overlay: variant === 'overlay', disabled: serviceUnavailable }"
@@ -20,7 +21,12 @@
     <Headphones v-else :size="18" />
   </button>
 
-  <AppModal v-model:show="showPanel" title="一起听" :icon="Headphones" :width="listenTogether.enabled ? 528 : 488">
+  <AppModal
+    v-if="!omitModal"
+    v-model:show="showPanel"
+    title="一起听"
+    :icon="Headphones"
+    :width="listenTogether.enabled ? 528 : 488">
       <ListenTogetherRoomPanel v-if="listenTogether.enabled" @left="showPanel = false" />
       <ListenTogetherLobbyPanel
         v-else
@@ -48,8 +54,12 @@ import { useActionDialogs } from "@/action/actionDialogs";
 
 const props = withDefaults(defineProps<{
   variant?: "default" | "overlay";
+  headless?: boolean;
+  omitModal?: boolean;
 }>(), {
   variant: "default",
+  headless: false,
+  omitModal: false,
 });
 
 const listenTogether = useListenTogetherStore();
@@ -204,7 +214,7 @@ watch(
 );
 
 onMounted(() => {
-  if (props.variant !== "default") return;
+  if (props.variant !== "default" || props.omitModal) return;
   stopInviteListener = window.electronAPI.onListenTogetherInvite(receiveInvite);
 });
 

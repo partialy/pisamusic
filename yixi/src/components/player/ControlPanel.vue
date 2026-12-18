@@ -39,16 +39,24 @@
         <n-icon :component="FolderPlus" :size="20" />
       </button>
 
-      <!-- 下载歌曲 -->
-      <button
-        type="button"
-        class="ctrl-btn mp-glass-btn"
-        title="下载歌曲"
-        :disabled="!canDownloadCurrent"
-        @click="songDownload.openDownloadDialog(currentSong || undefined)"
+      <!-- 更多操作（下载、一起听、内网组播） -->
+      <PlayerMoreActionsPicker
+        :can-download="canDownloadCurrent"
+        placement="top"
+        @download="songDownload.openDownloadDialog(currentSong || undefined)"
       >
-        <n-icon :component="DownloadIcon" :size="20" />
-      </button>
+        <template #default="{ active }">
+          <button
+            type="button"
+            class="ctrl-btn mp-glass-btn"
+            :class="{ active }"
+            title="更多操作"
+            aria-label="更多操作"
+          >
+            <n-icon :component="EllipsisIcon" :size="20" />
+          </button>
+        </template>
+      </PlayerMoreActionsPicker>
       <button
         ref="commentsButton"
         type="button"
@@ -113,7 +121,7 @@
 
         <!-- 一起听入口 (替换播放键右侧循环图标) -->
         <div class="listen-ctrl-entry">
-          <ListenTogetherEntry />
+          <ListenTogetherEntry omit-modal />
         </div>
       </div>
 
@@ -261,7 +269,7 @@
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { storeToRefs } from "pinia";
 import { NPopover, NIcon, NDrawer, NSlider } from "naive-ui";
-import { FolderPlus, Download as DownloadIcon, MessageSquareText, Gauge, Sliders as EqualizerIcon } from "lucide-vue-next";
+import { FolderPlus, Ellipsis as EllipsisIcon, MessageSquareText, Gauge, Sliders as EqualizerIcon } from "lucide-vue-next";
 import {
   useCommonStore,
   useAudioStore,
@@ -301,6 +309,7 @@ import { getQualityOption, getQualityOptionsForSong } from "@/utils/musicQuality
 import { getQualityAccessLevel } from "@/musicQuality/musicQualityPolicy";
 import MusicQualityPicker from "./MusicQualityPicker.vue";
 import PlayModePicker from "./PlayModePicker.vue";
+import PlayerMoreActionsPicker from "./PlayerMoreActionsPicker.vue";
 import { useSongDownload } from "@/composables/useSongDownload";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import { useQualityUnlockFeedback } from "@/composables/useQualityUnlockFeedback";

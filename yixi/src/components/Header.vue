@@ -116,7 +116,7 @@
               circle
               aria-label="快捷设置"
               class="quick-setting-btn"
-              :class="{ 'has-active-timer': sleepTimerStore.isActive }"
+              :class="{ 'has-active-timer': sleepTimerStore.isActive || lanLinkStore.isActive }"
             >
               <template #icon>
                 <n-icon :component="WrenchIcon" class="icon" />
@@ -146,6 +146,14 @@
       <ElectronOperation></ElectronOperation>
     </div>
     <SleepTimerModal v-model:show="sleepTimerVisible" />
+    <AppModal
+      v-model:show="lanLinkVisible"
+      title="内网组播"
+      :icon="RadioIcon"
+      :width="lanLinkStore.isHost ? 660 : 520"
+    >
+      <LanLinkPanel />
+    </AppModal>
     <PlaylistLinkImportDialog v-model:show="playlistImportVisible" />
     <n-modal v-model:show="themeVisible" preset="card" title="主题外观" style="width: min(360px, 90vw)">
       <ThemeModeSegmented :model-value="themeStore.mode" @update:model-value="handleActionTheme" />
@@ -165,6 +173,8 @@ import SearchHistoryPopover from "./search/SearchHistoryPopover.vue";
 import { renderSearchOriginLabel, useSearchOrigins } from "./search/useSearchOrigins";
 import ElectronOperation from "./ElectronOperation.vue";
 import { SleepTimerModal } from "./sleepTimer";
+import AppModal from "./common/AppModal.vue";
+import LanLinkPanel from "./lanLink/LanLinkPanel.vue";
 import HeaderGridMenuEntry from "./sidebar/HeaderGridMenuEntry.vue";
 import ImHeaderEntry from "./im/ImHeaderEntry.vue";
 import NotificationHeaderEntry from "./notifications/NotificationHeaderEntry.vue";
@@ -215,7 +225,7 @@ import {
   LogOutOutline as LogoutIcon,
   PersonCircleOutline as UserIcon,
 } from "@vicons/ionicons5";
-import { Sliders as EqualizerIcon, Wrench as WrenchIcon } from "lucide-vue-next";
+import { Radio as RadioIcon, Sliders as EqualizerIcon, Wrench as WrenchIcon } from "lucide-vue-next";
 import { computed, onMounted, ref, watch } from "vue";
 import type { ListeningSummary } from "@/types/listening";
 import avatarImg from "../assets/defaultAdminAvatar.jpg";
@@ -224,6 +234,7 @@ import electronAPI from "@/utils/electron";
 import { searchSuggest } from "@/utils/api/musicAPI";
 import {
   useEqualizerStore,
+  useLanLinkStore,
   useThemeStore,
   useUserStore,
   useSidebarMenuStore,
@@ -240,6 +251,7 @@ import { storeToRefs } from "pinia";
 const userStore = useUserStore();
 const themeStore = useThemeStore();
 const equalizerStore = useEqualizerStore();
+const lanLinkStore = useLanLinkStore();
 const sidebarMenuStore = useSidebarMenuStore();
 const sleepTimerStore = useSleepTimerStore();
 const { openSettingsDialog } = useSettingsDialog();
@@ -263,6 +275,7 @@ const development = import.meta.env.DEV;
 
 // 未登录不展示反馈红点；登录后读取当前账号未读总数
 onMounted(() => {
+  void lanLinkStore.init();
   if (isLogin.value) void syncFeedbackUnread(false);
 });
 watch(() => userInfo.value.id, (id) => {
@@ -296,6 +309,7 @@ const {
   sleepTimerVisible,
   linkImportVisible: playlistImportVisible,
   themeVisible,
+  lanLinkVisible,
 } = useActionDialogs();
 function handleActionTheme(value: ThemeMode) {
   void themeStore.setMode(value);
@@ -477,6 +491,11 @@ const quickSettingOptions = computed(() => {
   const link = sidebarMenuStore.builtinItem("link_import");
   const theme = sidebarMenuStore.builtinItem("theme");
   const dark = themeStore.resolvedColorScheme === "dark";
+  const lanLinkLabel = lanLinkStore.isHost
+    ? `内网组播（主设备 · ${lanLinkStore.snapshot.members.length}台）`
+    : lanLinkStore.isClient
+      ? "内网组播（同步中）"
+      : "内网组播";
   const options: DropdownOption[] = [
     ...(showSleepEntry
       ? [
@@ -490,6 +509,11 @@ const quickSettingOptions = computed(() => {
           },
         ]
       : []),
+    {
+      label: lanLinkLabel,
+      key: "lan-link",
+      icon: renderIcon(RadioIcon, lanLinkStore.isActive ? { color: "var(--color-primary)" } : undefined),
+    },
     ...(sidebarMenuStore.showBuiltinEntry("link_import") ? [{
       label: sidebarBuiltinLabel(link, "链接导入歌单"),
       key: "playlist-import",
@@ -564,6 +588,8 @@ const handleSelect = async (key: string) => {
 const handleSetting = (key: string) => {
   if (key === "sleep-timer") {
     sleepTimerVisible.value = true;
+  } else if (key === "lan-link") {
+    lanLinkVisible.value = true;
   } else if (key === "playlist-import") {
     playlistImportVisible.value = true;
   } else if (key === "app-share") {

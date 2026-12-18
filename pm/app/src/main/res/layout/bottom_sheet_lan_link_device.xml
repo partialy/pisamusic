@@ -1,0 +1,210 @@
+<?xml version="1.0" encoding="utf-8"?>
+<cn.partialy.pm.ui.widget.PmSheetLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_bottom_sheet"
+    android:orientation="vertical"
+    android:paddingHorizontal="16dp"
+    android:paddingBottom="16dp">
+
+    <include layout="@layout/include_pm_bottom_sheet_handle" />
+
+    <TextView
+        android:id="@+id/sheetDeviceName"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:paddingVertical="8dp"
+        android:textColor="?attr/colorOnSurface"
+        android:textSize="18sp"
+        android:textStyle="bold" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingBottom="12dp">
+
+        <TextView
+            android:id="@+id/sheetDeviceTelemetry"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="硬件延迟补偿"
+                android:textColor="?attr/colorOnSurface"
+                android:textSize="13.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/sheetOffsetValue"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="0ms"
+                android:textColor="@color/search_brand"
+                android:textSize="13.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <SeekBar
+            android:id="@+id/sheetOffsetSeekBar"
+            android:layout_width="match_parent"
+            android:layout_height="36dp"
+            android:layout_marginTop="4dp"
+            android:max="120"
+            android:progress="60"
+            android:progressDrawable="@drawable/bg_lyric_settings_seekbar_progress"
+            android:splitTrack="false"
+            android:thumb="@drawable/bg_lyric_settings_seekbar_thumb" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal">
+
+            <androidx.appcompat.widget.AppCompatTextView
+                android:id="@+id/nudgeMinus10"
+                style="@style/Widget.Pm.SheetButton.Secondary"
+                android:layout_width="0dp"
+                android:layout_height="34dp"
+                android:layout_marginEnd="5dp"
+                android:layout_weight="1"
+                android:fontFeatureSettings="tnum"
+                android:maxLines="1"
+                android:paddingHorizontal="0dp"
+                android:singleLine="true"
+                android:text="-10ms"
+                android:textSize="11.5sp" />
+
+            <androidx.appcompat.widget.AppCompatTextView
+                android:id="@+id/nudgeMinus5"
+                style="@style/Widget.Pm.SheetButton.Secondary"
+                android:layout_width="0dp"
+                android:layout_height="34dp"
+                android:layout_marginEnd="5dp"
+                android:layout_weight="1"
+                android:fontFeatureSettings="tnum"
+                android:maxLines="1"
+                android:paddingHorizontal="0dp"
+                android:singleLine="true"
+                android:text="-5ms"
+                android:textSize="11.5sp" />
+
+            <androidx.appcompat.widget.AppCompatTextView
+                android:id="@+id/nudgeZero"
+                style="@style/Widget.Pm.SheetButton.Secondary"
+                android:layout_width="0dp"
+                android:layout_height="34dp"
+                android:layout_marginEnd="5dp"
+                android:layout_weight="1"
+                android:maxLines="1"
+                android:paddingHorizontal="0dp"
+                android:singleLine="true"
+                android:text="归零"
+                android:textSize="11.5sp" />
+
+            <androidx.appcompat.widget.AppCompatTextView
+                android:id="@+id/nudgePlus5"
+                style="@style/Widget.Pm.SheetButton.Secondary"
+                android:layout_width="0dp"
+                android:layout_height="34dp"
+                android:layout_marginEnd="5dp"
+                android:layout_weight="1"
+                android:fontFeatureSettings="tnum"
+                android:maxLines="1"
+                android:paddingHorizontal="0dp"
+                android:singleLine="true"
+                android:text="+5ms"
+                android:textSize="11.5sp" />
+
+            <androidx.appcompat.widget.AppCompatTextView
+                android:id="@+id/nudgePlus10"
+                style="@style/Widget.Pm.SheetButton.Secondary"
+                android:layout_width="0dp"
+                android:layout_height="34dp"
+                android:layout_weight="1"
+                android:fontFeatureSettings="tnum"
+                android:maxLines="1"
+                android:paddingHorizontal="0dp"
+                android:singleLine="true"
+                android:text="+10ms"
+                android:textSize="11.5sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:gravity="center_vertical"
+            android:minHeight="48dp"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="静音该设备"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="不影响其他已连接设备正常出声"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="11.5sp" />
+            </LinearLayout>
+
+            <cn.partialy.pm.ui.widget.PmSwitch
+                android:id="@+id/sheetMuteSwitch"
+                style="@style/Widget.Pm.SettingsSwitch"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:orientation="horizontal">
+
+        <androidx.appcompat.widget.AppCompatTextView
+            android:id="@+id/kickButton"
+            style="@style/Widget.Pm.SheetButton.Secondary"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_marginEnd="10dp"
+            android:layout_weight="1"
+            android:text="移出连接"
+            android:textColor="@color/pm_dialog_danger" />
+
+        <androidx.appcompat.widget.AppCompatTextView
+            android:id="@+id/closeButton"
+            style="@style/Widget.Pm.SheetButton.Primary"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:text="完成" />
+    </LinearLayout>
+</cn.partialy.pm.ui.widget.PmSheetLayout>

@@ -976,6 +976,9 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         inflated.drawerSleepTimerRow.setOnClickListener {
             runDrawerAction { SleepTimerBottomSheet.show(this, sleepTimerManager) }
         }
+        inflated.drawerLanLinkRow.setOnClickListener {
+            runDrawerAction { LanLinkActivity.start(this) }
+        }
         drawerQuickActions = DrawerQuickActions(this, binding.root::closeImmediately).apply {
             bind(inflated)
         }
@@ -1060,6 +1063,10 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
     }
 
     private fun handleScanContent(raw: String) {
+        if (cn.partialy.pm.lanlink.LanLinkScanLink.parse(raw) != null) {
+            LanLinkActivity.start(this, qrUri = raw)
+            return
+        }
         val room = ListenTogetherScanLink.parse(raw)
         val share = if (room == null) ShareLink.parse(raw) else null
         val uri = when {

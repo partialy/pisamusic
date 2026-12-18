@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.AudioPlaybackConfiguration
@@ -20,6 +21,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.DefaultMediaNotificationProvider
@@ -77,7 +79,10 @@ class MusicService : MediaLibraryService() {
     private lateinit var powerManager: PowerManager
     private lateinit var alarmManager: AlarmManager
     private var audioPlaybackCallback: AudioManager.AudioPlaybackCallback? = null
+    private var audioDeviceCallback: AudioDeviceCallback? = null
+    private var audioDeviceCallbackReady = false
     private var audioModeListener: AudioManager.OnModeChangedListener? = null
+    private var lastReportedSpeed: Float = 1.0f
     private var systemReceiverRegistered = false
     @Volatile private var hasActiveBlockingAudioConfigs = false
 
@@ -111,6 +116,25 @@ class MusicService : MediaLibraryService() {
     }
 
     private val playerListener = object : Player.Listener {
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int,
+        ) {
+            if (reason == Player.DISCONTINUITY_REASON_SEEK ||
+                reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT
+            ) {
+                cn.partialy.pm.lanlink.LanLinkManager.notifyStreamReset("SEEK")
+            }
+        }
+
+        override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
+            if (abs(playbackParameters.speed - lastReportedSpeed) > 0.001f) {
+                lastReportedSpeed = playbackParameters.speed
+                cn.partialy.pm.lanlink.LanLinkManager.notifyStreamReset("FORMAT_CHANGED")
+            }
+        }
+
         override fun onEvents(player: Player, events: Player.Events) {
             if (events.containsAny(
                     Player.EVENT_PLAY_WHEN_READY_CHANGED,
@@ -170,6 +194,14 @@ class MusicService : MediaLibraryService() {
         registerSystemObservers()
         ensureSession()
         observePlayer()
+        cn.partialy.pm.lanlink.LanLinkManager.init(this)
+        cn.partialy.pm.lanlink.LanLinkManager.onPauseLocalPlayback = {
+            mainHandler.post {
+                if (musicController.isPlaying.value) {
+                    musicController.pauseCurrent()
+                }
+            }
+        }
         serviceCoordinator.onServiceStarted(this, onForeground = ::onAppForeground)
         serviceScope.launch {
             musicController.playerEvents.collect {
@@ -181,6 +213,19 @@ class MusicService : MediaLibraryService() {
             musicController.currentSong.collect { song ->
                 val songKey = song?.let { "${it.type}_${it.id}" }
                 keepAlivePolicy.onMediaItemChanged(songKey)
+                cn.partialy.pm.lanlink.LanLinkManager.notifyTrackChanged(
+                    song?.let {
+                        cn.partialy.pm.lanlink.protocol.LanLinkTrackSnapshot(
+                            trackId = "${it.type.name.lowercase()}:${it.id}",
+                            title = it.name,
+                            artist = it.artist,
+                            album = it.album.orEmpty(),
+                            durationMs = it.durationMs ?: (it.duration?.toLong()?.times(1000L) ?: 0L),
+                            sourceBadge = it.type.name,
+                            coverPath = null,
+                        )
+                    },
+                )
                 val player = musicController.exoPlayer
                 if (song != null && player != null && player.mediaItemCount > 0 && !player.playWhenReady) {
                     val trigger = if (!keepAlivePolicy.startupBroadcastDone) {
@@ -190,6 +235,17 @@ class MusicService : MediaLibraryService() {
                     }
                     evaluatePausedKeepAlive(trigger)
                 }
+            }
+        }
+        serviceScope.launch {
+            musicController.isPlaying.collect { playing ->
+                val player = musicController.exoPlayer
+                cn.partialy.pm.lanlink.LanLinkManager.notifyPlaybackState(
+                    status = if (playing) "PLAYING" else "PAUSED",
+                    positionMs = player?.currentPosition?.coerceAtLeast(0L) ?: 0L,
+                    playbackRate = player?.playbackParameters?.speed ?: 1.0f,
+                    resetReason = if (playing) "RESUME" else "PAUSE",
+                )
             }
         }
         // 活跃播放巡检继续由轻量协程驱动；暂停态保活改由 AlarmManager 独立调度避免后台被 HyperOS 挂起。
@@ -422,6 +478,30 @@ class MusicService : MediaLibraryService() {
             }
         }.onFailure { Log.w(TAG, "Register audio playback callback failed", it) }
 
+        val deviceCb = object : AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
+                if (!audioDeviceCallbackReady) {
+                    audioDeviceCallbackReady = true
+                    return
+                }
+                if (addedDevices.any { it.isSink }) {
+                    cn.partialy.pm.lanlink.LanLinkManager.notifyStreamReset("FORMAT_CHANGED")
+                }
+            }
+
+            override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
+                if (!audioDeviceCallbackReady) return
+                if (removedDevices.any { it.isSink }) {
+                    cn.partialy.pm.lanlink.LanLinkManager.notifyStreamReset("FORMAT_CHANGED")
+                }
+            }
+        }
+        audioDeviceCallback = deviceCb
+        audioDeviceCallbackReady = false
+        runCatching {
+            audioManager.registerAudioDeviceCallback(deviceCb, mainHandler)
+        }.onFailure { Log.w(TAG, "Register audio device callback failed", it) }
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val modeListener = AudioManager.OnModeChangedListener {
                 val player = musicController.exoPlayer
@@ -456,6 +536,12 @@ class MusicService : MediaLibraryService() {
             runCatching { audioManager.unregisterAudioPlaybackCallback(cb) }
         }
         audioPlaybackCallback = null
+
+        audioDeviceCallback?.let { cb ->
+            runCatching { audioManager.unregisterAudioDeviceCallback(cb) }
+        }
+        audioDeviceCallback = null
+        audioDeviceCallbackReady = false
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             audioModeListener?.let { listener ->
@@ -613,6 +699,9 @@ class MusicService : MediaLibraryService() {
         observedPlayer?.removeListener(playerListener)
         observedPlayer = null
         serviceCoordinator.onServiceDestroyed(this)
+        // 副设备同步播放或主机独立校准期间 MusicService 可能因本地 ExoPlayer 暂停而被系统回收，
+        // 绝不能在此误调用 LanLinkManager.stopAll() 切断局域网联动；生命周期由 LanLinkForegroundService 独立管理。
+        cn.partialy.pm.lanlink.LanLinkManager.onPauseLocalPlayback = null
         bluetoothLyricController.stop()
         statusBarLyricOverlayController.stop()
         attachedSession?.let { session -> runCatching { removeSession(session) } }
