@@ -23,6 +23,7 @@ import {
   ReadOutlined,
 } from "@ant-design/icons";
 import type { Announcement, AnnouncementPlatform } from "../../types/config";
+import { extractPmDocPlainText } from "../../shared/pmDoc/protocol";
 import AnnouncementPreviewModal from "../modals/AnnouncementPreviewModal";
 import AnnouncementReadListModal from "../modals/AnnouncementReadListModal";
 
@@ -36,17 +37,25 @@ import {
 const { Text } = Typography;
 
 function actionCount(announcement: Announcement): number {
-  return announcement.content.blocks.filter((block) => block.type === "highlight" && block.action !== null).length;
+  let count = 0;
+  for (const block of announcement.content.blocks) {
+    if (block.type === "paragraph") {
+      count += block.inlines.filter((i) => i.type === "link" && i.target.kind === "action").length;
+    } else if (block.type === "list") {
+      for (const item of block.items) {
+        count += item.filter((i) => i.type === "link" && i.target.kind === "action").length;
+      }
+    } else if (block.type === "callout" && block.action) {
+      count += 1;
+    } else if (block.type === "action_bar") {
+      count += block.actions.length;
+    }
+  }
+  return count;
 }
 
 function contentSummary(announcement: Announcement): string {
-  const text = announcement.content.blocks
-    .filter((block) => block.type !== "image")
-    .map((block) => block.text)
-    .join(" ")
-    .replace(/\s+/g, " ")
-    .trim();
-  return text || "（图片公告）";
+  return extractPmDocPlainText(announcement.content) || "（图片公告）";
 }
 
 export type AnnouncementListState = {

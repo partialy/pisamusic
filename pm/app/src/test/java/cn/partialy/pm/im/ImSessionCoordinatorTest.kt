@@ -144,6 +144,15 @@ class ImSessionCoordinatorTest {
 
         override suspend fun getUnread(): Response<ImApiResponse<ImUnreadSummaryDto>> =
             Response.success(ImApiResponse(success = true, code = 0, data = ImUnreadSummaryDto()))
+
+        override suspend fun getUserMute(userId: String): Response<ImApiResponse<ImMuteUserResultDto>> = error("unused")
+
+        override suspend fun muteUser(
+            userId: String,
+            body: ImMuteUserRequest,
+        ): Response<ImApiResponse<ImMuteUserResultDto>> = error("unused")
+
+        override suspend fun unmuteUser(userId: String): Response<ImApiResponse<ImUnmuteUserResultDto>> = error("unused")
     }
 
     private class FakeTransport : ImSocketTransport {

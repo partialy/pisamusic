@@ -7,10 +7,14 @@ import { normalizePlainTextContent } from "../plainTextContent";
 import { readPlaintextPaths } from "../security/encryptionStore";
 import { readFileRecordByIdWithDb } from "../files/fileRecordStore";
 import {
-  parseAnnouncementContent,
-  toStoredAnnouncementContent,
-  type AnnouncementContent,
-} from "../../services/announcementContent";
+  hydratePmDocImages,
+  parsePmDoc,
+  PM_DOC_SCHEMA_VERSION,
+  serializeStoredPmDoc,
+  validatePmDocForPreset,
+  type PmDoc,
+} from "../../services/pmDocService";
+import { legacyAnnouncementToPmDoc } from "../schema/pmDocV48Migration";
 import { publicStorageUrl } from "../../services/storage/objectStorage";
 import { validateMusicServiceConfig, type MusicServiceConfig } from "../../config/musicServiceConfig";
 import {
@@ -137,7 +141,7 @@ export type AppConfig = {
   agreement: TextContentConfig;
   privacy: TextContentConfig;
   about: AboutConfig;
-  contact: AnnouncementContent;
+  contact: PmDoc;
   discover: DiscoverConfig;
   encryption?: {
     plaintextPaths: string[];
@@ -152,15 +156,15 @@ export type EditableAppConfigSections = {
   agreement?: EditableTextContentConfig;
   privacy?: EditableTextContentConfig;
   about?: AboutConfig;
-  contact?: AnnouncementContent;
+  contact?: PmDoc;
   discover?: DiscoverConfig;
 };
 
 export const ABOUT_CONTACT_PAGE_CODE = "contact";
 export const ABOUT_CONTACT_ANNOUNCEMENT_REF_ID = "about_contact";
-export const DEFAULT_CONTACT_CONTENT: AnnouncementContent = {
-  schemaVersion: 2,
-  blocks: [{ type: "text", text: "暂无联系方式" }],
+export const DEFAULT_CONTACT_CONTENT: PmDoc = {
+  schemaVersion: PM_DOC_SCHEMA_VERSION,
+  blocks: [{ type: "paragraph", inlines: [{ type: "text", text: "暂无联系方式" }] }],
 };
 
 export const RELEASE_PLATFORMS: ReleasePlatform[] = ["android", "desktop"];
@@ -515,8 +519,8 @@ export async function replaceAppConfigWithDb(db: DbTransaction, config: AppConfi
   await replaceDiscover(db, config.discover);
 }
 
-export async function replaceContactPage(db: DbTransaction, contact: AnnouncementContent): Promise<void> {
-  const serialized = JSON.stringify(toStoredAnnouncementContent(contact));
+export async function replaceContactPage(db: DbTransaction, contact: PmDoc): Promise<void> {
+  const serialized = serializeStoredPmDoc(validatePmDocForPreset(contact, "contact"));
   const current = (await db.queryOne("SELECT content, version FROM content_pages WHERE code = ?", [ABOUT_CONTACT_PAGE_CODE])) as
     | { content: string; version: number }
     | undefined;
@@ -544,25 +548,25 @@ export async function replaceContactPage(db: DbTransaction, contact: Announcemen
   );
 }
 
-async function readHydratedContactContent(db: DbTransaction, raw?: string): Promise<AnnouncementContent> {
-  let parsed: AnnouncementContent = DEFAULT_CONTACT_CONTENT;
+async function readHydratedContactContent(db: DbTransaction, raw?: string): Promise<PmDoc> {
+  let parsed: PmDoc = DEFAULT_CONTACT_CONTENT;
   if (raw) {
     try {
-      parsed = parseAnnouncementContent(JSON.parse(raw));
+      const json = JSON.parse(raw) as unknown;
+      parsed =
+        json && typeof json === "object" && !Array.isArray(json) && (json as { schemaVersion?: unknown }).schemaVersion === PM_DOC_SCHEMA_VERSION
+          ? parsePmDoc(json, { preset: "contact", allowUnknownBlocks: true })
+          : legacyAnnouncementToPmDoc(json, "contact");
     } catch {
       parsed = DEFAULT_CONTACT_CONTENT;
     }
   }
-  return {
-    schemaVersion: parsed.schemaVersion,
-    blocks: await Promise.all(parsed.blocks.map(async (block) => {
-      if (block.type !== "image") return block;
-      const file = await readFileRecordByIdWithDb(db, block.fileId);
-      return file?.usageType === "announcement-image" && file.status === "uploaded"
-        ? { ...block, url: publicStorageUrl(file) }
-        : block;
-    })),
-  };
+  return hydratePmDocImages(parsed, async (fileId) => {
+    const file = await readFileRecordByIdWithDb(db, fileId);
+    return file?.usageType === "announcement-image" && file.status === "uploaded"
+      ? publicStorageUrl(file)
+      : undefined;
+  });
 }
 
 export async function replaceContentPage(db: DbTransaction, code: string, page: TextContentConfig): Promise<void> {

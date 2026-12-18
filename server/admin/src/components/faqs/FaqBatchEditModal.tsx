@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Alert, Button, Empty, Modal, Progress, Space, Tag, message } from "antd";
+import { Alert, Button, Empty, Input, InputNumber, Modal, Progress, Space, Switch, Tag, message } from "antd";
 import {
   ArrowDownOutlined,
   ArrowUpOutlined,
@@ -20,7 +20,7 @@ import {
   storeFaqBatchSession,
   type FaqBatchSession,
 } from "../../utils/faqBatch";
-import { FaqBasicFields, FaqTextEditor } from "./FaqTextEditor";
+import { PmDocEditor } from "../pmDoc/PmDocEditor";
 
 const LABELS = { pending: "待保存", failed: "保存失败", uncertain: "结果待确认", conflict: "标识冲突", saved: "已保存" } as const;
 const COLORS = { pending: "default", failed: "red", uncertain: "orange", conflict: "red", saved: "green" } as const;
@@ -302,8 +302,45 @@ export function FaqBatchEditModal({ mode, initialDrafts, restored, onClose, onSa
                       同一标识已有不同内容，请核对主列表；不能在此覆盖。可移除该草稿。
                     </p>
                   )}
-                  <FaqBasicFields draft={current.draft} disabled={!editable} onChange={patch} />
-                  <FaqTextEditor draft={current.draft} disabled={!editable} onChange={(answerHtml) => patch({ answerHtml })} />
+                  <div className="space-y-3">
+                    <Input
+                      disabled={!editable}
+                      value={current.draft.title}
+                      maxLength={200}
+                      addonBefore="问题标题"
+                      placeholder="请输入问题标题"
+                      onChange={(e) => patch({ title: e.target.value })}
+                    />
+                    <Space wrap size={16}>
+                      <Space size={6}>
+                        <span className="text-xs pisa-text-secondary">排序</span>
+                        <InputNumber
+                          size="small"
+                          precision={0}
+                          disabled={!editable}
+                          value={current.draft.sortOrder}
+                          onChange={(val) => patch({ sortOrder: val ?? 0 })}
+                        />
+                      </Space>
+                      <Space size={6}>
+                        <span className="text-xs pisa-text-secondary">公开显示</span>
+                        <Switch
+                          size="small"
+                          disabled={!editable}
+                          checked={current.draft.visible}
+                          onChange={(visible) => patch({ visible })}
+                        />
+                      </Space>
+                    </Space>
+                    <PmDocEditor
+                      key={current.draft.id}
+                      value={current.draft.content}
+                      preset="faq"
+                      disabled={!editable}
+                      showPreview={false}
+                      onChange={(content) => patch({ content })}
+                    />
+                  </div>
                 </>
               ) : (
                 <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="请选择或新增问题" />

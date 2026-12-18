@@ -6,7 +6,7 @@ const initials: Record<AdminRouteKey, string> = {
   downloadPermissions: "xzqx", downloadQuota: "bfyxz", devices: "sbgl", imInbox: "lxzz sjx 联系作者 收件箱 即时通讯 消息会话 禁言名单 im inbox",
   musicSources: "yypz", musicCredentials: "yypj", musicCredentialPool: "hp pz", musicCache: "hcgl",
   musicLinkLogs: "qlrz", playbackSourceTraces: "hyrz 换源日志 换源流程 自动换源", cloudMusic: "wpyy", files: "wjgl", qualityCatalog: "yzml 音质目录 音质枚举 蝰蛇 母带 quality catalog", shares: "fxgl",
-  listenTogether: "yqtgl", update: "bbfb", announcements: "gggl", faqs: "cjwt",
+  listenTogether: "yqtgl", update: "bbfb", announcements: "gggl", notifications: "tzzx 站内通知 通知中心 通知模板 群发消息 notification", faqs: "cjwt",
   content: "nryxy", appShare: "appfx", sidebarMenus: "clcd", playerThemes: "bfqzt 播放器皮肤 主题包 上传 可视化搭配 星球星轨", businessPages: "ywym H5配置 H5配置管理 业务页面",
   redemptionCodes: "dhmgl", checkin: "qdgl", websiteRecords: "gwjl",
   appShareRecords: "fxjl", songDownloads: "gqxz", extraQuotaLedger: "yjcsls 永久次数流水", feedback: "fkgl",

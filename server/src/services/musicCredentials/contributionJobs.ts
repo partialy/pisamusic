@@ -18,6 +18,7 @@ import { noteAuthorizationValidation } from "../../db/musicCredentialAuthorizati
 import { CredentialContributeError } from "./contributeService";
 import { checkWindow, contributionFingerprint, validateContribution, type ContributionCheck } from "./contributionValidation";
 import { encryptCredential } from "./secret";
+import { sendTemplatedNotification } from "../notificationService";
 
 export const CONTRIBUTION_CHECK_TASK = "credential-contribution-check";
 export const CONTRIBUTION_REWARD_TASK = "credential-contribution-settle";
@@ -126,7 +127,7 @@ export async function syncContributionTaskSchedule(tx: DbTransaction, policy: Co
 
 type Credentials = NonNullable<Awaited<ReturnType<MusicCredentialStore["readSecret"]>>>;
 
-async function sendDisableNotice(tx: DbTransaction, credentialId: string, revision: number, userId: string, now: number, afterRetryUnknown: boolean) {
+async function sendDisableNotice(tx: DbTransaction, credentialId: string, source: string, revision: number, userId: string, now: number, afterRetryUnknown: boolean) {
   const noticeId = createHash("sha256").update(`contrib-disable:${credentialId}:${beijingDay(now)}:${revision}`).digest("hex").slice(0, 32);
   const sent = await tx.queryOne("SELECT id FROM direct_messages WHERE id=?", [noticeId]);
   if (sent) return;
@@ -139,6 +140,16 @@ async function sendDisableNotice(tx: DbTransaction, credentialId: string, revisi
       ? "您的投稿已失效或未开通会员，该账号已自动禁用，请尽快前往三方账号更新（您仍有其他有效投稿账号，投稿人身份保持有效）。"
       : "您的投稿已失效或未开通会员，该账号已自动禁用，您的投稿人身份已失效，请尽快前往三方账号更新。");
   await insertDirectMessageInTx(tx, { id: noticeId, target: { kind: "user", id: userId }, content, createdByAdmin: "SYSTEM", createdAt: now });
+  await sendTemplatedNotification({
+    userId,
+    templateCode: "firefly_credential_disabled",
+    dedupeKey: `firefly-disable:${credentialId}:${beijingDay(now)}:${revision}`,
+    variables: {
+      source: source.toUpperCase(),
+      reason: content,
+    },
+    db: tx,
+  }).catch(() => undefined);
 }
 
 type PatrolOutcome = "passed" | "pending_retry" | "disabled" | "skipped";
@@ -283,7 +294,7 @@ async function applyPatrolResult(
   });
   await pauseBoundRefreshTask(tx, credential.id);
   await syncContributorCounts(tx, userId, now, false);
-  await sendDisableNotice(tx, credential.id, Number(current.revision) + 1, userId, now, afterRetryUnknown);
+  await sendDisableNotice(tx, credential.id, credential.source, Number(current.revision) + 1, userId, now, afterRetryUnknown);
   return { outcome: "disabled", rewarded: 0, granted: 0, rewardFailures: 0 };
 }
 
@@ -474,7 +485,7 @@ async function applyManualRecheck(
   }
   await pauseBoundRefreshTask(tx, credential.id);
   await syncContributorCounts(tx, userId, now, false);
-  await sendDisableNotice(tx, credential.id, Number(current.revision) + 1, userId, now, false);
+  await sendDisableNotice(tx, credential.id, credential.source, Number(current.revision) + 1, userId, now, false);
   return true;
 }
 

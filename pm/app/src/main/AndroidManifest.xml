@@ -238,6 +238,12 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".notification.NotificationCenterActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Pm"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".activity.setting.SettingAboutActivity"
             android:exported="false"
             android:theme="@style/Theme.Pm"

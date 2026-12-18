@@ -167,6 +167,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
     private var drawerQuickActions: DrawerQuickActions? = null
     private var drawerDynamicMenusController: DrawerDynamicMenusController? = null
     private var feedbackUnreadJob: Job? = null
+    private var notificationUnreadJob: Job? = null
 
     @javax.inject.Inject lateinit var nfcCoordinator: cn.partialy.pm.nfc.NfcActionCoordinator
 
@@ -963,6 +964,10 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         inflated.drawerContactAuthorRow.setOnClickListener {
             runDrawerAction { ImConversationListActivity.start(this) }
         }
+        inflated.drawerNotificationsRow.setOnClickListener {
+            runDrawerAction { cn.partialy.pm.notification.NotificationCenterActivity.start(this) }
+        }
+        bindNotificationsEntry(inflated)
         inflated.drawerLinkImportRow.setOnClickListener {
             runDrawerAction {
                 PlaylistLinkImportDialog.show(this, wyCookieRepository, kgRepository, musicServicePlaylistRepository)
@@ -1008,6 +1013,28 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         feedbackUnreadJob?.cancel()
         feedbackUnreadJob = lifecycleScope.launch {
             FeedbackUnreadStore.total.collect { renderDot() }
+        }
+    }
+
+    private fun bindNotificationsEntry(binding: MainDrawerContentBinding) {
+        renderNotificationsEntry(binding)
+        notificationUnreadJob?.cancel()
+        notificationUnreadJob = lifecycleScope.launch {
+            cn.partialy.pm.notification.NotificationUnreadStore.unreadCount.collect {
+                renderNotificationsEntry(binding)
+            }
+        }
+    }
+
+    private fun renderNotificationsEntry(binding: MainDrawerContentBinding? = drawerContentBinding) {
+        val b = binding ?: return
+        val loggedIn = AccountSessionStore.read(this).loggedIn
+        val showRow = loggedIn && !isLocalMode()
+        b.drawerNotificationsRow.isVisible = showRow
+        val count = cn.partialy.pm.notification.NotificationUnreadStore.count
+        b.drawerNotificationsBadge.isVisible = showRow && count > 0
+        if (count > 0) {
+            b.drawerNotificationsBadge.text = if (count > 99) "99+" else count.toString()
         }
     }
 
@@ -1160,6 +1187,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         val loggedIn = AccountSessionStore.read(this).loggedIn
         drawerDynamicMenusController?.renderImEntry(imSessionCoordinator.unreadState.value, loggedIn)
         syncImSidebarRedDot(sidebarMenuRepository.state.value, imSessionCoordinator.unreadState.value)
+        renderNotificationsEntry()
         refreshMineProfile()
     }
 

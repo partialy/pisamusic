@@ -658,6 +658,45 @@ interface SystemApiService {
         @Path("id") id: String,
         @Body body: QaPostCommentRequest,
     ): Response<QaApiResponse<JsonElement>>
+
+    @GET("api/notifications/summary")
+    suspend fun getNotificationSummary(
+        @Header("Authorization") authorization: String,
+    ): Response<cn.partialy.pm.notification.NotificationApiResponse<cn.partialy.pm.notification.StartupNotificationSummaryDto>>
+
+    @GET("api/notifications")
+    suspend fun listNotifications(
+        @Header("Authorization") authorization: String,
+        @Query("offset") offset: Int,
+        @Query("limit") limit: Int,
+        @Query("category") category: String? = null,
+        @Query("unreadOnly") unreadOnly: String? = null,
+    ): Response<cn.partialy.pm.notification.NotificationApiResponse<cn.partialy.pm.notification.NotificationListPageDto>>
+
+    @GET("api/notifications/{id}")
+    suspend fun getNotificationDetail(
+        @Header("Authorization") authorization: String,
+        @Path("id") id: String,
+        @Query("markRead") markRead: String = "1",
+    ): Response<cn.partialy.pm.notification.NotificationApiResponse<cn.partialy.pm.notification.NotificationDetailDto>>
+
+    @POST("api/notifications/{id}/read")
+    suspend fun markNotificationRead(
+        @Header("Authorization") authorization: String,
+        @Path("id") id: String,
+    ): Response<cn.partialy.pm.notification.NotificationApiResponse<cn.partialy.pm.notification.NotificationMarkReadResultDto>>
+
+    @POST("api/notifications/read-all")
+    suspend fun markAllNotificationsRead(
+        @Header("Authorization") authorization: String,
+        @Body body: cn.partialy.pm.notification.NotificationMarkAllReadRequest,
+    ): Response<cn.partialy.pm.notification.NotificationApiResponse<cn.partialy.pm.notification.NotificationMarkReadResultDto>>
+
+    @DELETE("api/notifications/{id}")
+    suspend fun deleteNotification(
+        @Header("Authorization") authorization: String,
+        @Path("id") id: String,
+    ): Response<cn.partialy.pm.notification.NotificationApiResponse<cn.partialy.pm.notification.NotificationMarkReadResultDto>>
 }
 
 data class MusicCredentialContributeResponse(

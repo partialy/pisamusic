@@ -20,6 +20,7 @@ import { useDiscoverStore } from "./discover";
 import { useFavoriteArtistsStore } from "./favoriteArtists";
 import { useQaStore } from "./qa";
 import { useImStore } from "./im";
+import { useNotificationStore } from "./notifications";
 
 export {
   useSettingStore,
@@ -44,4 +45,5 @@ export {
   useFavoriteArtistsStore,
   useQaStore,
   useImStore,
+  useNotificationStore,
 };

@@ -26,6 +26,7 @@ export type AdminRouteKey =
   | "listenTogether"
   | "update"
   | "announcements"
+  | "notifications"
   | "faqs"
   | "content"
   | "appShare"
@@ -317,6 +318,16 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     key: "announcements",
     path: "/announcements",
     title: "公告管理",
+    groupKey: "operation_group",
+    subGroupKey: "operation_publish",
+    groupTitle: GROUP_TITLE_MAP.operation_group,
+    subGroupTitle: SUBGROUP_TITLE_MAP.operation_publish,
+    hideGlobalActions: true,
+  },
+  {
+    key: "notifications",
+    path: "/notifications",
+    title: "通知中心",
     groupKey: "operation_group",
     subGroupKey: "operation_publish",
     groupTitle: GROUP_TITLE_MAP.operation_group,

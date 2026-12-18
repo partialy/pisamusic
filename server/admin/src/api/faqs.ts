@@ -1,5 +1,5 @@
 import {fetchWithAuth,parseJson,uploadStorageFile,type UploadTokenResponse} from "./client";
-import type {FaqSummary,FaqDetail,FaqPage,FaqFilters,FaqBatchDraft,FaqBatchResult,QaFaqDetail,QaFaqDraft,QaStatus,QaQuestion,QaQuestionStatus,QaQuestionDetail,QaComment} from "../types/faq";
+import type {FaqSummary,FaqPage,FaqFilters,FaqBatchDraft,FaqBatchResult,QaFaqDetail,QaFaqDraft,QaStatus,QaQuestion,QaQuestionStatus,QaQuestionDetail,QaComment} from "../types/faq";
 export class FaqApiError extends Error {constructor(message:string,readonly status:number){super(message);}}
 async function request<T>(path:string,options?:RequestInit):Promise<T>{
   const response=await fetchWithAuth("/api/admin/faqs"+path,options);
@@ -11,7 +11,6 @@ async function request<T>(path:string,options?:RequestInit):Promise<T>{
 }
 const json=(method:string,body:unknown):RequestInit=>({method,body:JSON.stringify(body)});
 export function listFaqs(filters:FaqFilters){const query=new URLSearchParams(Object.entries(filters).map(([k,v])=>[k,String(v)]));return request<FaqPage<FaqSummary>>("?"+query);}
-export const getFaq=(id:string)=>request<FaqDetail>("/"+encodeURIComponent(id)+"?format=legacy");
 export const getFaqV2 = (id: string) => request<QaFaqDetail>("/" + encodeURIComponent(id));
 export const saveFaqV2 = (draft: QaFaqDraft) => request<QaFaqDetail>(
   draft.expectedUpdatedAt === undefined ? "" : "/" + encodeURIComponent(draft.id),

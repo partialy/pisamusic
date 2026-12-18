@@ -16,6 +16,7 @@ import cn.partialy.pm.directmessage.DirectMessageCheckSource
 import cn.partialy.pm.directmessage.DirectMessageCoordinator
 import cn.partialy.pm.feedback.FeedbackUnreadStore
 import cn.partialy.pm.im.ImSessionCoordinator
+import cn.partialy.pm.notification.NotificationUnreadStore
 import cn.partialy.pm.model.AndroidStartupData
 import cn.partialy.pm.model.AndroidStartupRequest
 import cn.partialy.pm.model.AnnouncementItem
@@ -100,6 +101,7 @@ class MainStartupCoordinator(
 
         if (isLocalMode()) {
             FeedbackUnreadStore.clear()
+            NotificationUnreadStore.clear()
             imSessionCoordinator?.onLocalModeEntered()
         }
 
@@ -223,11 +225,16 @@ class MainStartupCoordinator(
         val currentSession = AccountSessionStore.read(activity)
         if (!currentSession.loggedIn) {
             FeedbackUnreadStore.clear()
+            NotificationUnreadStore.clear()
             imSessionCoordinator?.onAccountChanged(null)
         } else if (canShowDirectMessages()) {
             val unread = snapshot.unreadFeedbackReplies
             FeedbackUnreadStore.replaceIfCurrent(feedbackRevision, unread?.total ?: 0,
                 unread?.items.orEmpty().map { it.id }.toSet())
+            NotificationUnreadStore.update(
+                snapshot.notifications?.unreadCount ?: 0,
+                snapshot.notifications?.latestAt,
+            )
             imSessionCoordinator?.onStartupSummary(currentSession.user.id, snapshot.im)
         }
 
@@ -271,6 +278,7 @@ class MainStartupCoordinator(
                 if (refreshed.user.id != currentSession.user.id) {
                     SyncPrefs.clearAccountState(activity)
                     FeedbackUnreadStore.clear()
+                    NotificationUnreadStore.clear()
                     feedbackReplyCoordinator.reset()
                 }
                 AccountSessionStore.save(activity, refreshed)
@@ -281,6 +289,7 @@ class MainStartupCoordinator(
                     SyncPrefs.clearAccountState(activity)
                     AccountSessionStore.clear(activity)
                     FeedbackUnreadStore.clear()
+                    NotificationUnreadStore.clear()
                     feedbackReplyCoordinator.reset()
                     account.restriction?.takeIf { it.reason == "ACCOUNT_BANNED" }?.let {
                         PmMessage.error(activity, formatAccountBanMessage(activity, it.banExpiresAt))

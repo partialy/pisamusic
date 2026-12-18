@@ -35,6 +35,7 @@ import {
 import { resolveUserPermissions, type PublicUserPermissions } from "../db/userPermissionStore";
 import { applyUserPermissionsToBootstrap } from "./userPermissionService";
 import { buildStartupImSummary, type StartupImSummary } from "./im/imUnreadService";
+import { buildStartupNotificationSummary, type StartupNotificationSummary } from "./notificationService";
 
 export class StartupServiceBlockedError extends Error {
   readonly code = -233;
@@ -67,6 +68,7 @@ export type AndroidStartupResult = {
   sidebarMenu: PublicSidebarMenuConfig;
   userPermissions: PublicUserPermissions;
   im: StartupImSummary;
+  notifications: StartupNotificationSummary;
 };
 
 export type DesktopStartupResult = {
@@ -82,6 +84,7 @@ export type DesktopStartupResult = {
   sidebarMenu: PublicSidebarMenuConfig;
   userPermissions: PublicUserPermissions;
   im: StartupImSummary;
+  notifications: StartupNotificationSummary;
 };
 
 export type ExecuteStartupInput = {
@@ -170,7 +173,7 @@ async function executeStartupCommon<TDevice extends DeviceReportResult>(params: 
   const authedUser = auth && !auth.ban ? auth.user : null;
 
   if (authedUser) await associateReportedDevice(device,authedUser.id,params.input.clientIp);
-  const [account, unreadMessages, userPermissions, unreadFeedbackReplies, im] = await Promise.all([
+  const [account, unreadMessages, userPermissions, unreadFeedbackReplies, im, notifications] = await Promise.all([
     resolveAccountPayload(rawToken, auth),
     listUnreadForIdentity(
       {
@@ -187,6 +190,8 @@ async function executeStartupCommon<TDevice extends DeviceReportResult>(params: 
     ),
     // 私有 IM 摘要按登录账号实时读取，不建立 WS，异常不伪装为 0
     buildStartupImSummary(authedUser?.id ?? null, params.input.absolutizeUrl),
+    // 站内通知中心未读摘要按登录账号实时读取
+    buildStartupNotificationSummary(authedUser?.id ?? null),
   ]);
 
   return {
@@ -199,6 +204,7 @@ async function executeStartupCommon<TDevice extends DeviceReportResult>(params: 
     unreadMessages,
     unreadFeedbackReplies,
     im,
+    notifications,
     agreement: buildAgreementPayload(cfg, body.agreementVersion),
   };
 }
@@ -238,6 +244,7 @@ export async function executeAndroidStartup(
     sidebarMenu,
     userPermissions: common.userPermissions,
     im: common.im,
+    notifications: common.notifications,
   };
 }
 
@@ -278,6 +285,7 @@ export async function executeDesktopStartup(
     sidebarMenu,
     userPermissions: common.userPermissions,
     im: common.im,
+    notifications: common.notifications,
   };
 }
 

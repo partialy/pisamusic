@@ -21,6 +21,7 @@ import { isCredentialSource, type CredentialSource } from "./pool";
 import { prepareKgSubmissionDevice, preparePendingKgDevice } from "./kgContributionDevice";
 import { isKgDeviceSource, persistKgCredentialDevice, moveKgDevice, assertKgDeviceIdentity, normalizeKgDeviceCookie } from "./kgCredentialDevice";
 import { boundRefreshTask, refreshResource, pauseBoundRefreshTask, syncBoundRefreshTask } from "./credentialRefreshSchedule";
+import { sendTemplatedNotification } from "../notificationService";
 
 export class CredentialContributeError extends Error {
   constructor(message: string, public readonly status = 400, public readonly code = status) {
@@ -324,6 +325,16 @@ export async function decideContributionSubmission(id: string, raw: unknown, act
         [row.credential_id, row.fingerprint, decision, reason, now, id]);
       await addContributionValidationLog(tx, { credentialId: row.credential_id, userId: row.user_id, source: row.source,
         trigger: automatic?"auto_review":"manual_review", result: decision, reason, actor, detail: { ...check.detail, submissionId: id, checkStatus: check.status }, now });
+      await sendTemplatedNotification({
+        userId: row.user_id,
+        templateCode: decision === "approved" ? "firefly_submission_approved" : "firefly_submission_rejected",
+        dedupeKey: `firefly-review:${id}`,
+        variables: {
+          source: row.source.toUpperCase(),
+          reason,
+        },
+        db: tx,
+      }).catch(() => undefined);
       return currentSubmissionView(tx, { ...row, decision, reason, updated_at: now });
     });
   } catch (error) {

@@ -98,6 +98,8 @@
       <HeaderGridMenuEntry />
       <!-- 联系作者 IM 入口 -->
       <ImHeaderEntry />
+      <!-- 站内通知中心入口 -->
+      <NotificationHeaderEntry />
       <!-- 反馈未读入口：有未读才显示，无未读完全不渲染 -->
       <FeedbackUnreadEntry v-if="feedbackHasUnread" />
       <!-- 快捷设置（合并定时关闭与原设置下拉功能） -->
@@ -165,6 +167,7 @@ import ElectronOperation from "./ElectronOperation.vue";
 import { SleepTimerModal } from "./sleepTimer";
 import HeaderGridMenuEntry from "./sidebar/HeaderGridMenuEntry.vue";
 import ImHeaderEntry from "./im/ImHeaderEntry.vue";
+import NotificationHeaderEntry from "./notifications/NotificationHeaderEntry.vue";
 import FeedbackUnreadEntry from "./feedback/FeedbackUnreadEntry.vue";
 import PlaylistLinkImportDialog from "./playList/PlaylistLinkImportDialog.vue";
 import ThemeModeSegmented from "./setting/basic/ThemeModeSegmented.vue";
