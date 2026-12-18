@@ -10,6 +10,7 @@
 - 弹窗关闭、销毁、身份变化都会递增 renderer 请求代次并清空旧内容；身份变化后需重新获取，复制前再查 main 权威 revision。离线缓存随进程退出释放；本功能未新增持久化表或通用设置键。
 
 - Header 设置菜单的“链接导入歌单”复用 `playList/PlaylistLinkImportDialog.vue`。`utils/playlistShareLinkParser.ts` 解析 KG/WY 公开歌单。`playlist/musicServicePlaylistLink.ts` 支持 QQ 的 `y.qq.com/n/ryqq/playlist/{id}` 和 `y.qq.com/n3/other/pages/details/playlist.html?id={id}`，只保留唯一正整数 ID，经 main 固定分页获取曲目并打开在线详情。入口支持匿名访问，短链接暂不支持。
+- QQ 和网易云在线歌单曲目优先使用 main 持有的个人 Cookie。私有网关请求绕过公共缓存，连续分页和 QQ 分享快照检查会话标识。两源拉取失败提示检查对应平台三方账号。
 - 在线详情的“转为本地歌单”使用 `playlist/onlinePlaylistBatchLoader.ts` 固定页大小读取全集，核对身份、原始数量、首尾版本与可用曲目 ID，再调用 `onlinePlaylistConversion.ts` 单次组合事务。加载可取消、保存不可中断；每次转换产生新 UUID，携带加载开始的账号世代，禁止晚响应保存到新账号。歌曲去重，明确空歌单可保存，部分加载不能转存；转换只保存曲目信息。
 
 - 桌面端歌曲/歌单详情统一使用 `common/MediaDetailDialog.vue` / `AppModal`，由 `MainLayout` 常驻挂载；`share/mediaDetailRoute.ts` 在 renderer 内存传递详情对象，不把本地路径与大对象写进路由。分享邀请只传 UUID，再由 main 读取公开分享接口。旧 `/media/detail` 仅消费历史 query 后回到来源页或首页，不再提供独立详情页面。

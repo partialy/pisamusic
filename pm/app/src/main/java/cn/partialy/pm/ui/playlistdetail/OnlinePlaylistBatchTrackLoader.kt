@@ -55,6 +55,7 @@ class OnlinePlaylistBatchTrackLoader @Inject constructor(
         var total = -1
         val kgUseOffset = source == SongType.KG && kgRepository.supportsPlaylistOffsetPaging(publicOnly)
         val kgPageSize = if (kgUseOffset) resolveDynamicBatchSize(totalHint) else PAGE_SIZE
+        val wySessionKey = if (source == SongType.WY) wyRepository.playlistSessionKey() else null
         fun snapshot(complete: Boolean = false, failed: Boolean = false) = OnlinePlaylistLoadState(
             if (complete) accumulator.songs() else accumulator.partialWithSeed(),
             complete, failed, offset, accumulator.skippedCount,
@@ -88,7 +89,7 @@ class OnlinePlaylistBatchTrackLoader @Inject constructor(
                     SongType.WY -> {
                         requestedPageSize = PAGE_SIZE
                         val response = withTimeout(60000) {
-                            wyRepository.getPlaylistTrackAll(playlistId, PAGE_SIZE, offset, publicOnly = publicOnly).getOrThrow()
+                            wyRepository.getPlaylistTrackAll(playlistId, PAGE_SIZE, offset, expectedSessionKey = wySessionKey).getOrThrow()
                         }
                         check(response.code == null || response.code == 200) { "Missing successful playlist response" }
                         val raw = response.songs ?: error("Missing playlist songs")

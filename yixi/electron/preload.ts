@@ -428,6 +428,7 @@ const musicApiIpc = {
   }) => ipcRenderer.invoke("music:search-playlists", cloneIpcPayload(payload)),
   getKgPlaylistTags: () => ipcRenderer.invoke("music:kg-playlist-tags"),
   parseOnlinePlaylist: (payload: { source: import("../src/musicQuality/musicSourceRuntime").MusicServiceSource; link: string }) => ipcRenderer.invoke("music:playlist-parse", cloneIpcPayload(payload)),
+  getPlaylistSessionKey: (source: "qq" | "wy") => ipcRenderer.invoke("music:playlist-session-key", source),
   getPlaylistTags: (payload: { source: "kg" | "wy" | import("../src/musicQuality/musicSourceRuntime").MusicServiceSource }) =>
     ipcRenderer.invoke("music:playlist-tags", cloneIpcPayload(payload)),
   getTopPlaylists: (payload: {
@@ -459,7 +460,8 @@ const musicApiIpc = {
   getPlaylistTracks: (payload: {
     source: "kg" | "wy" | import("../src/musicQuality/musicSourceRuntime").MusicServiceSource;
     id: string;
-  forceRefresh?: boolean;
+    expectedSessionKey?: string | null;
+    forceRefresh?: boolean;
     offset?: number;
     page?: number;
     pageSize?: number;

@@ -407,7 +407,7 @@ class NativeMusicClient @Inject internal constructor(
         dto
     }
     suspend fun wyPlaylistDetail(id: String): WyPlaylistDetailAuthorityResponse = withContext(Dispatchers.IO) {
-        val r = wyOk(wy("/api/v6/playlist/detail", mapOf("id" to id, "n" to 100000, "s" to 0)))
+        val r = wyOk(wy("/api/v6/playlist/detail", mapOf("id" to id, "n" to 100000, "s" to 0), cookie = ""))
         val dto = gson.fromJson(r.toString(), WyPlaylistDetailAuthorityResponse::class.java)
         val list = requireNotNull(dto.playlist)
         check(list.id?.toString() == id && list.privacy == 0 && list.cloudTrackCount == 0) { "歌单身份或公开性未确认" }
@@ -420,7 +420,7 @@ class NativeMusicClient @Inject internal constructor(
         check(ids.size == list.trackCount) { "歌单完整曲目ID未确认" }
         val expected = ids.drop(offset).take(size)
         if (expected.isEmpty()) return@withContext WyPlaylistTrackAllResponse(emptyList(), 200)
-        val r = wyOk(wy("/api/v3/song/detail", mapOf("c" to gson.toJson(expected.map { mapOf("id" to it) })), weapi = true))
+        val r = wyOk(wy("/api/v3/song/detail", mapOf("c" to gson.toJson(expected.map { mapOf("id" to it) })), cookie = "", weapi = true))
         val dto = gson.fromJson(r.toString(), WyPlaylistTrackAllResponse::class.java)
         check(dto.songs?.map { it.id } == expected) { "歌单曲目ID或顺序异常" }
         dto

@@ -349,13 +349,14 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
     }
 
     private suspend fun loadPlaylistInitial(playlistId: String, forceRefresh: Boolean = false) {
+        val sessionKey = wyCookieRepository.playlistSessionKey()
         val firstResult = withContext(Dispatchers.IO) {
             wyCookieRepository.getPlaylistTrackAll(
                 id = playlistId,
                 limit = FIRST_PAGE_SIZE,
                 offset = 0,
                 forceRefresh = forceRefresh,
-                publicOnly = intent.getBooleanExtra(EXTRA_PUBLIC_ONLY, false),
+                expectedSessionKey = sessionKey,
             )
         }
         val first = firstResult.getOrNull()
@@ -363,9 +364,8 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
             if (first == null || first.songs == null || (first.code != null && first.code != 200)) {
                 if (contentAdapter.visibleSongCount == 0) {
                     contentAdapter.setFirstPageFailed(firstResult.exceptionOrNull())
-                } else {
-                    cn.partialy.pm.ui.message.PmMessage.warning(this@WyPlaylistDetailActivity, R.string.playlist_partial_load_warning)
                 }
+                cn.partialy.pm.ui.message.PmMessage.warning(this@WyPlaylistDetailActivity, R.string.playlist_account_load_failed)
                 return@withContext
             }
             val mapped = first.songs.orEmpty().mapNotNull { it.toSongInfoOrNull() }
@@ -386,7 +386,7 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
                 apiPageSize = FIRST_PAGE_SIZE,
             )
             if (raw.size >= FIRST_PAGE_SIZE) {
-                loadAllRemainingTracks(playlistId, raw.size, apiTotal, raw.map { it.id }, forceRefresh)
+                loadAllRemainingTracks(playlistId, raw.size, apiTotal, raw.map { it.id }, sessionKey, forceRefresh)
             } else {
                 contentAdapter.finishPagination()
                 playlistTrackTotalHint = mapped.size
@@ -396,7 +396,7 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
     }
 
     /** 分批流式加载歌单全部剩余歌曲（offset-based） */
-    private fun loadAllRemainingTracks(playlistId: String, loadedCount: Int, totalCount: Int, firstIds: List<Long?>, forceRefresh: Boolean = false) {
+    private fun loadAllRemainingTracks(playlistId: String, loadedCount: Int, totalCount: Int, firstIds: List<Long?>, sessionKey: String, forceRefresh: Boolean) {
         allTracksLoadJob?.cancel()
         contentAdapter.setLoadingRemaining(true)
         allTracksLoadJob = lifecycleScope.launch {
@@ -408,7 +408,10 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
                 val seen = hashSetOf<List<Long?>>(firstIds)
                 while (isActive && page <= 10000) {
                     val data = withContext(Dispatchers.IO) {
-                        wyCookieRepository.getPlaylistTrackAll(id = playlistId, limit = pageSize, offset = offset, forceRefresh = forceRefresh, publicOnly = intent.getBooleanExtra(EXTRA_PUBLIC_ONLY, false)).getOrNull()
+                        wyCookieRepository.getPlaylistTrackAll(
+                            id = playlistId, limit = pageSize, offset = offset, forceRefresh = forceRefresh,
+                            expectedSessionKey = sessionKey,
+                        ).getOrNull()
                     }
                     if (data == null || (data.code != null && data.code != 200)) { failed = true; break }
                     val raw = data.songs
@@ -428,7 +431,7 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
                     contentAdapter.finishPagination()
                     playlistTrackTotalHint = contentAdapter.currentSongs.size
                     headerController.updateHeader(trackCountText = getString(R.string.playlist_track_count_compact, contentAdapter.currentSongs.size))
-                    if (failed) cn.partialy.pm.ui.message.PmMessage.warning(this@WyPlaylistDetailActivity, getString(R.string.playlist_partial_load_warning))
+                    if (failed) cn.partialy.pm.ui.message.PmMessage.warning(this@WyPlaylistDetailActivity, R.string.playlist_account_load_failed)
                 }
             }
         }

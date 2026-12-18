@@ -2,6 +2,7 @@ package cn.partialy.pm.network.qq
 
 import cn.partialy.pm.network.config.ConfigManager
 import retrofit2.http.GET
+import retrofit2.http.Header
 import retrofit2.http.Path
 import retrofit2.http.Query
 import retrofit2.http.Tag
@@ -84,6 +85,9 @@ interface QqApiService {
         @Path("id") id: String,
         @Query("page") page: Int = 1,
         @Query("num") num: Int = 100,
+        @Header("X-Music-Credential") credential: String? = null,
+        @Header("X-ApiCache-Bypass") bypassCache: String? = if (credential != null) "1" else null,
+        @Header("Cache-Control") cacheControl: String? = if (credential != null) "no-store" else null,
     ): QqApiResponse<QqPlaylistDetailData>
 
     @GET("qq/recommend/get_recommend_songlist")

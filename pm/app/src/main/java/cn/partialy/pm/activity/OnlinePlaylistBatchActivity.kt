@@ -215,6 +215,9 @@ class OnlinePlaylistBatchActivity : BaseDownloadActivity() {
                     sourceSongs = state.songs
                     complete = state.complete
                     loadFailed = state.failed
+                    if (loadFailed && (source == SongType.WY || source == SongType.QQ)) {
+                        PmMessage.warning(this@OnlinePlaylistBatchActivity, R.string.playlist_account_load_failed)
+                    }
                     if (complete) selectedKeys.retainAll(sourceSongs.mapTo(mutableSetOf(), ::playlistSongKey))
                     runFilter(resetWindow = false)
                     render()

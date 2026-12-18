@@ -613,6 +613,7 @@ type PlaylistTracksParams = {
   source: "kg" | "wy" | import("../musicQuality/musicSourceRuntime").MusicServiceSource;
   id: string;
   publicOnly?: boolean;
+  expectedSessionKey?: string | null;
   forceRefresh?: boolean;
   offset?: number;
   page?: number;
@@ -1034,7 +1035,8 @@ type ElectronIpcApi = {
   searchMusic: <T = any>(payload: MusicSearchParams) => Promise<T>;
   searchSuggest: (payload: MusicSuggestParams) => Promise<string[]>;
   searchPlaylists: <T = any>(payload: PlaylistSearchParams) => Promise<T>;
-  parseOnlinePlaylist: (payload: { source: import("../musicQuality/musicSourceRuntime").MusicServiceSource; link: string }) => Promise<{ playlist: import("./song").CommonPlaylist; songs: import("./song").Song[] }>;
+  parseOnlinePlaylist: (payload: { source: import("../musicQuality/musicSourceRuntime").MusicServiceSource; link: string }) => Promise<{ playlist: import("./song").CommonPlaylist; songs: import("./song").Song[]; sessionKey?: string | null }>;
+  getPlaylistSessionKey: (source: "qq" | "wy") => Promise<string | null>;
   getKgPlaylistTags: <T = any>() => Promise<T>;
   getPlaylistTags: <T = any>(payload: PlaylistTagsParams) => Promise<T>;
   getTopPlaylists: <T = any>(payload: TopPlaylistParams) => Promise<T>;
