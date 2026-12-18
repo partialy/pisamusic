@@ -1,4 +1,7 @@
 {
+  "scripts": {
+    "verify:rules": "node scripts/check-rule-assets.mjs"
+  },
   "devDependencies": {
     "@iconify-vue/streamline-plump": "^1.0.3",
     "@iconify-vue/tabler": "^1.0.15"

@@ -9,7 +9,7 @@
 - **触发条件**：推送至 `main` 分支，且变更路径命中 `server/.*`、`.workflow/deploy-server.yml` 或 `deploy/deploy-server.sh`。
 - **构建逻辑**：
   1. 若运行镜像低于 Node 22，自动从 `npmmirror` 下载安装 Node `v22.22.3`；
-  2. 通过 `pnpm` + `npmmirror` 安装依赖并运行 `pnpm --dir server build:release`（`dist/` 排除测试文件 + `admin` Vite 构建）；
+  2. 通过 `pnpm` 和 `npmmirror` 安装后端、Admin、H5 的锁定依赖，运行 `pnpm --dir server build:release`。后端排除测试，Admin 和 H5 分别构建。
   3. 打包纯净发布包并通过 `deploy/deploy-server.sh` 自动保留近 3 版产物快照、按需更新依赖、`rsync` 原子替换（保护 `.env`、`data/`、`uploads/`、`.user.ini`、`.well-known/`）、宝塔 `pm_server.sh` 重启与健康探活回滚。
 - 数据库备份通过宝塔计划任务独立执行，流水线解包后直接进入发布流程。
 

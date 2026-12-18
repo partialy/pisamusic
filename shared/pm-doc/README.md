@@ -6,7 +6,7 @@
 
 - 生成跨端产物：`node shared/pm-doc/generate.mjs`
 - 校验产物同步：`node shared/pm-doc/generate.mjs --check`
-- 运行服务端协议与服务单测：`pnpm --dir server build && node --test server/dist/services/pmDocService.spec.js`
+- 运行服务端协议与服务单测：`pnpm --dir server test:pm-doc`
 
 ## 约定
 

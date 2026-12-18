@@ -32,6 +32,9 @@ function verifyTestEntries() {
         if (!requireFile(config, label)) continue;
         const includes = read(config).match(/\binclude\s*:\s*\[([^\]]+)]/s)?.[1] ?? "";
         const globs = [...includes.matchAll(/["']([^"']+)["']/g)].map(match => module + "/" + match[1]);
+        for (const glob of globs) {
+          if (!/[?*{}\[\]]/.test(glob)) requireFile(glob, label);
+        }
         if (!globs.some(glob => [...files].some(file => path.matchesGlob(file, glob)))) {
           errors.push(label + " 未匹配任何可入库的测试 " + config);
         }
@@ -62,7 +65,7 @@ function headingAnchor(text) {
 }
 
 function verifyRuleLinks() {
-  const entries = /^(?:AGENTS\.md|(?:pm|yixi|server(?:\/(?:admin|app-h5))?)\/AGENTS\.md|(?:agents|pm\/agents|yixi\/agents|server\/agents)\/[^/]+\.md)$/;
+  const entries = /^(?:AGENTS\.md|(?:pm|yixi|server(?:\/(?:admin|app-h5))?)\/AGENTS\.md|(?:agents|pm\/agents|yixi\/agents|server\/(?:admin\/)?agents)\/[^/]+\.md)$/;
   const docs = [...files].filter(file => entries.test(file) && !/^(?:RULE_AUDIT_|CLIENT_REQUEST_CACHE_V1)/.test(path.basename(file)) && !file.includes("_PLAN"));
   let count = 0;
   for (const doc of docs) {
@@ -91,9 +94,38 @@ function verifyNewAssets() {
   }
 }
 
+function verifyReleaseInputs() {
+  const source = "server/package.json";
+  const { scripts } = JSON.parse(read(source));
+  for (const command of ["build:prod", "--dir admin build", "--dir app-h5 build"]) {
+    if (!scripts["build:release"].includes(command)) errors.push(source + " 的发布构建缺少 " + command);
+  }
+  const prod = JSON.parse(read("server/tsconfig.build.json"));
+  for (const suffix of ["spec", "case", "test"]) {
+    if (!prod.exclude.some(pattern => pattern.endsWith("*." + suffix + ".ts"))) {
+      errors.push("生产 TypeScript 构建未排除 " + suffix + " 用例");
+    }
+  }
+  const required = ["dist", "web-admin", "web-h5", "frontend-html", "package.json", "pnpm-lock.yaml"];
+  const allowed = new Set([...required, "static", "discover", ".env.example"]);
+  for (const workflow of [".github/workflows/deploy-server.yml", ".workflow/deploy-server.yml"]) {
+    const copies = new Set([...read(workflow).matchAll(/\bcp\s+(?:-[a-z]+\s+)?((?:server\/\S+\s+)+)\/tmp\/release-pkg/g)]
+      .flatMap(match => match[1].trim().split(/\s+/).map(file => file.slice("server/".length))));
+    for (const file of required) {
+      if (!copies.has(file)) errors.push(workflow + " 发布包缺少 " + file);
+    }
+    for (const file of copies) {
+      if (!allowed.has(file)) errors.push(workflow + " 发布包包含未登记的输入 " + file);
+    }
+  }
+}
+
 verifyTestEntries();
 verifyNewAssets();
-if (!process.argv.includes("--entries-only")) verifyRuleLinks();
+if (!process.argv.includes("--entries-only")) {
+  verifyRuleLinks();
+  verifyReleaseInputs();
+}
 for (const protocol of ["pm-action", "pm-doc"]) {
   execFileSync(process.execPath, ["shared/" + protocol + "/generate.mjs", "--check"], { cwd: root, stdio: "inherit" });
 }

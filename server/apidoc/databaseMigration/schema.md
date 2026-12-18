@@ -2,7 +2,7 @@
 
 ## 启动准入
 
-业务 Schema 当前 V40，迁移引擎 V2。原 `schema_migrations` 账本保留，新增可空 `validation_revision`、`verified_at`、`verified_fingerprint` 元数据。已有账本必须通过结构检查后建立可信基线。FAST 只检查最新版本、指纹、可信标记、迁移异常与安装复制标记。FULL 每次执行结构检查。FAST 无法发现已建立基线后发生的全部人工结构漂移。
+业务 Schema 版本以 [SCHEMA_VERSION](../../src/db/schema/version.ts) 为准。迁移引擎为 V2。原 `schema_migrations` 账本保留，新增可空 `validation_revision`、`verified_at`、`verified_fingerprint` 元数据。已有账本必须通过结构检查后建立可信基线。FAST 只检查最新版本、指纹、可信标记、迁移异常与安装复制标记。FULL 每次执行结构检查。FAST 无法发现已建立基线后发生的全部人工结构漂移。
 
 MySQL 通过专用连接级锁执行注册表迁移；每个旧迁移处理器继续管理自己的 DDL 意图和中断账本。SQLite 以 BEGIN IMMEDIATE 保证升级及账本原子性；V38→V39→V40 按独立脚本执行，早期 SQLite 旧账本使用历史兼容基线，不伪造逐版本记录。目标复制不继承源库可信标记，恢复后首次启动重新验证。禁止手工改版本号。
 

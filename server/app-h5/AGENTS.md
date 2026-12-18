@@ -45,17 +45,10 @@
    - 通过 requestHostSystemApi 统一发起 GET/POST 请求；宿主从可信系统服务获取 Admin 配置的 Origin、路径、鉴权模式及查询参数白名单。H5 不提供 URL、凭证或请求头；不得绕过代理直连业务接口。
    - SDK 兼容安全 WebMessage 通道、PC Promise 与历史回调。仅授权 Admin 预览或独立 DEV 可读取固定公开配置接口。
 
-## 5. 已上线页面路由清单
+## 5. 路由和验收
 
-- `/`：服务中心首页（`PlaceholderPages.tsx` -> `ServiceHomePage`）
-- `/quota-rules`：下载配额说明（`QuotaRulesPage.tsx`）
-- `/quality`：音质说明（`QualityGuidePage.tsx`）
-- `/quota`：下载配额查询（`QuotaQueryPage.tsx`）
-- `/checkin`：每日签到（`CheckinPage.tsx`）
-- `/checkin/history`：签到记录流水（`CheckinHistoryPage.tsx`）
-- `/redeem`：兑换码中心（`RedeemPage.tsx` / `useRedeem.ts`），规则读取动态配置 `redeem_rule`（HTML），兑换及记录通过宿主系统接口代理；`useRedemptionHistory` 共享分页与账号变更逻辑，Mobile Sheet / Desktop Modal 分别展示，后台预览仅模拟记录且不消耗真实兑换码。
-- 音质说明通过宿主代理读取 /api/config/h5-music-sources，展示启用音源及后台配置音质；Admin 授权预览和独立 DEV 可直读固定公开配置。新增 H5 专用业务数据接口统一使用 `/api/v1/biss/**`，由 Server 注册真实路由及 Manifest，再通过 Admin 按精确方法和路径授权。已有接口不迁移，不新增宿主专用方法。
-
-- `/docs` 常见问题列表、`/docs/:id` 图文详情：Mobile/Desktop 独立布局，复用 `useFaq.ts` 标题/正文服务端分页搜索与 `useSafeHtmlNodes` 安全渲染。公共导航及 `/api/v1/biss/faq/list`、`/api/v1/biss/faq/detail` 登记 apiCalls；Admin iframe 模拟数据，不调用真实业务接口。详情返回保留关键词，PC Shell 统一标题与导航。不得新增宿主专用桥接。
-
-- 下载配额查询页（Mobile/Desktop）兼容 Server 可选 `deviceQuota` 及账号/设备单日硬上限，分别展示各周期剩余，不将设备上限误显示为账号权益。
+- 页面路径、打开方式和接口依赖以 [页面清单](src/pages/manifest.ts)为准。导航总开关优先，单页显式设置覆盖 ready 回退，预览采用 Admin 当前草稿。
+- 新业务接口使用 `/api/v1/biss/**`，由 Server 注册并同步页面清单，再按精确方法、路径和固定查询字段授权。加密业务请求统一经宿主代理。
+- 配额说明使用固定文案。提升配额按 `gain_method` 的启用状态、VIP 和配置顺序筛选。设备硬上限与账号权益分别渲染。左侧关闭按钮调用宿主 close。
+- FAQ 保留搜索关键词和分页。兑换记录做账号隔离。两端各自渲染，后台预览使用模拟数据。
+- 运行 `pnpm --dir server/app-h5 test:manifest` 检查双端路由、接口和导航，再运行 H5 构建。

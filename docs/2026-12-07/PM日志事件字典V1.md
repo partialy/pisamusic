@@ -7,11 +7,11 @@
 - **等级（`level`）**：`DEBUG(10)`、`INFO(20)`、`WARN(30)`、`ERROR(40)`、`FATAL(50)`。正式包默认禁止持久化 `DEBUG`。
 - **分类（`category`）**：`playback`、`download`、`search`、`network`、`source_match`、`crash`、`system`、`webview`。
 - **关联标识**：`trace_id`（业务主链路）、`span_id` / `parent_span_id`（子步骤/网络 Span）、`session_id`（播放会话）、`account_scope`（本地不透明账号隔离哈希，访客固定为 `guest`，历史未知归属为 `legacy_unknown`）。
-- **脱敏红线**：禁止记录搜索原词、Cookie、Authorization、Token、签名（`s/n/t/sign`）、`dfid` 原值、完整临时下载 URL、绝对本地私有文件路径与未经脱敏的原始请求/响应正文；URL 仅保留 `scheme://host/path`（长签名路径段替换为 `<sig>`）与白名单技术 Query 参数（`id/page/pagesize/limit/offset/type/source/quality/version/platform`）。
+- **诊断字段保留策略**。采集到的排障字段按原值保留，例如 Authorization、DFID、搜索词和 URL 的诊断参数。通用处理器屏蔽密码类字段，并限制 JSON 结构、深度和大小。各事件仍按自身采集范围生成内容。
 
 ## 2. 各模块事件字典
 
-| 分类 (`category`) | 事件名 (`event_name`) | 典型等级 | 核心脱敏字段 (`payload_json`) | 说明 |
+| 分类 (`category`) | 事件名 (`event_name`) | 典型等级 | 核心字段 (`payload_json`) | 说明 |
 | --- | --- | --- | --- | --- |
 | `search` | `search_submit` | INFO | `entry`、`source`、`page`、`keyword_len` | 统一搜索提交入口（不含原词） |
 | `search` | `suggestion_start` / `suggestion_end` / `suggestion_cancel` | INFO | `source`、`keyword_len`、`result_count`、`duration_ms` | 联想提示词生命周期与取消 |
@@ -30,8 +30,8 @@
 
 ## 4. PM Logger V2（2026-12-11）
 
-- 成功请求仅保存 method/host/path/技术 URL 摘要、HTTP 状态、媒体类型/长度及阶段耗时；失败（包括 HTTP 200 业务失败）才附带脱敏详情。业务码按 QQ/网易/酷狗及系统信封区分，不统一按非零判错。
-- 网络响应通过有界 peekBody（4096 字节）读取，不消费 Retrofit 响应流、不重发；只允许有限公开 API 的结构化白名单字段。敏感 API、签名资源、对象存储、图片/音频/流式数据不保存正文。Cookie、Token、签名、搜索原词及未知值默认隐藏；仍受 8 KiB payload、等级、留存及上报预算约束。
+- 成功请求保存 method、host、path、URL 摘要、HTTP 状态、媒体类型和阶段耗时。失败（包括 HTTP 200 业务失败）附带有界详情。业务码按 QQ、网易、酷狗及系统信封分别判定。
+- 网络响应通过有界 peekBody（4096 字节）读取，避免消费 Retrofit 响应流或重发。私有接口与媒体的正文采集限制保留，结构化详情和日志等级、留存与上报预算分别执行。
 - Trace 通过协程 ThreadContextElement 在创建 Call 时转换为不可变 Request tag；各请求独立 spanId，捕获账号 scope；分页继承业务根 Trace。合并的同一公共缓存请求只记一次实际网络请求（归属发起该 flight 的 Trace），不得伪造重复 HTTP 事件。
 - 系统持久日志在加解密拦截器外层，响应仍为加密信封时标记解密失败；协议 res-dec: 1 保留。DNS/TCP/TLS/TTFB 为可获得的阶段时间，连接池复用或未完成阶段可能无值；HTTP 摘要耗时到响应头/诊断采集，不等同于流媒体下载全量耗时。
 

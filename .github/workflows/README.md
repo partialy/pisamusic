@@ -10,6 +10,7 @@
 - **构建产物**：
   - `server/dist/`（基于 `server/tsconfig.build.json`，排除 `*.spec.ts` / `*.case.ts` / `*.test.ts`）
   - `server/web-admin/`（Admin 管理后台）
+  - `server/web-h5/`（客户端内嵌业务页面和页面清单）
   - `server/frontend-html/`（静态官网）
   - `server/static/`、`server/discover/`、`package.json`、`pnpm-lock.yaml`、`.env.example`
 - **服务器部署拓扑（`/www/wwwroot/node/pm-server`）**：
@@ -19,6 +20,7 @@
     - 官网：`pisamusic.partialy.cn` -> `/www/wwwroot/node/pm-server/frontend-html`
   - 部署脚本 `deploy/deploy-server.sh` 自动保护 `.env`、`data/`、`uploads/`、`.user.ini`、`.well-known/`，保留近 3 版产物快照并在健康检查失败时自动回滚。
   - 数据库备份通过宝塔计划任务独立执行，流水线解包后直接进入发布流程。
+  - 本地运行 `pnpm verify:rules`，核对两套工作流的发布包输入及生产构建的测试排除规则。
 
 ### 需配置的 GitHub Secrets（Environment: `ali-deploy`）
 
