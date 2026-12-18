@@ -5,6 +5,7 @@ import { MonotonicClockFilter, computeDriftControl } from "./clockSync";
 import { LanLinkClientSession } from "./clientSession";
 import { LanDiscoveryService, type DiscoveredLanHost } from "./discoveryService";
 import { LanLinkHostService } from "./hostService";
+import { LanLinkPreferences, type PreferenceStorage } from "./preferences";
 import {
   computeBroadcastAddress,
   isUsableLanIpv4,
@@ -348,5 +349,36 @@ describe("UDP discovery + HostService + ClientSession end-to-end", () => {
       goodClient.disconnect();
       await host.stop();
     }
+  });
+});
+
+describe("LanLinkPreferences persistence", () => {
+  it("persists deviceId, host sync config, per-peer offsets and lastClientOffset across reloads", () => {
+    const store = new Map<string, unknown>();
+    const storage: PreferenceStorage = {
+      getSetting<T>(key: string) {
+        return store.has(key) ? { value: store.get(key) as T } : null;
+      },
+      setSetting(key: string, value: unknown) {
+        store.set(key, JSON.parse(JSON.stringify(value)));
+      },
+    };
+
+    const prefs1 = new LanLinkPreferences();
+    prefs1.load(storage);
+    const createdId = prefs1.deviceId;
+    prefs1.saveHost(false, { driftToleranceMs: 25, syncBufferMs: 120 });
+    prefs1.remember("client", "host-phone-1", -35);
+    prefs1.remember("host", "client-phone-2", 20);
+    prefs1.flush();
+
+    const prefs2 = new LanLinkPreferences();
+    prefs2.load(storage);
+    expect(prefs2.deviceId).toBe(createdId);
+    expect(prefs2.pinRequired).toBe(false);
+    expect(prefs2.config).toEqual({ driftToleranceMs: 25, syncBufferMs: 120 });
+    expect(prefs2.offset("client", "host-phone-1")).toBe(-35);
+    expect(prefs2.offset("host", "client-phone-2")).toBe(20);
+    expect(prefs2.lastClientOffset).toBe(-35);
   });
 });

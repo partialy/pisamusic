@@ -44,7 +44,7 @@
           <Radio :size="26" />
         </div>
         <div class="hero-copy">
-          <h3>开启局域网主设备</h3>
+          <h3>开启内网组播主设备</h3>
           <p>本机统一解码并向同一 Wi-Fi 下的手机和电脑低延迟推送 48kHz PCM 音频流。</p>
         </div>
         <div class="idle-options">
@@ -154,7 +154,7 @@
             </div>
 
             <div v-if="snap.members.length === 0" class="empty-tip">
-              暂无子设备加入，在其他设备打开「局域网联动 → 连接主设备」即可扫描配对
+              暂无子设备加入，在其他设备打开「内网组播 → 连接主设备」即可扫描配对
             </div>
 
             <div v-else class="member-list">
@@ -290,7 +290,7 @@
 
         <n-button secondary round type="error" block @click="lanLink.disconnect()">
           <template #icon><LogOut :size="15" /></template>
-          断开局域网连接
+          断开内网组播
         </n-button>
       </div>
 
@@ -351,7 +351,11 @@
             <span class="muted-tag">路由器禁广播时使用</span>
           </div>
           <div class="manual-row">
-            <n-input v-model:value="manualIp" placeholder="主设备 IP（如 192.168.1.118）" size="small" />
+            <n-input
+              v-model:value="manualIp"
+              placeholder="主设备 IP（如 192.168.1.118）"
+              size="small"
+              @update:value="manualHostId = undefined" />
             <n-input v-model:value="manualPort" placeholder="端口" size="small" style="width: 84px;" />
             <n-input v-model:value="pinInput" placeholder="4位PIN" maxlength="4" size="small" style="width: 92px;" />
             <n-button
@@ -432,6 +436,14 @@ watch(
 );
 
 watch(
+  () => snap.value.pinRequired,
+  (required) => {
+    hostPinRequired.value = required;
+  },
+  { immediate: true },
+);
+
+watch(
   () => snap.value.role,
   (role) => {
     if (role === "HOST") activeTab.value = "host";
@@ -458,7 +470,7 @@ function switchTab(tab: "host" | "client"): void {
 
 async function handleStartHost(): Promise<void> {
   const ok = await lanLink.startHost(hostPinRequired.value);
-  if (ok) window.$message?.success?.("局域网主设备已启动");
+  if (ok) window.$message?.success?.("内网组播主设备已启动");
 }
 
 function toggleHostPin(): void {

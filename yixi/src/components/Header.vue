@@ -146,7 +146,7 @@
     <SleepTimerModal v-model:show="sleepTimerVisible" />
     <AppModal
       v-model:show="lanLinkVisible"
-      title="局域网联动"
+      title="内网组播"
       :icon="RadioIcon"
       :width="lanLinkStore.isHost ? 660 : 520"
     >
@@ -489,10 +489,10 @@ const quickSettingOptions = computed(() => {
   const theme = sidebarMenuStore.builtinItem("theme");
   const dark = themeStore.resolvedColorScheme === "dark";
   const lanLinkLabel = lanLinkStore.isHost
-    ? `局域网联动（主设备 · ${lanLinkStore.snapshot.members.length}台）`
+    ? `内网组播（主设备 · ${lanLinkStore.snapshot.members.length}台）`
     : lanLinkStore.isClient
-      ? "局域网联动（同步中）"
-      : "局域网联动";
+      ? "内网组播（同步中）"
+      : "内网组播";
   const options: DropdownOption[] = [
     ...(showSleepEntry
       ? [

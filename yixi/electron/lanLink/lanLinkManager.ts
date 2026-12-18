@@ -148,9 +148,9 @@ export class LanLinkManager extends EventEmitter {
       try {
         await action();
       } catch (error) {
-        console.warn("局域网联动操作失败", error);
+        console.warn("内网组播操作失败", error);
         await this.shutdown();
-        this.errorMessage = "局域网联动启动失败，请检查网络和端口占用";
+        this.errorMessage = "内网组播启动失败，请检查网络和端口占用";
       } finally {
         this.transition = null;
         this.emitState();
@@ -254,17 +254,20 @@ export class LanLinkManager extends EventEmitter {
       platform: this.detectPlatform(),
       appVersion: this.appVersion,
     });
-    const saved = params.deviceOffsetMs ?? this.preferences.offset("client", params.hostIdHint);
+    const exactSaved = params.deviceOffsetMs ?? this.preferences.offset("client", params.hostIdHint);
+    const initialOffset = exactSaved ?? this.preferences.lastClientOffset;
     session.on("welcome", ({ hostId }: { hostId: string }) => {
       if (this.clientSession !== session) return;
       this.calibrationTone = false;
-      if (saved === undefined) {
+      if (exactSaved === undefined) {
         const exact = this.preferences.offset("client", hostId);
-        if (exact !== undefined) session.setLocalDeviceOffset(exact);
+        if (exact !== undefined) {
+          session.restoreSavedOffset(exact);
+        }
       }
     });
     session.on("offsetChanged", (id: string | null, ms: number) => {
-      if (this.clientSession === session && id) this.preferences.remember("client", id, ms);
+      if (this.clientSession === session) this.preferences.remember("client", id ?? "", ms);
     });
     session.on("stateChanged", () => { if (this.clientSession === session) this.emitState(); });
     session.on("streamReset", (payload) => {
@@ -292,14 +295,14 @@ export class LanLinkManager extends EventEmitter {
     session.on("terminated", (result) => {
       if (this.clientSession !== session) return;
       this.calibrationTone = false;
-      this.errorMessage = result.message ?? (result.type === "session.kick" ? "已被主设备移出" : "主设备已停止联动");
+      this.errorMessage = result.message ?? (result.type === "session.kick" ? "已被主设备移出" : "主设备已停止组播");
       this.role = "IDLE";
       this.clientSession = null;
       this.emitState();
     });
 
     this.clientSession = session;
-    session.connect({ ...params, deviceOffsetMs: saved, hasSavedOffset: saved !== undefined });
+    session.connect({ ...params, deviceOffsetMs: initialOffset, hasSavedOffset: exactSaved !== undefined });
   }
 
   pushHostPcmFrame(pcmPayload: Uint8Array, sampleCount: number = LAN_LINK_AUDIO.samplesPerChannelPerFrame, playAtHostUs?: number, epoch?: number): void {

@@ -189,7 +189,7 @@ export const useLanLinkStore = defineStore("lanLink", () => {
 
   function ensureMutualExclusion(): boolean {
     if (useListenTogetherStore().enabled) {
-      window.$message?.warning?.("请先退出「一起听」房间，再开启局域网联动");
+      window.$message?.warning?.("请先退出「一起听」房间，再开启内网组播");
       return false;
     }
     return true;

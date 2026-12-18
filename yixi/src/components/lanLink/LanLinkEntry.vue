@@ -13,7 +13,7 @@
 
   <AppModal
     v-model:show="showPanel"
-    title="局域网联动"
+    title="内网组播"
     :icon="Radio"
     :width="lanLink.isHost ? 660 : 520">
     <LanLinkPanel />
@@ -38,9 +38,9 @@ const lanLink = useLanLinkStore();
 const showPanel = ref(false);
 
 const entryTitle = computed(() => {
-  if (lanLink.isHost) return `局域网主设备（${lanLink.snapshot.members.length} 台已连）`;
-  if (lanLink.isClient) return "局域网同步播放中";
-  return "局域网多设备联动";
+  if (lanLink.isHost) return `内网组播主设备（${lanLink.snapshot.members.length} 台已连）`;
+  if (lanLink.isClient) return "内网组播同步播放中";
+  return "内网组播";
 });
 
 onMounted(() => {

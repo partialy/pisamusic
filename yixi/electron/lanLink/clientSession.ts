@@ -115,6 +115,7 @@ export class LanLinkClientSession extends EventEmitter {
   private syncState: LanLinkSyncState = "CALIBRATING";
   private syncConfig: LanLinkSyncConfig = clampSyncConfig({});
   private deviceOffsetMs = 0;
+  private ignoreHostOffsetUntilUs = 0;
   private muted = false;
   private volume = 1.0;
   private playback: LanLinkPlaybackSnapshot | null = null;
@@ -171,6 +172,7 @@ export class LanLinkClientSession extends EventEmitter {
     this.disconnectInternal(false);
     this.intentionalClose = false;
     this.resumeToken = null;
+    this.ignoreHostOffsetUntilUs = 0;
     this.connectParams = { ...params };
     this.deviceOffsetMs = clampDeviceOffsetMs(params.deviceOffsetMs ?? this.deviceOffsetMs);
     this.lastReject = null;
@@ -194,6 +196,12 @@ export class LanLinkClientSession extends EventEmitter {
       this.sendEnvelope("sync.client_offset", { deviceOffsetMs: this.deviceOffsetMs });
     }
     this.emitState();
+  }
+
+  /** 手动 IP 直连在 auth.welcome 拿到 hostId 后恢复本机已存偏移，并短暂屏蔽主设备紧随下发的旧偏移回写。 */
+  restoreSavedOffset(offsetMs: number): void {
+    this.ignoreHostOffsetUntilUs = nowMonotonicUs() + 300_000;
+    this.setLocalDeviceOffset(offsetMs);
   }
 
   setLocalMuted(muted: boolean): void {
@@ -390,8 +398,13 @@ export class LanLinkClientSession extends EventEmitter {
         if (typeof p.muted === "boolean") this.muted = p.muted;
         if (typeof p.volume === "number") this.volume = Math.max(0, Math.min(1, p.volume));
         if (typeof p.deviceOffsetMs === "number") {
-          this.deviceOffsetMs = clampDeviceOffsetMs(p.deviceOffsetMs);
-          this.emit("offsetChanged", this.hostId, this.deviceOffsetMs);
+          const suppressInitial =
+            this.ignoreHostOffsetUntilUs > 0 && nowMonotonicUs() <= this.ignoreHostOffsetUntilUs;
+          this.ignoreHostOffsetUntilUs = 0;
+          if (!suppressInitial) {
+            this.deviceOffsetMs = clampDeviceOffsetMs(p.deviceOffsetMs);
+            this.emit("offsetChanged", this.hostId, this.deviceOffsetMs);
+          }
         }
         this.emit("clientControl", p);
         this.emitState();
