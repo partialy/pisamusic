@@ -1,0 +1,207 @@
+[
+  {
+    "input": {
+      "source": "kg",
+      "id": "11111111111111111111111111111111",
+      "name": "Fixture KG",
+      "singer": "Test",
+      "album": "Album",
+      "durationMs": 185000,
+      "extra": {
+        "audio_id": "123",
+        "album_audio_id": "456",
+        "album_id": "789",
+        "token": "never expose"
+      },
+      "qualityFacts": [
+        {
+          "type": "128k",
+          "hash": "11111111111111111111111111111111",
+          "size": "3.5M"
+        },
+        {
+          "type": "flac",
+          "hash": "22222222222222222222222222222222"
+        }
+      ]
+    },
+    "requested": "flac",
+    "expected": {
+      "source": "kg",
+      "name": "Fixture KG",
+      "singer": "Test",
+      "albumName": "Album",
+      "types": [
+        {
+          "type": "128k",
+          "size": "3.5M",
+          "hash": "11111111111111111111111111111111"
+        },
+        {
+          "type": "flac",
+          "size": null,
+          "hash": "22222222222222222222222222222222"
+        }
+      ],
+      "_types": {
+        "128k": {
+          "size": "3.5M",
+          "hash": "11111111111111111111111111111111"
+        },
+        "flac": {
+          "size": null,
+          "hash": "22222222222222222222222222222222"
+        }
+      },
+      "interval": "03:05",
+      "albumId": "789",
+      "songmid": "123",
+      "hash": "11111111111111111111111111111111",
+      "albumAudioId": "456"
+    }
+  },
+  {
+    "input": {
+      "source": "wy",
+      "id": "1234",
+      "name": "Fixture",
+      "singer": "Test",
+      "extra": {},
+      "qualityFacts": [
+        {
+          "type": "128k"
+        }
+      ]
+    },
+    "requested": "128k",
+    "expected": {
+      "source": "wy",
+      "name": "Fixture",
+      "singer": "Test",
+      "albumName": "",
+      "types": [
+        {
+          "type": "128k",
+          "size": null
+        }
+      ],
+      "_types": {
+        "128k": {
+          "size": null
+        }
+      },
+      "songmid": "1234"
+    }
+  },
+  {
+    "input": {
+      "source": "kw",
+      "id": "2345",
+      "name": "Fixture",
+      "singer": "Test",
+      "extra": {},
+      "qualityFacts": [
+        {
+          "type": "128k"
+        }
+      ]
+    },
+    "requested": "128k",
+    "expected": {
+      "source": "kw",
+      "name": "Fixture",
+      "singer": "Test",
+      "albumName": "",
+      "types": [
+        {
+          "type": "128k",
+          "size": null
+        }
+      ],
+      "_types": {
+        "128k": {
+          "size": null
+        }
+      },
+      "songmid": "2345"
+    }
+  },
+  {
+    "input": {
+      "source": "qq",
+      "id": "MID123",
+      "name": "Fixture",
+      "singer": "Test",
+      "extra": {
+        "songmid": "MID123",
+        "media_mid": "MEDIA123",
+        "song_id": "345",
+        "album_mid": "ALBUM123"
+      },
+      "qualityFacts": [
+        {
+          "type": "128k"
+        }
+      ]
+    },
+    "requested": "128k",
+    "expected": {
+      "source": "tx",
+      "name": "Fixture",
+      "singer": "Test",
+      "albumName": "",
+      "types": [
+        {
+          "type": "128k",
+          "size": null
+        }
+      ],
+      "_types": {
+        "128k": {
+          "size": null
+        }
+      },
+      "songmid": "MID123",
+      "strMediaMid": "MEDIA123",
+      "songId": "345",
+      "albumMid": "ALBUM123"
+    }
+  },
+  {
+    "input": {
+      "source": "migu",
+      "id": "CONTENT123",
+      "name": "Fixture",
+      "singer": "Test",
+      "extra": {
+        "song_id": "SONG123",
+        "copyright_id": "COPY123"
+      },
+      "qualityFacts": [
+        {
+          "type": "128k"
+        }
+      ]
+    },
+    "requested": "128k",
+    "expected": {
+      "source": "mg",
+      "name": "Fixture",
+      "singer": "Test",
+      "albumName": "",
+      "types": [
+        {
+          "type": "128k",
+          "size": null
+        }
+      ],
+      "_types": {
+        "128k": {
+          "size": null
+        }
+      },
+      "songmid": "SONG123",
+      "copyrightId": "COPY123"
+    }
+  }
+]

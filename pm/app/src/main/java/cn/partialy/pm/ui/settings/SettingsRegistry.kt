@@ -56,6 +56,8 @@ internal object SettingsRegistry {
         cn.partialy.pm.permission.PmPermission.entries.forEach { permission ->
             item(PermissionSettingsActivity::class.java, R.string.permission_settings_title, permission.name, permission.title, summary = permission.summary)
         }
+        items += Entry(context.getString(R.string.custom_source_title), context.getString(R.string.settings_labs_title),
+            destination = CustomSourceActivity::class.java, keywords = "脚本 导入 LX 取链 JS 音源")
         items += Entry(context.getString(R.string.audio_analysis_title), context.getString(R.string.settings_labs_title),
             destination = AudioAnalysisActivity::class.java, keywords = "PCM FFT BPM spectrum waveform beat rhythm")
         items += Entry("NFC 音乐贴纸", context.getString(R.string.settings_labs_title), destination = cn.partialy.pm.nfc.ui.NfcCenterActivity::class.java, keywords = "碰一碰 写入标签")

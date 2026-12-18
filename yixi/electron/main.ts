@@ -21,6 +21,7 @@ import { setupClientLogsIpc } from "./ipc/clientLogsIpc";
 import { startClientLogs,stopClientLogs,recordCrashSpool } from "./clientLogs/service";
 import { recordDiagnostic } from "./clientLogs/capture";
 import { setupMusicApiIpc } from "./ipc/musicIpc";
+import { setupCustomSourceIpc } from "./ipc/customSourceIpc";
 import { setupArtistIpc } from "./ipc/artistIpc";
 import { setupPersistenceIpc } from "./ipc/persistenceIpc";
 import { setupSystemIpc } from "./ipc/systemIpc";
@@ -265,6 +266,7 @@ function setupAppIpc() {
   setupSystemIpc(startOnlineServices);
   setupDirectMessageIpc();
   setupMusicApiIpc();
+  setupCustomSourceIpc(() => mainWindow, join(currentDir, "custom-source-worker.js"));
   setupArtistIpc();
   setupPersistenceIpc();
   setupUtilsIpc();

@@ -813,3 +813,6 @@
 - `electron/credentialContribution/localKgLogin.ts` 与 `localLogin.ts`：按 Server loginModes/clientMethods/remoteMethods 能力选择本地或 Server 授权。KG/KL 支持本地扫码、短信及多账号选择，显式授权、consentVersion、Pisa 账号和设备绑定核验后走既有 /contribute 契约（submissionSource=yixi，clientFlow=local_v1），同一会话 idempotencyKey 重试，不自动重试不确定投稿。WY/QQ 维持 Server 支持范围。独立授权会话不读取个人/KLAUTO 的 Token，只有账号设备元组复用。
 - KG 三方账号、KL 三方账号、KLAUTO、萤火本地投稿共用 source + userid 的设备库；首次绑定后复用完整 DFID/MID/GUID。旧 KG 同 UID 完整设备元组先纳入设备库；不以匿名 DFID 替代个人绑定。KL 互导入在原有独立账号库和修订号校验基础上补齐设备绑定，目标仍按显式确认复制 Token，不同步领取计划/记录；历史身份字段不完整时要求重新登录而不猜测绑定。
 - 仅复用仓库已有官方认证协议实现，未新增 Server 接口。已完成 31/31 模拟专项测试（萤火11、协议与账号20），21 TS、3 Vue SFC 语法解析通过，未执行真实扫码、短信发送、真实投稿、全量 TypeScript 类型检查或构建。KG 每日推荐仍是原已知边界。待与最新 dev 同步后集中验收。
+
+- 自定义音源 V1（主业务入口已接入，待验收）：electron/customSource/ 负责注册表、管理 IPC、musicInfo 严格转换、QuickJS-WASM 独立子进程、受控 HTTP、有界调度及按版本熔断；UI 使用现有 window.electronAPI.customSource*，禁止 Renderer/主进程直接执行脚本或播放返回 URL。实际播放/下载已接入独立安全媒体传输，真实音源、实际计次和安装包验收待完成。见 ../shared/custom-source/README.md。
+- 自定义音源计次：本地脚本播放与下载不计次，仅 Server 代理取链沿用现有成功计次。下载模式独立，默认 builtin；混合批次在 worker 中逐首按设置串行取链，仅 Server 候选进入预检，纯内置批次沿用旧预检。自定义资源身份锁定，保留权限校验，不复用代理缓存/断点，恢复从零下载；不开发自定义下载断点续传，不保留其续传校验器；本地播放暂不写物理缓存。

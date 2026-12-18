@@ -1,0 +1,128 @@
+{
+  "kg": {
+    "source": "kg",
+    "id": "22222222222222222222222222222222",
+    "name": "Fixture",
+    "singer": "Test",
+    "qualityFacts": [],
+    "rows": [
+      {
+        "Audioid": "123",
+        "MixSongID": "456",
+        "AlbumID": "789",
+        "FileHash": "11111111111111111111111111111111",
+        "HQFileHash": "22222222222222222222222222222222",
+        "SQFileHash": "33333333333333333333333333333333",
+        "ResFileHash": "44444444444444444444444444444444",
+        "SuperFileHash": "55555555555555555555555555555555",
+        "token": "not exported"
+      }
+    ]
+  },
+  "wy": {
+    "source": "wy",
+    "id": "1234",
+    "name": "Fixture",
+    "singer": "Test",
+    "qualityFacts": [],
+    "entries": [
+      {
+        "quality": "standard",
+        "exists": true,
+        "size": 1048576
+      },
+      {
+        "quality": "higher",
+        "exists": true,
+        "size": 2000000
+      },
+      {
+        "quality": "exhigh",
+        "exists": false,
+        "size": 3000000
+      },
+      {
+        "quality": "lossless",
+        "exists": true,
+        "size": 10485760
+      },
+      {
+        "quality": "hires",
+        "exists": true,
+        "size": 0
+      },
+      {
+        "quality": "jymaster",
+        "exists": true,
+        "size": 20000000
+      }
+    ]
+  },
+  "qq": {
+    "source": "qq",
+    "id": "MID123",
+    "name": "Fixture",
+    "singer": "Test",
+    "extra": {
+      "media_mid": "MEDIA123"
+    },
+    "qualityFacts": [],
+    "entries": [
+      {
+        "quality": "standard",
+        "exists": true,
+        "size": 1048576
+      },
+      {
+        "quality": "high",
+        "exists": true,
+        "size": 3145728
+      },
+      {
+        "quality": "lossless",
+        "exists": true,
+        "size": 10485760
+      },
+      {
+        "quality": "master",
+        "exists": true,
+        "size": 20000000
+      }
+    ]
+  },
+  "kw": {
+    "source": "kw",
+    "id": "2345",
+    "name": "Fixture",
+    "singer": "Test",
+    "qualityFacts": [],
+    "rows": [
+      {
+        "id": 999,
+        "quality": {
+          "standard": {
+            "size": "1MB"
+          }
+        }
+      },
+      {
+        "id": 2345,
+        "album_id": 678,
+        "quality": {
+          "standard": {
+            "size": "1.23MB"
+          },
+          "exhigh": {
+            "size": "0MB"
+          },
+          "lossless": {
+            "size": "20.5MB"
+          },
+          "hires": {
+            "size": "unknown"
+          }
+        }
+      }
+    ]
+  }
+}

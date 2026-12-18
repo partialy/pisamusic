@@ -55,6 +55,7 @@ class PlayUrlGetter @Inject constructor(
     private val deviceRequest: DeviceBoundSystemRequest,
     private val personalCloudRepository: PersonalCloudRepository,
     private val cookieManager: MusicCookieManager,
+    internal val customRouting: cn.partialy.pm.customsource.resolver.BusinessResourceRouting,
 ) {
     internal fun originRouteIdentity(song: SongInfo): String? {
         if (song.isPersonalCloud) {

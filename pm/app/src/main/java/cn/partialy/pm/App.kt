@@ -57,6 +57,9 @@ class App : Application(), coil.ImageLoaderFactory {
     private var appLaunchBroadcastRequested = false
 
     override fun onCreate() {
+        // 隔离 UID 仅运行脚本 Service；禁止 Hilt 注入及任何主进程初始化。
+        // Application.onCreate 本身为空；主进程仍正常调用 Hilt 生成的 super。
+        if (android.os.Process.isIsolated()) return
         super.onCreate()
         TagOptionSingleton.getInstance().isAndroid = true
         MusicSourceRuntime.bind(configManager::getRuntimeBootstrapState, configManager::isLocalMode)
@@ -89,6 +92,21 @@ class App : Application(), coil.ImageLoaderFactory {
         )
         GlobalExceptionHandler.init(this, BuildConfig.DEBUG)
         PmLoggerRuntime.bind(pmLogger, this)
+        cn.partialy.pm.customsource.CustomSourceDiagnostics.bind {
+            val scope=PmLoggerRuntime.currentAccountScopeOrGuest()
+            val sink:(cn.partialy.pm.customsource.CustomSourceDiagnosticEvent)->Unit={ event ->
+                pmLogger.log(
+                    category=cn.partialy.pm.logging.LogCategory.SYSTEM,
+                    level=if(event.outcome=="failed")cn.partialy.pm.logging.LogLevel.WARN else cn.partialy.pm.logging.LogLevel.INFO,
+                    eventName="custom_source_operation",
+                    fields=mapOf("action" to event.action,"versionFingerprint" to event.versionFingerprint),
+                    trace=cn.partialy.pm.logging.trace.TraceContext(event.traceId,event.traceId),
+                    outcome=event.outcome,source=when(event.source){"tx"->"qq";"mg"->"migu";else->event.source},
+                    durationMs=event.durationMs,errorCode=event.errorCode,accountScope=scope,
+                )
+            }
+            sink
+        }
         bindLoggingPolicyRuntime()
         legacyLogMigrator.startAsync()
         logRetentionManager.scheduleMaintenance()

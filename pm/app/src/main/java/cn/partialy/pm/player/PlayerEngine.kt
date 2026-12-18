@@ -1570,6 +1570,8 @@ class PlayerEngine(
         val player = exoPlayer ?: return null
         val item = player.currentMediaItem ?: return null
         val song = playlistManager.playList.value.getOrNull(player.currentMediaItemIndex) ?: return null
+        val custom=item.localConfiguration?.uri?.let(cn.partialy.pm.customsource.security.CustomPlaybackHandles::find)
+        if(custom!=null&&custom.songId==song.id&&custom.source==song.type.name)return custom.qualityKey
         return playbackMediaCache.qualityKeyOf(song, item)?.substringBefore(MUSIC_SERVICE_CACHE_SEPARATOR)
     }
 
@@ -2820,6 +2822,7 @@ class PlayerEngine(
         mediaSession?.release()
         mediaSession = null
         player?.release()
+        cn.partialy.pm.customsource.security.CustomPlaybackHandles.clear()
         cancelActiveFullCache()
         playbackMediaCache.shutdown()
         playbackSourceStateStore.clear()

@@ -254,3 +254,16 @@
 - `electron/credentialContribution/localKgLogin.ts` 与 `localLogin.ts`：按 Server loginModes/clientMethods/remoteMethods 能力选择本地或 Server 授权。KG/KL 支持本地扫码、短信及多账号选择，显式授权、consentVersion、Pisa 账号和设备绑定核验后走既有 /contribute 契约（submissionSource=yixi，clientFlow=local_v1），同一会话 idempotencyKey 重试，不自动重试不确定投稿。WY/QQ 维持 Server 支持范围。独立授权会话不读取个人/KLAUTO 的 Token，只有账号设备元组复用。
 - KG 三方账号、KL 三方账号、KLAUTO、萤火本地投稿共用 source + userid 的设备库；首次绑定后复用完整 DFID/MID/GUID。旧 KG 同 UID 完整设备元组先纳入设备库；不以匿名 DFID 替代个人绑定。KL 互导入在原有独立账号库和修订号校验基础上补齐设备绑定，目标仍按显式确认复制 Token，不同步领取计划/记录；历史身份字段不完整时要求重新登录而不猜测绑定。
 - 仅复用仓库已有官方认证协议实现，未新增 Server 接口。已完成 31/31 模拟专项测试（萤火11、协议与账号20），21 TS、3 Vue SFC 语法解析通过，未执行真实扫码、短信发送、真实投稿、全量 TypeScript 类型检查或构建。KG 每日推荐仍是原已知边界。待与最新 dev 同步后集中验收。
+
+## 自定义音源 V1 逻辑基础（2026-12-14）
+- [x] 共享 LX 基础事件/HTTP/工具桥接、双端注册表与导入/更新/回滚管理。
+- [x] Yixi 独立 Worker/WASM、有界队列、按版本熔断、管理 IPC；PM QuickJS 1.1.3、isolatedProcess Service、网络代理、Hilt 管理单例和 StateFlow（源码实现）。
+- [x] 双端 ResourceProviderRouter、授权门及旧任务取消；KG/WY/QQ/KW/MG musicInfo 严格转换及共享测试；运行诊断接入既有 system 分类。
+- [x] 专项验证：PM Windows JVM/JNI 22/22、Yixi 29/29，专项 TypeScript 检查通过。
+- [ ] PM Android 完整构建/隔离 Service 真机回归、Yixi 安装包 Worker/WASM、实际公网音源及媒体安全验收。
+- [ ] MG 逐首音质及 QQ 缺失媒体 MID 补全、自定义物理缓存、真实音源和 Server 实际计次联调。
+- [ ] 完整 LX 脚本兼容及 updateAlert 产品提示。
+- [x] 双端 UI 已合入（d77fd1af），PM Hilt/StateFlow/隔离测试、Yixi IPC 对接；KG/WY/QQ/KW 逐首元数据适配已编码；主业务播放入口已接入，待真机及安装包验收。
+- [x] 计次规则：本地自定义播放、下载免计次；Server 代理成功计次规则不变。独立 downloadMode（默认 builtin）、路由结果计次归属与安全媒体传输原语已实现。
+- [x] 实际播放器、下载任务与独立媒体传输已接入；混合批次逐首决定 Provider，只有 Server 候选才预检，6+4 模拟测试仅调用 4 次 Server 分支。自定义资源独立身份锁定，恢复从零下载（用户明确无需断点续传），不复用代理缓存/断点。代码 9ff50754、9b14a400。
+- [x] 兼容性回归 e421a831：全零 Hash 拒绝、PM dispatch 前能力校验、LX console 空实现、桌面旧会话取消及本地下载流关闭、明确无资源才回退。MG 仅存在平台级音质目录，逐首证据仍缺失。

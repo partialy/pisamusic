@@ -58,6 +58,7 @@ class DownloadManager private constructor(private val context: Context) {
         callback: DownloadCallback,
         resumeInfo: DownloadResumeInfo? = null,
         downloadSource: SongType = songInfo.type,
+        localAllowed: (() -> Boolean)? = null,
     ) {
         if (resumeInfo != null) DownloadTransferKernel.setResumeInfo(taskId, resumeInfo)
         val embedMetadata = songInfo.type != SongType.LOCAL
@@ -171,7 +172,8 @@ class DownloadManager private constructor(private val context: Context) {
             album = album,
             lyric = lyric,
             sourceInfo = sourceInfo,
-            requestHeaders = musicServiceMediaHeaders(downloadSource, url),
+            requestHeaders = if(localAllowed==null)musicServiceMediaHeaders(downloadSource,url)else emptyMap(),
+            localAllowed = localAllowed,
             callback = kernelCallback,
         )
     }

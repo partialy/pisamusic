@@ -11,7 +11,10 @@ plugins {
 
 android {
     namespace = "cn.partialy.pm"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
+    sourceSets.getByName("main").assets.srcDir(rootProject.file("../shared/custom-source/protocol"))
 
     defaultConfig {
         applicationId = "cn.partialy.pm"
@@ -93,6 +96,7 @@ hilt {
 }
 
 dependencies {
+    implementation("io.github.dokar3:quickjs-kt:1.1.3")
     // AndroidX 核心库
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.webkit)
