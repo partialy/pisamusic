@@ -3,6 +3,7 @@ package cn.partialy.pm.lanlink
 import android.content.Context
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.util.Log
 import cn.partialy.pm.lanlink.audio.LanHostTapAudioProcessor
 import cn.partialy.pm.lanlink.client.LanClientAudioPlayer
 import cn.partialy.pm.lanlink.client.LanLinkClientSession
@@ -145,6 +146,14 @@ object LanLinkManager {
         hostService = host
         currentRole = LanLinkRole.HOST
         acquireWifiLock(ctx)
+        hostMembersCollectJob?.cancel()
+        hostMembersCollectJob = scope.launch {
+            host.membersFlow.collect { members ->
+                Log.i("LanLink", "HOST members updated: count=${members.size}")
+                publishSnapshot()
+            }
+        }
+        Log.i("LanLink", "HOST started on port=$boundPort pinRequired=$pinRequired")
 
         val disc = ensureDiscovery(ctx)
         disc.startHostAnnounce {
@@ -213,6 +222,7 @@ object LanLinkManager {
                     hardResyncCount = hardResyncCount,
                 )
                 _state.value = _state.value.copy(
+                    clientState = session.stateFlow.value,
                     clientDriftMs = driftMs,
                     clientBufferFillMs = bufferFillMs,
                 )

@@ -6,9 +6,11 @@ import android.media.AudioTimestamp
 import android.media.AudioTrack
 import android.os.Process
 import android.os.SystemClock
+import android.util.Log
 import cn.partialy.pm.lanlink.audio.LanJitterBuffer
 import cn.partialy.pm.lanlink.protocol.LanLinkBinaryFrame
 import cn.partialy.pm.lanlink.protocol.LanLinkProtocol
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -97,12 +99,13 @@ class LanClientAudioPlayer(
         val audioTimestamp = AudioTimestamp()
         var writtenFrames = 0L
         var lastMetricsReportMs = 0L
+        var lastLogMs = 0L
 
         try {
             track.play()
             while (running.get()) {
                 val nowUs = SystemClock.elapsedRealtimeNanos() / 1000L
-                val latencyUs = estimateOutputLatencyUs(track, audioTimestamp, writtenFrames, nowUs)
+                val (latencyUs, tsOk) = estimateOutputLatencyUs(track, audioTimestamp, writtenFrames)
                 estimatedLatencyMs.set((latencyUs / 1000L).toInt())
 
                 val metrics = jitterBuffer.render(
@@ -134,6 +137,25 @@ class LanClientAudioPlayer(
                         metrics.hardResyncCount,
                     )
                 }
+                if (nowMs - lastLogMs >= 1000L) {
+                    lastLogMs = nowMs
+                    Log.i(
+                        "LanLink",
+                        String.format(
+                            Locale.ROOT,
+                            "CLIENT state=%s drift=%+.2fms buf=%dms lat=%dms(ts=%s) rate=%.4f drop=%d ur=%d resync=%d",
+                            metrics.syncState.name,
+                            metrics.driftMs,
+                            metrics.bufferFillMs,
+                            latencyUs / 1000L,
+                            tsOk,
+                            metrics.playbackRate,
+                            metrics.droppedFrames,
+                            metrics.underruns,
+                            metrics.hardResyncCount,
+                        ),
+                    )
+                }
             }
         } catch (_: Throwable) {
             // AudioTrack stop / release 退出循环
@@ -151,18 +173,17 @@ class LanClientAudioPlayer(
         track: AudioTrack,
         ts: AudioTimestamp,
         writtenFrames: Long,
-        nowUs: Long,
-    ): Long {
+    ): Pair<Long, Boolean> {
         if (track.getTimestamp(ts)) {
             val playedFrames = ts.framePosition
             val queuedFrames = (writtenFrames - playedFrames).coerceAtLeast(0L)
             // AudioTimestamp.nanoTime 使用 CLOCK_MONOTONIC (System.nanoTime)，不可与 elapsedRealtimeNanos 相减
             val tsAgeUs = ((System.nanoTime() - ts.nanoTime) / 1000L).coerceIn(0L, 500_000L)
             val estimatedUs = (queuedFrames * 1_000_000L / sampleRate) - tsAgeUs
-            if (estimatedUs in 0L..500_000L) return estimatedUs
+            if (estimatedUs in 0L..500_000L) return estimatedUs to true
         }
         val playbackHead = track.playbackHeadPosition.toLong() and 0xFFFFFFFFL
         val queuedFrames = (writtenFrames - playbackHead).coerceAtLeast(0L)
-        return (queuedFrames * 1_000_000L / sampleRate).coerceIn(0L, 400_000L)
+        return (queuedFrames * 1_000_000L / sampleRate).coerceIn(0L, 400_000L) to false
     }
 }

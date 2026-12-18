@@ -1,6 +1,7 @@
 package cn.partialy.pm.lanlink.audio
 
 import android.os.SystemClock
+import android.util.Log
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.BaseAudioProcessor
@@ -39,11 +40,12 @@ class LanHostTapAudioProcessor(
     )
 
     private var resampler: LanPcmResampler? = null
-    private val calibrationGen = LanCalibrationPulseGenerator(LanLinkProtocol.AUDIO_SAMPLE_RATE)
     private var localCalibrationGen: LanCalibrationPulseGenerator? = null
     private val frameBytes = ByteArray(LanLinkProtocol.AUDIO_PCM_BYTES_PER_FRAME)
     private var frameSampleCursor = 0
     private var currentFrameStartPtsUs = Long.MIN_VALUE
+    private var lastCalibrationEnabled = false
+    private var lastHostLogUs = 0L
 
     // ExoPlayer DefaultAudioSink 真实扬声器出声锚点（handleBuffer PTS 与 getCurrentPositionUs 同源）
     @Volatile private var lastSinkPositionUs: Long = Long.MIN_VALUE
@@ -130,7 +132,7 @@ class LanHostTapAudioProcessor(
         }
         frameSampleCursor = 0
         currentFrameStartPtsUs = Long.MIN_VALUE
-        calibrationGen.reset()
+        lastCalibrationEnabled = false
         localCalibrationGen?.reset()
         resetDelayRing(computeExtraDelayMs(hostStateProvider().syncBufferMs))
     }
@@ -163,7 +165,6 @@ class LanHostTapAudioProcessor(
             frameSampleCursor = 0
             currentFrameStartPtsUs = Long.MIN_VALUE
             resampler?.reset()
-            calibrationGen.reset()
             localCalibrationGen?.reset()
             resetDelayRing(extraDelayMs)
         }
@@ -178,6 +179,14 @@ class LanHostTapAudioProcessor(
         val sampleFrames = byteCount / frameSizeBytes
         val useCal = cfg.calibrationTone
         val calBaseRate = fmt.sampleRate
+        if (useCal != lastCalibrationEnabled) {
+            lastCalibrationEnabled = useCal
+            if (useCal) {
+                (localCalibrationGen ?: LanCalibrationPulseGenerator(calBaseRate).also {
+                    localCalibrationGen = it
+                }).reset()
+            }
+        }
         val batchStartPtsUs = nextInputPtsUs
         if (nextInputPtsUs != Long.MIN_VALUE) {
             nextInputPtsUs += sampleFrames.toLong() * 1_000_000L / fmt.sampleRate
@@ -191,23 +200,38 @@ class LanHostTapAudioProcessor(
         for (i in 0 until sampleFrames) {
             val lShort = localBuf.getShort(i * frameSizeBytes)
             val rShort = if (channels == 2) localBuf.getShort(i * frameSizeBytes + 2) else lShort
-            val lFloat = lShort / 32768f
-            val rFloat = rShort / 32768f
+            var lFloat = lShort / 32768f
+            var rFloat = rShort / 32768f
             val samplePtsUs = if (batchStartPtsUs != Long.MIN_VALUE) {
                 batchStartPtsUs + i.toLong() * 1_000_000L / fmt.sampleRate
             } else {
                 Long.MIN_VALUE
             }
 
+            // 单源叠加 1Hz 校准脉冲：同时进入本机输出和重采样推流，确保主/从机波形相位 100% 同源
+            if (useCal) {
+                val localGen = localCalibrationGen ?: LanCalibrationPulseGenerator(calBaseRate).also {
+                    localCalibrationGen = it
+                }
+                val pulse = localGen.nextSample()
+                if (pulse != 0f) {
+                    lFloat = (lFloat + pulse).coerceIn(-1f, 1f)
+                    rFloat = (rFloat + pulse).coerceIn(-1f, 1f)
+                    val nl = (lFloat * 32767f).roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+                    localBuf.putShort(i * frameSizeBytes, nl)
+                    if (channels == 2) {
+                        val nr = (rFloat * 32767f).roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+                        localBuf.putShort(i * frameSizeBytes + 2, nr)
+                    }
+                }
+            }
+
             tapResampler.pushStereo(lFloat, rFloat) { outL, outR ->
                 if (frameSampleCursor == 0) {
                     currentFrameStartPtsUs = samplePtsUs
                 }
-                val pulse = if (useCal) calibrationGen.nextSample() else 0f
-                val mixL = (outL + pulse).coerceIn(-1f, 1f)
-                val mixR = (outR + pulse).coerceIn(-1f, 1f)
-                val sL = (mixL * 32767f).roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
-                val sR = (mixR * 32767f).roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                val sL = (outL.coerceIn(-1f, 1f) * 32767f).roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                val sR = (outR.coerceIn(-1f, 1f) * 32767f).roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
 
                 val off = frameSampleCursor * 4
                 frameBytes[off] = (sL and 0xFF).toByte()
@@ -223,21 +247,6 @@ class LanHostTapAudioProcessor(
                     currentFrameStartPtsUs = Long.MIN_VALUE
                     val playAtHostUs = computeHostSpeakerPlayAtUs(framePtsUs, extraDelayMs, cfg.syncBufferMs)
                     onEncodedFrame(snapshotFrame, LanLinkProtocol.AUDIO_SAMPLES_PER_CH_PER_FRAME, playAtHostUs)
-                }
-            }
-
-            if (useCal) {
-                val localGen = localCalibrationGen ?: LanCalibrationPulseGenerator(calBaseRate).also {
-                    localCalibrationGen = it
-                }
-                val localPulse = localGen.nextSample()
-                if (localPulse != 0f) {
-                    val nl = ((lFloat + localPulse).coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
-                    localBuf.putShort(i * frameSizeBytes, nl)
-                    if (channels == 2) {
-                        val nr = ((rFloat + localPulse).coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
-                        localBuf.putShort(i * frameSizeBytes + 2, nr)
-                    }
                 }
             }
         }
@@ -289,12 +298,24 @@ class LanHostTapAudioProcessor(
             if (candidate != Long.MIN_VALUE) {
                 val leadUs = candidate - nowUs
                 if (leadUs in 40_000L..1_500_000L) {
+                    if (nowUs - lastHostLogUs >= 1_000_000L) {
+                        lastHostLogUs = nowUs
+                        Log.i(
+                            "LanLink",
+                            "HOST lead=${leadUs / 1000}ms anchorOk=${anchor != Long.MIN_VALUE} extraDelay=${extraDelayMs}ms",
+                        )
+                    }
                     return candidate
                 }
             }
         }
         // Sink 尚未上报有效播放头前的兜底：估算 ExoPlayer 默认缓冲 (~250ms) + 差额延迟
-        return nowUs + (maxOf(syncBufferMs, LanLinkProtocol.SYNC_BUFFER_DEFAULT_MS) * 1000L)
+        val fallbackMs = maxOf(syncBufferMs, LanLinkProtocol.SYNC_BUFFER_DEFAULT_MS)
+        if (nowUs - lastHostLogUs >= 1_000_000L) {
+            lastHostLogUs = nowUs
+            Log.i("LanLink", "HOST fallbackLead=${fallbackMs}ms framePtsOk=${framePtsUs != Long.MIN_VALUE}")
+        }
+        return nowUs + (fallbackMs * 1000L)
     }
 
     private fun computeExtraDelayMs(syncBufferMs: Int): Int =
@@ -305,7 +326,7 @@ class LanHostTapAudioProcessor(
         localCalibrationGen = null
         frameSampleCursor = 0
         currentFrameStartPtsUs = Long.MIN_VALUE
-        calibrationGen.reset()
+        lastCalibrationEnabled = false
         onSinkDiscontinuity()
         resetDelayRing(0)
         lastActive = false

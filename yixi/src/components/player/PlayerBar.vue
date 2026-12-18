@@ -89,7 +89,6 @@
       </n-button>
     </div>
     <div class="right">
-      <LanLinkEntry />
       <ListenTogetherEntry />
       <MusicQualityPicker
         :model-value="currentQualityKey"
@@ -224,7 +223,6 @@ import { usePlayerBarLyricStore } from "@/store/playerBarLyric";
 import { findLyricLineIndex } from "@/utils/lyricLine";
 import { usePlaybackCommands } from "@/listenTogether/playbackCommands";
 import ListenTogetherEntry from "@/components/listenTogether/ListenTogetherEntry.vue";
-import LanLinkEntry from "@/components/lanLink/LanLinkEntry.vue";
 import { useActionDialogs } from "@/action/actionDialogs";
 import { useDesktopLyricStore } from "@/store/desktopLyric";
 import { useThemeStore } from "@/store/theme";

@@ -197,12 +197,14 @@ class LanLinkClientSession(
         underruns: Int? = null,
         hardResyncCount: Int? = null,
     ) {
+        val stateChanged = syncState != null && syncState != this.syncState
         if (syncState != null) this.syncState = syncState
         if (driftMs != null) this.lastDriftMs = driftMs
         if (bufferFillMs != null) this.lastBufferFillMs = bufferFillMs
         if (droppedFrames != null) this.droppedFrames = droppedFrames
         if (underruns != null) this.underruns = underruns
         if (hardResyncCount != null) this.hardResyncCount = hardResyncCount
+        if (stateChanged) publishSnapshot()
     }
 
     fun resolvePlayAtClientUs(playAtHostUs: Long): Long =

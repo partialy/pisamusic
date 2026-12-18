@@ -285,6 +285,13 @@ class LanLinkActivity : BaseActivity() {
                 binding.hostCalibrationSub.text = "1Hz 滴答辅助对齐"
             }
             binding.hostMembersHeading.text = "已连接设备（${snap.members.size}/8）"
+            val song = musicController.currentSong.value
+            val artist = song?.artist.orEmpty()
+            binding.hostTrackSub.text = if (artist.isNotBlank()) {
+                "$artist · 正在向 ${snap.members.size} 台设备推流"
+            } else {
+                "播放任意歌曲即可同步推流（已连 ${snap.members.size} 台）"
+            }
             renderConnectedMembers(snap.members, snap.syncConfig.driftToleranceMs)
         }
 
