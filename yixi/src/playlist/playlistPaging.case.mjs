@@ -1,5 +1,5 @@
-import test from "node:test";
 import assert from "node:assert/strict";
+import { test } from "vitest";
 import { traversePlaylistPages } from "./playlistPaging.ts";
 const rows = (start, count) => Array.from({ length: count }, (_, i) => ({ id: String(start + i) }));
 const result = items => ({ items, rawCount: items.length, fingerprint: JSON.stringify(items.map(x => x.id)) });

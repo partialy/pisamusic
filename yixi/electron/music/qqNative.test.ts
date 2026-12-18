@@ -126,11 +126,11 @@ describe("QQ native protocol", () => {
     expect(parsePlaybackWordLyrics("qq", "", cases[0][1], false)).toEqual([]);
     expect(parsePlaybackWordLyrics("qq", "", "[00:01.000]Plain LRC", false)).toEqual([]);
   });
-  it("keeps default standard and accepts the configured 17 QQ tiers without enabling absent tiers", () => {
+  it("keeps default standard and enables the configured QQ tiers without requiring VIP", () => {
     const keys = ["aac_48","aac_96","ogg_96","standard","aac_192","ogg_192","high","ogg_320","ultra","lossless","master","dts_x","atmos","atmos_51","atmos_71","dolby","nac"];
     const bootstrap = { musicSources: { qualities: { qq: keys.map((value,rank)=>({key:"qq:"+value,value,label:value,rank:rank<11?rank:-1,downloadable:true})) } } };
     expect(getAllowedPlaybackOptions("qq","vip")).toHaveLength(1);
     expect(getAllowedPlaybackOptions("qq","vip",bootstrap)).toHaveLength(17);
-    expect(getVisibleQualityOptions("qq","account",bootstrap,false).filter(v=>v.enabled)).toHaveLength(1);
+    expect(getVisibleQualityOptions("qq","account",bootstrap,false).filter(v=>v.enabled)).toHaveLength(keys.length);
   });
 });

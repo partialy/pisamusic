@@ -1,5 +1,5 @@
-import test from "node:test";
 import assert from "node:assert/strict";
+import { test } from "vitest";
 import { parseQQStructured, parseQQLegacy } from "./QQLyricParser";
 import { LyricParser } from "./LyricParser";
 test("QQ independent tracks and millisecond timing",()=>{

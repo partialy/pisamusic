@@ -48,6 +48,8 @@
     "test:webhost": "vitest run --config vitest.webhost.config.ts",
     "test:firefly-sidebar": "vitest run --config vitest.firefly-sidebar.config.ts",
     "test:settings-center": "vitest run --config vitest.settings-center.config.ts",
+    "test:home-announcement": "vitest run --config vitest.home-announcement.config.ts",
+    "test:sync": "vitest run --config vitest.sync.config.ts",
     "test:artist": "vitest run --config vitest.artist.config.ts",
     "test:action": "vitest run --config vitest.action.config.ts",
     "test:lan-link": "vitest run --config vitest.lan-link.config.ts"

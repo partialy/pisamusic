@@ -28,28 +28,12 @@ raw
 *.sln
 *.sw?
 
-# Tests
-*.test.*
-*.spec.*
-*.test.ts
-*.spec.ts
-!electron/sync/syncService.test.ts
-!src/components/home/homeAnnouncement.test.ts
-vitest.config.ts
 userData/
-!electron/requestCache/*.test.ts
-!electron/lanLink/*.test.ts
-!src/utils/lanLink/*.test.ts
 
-# 统一图片上传专项测试需随源码提交
-!electron/images/imageCompression.test.ts
-!src/utils/api/cloudSubmitAPI.image.test.ts
-
-# 萤火计划与侧栏多彩图标专项测试需随源码提交
-!electron/credentialContribution/leaderboardHelper.test.ts
-!src/views/credentialContribution/fireflyRules.test.ts
-!src/utils/sidebarIconColor.test.ts
-
-# 三源歌手与本地收藏歌手专项测试需随源码提交
-!electron/music/artist/artist.test.ts
-!electron/database/favoriteArtistRepository.test.ts
+# 测试源码和构建入口随项目维护
+!/electron/**/*.test.ts
+!/electron/**/*.spec.ts
+!/src/**/*.test.ts
+!/src/**/*.spec.ts
+!/web/**/*.test.ts
+!/web/**/*.spec.ts

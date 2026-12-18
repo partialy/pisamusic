@@ -1,5 +1,5 @@
-import test from "node:test";
 import assert from "node:assert/strict";
+import { test } from "vitest";
 import { parseMusicServicePlaylistLink } from "./musicServicePlaylistLink.ts";
 test("verified public links and opaque IDs", () => {
   for (const [source, link] of [

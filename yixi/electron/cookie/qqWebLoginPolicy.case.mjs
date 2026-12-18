@@ -1,5 +1,5 @@
-import test from "node:test";
 import assert from "node:assert/strict";
+import { test } from "vitest";
 import { pickQqMusicSession, isQqLoginNavigation } from "./qqWebLoginPolicy.ts";
 test("QQ official HTTPS navigation only", () => {
  for (const url of ["https://y.qq.com/","https://xui.ptlogin2.qq.com/","https://open.weixin.qq.com/connect/qrconnect"]) assert.equal(isQqLoginNavigation(url), true);

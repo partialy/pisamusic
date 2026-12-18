@@ -2,3 +2,12 @@ dist
 .qwen/
 
 *.test.ts
+
+# 已纳入服务端专项命令的回归用例。
+!/src/config/runtimeConfigP0.spec.ts
+!/src/db/faultReportStore.spec.ts
+!/src/db/listenTogetherHistoryStore.spec.ts
+!/src/services/adminListenTogetherService.spec.ts
+!/src/services/directMessageService.spec.ts
+!/src/services/fileManagementService.spec.ts
+!/src/services/listenTogetherService.test.ts
