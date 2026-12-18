@@ -1,5 +1,5 @@
 <template>
-    <div class="sequence-item" :class="{ 'active': active }" @dblclick="playSong">
+    <div class="sequence-item" :class="{ 'active': active }" @dblclick="!sorting && playSong()">
         <div class="index">
             {{ index + 1 }}
         </div>
@@ -10,7 +10,10 @@
             <div class="name" :title="name"><SongTitle :name="name" :song="item" /></div>
             <div class="artist" :title="item.singer">{{ item.singer }}</div>
         </div>
-        <div class="duration">
+        <button v-if="sorting" type="button" class="sort-handle" title="按住拖动排序" aria-label="拖动排序" @click.stop @dblclick.stop>
+            <GripVertical :size="20" />
+        </button>
+        <div v-else class="duration">
             <span class="duration-text">{{ formatDuration(item.duration) }}</span>
             <n-button v-if="!item.id.startsWith('pc:')" text circle class="collect-btn" @click="collector.collectSong(props.item)"
                 :aria-pressed="collector.containsSong(item)" :title="collector.containsSong(item) ? '取消收藏' : '收藏'">
@@ -25,6 +28,7 @@
 </template>
 
 <script setup lang="ts">
+import { GripVertical } from 'lucide-vue-next';
 import SongTitle from "@/components/common/SongTitle.vue";
 import { CloseIcon, CollectIcon } from '@/icons';
 import { NImage, NIcon } from 'naive-ui';
@@ -42,6 +46,7 @@ const props = defineProps<{
     active: boolean,
     queueItemId?: string | null
     playNext?: boolean
+    sorting?: boolean
 }>()
 
 const cover = computed(() => {
@@ -162,6 +167,20 @@ const deleteSong = () => {
             text-overflow: ellipsis;
             white-space: nowrap;
         }
+    }
+
+    .sort-handle {
+        flex: 0 0 50px;
+        display: grid;
+        place-items: center;
+        border: 0;
+        background: transparent;
+        color: var(--queue-text-secondary, var(--text-secondary));
+        cursor: grab;
+        touch-action: none;
+        -webkit-app-region: no-drag;
+        &:hover { color: var(--queue-accent, var(--text-accent)); }
+        &:active { cursor: grabbing; }
     }
 
     .duration {

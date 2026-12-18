@@ -30,7 +30,17 @@ object SettingsPrefs {
     private const val KEY_PLAYER_COVER_LINKAGE = "player_cover_linkage"
     private const val KEY_HEADER_FROSTED_GLASS = "header_frosted_glass_enabled"
     private const val KEY_BOTTOM_NAV_FROSTED_GLASS = "bottom_nav_frosted_glass_enabled"
+    private const val KEY_BOTTOM_NAV_CONFIG_VERSION = "bottom_nav_config_version"
+    private const val KEY_BOTTOM_NAV_STYLE = "bottom_nav_style"
+    private const val KEY_BOTTOM_NAV_COVER_POSITION = "bottom_nav_cover_position"
+    private const val KEY_FLOATING_NAV_MINI_PLAYER_PERSISTENT = "floating_nav_mini_player_persistent"
+    private const val KEY_BOTTOM_NAV_COVER_OPEN_PLAYER_MODE = "bottom_nav_cover_open_player_mode"
+    private const val KEY_BOTTOM_NAV_TAP_HAPTIC = "bottom_nav_tap_haptic_enabled"
+    private const val KEY_BOTTOM_NAV_LONG_PRESS_HAPTIC = "bottom_nav_long_press_haptic_enabled"
+    private const val KEY_BOTTOM_NAV_DRAG_HAPTIC = "bottom_nav_drag_haptic_enabled"
     private const val KEY_MINI_PLAYER_FROSTED_GLASS = "mini_player_frosted_glass_enabled"
+
+    const val CURRENT_BOTTOM_NAV_CONFIG_VERSION = 2
     private const val KEY_MINI_PLAYER_APPEARANCE = "mini_player_appearance_config"
     private const val KEY_HEADER_EDGE_FEATHER = "header_edge_feather_enabled"
     private const val KEY_HEADER_FEATHER_HEIGHT_DP = "header_feather_height_dp"
@@ -80,6 +90,47 @@ object SettingsPrefs {
         companion object {
             fun fromPrefValue(value: Int): LayoutMode =
                 values().firstOrNull { it.prefValue == value } ?: Refreshed
+        }
+    }
+
+    enum class BottomNavStyle(val prefValue: Int) {
+        Classic(0),
+        SingleIsland(1),
+        DualIsland(2),
+
+        ;
+
+        val isFloating: Boolean
+            get() = this != Classic
+
+        companion object {
+            fun fromPrefValue(value: Int): BottomNavStyle =
+                values().firstOrNull { it.prefValue == value } ?: SingleIsland
+        }
+    }
+
+    enum class BottomNavCoverPosition(val prefValue: Int) {
+        Left(0),
+        Right(1),
+
+        ;
+
+        companion object {
+            fun fromPrefValue(value: Int): BottomNavCoverPosition =
+                values().firstOrNull { it.prefValue == value } ?: Right
+        }
+    }
+
+    enum class BottomNavCoverOpenPlayerMode(val prefValue: Int) {
+        Off(0),
+        DoubleTap(1),
+        LongPress(2),
+
+        ;
+
+        companion object {
+            fun fromPrefValue(value: Int): BottomNavCoverOpenPlayerMode =
+                values().firstOrNull { it.prefValue == value } ?: LongPress
         }
     }
 
@@ -351,6 +402,115 @@ object SettingsPrefs {
 
     fun setBottomNavFrostedGlassEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_BOTTOM_NAV_FROSTED_GLASS, enabled).apply()
+    }
+
+    /**
+     * 导航栏配置一次性版本迁移（老版本首次升级与全新安装均只执行一次）。
+     * 迁移完成后即使用户主动切回经典样式或修改任意项，后续启动与升级都不会再次重置。
+     */
+    fun ensureBottomNavConfigMigrated(context: Context) {
+        migrateBottomNavConfig(prefs(context))
+    }
+
+    internal fun migrateBottomNavConfig(shared: android.content.SharedPreferences): Boolean {
+        val currentVersion = shared.getInt(KEY_BOTTOM_NAV_CONFIG_VERSION, 0)
+        if (currentVersion >= CURRENT_BOTTOM_NAV_CONFIG_VERSION) return false
+        shared.edit()
+            .putInt(KEY_BOTTOM_NAV_STYLE, BottomNavStyle.SingleIsland.prefValue)
+            .putBoolean(KEY_FLOATING_NAV_MINI_PLAYER_PERSISTENT, false)
+            .putInt(KEY_BOTTOM_NAV_COVER_OPEN_PLAYER_MODE, BottomNavCoverOpenPlayerMode.LongPress.prefValue)
+            .putBoolean(KEY_BOTTOM_NAV_TAP_HAPTIC, true)
+            .putBoolean(KEY_BOTTOM_NAV_LONG_PRESS_HAPTIC, true)
+            .putBoolean(KEY_BOTTOM_NAV_DRAG_HAPTIC, true)
+            .putInt(KEY_BOTTOM_NAV_CONFIG_VERSION, CURRENT_BOTTOM_NAV_CONFIG_VERSION)
+            .apply()
+        return true
+    }
+
+    fun getBottomNavStyle(context: Context): BottomNavStyle {
+        val shared = prefs(context)
+        migrateBottomNavConfig(shared)
+        val value = shared.getInt(KEY_BOTTOM_NAV_STYLE, BottomNavStyle.SingleIsland.prefValue)
+        return BottomNavStyle.fromPrefValue(value)
+    }
+
+    fun setBottomNavStyle(context: Context, style: BottomNavStyle) {
+        val shared = prefs(context)
+        migrateBottomNavConfig(shared)
+        shared.edit().putInt(KEY_BOTTOM_NAV_STYLE, style.prefValue).apply()
+    }
+
+    fun getBottomNavCoverPosition(context: Context): BottomNavCoverPosition {
+        val value = prefs(context).getInt(KEY_BOTTOM_NAV_COVER_POSITION, BottomNavCoverPosition.Right.prefValue)
+        return BottomNavCoverPosition.fromPrefValue(value)
+    }
+
+    fun setBottomNavCoverPosition(context: Context, position: BottomNavCoverPosition) {
+        prefs(context).edit().putInt(KEY_BOTTOM_NAV_COVER_POSITION, position.prefValue).apply()
+    }
+
+    fun isFloatingNavMiniPlayerPersistent(context: Context): Boolean {
+        val shared = prefs(context)
+        migrateBottomNavConfig(shared)
+        return shared.getBoolean(KEY_FLOATING_NAV_MINI_PLAYER_PERSISTENT, false)
+    }
+
+    fun setFloatingNavMiniPlayerPersistent(context: Context, persistent: Boolean) {
+        val shared = prefs(context)
+        migrateBottomNavConfig(shared)
+        shared.edit().putBoolean(KEY_FLOATING_NAV_MINI_PLAYER_PERSISTENT, persistent).apply()
+    }
+
+    fun getBottomNavCoverOpenPlayerMode(context: Context): BottomNavCoverOpenPlayerMode {
+        val shared = prefs(context)
+        migrateBottomNavConfig(shared)
+        val value = shared.getInt(
+            KEY_BOTTOM_NAV_COVER_OPEN_PLAYER_MODE,
+            BottomNavCoverOpenPlayerMode.LongPress.prefValue,
+        )
+        return BottomNavCoverOpenPlayerMode.fromPrefValue(value)
+    }
+
+    fun setBottomNavCoverOpenPlayerMode(context: Context, mode: BottomNavCoverOpenPlayerMode) {
+        val shared = prefs(context)
+        migrateBottomNavConfig(shared)
+        shared.edit().putInt(KEY_BOTTOM_NAV_COVER_OPEN_PLAYER_MODE, mode.prefValue).apply()
+    }
+
+    fun isBottomNavTapHapticEnabled(context: Context): Boolean {
+        val shared = prefs(context)
+        migrateBottomNavConfig(shared)
+        return shared.getBoolean(KEY_BOTTOM_NAV_TAP_HAPTIC, true)
+    }
+
+    fun setBottomNavTapHapticEnabled(context: Context, enabled: Boolean) {
+        val shared = prefs(context)
+        migrateBottomNavConfig(shared)
+        shared.edit().putBoolean(KEY_BOTTOM_NAV_TAP_HAPTIC, enabled).apply()
+    }
+
+    fun isBottomNavLongPressHapticEnabled(context: Context): Boolean {
+        val shared = prefs(context)
+        migrateBottomNavConfig(shared)
+        return shared.getBoolean(KEY_BOTTOM_NAV_LONG_PRESS_HAPTIC, true)
+    }
+
+    fun setBottomNavLongPressHapticEnabled(context: Context, enabled: Boolean) {
+        val shared = prefs(context)
+        migrateBottomNavConfig(shared)
+        shared.edit().putBoolean(KEY_BOTTOM_NAV_LONG_PRESS_HAPTIC, enabled).apply()
+    }
+
+    fun isBottomNavDragHapticEnabled(context: Context): Boolean {
+        val shared = prefs(context)
+        migrateBottomNavConfig(shared)
+        return shared.getBoolean(KEY_BOTTOM_NAV_DRAG_HAPTIC, true)
+    }
+
+    fun setBottomNavDragHapticEnabled(context: Context, enabled: Boolean) {
+        val shared = prefs(context)
+        migrateBottomNavConfig(shared)
+        shared.edit().putBoolean(KEY_BOTTOM_NAV_DRAG_HAPTIC, enabled).apply()
     }
 
     fun isMiniPlayerFrostedGlassEnabled(context: Context): Boolean =

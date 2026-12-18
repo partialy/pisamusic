@@ -72,7 +72,7 @@ class ConceptVipActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityConceptVipBinding
     private lateinit var service: ConceptVipService
-    private val personal by lazy { intent.getBooleanExtra("kl_personal_accounts", false) }
+    private val personal = false
     private lateinit var logArchive: ConceptVipLogArchive
 
     private var actionBusy = false
@@ -378,7 +378,7 @@ class ConceptVipActivity : AppCompatActivity() {
             if (!account.hasDeviceBinding) {
                 add(ActionMenuItem(R.drawable.ic_settings_24, "补绑设备") { bindDevice(account.userid) })
             }
-            add(ActionMenuItem(R.drawable.ic_refresh_24, "刷新 Token") { refreshTokenManual(account.userid) })
+            add(ActionMenuItem(R.drawable.ic_restart_24, "刷新 Token") { refreshTokenManual(account.userid) })
             if (!personal && account.hasDeviceBinding) {
                 add(ActionMenuItem(R.drawable.ic_list_check_24, "核验今日回执") { verifyReceipt(account.userid) })
             }
@@ -751,7 +751,7 @@ class ConceptVipActivity : AppCompatActivity() {
         )
         val moreBtn = ImageButton(this).apply {
             contentDescription = "更多操作"
-            setImageResource(R.drawable.ic_more_vert_24)
+            setImageResource(R.drawable.ic_more_24)
             ImageViewCompat.setImageTintList(
                 this,
                 ContextCompat.getColorStateList(this@ConceptVipActivity, R.color.pm_sheet_secondary_button_text),
@@ -837,10 +837,6 @@ class ConceptVipActivity : AppCompatActivity() {
         fun start(context: android.content.Context) {
             context.startActivity(android.content.Intent(context, ConceptVipActivity::class.java))
             AppActivityTransitions.applyForward(context)
-        }
-
-        fun openPersonal(context: android.content.Context) {
-            context.startActivity(android.content.Intent(context, ConceptVipActivity::class.java).putExtra("kl_personal_accounts", true))
         }
     }
 }

@@ -12,6 +12,7 @@ import cn.partialy.pm.databinding.BottomSheetContributionAuthBinding
 import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.network.nativeapi.auth.SmsAccountCandidate
 import cn.partialy.pm.ui.dialog.PmBottomSheet
+import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.dialog.bindEditorActions
 import cn.partialy.pm.ui.dialog.configureSmsLoginSheet
 import cn.partialy.pm.ui.dialog.hideKeyboard
@@ -43,6 +44,7 @@ internal class ContributionAuthBottomSheet(
     private val scope = CoroutineScope(SupervisorJob(activity.lifecycleScope.coroutineContext[Job]) + Dispatchers.Main.immediate)
     private var pendingSource = source
     private var qrKeyOrImage: String? = null
+    private var promptedSessionId: String? = null
     private var qrUrlData: String? = null
     private var qrImageData: String? = null
     private var qrBitmap: Bitmap? = null
@@ -87,7 +89,7 @@ internal class ContributionAuthBottomSheet(
             val s = model.state.value
             val cap = s.capabilities?.sources?.firstOrNull { it.source == item.id }
             if (cap != null) {
-                if (s.loginMode == "local" && cap.clientLogin && cap.source in setOf("kg", "kg-lite")) {
+                if (s.loginMode == "local" && cap.clientLogin && cap.clientMethods.isNotEmpty()) {
                     model.choose(item.id, s.method)
                 } else if (s.loginMode == "remote" && (cap.qr || cap.sms)) {
                     model.choose(item.id, if (cap.qr) "qr" else "sms")
@@ -202,8 +204,9 @@ internal class ContributionAuthBottomSheet(
         val cap = s.capabilities?.sources.orEmpty().associateBy { it.source }
         val selected = cap[s.source]
         val isLocalMode = s.loginMode == "local"
-        val isLocalSourceSupported = selected?.let { it.clientLogin && it.source in setOf("kg", "kg-lite") } == true
-        val anyLocalOpen = cap.values.any { it.clientLogin }
+        val isLocalSourceSupported = selected?.let { it.clientLogin && it.clientMethods.isNotEmpty() } == true
+        val localMethods = selected?.clientMethods.orEmpty()
+        val anyLocalOpen = cap.values.any { it.clientLogin && it.clientMethods.isNotEmpty() }
         val anyRemoteOpen = cap.values.any { it.qr || it.sms }
 
         binding.loginModeGroup.submitItems(
@@ -215,7 +218,7 @@ internal class ContributionAuthBottomSheet(
         )
 
         val methodAvailable = if (isLocalMode) {
-            isLocalSourceSupported && s.method in setOf("qr", "sms")
+            isLocalSourceSupported && s.method in localMethods
         } else {
             if (s.method == "sms") selected?.sms == true else selected?.qr == true
         }
@@ -223,7 +226,7 @@ internal class ContributionAuthBottomSheet(
         binding.sourceGroup.submitItems(
             FireflySourceSegments.items { id ->
                 !s.busy && if (isLocalMode) {
-                    cap[id]?.let { it.clientLogin && it.source in setOf("kg", "kg-lite") } == true
+                    cap[id]?.let { it.clientLogin && it.clientMethods.isNotEmpty() } == true
                 } else {
                     cap[id]?.let { it.qr || it.sms } == true
                 }
@@ -231,19 +234,19 @@ internal class ContributionAuthBottomSheet(
             s.source,
         )
 
-        val showMethodGroup = if (isLocalMode) isLocalSourceSupported else selected?.sms == true
+        val showMethodGroup = if (isLocalMode) (isLocalSourceSupported && "sms" in localMethods) else selected?.sms == true
         binding.methodGroup.isVisible = showMethodGroup
         binding.methodGroup.submitItems(
             listOf(
                 PmSegmentItem(
                     "qr",
                     getString(R.string.contribution_qr),
-                    !s.busy && if (isLocalMode) isLocalSourceSupported else selected?.qr == true,
+                    !s.busy && if (isLocalMode) (isLocalSourceSupported && "qr" in localMethods) else selected?.qr == true,
                 ),
                 PmSegmentItem(
                     "sms",
                     getString(R.string.contribution_sms),
-                    !s.busy && if (isLocalMode) isLocalSourceSupported else selected?.sms == true,
+                    !s.busy && if (isLocalMode) (isLocalSourceSupported && "sms" in localMethods) else selected?.sms == true,
                 ),
             ),
             s.method,
@@ -299,6 +302,7 @@ internal class ContributionAuthBottomSheet(
         smsFields.codeInput.isEnabled = showSms && !s.busy
         verifySms.isVisible = showSms
         verifySms.isEnabled = state in setOf("SMS_SENT", "SELECT_ACCOUNT") && !s.busy
+        verifySms.alpha = if (verifySms.isEnabled) 1f else 0.5f
         if (showSms && !s.busy && state == "SMS_SENT" && session.cooldownUntil != lastSmsCooldownUntil) {
             lastSmsCooldownUntil = session.cooldownUntil
             if (smsFields.phoneInput.hasFocus()) smsFields.codeInput.requestFocus()
@@ -309,7 +313,7 @@ internal class ContributionAuthBottomSheet(
             s.capabilities == null && s.busy -> "正在加载"
             s.capabilities == null -> "加载失败"
             isLocalMode && !anyLocalOpen -> "本地登录暂未开放，请切换远程登录"
-            isLocalMode && s.source !in setOf("kg", "kg-lite") -> "本地登录暂不支持该音源，请切换远程登录"
+            isLocalMode && !isLocalSourceSupported -> "本地登录暂不支持该音源，请切换远程登录"
             !isLocalMode && !anyRemoteOpen -> "远程登录暂未开放"
             !isLocalMode && selected?.let { it.qr || it.sms } != true -> "该音源远程登录暂未开放"
             !methodAvailable -> "该授权方式暂未开放"
@@ -345,7 +349,7 @@ internal class ContributionAuthBottomSheet(
         binding.statusText.isVisible = binding.statusText.text.isNotBlank()
 
         val defaultHint = when {
-            isLocalMode && (!anyLocalOpen || s.source !in setOf("kg", "kg-lite")) -> "可点击上方「远程登录（备用）」继续参与"
+            isLocalMode && (!anyLocalOpen || !isLocalSourceSupported) -> "可点击上方「远程登录（备用）」继续参与"
             hasActiveQr() -> getString(R.string.contribution_scan_hint)
             else -> ""
         }
@@ -372,9 +376,46 @@ internal class ContributionAuthBottomSheet(
         binding.primaryButton.isEnabled = !s.busy && !saving &&
             (s.loginRequired || s.capabilities == null || methodAvailable || canRetry) &&
             state !in setOf("CREATING_QR", "VALIDATING", "AUTHORIZED", "REGISTERING_DEVICE", "SUBMITTING")
+        binding.primaryButton.alpha = if (binding.primaryButton.isEnabled) 1f else 0.5f
         binding.refreshButton.isVisible = hasActiveQr()
         binding.refreshButton.isEnabled = !s.busy && !saving
         renderTimer()
+        maybePromptCompletion(s, session)
+    }
+
+    private fun maybePromptCompletion(
+        s: ContributionLoginUiState,
+        session: cn.partialy.pm.network.credentialcontribution.ContributionLoginSession?,
+    ) {
+        if (session == null || session.loginMode != "local" || session.sessionId.isBlank()) return
+        if (session.state !in setOf("COMPLETED", "SUBMISSION_FAILED")) return
+        if (promptedSessionId == session.sessionId) return
+        if (activity.isFinishing || activity.isDestroyed) return
+        promptedSessionId = session.sessionId
+
+        val isSuccess = session.state == "COMPLETED" &&
+            session.result?.decision in setOf("approved", "pending")
+        if (isSuccess) {
+            val title = if (session.result?.decision == "pending") "已提交等待校验" else "投稿成功"
+            PmMinimalDialog.show(
+                context = activity,
+                title = title,
+                message = "投稿成功，凭据已保存到本机，可前往右上角查看",
+                confirmText = "知道了",
+                singleButton = true,
+            )
+        } else {
+            val reasonText = (session.result?.reason ?: session.reason ?: s.error)
+                ?.takeIf { it.isNotBlank() }
+                ?: "校验未通过"
+            PmMinimalDialog.show(
+                context = activity,
+                title = "校验未通过",
+                message = "$reasonText\n\n当前账号凭据已保存到本机，可在右上角重新发起",
+                confirmText = "知道了",
+                singleButton = true,
+            )
+        }
     }
 
     private fun renderTimer() {
@@ -387,7 +428,7 @@ internal class ContributionAuthBottomSheet(
                 smsFields.sendSms.text = activity.getString(R.string.pm_sms_send_countdown, leftSec)
             } else {
                 smsFields.sendSms.isEnabled = !busy
-                smsFields.sendSms.setText(R.string.account_profile_send_code)
+                smsFields.sendSms.setText(R.string.get_verification_code)
             }
             return
         }

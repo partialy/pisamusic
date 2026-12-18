@@ -15,6 +15,7 @@
     <div
       class="quality-options-list"
       role="listbox"
+      @wheel.stop
     >
       <div v-if="hint" class="quality-panel-hint" :class="{ 'is-loading': loading }">
         {{ hint }}
@@ -121,6 +122,9 @@ function handleSelect(option: QualityAccessOption) {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  max-height: min(280px, 45vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   user-select: none;
 }
 

@@ -53,6 +53,7 @@ internal object ConceptVipResponse {
         val entries = mutableListOf<VipEntry>()
         for (element in list) {
             val row = element as? JsonObject ?: return VipSnapshot.Unknown(now)
+            if (text(row["busi_type"])?.let { it != "concept" } == true) continue
             val type = text(row["product_type"])?.takeIf { it.matches(Regex("[a-zA-Z0-9_-]{1,32}")) } ?: return VipSnapshot.Unknown(now)
             val active = when (primitive(row["is_vip"])?.contentOrNull) {
                 "true", "1" -> true
@@ -60,7 +61,7 @@ internal object ConceptVipResponse {
                 else -> return VipSnapshot.Unknown(now)
             }
             val end = vipTime(row["vip_end_time"])
-            if (active && end == null) return VipSnapshot.Unknown(now)
+            if ((active && (end == null || end <= now)) || (!active && end != null && end > now)) return VipSnapshot.Unknown(now)
             entries.add(VipEntry(type, active && end != null && end > now, end))
         }
         return VipSnapshot.Known(entries, now)

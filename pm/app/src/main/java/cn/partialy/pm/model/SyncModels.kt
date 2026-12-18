@@ -17,6 +17,7 @@ data class SyncChangesResult(
     val hasMore: Boolean = false,
     val serverTime: Long? = null,
     val logFloor: Long? = null,
+    val librarySort: Boolean = false,
 )
 
 data class SyncPushRequest(

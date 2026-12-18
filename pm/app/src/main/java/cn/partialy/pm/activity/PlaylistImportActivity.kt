@@ -1,8 +1,9 @@
 package cn.partialy.pm.activity
 
-import cn.partialy.pm.ui.widget.PmSegmentItem
-import cn.partialy.pm.ui.widget.PmSegmentStyle
+import cn.partialy.pm.ui.dialog.hideKeyboard
 import cn.partialy.pm.ui.message.PmMessage
+import cn.partialy.pm.ui.thirdparty.bindPlaylistImportLoginForm
+import cn.partialy.pm.ui.thirdparty.requestPlaylistImportCaptcha
 
 import android.content.Context
 import android.content.Intent
@@ -46,7 +47,7 @@ import retrofit2.Response
 import javax.inject.Inject
 
 /**
- * 酷狗歌单导入登录：自写 UI（对齐 music-login-hub），验证码 / 手机 / 扫码走网关，
+ * 酷狗歌单导入登录：共用短信和扫码表单，验证码 / 手机 / 扫码走网关，
  * 成功后 [KugouCookieRepository.finalizeKgLoginSession] 落盘。
  *
  * 网易云请使用 [WyPlaylistLoginActivity]；[start] 在 [SongType.WY] 时会跳转该页。
@@ -64,7 +65,6 @@ class PlaylistImportActivity : BaseActivity() {
 
     private val kgLoginGson = Gson()
     private var kgQrPollJob: Job? = null
-    private var kgCaptchaCountdownJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val typeStr = intent.getStringExtra(EXTRA_SOURCE)
@@ -124,7 +124,7 @@ class PlaylistImportActivity : BaseActivity() {
     }
 
     /**
-     * 酷狗：展示自写登录区，隐藏 WebView 与缩放条。
+     * 酷狗：展示原生导入登录区。
      * 接口路径与 music-login-hub/src/services/musicApi.ts 一致，网关前缀使用系统配置下发的 KG 地址。
      */
     private fun configureKugouImportUi() {
@@ -143,90 +143,52 @@ class PlaylistImportActivity : BaseActivity() {
     }
 
     /**
-     * 酷狗登录：双 Tab（手机 / 扫码），对齐 music-login-hub App.tsx。
+     * 酷狗登录使用手机和扫码两种方式。
      */
     private fun bindKugouLoginPanel() {
         val b = binding.kgLogin
-
-        b.kgMethodSegments.setStyle(PmSegmentStyle.Large)
-        b.kgMethodSegments.submitItems(listOf(
-            PmSegmentItem("phone", getString(R.string.playlist_import_kg_tab_phone)),
-            PmSegmentItem("qr", getString(R.string.playlist_import_kg_tab_qr)),
-        ), "phone", animate = false)
-        applyKugouMethodTabStyle(phoneSelected = true)
-        b.kgPhonePanel.visibility = View.VISIBLE
-        b.kgQrPanel.visibility = View.GONE
-
-        b.kgMethodSegments.onItemSelected = { item ->
-            if (item.id == "phone") {
-                kgQrPollJob?.cancel()
-                applyKugouMethodTabStyle(phoneSelected = true)
-                b.kgPhonePanel.visibility = View.VISIBLE
-                b.kgQrPanel.visibility = View.GONE
-            } else {
-                applyKugouMethodTabStyle(phoneSelected = false)
-                b.kgPhonePanel.visibility = View.GONE
-                b.kgQrPanel.visibility = View.VISIBLE
-                startKugouQrLoginFlow()
-            }
+        b.bindPlaylistImportLoginForm(R.color.playlist_import_kg_brand) { qrSelected ->
+            if (qrSelected) startKugouQrLoginFlow() else kgQrPollJob?.cancel()
         }
-
-        // GET /captcha/sent?mobile=
-        b.kgSendCodeBtn.setOnClickListener { requestKugouCaptcha() }
-
-        // GET /login/cellphone?mobile=&code=；成功则响应体带 token、userid，[CookieRequest] 合并 Set-Cookie
-        b.kgLoginSubmitBtn.setOnClickListener { submitKugouPhoneLogin() }
-
+        b.smsFields.sendSms.setOnClickListener { requestKugouCaptcha() }
+        b.smsAction.verifySms.setOnClickListener { submitKugouPhoneLogin() }
         b.kgQrRefreshBtn.setOnClickListener { startKugouQrLoginFlow() }
-
         b.kgQrSuccessReturnBtn.setOnClickListener { finish() }
     }
 
-    /** GET /captcha/sent，成功则 60s 倒计时（与 App.tsx 一致）。 */
+    /** 验证码请求成功后进入 60 秒倒计时。 */
     private fun requestKugouCaptcha() {
-        val phone = binding.kgLogin.kgPhoneInput.text?.toString()?.trim().orEmpty()
+        val fields = binding.kgLogin.smsFields
+        val phone = fields.phoneInput.text?.toString()?.trim().orEmpty()
         if (phone.length != 11) {
             PmMessage.warning(this, R.string.playlist_import_kg_phone_invalid)
             return
         }
-        kgCaptchaCountdownJob?.cancel()
-        lifecycleScope.launch {
+        fields.requestPlaylistImportCaptcha(lifecycleScope) {
             try {
                 val resp = withContext(Dispatchers.IO) {
                     kgApiService.sendLoginCaptcha(mobile = phone)
                 }
                 val env = resp.body()
                 if (env?.status != 1) {
-                    val msg = env?.msg ?: env?.message ?: getString(R.string.playlist_import_kg_captcha_fail)
+                    val msg = env?.msg ?: env?.message ?: getString(R.string.get_verification_code_failed)
                     PmMessage.error(this@PlaylistImportActivity, msg)
-                    return@launch
+                    return@requestPlaylistImportCaptcha false
                 }
-                startKugouCaptchaCountdown()
+                true
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 PmMessage.error(this@PlaylistImportActivity, R.string.playlist_import_kg_network_error)
+                false
             }
         }
     }
 
-    private fun startKugouCaptchaCountdown() {
-        val sendBtn = binding.kgLogin.kgSendCodeBtn
-        kgCaptchaCountdownJob?.cancel()
-        kgCaptchaCountdownJob = lifecycleScope.launch {
-            sendBtn.isEnabled = false
-            for (sec in 60 downTo 1) {
-                sendBtn.text = getString(R.string.playlist_import_kg_send_code_cd, sec)
-                delay(1000)
-            }
-            sendBtn.text = getString(R.string.playlist_import_kg_send_code)
-            sendBtn.isEnabled = true
-        }
-    }
-
-    /** 手机登录成功后走 [KugouCookieRepository.finalizeKgLoginSession]（/login/token + 合成 Cookie 字段）。 */
+    /** 手机登录成功后保存酷狗三方账号会话。 */
     private fun submitKugouPhoneLogin() {
-        val phone = binding.kgLogin.kgPhoneInput.text?.toString()?.trim().orEmpty()
-        val code = binding.kgLogin.kgCodeInput.text?.toString()?.trim().orEmpty()
+        val fields = binding.kgLogin.smsFields
+        val phone = fields.phoneInput.text?.toString()?.trim().orEmpty()
+        val code = fields.codeInput.text?.toString()?.trim().orEmpty()
         if (phone.length != 11) {
             PmMessage.warning(this, R.string.playlist_import_kg_phone_invalid)
             return
@@ -235,6 +197,10 @@ class PlaylistImportActivity : BaseActivity() {
             PmMessage.warning(this, R.string.playlist_import_kg_code_empty)
             return
         }
+        val submitButton = binding.kgLogin.smsAction.verifySms
+        if (!submitButton.isEnabled) return
+        fields.hideKeyboard()
+        submitButton.isEnabled = false
         lifecycleScope.launch {
             try {
                 val resp = withContext(Dispatchers.IO) {
@@ -269,6 +235,8 @@ class PlaylistImportActivity : BaseActivity() {
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 PmMessage.error(this@PlaylistImportActivity, R.string.playlist_import_kg_network_error)
+            } finally {
+                submitButton.isEnabled = true
             }
         }
     }
@@ -443,15 +411,18 @@ class PlaylistImportActivity : BaseActivity() {
         b.kgQrPlaceholder.visibility = View.GONE
         b.kgQrImage.visibility = View.GONE
         b.kgQrUserAvatar.visibility = View.VISIBLE
+        val qrFallback = ContextCompat.getDrawable(this, R.drawable.ic_qr_code_24)?.mutate()?.apply {
+            setTint(ContextCompat.getColor(this@PlaylistImportActivity, android.R.color.black))
+        }
         if (pic.isNotBlank()) {
             b.kgQrUserAvatar.load(pic) {
                 crossfade(true)
                 transformations(CircleCropTransformation())
-                placeholder(R.drawable.ic_qr_code_24)
-                error(R.drawable.ic_qr_code_24)
+                placeholder(qrFallback)
+                error(qrFallback)
             }
         } else {
-            b.kgQrUserAvatar.setImageResource(R.drawable.ic_qr_code_24)
+            b.kgQrUserAvatar.setImageDrawable(qrFallback)
         }
         if (nickname.isNotBlank()) {
             b.kgQrNickname.text = nickname
@@ -512,11 +483,6 @@ class PlaylistImportActivity : BaseActivity() {
         }
     }
 
-    /** Tab 选中态与 App.tsx 分段控件一致：选中块底 + 主色文案强调（未选为次要色）。 */
-    private fun applyKugouMethodTabStyle(phoneSelected: Boolean) {
-        binding.kgLogin.kgMethodSegments.setSelectedId(if (phoneSelected) "phone" else "qr")
-    }
-
     private fun markKugouLoginSuccess() {
         setResult(RESULT_OK, Intent().putExtra(ThirdPartyAccountsActivity.EXTRA_LOGGED_IN_SOURCE, "kg"))
     }
@@ -528,7 +494,6 @@ class PlaylistImportActivity : BaseActivity() {
 
     override fun onDestroy() {
         kgQrPollJob?.cancel()
-        kgCaptchaCountdownJob?.cancel()
         super.onDestroy()
     }
 

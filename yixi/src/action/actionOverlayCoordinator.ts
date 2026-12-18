@@ -1,4 +1,4 @@
-import { DESKTOP_SETTINGS_OVERLAY_PAGES } from "./desktopActionRegistry";
+import { DESKTOP_OVERLAY_PAGES, DESKTOP_SETTINGS_OVERLAY_PAGES } from "./desktopActionRegistry";
 import { parseAction, selectAction, type ActionBinding } from "./protocol";
 
 const ACTION_DIALOGS_MANAGED = new Set([
@@ -14,16 +14,7 @@ const ACTION_DIALOGS_MANAGED = new Set([
   "dynamic_background_settings",
 ]);
 
-const OVERLAY_PAGES = new Set([
-  "redemption",
-  "feedback_history",
-  "audio_effects",
-  "advanced_audio_effects",
-  "cached_songs",
-  "player",
-  "login",
-  ...DESKTOP_SETTINGS_OVERLAY_PAGES,
-]);
+const OVERLAY_PAGES = DESKTOP_OVERLAY_PAGES;
 
 const NAVIGATION_CLOSING_OPERATIONS = new Set([
   "open_faq",

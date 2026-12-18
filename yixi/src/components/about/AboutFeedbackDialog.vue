@@ -35,10 +35,10 @@
       </label>
 
       <div class="form-field">
-        <span>图片 <small>选填，最多 {{ config.maxImages }} 张，单张压缩后不超过 {{ maxImageText }}</small></span>
+        <span>图片 <small>选填，最多 {{ config.maxImages }} 张，单张压缩后不超过 {{ maxImageText }}（点击缩略图可再编辑）</small></span>
         <div class="image-list">
           <div v-for="item in images" :key="item.id" class="image-item">
-            <img :src="item.previewUrl" :alt="item.file.name" />
+            <img :src="item.previewUrl" :alt="item.file.name" style="cursor: pointer" title="点击编辑图片" @click="editExistingImage(item.id)" />
             <button type="button" aria-label="移除图片" @click="removeImage(item.id)">×</button>
           </div>
           <button v-if="images.length < config.maxImages" type="button" class="pick-image" @click="pickImages">
@@ -83,6 +83,7 @@ import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { NButton, NCheckbox, NInput, NModal, NSelect, type SelectOption } from "naive-ui";
 import { useFeedbackHistoryDialog } from "@/composables/useFeedbackHistoryDialog";
 import { useFeedbackLoginGate } from "@/composables/useFeedbackLoginGate";
+import { openImageEditor } from "@/components/imageEditor/useImageEditor";
 import { formatFileSize } from "@/utils/formatFileSize";
 
 defineOptions({ name: "AboutFeedbackDialog" });
@@ -189,15 +190,21 @@ function pickImages() {
   fileInput.value?.click();
 }
 
-function handleFileChange(event: Event) {
+async function handleFileChange(event: Event) {
   const input = event.target as HTMLInputElement;
   const selected = Array.from(input.files ?? []);
   input.value = "";
   if (!selected.length) return;
 
-  const next: FeedbackImageItem[] = [];
+  const remain = Math.max(0, config.value.maxImages - images.value.length);
+  if (remain <= 0) {
+    window.$message?.warning(`最多只能上传 ${config.value.maxImages} 张图片`);
+    return;
+  }
+
+  const validFiles: File[] = [];
   for (const file of selected) {
-    if (images.value.length + next.length >= config.value.maxImages) {
+    if (validFiles.length >= remain) {
       window.$message?.warning(`最多只能上传 ${config.value.maxImages} 张图片`);
       break;
     }
@@ -206,18 +213,57 @@ function handleFileChange(event: Event) {
       continue;
     }
     if (file.size > 32 * 1024 * 1024) {
-      window.$message?.warning(
-        `${file.name} 原图超过 32 MiB`,
-      );
+      window.$message?.warning(`${file.name} 原图超过 32 MiB`);
       continue;
     }
+    validFiles.push(file);
+  }
+  if (!validFiles.length) return;
+
+  const edited = await openImageEditor({
+    files: validFiles,
+    maxCount: remain,
+    allowAdd: remain > 1,
+    allowOriginalToggle: false,
+    confirmText: "添加",
+    accept: "image/jpeg,image/png,image/webp",
+  });
+  if (!edited?.items.length) return;
+
+  const next: FeedbackImageItem[] = [];
+  for (const item of edited.items) {
+    if (images.value.length + next.length >= config.value.maxImages) break;
     next.push({
-      id: `${file.name}-${file.size}-${file.lastModified}-${crypto.randomUUID()}`,
-      file,
-      previewUrl: URL.createObjectURL(file),
+      id: `${item.file.name}-${item.file.size}-${item.file.lastModified}-${crypto.randomUUID()}`,
+      file: item.file,
+      previewUrl: URL.createObjectURL(item.file),
     });
   }
   images.value = [...images.value, ...next];
+}
+
+async function editExistingImage(id: string) {
+  const idx = images.value.findIndex((image) => image.id === id);
+  if (idx < 0) return;
+  const target = images.value[idx];
+  const edited = await openImageEditor({
+    files: [target.file],
+    maxCount: 1,
+    allowAdd: false,
+    allowOriginalToggle: false,
+    confirmText: "保存",
+    accept: "image/jpeg,image/png,image/webp",
+  });
+  const nextFile = edited?.items[0]?.file;
+  if (!nextFile) return;
+  URL.revokeObjectURL(target.previewUrl);
+  const copy = [...images.value];
+  copy[idx] = {
+    id: `${nextFile.name}-${nextFile.size}-${nextFile.lastModified}-${crypto.randomUUID()}`,
+    file: nextFile,
+    previewUrl: URL.createObjectURL(nextFile),
+  };
+  images.value = copy;
 }
 
 function removeImage(id: string) {

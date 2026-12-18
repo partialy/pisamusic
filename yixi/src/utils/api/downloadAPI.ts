@@ -68,3 +68,5 @@ export const revealDownloadFile = (target: import("@/types/download").DownloadFi
 export const openDownloadDirectory = (target: import("@/types/download").DownloadFileTarget) => window.electronAPI.openDownloadDirectory(target);
 export const repairDownloadFile = (target: import("@/types/download").DownloadFileTarget) => window.electronAPI.repairDownloadFile(target);
 export const repairDownloadFiles = (targets: import("@/types/download").DownloadFileTarget[]) => window.electronAPI.repairDownloadFiles(targets);
+export const onDownloadChanged = (callback: (event: import("@/types/download").DownloadChangeEvent) => void) =>
+  window.electronAPI?.onDownloadChanged ? window.electronAPI.onDownloadChanged(callback) : () => {};

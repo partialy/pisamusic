@@ -173,6 +173,7 @@ export async function submitDailyCheckin(params: {
     yesterdayKey,
     deviceKind: params.deviceIdentity.kind,
     deviceId: params.deviceIdentity.deviceId,
+    deviceFingerprint: params.deviceIdentity.fingerprint,
     clientIp: params.clientIp,
     config,
     nowMs,

@@ -60,10 +60,11 @@
             </button>
             <template v-else>
               <SongCommentItem
-                v-for="reply in replyFeeds.get(comment.id)?.items"
+                v-for="reply in replyDisplayByThread.get(comment.id)?.items"
                 :key="reply.id"
                 :comment="reply"
                 :parent-comment="comment"
+                :reply-to-name="replyDisplayByThread.get(comment.id)?.names.get(reply.id)"
                 :is-reply="true"
                 :interactive="canInteract"
 
@@ -110,15 +111,13 @@
     <div v-if="writeEnabled" class="comment-composer" @keydown.stop>
       <div class="composer-meta">
         <span>{{ composerStatus }}</span>
-        <n-select v-if="source === 'kg-lite' && liteAccounts.length" size="small" :value="selectedLiteId ?? null"
-          :options="liteOptions" placeholder="选择 KL 账号" :disabled="writeBusy" @update:value="selectLiteAccount" />
         <n-button size="tiny" quaternary :disabled="writeBusy" @click="refreshAction">{{ writeUnknown ? '核对后解锁' : '刷新' }}</n-button>
       </div>
       <button v-if="replyTarget" class="reply-target-line" type="button" :disabled="writeBusy" @click="replyTarget = null">回复 @{{ replyTarget.target.author }} · 点击取消</button>
       <div class="composer-input">
         <n-input ref="draftInput" v-model:value="draft" type="textarea" placeholder="写下你的评论" :autosize="{ minRows: 1, maxRows: 3 }"
           :disabled="!accountRevision || writeBusy || writeUnknown" :maxlength="1000" @keydown.ctrl.enter.prevent="sendDraft" />
-        <n-button v-if="!accountRevision" type="primary" size="small" :disabled="writeBusy || writeUnknown || main.loading" @click="openCommentLogin">{{ source === 'kg-lite' && liteAccounts.length > 1 ? '管理账号' : '去登录' }}</n-button>
+        <n-button v-if="!accountRevision" type="primary" size="small" :disabled="writeBusy || writeUnknown || main.loading" @click="openCommentLogin">去登录</n-button>
         <n-button v-else type="primary" size="small" :disabled="!canSubmit" @click="sendDraft">发送</n-button>
       </div>
       <p v-if="writeFeedback" class="composer-feedback" role="status">{{ writeFeedback }}</p>
@@ -136,7 +135,7 @@ import SongTitle from "@/components/common/SongTitle.vue";
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { useCommonStore } from "@/store";
 import { useSettingsDialog } from "@/composables/useSettingsDialog";
-import { NButton, NInput, NSelect, type InputInst } from "naive-ui";
+import { NButton, NInput, type InputInst } from "naive-ui";
 import AppModal from "@/components/common/AppModal.vue";
 import { X, ChevronDown, ChevronUp } from "lucide-vue-next";
 import electronAPI from "@/utils/electron";
@@ -145,7 +144,7 @@ import type { Song } from "@/types/song";
 import { isSongCommentSource, type CommentSort, type CommentSource, type SongComment, type CommentAccountChoice, type CommentWriteRequest } from "@/types/songComments";
 import SongCommentItem from "./SongCommentItem.vue";
 import { useCommentVoice } from "@/composables/useCommentVoice";
-import { formatCommentLikes } from "@/utils/commentFormatter";
+import { formatCommentLikes, resolveReplyNames, sortRepliesByLikes } from "@/utils/commentFormatter";
 
 interface Feed {
   items: SongComment[];
@@ -174,6 +173,12 @@ const scrolled = ref(false);
 const sort = ref<CommentSort>(source === "qq" ? "hot" : "recommend");
 const main = ref<Feed>(createFeed());
 const replyFeeds = reactive(new Map<string, Feed>());
+const replyDisplayByThread = computed(() => new Map(
+  [...replyFeeds].map(([threadId, feed]) => [threadId, {
+    items: sortRepliesByLikes(feed.items),
+    names: resolveReplyNames(feed.items),
+  }] as const),
+));
 const expanded = reactive(new Set<string>());
 const total = ref<number | null>(null);
 const unavailable = ref(false);
@@ -188,7 +193,6 @@ const accountRevision = ref<string>();
 const canSend = ref(false);
 const liteAccounts = ref<CommentAccountChoice[]>([]);
 const selectedLiteId = ref<string>();
-const liteOptions = computed(() => liteAccounts.value.map(a=>({label:a.nickname || a.id,value:a.id})));
 const draft = ref("");
 const draftInput = ref<InputInst>();
 const replyTarget = ref<{root:SongComment; target:SongComment}|null>(null);
@@ -318,10 +322,6 @@ async function refreshAction(){
   if(!disposed)await refreshComments();
 }
 function unlockAfterCheck(){unlockVisible.value=false;writeUnknown.value=false;void refreshComments();}
-function selectLiteAccount(id:string|null){
-  if(writeBusy.value||!id||id===selectedLiteId.value)return;
-  selectedLiteId.value=id;writeFeedback.value="";void refreshComments(true);
-}
 function beginReply(root:SongComment,target:SongComment){
   if(!canInteract.value)return;
   replyTarget.value={root,target};draftInput.value?.focus();

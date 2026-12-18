@@ -77,7 +77,7 @@ class BluetoothLyricSettingsActivity : SubSettingsActivity() {
                     SubSettingsItem.Info(
                         id = "unavailable",
                         title = "设备已取消授权",
-                        iconRes = R.drawable.ic_info_24,
+                        iconRes = R.drawable.ic_detail_24,
                         iconTone = SettingsTone.NEUTRAL,
                     ),
                 ),
@@ -186,7 +186,7 @@ class BluetoothLyricSettingsActivity : SubSettingsActivity() {
                             title = "触发条件",
                             value = c.triggerMode.label,
                             accentValue = true,
-                            iconRes = R.drawable.ic_firefly_bolt,
+                            iconRes = R.drawable.ic_lighting_24,
                             iconTone = SettingsTone.VIOLET,
                         ),
                         SubSettingsItem.Navigation(
@@ -219,7 +219,7 @@ class BluetoothLyricSettingsActivity : SubSettingsActivity() {
                                 title = "显示模式",
                                 value = display.displayMode.label,
                                 accentValue = true,
-                                iconRes = R.drawable.ic_settings_row_lyrics_24,
+                                iconRes = R.drawable.ic_lyric_setting,
                                 iconTone = SettingsTone.EMERALD,
                             ),
                         )
@@ -228,7 +228,7 @@ class BluetoothLyricSettingsActivity : SubSettingsActivity() {
                                 id = "dual",
                                 title = "双行内容",
                                 value = display.dualLineMode.label,
-                                iconRes = R.drawable.ic_lyric_eabled_24,
+                                iconRes = R.drawable.ic_notification_lyric_enabled_24,
                                 iconTone = SettingsTone.SKY,
                             ),
                         )
@@ -304,7 +304,7 @@ class BluetoothLyricSettingsActivity : SubSettingsActivity() {
                                 id = "note",
                                 title = "车机兼容性",
                                 summary = "部分车机不会实时刷新媒体信息。系统通知、锁屏和手表可能同步显示歌词。同步中仅表示 PM 正在尝试推送，不代表车机实际显示成功。",
-                                iconRes = R.drawable.ic_info_24,
+                                iconRes = R.drawable.ic_detail_24,
                                 iconTone = SettingsTone.NEUTRAL,
                             ),
                         )

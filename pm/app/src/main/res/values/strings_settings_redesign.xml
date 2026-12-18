@@ -89,6 +89,4 @@
     <string name="settings_announcements_official_notice">官方系统通知</string>
     <string name="settings_announcements_has_action">含快捷入口</string>
 
-    <string name="settings_feedback_type_row_label">问题分类</string>
-    <string name="settings_feedback_remark_section">备注与诊断附件</string>
 </resources>

@@ -48,53 +48,10 @@
           <div
             class="qa-answer-flow"
             :class="{ 'has-divider': isCommentable }">
-            <template v-for="(block, idx) in contentBlocks" :key="`${block.sort}-${block.type}-${idx}`">
-              <template v-if="block.type === 'image'">
-                <span
-                  v-if="block.content"
-                  class="qa-flow-image"
-                  @click="openPreview(block.content, block.alt)">
-                  <img :src="block.content" :alt="block.alt || '问答图片'" />
-                </span>
-                <span v-else class="qa-flow-image-fallback">
-                  图片暂不可用{{ block.alt ? `（${block.alt}）` : "" }}
-                </span>
-                <br v-for="n in imageExtraBreaks(block.end_wrap)" :key="`img-br-${idx}-${n}`" />
-              </template>
-
-              <template v-else>
-                <button
-                  v-if="block.action"
-                  type="button"
-                  class="qa-inline-action"
-                  :class="{
-                    'is-link': shouldUnderlineQaAction(block.action),
-                    bold: block.bold !== false,
-                    italic: block.italic,
-                  }"
-                  :disabled="executingAction"
-                  :style="{ color: resolveQaColor(block.color) || 'var(--color-primary)' }"
-                  @click="handleInlineAction(block.action)">
-                  <span>{{ block.content }}</span>
-                  <Copy v-if="isCopyQaAction(block.action)" :size="13" class="qa-copy-ico" />
-                </button>
-                <span
-                  v-else-if="block.unsupportedAction"
-                  class="qa-inline-text is-highlight-fallback"
-                  :class="{ italic: block.italic }"
-                  :style="{ color: resolveQaColor(block.color) || 'var(--color-primary)' }">
-                  {{ block.content }}
-                </span>
-                <span
-                  v-else
-                  class="qa-inline-text"
-                  :class="{ bold: block.bold, italic: block.italic }"
-                  :style="block.color ? { color: resolveQaColor(block.color) } : undefined">
-                  {{ block.content }}
-                </span>
-                <br v-for="n in textBreaks(block.end_wrap)" :key="`txt-br-${idx}-${n}`" />
-              </template>
-            </template>
+            <PmDocViewer
+              :doc="contentDoc"
+              :disabled="executingAction"
+              @action="handleInlineAction" />
           </div>
 
           <section v-if="isCommentable" class="qa-comments-section">
@@ -232,25 +189,14 @@
       </footer>
     </div>
   </n-drawer>
-
-  <Teleport to="body">
-    <div
-      v-if="previewImageUrl"
-      class="qa-lightbox"
-      role="dialog"
-      aria-modal="true"
-      @click.self="closePreview">
-      <img :src="previewImageUrl" :alt="previewImageAlt || '图片预览'" class="qa-lightbox-img" />
-      <n-button secondary size="small" class="qa-lightbox-close" @click="closePreview">关闭</n-button>
-    </div>
-  </Teleport>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { NButton, NDrawer, NSpin } from "naive-ui";
-import { Copy, X } from "lucide-vue-next";
+import { X } from "lucide-vue-next";
+import PmDocViewer from "@/components/pmDoc/PmDocViewer.vue";
 import { executeDesktopAction } from "@/action/desktopDispatcher";
 import { selectAction, type ActionBinding } from "@/action/protocol";
 import { useActionDialogs } from "@/action/actionDialogs";
@@ -258,13 +204,9 @@ import { isDesktopOverlayAction } from "@/action/actionOverlayCoordinator";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import { useQaStore, useUserStore } from "@/store";
 import {
-  clampEndWrap,
   formatQaRelativeTime,
-  isCopyQaAction,
   isRouteLeavingDesktopAction,
-  normalizeQaContentBlocks,
-  resolveQaColor,
-  shouldUnderlineQaAction,
+  normalizeQaContentDoc,
 } from "@/utils/qaContent";
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
 
@@ -283,8 +225,6 @@ const { openAccountLogin } = useAccountLoginDialog();
 const bodyScrollRef = ref<HTMLElement | null>(null);
 const commentInputRef = ref<HTMLInputElement | null>(null);
 const executingAction = ref(false);
-const previewImageUrl = ref("");
-const previewImageAlt = ref("");
 
 const isCommentable = computed(() => qaStore.detail?.permission === "commentable");
 const showComposer = computed(
@@ -316,8 +256,8 @@ const metaLine = computed(() => {
   return asker || dateText;
 });
 
-const contentBlocks = computed(() =>
-  normalizeQaContentBlocks(qaStore.detail?.content, qaStore.detail?.answer),
+const contentDoc = computed(() =>
+  normalizeQaContentDoc(qaStore.detail?.content, qaStore.detail?.answer),
 );
 
 const displayCommentCount = computed(() => {
@@ -331,15 +271,6 @@ const composerPlaceholder = computed(() => {
   if (qaStore.replyTarget) return `回复 @${qaStore.replyTarget.authorName}…`;
   return "写评论…";
 });
-
-function textBreaks(endWrap?: number): number {
-  return clampEndWrap(endWrap, 0);
-}
-
-function imageExtraBreaks(endWrap?: number): number {
-  const wrap = clampEndWrap(endWrap, 1);
-  return Math.max(0, wrap - 1);
-}
 
 function avatarInitial(name: string): string {
   const trimmed = name.trim();
@@ -375,31 +306,6 @@ watch(
     });
   },
 );
-
-function openPreview(url: string, alt?: string) {
-  previewImageUrl.value = url;
-  previewImageAlt.value = alt || "";
-}
-
-function closePreview() {
-  previewImageUrl.value = "";
-  previewImageAlt.value = "";
-}
-
-function handleKeydown(event: KeyboardEvent) {
-  if (event.key === "Escape" && previewImageUrl.value) {
-    event.stopPropagation();
-    closePreview();
-  }
-}
-
-onMounted(() => {
-  window.addEventListener("keydown", handleKeydown, true);
-});
-
-onBeforeUnmount(() => {
-  window.removeEventListener("keydown", handleKeydown, true);
-});
 
 async function handleInlineAction(action: ActionBinding) {
   if (executingAction.value) return;

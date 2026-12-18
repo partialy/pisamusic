@@ -142,4 +142,24 @@ class PmImeInsetsPolicyTest {
             ),
         )
     }
+
+    @Test
+    fun sheetModesDefaultToAnimatedPaddingWithNavOwnership() {
+        assertEquals(
+            PmImePaddingMode.MAX_WITH_NAV,
+            PmImeInsetsPolicy.defaultPaddingMode(PmImeWindowMode.SHEET_WHOLE_TRANSLATE),
+        )
+        assertEquals(
+            PmImeAnimationStrategy.ANIMATED_PADDING,
+            PmImeInsetsPolicy.defaultStrategy(PmImeWindowMode.SHEET_WHOLE_TRANSLATE),
+        )
+        assertEquals(
+            PmImePaddingMode.MAX_WITH_NAV,
+            PmImeInsetsPolicy.defaultPaddingMode(PmImeWindowMode.SHEET_INTERNAL_COMPRESS),
+        )
+        assertEquals(
+            PmImeAnimationStrategy.ANIMATED_PADDING,
+            PmImeInsetsPolicy.defaultStrategy(PmImeWindowMode.SHEET_INTERNAL_COMPRESS),
+        )
+    }
 }

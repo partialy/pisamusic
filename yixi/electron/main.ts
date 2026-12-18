@@ -6,13 +6,16 @@ import { fileURLToPath } from "url";
 import { setupEnvironmentUserDataPaths, getAppDataPath } from "./core/appPaths";
 import { configureKgAccountDeviceStore } from "./music/native/accountDeviceStore";
 import { configureNativePersonalAccounts } from "./music/native/personalAccounts";
-import { captureCommentAccount, listLiteCommentAccounts } from "./music/songCommentAccount";
+import { captureCommentAccount } from "./music/songCommentAccount";
 
 setupEnvironmentUserDataPaths();
 
 import { closeAppDatabase } from "./database";
 import { DesktopLyricManager } from "./desktopLyric/desktopLyricManager";
 import { setupListenTogetherIpc } from "./ipc/listenTogetherIpc";
+import { setupLanLinkIpc, disposeLanLink } from "./ipc/lanLinkIpc";
+import { setupImIpc } from "./im/imIpc";
+import { closeImSocket } from "./im/imSocketManager";
 import { setupLogIpc } from "./ipc/logIpc";
 import { setupClientLogsIpc } from "./ipc/clientLogsIpc";
 import { startClientLogs,stopClientLogs,recordCrashSpool } from "./clientLogs/service";
@@ -31,6 +34,7 @@ import {
   tryHandleDiscoverDidAttach,
 } from "./ipc/discoverIpc";
 import { setupQaIpc } from "./ipc/qaIpc";
+import { setupNotificationIpc } from "./ipc/notificationIpc";
 import { setupWebHostIpc } from "./ipc/webHostIpc";
 import {
   initWebHostGuestSession,
@@ -254,6 +258,7 @@ function setupAppIpc() {
   setupWindowIpc(() => mainWindow);
   setupDiscoverIpc(() => mainWindow);
   setupQaIpc(() => mainWindow);
+  setupNotificationIpc(() => mainWindow);
   setupWebHostIpc(() => mainWindow);
   setupLogIpc();
   startClientLogs();
@@ -276,6 +281,8 @@ function setupAppIpc() {
   setupShareIpc();
   setupSyncIpc();
   setupListenTogetherIpc(() => mainWindow);
+  setupLanLinkIpc(() => mainWindow);
+  setupImIpc(() => mainWindow);
   setupUpdaterIpc(() => mainWindow);
   setupMediaCacheIpc();
   setupFaultReportIpc();
@@ -547,8 +554,7 @@ if (!hasSingleInstanceLock) {
 
   app.whenReady().then(async () => {
     configureKgAccountDeviceStore(() => join(getAppDataPath(), "kg-account-devices-v2.json"));
-    configureNativePersonalAccounts(source => captureCommentAccount(source,
-      source === "kg-lite" ? listLiteCommentAccounts().map(a=>a.id).sort()[0] : undefined));
+    configureNativePersonalAccounts(source => captureCommentAccount(source));
     session.defaultSession.webRequest.onBeforeSendHeaders(
       {
         urls: [
@@ -657,6 +663,8 @@ if (!hasSingleInstanceLock) {
     disposePlayerControlsIpc();
     getListeningManager().shutdown();
     closeListenTogetherSocket();
+    void disposeLanLink();
+    closeImSocket();
     closeMediaCache();
     startupWindow?.destroy();
     desktopLyric?.destroy();

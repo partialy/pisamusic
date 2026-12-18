@@ -53,7 +53,7 @@ internal class FireflyMyContributionsPage(
                 Triple(today, "今日贡献", R.drawable.bg_mine_card_sky),
                 Triple(earned, "累计奖励", R.drawable.bg_mine_card_emerald),
             )
-            val icons = listOf(R.drawable.ic_firefly_star, R.drawable.ic_firefly_bolt, R.drawable.ic_download_24)
+            val icons = listOf(R.drawable.ic_firefly_star, R.drawable.ic_lighting_24, R.drawable.ic_download_24)
             val fills = listOf(R.drawable.bg_mine_icon_amber, R.drawable.bg_mine_icon_sky, R.drawable.bg_mine_icon_emerald)
             values.forEachIndexed { index, (value, label, bg) ->
                 addView(row().apply {

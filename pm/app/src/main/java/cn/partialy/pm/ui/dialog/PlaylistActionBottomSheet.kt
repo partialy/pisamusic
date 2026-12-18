@@ -27,7 +27,7 @@ object PlaylistActionBottomSheet {
         onRefresh: (() -> Unit)? = null,
     ) {
         val items = buildList {
-            add(ActionMenuItem(R.drawable.ic_info_24, activity.getString(R.string.song_more_detail)) {
+            add(ActionMenuItem(R.drawable.ic_detail_24, activity.getString(R.string.song_more_detail)) {
                 ShareDetailActivity.startPlaylistDetail(activity, playlist)
             })
             if (playlist.source.equals("local", ignoreCase = true) &&
@@ -41,7 +41,7 @@ object PlaylistActionBottomSheet {
                     cn.partialy.pm.nfc.ui.NfcUiLauncher.write(activity, action, playlist.name)
                 })
             }
-            if (onRefresh != null) add(ActionMenuItem(R.drawable.ic_refresh_24, activity.getString(R.string.request_cache_refresh)) { onRefresh() })
+            if (onRefresh != null) add(ActionMenuItem(R.drawable.ic_restart_24, activity.getString(R.string.request_cache_refresh)) { onRefresh() })
             val favoriteTarget = manager?.let { findCollectedPlaylist(it, playlist) }
             val source = cn.partialy.pm.network.musicservice.MusicServiceSource.entries.firstOrNull { it.platform == playlist.source }
             val canCollect = source == null || cn.partialy.pm.network.config.MusicSourceRuntime.can(source.songType, cn.partialy.pm.network.config.MusicCapability.PLAYLIST_TRACKS)

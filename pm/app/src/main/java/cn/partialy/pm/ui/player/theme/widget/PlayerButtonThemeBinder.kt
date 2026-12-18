@@ -131,14 +131,14 @@ internal class PlayerButtonThemeBinder(
     }
 
     private val buttons: List<ButtonBinding> = listOf(
-        ButtonBinding(ThemeIds.SLOT_COLLAPSE, binding.collapseButton, PlayerButtonGroup.HEADER, R.drawable.ic_arrow_down_24, seed = 1),
+        ButtonBinding(ThemeIds.SLOT_COLLAPSE, binding.collapseButton, PlayerButtonGroup.HEADER, R.drawable.ic_chevron_down_24, seed = 1),
         ButtonBinding(ThemeIds.SLOT_SHARE, binding.shareButton, PlayerButtonGroup.HEADER, R.drawable.ic_share_24, seed = 2),
         ButtonBinding(ThemeIds.SLOT_LOVE, binding.loveButton, PlayerButtonGroup.ACTION, R.drawable.ic_love_24, seed = 3),
         ButtonBinding(ThemeIds.SLOT_EQ, binding.audioEffectsButton, PlayerButtonGroup.ACTION, R.drawable.ic_equalizer_24, seed = 4),
         ButtonBinding(ThemeIds.SLOT_QUALITY, binding.qualityButton, PlayerButtonGroup.ACTION, R.drawable.ic_audio_quality_24, seed = 5),
         ButtonBinding(ThemeIds.SLOT_COMMENT, binding.commentButton, PlayerButtonGroup.ACTION, R.drawable.ic_sider_feedback_24, seed = 6),
         ButtonBinding(ThemeIds.SLOT_LISTEN_TOGETHER, binding.listenTogetherButton, PlayerButtonGroup.ACTION, R.drawable.ic_listen_together_24, seed = 7),
-        ButtonBinding(ThemeIds.SLOT_MORE, binding.playerActionsButton, PlayerButtonGroup.ACTION, R.drawable.ic_more_vert_24, seed = 8),
+        ButtonBinding(ThemeIds.SLOT_MORE, binding.playerActionsButton, PlayerButtonGroup.ACTION, R.drawable.ic_more_24, seed = 8),
         ButtonBinding(ThemeIds.SLOT_REPEAT, binding.repeatButton, PlayerButtonGroup.CONTROL, R.drawable.ic_repeat_24, seed = 9),
         ButtonBinding(ThemeIds.SLOT_PREV, binding.previousButton, PlayerButtonGroup.CONTROL, R.drawable.ic_prev_new_24, seed = 10),
         ButtonBinding(ThemeIds.SLOT_PLAY, binding.playPauseButton, PlayerButtonGroup.CONTROL, R.drawable.ic_play_pause_pause, isPrimaryPlay = true, seed = 11),

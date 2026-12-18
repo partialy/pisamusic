@@ -67,7 +67,7 @@ data class PmBatchPlaylistItem(
     @param:DrawableRes val coverLocalRes: Int? = null,
     val coverFile: File? = null,
     val coverUrl: String? = null,
-    @param:DrawableRes val fallbackCoverRes: Int = R.drawable.default_music_cover,
+    @param:DrawableRes val fallbackCoverRes: Int = R.drawable.default_playlist_cover,
     val selected: Boolean = false,
     val enabled: Boolean = true,
     val trailingBadgeText: String? = null,

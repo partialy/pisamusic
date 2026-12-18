@@ -35,6 +35,13 @@
 - 服务端兼容旧端 `changes` 字段；旧端无快照能力声明时，日志不足需返回可完整消费的兼容快照。回声过滤只应用于 delta，快照必须包含本设备来源的权威状态。设备标识使用稳定持久化身份，不能以厂商和型号作为去重身份。
 - Android“删除全部数据”只清本机，不删除云端；同时清理本机 pending 并将当前账号游标重置到 0、保持无需重新 seed，下次同步可恢复云端数据。收藏备份 ZIP 继续使用 `loveList.json` 条目，由 SQLite 按需生成，应用不再维护该文件的运行时镜像。
 
+### 歌曲列表排序（2026-12-15）
+
+- 自建歌单按账号及歌单 ID 隔离，“我的收藏”按账号隔离。两端从同一排序结果生成详情、批量页、搜索和新播放队列。调整列表不重排正在播放的队列。扫描曲库、分组与未登录数据仅本机保存。
+- `default` 保留原始顺序，`manual` 按稳定歌曲键的顺序排列，已移除键忽略，新增项按原始顺序追加。`title_asc/title_desc/artist_asc/artist_desc` 按歌名或歌手排序，中文拼音、英文忽略大小写，主字段同值时按另一字段升序、稳定键升序。切换模式保留上次手动顺序。只有实际移动才基于当前完整排序覆盖手动顺序，筛选时禁用拖动。
+- 同步复用 `/api/sync/changes`。GET 带 `librarySort=1`，收到 `data.librarySort=true` 才可推送排序；升级首次启用按账号完整拉取。新实体 `library_sort`，键为 `favorites` 或 `local:<playlistId>`。载荷 `{mode, orderedKeys?: string[]}`，省略数组时服务端保留原顺序，空数组清空手动记录。歌曲键为协议 `source:id`，自建歌单内的 LOCAL 只传 `local:<deviceScopeUuid>:<localSongUuid>`，LOCAL 收藏仅在本机保留位置。
+- 排序按列表独立使用现有 opId、baseVersion、服务端版本与 LWW。大列表先以同一设备、opId、itemKey 分批上传 `library_sort_part`（每次仅一条，载荷 `{index, orderedKeys}`，索引从 0 起），最终 `library_sort` 使用 `{mode, partCount}` 代替数组。所有分块到齐才一次性发布版本，失败从第 0 块重传。父歌单删除同时删除其排序。排序不改原歌单曲目 sortOrder、收藏时间或封面。
+
 ## 发现页与业务 H5
 
 - PM/Yixi 共用动态宿主代理契约：[H5 通用宿主 API 代理](../server/apidoc/config/h5ApiProxy.md)。Admin 按 HTTPS Origin、精确路径、GET/POST、凭证模式及查询参数配置权限；客户端通过可信系统服务获取策略，缺失或过期拒绝，不接受 H5 提供的目标 URL 或凭证。原生 bootstrap 不对 H5 开放；新增 H5 专用业务数据接口统一使用 `/api/v1/biss/**`，由 Server 同源注册路由和 Manifest，Admin 支持枚举选择和手动填写；Manifest 不自动授权，已有接口不迁移。H5 页面 Manifest v2 的 `apiCalls` 登记实际调用的精确方法、路径及固定查询限制；Admin「业务页面 → 查看接口」用 Server 清单确定推荐鉴权，使用版本化白名单保存机制快捷授权当前正式 HTTPS 业务域名。
@@ -44,8 +51,10 @@
 
 - KLAUTO 侧栏入口由 Admin「侧栏菜单 → 内置入口控制」配置。双端从启动快照或[侧栏菜单接口](../server/apidoc/config/getSidebarMenu.md)读取 `builtinItems` 中的 `kl_auto`，仅在在线模式且配置显式启用时展示。旧配置或旧服务端缺少该项时默认隐藏。
 
-## 公告与专属消息
+## 公告、内容排版协议（PMDoc v1）与专属消息
 
+- **统一内容协议 `PMDoc v1`（2026-12-17）**：全仓系统公告、联系我们、常见问题（FAQ / Q&A）及站内通知统一采用 `shared/pm-doc/schema.json` 定义的两层扁平 AST（`{ schemaVersion: 1, blocks: [...] }`），内置 6 种秩序语义色（`brand` / `emerald` / `amber` / `violet` / `rose` / `muted`）、行内样式与动作/HTTPS 外链、图片、小标题、列表、提示卡片（`callout`）、摘要信息卡（`kv_card`）、跳转按钮组（`action_bar`）与分割线；未知未来块客户端静默跳过。Server V48 迁移（`pmDocV48Migration.ts`）就地将存量公告/联系我们/FAQ 升级至 `PMDoc v1`；Admin 统一使用 `components/pmDoc/PmDocEditor.tsx`（Tiptap v3 无头内核 + `PmDocPreview.tsx`），Yixi 桌面端统一使用 `components/pmDoc/PmDocViewer.vue`，PM Android 统一使用纯原生 `cn.partialy.pm.pmdoc.PmDocRenderer`。
+- **全仓统一站内通知中心（2026-12-18）**：Server Schema V49 新增 `notification_templates`（15 套内置预置事件模板，支持后台自定义覆写、恢复默认与通过 `PATCH /api/admin/notifications/templates/:code/enabled` 一键启停单事件自动发信）、`notification_campaigns`（管理员指定用户/VIP/全员群发批次）与 `user_notifications`（账号级收件箱，带 `(user_id, dedupe_key)` 幂等唯一去重与软删除）；冷启动聚合（Android / Desktop）直接下发 `notifications: { unreadCount, latestAt }`；客户端通过加密 `/api/notifications/*`（`summary`、分页列表、详情自动已读、单条/分类全部已读、软删除）消费，已接入云盘投稿审核、萤火计划奖励结算/审核反馈/凭据失效停用、批量权益发放、VIP 变更、意见反馈回复、问答答复/评论回复、下载权限变更、联系作者禁言/解禁与账号解封等 15 类事件钩子。Admin 在「运营与增长 → 发布与内容 → 通知中心」（`/notifications`）统一管理事件开关/模板、定向群发与发送记录；Yixi 顶栏铃铛角标 + 右侧抽屉（`NotificationCenterDrawer.vue`）与 PM 侧栏入口角标 + 原生页面/详情 Sheet（`NotificationCenterActivity` / `NotificationDetailBottomSheet`）均复用 `PMDoc v1` 渲染器，并通过统一动作协议 `open_page?page=notifications` 直达。
 - 系统公告存储在 `announcements`，通过 `enabled` 控制客户端是否拉取；停用只是不返回公开公告列表，不删除公告或历史回执。客户端确认公告后通过加密 `POST /api/announcements/:id/read` 提交已读，使用设备上报返回的 30 天 `messageToken` 作为 `x-pm-device-token`，可选绑定 User Token；回执记录用户与设备公开快照，后台通过 `/api/admin/announcements/:id/reads` 分页查看，禁止使用原始设备 UUID、设备 ID 或 token 作为客户端凭据。
 - 公告列表与冷启动统一按协议上限、平台和 App 版本匹配，旧客户端默认协议 V1。V2 支持前往动作、正文样式和自动弹出倒计时，字段见[公告 API](../server/apidoc/config/getAnnouncements.md)。
 - 专属消息统一存储在 `server` SQLite 的 `direct_messages` 表；每条消息只可指向一个接收方（账号、Android 设备或桌面设备）。后台用 `/api/admin/messages` 发送和分页查看，客户端用加密的 `/api/messages/unread`、`/api/messages/:id/read` 读取与确认。未读查询合并有效账号与当前设备的消息，`read_at` 是唯一权威已读状态；不要新增客户端永久已读表。设备消息只能使用设备上报返回的 30 天 `messageToken` 作为 `x-pm-device-token`，不得传或暴露原始设备 UUID。
@@ -99,9 +108,10 @@
 ## 歌曲评论契约
 
 - PM / yixi 的 SongComment 在原八字段上向后兼容新增 images（CommentImage[]，url / 可选 width、height）、audioUrl、durationMs（毫秒）、transcript；缺失字段为 null / 可选。主列表 KG 映射图片，WY 映射 resourceType=1014 的语音、有效时长、已完成的转写；正文与转写分离。楼层回复保持无富媒体，主评沿用主列表字段。CommentPage 沿用 `items`、`total`、`hasMore` 和可选 `cursor`。
-- 楼主徽章比较主评与回复的 `authorId`。省略回复称呼时，比较 `replyToAuthorId` 或 `replyToCommentId` 与楼主对应 ID，缺少身份字段时保留可用称呼。KG 使用 `user_id`、`puser_id` 与 `pid`（为 0 时取楼层 `tid`）；WY 使用 `user.userId`、`beReplied[0].user.userId` 和 `beReplied[0].beRepliedCommentId`。
-- QQ 直连 music.globalComment.CommentRead 的 GetHotCommentList、GetNewCommentList、GetReplyCommentList，BizId 为歌曲数字 ID；RootCmId 为主评 CmId 原字符串，作者与回复目标使用 EncryptUin、RepliedComments、Nick。旧代理 DTO 保留兼容映射，不作为运行时回退。
+- 楼主徽章比较主评与回复的 `authorId`。回复楼主时比较 `replyToAuthorId` 或 `replyToCommentId` 与楼主对应 ID，匹配后省略称呼。回复其他人时，按用户 ID 或评论 ID 从同一楼层已加载的作者资料取得昵称，续页后重新解析；缺少作者资料时依次使用结构化目标昵称和「该用户」。KG 使用 `user_id`、`puser_id` 与 `pid`（为 0 时取楼层 `tid`），正文中的 `//@昵称:原内容` 仅用于分离引用。WY 使用 `user.userId`、`beReplied[0].user.userId` 和 `beReplied[0].beRepliedCommentId`。
+- QQ 直连 music.globalComment.CommentRead 的 GetHotCommentList、GetNewCommentList、GetReplyCommentList，BizId 为歌曲数字 ID；RootCmId 为主评 CmId 原字符串。回复目标从 `RepliedComments` 或 `ParentComment` 读取 `CmId`、`EncryptUin` 和 `Nick`。旧代理 DTO 保留兼容映射，不作为运行时回退。
 - QQ 每个楼层独立分页，客户端 page 从 1 开始、原生 PageNum 从 0 开始，PageSize=20，LastCommentSeqNo 原样传上一页末条 SeqNo 字符串。按 CmId 去重，HasMore、有效不重复游标共同决定续页。
+- 楼中楼已加载的回复按点赞数降序展示，同赞保留加载顺序。追加分页后重新排序，续页仍使用源端游标。
 - 四源评论读取与写入均仅使用客户端官方原生接口，与 Server 取链、配额、代理隔离。认证读取捕获个人会话，不进公共缓存；KG/KL 独立账号与签名、共用公开池。SongComment 新增可选 ownedByMe，匿名或未知不得推断为本人；CommentPage 新增可选 resourceId、accountRevision、canSend。写入必须基于同账号、歌曲及楼层真实读取证据，删除仅允许已确认本人评论。写成功或结果未知按歌曲更新缓存 epoch，旧请求不得覆盖新状态。V1 写入仅发评、回复、删除；点赞数保留只读，不接入点赞或取消点赞。写入当前仅开发环境开放；正式包须真实账号联调后解锁。
 - 评论媒体仅允许实测 CDN 的 HTTPS URL，保留原始 path/query，独立匿名请求、不跟随重定向、不附加账号凭据；图片 16 MiB、语音 12 MiB 的传输上限，语音只在内存中使用，不入歌曲队列、历史、均衡器、频谱或一起听。
 - 语音独立播放器通过主播放器接管令牌与意图代次进行条件恢复；外部播放意图、定时到点、加入一起听等取消接管且不恢复。滚动、分页、楼层展开与预览不停止，切排序、关闭、后台/最小化、播完或失败按条件恢复。一起听期间禁止语音播放，正文与转写仍可读。各端具体实现以对应 AGENTS.md 为准。

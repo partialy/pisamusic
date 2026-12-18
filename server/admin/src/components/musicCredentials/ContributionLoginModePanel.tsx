@@ -18,7 +18,7 @@ const MODE_OPTIONS: { label: string; value: GlobalContributionLoginMode }[] = [
 ];
 
 function previewSource(row: ContributionLoginModePreviewSource, mode: GlobalContributionLoginMode) {
-  const local = (row.source === "kg" || row.source === "kg-lite") && (mode === "both" || mode === "client_login");
+  const local = mode === "both" || mode === "client_login";
   const remote = (mode === "both" || mode === "server_login") && row.remoteConfigured;
   return { ...row, local, remote };
 }
@@ -110,13 +110,10 @@ export default function ContributionLoginModePanel({ version }: { version: numbe
               columns={[
                 { title: "音源", dataIndex: "source", render: (v: ContributionLoginModePreviewSource["source"]) => musicSourceFullLabel(v) },
                 {
-                  title: "本地登录（官方直连）",
-                  render: (_, r) =>
-                    r.source === "kg" || r.source === "kg-lite" ? (
-                      <Tag color={r.local ? "success" : "default"}>{r.local ? "开放" : "关闭"}</Tag>
-                    ) : (
-                      <Tag>暂不支持</Tag>
-                    ),
+                  title: "本地登录（客户端）",
+                  render: (_, r) => (
+                    <Tag color={r.local ? "success" : "default"}>{r.local ? "开放" : "关闭"}</Tag>
+                  ),
                 },
                 {
                   title: "远程登录（Server 会话）",

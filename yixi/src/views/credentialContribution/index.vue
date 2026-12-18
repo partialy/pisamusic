@@ -15,11 +15,11 @@
     </n-alert>
 
     <!-- 三栏导航（当 enabled === false 或旧 Server 不可用时隐藏贡献榜并平滑切至「我的投稿」） -->
-    <n-tabs v-model:value="activeTab" type="segment" animated class="firefly-tabs">
-      <n-tab v-for="tab in visibleTabs" :key="tab.key" :name="tab.key">
-        <span class="firefly-tab-label"><n-icon :component="tab.icon" :size="16" />{{ tab.label }}</span>
-      </n-tab>
-    </n-tabs>
+    <AppSegmentedControl
+      v-model="activeTab"
+      label="萤火计划栏目切换"
+      :options="visibleTabs"
+    />
 
     <section class="firefly-body">
       <FireflyLeaderboardTab
@@ -88,7 +88,7 @@
 <script setup lang="ts">
 import { computed, onActivated, onBeforeUnmount, ref, watch, type Component } from "vue";
 import { useRoute } from "vue-router";
-import { NAlert, NIcon, NTab, NTabs } from "naive-ui";
+import { NAlert } from "naive-ui";
 import { Award, BookOpen, Gift, ListChecks, LogIn, RefreshCw, Sparkles } from "lucide-vue-next";
 import { useUserStore } from "@/store/user";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
@@ -103,6 +103,7 @@ import type {
   ContributionSource,
   ContributionSubmissionItem,
 } from "@/types/credentialContribution";
+import AppSegmentedControl from "@/components/common/AppSegmentedControl.vue";
 import BatchSegmentedActions, { type SegmentedActionItem } from "@/components/batch/BatchSegmentedActions.vue";
 import FireflyMenuIcon from "@/components/sidebar/FireflyMenuIcon.vue";
 import FireflyLeaderboardTab from "./FireflyLeaderboardTab.vue";
@@ -188,14 +189,14 @@ const tabVisibility = computed(() =>
   resolveVisibleFireflyTabs(leaderboard.value, leaderboardUnavailable.value),
 );
 
-const visibleTabs = computed<{ key: FireflyTabKey; label: string; icon: Component }[]>(() => {
-  const tabs: { key: FireflyTabKey; label: string; icon: Component }[] = [];
+const visibleTabs = computed<{ value: FireflyTabKey; label: string; icon: Component }[]>(() => {
+  const tabs: { value: FireflyTabKey; label: string; icon: Component }[] = [];
   if (tabVisibility.value.showLeaderboard) {
-    tabs.push({ key: "leaderboard", label: "贡献榜", icon: Award });
+    tabs.push({ value: "leaderboard", label: "贡献榜", icon: Award });
   }
   tabs.push(
-    { key: "mine", label: "我的投稿", icon: ListChecks },
-    { key: "rewards", label: "奖励明细", icon: Gift },
+    { value: "mine", label: "我的投稿", icon: ListChecks },
+    { value: "rewards", label: "奖励明细", icon: Gift },
   );
   return tabs;
 });
@@ -534,8 +535,6 @@ onBeforeUnmount(() => {
   color: var(--text-accent);
 }
 .header-actions { min-width: 0; max-width: 100%; overflow-x: auto; }
-.firefly-tabs { width: fit-content; max-width: 100%; overflow-x: auto; }
-.firefly-tab-label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 
 .firefly-body {
   display: flex;

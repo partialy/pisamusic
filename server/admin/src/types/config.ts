@@ -1,4 +1,5 @@
 import type { ActionBinding } from "../shared/pmAction/protocol";
+import type { PmDoc } from "../shared/pmDoc/protocol";
 export type AppUpdatePayload = {
   platform?: ReleasePlatform;
   latestVersion: string;
@@ -87,13 +88,32 @@ export type DesktopUpdateAssetInfo = {
   releaseFile?: ReleaseFileInfo | null;
 };
 
+export type FileRecordUsageType =
+  | "release-package"
+  | "desktop-update"
+  | "cloud-music"
+  | "announcement-image"
+  | "app-share-icon"
+  | "sidebar-menu-icon"
+  | "discover-image"
+  | "playlist-cover"
+  | "feedback-reply-image"
+  | "faq-image"
+  | "feedback-image"
+  | "account-avatar"
+  | "player-theme"
+  | "im-attachment";
+
+export type FileRecordUsageFilter = FileRecordUsageType | "im-image" | "im-file" | "all";
+
 export type FileRecordInfo = {
   id: string;
-  usageType: "release-package" | "desktop-update" | "cloud-music" | "announcement-image" | "app-share-icon" | "sidebar-menu-icon" | "discover-image" | "playlist-cover" | "feedback-reply-image" | "faq-image" | "feedback-image" | "account-avatar" | "player-theme";
+  usageType: FileRecordUsageType;
   ownerType?: "system" | "user";
   ownerUserId?: string | null;
   ownerSnapshot?: Record<string, unknown>;
   avatarOwner?: { id: string; name: string; current: boolean } | null;
+  fileOwner?: { id: string; name: string } | null;
   defaultAvatar?: boolean;
   platform: string;
   version: string;
@@ -252,21 +272,11 @@ export type AnnouncementVersionRule =
 
 export type AnnouncementGotoAction = ActionBinding;
 export type AnnouncementAction = ActionBinding | null;
-export type AnnouncementTextBlock = { type: "text"; text: string; bold?: boolean; italic?: boolean; color?: AnnouncementColor };
-export type AnnouncementImageBlock = { type: "image"; fileId: string; alt: string; url?: string };
-export type AnnouncementHighlightBlock = {
-  type: "highlight";
-  color: AnnouncementColor;
-  text: string;
-  action: AnnouncementAction;
-  actionLabel?: string;
-};
-export type AnnouncementBlock = AnnouncementTextBlock | AnnouncementImageBlock | AnnouncementHighlightBlock;
-export type AnnouncementContent = { schemaVersion: 2; blocks: AnnouncementBlock[] };
+export type AnnouncementContent = PmDoc;
 
 export type Announcement = {
   id: string;
-  content: AnnouncementContent;
+  content: PmDoc;
   time: string;
   publisher: string;
   confirmText: string;

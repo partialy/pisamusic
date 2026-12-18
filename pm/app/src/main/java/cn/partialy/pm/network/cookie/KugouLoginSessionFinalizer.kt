@@ -60,8 +60,7 @@ class KugouLoginSessionFinalizer {
                 username = username,
                 nickname = nickname,
                 avatarUrl = avatarUrl,
-                isVip = vipType.toIntOrNull()?.let { it > 0 }
-                    ?: (vipType.isNotBlank() && vipType != "0"),
+                isVip = MusicMembershipPolicy.flagWithExpiry(tokenData.scalar("is_vip"), tokenData.scalar("vip_end_time")),
                 vipType = vipType,
                 rawProfileJson = tokenData.toString(),
             ),

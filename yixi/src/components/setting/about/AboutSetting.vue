@@ -97,6 +97,26 @@
       <div class="setting-item">
         <div class="item-leading">
           <span class="item-icon">
+            <n-icon :component="MessageCircle" :size="18" />
+          </span>
+          <div class="setting-info">
+            <div class="setting-title-line">
+              <span class="setting-title">联系作者</span>
+              <span v-if="imStore.totalUnreadCount > 0" class="status-pill is-warning">
+                {{ imStore.totalUnreadCount > 99 ? "99+" : imStore.totalUnreadCount }} 条未读
+              </span>
+            </div>
+            <div class="setting-desc">与作者一对一实时沟通</div>
+          </div>
+        </div>
+        <n-button round secondary @click="openContactAuthor">
+          {{ imStore.totalUnreadCount > 0 ? "查看消息" : "联系作者" }}
+        </n-button>
+      </div>
+
+      <div class="setting-item">
+        <div class="item-leading">
+          <span class="item-icon">
             <n-icon :component="MessageSquareText" :size="18" />
           </span>
           <div class="setting-info">
@@ -239,6 +259,7 @@ import {
   Globe,
   Info,
   Mail,
+  MessageCircle,
   MessageSquareText,
   RefreshCw,
   ShieldCheck,
@@ -253,10 +274,12 @@ import { useAppShareDialog } from "@/composables/useAppShareDialog";
 import { useFeedbackDialog } from "@/composables/useFeedbackDialog";
 import { useFeedbackHistoryDialog } from "@/composables/useFeedbackHistoryDialog";
 import { useFeedbackLoginGate } from "@/composables/useFeedbackLoginGate";
+import { useImStore } from "@/store";
 import { normalizeReleaseNotes, normalizeVersionLabel } from "@/utils/updaterNotes";
 import { requestUpdateDownload, updateDownloadPending } from "@/utils/updaterDownload";
 
 defineOptions({ name: "AboutSetting" });
+const imStore = useImStore();
 const { openAppShare } = useAppShareDialog();
 const { openFeedbackDialog } = useFeedbackDialog();
 const { openFeedbackHistory } = useFeedbackHistoryDialog();
@@ -270,6 +293,12 @@ const {
 // 记录页要求登录，未登录先弹登录，登录成功后直接打开记录
 function openHistory() {
   requireFeedbackLogin(() => openFeedbackHistory());
+}
+
+function openContactAuthor() {
+  requireFeedbackLogin(() => {
+    void imStore.openImModal();
+  });
 }
 
 type LocalUpdaterState = Awaited<ReturnType<ElectronIpc["getUpdaterState"]>>;

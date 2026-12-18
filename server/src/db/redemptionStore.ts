@@ -4,6 +4,8 @@ import { buildPaginatedList, normalizePagination } from "../utils/pagination";
 import { getAppDb } from "./appDb";
 import { adjustExtraQuotaInTx } from "./songDownloadStore";
 import { applyVipGrantInTx } from "./userStore";
+import { assertRedemptionDeviceAllowedInTx } from "./redemptionDeviceGuardStore";
+import type { DeviceMessageIdentity } from "../middleware/deviceMessageToken";
 
 export type RedemptionRewardType = "extra_downloads" | "vip";
 
@@ -653,7 +655,11 @@ export function maskRedemptionHistoryCode(code: string): string {
   return visible > 0 ? code.slice(0, visible) + "****" + code.slice(-visible) : "****";
 }
 
-export async function redeemCodeForUserTx(userId: string, rawCode: string): Promise<RedeemSuccessResult> {
+export async function redeemCodeForUserTx(
+  userId: string,
+  rawCode: string,
+  deviceIdentity?: DeviceMessageIdentity | null,
+): Promise<RedeemSuccessResult> {
   const db = getAppDb();
   const code = rawCode.trim().toUpperCase();
   const now = Date.now();
@@ -679,6 +685,13 @@ export async function redeemCodeForUserTx(userId: string, rawCode: string): Prom
     if (existingLog) {
       throw new Error("您已兑换过该兑换码");
     }
+
+    await assertRedemptionDeviceAllowedInTx(tx, {
+      codeId: row.id,
+      maxUses: Number(row.max_uses) || 0,
+      userId,
+      deviceIdentity,
+    });
 
     const updated = await tx.execute(
       "UPDATE redemption_codes SET used_count = used_count + 1, updated_at = ? WHERE id = ? AND used_count < max_uses",

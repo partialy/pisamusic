@@ -5,4 +5,5 @@
     <item name="permissionEntry" type="id" />
     <item name="tag_pm_ime_animation_controller" type="id" />
     <item name="tag_pm_ime_initial_padding_bottom" type="id" />
+    <item name="tag_pm_feature_guide_overlay" type="id" />
 </resources>

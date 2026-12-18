@@ -1,5 +1,6 @@
 import type { PublicMusicSources } from "../config/musicSources";
 import { readAppConfig, type BootstrapConfig } from "../db/configStore";
+import { sendTemplatedNotification } from "./notificationService";
 import {
   batchSetUserDownloadPermissions,
   getGlobalDownloadDefaultEnabled,
@@ -138,6 +139,12 @@ export async function getAdminUserPermissionsPage(query: Record<string, unknown>
   });
 }
 
+function formatDownloadModeLabel(mode: DownloadPermissionMode): string {
+  if (mode === "deny") return "已暂停歌曲下载权限";
+  if (mode === "allow") return "已单独开放歌曲下载权限";
+  return "已恢复跟随系统默认下载策略";
+}
+
 export async function saveAdminUserPermission(userId: string, body: unknown) {
   const cleanUserId = String(userId ?? "").trim();
   if (!cleanUserId) {
@@ -157,6 +164,15 @@ export async function saveAdminUserPermission(userId: string, body: unknown) {
   if (!found) {
     throw new UserPermissionValidationError("用户不存在", 404);
   }
+  await sendTemplatedNotification({
+    userId: cleanUserId,
+    templateCode: "download_permission_changed",
+    dedupeKey: `dl-perm:${cleanUserId}:${downloadMode}:${Date.now()}`,
+    variables: {
+      modeLabel: formatDownloadModeLabel(downloadMode),
+      remark: remark || "管理员调整",
+    },
+  }).catch(() => undefined);
   return getAdminUserPermissionsGlobal();
 }
 
@@ -179,6 +195,22 @@ export async function saveAdminBatchUserPermissions(body: unknown) {
     downloadMode,
     remark,
   });
+  const batchTs = Date.now();
+  const modeLabel = formatDownloadModeLabel(downloadMode);
+  const cleanRemark = remark || "管理员批量调整";
+  const skipped = new Set(result.skippedIds);
+  const effectiveIds = [...new Set(userIds)].filter((uid) => !skipped.has(uid));
+  for (const uid of effectiveIds) {
+    await sendTemplatedNotification({
+      userId: uid,
+      templateCode: "download_permission_changed",
+      dedupeKey: `dl-perm-batch:${uid}:${downloadMode}:${batchTs}`,
+      variables: {
+        modeLabel,
+        remark: cleanRemark,
+      },
+    }).catch(() => undefined);
+  }
   return {
     ...result,
     global: await getAdminUserPermissionsGlobal(),

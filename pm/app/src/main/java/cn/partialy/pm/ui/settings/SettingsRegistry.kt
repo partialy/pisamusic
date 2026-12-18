@@ -30,13 +30,13 @@ internal object SettingsRegistry {
         HomeEntry(R.id.dataManagement, R.string.settings_data_management, R.drawable.settings_ic_data, R.drawable.ic_library_24, R.color.settings_home_icon_data, R.string.settings_group_data_v2),
         HomeEntry(R.id.storageSettings, R.string.settings_storage_title, R.drawable.settings_ic_cache, R.drawable.ic_settings_storage_v2, R.color.settings_home_icon_storage, R.string.settings_group_data_v2),
         HomeEntry(R.id.diagnosticsSettings, R.string.settings_diagnostics_title, R.drawable.settings_ic_fault_report, R.drawable.ic_settings_diagnostics_v2, R.color.settings_home_icon_diagnostics, R.string.settings_group_data_v2),
-        HomeEntry(R.id.moreSettings, R.string.settings_labs_title, R.drawable.settings_ic_more_settings, R.drawable.ic_nfc_24, R.color.settings_home_icon_more, R.string.settings_group_data_v2),
+        HomeEntry(R.id.moreSettings, R.string.settings_labs_title, R.drawable.ic_wrench_24, R.drawable.ic_wrench_24, R.color.settings_home_icon_more, R.string.settings_group_data_v2),
         HomeEntry(R.id.feedbackEntry, R.string.feedback_title, R.drawable.settings_ic_feedback, R.drawable.ic_sider_feedback_24, R.color.settings_home_icon_feedback, R.string.settings_group_support),
         HomeEntry(R.id.announcementEntry, R.string.settings_announcements, R.drawable.settings_ic_announcement, R.drawable.ic_sider_announcement_24, R.color.settings_home_icon_announcement, R.string.settings_group_support),
         HomeEntry(R.id.checkUpdateEntry, R.string.check_update, R.drawable.settings_ic_update, R.drawable.ic_sider_update_24, R.color.settings_home_icon_update, R.string.settings_group_support),
         HomeEntry(R.id.appShareEntry, R.string.app_share_title, R.drawable.settings_ic_app_share, R.drawable.ic_share_24, R.color.settings_home_icon_share, R.string.settings_group_support),
         HomeEntry(R.id.permissionEntry, R.string.permission_settings_title, R.drawable.ic_permission_24, R.drawable.ic_permission_24, R.color.settings_home_icon_playback, R.string.settings_group_support),
-        HomeEntry(R.id.aboutEntry, R.string.about, R.drawable.settings_ic_about, R.drawable.ic_info_24, R.color.settings_home_icon_about, R.string.settings_group_support),
+        HomeEntry(R.id.aboutEntry, R.string.about, R.drawable.settings_ic_about, R.drawable.ic_detail_24, R.color.settings_home_icon_about, R.string.settings_group_support),
     )
     val debug = HomeEntry(R.id.devDebugEntry, R.string.settings_dev_debug_title, R.drawable.settings_ic_developer,
         R.drawable.ic_equalizer_24, R.color.settings_home_icon_debug, R.string.settings_dev_debug_title)
@@ -88,6 +88,7 @@ internal object SettingsRegistry {
         item(DownloadSettingsActivity::class.java, R.string.settings_download_title, "write_lyrics", R.string.settings_write_lyric, aliases = "内嵌歌词")
         item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "theme_mode", R.string.settings_appearance_theme, aliases = "浅色 深色 跟随系统")
         item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "layout_mode", R.string.settings_appearance_layout_mode_title, aliases = "经典 焕新 布局")
+        item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "bottom_nav_style", R.string.settings_appearance_bottom_nav_style_title, aliases = "导航栏 底部导航 经典 单岛 双岛 悬浮 胶囊 封面位置 常驻 自动收起 打开播放界面 双击 长按 点击触感 长按触感 拖动触感 震动")
         item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "splash_color_scheme", R.string.settings_appearance_splash_color_scheme_title, aliases = "启动页 品牌 动效 配色")
         item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "header_frosted_glass", R.string.settings_appearance_frosted_glass_title, aliases = "毛玻璃 模糊 顶栏")
         item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "bottom_nav_frosted_glass", R.string.settings_appearance_bottom_nav_frosted_glass_title, aliases = "底栏 底部导航 磨砂")
@@ -205,7 +206,7 @@ internal object SettingsRegistry {
             R.string.settings_group_storage to setOf("folder_access", "storage_mode", "download_location", "probe_directory"),
             R.string.settings_group_files to setOf("file_naming_rule", "download_lyrics", "write_cover", "write_tags", "write_lyrics"))
         "appearance" -> listOf(
-            R.string.settings_group_appearance to setOf("theme_mode", "layout_mode", "splash_color_scheme"),
+            R.string.settings_group_appearance to setOf("theme_mode", "layout_mode", "bottom_nav_style", "splash_color_scheme"),
             R.string.settings_group_glass to setOf("header_frosted_glass", "bottom_nav_frosted_glass", "header_edge_feather", "header_feather_height"))
         else -> emptyList()
     }

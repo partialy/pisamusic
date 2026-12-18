@@ -30,14 +30,14 @@ internal class ThemePreviewButtonLayer(
     private val density = context.resources.displayMetrics.density
     private data class Entry(val slot: String, val group: PlayerButtonGroup, val res: Int, val x: Float)
     private val entries = listOf(
-        Entry(ThemeIds.SLOT_COLLAPSE, PlayerButtonGroup.HEADER, R.drawable.ic_arrow_down_24, .10f),
+        Entry(ThemeIds.SLOT_COLLAPSE, PlayerButtonGroup.HEADER, R.drawable.ic_chevron_down_24, .10f),
         Entry(ThemeIds.SLOT_SHARE, PlayerButtonGroup.HEADER, R.drawable.ic_share_24, .90f),
         Entry(ThemeIds.SLOT_LOVE, PlayerButtonGroup.ACTION, R.drawable.ic_love_24, .10f),
         Entry(ThemeIds.SLOT_EQ, PlayerButtonGroup.ACTION, R.drawable.ic_equalizer_24, .26f),
         Entry(ThemeIds.SLOT_QUALITY, PlayerButtonGroup.ACTION, R.drawable.ic_audio_quality_24, .42f),
         Entry(ThemeIds.SLOT_COMMENT, PlayerButtonGroup.ACTION, R.drawable.ic_sider_feedback_24, .58f),
         Entry(ThemeIds.SLOT_LISTEN_TOGETHER, PlayerButtonGroup.ACTION, R.drawable.ic_listen_together_24, .74f),
-        Entry(ThemeIds.SLOT_MORE, PlayerButtonGroup.ACTION, R.drawable.ic_more_vert_24, .90f),
+        Entry(ThemeIds.SLOT_MORE, PlayerButtonGroup.ACTION, R.drawable.ic_more_24, .90f),
         Entry(ThemeIds.SLOT_REPEAT, PlayerButtonGroup.CONTROL, R.drawable.ic_repeat_24, .14f),
         Entry(ThemeIds.SLOT_PREV, PlayerButtonGroup.CONTROL, R.drawable.ic_prev_new_24, .32f),
         Entry(ThemeIds.SLOT_PLAY, PlayerButtonGroup.CONTROL, R.drawable.ic_play_24, .50f),

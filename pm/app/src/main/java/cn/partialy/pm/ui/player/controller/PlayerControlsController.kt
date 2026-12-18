@@ -9,6 +9,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.util.UnstableApi
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.AudioEffectsActivity
+import cn.partialy.pm.activity.LanLinkActivity
 import cn.partialy.pm.activity.ShareDetailActivity
 import cn.partialy.pm.activity.SongCommentsActivity
 import cn.partialy.pm.activity.StatusBarLyricSettingsActivity
@@ -469,7 +470,7 @@ internal class PlayerControlsController(
         val playbackSettings = SettingsRegistry.playbackHome
         val lower = listOf(
             PlayerActionGrid.Item(
-                R.drawable.ic_info_24,
+                R.drawable.ic_detail_24,
                 R.string.song_more_detail,
             ) { ShareDetailActivity.startSongDetail(activity, song.toCanonicalSong()) },
             PlayerActionGrid.Item(
@@ -499,6 +500,10 @@ internal class PlayerControlsController(
                 R.string.view_song_comments,
                 SongCommentsActivity.supports(song),
             ) { SongCommentsActivity.start(activity, song) },
+            PlayerActionGrid.Item(
+                R.drawable.ic_link_device_24,
+                R.string.lan_link_title,
+            ) { LanLinkActivity.start(activity) },
         )
         playerActionsDialog?.dismiss()
         val lyricActions = if (song.availableForPlayback) {

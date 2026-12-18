@@ -1,0 +1,265 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="top|end"
+    android:orientation="horizontal"
+    android:paddingStart="48dp"
+    android:paddingTop="4dp"
+    android:paddingEnd="14dp"
+    android:paddingBottom="6dp">
+
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="8dp"
+        android:gravity="end"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <!-- 发送中：气泡左侧品牌加载动画 -->
+            <cn.partialy.pm.ui.widget.PmLoadingAnimationView
+                android:id="@+id/selfMsgSendingAnim"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_marginEnd="6dp"
+                android:visibility="gone"
+                tools:visibility="gone" />
+
+            <!-- 发送失败：气泡左侧圆形重发按钮（按原 clientMessageId 幂等重发） -->
+            <ImageButton
+                android:id="@+id/selfMsgRetryBtn"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_im_retry_circle"
+                android:contentDescription="@string/im_chat_retry_cd"
+                android:padding="5dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_restart_24"
+                android:visibility="gone"
+                app:tint="@color/im_status_failed"
+                tools:visibility="visible" />
+
+            <!-- 文本气泡 -->
+            <TextView
+                android:id="@+id/selfMsgBubble"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_im_bubble_self"
+                android:lineSpacingExtra="3dp"
+                android:maxWidth="248dp"
+                android:paddingHorizontal="13dp"
+                android:paddingVertical="9dp"
+                android:textColor="@color/im_bubble_self_text"
+                android:textSize="14.5sp"
+                tools:text="你好，请问状态栏歌词怎么调整字号？" />
+
+            <!-- 图片卡片 -->
+            <FrameLayout
+                android:id="@+id/selfMsgImageCard"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_im_image_card"
+                android:clickable="true"
+                android:clipToOutline="true"
+                android:focusable="true"
+                android:visibility="gone">
+
+                <ImageView
+                    android:id="@+id/selfMsgImageView"
+                    android:layout_width="180dp"
+                    android:layout_height="180dp"
+                    android:contentDescription="@null"
+                    android:scaleType="centerCrop" />
+
+                <TextView
+                    android:id="@+id/selfMsgImageOriginalBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="bottom|end"
+                    android:layout_margin="6dp"
+                    android:background="#99000000"
+                    android:includeFontPadding="false"
+                    android:paddingHorizontal="6dp"
+                    android:paddingVertical="2dp"
+                    android:text="@string/im_chat_original_tag"
+                    android:textColor="#FFFFFF"
+                    android:textSize="10sp"
+                    android:visibility="gone" />
+
+                <FrameLayout
+                    android:id="@+id/selfMsgImageProgressScrim"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="#73000000"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/selfMsgImageProgressText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center"
+                        android:fontFeatureSettings="tnum"
+                        android:includeFontPadding="false"
+                        android:textColor="#FFFFFF"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        tools:text="65%" />
+                </FrameLayout>
+            </FrameLayout>
+
+            <!-- 文件卡片 -->
+            <LinearLayout
+                android:id="@+id/selfMsgFileCard"
+                android:layout_width="236dp"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_im_bubble_self"
+                android:clickable="true"
+                android:focusable="true"
+                android:orientation="vertical"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="10dp"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <FrameLayout
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:background="@drawable/bg_im_panel_tile">
+
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="@null"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_im_file_24"
+                            app:tint="@color/im_bubble_self_text" />
+                    </FrameLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="10dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/selfMsgFileName"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="middle"
+                            android:includeFontPadding="false"
+                            android:maxLines="2"
+                            android:textColor="@color/im_bubble_self_text"
+                            android:textSize="13.5sp"
+                            android:textStyle="bold"
+                            tools:text="更新日志.pdf" />
+
+                        <TextView
+                            android:id="@+id/selfMsgFileMeta"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:includeFontPadding="false"
+                            android:maxLines="1"
+                            android:textColor="@color/im_text_secondary"
+                            android:textSize="11sp"
+                            tools:text="PDF · 2.4 MB" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <ProgressBar
+                    android:id="@+id/selfMsgFileProgress"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="4dp"
+                    android:layout_marginTop="8dp"
+                    android:max="100"
+                    android:progressTint="@color/im_status_read"
+                    android:visibility="gone" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- 下方右侧状态行：已隐藏标记 + 时间 + 发送中 / 灰单勾 ✓ / 蓝双勾 ✓✓ / 红叉 ✕ 发送失败 -->
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:layout_marginEnd="2dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/selfMsgHiddenBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="5dp"
+                android:background="@drawable/bg_im_hidden_badge"
+                android:includeFontPadding="false"
+                android:paddingHorizontal="5dp"
+                android:paddingVertical="1.5dp"
+                android:text="@string/im_chat_hidden_badge"
+                android:textColor="@color/im_archive_bar_fg"
+                android:textSize="9.5sp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/selfMsgTime"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFeatureSettings="tnum"
+                android:includeFontPadding="false"
+                android:textColor="@color/im_text_tertiary"
+                android:textSize="10.5sp"
+                tools:text="14:33" />
+
+            <ImageView
+                android:id="@+id/selfMsgStatusIcon"
+                android:layout_width="15dp"
+                android:layout_height="13dp"
+                android:layout_marginStart="4dp"
+                android:contentDescription="@null"
+                android:importantForAccessibility="no"
+                android:scaleType="fitCenter"
+                app:tint="@color/im_status_sent"
+                android:src="@drawable/ic_check_24"
+                android:visibility="visible" />
+
+            <TextView
+                android:id="@+id/selfMsgStatusText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="3dp"
+                android:includeFontPadding="false"
+                android:textColor="@color/im_status_failed"
+                android:textSize="10.5sp"
+                android:visibility="gone"
+                tools:text="发送失败"
+                tools:visibility="visible" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <com.google.android.material.imageview.ShapeableImageView
+        android:id="@+id/selfMsgAvatar"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:layout_marginTop="2dp"
+        android:contentDescription="@null"
+        android:scaleType="centerCrop"
+        android:src="@drawable/ic_pm_icon"
+        app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Full" />
+</LinearLayout>

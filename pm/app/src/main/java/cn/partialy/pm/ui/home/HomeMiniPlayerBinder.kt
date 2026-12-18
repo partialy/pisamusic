@@ -40,6 +40,7 @@ import cn.partialy.pm.ui.widget.MiniPlayerWaterPalette
 import cn.partialy.pm.ui.widget.MiniPlayerWaterTintMode
 import cn.partialy.pm.ui.widget.PlaybackButtonStateRenderer
 import cn.partialy.pm.ui.widget.PmFeatheredGlassView
+import cn.partialy.pm.ui.widget.PmFloatingBottomNavView
 import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.utils.SongCoverUrl
 import coil.dispose
@@ -62,6 +63,11 @@ class HomeMiniPlayerBinder internal constructor(
     private val musicController: MusicController,
     transitionCompanionsProvider: () -> List<MiniPlayerPageTransition.CompanionTarget> = { emptyList() },
     bounceOnEnter: Boolean = true,
+    private val restingTranslationYProvider: () -> Float = { activity.resources.getDimension(R.dimen.home_mini_player_overlap) },
+    private val cardVisibleProvider: () -> Boolean = { true },
+    private val floatingNavView: PmFloatingBottomNavView? = null,
+    private val onUserInteraction: (() -> Unit)? = null,
+    private val onCollapseClick: (() -> Unit)? = null,
 ) {
     constructor(
         activity: BaseActivity,
@@ -73,10 +79,12 @@ class HomeMiniPlayerBinder internal constructor(
         card = mini.miniPlayerCard,
         companionsProvider = transitionCompanionsProvider,
         bounceOnEnter = bounceOnEnter,
+        cardRestingYProvider = restingTranslationYProvider,
+        cardVisibleProvider = cardVisibleProvider,
     )
     private val defaultCardElevation = mini.miniPlayerCard.cardElevation
     private val density = activity.resources.displayMetrics.density
-    private val decorViews: List<View> = listOf(mini.miniPlayerVinylDisc, mini.miniPlayerVinylHole)
+    private val decorViews: List<View> = listOf(mini.miniPlayerVinylDisc)
 
     private val localMediaCovers = cn.partialy.pm.localmedia.LocalMediaCoverRepository.from(activity)
     private val coverMotion = MiniPlayerCoverMotion(mini.miniPlayerCover)
@@ -118,12 +126,15 @@ class HomeMiniPlayerBinder internal constructor(
             hostResumed = true
             inCoverTransition = false
             coverMotion.setTransitionPaused(false)
-            PlayerCoverTransitionSpec.restoreMiniHostIfIdle(
-                coverView = mini.miniPlayerCover,
-                miniCardView = mini.miniPlayerCard,
-                defaultOverlapPx = activity.resources.getDimension(R.dimen.home_mini_player_overlap),
-                decorViews = decorViews,
-            )
+            if (cardVisibleProvider()) {
+                PlayerCoverTransitionSpec.restoreMiniHostIfIdle(
+                    coverView = mini.miniPlayerCover,
+                    miniCardView = mini.miniPlayerCard.takeIf { pageTransition.acceptsClicks },
+                    defaultOverlapPx = restingTranslationYProvider(),
+                    decorViews = decorViews,
+                )
+            }
+            floatingNavView?.setHostActive(true)
             applyMiniPlayerAppearance()
             syncPlaybackButtonState(animateAllowed = false)
             syncAnimationActive()
@@ -132,6 +143,7 @@ class HomeMiniPlayerBinder internal constructor(
 
         override fun onPause(owner: LifecycleOwner) {
             hostResumed = false
+            floatingNavView?.setHostActive(false)
             syncAnimationActive()
             playbackButtonStateRenderer.stopAnimationsAndResetCache()
             playPressFeedback.resetImmediate()
@@ -182,6 +194,7 @@ class HomeMiniPlayerBinder internal constructor(
         }
         mini.miniPlayerPlayHost.setOnClickListener {
             if (!pageTransition.acceptsClicks) return@setOnClickListener
+            onUserInteraction?.invoke()
             if (appearanceConfig.backdropMode.isWaterEnabled) {
                 mini.miniPlayerWaterView.triggerRippleAtViewCenter(mini.miniPlayerPlayHost)
             }
@@ -195,10 +208,15 @@ class HomeMiniPlayerBinder internal constructor(
         }
         mini.miniPlayerQueueHost.setOnClickListener {
             if (!pageTransition.acceptsClicks) return@setOnClickListener
+            onUserInteraction?.invoke()
             if (appearanceConfig.backdropMode.isWaterEnabled) {
                 mini.miniPlayerWaterView.triggerRippleAtViewCenter(mini.miniPlayerQueueHost)
             }
             openQueueBottomSheet()
+        }
+        mini.miniPlayerCollapseHost.setOnClickListener {
+            if (!pageTransition.acceptsClicks) return@setOnClickListener
+            onCollapseClick?.invoke()
         }
     }
 
@@ -242,6 +260,13 @@ class HomeMiniPlayerBinder internal constructor(
                             playbackState = playbackState,
                             playWhenReady = playWhenReady,
                         )
+                        floatingNavView?.updatePlaybackState(
+                            songKey = lastSongKey,
+                            isPlaying = isPlaying,
+                            playbackState = playbackState,
+                            playWhenReady = playWhenReady,
+                            snapshot = musicController.playbackClockSnapshot.value,
+                        )
                         reconcileCoverMotion()
                     }
                 }
@@ -252,6 +277,7 @@ class HomeMiniPlayerBinder internal constructor(
                             playbackState = musicController.playbackState.value,
                             playWhenReady = musicController.playWhenReadyFlow.value,
                         )
+                        floatingNavView?.updatePlaybackClock(snapshot)
                     }
                 }
             }
@@ -273,12 +299,14 @@ class HomeMiniPlayerBinder internal constructor(
         mini.miniPlayerCard.onVisibilityAggregatedListener = null
         mini.miniPlayerGlassView.bindBackdropSource(null, null)
         mini.miniPlayerCover.dispose()
+        mini.miniPlayerCollapseRing.cancelCountdown()
         coverMotion.release()
         playPressFeedback.release()
         queuePressFeedback.release()
         playbackButtonStateRenderer.release()
         mini.miniPlayerProgressRing.release()
         mini.miniPlayerWaterView.release()
+        floatingNavView?.release()
     }
 
     private fun openQueueBottomSheet() {
@@ -327,6 +355,7 @@ class HomeMiniPlayerBinder internal constructor(
             currentCoverPalette = null
             mini.miniPlayerSongTitle.text = activity.getString(R.string.home_mini_player_hint)
             mini.miniPlayerCover.load(R.drawable.default_music_cover)
+            floatingNavView?.clearCoverArtwork()
             syncWaterTargetPalette(animate = true)
             reconcileCoverMotion()
             return
@@ -348,7 +377,10 @@ class HomeMiniPlayerBinder internal constructor(
             coverPaletteJob?.cancel()
             coverPaletteGeneration++
             currentCoverPalette = null
-            if (isNewTrack) mini.miniPlayerCover.dispose()
+            if (isNewTrack) {
+                mini.miniPlayerCover.dispose()
+                floatingNavView?.clearCoverArtwork()
+            }
             val generation = coverPaletteGeneration
             coverReadJob = activity.lifecycleScope.launch {
                 val artwork = localMediaCovers.read(song)
@@ -376,6 +408,7 @@ class HomeMiniPlayerBinder internal constructor(
         songKey: String?,
         generation: Long,
     ) {
+        floatingNavView?.updateCoverArtwork(data, keepPrevious)
         val previous = mini.miniPlayerCover.drawable.takeIf { keepPrevious }
         mini.miniPlayerCover.load(data) {
             if (previous != null) placeholder(previous) else placeholder(R.drawable.default_music_cover)
@@ -501,6 +534,16 @@ class HomeMiniPlayerBinder internal constructor(
             head = palette.ringHead,
             isNightMode = isNight,
         )
+        mini.miniPlayerCollapseRing.setAccentColors(
+            primary = palette.primary,
+            light = palette.light,
+            isNightMode = isNight,
+        )
+        floatingNavView?.applyAccentColors(
+            primary = palette.primary,
+            light = palette.light,
+            head = palette.ringHead,
+        )
         (mini.miniPlayerPlayButton.background.mutate() as? GradientDrawable)?.setColor(palette.buttonPrimary)
         mini.miniPlayerPlayButton.imageTintList = ColorStateList.valueOf(Color.WHITE)
 
@@ -559,6 +602,13 @@ class HomeMiniPlayerBinder internal constructor(
         coverMotion.reconcile(
             songKey = lastSongKey,
             isPlaying = musicController.isPlaying.value,
+        )
+        floatingNavView?.updatePlaybackState(
+            songKey = lastSongKey,
+            isPlaying = musicController.isPlaying.value,
+            playbackState = musicController.playbackState.value,
+            playWhenReady = musicController.playWhenReadyFlow.value,
+            snapshot = musicController.playbackClockSnapshot.value,
         )
     }
 

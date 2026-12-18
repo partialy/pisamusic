@@ -184,13 +184,17 @@ class PmImeAnimationController private constructor(
 
     private fun installListeners() {
         root.setTag(R.id.tag_pm_ime_animation_controller, this)
+        reinstallWindowInsetsListeners()
+        root.addOnAttachStateChangeListener(attachListener)
+    }
+
+    private fun reinstallWindowInsetsListeners() {
         // 严格顺序：先挂 OnApplyWindowInsetsListener，再挂 WindowInsetsAnimationCompat.Callback，
-        // 保证 API 29 Impl21 代理正确包装既有 listener 而不互相覆盖。
+        // 保证 API 29 Impl21 代理正确包装既有 listener，且可完整夺回 Material BottomSheetBehavior 覆写的监听。
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             handleApplyWindowInsets(insets)
         }
         ViewCompat.setWindowInsetsAnimationCallback(root, animationCallback)
-        root.addOnAttachStateChangeListener(attachListener)
     }
 
     private fun handleApplyWindowInsets(insets: WindowInsetsCompat): WindowInsetsCompat {
@@ -227,10 +231,17 @@ class PmImeAnimationController private constructor(
             disposed = false
             installListeners()
         } else {
-            // 防止 Material 1.12.0 BottomSheetDialog 在 onAttachedToWindow 中覆写动画回调
-            ViewCompat.setWindowInsetsAnimationCallback(root, animationCallback)
+            // 成对重挂 OnApplyWindowInsetsListener 与 WindowInsetsAnimationCompat.Callback，
+            // 防止 Material 1.12.0 BottomSheetBehavior.onLayoutChild 覆写任一回调导致状态机失联。
+            reinstallWindowInsetsListeners()
         }
+        val targetChanged = this.paddingTarget !== paddingTarget
         this.paddingTarget = paddingTarget
+        val nextInitialBottomPadding = if (targetChanged) {
+            resolveInitialBottomPadding(paddingTarget)
+        } else {
+            stateMachine.initialBottomPaddingPx
+        }
         this.requestedStrategy = strategy
         this.autoDisposeOnDetach = autoDisposeOnDetach
         this.onSystemBarsChanged = onSystemBarsChanged
@@ -243,6 +254,7 @@ class PmImeAnimationController private constructor(
             windowMode = windowMode,
             paddingMode = paddingMode,
             strategy = effectiveStrategy,
+            initialBottomPaddingPx = nextInitialBottomPadding,
         )
         applyDecision(decision, notifyFrame = false)
         latestRawInsets?.let { raw ->

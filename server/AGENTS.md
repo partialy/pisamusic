@@ -20,6 +20,7 @@
 - 在 `server/` 执行 `pnpm dev-all` 可同时启动 Server、Admin 和 H5。Server 使用现有 `PORT` 配置（默认 53380），Admin 使用 `5173/partialy/`，H5 使用 `5174/h5/`。前端端口被占用时会报错，按 `Ctrl+C` 停止整组进程。
 - 各模块详细规则维护在对应文件；此入口只更新职责与路径。
 - Server 与 Admin 发布版本当前统一为 `1.1.0`。流水线分别安装 Server、Admin 和 H5 的锁定依赖，再执行 `pnpm --dir server build:release`。部署包包含 `dist/`、`web-admin/`、`web-h5/` 与静态官网 `frontend-html/`，排除测试程序和运行数据；升级与部署说明见 [发布说明](RELEASE_NOTES.md)。
+- Gitee Go 和 GitHub Actions 共用 [部署脚本](../deploy/deploy-server.sh)。数据库备份由宝塔计划任务独立执行，发布脚本保留产物快照供探活失败时回滚。
 
 - 官网域名统计涉及后端 Schema v3、官网公共 PV 采集与 Admin「官网记录 → 域名统计」；实施与上线检查见 [改造记录](agents/WEBSITE_DOMAIN_ANALYTICS_IMPLEMENTATION_PLAN.md)，按本表加载受影响模块规范。
 

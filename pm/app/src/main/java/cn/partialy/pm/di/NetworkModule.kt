@@ -2,6 +2,9 @@ package cn.partialy.pm.di
 
 import android.content.Context
 import cn.partialy.pm.BuildConfig
+import cn.partialy.pm.im.ImApiService
+import cn.partialy.pm.im.ImSocketClient
+import cn.partialy.pm.im.ImSocketTransport
 import cn.partialy.pm.listen.ListenTogetherConfigApiService
 import cn.partialy.pm.network.api.KgApiService
 import cn.partialy.pm.network.api.KgLiteApiService
@@ -33,6 +36,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Named
 import javax.inject.Singleton
+import java.util.concurrent.TimeUnit
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
@@ -75,14 +81,30 @@ object NetworkModule {
 
     @Provides
     @Singleton
+    fun provideSharedConnectionPool(): ConnectionPool =
+        ConnectionPool(16, 5, TimeUnit.MINUTES)
+
+    @Provides
+    @Singleton
+    fun provideSharedDispatcher(): Dispatcher = Dispatcher().apply {
+        maxRequests = 64
+        maxRequestsPerHost = 12
+    }
+
+    @Provides
+    @Singleton
     fun provideOkHttpClient(
         @ApplicationContext context: Context,
+        connectionPool: ConnectionPool,
+        dispatcher: Dispatcher,
         runtimeEndpointInterceptor: RuntimeEndpointInterceptor,
         gatewaySignInterceptor: GatewaySignInterceptor,
         playbackTraceInterceptor: PlaybackTraceInterceptor,
         timingFactory: NetworkLogEventListenerFactory,
     ): OkHttpClient {
         return OkHttpClient.Builder()
+            .connectionPool(connectionPool)
+            .dispatcher(dispatcher)
             .eventListenerFactory(timingFactory)
             .addInterceptor(runtimeEndpointInterceptor)
             .addInterceptor(AuthInterceptor(attachAccountToken = false))
@@ -188,6 +210,25 @@ object NetworkModule {
             .build()
             .create(SystemApiService::class.java)
     }
+
+    @Provides
+    @Singleton
+    fun provideImApiService(
+        @Named("system_okhttp") okHttpClient: OkHttpClient,
+    ): ImApiService {
+        return Retrofit.Builder()
+            .baseUrl(SystemServiceEndpointInterceptor.PLACEHOLDER_BASE_URL)
+            .callFactory(okHttpClient.traced())
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(ImApiService::class.java)
+    }
+
+    @Provides
+    @Singleton
+    fun provideImSocketTransport(
+        client: ImSocketClient,
+    ): ImSocketTransport = client
 
     @Provides
     @Singleton

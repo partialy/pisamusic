@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Avatar, Button, Slider, Tooltip, Typography } from "antd";
-import { CloseOutlined, CustomerServiceOutlined, PauseCircleOutlined, PlayCircleOutlined, ReloadOutlined } from "@ant-design/icons";
+import { Button, Slider, Tooltip, Typography } from "antd";
+import { CloseOutlined, PauseCircleOutlined, PlayCircleOutlined, ReloadOutlined } from "@ant-design/icons";
 import { useCloudMusicPlayer } from "../../state/CloudMusicPlayerContext";
+import { DEFAULT_MUSIC_COVER_URL, handleMusicCoverError } from "../../utils/songCover";
 
 function formatTime(seconds: number) {
   const total = Math.floor(seconds);
@@ -62,7 +63,12 @@ export default function CloudMusicMiniPlayer() {
     <section aria-label="网盘音乐播放器" className="pointer-events-auto w-80 max-w-full rounded-xl border p-3 shadow-lg"
       style={{ background: "var(--pisa-page-surface)", borderColor: "var(--pisa-page-line)" }}>
       <div className="flex min-w-0 items-center gap-2">
-        <Avatar size={40} shape="square" src={track.coverUrl || undefined} icon={<CustomerServiceOutlined />} />
+        <img
+          src={track.coverUrl || DEFAULT_MUSIC_COVER_URL}
+          alt={track.title || "音乐封面"}
+          className="h-10 w-10 shrink-0 rounded-md object-cover border border-[var(--pisa-page-line)]"
+          onError={handleMusicCoverError}
+        />
         <div className="min-w-0 flex-1">
           <Typography.Text strong ellipsis title={track.title} className="block">{track.title || "未命名"}</Typography.Text>
           {track.artist && <Typography.Text ellipsis type="secondary" className="block text-xs">{track.artist}</Typography.Text>}

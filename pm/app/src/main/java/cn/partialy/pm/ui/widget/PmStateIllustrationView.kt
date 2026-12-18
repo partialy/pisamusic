@@ -9,9 +9,11 @@ import android.view.ViewTreeObserver
 import android.widget.ImageView
 import androidx.annotation.DrawableRes
 import androidx.annotation.RawRes
+import androidx.core.content.ContextCompat
 import androidx.core.content.res.use
 import cn.partialy.pm.R
 import com.airbnb.lottie.LottieAnimationView
+import com.google.android.material.color.MaterialColors
 
 enum class PmStateKind(@get:RawRes val animation: Int, @get:DrawableRes val fallback: Int) {
     LIST_EMPTY(R.raw.pm_empty_list, R.drawable.ic_empty_128),
@@ -48,7 +50,15 @@ class PmStateIllustrationView @JvmOverloads constructor(
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         scaleType = ImageView.ScaleType.FIT_CENTER
         repeatCount = ValueAnimator.INFINITE
-        setFailureListener { Log.w("PmStateIllustration", "状态动效资源解析失败", it) }
+        setFailureListener {
+            Log.w("PmStateIllustration", "状态动效资源解析失败", it)
+            if (requestedKind == PmStateKind.FAVORITE_EMPTY) {
+                val color = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface)
+                val fallback = ContextCompat.getDrawable(context, PmStateKind.FAVORITE_EMPTY.fallback)?.mutate()
+                fallback?.setTint(color)
+                if (fallback != null) setImageDrawable(fallback)
+            }
+        }
         addLottieOnCompositionLoadedListener { updatePlayback() }
         context.obtainStyledAttributes(attrs, R.styleable.PmStateIllustrationView).use {
             stateKind = PmStateKind.entries[it.getInt(R.styleable.PmStateIllustrationView_pmStateKind, 0)]

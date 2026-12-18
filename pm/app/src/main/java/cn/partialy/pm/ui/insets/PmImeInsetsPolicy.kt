@@ -205,7 +205,7 @@ object PmImeInsetsPolicy {
 
     fun defaultStrategy(windowMode: PmImeWindowMode): PmImeAnimationStrategy = when (windowMode) {
         PmImeWindowMode.ROOT_IME_PADDING -> PmImeAnimationStrategy.ANIMATED_PADDING
-        PmImeWindowMode.SHEET_WHOLE_TRANSLATE -> PmImeAnimationStrategy.TRANSLATE_DEFERRED
+        PmImeWindowMode.SHEET_WHOLE_TRANSLATE -> PmImeAnimationStrategy.ANIMATED_PADDING
         PmImeWindowMode.SHEET_INTERNAL_COMPRESS -> PmImeAnimationStrategy.ANIMATED_PADDING
         PmImeWindowMode.DIALOG_SYSTEM_RESIZE -> PmImeAnimationStrategy.NONE
         PmImeWindowMode.OBSERVE_ONLY -> PmImeAnimationStrategy.NONE
@@ -217,11 +217,13 @@ object PmImeInsetsPolicy {
  * 统一处理双策略、动画代次隔离、反向/打断续接、零动画终态和浮动键盘（visible=true 且 bottom=0）。
  */
 class PmImeAnimationStateMachine(
-    val initialBottomPaddingPx: Int,
+    initialBottomPaddingPx: Int,
     windowMode: PmImeWindowMode,
     paddingMode: PmImePaddingMode = PmImeInsetsPolicy.defaultPaddingMode(windowMode),
     strategy: PmImeAnimationStrategy = PmImeInsetsPolicy.defaultStrategy(windowMode),
 ) {
+    var initialBottomPaddingPx: Int = initialBottomPaddingPx.coerceAtLeast(0)
+        private set
     var windowMode: PmImeWindowMode = windowMode
         private set
     var paddingMode: PmImePaddingMode = paddingMode
@@ -240,17 +242,19 @@ class PmImeAnimationStateMachine(
     private var targetImeVisible: Boolean = false
     private var startVisualImePx: Int = 0
     private var currentVisualImePx: Int = 0
-    private var lastAppliedPaddingBottomPx: Int = initialBottomPaddingPx.coerceAtLeast(0)
+    private var lastAppliedPaddingBottomPx: Int = this.initialBottomPaddingPx
     private var lastAppliedTranslationYPx: Float = 0f
 
     fun reconfigure(
         windowMode: PmImeWindowMode = this.windowMode,
         paddingMode: PmImePaddingMode = this.paddingMode,
         strategy: PmImeAnimationStrategy = this.strategy,
+        initialBottomPaddingPx: Int = this.initialBottomPaddingPx,
     ): PmImeFrameDecision {
         this.windowMode = windowMode
         this.paddingMode = paddingMode
         this.strategy = strategy
+        this.initialBottomPaddingPx = initialBottomPaddingPx.coerceAtLeast(0)
         if (!isAnimating) {
             return buildSteadyDecision()
         }

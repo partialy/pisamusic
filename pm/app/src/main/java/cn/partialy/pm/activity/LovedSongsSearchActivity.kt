@@ -1,5 +1,8 @@
 package cn.partialy.pm.activity
 
+import cn.partialy.pm.librarysort.LibrarySortController
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import cn.partialy.pm.player.history.QueueOriginMetadata
 import android.content.Context
 import android.content.Intent
@@ -41,6 +44,7 @@ class LovedSongsSearchActivity : BaseDownloadActivity() {
     @Inject
     lateinit var playlistCollectionManager: PlaylistCollectionManager
 
+    private val sorting by lazy { LibrarySortController(this) }
     private lateinit var binding: ActivityLovedSongsSearchBinding
     private lateinit var contentAdapter: PlaylistDetailContentAdapter
     private var miniPlayerBinder: HomeMiniPlayerBinder? = null
@@ -68,7 +72,9 @@ class LovedSongsSearchActivity : BaseDownloadActivity() {
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                loveManager.loveListFlow.collect { songs ->
+                sorting.store.watch(loveManager.loveListFlow).collect { (original, sort) ->
+                    val songs = withContext(Dispatchers.Default) { sort.songs(original) }
+                    sorting.current = sort
                     allSongs = songs
                     contentAdapter.setStaticSongs(songs, R.string.loved_songs_empty_hint)
                     contentAdapter.setSearchQuery(query)

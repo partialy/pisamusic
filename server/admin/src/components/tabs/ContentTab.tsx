@@ -1,13 +1,11 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Input, Tag } from "antd";
 import { uploadAnnouncementImage } from "../../api/client";
 import type { AnnouncementContent, AppConfigJson } from "../../types/config";
 import { SystemConfigPanel } from "../system/SystemSettingsPage";
 import { PlainTextEditor } from "../ui/PlainTextEditor";
-import { ContentBlocksWorkspace } from "../contentBlocks/ContentBlocksWorkspace";
-import { ContactContentPreview } from "../contentBlocks/ContactContentPreview";
-import { fromAnnouncementContent, toAnnouncementContent } from "../contentBlocks/adapters";
-import { capabilitiesForMode, type UnifiedBlock } from "../contentBlocks/types";
+import { PmDocEditor } from "../pmDoc/PmDocEditor";
+import { PmDocPreview } from "../pmDoc/PmDocPreview";
 
 export type ContentDraft = Pick<AppConfigJson, "agreement" | "privacy" | "about" | "contact">;
 
@@ -23,8 +21,6 @@ type Props = {
   onContactUploadStateChange: (block?: number) => void;
 };
 
-const CONTACT_CAPS = capabilitiesForMode("announcement");
-
 export default function ContentTab({
   draft,
   updateSection,
@@ -33,9 +29,6 @@ export default function ContentTab({
   onContactUploadStateChange,
 }: Props) {
   const [uploadProgress, setUploadProgress] = useState(0);
-  const runtimeBlocksRef = useRef<UnifiedBlock[] | undefined>(undefined);
-  const unifiedBlocks = fromAnnouncementContent(draft.contact, runtimeBlocksRef.current);
-  runtimeBlocksRef.current = unifiedBlocks;
   return (
     <>
       <SystemConfigPanel section="agreement" title="服务协议">
@@ -172,9 +165,9 @@ export default function ContentTab({
       </SystemConfigPanel>
 
       <SystemConfigPanel section="contact" title="联系我们">
-        <ContentBlocksWorkspace
-          blocks={unifiedBlocks}
-          capabilities={CONTACT_CAPS}
+        <PmDocEditor
+          value={draft.contact}
+          preset="contact"
           imageUploader={{
             uploading: uploadingContactBlock !== undefined,
             uploadProgress,
@@ -192,12 +185,9 @@ export default function ContentTab({
               }
             },
           }}
-          onChange={(next) => {
-            runtimeBlocksRef.current = next;
-            updateContact(() => toAnnouncementContent(next));
-          }}
-          renderPreview={({ platform }) => (
-            <ContactContentPreview content={draft.contact} platform={platform} />
+          onChange={(next) => updateContact(() => next)}
+          renderPreview={({ platform, doc }) => (
+            <PmDocPreview doc={doc} title="联系我们" platform={platform} />
           )}
         />
       </SystemConfigPanel>

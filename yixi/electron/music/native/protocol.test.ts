@@ -122,6 +122,13 @@ describe("KG/WY native protocol",()=>{
   await expect(nativePublicPlaylistTracks("wy","42",1,2)).rejects.toThrow();
   await expect(nativePublicPlaylistDetail("wy","42")).rejects.toThrow();
   expect(fetch.mock.calls[1][0].searchParams.get("begin_idx")).toBe("2");
+  expect(fetch.mock.calls[1][0].searchParams.has("extend_fields")).toBe(false);
+
+  fetch.mockClear();
+  fetch.mockImplementationOnce(async()=>new Response(JSON.stringify({status:1,error_code:0,data:{begin_idx:50,songs:[{hash:"b"}],list_info:{}}}),{status:200}));
+  await expect(nativePublicPlaylistTracks("kg","test",50,100,kgProof)).resolves.toMatchObject({data:{begin_idx:50}});
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch.mock.calls[0][0].pathname).toBe("/pubsongs/v2/get_other_list_file_nofilt");
  });
  it("requests official KG/WY public list and KG new songs",async()=>{
   const replies=[{status:1,error_code:0,data:{special_list:[]}},{code:200,playlists:[]},{status:1,error_code:0,data:[]}];

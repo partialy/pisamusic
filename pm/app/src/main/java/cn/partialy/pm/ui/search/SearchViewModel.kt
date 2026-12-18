@@ -31,6 +31,7 @@ import cn.partialy.pm.network.wy.WyRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.launch
@@ -303,6 +304,7 @@ class SearchViewModel @Inject constructor(
         )
         suggestionJob = viewModelScope.launch(diagnosticScope(sugTrace, LogCategory.SEARCH, "KG", accountScope)) {
             try {
+                delay(150L)
                 val result = kgRepository.getLinkKeyword(keyword)
                 val dur = (System.currentTimeMillis() - sugStartMs).coerceAtLeast(0L)
                 result.onSuccess { keywords ->

@@ -33,6 +33,7 @@ export function mergeSyncPayload(change: SyncChangeInput, previous?: unknown): P
   const old = previous as Payload | undefined;
   const fields = change.itemType === "user_playlist" ? ["coverResource", "coverPreset"]
     : change.itemType === "playlist_track" ? ["sortOrder"]
+    : change.itemType === "library_sort" ? ["orderedKeys"]
     : [];
   if (["migu", "qq", "kg-lite"].some(source => isTrackOfSource(change, payload, source))) fields.push("musicServiceExtra");
   for (const field of fields)

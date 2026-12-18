@@ -73,7 +73,7 @@ adminMusicCredentialsRouter.get("/reward-logs", route(req => pageContributionAdm
 adminMusicCredentialsRouter.get("/contributors", route(req => pageContributionAdmin("people", req.query)));
 adminMusicCredentialsRouter.get("/pool-tasks", route(() => getPoolTasks()));
 adminMusicCredentialsRouter.post("/pool-tasks/:kind/run", route(req => runPoolTask(String(req.params.kind))));
-adminMusicCredentialsRouter.post("/submissions/:id/diagnostic", route(req => runSubmissionDiagnostic(String(req.params.id))));
+adminMusicCredentialsRouter.post("/submissions/:id/diagnostic", route(req => runSubmissionDiagnostic(String(req.params.id), getAdminAuth(req).username)));
 adminMusicCredentialsRouter.post("/submissions/:id/review", route(req =>
   decideContributionSubmission(String(req.params.id), req.body, getAdminAuth(req).username)));
 adminMusicCredentialsRouter.post("/reward-logs/:id/:day/retry", route(req =>

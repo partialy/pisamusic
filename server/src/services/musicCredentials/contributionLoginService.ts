@@ -35,11 +35,13 @@ const defaults: Deps = {
 const fail = (message: string, status = 400) => new CredentialContributeError(message, status);
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
 const terminal = new Set(["SAVED","FAILED","EXPIRED","REJECTED","ACTION_REQUIRED"]);
-const clear = (s: Session) => { s.jar.clear(); s.key = undefined; s.image = undefined; s.phone = undefined; s.account = undefined; };
+const clear = (s: Session) => { s.jar.clear(); s.key = undefined; s.image = undefined; s.phone = undefined; s.lastCode = undefined; s.candidates = undefined; s.account = undefined; };
 const dto = (s: Session) => ({
   sessionId: s.id, source: s.source, method: s.method,
   state: s.submitting ? "VALIDATING" : s.state === "SAVED" ? "COMPLETED" : s.state,
   expiresAt: s.expiresAt, qrImage: ["WAIT_SCAN","WAIT_CONFIRM"].includes(s.state) && !s.submitting ? s.image : undefined,
+  candidates: s.state === "SELECT_ACCOUNT" ? s.candidates : undefined,
+  smsCandidates: s.state === "SELECT_ACCOUNT" ? s.candidates : undefined,
   result: s.result, reason: s.error,
 });
 export class ContributionLoginSessions {
@@ -173,22 +175,49 @@ export class ContributionLoginSessions {
       catch(error) { this.safeFailure(s,error); }
     });
   }
-  async verify(user: PublicUser,id: string,code: unknown) {
-    const s = this.find(user.id,id);
-    if (s.method!=="sms" || s.state!=="SMS_SENT" || typeof code!=="string" || !/^\d{4,8}$/.test(code)) throw fail("请输入有效验证码");
-    if (s.busy) throw fail("操作进行中",409);
-    if (s.attempts>=5) throw fail("验证次数过多",429);
-    return this.locked(s,async()=>{
-      await this.available(s); s.attempts++;
+  async verify(user: PublicUser, id: string, code: unknown, rawSelectedUserid?: unknown) {
+    const s = this.find(user.id, id);
+    if (s.method !== "sms" || (s.state !== "SMS_SENT" && s.state !== "SELECT_ACCOUNT")) {
+      throw fail("当前会话不支持短信验证");
+    }
+    const selecting = s.state === "SELECT_ACCOUNT";
+    const selectedUserid = typeof rawSelectedUserid === "string" ? rawSelectedUserid.trim() : "";
+    if (selecting) {
+      if (!selectedUserid || !s.candidates?.some(c => c.userid === selectedUserid)) {
+        throw fail("请选择有效的候选账号");
+      }
+    }
+    const effectiveCode = typeof code === "string" && code.trim() ? code.trim() : (selecting ? s.lastCode : "");
+    if (!effectiveCode || !/^\d{4,8}$/.test(effectiveCode)) throw fail("请输入有效验证码");
+    if (s.busy) throw fail("操作进行中", 409);
+    if (s.attempts >= 5) throw fail("验证次数过多", 429);
+    return this.locked(s, async () => {
+      await this.available(s);
       const snapshot = new Map(s.jar);
-      try { await verifySms(s,code); this.assertActive(s); }
-      catch(error) {
-        if (s.attempts>=5 || this.sessions.get(s.id)!==s) this.safeFailure(s,error);
-        else { s.jar=snapshot; s.state="SMS_SENT"; s.error="验证码登录未完成，请检查验证码"; }
+      const prevState = s.state;
+      try {
+        await verifySms(s, effectiveCode, undefined, selecting ? selectedUserid : undefined);
+        this.assertActive(s);
+        if (s.state === "SELECT_ACCOUNT") {
+          s.error = undefined;
+          return;
+        }
+        if (s.state !== "AUTHORIZED") {
+          s.attempts++;
+        }
+      }
+      catch (error) {
+        s.attempts++;
+        if (s.attempts >= 5 || this.sessions.get(s.id) !== s) this.safeFailure(s, error);
+        else {
+          s.jar = snapshot;
+          s.state = prevState === "SELECT_ACCOUNT" ? "SELECT_ACCOUNT" : "SMS_SENT";
+          s.error = "验证码登录未完成，请检查验证码";
+        }
         return;
       }
-      s.error=undefined;
-      if (s.state==="AUTHORIZED") await this.submit(s,user);
+      s.error = undefined;
+      if (s.state === "AUTHORIZED") await this.submit(s, user);
     });
   }
   cancel(userId: string,id: string) {

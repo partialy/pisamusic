@@ -23,7 +23,7 @@ internal class PmNotificationBannerHost(private val activity: ComponentActivity)
     private val queue = BannerQueue<Entry> { it.spec }
     private var current: Entry? = null
     private var root: FrameLayout? = null
-    private var view: PmNotificationBannerView? = null
+    private var view: PmBannerCard? = null
     private var resumed = false
     private var destroyed = false
     private var entering = false
@@ -120,7 +120,12 @@ internal class PmNotificationBannerHost(private val activity: ComponentActivity)
             isFocusable = false
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        val card = PmNotificationBannerView(activity)
+        val card: PmBannerCard = if (entry.spec.imMessage != null) {
+            ImMessageBannerView(activity)
+        } else {
+            PmNotificationBannerView(activity)
+        }
+        val cardView = card.asView
         val margin = dp(12)
         val lp = FrameLayout.LayoutParams(-1, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
             leftMargin = margin
@@ -130,17 +135,17 @@ internal class PmNotificationBannerHost(private val activity: ComponentActivity)
         root = overlay
         view = card
         source.addView(overlay, FrameLayout.LayoutParams(-1, -1))
-        overlay.addView(card, lp)
+        overlay.addView(cardView, lp)
         overlay.bringToFront()
         fun position(insets: WindowInsetsCompat?) {
             val safe = insets?.getInsets(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout())
             val loc = IntArray(2)
             overlay.getLocationInWindow(loc)
-            val params = card.layoutParams as FrameLayout.LayoutParams
+            val params = cardView.layoutParams as FrameLayout.LayoutParams
             params.topMargin = ((safe?.top ?: 0) - loc[1]).coerceAtLeast(0) + dp(8)
             params.leftMargin = ((safe?.left ?: 0) - loc[0]).coerceAtLeast(0) + margin
             params.rightMargin = (safe?.right ?: 0) + margin
-            card.layoutParams = params
+            cardView.layoutParams = params
         }
         ViewCompat.setOnApplyWindowInsetsListener(overlay) { _, insets -> position(insets); insets }
         position(ViewCompat.getRootWindowInsets(source))
@@ -160,29 +165,29 @@ internal class PmNotificationBannerHost(private val activity: ComponentActivity)
             if (value) freeze() else { schedule(); reconsider() }
         }
         entering = true
-        card.isEnabled = false
-        card.alpha = 0f
-        card.post {
+        cardView.isEnabled = false
+        cardView.alpha = 0f
+        cardView.post {
             if (view !== card || destroyed || exiting) return@post
-            card.translationY = -(card.height + lp.topMargin + dp(12)).toFloat()
+            cardView.translationY = -(cardView.height + lp.topMargin + dp(12)).toFloat()
             card.syncSamplingPosition()
             if (ValueAnimator.areAnimatorsEnabled()) {
-                card.alpha = 1f
-                card.animate().translationY(0f).setDuration(320).setInterpolator(DecelerateInterpolator())
+                cardView.alpha = 1f
+                cardView.animate().translationY(0f).setDuration(320).setInterpolator(DecelerateInterpolator())
                     .setUpdateListener { card.syncSamplingPosition() }
                     .withEndAction { entered(card) }.start()
             } else {
-                card.alpha = 1f
-                card.translationY = 0f
+                cardView.alpha = 1f
+                cardView.translationY = 0f
                 entered(card)
             }
         }
     }
 
-    private fun entered(card: PmNotificationBannerView) {
+    private fun entered(card: PmBannerCard) {
         if (view !== card || exiting) return
         entering = false
-        card.isEnabled = true
+        card.asView.isEnabled = true
         card.syncSamplingPosition()
         schedule()
         reconsider()
@@ -219,10 +224,11 @@ internal class PmNotificationBannerHost(private val activity: ComponentActivity)
         if (card == null || !resumed || !ValueAnimator.areAnimatorsEnabled()) {
             finishExit()
         } else {
-            card.isEnabled = false
-            card.animate().cancel()
-            val top = (card.layoutParams as FrameLayout.LayoutParams).topMargin
-            card.animate().translationY(-(card.height + top + dp(12)).toFloat()).setDuration(240)
+            val cardView = card.asView
+            cardView.isEnabled = false
+            cardView.animate().cancel()
+            val top = (cardView.layoutParams as FrameLayout.LayoutParams).topMargin
+            cardView.animate().translationY(-(cardView.height + top + dp(12)).toFloat()).setDuration(240)
                 .setUpdateListener { card.syncSamplingPosition() }
                 .withEndAction { if (view === card && exiting) finishExit() }.start()
         }

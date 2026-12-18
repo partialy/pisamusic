@@ -83,7 +83,7 @@ class ThirdPartyPlaylistImportActivity : BaseActivity() {
                 showHeaderRefresh = true,
                 showSourceFilter = true,
                 thirdActionMode = PmBatchThirdActionMode.DirectAction(
-                    iconRes = R.drawable.ic_download_24,
+                    iconRes = R.drawable.ic_import_playlist_24,
                     baseLabel = getString(R.string.pm_batch_action_import),
                     countLabelFormatRes = R.string.pm_batch_action_import_count,
                     style = PmBatchDirectActionStyle.PRIMARY,
@@ -437,13 +437,13 @@ class ThirdPartyPlaylistImportActivity : BaseActivity() {
             candidateItems.isNotEmpty() -> PmBatchStatusStripState(
                 text = getString(R.string.third_party_import_status_cached, candidateItems.size, totalImportable),
                 actionText = getString(R.string.refresh),
-                iconRes = R.drawable.ic_info_24,
+                iconRes = R.drawable.ic_detail_24,
                 clickable = true,
             )
             else -> PmBatchStatusStripState(
                 text = getString(R.string.third_party_import_status_empty),
                 actionText = getString(R.string.refresh),
-                iconRes = R.drawable.ic_info_24,
+                iconRes = R.drawable.ic_detail_24,
                 clickable = true,
             )
         }

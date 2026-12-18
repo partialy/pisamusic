@@ -21,9 +21,8 @@ import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
 import cn.partialy.pm.action.PmActionProtocol
 import cn.partialy.pm.activity.base.BaseActivity
-import cn.partialy.pm.announcement.AnnouncementBlock
-import cn.partialy.pm.announcement.AnnouncementContent
-import cn.partialy.pm.announcement.AnnouncementContentRenderer
+import cn.partialy.pm.pmdoc.PmDocParser
+import cn.partialy.pm.pmdoc.PmDocRenderer
 import cn.partialy.pm.databinding.ActivitySettingAboutNativeBinding
 import cn.partialy.pm.model.AboutInfo
 import cn.partialy.pm.network.config.ConfigManager
@@ -170,16 +169,13 @@ class SettingAboutActivity : BaseActivity() {
                 return@launch
             }
             val content = info.contact?.takeIf { it.blocks.isNotEmpty() }
-                ?: AnnouncementContent(
-                    schemaVersion = 2,
-                    blocks = listOf(AnnouncementBlock.Text(text = "暂无联系方式")),
-                )
+                ?: PmDocParser.plainTextDoc("暂无联系方式")
             showAboutSheet(
                 title = getString(R.string.page_contact_title),
             ) { container, dialog ->
-                AnnouncementContentRenderer.render(
+                PmDocRenderer.render(
                     container = container,
-                    content = content,
+                    doc = content,
                     onAction = { bindingAction ->
                         val uri = bindingAction.select("android") ?: return@render
                         val parsed = runCatching { PmActionProtocol.parse(uri) }.getOrNull() ?: return@render
@@ -194,6 +190,11 @@ class SettingAboutActivity : BaseActivity() {
                                     PmMessage.error(this@SettingAboutActivity, R.string.common_copy_failed, dialog = dialog)
                                 }
                             }
+                        } else {
+                            cn.partialy.pm.action.PmActionDispatcher.execute(
+                                uri,
+                                cn.partialy.pm.action.PmActionDispatcher.Context(activity = this@SettingAboutActivity),
+                            )
                         }
                     },
                 )

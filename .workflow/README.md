@@ -10,7 +10,8 @@
 - **构建逻辑**：
   1. 若运行镜像低于 Node 22，自动从 `npmmirror` 下载安装 Node `v22.22.3`；
   2. 通过 `pnpm` + `npmmirror` 安装依赖并运行 `pnpm --dir server build:release`（`dist/` 排除测试文件 + `admin` Vite 构建）；
-  3. 打包纯净发布包并通过 `deploy/deploy-server.sh` 自动完成数据库前置备份、按需依赖更新、`rsync` 原子替换（保护 `.env`、`data/`、`uploads/`、`.user.ini`、`.well-known/`）、宝塔 `pm_server.sh` 重启与健康探活回滚。
+  3. 打包纯净发布包并通过 `deploy/deploy-server.sh` 自动保留近 3 版产物快照、按需更新依赖、`rsync` 原子替换（保护 `.env`、`data/`、`uploads/`、`.user.ini`、`.well-known/`）、宝塔 `pm_server.sh` 重启与健康探活回滚。
+- 数据库备份通过宝塔计划任务独立执行，流水线解包后直接进入发布流程。
 
 ### 需在 Gitee Go 流水线配置的环境变量
 

@@ -32,10 +32,10 @@ internal object DspUiFormatters {
 
     val ROOMS: List<RoomMeta> = listOf(
         RoomMeta(ReverbMode.NONE, "关闭", "直达声", "不叠加环境空间反射", R.drawable.ic_close_24dp),
-        RoomMeta(ReverbMode.SMALL_ROOM, "小型房间", "0.4s", "书房近场，紧致清晰", R.drawable.ic_home_24),
-        RoomMeta(ReverbMode.MEDIUM_ROOM, "中型房间", "0.8s", "客厅自然空间余韵", R.drawable.ic_home_24),
+        RoomMeta(ReverbMode.SMALL_ROOM, "小型房间", "0.4s", "书房近场，紧致清晰", R.drawable.ic_nav_home_24),
+        RoomMeta(ReverbMode.MEDIUM_ROOM, "中型房间", "0.8s", "客厅自然空间余韵", R.drawable.ic_nav_home_24),
         RoomMeta(ReverbMode.LARGE_ROOM, "大型房间", "1.3s", "录音棚宽广包围感", R.drawable.ic_library_24),
-        RoomMeta(ReverbMode.HALL, "音乐大厅", "2.1s", "交响乐厅堂宏阔混响", R.drawable.ic_music_purple_24),
+        RoomMeta(ReverbMode.HALL, "音乐大厅", "2.1s", "交响乐厅堂宏阔混响", R.drawable.ic_music_note_24),
         RoomMeta(ReverbMode.AUDITORIUM, "礼堂", "1.7s", "饱满中频演出厅堂", R.drawable.ic_listen_together_equalizer),
         RoomMeta(ReverbMode.PLATE, "板式混响", "1.5s", "经典模拟金属板泛音", R.drawable.ic_equalizer_24),
     )

@@ -6,6 +6,11 @@
 
 ## 适配清单
 
+### 歌单与收藏排序同步（2026-12-15）
+
+- [ ] Pisa Music手机端 `pm/app/src/main/java/cn/partialy/pm/sync/SyncManager.kt` 对接排序能力标记、完整快照及分块上传。
+- [ ] Pisa Music桌面端 `yixi/electron/sync/syncService.ts` 对接相同契约。详见[排序推送](server/apidoc/sync/pushSyncChanges.md#歌曲排序)。
+
 ### 客户端公共音源直连 V4
 
 - **状态**：[ ] 公共查询核心代码已适配，最终 Android 构建、双端实机及 Proxy 模式待验收（2026-12-14）。

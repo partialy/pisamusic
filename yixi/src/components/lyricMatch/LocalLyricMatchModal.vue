@@ -411,7 +411,9 @@ import AppSegmentedControl from "@/components/common/AppSegmentedControl.vue";
 import SongTitle from "@/components/common/SongTitle.vue";
 import { useSongCoverUrl } from "@/composables/useSongCoverUrl";
 import {
+  formatLyricTimestamp,
   hasDurationMismatch,
+  lyricMatchSongDurationMs,
   lyricPreview,
   makeLimiter,
   resolveLyricMatchSources,
@@ -449,6 +451,7 @@ type SecondaryPreviewMode = "origin" | "translation" | "romanization";
 const props = defineProps<{
   show: boolean;
   target: Song | null;
+  playbackDurationMs?: number;
   canRestoreOriginal?: boolean;
 }>();
 
@@ -473,7 +476,7 @@ let generation = 0;
 const targetRef = computed(() => props.target);
 const { coverUrl: targetCoverUrl, onCoverError: onTargetCoverError } = useSongCoverUrl(targetRef, 240);
 
-const targetDurationMs = computed(() => Number(props.target?.durationMs || props.target?.duration || 0));
+const targetDurationMs = computed(() => lyricMatchSongDurationMs(props.target, props.playbackDurationMs));
 
 const targetTooltip = computed(() => {
   if (!props.target) return "";
@@ -571,13 +574,11 @@ function sourceLabel(source: LocalLyricSource): string {
 }
 
 function durationText(ms: number): string {
-  if (!(ms > 0)) return "--:--";
-  const sec = Math.floor(ms / 1000);
-  return `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
+  return ms > 0 ? formatLyricTimestamp(ms) : "--:--";
 }
 
 function cardDurationMs(song: Song): number {
-  return Number(song.durationMs || song.duration || 0);
+  return lyricMatchSongDurationMs(song);
 }
 
 function cardDurationMismatch(song: Song): boolean {
@@ -811,7 +812,7 @@ async function confirmCard(group: Group, card: Card) {
     content:
       `将「${song.name}」的歌词应用到歌曲「${target.name}」。\n` +
       `${song.singer || "未知歌手"} · ${sourceLabel(group.source)} · ${card.preview?.format}` +
-      (hasDurationMismatch(target.durationMs || target.duration, song.durationMs || song.duration)
+      (cardDurationMismatch(song)
         ? "\n\n歌曲版本可能不同，歌词时间轴可能不一致。"
         : ""),
     positiveText: "确认使用",
@@ -826,7 +827,7 @@ async function confirmCard(group: Group, card: Card) {
           sourceSongId: song.id,
           sourceSongName: song.name,
           sourceArtist: song.singer,
-          sourceDurationMs: song.durationMs || song.duration,
+          sourceDurationMs: cardDurationMs(song),
           lyrics: { ...lyrics },
         };
         if (target.source === "local") await window.electronAPI.saveLocalLyricMatch(input);

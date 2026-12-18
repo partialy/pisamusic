@@ -1,4 +1,5 @@
 import { isProtectedDefaultAvatar } from "./defaultAccountAvatarService";
+import { isProtectedImAvatar } from "./im/imProfileService";
 import { deletePlaylistCoverFile } from "./playlistCoverCleanup";
 import { deleteFaqImageFile } from "./faqImageService";
 import { readAppShareConfig } from "../db/appShareStore";
@@ -31,13 +32,28 @@ type DeleteObject = (bucket: string, key: string) => Promise<void>;
 export async function listAdminFileRecords(query: FileRecordListQuery) {
   const result = await listFileRecords(query);
   const ids = [...new Set(result.list.flatMap(file => {
-    const id = file.usageType === "account-avatar" ? fileAvatarOwnerId(file) : undefined;
-    return id ? [id] : [];
+    if (file.usageType === "account-avatar") {
+      const id = fileAvatarOwnerId(file);
+      return id ? [id] : [];
+    }
+    if (file.usageType === "im-attachment" && file.ownerUserId) {
+      return [file.ownerUserId];
+    }
+    return [];
   }))];
   const owners = ids.length ? await getAppDb().query<{ id: string; display_name: string; username: string; avatar_key: string }>(
     `SELECT id,display_name,username,avatar_key FROM users WHERE id IN (${ids.map(() => "?").join(",")})`, ids) : [];
   const byId = new Map(owners.map(owner => [owner.id, owner]));
   return { ...result, list: result.list.map(file => {
+    if (file.usageType === "im-attachment") {
+      const owner = file.ownerUserId ? byId.get(file.ownerUserId) : undefined;
+      return {
+        ...file,
+        fileOwner: owner
+          ? { id: owner.id, name: owner.display_name || owner.username }
+          : (file.ownerUserId ? { id: file.ownerUserId, name: file.ownerUserId } : null),
+      };
+    }
     if (file.usageType !== "account-avatar") return file;
     const owner = byId.get(fileAvatarOwnerId(file) ?? "");
     if (owner && (file.ownerUserId || owner.avatar_key === file.objectKey)) return { ...file, avatarOwner: {
@@ -81,6 +97,7 @@ async function batchDeleteBlocker(file: FileRecordInfo): Promise<string | null> 
       await db.queryOne("SELECT id FROM cloud_music_assets WHERE file_record_id=?", [file.id])) return "该文件关联曲目，请在网盘音乐中处理";
   if (file.usageType === "account-avatar") {
     if (isProtectedDefaultAvatar(file.id)) return "当前系统默认头像仍在使用";
+    if (await isProtectedImAvatar(file.id, db)) return "官方联系作者头像或归档快照仍在使用";
     if (await isAvatarInUse(file)) return "当前用户头像仍在使用";
   }
   if (file.usageType === "app-share-icon" && (await readAppShareConfig()).iconFileId === file.id) return "当前 App 分享图标仍在使用";
@@ -204,6 +221,9 @@ export async function deleteManagedFileRecord(id: string, options?: { batch: boo
   }
   if (file.usageType === "account-avatar" && file.ownerType === "system" && isProtectedDefaultAvatar(id)) {
     throw new Error("当前默认头像仍被引用，请先更换头像");
+  }
+  if (file.usageType === "account-avatar" && file.ownerType === "system" && await isProtectedImAvatar(id)) {
+    throw new Error("官方联系作者头像或归档快照仍被引用，不能直接删除");
   }
   if (file.usageType === "account-avatar" && await isAvatarInUse(file)) {
     throw new Error("当前账号头像仍被引用，请先更换头像");

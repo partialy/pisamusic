@@ -34,7 +34,8 @@
             android:layout_height="13dp"
             android:layout_gravity="center"
             android:contentDescription="@null"
-            android:src="@drawable/ic_batch_check_14"
+            app:tint="@android:color/white"
+            android:src="@drawable/ic_check_24"
             android:visibility="gone" />
     </FrameLayout>
 
@@ -175,6 +176,6 @@
         android:contentDescription="@string/more"
         android:padding="9dp"
         android:scaleType="fitCenter"
-        android:src="@drawable/ic_more_vert_24"
+        android:src="@drawable/ic_more_24"
         app:tint="@color/search_text_tertiary" />
 </LinearLayout>

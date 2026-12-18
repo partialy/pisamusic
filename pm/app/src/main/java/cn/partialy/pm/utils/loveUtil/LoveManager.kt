@@ -134,6 +134,15 @@ class LoveManager @Inject constructor(@ApplicationContext private val context: C
         favoriteTimes[key] = createdAt
     }
 
+    internal fun sortedLibrary() = cn.partialy.pm.librarysort.LibrarySortStore(context).watch(loveListFlow)
+
+    suspend fun playbackSongs(): List<SongInfo> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        val store = cn.partialy.pm.librarysort.LibrarySortStore(context)
+        val scope = store.scope()
+        val sorted = store.read(scope).songs(loveListFlow.value)
+        if (store.scope() == scope) sorted else emptyList()
+    }
+
     fun getLoveList(): List<SongInfo> {
         ensureLoaded()
         synchronized(lock) {

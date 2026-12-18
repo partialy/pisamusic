@@ -21,7 +21,7 @@ export const FIREFLY_SOURCES: readonly FireflySourceMeta[] = [
   {
     id: "kg",
     shortLabel: "KG",
-    name: "酷狗音乐",
+    name: "KG",
     color: "#2897ff",
     bgColor: "rgba(40, 151, 255, 0.14)",
     borderColor: "rgba(40, 151, 255, 0.34)",
@@ -37,7 +37,7 @@ export const FIREFLY_SOURCES: readonly FireflySourceMeta[] = [
   {
     id: "wy",
     shortLabel: "WY",
-    name: "网易云音乐",
+    name: "WY",
     color: "#f56c6c",
     bgColor: "rgba(245, 108, 108, 0.14)",
     borderColor: "rgba(245, 108, 108, 0.34)",
@@ -45,7 +45,7 @@ export const FIREFLY_SOURCES: readonly FireflySourceMeta[] = [
   {
     id: "qq",
     shortLabel: "QQ",
-    name: "QQ 音乐",
+    name: "QQ",
     color: "#22a06b",
     bgColor: "rgba(34, 160, 107, 0.14)",
     borderColor: "rgba(34, 160, 107, 0.34)",

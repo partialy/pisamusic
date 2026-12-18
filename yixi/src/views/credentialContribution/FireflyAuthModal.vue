@@ -31,68 +31,37 @@
         <!-- 音源选择 -->
         <div class="field-group">
           <span class="field-label">选择音源</span>
-          <div class="segment-row" role="radiogroup" aria-label="投稿音源">
-            <button
-              v-for="item in FIREFLY_SOURCES"
-              :key="item.id"
-              type="button"
-              role="radio"
-              class="segment-pill"
-              :class="{
-                'is-active': selectedSource === item.id,
-                'is-disabled': !isSourceEnabled(item.id) || isSourceLocked,
-              }"
-              :aria-checked="selectedSource === item.id"
-              :disabled="!isSourceEnabled(item.id) || isSourceLocked || busy"
-              @click="selectSource(item.id)"
-            >
-              <span class="source-dot" :style="{ background: item.color }" aria-hidden="true" />
-              <span>{{ item.shortLabel }} · {{ item.name }}</span>
-            </button>
-          </div>
+          <AppSegmentedControl
+            :model-value="selectedSource"
+            label="投稿音源"
+            :options="sourceOptions"
+            block
+            @update:model-value="selectSource"
+          />
         </div>
 
         <div v-if="availableModes.length" class="field-group">
           <span class="field-label">登录模式</span>
-          <div class="segment-row" role="radiogroup" aria-label="登录模式">
-            <button v-for="mode in availableModes" :key="mode" type="button" role="radio"
-              class="segment-pill" :class="{'is-active':selectedMode===mode}"
-              :aria-checked="selectedMode===mode" :disabled="busy" @click="selectMode(mode)">
-              {{ mode === "client_login" ? "本地登录" : "服务端登录" }}
-            </button>
-          </div>
+          <AppSegmentedControl
+            :model-value="selectedMode"
+            label="登录模式"
+            :options="modeOptions"
+            block
+            @update:model-value="selectMode"
+          />
           <p v-if="selectedMode==='client_login'" class="unavailable-hint">在本机完成登录及设备绑定，仅在本次明确授权后提交投稿。</p>
         </div>
 
         <!-- 认证方式切换（仅当该音源支持短信时显示） -->
         <div v-if="selectedCapability?.sms" class="field-group">
           <span class="field-label">授权方式</span>
-          <div class="segment-row" role="radiogroup" aria-label="授权方式">
-            <button
-              type="button"
-              role="radio"
-              class="segment-pill"
-              :class="{ 'is-active': selectedMethod === 'qr' }"
-              :aria-checked="selectedMethod === 'qr'"
-              :disabled="!selectedCapability.qr || busy"
-              @click="selectMethod('qr')"
-            >
-              <n-icon :component="QrCode" :size="15" />
-              <span>扫码授权</span>
-            </button>
-            <button
-              type="button"
-              role="radio"
-              class="segment-pill"
-              :class="{ 'is-active': selectedMethod === 'sms' }"
-              :aria-checked="selectedMethod === 'sms'"
-              :disabled="!selectedCapability.sms || busy"
-              @click="selectMethod('sms')"
-            >
-              <n-icon :component="Smartphone" :size="15" />
-              <span>短信授权</span>
-            </button>
-          </div>
+          <AppSegmentedControl
+            :model-value="selectedMethod"
+            label="授权方式"
+            :options="methodOptions"
+            block
+            @update:model-value="selectMethod"
+          />
         </div>
 
         <p v-if="!hasAnyAvailableSource" class="unavailable-hint">
@@ -243,6 +212,7 @@ import QrcodeVue from "qrcode.vue";
 import { NAlert, NButton, NIcon, NInput, NSpin } from "naive-ui";
 import { Check, QrCode, RefreshCw, Send, Smartphone, Sparkles, X } from "lucide-vue-next";
 import AppModal from "@/components/common/AppModal.vue";
+import AppSegmentedControl from "@/components/common/AppSegmentedControl.vue";
 import { useUserStore } from "@/store/user";
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import type {
@@ -315,7 +285,7 @@ const capabilityMap = computed(() => {
 function modes(cap?: ContributionSourceCapability): ContributionLoginMode[] {
   if(!cap)return [];
   const result:ContributionLoginMode[]=[];
-  if((cap.source==="kg"||cap.source==="kg-lite")&&cap.loginModes?.includes("client_login")&&cap.clientMethods?.length)result.push("client_login");
+  if(cap.loginModes?.includes("client_login")&&cap.clientMethods?.length)result.push("client_login");
   if((!cap.loginModes||cap.loginModes.includes("server_login"))&&(cap.remoteMethods?.length||cap.qr||cap.sms))result.push("server_login");
   return result;
 }
@@ -337,6 +307,42 @@ const isSelectedMethodAvailable = computed(() => {
   if (!cap) return false;
   return selectedMethod.value === "sms" ? cap.sms : cap.qr;
 });
+
+const sourceOptions = computed(() =>
+  FIREFLY_SOURCES.map((item) => ({
+    value: item.id,
+    label: item.shortLabel,
+    disabled: !isSourceEnabled(item.id) || isSourceLocked.value || busy.value,
+    tagStyle: {
+      color: item.color,
+      bgColor: item.bgColor,
+      borderColor: item.borderColor,
+    },
+  })),
+);
+
+const modeOptions = computed(() =>
+  availableModes.value.map((mode) => ({
+    value: mode,
+    label: mode === "client_login" ? "本地登录" : "服务端登录",
+    disabled: busy.value,
+  })),
+);
+
+const methodOptions = computed(() => [
+  {
+    value: "qr" as const,
+    label: "扫码授权",
+    icon: QrCode,
+    disabled: !selectedCapability.value?.qr || busy.value,
+  },
+  {
+    value: "sms" as const,
+    label: "短信授权",
+    icon: Smartphone,
+    disabled: !selectedCapability.value?.sms || busy.value,
+  },
+]);
 
 const isSessionTerminal = computed(() =>
   session.value ? isTerminalSessionState(session.value.state) : false,
@@ -786,53 +792,6 @@ onBeforeUnmount(() => {
   font-size: 12.5px;
   font-weight: 600;
   color: var(--text-secondary);
-}
-
-.segment-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-  gap: 8px;
-}
-
-.segment-pill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 38px;
-  padding: 0 12px;
-  border-radius: 10px;
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-input);
-  color: var(--text-primary);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease;
-
-  &:hover:not(:disabled) {
-    background: var(--surface-row-hover);
-  }
-
-  &.is-active {
-    border-color: rgba(245, 158, 11, 0.72);
-    background: rgba(245, 158, 11, 0.14);
-    color: #d97706;
-    font-weight: 600;
-  }
-
-  &.is-disabled,
-  &:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-  }
-}
-
-.source-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 999px;
-  flex-shrink: 0;
 }
 
 .unavailable-hint {

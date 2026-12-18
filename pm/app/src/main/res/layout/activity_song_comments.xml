@@ -99,7 +99,7 @@
                 android:contentDescription="@string/feedback_back"
                 android:padding="12dp"
                 android:scaleType="fitCenter"
-                android:src="@drawable/ic_back_24"
+                android:src="@drawable/ic_chevron_left_24"
                 app:tint="@color/comment_text_primary" />
 
             <FrameLayout
@@ -151,87 +151,140 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- 开发联调入口；正式构建由写能力开关控制 -->
+    <!-- 底部评论输入栏 -->
     <LinearLayout
         android:id="@+id/commentComposer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
-        android:background="@color/comment_page_bg"
+        android:background="@color/comment_composer_bg"
+        android:elevation="6dp"
         android:orientation="vertical"
-        android:paddingHorizontal="12dp"
-        android:paddingVertical="6dp"
+        android:paddingBottom="10dp"
         android:visibility="gone">
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/comment_border_hairline" />
+
         <LinearLayout
+            android:id="@+id/commentReplyBanner"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginHorizontal="14dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_comment_reply_banner"
             android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingEnd="6dp"
+            android:paddingVertical="5dp"
+            android:visibility="gone">
+
             <TextView
-                android:id="@+id/commentWriteStatus"
+                android:id="@+id/commentReplyTarget"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:textColor="@color/comment_text_secondary"
-                android:textSize="12sp" />
-            <TextView
-                android:id="@+id/commentAccount"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:gravity="center"
-                android:paddingHorizontal="8dp"
-                android:background="?attr/selectableItemBackground"
-                android:text="@string/song_comment_account"
+                android:ellipsize="end"
+                android:maxLines="1"
                 android:textColor="@color/comment_accent"
-                android:textSize="12sp" />
-            <TextView
-                android:id="@+id/commentRefresh"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:gravity="center"
-                android:paddingHorizontal="8dp"
-                android:background="?attr/selectableItemBackground"
-                android:text="@string/song_comment_refresh"
-                android:textColor="@color/comment_accent"
-                android:textSize="12sp" />
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <ImageButton
+                android:id="@+id/commentReplyCancel"
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:layout_marginStart="6dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@android:string/cancel"
+                android:padding="4dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_close_24dp"
+                app:tint="@color/comment_accent" />
         </LinearLayout>
-        <TextView
-            android:id="@+id/commentReplyTarget"
-            android:layout_width="match_parent"
-            android:layout_height="36dp"
-            android:gravity="center_vertical"
-            android:background="?attr/selectableItemBackground"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:textColor="@color/comment_accent"
-            android:textSize="12sp"
-            android:visibility="gone" />
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-            <com.google.android.material.textfield.TextInputLayout
+            android:gravity="bottom"
+            android:orientation="horizontal"
+            android:paddingHorizontal="14dp"
+            android:paddingTop="9dp">
+
+            <androidx.constraintlayout.widget.ConstraintLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:hint="@string/song_comment_write_hint">
-                <com.google.android.material.textfield.TextInputEditText
+                android:layout_weight="1">
+
+                <EditText
                     android:id="@+id/commentDraft"
-                    android:layout_width="match_parent"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
+                    android:minHeight="40dp"
+                    android:background="@drawable/bg_comment_input_box"
+                    android:gravity="center_vertical"
+                    android:hint="@string/song_comment_write_hint"
+                    android:imeOptions="actionSend"
+                    android:importantForAutofill="no"
                     android:inputType="textMultiLine|textCapSentences"
-                    android:maxLines="3"
-                    android:maxLength="1000"
-                    android:textSize="14sp" />
-            </com.google.android.material.textfield.TextInputLayout>
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/commentSend"
+                    android:maxLength="500"
+                    android:maxLines="4"
+                    android:paddingHorizontal="15dp"
+                    android:paddingVertical="9dp"
+                    android:textColor="@color/comment_text_primary"
+                    android:textColorHint="@color/comment_text_tertiary"
+                    android:textSize="14sp"
+                    app:layout_constraintBottom_toBottomOf="parent"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent" />
+
+                <View
+                    android:id="@+id/commentInputGuard"
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:background="@android:color/transparent"
+                    android:clickable="true"
+                    android:focusable="false"
+                    android:visibility="gone"
+                    app:layout_constraintBottom_toBottomOf="@id/commentDraft"
+                    app:layout_constraintEnd_toEndOf="@id/commentDraft"
+                    app:layout_constraintStart_toStartOf="@id/commentDraft"
+                    app:layout_constraintTop_toTopOf="@id/commentDraft" />
+            </androidx.constraintlayout.widget.ConstraintLayout>
+
+            <FrameLayout
+                android:id="@+id/commentSendContainer"
                 android:layout_width="wrap_content"
-                android:layout_height="48dp"
-                android:layout_marginStart="8dp"
-                android:enabled="false"
-                android:text="@string/song_comment_send" />
+                android:layout_height="40dp"
+                android:layout_marginStart="10dp"
+                android:minWidth="64dp">
+
+                <TextView
+                    android:id="@+id/commentSend"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@drawable/bg_comment_send_disabled"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:minWidth="64dp"
+                    android:paddingHorizontal="16dp"
+                    android:text="@string/song_comment_send"
+                    android:textColor="@color/comment_composer_send_disabled_text"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold" />
+
+                <cn.partialy.pm.ui.widget.PmLoadingAnimationView
+                    android:id="@+id/commentSendLoading"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:layout_gravity="center"
+                    android:visibility="gone" />
+            </FrameLayout>
         </LinearLayout>
     </LinearLayout>
 </FrameLayout>

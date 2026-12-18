@@ -21,6 +21,7 @@ import {
 } from "../db/adminUserStore";
 import { fail, ok } from "../types/response";
 import { updateAdminUserRestriction } from "../services/adminUserRestrictionService";
+import { sendTemplatedNotification } from "../services/notificationService";
 import { UsernameConflictError, parseAccountNickname, validateLoginUsername } from "../services/userAccountPolicy";
 
 import { adminUserBenefitsRouter } from "./adminUserBenefits";
@@ -167,6 +168,29 @@ adminUsersRouter.post("/vip/resolve", async (req, res) => {
   }
 });
 
+function formatVipTimeUtc8(ts: number): string {
+  return new Date(ts + 8 * 3600_000).toISOString().slice(0, 16).replace("T", " ");
+}
+
+async function notifyVipUpdated(
+  userIds: string[],
+  actionLabel: string,
+  detailText: string,
+  skippedIds: readonly string[] = [],
+) {
+  const skipped = new Set(skippedIds);
+  const targets = [...new Set(userIds)].filter((uid) => !skipped.has(uid));
+  const ts = Date.now();
+  for (const uid of targets) {
+    await sendTemplatedNotification({
+      userId: uid,
+      templateCode: "vip_updated",
+      dedupeKey: `vip-update:${uid}:${ts}`,
+      variables: { actionLabel, detailText },
+    }).catch(() => undefined);
+  }
+}
+
 adminUsersRouter.post("/vip/batch", async (req, res) => {
   try {
     if (!isRecord(req.body)) return res.status(400).json(fail("请求体必须是对象", 400));
@@ -178,7 +202,9 @@ adminUsersRouter.post("/vip/batch", async (req, res) => {
     }
     const action = req.body.action === "revoke" ? "revoke" : "grant";
     if (action === "revoke") {
-      return res.json(ok(await batchAssignUserVip({ userIds, action: "revoke" }), "已批量取消 VIP"));
+      const result = await batchAssignUserVip({ userIds, action: "revoke" });
+      await notifyVipUpdated(userIds, "已取消 VIP 权益", "管理员已关闭你的账号 VIP 状态", result.skippedIds);
+      return res.json(ok(result, "已批量取消 VIP"));
     }
 
     const vipLevel = Number(req.body.vipLevel ?? 1);
@@ -191,24 +217,18 @@ adminUsersRouter.post("/vip/batch", async (req, res) => {
       if (!Number.isInteger(durationDays) || durationDays < 1 || durationDays > 36500) {
         return res.status(400).json(fail("赠送天数必须是 1~36500 的整数", 400));
       }
-      return res.json(
-        ok(
-          await batchAssignUserVip({ userIds, action: "grant", vipLevel, durationDays }),
-          "已批量赋予 VIP",
-        ),
-      );
+      const result = await batchAssignUserVip({ userIds, action: "grant", vipLevel, durationDays });
+      await notifyVipUpdated(userIds, "已开通 / 延长 VIP", `VIP Lv${vipLevel}，增加 ${durationDays} 天`, result.skippedIds);
+      return res.json(ok(result, "已批量赋予 VIP"));
     }
 
     const expiresAt = Number(req.body.expiresAt);
     if (!Number.isFinite(expiresAt) || !Number.isInteger(expiresAt) || expiresAt <= Date.now()) {
       return res.status(400).json(fail("指定到期时间必须晚于当前时间", 400));
     }
-    return res.json(
-      ok(
-        await batchAssignUserVip({ userIds, action: "grant", vipLevel, expiresAt }),
-        "已批量赋予 VIP",
-      ),
-    );
+    const result = await batchAssignUserVip({ userIds, action: "grant", vipLevel, expiresAt });
+    await notifyVipUpdated(userIds, "已开通 / 调整 VIP", `VIP Lv${vipLevel}，有效期至 ${formatVipTimeUtc8(expiresAt)}`, result.skippedIds);
+    return res.json(ok(result, "已批量赋予 VIP"));
   } catch (e) {
     const message = e instanceof Error ? e.message : "批量更新 VIP 失败";
     return res.status(400).json(fail(message, 400));
@@ -310,6 +330,17 @@ adminUsersRouter.put("/:id", async (req, res) => {
     if (!payload.ok) return res.status(400).json(fail(payload.msg, 400));
     const updated = (await updateAdminUser(id.value, payload.value));
     if (!updated) return res.status(404).json(fail("用户不存在", 404));
+    if ("vipEnabled" in payload.value || "vipLevel" in payload.value) {
+      if (updated.vip && updated.vipExpiresAt) {
+        await notifyVipUpdated(
+          [id.value],
+          "已开通 / 调整 VIP",
+          `VIP Lv${updated.vipLevel ?? 1}，有效期至 ${formatVipTimeUtc8(updated.vipExpiresAt)}`,
+        );
+      } else if (payload.value.vipEnabled === false) {
+        await notifyVipUpdated([id.value], "已取消 VIP 权益", "管理员已关闭你的账号 VIP 状态");
+      }
+    }
     return res.json(ok(updated, "用户资料已保存"));
   } catch (e) {
     const message = e instanceof Error ? e.message : "保存用户资料失败";

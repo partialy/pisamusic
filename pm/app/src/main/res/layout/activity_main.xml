@@ -402,6 +402,17 @@
                 </LinearLayout>
             </LinearLayout>
 
+            <cn.partialy.pm.ui.widget.PmFloatingBottomNavView
+                android:id="@+id/floatingNavView"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="0dp"
+                android:layout_marginBottom="0dp"
+                android:visibility="gone"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent" />
+
             <include
                 android:id="@+id/homeMiniPlayer"
                 layout="@layout/home_mini_player"

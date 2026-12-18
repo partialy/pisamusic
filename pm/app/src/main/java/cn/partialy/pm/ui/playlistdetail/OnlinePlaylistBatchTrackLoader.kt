@@ -53,6 +53,8 @@ class OnlinePlaylistBatchTrackLoader @Inject constructor(
         var offset = 0
         var page = 1
         var total = -1
+        val kgUseOffset = source == SongType.KG && kgRepository.supportsPlaylistOffsetPaging(publicOnly)
+        val kgPageSize = if (kgUseOffset) resolveDynamicBatchSize(totalHint) else PAGE_SIZE
         fun snapshot(complete: Boolean = false, failed: Boolean = false) = OnlinePlaylistLoadState(
             if (complete) accumulator.songs() else accumulator.partialWithSeed(),
             complete, failed, offset, accumulator.skippedCount,
@@ -63,11 +65,19 @@ class OnlinePlaylistBatchTrackLoader @Inject constructor(
                 check(page <= 10000) { "Playlist pagination limit" }
                 val rows: List<SongInfo?>
                 val rawSize: Int
+                val requestedPageSize: Int
                 val fingerprint: String
                 when (source) {
                     SongType.KG -> {
+                        requestedPageSize = kgPageSize
                         val response = withTimeout(60000) {
-                            kgRepository.getPlaylistTrackAll(playlistId, page, PAGE_SIZE, publicOnly = publicOnly).getOrThrow().data
+                            kgRepository.getPlaylistTrackAll(
+                                id = playlistId,
+                                page = page,
+                                pagesize = kgPageSize,
+                                publicOnly = publicOnly,
+                                offsetOverride = if (kgUseOffset) offset.toLong() else null,
+                            ).getOrThrow().data
                         } ?: error("Missing playlist data")
                         total = response.count
                         val raw = response.tracks ?: error("Missing playlist rows")
@@ -76,6 +86,7 @@ class OnlinePlaylistBatchTrackLoader @Inject constructor(
                         rows = raw.map { it.toSongInfoOrNull() }
                     }
                     SongType.WY -> {
+                        requestedPageSize = PAGE_SIZE
                         val response = withTimeout(60000) {
                             wyRepository.getPlaylistTrackAll(playlistId, PAGE_SIZE, offset, publicOnly = publicOnly).getOrThrow()
                         }
@@ -94,7 +105,7 @@ class OnlinePlaylistBatchTrackLoader @Inject constructor(
                 }
                 val repeated = rawSize > 0 && !fingerprints.add(fingerprint)
                 val nextOffset = offset + rawSize
-                val outcome = onlinePlaylistPageOutcome(total, nextOffset, rawSize, PAGE_SIZE,
+                val outcome = onlinePlaylistPageOutcome(total, nextOffset, rawSize, requestedPageSize,
                     totalIsAuthoritative = false, repeatedPage = repeated)
                 check(outcome != OnlinePlaylistPageOutcome.FAILED) { "Invalid or repeated playlist page" }
                 accumulator.append(rows)

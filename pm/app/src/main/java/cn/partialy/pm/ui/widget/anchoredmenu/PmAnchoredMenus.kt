@@ -160,7 +160,7 @@ object PmAnchoredSelect {
         anchor: View,
         options: List<PmAnchoredSelectOption<T>>,
         selectedValue: T,
-        arrowView: View? = null,
+        arrowView: ImageView? = null,
         minWidthDp: Int = 96,
         maxWidthDp: Int = 220,
         horizontalAlign: PmAnchoredHorizontalAlign = PmAnchoredHorizontalAlign.END,

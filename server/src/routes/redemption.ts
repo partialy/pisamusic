@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { deviceMessageIdentityFromRequest } from "../middleware/deviceMessageToken";
 import { getUserAuth, requireUserJwt, type UserAuthedRequest } from "../middleware/requireUserJwt";
 import { redeemCodeForUser, getMyRedemptionHistory, RedemptionValidationError } from "../services/redemptionService";
 import { fail, ok } from "../types/response";
@@ -17,7 +18,8 @@ redemptionRouter.get("/history", requireUserJwt, async (req: UserAuthedRequest, 
 redemptionRouter.post("/redeem", requireUserJwt, async (req: UserAuthedRequest, res) => {
   try {
     const { userId } = getUserAuth(req);
-    const result = await redeemCodeForUser(userId, req.body);
+    const deviceIdentity = await deviceMessageIdentityFromRequest(req);
+    const result = await redeemCodeForUser(userId, req.body, deviceIdentity);
     return res.json(ok(result, "兑换成功"));
   } catch (error) {
     if (error instanceof RedemptionValidationError) {

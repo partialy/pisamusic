@@ -9,6 +9,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SongCommentMappingTest {
+    @Test fun replyRankingIncludesLaterPagesAndKeepsTiesInLoadingOrder() {
+        val first = comment("""{"commentId":100,"likedCount":8}""", kg = false)
+        val second = comment("""{"commentId":101,"likedCount":2}""", kg = false)
+        val tied = comment("""{"commentId":102,"likedCount":8}""", kg = false)
+        val highest = comment("""{"commentId":103,"likedCount":15}""", kg = false)
+
+        val sorted = CommentTextFormatter.sortRepliesByLikes(listOf(first, second, tied, highest))
+        assertEquals(listOf("103", "100", "102", "101"), sorted.map { it.id })
+    }
+
     @Test fun wyUsesIdsForRepliesAndOwnerBadgeAfterRename() {
         val parent = comment("""{"commentId":100,"user":{"userId":101,"nickname":"新昵称"}}""", kg = false, main = true)
         val reply = comment("""{"commentId":102,"user":{"userId":103,"nickname":"新昵称"},"content":"同意",
@@ -18,21 +28,31 @@ class SongCommentMappingTest {
         assertNull(CommentTextFormatter.parseReplyContent(reply.content, reply.isReplyToThreadOwner(parent), reply.replyTo).replyTo)
         assertTrue(reply.copy(authorId = "101", author = "旧昵称").isByThreadOwner(parent))
         assertTrue(reply.copy(replyToAuthorId = null).isReplyToThreadOwner(parent))
-        val other = reply.copy(replyToCommentId = "999", replyToAuthorId = "103", replyTo = "新昵称")
+        val other = reply.copy(id = "104", authorId = "106", replyToCommentId = "999", replyToAuthorId = "103", replyTo = "旧昵称")
         assertFalse(other.isReplyToThreadOwner(parent))
-        assertEquals("新昵称", CommentTextFormatter.parseReplyContent(other.content, other.isReplyToThreadOwner(parent), other.replyTo).replyTo)
+        assertEquals("新昵称", CommentTextFormatter.resolveReplyNames(listOf(reply, other))[other.id])
+        assertEquals("旧昵称", CommentTextFormatter.resolveReplyNames(listOf(other))[other.id])
     }
 
     @Test fun kgUsesRootThreadAndImmediateReplyTargetRatherThanText() {
         val parent = comment("""{"id":100,"user_id":101,"user_name":"新昵称"}""", kg = true, main = true)
-        val direct = comment("""{"id":102,"tid":100,"pid":0,"puser_id":"101","user_id":103,"content":"同意//@旧昵称:原评论"}""", kg = true)
-        val nested = comment("""{"id":104,"tid":100,"pid":102,"puser_id":"103","user_id":101,"content":"谢谢//@新昵称:另一条回复"}""", kg = true)
+        val direct = comment("""{"id":102,"tid":100,"pid":0,"puser_id":"101","user_id":103,"user_name":"新昵称","content":"同意//@旧楼主:原评论"}""", kg = true)
+        val nested = comment("""{"id":104,"tid":100,"pid":102,"puser_id":"103","user_id":101,"content":"谢谢//@旧昵称:另一条回复"}""", kg = true)
         assertTrue(direct.copy(replyToAuthorId = null).isReplyToThreadOwner(parent))
         assertNull(CommentTextFormatter.parseReplyContent(direct.content, direct.isReplyToThreadOwner(parent), null).replyTo)
         assertEquals("同意", CommentTextFormatter.parseReplyContent(direct.content, true, null).body)
         assertTrue(nested.isByThreadOwner(parent))
         assertFalse(nested.isReplyToThreadOwner(parent))
-        assertEquals("新昵称", CommentTextFormatter.parseReplyContent(nested.content, false, null).replyTo)
+        val names = CommentTextFormatter.resolveReplyNames(listOf(nested, direct))
+        val parsed = CommentTextFormatter.parseReplyContent(nested.content, false, names[nested.id])
+        assertEquals("新昵称", parsed.replyTo)
+        assertEquals("谢谢", parsed.body)
+        assertEquals("该用户", CommentTextFormatter.parseReplyContent(nested.content, false, null).replyTo)
+        assertEquals("该用户", CommentTextFormatter.parseReplyContent("谢谢", false, null, hasReplyTarget = true).replyTo)
+        val byComment = nested.copy(replyToAuthorId = null)
+        assertEquals("新昵称", CommentTextFormatter.resolveReplyNames(listOf(direct, byComment))[nested.id])
+        val conflicting = nested.copy(replyToAuthorId = "105")
+        assertNull(CommentTextFormatter.resolveReplyNames(listOf(direct, conflicting))[nested.id])
     }
 
     @Test fun qqUsesTotalCommentCountAndExactSequence() {
@@ -66,6 +86,18 @@ class SongCommentMappingTest {
         val last = mapQqCommentPage(raw, "1704087653449784064", isReply = true)
         assertFalse(last.hasMore)
         assertNull(last.cursor)
+    }
+
+    @Test fun qqUsesParentCommentIdentityWhenRepliedCommentsIsMissing() {
+        val raw = JsonParser.parseString("""{"CommentList":{"Comments":[
+            {"CmId":"1!target*","EncryptUin":"target-key","Nick":"新昵称"},
+            {"CmId":"1!reply*","Content":"收到","ParentComment":{"CmId":"1!target*","EncryptUin":"target-key","Nick":"旧昵称"}}
+        ]}}""").asJsonObject
+        val replies = mapQqNativeCommentPage(raw, null, isReply = true).items
+        val reply = replies.last()
+        assertEquals("target-key", reply.replyToAuthorId)
+        assertEquals("1!target*", reply.replyToCommentId)
+        assertEquals("新昵称", CommentTextFormatter.resolveReplyNames(replies)[reply.id])
     }
 
     private fun comment(raw: String, kg: Boolean, main: Boolean = false): SongComment =

@@ -65,13 +65,14 @@ export function readVip(raw: unknown, now: number): VipSnapshot {
   const entries: VipEntry[] = [];
   for (const item of data.busi_vip) {
     const row = object(item);
+    if (row?.busi_type != null && row.busi_type !== "concept") continue;
     const productType = string(row?.product_type);
     const flag = row?.is_vip;
     const activeFlag = flag === true || flag === 1 || flag === "1";
     if (!productType || !/^[a-zA-Z0-9_-]{1,32}$/.test(productType) ||
         ![true,false,1,0,"1","0"].includes(flag as never)) return {state:"unknown",checkedAt:now};
     const endAt = parseVipTime(row?.vip_end_time);
-    if (activeFlag && endAt === null) return {state:"unknown",checkedAt:now};
+    if ((activeFlag && (endAt === null || endAt <= now)) || (!activeFlag && endAt !== null && endAt > now)) return {state:"unknown",checkedAt:now};
     entries.push({productType,active:activeFlag && endAt!==null && endAt>now,endAt});
   }
   return {state:"known",entries,checkedAt:now};

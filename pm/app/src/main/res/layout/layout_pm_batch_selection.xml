@@ -43,7 +43,7 @@
                     android:id="@+id/backButton"
                     style="@style/Widget.Pm.PageLeadingAction"
                     android:contentDescription="@string/cd_back"
-                    android:src="@drawable/ic_back_24"
+                    android:src="@drawable/ic_chevron_left_24"
                     app:tint="@color/search_text_primary" />
 
                 <TextView
@@ -79,7 +79,7 @@
                     android:contentDescription="@string/refresh"
                     android:padding="10dp"
                     android:scaleType="fitCenter"
-                    android:src="@drawable/ic_refresh_24"
+                    android:src="@drawable/ic_restart_24"
                     android:visibility="gone"
                     app:tint="@color/search_text_primary" />
             </LinearLayout>
@@ -175,7 +175,7 @@
                         android:layout_marginStart="3dp"
                         android:contentDescription="@null"
                         android:importantForAccessibility="no"
-                        android:src="@drawable/ic_expand_more_24"
+                        android:src="@drawable/ic_chevron_down_24"
                         app:tint="@color/search_text_secondary" />
                 </LinearLayout>
             </LinearLayout>

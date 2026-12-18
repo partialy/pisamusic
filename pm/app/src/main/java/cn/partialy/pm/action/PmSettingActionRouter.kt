@@ -11,6 +11,7 @@ internal object PmSettingActionRouter {
     private val entries: Map<Pair<String, String>, Entry> = mapOf(
         // playback
         ("playback" to "auto_next_no_source") to Entry("无源自动下一曲", "播放设置", destination = PlaybackSettingsActivity::class.java, itemId = "auto_next_no_source"),
+        ("playback" to "keep_screen_on") to Entry("保持屏幕常亮", "播放设置", destination = PlaybackSettingsActivity::class.java, itemId = "keep_screen_on"),
         ("playback" to "audio_coexistence") to Entry("音频焦点与共存", "播放设置", destination = PlaybackSettingsActivity::class.java, itemId = "audio_coexistence"),
         ("playback" to "auto_switch_list") to Entry("自动切换播放列表", "播放设置", destination = PlaybackSettingsActivity::class.java, itemId = "auto_switch_list"),
         ("playback" to "playback_quality_kg") to Entry("酷狗播放音质", "播放设置", destination = PlaybackSettingsActivity::class.java, itemId = "playback_quality_kg"),
@@ -23,6 +24,7 @@ internal object PmSettingActionRouter {
         ("download" to "download_lyrics") to Entry("同时下载歌词", "下载设置", destination = DownloadSettingsActivity::class.java, itemId = "download_lyrics"),
         ("download" to "write_cover") to Entry("写入音频封面", "下载设置", destination = DownloadSettingsActivity::class.java, itemId = "write_cover"),
         ("download" to "write_tags") to Entry("写入音频标签", "下载设置", destination = DownloadSettingsActivity::class.java, itemId = "write_tags"),
+        ("download" to "write_lyrics") to Entry("写入内嵌歌词", "下载设置", destination = DownloadSettingsActivity::class.java, itemId = "write_lyrics"),
         ("download" to "folder_access") to Entry("目录访问权限", "下载设置", destination = DownloadSettingsActivity::class.java, itemId = "folder_access"),
         ("download" to "storage_mode") to Entry("下载存储模式", "下载设置", destination = DownloadSettingsActivity::class.java, itemId = "storage_mode"),
         ("download" to "download_quality_kg") to Entry("酷狗下载音质", "下载设置", destination = DownloadSettingsActivity::class.java, itemId = "download_quality_kg"),
@@ -35,6 +37,7 @@ internal object PmSettingActionRouter {
         ("appearance" to "header_frosted_glass") to Entry("顶栏磨砂", "外观设置", destination = AppearanceSettingsActivity::class.java, itemId = "header_frosted_glass"),
         ("appearance" to "bottom_nav_frosted_glass") to Entry("底栏磨砂", "外观设置", destination = AppearanceSettingsActivity::class.java, itemId = "bottom_nav_frosted_glass"),
         ("appearance" to "header_edge_feather") to Entry("边缘羽化", "外观设置", destination = AppearanceSettingsActivity::class.java, itemId = "header_edge_feather"),
+        ("appearance" to "header_feather_height") to Entry("边缘羽化高度", "外观设置", destination = AppearanceSettingsActivity::class.java, itemId = "header_feather_height"),
 
         // player
         ("player" to "player_appearance") to Entry("播放页外观", "播放器设置", destination = PlayerSettingsActivity::class.java, itemId = "player_appearance"),
@@ -63,6 +66,7 @@ internal object PmSettingActionRouter {
         // diagnostics
         ("diagnostics" to "audio_analysis") to Entry("音频分析", "诊断与实验室", destination = LabsSettingsActivity::class.java, itemId = "audio_analysis"),
         ("diagnostics" to "log_center") to Entry("诊断日志中心", "诊断与实验室", destination = DiagnosticsSettingsActivity::class.java, targetView = R.id.openLogCenterButton),
+        ("diagnostics" to "fault_report") to Entry("立即故障上报", "诊断与实验室", destination = DiagnosticsSettingsActivity::class.java, targetView = R.id.reportNowButton),
         ("diagnostics" to "nfc_center") to Entry("NFC 音乐贴纸", "诊断与实验室", destination = NfcCenterActivity::class.java, itemId = "hardware"),
     )
 

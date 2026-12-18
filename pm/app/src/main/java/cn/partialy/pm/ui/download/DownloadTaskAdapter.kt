@@ -172,14 +172,14 @@ class DownloadTaskAdapter(
             btnMore.isVisible = !editing
             when {
                 value.status.isTerminal -> {
-                    btnMore.setImageResource(R.drawable.ic_more_vert_24)
+                    btnMore.setImageResource(R.drawable.ic_more_24)
                     btnMore.contentDescription = ctx.getString(R.string.more)
                     btnMore.imageTintList = ColorStateList.valueOf(ContextCompat.getColor(ctx, R.color.search_text_tertiary))
                     btnMore.isEnabled = true
                     btnMore.alpha = 1f
                 }
                 value.status == DownloadTaskStatus.SAVE_FAILED -> {
-                    btnMore.setImageResource(R.drawable.ic_msg_warning_24)
+                    btnMore.setImageResource(R.drawable.ic_warning_24)
                     btnMore.contentDescription = ctx.getString(R.string.download_ui_save_failed_action_cd)
                     btnMore.imageTintList = ColorStateList.valueOf(ContextCompat.getColor(ctx, R.color.download_status_error))
                     btnMore.isEnabled = true

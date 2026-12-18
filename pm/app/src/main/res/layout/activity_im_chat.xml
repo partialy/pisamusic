@@ -1,0 +1,542 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/imChatRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/im_canvas_bg">
+
+    <!-- 底层内容区：范式一淡蓝白顶底 + 聊天列表 + 底部输入栏/面板 -->
+    <LinearLayout
+        android:id="@+id/chatMainColumn"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <FrameLayout
+            android:id="@+id/backdropContainer"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:background="@color/im_canvas_bg">
+
+            <cn.partialy.pm.ui.widget.PmTopAmbientBackdropView
+                android:layout_width="match_parent"
+                android:layout_height="280dp" />
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/chatRecycler"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:overScrollMode="never" />
+
+            <!-- 顶部历史加载微指示器 -->
+            <FrameLayout
+                android:id="@+id/chatHistoryLoading"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top"
+                android:paddingVertical="8dp"
+                android:visibility="gone">
+
+                <cn.partialy.pm.ui.widget.PmLoadingAnimationView
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:layout_gravity="center" />
+            </FrameLayout>
+
+            <!-- 初次加载中 -->
+            <FrameLayout
+                android:id="@+id/chatInitialLoading"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:visibility="gone">
+
+                <cn.partialy.pm.ui.widget.PmLoadingAnimationView
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:layout_gravity="center" />
+            </FrameLayout>
+
+            <!-- 空对话轻提示 -->
+            <TextView
+                android:id="@+id/chatEmptyHint"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:text="@string/im_chat_empty_hint"
+                android:textColor="@color/im_text_tertiary"
+                android:textSize="13sp"
+                android:visibility="gone" />
+
+            <!-- 底部新消息跳转浮标（用户上滑看历史时出现） -->
+            <LinearLayout
+                android:id="@+id/chatNewMsgPill"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:layout_gravity="bottom|end"
+                android:layout_marginEnd="14dp"
+                android:layout_marginBottom="12dp"
+                android:background="@drawable/bg_im_new_msg_pill"
+                android:clickable="true"
+                android:elevation="3dp"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp"
+                android:visibility="gone"
+                tools:visibility="visible">
+
+                <ImageView
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
+                    android:contentDescription="@null"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_chevron_down_24"
+                    app:tint="@color/im_status_read" />
+
+                <TextView
+                    android:id="@+id/chatNewMsgText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:includeFontPadding="false"
+                    android:textColor="@color/im_status_read"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    tools:text="2 条新消息" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <!-- 底部输入区 + 状态提示条 + 等高扩展/表情面板 -->
+        <LinearLayout
+            android:id="@+id/chatBottomHost"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@color/im_input_bar_bg"
+            android:orientation="vertical">
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1px"
+                android:background="@color/im_hairline" />
+
+            <!-- 禁言 / 只读 / 关闭提示条 -->
+            <TextView
+                android:id="@+id/chatNoticeBar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:paddingHorizontal="16dp"
+                android:paddingVertical="10dp"
+                android:textSize="12.5sp"
+                android:visibility="gone"
+                tools:background="@color/im_muted_bar_bg"
+                tools:text="您已被限制发送消息"
+                tools:textColor="@color/im_muted_bar_fg"
+                tools:visibility="visible" />
+
+            <!-- 输入栏（无语音键，左贴撑满，右侧表情 + 加号/发送平滑挤压） -->
+            <LinearLayout
+                android:id="@+id/chatInputBar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="bottom"
+                android:orientation="horizontal"
+                android:paddingStart="12dp"
+                android:paddingTop="8dp"
+                android:paddingEnd="10dp"
+                android:paddingBottom="8dp">
+
+                <!-- 5.5 行自适应输入框 + 超 2 行淡入右上角 ^ 放大按钮 -->
+                <FrameLayout
+                    android:id="@+id/chatInputBox"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_im_input_field">
+
+                    <EditText
+                        android:id="@+id/chatInputEdit"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@null"
+                        android:gravity="center_vertical|start"
+                        android:hint="@string/im_chat_input_hint"
+                        android:importantForAutofill="no"
+                        android:inputType="textMultiLine|textCapSentences"
+                        android:lineSpacingExtra="2dp"
+                        android:minHeight="40dp"
+                        android:overScrollMode="ifContentScrolls"
+                        android:paddingStart="14dp"
+                        android:paddingTop="9dp"
+                        android:paddingEnd="32dp"
+                        android:paddingBottom="9dp"
+                        android:scrollbars="vertical"
+                        android:textColor="@color/im_text_primary"
+                        android:textColorHint="@color/im_text_tertiary"
+                        android:textSize="14.5sp" />
+
+                    <ImageButton
+                        android:id="@+id/chatExpandComposerBtn"
+                        android:layout_width="26dp"
+                        android:layout_height="26dp"
+                        android:layout_gravity="top|end"
+                        android:layout_marginTop="5dp"
+                        android:layout_marginEnd="5dp"
+                        android:alpha="0"
+                        android:background="@drawable/bg_im_panel_tile"
+                        android:contentDescription="@string/im_chat_expand_cd"
+                        android:padding="4dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_chevron_up_24"
+                        android:visibility="gone"
+                        app:tint="@color/im_text_secondary" />
+                </FrameLayout>
+
+                <!-- 表情图标 -->
+                <ImageButton
+                    android:id="@+id/chatEmojiBtn"
+                    android:layout_width="38dp"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="4dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/im_chat_emoji_cd"
+                    android:padding="7dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_im_emoji_24"
+                    app:tint="@color/im_text_secondary" />
+
+                <!-- 右侧加号 <-> 蓝底发送按钮平滑挤压容器 -->
+                <FrameLayout
+                    android:id="@+id/chatActionSlot"
+                    android:layout_width="38dp"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="2dp">
+
+                    <ImageButton
+                        android:id="@+id/chatPlusBtn"
+                        android:layout_width="38dp"
+                        android:layout_height="40dp"
+                        android:layout_gravity="center"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/im_chat_more_cd"
+                        android:padding="7dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_add_24"
+                        app:tint="@color/im_text_secondary" />
+
+                    <TextView
+                        android:id="@+id/chatSendBtn"
+                        android:layout_width="match_parent"
+                        android:layout_height="34dp"
+                        android:layout_gravity="center"
+                        android:alpha="0"
+                        android:background="@drawable/bg_im_send_button"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="@string/im_chat_send"
+                        android:textColor="#FFFFFF"
+                        android:textSize="13.5sp"
+                        android:textStyle="bold"
+                        android:visibility="gone" />
+                </FrameLayout>
+            </LinearLayout>
+
+            <!-- 统一底部托盘：同时承载系统键盘占位与等高面板区，高度恒为 max(nav, ime, panel) -->
+            <FrameLayout
+                android:id="@+id/chatPanelContainer"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:background="@color/im_input_bar_bg">
+
+                <!-- 加号功能面板：4 列左对齐，无分页圆点，首行 图片 / 拍摄 / 文件 -->
+                <LinearLayout
+                    android:id="@+id/chatMorePanel"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="12dp"
+                    android:paddingTop="20dp"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:weightSum="4">
+
+                        <!-- 1. 图片 -->
+                        <LinearLayout
+                            android:id="@+id/panelActionImage"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center_horizontal"
+                            android:orientation="vertical"
+                            android:paddingVertical="4dp">
+
+                            <FrameLayout
+                                android:layout_width="56dp"
+                                android:layout_height="56dp"
+                                android:background="@drawable/bg_im_panel_tile">
+
+                                <ImageView
+                                    android:layout_width="24dp"
+                                    android:layout_height="24dp"
+                                    android:layout_gravity="center"
+                                    android:contentDescription="@null"
+                                    android:importantForAccessibility="no"
+                                    android:src="@drawable/ic_image_24"
+                                    app:tint="@color/im_text_primary" />
+                            </FrameLayout>
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="7dp"
+                                android:includeFontPadding="false"
+                                android:text="@string/im_chat_panel_image"
+                                android:textColor="@color/im_text_secondary"
+                                android:textSize="12sp" />
+                        </LinearLayout>
+
+                        <!-- 2. 拍摄 -->
+                        <LinearLayout
+                            android:id="@+id/panelActionCamera"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center_horizontal"
+                            android:orientation="vertical"
+                            android:paddingVertical="4dp">
+
+                            <FrameLayout
+                                android:layout_width="56dp"
+                                android:layout_height="56dp"
+                                android:background="@drawable/bg_im_panel_tile">
+
+                                <ImageView
+                                    android:layout_width="24dp"
+                                    android:layout_height="24dp"
+                                    android:layout_gravity="center"
+                                    android:contentDescription="@null"
+                                    android:importantForAccessibility="no"
+                                    android:src="@drawable/ic_camera_24"
+                                    app:tint="@color/im_text_primary" />
+                            </FrameLayout>
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="7dp"
+                                android:includeFontPadding="false"
+                                android:text="@string/im_chat_panel_camera"
+                                android:textColor="@color/im_text_secondary"
+                                android:textSize="12sp" />
+                        </LinearLayout>
+
+                        <!-- 3. 文件 -->
+                        <LinearLayout
+                            android:id="@+id/panelActionFile"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center_horizontal"
+                            android:orientation="vertical"
+                            android:paddingVertical="4dp">
+
+                            <FrameLayout
+                                android:layout_width="56dp"
+                                android:layout_height="56dp"
+                                android:background="@drawable/bg_im_panel_tile">
+
+                                <ImageView
+                                    android:layout_width="24dp"
+                                    android:layout_height="24dp"
+                                    android:layout_gravity="center"
+                                    android:contentDescription="@null"
+                                    android:importantForAccessibility="no"
+                                    android:src="@drawable/ic_im_file_24"
+                                    app:tint="@color/im_text_primary" />
+                            </FrameLayout>
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="7dp"
+                                android:includeFontPadding="false"
+                                android:text="@string/im_chat_panel_file"
+                                android:textColor="@color/im_text_secondary"
+                                android:textSize="12sp" />
+                        </LinearLayout>
+
+                        <!-- 第 4 列留空保持 4 列左对齐 -->
+                        <Space
+                            android:layout_width="0dp"
+                            android:layout_height="1dp"
+                            android:layout_weight="1" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- 表情占位面板 -->
+                <FrameLayout
+                    android:id="@+id/chatEmojiPanel"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center"
+                        android:text="@string/im_emoji_coming_soon"
+                        android:textColor="@color/im_text_tertiary"
+                        android:textSize="13.5sp" />
+                </FrameLayout>
+            </FrameLayout>
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- 中层范式一清透磨砂 + 底部 16dp 羽化 -->
+    <cn.partialy.pm.ui.widget.PmFeatheredGlassView
+        android:id="@+id/headerGlassView"
+        android:layout_width="match_parent"
+        android:layout_height="96dp" />
+
+    <!-- 顶层悬浮顶栏：左返回 + 38dp 圆形头像（无右下角绿点） + 昵称/官方标 + 单向在线状态行；右侧极简无 ⋯ -->
+    <LinearLayout
+        android:id="@+id/topChrome"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <View
+            android:id="@+id/statusBarSpacer"
+            android:layout_width="match_parent"
+            android:layout_height="0dp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingEnd="8dp">
+
+            <ImageButton
+                android:id="@+id/backButton"
+                style="@style/Widget.Pm.PageLeadingAction"
+                android:contentDescription="@string/cd_back"
+                android:src="@drawable/ic_chevron_left_24"
+                app:tint="@color/im_text_primary" />
+
+            <com.google.android.material.imageview.ShapeableImageView
+                android:id="@+id/chatPeerAvatar"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:layout_marginStart="2dp"
+                android:contentDescription="@null"
+                android:scaleType="centerCrop"
+                android:src="@drawable/ic_pm_icon"
+                app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Full" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <androidx.constraintlayout.widget.ConstraintLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+
+                    <TextView
+                        android:id="@+id/chatPeerName"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:textColor="@color/im_text_primary"
+                        android:textSize="16sp"
+                        android:textStyle="bold"
+                        app:layout_constrainedWidth="true"
+                        app:layout_constraintBottom_toBottomOf="parent"
+                        app:layout_constraintEnd_toStartOf="@id/chatOfficialTag"
+                        app:layout_constraintHorizontal_bias="0"
+                        app:layout_constraintHorizontal_chainStyle="packed"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toTopOf="parent"
+                        tools:text="PisaMusic 官方作者" />
+
+                    <TextView
+                        android:id="@+id/chatOfficialTag"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:background="@drawable/bg_im_official_tag"
+                        android:includeFontPadding="false"
+                        android:paddingHorizontal="5dp"
+                        android:paddingVertical="2dp"
+                        android:text="@string/im_official_badge"
+                        android:textColor="@color/im_official_badge_fg"
+                        android:textSize="10sp"
+                        android:textStyle="bold"
+                        android:visibility="gone"
+                        app:layout_constraintBottom_toBottomOf="@id/chatPeerName"
+                        app:layout_constraintEnd_toEndOf="parent"
+                        app:layout_constraintStart_toEndOf="@id/chatPeerName"
+                        app:layout_constraintTop_toTopOf="@id/chatPeerName"
+                        tools:visibility="visible" />
+                </androidx.constraintlayout.widget.ConstraintLayout>
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <View
+                        android:id="@+id/chatStatusDot"
+                        android:layout_width="7dp"
+                        android:layout_height="7dp"
+                        android:layout_marginEnd="5dp"
+                        android:background="@drawable/bg_im_status_dot" />
+
+                    <TextView
+                        android:id="@+id/chatStatusText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:textColor="@color/im_text_secondary"
+                        android:textSize="11.5sp"
+                        tools:text="在线" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <ImageButton
+                android:id="@+id/chatMoreBtn"
+                style="@style/Widget.Pm.PageLeadingAction"
+                android:contentDescription="@string/im_chat_header_more_cd"
+                android:src="@drawable/ic_more_24"
+                android:visibility="gone"
+                app:tint="@color/im_text_primary"
+                tools:visibility="visible" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

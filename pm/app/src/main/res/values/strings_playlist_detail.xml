@@ -9,4 +9,12 @@
     <string name="playlist_sort_default">默认</string>
     <string name="playlist_sort_title_asc">歌名从A-Z排序</string>
     <string name="playlist_sort_artist_asc">歌手从A-Z排序</string>
+    <string name="library_sort_default">默认排序</string>
+    <string name="library_sort_manual">手动排序</string>
+    <string name="library_sort_song_asc">歌名 A → Z</string>
+    <string name="library_sort_song_desc">歌名 Z → A</string>
+    <string name="library_sort_artist_asc">歌手 A → Z</string>
+    <string name="library_sort_artist_desc">歌手 Z → A</string>
+    <string name="library_sort_failed">排序保存失败，请重试</string>
+    <string name="library_sort_changed">列表已更新，请重新拖动</string>
 </resources>

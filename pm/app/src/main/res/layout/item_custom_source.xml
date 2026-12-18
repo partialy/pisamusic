@@ -38,7 +38,7 @@
                 android:layout_width="18dp"
                 android:layout_height="18dp"
                 android:contentDescription="@null"
-                android:src="@drawable/ic_queue_drag_handle_24"
+                android:src="@drawable/ic_menu_24"
                 app:tint="@color/search_text_tertiary" />
 
             <TextView

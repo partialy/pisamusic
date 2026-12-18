@@ -39,6 +39,7 @@
             />
 
             <div ref="batchToolbarTarget" v-show="batchMode" class="detail-batch-target" />
+            <LibrarySortMenu v-if="sortScope" :mode="sortState.mode" :disabled="sortDisabled || !allSong.length" @select="choose" />
             <n-input round :style="{
               width: searchFocus ? '150px' : '80px',
               display: 'flex',
@@ -55,6 +56,7 @@
     </div>
     <div class="scroll-list">
       <SongList ref="songListRef" :batch-external="true" :batch-toolbar-target="batchToolbarTarget" @batch-mode-change="batchMode = $event" :songs="songList" :loading="loading" :has-more="!allTracksLoaded" :search-key="searchText"
+        :sortable="!!sortScope && !sortDisabled" @reorder="reorder"
         batch-enabled batch-context="playlist" :batch-snapshot-mode="getDetailOrigin() !== 'local'" :batch-removable="getDetailOrigin() === 'local'" :prepare-batch="isBatchSongsReady ? undefined : prepareBatchSongs" @batch-remove="removeBatchSongs"
         show-footer show-header @scroll="onScroll" @scroll-to-bottom="onToBottom" />
     </div>
@@ -123,7 +125,7 @@ import { listMinePlaylistSongs, listMinePlaylists } from "@/utils/api/mineLibrar
 import PlaylistEditDialog from "@/components/mine/PlaylistEditDialog.vue";
 import { usePlaylistManagement } from "@/composables/usePlaylistManagement";
 import { getPlaylistCover, playlistCoverFallback } from "@/playlist/playlistCover";
-import defaultPlaylistCover from "@/assets/images/default-created-playlist-cover.svg";
+import defaultPlaylistCover from "@/assets/images/default-playlist-cover.webp";
 import { EllipsisVertical, FolderInput, Info, RefreshCw, Share2, SquarePen, Trash2 } from "lucide-vue-next";
 import ShareDialog from "@/components/common/ShareDialog.vue";
 import OnlinePlaylistConversionDialog from "./OnlinePlaylistConversionDialog.vue";
@@ -132,6 +134,8 @@ import { openPlaylistDetail } from "@/share/mediaDetailRoute";
 import AppBackTop from "@/components/common/AppBackTop.vue";
 import BatchSegmentedActions, { type SegmentedActionItem } from "@/components/batch/BatchSegmentedActions.vue";
 import { useBatchToolbarMorph } from "@/composables/useBatchToolbarMorph";
+import { useLibrarySort } from "@/composables/useLibrarySort";
+import LibrarySortMenu from "@/components/list/LibrarySortMenu.vue";
 import SongList from "@/components/list/SongList.vue";
 import { resolveDynamicBatchSize, fetchPlaylistTrackPageResult } from "@/utils/playlistTracks";
 
@@ -283,6 +287,8 @@ const TagType = {
 const songList = ref<Song[]>([]);
 const allSong = ref<Song[]>([]);
 const localSongCache = ref<Song[]>([]);
+const sortScope = computed(() => getDetailOrigin() === "local" && route.query.id ? "local:" + route.query.id : "");
+const { state: sortState, disabled: sortDisabled, choose, reorder } = useLibrarySort(() => sortScope.value, () => allSong.value);
 const loadVersion = ref(0);
 const VISIBLE_CHUNK_SIZE = 60;
 const page = ref({

@@ -15,7 +15,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** 只协调服务生命周期，不持有 Player 或 Activity。所有状态在主线程更新。 */
+/** 只协调服务生命周期与前后台信号，不持有 Player 或 Activity。所有状态在主线程更新。 */
 @Singleton
 class PlaybackServiceCoordinator @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -23,6 +23,7 @@ class PlaybackServiceCoordinator @Inject constructor(
 ) {
     private val handler = Handler(Looper.getMainLooper())
     private var runningToken: Any? = null
+    private var onForegroundCallback: (() -> Unit)? = null
     private var lastStartAt = -START_RETRY_MS
 
     fun ensureStarted(reason: String) {
@@ -43,14 +44,25 @@ class PlaybackServiceCoordinator @Inject constructor(
             }
     }
 
-    internal fun onServiceStarted(token: Any) {
+    /** App 首次启动或从后台切回前台时通知运行中的媒体服务复位手划抑制并补检媒体广播。 */
+    fun notifyAppForeground() {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            handler.post { notifyAppForeground() }
+            return
+        }
+        onForegroundCallback?.invoke()
+    }
+
+    internal fun onServiceStarted(token: Any, onForeground: (() -> Unit)? = null) {
         runningToken = token
+        onForegroundCallback = onForeground
         record("started")
     }
 
     internal fun onServiceDestroyed(token: Any) {
         if (runningToken !== token) return
         runningToken = null
+        onForegroundCallback = null
         lastStartAt = -START_RETRY_MS
         record("destroyed")
     }

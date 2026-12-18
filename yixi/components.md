@@ -11,6 +11,7 @@
 | 颜色选择 | src/components/common/AppColorPicker.vue、AppColorGroupModal.vue | 优先复用项目现有颜色交互与主题样式。 |
 | 弹窗 | src/components/common/AppModal.vue、AppDialog.vue、AppConfirmDialog.vue | 通用弹窗和危险确认优先复用；主进程敏感操作仍需独立校验。 |
 | 搜索 | src/components/common/ExpandableSearchInput.vue | 通用可展开搜索；设置中心固定搜索框保留持续检索状态。 |
+| 歌曲排序 | src/components/list/LibrarySortMenu.vue、SongList.vue | 账户歌单、收藏歌曲、设备曲库通过 useLibrarySort 接入，普通及多选工具栏共用一个菜单。SongList 仅在多选且未过滤时启用拖动。AnimatedSortableList.vue 统一封装 150ms 虚拟拖拽动画，播放队列及插播列表通过工具栏「排序 / 完成」进入和退出。 |
 | 列表状态 | src/components/common/ListEndState.vue | 列表末尾加载、无更多统一复用；不得将末尾状态当作请求失败。 |
 | WebView 错误 | src/components/common/WebViewErrorOverlay.vue | 仅 WebView 错误覆盖层，普通页面不强行套用。 |
 | 媒体操作 | src/components/common/MediaDetailDialog.vue、ContextMenu.vue、AppShareDialog.vue | 同类详情、菜单、分享优先复用。 |

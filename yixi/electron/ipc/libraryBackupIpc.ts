@@ -56,6 +56,7 @@ export function setupLibraryBackupIpc(){
   if(context.repo.listSyncOutbox(1).length)throw new Error("存在未同步数据，请先同步");
   const latest=counts(context);if(JSON.stringify(latest)!==JSON.stringify(c))throw new Error("确认期间音乐库已变化，请重新操作");
   getAppDatabase().applySyncTransaction(()=>{const repo=context.repo;
+   repo.sorts.remove("favorites");
    for(const s of repo.listFavoriteSongs())repo.removeFavoriteSong(s.source,s.trackId,{fromSync:true});
    for(const p of repo.listFavoritePlaylists())repo.removeFavoritePlaylist(p.source,p.playlistId,{fromSync:true});
    for(const p of repo.listUserPlaylists("local"))repo.removeUserPlaylist("local",p.playlistId,{fromSync:true});

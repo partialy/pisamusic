@@ -1,5 +1,5 @@
 
-import { createHash, createPublicKey, randomBytes, randomUUID, verify } from "node:crypto";
+import { createHash, createPublicKey, randomBytes, randomUUID, verify, type KeyObject } from "node:crypto";
 import jwt from "jsonwebtoken";
 import { getAppDb } from "./appDb";
 import type { DbTransaction } from "./core/types";
@@ -39,7 +39,12 @@ export async function resolveDownloadGroup(identity:VerifiedDeviceIdentity,db:Db
   return {groupId:instance?.group_id??SHARED,allowed:!review||Boolean(instance&&Number(instance.reviewed)===1)};
 }
 type ProofClaims={purpose:"device-instance-proof";nonce:string;kind:string;fingerprint:string;deviceId:string;installationId:string;keyId:string;exp:number};
-function validateKey(raw:unknown){
+export type ValidatedDevicePublicKey = { key: KeyObject; encoded: string; id: string };
+export function validateInstallationId(raw: unknown): string {
+  if (!safeInstallation(raw)) throw new DeviceProofError("安装实例标识无效");
+  return raw;
+}
+export function validateDevicePublicKey(raw: unknown): ValidatedDevicePublicKey {
   if(typeof raw!=="string"||raw.length>512||!/^[A-Za-z0-9+/]+={0,2}$/.test(raw))throw new DeviceProofError("设备公钥无效");
   try{
     const key=createPublicKey({key:Buffer.from(raw,"base64"),format:"der",type:"spki"});
@@ -48,26 +53,42 @@ function validateKey(raw:unknown){
     return {key,encoded:der.toString("base64"),id:hash(der)};
   }catch{throw new DeviceProofError("设备公钥无效");}
 }
+export function issueDeviceInstanceChallenge(
+  claimsInput: { kind: string; fingerprint: string; deviceId: string; installationId: string; keyId: string },
+  secret: string,
+): string {
+  return jwt.sign(
+    { purpose: "device-instance-proof", nonce: randomBytes(32).toString("hex"), ...claimsInput },
+    secret,
+    { algorithm: "HS256", expiresIn: 120 },
+  );
+}
+export async function consumeDeviceInstanceChallenge(
+  tx: DbTransaction,
+  expected: { kind: string; fingerprint: string; deviceId: string; installationId: string; key: ValidatedDevicePublicKey },
+  body: Record<string, unknown>,
+  secret: string,
+): Promise<void> {
+  if(typeof body.identityChallenge!=="string"||body.identityChallenge.length>4096||typeof body.identitySignature!=="string"||body.identitySignature.length>256||!/^[A-Za-z0-9+/]+={0,2}$/.test(body.identitySignature))throw new DeviceProofError("设备签名无效");
+  let claims:ProofClaims;
+  try{claims=jwt.verify(body.identityChallenge,secret,{algorithms:["HS256"]}) as ProofClaims;}catch{throw new DeviceProofError("设备挑战已过期，请重新上报");}
+  if(claims.purpose!=="device-instance-proof"||claims.kind!==expected.kind||claims.fingerprint!==expected.fingerprint||claims.deviceId!==expected.deviceId||claims.installationId!==expected.installationId||claims.keyId!==expected.key.id||!/^[a-f0-9]{64}$/.test(claims.nonce))throw new DeviceProofError("设备挑战不匹配");
+  if(!verify("sha256",Buffer.from("pisa-device-proof-v1\n"+body.identityChallenge),expected.key.key,Buffer.from(body.identitySignature,"base64")))throw new DeviceProofError("设备签名验证失败");
+  const insert=tx.dialect==="mysql"?"INSERT IGNORE":"INSERT OR IGNORE";
+  const consumed=await tx.execute(insert+" INTO device_proof_consumed(nonce,expires_at) VALUES(?,?)",[claims.nonce,claims.exp*1000]);
+  if(consumed.affectedRows!==1)throw new DeviceProofError("设备挑战已使用，请重新上报");
+}
 /** 首次仅下发短时挑战；第二次验证 P-256 签名并原子消费。挑战不产生新配额组。 */
 export async function proveDeviceInstance(tx:DbTransaction,identity:Family,body:Record<string,unknown>,secret:string,ip:string){
   const publicKey=body.identityPublicKey;
   if(publicKey===undefined||publicKey===null)return {};
-  if(!safeInstallation(body.installationId))throw new DeviceProofError("安装实例标识无效");
-  const installationId=body.installationId;
-  const key=validateKey(publicKey);
+  const installationId=validateInstallationId(body.installationId);
+  const key=validateDevicePublicKey(publicKey);
   if(!body.identityChallenge&&!body.identitySignature){
-    const challenge=jwt.sign({purpose:"device-instance-proof",nonce:randomBytes(32).toString("hex"),kind:identity.kind,fingerprint:identity.fingerprint,deviceId:identity.deviceId,installationId,keyId:key.id},secret,{algorithm:"HS256",expiresIn:120});
-    return {identityChallenge:challenge};
+    return {identityChallenge:issueDeviceInstanceChallenge({kind:identity.kind,fingerprint:identity.fingerprint,deviceId:identity.deviceId,installationId,keyId:key.id},secret)};
   }
-  if(typeof body.identityChallenge!=="string"||body.identityChallenge.length>4096||typeof body.identitySignature!=="string"||body.identitySignature.length>256||!/^[A-Za-z0-9+/]+={0,2}$/.test(body.identitySignature))throw new DeviceProofError("设备签名无效");
-  let claims:ProofClaims;
-  try{claims=jwt.verify(body.identityChallenge,secret,{algorithms:["HS256"]}) as ProofClaims;}catch{throw new DeviceProofError("设备挑战已过期，请重新上报");}
-  if(claims.purpose!=="device-instance-proof"||claims.kind!==identity.kind||claims.fingerprint!==identity.fingerprint||claims.deviceId!==identity.deviceId||claims.installationId!==installationId||claims.keyId!==key.id||!/^[a-f0-9]{64}$/.test(claims.nonce))throw new DeviceProofError("设备挑战不匹配");
-  if(!verify("sha256",Buffer.from("pisa-device-proof-v1\n"+body.identityChallenge),key.key,Buffer.from(body.identitySignature,"base64")))throw new DeviceProofError("设备签名验证失败");
+  await consumeDeviceInstanceChallenge(tx,{kind:identity.kind,fingerprint:identity.fingerprint,deviceId:identity.deviceId,installationId,key},body,secret);
   const now=Date.now();
-  const insert=tx.dialect==="mysql"?"INSERT IGNORE":"INSERT OR IGNORE";
-  const consumed=await tx.execute(insert+" INTO device_proof_consumed(nonce,expires_at) VALUES(?,?)",[claims.nonce,claims.exp*1000]);
-  if(consumed.affectedRows!==1)throw new DeviceProofError("设备挑战已使用，请重新上报");
   // 同一公钥只能绑定同一个安装实例与设备族；不依据客户端自报新身份拆分配额。
   const previous=await readVerifiedInstance(key.id,tx);
   if(previous&&(previous.device_kind!==identity.kind||previous.fingerprint!==identity.fingerprint||previous.installation_id!==installationId))throw new DeviceProofError("设备密钥与原安装实例不匹配，请联系管理员");

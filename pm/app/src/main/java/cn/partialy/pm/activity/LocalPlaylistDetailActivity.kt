@@ -1,5 +1,8 @@
 package cn.partialy.pm.activity
 
+import cn.partialy.pm.librarysort.LibrarySortController
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import cn.partialy.pm.ui.message.PmMessage
 
 import android.content.Context
@@ -45,6 +48,7 @@ class LocalPlaylistDetailActivity : BaseDownloadActivity() {
     @Inject
     lateinit var playlistCollectionManager: PlaylistCollectionManager
 
+    private val sorting by lazy { LibrarySortController(this) }
     private lateinit var binding: ActivityPlaylistDetailBinding
     private lateinit var playlistId: String
     private var miniPlayerBinder: HomeMiniPlayerBinder? = null
@@ -158,6 +162,10 @@ class LocalPlaylistDetailActivity : BaseDownloadActivity() {
             },
         )
 
+        binding.stickyPlayAllBar.sortPlaylistButton.setOnClickListener { anchor ->
+            val scope = sorting.current?.scope ?: return@setOnClickListener
+            sorting.show(anchor) { contentAdapter.currentSongs.map(scope::songKey) }
+        }
         miniPlayerBinder = HomeMiniPlayerBinder(this, binding.homeMiniPlayer, musicController).apply {
             setupClicks()
             startObserving(this@LocalPlaylistDetailActivity)
@@ -166,7 +174,7 @@ class LocalPlaylistDetailActivity : BaseDownloadActivity() {
         playlistCollectionManager.getAllPlaylists()
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                playlistCollectionManager.playlistsFlow.collect { playlists ->
+                sorting.store.watch(playlistCollectionManager.playlistsFlow, playlistId).collect { (playlists, sort) ->
                     val meta = playlists.find {
                         it.type == CollectedPlaylistType.LOCAL && it.id == playlistId
                     }
@@ -174,7 +182,11 @@ class LocalPlaylistDetailActivity : BaseDownloadActivity() {
                         finish()
                         return@collect
                     }
-                    val songs = playlistCollectionManager.getLocalPlaylistSongs(playlistId)
+                    val songs = withContext(Dispatchers.IO) {
+                        sort.songs(playlistCollectionManager.getLocalPlaylistSongs(playlistId))
+                    }
+                    sorting.current = sort
+                    sorting.syncButton(binding.stickyPlayAllBar.sortPlaylistButton)
                     headerController.updateHeader(
                         title = meta.name,
                         description = meta.intro,
@@ -216,6 +228,7 @@ class LocalPlaylistDetailActivity : BaseDownloadActivity() {
     }
 
     override fun onDestroy() {
+        sorting.dismiss()
         if (::interactionController.isInitialized) interactionController.dispose()
         if (::headerController.isInitialized) headerController.dispose()
         miniPlayerBinder?.onDestroy()

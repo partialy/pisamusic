@@ -1,6 +1,6 @@
 import { NIcon } from "naive-ui";
 import { h, type Component } from "vue";
-import defaultCover from "@/assets/images/default-cover.png";
+import defaultCover from "@/assets/images/default-cover.webp";
 import { getKgImageUrl, getSongCoverUrl, getWyCoverUrl, getWyCoverSizeUrl, normalizeCoverOriginal } from "./songCoverUrl";
 interface IconOptions {
   style?: Record<string, string | number>;

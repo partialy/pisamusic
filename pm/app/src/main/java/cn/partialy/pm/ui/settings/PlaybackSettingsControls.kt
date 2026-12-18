@@ -37,7 +37,7 @@ internal class PlaybackSettingsControls(
             title = context.getString(R.string.settings_auto_next_no_source),
             summary = context.getString(R.string.settings_auto_next_no_source_summary),
             checked = SettingsPrefs.isAutoNextNoSourceEnabled(context),
-            iconRes = R.drawable.ic_next_24,
+            iconRes = R.drawable.ic_next_new_24,
             iconTone = SettingsTone.SKY,
         ),
         SubSettingsItem.Option(

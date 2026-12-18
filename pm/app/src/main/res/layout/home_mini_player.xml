@@ -55,15 +55,6 @@
                 android:src="@drawable/default_music_cover"
                 app:shapeAppearanceOverlay="@style/CircleShape" />
 
-            <View
-                android:id="@+id/miniPlayerVinylHole"
-                android:layout_width="5dp"
-                android:layout_height="5dp"
-                android:layout_gravity="center"
-                android:background="@drawable/bg_mini_player_vinyl_hole"
-                android:clickable="false"
-                android:focusable="false"
-                android:importantForAccessibility="no" />
         </FrameLayout>
 
         <TextView
@@ -143,6 +134,47 @@
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_play_queue_24"
                 app:tint="@color/mini_player_queue_icon" />
+        </FrameLayout>
+
+        <FrameLayout
+            android:id="@+id/miniPlayerCollapseHost"
+            android:layout_width="42dp"
+            android:layout_height="52dp"
+            android:clickable="true"
+            android:contentDescription="@string/floating_nav_collapse_mini_player"
+            android:focusable="true"
+            android:visibility="gone">
+
+            <FrameLayout
+                android:id="@+id/miniPlayerCollapseVisual"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_gravity="center"
+                android:clickable="false"
+                android:focusable="false"
+                android:importantForAccessibility="noHideDescendants">
+
+                <cn.partialy.pm.ui.widget.CountdownRingView
+                    android:id="@+id/miniPlayerCollapseRing"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:layout_gravity="center" />
+
+                <View
+                    android:layout_width="29dp"
+                    android:layout_height="29dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_floating_nav_collapse_circle" />
+
+                <ImageView
+                    android:id="@+id/miniPlayerCollapseIcon"
+                    android:layout_width="15dp"
+                    android:layout_height="15dp"
+                    android:layout_gravity="center"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_chevron_down_24"
+                    app:tint="@color/floating_nav_collapse_icon" />
+            </FrameLayout>
         </FrameLayout>
     </LinearLayout>
 </cn.partialy.pm.ui.widget.MiniPlayerCardView>

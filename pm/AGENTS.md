@@ -1,5 +1,10 @@
 # AGENTS.md
 
+## 导航栏焕新 V2 与通用聚焦式功能引导 PmFeatureGuide V1（2026-12-15）
+
+- **通用聚焦式功能引导（强制复用）**：位于 `pm/app/src/main/java/cn/partialy/pm/ui/guide/`（`PmFeatureGuide`、`PmFeatureGuideOverlay`、`FeatureGuideSpec`、`FeatureGuideMaskView`、`FeatureGuidePositioner`、`FeatureGuidePrefs`、`FeatureGuideCoordinator`、`FeatureGuideMotion`）。后续所有新功能聚焦式遮罩引导统一复用 `PmFeatureGuide.show()` / `complete()`，禁止在业务页面自行实现遮罩或截屏高亮。组件挂载于 Activity 根级 `decorView`，原生 Canvas + `EVEN_ODD` 真实 View 镂空（多目标 `Path.Op.UNION` 合并防重叠反色），支持 `BlockAll` / `PassThroughTarget` 真实手势透传、上/下/左/右/自动定位与指向箭头、Insets 安全区、昼夜主题及独立 `pm_feature_guides` 持久化（仅用户确认/关闭/返回/业务完成记录，切后台/销毁不误标）。Debug 页 `DevDebugActivity` 提供单目标透传预览、多目标拦截预览与引导记录重置入口。
+- **导航栏焕新 V2**：`PmFloatingBottomNavView` + `MainBottomChromeController` + `BottomNavStyleSettingsBottomSheet` + `BottomNavFeatureGuide`。配置版本号 `bottom_nav_config_version = 2` 执行一次性迁移（老版本首次升级与全新安装均只迁移一次为：单岛、迷你播放器非常驻、封面长按打开播放界面、点击/长按/拖动触感全开；迁移完成后用户主动切回经典或改任意项均不再被重置）。经典/单岛/双岛底栏全部支持 300ms 长按呼出「导航栏设置」Sheet；设置内所有分段器采用「左标题 + 右分段器」布局，常驻开启时「打开播放界面」置灰且点击提示无需设置。底栏首次焕新引导（`bottom_nav_refresh_v2`）在 `MainStartupCoordinator.onStartupFinished` 且无启动弹窗/权限请求/跳转动作/侧栏遮挡时以 `PassThroughTarget` 展示，长按打开设置时调用 `BottomNavFeatureGuide.complete()` 永久收口。
+
 ## 原生快捷动作 V2（2026-12-13）
 
 - 快捷动作模块位于 `pm/app/src/main/java/cn/partialy/pm/action/`：`PmActionSchema.kt` 由 `shared/pm-action/generate.mjs` 生成，`PmActionProtocol.kt` 校验 `paramConstraints` 与 `valuePlatforms`，`PmActionRegistry.kt` 统一收口 `supports()` 与 `execute()`，杜绝声明支持但无运行态实现。
@@ -16,10 +21,15 @@
 
 ## 规范导航与 UI 复用
 
+- 通用线框图标使用 24dp / 24×24 视口，描边端点与连接处使用 round。向下折箭、云上传、加号、减号、圆圈警告、搜索分别复用 `ic_chevron_down_24`、`ic_cloud_upload_24`、`ic_add_24`、`ic_minus_24`、`ic_warning_24`、`ic_search_24`。按场景在控件上设置着色，搜索图标也用于焕新底栏。
+- **图标响应式着色与 `tint` 规范（强制）**：通用单色矢量图标（`res/drawable/ic_*.xml`）统一使用响应式颜色 `@color/colorOnSurface`，禁止在图标 XML 中写死纯白（`#FFF` / `@android:color/white`）、纯黑或局部业务色。仅两类特例允许保留自有颜色：① 固有语义彩标/特殊状态色（如一起听绿色信号柱 `ic_listen_together_equalizer`、实心红心 `ic_love_fill_24`）；② 直接传给系统媒体通知 `CommandButton` 的图标（`ic_love_24`、`ic_notification_lyric_*`），因 `@color/colorOnSurface` 指向 `?attr/colorOnSurface` 无法脱离 App 主题被 SystemUI 解析，保留独立可加载的 `#FF000000`。所有需要特定颜色（如深色底纯白、品牌高亮、状态色）的引用处，**必须**在控件侧显式通过 `app:tint` / `imageTintList` / `setColorFilter` 着色，禁止依赖图标自带颜色省略 `tint`。
+- 收藏空心与实心分别用 `ic_love_24` 和 `ic_love_fill_24`，媒体通知使用可独立加载的黑色空心图标。歌词开关统一复用两枚 `ic_notification_lyric_*`。通用音符统一用 `ic_music_note_24`，详情气泡使用 `ic_detail_24`，提示继续使用各状态图标。勾选和圆头叉号共用 `ic_check_24`、`ic_close_24dp`，聊天按发送、已读与失败状态着色。上下左右折箭分别使用对应方向的资源，锚点弹层直接切换开关状态的方向，房子轮廓和门复用 `ic_nav_home_24`。播放器主题「经典无底」使用现有 `ic_pm_icon`。
+
 - 本文件只维护手机端实现规则；PC、Admin、Server 规范见[根模块索引](../AGENTS.md)。
 - 修改跨端接口、账号、同步、分享、一起听、发布等公共行为时，按需阅读[跨模块契约](../agents/CROSS_MODULE.md)对应章节；后端修改另读 [Server 入口](../server/AGENTS.md)。
 - 手机端新页面与界面重构的视觉、配色、淡蓝白顶底渐变、双范式顶栏磨砂/边缘羽化及外观设置联动规范，以 [UI 设计规范](UI_DESIGN_SPEC.md)（`pm/UI_DESIGN_SPEC.md`）为准；「设置 → 外观设置」统一维护【布局模式】（`SettingsPrefs.LayoutMode`：经典 `Classic` / 焕新 `Refreshed`，默认焕新）、【启动页配色】（`SettingsPrefs.SplashColorScheme`：晴空蓝 `Sky`[默认] / 丁香紫 `Violet` / 翡翠绿 `Emerald` / 珊瑚红 `Rose`，仅焕新布局模式生效，经典模式置灰禁用）、「顶栏磨砂」开关、「底栏磨砂」开关（默认开，仅焕新主界面原生底栏生效）；「设置 → 播放器设置」维护【迷你播放器】独立分组（「迷你播放器底盘」4 模式：经典实底 / 纯毛玻璃 / 气泡水 + 毛玻璃[全新默认] / 气泡水纯底，兼容旧开关迁移；「气泡水色调」冰川气泡蓝 / 薄荷苏打 / 蜜桃汽水 / 跟随封面主色 / 自定义；「气泡水高级设置」含头部 52dp 模拟预览、色调与双色选取、6 项物理参数、30/60/90/120/不限渲染帧率（默认 30fps）及定时波纹频率（较快 3s / 推荐 5s / 较慢 8s / 关闭，仅实际播放时从封面位置定时扩散，暂停或缓冲时重置计时，手动点击水波不受影响））、「边缘羽化」开关与 `10–40dp`「羽化程度」设置。后续所有既有页面的焕新改造均须**保留原有经典布局实现**、**新建独立焕新实现**并按 `SettingsPrefs.getLayoutMode(context)` 路由且支持 `onResume()` 免重启热切换（复用 `PmFeatheredGlassView` / `PmTopAmbientBackdropView` 与 `SettingsPrefs`）。
 - 新构建 `pm` UI 界面、弹窗、表单、列表行、按钮、开关、卡片等视觉或交互单元前，先查看 [组件索引](components.md)；有同款或近似 UI 时优先复用对应 layout、drawable、style、Kotlin 封装或交互模式，只有没有合适参考时才新建，新建可复用 UI 后同步补充该索引。
+- 三方账号管理的未登录行在 48dp 头像区内居中显示 `FireflySourceSegments` 彩标。已登录行与账号菜单使用圆形账号头像，加载中、缺失或失败时使用 Pisa Music 品牌图标 `ic_pm_icon`，状态标签由 `SongSourceTagBinder` 绑定。
 - 全页和内容区的状态统一复用 `PmStateIllustrationView`（纯插画）、`PmStateMessageView`（插画＋空态文案）、`PmPageErrorView`（页面错误＋操作）。列表成功无数据用 `LIST_EMPTY`，有效查询或主动筛选无匹配用 `SEARCH_EMPTY`，未筛选的收藏为空用 `FAVORITE_EMPTY`。明确网络断开、DNS、连接或超时失败用 `NETWORK`，业务、HTTP、配置和其余失败用 `ERROR`。首屏加载完成后才判断空态；有内容时保留内容，刷新失败或分页失败沿用轻提示或页脚。
 - 五类插画使用同名 `res/raw` 与 `res/raw-night` Lottie JSON。画布透明，仅保留图形，文案和操作由原生控件渲染；列表内推荐 112dp，独立内容区 152dp，全页错误 184dp。可见才加载/循环，离屏暂停，关闭系统动画显示静帧。具体入口和保留的交互见[状态接入清单](components.md#pm-状态接入清单)。
 
@@ -30,6 +40,7 @@
 ## BottomSheet 高度与确认交互（强制）
 - 带固定确认、保存、取消等操作栏且内容可能超高的 Sheet 统一使用 `PmSheetLayout`，直接滚动子项标记 `android:tag="pm_sheet_body"`，其余直接子项先测量并保留自然高度；底部胶囊按钮保持 44dp。短内容仍 wrap_content，长内容只收缩滚动区。不得在 post/GlobalLayout 中读取已被裁切的底栏高度反推列表高度。
 - Sheet 上限由 `PmBottomSheet.configureExpanded` / `PmBottomSheet.bindIme` 或现有窗口控制器按可用窗口高度动态处理，导航栏 Insets 不得重复设置监听或累计 padding。输入型 BottomSheet 必须显式通过 `PmBottomSheet.bindIme` 声明所有权：矮 / `wrap_content` 表单用 `SHEET_WHOLE_TRANSLATE`（整卡逐帧上移，禁止内部按钮再叠加平移），高 / 固定高带底部输入栏用 `SHEET_INTERNAL_COMPRESS`（在 `design_bottom_sheet` 层接管 Material 1.12.0 `DISPATCH_MODE_STOP` 回调，外壳仅扣状态栏、内部通过 `MAX_WITH_NAV` padding + `PmSheetLayout` 压缩 `pm_sheet_body`）。小屏、横屏、键盘、大字体和动态长内容需检查底栏可达性。强制启动弹窗不得因按钮裁切失去操作路径；动态多按钮底栏在物理高度不足时独立可滚动。
+- 聊天长文编辑 `ImExpandedComposerBottomSheet` 通过 `PmBottomSheet.createDialog(dragHandle = expandedHeader)` 将拖动起点限定在头部，编辑区上下滑动交给输入框。收起入口为头部下拉、系统返回和顶栏收起按钮。
 - 萤火计划和 KLAUTO 的短信登录共用两行表单，手机号独占一行，短信验证码与发送按钮同排。`PmSmsLoginSheet` 与兑换码中心共用 `PmBottomSheet.bindIme(..., SHEET_WHOLE_TRANSLATE, maxHeightFraction = 0.85f)` 整卡逐帧跟手避让（禁止内部确认区二次平移），并由 `PmImeActions` 收起键盘；`PmSheetLayout` 优先为确认按钮保留底部空间。手机号用下一项跳转验证码，验证码的完成键复用确认操作。
 - 清空搜索历史使用通用 `PmMinimalDialog`，危险确认按钮使用 `pm_dialog_danger`，取消不修改历史。
 
@@ -86,7 +97,7 @@
 - 首页推荐、云盘和歌单广场的手动下拉刷新同时请求 `POST /api/config/startup`，由 `MainStartupCoordinator` 合并并发刷新，沿用当前服务节点和运行时配置直至新配置生效。侧栏、音源能力和当前账号 VIP 状态随快照更新。协议、升级、专属消息和未读公告复用冷启动的呈现顺序，无需进入启动页。本地模式跳过请求，普通网络错误保留当前配置。
 
 - 启动升级、网络异常 Sheet 和错误/协议弹窗禁止点击遮罩、返回或拖动关闭，只能通过按钮执行启动分支；页面销毁仍主动释放。`SplashActivity` 按 `SettingsPrefs.getLayoutMode(context)` 双轨路由：经典模式保留原 XML + Canvas 音柱（`SplashEqualizerView`）配合 `Theme.App.Splash` 渐变首帧；焕新模式采用 `activity_splash_refreshed.xml` 与 `RefreshedSplashViewController` 方案 A 防割裂构图（4 套日夜双 Lottie：两段式 0..36f 入场 + 36..144f 循环品牌主动画与 0.8s 书法轨迹手写字标、`SplashAmbientBackdropView` 三层椭圆柔光背景、静谧 Slogan 从左往右揭示、已登录态底部磨砂欢迎胶囊含 5 档时段问候与用户头像、底部无蓝点 `PisaMusic · Simple Pure` 标识行，正常启动设 1.4s 最短展示时长）；Release 下 `ServiceDiscoveryManager` 使用 SWR（优先读取 `ServiceDiscoveryPrefs` 缓存发起启动请求，失败或无缓存再同步拉取与探活，并在成功后后台刷新缓存），在 `SplashActivity.onCreate` 发起唯一 1 次加密 `POST /api/config/startup`（聚合设备上报、配置、更新、协议、公告、专属消息及账号静默刷新），完成后把快照暂存至 `StartupSnapshotStore` 并无延迟立即进入 `MainActivity`，由 `ui/home/MainStartupCoordinator` 优先消费内存快照零等待按需弹窗（快照缺失时自动回退单接口兜底）。遇到设备封禁或服务停用（`-233`）时不弹原生弹窗，立即带横向转场动画跳转全屏无返回按钮的 `ServiceInterceptActivity`（Edge-to-Edge 全屏、按 `insets / density` 注入 `--android-status-bar-height` / `--android-navigation-bar-height` CSS 变量、挂载 `window.AndroidIntercept` JSBridge，系统返回键仅通知 `window.onAndroidBackPressed` 且默认不关闭页面，当前默认加载占位 `https://example.com`）。通用阻塞加载层 `ui/dialog/PmLoadingDialog` 支持主动关闭，默认 15 秒超时并提示「加载超时」。计时和动画随关闭或宿主销毁清理，退出前台暂停动画，业务任务由调用方管理。调用约定见[组件索引](components.md)。
-- 轮廓输入框统一引用 `res/values/dimens.xml` 中的 `pm_text_input_corner_radius`（12dp）；M3 和 MaterialComponents 分别继承 `Widget.Pm.TextInput.Outlined.*` 样式，不覆盖各页面的描边、背景和错误提示。
+- 轮廓输入框统一引用 `pm_text_input_corner_radius`（12dp）并复用 `Widget.Pm.TextInput.Outlined.Material3` 或 `.MaterialComponents`。聚焦描边、浮动标签及光标使用日夜同名的 `@color/pm_text_input_highlight`。自定义描边的焦点态引用同一颜色，未聚焦和错误态沿用各自语义。原生输入框的光标由 `Theme.Pm` 的输入框样式统一。
 - **全局键盘动画与 Insets V2（强制）**：所有 IME 避让按五种窗口所有权统一归口至 `ui/insets/`（`PmImeInsetsPolicy`、`PmImeAnimationController`、`PmImeActions`、`SystemBarsExt.bindImeInsets`），同一遮挡路径禁止叠加 padding 与 `translationY`：
   - `ROOT_IME_PADDING`：Edge-to-Edge Activity 根容器拥有避让所有权（子底栏已处理导航栏用 `EXTRA_OVER_NAV` 补 `max(0, ime - nav)`，根一并处理导航栏用 `MAX_WITH_NAV` 补 `max(nav, ime)`）；含重列表、`ViewPager2`、`PmFeatheredGlassView` 实时磨砂或不透明固定底栏页必须使用 `TRANSLATE_DEFERRED`（弹出延后根 padding，逐帧差值叠加目标 `translationY` 零重排，`onEnd` 同帧落盘；收起首帧释 padding 滑回），纯表单页使用 `ANIMATED_PADDING`（逐帧更新 `paddingBottom`）。旧 `applySystemBarsInsets(protectIme)` 保持源兼容并经同一控制器分发；对应输入 Activity 在 Manifest 声明 `adjustResize`。
   - `SHEET_WHOLE_TRANSLATE` / `SHEET_INTERNAL_COMPRESS`：输入型 `BottomSheetDialog` 经 `PmBottomSheet.bindIme` 在 `design_bottom_sheet` 层统一接管回调；居中非全屏输入弹窗（`PmSlotDialog`、`AccountPasswordDialog` 等）归为 `DIALOG_SYSTEM_RESIZE`，自动启用 `SOFT_INPUT_ADJUST_RESIZE` 沿用系统避让，不改全屏。
@@ -99,7 +110,7 @@
 - 歌单与我的收藏搜索页将 `searchHeaderBar` 和 `playAllBar` 放在同一个不透明 `searchTopContainer` 中，列表的顶部约束到容器底部，禁止使用孤立播放栏与 `bringToFront()` 补救穿透问题；工具条背景 `bg_playlist_search_play_all` 与搜索头部同色，无分割线，空结果保留 0 首但禁止播放，不改正常详情及云盘行为。
 - “我的 → 歌单”Tab 的内容顶部固定显示搜索框、批量管理与加号导入按钮，独立于 RecyclerView，不作为列表项滚动；Tab 标题行不放操作图标。搜索以名称/简介实时筛选当前非本地歌单并恢复查询；离开页面或按键盘搜索键时清理输入焦点并收起键盘。导入直接进入 `ThirdPartyPlaylistImportActivity`。`PlaylistManagementActivity` 复用导入页行布局和来源筛选弹层 `PlaylistSourceFilterPopup`，只管理非本地收藏歌单、不提供刷新；`PlaylistManagementViewModel` 以 `playlistsFlow` 为权威，按规范来源 + ID 多选，支持名称/简介/来源搜索、全部/KG/WY 筛选、跨筛选保留选择和共享危险色二次确认删除。长按歌单 Tab 的行进入管理页并初选、定位，使用 `BatchLongPressGuard` 防重复，重建恢复查询、筛选、选择和滚动；本地歌单的单击/更多行为保持原约定。删除只移除 App 收藏并沿用原同步，不操作第三方平台歌单；底部删除图标和文字均标红，与本地歌单管理一致。
 - “我的 → 歌单收藏”右上角为下载管理同款三点菜单，`FavoritePlaylistMenu` 复用 `PmAnchoredMenu`，依次提供搜索（`ic_search_24`，进入原独立搜索页）、多选（`ic_list_check_24`，进入 `PlaylistManagementActivity`）、导入（`ic_add_24`，进入三方导入页）；只在此 Activity 动态替换共享布局按钮，不改变其他歌单列表页。菜单收起卸载后导航，宿主销毁时调用 `dismissImmediate()` 释放。
-- 全站锚点弹层统一使用 `ui/widget/anchoredmenu/`（`PmAnchoredMenu` 与 `PmAnchoredSelect`）：三态状态机（`expanded / mounted / closing`）支持连点反向与防重复触发，透明阴影画布独立绘制双层阴影（浅色 `#FFFFFF` / 深色 `#2A2D34`，按内容自然宽度自适应且不吃本体 alpha），行按压 `0.97` 缩放反馈；三点菜单在收起卸载后执行动作，下拉 Select（搜索音源、歌词匹配音源、三方歌单来源筛选、歌单广场平台/分类、歌单详情排序）换项轻触感即时生效后再播收起动画，触发器箭头同步 0°↔180° 弹簧旋转。
+- 全站锚点弹层统一使用 `ui/widget/anchoredmenu/`（`PmAnchoredMenu` 与 `PmAnchoredSelect`）：三态状态机（`expanded / mounted / closing`）支持连点反向与防重复触发，透明阴影画布独立绘制双层阴影（浅色 `#FFFFFF` / 深色 `#2A2D34`，按内容自然宽度自适应且不吃本体 alpha），行按压 `0.97` 缩放反馈；三点菜单在收起卸载后执行动作，下拉 Select（搜索音源、歌词匹配音源、三方歌单来源筛选、歌单广场平台/分类、歌单详情排序）换项轻触感即时生效后再播收起动画，触发器箭头同步切换上下方向。
 - “我的 → 歌单”中的非本地歌单、本地歌单列表与歌单详情统一使用 `PlaylistActionBottomSheet`；列表入口传递收藏快照 `deleteTarget` 和 `PlaylistCollectionManager`，保留原删除确认逻辑，不再使用 `MinePlaylistMoreBottomSheet` 与其独立 XML。
 - 歌词设置 Sheet 对齐一起听的紧凑边距：左右/顶部 16dp、标题 40dp、分区上边距 12dp、卡片内边距 12dp、圆形加减按钮 30dp；保留歌词独立滚动/预览/IME 行为，并同步更新预览的布局宽度测量。
 - 一起听空闲时仅显示“一起听”标题，进入房间后直接以房间名为标题；房间成员分区显示“成员（X人）”、邀请分区显示“邀请朋友（房间号 X）”，不显示独立房间元信息、“当前同步”标签和底部同步正常提示。定时关闭小时/分钟复用一起听圆形步进器，时长 1～1439 分钟，输入完成后规范化并在底部展示预计停播时间及等待当前歌曲说明。
@@ -138,7 +149,7 @@
 - 本地音乐、收藏和歌单详情、各独立搜索页的迷你播放器悬浮在列表上方。列表底部预留卡片高度、底部间距与导航栏安全区，滚动时内容可以穿过卡片两侧。本地音乐的云盘编辑页隐藏卡片，只保留列表常规间距和安全区。
 
 - 播放器原下载位使用侧栏反馈矢量图标打开「查看评论」，原歌词设置位改为固定四列的 `PlayerActionGrid`，顶栏右上使用独立分享入口。宫格沿用现有收藏、一起听、添加、定时关闭、下载、音效、音质、详情、分享和歌词动作。变调保留占位，状态栏歌词格直接打开对应设置页。
-- `SongCommentsActivity` 从播放器携带歌曲快照，使用 `SongCommentRepository` 直连 KG/KL/WY/QQ 官方评论接口，QQ 展示热评、最新评论和可分页的楼中楼。页面采用纯原生重构：歌曲信息卡片右侧展示音源标签，滚出后顶栏渐显迷你封面与歌名，评论数和胶囊排序栏吸顶。每条主评对应稳定槽位与内置柔和圆角卡片楼中楼（22dp 头像、`楼主` 徽章及底栏同行「展开更多回复 / 收起」），展开/收起与语音进度经 `DiffUtil` Payload 局部更新且头像/图片缓存守卫避免重绑闪图标，长楼中楼收起后自动锚定回主评顶部；楼中楼 `yyyyy//@xxxx:zzzzzz` 与 `beReplied` 由作者 ID 判断 `楼主` 徽章，通过回复目标的用户 ID 或评论 ID 判断是否省略称呼，再由 `CommentTextFormatter` 解析正文并渲染为「回复（次要色） xxxx：yyyy」，时间采用 4 档不带秒格式（今日 `HH:mm` / 昨日 `昨天 HH:mm` / 今年 `MM-dd HH:mm` / 非今年 `yyyy-MM-dd HH:mm`），中括号表情映射系统 Emoji + 平台专属贴纸淡底徽章（未知括号保留原文）；语音药丸使用 `CommentVoiceWaveView` 5 根动态声波、`00:05 / 00:16` 实时进度与转写卡片。全站图片预览（评论多图、云盘投稿封面、反馈已选/历史图）统一复用 `ImagePreviewDialog` + `ZoomableImageView`（支持双指 1x–4x 缩放、双击放大/还原、拖拽及多图左右滑动）。KG 搜索与歌单保留 `kgMixSongId`，旧快照只用精确 Hash 匹配补齐。
+- `SongCommentsActivity` 从播放器携带歌曲快照，使用 `SongCommentRepository` 直连 KG/KL/WY/QQ 官方评论接口，QQ 展示热评、最新评论和可分页的楼中楼。页面采用纯原生重构：歌曲信息卡片右侧展示音源标签，滚出后顶栏渐显迷你封面与歌名，评论数和胶囊排序栏吸顶。每条主评对应稳定槽位与内置柔和圆角卡片楼中楼（22dp 头像、`楼主` 徽章及底栏同行「展开更多回复 / 收起」），展开/收起与语音进度经 `DiffUtil` Payload 局部更新且头像/图片缓存守卫避免重绑闪图标，长楼中楼收起后自动锚定回主评顶部；楼中楼 `yyyyy//@xxxx:zzzzzz` 与 `beReplied` 由作者 ID 判断 `楼主` 徽章，通过回复目标的用户 ID 或评论 ID 判断是否省略称呼，再由 `CommentTextFormatter` 解析正文并渲染为「回复（次要色） xxxx：yyyy」，时间采用 4 档不带秒格式（今日 `HH:mm` / 昨日 `昨天 HH:mm` / 今年 `MM-dd HH:mm` / 非今年 `yyyy-MM-dd HH:mm`），中括号表情映射系统 Emoji + 平台专属贴纸淡底徽章（未知括号保留原文）；语音药丸使用 `CommentVoiceWaveView` 5 根动态声波、`00:05 / 00:16` 实时进度与转写卡片。全站图片预览（评论多图、云盘投稿封面、反馈历史图）统一复用 `ImagePreviewDialog` + `ZoomableImageView`（支持双指 1x–4x 缩放、双击放大/还原、拖拽及多图左右滑动）。KG 搜索与歌单保留 `kgMixSongId`，旧快照只用精确 Hash 匹配补齐。
 - QQ 评论使用歌曲数字 ID，历史 MID 通过 `query_song` 精确匹配补齐。热评和最新评论按页码及字符串 `seq_no` 续页，楼中楼收起时只显示展开入口，点击「共 X 条回复」按主评 `cmid` 请求独立分页，沿用 `COMMENT_REPLIES` 缓存，以 `has_more` 和有效续页游标判断结束。加载失败时写入 comment_replies_failed 网络日志，记录页码及可用的 HTTP 状态或业务码。字段见[评论契约](../agents/CROSS_MODULE.md#歌曲评论契约)。
 
 - 通用歌曲、歌单及播放器缺图统一使用 `R.drawable.default_music_cover`，`drawable-nodpi` 为白天草地披萨、`drawable-night-nodpi` 为黑夜窗台披萨，跟随 App 深浅色配置自动选择；只作为展示兜底，不写入歌曲/歌单数据，不替换用户已选模板、自定义封面、收藏特色图或品牌/头像图标。
@@ -174,6 +185,7 @@
 - `PlaybackServiceCoordinator` 在界面进入、真实播放请求与实际播放状态变化时协调 `MusicService` 启动，服务实例令牌防止旧实例销毁覆盖新实例，启动失败记录诊断且限频；进程级播放期间每 30 秒检查服务实例令牌，正常不重复启动；不强行绕过系统后台启动限制。`MusicService` 使用 Media3 默认前台超时；Media3 1.11+ 通过 `onConnectAsync` 明确授予可信控制器/本进程读取时间线、当前媒体项、元数据及播放操作权限，连接时提供收藏和状态栏歌词两项 `SessionCommand` 与按钮布局，播放器重建及状态变化同步布局，仍禁止外部插入/替换任意业务队列。`MediaSessionWatchdog` 每 30 秒检查未受抑制的真实播放/缓冲状态，通知首次未发布或发布后丢失均以 30/60/120 秒退避重试，通知控制器断开时限频重建服务绑定；暂停、音频焦点抑制及通知渠道明确禁用时不强制重发，不绕过系统前台服务限制。健康日志记录控制器连接/断开、通知权限/渠道、前台服务状态和启动拒绝。正常检查不联网、不抢音频焦点。`PlayerEngine` 使用 `WAKE_MODE_LOCAL` 与 `WAKE_LOCK`；`MediaButtonReceiver` 和 `onPlaybackResumption` 复用已有冷启动队列恢复任务，不自动恢复普通冷启动播放；使用 `MediaLibraryService` / `MediaLibrarySession` 和平台 MediaBrowser 双入口；会话仍由 PlayerEngine 持有。普通媒体库仅空根，系统最近播放树交由 Media3；仅可信控制器或本进程接入，拒绝外部任意 URI、队列插入及替换。`isForPlayback=false` 只读取当前歌曲或本地持久化快照的标题与歌手，不触发恢复或取链；真实续播恢复队列并刷新当前媒体项（包括云盘临时地址），使用请求代次、暂停代次、播放器及队列身份防止迟到结果。普通主界面/播放页仍恢复队列但不自动播放。
 - `PlaylistManager` 管理播放列表、当前下标、下一首队列和 `StateFlow`；主列表与“下一首播放”队列都按 `SongType + songId` 识别歌曲，同一音源同一歌曲不得重复入队，已有占位歌曲执行插播时应移动到目标位置而不是复制。
 - `PlayerEngine` 管理 ExoPlayer、MediaSession、播放事件、进度、播放模式和状态持久化。媒体通知使用 Media3 1.11.1 的 `MediaSession.setMediaButtonPreferences` 只下发收藏切换和状态栏歌词开关两个 `SessionCommand` 按钮（自定义图标走 `setCustomIconResId`），上一曲/播放暂停/下一曲由 Media3 按 playerCommands 默认生成并进入紧凑视图，不再自行实现三大按钮，否则 action 超过系统显示上限会截断末尾按钮；收藏态由 `MusicController` 注入的 `LoveManager` 回调提供，歌词开关直接读写 `StatusBarLyricPrefs`（`StatusBarLyricOverlayController` 监听 prefs 自动生效），会话重建及后连接控制器都要重新下发按钮。
+- 播放队列非空时，MediaSession 在队尾也发布 `COMMAND_SEEK_TO_NEXT` 和 `COMMAND_SEEK_TO_NEXT_MEDIA_ITEM`。两种命令都走 `PlayerEngine.next(manual = true)`，优先消费插播队列，单曲循环下手动下一曲可从队尾回到队首。系统保留下一曲的位置，收藏保持第一个自定义动作。
 - `SongType.CLOUD` 使用稳定的 `source + uuid` 进入普通歌曲队列和播放状态；队列及持久化只保存稳定歌曲信息，实际播放、自动/手动切歌和恢复当前歌曲前由 `PlayerEngine` 重新请求临时播放地址并原子替换对应 MediaItem。Cloud 播放地址不得提前为整批队列签发，也不得写入收藏、歌单、分享或播放状态。
 - 主播放页使用 `PlaybackButtonStateRenderer` 默认 `ROTATING_ICON` 模式（`STATE_BUFFERING` 显示 `ic_loading_loop_24` 并以 1.5 秒周期旋转）；全站 52dp 悬浮迷你播放器（`HomeMiniPlayerBinder`）使用 `EXTERNAL_RING` 模式，内部复用原生 500ms AVD 播放/暂停形变（缓冲期跟随 `playWhenReadyFlow`），外圈 42dp `MiniPlayerProgressRingView` 负责显示真实播放进度与 160ms 防抖的 195° 彗星缓冲流光。迷你播放器黑胶旋转（`MiniPlayerCoverMotion`）、进度环与气泡水底盘（`MiniPlayerSparklingWaterView`）受 `RESUMED` + `onVisibilityAggregated` 双门控，防止透明主题 `PlayerActivity` 打开时宿主页后台刷帧。
 - 主播放页播放键使用 `bg_play_pause_circle.xml` 的半透明径向渐变、细边与圆形按压波纹，配白色图标。径向渐变在缓冲按钮旋转时保持圆底观感稳定。
@@ -188,12 +200,14 @@
 - `PlayerStateStore` 使用 SharedPreferences + kotlinx.serialization 持久化跨会话播放状态。
 - 迷你播放器通过 `SongCoverUrl.getSongCoverData(...)` 使用歌曲已有封面。本地队列项缺少 `embeddedCoverArt` 时，由 `HomeMiniPlayerBinder` 在 IO 线程按歌曲的文件路径或 URI 补读内嵌封面，切歌取消旧请求，读取期间保留当前封面。读取不到或解码失败时显示默认封面。
 - 搜索、收藏、本地/已下载、歌单详情、云盘和首页每日推荐的普通歌曲行统一使用 `item_song_list.xml`、`SongListItemBinder` 与 `SongListPlaybackStateObserver`；页面仅通过参数控制收藏/下载/更多按钮。当前歌曲按 `SongType + id` 识别，歌名和歌手使用 primary，封面显示三线频谱，播放时跳动、暂停时静止；按钮颜色不跟随当前态变化。本地/已下载行及其更多菜单均不展示下载、分享。
-- 除主播放界面外，普通页面的可见内容统一以 `@dimen/pm_page_content_start`（12dp）作为页面左基线；返回箭头与三条杠菜单使用 `Widget.Pm.PageLeadingAction` 和已移除左透明画布的 vector，使实际笔画左缘同样落在 12dp。嵌套 RecyclerView 必须按最终可见内容计算，不得把父容器 start padding 与歌曲/歌单 item 的 start padding 重复叠加。
+- 除主播放界面外，普通页面的可见内容统一以 `@dimen/pm_page_content_start`（12dp）作为页面左基线；返回箭头与三条杠菜单使用 `Widget.Pm.PageLeadingAction`。页面返回箭头直接使用 `ic_chevron_left_24`。嵌套 RecyclerView 必须按最终可见内容计算，不得把父容器 start padding 与歌曲/歌单 item 的 start padding 重复叠加。
 - 酷狗、网易、自建歌单和“我的收藏”详情统一复用 `ui/playlistdetail/` 的 Header、歌曲内容、搜索和顶栏交互模块；搜索只过滤当前显示，播放仍按完整歌单以及 `type + id` 定位。Header 使用全宽大封面、顶部 scrim、底部羽化渐变、两行以内标题与描述，以及“播放全部 / 收藏”双按钮。禁止加入分享人、VIP、热播等非产品字段。
 - 顶栏动作顺序固定为搜索、分享、更多；分享复用 `ShareBottomSheet`，更多复用 `PlaylistActionBottomSheet`。顶栏和播放横幅的空白区域必须消费点击，只有显式“播放全部”与播放图标可以开始播放。
 - 歌单详情只保留 `activity_playlist_detail.xml` 中一份 52dp 紧凑工具条，并与“我的”页共用 `CoordinatorLayout + AppBarLayout + CollapsingToolbarLayout` 推拉门结构：封面、标题、描述和双按钮位于 `parallax` 折叠层，工具条作为无 `scrollFlags` 的 AppBar 直接子项向上推进并固定在 Header 下方，顶部 Header 按同一 200dp 折叠进度向下渐显，最终在封面前闭合。四类详情页统一使用静态 `PlaylistDetailHeaderController`、`PlaylistDetailContentAdapter` 和 `PlaylistDetailInteractionController`；不得恢复 RecyclerView Header、`playAllAnchor` 手动位移或 Header/外层两套工具条显隐切换。顶栏不放置批量操作按钮；本地歌单详情页（`LocalPlaylistDetailActivity`）通过粘性工具条右侧的 `batchPlaylistButton` 激活进入 `LocalPlaylistSongManagementActivity`；“我的收藏”详情页（`LovedSongsPlaylistActivity`）同样通过该按钮激活进入 `LovedSongsManagementActivity`，KG/WY 在线歌单详情通过同一按钮进入 `OnlinePlaylistBatchActivity`，不增加顶栏批量入口。
-- 本地歌单歌曲批量管理页（`LocalPlaylistSongManagementActivity`）与我的收藏批量管理页（`LovedSongsManagementActivity`）均复用 `activity_local_playlist_song_management.xml` 及其列表项与规则（Edge-to-Edge、状态栏占位、搜索防抖过滤、40 条窗口滑动分页、全选、反选与危险色确认弹窗），分别以 `PlaylistCollectionManager.playlistsFlow`（删除本地歌单歌曲）与 `LoveManager.loveListFlow`（批量取消收藏）为权威数据源。
-- 本地歌单和“我的收藏”不可重复收藏，Header 显示禁用的“已收藏”。“我的收藏”右上角搜索入口进入 `LovedSongsSearchActivity` 独立页面；独立搜索页按歌名或歌手实时过滤展示，但单击结果与“播放全部”都必须使用按添加时间排序的完整收藏列表作为播放队列。
+- 本地歌单歌曲批量管理页（`LocalPlaylistSongManagementActivity`）与我的收藏批量管理页（`LovedSongsManagementActivity`）均复用 `layout_pm_batch_selection.xml`、`item_pm_batch_song.xml` 及其规则（Edge-to-Edge、状态栏占位、搜索防抖过滤、40 条窗口滑动分页、全选、反选与危险色确认弹窗），分别以 `PlaylistCollectionManager.playlistsFlow`（删除本地歌单歌曲）与 `LoveManager.loveListFlow`（批量取消收藏）为权威数据源。
+- 本地歌单和“我的收藏”不可重复收藏，Header 显示禁用的“已收藏”。“我的收藏”右上角搜索入口进入 `LovedSongsSearchActivity` 独立页面；独立搜索页按歌名或歌手实时过滤展示，但单击结果与“播放全部”都必须使用按当前排序排列的完整收藏列表作为播放队列。
+- 2026-12-15 歌曲排序见 [跨端排序契约](../agents/CROSS_MODULE.md#歌曲列表排序2026-12-15)。自建歌单、我的收藏和本地音乐（全部及独立分组）共用 `librarysort/LibrarySortController`、`LibrarySort`。详情与批量页用同一排序菜单；仅这三类批量页接入 `BatchSongDrag`，按行尾手柄拖动，勾选保留。搜索过滤时禁拖，松手校验原列表和排序版本后按完整列表持久化；普通多选、云盘和在线歌单保持原行为。首次选择手动保存当前完整顺序，后续切换恢复上次手动记录。快捷播放及 NFC 收藏播放通过 `LoveManager.playbackSongs()` 读取当前顺序。
+- `pm_local_music.db` V30 新增 `library_sort_preferences`、`library_sort_items`、`library_sort_bootstrap`。排序与原始顺序独立；本机曲库用 recordId，分组区分 groupKey，未登录与本机曲库不入 outbox。账号歌单/收藏经 `LibrarySortStore` 同事务保存排序和 outbox，`SyncManager` 按服务端能力独立发送，升级按账号完整对账；大列表用 `sync/LibrarySortUpload.kt` 分块，超时重试保留 opId。真实路径和 LOCAL 收藏位置不上传，不重排正在播放的队列。
 - 播放页 3D 音效入口进入 `AudioEffectsActivity`；音效配置集中在 `audioeffect/` 模块，本地通过 SharedPreferences + kotlinx.serialization 保存，不同步到服务端。`AudioEffectsManager` 绑定 ExoPlayer `audioSessionId` 后使用系统 `DynamicsProcessing` / `Equalizer`、`BassBoost` 生效；宽声场由 Media3 `StereoWidenerAudioProcessor` 在 `DefaultAudioSink` 前做双声道 PCM Mid/Side 处理，处理器旁路时不能直接把同一个 `ByteBuffer` 作为源和目标复制。新增音效能力优先扩展该模块，不要把 AudioEffect 生命周期放进 Activity。
 - 普通在线歌曲播放失败继续沿用“播放失败处理”（暂停或切换本地 / 已缓存 / 已下载列表）；播放行为分组新增默认开启的“无源自动下一曲”。仅在换源解析终态 NoAvailableSourceException 且原音源实际取链失败时保留原 Message 并自动下一曲；插播优先，遵循顺序/随机队列，单曲循环也跳过无源项，一轮失败曲目不重复尝试。用户手动操作或实际播放后重置；关闭开关、一起听、暂停恢复、过期请求、账号及配额终态错误不自动跳转。prefer 模式在原有 15 秒总预算内预留原源取链时间。
 - 在线播放缓存只通过 `player/cache/PlaybackMediaCache` 门面访问：队列项先在 IO 登记 descriptor / catalog，再一次性交付 `pmcache://media/<cacheKey>` 逻辑 URI；Main 不得按歌曲写物理缓存目录或 prepare 占位 URI。缓存身份固定为规范化 `source + songId + qualityKey`，每个在线 `MediaItem` 绑定构造时冻结的实际音质，目录同步从当前 player item 校验，不得用之后变化的全局音质偏好推断。
@@ -225,7 +239,7 @@
 - 本地歌单 JSON 文件仅用于导入导出兼容和备份镜像，收藏歌曲不再写 JSON 文件，不要再作为新的运行时主存储。
 - “我的”页本地歌单分组头左侧管理图标进入 `LocalPlaylistManagementActivity`，右侧加号继续新建歌单。管理页只处理 `CollectedPlaylistType.LOCAL`：从 `playlistsFlow` 接收权威数据，搜索结果按 40 条分段展示；全选、反选和删除选择均以完整筛选快照为准，批量删除确认统一复用 `PlaylistDeleteConfirmation`。
 - 酷狗 / 网易第三方登录态统一由 `MusicCookieManager` 管理，存储在 `pm_local_music.db` 的 `third_party_login_sessions` 表；Cookie 与第三方用户摘要（昵称、用户名、第三方 VIP、头像、背景图等）都从该入口读取，不要恢复 `kugou_cookie_user.json`、`wy_cookie_user.json` 或侧栏 profile JSON 缓存作为运行时来源。不得用该存储推断或展示 PisaMusic 系统账号 VIP。所有登录保存、用户态接口（`user/account`、`user/playlist`、`user/vip/detail`、`login/refresh`、`login/token`）、账号有效性校验与凭证投稿必须先通过 `ThirdPartyCookiePolicy` 强校验（WY 必须含有效 `MUSIC_U` 且无 `Set-Cookie` 属性污染，KG 必须含有效 `token` 与非 `0` `userid` 且 `/login/token` 返回 `userid` 一致），并统一附加 `timestamp` 查询参数与 `x-apicache-bypass: 1` 请求头绕过上游 `apicache` 2 分钟全路由缓存（防止酷狗 `apicache` 不按 Cookie 区分键导致跨账号串号）；`WyWebPlaylistLoginActivity` 网易云网页登录使用独立 WebView Profile 并在打开/关闭时清空残留 Cookie（支持多 Profile 但不可用时拒绝回退全局 CookieManager），未登录成功产生的游客 Cookie（如 `NMTID`）禁止落盘，也不得经 `CookieSessionHttp` 穿透到网关默认账号。
-- `ThirdPartyAccountsActivity` / `ThirdPartyAccountsViewModel` 管理 KG、WY、QQ 等第三方音乐账号。KG/WY 歌单导入与批量清除使用原有入口。账号页进入或登录返回时对照本机凭证校验有效性，KG 查 `/user/vip/detail`，WY 查 `/user/account` 并比对本人 UID，再查 `/vip/info/v2` 的音乐会员期限。验证通过且具有音源 VIP 的昵称尾部显示 `VIP`。
+- `ThirdPartyAccountsActivity` / `ThirdPartyAccountsViewModel` 管理 KG、WY、QQ 等第三方音乐账号。KG/WY 歌单导入与批量清除使用原有入口。账号页进入或登录返回时对照本机凭证校验有效性，KG 查 `/user/vip/detail`，WY 查 `/user/account` 并比对本人 UID，再查 `/vip/info/v2` 的音乐会员期限。验证通过且具有音源 VIP 的昵称尾部显示 `VIP`。KG/WY/QQ 会员判断采用显式标记与有效期，未知以 nullable Boolean（数据库 -1）表示，不从 vip_type 或缺失字段推断非会员；KG/KL 的网关 `/user/vip/detail` 实际 HTTP 502 或明确业务错误 20017 判定凭证失效；未收到 HTTP 响应及其他接口的 502 不套用此规则。KLAUTO 查询失败不能当作空权益，领取后必须按最新成功查询结果展示。
 - QQ 账号由 `QqMusicSessionStore` 按当前 PisaMusic 账号隔离加密保存。点击「导入 Cookie」立即走签名 music-service 的 QQ Python 子服务。先查 `/qq/login/check_expired`，用明确的 `data.expired` 判断过期。有效时并行读取 `/qq/user/get_vip_info` 与 `/qq/user/{euin}/homepage`，资料不全或缺少加密 UIN 时从同子服务 `/qq/user/{uin}/created_songlists` 的本人歌单补昵称和头像。验证成功才写本机并带会话标识返回三方账号页，返回时复用已获取结果。QQ 单账号、批量和自动刷新走 `/qq/login/refresh_credential`，新凭证经同账号和有效性检查后才写回。校验失败保留本机原凭证。
 - KG/WY/QQ 新登录返回且确认本人音源账号为 VIP 时，`ThirdPartyAccountsViewModel` 通过 `GET /api/config/get?id=ask_for_vip_account` 读取 Admin 动态配置。配置用字符串类型保存 JSON 对象 `{"text":"检测到您登录了VIP账号，是否参与投稿计划？","show":1}`。只有 `show=1` 显示，空文案使用默认提示。确认复用现有投稿并复核会话，取消关闭弹窗。普通进入页面或刷新凭证时不触发邀请。
 - `MusicCookieManager` 提供会话快照与 changes Flow；校验结果保存于 `app_config` 的 `third_party_login.validity.<source>`，以会话指纹绑定、重启恢复，Cookie/账号更新或清除即失效。校验、清除及导入候选缓存写入必须在同一会话边界复核快照，禁止旧请求覆盖新登录；清除只删第三方会话/校验及候选缓存，不删已导入歌单或系统账号。
@@ -276,7 +290,7 @@
 - 歌曲收藏沿用 SQLite 与账号同步。咪咕的稳定取链字段随收藏快照和下载任务保存，任务库 v4 增量补列；地址在实际播放或下载时重新获取。试运行音源的歌词、添加到歌单、分享、一起听及听歌上报仍待接入。
 - 修改 endpoint 字段时，检查 Android `SystemData.kt` / `ConfigManager.kt`，以及 `../server/` 中的配置存储、类型和管理后台表单。
 - 修改发现页字段时，检查 Android `DiscoverInfo` / `DiscoverFragment`，以及 `../server/` 的 discover 配置和管理后台系统页。
-- 系统账号 `LoginActivity` 复用动态配置接口，在登录标题上方展示 `login_page_notice`。第一条有效 `title="1"` 文案用于输入框浮动标签，默认「登录通知」。正文只读、最多三行可视，超出时滚动。登录与注册/找回密码页的返回按钮按实际状态栏安全区和标准顶栏位置对齐。
+- 系统账号 `LoginActivity` 复用动态配置接口，在登录标题上方展示 `login_page_notice`。第一条有效 `title="1"` 文案用于输入框浮动标签，默认「登录通知」。浮动标签和描边常驻蓝色高亮，正文只读、最多三行可视，超出时滚动。登录与注册/找回密码页的返回按钮按实际状态栏安全区和标准顶栏位置对齐。
 - 发现页收到 businessH5=true 时，DiscoverH5Bridge 复用 WebHostDataBridge 的 PisaDiscoverHost 安全消息通道；按当前 HTTPS 主框架、Origin、页面生命周期和账号上下文校验。原生登录、脱敏资料与动态 API 权限独立；正式包不支持 WebMessage 时走发现页错误处理。
 
 安全与加密：
@@ -338,7 +352,8 @@
 - “我的”页头像、昵称和邮箱优先读取 `AccountSessionStore` 中服务端账号字段；账号头像使用服务端 `avatarKey/avatarUrl`，相对路径按 `SYSTEM_SERVICE_BASE_URL` 拼接，自定义头像的 `avatarUrl` 为七牛公开图片空间直链。仅 `session.vipActive=true` 且存在未来 `vipExpiresAt` 时，在邮箱下显示金色标签，画面只渲染设备本地时区的 `yyyy-M-d HH:mm:ss` 到期时间，不添加 VIP、等级或到期前缀。
 - `LoginActivity`、`AccountAssistActivity` 和 `AccountProfileActivity` 使用原生 XML + ViewBinding 的 edge-to-edge 界面，账号登录、注册、找回密码输入框统一使用 Material `TextInputLayout`。资料修改使用 `/api/auth/profile/email-code`、`/api/auth/profile/phone-code` 与 `PATCH /api/auth/profile`。
 - **强制图片上传规则**：遵守根规范「客户端用户图片上传」，所有用户图片上传及新增入口复用 `ui/imageupload/ImageUploadController` 的 `Policy`、`prepare`、`sourceFromUri` 或 `encode`，不得原图直传。按 90/82/74/65/55 质量阶梯及 0.75 尺寸阶梯压缩到目标，反馈再受下发上限约束；头像、反馈、投稿和背景为 WebP，歌单为 JPEG。`sourceFromUri` 有界读取，`ImageDecoder` 解码前校验像素、修正方向并转换 sRGB；本地导入在 IO 线程调用 `encode`。共用品牌加载层从「正在处理图片」切换为「正在上传」，失败抛出 `ProcessingException` 或明确错误，不申请凭证。
-- `AccountProfileActivity` 的相册、酷狗和网易云头像共用图片上传控制器，最长边限制为 1024 像素、目标 300KiB。转换后按 WebP 的文件名、MIME 和实际大小获取上传凭证，随后对象存储直传并保存资料。任务防重复触发，更新最长等待 90 秒，确认当前账号会话后保存返回结果。恢复默认头像沿用立即保存与结果提示。
+- `FeedbackActivity` 的经典和焕新版共用 `PmImageEditorContract`。相册选完后编辑本批，表单缩略图从对应位置打开当前整组，完成后按顺序使用返回的 `outputUri`。取消保留原附件，数量以服务端配置为准。原图开关关闭，编辑前按统一上传限制校验源图，提交前整批走 `Policy.FEEDBACK`。验收覆盖单图、多图切换和打码、继续编辑、取消、删图、上限变化及账号切换。
+- `AccountProfileActivity` 的相册入口单选，`PmImageEditorContract` 只接收第 1 张并从该图打开。完成后仅上传第 1 个编辑结果，取消保留当前头像，账号变化时拒绝旧结果。相册、酷狗和网易云头像共用 `Policy.AVATAR`，最长边限制为 1024 像素、目标 300KiB，按压缩后的 WebP 文件名、MIME 和实际大小获取凭证后直传并保存资料。任务防重复触发，最长等待 90 秒。验收覆盖单选、编辑完成、取消编辑和切换账号；恢复默认头像沿用立即保存。
 
 ## 启动本地模式补充
 
@@ -393,7 +408,7 @@
 - 已移除旧 `ModernDialog` 及其废弃布局，居中确认弹窗统一使用 `PmMinimalDialog` / `PmSlotDialog`，底部弹窗统一使用 `PmBottomSheet`。
 - 原生业务轻提示统一使用 `ui/message/PmMessage.info/success/warning/error`，接收 Activity、Fragment 和文本/字符串资源；旧 `BaseActivity.showMessage` 已移除。四态图标配半透明黑色胶囊，安全区/IME 上方居中、最多三行、点击透传；同窗同类型同文本 800ms 去重，Error/Warning 优先于 Success/Info，低优先级直接丢弃，不排队。返回 `MessageHandle.dismiss()`，0ms 常驻也可被替换，旧 Handle 不会关闭新提示。
 - Dialog/BottomSheet 在 `show()` 后调用 `PmMessage.register(dialog)`，通用弹窗封装已注册；独立窗口同样显式注册，detach 自动注销。消息仅在有效前台宿主展示，Activity 暂停、Fragment View 销毁、Dialog 关闭时清理，不跨页携带。WebView JS Message、确认 Dialog、带操作 Snackbar、后台通知保持各自职责。
-- 所有 `BottomSheetDialog` 统一通过 `cn.partialy.pm.ui.dialog.PmBottomSheet` 与 `R.style.ThemeOverlay_Pm_BottomSheetDialog` 创建（已在 `Theme.Pm` 通过 `bottomSheetDialogTheme` 设成默认，并绑定 `Widget.Pm.BottomSheet.Modal` 透明外壳与 260ms/240ms 平移动画）；全站 Sheet 统一使用 `bg_bottom_sheet.xml`（24dp 顶部大圆角 + 1dp 顶描边，浅 `#FFFFFF` / 深 `#1A1D24`）。可下拉关闭的 Sheet 顶部居中显示 `include_pm_bottom_sheet_handle.xml`（`36dp × 4dp`）且不显示右上角 `×`；禁止关闭的 Sheet（`SplashActionBottomSheet`、`AnnouncementDetailBottomSheet(automatic = true)`）隐藏手柄并保留顶部留白；底部提交/关闭按钮统一使用 `44dp` 高度全圆角胶囊（`Widget.Pm.SheetButton.Primary` 固定 315° `#38BDF8 → #0077FF` 渐变 / `Widget.Pm.SheetButton.Secondary` 灰底）。单选 Sheet（`showSettingsOptionPicker`、播放/默认下载音质及头像选择）采用无确认按钮的即时单选样式（左对齐标题、`13dp` 圆角淡蓝选中底、紧跟名称后的胶囊 `badge`、右侧 `ic_batch_check_14` 圆角对勾；点击已选直接关闭、未选立即应用）；下载歌曲前音质选择（`showDownloadQualityConfirmDialog`）采用底部 Sheet（歌曲头 + 新版选项行 + 底部 44dp 取消/渐变确认）。播放队列 Sheet 标题左对齐、搜索/清空按钮靠右。
+- 所有 `BottomSheetDialog` 统一通过 `cn.partialy.pm.ui.dialog.PmBottomSheet` 与 `R.style.ThemeOverlay_Pm_BottomSheetDialog` 创建（已在 `Theme.Pm` 通过 `bottomSheetDialogTheme` 设成默认，并绑定 `Widget.Pm.BottomSheet.Modal` 透明外壳与 260ms/240ms 平移动画）；全站 Sheet 统一使用 `bg_bottom_sheet.xml`（24dp 顶部大圆角 + 1dp 顶描边，浅 `#FFFFFF` / 深 `#1A1D24`）。可下拉关闭的 Sheet 顶部居中显示 `include_pm_bottom_sheet_handle.xml`（`36dp × 4dp`）且不显示右上角 `×`；禁止关闭的 Sheet（`SplashActionBottomSheet`、`AnnouncementDetailBottomSheet(automatic = true)`）隐藏手柄并保留顶部留白；底部提交/关闭按钮统一使用 `44dp` 高度全圆角胶囊（`Widget.Pm.SheetButton.Primary` 固定 315° `#38BDF8 → #0077FF` 渐变 / `Widget.Pm.SheetButton.Secondary` 灰底）。单选 Sheet（`showSettingsOptionPicker`、播放/默认下载音质及头像选择）采用无确认按钮的即时单选样式（左对齐标题、`13dp` 圆角淡蓝选中底、紧跟名称后的胶囊 `badge`、右侧 `ic_check_24` 圆角对勾；点击已选直接关闭、未选立即应用）；下载歌曲前音质选择（`showDownloadQualityConfirmDialog`）采用底部 Sheet（歌曲头 + 新版选项行 + 底部 44dp 取消/渐变确认）。播放队列 Sheet 标题左对齐、搜索/清空按钮靠右。
 - 保存/提交成功紧接关闭或导航时统一使用 `PmMessageFlow.showSuccessThenFinish/showSuccessThenNavigate`，成功提示后等待 800ms；STOP/DESTROY 取消、检查 finishing/destroyed/STARTED，调用方消费成功事件并禁止重复提交。登录必须等待 800ms 后再完成专属消息流程，最终有效时关闭。Android 13+ 复制使用系统反馈，低版本用 Success，失败仍 Error。
 - `:app:verifyMessageUsage` 随 preBuild 检查旧消息入口和直接 Toast；唯一白名单为 `GlobalExceptionHandler.copyErrorStack` 调试故障降级的复制反馈，禁止新增普通 Toast。
 
@@ -410,8 +425,8 @@
 - 资料页的个性签名沿用原保存入口，留空保存即清除。「修改密码」复用 `PmSlotDialog` 与现有账号改密接口，校验旧密码和两遍新密码，成功后清除本机登录态并返回。
 - 「我的资料」按外观设置分流。经典模式使用 `activity_account_profile.xml` 与底部保存，焕新模式使用 `activity_account_profile_refreshed.xml` 的平铺布局、滚动磨砂顶栏和右上角保存。头像下方显示昵称及编辑入口，用户 ID 在「账号信息」中复制。性别选择复用 `showSettingsOptionPicker`，焕新签名使用页内 M3 输入框。昵称、性别、生日与签名按草稿统一保存，头像和邮箱、手机换绑独立生效，离开焕新页面前确认是否放弃未保存的草稿。上次登录时间从账号会话读取。
 
-- 账号认证同时支持邮箱和 11 位大陆手机号：`/api/auth/email-code` 与 `/api/auth/phone-code` 分别发送验证码，`/api/auth/login/code`、`/api/auth/register`、`/api/auth/password/reset` 的邮箱/手机号字段二选一；验证码登录对未注册联系人执行自动注册。
-- 注册、找回密码页面使用底部邮箱/手机号切换；登录页面保留密码、邮箱验证码、手机号验证码三种模式。发送验证码和提交操作在网络等待期间必须显示并旋转现有 `ic_loading_loop_24`，结束后恢复按钮文本/倒计时。
+- 账号认证同时支持邮箱和 11 位大陆手机号：`/api/auth/email-code` 与 `/api/auth/phone-code` 用于获取验证码，`/api/auth/login/code`、`/api/auth/register`、`/api/auth/password/reset` 的邮箱/手机号字段二选一；验证码登录对未注册联系人执行自动注册。
+- 注册、找回密码页面使用底部邮箱/手机号切换；登录页面保留密码、邮箱验证码、手机号验证码三种模式。登录、注册和找回密码共用资料页绑定手机号的「获取验证码」文字按钮样式。获取验证码和提交操作在等待期间显示品牌加载动画，结束后恢复按钮文案或显示倒计时。
 - 本地账号 session 保存 `phone`；个人资料页邮箱和手机号均按前三位 + 六个星号 + 后两位展示，点击对应行进入换绑流程，手机号通过 `/api/auth/profile/phone-code` 与 `PATCH /api/auth/profile` 完成。
 
 - 本地歌曲列表不再直接把 MediaStore 查询结果作为运行时唯一来源；`pm_local_music.db` 的 `local_songs` 表是本地歌曲索引，`origin=media_store` 表示系统媒体库扫描项，`origin=imported_uri` 表示用户通过文件选择器导入的外部文档引用。
@@ -536,7 +551,7 @@
 - 图片通过 `/api/feedback/uploads` 获取对象存储凭证，上传后由 `/api/feedback/v3` 绑定图片会话。头像、账号歌单封面与云盘投稿申领上传凭证时携带 `uploadProtocol=2`，客户端按返回的 POST、PUT 或分片协议处理；云盘音频分片从 Content URI 读取区间。见[对象存储协议](../server/apidoc/storage/overview.md)。
 
 - 提交、记录页、未读红点与汇总弹窗全部要求登录：`FeedbackActivity` 与 `FeedbackHistoryActivity` 在 `onCreate` 用 `registerForActivityResult` 拉起 `LoginActivity`，登录成功后继续原意图，取消则 `finish`。新版 `FeedbackActivity` 上报 `/api/feedback/v3`，提交前再次复查 `AccountSessionStore.loggedIn`，401 提示重新登录并保留草稿。
-- 表单由后端配置驱动（`GET /api/config/feedback-form`，内存缓存 + 默认值兜底见 `feedback/FeedbackFormRepository.kt`）：类型用 `showSettingsOptionPicker` Bottom Sheet 单选并在选择器下方展示 `hint`，描述字数上限、图片数量与单张大小按配置动态生效；字段固定为「类型 / 描述 / 图片 / 备注（可选备注其他信息）」，已移除联系方式。提交返回 400 时强制刷新一次配置再提示重试。
+- 表单由后端配置驱动（`GET /api/config/feedback-form`，内存缓存 + 默认值兜底见 `feedback/FeedbackFormRepository.kt`）。经典和焕新模式共用 `include_feedback_type_picker.xml`，在右侧通过 `PmAnchoredSelect` 选择反馈类型，下方显示选中类型的 `hint`。描述字数上限、图片数量与单张大小按配置动态生效。表单包含反馈类型、描述、图片、四行备注和可选的「附带日志」。提交返回 400 时强制刷新一次配置再提示重试。
 - `FeedbackActivity` 在提交前批量处理所有已选图片，最长边限制为 1920 像素，WebP 输出不超过 1MiB 与服务端配置的较小值。按实际输出大小校验单张上限，整批通过后申请凭证并上传。转换失败使用统一提示，保留草稿和已选图片。
 - 记录页 `FeedbackHistoryRepository` 仅使用账号 JWT（`GET /api/feedback`、`GET /api/feedback/:id`），遇到 401 刷新账号 Token 重试一次；仅实际打开已回复未读记录详情才提交 `POST /api/feedback/replies/mark-read { ids: [id] }`；独立进程协程合流，成功逐条更新，失败可重开重试，marked=0 查询详情对账。状态三态为 `pending`（未处理）/ `replied`（已回复）/ `processed`（已关闭），详情展示回复文字、回复图片、备注与回复时间。
 - 未读来源：启动聚合 `unreadFeedbackReplies { total, limit, items }` 只对当前登录账号下发，`FeedbackUnreadStore` 是唯一状态源（`StateFlow<Int>`）。`FeedbackReplyCoordinator` 在专属消息流程之后、公告之前汇总弹一次（进程内只出示一次，热刷新不重复；展示、关闭、查看列表均不标读），点「查看」仅跳记录页；抽屉 `drawerFeedbackButton` 与动态菜单 `app_action=feedback` 项共用该状态渲染红点，未登录不显示。
@@ -817,12 +832,14 @@
 
 - V4 收尾：公开歌单 publicOnly 贯穿详情、批量曲目加载与转本地歌单，不持久化为私人歌单属性；KG 歌单广场使用上游 has_next，不按单页条数推断分页结束。
 
-## 原生歌曲评论交互 V1（开发联调）
+## 原生歌曲评论交互 V1
 
 - 四源评论读取、楼中楼及歌曲 ID 解析固定官方原生直连，KL 匿名读取复用 KG、认证读取使用独立个人概念账号。认证请求跳过公共缓存和普通 HTTP 诊断；拒绝账号世代变化及资源失效前的迟到响应。
+- `CommentTextFormatter` 用同一楼层已加载的作者资料按用户 ID 或评论 ID 解析回帖称呼，追加分页时重新解析。楼主判断继续沿用 ID，正文引用中的旧昵称不参与称呼渲染。缺少作者资料时使用结构化目标昵称或「该用户」。
+- 楼中楼已加载的回复按点赞数降序展示，同赞保留加载顺序，分页按源端游标继续获取。
 - `network/comment/CommentEvidence.kt` 记录同账号、歌曲、根 ID、评论 ID 的直接读取证据，有界且十分钟过期；`CommentWriteCoordinator.kt` 从证据重建写入目标，拒绝 UI 自报归属。发送、回复、删除走 `network/nativeapi/NativeCommentWriteClient.kt`，禁止代理、换源及自动重发；成功或结果未知按歌曲更新持久化缓存世代，KG/KL 共享公开池。
-- `SongCommentsActivity` 底部输入栏、回复目标、本人删除确认及 KL 多账号选择仅在 Debug 构建开放，协调层同样校验 BuildConfig.DEBUG。提交中互斥，结果未知要求用户核对后解锁；不因刷新失败重复发送。尚未真实账号联调，不解除正式包只读门槛；全部音源点赞/取消点赞不纳入 V1，点赞数仅展示。KG 设备字段兼容 mid/KUGOU_API_MID/kg_mid 与 dfid/kg_dfid，字段冲突时拒绝写入。
-- 评论登录统一复用侧栏「导入歌单」进入的个人三方账号：KG/WY 使用 MusicCookieManager，QQ 使用 QqMusicSessionStore，KL 使用本机 ConceptVipAccountStore；禁止公共凭据。未登录允许匿名阅读，开发联调输入栏显示「去登录」，KG/WY/QQ 跳转对应既有登录流程，KL 跳转/选择既有独立概念账号。返回后重新加载评论；已知过期的同世代会话不可用于评论写入。
+- `SongCommentsActivity` 在 Debug 和 Release 均显示底部输入栏，登录个人账号后支持发表评论、回复及删除本人评论。写入协调层校验账号世代和目标证据，提交中互斥，结果未知要求用户核对后解锁；不因刷新失败重复发送。点赞数仅展示。KG 设备字段兼容 mid/KUGOU_API_MID/kg_mid 与 dfid/kg_dfid，字段冲突时拒绝写入。
+- 评论登录复用侧栏「导入歌单」进入的个人三方账号：KG/WY 使用 MusicCookieManager，QQ 使用 QqMusicSessionStore，KL 使用本机 ConceptVipAccountStore；禁止公共凭据。未登录允许匿名阅读，点击评论输入栏或回复入口会引导进入三方账号页。返回后重新加载评论；已知过期的同世代会话不可用于评论写入。
 - 侧栏「导入歌单」右侧固定 K / Y / L / Q 四个登录状态标签，复用 SongSourceTagBinder 的 accountStatus 模式（不受音源试用标签影响）。本地已保存且未明确过期的三方会话点亮；KL 以独立个人账号存储非空为准；侧栏打开、回前台与三方状态变化刷新。三方账号页新增 KL 管理入口，不改歌单导入支持范围。
 
 ## KL 三方账号与 KLAUTO 双向导入
@@ -833,7 +850,7 @@
 
 
 ### 2026-12-14：V4 个人凭据与账号级设备绑定
-- 合入 client-native-comment-write-v1（1dc99c7e），保留原生评论读写及原有发布限制。
+- 合入 client-native-comment-write-v1（1dc99c7e），当时评论写入仅供 Debug 联调。
 - KG/KL 设备绑定唯一键为 source + upstream userid；同源同账号复用首个有效 DFID/MID/GUID 元组，不同账号及 KG/KL 之间禁止复用 DFID。设备库仅保存设备身份，不保存 Token；并发注册串行/合并。已有两套 KL 账号库先检查旧绑定；历史注册顺序未知时采用首个有效旧绑定。账号冲突拒绝复用。
 - PM 三方登录、原生查询、评论、云盘、萤火本地登录投稿及 KLAUTO 接入统一绑定；Yixi 个人账号及 KLAUTO 接入。Yixi 萤火当前仍为 Server 登录模式，其服务器设备注册不属于客户端设备库。
 - KG/WY/QQ/KL 原生业务请求复用对应个人登录凭据，不使用投稿池或 KLAUTO 的 Token。KL 通用读取选择稳定的有效个人账号，评论支持显式账号选择。公共请求缓存不依赖登录状态，按现有音源、资源、路由代次与 TTL 规则复用；登录态评论、个人推荐等账号专属数据不进入公共缓存，账号变化由相关业务拒绝旧结果。匿名请求保持原有协议；CDN 不转发个人 Cookie。WY 推荐已登录分支改走原生。

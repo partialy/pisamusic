@@ -1,5 +1,9 @@
 package cn.partialy.pm.activity
 
+import cn.partialy.pm.librarysort.BatchSongDrag
+import cn.partialy.pm.librarysort.LibrarySortController
+import cn.partialy.pm.librarysort.SortScope
+import cn.partialy.pm.librarysort.LibrarySort
 import android.app.RecoverableSecurityException
 import android.content.IntentSender
 import android.net.Uri
@@ -61,6 +65,8 @@ class LocalMusicEditActivity : BaseActivity() {
     private lateinit var binding: LayoutPmBatchSelectionBinding
     private lateinit var batchController: PmBatchSelectionController
     private lateinit var coverLoader: LocalCoverLoader
+    private val sorting by lazy { LibrarySortController(this) }
+    private lateinit var drag: BatchSongDrag
     private lateinit var adapter: PmBatchSongAdapter
 
     private val selectedIds = linkedSetOf<String>()
@@ -129,9 +135,9 @@ class LocalMusicEditActivity : BaseActivity() {
         binding.batchRecyclerView.apply {
             layoutManager = LinearLayoutManager(this@LocalMusicEditActivity)
             adapter = this@LocalMusicEditActivity.adapter
-            itemAnimator = null
         }
 
+        drag = BatchSongDrag(this, binding, adapter, sorting, { allRows.map { it.recordId } }, { renderListAndActions() })
         batchController.bindSearch(scope = lifecycleScope, debounceMs = 120L) {
             applySearchFilter()
         }
@@ -152,7 +158,12 @@ class LocalMusicEditActivity : BaseActivity() {
         )
 
         renderListAndActions()
-        loadRows()
+        lifecycleScope.launch {
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                val scope = SortScope.library(intent.getStringExtra(EXTRA_GROUP_KEY))
+                sorting.store.observe(scope).collect { state -> loadRows(state) }
+            }
+        }
         lifecycleScope.launch {
             repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
                 manualLyricMatches.versions.collect {
@@ -170,6 +181,7 @@ class LocalMusicEditActivity : BaseActivity() {
     }
 
     override fun onDestroy() {
+        drag.release()
         rowsLoadJob?.cancel()
         coverLoader.clear()
         batchController.dispose()
@@ -243,7 +255,8 @@ class LocalMusicEditActivity : BaseActivity() {
         )
     }
 
-    private fun loadRows() {
+    private fun loadRows(state: LibrarySort? = sorting.current) {
+        if (state == null) return
         rowsLoadJob?.cancel()
         rowsLoadJob = lifecycleScope.launch(Dispatchers.IO) {
             val groupKey = intent.getStringExtra(EXTRA_GROUP_KEY)
@@ -255,9 +268,11 @@ class LocalMusicEditActivity : BaseActivity() {
             val rows = localSongStore.queryRows(refreshTags = false).filter { row ->
                 groupTracks == null || LocalSongStore.resolvePlaybackId(row.contentUri, row.filePath, row.recordId) in groupTracks
             }
+            val sorted = state.order(rows, { it.recordId }, { it.title.ifBlank { it.displayName } }, { it.artist })
             val matched = manualLyricMatches.matchedKeys()
             withContext(Dispatchers.Main) {
-                allRows = rows
+                sorting.current = state
+                allRows = sorted
                 matchedLyricKeys = matched
                 hasLoadedRows = true
                 selectedIds.retainAll(rows.mapTo(hashSetOf()) { it.recordId })
@@ -309,7 +324,7 @@ class LocalMusicEditActivity : BaseActivity() {
                 enabled = !busy,
             )
         }
-        adapter.submitList(items) {
+        drag.submit(items, ready = !busy && hasLoadedRows && filteredRows.size == allRows.size) {
             if (scrollToPending) {
                 pendingScrollRecordId?.takeIf { hasLoadedRows }?.let { recordId ->
                     val index = filteredRows.indexOfFirst { it.recordId == recordId }

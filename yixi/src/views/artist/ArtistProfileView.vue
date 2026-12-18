@@ -355,7 +355,7 @@ import { useRoute, useRouter } from "vue-router";
 import { NButton, NEmpty, NIcon, NSkeleton, NTag, type DropdownOption } from "naive-ui";
 import { Award, Heart, Play, RefreshCw, SquarePen, Users } from "lucide-vue-next";
 import defaultArtistImg from "@/assets/images/artist.jpg";
-import defaultAlbumImg from "@/assets/images/album.jpg";
+import defaultAlbumImg from "@/assets/images/default-cover.webp";
 import ExpandableSearchInput from "@/components/common/ExpandableSearchInput.vue";
 import ListEndState from "@/components/common/ListEndState.vue";
 import SongList from "@/components/list/SongList.vue";

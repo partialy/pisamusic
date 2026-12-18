@@ -15,7 +15,6 @@ import type { ColumnsType } from "antd/es/table";
 import {
   EyeOutlined,
   SearchOutlined,
-  SoundOutlined,
   UserOutlined,
 } from "@ant-design/icons";
 import dayjs from "dayjs";
@@ -25,6 +24,7 @@ import {
   formatSeconds,
   formatTimestampFull,
 } from "../../utils/date";
+import { DEFAULT_MUSIC_COVER_URL, resolveSongCoverUrl } from "../../utils/songCover";
 
 const { Text } = Typography;
 const { RangePicker } = DatePicker;
@@ -200,28 +200,18 @@ export default function HistoryRoomTable({
         if (!r.lastSong) {
           return <span className="text-xs pisa-text-tertiary">无曲目记录</span>;
         }
+        const coverSrc = resolveSongCoverUrl(r.lastSong.cover, 120);
         return (
           <div className="flex items-center gap-2.5 min-w-0">
-            {r.lastSong.cover ? (
-              <Image
-                src={r.lastSong.cover.replace("{size}", "120")}
-                width={40}
-                height={40}
-                className="rounded-md object-cover shrink-0"
-                style={{ border: "1px solid var(--pisa-page-line)" }}
-                fallback="/static/account-avatars/default.jpg"
-              />
-            ) : (
-              <div
-                className="w-10 h-10 rounded-md flex items-center justify-center shrink-0"
-                style={{
-                  background: "var(--pisa-page-subtle)",
-                  border: "1px solid var(--pisa-page-line)",
-                }}
-              >
-                <SoundOutlined className="pisa-text-tertiary" />
-              </div>
-            )}
+            <Image
+              src={coverSrc || DEFAULT_MUSIC_COVER_URL}
+              width={40}
+              height={40}
+              preview={Boolean(coverSrc)}
+              className="rounded-md object-cover shrink-0"
+              style={{ border: "1px solid var(--pisa-page-line)" }}
+              fallback={DEFAULT_MUSIC_COVER_URL}
+            />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 min-w-0">
                 <Text

@@ -137,6 +137,41 @@ class PmImeAnimationControllerTest {
         assertEquals(countBeforeDispose, received.size)
     }
 
+    @Test
+    fun rebindReclaimsOverwrittenInsetsListenerAndRefreshesPaddingTargetBaseline() = onMain { context ->
+        val root = FrameLayout(context)
+        val contentA = FrameLayout(context).apply { setPadding(0, 0, 0, 10) }
+        val contentB = FrameLayout(context).apply { setPadding(0, 0, 0, 26) }
+        root.addView(contentA)
+        root.addView(contentB)
+
+        val handle = PmImeAnimationController.bind(
+            root = root,
+            paddingTarget = contentA,
+            windowMode = PmImeWindowMode.SHEET_WHOLE_TRANSLATE,
+            paddingMode = PmImePaddingMode.MAX_WITH_NAV,
+            strategy = PmImeAnimationStrategy.ANIMATED_PADDING,
+        )
+
+        // 模拟 Material BottomSheetBehavior 覆写 OnApplyWindowInsetsListener
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, windowInsets -> windowInsets }
+
+        // 幂等重绑并切换 paddingTarget，应夺回监听并按新目标初始 padding 计算
+        PmImeAnimationController.bind(
+            root = root,
+            paddingTarget = contentB,
+            windowMode = PmImeWindowMode.SHEET_WHOLE_TRANSLATE,
+            paddingMode = PmImePaddingMode.MAX_WITH_NAV,
+            strategy = PmImeAnimationStrategy.ANIMATED_PADDING,
+        )
+
+        ViewCompat.dispatchApplyWindowInsets(root, insets(navBottom = 48, imeBottom = 320, imeVisible = true))
+        assertEquals(26 + 320, contentB.paddingBottom)
+        assertTrue(handle.currentState.imeVisible)
+
+        handle.dispose()
+    }
+
     private fun insets(navBottom: Int, imeBottom: Int, imeVisible: Boolean): WindowInsetsCompat {
         return WindowInsetsCompat.Builder()
             .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, navBottom))

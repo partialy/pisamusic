@@ -11,6 +11,7 @@ import {
   setRedemptionCodeEnabled,
   type RedemptionRewardType,
 } from "../db/redemptionStore";
+import type { DeviceMessageIdentity } from "../middleware/deviceMessageToken";
 
 export class RedemptionValidationError extends Error {
   readonly statusCode: number;
@@ -236,14 +237,18 @@ export async function getMyRedemptionHistory(userId: string, query: Record<strin
   return listMyRedemptionHistory(userId, query.offset, query.limit);
 }
 
-export async function redeemCodeForUser(userId: string, body: unknown) {
+export async function redeemCodeForUser(
+  userId: string,
+  body: unknown,
+  deviceIdentity?: DeviceMessageIdentity | null,
+) {
   if (!isRecord(body)) throw new RedemptionValidationError("请求体必须是对象");
   const code = typeof body.code === "string" ? body.code.trim().toUpperCase() : "";
   if (!CODE_RE.test(code)) {
     throw new RedemptionValidationError("兑换码格式不正确");
   }
   try {
-    return await redeemCodeForUserTx(userId, code);
+    return await redeemCodeForUserTx(userId, code, deviceIdentity);
   } catch (e) {
     throw new RedemptionValidationError(e instanceof Error ? e.message : "兑换失败", 400);
   }

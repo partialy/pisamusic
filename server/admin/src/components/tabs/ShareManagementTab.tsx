@@ -1,7 +1,6 @@
 import RawRecordTable from "../table/RawRecordTable";
 import { useEffect, useState } from "react";
 import {
-  Avatar,
   Button,
   Image,
   Input,
@@ -17,7 +16,6 @@ import type { ColumnsType } from "antd/es/table";
 import {
   CopyOutlined,
   ExportOutlined,
-  PictureOutlined,
   ReloadOutlined,
   SearchOutlined,
   StopOutlined,
@@ -29,7 +27,11 @@ import type {
 } from "../../types/config";
 import { formatTimestamp } from "../../utils/date";
 import { buildMusicShareWebLink } from "../../utils/shareLink";
-import { resolveSongCoverUrl } from "../../utils/songCover";
+import {
+  DEFAULT_MUSIC_COVER_URL,
+  DEFAULT_PLAYLIST_COVER_URL,
+  resolveSongCoverUrl,
+} from "../../utils/songCover";
 
 const { Text } = Typography;
 
@@ -123,27 +125,19 @@ export default function ShareManagementTab({
       align: "center",
       render: (_, record) => {
         const coverSrc = resolveSongCoverUrl(record.coverUrl, 240);
-        if (!coverSrc) {
-          return (
-            <Avatar
-              shape="square"
-              size={44}
-              icon={<PictureOutlined />}
-              style={{
-                background: "var(--pisa-page-subtle)",
-                color: "var(--pisa-page-tertiary)",
-                border: "1px solid var(--pisa-page-line)",
-              }}
-            />
-          );
-        }
+        const fallbackCover =
+          record.type === "playlist"
+            ? DEFAULT_PLAYLIST_COVER_URL
+            : DEFAULT_MUSIC_COVER_URL;
         return (
           <Image
-            src={coverSrc}
+            src={coverSrc || fallbackCover}
             width={44}
             height={44}
+            preview={Boolean(coverSrc)}
             className="rounded-md object-cover"
             style={{ border: "1px solid var(--pisa-page-line)" }}
+            fallback={fallbackCover}
             alt={record.title}
           />
         );

@@ -5,7 +5,7 @@
         class="item-container"
         :style="{ backgroundColor: active ? 'var(--color-bg-hover)' : '' }">
         <div class="img">
-          <n-image preview-disabled :src="list.cover || s" />
+          <n-image preview-disabled :src="list.cover || defaultCover" :fallback-src="defaultCover" />
         </div>
         <div class="name text-line-1" v-if="!hideText">
           {{ list.name }}
@@ -17,7 +17,7 @@
 </template>
 
 <script setup lang="ts">
-import s from "@/assets/images/song.jpg";
+import defaultCover from "@/assets/images/default-playlist-cover.webp";
 
 defineProps<{
   list: {

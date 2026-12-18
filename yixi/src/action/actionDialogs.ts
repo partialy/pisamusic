@@ -5,6 +5,7 @@ const sleepTimerVisible = ref(false);
 const linkImportVisible = ref(false);
 const themeVisible = ref(false);
 const listenTogetherVisible = ref(false);
+const lanLinkVisible = ref(false);
 const playQueueVisible = ref(false);
 const lyricSettingVisible = ref(false);
 const lyricSettingSection = ref<PlayerSettingsSection>("style");
@@ -23,6 +24,7 @@ function notifyOverlayDismiss() {
     linkImportVisible.value ||
     themeVisible.value ||
     listenTogetherVisible.value ||
+    lanLinkVisible.value ||
     playQueueVisible.value ||
     lyricSettingVisible.value ||
     checkinHistoryVisible.value ||
@@ -45,6 +47,7 @@ for (const state of [
   linkImportVisible,
   themeVisible,
   listenTogetherVisible,
+  lanLinkVisible,
   playQueueVisible,
   lyricSettingVisible,
   checkinHistoryVisible,
@@ -66,6 +69,7 @@ export function useActionDialogs() {
     linkImportVisible,
     themeVisible,
     listenTogetherVisible,
+    lanLinkVisible,
     playQueueVisible,
     lyricSettingVisible,
     lyricSettingSection,
@@ -86,6 +90,9 @@ export function useActionDialogs() {
     },
     openListenTogether: () => {
       listenTogetherVisible.value = true;
+    },
+    openLanLink: () => {
+      lanLinkVisible.value = true;
     },
     openPlayQueue: () => {
       playQueueVisible.value = true;

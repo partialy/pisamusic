@@ -1,5 +1,7 @@
 package cn.partialy.pm.activity
 
+import cn.partialy.pm.librarysort.BatchSongDrag
+import cn.partialy.pm.librarysort.LibrarySortController
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -47,9 +49,11 @@ class LovedSongsManagementActivity : BaseDownloadActivity() {
 
     @Inject lateinit var playlistCollectionManager: PlaylistCollectionManager
 
+    private val sorting by lazy { LibrarySortController(this) }
     private lateinit var binding: LayoutPmBatchSelectionBinding
     private lateinit var batchController: PmBatchSelectionController
     private lateinit var coverLoader: LocalCoverLoader
+    private lateinit var drag: BatchSongDrag
     private lateinit var adapter: PmBatchSongAdapter
 
     private val selectedKeys = linkedSetOf<String>()
@@ -90,12 +94,18 @@ class LovedSongsManagementActivity : BaseDownloadActivity() {
         batchController.setSearchTextSilently(savedInstanceState?.getString(SAVED_QUERY).orEmpty())
 
         setupList()
+        drag = BatchSongDrag(this, binding, adapter, sorting, keys = {
+            val scope = sorting.current?.scope
+            if (scope == null) emptyList() else sourceSongs.map(scope::songKey)
+        }, render = ::render)
         setupInteractions()
         render()
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                loveManager.loveListFlow.collect { songs ->
+                sorting.store.watch(loveManager.loveListFlow).collect { (original, sort) ->
+                    val songs = withContext(Dispatchers.Default) { sort.songs(original) }
+                    sorting.current = sort
                     updateSource(songs)
                 }
             }
@@ -108,6 +118,7 @@ class LovedSongsManagementActivity : BaseDownloadActivity() {
     }
 
     override fun onDestroy() {
+        if (::drag.isInitialized) drag.release()
         filterJob?.cancel()
         coverLoader.clear()
         batchController.dispose()
@@ -133,7 +144,6 @@ class LovedSongsManagementActivity : BaseDownloadActivity() {
         binding.batchRecyclerView.apply {
             layoutManager = LinearLayoutManager(this@LovedSongsManagementActivity)
             adapter = this@LovedSongsManagementActivity.adapter
-            itemAnimator = null
             addOnScrollListener(object : RecyclerView.OnScrollListener() {
                 override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                     if (dy <= 0) return
@@ -141,7 +151,7 @@ class LovedSongsManagementActivity : BaseDownloadActivity() {
                     if (layoutManager.findLastVisibleItemPosition() >=
                         this@LovedSongsManagementActivity.adapter.itemCount - LOAD_MORE_THRESHOLD
                     ) {
-                        appendNextWindow()
+                        recyclerView.post { if (!isDestroyed) appendNextWindow() }
                     }
                 }
             })
@@ -299,7 +309,8 @@ class LovedSongsManagementActivity : BaseDownloadActivity() {
                 filterPlaylistSongs(sourceSnapshot, query)
             }
             filteredSongs = filtered
-            renderedCount = PAGE_SIZE
+            // 拖动提交后的 Flow 刷新保留当前窗口，避免跨页操作回跳。
+            if (query.isNotBlank()) renderedCount = PAGE_SIZE
             render()
         }
     }
@@ -335,7 +346,7 @@ class LovedSongsManagementActivity : BaseDownloadActivity() {
                 enabled = !busy,
             )
         }
-        adapter.submitList(items) {
+        drag.submit(items, ready = !busy && hasLoaded && filteredSongs.size == sourceSongs.size) {
             if (initialIndex != null) {
                 (binding.batchRecyclerView.layoutManager as? LinearLayoutManager)
                     ?.scrollToPositionWithOffset(initialIndex, 0)

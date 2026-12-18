@@ -77,6 +77,15 @@ return <Space direction="vertical" style={{width:"100%"}}><Typography.Title leve
           </div>
           <Space size={6} wrap>
             <LockStatusTag locked={device.locked} lockEndTime={device.lockEndTime} />
+            {!desktop && device.extraInfo?.identityMode === "keystore_fallback" ? (
+              <Tag color="purple" style={{ marginInlineEnd: 0 }}>
+                系统隐藏设备号 · 密钥隔离
+              </Tag>
+            ) : !desktop && device.extraInfo?.identityMode === "legacy_placeholder" ? (
+              <Tag color="orange" style={{ marginInlineEnd: 0 }}>
+                系统隐藏设备号
+              </Tag>
+            ) : null}
             <Tag color="cyan" className="pisa-mono" style={{ marginInlineEnd: 0 }}>
               客户端 v{device.appVersion}
             </Tag>
@@ -98,6 +107,27 @@ return <Space direction="vertical" style={{width:"100%"}}><Typography.Title leve
               {device.fingerprint}
             </Text>
           </Descriptions.Item>
+          {desktop ? (
+            <Descriptions.Item label="客户端 ID">
+              {typeof device.extraInfo?.clientId === "string" && device.extraInfo.clientId ? (
+                <Text copyable={{ text: device.extraInfo.clientId }} className="pisa-mono">
+                  {device.extraInfo.clientId}
+                </Text>
+              ) : (
+                <Text type="secondary">待下次上报记录</Text>
+              )}
+            </Descriptions.Item>
+          ) : (
+            <Descriptions.Item label="Android ID">
+              {typeof device.extraInfo?.androidId === "string" && device.extraInfo.androidId ? (
+                <Text copyable={{ text: device.extraInfo.androidId }} className="pisa-mono">
+                  {device.extraInfo.androidId}
+                </Text>
+              ) : (
+                <Text type="secondary">待下次上报记录</Text>
+              )}
+            </Descriptions.Item>
+          )}
           <Descriptions.Item label="设备名称">
             {device.deviceName || "-"}
           </Descriptions.Item>

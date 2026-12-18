@@ -220,6 +220,7 @@
     <color name="account_login_text_hint">#718096</color>
     <color name="account_login_field_bg">#1E2530</color>
     <color name="account_login_field_stroke">#344256</color>
+    <color name="pm_text_input_highlight">#38BDF8</color>
     <color name="account_login_divider">#334155</color>
     <color name="account_login_brand">#38BDF8</color>
     <color name="account_login_method_bg">#1E2530</color>
@@ -271,6 +272,24 @@
     <!-- PM 范式一通用顶栏清透磨砂底色（对齐 UI_DESIGN_SPEC.md §3.1） -->
     <color name="pm_glass_surface">#BF111318</color>
     <color name="pm_glass_fallback_surface">#111318</color>
+    <color name="floating_nav_glass_surface">#BF1A1F2A</color>
+    <color name="floating_nav_solid_surface">#F5181C26</color>
+    <color name="floating_nav_stroke">#28FFFFFF</color>
+    <color name="floating_nav_indicator_bg">#1FFFFFFF</color>
+    <color name="floating_nav_indicator_stroke">#24FFFFFF</color>
+    <color name="floating_nav_tab_active">#38BDF8</color>
+    <color name="floating_nav_tab_inactive">#D7DEEA</color>
+    <color name="floating_nav_collapse_bg">#1AFFFFFF</color>
+    <color name="floating_nav_collapse_icon">#E2ECF8</color>
+    <color name="pm_feature_guide_scrim">#B8000000</color>
+    <color name="pm_feature_guide_card_bg">#242832</color>
+    <color name="pm_feature_guide_card_stroke">#26FFFFFF</color>
+    <color name="pm_feature_guide_highlight_stroke">#8038BDF8</color>
+    <color name="pm_feature_guide_title">#F4F6FB</color>
+    <color name="pm_feature_guide_message">#A3AEBF</color>
+    <color name="pm_feature_guide_close_icon">#8E99AB</color>
+    <color name="pm_feature_guide_confirm_bg">#3B82F6</color>
+    <color name="pm_feature_guide_confirm_text">#FFFFFF</color>
     <color name="mini_player_glass_surface">#BF1E2126</color>
     <color name="mini_player_glass_stroke">#24FFFFFF</color>
     <color name="mini_player_vinyl_hole">#1B2029</color>
@@ -304,6 +323,11 @@
     <color name="comment_sticker_badge_bg">#282D38</color>
     <color name="comment_sticker_badge_text">#B4BCC8</color>
     <color name="comment_avatar_placeholder_bg">#282C35</color>
+    <color name="comment_composer_bg">#161920</color>
+    <color name="comment_composer_input_bg">#222630</color>
+    <color name="comment_composer_input_stroke">#2F3542</color>
+    <color name="comment_composer_send_disabled_bg">#252A35</color>
+    <color name="comment_composer_send_disabled_text">#6D7480</color>
 
     <!-- 锚点微动画卡片菜单（深色） -->
     <color name="pm_anchored_menu_surface">#2A2D34</color>

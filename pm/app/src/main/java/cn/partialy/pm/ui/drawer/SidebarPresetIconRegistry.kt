@@ -18,7 +18,7 @@ object SidebarPresetIconRegistry {
         "update" to R.drawable.ic_sider_update_24,
         "settings" to R.drawable.ic_settings_24,
         "scan" to R.drawable.ic_scan_qrcode_24,
-        "about" to R.drawable.ic_info_24,
+        "about" to R.drawable.ic_detail_24,
         "share" to R.drawable.ic_share_24,
         "download" to R.drawable.ic_download_24,
         "audio_quality" to R.drawable.ic_audio_quality_24,

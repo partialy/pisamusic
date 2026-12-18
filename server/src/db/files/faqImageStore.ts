@@ -3,7 +3,7 @@ import { getAppDb } from "../appDb";
 import type { DbClient, DbTransaction } from "../core/types";
 import { mapFileRecord, parseFileReferences, serializeFileReferences, type FileRecordRow } from "./fileRecordStore";
 import { readStorageProvider, type StorageProvider } from "../../services/storage/types";
-import { FaqError, faqId } from "../../services/faqContent";
+import { FaqError, faqId } from "../../services/faqCommon";
 
 type Meta = {faqId:string;phase:"uploading"|"ready"|"cleanup";tokenExpiresAt:number;confirmedAt?:number;leaseId?:string;leaseUntil?:number;nextAttemptAt?:number;attempts?:number;lastError?:string};
 const GRACE=5*60_000, DRAFT_TTL=24*3600_000, LEASE=5*60_000;

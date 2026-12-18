@@ -164,7 +164,7 @@
                         android:background="@drawable/bg_listen_together_stepper_circle"
                         android:contentDescription="@string/sleep_timer_decrease_hours"
                         android:padding="6dp"
-                        android:src="@drawable/ic_stepper_minus_24" />
+                        android:src="@drawable/ic_minus_24" />
                     <ImageButton
                         android:id="@+id/sleepTimerHoursPlus"
                         android:layout_width="30dp"
@@ -173,7 +173,7 @@
                         android:background="@drawable/bg_listen_together_stepper_circle"
                         android:contentDescription="@string/sleep_timer_increase_hours"
                         android:padding="6dp"
-                        android:src="@drawable/ic_stepper_plus_24" />
+                        android:src="@drawable/ic_add_24" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -221,7 +221,7 @@
                         android:background="@drawable/bg_listen_together_stepper_circle"
                         android:contentDescription="@string/sleep_timer_decrease_minutes"
                         android:padding="6dp"
-                        android:src="@drawable/ic_stepper_minus_24" />
+                        android:src="@drawable/ic_minus_24" />
                     <ImageButton
                         android:id="@+id/sleepTimerMinutesPlus"
                         android:layout_width="30dp"
@@ -230,7 +230,7 @@
                         android:background="@drawable/bg_listen_together_stepper_circle"
                         android:contentDescription="@string/sleep_timer_increase_minutes"
                         android:padding="6dp"
-                        android:src="@drawable/ic_stepper_plus_24" />
+                        android:src="@drawable/ic_add_24" />
                 </LinearLayout>
             </LinearLayout>
 

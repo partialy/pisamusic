@@ -24,7 +24,7 @@
             style="@style/Widget.Pm.PageLeadingAction"
             android:layout_gravity="start|center_vertical"
             android:contentDescription="@string/feedback_back"
-            android:src="@drawable/ic_back_24" />
+            android:src="@drawable/ic_chevron_left_24" />
 
         <TextView
             android:layout_width="wrap_content"
@@ -59,68 +59,11 @@
             android:paddingTop="4dp"
             android:paddingBottom="32dp">
 
-            <!-- 反馈类型：左侧标题 + 右侧当前选项（点击整行唤起 Bottom Sheet） -->
-            <LinearLayout
-                android:id="@+id/feedbackTypeSelector"
+            <include
+                android:id="@+id/feedbackTypePicker"
+                layout="@layout/include_feedback_type_picker"
                 android:layout_width="match_parent"
-                android:layout_height="56dp"
-                android:background="?attr/selectableItemBackground"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/feedback_section_type"
-                    android:textColor="@color/account_profile_value"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
-                    android:text="@string/feedback_required_mark"
-                    android:textColor="@color/feedback_required_mark"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/feedbackTypeValueText"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="16dp"
-                    android:layout_weight="1"
-                    android:ellipsize="end"
-                    android:gravity="end"
-                    android:maxLines="1"
-                    android:text="@string/feedback_type_placeholder"
-                    android:textColor="@color/account_profile_value"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-
-                <ImageView
-                    android:layout_width="18dp"
-                    android:layout_height="18dp"
-                    android:layout_marginStart="4dp"
-                    android:contentDescription="@null"
-                    android:src="@drawable/ic_chevron_right_24"
-                    app:tint="@color/feedback_chip_default_text" />
-            </LinearLayout>
-
-            <TextView
-                android:id="@+id/feedbackTypeHintText"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:layout_marginBottom="4dp"
-                android:textColor="@color/feedback_counter_text"
-                android:textSize="12sp"
-                android:visibility="gone"
-                tools:text="播放中断、崩溃等问题，请尽量说明出现场景"
-                tools:visibility="visible" />
+                android:layout_height="wrap_content" />
 
             <!-- 问题描述 -->
             <LinearLayout
@@ -163,7 +106,7 @@
                 app:boxStrokeColor="@color/feedback_input_box_stroke"
                 app:counterEnabled="true"
                 app:counterMaxLength="500"
-                app:hintTextColor="@color/feedback_chip_selected_text">
+                app:hintTextColor="@color/pm_text_input_highlight">
 
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/feedbackDescInput"
@@ -252,7 +195,7 @@
                 app:boxStrokeColor="@color/feedback_input_box_stroke"
                 app:counterEnabled="true"
                 app:counterMaxLength="500"
-                app:hintTextColor="@color/feedback_chip_selected_text">
+                app:hintTextColor="@color/pm_text_input_highlight">
 
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/feedbackRemarkInput"
@@ -262,10 +205,11 @@
                     android:importantForAutofill="no"
                     android:inputType="textMultiLine|textCapSentences"
                     android:maxLength="500"
-                    android:minLines="2"
+                    android:lines="4"
                     android:paddingHorizontal="4dp"
                     android:paddingTop="6dp"
                     android:paddingBottom="6dp"
+                    android:scrollbars="vertical"
                     android:textColor="@color/account_profile_value"
                     android:textColorHint="@color/feedback_counter_text"
                     android:textSize="14sp" />
@@ -280,29 +224,15 @@
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
-                <LinearLayout
+                <TextView
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="12dp"
                     android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/feedback_attach_logs_title"
-                        android:textColor="@color/account_profile_value"
-                        android:textSize="14sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="@string/feedback_attach_logs_subtitle"
-                        android:textColor="@color/feedback_counter_text"
-                        android:textSize="12sp" />
-                </LinearLayout>
+                    android:text="@string/feedback_attach_logs_title"
+                    android:textColor="@color/account_profile_value"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
 
                 <cn.partialy.pm.ui.widget.PmSwitch
                     android:id="@+id/feedbackAttachLogsSwitch"
@@ -333,7 +263,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="14dp"
                 android:gravity="center"
-                android:text="@string/feedback_thanks_hint"
+                android:text="@string/feedback_reply_notification_hint"
                 android:textColor="@color/feedback_thanks_text"
                 android:textSize="11sp" />
         </LinearLayout>

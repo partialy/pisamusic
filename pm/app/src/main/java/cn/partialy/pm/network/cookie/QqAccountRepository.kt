@@ -22,7 +22,8 @@ class QqAccountRepository @Inject constructor(
     internal suspend fun isVip(session: QqMusicSession): Boolean {
         val vip = api.getQqVipInfo(runtime(), session.cookie).data()
         val identity = vip.obj("identity")
-        return vip.positive("svip") || identity?.positive("vip") == true || identity?.positive("huge_vip") == true
+        val flags = listOf(MusicMembershipPolicy.flag(vip.scalar("svip")), MusicMembershipPolicy.flag(identity?.scalar("vip")), MusicMembershipPolicy.flagWithExpiry(identity?.scalar("huge_vip"), identity?.scalar("huge_vip_end")))
+        return if (flags.contains(true)) true else if (flags.all { it == false }) false else error("QQ 会员状态暂无法确认")
     }
 
     internal suspend fun getProfile(session: QqMusicSession, previous: MusicLoginProfile?): MusicLoginProfile {

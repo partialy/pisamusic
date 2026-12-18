@@ -7,7 +7,8 @@ import { CREATE_SQL, initSchema } from "../appDb";
 import { APP_SHARE_TRACKING_SQL } from "../appShareTrackingSchema";
 import { SqliteClient } from "../core/sqliteClient";
 import type { DbClient, SqlParams } from "../core/types";
-import { faqBlocks, readFaq } from "../faqStore";
+import { faqDoc, readFaq } from "../faqStore";
+import { extractPmDocPlainText } from "../../services/pmDocService";
 import { upgradeMysqlFaqV2 } from "./faqV2Migration";
 import { initializeSqliteSchemaMetadata, validateRecoveryTable } from "./runner";
 import { prepareSqliteStartup } from "./sqliteStartup";
@@ -24,6 +25,12 @@ test("SQLite v40 -> v41：旧文字与图文原样保留，迁移到可读取的
   try {
     initSchema(raw);
     await initializeSqliteSchemaMetadata(db);
+    await db.execute("DROP TABLE im_user_mutes");
+    await db.execute("DROP TABLE im_messages");
+    await db.execute("DROP TABLE im_conversation_members");
+    await db.execute("DROP TABLE im_conversations");
+    await db.execute("DROP TABLE im_author_channel_profiles");
+    await db.execute("DROP TABLE im_settings");
     await db.execute("DROP TABLE user_daily_activity");
     await db.execute("DROP TABLE admin_login_audit_logs");
     await db.execute("DROP TABLE qa_comments");
@@ -46,17 +53,16 @@ test("SQLite v40 -> v41：旧文字与图文原样保留，迁移到可读取的
     assert.equal((await readLatestLedger(db))?.version, SCHEMA_VERSION);
     assert.equal((await verifySqliteCatalog(db)).passed, true);
     const migratedText = (await readFaq(textId, db))!;
-    assert.equal(migratedText.answer_html, text);
     assert.equal(migratedText.status, "published");
     assert.equal(migratedText.answered_at, 40);
     assert.equal(migratedText.scope, "all");
     assert.equal(migratedText.answer_summary, "第一次 & 说明 下一段 换行");
-    assert.deepEqual(faqBlocks(migratedText).map(block => block.content), ["第一次 & 说明", "下一段", "换行"]);
+    assert.equal(extractPmDocPlainText(faqDoc(migratedText)), "第一次 & 说明 下一段 换行");
+    assert.equal(faqDoc(migratedText).schemaVersion, 1);
     const migratedImage = (await readFaq(imageId, db))!;
-    assert.equal(migratedImage.blocks_json, image);
     assert.equal(migratedImage.status, "hidden");
     assert.equal(migratedImage.visible, 0);
-    assert.deepEqual(faqBlocks(migratedImage)[1], { type: "image", fileId, alt: "截图说明", end_wrap: 1, sort: 1 });
+    assert.deepEqual(faqDoc(migratedImage).blocks[1], { type: "image", fileId, alt: "截图说明" });
   } finally { await db.close(); }
 });
 

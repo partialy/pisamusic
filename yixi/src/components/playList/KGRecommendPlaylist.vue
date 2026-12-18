@@ -67,7 +67,7 @@ import { NImage, NButton, NIcon, NText, NTooltip, NCheckbox } from "naive-ui";
 import { CollectIcon, PlaylistPlayIcon } from "@/icons";
 import { getSongCover } from "@/utils/common";
 import { getPlaylistCover } from "@/playlist/playlistCover";
-import defaultPlaylistCover from "@/assets/images/default-created-playlist-cover.svg";
+import defaultPlaylistCover from "@/assets/images/default-playlist-cover.webp";
 import { useRouter } from "vue-router";
 import type { CommonPlaylist } from "@/types/song";
 import { useCollectStore } from "@/store/collect";

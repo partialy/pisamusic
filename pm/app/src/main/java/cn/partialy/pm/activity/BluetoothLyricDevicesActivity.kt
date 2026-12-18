@@ -114,7 +114,7 @@ class BluetoothLyricDevicesActivity : SubSettingsActivity() {
                             id = "empty",
                             title = "暂无已配对设备",
                             summary = "请先在系统蓝牙设置中完成配对",
-                            iconRes = R.drawable.ic_info_24,
+                            iconRes = R.drawable.ic_detail_24,
                             iconTone = SettingsTone.NEUTRAL,
                         ),
                     )

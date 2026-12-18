@@ -64,6 +64,20 @@ export default function ValidationDetailDrawer({ id, onClose }: { id?: string; o
               )}
             </div>
           </section>
+          <section className="pisa-panel">
+            <div className="pisa-panel-head"><h3 className="pisa-panel-title">原始接口响应</h3></div>
+            <div className="pisa-panel-body space-y-3">
+              {detail.upstreamError && <Alert type="error" message={detail.upstreamError} />}
+              {detail.upstreamSteps?.length ? detail.upstreamSteps.map((step, index) => (
+                <details key={index} open={index === 0}>
+                  <summary className="cursor-pointer">{index + 1}. {step.path} · {step.response ? `HTTP ${step.response.status}` : "未收到响应"}</summary>
+                  {step.error && <Alert type="warning" message={step.error} />}
+                  {step.response?.truncated && <Alert type="warning" message="响应超出大小上限或读取不完整" />}
+                  {step.response && <><Typography.Text type="secondary">响应头</Typography.Text><pre className="pisa-mono overflow-auto text-xs">{JSON.stringify({headers:step.response.headers,setCookies:step.response.setCookies},null,2)}</pre><Typography.Text type="secondary">原始正文</Typography.Text><pre className="pisa-mono overflow-auto text-xs whitespace-pre-wrap">{step.response.body}</pre></>}
+                </details>
+              )) : !detail.upstreamError && <Typography.Text type="secondary">无原始响应（历史记录或未发起上游请求）</Typography.Text>}
+            </div>
+          </section>
         </div>
       )}
     </Drawer>

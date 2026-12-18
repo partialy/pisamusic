@@ -17,6 +17,7 @@ import {
 import type { ColumnsType } from "antd/es/table";
 import {
   DeleteOutlined,
+  DownloadOutlined,
   EyeOutlined,
   LaptopOutlined,
   LockOutlined,
@@ -33,6 +34,7 @@ import type {
 } from "../../types/config";
 import { formatTimestamp } from "../../utils/date";
 import DeviceLockModal from "../modals/DeviceLockModal";
+import DeviceExportModal from "../modals/DeviceExportModal";
 import type { DirectMessageTarget } from "../user/DirectMessageDrawer";
 
 const { Text } = Typography;
@@ -93,6 +95,7 @@ export default function DevicesTab({
       : (deviceFilter.brand ?? ""),
   );
   const [lockingDevice, setLockingDevice] = useState<DeviceInfo | DesktopDeviceInfo | null>(null);
+  const [exportingDevice, setExportingDevice] = useState<DeviceInfo | DesktopDeviceInfo | null>(null);
 
   useEffect(() => {
     setLocalSearch(deviceFilter.search ?? "");
@@ -150,6 +153,7 @@ export default function DevicesTab({
     const label=isDesktopDevice(record)?record.deviceName||record.hostname||record.id:record.deviceName||`${record.brand} ${record.model}`.trim()||record.id;
     return [
       {key:"detail",label:"设备详情",icon:<EyeOutlined/>,run:()=>onSelectDevice(record)},
+      {key:"export",label:"导出设备信息",icon:<DownloadOutlined/>,run:()=>setExportingDevice(record)},
       {key:"message",label:"发送私信",icon:<MessageOutlined/>,run:()=>onMessage({kind:desktop?"desktop_device":"android_device",id:record.id,label})},
       {key:"lock",label:record.locked?"解除设备封禁":"封禁设备",icon:record.locked?<UnlockOutlined/>:<LockOutlined/>,run:()=>{
         if(!record.locked){setLockingDevice(record);return;}
@@ -163,7 +167,7 @@ export default function DevicesTab({
       {key:"delete",label:"删除设备记录",icon:<DeleteOutlined/>,danger:true,run:()=>{context.modal.confirm({title:"确认删除该设备记录？",content:"删除后该设备所有记录将被永久移除，无法恢复。",okText:"确定删除",cancelText:"取消",okButtonProps:{danger:true},onOk:()=>onDeleteDevice(record.id)});}}
     ];
   });
-  useEffect(()=>{setLockingDevice(null);},[deviceMode]);
+  useEffect(()=>{setLockingDevice(null);setExportingDevice(null);},[deviceMode]);
   const columns: ColumnsType<DeviceInfo | DesktopDeviceInfo> = [
     {
       title: "设备",
@@ -312,7 +316,7 @@ export default function DevicesTab({
       title: "操作",
       key: "actions",
       fixed: "right",
-      width: 144,
+      width: 172,
       align: "right",
       render: (_, record) => (
         <Space size={4}>
@@ -323,6 +327,16 @@ export default function DevicesTab({
               aria-label="设备详情"
               icon={<EyeOutlined />}
               onClick={() => onSelectDevice(record)}
+            />
+          </Tooltip>
+
+          <Tooltip title="导出设备信息">
+            <Button
+              type="link"
+              size="small"
+              aria-label="导出设备信息"
+              icon={<DownloadOutlined />}
+              onClick={() => setExportingDevice(record)}
             />
           </Tooltip>
 
@@ -530,6 +544,20 @@ export default function DevicesTab({
         onClose={() => setLockingDevice(null)}
         onLock={onLockDevice}
       />
+
+      {exportingDevice ? (
+        <DeviceExportModal
+          open
+          kind={isDesktopDevice(exportingDevice) ? "desktop" : "android"}
+          deviceId={exportingDevice.id}
+          deviceLabel={
+            isDesktopDevice(exportingDevice)
+              ? exportingDevice.deviceName || exportingDevice.hostname
+              : `${exportingDevice.brand} ${exportingDevice.model}`.trim() || exportingDevice.deviceName
+          }
+          onClose={() => setExportingDevice(null)}
+        />
+      ) : null}
     </div>
   );
 }

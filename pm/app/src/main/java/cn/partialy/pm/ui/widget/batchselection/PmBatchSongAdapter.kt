@@ -1,6 +1,8 @@
 package cn.partialy.pm.ui.widget.batchselection
 
 import android.view.LayoutInflater
+import android.view.View
+import android.view.MotionEvent
 import android.view.ViewGroup
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.DiffUtil
@@ -28,20 +30,52 @@ internal class PmBatchSongAdapter(
         stateRestorationPolicy = StateRestorationPolicy.PREVENT_WHEN_EMPTY
     }
 
+    // 排序页拖动时按同步可变快照展示，避免 ListAdapter 异步差异与 notifyItemMoved 交叉。
+    private var sortable: MutableList<PmBatchSongItem>? = null
+    var onStartDrag: ((ViewHolder) -> Unit)? = null
+    var dragging = false
+    private var showHandles = false
+
+    fun submitSortable(items: List<PmBatchSongItem>, handles: Boolean) {
+        val previous = sortable.orEmpty()
+        val oldSize = previous.size
+        val oldHandles = showHandles
+        sortable = items.toMutableList()
+        showHandles = handles
+        val overlap = minOf(items.size, oldSize)
+        if (items.size > oldSize) notifyItemRangeInserted(oldSize, items.size - oldSize)
+        if (items.size < oldSize) notifyItemRangeRemoved(items.size, oldSize - items.size)
+        for (i in 0 until overlap) {
+            if (oldHandles != handles || previous[i].stableKey != items[i].stableKey) notifyItemChanged(i)
+            else if (previous[i] != items[i]) notifyItemChanged(i, Diff.getChangePayload(previous[i], items[i]))
+        }
+    }
+
+    fun movePreview(from: Int, to: Int): Boolean {
+        val rows = sortable ?: return false
+        if (from !in rows.indices || to !in rows.indices || from == to) return false
+        rows.add(to, rows.removeAt(from))
+        notifyItemMoved(from, to)
+        return true
+    }
+
+    override fun getItemCount() = sortable?.size ?: super.getItemCount()
+    private fun row(position: Int) = sortable?.get(position) ?: getItem(position)
+
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder =
         ViewHolder(
             ItemPmBatchSongBinding.inflate(LayoutInflater.from(parent.context), parent, false),
         )
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-        holder.bindFull(getItem(position))
+        holder.bindFull(row(position))
     }
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int, payloads: MutableList<Any>) {
         if (payloads.isNotEmpty() && payloads.all { it == PAYLOAD_SELECTION }) {
-            holder.bindSelectionOnly(getItem(position))
+            holder.bindSelectionOnly(row(position))
         } else {
-            holder.bindFull(getItem(position))
+            holder.bindFull(row(position))
         }
     }
 
@@ -82,6 +116,13 @@ internal class PmBatchSongAdapter(
         }
 
         fun bindSelectionOnly(item: PmBatchSongItem) = with(binding) {
+            dragHandle.isVisible = showHandles
+            dragHandle.setOnTouchListener(if (!showHandles) null else View.OnTouchListener { _, event ->
+                if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                    onStartDrag?.invoke(this@ViewHolder)
+                    true
+                } else false
+            })
             val disabled = !item.enabled
             val checked = item.selected && !disabled
             val showDisabledCheck = disabled && (item.selected || !item.trailingBadgeText.isNullOrBlank())
@@ -99,7 +140,7 @@ internal class PmBatchSongAdapter(
             batchRowRoot.isFocusable = !disabled
             batchRowRoot.setOnClickListener(
                 if (disabled) null else {
-                    { onToggle(item) }
+                    { if (!dragging) onToggle(item) }
                 },
             )
         }

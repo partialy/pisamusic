@@ -41,6 +41,7 @@ import cn.partialy.pm.model.DeviceReportRequest
 import cn.partialy.pm.model.DeviceReportResult
 import cn.partialy.pm.model.DynamicConfigInfo
 import cn.partialy.pm.model.SyncChangeInput
+import cn.partialy.pm.sync.pushWithSortParts
 import cn.partialy.pm.model.SyncChangesResult
 import cn.partialy.pm.model.SyncPushRequest
 import cn.partialy.pm.model.SyncPushResult
@@ -959,7 +960,10 @@ class ConfigManager @Inject constructor(
         return response.data
     }
 
-    suspend fun pushSyncChanges(token: String, deviceId: String, changes: List<SyncChangeInput>): SyncPushResult {
+    suspend fun pushSyncChanges(token: String, deviceId: String, changes: List<SyncChangeInput>): SyncPushResult =
+        pushWithSortParts(changes) { batch -> pushSyncBatch(token, deviceId, batch) }
+
+    private suspend fun pushSyncBatch(token: String, deviceId: String, changes: List<SyncChangeInput>): SyncPushResult {
         val response = systemCall("推送同步变更失败") {
             systemApiService.pushSyncChanges("Bearer $token", deviceId, SyncPushRequest(changes))
         }

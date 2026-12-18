@@ -1,6 +1,6 @@
 import { Descriptions, Drawer, Space, Tag, Typography } from "antd";
 import type { SongDownloadRecordItem } from "../../types/songDownloads";
-import { formatDurationMs, resolveSongCoverUrl } from "../../utils/songCover";
+import { DEFAULT_MUSIC_COVER_URL, formatDurationMs, handleMusicCoverError, resolveSongCoverUrl } from "../../utils/songCover";
 
 const { Text } = Typography;
 
@@ -16,17 +16,12 @@ export default function SongDownloadRecordDetailDrawer({ record, onClose }: Prop
     <Drawer open title="下载流水详情" onClose={onClose} width="min(100vw, 560px)">
       <div className="space-y-4">
         <div className="flex items-center gap-4 rounded-md bg-[var(--pisa-page-subtle)] p-3.5">
-          {coverSrc ? (
-            <img
-              src={coverSrc}
-              alt={record.songName}
-              className="h-16 w-16 shrink-0 rounded-md object-cover"
-            />
-          ) : (
-            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-md text-xs pisa-text-secondary">
-              无封面
-            </div>
-          )}
+          <img
+            src={coverSrc || DEFAULT_MUSIC_COVER_URL}
+            alt={record.songName}
+            className="h-16 w-16 shrink-0 rounded-md object-cover"
+            onError={handleMusicCoverError}
+          />
           <div className="min-w-0 flex-1 space-y-1">
             <div className="truncate text-base font-semibold pisa-text-primary">{record.songName || "未知歌曲"}</div>
             <div className="truncate text-xs pisa-text-secondary">

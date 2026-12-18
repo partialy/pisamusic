@@ -69,6 +69,8 @@
 
             <include layout="@layout/include_dev_banner_preview" />
 
+            <include layout="@layout/include_dev_feature_guide_preview" />
+
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -211,7 +213,7 @@
             android:layout_width="match_parent"
             android:layout_height="@dimen/home_header_bar_height"
             android:background="@android:color/transparent"
-            app:navigationIcon="@drawable/ic_back_24"
+            app:navigationIcon="@drawable/ic_chevron_left_24"
             app:title="@string/dev_debug_title" />
     </LinearLayout>
 </FrameLayout>

@@ -198,7 +198,7 @@
                             android:layout_marginBottom="-16dp"
                             android:contentDescription="@null"
                             android:importantForAccessibility="no"
-                            android:src="@drawable/ic_mine_card_heart_24"
+                            android:src="@drawable/ic_love_fill_24"
                             app:tint="@color/mine_card_rose_watermark" />
 
                         <LinearLayout
@@ -218,7 +218,8 @@
                                     android:layout_height="22dp"
                                     android:layout_gravity="center"
                                     android:contentDescription="@null"
-                                    android:src="@drawable/ic_mine_card_heart_24" />
+                                    app:tint="@android:color/white"
+                                    android:src="@drawable/ic_love_fill_24" />
                             </FrameLayout>
 
                             <LinearLayout
@@ -268,18 +269,20 @@
                                     tools:text="最近喜欢 · 出现又离开 - 梁博" />
                             </LinearLayout>
 
+                            <!-- 白色三角向右补偿 1dp，使图形重心与圆底居中。 -->
                             <ImageButton
                                 android:id="@+id/favQuickPlayButton"
                                 android:layout_width="38dp"
                                 android:layout_height="38dp"
                                 android:background="@drawable/bg_mine_quick_play_rose"
                                 android:contentDescription="@string/mine_refreshed_fav_play_cd"
-                                android:paddingStart="9dp"
-                                android:paddingTop="10dp"
-                                android:paddingEnd="11dp"
-                                android:paddingBottom="10dp"
+                                android:paddingLeft="8dp"
+                                android:paddingTop="7dp"
+                                android:paddingRight="6dp"
+                                android:paddingBottom="7dp"
                                 android:scaleType="fitCenter"
-                                android:src="@drawable/ic_mine_card_play_24" />
+                                app:tint="@android:color/white"
+                                android:src="@drawable/ic_play_anim_24" />
                         </LinearLayout>
                     </FrameLayout>
 
@@ -320,7 +323,8 @@
                                         android:layout_height="18dp"
                                         android:layout_gravity="center"
                                         android:contentDescription="@null"
-                                        android:src="@drawable/ic_mine_card_playlist_star_24" />
+                                        android:src="@drawable/ic_mine_card_playlist_star_24"
+                                        app:tint="@android:color/white" />
                                 </FrameLayout>
 
                                 <LinearLayout
@@ -386,7 +390,8 @@
                                         android:layout_height="18dp"
                                         android:layout_gravity="center"
                                         android:contentDescription="@null"
-                                        android:src="@drawable/ic_mine_card_heart_24" />
+                                        app:tint="@android:color/white"
+                                        android:src="@drawable/ic_love_fill_24" />
                                 </FrameLayout>
 
                                 <LinearLayout
@@ -459,7 +464,8 @@
                                         android:layout_height="18dp"
                                         android:layout_gravity="center"
                                         android:contentDescription="@null"
-                                        android:src="@drawable/ic_mine_card_music_24" />
+                                        app:tint="@android:color/white"
+                                        android:src="@drawable/ic_music_note_24" />
                                 </FrameLayout>
 
                                 <LinearLayout
@@ -525,7 +531,8 @@
                                         android:layout_height="18dp"
                                         android:layout_gravity="center"
                                         android:contentDescription="@null"
-                                        android:src="@drawable/ic_mine_card_download_24" />
+                                        app:tint="@android:color/white"
+                                        android:src="@drawable/ic_download_24" />
                                 </FrameLayout>
 
                                 <LinearLayout

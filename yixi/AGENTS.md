@@ -164,6 +164,13 @@
 - renderer 捕获请求、收藏、播放、歌词等错误时，UI 只显示简洁提示，同时必须通过 `reportError()` / `electronAPI.reportError()` 写入 main 日志，便于查询堆栈和上下文。
 - `electron/music/sourceFallback/` 负责酷狗在线歌曲自动换源 V2（懒加载 KG `/krm/audio`、精确 hash 搜索与按需 `/artist/detail` 官方别名补充；独立轻量 SQLite 库 `playback_source_metadata.db` 缓存曲目/歌手 7 天 LRU、失败 60s 内存节流、异常降级内存；`MATCHER_VERSION = 2` 匈牙利最大权重一对一歌手匹配、版本/Part 序号硬冲突拒绝与最多 2 轮查询规划）；全屏主播放器 `MainPlayer.vue` 支持点击「换」标弹窗说明与 `forceOriginalSource` 一键回源重播（底栏 `PlayerBar` 不显示）。验证命令：`pnpm --dir yixi test:source-fallback`。
 
+## 歌曲列表排序（2026-12-15）
+
+- 自建歌单、收藏单曲、设备本地歌曲在详情和多选工具栏共用 `LibrarySortMenu.vue` 与 `useLibrarySort.ts`。分组、在线歌单和云盘不接入此入口。多选时 `CommonSongItem.vue` 右侧手柄由 `AnimatedSortableList.vue` 统一接入 `vue-virtual-sortable@3.2.0`，150ms 让位、边缘自动滚动，搜索或操作忙碌时隐藏手柄，拖动期间列表变化则拒绝提交。放手确实移动后才按完整列表保存手动顺序，不直接变更当前播放队列。播放队列和插播列表由 `PlaySequence.vue` 工具栏的「排序 / 完成」切换同一虚拟排序组件；一起听、搜索及不足两首时禁用，切换队列退出排序，继续通过原播放命令提交绝对索引。普通浏览保留 VirtList，切换时恢复滚动位置。
+- `src/utils/librarySort.ts` 只排序副本。收藏与自建歌单在 `persistenceIpc.ts` 的统一列表读取入口排序，使搜索、详情和新队列使用相同顺序。扫描与下载合并的本地歌曲在 `MineLocalSongsPanel.vue` 仅对本机结果排序。
+- `library:sort:get/set` 由 main 捕获账号并校验身份代次、排序修订号、列表成员。SQLite `account_library_items` 复用独立 `library_sort` 行，键为 `favorites`、`local:<playlistId>`，设备本地歌曲为无账号的 `device`。顺序和模式由 `electron/database/librarySortStore.ts` 在事务内保存，保留原始曲目位置及收藏时间；切换自动排序仍保留历史手动顺序。删除曲目、歌单及清空本机库时清理对应记录。
+- 同步遵循[歌曲列表排序契约](../agents/CROSS_MODULE.md#歌曲列表排序2026-12-15)。`syncService.ts` 首次识别服务端能力后按账号补拉快照，旧服务端跳过排序推送、保留本机 outbox。未确认的手动顺序与后续模式变更合并，`librarySortUpload.ts` 负责大列表分块。收藏中的 LOCAL 键仅在当前设备保留，自建歌单使用逻辑 UUID 映射，禁止向外发送私有路径、设备曲库或未登录顺序。
+
 ## 收藏与侧栏规则补充
 
 - 收藏歌曲、收藏歌单统一写入 SQLite schema 9 的账号关系 `account_library_items`，renderer 通过 `library:favorites:*` IPC 和 `useCollectStore` 访问，不再新增文件式 `collect/*.json` 收藏持久化。
@@ -196,7 +203,7 @@
 - 顶栏刷新按钮只允许由 `MainLayout` 重建当前子路由内容，不得调用 `window.location.reload()` 或 Electron 窗口重载；刷新过程中必须保留 App 级 PlayerBar、播放状态和一起听连接。
 - `electron/music/` 封装 KG / WY / KW（含 W 旧源与 WN 新源）及 7 个试运行音源的歌曲搜索、搜索建议、播放地址解析、歌词获取，以及主页推荐、KG/WY 歌单搜索、列表、详情、歌曲列表、动态封面等基础接口，renderer 通过 `music:*` IPC 调用；验签、运行端点和后续加密逻辑保留在 main 侧。
 - 顶栏搜索联想经 `music:search-suggest` 固定使用酷狗，默认由 main 请求官方匿名接口，应急代理走旧 `/search/suggest`。顶栏按请求代次丢弃旧结果，空输入或请求失败时可继续使用搜索历史。
-- 顶栏搜索历史和联想共用卡片，实际搜索音源统一在标题上方的「源」行设置，并保存到 SQLite `basic-setting.defaultSearchOrigin`。选中项和下拉列表仅显示音源标签，千千使用 `QIAN`。搜索结果页保留类别选择，顶栏与结果页通过路由 `tab` 和 `type` 对齐，按类别及运行时能力过滤可选音源。
+- 顶栏搜索历史卡片和搜索结果页共用 `useSearchOrigins.ts` 的音源选项与标签。两个入口通过路由 `tab`、`type` 同步，按类别及运行时能力过滤可选音源。用户主动切换时保存 SQLite `basic-setting.defaultSearchOrigin`，结果页从顶部重新搜索当前关键词。选中项和下拉列表仅显示音源标签，千千使用 `QIAN`。
 - `music:playlist-tracks` 支持 `page/pageSize` 旧分页参数，也支持可选 `offset` 精确偏移；歌单详情页首屏固定快速加载 30 首，后台按最大 1000 首一批继续补齐，避免大量小分页请求。
 - renderer 侧 `src/utils/api/musicAPI.ts` 是音乐搜索、取链、歌词获取、歌单基础接口和动态封面的过渡入口，旧 `directAPI` / `proxyAPI` 仅用于尚未迁移的登录、账号等模块或失败兜底。
 - WY 歌词获取统一只调用 `/lyric/new`，该接口响应中的 `yrc.lyric`、`lrc.lyric` 与 `tlyric`/`romalrc`/`ytlrc`/`yromalrc` 分别作为逐字/普通原文与翻译/音译来源；不要再为同一首歌额外请求 `/lyric`。
@@ -365,6 +372,7 @@
 - 桌面端账号登录由 main 侧 `electron/system/systemClient.ts` 统一访问外层 `server/` 的 `/api/auth/*`，renderer 只能通过 preload 暴露的账号 IPC 发送验证码、注册、登录、刷新和退出；不要在页面、store 或旧 `mainAPI` 中直接持有 server baseURL、token 加密细节或 `/api/system/login/register` 旧接口。
 - 账号登录状态持久化到 main 侧 SQLite settings 的 `account-session`，启动后由 `useUserStore().init()` 通过 IPC 刷新 7 天账号 token；刷新失败必须清理账号态但不阻塞本地播放。
 - 用户资料页面固定为 `/user/profile` 和 `/user/editProfile`；资料读写走 main 侧账号 IPC，支持昵称、邮箱验证码换绑、上传自定义头像和恢复默认头像。自定义头像由 main 侧选择本地图片、请求 `/api/auth/avatar/upload-token`、直传七牛公开图片空间后再写入服务端资料；renderer 不直接拼 server baseURL、不持有七牛 token，也不要恢复旧的多张内置头像自选功能。
+- `ProfileView.vue` 支持复制用户 ID、显示账号返回的 `lastLoginAt` 以及绑定或换绑手机号。资料页手机号脱敏展示。绑定通过现有 `/api/auth/profile/phone-code` 和 `PATCH /api/auth/profile` 完成并应用新会话。资料页与登录卡共用 `AccountSecurityDialog.vue`，重置密码可选邮箱或手机验证码，手机号走 `/api/auth/phone-code` 与 `/api/auth/password/reset`，由 main 统一处理设备鉴权和验证码限流响应。
 - 桌面端同步能力由 main 侧 `electron/sync/syncService.ts` 统一编排，使用账号 token 调用服务端 `/api/sync/changes`，按账号 `user_id` 隔离数据；renderer 只能通过 preload 暴露的 `sync:state`、`sync:now`、`sync:clear-state` typed IPC 查看状态、手动同步和清理本地同步状态，不再提供同步码创建、加入或重置流程；本地同步游标必须按账号隔离，账号切换时重新 seed 本地 outbox。
 - `sync_outbox` 是本地待推送队列，SQLite Schema v11 新增 `sync_account_state`（取代 `settings` 的 `sync-state:<accountId>`）、`sync_entity_versions`（上行 `baseVersion`）与 `sync_op_history`（本地操作日志）；退出账号仅清理内存定时器和代次（`onAccountLogout()`），保留 SQLite 按账号隔离的 `sync_account_state` 与 `sync_outbox`，避免重登误 re-seed 复活云端删除；断网后通过指数退避及 `online` / `powerMonitor.resume` 触发补传。
 - 同步状态保存到 SQLite `sync_account_state`，本地待推送变更保存到 SQLite `sync_outbox`，本地操作历史记录到 `sync_op_history`；收藏歌曲、收藏歌单、自建歌单和自建歌单曲目变更后需要同事务写入 outbox 与操作日志并触发后台增量同步。
@@ -503,6 +511,7 @@
 - 普通容器、菜单、输入框、普通歌曲封面使用 `--radius-control`（12px），文字操作按钮使用 `--radius-pill`（999px）。Naive UI 在 `naiveThemeAdapter.ts` 统一 common/Menu 与 Button 各尺寸；普通输入框禁止 `round` 覆盖，头像、圆形图标按钮、开关、滑块、唱片、Tab/分段导航、轨道/滚动条、微型状态/来源徽标保留专用形态。
 - 一起听、下载歌曲、添加到歌单、定时关闭、均衡器复用 `src/components/common/AppModal.vue`；系统账号登录继续用动态 `$modal.create`，与声明式弹窗共用 `src/utils/appModal.ts` 的 card props/图标标题和 `src/styles/appModal.css` 壳层。不得嵌套第二层 Modal 或丢失动态实例 `destroy/onAfterLeave`（邀请登录后续接依赖）。
 - 统一左图标标题、右关闭、24px 横向内距、底部右对齐药丸操作、居中缩放与 Naive 默认遮罩/焦点管理。下载和添加歌单在提交期间禁止遮罩、Esc、右上关闭及取消；业务校验、尺寸与内部表单布局继续由所属组件控制。登录表单保留密码/验证码/注册分段，品牌精简为壳层标题与同步说明。
+- 下载弹窗复用 `MusicQualityPicker.vue`，长音质列表限制在视口高度内并独立滚动，外层表单保持可操作。
 
 - 通用弹窗统一复用 `common/AppModal.vue`：图标标题、12px 外壳、标准内距、底部药丸按钮与焦点/遮罩动画；业务通过默认内容、`header`、`footer` 插槽实现自定义 UI，不复制 Teleport/遮罩/关闭按钮。共享 `appModalProps.internalAppear=true`，确保 JS 动态创建且初始 show=true 的确认框同样播放首次居中缩放与遮罩淡入动画，不能只依赖后续 show 切换。可独立设置关闭按钮、遮罩与 ESC，忙碌流程用 `closeDisabled` 禁止交互关闭。
 - 通用提示/确认使用 `common/AppDialog.vue`（`options` + 内容/底部插槽）；命令式 `window.$dialog` 由 `utils/appDialog.ts` 和 App 常驻 `AppDialogHost` 统一承载，支持异步操作、返回 false 保留弹窗、destroy 与 onAfterLeave。收藏/图片库旧 `AppConfirmDialog.open()` Promise API 仅作兼容适配；`DialogWrapper` 也只包装共享壳层。分享与退出确认复用同一 AppModal，后续不得新增独立确认框样式。
@@ -648,6 +657,7 @@
 
 - 萤火计划规则使用 `login/capabilities.rulesText`，授权使用 `consentText` 和 `consentVersion`，确认时重新读取版本；变化时撤销旧同意，保留原授权与明细入口。
 - 2026-12-09：萤火计划中心重构对齐 Server V2 / PM 协议：`electron/credentialContribution/client.ts` 与 `leaderboardHelper.ts` 优先请求 `GET /api/music-credentials/v2/leaderboard`（仅 HTTP 404 回退 V1，V1 亦 404 返回 `null` 触发降级），相对 `avatarUrl` 基于 `serviceDiscovery` 补全绝对地址、服务端脱敏 `null` 保持 `null` 由 renderer 渲染本地默认匿名头像；`contribution:rewards` 支持按 `kg/wy/qq` 筛选。`src/views/credentialContribution/` 拆分为三栏中心（`FireflyLeaderboardTab`、`FireflyMyContributionsTab`、`FireflyRewardsTab`）及复用 `AppModal.vue` 的 `FireflyAuthModal` / `FireflyRulesModal`，复用 `ContributorGrowthSummary.vue`（5 态成长卡），深浅双主题二维码静区固定 `#FFFFFF`，关闭/卸载/切号自动取消会话停轮询。
+- 萤火贡献榜和发现页前三名共用 `FireflyRankAvatar.vue`。公开头像按接口地址展示，匿名或加载失败使用本地默认头像。
 - 2026-12-09：侧栏动态区块与顶栏宫格接入 `iconColor` 多彩图标渲染：`src/utils/sidebarIconColor.ts` 统一校验 `#RRGGBB` 并判定 SVG 显式自有颜色，`src/store/sidebarMenu.ts` 归一化透传，`SidebarDynamicIcon.vue`、`SidebarDynamicSections.vue`、`HeaderGridMenuEntry.vue` 对 `preset` / `currentColor` SVG 应用合法色值，非法或缺省回退现有语义 CSS 变量色。验证命令：`pnpm --dir yixi test:firefly-sidebar`、`pnpm --dir yixi test:theme`、`pnpm --dir yixi build:t`。
 
 ## KG/WY/QQ 三源歌手主页、专辑详情与本地收藏歌手（2026-12-09）
@@ -680,6 +690,7 @@
 
 - `pisamusic.db` Schema v13 的 `local_lyric_match` 是独立本机手动记录，按可信本地歌曲 ID/规范路径识别，不进 `sync_outbox`，不改音频和侧车。播放读取优先级：手动匹配 > 原侧车 > 自动匹配；保存/解除触发当前同曲歌词重新读取，保留翻译/音译。歌曲列表的匹配菜单仅对本地歌曲开放。
 - 主播放器歌词区右侧放大镜及右键「匹配歌词」复用歌词匹配 Modal。Schema v14 的 `online_lyric_match` 按原音源和歌曲 ID 持久保存在线手动匹配，播放优先读取本机记录并按歌词内容识别格式。Modal 的「恢复原歌词」删除对应记录并热重载；匹配仅影响播放歌词，保留原音频和下载歌词流程。
+- 主播放器歌词右键菜单始终传入数值坐标。当前曲目手动匹配优先采用播放器实际时长并换算成毫秒，缺失时使用可信曲目时长。未知或疑似秒数残留的在线时长不参与候选差值判断，列表、预览及确认弹窗共用同一规则。
 - 本地批量词图按账号/设备保留任务和单曲检查点，KG/WY 原生直连、1–3 并发，429 共享退避，暂停/取消在在途请求检查点生效，重启恢复暂停任务。人工确认保留 MANUAL、原音频及已有侧车；清理仅删除 AUTO。个人云盘上传、批量词图统一由 `electron/core/releaseFeatures.ts` 控制，打包版默认关闭，主进程 IPC 同时校验。匹配封面以本机压缩资源保存，不覆盖内嵌封面。
 - `MineCloudPanel.vue` 复用 SongList/ContextMenu，当前页搜索、排序、多选删除，上传队列按源/账号隔离、内存维护，暂停与取消不强行中断已发出的单文件上传；私有 `pc:` 禁止公共缓存/同步/公共下载队列/一起听。共享云盘搜索和投稿历史使用 v2 `list,total,offset,limit,hasMore`。
 - QQ 校验与刷新经 QQ Python 私有网关请求（X-Music-Credential、no-store、不记录凭据），刷新后校验账号一致及有效性再原子替换；过期/断网保留原凭据。QQ 加入 24 小时自动刷新，咪咕/5sing/千千仅显式启用 accountLogin 才开放网页登录，按设备/账号/音源加密隔离；未取得校验结果不得显示有效。QQ 与其他网页凭据不进入通用 KG/WY Cookie 导出接口。
@@ -751,6 +762,9 @@
   - `batchMediaMatch.ts`、`matchedCover.ts`（补充 `y.gtimg.cn`）与 `operations.ts` 接入 QQ 本地批量词图匹配（仅 KG/WY/QQ）。
   - `electron/core/releaseFeatures.ts` 已正式开放 `{ batchLocalMediaMatch: true, personalCloudUpload: true }`（打包环境手工验收后随分支合入）。
 
+## 三方会员判断（2026-12-15）
+- KG/WY 个人账号通过会员详情接口确认有效期，QQ 以登录态及明确会员标记为依据；缺字段、网络故障或矛盾返回 null（会员待确认），不再依据 vipType 判定。KG/KL 网关会员检测 `/user/vip/detail` 的实际 HTTP 502（或明确业务错误 20017）判定凭证失效，其他接口 502 或未收到响应不套用该规则。KLAUTO 使用独立概念权益，领取前后查询失败不得视为空权益或以旧记录替代新结果。
+
 ## KLAUTO（原概念会员 V1）
 
 - 本地 KLAUTO（原“概念会员”）凭据按设备和三方 userid 独立存储（main-only `safeStorage`），不绑定 Pisa Music 登录态，不写明文、日志或通用同步；已有 DFID 与设备字段在刷新中保留，不自动轮换。KLAUTO 与萤火计划完全独立，不接入萤火投稿或服务端同步。
@@ -774,6 +788,8 @@
 ## 原生歌曲评论交互 V1（开发联调）
 
 - `electron/music/songComments.ts` 四源公开和个人认证读取、楼中楼及歌曲 ID 解析固定官方原生直连；认证请求不进公共缓存或普通 HTTP 诊断。WY 使用官方账号接口确认本人 ID；QQ 使用本人请求 IsSelf，KG/KL 使用个人 userid。
+- `SongCommentsDrawer` 通过 `commentFormatter` 按用户 ID 或评论 ID 解析同一楼层已加载的作者昵称，续页后自动更新称呼。回复楼主仍按 ID 省略称呼；正文中的旧昵称仅属于引用，缺少作者资料时使用结构化目标昵称或「该用户」。
+- 楼中楼已加载的回复按点赞数降序展示，同赞保留加载顺序，分页按源端游标继续获取。
 - `songCommentEvidence.ts` 保存 main-only 有界、短期目标证据，`songCommentWrites.ts` 经 typed IPC 接收仅标识与期望账号世代，不接受 renderer 自报归属、Cookie 或请求 URL。成功/未知结果通过歌曲级持久化 epoch 定向失效主评与楼层缓存，KG/KL 共用公开池；不自动重试、代理或换源。
 - `SongCommentsDrawer.vue` / `SongCommentItem.vue` 提供固定输入栏、回复、本人删除确认与 KL 账号选择。写入 IPC 与 UI 均限制开发运行环境，正式包保持只读；真实账号写入仍待验证。V1 不支持点赞或取消点赞，点赞数仅展示；KG 设备字段兼容 mid/KUGOU_API_MID/kg_mid 与 dfid/kg_dfid，字段冲突时拒绝写入。
 - 评论未登录时保留匿名阅读，开发联调输入栏禁用编辑并提供「去登录」；KG/WY/QQ 打开现有设置-个人账号-三方账号，KL 打开独立概念账号管理。退出播放器后导航，重新进入评论时读取个人本地会话。首页推荐不在本专项范围。

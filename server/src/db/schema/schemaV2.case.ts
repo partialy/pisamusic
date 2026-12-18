@@ -11,7 +11,7 @@ import { prepareSqliteStartup } from "./sqliteStartup";
 import { sqliteExpectedFingerprint, verifySqliteCatalog } from "./sqliteBaseline";
 import { mysqlExpectedFingerprint } from "./validator";
 import { readLatestLedger, VALIDATION_REVISION } from "./ledger";
-import { SCHEMA_VERSION, schemaFingerprint, schemaFingerprintV38, schemaFingerprintV41, schemaFingerprintV42, schemaFingerprintV43 } from "./version";
+import { SCHEMA_VERSION, schemaFingerprint, schemaFingerprintV38, schemaFingerprintV41, schemaFingerprintV42, schemaFingerprintV43, schemaFingerprintV44, schemaFingerprintV45, schemaFingerprintV46 } from "./version";
 import { mysqlMigrationRegistry, runMysqlMigrations, type MigrationRow } from "./mysqlMigrationRegistry";
 
 process.env.DB_STARTUP_VALIDATION="FAST";
@@ -37,12 +37,18 @@ test("SQLite V38 to V42 records pending versions and rejects incomplete copy",as
     await db.execute("ALTER TABLE listening_fragments DROP COLUMN cover_url");
     await db.execute("ALTER TABLE user_track_stats DROP COLUMN cover_url");
     await db.execute("ALTER TABLE user_track_stats DROP COLUMN cover_updated_at");
+    await db.execute("DROP TABLE im_user_mutes");
+    await db.execute("DROP TABLE im_messages");
+    await db.execute("DROP TABLE im_conversation_members");
+    await db.execute("DROP TABLE im_conversations");
+    await db.execute("DROP TABLE im_author_channel_profiles");
+    await db.execute("DROP TABLE im_settings");
     await db.execute("DROP TABLE user_daily_activity");
     await db.execute("DROP TABLE admin_login_audit_logs");
     await db.execute("DROP TABLE download_source_match_cache");
     await db.execute("UPDATE schema_migrations SET version=38,fingerprint=?,validation_revision=NULL",[schemaFingerprintV38]);
     await boot();
-    assert.deepEqual((await db.query<{version:number}>("SELECT version FROM schema_migrations ORDER BY version")).map(x=>x.version),[38,39,40,41,42,43,44]);
+    assert.deepEqual((await db.query<{version:number}>("SELECT version FROM schema_migrations ORDER BY version")).map(x=>x.version),[38,39,40,41,42,43,44,45,46,47,48,49]);
     assert.ok((await verifySqliteCatalog(db)).passed);
     await db.execute("UPDATE app_installation SET transfer_status='incomplete' WHERE id=1");
     await assert.rejects(boot(),(e:{code?:string})=>e.code==="DB_TRANSFER_INCOMPLETE");
@@ -291,11 +297,135 @@ test("SQLite V42 -> V43 adds per-credential device binding without modifying exi
 test("SQLite V43 -> V44 adds user_daily_activity table without modifying existing users",async()=>{
   const {db,boot}=await fixture();
   try{
+    await db.execute("DROP TABLE im_user_mutes");
+    await db.execute("DROP TABLE im_messages");
+    await db.execute("DROP TABLE im_conversation_members");
+    await db.execute("DROP TABLE im_conversations");
+    await db.execute("DROP TABLE im_author_channel_profiles");
+    await db.execute("DROP TABLE im_settings");
     await db.execute("DROP TABLE user_daily_activity");
     await db.execute("UPDATE schema_migrations SET version=43,fingerprint=?,validation_revision=NULL",[schemaFingerprintV43]);
     await boot();
     assert.equal((await readLatestLedger(db))?.version,SCHEMA_VERSION);
     assert.equal(Number((await db.queryOne<{total:number}>("SELECT COUNT(*) total FROM user_daily_activity"))?.total),0);
+    assert.ok((await verifySqliteCatalog(db)).passed);
+  }finally{await db.close();}
+});
+
+test("SQLite V44 -> V45 adds contact-author IM tables without modifying existing data",async()=>{
+  const {db,boot}=await fixture();
+  try{
+    await db.execute("DROP TABLE im_user_mutes");
+    await db.execute("DROP TABLE im_messages");
+    await db.execute("DROP TABLE im_conversation_members");
+    await db.execute("DROP TABLE im_conversations");
+    await db.execute("DROP TABLE im_author_channel_profiles");
+    await db.execute("DROP TABLE im_settings");
+    await db.execute("UPDATE schema_migrations SET version=44,fingerprint=?,validation_revision=NULL",[schemaFingerprintV44]);
+    await boot();
+    assert.equal((await readLatestLedger(db))?.version,SCHEMA_VERSION);
+    for (const table of ["im_settings","im_author_channel_profiles","im_conversations","im_conversation_members","im_messages","im_user_mutes"]) {
+      assert.equal(Number((await db.queryOne<{total:number}>(`SELECT COUNT(*) total FROM ${table}`))?.total),0);
+    }
+    assert.ok((await verifySqliteCatalog(db)).passed);
+  }finally{await db.close();}
+});
+
+test("SQLite V45 -> V46 adds persistent WS and system notification columns to im_settings without losing existing row",async()=>{
+  const {db,boot}=await fixture();
+  try{
+    await db.execute("DROP TABLE im_settings");
+    await db.execute(`CREATE TABLE im_settings (
+      id INTEGER NOT NULL, enabled INTEGER NOT NULL DEFAULT 0, author_user_id TEXT DEFAULT NULL,
+      config_revision INTEGER NOT NULL DEFAULT 1, author_epoch INTEGER NOT NULL DEFAULT 0,
+      profile_revision INTEGER NOT NULL DEFAULT 1, official_nickname_override TEXT DEFAULT NULL,
+      official_avatar_file_id TEXT DEFAULT NULL, auto_release_enabled INTEGER NOT NULL DEFAULT 1,
+      release_delay_seconds INTEGER NOT NULL DEFAULT 120, max_text_length INTEGER NOT NULL DEFAULT 2000,
+      send_per_minute INTEGER NOT NULL DEFAULT 20, updated_by TEXT NOT NULL DEFAULT '',
+      updated_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (id)
+    )`);
+    await db.execute("INSERT INTO im_settings (id, enabled, author_user_id, config_revision, author_epoch) VALUES (1, 1, 'u_author', 3, 2)");
+    await db.execute("UPDATE schema_migrations SET version=45,fingerprint=?,validation_revision=NULL",[schemaFingerprintV45]);
+    await boot();
+    assert.equal((await readLatestLedger(db))?.version,SCHEMA_VERSION);
+    const row = await db.queryOne<{
+      enabled: number;
+      author_user_id: string;
+      author_persistent_ws_enabled: number;
+      system_notification_enabled: number;
+      system_notification_style: string;
+      system_notification_badge_enabled: number;
+      system_notification_hide_content: number;
+    }>("SELECT enabled, author_user_id, author_persistent_ws_enabled, system_notification_enabled, system_notification_style, system_notification_badge_enabled, system_notification_hide_content FROM im_settings WHERE id = 1");
+    assert.equal(row?.enabled, 1);
+    assert.equal(row?.author_user_id, "u_author");
+    assert.equal(row?.author_persistent_ws_enabled, 0);
+    assert.equal(row?.system_notification_enabled, 1);
+    assert.equal(row?.system_notification_style, "heads_up");
+    assert.equal(row?.system_notification_badge_enabled, 1);
+    assert.equal(row?.system_notification_hide_content, 0);
+    assert.ok((await verifySqliteCatalog(db)).passed);
+  }finally{await db.close();}
+});
+
+test("SQLite V46 -> V47 adds attachment policy and message moderation/payload columns without losing rows",async()=>{
+  const {db,boot}=await fixture();
+  try{
+    await db.execute("DROP TABLE im_settings");
+    await db.execute(`CREATE TABLE im_settings (
+      id INTEGER NOT NULL, enabled INTEGER NOT NULL DEFAULT 0, author_user_id TEXT DEFAULT NULL,
+      config_revision INTEGER NOT NULL DEFAULT 1, author_epoch INTEGER NOT NULL DEFAULT 0,
+      profile_revision INTEGER NOT NULL DEFAULT 1, official_nickname_override TEXT DEFAULT NULL,
+      official_avatar_file_id TEXT DEFAULT NULL, auto_release_enabled INTEGER NOT NULL DEFAULT 1,
+      release_delay_seconds INTEGER NOT NULL DEFAULT 120, max_text_length INTEGER NOT NULL DEFAULT 2000,
+      send_per_minute INTEGER NOT NULL DEFAULT 20, updated_by TEXT NOT NULL DEFAULT '',
+      updated_at INTEGER NOT NULL DEFAULT 0,
+      author_persistent_ws_enabled INTEGER NOT NULL DEFAULT 0,
+      system_notification_enabled INTEGER NOT NULL DEFAULT 1,
+      system_notification_style TEXT NOT NULL DEFAULT 'heads_up',
+      system_notification_badge_enabled INTEGER NOT NULL DEFAULT 1,
+      system_notification_hide_content INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (id)
+    )`);
+    await db.execute("DROP TABLE im_messages");
+    await db.execute(`CREATE TABLE im_messages (
+      id TEXT NOT NULL, conversation_id TEXT NOT NULL, seq INTEGER NOT NULL,
+      sender_user_id TEXT NOT NULL, client_message_id TEXT NOT NULL,
+      message_type TEXT NOT NULL DEFAULT 'text', content TEXT NOT NULL,
+      sender_origin TEXT NOT NULL DEFAULT 'pm', admin_operator_id TEXT DEFAULT NULL,
+      admin_operator_username TEXT DEFAULT NULL, created_at INTEGER NOT NULL,
+      PRIMARY KEY (id)
+    )`);
+    await db.execute("CREATE UNIQUE INDEX ux_im_messages_conv_seq ON im_messages (conversation_id, seq)");
+    await db.execute("CREATE UNIQUE INDEX ux_im_messages_idempotency ON im_messages (conversation_id, sender_user_id, client_message_id)");
+    await db.execute("CREATE INDEX idx_im_messages_sender_created ON im_messages (sender_user_id, created_at)");
+    await db.execute("INSERT INTO im_settings (id, enabled, author_user_id, config_revision, author_epoch) VALUES (1, 1, 'u_author', 4, 1)");
+    await db.execute("INSERT INTO im_messages (id, conversation_id, seq, sender_user_id, client_message_id, message_type, content, created_at) VALUES ('m1', 'c1', 1, 'u1', 'cid1', 'text', 'hello', 1000)");
+    await db.execute("UPDATE schema_migrations SET version=46,fingerprint=?,validation_revision=NULL",[schemaFingerprintV46]);
+    await boot();
+    assert.equal((await readLatestLedger(db))?.version,SCHEMA_VERSION);
+    const sRow = await db.queryOne<{
+      image_max_size_bytes: number;
+      file_max_size_bytes: number;
+      attachment_filter_mode: string;
+      attachment_filter_types_json: string | null;
+    }>("SELECT image_max_size_bytes, file_max_size_bytes, attachment_filter_mode, attachment_filter_types_json FROM im_settings WHERE id = 1");
+    assert.equal(sRow?.image_max_size_bytes, 10485760);
+    assert.equal(sRow?.file_max_size_bytes, 1073741824);
+    assert.equal(sRow?.attachment_filter_mode, "blacklist");
+    assert.equal(sRow?.attachment_filter_types_json, null);
+    const mRow = await db.queryOne<{
+      content: string;
+      payload_json: string | null;
+      visibility: string;
+      moderated_by: string | null;
+      moderated_at: number;
+    }>("SELECT content, payload_json, visibility, moderated_by, moderated_at FROM im_messages WHERE id = 'm1'");
+    assert.equal(mRow?.content, "hello");
+    assert.equal(mRow?.payload_json, null);
+    assert.equal(mRow?.visibility, "visible");
+    assert.equal(mRow?.moderated_by, null);
+    assert.equal(mRow?.moderated_at, 0);
     assert.ok((await verifySqliteCatalog(db)).passed);
   }finally{await db.close();}
 });

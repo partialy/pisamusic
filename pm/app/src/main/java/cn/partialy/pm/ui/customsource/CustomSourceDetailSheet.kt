@@ -220,7 +220,7 @@ internal class CustomSourceDetailSheet(
 
         if (!record.importUrl.isNullOrBlank()) {
             actions += DetailAction(
-                iconRes = R.drawable.ic_refresh_24,
+                iconRes = R.drawable.ic_restart_24,
                 title = activity.getString(R.string.custom_source_action_check_update),
                 dimmed = busy,
                 dismissFirst = true,
@@ -255,7 +255,7 @@ internal class CustomSourceDetailSheet(
         }
 
         actions += DetailAction(
-            iconRes = R.drawable.ic_info_24,
+            iconRes = R.drawable.ic_detail_24,
             title = activity.getString(R.string.custom_source_action_view_code),
             dimmed = busy,
             dismissFirst = true,

@@ -42,6 +42,8 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -316,33 +318,37 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
         if (missing.isNotEmpty()) musicController.appendSongsLazy(missing)
     }
 
-    private suspend fun loadPlaylistInitial(playlistId: String, fallbackCoverUrl: String, forceRefresh: Boolean = false) {
-        kgRepository.getPlaylistDetail(listOf(playlistId), forceRefresh, publicOnly = intent.getBooleanExtra(EXTRA_PUBLIC_ONLY, false))
-            .onSuccess { resp ->
-                val item = resp.data.firstOrNull()
-                if (item != null) {
-                    val t = item.name.ifBlank { "" }
-                    val d = item.intro.ifBlank { item.tags }.ifBlank { "" }
-                    val cover = item.pic.ifBlank { fallbackCoverUrl }
-                    withContext(Dispatchers.Main) {
-                        headerController.updateHeader(
-                            title = t,
-                            description = d,
-                            artwork = PlaylistHeaderArtwork.Remote(cover, source = SongType.KG),
-                        )
-                    }
-                }
-            }
-
-        val firstResult = withContext(Dispatchers.IO) {
+    private suspend fun loadPlaylistInitial(playlistId: String, fallbackCoverUrl: String, forceRefresh: Boolean = false) = coroutineScope {
+        val publicOnly = intent.getBooleanExtra(EXTRA_PUBLIC_ONLY, false)
+        val detailDeferred = async(Dispatchers.IO) {
+            kgRepository.getPlaylistDetail(listOf(playlistId), forceRefresh, publicOnly = publicOnly)
+        }
+        val firstDeferred = async(Dispatchers.IO) {
             kgRepository.getPlaylistTrackAll(
                 id = playlistId,
                 page = 1,
                 pagesize = FIRST_PAGE_SIZE,
                 forceRefresh = forceRefresh,
-                publicOnly = intent.getBooleanExtra(EXTRA_PUBLIC_ONLY, false),
+                publicOnly = publicOnly,
             )
         }
+        detailDeferred.await().onSuccess { resp ->
+            val item = resp.data.firstOrNull()
+            if (item != null) {
+                val t = item.name.ifBlank { "" }
+                val d = item.intro.ifBlank { item.tags }.ifBlank { "" }
+                val cover = item.pic.ifBlank { fallbackCoverUrl }
+                withContext(Dispatchers.Main) {
+                    headerController.updateHeader(
+                        title = t,
+                        description = d,
+                        artwork = PlaylistHeaderArtwork.Remote(cover, source = SongType.KG),
+                    )
+                }
+            }
+        }
+
+        val firstResult = firstDeferred.await()
         val first = firstResult.getOrNull()?.data
         val raw = first?.tracks
         withContext(Dispatchers.Main) {
@@ -387,13 +393,22 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
         allTracksLoadJob = lifecycleScope.launch {
             var failed = false
             try {
-                val pageSize = FIRST_PAGE_SIZE
+                val publicOnly = intent.getBooleanExtra(EXTRA_PUBLIC_ONLY, false)
+                val useOffsetPaging = kgRepository.supportsPlaylistOffsetPaging(publicOnly)
+                val pageSize = if (useOffsetPaging) resolveDynamicBatchSize(totalCount) else FIRST_PAGE_SIZE
                 var offset = loadedCount
                 var page = 2
                 val seen = hashSetOf<List<String>>(firstIds)
                 while (isActive && page <= 10000) {
                     val data = withContext(Dispatchers.IO) {
-                        kgRepository.getPlaylistTrackAll(id = playlistId, page = page, pagesize = pageSize, forceRefresh = forceRefresh, publicOnly = intent.getBooleanExtra(EXTRA_PUBLIC_ONLY, false)).getOrNull()?.data
+                        kgRepository.getPlaylistTrackAll(
+                            id = playlistId,
+                            page = page,
+                            pagesize = pageSize,
+                            forceRefresh = forceRefresh,
+                            publicOnly = publicOnly,
+                            offsetOverride = if (useOffsetPaging) offset.toLong() else null,
+                        ).getOrNull()?.data
                     }
                     if (data == null) { failed = true; break }
                     val raw = data.tracks
@@ -421,7 +436,7 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
 
     companion object {
         /** 首屏快速显示的歌曲数 */
-        private const val FIRST_PAGE_SIZE = 30
+        private const val FIRST_PAGE_SIZE = 50
 
         private const val EXTRA_PLAYLIST_ID = "playlist_id"
         private const val EXTRA_TITLE = "title"

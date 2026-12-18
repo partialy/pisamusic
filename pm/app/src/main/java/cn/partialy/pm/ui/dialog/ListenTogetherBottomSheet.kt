@@ -24,11 +24,11 @@ import cn.partialy.pm.listen.ListenTogetherState
 import cn.partialy.pm.listen.targetPosition
 import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.player.MusicController
+import cn.partialy.pm.ui.insets.PmImeWindowMode
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.utils.SongCoverUrl
 import coil.load
 import coil.transform.CircleCropTransformation
-import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -52,7 +52,6 @@ class ListenTogetherBottomSheet(
         if (dialog?.isShowing == true) return
         val bsDialog = PmBottomSheet.createDialog(activity)
         val binding = LayoutListenTogetherBottomSheetBinding.inflate(activity.layoutInflater)
-        PmBottomSheet.applyNavigationBarInsetPadding(binding.listenTogetherRoot)
         dialog = bsDialog
         sheetBinding = binding
 
@@ -177,7 +176,16 @@ class ListenTogetherBottomSheet(
 
         renderSheet(binding, listenTogetherManager.state.value)
         bsDialog.setContentView(binding.root)
-        bsDialog.setOnShowListener { applySheetBehavior(bsDialog) }
+        PmBottomSheet.bindIme(
+            dialog = bsDialog,
+            contentRoot = binding.listenTogetherRoot,
+            mode = PmImeWindowMode.SHEET_INTERNAL_COMPRESS,
+            maxHeightFraction = 0.85f,
+            alwaysHiddenOnShow = true,
+        )
+        bsDialog.setOnShowListener {
+            PmBottomSheet.configureExpanded(bsDialog, maxHeightFraction = 0.85f)
+        }
         observeJob?.cancel()
         observeJob = activity.lifecycleScope.launch {
             listenTogetherManager.state.collect { state ->
@@ -412,24 +420,6 @@ class ListenTogetherBottomSheet(
         val mm = totalSec / 60L
         val ss = totalSec % 60L
         return String.format(Locale.US, "%02d:%02d", mm, ss)
-    }
-
-    private fun applySheetBehavior(bsDialog: BottomSheetDialog) {
-        val bottomSheet = bsDialog.findViewById<View>(
-            com.google.android.material.R.id.design_bottom_sheet,
-        ) ?: return
-        val capHeight = (activity.resources.displayMetrics.heightPixels * 0.8f).toInt()
-        bottomSheet.layoutParams = bottomSheet.layoutParams.apply {
-            height = ViewGroup.LayoutParams.WRAP_CONTENT
-        }
-        BottomSheetBehavior.from(bottomSheet as ViewGroup).apply {
-            skipCollapsed = true
-            isFitToContents = true
-            isDraggable = true
-            maxHeight = capHeight
-            state = BottomSheetBehavior.STATE_EXPANDED
-        }
-        bottomSheet.requestLayout()
     }
 
     private fun generateRandomRoomId(): String = (100000..999999).random().toString()

@@ -2,7 +2,8 @@ import "./detailDrawer.css";
 import type {DeviceInfo,DesktopDeviceInfo} from "../../types/config";
 import {useState,type ReactNode} from "react";
 import {Button,Drawer,Space,Tabs,Alert,Spin} from "antd";
-import {ArrowLeftOutlined} from "@ant-design/icons";
+import {ArrowLeftOutlined, DownloadOutlined} from "@ant-design/icons";
+import DeviceExportModal from "../modals/DeviceExportModal";
 import {fetchAdminUserDetail,fetchDeviceDetail,fetchDesktopDeviceDetail} from "../../api/client";
 import {DetailContext,type Target} from "./detailContext";
 import {useDetailQuery} from "./useDetailQuery";
@@ -34,17 +35,22 @@ function DeviceContent({target}:{target:Extract<Target,{type:"device"}>}){
  const q=useDetailQuery<DeviceInfo|DesktopDeviceInfo>(identity(target),()=>target.kind==="desktop"?fetchDesktopDeviceDetail(target.id):fetchDeviceDetail(target.id));
  const [tab,setTab]=useState(target.tab??"overview");
  const [reviewRevision,setReviewRevision]=useState(0);
+ const [exportOpen,setExportOpen]=useState(false);
  const path="/api/admin/"+(target.kind==="desktop"?"desktop-device":"device")+"/"+encodeURIComponent(target.id);
  if(q.error)return <Alert type="error" message={q.error} action={<Button onClick={q.refresh}>重试</Button>}/>;
  if(!q.value)return <Spin/>;
- return <Tabs className="pisa-detail-tabs" activeKey={tab} onChange={setTab} items={[
+ const deviceLabel="hostname" in q.value?q.value.deviceName||q.value.hostname:`${q.value.brand} ${q.value.model}`.trim()||q.value.deviceName;
+ return <>
+ <Tabs className="pisa-detail-tabs" activeKey={tab} onChange={setTab} tabBarExtraContent={<Button size="small" icon={<DownloadOutlined/>} onClick={()=>setExportOpen(true)}>导出信息</Button>} items={[
  {key:"overview",label:"基本信息",children:<><Button loading={q.loading} onClick={q.refresh}>刷新</Button><DeviceOverview device={q.value}/></>},
  {key:"accounts",label:"关联账号",children:<UserDeviceRelationsPanel path={path+"/users"} mode="accounts"/>},
  {key:"instances",label:"安装实例",children:<DeviceInstancePanel path={path+"/instances"} active={tab==="instances"} externalRevision={reviewRevision} onReviewed={()=>setReviewRevision(v=>v+1)}/>},
  {key:"legacy",label:"历史批次",children:<DeviceLegacyBatchPanel path={path+"/instances/legacy-batches"} active={tab==="legacy"} revision={reviewRevision} onReviewed={()=>setReviewRevision(v=>v+1)}/>},
  {key:"audit",label:"审计日志",children:<UserDeviceAuditPanel path={path+"/audit-logs"}/>},
  {key:"messages",label:"私信记录",children:<DetailMessagesPanel id={target.id} kind={target.kind==="desktop"?"desktop_device":"android_device"}/>},
- ]}/>;
+ ]}/>
+ <DeviceExportModal open={exportOpen} kind={target.kind} deviceId={target.id} deviceLabel={deviceLabel} onClose={()=>setExportOpen(false)}/>
+ </>;
 }
 export default function AdminDetailDrawerProvider({children}:{children:ReactNode}){
  const [stack,setStack]=useState<Target[]>([]);

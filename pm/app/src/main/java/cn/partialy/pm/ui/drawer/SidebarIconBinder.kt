@@ -172,6 +172,7 @@ object SidebarIconBinder {
         val resource = when (key) {
             SidebarBuiltinKeys.IMPORT_PLAYLISTS -> R.color.settings_home_icon_download
             SidebarBuiltinKeys.FIREFLY, SidebarBuiltinKeys.KL_AUTO -> R.color.settings_home_icon_theme
+            SidebarBuiltinKeys.CONTACT_AUTHOR -> R.color.settings_home_icon_playback
             SidebarBuiltinKeys.LINK_IMPORT -> R.color.settings_home_icon_playback
             SidebarBuiltinKeys.SLEEP_TIMER -> R.color.settings_home_icon_lyrics
             SidebarBuiltinKeys.THEME -> R.color.settings_home_icon_appearance

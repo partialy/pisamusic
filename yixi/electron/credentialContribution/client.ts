@@ -62,8 +62,12 @@ export const contributionClient = {
     return isLocalContributionId(id)?local.sendSms(id,phone.trim()):request<ContributionSession>("/login/sessions/" + safeId(id) + "/sms/send", "POST", { phone: phone.trim() });
   },
   verifySms(id: string, code: string, selectedUserid?:string) {
-    if (typeof code !== "string" || (!/^\d{4,8}$/.test(code.trim()) && !(isLocalContributionId(id)&&selectedUserid))) throw new Error("请输入有效验证码");
-    return isLocalContributionId(id)?local.verifySms(id,code.trim(),selectedUserid):request<ContributionSession>("/login/sessions/" + safeId(id) + "/sms/verify", "POST", { code: code.trim() });
+    if (typeof code !== "string" || (!/^\d{4,8}$/.test(code.trim()) && !selectedUserid)) throw new Error("请输入有效验证码");
+    if (isLocalContributionId(id)) return local.verifySms(id, code.trim(), selectedUserid);
+    return request<ContributionSession>("/login/sessions/" + safeId(id) + "/sms/verify", "POST", {
+      code: code.trim(),
+      ...(selectedUserid ? { selectedUserid } : {}),
+    });
   },
   cancel: (id: string) => isLocalContributionId(id)?local.cancel(id):request<ContributionSession | { canceled: boolean }>("/login/sessions/" + safeId(id), "DELETE"),
   rewards(offset: number, source?: string) {

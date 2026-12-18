@@ -116,7 +116,7 @@ import { computed, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { NButton, NEmpty, NIcon } from "naive-ui";
 import { ArrowLeft, ChevronRight, Play, RefreshCw, SquarePen } from "lucide-vue-next";
-import defaultAlbumImg from "@/assets/images/album.jpg";
+import defaultAlbumImg from "@/assets/images/default-cover.webp";
 import ExpandableSearchInput from "@/components/common/ExpandableSearchInput.vue";
 import SongList from "@/components/list/SongList.vue";
 import BatchSegmentedActions, {

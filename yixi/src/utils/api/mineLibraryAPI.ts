@@ -125,6 +125,12 @@ export async function selectPlaylistCover() {
   return invokeMineApi("selectPlaylistCover", {}, () => window.electronAPI.selectManagedPlaylistCover());
 }
 
+export async function importPlaylistCover(data: ArrayBuffer) {
+  return invokeMineApi("importPlaylistCover", { byteLength: data.byteLength }, () =>
+    window.electronAPI.importManagedPlaylistCover(data),
+  );
+}
+
 function normalizeTags(tags?: CommonPlaylist["tags"]) {
   const tagNames = new Set<string>();
   return (tags || [])

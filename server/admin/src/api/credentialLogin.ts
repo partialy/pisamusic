@@ -2,7 +2,7 @@ import {
   cancelKgLiteLogin, cancelSourceLogin, checkKgLiteLogin, commitKgLiteLogin, commitSourceLogin,
   getKgLiteLoginSettings, getSourceLoginSettings, pollSourceLogin, saveKgLiteLoginSettings, saveSourceLoginSettings,
   sendSourceLoginSms, startKgLiteLogin, startSourceLogin, verifyKgLiteLogin, verifySourceLoginSms,
-  type KgLiteLoginSnapshot, type KgLiteLoginStep, type LoginSource, type SourceLoginSettings,
+  type KgLiteLoginSnapshot, type KgLiteLoginStep, type LoginSource, type SmsAccountCandidate, type SourceLoginSettings,
 } from "./musicCredentials";
 
 export type CredentialLoginSource = LoginSource | "kg-lite";
@@ -12,6 +12,7 @@ export type CredentialLoginSession = {
   expiresAt: number;
   state: string;
   qrImage?: string;
+  candidates?: SmsAccountCandidate[];
   accountHint?: string;
   response?: CredentialLoginResponse;
 };
@@ -32,7 +33,7 @@ export function credentialLoginApi(source: CredentialLoginSource) {
       createQr: () => startKgLiteLogin({ method: "qr" }).then(normalizeKgLite),
       sendSms: (phone: string) => startKgLiteLogin({ method: "sms", phone }).then(normalizeKgLite),
       poll: (id: string, signal: AbortSignal) => checkKgLiteLogin(id, signal).then(normalizeKgLite),
-      verifySms: (id: string, code: string) => verifyKgLiteLogin(id, code).then(normalizeKgLite),
+      verifySms: (id: string, code: string, selectedUserid?: string) => verifyKgLiteLogin(id, code, selectedUserid).then(normalizeKgLite),
       commit: commitKgLiteLogin,
       cancel: cancelKgLiteLogin,
     };

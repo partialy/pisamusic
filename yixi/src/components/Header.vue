@@ -54,7 +54,7 @@
                 :disabled="!searchOriginOptions.length"
                 :value="searchOrigin ?? null"
                 :options="searchOriginOptions"
-                :render-label="renderOriginLabel"
+                :render-label="renderSearchOriginLabel"
                 @update:value="handleSearchOriginChange"
               />
             </div>
@@ -96,6 +96,10 @@
       </n-button>
       <!-- 顶栏快捷入口（位于快捷设置左侧） -->
       <HeaderGridMenuEntry />
+      <!-- 联系作者 IM 入口 -->
+      <ImHeaderEntry />
+      <!-- 站内通知中心入口 -->
+      <NotificationHeaderEntry />
       <!-- 反馈未读入口：有未读才显示，无未读完全不渲染 -->
       <FeedbackUnreadEntry v-if="feedbackHasUnread" />
       <!-- 快捷设置（合并定时关闭与原设置下拉功能） -->
@@ -112,7 +116,7 @@
               circle
               aria-label="快捷设置"
               class="quick-setting-btn"
-              :class="{ 'has-active-timer': sleepTimerStore.isActive }"
+              :class="{ 'has-active-timer': sleepTimerStore.isActive || lanLinkStore.isActive }"
             >
               <template #icon>
                 <n-icon :component="WrenchIcon" class="icon" />
@@ -142,6 +146,14 @@
       <ElectronOperation></ElectronOperation>
     </div>
     <SleepTimerModal v-model:show="sleepTimerVisible" />
+    <AppModal
+      v-model:show="lanLinkVisible"
+      title="内网组播"
+      :icon="RadioIcon"
+      :width="lanLinkStore.isHost ? 660 : 520"
+    >
+      <LanLinkPanel />
+    </AppModal>
     <PlaylistLinkImportDialog v-model:show="playlistImportVisible" />
     <n-modal v-model:show="themeVisible" preset="card" title="主题外观" style="width: min(360px, 90vw)">
       <ThemeModeSegmented :model-value="themeStore.mode" @update:model-value="handleActionTheme" />
@@ -158,10 +170,14 @@
 <script setup lang="ts">
 import { onUnmounted } from "vue";
 import SearchHistoryPopover from "./search/SearchHistoryPopover.vue";
-import { useSearchOrigins, type SearchOriginOption } from "./search/useSearchOrigins";
+import { renderSearchOriginLabel, useSearchOrigins } from "./search/useSearchOrigins";
 import ElectronOperation from "./ElectronOperation.vue";
 import { SleepTimerModal } from "./sleepTimer";
+import AppModal from "./common/AppModal.vue";
+import LanLinkPanel from "./lanLink/LanLinkPanel.vue";
 import HeaderGridMenuEntry from "./sidebar/HeaderGridMenuEntry.vue";
+import ImHeaderEntry from "./im/ImHeaderEntry.vue";
+import NotificationHeaderEntry from "./notifications/NotificationHeaderEntry.vue";
 import FeedbackUnreadEntry from "./feedback/FeedbackUnreadEntry.vue";
 import PlaylistLinkImportDialog from "./playList/PlaylistLinkImportDialog.vue";
 import ThemeModeSegmented from "./setting/basic/ThemeModeSegmented.vue";
@@ -185,8 +201,6 @@ import {
   NSelect,
   NTooltip,
   type DropdownOption,
-  type SelectOption,
-  type SelectGroupOption,
 } from "naive-ui";
 import { useRoute, useRouter } from "vue-router";
 import { getAccountDisplayName } from "@/types/account";
@@ -211,8 +225,8 @@ import {
   LogOutOutline as LogoutIcon,
   PersonCircleOutline as UserIcon,
 } from "@vicons/ionicons5";
-import { Sliders as EqualizerIcon, Wrench as WrenchIcon } from "lucide-vue-next";
-import { computed, h, onMounted, ref, watch } from "vue";
+import { Radio as RadioIcon, Sliders as EqualizerIcon, Wrench as WrenchIcon } from "lucide-vue-next";
+import { computed, onMounted, ref, watch } from "vue";
 import type { ListeningSummary } from "@/types/listening";
 import avatarImg from "../assets/defaultAdminAvatar.jpg";
 import { renderIcon } from "@/utils/common";
@@ -220,6 +234,7 @@ import electronAPI from "@/utils/electron";
 import { searchSuggest } from "@/utils/api/musicAPI";
 import {
   useEqualizerStore,
+  useLanLinkStore,
   useThemeStore,
   useUserStore,
   useSidebarMenuStore,
@@ -236,6 +251,7 @@ import { storeToRefs } from "pinia";
 const userStore = useUserStore();
 const themeStore = useThemeStore();
 const equalizerStore = useEqualizerStore();
+const lanLinkStore = useLanLinkStore();
 const sidebarMenuStore = useSidebarMenuStore();
 const sleepTimerStore = useSleepTimerStore();
 const { openSettingsDialog } = useSettingsDialog();
@@ -259,6 +275,7 @@ const development = import.meta.env.DEV;
 
 // 未登录不展示反馈红点；登录后读取当前账号未读总数
 onMounted(() => {
+  void lanLinkStore.init();
   if (isLogin.value) void syncFeedbackUnread(false);
 });
 watch(() => userInfo.value.id, (id) => {
@@ -292,6 +309,7 @@ const {
   sleepTimerVisible,
   linkImportVisible: playlistImportVisible,
   themeVisible,
+  lanLinkVisible,
 } = useActionDialogs();
 function handleActionTheme(value: ThemeMode) {
   void themeStore.setMode(value);
@@ -312,13 +330,6 @@ const searchOrigin = computed(() => {
   const queryOrigin = route.path === "/search" && typeof route.query.tab === "string" ? route.query.tab : undefined;
   return resolveOrigin(searchType.value, queryOrigin || settingStore.basic.defaultSearchOrigin);
 });
-
-function renderOriginLabel(option: SelectOption | SelectGroupOption) {
-  const item = option as unknown as SearchOriginOption;
-  return h("span", {
-    style: `display: inline-block; min-width: 22px; padding: 0 4px; text-align: center; border-radius: 4px; font-size: 11px; font-weight: 700; line-height: 16px; color: ${item.color}; border: 1px solid ${item.color};`,
-  }, item.label);
-}
 
 function handleSearchOriginChange(value: string) {
   if (!searchOriginOptions.value.some((option) => option.value === value)) return;
@@ -480,6 +491,11 @@ const quickSettingOptions = computed(() => {
   const link = sidebarMenuStore.builtinItem("link_import");
   const theme = sidebarMenuStore.builtinItem("theme");
   const dark = themeStore.resolvedColorScheme === "dark";
+  const lanLinkLabel = lanLinkStore.isHost
+    ? `内网组播（主设备 · ${lanLinkStore.snapshot.members.length}台）`
+    : lanLinkStore.isClient
+      ? "内网组播（同步中）"
+      : "内网组播";
   const options: DropdownOption[] = [
     ...(showSleepEntry
       ? [
@@ -493,6 +509,11 @@ const quickSettingOptions = computed(() => {
           },
         ]
       : []),
+    {
+      label: lanLinkLabel,
+      key: "lan-link",
+      icon: renderIcon(RadioIcon, lanLinkStore.isActive ? { color: "var(--color-primary)" } : undefined),
+    },
     ...(sidebarMenuStore.showBuiltinEntry("link_import") ? [{
       label: sidebarBuiltinLabel(link, "链接导入歌单"),
       key: "playlist-import",
@@ -567,6 +588,8 @@ const handleSelect = async (key: string) => {
 const handleSetting = (key: string) => {
   if (key === "sleep-timer") {
     sleepTimerVisible.value = true;
+  } else if (key === "lan-link") {
+    lanLinkVisible.value = true;
   } else if (key === "playlist-import") {
     playlistImportVisible.value = true;
   } else if (key === "app-share") {

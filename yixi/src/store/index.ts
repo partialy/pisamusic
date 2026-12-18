@@ -11,6 +11,7 @@ import { useMineLibraryStore } from "./mineLibrary";
 import { useUserStore } from "./user";
 import { useShortcutStore } from "./shortcut";
 import { useListenTogetherStore } from "./listenTogether";
+import { useLanLinkStore } from "./lanLink";
 import { useSleepTimerStore } from "./sleepTimer";
 import { useEqualizerStore } from "./equalizerStore";
 import { useDesktopLyricStore } from "./desktopLyric";
@@ -20,6 +21,8 @@ import { useDiscoverStore } from "./discover";
 import { useFavoriteArtistsStore } from "./favoriteArtists";
 import { useQaStore } from "./qa";
 import { useCustomSourceStore } from "./customSourceStore";
+import { useImStore } from "./im";
+import { useNotificationStore } from "./notifications";
 
 export {
   useSettingStore,
@@ -37,6 +40,7 @@ export {
   useUserStore,
   useShortcutStore,
   useListenTogetherStore,
+  useLanLinkStore,
   useSleepTimerStore,
   useEqualizerStore,
   useSidebarMenuStore,
@@ -44,4 +48,6 @@ export {
   useFavoriteArtistsStore,
   useQaStore,
   useCustomSourceStore,
+  useImStore,
+  useNotificationStore,
 };

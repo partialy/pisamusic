@@ -88,7 +88,7 @@ stages:
     - ""
     - "ssh $SSH_OPTS \"${SERVER_USER}@${SERVER_HOST}\" \\"
     - "  \"sed -i 's/\\r$//' /tmp/deploy-server.sh && chmod +x /tmp/deploy-server.sh\
-      \ && SKIP_DB_BACKUP=${SKIP_DB_BACKUP:-0} FORCE_INSTALL=${FORCE_INSTALL:-0} /tmp/deploy-server.sh\
+      \ && FORCE_INSTALL=${FORCE_INSTALL:-0} /tmp/deploy-server.sh\
       \ /tmp/server-release.tar.gz\""
     notify:
     - type: dingtalk

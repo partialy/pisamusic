@@ -25,8 +25,13 @@ export const schema = {
             "search": "搜索",
             "player": "播放页面",
             "announcements": "系统公告",
+            "notifications": "站内通知",
             "profile": "个人资料",
+            "edit_profile": "编辑个人资料",
             "login": "登录",
+            "register": "账号注册",
+            "reset_password": "找回密码",
+            "feedback": "意见反馈",
             "about": "关于",
             "checkin": "签到",
             "faq": "问答",
@@ -34,12 +39,17 @@ export const schema = {
             "concept_vip": "概念会员",
             "cloud_music": "音乐空间",
             "playlist_square": "歌单广场",
+            "playlist_explore": "歌单分类广场",
+            "recommend_playlists": "推荐歌单",
+            "recommend_songs": "每日推荐歌曲",
             "personal_cloud": "个人云盘",
             "downloads": "下载管理",
             "local_music": "本地音乐",
             "favorites": "我的收藏",
             "favorite_playlists": "收藏歌单",
             "favorite_artists": "收藏歌手",
+            "kg_account": "KG 账号空间",
+            "wy_account": "WY 账号空间",
             "playlist_management": "歌单管理",
             "local_playlist_management": "本地歌单管理",
             "favorites_management": "收藏歌曲管理",
@@ -51,28 +61,40 @@ export const schema = {
             "cached_songs": "已缓存歌曲",
             "local_media_match": "本地批量词图匹配",
             "local_music_scan": "本地音乐导入扫描",
-            "audio_analysis": "音频分析",
+            "labs_settings": "实验室",
+            "audio_analysis": "音频分析实验室",
             "nfc_center": "NFC 音乐贴纸",
+            "diagnostics_settings": "诊断与日志",
             "log_center": "日志中心",
+            "dev_debug": "开发者调试",
             "settings": "设置",
+            "account_settings": "个人账号设置",
             "playback_settings": "播放设置",
             "download_settings": "下载设置",
             "appearance_settings": "外观设置",
             "player_settings": "播放器设置",
             "lyric_settings": "歌词设置",
             "lyric_color_presets": "歌词颜色预设",
+            "desktop_lyric_settings": "桌面歌词设置",
+            "playerbar_lyric_settings": "底栏歌词设置",
             "status_bar_lyric": "状态栏歌词",
             "bluetooth_lyric": "车载蓝牙歌词",
             "bluetooth_lyric_devices": "蓝牙歌词设备",
             "player_theme": "播放器主题",
             "audio_effects": "音效设置",
+            "basic_audio_effects": "基础调音",
             "advanced_audio_effects": "高级调音",
+            "audio_effect_peq": "参数均衡器 PEQ",
+            "audio_effect_tone": "音色增强",
+            "audio_effect_spatial": "空间音效",
+            "audio_effect_reverb": "环境混响",
+            "audio_effect_output": "输出与保护",
+            "audio_effect_presets": "音效预设管理",
+            "shortcut_settings": "快捷键设置",
             "cache_management": "存储与缓存",
             "data_management": "数据管理",
             "favorites_sync": "数据同步",
             "third_party_accounts": "第三方账号",
-            "labs_settings": "实验室",
-            "diagnostics_settings": "诊断与日志",
             "permission_settings": "权限查看"
           },
           "label": "页面",
@@ -123,8 +145,13 @@ export const schema = {
             "search",
             "player",
             "announcements",
+            "notifications",
             "profile",
+            "edit_profile",
             "login",
+            "register",
+            "reset_password",
+            "feedback",
             "about"
           ],
           "音乐与发现": [
@@ -134,12 +161,17 @@ export const schema = {
             "concept_vip",
             "cloud_music",
             "playlist_square",
+            "playlist_explore",
+            "recommend_playlists",
+            "recommend_songs",
             "personal_cloud",
             "downloads",
             "local_music",
             "favorites",
             "favorite_playlists",
-            "favorite_artists"
+            "favorite_artists",
+            "kg_account",
+            "wy_account"
           ],
           "管理与工具": [
             "playlist_management",
@@ -152,37 +184,57 @@ export const schema = {
             "feedback_history",
             "cached_songs",
             "local_media_match",
-            "local_music_scan",
+            "local_music_scan"
+          ],
+          "实验室与诊断": [
+            "labs_settings",
             "audio_analysis",
             "nfc_center",
-            "log_center"
+            "diagnostics_settings",
+            "log_center",
+            "dev_debug"
           ],
           "设置中心": [
             "settings",
+            "account_settings",
             "playback_settings",
             "download_settings",
             "appearance_settings",
             "player_settings",
             "lyric_settings",
             "lyric_color_presets",
+            "desktop_lyric_settings",
+            "playerbar_lyric_settings",
             "status_bar_lyric",
             "bluetooth_lyric",
             "bluetooth_lyric_devices",
             "player_theme",
             "audio_effects",
+            "basic_audio_effects",
             "advanced_audio_effects",
+            "audio_effect_peq",
+            "audio_effect_tone",
+            "audio_effect_spatial",
+            "audio_effect_reverb",
+            "audio_effect_output",
+            "audio_effect_presets",
+            "shortcut_settings",
             "cache_management",
             "data_management",
             "favorites_sync",
             "third_party_accounts",
-            "labs_settings",
-            "diagnostics_settings",
             "permission_settings"
           ]
         }
       },
       "optionPlatforms": {
         "page": {
+          "register": [
+            "android"
+          ],
+          "reset_password": [
+            "android"
+          ],
           "permission_settings": [
             "android"
           ],
@@ -197,6 +249,15 @@ export const schema = {
           ],
           "nfc_center": [
             "android"
+          ],
+          "shortcut_settings": [
+            "desktop"
+          ],
+          "desktop_lyric_settings": [
+            "desktop"
+          ],
+          "playerbar_lyric_settings": [
+            "desktop"
           ]
         }
       },
@@ -302,6 +363,7 @@ export const schema = {
           "required": true,
           "options": {
             "auto_next_no_source": "无源自动下一曲",
+            "keep_screen_on": "保持屏幕常亮",
             "audio_coexistence": "音频焦点与共存",
             "auto_switch_list": "自动切换播放列表",
             "playback_quality_kg": "酷狗播放音质",
@@ -314,6 +376,7 @@ export const schema = {
             "download_lyrics": "同时下载歌词",
             "write_cover": "写入音频封面",
             "write_tags": "写入音频标签",
+            "write_lyrics": "写入内嵌歌词",
             "folder_access": "目录访问权限",
             "storage_mode": "下载存储模式",
             "download_quality_kg": "酷狗下载音质",
@@ -325,9 +388,11 @@ export const schema = {
             "header_frosted_glass": "顶栏磨砂",
             "bottom_nav_frosted_glass": "底栏磨砂",
             "header_edge_feather": "边缘羽化",
+            "header_feather_height": "边缘羽化高度",
             "app_background": "应用背景与壁纸",
             "low_power": "低能耗模式",
             "logo_animation": "品牌 Logo 动画",
+            "perf_panel": "渲染性能监控面板",
             "player_appearance": "播放页外观",
             "dynamic_background_settings": "动态背景设置",
             "player_cover_linkage": "封面联动转场",
@@ -347,8 +412,10 @@ export const schema = {
             "account_sync": "账号与收藏同步",
             "backup_restore": "本地备份与恢复",
             "third_party_accounts": "第三方音乐账号",
+            "kl_accounts": "KL 多账号管理",
             "audio_analysis": "音频分析",
             "log_center": "诊断日志中心",
+            "fault_report": "立即故障上报",
             "nfc_center": "NFC 音乐贴纸",
             "shortcuts": "全局快捷键"
           },
@@ -368,6 +435,7 @@ export const schema = {
           "allowedValues": {
             "playback": [
               "auto_next_no_source",
+              "keep_screen_on",
               "audio_coexistence",
               "auto_switch_list",
               "playback_quality_kg",
@@ -382,6 +450,7 @@ export const schema = {
               "download_lyrics",
               "write_cover",
               "write_tags",
+              "write_lyrics",
               "folder_access",
               "storage_mode",
               "download_quality_kg",
@@ -395,9 +464,11 @@ export const schema = {
               "header_frosted_glass",
               "bottom_nav_frosted_glass",
               "header_edge_feather",
+              "header_feather_height",
               "app_background",
               "low_power",
-              "logo_animation"
+              "logo_animation",
+              "perf_panel"
             ],
             "player": [
               "player_appearance",
@@ -424,17 +495,22 @@ export const schema = {
             "data": [
               "account_sync",
               "backup_restore",
-              "third_party_accounts"
+              "third_party_accounts",
+              "kl_accounts"
             ],
             "diagnostics": [
               "audio_analysis",
               "log_center",
+              "fault_report",
               "nfc_center",
               "shortcuts"
             ]
           },
           "valuePlatforms": {
             "playback": {
+              "keep_screen_on": [
+                "android"
+              ],
               "audio_coexistence": [
                 "android"
               ],
@@ -490,6 +566,9 @@ export const schema = {
               "header_edge_feather": [
                 "android"
               ],
+              "header_feather_height": [
+                "android"
+              ],
               "app_background": [
                 "desktop"
               ],
@@ -497,6 +576,9 @@ export const schema = {
                 "desktop"
               ],
               "logo_animation": [
+                "desktop"
+              ],
+              "perf_panel": [
                 "desktop"
               ]
             },
@@ -536,9 +618,15 @@ export const schema = {
             "data": {
               "third_party_accounts": [
                 "desktop"
+              ],
+              "kl_accounts": [
+                "desktop"
               ]
             },
             "diagnostics": {
+              "fault_report": [
+                "android"
+              ],
               "nfc_center": [
                 "android"
               ],

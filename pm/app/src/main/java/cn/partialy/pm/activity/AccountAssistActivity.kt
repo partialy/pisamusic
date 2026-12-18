@@ -179,7 +179,7 @@ class AccountAssistActivity : BaseActivity() {
             }.onFailure { error ->
                 sendCodeLoading.setLoading(false)
                 (error as? ConfigManager.ApiException)?.retryAfterSeconds?.takeIf { it > 0 }?.let { startCodeCountDown(System.currentTimeMillis() + it * 1000L) }
-                PmMessage.error(this@AccountAssistActivity, error.message ?: getString(R.string.account_assist_code_send_failed))
+                PmMessage.error(this@AccountAssistActivity, error.message ?: getString(R.string.get_verification_code_failed))
             }
         }
     }
@@ -303,7 +303,7 @@ class AccountAssistActivity : BaseActivity() {
             override fun onFinish() {
                 codeCountingDown = false
                 binding.accountAssistSendCodeButton.isEnabled = true
-                binding.accountAssistSendCodeButton.setText(R.string.account_assist_send_code)
+                binding.accountAssistSendCodeButton.setText(R.string.get_verification_code)
             }
         }.also { it.start() }
     }

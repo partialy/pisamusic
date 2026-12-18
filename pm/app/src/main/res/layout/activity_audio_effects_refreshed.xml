@@ -529,7 +529,7 @@
                                 android:layout_height="17dp"
                                 android:layout_gravity="center"
                                 android:contentDescription="@null"
-                                android:src="@drawable/ic_home_radar_24"
+                                android:src="@drawable/ic_scan_radio_24"
                                 app:tint="@color/settings_tone_sky_fg" />
                         </FrameLayout>
 
@@ -606,7 +606,7 @@
                                 android:layout_height="17dp"
                                 android:layout_gravity="center"
                                 android:contentDescription="@null"
-                                android:src="@drawable/ic_home_24"
+                                android:src="@drawable/ic_nav_home_24"
                                 app:tint="@color/settings_tone_amber_fg" />
                         </FrameLayout>
 
@@ -765,7 +765,7 @@
             android:layout_width="match_parent"
             android:layout_height="@dimen/home_header_bar_height"
             android:background="@android:color/transparent"
-            app:navigationIcon="@drawable/ic_back_24"
+            app:navigationIcon="@drawable/ic_chevron_left_24"
             app:title="@string/audio_effects_title">
 
             <cn.partialy.pm.ui.widget.PmSegmentedControl

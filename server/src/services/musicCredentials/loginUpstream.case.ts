@@ -9,12 +9,9 @@ test("KG/WY QR 创建、轮询、隔离及状态映射",async()=>{
   const a=session(source),b=session(source);
   const fake:typeof fetch=async(input,init)=>{
    const url=new URL(String(input));const path=url.pathname;
-   if (source === "kg") {
-    assert.ok(url.searchParams.get("pisa_login_nonce"));
-    assert.equal(new Headers(init?.headers).get("x-apicache-bypass"), "1");
-   } else {
-    assert.equal(url.searchParams.has("pisa_login_nonce"), false);
-   }
+   assert.ok(url.searchParams.get("pisa_login_nonce"));
+   assert.ok(url.searchParams.get("timestamp"));
+   assert.equal(new Headers(init?.headers).get("x-apicache-bypass"), "1");
    if(path.endsWith("/key"))return reply(source==="kg"?{status:1,data:{qrcode:"fixture-key"}}:{code:200,data:{unikey:"fixture-key"}},["device=fixture; Path=/"]);
    assert.equal(new Headers(init?.headers).get("Cookie"),"device=fixture");
    assert.equal(url.searchParams.get("key"),"fixture-key");
@@ -125,4 +122,35 @@ test("直连不发送网关签名，上游 401 仅返回安全的阶段与状态
     assert.doesNotMatch(error.message, /fixture-private-upstream-body/);
     return true;
   });
+});
+
+test("KG 短信 34175 进入 SELECT_ACCOUNT，选定 userid 后完成授权并清零敏感字段", async () => {
+  const s = session("kg");
+  const fake: typeof fetch = async (input, init) => {
+    const path = new URL(String(input)).pathname;
+    const body = init?.body ? JSON.parse(String(init.body)) : {};
+    if (path === "/captcha/sent") return reply({ status: 1, error_code: 0 });
+    if (path === "/login/cellphone") {
+      if (!body.userid) {
+        return reply({
+          status: 0,
+          error_code: 34175,
+          data: { userid_list: [{ userid: 201, nickname: "A号" }, { userid: "202", nickname: "B号" }, { userid: "bad" }] },
+        });
+      }
+      assert.equal(body.userid, "202");
+      return reply({ status: 1, error_code: 0, data: { userid: 202, token: "tok202", t1: "x" } });
+    }
+    return reply({ status: 1, error_code: 0, data: { userid: 202 } });
+  };
+  await sendSms(s, "13800000000", fake);
+  await verifySms(s, "654321", fake);
+  assert.equal(s.state, "SELECT_ACCOUNT");
+  assert.deepEqual(s.candidates, [{ userid: "201", nickname: "A号" }, { userid: "202", nickname: "B号" }]);
+  await verifySms(s, s.lastCode!, fake, "202");
+  assert.equal(s.state, "AUTHORIZED");
+  assert.equal(s.account, "202");
+  assert.equal(s.lastCode, undefined);
+  assert.equal(s.candidates, undefined);
+  assert.equal(s.phone, undefined);
 });

@@ -66,8 +66,7 @@ export async function listSongComments(input: CommentRequest): Promise<CommentPa
     routeOperation: "comments",
   });
 
-  if(input.selectedLiteId!==undefined&&(source!=="kg-lite"||typeof input.selectedLiteId!=="string"||!/^[1-9][0-9]{0,29}$/.test(input.selectedLiteId)))throw new Error("评论账号无效");
-  const session = captureCommentAccount(source,input.selectedLiteId);
+  const session = captureCommentAccount(source);
   const cookie=session?.cookie??"";
   const epoch=commentEpoch(source,songId);
   const ownerId=source==="wy"&&session ? await nativeWyCommentAccountId(cookie).catch(()=>null)??undefined : session?.userId||undefined;
@@ -120,6 +119,6 @@ export async function listSongComments(input: CommentRequest): Promise<CommentPa
     result => result.items.length > 0 && result.items.every(item => !item.audioUrl && !item.images?.length &&
       !item.avatar.includes("?")),
     loader);
-  if(commentEpoch(source,songId)!==epoch||captureCommentAccount(source,input.selectedLiteId))throw new Error("评论已变化，请刷新");
+  if(commentEpoch(source,songId)!==epoch||captureCommentAccount(source))throw new Error("评论已变化，请刷新");
   return cached;
 }

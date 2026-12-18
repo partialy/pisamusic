@@ -2,7 +2,7 @@ import { randomInt } from "node:crypto";
 import type { ConceptVipAccount } from "../account/store";
 import { abortableSleep, type CheckinCred, type ConceptVipCheckinGateway, type JsonRecord } from "../api/checkinApi";
 import { deviceFromGuid } from "../api/directClient";
-import { object, parseVipTime } from "../api/response";
+import { object, parseVipTime, readVip } from "../api/response";
 import { businessDay } from "../schedule/policy";
 import type { ClaimJournal } from "./coordinator";
 import type { ConceptVipHistoryRepository } from "./historyStore";
@@ -112,11 +112,12 @@ function displayName(account: ConceptVipAccount): string {
 
 function parseActiveEntries(body: JsonRecord, nowMillis: number): ConceptVipActiveEntry[] {
   const data = object(body.data);
+  if (readVip(body, nowMillis).state !== "known") throw Error("会员状态暂无法确认");
   const arr = Array.isArray(data?.busi_vip) ? data.busi_vip : [];
   const entries: ConceptVipActiveEntry[] = [];
   for (const item of arr) {
     const obj = object(item);
-    if (!obj) continue;
+    if (!obj || (obj.busi_type != null && obj.busi_type !== "concept")) continue;
     const isVip = obj.is_vip === 1 || obj.is_vip === "1" || obj.is_vip === true;
     const productType = typeof obj.product_type === "string" ? obj.product_type.trim() : "";
     const rawEnd = typeof obj.vip_end_time === "string" ? obj.vip_end_time.trim() : "";
@@ -474,8 +475,9 @@ export class ConceptVipCheckinRunner {
       finalEntries = parseActiveEntries(await this.api.getUnionVip(cred, signal), this.clock());
     } catch (err) {
       if (isAbortError(err, signal)) throw err;
+      log(makeLogEvent("WARN", "最新会员状态暂无法确认", this.clock()));
+      hasError = true;
     }
-    if (!finalEntries.length) finalEntries = preEntries;
     const mainVip = finalEntries[0];
     const today = businessDay(this.clock());
     if (mainVip) {

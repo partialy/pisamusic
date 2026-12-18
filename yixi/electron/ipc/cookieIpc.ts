@@ -21,8 +21,14 @@ import {
   setCookieAutoRefresh,
   refreshAllCookieAccounts,
   wyOpenLoginWindow,
+  thirdPartyLoginStart,
+  thirdPartyLoginPoll,
+  thirdPartyLoginSendSms,
+  thirdPartyLoginVerifySms,
+  thirdPartyLoginCancel,
 } from "../cookie/cookieService";
 import type { CookieSource, WyLoginWindowMode } from "../cookie/types";
+import type { UnifiedLoginMethod, UnifiedLoginSource } from "../login/unifiedLoginService";
 
 let registered = false;
 
@@ -88,4 +94,21 @@ export function setupCookieIpc() {
     (_event, payload: { page?: number; pageSize?: number; offset?: number }) =>
       getWyCloudSongs(payload)
   );
+  ipcMain.handle(
+    "third-party-login:start",
+    (_event, payload: { source: UnifiedLoginSource; method: UnifiedLoginMethod }) =>
+      thirdPartyLoginStart(payload),
+  );
+  ipcMain.handle("third-party-login:poll", (_event, sessionId: string) => thirdPartyLoginPoll(sessionId));
+  ipcMain.handle(
+    "third-party-login:send-sms",
+    (_event, payload: { sessionId: string; phone: string }) =>
+      thirdPartyLoginSendSms(payload.sessionId, payload.phone),
+  );
+  ipcMain.handle(
+    "third-party-login:verify-sms",
+    (_event, payload: { sessionId: string; code: string; selectedUserid?: string }) =>
+      thirdPartyLoginVerifySms(payload.sessionId, payload.code, payload.selectedUserid),
+  );
+  ipcMain.handle("third-party-login:cancel", (_event, sessionId: string) => thirdPartyLoginCancel(sessionId));
 }

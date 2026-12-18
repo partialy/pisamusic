@@ -26,6 +26,11 @@ export const ADMIN_PAGE_TABS: Partial<Record<AdminRouteKey, readonly InnerTab[]>
     { key: "feedback", value: "records", label: "反馈记录", sections: [] },
     { key: "systemFeedbackForm", value: "config", label: "反馈表单配置", sections: ["feedback-types", "feedback-limits"] },
   ],
+  imInbox: [
+    { key: "imInbox", value: "inbox", label: "消息会话", sections: [] },
+    { key: "imInbox", value: "mutes", label: "IM 禁言名单", sections: ["im-mutes"] },
+    { key: "systemIm", value: "config", label: "联系作者配置", sections: ["im-config"] },
+  ],
   systemBasics: [
     { key: "systemAvailability", value: "availability", label: "应用可用性", sections: ["service-status"] },
     { key: "systemEmail", value: "email", label: "邮件服务", sections: ["email-gateway", "email-providers"] },

@@ -8,7 +8,12 @@ import { defaultSongCover } from "@/utils/common";
 
 export function useSongCoverUrl(song: Ref<Song | null | undefined>, size: number = 240) {
   const candidateIndex = ref(0);
-  watch(() => song.value, () => { candidateIndex.value = 0; });
+  watch(
+    [() => song.value?.source, () => song.value?.id, () => song.value?.cover],
+    () => {
+      candidateIndex.value = 0;
+    },
+  );
   const localCoverUrl = ref("");
 
   const coverUrl = computed(() => {
@@ -19,13 +24,18 @@ export function useSongCoverUrl(song: Ref<Song | null | undefined>, size: number
   });
 
   watch(
-    () => [localSongPath(song.value),localMediaRevision.value] as const,
-    async ([filePath,revision]) => {
-      localCoverUrl.value = "";
-      if (!filePath) return;
+    [() => localSongPath(song.value), () => localMediaRevision.value] as const,
+    async ([filePath, revision], oldValues) => {
+      if (!filePath) {
+        localCoverUrl.value = "";
+        return;
+      }
+      if (!oldValues || oldValues[0] !== filePath) {
+        localCoverUrl.value = "";
+      }
       const requestPath = filePath;
       const cover = await electronAPI.getLocalSongCover(requestPath).catch(() => "");
-      if (localMediaRevision.value===revision && localSongPath(song.value) === requestPath) {
+      if (localMediaRevision.value === revision && localSongPath(song.value) === requestPath) {
         localCoverUrl.value = cover || "";
       }
     },

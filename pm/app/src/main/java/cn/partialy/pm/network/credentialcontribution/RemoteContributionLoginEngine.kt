@@ -9,7 +9,10 @@ internal class RemoteContributionLoginEngine @Inject constructor(
     private val repo: ContributionLoginRepository,
 ) : ContributionLoginEngine {
 
-    private fun ContributionLoginSession.asRemote() = copy(loginMode = "remote")
+    private fun ContributionLoginSession.asRemote(): ContributionLoginSession {
+        val mergedCandidates = if (smsCandidates.isNotEmpty()) smsCandidates else candidates
+        return copy(loginMode = "remote", smsCandidates = mergedCandidates)
+    }
 
     override suspend fun start(
         owner: ContributionLoginRepository.Owner,
@@ -32,7 +35,7 @@ internal class RemoteContributionLoginEngine @Inject constructor(
         sessionId: String,
         code: String,
         selectedUserid: String?,
-    ): ContributionLoginSession = repo.verify(owner, sessionId, code).asRemote()
+    ): ContributionLoginSession = repo.verify(owner, sessionId, code, selectedUserid).asRemote()
 
     override suspend fun cancel(
         owner: ContributionLoginRepository.Owner,

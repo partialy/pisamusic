@@ -26,7 +26,7 @@ export function seedAccountLibrary(repo: AccountLibraryRepository) {
 }
 export function syncPayload(itemType: string, payload: unknown) {
   const value = payload && typeof payload === "object" ? payload as Record<string, unknown> : {};
-  const fields = itemType === "favorite_song" || itemType === "playlist_track"
+  const fields = itemType === "library_sort" ? ["mode", "orderedKeys"] : itemType === "favorite_song" || itemType === "playlist_track"
     ? ["id", "source", "urlParam", "name", "singer", "album", "cover", "duration", "durationMs", "favoritedAt", "musicServiceExtra", ...(value.source !== "local" ? ["playable"] : []), ...(itemType === "playlist_track" ? ["sortOrder"] : [])]
     : ["id", "source", "name", "desc", "cover", "tags", "song_count", "play_count", "collect_count", ...(itemType === "user_playlist" ? ["coverResource", "coverPreset"] : [])];
   return Object.fromEntries(fields.filter(key => value[key] !== undefined).map(key => [key, value[key]]));

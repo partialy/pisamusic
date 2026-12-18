@@ -1,3 +1,8 @@
+import {
+  DeviceExportNotFoundError,
+  DeviceExportValidationError,
+  exportAdminDeviceArchive,
+} from "../../services/adminDeviceExportService";
 import {assignLegacyDeviceBatch,listLegacyDeviceBatches,listLegacyBatchOperations} from "../../db/deviceLegacyBatchStore";
 import {DeviceProofError,listDeviceInstances,reviewInstance,listDeviceGroupOperations} from "../../db/deviceInstanceStore";
 import { rememberDeviceDownloadIdentity, lockDeviceDownload } from "../../db/deviceDownloadQuotaStore";
@@ -52,6 +57,25 @@ for(const kind of ["android","desktop"] as const){
     if(typeof instanceId!=="string"||typeof target!=="string"||typeof reason!=="string"||target.length>64)return res.status(400).json(fail("核实参数无效",400));
     try{return res.json(ok(await reviewInstance({kind,deviceId:String(req.params.id??""),instanceId,target,reason,actor:getAdminAuth(req).username})));}
     catch(e){if(e instanceof DeviceProofError)return res.status(400).json(fail(e.message,400));throw e;}
+  });
+  const exportPath = kind === "android" ? "/device/:id/export" : "/desktop-device/:id/export";
+  adminDevicesRouter.get(exportPath, async (req, res) => {
+    const id = String(req.params.id ?? "").trim();
+    if (!UUID_RE.test(id)) return res.status(404).json(fail("设备不存在", 404));
+    try {
+      const result = await exportAdminDeviceArchive({
+        kind,
+        deviceId: id,
+        rawFormat: req.query.format,
+        rawSections: req.query.sections,
+      });
+      return res.json(ok(result));
+    } catch (e) {
+      if (e instanceof DeviceExportValidationError) return res.status(400).json(fail(e.message, 400));
+      if (e instanceof DeviceExportNotFoundError) return res.status(404).json(fail(e.message, 404));
+      const msg = e instanceof Error ? e.message : "导出设备信息失败";
+      return res.status(500).json(fail(msg, 500));
+    }
   });
 }
 

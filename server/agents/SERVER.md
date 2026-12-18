@@ -127,6 +127,7 @@
 ## 歌单同步扩展策略
 
 - `syncPayloadPolicy.ts` 负责sortOrder/coverResource/coverPreset受限合并与LOCAL白名单，`syncChangePlanner.ts` 在用户锁事务权威快照上累计有效操作、处理父墓碑及派生子墓碑；syncService协调LWW/no-op/版本及Store落库，不更改protocol=2或Schema。
+- 歌曲排序由 `services/librarySortSync.ts` 校验和组装，复用账号锁与实体版本。`library_sort_part` 暂存在 user_sync_items 的保留类型（版本 0），禁止进入快照、日志和常规统计，随历史清理过期。旧端增量末页使用可见版本。详见[排序推送](../apidoc/sync/pushSyncChanges.md#歌曲排序)。
 - 扩展缺省保留、null显式清除；delete不merge。父删子墓碑与items/log/clocks/applied_ops同事务，派生项占版本不占输入accepted。LOCAL仅允许UUID作用域的安全歌单曲目占位；完整字段限制见[推送契约](../apidoc/sync/pushSyncChanges.md#歌单扩展与-local-占位p1)。资源形状由策略校验，归属/ready/对象uploaded及权威URL由playlistCoverSync在同步事务内校验；无可用资源400整批回滚。
 
 - Admin 用户管理 `GET /api/admin/users/default-avatar`、`POST /default-avatar/upload-token`、`POST /default-avatar/complete` 支持默认头像预览与替换，复用 Admin JWT 和小文件公开 OSS 上传协议（七牛/R2），JPEG ≤256 KiB、长边 ≤1024px；核验后登记系统所有的 account-avatar 文件并将文件 ID 保存至私有运行配置 `auth.defaultAvatarFileId`。`avatar_key=default` 保持共享标识，不逐用户改写、不影响自定义头像；旧静态路径附版本号并 302 跳转 OSS，未配置时回退包内 JPG；当前默认头像禁止删除。
@@ -291,13 +292,13 @@ H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默�
 
 - 客户端音乐接口路由 V2 复用 bootstrap.musicSources 配置 JSON 与既有 Admin revision 校验；apiRouteMode 缺省 direct，apiRouteRevision 仅随模式变化递增，旧后台省略字段不覆盖。启动与 user-permissions 同源投影；不改变取链、配额、账号自有接口。见 [音源配置](../apidoc/admin/musicSources.md)。
 
-- KL 萤火投稿复用 KG 的授权、会员校验、刷新和巡检流程。独立登录配置和 kg-lite 音源地址，禁止使用标准版账号及地址兜底；自动审核按现有策略，独立 kgLiteMode 调度；完整音频回源成功 HTTP 200 才入贡献流水，缓存不入账。
+- KL 萤火投稿复用 KG 的授权、刷新和巡检流程，但会员审核独立读取 concept 的 svip/tvip 产品及有效期；不使用主会员字段。KG/WY/QQ/KL 校验成功、失败和未知均在校验日志 detail_json 中加密保存原始响应步骤（单步 2 MiB 上限、90 天现有保留期），仅 Admin 单条详情解密；无响应保留失败步骤。独立登录配置和 kg-lite 音源地址，禁止使用标准版账号及地址兜底；自动审核按现有策略，独立 kgLiteMode 调度；完整音频回源成功 HTTP 200 才入贡献流水，缓存不入账。
 
 ## KG/KL 凭据设备绑定 V2（2026-12-12）
 - KG/KL 托管凭据先选账号，再按凭据 ID、音源及账号身份加载独立设备绑定。注册使用本人授权 Cookie 和 userid，DFID 来自上游；禁止把音源级匿名 DFID 覆盖到托管账号，禁止设备失败后自动轮换。
 - Schema V43 新增 music_credential_devices，DFID 加密保存并以音源+DFID 摘要唯一约束，旧库不复制全局值，历史凭据首次调用按需注册；提交、待审、审核转移、换票、检测、巡检、删除和撤回复用同一绑定。并发使用 DB CAS 与共享锁防止串号。
 - MySQL V43 续迁按实际列名校验带反引号和不带反引号的主键定义。此前误报 `PRIMARY` 不匹配的失败任务沿用原账本和指纹，重新启动后核对并复用已登记的表。
-- 普通 HTTP 502 归为不可确认；设备失败不直接停用 Cookie。现有明确凭据错误码 20017 的判定保持兼容。匿名 DFID 配置仅用于匿名取链及公共权限查询。
+- 普通接口 HTTP 502 归为不可确认；但 KG/KL `/user/vip/detail` 实际 HTTP 502（典型正文 error_code=20017）判定凭证失效。未收到 HTTP 响应和设备注册失败不直接停用 Cookie。明确凭据错误码 20017 保持兼容。匿名 DFID 配置仅用于匿名取链及公共权限查询。
 - Admin 跨部署凭据迁移由 `services/musicCredentials/transferService.ts` 统一封包、验密和脱敏响应。管理员及已审核未撤回的投稿凭据保留完整 Cookie 及 KG/KL 已登记 DFID。目标库用同一 Pisa 用户身份匹配投稿人，重建投稿关系、账号身份与原授权证明，和凭据、设备、导入审计同事务保存。导入停用待验证，目标端重检后继续正常贡献。协议见[音源凭据迁移](../apidoc/admin/musicCredentials.md#音源凭据跨部署迁移)。
 
 ## 萤火全局双登录模式与本地 DFID 校验（2026-12-13）
@@ -310,3 +311,10 @@ H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默�
 - `services/musicLinks/downloads.ts`（`resolveRequestedDownloadTier`）对客户端已切直连动态音质查询的 4 个音源（`kg`、`kg-lite`、`wy`、`qq`）放开静态 `bootstrap.musicSources.qualities` 下载白名单强校验，只要请求音质通过 `parseLinkRequest`、`QQ_QUALITY_PRESET_MAP`、`KG_LITE_QUALITY_VALUE_SET` 等协议与来源校验即可放行；其余音源（`kw`/`soda`/`migu` 等）与禁止下载源（`apple`）继续严格执行白名单校验。
 - 为保持旧版客户端与管理端兼容，继续保留 `bootstrap.musicSources.qualities`、`/api/music/v2/:source/song/download-qualities` 及 Admin 音质目录配置，不删除历史接口。
 - KG 与 KL（`kg-lite`）目录（`musicQualityCatalog.ts`）与 `kgLiteProtocol.ts` 扩展至 12 档（新增 `viper_tape`、`viper_hifi`、`dolby`、`multichannel`、`acappella`、`super`），WY 补充 `wy-level:vivid`；新增 `GET /api/admin/music-sources/quality-catalog`（`musicQualityCatalogOverviewService.ts`）供 Admin【音质目录】页面只读汇总全系统音源与枚举。
+
+## 占位 ANDROID_ID 自动隔离、防刷策略与设备档案导出（2026-12-15）
+- `services/androidDeviceIdentityPolicy.ts` 与 `deviceReportService.ts` 自动识别空/全零/全 `f` 或 `9774d56d682e549c` 等占位 `androidId`：携带 P-256 `identityPublicKey` 的客户端经两步挑战验签后按 `keyId + model` 派生独立设备指纹，并将存量绑定在旧占位桶的已验签实例及账号关系平滑迁移出来；第 1 步挑战不落库、不发可用 `messageToken`。
+- 新增认证防刷策略定义 `config/authAntiAbuseConfigDefinitions.ts`：占位设备单实例限注册 1 个账号且同 IP 30 天上限 `auth.placeholderDeviceIpMaxAccounts`（默认 2）；无验签旧端在占位 `ANDROID_ID` 下禁止新注册（`DEVICE_IDENTITY_UPGRADE_REQUIRED`）。新注册赠次受 `auth.registerGiftFirstAccountOnly`（默认 `true`）、`auth.registerGiftIpMaxAccounts`（默认 `2`）、`auth.registerGiftPhoneOnly`（默认 `false`）约束。
+- 每日签到默认每设备每日限签 `1` 个账号，并按 `device_kind + fingerprint` 聚合历史 `device_id` 校验；多人数公共兑换码受 `auth.redemptionSameDeviceOnce`（默认 `true`）与 `db/redemptionDeviceGuardStore.ts` 同设备限兑一次保护。
+- Admin 新增设备档案导出 `GET /api/admin/device/:id/export` 与 `/api/admin/desktop-device/:id/export`（`db/adminDeviceExportStore.ts`、`services/adminDeviceExportService.ts`），支持自选模块与 `json`/`csv`/`markdown` 格式，不导出密码哈希与实例公钥。
+- 明文 `androidId` / `clientId` 随每次上报经长度守卫写入 `extra_info`；双端上报补充 `totalStorageMB`，`services/deviceReportSnapshot.ts` 与 `db/userDeviceAuditStore.ts` 自动对比历史快照与库内基线，参数变化记录 `device_report_changed` 与中文 `changedSummary`，硬件规格变化标记 `DEVICE_HARDWARE_MISMATCH`。

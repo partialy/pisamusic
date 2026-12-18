@@ -4,6 +4,7 @@ import android.graphics.Color
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
+import android.widget.ImageView
 import android.view.ViewGroup
 import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
@@ -221,7 +222,7 @@ class HomePlaylistSquareFragment : Fragment(), HomeRefreshedAppearanceObserver {
 
     private fun showCategoryPicker(
         anchor: View,
-        arrowView: View,
+        arrowView: ImageView,
         align: PmAnchoredHorizontalAlign,
     ) {
         sourcePopup?.dismissImmediate()

@@ -19,7 +19,6 @@
 
 
 
-        app:boxStrokeColor="@color/pm_dialog_confirm"
         app:endIconMode="custom"
         app:errorIconDrawable="@null"
         app:endIconCheckable="false"

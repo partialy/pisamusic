@@ -21,6 +21,7 @@ import { isCredentialSource, type CredentialSource } from "./pool";
 import { prepareKgSubmissionDevice, preparePendingKgDevice } from "./kgContributionDevice";
 import { isKgDeviceSource, persistKgCredentialDevice, moveKgDevice, assertKgDeviceIdentity, normalizeKgDeviceCookie } from "./kgCredentialDevice";
 import { boundRefreshTask, refreshResource, pauseBoundRefreshTask, syncBoundRefreshTask } from "./credentialRefreshSchedule";
+import { sendTemplatedNotification } from "../notificationService";
 
 export class CredentialContributeError extends Error {
   constructor(message: string, public readonly status = 400, public readonly code = status) {
@@ -100,7 +101,6 @@ function isLocalV1Contribution(input: ReturnType<typeof payload>) {
 
 async function requireClientMode(input:ReturnType<typeof payload>,submit:boolean){
   if(!isLocalV1Contribution(input))return;
-  if(input.source!=="kg"&&input.source!=="kg-lite")throw new CredentialContributeError("本地登录暂仅支持酷狗音乐与酷狗概念版",400);
   const db=getAppDb();
   const {loginMode}=await readGlobalContributionLoginMode(db);
   if(!supportsClientContribution(loginMode,input.source))throw new CredentialContributeError("本地授权投稿暂未开放",403);
@@ -205,10 +205,11 @@ export async function contributeUserCredential(user: PublicUser, raw: unknown, a
         if(verdict==="approved"){const active=await tx.queryOne<{id:string;source:CredentialSource;name:string;enabled:number;revision:number}>("SELECT id,source,name,enabled,revision FROM music_source_credentials WHERE id=?",[authId]);if(active)await syncBoundRefreshTask(tx,active,cookie,{create:check.status==="passed",newCredential:true});}
       }
       await insertContributionSubmission(tx, row);
-      await addContributionValidationLog(tx, { userId: user.id, credentialId: row.credential_id, source, trigger: "submit", result: check.status, reason: check.reason, detail: { ...(check.detail ?? {}), authorization: {channel:input.loginMode,consentVersion:authorization?.consentVersion??input.consentVersion??null},submissionSource:input.submissionSource,dfidOrigin:device.dfidOrigin==="provided"?(input.loginMode==="server_login"?"server_session":"client_provided"):device.dfidOrigin }, now });
+      await addContributionValidationLog(tx, { userId: user.id, credentialId: row.credential_id, source, trigger: "submit", result: check.status, reason: check.reason, detail: { ...(check.detail ?? {}), submissionId: row.id, authorization: {channel:input.loginMode,consentVersion:authorization?.consentVersion??input.consentVersion??null},submissionSource:input.submissionSource,dfidOrigin:device.dfidOrigin==="provided"?(input.loginMode==="server_login"?"server_session":"client_provided"):device.dfidOrigin }, now });
       return currentSubmissionView(tx, row);
     });
   } catch (error) {
+    await addContributionValidationLog(db, {credentialId:device.existingId ?? null,userId:user.id,source,trigger:"submit",result:check.status,reason:check.reason,detail:{...check.detail,submissionFailed:true},now:Date.now()});
     if (error instanceof Error && (/Duplicate entry|UNIQUE constraint failed/.test(error.message))) duplicate();
     throw error;
   }
@@ -272,6 +273,9 @@ export async function decideContributionSubmission(id: string, raw: unknown, act
     throw new CredentialContributeError("账号设备注册暂不可用，请稍后重试",503);
   }):candidate.cookie;
   const check: ContributionCheck = automatic?.check??(decision === "approved" ? await validateContribution(candidate.row.source, candidateCookie) : { status: "unknown" });
+  if (decision === "approved" && ((!check.accountId && isKgDeviceSource(candidate.row.source)) || check.status === "expired" || check.status === "no_vip")) {
+    await addContributionValidationLog(db, {credentialId:candidate.row.credential_id,userId:candidate.row.user_id,source:candidate.row.source,trigger:"manual_review",result:check.status,reason:check.reason,actor,detail:{...check.detail,submissionId:id},now:Date.now()});
+  }
   if(decision==="approved"&&isKgDeviceSource(candidate.row.source)&&!check.accountId)throw new CredentialContributeError("暂无法确认账号身份，请重新检查",422);
   if (decision === "approved" && (check.status === "expired" || check.status === "no_vip")) {
     throw new CredentialContributeError(check.reason ?? "当前凭据无法通过审核", 422);
@@ -320,10 +324,21 @@ export async function decideContributionSubmission(id: string, raw: unknown, act
       await tx.execute("UPDATE music_credential_submissions SET credential_id=?,fingerprint=?,decision=?,reason=?,candidate_encrypted=NULL,updated_at=? WHERE id=?",
         [row.credential_id, row.fingerprint, decision, reason, now, id]);
       await addContributionValidationLog(tx, { credentialId: row.credential_id, userId: row.user_id, source: row.source,
-        trigger: automatic?"auto_review":"manual_review", result: decision, reason, actor, now });
+        trigger: automatic?"auto_review":"manual_review", result: decision, reason, actor, detail: { ...check.detail, submissionId: id, checkStatus: check.status }, now });
+      await sendTemplatedNotification({
+        userId: row.user_id,
+        templateCode: decision === "approved" ? "firefly_submission_approved" : "firefly_submission_rejected",
+        dedupeKey: `firefly-review:${id}`,
+        variables: {
+          source: row.source.toUpperCase(),
+          reason,
+        },
+        db: tx,
+      }).catch(() => undefined);
       return currentSubmissionView(tx, { ...row, decision, reason, updated_at: now });
     });
   } catch (error) {
+    if (decision === "approved") await addContributionValidationLog(db, {credentialId:candidate.row.credential_id,userId:candidate.row.user_id,source:candidate.row.source,trigger:"manual_review",result:check.status,reason:check.reason,actor,detail:{...check.detail,submissionId:id,reviewFailed:true},now:Date.now()});
     if (error instanceof Error && /Duplicate entry|UNIQUE constraint failed/.test(error.message)) duplicate();
     throw error;
   }

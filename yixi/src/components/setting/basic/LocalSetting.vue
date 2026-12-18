@@ -184,7 +184,7 @@ import SettingSection from "../SettingSection.vue";
 import MediaCacheSongsModal from "./MediaCacheSongsModal.vue";
 const showCacheSongs=ref(false);
 import { NButton, NInput, NInputNumber, NPopconfirm, NSelect, NSwitch, useMessage } from "naive-ui";
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useSettingStore, type SongNamingMode } from "@/store/settingStore";
 import electronAPI from "@/utils/electron";
 
@@ -216,8 +216,6 @@ async function clearRequestCache() {
   catch (error) { message.error(getUserErrorMessage(error)); }
   finally { requestBusy.value = false; }
 }
-let cacheStatusTimer: ReturnType<typeof setInterval> | null = null;
-let disposed = false;
 const effectiveCacheDirectory = computed(() =>
   cacheStatus.value?.directory || settingStore.local.cacheDirectory
 );
@@ -295,12 +293,6 @@ onMounted(async () => {
   await settingStore.initLocalSetting();
   if (props.section === "download") return;
   await refreshCacheStatus();
-  if (!disposed) cacheStatusTimer = setInterval(() => void refreshCacheStatus(), 5_000);
-});
-
-onUnmounted(() => {
-  disposed = true;
-  if (cacheStatusTimer) clearInterval(cacheStatusTimer);
 });
 
 function formatBytes(bytes: number) {

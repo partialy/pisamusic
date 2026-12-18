@@ -190,4 +190,32 @@ class LocalContributionLoginEngineTest {
         assertNotNull(recovered.result)
         assertNull(recovered.qrUrl)
     }
+
+    @Test
+    fun wyAndQqSmsStartUsesProxyPathInsteadOfRejectingSource() = runBlocking {
+        val dummyApi = object : KgNativeApi {
+            override suspend fun get(profile: KgProtocolProfile, endpoint: KgAuthEndpoint, device: KgDeviceContext, qrKey: String?, credential: KgCredential?) = error("unused")
+            override suspend fun post(profile: KgProtocolProfile, endpoint: KgAuthEndpoint, device: KgDeviceContext, jsonBody: String, credential: KgCredential?, extraHeaders: Map<String, String>) = error("unused")
+            override suspend fun registerDevice(profile: KgProtocolProfile, device: KgDeviceContext, credential: KgCredential, encryptedFactsBase64: String, pHex: String) = byteArrayOf()
+        }
+        val dummyGateway = object : ContributionSubmitGateway {
+            override suspend fun submit(owner: ContributionLoginRepository.Owner, source: String, cookie: String, consentVersion: String, idempotencyKey: String, updateCredentialId: String?) = error("unused")
+            override suspend fun querySubmission(owner: ContributionLoginRepository.Owner, id: String) = null
+        }
+        val engine = LocalContributionLoginEngine(
+            qrLogin = KgNativeQrLogin(api = dummyApi, clock = { 1000L }),
+            smsLogin = KgNativeSmsLogin(api = dummyApi, clock = { 1000L }),
+            deviceRegistrar = { _, _, _ -> "" },
+            submitGateway = dummyGateway,
+            proxyTransport = null,
+        )
+
+        for (source in listOf("wy", "qq")) {
+            val err = runCatching {
+                engine.start(owner, ContributionLoginStart(source, "sms", "v1", true))
+            }.exceptionOrNull()
+            assertNotNull(err)
+            assertEquals("代理登录服务未就绪", err!!.message)
+        }
+    }
 }

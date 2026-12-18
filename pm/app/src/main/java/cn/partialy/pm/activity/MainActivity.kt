@@ -143,6 +143,9 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
     @Inject
     lateinit var sidebarMenuRepository: SidebarMenuRepository
 
+    @Inject
+    lateinit var imSessionCoordinator: cn.partialy.pm.im.ImSessionCoordinator
+
     private var viewPager: ViewPager2? = null
     private var homeAdapter: HomeFragmentStateAdapter? = null
     private var classicHeaderSetupDone = false
@@ -150,8 +153,13 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
     private val baseBottomNavPadding by lazy { (resources.displayMetrics.density * 8).toInt() }
     private var homeMiniPlayerBinder: HomeMiniPlayerBinder? = null
     private var startupCoordinator: MainStartupCoordinator? = null
-    private val permissionGuide = cn.partialy.pm.permission.FirstLaunchPermissionCoordinator(this)
+    private val permissionGuide = cn.partialy.pm.permission.FirstLaunchPermissionCoordinator(
+        activity = this,
+        onGuideIdle = { tryShowBottomNavGuideIfReady() },
+    )
     private var startupNoticesFinished = false
+    private var skipFeatureGuideForLaunchAction = false
+    private var isDrawerActive = false
 
     private lateinit var drawerBackCallback: OnBackPressedCallback
 
@@ -159,6 +167,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
     private var drawerQuickActions: DrawerQuickActions? = null
     private var drawerDynamicMenusController: DrawerDynamicMenusController? = null
     private var feedbackUnreadJob: Job? = null
+    private var notificationUnreadJob: Job? = null
 
     @javax.inject.Inject lateinit var nfcCoordinator: cn.partialy.pm.nfc.NfcActionCoordinator
 
@@ -177,17 +186,30 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
 
     @OptIn(UnstableApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
+        SettingsPrefs.ensureBottomNavConfigMigrated(this)
         startupNoticesFinished = savedInstanceState?.getBoolean(STATE_STARTUP_NOTICES_FINISHED) == true
         currentTopLevelDestination = MainTopLevelDestination.restore(
             savedInstanceState?.getString(STATE_TOP_LEVEL_DESTINATION),
         )
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        bottomChromeController = MainBottomChromeController(binding, baseBottomNavPadding).apply {
+        bottomChromeController = MainBottomChromeController(
+            binding = binding,
+            baseBottomNavPadding = baseBottomNavPadding,
+            isPageTransitionActive = { miniPlayerPage?.isTransitionActive == true },
+            onStructureChanged = { miniPlayerPage?.prepareNavigation() },
+        ).apply {
             attach()
         }
         applyTopLevelContainerVisibility(currentTopLevelDestination)
         super.onCreate(savedInstanceState)
+
+        // Hilt 字段注入（如 nfcCoordinator）在 super.onCreate 中完成，须在其后读取
+        skipFeatureGuideForLaunchAction = intent.getStringExtra(EXTRA_SETTINGS_ACTION) == ACTION_SETTINGS_ANNOUNCEMENTS ||
+            intent.getBooleanExtra(EXTRA_OPEN_DISCOVER, false) ||
+            MainNavigationRequest.hasPending(intent) ||
+            nfcCoordinator.hasPending() ||
+            !intent.getStringExtra(EXTRA_SCAN_LINK).isNullOrBlank()
 
         applyLocalModeFromIntent(intent)
         if (isLocalMode()) configManager.enterLocalMode()
@@ -211,6 +233,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             startupSnapshotStore = startupSnapshotStore,
             directMessageCoordinator = directMessageCoordinator,
             feedbackReplyCoordinator = feedbackReplyCoordinator,
+            imSessionCoordinator = imSessionCoordinator,
             isLocalMode = ::isLocalMode,
             showUnreadAnnouncements = { preloaded -> showUnreadAnnouncementsIfAny(preloaded) },
             onStartupReady = {
@@ -220,6 +243,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             onStartupFinished = {
                 startupNoticesFinished = true
                 permissionGuide.markReady()
+                tryShowBottomNavGuideIfReady()
             },
         ).also { coordinator ->
             coordinator.startIfNeeded(
@@ -476,30 +500,173 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
     }
 
     private fun setupBottomNavigationBar() {
-        binding.navHomeContainer.setOnClickListener {
-            if (miniPlayerPage?.prepareNavigation() == false) return@setOnClickListener
+        attachClassicBottomNavTab(binding.navHomeContainer) {
+            if (miniPlayerPage?.prepareNavigation() == false) return@attachClassicBottomNavTab
             showHomeContent()
             selectHomeTab(0, true)
         }
-        binding.navSearchContainer.setOnClickListener {
-            if (miniPlayerPage?.prepareNavigation() == false) return@setOnClickListener
+        attachClassicBottomNavTab(binding.navSearchContainer) {
+            if (miniPlayerPage?.prepareNavigation() == false) return@attachClassicBottomNavTab
             showHomeContent()
             selectBottomNavigation(R.id.navSearchContainer)
             SearchActivity.start(this)
         }
-        binding.navNoteContainer.setOnClickListener {
-            if (miniPlayerPage?.prepareNavigation() == false) return@setOnClickListener
+        attachClassicBottomNavTab(binding.navNoteContainer) {
+            if (miniPlayerPage?.prepareNavigation() == false) return@attachClassicBottomNavTab
             showDiscoverContent()
         }
-        binding.navMineContainer.setOnClickListener {
-            if (miniPlayerPage?.prepareNavigation() == false) return@setOnClickListener
+        attachClassicBottomNavTab(binding.navMineContainer) {
+            if (miniPlayerPage?.prepareNavigation() == false) return@attachClassicBottomNavTab
             showMineContent()
+        }
+        binding.floatingNavView.onTabSelected = { tab ->
+            when (tab) {
+                cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab.HOME -> {
+                    if (miniPlayerPage?.prepareNavigation() != false) {
+                        showHomeContent()
+                        selectHomeTab(0, true)
+                    }
+                }
+                cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab.SEARCH -> {
+                    if (miniPlayerPage?.prepareNavigation() != false) {
+                        showHomeContent()
+                        selectBottomNavigation(R.id.navSearchContainer)
+                        SearchActivity.start(this)
+                    }
+                }
+                cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab.DISCOVER -> {
+                    if (miniPlayerPage?.prepareNavigation() != false) {
+                        showDiscoverContent()
+                    }
+                }
+                cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab.MINE -> {
+                    if (miniPlayerPage?.prepareNavigation() != false) {
+                        showMineContent()
+                    }
+                }
+            }
+        }
+        binding.floatingNavView.onToggleMiniPlayer = {
+            if (miniPlayerPage?.prepareNavigation() != false) {
+                bottomChromeController.toggleMiniPlayer()
+            }
+        }
+        binding.floatingNavView.onCollapseRequested = {
+            bottomChromeController.collapseMiniPlayer(animated = true)
+        }
+        binding.floatingNavView.onOpenPlayer = {
+            if (miniPlayerPage?.prepareNavigation() != false) {
+                PlayerActivity.start(this)
+            }
+        }
+        binding.floatingNavView.onLongPressOpenStyleSettings = {
+            openBottomNavStyleSettings()
         }
         when (currentTopLevelDestination) {
             MainTopLevelDestination.HOME -> showHomeContent()
             MainTopLevelDestination.DISCOVER -> showDiscoverContent()
             MainTopLevelDestination.MINE -> showMineContent()
         }
+    }
+
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private fun attachClassicBottomNavTab(target: View, onTap: () -> Unit) {
+        val slop = android.view.ViewConfiguration.get(this).scaledTouchSlop.toFloat()
+        var downX = 0f
+        var downY = 0f
+        var longPressTriggered = false
+        var active = false
+
+        val longPressRunnable = Runnable {
+            if (!active || longPressTriggered) return@Runnable
+            longPressTriggered = true
+            if (SettingsPrefs.isBottomNavLongPressHapticEnabled(this)) {
+                target.performHapticFeedback(
+                    android.view.HapticFeedbackConstants.LONG_PRESS,
+                    android.view.HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING,
+                )
+            }
+            openBottomNavStyleSettings()
+        }
+
+        target.setOnTouchListener { v, event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    downX = event.x
+                    downY = event.y
+                    longPressTriggered = false
+                    active = true
+                    v.removeCallbacks(longPressRunnable)
+                    v.postDelayed(
+                        longPressRunnable,
+                        cn.partialy.pm.ui.widget.PmFloatingBottomNavView.TAB_LONG_PRESS_DURATION_MS,
+                    )
+                    true
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    if (!active) return@setOnTouchListener false
+                    if (kotlin.math.abs(event.x - downX) > slop || kotlin.math.abs(event.y - downY) > slop) {
+                        v.removeCallbacks(longPressRunnable)
+                    }
+                    true
+                }
+                android.view.MotionEvent.ACTION_UP -> {
+                    v.removeCallbacks(longPressRunnable)
+                    val wasLongPressed = longPressTriggered
+                    val wasActive = active
+                    active = false
+                    longPressTriggered = false
+                    if (wasActive && !wasLongPressed) {
+                        val inside = event.x >= -slop && event.x <= v.width + slop &&
+                            event.y >= -slop && event.y <= v.height + slop
+                        if (inside) {
+                            if (SettingsPrefs.isBottomNavTapHapticEnabled(this)) {
+                                v.performHapticFeedback(
+                                    android.view.HapticFeedbackConstants.CLOCK_TICK,
+                                    android.view.HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING,
+                                )
+                            }
+                            onTap()
+                        }
+                    }
+                    true
+                }
+                android.view.MotionEvent.ACTION_CANCEL -> {
+                    v.removeCallbacks(longPressRunnable)
+                    active = false
+                    longPressTriggered = false
+                    true
+                }
+                else -> false
+            }
+        }
+    }
+
+    private fun openBottomNavStyleSettings() {
+        cn.partialy.pm.ui.home.BottomNavFeatureGuide.complete(this)
+        cn.partialy.pm.ui.dialog.BottomNavStyleSettingsBottomSheet.show(this) {
+            bottomChromeController.sync(isDiscoverActive = isDiscoverContentActive())
+            ViewCompat.requestApplyInsets(binding.root)
+        }
+    }
+
+    private fun tryShowBottomNavGuideIfReady() {
+        cn.partialy.pm.ui.home.BottomNavFeatureGuide.tryShow(
+            activity = this,
+            floatingNavView = binding.floatingNavView,
+            canShowNow = {
+                lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) &&
+                    hasWindowFocus() &&
+                    cn.partialy.pm.ui.home.BottomNavFeatureGuide.isEligible(
+                        completed = cn.partialy.pm.ui.home.BottomNavFeatureGuide.isCompleted(this),
+                        style = SettingsPrefs.getBottomNavStyle(this),
+                        startupNoticesFinished = startupNoticesFinished,
+                        hasBlockingLaunchAction = skipFeatureGuideForLaunchAction || nfcCoordinator.hasPending(),
+                        permissionGuideBusy = permissionGuide.isRequestingPermissions(),
+                        drawerOpen = isDrawerActive,
+                    )
+            },
+        )
     }
 
     private fun showHomeContent() {
@@ -627,6 +794,11 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             musicController = musicController,
             transitionCompanionsProvider = ::collectMiniPlayerTransitionCompanions,
             bounceOnEnter = false,
+            restingTranslationYProvider = bottomChromeController::miniPlayerRestingTranslationY,
+            cardVisibleProvider = bottomChromeController::isMiniPlayerRestingVisible,
+            floatingNavView = binding.floatingNavView,
+            onUserInteraction = bottomChromeController::onMiniPlayerUserInteraction,
+            onCollapseClick = { bottomChromeController.collapseMiniPlayer(animated = true) },
         ).apply {
             setupClicks()
             startObserving(this@MainActivity)
@@ -634,20 +806,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
     }
 
     private fun collectMiniPlayerTransitionCompanions(): List<MiniPlayerPageTransition.CompanionTarget> {
-        val list = mutableListOf(
-            MiniPlayerPageTransition.CompanionTarget(
-                binding.navigationBar,
-                MiniPlayerPageTransition.CompanionTarget.Direction.DOWN,
-            ),
-        )
-        if (binding.bottomNavGlassView.visibility != View.GONE) {
-            list.add(
-                MiniPlayerPageTransition.CompanionTarget(
-                    binding.bottomNavGlassView,
-                    MiniPlayerPageTransition.CompanionTarget.Direction.DOWN,
-                ),
-            )
-        }
+        val list = bottomChromeController.collectBottomTransitionCompanions().toMutableList()
         if (currentTopLevelDestination == MainTopLevelDestination.HOME) {
             val isRefreshed = SettingsPrefs.getLayoutMode(this) == SettingsPrefs.LayoutMode.Refreshed
             if (isRefreshed) {
@@ -702,20 +861,30 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         (supportFragmentManager.findFragmentById(R.id.discoverContainer) as? DiscoverNativeFragment)
             ?.applyAppearanceSettings()
         bottomChromeController.sync(isDiscoverActive = isDiscoverContentActive())
+        bottomChromeController.onHostResume()
         ViewCompat.requestApplyInsets(binding.root)
     }
 
     override fun onPostResume() {
         super.onPostResume()
-        window.decorView.post { permissionGuide.refresh() }
+        window.decorView.post {
+            permissionGuide.refresh()
+            tryShowBottomNavGuideIfReady()
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) permissionGuide.refresh() else permissionGuide.pause()
+        if (hasFocus) {
+            permissionGuide.refresh()
+            tryShowBottomNavGuideIfReady()
+        } else {
+            permissionGuide.pause()
+        }
     }
 
     override fun onPause() {
+        bottomChromeController.onHostPause()
         permissionGuide.pause()
         super.onPause()
     }
@@ -740,8 +909,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         }
         binding.root.canSwipeOpenFromContent = { x, y ->
             if (!isMineContentActive() ||
-                binding.navigationBar.drawerSwipeContains(x, y) ||
-                binding.homeMiniPlayer.root.drawerSwipeContains(x, y)
+                bottomChromeController.isTouchingBottomChrome(x, y)
             ) false
             else {
                 val mine = supportFragmentManager.findFragmentById(R.id.mineContainer) as? MinePageHost
@@ -749,6 +917,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             }
         }
         binding.root.onDrawerActiveChanged = { active ->
+            isDrawerActive = active
             drawerBackCallback.isEnabled = active
             if (active) {
                 applyHomeTabSystemBarAppearance()
@@ -792,6 +961,13 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         inflated.drawerContributionRow.setOnClickListener {
             runDrawerAction { CredentialContributionLoginActivity.start(this) }
         }
+        inflated.drawerContactAuthorRow.setOnClickListener {
+            runDrawerAction { ImConversationListActivity.start(this) }
+        }
+        inflated.drawerNotificationsRow.setOnClickListener {
+            runDrawerAction { cn.partialy.pm.notification.NotificationCenterActivity.start(this) }
+        }
+        bindNotificationsEntry(inflated)
         inflated.drawerLinkImportRow.setOnClickListener {
             runDrawerAction {
                 PlaylistLinkImportDialog.show(this, wyCookieRepository, kgRepository, musicServicePlaylistRepository)
@@ -799,6 +975,9 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         }
         inflated.drawerSleepTimerRow.setOnClickListener {
             runDrawerAction { SleepTimerBottomSheet.show(this, sleepTimerManager) }
+        }
+        inflated.drawerLanLinkRow.setOnClickListener {
+            runDrawerAction { LanLinkActivity.start(this) }
         }
         drawerQuickActions = DrawerQuickActions(this, binding.root::closeImmediately).apply {
             bind(inflated)
@@ -812,6 +991,10 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             openDiscover = ::showDiscoverContent,
         ).apply {
             render(sidebarMenuRepository.state.value)
+            renderImEntry(
+                imState = imSessionCoordinator.unreadState.value,
+                loggedIn = AccountSessionStore.read(this@MainActivity).loggedIn,
+            )
         }
         drawerContentBinding = inflated
         updateDrawerReconnectButton()
@@ -833,6 +1016,28 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         feedbackUnreadJob?.cancel()
         feedbackUnreadJob = lifecycleScope.launch {
             FeedbackUnreadStore.total.collect { renderDot() }
+        }
+    }
+
+    private fun bindNotificationsEntry(binding: MainDrawerContentBinding) {
+        renderNotificationsEntry(binding)
+        notificationUnreadJob?.cancel()
+        notificationUnreadJob = lifecycleScope.launch {
+            cn.partialy.pm.notification.NotificationUnreadStore.unreadCount.collect {
+                renderNotificationsEntry(binding)
+            }
+        }
+    }
+
+    private fun renderNotificationsEntry(binding: MainDrawerContentBinding? = drawerContentBinding) {
+        val b = binding ?: return
+        val loggedIn = AccountSessionStore.read(this).loggedIn
+        val showRow = loggedIn && !isLocalMode()
+        b.drawerNotificationsRow.isVisible = showRow
+        val count = cn.partialy.pm.notification.NotificationUnreadStore.count
+        b.drawerNotificationsBadge.isVisible = showRow && count > 0
+        if (count > 0) {
+            b.drawerNotificationsBadge.text = if (count > 99) "99+" else count.toString()
         }
     }
 
@@ -858,6 +1063,10 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
     }
 
     private fun handleScanContent(raw: String) {
+        if (cn.partialy.pm.lanlink.LanLinkScanLink.parse(raw) != null) {
+            LanLinkActivity.start(this, qrUri = raw)
+            return
+        }
         val room = ListenTogetherScanLink.parse(raw)
         val share = if (room == null) ShareLink.parse(raw) else null
         val uri = when {
@@ -898,7 +1107,6 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         }
     }
 
-    private var drawerLiteStatusJob: Job? = null
     private fun bindDrawerThirdPartyUi() {
         val b = drawerContentBinding ?: return
         val accounts = thirdPartyAccountsRepository.states.value
@@ -910,18 +1118,8 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         }
         bindTag(b.drawerKgSourceTag, SongType.KG, signedIn(MusicCookieManager.SOURCE_KG))
         bindTag(b.drawerWySourceTag, SongType.WY, signedIn(MusicCookieManager.SOURCE_WY))
+        bindTag(b.drawerKlSourceTag, SongType.KGL, signedIn(cn.partialy.pm.network.cookie.KlPersonalAccountRepository.SOURCE_KL))
         bindTag(b.drawerQqSourceTag, SongType.QQ, signedIn("qq"))
-        if (b.drawerKlSourceTag.text.isNullOrEmpty()) bindTag(b.drawerKlSourceTag, SongType.KGL, false)
-        drawerLiteStatusJob?.cancel()
-        drawerLiteStatusJob = lifecycleScope.launch {
-            val signedIn = withContext(Dispatchers.IO) {
-                runCatching {
-                    val state = cn.partialy.pm.conceptvip.auth.ConceptVipRefreshStore(java.io.File(applicationContext.noBackupFilesDir, "kl-personal-refresh-state.json"))
-                    ConceptVipAccountStore(applicationContext, personal = true).read().any { state.read(it.userid)?.needsRelogin != true }
-                }.getOrDefault(false)
-            }
-            if (drawerContentBinding === b) bindTag(b.drawerKlSourceTag, SongType.KGL, signedIn)
-        }
     }
 
     private fun observeThirdPartyAccounts() {
@@ -946,13 +1144,36 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
     private fun observeSidebarMenu() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                sidebarMenuRepository.state.collect { state ->
-                    binding.menuRedDot.visibility = if (state.hasUnreadOnceRedDot) View.VISIBLE else View.GONE
-                    drawerDynamicMenusController?.render(state)
-                    updateDrawerReconnectButton()
+                launch {
+                    sidebarMenuRepository.state.collect { state ->
+                        binding.menuRedDot.visibility = if (state.hasUnreadOnceRedDot) View.VISIBLE else View.GONE
+                        drawerDynamicMenusController?.render(state)
+                        syncImSidebarRedDot(state, imSessionCoordinator.unreadState.value)
+                        updateDrawerReconnectButton()
+                    }
+                }
+                launch {
+                    imSessionCoordinator.unreadState.collect { imState ->
+                        val loggedIn = AccountSessionStore.read(this@MainActivity).loggedIn
+                        drawerDynamicMenusController?.renderImEntry(imState, loggedIn)
+                        syncImSidebarRedDot(sidebarMenuRepository.state.value, imState)
+                    }
                 }
             }
         }
+    }
+
+    private fun syncImSidebarRedDot(
+        menuState: cn.partialy.pm.ui.drawer.SidebarMenuUiState,
+        imState: cn.partialy.pm.im.ImUnreadSnapshot,
+    ) {
+        val loggedIn = AccountSessionStore.read(this).loggedIn
+        val builtin = menuState.findBuiltin(cn.partialy.pm.ui.drawer.SidebarBuiltinKeys.CONTACT_AUTHOR)
+        val builtinEnabled = builtin.enabled
+            ?: cn.partialy.pm.ui.drawer.SidebarBuiltinKeys.defaultEnabled(builtin.key)
+        val entryVisible = !menuState.isLocalMode &&
+            imState.isEffectiveEntryVisible(loggedIn = loggedIn, sidebarBuiltinEnabled = builtinEnabled)
+        sidebarMenuRepository.setImShowEntryBubble(entryVisible && imState.showEntryBubble)
     }
 
     private fun bindDrawerSleepTimer(state: SleepTimerState) {
@@ -970,6 +1191,10 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         bindDrawerAccountUi()
         bindDrawerThirdPartyUi()
         bindDrawerSleepTimer(sleepTimerManager.state.value)
+        val loggedIn = AccountSessionStore.read(this).loggedIn
+        drawerDynamicMenusController?.renderImEntry(imSessionCoordinator.unreadState.value, loggedIn)
+        syncImSidebarRedDot(sidebarMenuRepository.state.value, imSessionCoordinator.unreadState.value)
+        renderNotificationsEntry()
         refreshMineProfile()
     }
 
@@ -1069,6 +1294,13 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             label.setTextColor(color)
             label.paint.isFakeBoldText = isSelected
         }
+        val floatingTab = when (selectedContainerId) {
+            R.id.navSearchContainer -> cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab.SEARCH
+            R.id.navNoteContainer -> cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab.DISCOVER
+            R.id.navMineContainer -> cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab.MINE
+            else -> cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab.HOME
+        }
+        bottomChromeController.setSelectedTab(floatingTab, animate = true)
     }
 
     private fun showMoreMenu() {

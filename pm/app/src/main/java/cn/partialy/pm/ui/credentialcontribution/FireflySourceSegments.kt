@@ -7,9 +7,12 @@ import android.view.ViewGroup
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import cn.partialy.pm.R
+import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.toCanonicalSource
 import cn.partialy.pm.ui.widget.PmSegmentItem
 import cn.partialy.pm.ui.widget.PmSegmentStyle
 import cn.partialy.pm.ui.widget.PmSegmentTagStyle
+import cn.partialy.pm.ui.widget.SongSourceTagBinder
 import kotlin.math.roundToInt
 
 /** 萤火授权与明细统一使用完整音源短码、现有音源标签的昼夜语义色。 */
@@ -42,22 +45,33 @@ internal object FireflySourceSegments {
     }
 
     fun tag(context: Context, source: String) = TextView(context).apply {
+        bindTag(this, label(source), palette(source))
+        layoutParams = ViewGroup.LayoutParams(-2, -2)
+    }
+
+    fun bindTag(view: TextView, type: SongType) {
+        val source = type.toCanonicalSource()
+        val text = if (source in sourceIds) label(source) else SongSourceTagBinder.shortLabel(view.context, type)
+        val colors = when (type) {
+            SongType.MIGU -> PmSegmentTagStyle(R.color.song_tag_migu_text, R.color.song_tag_migu_fill, R.color.song_tag_migu_border)
+            SongType.FIVESING -> PmSegmentTagStyle(R.color.song_tag_fivesing_text, R.color.song_tag_fivesing_fill, R.color.song_tag_fivesing_border)
+            SongType.QIANQIAN -> PmSegmentTagStyle(R.color.song_tag_qianqian_text, R.color.song_tag_qianqian_fill, R.color.song_tag_qianqian_border)
+            else -> palette(source)
+        }
+        bindTag(view, text, colors)
+    }
+
+    private fun bindTag(view: TextView, label: String, colors: PmSegmentTagStyle?) = with(view) {
         val density = resources.displayMetrics.density
         fun dp(value: Int) = (value * density).roundToInt()
-        text = label(source)
+        text = label
         textSize = 12f
         gravity = Gravity.CENTER
         includeFontPadding = false
         setTypeface(Typeface.DEFAULT, Typeface.BOLD)
         setPadding(dp(6), dp(3), dp(6), dp(3))
         minimumWidth = dp(32)
-        val colors = palette(source)
-        if (colors != null) {
-            setTextColor(ContextCompat.getColor(context, colors.textColorRes))
-            background = colors.background(context)
-        } else {
-            setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
-        }
-        layoutParams = ViewGroup.LayoutParams(-2, -2)
+        setTextColor(ContextCompat.getColor(context, colors?.textColorRes ?: R.color.text_secondary))
+        background = colors?.background(context)
     }
 }

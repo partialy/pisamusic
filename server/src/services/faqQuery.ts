@@ -1,5 +1,5 @@
 import { normalizePagination } from "../utils/pagination";
-import { FaqError, faqObject } from "./faqContent";
+import { FaqError, faqObject } from "./faqCommon";
 import type { FaqQuery } from "../db/faqStore";
 export function parseFaqQuery(raw:unknown,admin=false):FaqQuery {
   const q=faqObject(raw);

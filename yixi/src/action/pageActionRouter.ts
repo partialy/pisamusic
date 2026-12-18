@@ -1,11 +1,13 @@
 import type { RouteLocationRaw, Router } from "vue-router";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
+import { useFeedbackDialog } from "@/composables/useFeedbackDialog";
 import { useFeedbackHistoryDialog } from "@/composables/useFeedbackHistoryDialog";
 import { useFeedbackLoginGate } from "@/composables/useFeedbackLoginGate";
 import { useRedemptionDialog } from "@/composables/useRedemptionDialog";
 import { useSettingsDialog } from "@/composables/useSettingsDialog";
 import { useCommonStore } from "@/store/commonStore";
 import { useEqualizerStore } from "@/store/equalizerStore";
+import { useNotificationStore } from "@/store/notifications";
 import { useUserStore } from "@/store/user";
 import { useActionDialogs } from "./actionDialogs";
 import { ProtocolError } from "./protocol";
@@ -43,13 +45,30 @@ export async function executePageAction(
         login();
       }
       return;
+    case "edit_profile":
+      if (useUserStore().isLogin) {
+        await pushDesktopRoute(router, "/user/editProfile");
+      } else {
+        login();
+      }
+      return;
+    case "feedback":
+      useFeedbackDialog().openFeedbackDialog("bug");
+      return;
     case "feedback_history":
       useFeedbackLoginGate().requireLogin(() => {
         useFeedbackHistoryDialog().openFeedbackHistory();
       });
       return;
     case "audio_effects":
+    case "basic_audio_effects":
     case "advanced_audio_effects":
+    case "audio_effect_peq":
+    case "audio_effect_tone":
+    case "audio_effect_spatial":
+    case "audio_effect_reverb":
+    case "audio_effect_output":
+    case "audio_effect_presets":
       useEqualizerStore().openModal();
       return;
     case "home":
@@ -122,7 +141,20 @@ export async function executePageAction(
       await pushDesktopRoute(router, "/cloud");
       return;
     case "playlist_square":
+    case "playlist_explore":
       await pushDesktopRoute(router, "/playlist");
+      return;
+    case "recommend_playlists":
+      await pushDesktopRoute(router, "/recommend/playlists");
+      return;
+    case "recommend_songs":
+      await pushDesktopRoute(router, "/recommend/songs");
+      return;
+    case "kg_account":
+      await pushDesktopRoute(router, "/kg");
+      return;
+    case "wy_account":
+      await pushDesktopRoute(router, "/wy");
       return;
     case "cloud_music_submission":
       await pushDesktopRoute(router, {
@@ -149,11 +181,27 @@ export async function executePageAction(
     case "audio_analysis":
       await pushDesktopRoute(router, "/audio-analysis-lab");
       return;
+    case "dev_debug":
+      if (!import.meta.env.DEV) {
+        throw new ProtocolError("UNSUPPORTED_PLATFORM", "仅开发模式支持调试页面");
+      }
+      await pushDesktopRoute(router, "/debugger");
+      return;
     case "settings":
       useSettingsDialog().openSettingsDialog();
       return;
+    case "account_settings":
+      useSettingsDialog().openSettingsDialog({ group: "account" });
+      return;
     case "announcements":
       useSettingsDialog().openSettingsDialog({ group: "about", anchor: "announcements" });
+      return;
+    case "notifications":
+      if (useUserStore().isLogin) {
+        void useNotificationStore().openDrawer();
+      } else {
+        login();
+      }
       return;
     case "about":
       useSettingsDialog().openSettingsDialog({ group: "about" });
@@ -173,11 +221,20 @@ export async function executePageAction(
     case "lyric_settings":
       useSettingsDialog().openSettingsDialog({ group: "lyric" });
       return;
+    case "desktop_lyric_settings":
+      useSettingsDialog().openSettingsDialog({ group: "lyric", scene: "desktop" });
+      return;
+    case "playerbar_lyric_settings":
+      useSettingsDialog().openSettingsDialog({ group: "lyric", scene: "playerbar" });
+      return;
     case "lyric_color_presets":
       useSettingsDialog().openSettingsDialog({ group: "lyric", anchor: "player-presets" });
       return;
     case "player_theme":
       useSettingsDialog().openSettingsDialog({ group: "lyric", anchor: "player-theme-mode" });
+      return;
+    case "shortcut_settings":
+      useSettingsDialog().openSettingsDialog({ group: "shortcut" });
       return;
     case "cache_management":
       useSettingsDialog().openSettingsDialog({ group: "storage" });

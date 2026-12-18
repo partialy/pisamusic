@@ -4,6 +4,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { normalizeLimit } from "./json";
 import { favoriteKey, normalizePlaylistSnapshot, normalizeTrackSnapshot } from "./normalizers";
 import { LocalTrackIdentityRepository } from "./localTrackIdentityRepository";
+import { LibrarySortStore } from "./librarySortStore";
 import { SyncStateStore } from "./syncStateStore";
 import { captureLibraryScope, onlineCover, publicPlaylist, publicTrack, validateSortOrder } from "./accountLibraryPolicy";
 import type { LibraryItemType, LibraryScope, LibraryWriteOptions, SyncOperationInput, TrackWriteOptions } from "./accountLibraryPolicy";
@@ -19,11 +20,13 @@ export class AccountLibraryRepository {
   readonly scope: LibraryScope;
   readonly identities: LocalTrackIdentityRepository;
   readonly syncState: SyncStateStore;
+  readonly sorts: LibrarySortStore;
   constructor(db: DatabaseSync, scope: LibraryScope) {
     this.db = db;
     this.scope = captureLibraryScope(scope);
     this.identities = new LocalTrackIdentityRepository(db);
     this.syncState = new SyncStateStore(db);
+    this.sorts = new LibrarySortStore(db, this);
   }
   private transaction<T>(work: () => T): T {
     // SAVEPOINT 同时兼容独立调用和 sync 外层事务；不提前发布通知。
@@ -33,7 +36,7 @@ export class AccountLibraryRepository {
     catch (error) { this.db.exec(`ROLLBACK TO ${savepoint}`); this.db.exec(`RELEASE ${savepoint}`); throw error; }
   }
   private rows(type: LibraryItemType): ItemRow[] {
-    return this.db.prepare("SELECT * FROM account_library_items WHERE account_id = ? AND item_type = ? ORDER BY updated_at DESC,item_key")
+    return this.db.prepare("SELECT * FROM account_library_items WHERE account_id = ? AND item_type = ? ORDER BY CASE WHEN item_type='favorite_song' THEN created_at ELSE updated_at END DESC,item_key")
       .all(this.scope.accountId, type) as ItemRow[];
   }
   private row(type: LibraryItemType, key: string): ItemRow | undefined {
@@ -64,7 +67,7 @@ export class AccountLibraryRepository {
       if (input.action === "upsert" && previous?.action === "upsert" && payload && typeof payload === "object" && !Array.isArray(payload)) {
         const merged = { ...payload } as Record<string, unknown>;
         const old = JSON.parse(previous.payload_json) as Record<string, unknown>;
-        const fields = input.itemType === "playlist_track" ? ["sortOrder"] : input.itemType === "user_playlist" ? ["coverResource", "coverPreset"] : [];
+        const fields = input.itemType === "library_sort" ? ["orderedKeys"] : input.itemType === "playlist_track" ? ["sortOrder"] : input.itemType === "user_playlist" ? ["coverResource", "coverPreset"] : [];
         for (const field of fields) if (merged[field] === undefined && Object.prototype.hasOwnProperty.call(old, field)) merged[field] = old[field];
         payload = merged;
       }
@@ -97,8 +100,8 @@ export class AccountLibraryRepository {
       return opId;
     });
   }
-  listSyncOutbox(limit = 200) {
-    return this.db.prepare("SELECT op_id,item_type,item_key,action,payload_json,created_at,account_id,base_version FROM sync_outbox WHERE account_id = ? ORDER BY created_at,id LIMIT ?")
+  listSyncOutbox(limit = 200, includeSort = true) {
+    return this.db.prepare(`SELECT op_id,item_type,item_key,action,payload_json,created_at,account_id,base_version FROM sync_outbox WHERE account_id = ? ${includeSort ? "" : "AND item_type <> 'library_sort'"} ORDER BY created_at,id LIMIT ?`)
       .all(this.scope.accountId, normalizeLimit(limit));
   }
   listPendingSyncKeys(): { item_type: string; item_key: string }[] {
@@ -180,6 +183,7 @@ export class AccountLibraryRepository {
       const row = this.row("favorite_song", key);
       if (!row) return false;
       const removed = this.removeItem("favorite_song", key, { fromSync: true });
+      if (removed) this.sorts.forget("favorites", [key]);
       if (this.scope.accountId && !options.fromSync && source !== "local") {
         const track = normalizeTrackSnapshot(JSON.parse(row.payload_json));
         this.event({ itemType: "favorite_song", itemKey: `${track.source}:${this.syncTrackId(track)}`, action: "delete" }, options);
@@ -240,7 +244,7 @@ export class AccountLibraryRepository {
   updateUserPlaylist(id: string, patch: Partial<Omit<PlaylistSnapshot, "id" | "source">>, options: LibraryWriteOptions = {}) {
     return this.transaction(() => this.upsertUserPlaylist({ ...this.getLocalPlaylist(id).payload, ...patch, id, source: "local" }, options));
   }
-  private getLocalPlaylist(id: string) {
+  getLocalPlaylist(id: string) {
     const row = this.row("user_playlist", favoriteKey("local", id));
     if (!row) throw new Error("当前账号不存在此自建歌单");
     return this.playlistItem(row);
@@ -337,7 +341,10 @@ export class AccountLibraryRepository {
           this.event({ itemType: "playlist_track", itemKey: `${playlistId}|${previous.source}:${this.syncTrackId(previous.payload)}`, action: "delete" }, options);
         }
       }
-      if (removed.length) this.updateUserPlaylist(playlistId, { song_count: this.listUserPlaylistTracks(playlistId).length }, options);
+      if (removed.length) {
+        this.sorts.forget("local:" + playlistId, removed);
+        this.updateUserPlaylist(playlistId, { song_count: this.listUserPlaylistTracks(playlistId).length }, options);
+      }
       return { removed, tracks: this.listUserPlaylistTracks(playlistId) };
     });
   }
@@ -347,6 +354,7 @@ export class AccountLibraryRepository {
       const key = favoriteKey(source, id);
       if (!this.row("user_playlist", key)) return false;
       if (source === "local") {
+        this.sorts.remove(key);
         // 每个子关系产生独立 delete，不依赖父墓碑隐式清理。
         if (this.scope.accountId && !options.fromSync) for (const track of this.listUserPlaylistTracks(id)) {
           this.event({ itemType: "playlist_track", itemKey: `${id}|${track.source}:${this.syncTrackId(track.payload)}`, action: "delete" }, options);

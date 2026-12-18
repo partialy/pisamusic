@@ -1,6 +1,11 @@
 import type { DbTransaction } from "../core/types";
 import { getAppDb } from "../appDb";
-import { parseAnnouncementContent, toStoredAnnouncementContent, type AnnouncementContent } from "../../services/announcementContent";
+import {
+  parsePmDoc,
+  serializeStoredPmDoc,
+  validatePmDocForPreset,
+  type PmDoc,
+} from "../../services/pmDocService";
 import {
   addFileReference,
   createFileRecord,
@@ -14,14 +19,15 @@ import {
   type FileRecordRow,
 } from "../files/fileRecordStore";
 
-import { migrateAnnouncementContent, migrateAnnouncementGoto } from "../../shared/pmAction/migrationMapper";
+import { migrateAnnouncementGoto } from "../../shared/pmAction/migrationMapper";
 import { parseBinding } from "../../shared/pmAction/protocol";
 import { ANNOUNCEMENT_VERSION, defaultAnnouncementDelivery, type AnnouncementDelivery } from "../../services/announcementDelivery";
+import { legacyAnnouncementToPmDoc } from "../schema/pmDocV48Migration";
 
 export type Announcement = AnnouncementDelivery & {
   announcementVersion: number;
   id: string;
-  content: AnnouncementContent;
+  content: PmDoc;
   time: string;
   publisher: string;
   confirmText: string;
@@ -116,10 +122,10 @@ export async function migrateStoredAnnouncementActions(): Promise<void> {
       "SELECT id, content_json, delivery_json, goto_url FROM announcements WHERE announcement_version < ?" + (tx.dialect === "mysql" ? " FOR UPDATE" : ""), [ANNOUNCEMENT_VERSION]);
     for (const row of rows) {
       try {
-        const content = toStoredAnnouncementContent(parseAnnouncementContent(migrateAnnouncementContent(JSON.parse(row.content_json))));
+        const content = legacyAnnouncementToPmDoc(JSON.parse(row.content_json), "announcement");
         const delivery = row.delivery_json ? JSON.parse(row.delivery_json) : defaultAnnouncementDelivery;
         const gotoAction = migrateAnnouncementGoto(delivery.gotoAction, row.goto_url);
-        await tx.execute("UPDATE announcements SET content_json = ?, delivery_json = ?, goto_url = NULL, announcement_version = ? WHERE id = ?", [JSON.stringify(content),JSON.stringify({...delivery,gotoAction}),ANNOUNCEMENT_VERSION,row.id]);
+        await tx.execute("UPDATE announcements SET content_json = ?, delivery_json = ?, goto_url = NULL, announcement_version = ? WHERE id = ?", [serializeStoredPmDoc(content),JSON.stringify({...delivery,gotoAction}),ANNOUNCEMENT_VERSION,row.id]);
       } catch (error) { throw new Error("公告 " + row.id + " 迁移失败", {cause:error}); }
     }
   });
@@ -159,9 +165,9 @@ export async function readAnnouncements(options: { enabledOnly?: boolean; maxVer
     delivery_json: string | null;
   }[];
   return rows.map((row) => {
-    let content: AnnouncementContent;
+    let content: PmDoc;
     try {
-      content = parseAnnouncementContent(JSON.parse(row.content_json));
+      content = parsePmDoc(JSON.parse(row.content_json), { preset: "announcement", allowUnknownBlocks: true });
     } catch {
       throw new Error(`公告 ${row.id} 的内容数据无效`);
     }
@@ -219,7 +225,7 @@ export async function deleteAnnouncement(id: string): Promise<boolean> {
 
 function announcementValues(announcement: Announcement): (number | string)[] {
   return [
-    JSON.stringify(toStoredAnnouncementContent(parseAnnouncementContent(announcement.content))),
+    serializeStoredPmDoc(validatePmDocForPreset(announcement.content, "announcement")),
     announcement.time,
     announcement.publisher,
     announcement.confirmText,

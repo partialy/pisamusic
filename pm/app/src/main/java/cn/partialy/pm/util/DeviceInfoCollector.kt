@@ -6,6 +6,8 @@ import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
+import android.os.Environment
+import android.os.StatFs
 import android.provider.Settings
 import android.telephony.TelephonyManager
 import cn.partialy.pm.model.DeviceReportRequest
@@ -55,6 +57,10 @@ object DeviceInfoCollector {
                 val mi = ActivityManager.MemoryInfo()
                 am.getMemoryInfo(mi)
                 put("totalMemoryMB", mi.totalMem / (1024L * 1024L))
+            }
+            runCatching {
+                val stat = StatFs(Environment.getDataDirectory().path)
+                put("totalStorageMB", stat.totalBytes / (1024L * 1024L))
             }
             put("networkType", networkLabel(app))
             putInstallSource(app)

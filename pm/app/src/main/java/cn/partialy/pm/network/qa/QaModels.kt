@@ -1,7 +1,6 @@
 package cn.partialy.pm.network.qa
 
-import cn.partialy.pm.action.PmActionBinding
-import com.google.gson.JsonElement
+import cn.partialy.pm.pmdoc.PmDoc
 import com.google.gson.annotations.SerializedName
 
 data class QaApiResponse<T>(
@@ -17,20 +16,6 @@ data class QaPaginatedList<T>(
     val offset: Int = 0,
     val limit: Int = 20,
     val hasMore: Boolean = false,
-)
-
-data class QaBlockRawDto(
-    val sort: Int = 0,
-    val type: String = "",
-    val content: String = "",
-    val fileId: String = "",
-    val alt: String? = null,
-    val color: String? = null,
-    val bold: Boolean? = null,
-    val italic: Boolean? = null,
-    val action: JsonElement? = null,
-    @SerializedName("end_wrap")
-    val endWrap: Int? = null,
 )
 
 data class QaPublicListItemDto(
@@ -54,7 +39,7 @@ data class QaDetailDto(
     val answer: String = "",
     val isOfficial: Boolean = false,
     val askerName: String = "",
-    val content: List<QaBlockRawDto> = emptyList(),
+    val content: PmDoc? = null,
     val commentCount: Int = 0,
     val permission: String = "commentable",
     val status: String = "published",
@@ -125,30 +110,6 @@ data class QaPostCommentRequest(
     val rootCommentId: String? = null,
     val replyToCommentId: String? = null,
 )
-
-sealed class QaRenderedBlock {
-    abstract val sort: Int
-    abstract val endWrap: Int
-
-    data class Text(
-        override val sort: Int,
-        val content: String,
-        val color: String? = null,
-        val bold: Boolean = false,
-        val italic: Boolean = false,
-        val action: PmActionBinding? = null,
-        val unsupportedAction: Boolean = false,
-        override val endWrap: Int = 0,
-    ) : QaRenderedBlock()
-
-    data class Image(
-        override val sort: Int,
-        val fileId: String,
-        val url: String,
-        val alt: String = "",
-        override val endWrap: Int = 1,
-    ) : QaRenderedBlock()
-}
 
 sealed class QaPostCommentOutcome {
     data class TopLevel(val comment: QaCommentDto) : QaPostCommentOutcome()

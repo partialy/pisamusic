@@ -29,6 +29,7 @@
     <uses-feature android:name="android.hardware.nfc" android:required="false" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
@@ -242,6 +243,12 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".notification.NotificationCenterActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Pm"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".activity.setting.SettingAboutActivity"
             android:exported="false"
             android:theme="@style/Theme.Pm"
@@ -290,18 +297,25 @@
         <activity
             android:name=".activity.PlaylistDetailActivity"
             android:exported="false"
-            android:theme="@style/Theme.Pm" />
-        <activity android:name=".activity.MusicServicePlaylistDetailActivity" android:exported="false" android:theme="@style/Theme.Pm" />
+            android:theme="@style/Theme.Pm"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".activity.MusicServicePlaylistDetailActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Pm"
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".activity.WyPlaylistDetailActivity"
             android:exported="false"
-            android:theme="@style/Theme.Pm" />
+            android:theme="@style/Theme.Pm"
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".activity.LovedSongsPlaylistActivity"
             android:exported="false"
-            android:theme="@style/Theme.Pm" />
+            android:theme="@style/Theme.Pm"
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".activity.LovedSongsSearchActivity"
@@ -336,7 +350,8 @@
         <activity
             android:name=".activity.LocalPlaylistDetailActivity"
             android:exported="false"
-            android:theme="@style/Theme.Pm" />
+            android:theme="@style/Theme.Pm"
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".activity.PlaylistEditActivity"
@@ -486,6 +501,11 @@
         </service>
 
         <service
+            android:name=".lanlink.LanLinkForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
+        <service
             android:name=".conceptvip.schedule.ConceptVipCheckinService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
@@ -510,6 +530,21 @@
         <activity android:name=".activity.FavoriteArtistsActivity" android:exported="false" android:theme="@style/Theme.Pm" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".activity.ListeningFootprintActivity" android:exported="false" android:theme="@style/Theme.Pm" />
         <activity android:name=".activity.ArtistSongBatchActivity" android:exported="false" android:theme="@style/Theme.Pm" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".activity.ImConversationListActivity" android:exported="false" android:theme="@style/Theme.Pm" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".activity.ImArchivedConversationsActivity" android:exported="false" android:theme="@style/Theme.Pm" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".activity.ImChatActivity" android:exported="false" android:theme="@style/Theme.Pm" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".activity.LanLinkActivity" android:exported="false" android:theme="@style/Theme.Pm" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.imageeditor.PmImageEditorActivity" android:exported="false" android:theme="@style/Theme.Pm" />
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/pm_file_paths" />
+        </provider>
     </application>
 
 </manifest>

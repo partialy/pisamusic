@@ -1,0 +1,119 @@
+import { fetchWithAuth, parseJson } from "./client";
+import type { PaginatedListData } from "../types/config";
+import type { PmDoc, PmDocCardTone } from "../shared/pmDoc/protocol";
+
+export type NotificationCategory = "system" | "benefit" | "interaction";
+export type NotificationTargetType = "users" | "vip" | "all";
+
+export type NotificationTemplateVariable = {
+  key: string;
+  label: string;
+  example: string;
+};
+
+export type AdminNotificationTemplate = {
+  code: string;
+  category: NotificationCategory;
+  name: string;
+  description: string;
+  tone: PmDocCardTone;
+  titleTemplate: string;
+  bodyDoc: PmDoc;
+  variables: NotificationTemplateVariable[];
+  enabled: boolean;
+  customized: boolean;
+  updatedBy: string;
+  updatedAt: number;
+};
+
+export type AdminNotificationCampaign = {
+  id: string;
+  title: string;
+  category: NotificationCategory;
+  tone: PmDocCardTone;
+  bodyDoc: PmDoc | null;
+  targetType: NotificationTargetType;
+  targetCount: number;
+  sentCount: number;
+  status: string;
+  operator: string;
+  createdAt: number;
+};
+
+export type SendNotificationPayload = {
+  title: string;
+  category: NotificationCategory;
+  tone: PmDocCardTone;
+  targetType: NotificationTargetType;
+  userIds?: string[];
+  bodyDoc: PmDoc;
+};
+
+async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const response = await fetchWithAuth("/api/admin/notifications" + path, options);
+  const body = await parseJson<T>(response);
+  if (!response.ok || !body.success || body.data == null) {
+    throw new Error(body.msg || "通知中心请求失败");
+  }
+  return body.data;
+}
+
+export function fetchNotificationTemplates(): Promise<AdminNotificationTemplate[]> {
+  return request<AdminNotificationTemplate[]>("/templates");
+}
+
+export function saveNotificationTemplate(
+  code: string,
+  payload: {
+    titleTemplate: string;
+    tone: PmDocCardTone;
+    enabled: boolean;
+    bodyDoc: PmDoc;
+  },
+): Promise<AdminNotificationTemplate> {
+  return request<AdminNotificationTemplate>(`/templates/${encodeURIComponent(code)}`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function setNotificationTemplateEnabled(
+  code: string,
+  enabled: boolean,
+): Promise<AdminNotificationTemplate> {
+  return request<AdminNotificationTemplate>(`/templates/${encodeURIComponent(code)}/enabled`, {
+    method: "PATCH",
+    body: JSON.stringify({ enabled }),
+  });
+}
+
+export function resetNotificationTemplate(code: string): Promise<AdminNotificationTemplate> {
+  return request<AdminNotificationTemplate>(`/templates/${encodeURIComponent(code)}/reset`, {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
+export function sendNotificationCampaign(
+  payload: SendNotificationPayload,
+): Promise<AdminNotificationCampaign> {
+  return request<AdminNotificationCampaign>("/send", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchNotificationCampaigns(params: {
+  offset: number;
+  limit: number;
+  category?: NotificationCategory | "all";
+}): Promise<PaginatedListData<AdminNotificationCampaign>> {
+  const query = new URLSearchParams({
+    offset: String(params.offset),
+    limit: String(params.limit),
+  });
+  if (params.category && params.category !== "all") {
+    query.set("category", params.category);
+  }
+  return request<PaginatedListData<AdminNotificationCampaign>>(`/campaigns?${query.toString()}`);
+}

@@ -178,4 +178,52 @@ class PmImeAnimationMathTest {
         assertEquals(0L, sm.generation)
         assertFalse(sm.isAnimating)
     }
+
+    @Test
+    fun sheetWholeTranslateUsesZeroTranslationAnimatedPaddingWithoutEndJump() {
+        val sm = PmImeAnimationStateMachine(
+            initialBottomPaddingPx = 24,
+            windowMode = PmImeWindowMode.SHEET_WHOLE_TRANSLATE,
+        )
+
+        val init = sm.onApplyWindowInsets(navBottomPx = 80, imeBottomPx = 0, imeVisible = false)
+        assertEquals(104, init.rootPaddingBottomPx)
+        assertEquals(0f, init.targetTranslationYPx, 0.001f)
+
+        val gen = sm.onPrepare(hasImeTypeMask = true)!!
+        val intercepted = sm.onApplyWindowInsets(navBottomPx = 80, imeBottomPx = 680, imeVisible = true)
+        assertEquals(104, intercepted.rootPaddingBottomPx)
+        assertEquals(0f, intercepted.targetTranslationYPx, 0.001f)
+
+        val start = sm.onStart(gen)!!
+        assertEquals(104, start.rootPaddingBottomPx)
+        assertEquals(0f, start.targetTranslationYPx, 0.001f)
+
+        val mid = sm.onProgress(gen, navBottomPx = 80, frameImeBottomPx = 400, imeVisible = true)!!
+        assertEquals(424, mid.rootPaddingBottomPx)
+        assertEquals(0f, mid.targetTranslationYPx, 0.001f)
+
+        val finalFrame = sm.onProgress(gen, navBottomPx = 80, frameImeBottomPx = 680, imeVisible = true)!!
+        val end = sm.onEnd(gen)!!
+        // 末帧与 onEnd 稳态完全一致，无平移归零造成的闪跳或回弹
+        assertEquals(finalFrame.rootPaddingBottomPx, end.rootPaddingBottomPx)
+        assertEquals(704, end.rootPaddingBottomPx)
+        assertEquals(0f, end.targetTranslationYPx, 0.001f)
+        assertFalse(end.state.animating)
+    }
+
+    @Test
+    fun reconfigureUpdatesInitialBottomPaddingBaselineForNewTarget() {
+        val sm = PmImeAnimationStateMachine(
+            initialBottomPaddingPx = 12,
+            windowMode = PmImeWindowMode.ROOT_IME_PADDING,
+            paddingMode = PmImePaddingMode.MAX_WITH_NAV,
+            strategy = PmImeAnimationStrategy.ANIMATED_PADDING,
+        )
+        sm.onApplyWindowInsets(navBottomPx = 60, imeBottomPx = 500, imeVisible = true)
+
+        val reconfigured = sm.reconfigure(initialBottomPaddingPx = 36)
+        assertEquals(36, sm.initialBottomPaddingPx)
+        assertEquals(536, reconfigured.rootPaddingBottomPx)
+    }
 }

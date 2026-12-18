@@ -4,8 +4,7 @@ import cn.partialy.pm.network.CookieRequest
 import com.google.gson.Gson
 import com.google.gson.JsonObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class KugouLoginSessionFinalizerTest {
@@ -42,8 +41,8 @@ class KugouLoginSessionFinalizerTest {
         assertEquals("token-from-qr", cookie["token"])
         assertEquals("2287225139", cookie["userid"])
         assertEquals("0", cookie["vip_type"])
-        assertEquals("", cookie["vip_token"])
-        assertFalse(result.profile.isVip)
+        assertNull(cookie["vip_token"])
+        assertNull(result.profile.isVip)
         assertEquals("hello啊", result.profile.nickname)
     }
 
@@ -58,7 +57,7 @@ class KugouLoginSessionFinalizerTest {
         val cookie = CookieRequest.parseCookieHeader(result.cookie)
         assertEquals("0", cookie["vip_type"])
         assertEquals("0", result.profile.vipType)
-        assertFalse(result.profile.isVip)
+        assertNull(result.profile.isVip)
     }
 
     @Test
@@ -78,7 +77,7 @@ class KugouLoginSessionFinalizerTest {
         assertEquals("fallback-token", cookie["token"])
         assertEquals("fallback-userid", cookie["userid"])
         assertEquals("2", cookie["vip_type"])
-        assertTrue(result.profile.isVip)
+        assertNull(result.profile.isVip)
         assertEquals("扫码昵称", result.profile.nickname)
         assertEquals("http://example.com/scan.jpg", result.profile.avatarUrl)
     }
@@ -104,7 +103,7 @@ class KugouLoginSessionFinalizerTest {
         assertEquals("new-token", cookie["token"])
         assertEquals("100", cookie["userid"])
         assertEquals("1", cookie["vip_type"])
-        assertEquals("", cookie["vip_token"])
+        assertNull(cookie["vip_token"])
         assertEquals("yes", cookie["keep"])
     }
 

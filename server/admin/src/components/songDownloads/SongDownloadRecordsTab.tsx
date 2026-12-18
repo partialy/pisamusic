@@ -7,7 +7,7 @@ import dayjs from "dayjs";
 import { fetchSongDownloadRecords } from "../../api/songDownloads";
 import { downloadSourceOptions } from "../../types/musicSources";
 import type { SongDownloadRecordItem } from "../../types/songDownloads";
-import { resolveSongCoverUrl } from "../../utils/songCover";
+import { DEFAULT_MUSIC_COVER_URL, handleMusicCoverError, resolveSongCoverUrl } from "../../utils/songCover";
 import SongDownloadRecordDetailDrawer from "./SongDownloadRecordDetailDrawer";
 
 type RecordFilters = {
@@ -71,13 +71,12 @@ export default function SongDownloadRecordsTab({ filters, onFiltersChange, refre
         const coverSrc = resolveSongCoverUrl(r.coverUrl, 240);
         return (
           <div className="flex items-center gap-2.5">
-            {coverSrc ? (
-              <img src={coverSrc} alt="" className="h-9 w-9 rounded object-cover bg-[var(--pisa-page-subtle)]" />
-            ) : (
-              <div className="flex h-9 w-9 items-center justify-center rounded bg-[var(--pisa-page-subtle)] text-[10px] pisa-text-tertiary">
-                无图
-              </div>
-            )}
+            <img
+              src={coverSrc || DEFAULT_MUSIC_COVER_URL}
+              alt=""
+              className="h-9 w-9 shrink-0 rounded object-cover bg-[var(--pisa-page-subtle)]"
+              onError={handleMusicCoverError}
+            />
             <div className="min-w-0">
               <div className="font-medium pisa-text-primary truncate max-w-[220px]">{r.songName || "未知歌曲"}</div>
               <div className="text-xs pisa-text-secondary truncate max-w-[220px]">{r.singer || "未知歌手"}</div>

@@ -1,6 +1,7 @@
 package cn.partialy.pm.sync
 
 import android.content.Context
+import cn.partialy.pm.librarysort.LibrarySortStore
 import cn.partialy.pm.network.config.ConfigManager
 import cn.partialy.pm.utils.ServerDevicePrefs
 import cn.partialy.pm.utils.localdata.LocalMusicDbOpenHelper
@@ -25,6 +26,8 @@ class SyncManager @Inject constructor(
     private val outbox = SyncOutboxStore(context)
     private val helper by lazy { LocalMusicDbOpenHelper.shared(context.applicationContext) }
     private val mutex = Mutex()
+    private val sorts = LibrarySortStore(context)
+    private var supportsSort = false
     private var syncGeneration = -1L
     private val favoriteApplier = FavoriteSongSyncApplier(loveManager)
     private val playlistApplier = PlaylistSyncApplier(playlistCollectionManager, outbox)
@@ -47,7 +50,7 @@ class SyncManager @Inject constructor(
 
                 // 分批排空；旧收藏 seed 较多时，排在后面的取消操作也必须本轮送达。
                 while (isCurrentAccount(before.userId)) {
-                    val pending = outbox.coalescedPending(before.userId)
+                    val pending = outbox.coalescedPending(before.userId, supportsSort)
                     if (pending.changes.isEmpty()) break
                     val changes = pending.changes.map { op ->
                         op.toChangeInput(SyncPayloads.parseJsonObject(op.payloadJson))
@@ -123,6 +126,12 @@ class SyncManager @Inject constructor(
                 appliedVersion = 0
                 continue
             }
+            supportsSort = pulled.librarySort
+            if (supportsSort && appliedVersion != 0L && pulled.mode != "snapshot" && !sorts.bootstrapped(before.userId)) {
+                // 旧端可能已经越过排序变更，首次升级从完整快照恢复。
+                appliedVersion = 0L
+                continue
+            }
             pulled.serverTime?.let { SyncPrefs.updateServerClock(context, before.userId, it) }
             if (!isCurrentAccount(before.userId)) return appliedVersion
             if (pulled.mode == "snapshot") {
@@ -147,6 +156,7 @@ class SyncManager @Inject constructor(
                         before.userId,
                     )
                     playlistApplier.reconcile(snapshot.mapTo(hashSetOf()) { it.itemType to it.itemKey }, initialPlaylists, before.userId)
+                    if (supportsSort) sorts.reconcile(before.userId, snapshot.filter { it.itemType == LibrarySortStore.TYPE }.mapTo(hashSetOf()) { it.itemKey })
                     recordSnapshotVersionsAndWatermark(before.userId, snapshot, version)
                 }
                 appliedVersion = version
@@ -157,7 +167,7 @@ class SyncManager @Inject constructor(
             for (change in pulled.changes) {
                 check(change.version > appliedVersion) { "同步日志版本顺序异常" }
                 if (!isCurrentAccount(before.userId)) return appliedVersion
-                if (change.deviceId != ownDeviceId) applyRemoteChange(change, before.userId)
+                if (change.deviceId != ownDeviceId || change.itemType == LibrarySortStore.TYPE) applyRemoteChange(change, before.userId)
                 else synchronized(cn.partialy.pm.network.auth.AccountSessionStore.libraryBoundary) {
                     if (isCurrentAccount(before.userId)) playlistApplier.acknowledgeOwnVersion(change, before.userId)
                 }
@@ -241,6 +251,7 @@ class SyncManager @Inject constructor(
                     loveManager.clearLoveList()
                     playlistCollectionManager.clearAll()
                     outbox.clearAccount(outbox.accountSnapshot())
+                    sorts.clearLocal(outbox.accountSnapshot())
                 }
             }
             val state = SyncPrefs.getState(context)
@@ -266,7 +277,8 @@ class SyncManager @Inject constructor(
     private fun applyRemoteChange(change: cn.partialy.pm.model.SyncChange, accountId: String) =
         synchronized(cn.partialy.pm.network.auth.AccountSessionStore.libraryBoundary) {
             if (!isCurrentAccount(accountId)) return@synchronized
-            if (change.itemType == SyncPayloads.TYPE_FAVORITE_SONG) favoriteApplier.apply(change, accountId)
+            if (change.itemType == LibrarySortStore.TYPE) sorts.applyRemote(accountId, change)
+            else if (change.itemType == SyncPayloads.TYPE_FAVORITE_SONG) favoriteApplier.apply(change, accountId)
             else playlistApplier.apply(change, accountId, change.deviceId == deviceId())
         }
 

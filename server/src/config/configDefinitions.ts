@@ -1,4 +1,5 @@
 import { defaults as nodeDefaults,parseSettings as parseNodeSettings } from "../services/nodes/config";
+import { AUTH_ANTI_ABUSE_CONFIG_DEFINITIONS } from "./authAntiAbuseConfigDefinitions";
 import { REQUEST_CACHE_DEFINITIONS } from "./clientRequestCachePolicy";
 import type { ConfigDefinition, ConfigJsonValue } from "./configTypes";
 import {
@@ -316,6 +317,7 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
     parse: v => parseNumberInRange(v,1,100,2),
     validate: v => typeof v === "number" && Number.isInteger(v) && v>=1 && v<=100 ? null : "必须为1至100的整数",
   },
+  ...AUTH_ANTI_ABUSE_CONFIG_DEFINITIONS,
 
   // 同步限制
   {
@@ -851,7 +853,7 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
     type: "json",
     defaultValue: {
       enabled: true,
-      maxAccountsPerDevicePerDay: 2,
+      maxAccountsPerDevicePerDay: 1,
       rulesNote: "每日签到可领取永久额外下载次数，连续签到满 7 天可获额外好礼；若中途断签，将从第 1 天重新累计。",
       rewards: [
         { day: 1, rewardType: "extra_quota", extraQuota: 2, vipDays: 0, vipLevel: 1, label: "2 次下载" },

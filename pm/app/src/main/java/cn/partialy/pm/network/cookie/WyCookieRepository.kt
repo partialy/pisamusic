@@ -121,10 +121,16 @@ class WyCookieRepository @Inject constructor(
         val json = org.json.JSONObject(response.body)
         val data = json.optJSONObject("data") ?: error("网易会员资料为空")
         check(json.optInt("code", -1) == 200) { "网易会员响应无效" }
-        val now = data.optLong("now").takeIf { it > 0 } ?: System.currentTimeMillis()
-        listOf("associator", "musicPackage", "redplus").any {
-            (data.optJSONObject(it)?.optLong("expireTime") ?: 0L) > now
+        val returnedUid = data.optLong("userId", uid)
+        check(returnedUid == uid) { "网易会员账号不匹配" }
+        val now = data.optLong("now").takeIf { it >= 1_000_000_000_000 } ?: System.currentTimeMillis()
+        val products = listOf("associator", "musicPackage", "redplus").map { key ->
+            if (!data.has(key)) null else if (data.isNull(key)) 0L else
+                (data.optJSONObject(key)?.opt("expireTime") as? Number)?.toLong()?.takeIf { it >= 0 }
         }
+        if (products.any { it != null && it > now }) true
+        else if (products.all { it != null }) false
+        else error("网易会员状态暂无法确认")
     }
 
     /** 只接收响应正文中的 MUSIC_U，忽略响应头及 Cookie 属性。 */

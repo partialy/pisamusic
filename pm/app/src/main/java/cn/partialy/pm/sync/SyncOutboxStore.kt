@@ -160,8 +160,12 @@ class SyncOutboxStore(context: Context) {
     data class PendingBatch(val changes: List<PendingSyncOp>, val opIds: List<String>)
 
     /** 只删除本次发送快照内的 ID；发送期间追加的同 key 操作留待下一批。 */
-    fun coalescedPending(accountId: String): PendingBatch {
-        return coalescePendingOps(listPending(accountId, Int.MAX_VALUE))
+    fun coalescedPending(accountId: String, includeSort: Boolean = true): PendingBatch {
+        val pending = listPending(accountId, Int.MAX_VALUE)
+        val regular = pending.filterNot { it.itemType == cn.partialy.pm.librarysort.LibrarySortStore.TYPE }
+        if (regular.isNotEmpty() || !includeSort) return coalescePendingOps(regular)
+        val key = pending.firstOrNull()?.itemKey
+        return coalescePendingOps(pending.filter { it.itemKey == key })
     }
 
     fun hasPendingPlaylist(accountId: String, playlistId: String): Boolean =

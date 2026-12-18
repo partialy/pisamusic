@@ -61,7 +61,7 @@ function parseBeijingDateTime(value: unknown): number | undefined {
   const match = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})$/.exec(trimmed);
   if (!match) return undefined;
   const parsed = Date.parse(`${match[1]}T${match[2]}+08:00`);
-  return Number.isFinite(parsed) ? parsed : undefined;
+  return Number.isFinite(parsed) && new Date(parsed + 8 * 3600000).toISOString().slice(0, 19) === `${match[1]}T${match[2]}` ? parsed : undefined;
 }
 
 function safeAppearance(source: DiagnosticSource, name: unknown, picture: unknown): Appearance {
@@ -138,14 +138,16 @@ async function checkQq(read: Read, cookies: Map<string, string>, mode: Credentia
     const svip = flag(member.svip), vip = flag(identity.vip), hugeVip = flag(identity.huge_vip);
     const hugeVipEnd = parseBeijingDateTime(identity.huge_vip_end);
     const now = Date.now();
-    const hugeConflict = hugeVip === true && hugeVipEnd !== undefined && hugeVipEnd <= now;
+    const hugeRawEnd = identity.huge_vip_end;
+    const malformedHugeEnd = hugeRawEnd != null && hugeRawEnd !== "" && hugeRawEnd !== 0 && hugeRawEnd !== "0" && hugeVipEnd === undefined;
+    const hugeConflict = malformedHugeEnd || (hugeVip === true && hugeVipEnd !== undefined && hugeVipEnd <= now) || (hugeVip === false && hugeVipEnd !== undefined && hugeVipEnd > now);
     const hasFields = Object.keys(member).length > 0 && (svip !== null || vip !== null || hugeVip !== null);
     let isVip: boolean | null = null;
     if (hugeConflict && svip !== true && vip !== true) {
       isVip = null;
     } else if (svip === true || vip === true || (hugeVip === true && !hugeConflict)) {
       isVip = true;
-    } else if (hasFields && svip === false && vip === false && hugeVip === false) {
+    } else if (hasFields && svip === false && vip === false && hugeVip === false && !hugeConflict) {
       isVip = false;
     }
     const vipExpiresAt = hugeVip === true && hugeVipEnd !== undefined && hugeVipEnd > now ? hugeVipEnd : undefined;
@@ -161,7 +163,10 @@ async function checkQq(read: Read, cookies: Map<string, string>, mode: Credentia
     euin ? optional(read("qq/user/" + encodeURIComponent(euin) + "/homepage")) : null,
   ]);
   const member = qqData(memberResponse), identity = objectValue(member.identity);
-  const flags = [flag(member.svip), flag(identity.vip), flag(identity.huge_vip)];
+  const huge = flag(identity.huge_vip), end = parseBeijingDateTime(identity.huge_vip_end);
+  const rawEnd = identity.huge_vip_end;
+  const hugeKnown = huge !== null && ((end === undefined && (rawEnd == null || rawEnd === "" || rawEnd === 0 || rawEnd === "0")) || (end !== undefined && huge === (end > Date.now())));
+  const flags = [flag(member.svip), flag(identity.vip), hugeKnown ? huge : null];
   const isVip = flags.includes(true) ? true : flags.every(value => value === false) ? false : null;
   const home = objectValue(qqData(homepageResponse).base_info);
   let appearance = safeAppearance("qq", undefined, undefined);
@@ -184,7 +189,8 @@ async function checkKg(read: Read, cookies: Map<string, string>, mode: Credentia
   if (!accountId || !cookies.get("token")) return missing;
   const reply = await read("user/vip/detail");
   const body = objectValue(reply.body), data = objectValue(body.data);
-  if (Number(body.error_code) === 20017) return { ...expired, httpStatus: reply.status };
+  // KG/KL 会员检测接口约定：实际 HTTP 502 即凭证失效，与请求未收到响应不同。
+  if (reply.status === 502 || Number(body.error_code) === 20017) return { ...expired, httpStatus: reply.status };
   if (!available(reply) || Number(body.status) !== 1 || Number(body.error_code ?? 0) !== 0) return unavailable(reply);
   const vipId = numericId(data.userid);
   if (vipId && vipId !== accountId) return mismatched;
@@ -201,20 +207,47 @@ async function checkKg(read: Read, cookies: Map<string, string>, mode: Credentia
   if (profileId && profileId !== accountId) return mismatched;
   if (!profileId && !vipId) return unavailable(legacyProfile ?? currentProfile ?? reply);
   if (mode === "login") return valid;
-  if (mode === "membership") {
+  if (mode === "membership" || mode === "profile") {
+    if (lite) {
+      const now = Date.now();
+      const rows = Array.isArray(data.busi_vip) ? data.busi_vip : null;
+      const products = rows?.map(objectValue).filter(row =>
+        row.busi_type === "concept" && (row.product_type === "svip" || row.product_type === "tvip")
+      ).map(row => {
+        const value = flag(row.is_vip);
+        const end = parseBeijingDateTime(row.vip_end_time);
+        const rawEnd = row.vip_end_time;
+        const noEnd = rawEnd == null || rawEnd === "" || rawEnd === 0 || rawEnd === "0";
+        const state = value === true && end !== undefined && end > now ? true
+          : value === false && (noEnd || (end !== undefined && end <= now)) ? false : null;
+        return { type: row.product_type, isVip: value, end: end ?? null, state };
+      }) ?? [];
+      const active = products.filter(p => p.state === true);
+      const knownInactive = ["svip", "tvip"].every(type => {
+        const matches = products.filter(p => p.type === type);
+        return matches.length > 0 && matches.every(p => p.state === false);
+      });
+      const isVip = active.length ? true : knownInactive ? false : null;
+      const appearance = mode === "profile" ? safeAppearance("kg-lite", profile.nickname ?? profile.username, profile.pic ?? profile.avatar) : { nickname: null, avatarUrl: null };
+      return finishProfile(accountId, appearance, isVip, {
+        vipExpiresAt: active.length ? Math.max(...active.map(p => p.end!)) : undefined,
+        detail: { products, sourceEndpoint: "user/vip/detail", membershipType: "concept" },
+      });
+    }
     const isVipFlag = flag(data.is_vip);
-    const vipEnd = parseBeijingDateTime(data.vip_end_time ?? data.vip_expire_time);
+    const rawEnd = data.vip_end_time ?? data.vip_expire_time;
+    const vipEnd = parseBeijingDateTime(rawEnd);
     const now = Date.now();
     let isVip: boolean | null = isVipFlag;
+    if (rawEnd != null && rawEnd !== "" && rawEnd !== 0 && rawEnd !== "0" && vipEnd === undefined) isVip = null;
     if (isVipFlag === true && vipEnd !== undefined && vipEnd <= now) isVip = null;
     else if (isVipFlag === false && vipEnd !== undefined && vipEnd > now) isVip = null;
-    return finishProfile(accountId, { nickname: null, avatarUrl: null }, isVip, {
+    return finishProfile(accountId, mode === "profile" ? safeAppearance("kg", profile.nickname ?? profile.username ?? data.nickname, profile.pic ?? profile.avatar ?? data.pic) : { nickname: null, avatarUrl: null }, isVip, {
       vipExpiresAt: isVip === true ? vipEnd : undefined,
       detail: { isVip: isVipFlag, vipType: data.vip_type ?? null, vipEnd: vipEnd ?? null },
     });
   }
-  const appearance = safeAppearance("kg", profile.nickname ?? profile.username ?? data.nickname, profile.pic ?? profile.avatar ?? data.pic);
-  return finishProfile(accountId, appearance, flag(data.is_vip) ?? flag(profile.is_vip));
+  return valid;
 }
 
 async function checkWy(read: Read, cookies: Map<string, string>, mode: CredentialDiagnosticMode): Promise<Result> {
@@ -247,24 +280,27 @@ async function checkWy(read: Read, cookies: Map<string, string>, mode: Credentia
         confirmed = true;
       }
     }
+    const vipAccountId = numericId(activeData.userId);
+    if (vipAccountId && vipAccountId !== id) return mismatched;
     const products = productKeys.filter(key => Object.hasOwn(activeData, key)).map(key => activeData[key]);
     const expiry = products.map(product => objectValue(product).expireTime)
       .filter((value): value is number => typeof value === "number" && Number.isFinite(value));
-    const now = Number(activeData.now) > 0 ? Number(activeData.now) : Date.now();
+    const now = typeof activeData.now === "number" && Number.isFinite(activeData.now) && activeData.now >= 1e12 ? activeData.now : Date.now();
     const end = Math.max(0, ...expiry);
-    // v2 可省略部分音乐会员产品。判定无会员时，至少有一项明确状态，且返回的每一项都可判定。
-    const knownProductStatuses = products.length > 0 && products.every(product =>
-      product === null || Number.isFinite(objectValue(product).expireTime));
+    // 缺失产品不等于未开通；只有所有音乐产品明确无效才判非会员。
+    const knownProductStatuses = productKeys.every(key => Object.hasOwn(activeData, key)) && products.every(product =>
+      product === null || (typeof objectValue(product).expireTime === "number" && Number.isFinite(objectValue(product).expireTime) && Number(objectValue(product).expireTime) >= 0));
     const membership = confirmed && end > now ? true : confirmed && !usedV1 && knownProductStatuses ? false : null;
     return finishProfile(id, { nickname: null, avatarUrl: null }, membership, {
       vipExpiresAt: membership ? end : undefined,
       detail: { sourceEndpoint: usedV1 ? "v1" : "v2", vipEnd: end || null },
     });
   }
-  const expiry = productKeys.map(key => objectValue(data[key]).expireTime)
-    .filter((value): value is number => typeof value === "number" && Number.isFinite(value));
-  const now = Number(data.now) > 0 ? Number(data.now) : Date.now();
-  const isVip = v2Confirmed && expiry.length ? expiry.some(value => value > now) : null;
+  const vipId = numericId(data.userId);
+  if (vipId && vipId !== id) return mismatched;
+  const expiry = productKeys.map(key => !Object.hasOwn(data,key) ? null : data[key] === null ? 0 : objectValue(data[key]).expireTime);
+  const now = typeof data.now === "number" && Number.isFinite(data.now) && data.now >= 1e12 ? data.now : Date.now();
+  const isVip = !v2Confirmed ? null : expiry.some(value => typeof value === "number" && Number.isFinite(value) && value > now) ? true : expiry.every(value => typeof value === "number" && Number.isFinite(value) && value >= 0) ? false : null;
   return finishProfile(id, safeAppearance("wy", profile.nickname, profile.avatarUrl), isVip);
 }
 
@@ -310,7 +346,7 @@ export async function diagnoseCredential(source: DiagnosticSource, mode: Credent
           credentialHeader: source === "qq" ? "X-Music-Credential" : undefined,
           onResponse: options.onStep || kgVip ? response => {
             httpStatus = response.status;
-            if (options.onStep) step.response = storedResponse(response);
+            if (options.onStep) step.response = mode === "membership" ? response : storedResponse(response);
           } : undefined });
       } catch (error) {
         step.error = step.response ? "上游响应无法作为账号资料解析" : "未收到上游响应";

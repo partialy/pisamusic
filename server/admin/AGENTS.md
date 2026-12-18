@@ -1,6 +1,6 @@
 # Admin 管理后台规范
 
-- **统一三栏内容块编辑器 & 快捷动作 V2（2026-12-13）**：`components/contentBlocks/`（`ContentBlocksWorkspace.tsx`、`BlockListPane.tsx`、`BlockInspectorPane.tsx`、`adapters.ts`、`ContactContentPreview.tsx`）统一公告编辑弹窗、关于/联系我们正文、FAQ 编辑弹窗与用户提问转公开草稿抽屉，采用「左侧块列表（支持上下插入文本/图片/高亮）+ 中间属性与动作配置 + 右侧实时预览」三栏布局，`MODAL_WIDTH.wide` 配合顶部分类 Tab。`components/pmAction/PmActionEditor.tsx` 与 `ActionBindingField.tsx` 升级支持 17 种动作、分类分组搜索、平台标签、动态 `paramConstraints` 级联筛选与 `Segmented` 平台覆盖。
+- **统一内容编辑器 `PMDoc v1` & 快捷动作 V2（2026-12-17）**：`components/pmDoc/`（`PmDocEditor.tsx`、`extensions.tsx`、`pmDocSerializer.ts`、`PmDocPreview.tsx`、`pmDocEditor.css`）基于 Tiptap v3 无头内核统一承载系统公告、关于/联系我们正文、常见问题编辑弹窗、用户提问转公开草稿抽屉及批量问答编辑，提供极简工具栏（加粗、6 色语义色、站内动作/HTTPS 链接、图片直传与按 Preset 裁剪的拓展块插入）+ 右侧手机端/桌面端实时预览，旧 `components/contentBlocks/` 已移除。`components/pmAction/PmActionEditor.tsx` 与 `ActionBindingField.tsx` 支持 17 种动作、分类分组搜索、平台标签、动态 `paramConstraints` 级联筛选与 `Segmented` 平台覆盖。
 - 「音源配置」按「酷狗概念版」展示音源名称，歌曲分享和一起听均显示支持。基础服务地址和一键代理合用一张配置卡。音质目录在「文件管理 → 音质目录」查看。
 
 适用于 `server/admin/`。继承[根通用规范](../../AGENTS.md)，[Server 入口](../AGENTS.md)仅用于导航；后端实现细则不适用于纯前端页面任务。
@@ -105,7 +105,7 @@
 - 迁移维护时业务503；覆盖确认须说明目标停写、删除多余记录、先备份及文件资产不复制。`sync/COMPLETED` 恢复源库，`switch/READY_TO_SWITCH` 保持维护；两种引擎均可在无活动任务后确认恢复源库。Admin不改env、不自动切库或重启。
 - 详见 [迁移接口与安全流程](../apidoc/databaseMigration/overview.md)。实际 MySQL 5.7 数据迁移须独立验收，不能只依赖前端构建成功。
 
-- 「内容与资源 → 资源与文件 → 音源凭据」（/music-credentials）管理 KG/WY/QQ/咪咕/5sing/千千托管账号、完整 Cookie 写入、旧 JSON 导入、列表外置启用开关、删除（含关联定时任务清理）、优先级和平台参数；列表不返回凭据明文，仅 KG/WY/QQ 支持刷新。API 见 [音源凭据](../apidoc/admin/musicCredentials.md)。已接入托管取链及刷新队列；概览 → 定时任务（/scheduled-tasks）提供刷新计划和链接探测，详见 [任务 API](../apidoc/admin/scheduledTasks.md)。
+- 「内容与资源 → 资源与文件 → 音源凭据」（/music-credentials）管理 KG/WY/QQ/咪咕/5sing/千千托管账号、完整 Cookie 写入、旧 JSON 导入、列表外置启用开关、删除（含关联定时任务清理）、优先级和平台参数；列表不返回凭据明文，仅 KG/WY/QQ 支持刷新。API 见 [音源凭据](../apidoc/admin/musicCredentials.md)。萤火校验日志详情按请求逐步展开原始响应、响应头、错误与截断标识；列表不返回原始内容，关闭详情清理当前响应。已接入托管取链及刷新队列；概览 → 定时任务（/scheduled-tasks）提供刷新计划和链接探测，详见 [任务 API](../apidoc/admin/scheduledTasks.md)。
 - KG/WY/QQ 账号行的「检测」弹窗读取当前凭据版本的上次结果。底部「立即测试」校验登录状态，「测试用户信息」同时显示可用的昵称、头像和音源 VIP，「关闭」退出弹窗。停用的账号也可检测，检测结果不改变账号池状态。
 - 「音源凭据」支持管理员凭据及已审核且未撤回的投稿凭据按行导出、勾选导出和导入迁移包。由 `CredentialTransferDialog` 管理密钥、加密文件下载、预览和确认，密钥与文件分开，关闭弹窗时清理页面状态。导入预览展示目标站匹配的投稿人及冲突结果，新增投稿停用待重检，可由目标站投稿人撤回。见[迁移接口](../apidoc/admin/musicCredentials.md#音源凭据跨部署迁移)。
 - 音源凭据页「一键创建任务」遍历 KG/WY/QQ 的启用凭据，服务端实时确认登录有效后补建缺失任务。新任务默认随机 KG 20～26 天、WY 30～170 天、QQ 40～70 小时。已有任务保留其周期，批量结果显示创建、失效及暂无法确认等数量。
@@ -144,6 +144,7 @@
 - 反馈与故障管理保留工作标签内已应用的筛选和分页，列表与详情抽屉可分别重试。反馈按记录标识保留未发送的文字和已上传图片草稿，刷新整页或关闭工作标签前检查草稿；列表和详情共用关闭已回复反馈的确认。故障抽屉保留批次状态更新、单条 JSON 和整批 ZIP 下载，以及删除批次时对关联日志的提示。
 
 - 用户管理的用户详情提供「关联设备」「同设备账户」，设备详情提供关联账户与历史注册数量；仅直接共享设备关联，分页返回，不把历史注册次数等同当前关联账户数。注册上限位于「安全配置 → 认证配置 → 认证与会话」，验证码记录不展示验证码明文。
+- 设备管理列表操作列/右键菜单与设备详情抽屉顶栏提供「导出设备信息」（`DeviceExportModal.tsx`），支持自选基本信息、关联账号、安装实例、历史批次、审计日志，导出脱敏 JSON / UTF-8 BOM CSV / Markdown 诊断报告；Android 详情状态栏标识占位 `ANDROID_ID` 密钥隔离状态，基本信息展示可复制的明文 `Android ID` / `客户端 ID`，审计日志面板展示 `DEVICE_HARDWARE_MISMATCH` 高亮标签与 `changedSummary` 变更明细。
 
 - 「内容与资源 → 资源与文件 → 取链日志」（`/music-link-logs`）使用服务端分页与筛选、详情时间线和完整媒体 URL 复制、保留策略、两种历史清理模式（预览后二次确认）；未指定日期默认北京时间今天。详情「上游响应（脱敏）」支持点击「下载原始 JSON」获取未脱敏原始响应文件（仅通过 `/api/admin/music-link-logs/:id/response` 按需拉取，详情页继续仅展示脱敏视图）。缓存管理页新增取链探测开关，保存后生效，默认开启。关闭可能发放失效链接，不改变下载扣次，不影响独立音源健康检测。
 - H5 请求代理根据 Server 返回的 allowHttpOrigin 允许开发模式 HTTP/HTTPS 纯 Origin 与端口；不再单独展示安全提示区域。正式运行仍仅 HTTPS，勿放宽路径或原生动作权限。

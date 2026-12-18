@@ -11,6 +11,6 @@
     <cn.partialy.pm.ui.widget.PmFeatheredGlassView android:id="@+id/settingsGlass" android:layout_width="match_parent" android:layout_height="0dp" />
     <LinearLayout android:id="@+id/appBarLayout" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:background="@android:color/transparent">
         <View android:id="@+id/statusBarSpacer" android:layout_width="match_parent" android:layout_height="0dp" android:background="@android:color/transparent" />
-        <com.google.android.material.appbar.MaterialToolbar android:id="@+id/toolbar" android:layout_width="match_parent" android:layout_height="@dimen/home_header_bar_height" android:background="@android:color/transparent" app:navigationIcon="@drawable/ic_back_24" app:title="@string/settings_status_bar_lyric_title" />
+        <com.google.android.material.appbar.MaterialToolbar android:id="@+id/toolbar" android:layout_width="match_parent" android:layout_height="@dimen/home_header_bar_height" android:background="@android:color/transparent" app:navigationIcon="@drawable/ic_chevron_left_24" app:title="@string/settings_status_bar_lyric_title" />
     </LinearLayout>
 </FrameLayout>

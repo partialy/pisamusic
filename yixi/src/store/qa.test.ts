@@ -9,7 +9,7 @@ const sampleDetail: QaDetailItem = {
   answer: "打开兑换码中心",
   isOfficial: true,
   askerName: "官方",
-  content: [{ sort: 1, type: "text", content: "打开兑换码中心", end_wrap: 0 }],
+  content: { schemaVersion: 1, blocks: [{ type: "paragraph", inlines: [{ type: "text", text: "打开兑换码中心" }] }] },
   commentCount: 1,
   permission: "commentable",
   status: "published",

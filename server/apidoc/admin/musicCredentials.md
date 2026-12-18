@@ -11,7 +11,9 @@
 | POST | /submissions/:id/diagnostic | 实时检查指定待审投稿的登录和 VIP，返回脱敏上游响应 |
 | POST | /submissions/:id/review | 人工审核待审投稿（decision: approved/rejected, reason） |
 | GET | /validation-logs | 分页查询校验日志（userId、source、status、trigger） |
-| GET | /validation-logs/:id | 查询单条校验日志详情与脱敏快照 |
+| GET | /validation-logs/:id | 查询单条校验日志详情、脱敏摘要及加密归档的原始响应 |
+
+校验日志详情的 `upstreamSteps` 包含每个实际会员/登录校验请求的路径、HTTP 状态、原始响应头、Set-Cookie、正文和 `truncated`；连接失败保留 `error`。`detail` 为摘要，`upstreamError` 表示归档无法解密。列表不包含原文或密文。沿用校验日志 90 天清理策略，每步正文沿用 2 MiB 上限。无请求或旧记录不能补录。
 | GET | /reward-logs | 分页查询奖励发放记录（userId、source、status、day） |
 | POST | /reward-logs/:id/:day/retry | 重试发放失败的奖励记录 |
 | GET | /contributors | 分页查询投稿人汇总列表（userId） |
@@ -87,7 +89,7 @@ QQ 刷新使用 QQMusicApi-py。优先使用 Admin 已配置的 QQ 登录服务�
 
 刷新成功后核对账号，写回完整的 Credential 字段及取链所需的兼容别名。旧版 uin、qqmusic_key、qm_keyst 和 psrf_qq* 在请求时映射，缺少 refresh_key 仍可尝试。管理员可通过一次「立即刷新」完成旧 Cookie 迁移。新任务按平台采用默认随机周期，酷狗 20～26 天，网易云 30～170 天，QQ 40～70 小时。可配置最长 180 天。QQ 按票据签发时间安排，并为实际到期预留重试时间。微信登录凭据暂不支持此刷新路径。
 
-过期检查支持网关明确的布尔字段及 QQMusicApi-py 0.9 的布尔信封。酷狗以会员详情实际返回的 HTTP 502 判定登录失效，网易以账号接口正文 code=301 判定。暂时网络异常保留原凭据。
+过期检查支持网关明确的布尔字段及 QQMusicApi-py 0.9 的布尔信封。KG/KL 以各自 `/user/vip/detail` 实际返回的 HTTP 502 或明确业务错误 20017 判定登录失效（不含其他接口 502 或未收到响应），网易以账号接口正文 code=301 判定。暂时网络异常保留原凭据。
 
 ### 配置异常
 
