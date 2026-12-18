@@ -4,8 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cn.partialy.pm.R
-import cn.partialy.pm.announcement.AnnouncementBlock
-import cn.partialy.pm.announcement.AnnouncementContent
+import cn.partialy.pm.pmdoc.PmDocParser
 import cn.partialy.pm.download.quota.SongDownloadQuotaRepository
 import cn.partialy.pm.download.quota.SongDownloadQuotaSnapshot
 import cn.partialy.pm.listening.ListeningSummary
@@ -321,10 +320,7 @@ class DiscoverNativeViewModel @Inject constructor(
         }
         return AnnouncementItem(
             id = sourceId ?: notice.id,
-            content = AnnouncementContent(
-                schemaVersion = 2,
-                blocks = listOf(AnnouncementBlock.Text(text = notice.title)),
-            ),
+            content = PmDocParser.plainTextDoc(notice.title),
             time = "",
             publisher = notice.badge.ifBlank { "官方公告" },
             confirmText = context.getString(R.string.announcement_confirm_default),

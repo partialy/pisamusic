@@ -26,6 +26,7 @@ import cn.partialy.pm.network.qa.QaCommentDto
 import cn.partialy.pm.network.qa.QaContentParser
 import cn.partialy.pm.network.qa.QaReplyDto
 import cn.partialy.pm.network.qa.QaTimeFormatter
+import cn.partialy.pm.pmdoc.PmDocRenderer
 import cn.partialy.pm.ui.dialog.PmBottomSheet
 import cn.partialy.pm.ui.insets.PmImeWindowMode
 import cn.partialy.pm.ui.message.PmMessage
@@ -396,12 +397,12 @@ class QaDetailBottomSheet(
         val detailKey = "${detail.id}:${detail.updatedAt}:${detail.content.hashCode()}:${detail.answer}"
         if (detailKey != lastDetailKey) {
             lastDetailKey = detailKey
-            val blocks = QaContentParser.normalizeBlocks(detail.content, detail.answer)
-            QaContentRenderer.render(
+            val doc = QaContentParser.resolveContentDoc(detail.content, detail.answer)
+            PmDocRenderer.render(
                 container = body,
-                blocks = blocks,
+                doc = doc,
                 onAction = { binding -> handleInlineAction(binding) },
-                onImageClick = { url, _ -> QaContentRenderer.showImageLightbox(sheet.context, url) },
+                onImageClick = { url, _ -> PmDocRenderer.showImageLightbox(sheet.context, url) },
             )
         }
 
