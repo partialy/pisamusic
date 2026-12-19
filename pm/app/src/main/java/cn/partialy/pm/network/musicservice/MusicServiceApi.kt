@@ -24,15 +24,19 @@ interface MusicServiceApi {
     suspend fun nfcWyDetail(@Tag runtime: ConfigManager.RuntimeBootstrapState, @Query("ids") id: String,
         @Header("x-apicache-bypass") bypassCache: String = "1"): JsonObject
 
+    @Headers("Cache-Control: no-store", "X-ApiCache-Bypass: 1")
     @GET("qq/login/check_expired")
     suspend fun checkQqSession(@Tag runtime: ConfigManager.RuntimeBootstrapState, @Header("X-Music-Credential") cookie: String): JsonObject
 
+    @Headers("Cache-Control: no-store", "X-ApiCache-Bypass: 1")
     @GET("qq/login/refresh_credential")
     suspend fun refreshQqSession(@Tag runtime: ConfigManager.RuntimeBootstrapState, @Header("X-Music-Credential") cookie: String): JsonObject
 
+    @Headers("Cache-Control: no-store", "X-ApiCache-Bypass: 1")
     @GET("qq/user/get_vip_info")
     suspend fun getQqVipInfo(@Tag runtime: ConfigManager.RuntimeBootstrapState, @Header("X-Music-Credential") cookie: String): JsonObject
 
+    @Headers("Cache-Control: no-store", "X-ApiCache-Bypass: 1")
     @GET("qq/user/{euin}/homepage")
     suspend fun getQqHomepage(
         @Tag runtime: ConfigManager.RuntimeBootstrapState,
