@@ -81,6 +81,7 @@ class NotificationCenterActivity : BaseActivity() {
 
     private var detailOpen = false
     private var activeDetailId: String? = null
+    private val markingReadIds = mutableSetOf<String>()
     private var detailTopTitleShown = false
     private var statusBarTopPx = 0
     private var navBarBottomPx = 0
@@ -551,29 +552,33 @@ class NotificationCenterActivity : BaseActivity() {
     }
 
     private fun openNotificationDetail(item: NotificationListItemDto) {
-        val wasUnread = !item.read
+        val currentItem = items.firstOrNull { it.id == item.id } ?: item
+        val shouldMarkRead = !currentItem.read && markingReadIds.add(item.id)
         activeDetailId = item.id
         showDetailView()
         showDetailLoading()
 
         lifecycleScope.launch {
             try {
-                val detail = notificationRepository.getDetail(item.id, markRead = true)
-                if (activeDetailId != item.id) return@launch
-                if (wasUnread) {
+                val detail = notificationRepository.getDetail(item.id, markRead = shouldMarkRead)
+                if (shouldMarkRead) {
                     val idx = items.indexOfFirst { it.id == item.id }
-                    if (idx >= 0) {
+                    val stillUnread = if (idx >= 0) !items[idx].read else true
+                    if (idx >= 0 && stillUnread) {
                         items[idx] = items[idx].copy(
                             read = true,
                             readAt = detail.readAt ?: System.currentTimeMillis(),
                         )
                     }
-                    NotificationUnreadStore.decrement()
+                    if (stillUnread) {
+                        NotificationUnreadStore.decrement()
+                    }
                     if (unreadOnly) {
                         items.removeAll { it.id == item.id }
                     }
                     syncListUi()
                 }
+                if (activeDetailId != item.id) return@launch
                 if (!isFinishing && !isDestroyed && detailOpen && activeDetailId == item.id) {
                     renderDetailContent(detail)
                 }
@@ -591,6 +596,10 @@ class NotificationCenterActivity : BaseActivity() {
                 if (activeDetailId != item.id) return@launch
                 PmMessage.error(this@NotificationCenterActivity, e.message ?: "读取通知详情失败")
                 closeDetailView()
+            } finally {
+                if (shouldMarkRead) {
+                    markingReadIds.remove(item.id)
+                }
             }
         }
     }

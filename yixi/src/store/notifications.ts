@@ -32,9 +32,11 @@ export const useNotificationStore = defineStore("notifications", () => {
 
   let currentUserId = "";
   let sessionRevision = 0;
+  const markingReadIds = new Set<string>();
 
   function resetAll() {
     sessionRevision += 1;
+    markingReadIds.clear();
     drawerOpen.value = false;
     unreadCount.value = 0;
     latestAt.value = null;
@@ -165,25 +167,34 @@ export const useNotificationStore = defineStore("notifications", () => {
     detail.value = null;
     detailError.value = "";
     detailLoading.value = true;
+    const target = items.value.find((item) => item.id === id);
+    const shouldMarkRead = (target ? !target.read : true) && !markingReadIds.has(id);
+    if (shouldMarkRead) {
+      markingReadIds.add(id);
+    }
     try {
-      const target = items.value.find((item) => item.id === id);
-      const wasUnread = target ? !target.read : false;
-      const loaded = await window.electronAPI.getNotificationDetail(id, true);
-      if (rev !== sessionRevision || activeId.value !== id) return;
-      detail.value = loaded;
-      if (target && !target.read) {
-        target.read = true;
-        target.readAt = loaded.readAt ?? Date.now();
+      const loaded = await window.electronAPI.getNotificationDetail(id, shouldMarkRead);
+      if (rev !== sessionRevision) return;
+      const latestTarget = items.value.find((item) => item.id === id);
+      const wasUnread = latestTarget ? !latestTarget.read : false;
+      if (latestTarget && (shouldMarkRead || loaded.read) && !latestTarget.read) {
+        latestTarget.read = true;
+        latestTarget.readAt = loaded.readAt ?? Date.now();
       }
       if (wasUnread) {
         unreadCount.value = Math.max(0, unreadCount.value - 1);
-      } else {
+      } else if (!latestTarget && shouldMarkRead) {
         void refreshSummary(true);
       }
+      if (activeId.value !== id) return;
+      detail.value = loaded;
     } catch (err) {
       if (rev !== sessionRevision) return;
       detailError.value = getUserErrorMessage(err);
     } finally {
+      if (shouldMarkRead) {
+        markingReadIds.delete(id);
+      }
       if (rev === sessionRevision) {
         detailLoading.value = false;
       }
