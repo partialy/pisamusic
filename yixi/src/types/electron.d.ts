@@ -1640,6 +1640,10 @@ type ElectronIpcApi = {
   markAllNotificationsRead: (
     category?: import("./notification").NotificationCategory | "all",
   ) => Promise<{ markedCount: number } & import("./notification").NotificationSummary>;
+  appealNotification20028: (
+    credentialId: string,
+    notificationId?: string,
+  ) => Promise<import("./notification").Appeal20028Response>;
 };
 
 declare global {

@@ -120,7 +120,9 @@
             <PmDocViewer
               :doc="store.detail.body"
               :disabled="executingAction"
+              :action-states="store.detail.actionStates"
               :action-status="store.detail.actionStatus"
+              :action-label="store.detail.actionLabel"
               @action="handleDocAction"
             />
           </div>
@@ -222,34 +224,45 @@ function formatDetailTime(ts: number): string {
 
 async function handleDocAction(binding: ActionBinding) {
   if (executingAction.value) return;
+  const currentDetail = store.detail;
+  const targetDetailId = currentDetail?.id ?? store.activeId ?? undefined;
+  let stateUpdated = false;
   executingAction.value = true;
   try {
     const uri = selectAction(binding, "desktop");
-    if (uri.startsWith("pm://action/appeal_20028")) {
-      const parsed = new URL(uri);
-      const credentialId = (parsed.searchParams.get("credentialId") ?? "").trim();
-      if (!credentialId) {
-        await executeDesktopAction("pm://action/open_page?page=credential_contribution&tab=mine", router);
-        store.closeDrawer();
-        return;
-      }
-      const res = await window.electronAPI.appealNotification20028(credentialId);
-      if (res?.passed || res?.enabled) {
-        window.$message?.success(res.message || "验证通过，凭据已恢复启用");
-        if (store.detail) {
-          store.detail = { ...store.detail, actionStatus: "completed", actionLabel: "已启用" };
-        }
-      } else {
-        window.$message?.warning(res?.message || "验证失败，请稍等一两分钟再试，或者撤回后重新登录");
-      }
-      return;
-    }
-    const result = await executeDesktopAction(uri, router);
+    const result = await executeDesktopAction(uri, router, {
+      notificationId: targetDetailId,
+      onActionStateChanged: (nextState) => {
+        stateUpdated = true;
+        if (!targetDetailId || store.activeId !== targetDetailId || !store.detail) return;
+        const nextStates = {
+          ...(store.detail.actionStates ?? {}),
+          [uri]: nextState,
+        };
+        const isTerminal = nextState.status === "completed" || nextState.status === "expired";
+        store.detail = {
+          ...store.detail,
+          actionStates: nextStates,
+          ...(isTerminal
+            ? {
+                actionStatus: "completed",
+                actionLabel: nextState.label ?? store.detail.actionLabel,
+              }
+            : {}),
+        };
+      },
+    });
     if (!result.success) {
-      if (result.message) window.$message?.warning?.(result.message);
+      if (result.code !== "BUSY" && result.message) {
+        window.$message?.warning?.(result.message);
+      }
       return;
     }
-    if (!uri.startsWith("pm://action/copy_text") && !uri.startsWith("pm://action/show_message")) {
+    if (
+      !stateUpdated &&
+      !uri.startsWith("pm://action/copy_text") &&
+      !uri.startsWith("pm://action/show_message")
+    ) {
       store.closeDrawer();
     }
   } catch (err) {

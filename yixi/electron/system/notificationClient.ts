@@ -1,4 +1,5 @@
 import type {
+  Appeal20028Response,
   NotificationCategory,
   NotificationDetail,
   NotificationListQuery,
@@ -16,10 +17,12 @@ import {
 
 export class NotificationClientError extends Error {
   readonly code: number;
-  constructor(code: number, message: string) {
+  readonly errorCode?: string;
+  constructor(code: number, message: string, errorCode?: string) {
     super(message);
     this.name = "NotificationClientError";
     this.code = code;
+    this.errorCode = errorCode;
   }
 }
 
@@ -68,13 +71,15 @@ async function scopedRequest<T>(
   }
   if (!result.success || result.code !== 0) {
     const code = typeof result.code === "number" ? result.code : 500;
+    const rawErrorCode = (result as { errorCode?: unknown }).errorCode;
+    const errorCode = typeof rawErrorCode === "string" && rawErrorCode.trim() ? rawErrorCode.trim() : undefined;
     const msg =
       typeof result.msg === "string" && result.msg.trim()
         ? result.msg.trim()
         : code === 404
           ? "该通知不存在或已删除"
           : "通知请求失败，请稍后重试";
-    throw new NotificationClientError(code, msg);
+    throw new NotificationClientError(code, msg, errorCode);
   }
   return unwrapResponse(result);
 }
@@ -132,19 +137,29 @@ export function markAllNotificationsRead(
   });
 }
 
-export type Appeal20028Response = {
-  passed: boolean;
-  enabled: boolean;
-  status: "passed" | "already_enabled" | "error_20028" | "unknown";
-  message: string;
-  checkedAt: number;
-};
-
-export function appealCredential20028(credentialId: string): Promise<Appeal20028Response> {
+export async function appealCredential20028(
+  credentialId: string,
+  notificationId?: string,
+): Promise<Appeal20028Response> {
   const cleanId = credentialId.trim();
   if (!cleanId) throw new NotificationClientError(400, "凭据编号不能为空");
-  return scopedRequest<Appeal20028Response>(
-    `/api/music-credentials/${encodeURIComponent(cleanId)}/appeal-20028`,
-    { method: "POST", body: {} },
-  );
+  const cleanNotifId = typeof notificationId === "string" ? notificationId.trim() : "";
+  try {
+    return await scopedRequest<Appeal20028Response>(
+      `/api/music-credentials/${encodeURIComponent(cleanId)}/appeal-20028`,
+      { method: "POST", body: cleanNotifId ? { notificationId: cleanNotifId } : {} },
+    );
+  } catch (err) {
+    if (err instanceof NotificationClientError && err.code !== 401) {
+      return {
+        passed: false,
+        enabled: false,
+        status: "unknown",
+        message: err.message,
+        checkedAt: Date.now(),
+        errorCode: err.errorCode,
+      };
+    }
+    throw err;
+  }
 }

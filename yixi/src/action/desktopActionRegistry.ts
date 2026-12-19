@@ -14,6 +14,7 @@ export const DESKTOP_SUPPORTED_OPERATIONS: ReadonlySet<Operation> = new Set([
   "check_update",
   "join_room",
   "open_share",
+  "appeal_20028",
   "set_theme",
   "search",
   "open_playlist",
@@ -178,6 +179,9 @@ export function isDesktopActionSupported(action: Action): boolean {
   }
   if (action.operation === "open_dialog") {
     return DESKTOP_SUPPORTED_DIALOGS.has(action.params.dialog);
+  }
+  if (action.operation === "appeal_20028") {
+    return Boolean(action.params.credentialId?.trim());
   }
   return true;
 }

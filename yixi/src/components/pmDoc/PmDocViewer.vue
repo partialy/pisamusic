@@ -110,9 +110,14 @@
           v-if="block.action && resolveDesktopPmDocAction(block.action.binding)"
           type="button"
           class="pmd-callout-btn"
-          :disabled="disabled"
+          :class="{ 'is-disabled': resolveBindingState(block.action.binding, block.action.label).disabled }"
+          :disabled="disabled || resolveBindingState(block.action.binding, block.action.label).disabled"
           @click="emit('action', block.action.binding)">
-          {{ block.action.label }} ›
+          {{
+            resolveBindingState(block.action.binding, block.action.label).disabled
+              ? resolveBindingState(block.action.binding, block.action.label).label
+              : `${resolveBindingState(block.action.binding, block.action.label).label} ›`
+          }}
         </button>
       </div>
 
@@ -133,11 +138,11 @@
         <template v-for="(act, aIdx) in block.actions" :key="aIdx">
           <n-button
             v-if="resolveDesktopPmDocAction(act.binding)"
-            :type="isAppeal20028Binding(act.binding) && actionStatus === 'completed' ? 'default' : 'primary'"
+            :type="resolveBindingState(act.binding, act.label).disabled ? 'default' : 'primary'"
             block
-            :disabled="disabled || (isAppeal20028Binding(act.binding) && actionStatus === 'completed')"
+            :disabled="disabled || resolveBindingState(act.binding, act.label).disabled"
             @click="emit('action', act.binding)">
-            {{ isAppeal20028Binding(act.binding) && actionStatus === "completed" ? "已启用" : act.label }}
+            {{ resolveBindingState(act.binding, act.label).label }}
           </n-button>
         </template>
       </div>
@@ -164,8 +169,10 @@
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import { NButton } from "naive-ui";
 import { Copy } from "lucide-vue-next";
-import type { ActionBinding } from "@/action/protocol";
+import { selectAction, type ActionBinding } from "@/action/protocol";
+import { resolveActionUiState, type ActionUiState } from "@/action/actionUiState";
 import type { PmDoc } from "@/shared/pmDoc/protocol";
+import type { NotificationActionState } from "@/types/notification";
 import { resolveDesktopPmDocAction, resolvePmDocToneColor } from "@/utils/pmDoc";
 
 defineOptions({ name: "PmDocViewer" });
@@ -175,17 +182,33 @@ const props = withDefaults(
     doc: PmDoc;
     disabled?: boolean;
     enableLightbox?: boolean;
+    actionStates?: Record<string, NotificationActionState>;
     actionStatus?: "enabled" | "completed";
+    actionLabel?: string | null;
   }>(),
   {
     disabled: false,
     enableLightbox: true,
+    actionStates: undefined,
     actionStatus: undefined,
+    actionLabel: undefined,
   },
 );
 
-function isAppeal20028Binding(binding: ActionBinding): boolean {
-  return String(binding?.default ?? "").startsWith("pm://action/appeal_20028");
+function resolveBindingState(binding: ActionBinding, defaultLabel: string): ActionUiState {
+  let uri = "";
+  try {
+    uri = selectAction(binding, "desktop");
+  } catch {
+    uri = binding?.default ?? "";
+  }
+  return resolveActionUiState(
+    uri,
+    defaultLabel,
+    props.actionStates,
+    props.actionStatus,
+    props.actionLabel,
+  );
 }
 
 const emit = defineEmits<{
@@ -387,6 +410,13 @@ onBeforeUnmount(() => window.removeEventListener("keydown", handleKeydown, true)
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
+}
+
+.pmd-callout-btn.is-disabled,
+.pmd-callout-btn:disabled {
+  color: var(--text-secondary);
+  opacity: 0.65;
+  cursor: default;
 }
 
 .pmd-kv {

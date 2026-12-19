@@ -41,8 +41,14 @@ export function setupNotificationIpc(getMainWindow: () => BrowserWindow | null) 
     return markAllNotificationsRead(category);
   });
 
-  ipcMain.handle("notifications:appeal-20028", (event, credentialId: string) => {
-    assertMainWindowFrame(event, getMainWindow);
-    return appealCredential20028(credentialId);
-  });
+  ipcMain.handle(
+    "notifications:appeal-20028",
+    (event, payload: string | { credentialId: string; notificationId?: string }) => {
+      assertMainWindowFrame(event, getMainWindow);
+      if (typeof payload === "string") {
+        return appealCredential20028(payload);
+      }
+      return appealCredential20028(payload?.credentialId ?? "", payload?.notificationId);
+    },
+  );
 }
