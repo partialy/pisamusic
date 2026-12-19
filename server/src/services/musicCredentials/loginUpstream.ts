@@ -132,11 +132,13 @@ export async function fetchLoginResponse(s: LoginTransportSession, path: string,
         "Cache-Control": "no-store, no-cache, max-age=0",
         Pragma: "no-cache",
         Accept: "application/json",
-        "x-apicache-bypass": "1",
+        "X-ApiCache-Bypass": "1",
     };
-    // 全四源登录与校验请求均附带时间戳与每请求唯一 UUID nonce，在网关签名前拼接。
-    url.searchParams.set("timestamp", Date.now().toString());
-    url.searchParams.set("pisa_login_nonce", randomUUID());
+    // 非 QQ 源保留时间戳与每请求唯一 UUID nonce 防缓存；QQ 统一由 X-ApiCache-Bypass: 1 控制缓存绕过。
+    if (s.source !== "qq") {
+        url.searchParams.set("timestamp", Date.now().toString());
+        url.searchParams.set("pisa_login_nonce", randomUUID());
+    }
     if (s.jar.size) {
         const credentialHeader = s.signing && s.source === "qq" && path === "login/check_expired" ? "X-Music-Credential" : "Cookie";
         headers[credentialHeader] = cookieHeader(s);

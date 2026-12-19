@@ -1,6 +1,40 @@
+import { createHmac } from "node:crypto";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createQr, pollQr, sendSms, verifySms, captureSetCookies, cookieHeader, qqCredential, type UpstreamSession, type LoginSource } from "./loginUpstream";
+
+function verifyGatewaySignature(method: string, url: URL, headers: http.IncomingHttpHeaders, config: { secret: string; as: string }): boolean {
+  const reserved = new Set(["s", "t", "n", "enc"]);
+  const groups = new Map<string, string[]>();
+  url.searchParams.forEach((value, key) => {
+    if (reserved.has(key)) return;
+    const list = groups.get(key) ?? [];
+    list.push(value);
+    groups.set(key, list);
+  });
+  const javaUrlEncode = (value: string) =>
+    Buffer.from(value, "utf8")
+      .toString("binary")
+      .split("")
+      .map(char => {
+        const code = char.charCodeAt(0) & 0xff;
+        if (code === 0x20) return "+";
+        if ((code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a) || (code >= 0x30 && code <= 0x39) || code === 0x2d || code === 0x5f || code === 0x2e || code === 0x2a) {
+          return String.fromCharCode(code);
+        }
+        return `%${code.toString(16).toUpperCase().padStart(2, "0")}`;
+      })
+      .join("");
+  const canonicalQuery = [...groups.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .flatMap(([key, values]) => values.sort().map(value => `${javaUrlEncode(key)}=${javaUrlEncode(value)}`))
+    .join("&");
+  const canonical = ["v2", method.toUpperCase(), url.pathname, canonicalQuery, "", String(headers.t || ""), String(headers.n || ""), config.as].join("\n");
+  const expected = createHmac("sha256", config.secret).update(canonical, "utf8").digest("base64");
+  return headers.s === expected;
+}
 const session=(source:LoginSource):UpstreamSession=>({source,base:new URL("https://example.invalid/"),jar:new Map(),state:"READY"});
 const png="data:image/png;base64,AA==";
 function reply(body:unknown,cookies:string[]=[]){const h=new Headers({"Content-Type":"application/json"});for(const c of cookies)h.append("Set-Cookie",c);return new Response(JSON.stringify(body),{headers:h})}
@@ -153,4 +187,125 @@ test("KG 短信 34175 进入 SELECT_ACCOUNT，选定 userid 后完成授权并�
   assert.equal(s.lastCode, undefined);
   assert.equal(s.candidates, undefined);
   assert.equal(s.phone, undefined);
+});
+
+test("QQ 登录真实 HTTP 严格校验：仅携带 X-ApiCache-Bypass，不附加防缓存 Query，签名及前导零正确", async () => {
+  const signing = { secret: "fixture-qq-secret", as: "fixture-as" };
+  const captured: Array<{ method: string; url: string; headers: http.IncomingHttpHeaders }> = [];
+  let pollCount = 0;
+
+  const allowedQuery: Record<string, string[]> = {
+    "/music-service/qq/login/qrcode/qq": [],
+    "/music-service/qq/login/qrcode/qq/status": ["identifier"],
+    "/music-service/qq/login/phone/authcode": ["phone", "country_code"],
+    "/music-service/qq/login/phone/authorize": ["phone", "auth_code"],
+    "/music-service/qq/login/check_expired": [],
+  };
+
+  const host = "localhost";
+  const server = http.createServer((req, res) => {
+    const port = (server.address() as AddressInfo).port;
+    const fullUrl = new URL(req.url || "/", `http://${host}:${port}`);
+    captured.push({ method: req.method || "GET", url: fullUrl.href, headers: req.headers });
+
+    const allowed = allowedQuery[fullUrl.pathname];
+    if (allowed) {
+      const keys = [...fullUrl.searchParams.keys()];
+      if (keys.some(k => !allowed.includes(k))) {
+        res.statusCode = 422;
+        res.setHeader("Content-Type", "application/json");
+        res.end(JSON.stringify({ detail: "unexpected query parameter", keys }));
+        return;
+      }
+    }
+
+    if (!verifyGatewaySignature(req.method || "GET", fullUrl, req.headers, signing)) {
+      res.statusCode = 401;
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify({ error: "signature mismatch" }));
+      return;
+    }
+
+    res.setHeader("Content-Type", "application/json");
+    if (fullUrl.pathname.endsWith("/login/qrcode/qq")) {
+      res.end(JSON.stringify({ code: 0, data: { identifier: "id+special/key=1", img: png } }));
+      return;
+    }
+    if (fullUrl.pathname.endsWith("/login/qrcode/qq/status")) {
+      pollCount += 1;
+      if (pollCount === 1) {
+        res.end(JSON.stringify({ code: 0, data: { event: 1, done: false } }));
+      } else {
+        res.end(JSON.stringify({ code: 0, data: { event: 0, done: true, credential: { musicid: 10001, musickey: "Q_H_L_qr", loginType: 2 } } }));
+      }
+      return;
+    }
+    if (fullUrl.pathname.endsWith("/login/phone/authcode")) {
+      res.end(JSON.stringify({ code: 0, data: { event: 0 } }));
+      return;
+    }
+    if (fullUrl.pathname.endsWith("/login/phone/authorize")) {
+      res.end(JSON.stringify({ code: 0, data: { musicid: 20002, musickey: "Q_H_L_sms", loginType: 2 } }));
+      return;
+    }
+    if (fullUrl.pathname.endsWith("/login/check_expired")) {
+      res.end(JSON.stringify({ code: 0, data: { expired: false } }));
+      return;
+    }
+    res.statusCode = 404;
+    res.end("{}");
+  });
+
+  await new Promise<void>(resolve => server.listen(0, host, resolve));
+  const port = (server.address() as AddressInfo).port;
+  const base = new URL(`http://${host}:${port}/music-service/qq/`);
+
+  try {
+    const sQr: UpstreamSession = { source: "qq", base, signing, jar: new Map(), state: "READY" };
+    await createQr(sQr);
+    assert.equal(sQr.state, "WAIT_SCAN");
+    await pollQr(sQr);
+    assert.equal(sQr.state, "WAIT_SCAN");
+    await pollQr(sQr);
+    assert.equal(sQr.state, "AUTHORIZED");
+    assert.equal(sQr.account, "10001");
+
+    const sSms: UpstreamSession = { source: "qq", base, signing, jar: new Map(), state: "READY" };
+    await sendSms(sSms, "13800000000");
+    assert.equal(sSms.state, "SMS_SENT");
+    await verifySms(sSms, "001234");
+    assert.equal(sSms.state, "AUTHORIZED");
+    assert.equal(sSms.account, "20002");
+
+    assert.equal(captured.length, 7);
+    for (const item of captured) {
+      const parsed = new URL(item.url);
+      assert.equal(item.headers["x-apicache-bypass"], "1");
+      assert.match(String(item.headers["cache-control"]), /no-store/);
+      assert.equal(parsed.searchParams.has("timestamp"), false);
+      assert.equal(parsed.searchParams.has("pisa_login_nonce"), false);
+      assert.equal(parsed.searchParams.has("T"), false);
+      assert.equal(parsed.searchParams.has("t"), false);
+    }
+
+    const statusCalls = captured.filter(c => new URL(c.url).pathname.endsWith("/login/qrcode/qq/status"));
+    assert.equal(statusCalls.length, 2);
+    assert.equal(new URL(statusCalls[0].url).searchParams.get("identifier"), "id+special/key=1");
+    assert.equal(new URL(statusCalls[1].url).searchParams.get("identifier"), "id+special/key=1");
+
+    const smsSend = captured.find(c => new URL(c.url).pathname.endsWith("/login/phone/authcode"))!;
+    assert.equal(new URL(smsSend.url).searchParams.get("phone"), "13800000000");
+    assert.equal(new URL(smsSend.url).searchParams.get("country_code"), "86");
+
+    const smsAuth = captured.find(c => new URL(c.url).pathname.endsWith("/login/phone/authorize"))!;
+    assert.equal(new URL(smsAuth.url).searchParams.get("phone"), "13800000000");
+    assert.equal(new URL(smsAuth.url).searchParams.get("auth_code"), "001234");
+
+    const checks = captured.filter(c => new URL(c.url).pathname.endsWith("/login/check_expired"));
+    assert.equal(checks.length, 2);
+    assert.match(String(checks[0].headers["x-music-credential"]), /musicid=10001/);
+    assert.match(String(checks[1].headers["x-music-credential"]), /musicid=20002/);
+  } finally {
+    await new Promise<void>(resolve => server.close(() => resolve()));
+  }
 });

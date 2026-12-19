@@ -24,8 +24,13 @@ test("QQ v0.9 刷新用标准 Cookie 并保存全部返回字段，旧网页登�
   assert.match(normalized, /refresh_token=old-refresh/);
   assert.doesNotMatch(normalized, /refresh_key|unknown|psrf/);
   const next = await refreshQqCookie(old, new URL("https://example.test/qq/"), undefined, { fetcher: async (url, init) => {
-    assert.equal(new URL(String(url)).pathname, "/qq/login/refresh_credential");
-    assert.equal(new Headers(init?.headers).get("Cookie"), normalized);
+    const parsed = new URL(String(url));
+    assert.equal(parsed.pathname, "/qq/login/refresh_credential");
+    assert.equal([...parsed.searchParams.keys()].length, 0);
+    const h = new Headers(init?.headers);
+    assert.equal(h.get("Cookie"), normalized);
+    assert.equal(h.get("X-ApiCache-Bypass"), "1");
+    assert.equal(h.get("Cache-Control"), "no-store");
     return Response.json({ code: 0, msg: "ok", data });
   } });
   const pairs = Object.fromEntries(parseCookie(next).map(({ name, value }) => [name, value]));
