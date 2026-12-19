@@ -993,6 +993,33 @@ export const schema = {
       ],
       "requiresUserGesture": true
     },
+    "appeal_20028": {
+      "label": "萤火计划凭据申诉恢复",
+      "category": "system",
+      "params": {
+        "credentialId": {
+          "type": "string",
+          "required": true,
+          "max": 64,
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "label": "凭据编号",
+          "placeholder": "请输入凭据编号"
+        },
+        "notificationId": {
+          "type": "string",
+          "required": false,
+          "max": 64,
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "label": "通知编号",
+          "placeholder": "请输入通知编号"
+        }
+      },
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "requiresUserGesture": true
+    },
     "set_theme": {
       "label": "切换主题",
       "category": "system",
@@ -1121,7 +1148,7 @@ export function parseAction(uri:string):Action{
     const idx=part.indexOf("=");
     if(idx<1)fail("INVALID_PROTOCOL","动作参数无效");
     const key=part.slice(0,idx);
-    if(!/^[a-z][a-z0-9_]*$/.test(key)||own(params,key))fail("INVALID_PARAMS","动作参数无效或重复");
+    if(!/^[a-z][A-Za-z0-9_]*$/.test(key)||own(params,key))fail("INVALID_PARAMS","动作参数无效或重复");
     const raw=part.slice(idx+1);
     if(!/^(?:[A-Za-z0-9._~-]|%[0-9A-Fa-f]{2})*$/.test(raw))fail("INVALID_PROTOCOL","动作参数未正确编码");
     params[key]=decode(raw);

@@ -858,6 +858,33 @@
       ],
       "requiresUserGesture": true
     },
+    "appeal_20028": {
+      "label": "萤火计划凭据申诉恢复",
+      "category": "system",
+      "params": {
+        "credentialId": {
+          "type": "string",
+          "required": true,
+          "max": 64,
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "label": "凭据编号",
+          "placeholder": "请输入凭据编号"
+        },
+        "notificationId": {
+          "type": "string",
+          "required": false,
+          "max": 64,
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "label": "通知编号",
+          "placeholder": "请输入通知编号"
+        }
+      },
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "requiresUserGesture": true
+    },
     "set_theme": {
       "label": "切换主题",
       "category": "system",
