@@ -33,6 +33,9 @@ const detailKeyLabels: Record<string, string> = {
   passed: "有效通过",
   pendingRetry: "待复试",
   disabled: "已禁用",
+  adminChecked: "自建检测",
+  adminDisabled: "自建禁用",
+  queuedRemaining: "队列待检",
   rewarded: "结算账号数",
   granted: "发放下载次数",
   rewardFailures: "发放失败",
@@ -42,6 +45,7 @@ const detailKeyLabels: Record<string, string> = {
 
 const detailValueLabels: Record<string, string> = {
   patrol: "每日巡检",
+  patrol_step: "错峰巡检",
   retry: "异常复试",
   manual: "手动执行",
   disabled: "定时巡检未启用",

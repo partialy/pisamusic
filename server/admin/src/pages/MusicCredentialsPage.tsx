@@ -20,6 +20,7 @@ import {
   message,
 } from "antd";
 import {
+  BugOutlined,
   CopyOutlined,
   DeleteOutlined,
   DownloadOutlined,
@@ -37,6 +38,7 @@ import { MODAL_WIDTH } from "../constants/theme";
 import RawRecordTable from "../components/table/RawRecordTable";
 import { ModalTitle } from "../components/ui/ModalTitle";
 import { CredentialDiagnosticModal } from "../components/modals/CredentialDiagnosticModal";
+import { Credential20028Modal } from "../components/modals/Credential20028Modal";
 import { useAdminLayout } from "../layouts/AdminLayoutContext";
 import {
   backfillCredentialRefreshTasks,
@@ -111,6 +113,16 @@ const modes = [
   { label: "优先级", value: "priority" },
 ];
 const refreshableSources = new Set<CredentialSource>(["kg", "kg-lite", "wy", "qq"]);
+const kg20028Sources = new Set<CredentialSource>(["kg", "kg-lite"]);
+const DEFAULT_KG_20028_HASH = "93C00897311A513D098463BBE68AA8AC";
+
+function parseConfigured20028Hashes(raw?: string): string[] {
+  const parts = (raw ?? "")
+    .split(/[\s,，]+/)
+    .map((s) => s.trim().toUpperCase())
+    .filter((s) => /^[A-F0-9]{32}$/.test(s));
+  return parts.length ? [...new Set(parts)] : [DEFAULT_KG_20028_HASH];
+}
 
 function canExportCredential(row: CredentialRow) {
   return !row.submitted_by_user_id || (row.contribution?.reviewStatus === "approved" && row.contribution.withdrawnAt == null);
@@ -165,6 +177,7 @@ export default function MusicCredentialsPage() {
   const [togglingId, setTogglingId] = useState<string>();
   const [deletingId, setDeletingId] = useState<string>();
   const [diagnostic, setDiagnostic] = useState<CredentialRow>();
+  const [check20028Target, setCheck20028Target] = useState<CredentialRow>();
   const [refreshTaskId, setRefreshTaskId] = useState<string>();
   const [creatingTasks, setCreatingTasks] = useState(false);
 
@@ -654,6 +667,20 @@ export default function MusicCredentialsPage() {
                       }
                     />
                   </Form.Item>
+                  <Form.Item
+                    label="KG / KL 20028 检测内置 Hash"
+                    extra="多个 32 位 Hash 用逗号分隔，默认 93C00897311A513D098463BBE68AA8AC；用于凭据页手动排查与每日巡检。"
+                    className="sm:col-span-2"
+                  >
+                    <Input
+                      value={settings.kg20028TestHashes ?? DEFAULT_KG_20028_HASH}
+                      placeholder={DEFAULT_KG_20028_HASH}
+                      className="pisa-mono"
+                      onChange={(e) =>
+                        setSettings({ ...settings, kg20028TestHashes: e.target.value })
+                      }
+                    />
+                  </Form.Item>
                 </div>
               </Form>
             ) : null}
@@ -763,6 +790,7 @@ export default function MusicCredentialsPage() {
               ...(canExportCredential(r) ? [{ key: "export", label: "导出凭据", run: () => setTransfer({ mode: "export", rows: [r] }) }] : []),
               ...(refreshableSources.has(r.source)?[
                 {key:"diagnostic",label:"检测",run:()=>setDiagnostic(r)},
+                ...(kg20028Sources.has(r.source)?[{key:"check20028",label:"检查20028",run:()=>setCheck20028Target(r)}]:[]),
                 {key:"refresh",label:"立即刷新",disabled:!r.enabled||!!pending||!!submittingRefresh,run:()=>void startRefresh(r)},
                 {key:"task",label:"刷新任务",run:()=>setRefreshTaskId(r.id)},
               ]:[]),
@@ -878,7 +906,7 @@ export default function MusicCredentialsPage() {
               },
               {
                 title: "操作",
-                width: 280,
+                width: 348,
                 fixed: "right",
                 align: "right",
                 render: (_, r) => (
@@ -895,6 +923,19 @@ export default function MusicCredentialsPage() {
                     {refreshableSources.has(r.source) && (
                       <Tooltip title="检测">
                         <Button type="link" size="small" aria-label="检测" icon={<ExperimentOutlined />} onClick={() => setDiagnostic(r)} />
+                      </Tooltip>
+                    )}
+                    {kg20028Sources.has(r.source) && (
+                      <Tooltip title="检查 20028 错误">
+                        <Button
+                          type="link"
+                          size="small"
+                          aria-label="检查20028"
+                          icon={<BugOutlined />}
+                          onClick={() => setCheck20028Target(r)}
+                        >
+                          20028
+                        </Button>
                       </Tooltip>
                     )}
                     {r.submitted_by_user_id ? (
@@ -1004,6 +1045,15 @@ export default function MusicCredentialsPage() {
 
       {refreshTaskId && <CredentialRefreshTaskDialog key={refreshTaskId} credentialId={refreshTaskId} onClose={() => setRefreshTaskId(undefined)} />}
       {diagnostic && <CredentialDiagnosticModal key={diagnostic.id} row={diagnostic} onClose={() => setDiagnostic(undefined)} />}
+      {check20028Target && (
+        <Credential20028Modal
+          key={check20028Target.id}
+          row={check20028Target}
+          configuredHashes={parseConfigured20028Hashes(settings?.kg20028TestHashes)}
+          onClose={() => setCheck20028Target(undefined)}
+          onDisabled={triggerReload}
+        />
+      )}
 
       <Modal
         open={!!history}

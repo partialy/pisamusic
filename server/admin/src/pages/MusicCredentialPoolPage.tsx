@@ -29,6 +29,7 @@ const labels: Record<string, string> = {
   passed: "校验通过",
   no_vip: "未开通会员",
   expired: "已过期",
+  error_20028: "20028 异常",
   unknown: "待确认",
   started: "开始校验",
   granted: "已发放",
@@ -40,6 +41,9 @@ const labels: Record<string, string> = {
   scheduled: "定时复检",
   manual_review: "人工审核",
   manual_recheck: "人工复检",
+  admin_20028: "人工 20028 禁用",
+  runtime_20028: "取链 20028 触发",
+  appeal_20028: "投稿者申诉",
 };
 const tabStatusOptions: Record<string, Array<{ value: string; label: string }>> = {
   submissions: [
@@ -54,6 +58,7 @@ const tabStatusOptions: Record<string, Array<{ value: string; label: string }>> 
     { value: "passed", label: "校验通过" },
     { value: "no_vip", label: "未开通会员" },
     { value: "expired", label: "已过期" },
+    { value: "error_20028", label: "20028 异常" },
     { value: "unknown", label: "待确认" },
     { value: "approved", label: "审核通过" },
     { value: "rejected", label: "审核拒绝" },
@@ -72,6 +77,9 @@ const triggerOptions = [
   { value: "scheduled", label: "定时复检" },
   { value: "manual_review", label: "人工审核" },
   { value: "manual_recheck", label: "人工复检" },
+  { value: "admin_20028", label: "人工 20028 禁用" },
+  { value: "runtime_20028", label: "取链 20028 触发" },
+  { value: "appeal_20028", label: "投稿者申诉" },
 ];
 const sources = [
   { value: "kg-lite", label: "KL" },

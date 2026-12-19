@@ -195,6 +195,7 @@ export default function MusicLinkLogsPage() {
 
   const hasCustomFilter = Boolean(
     filter.keyword ||
+      filter.credentialId ||
       filter.source ||
       filter.purpose ||
       filter.status ||
@@ -311,6 +312,49 @@ export default function MusicLinkLogsPage() {
       title: "缓存",
       width: 100,
       render: (_, r) => logLabel(linkLogCache, r.cache_status),
+    },
+    {
+      title: "使用凭据",
+      width: 210,
+      render: (_, r) => {
+        if (r.credential_id === "no") {
+          return (
+            <Tooltip title="命中缓存，本次未调用凭据">
+              <Tag className="pisa-mono" style={{ marginInlineEnd: 0 }}>no</Tag>
+            </Tooltip>
+          );
+        }
+        const list = r.credentials ?? [];
+        if (!list.length) return <span className="pisa-text-tertiary">—</span>;
+        return (
+          <div className="space-y-1 min-w-0">
+            {list.map((cred, index) => (
+              <div key={`${cred.id}-${index}`} className="flex items-center gap-1 min-w-0">
+                {list.length > 1 ? (
+                  <span className="text-[11px] pisa-text-tertiary shrink-0">{index + 1}.</span>
+                ) : null}
+                {cred.id === "anonymous" ? (
+                  <Tag style={{ marginInlineEnd: 0 }}>匿名回源</Tag>
+                ) : (
+                  <Tooltip title={`点击按该凭据筛选 · ID: ${cred.id}`}>
+                    <Button
+                      type="link"
+                      size="small"
+                      className="!p-0 !h-auto text-xs max-w-full truncate"
+                      onClick={() => {
+                        setKeyword(cred.id);
+                        patch({ keyword: cred.id });
+                      }}
+                    >
+                      <span className="truncate">{cred.name || cred.id}</span>
+                    </Button>
+                  </Tooltip>
+                )}
+              </div>
+            ))}
+          </div>
+        );
+      },
     },
     {
       title: "结果",
@@ -504,8 +548,8 @@ export default function MusicLinkLogsPage() {
                 }}
                 onPressEnter={() => patch({ keyword: keyword.trim() || undefined })}
                 prefix={<SearchOutlined className="pisa-text-tertiary" />}
-                placeholder="精确匹配用户 / 设备 / 歌曲 / 日志 ID"
-                style={{ width: 260 }}
+                placeholder="精确匹配用户 / 设备 / 歌曲 / 日志 / 凭据 ID"
+                style={{ width: 290 }}
               />
               <Select
                 allowClear
@@ -599,7 +643,7 @@ export default function MusicLinkLogsPage() {
             bordered
             loading={loading}
             dataSource={data?.list ?? []}
-            scroll={{ x: 1520 }}
+            scroll={{ x: 1730 }}
             columns={columns}
             pagination={{
               current: Math.floor(offset / limit) + 1,

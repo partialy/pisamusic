@@ -4,8 +4,8 @@ import type { CredentialRow } from "../../api/musicCredentials";
 
 const reviewLabels: Record<string, string> = { approved: "已通过", pending: "待审核", rejected: "已拒绝" };
 const reviewColors: Record<string, string> = { approved: "success", pending: "processing", rejected: "error" };
-const checkLabels: Record<string, string> = { passed: "有效会员", no_vip: "无会员", expired: "已过期", unknown: "待确认", manual: "人工" };
-const checkColors: Record<string, string> = { passed: "success", no_vip: "error", expired: "error", unknown: "warning", manual: "blue" };
+const checkLabels: Record<string, string> = { passed: "有效会员", no_vip: "无会员", expired: "已过期", unknown: "待确认", manual: "人工", error_20028: "20028 异常" };
+const checkColors: Record<string, string> = { passed: "success", no_vip: "error", expired: "error", unknown: "warning", manual: "blue", error_20028: "error" };
 const formatTime = (value: number | null) => value ? new Date(value).toLocaleString("zh-CN", { hour12: false }) : "—";
 
 export function buildCredentialContributionColumns(): ColumnsType<CredentialRow> {
