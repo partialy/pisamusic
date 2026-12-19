@@ -461,6 +461,7 @@ export const BUILTIN_NOTIFICATION_TEMPLATES: readonly BuiltinNotificationTemplat
     titleTemplate: "你的萤火计划 {{source}} 凭据请求发生错误",
     variables: [
       { key: "source", label: "音源", example: "KG" },
+      { key: "credentialId", label: "凭据 ID", example: "cred_demo_20028" },
       { key: "reason", label: "错误说明", example: "请求发生了错误，请重新登录。" },
     ],
     bodyDoc: {

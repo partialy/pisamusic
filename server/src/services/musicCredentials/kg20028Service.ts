@@ -281,6 +281,7 @@ export async function disableCredentialFor20028InTx(
       dedupeKey: `firefly-20028:${credentialId}:${beijingDay(now)}:${nextRevision}`,
       variables: {
         source: current.source.toUpperCase(),
+        credentialId,
         reason: "请求发生了错误，请重新登录。",
       },
       db: tx,

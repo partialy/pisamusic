@@ -39,6 +39,7 @@ import {
   serializeStoredPmDoc,
   validatePmDocForPreset,
   type PmDoc,
+  type PmDocBlock,
   type PmDocCardTone,
 } from "./pmDocService";
 
@@ -70,6 +71,8 @@ export type ClientNotificationListItem = {
 
 export type ClientNotificationDetail = ClientNotificationListItem & {
   templateCode: string | null;
+  actionStatus?: "enabled" | "completed";
+  actionLabel?: string | null;
   body: PmDoc;
 };
 
@@ -82,6 +85,9 @@ export type AdminNotificationTemplateView = {
   titleTemplate: string;
   bodyDoc: PmDoc;
   variables: NotificationTemplateVariable[];
+  supports20028RetryAction: boolean;
+  retry20028ActionEnabled: boolean;
+  retry20028ActionLabel: string;
   enabled: boolean;
   customized: boolean;
   updatedBy: string;
@@ -90,6 +96,71 @@ export type AdminNotificationTemplateView = {
 
 const VALID_CATEGORIES = new Set<NotificationCategory>(["system", "benefit", "interaction"]);
 const VALID_TARGETS = new Set<NotificationTargetType>(["users", "vip", "all"]);
+const RETRY_20028_TEMPLATE_CODE = "firefly_credential_20028";
+const DEFAULT_RETRY_20028_LABEL = "重新校验并启用";
+const RETRY_20028_URI_TEMPLATE = "pm://action/appeal_20028?credentialId={{credentialId}}&notificationId={{notificationId}}";
+
+function extractRetry20028Config(doc: PmDoc): { enabled: boolean; label: string } {
+  for (const block of doc.blocks) {
+    if (block.type !== "action_bar") continue;
+    const match = block.actions.find(a =>
+      a.binding.default.startsWith("pm://action/appeal_20028"),
+    );
+    if (match) {
+      return { enabled: true, label: match.label.trim() || DEFAULT_RETRY_20028_LABEL };
+    }
+  }
+  return { enabled: false, label: DEFAULT_RETRY_20028_LABEL };
+}
+
+function applyRetry20028ActionToDoc(
+  doc: PmDoc,
+  enabled: boolean,
+  label: string,
+): PmDoc {
+  const cleanLabel = label.trim().slice(0, 100) || DEFAULT_RETRY_20028_LABEL;
+  const filteredBlocks = doc.blocks
+    .map((block): PmDocBlock | null => {
+      if (block.type !== "action_bar") return block;
+      const kept = block.actions.filter(a => !a.binding.default.startsWith("pm://action/appeal_20028"));
+      return kept.length ? { ...block, actions: kept } : null;
+    })
+    .filter((b): b is PmDocBlock => b !== null);
+
+  if (!enabled) {
+    if (filteredBlocks.length) return { ...doc, blocks: filteredBlocks };
+    return {
+      schemaVersion: doc.schemaVersion,
+      blocks: [
+        {
+          type: "action_bar",
+          actions: [
+            {
+              label: "前往萤火计划",
+              binding: { default: "pm://action/open_page?page=credential_contribution&tab=mine" },
+            },
+          ],
+        },
+      ],
+    };
+  }
+
+  const appealAction = {
+    label: cleanLabel,
+    binding: { default: RETRY_20028_URI_TEMPLATE },
+  };
+  const barIdx = filteredBlocks.findIndex(b => b.type === "action_bar");
+  if (barIdx >= 0) {
+    const bar = filteredBlocks[barIdx] as Extract<PmDocBlock, { type: "action_bar" }>;
+    filteredBlocks[barIdx] = {
+      ...bar,
+      actions: [appealAction, ...bar.actions].slice(0, 4),
+    };
+  } else {
+    filteredBlocks.push({ type: "action_bar", actions: [appealAction] });
+  }
+  return { ...doc, blocks: filteredBlocks };
+}
 
 function normalizeCategory(raw: unknown, allowAll = false): NotificationCategory | undefined {
   if (raw === undefined || raw === null || raw === "" || (allowAll && raw === "all")) return undefined;
@@ -132,7 +203,43 @@ function toListItem(row: UserNotificationRow): ClientNotificationListItem {
   };
 }
 
-function toDetailItem(row: UserNotificationRow): ClientNotificationDetail {
+async function resolve20028ActionState(
+  row: UserNotificationRow,
+  db: DbClient,
+): Promise<{ actionStatus?: "enabled" | "completed"; actionLabel?: string | null }> {
+  if (row.template_code !== RETRY_20028_TEMPLATE_CODE) return {};
+  const doc = parseStoredPmDoc(row.body_doc_json, "notification");
+  if (!doc) return {};
+  let credentialId = "";
+  let actionLabel: string | null = null;
+  for (const block of doc.blocks) {
+    if (block.type !== "action_bar") continue;
+    const match = block.actions.find(a => a.binding.default.startsWith("pm://action/appeal_20028"));
+    if (match) {
+      actionLabel = match.label;
+      try {
+        const parsed = new URL(match.binding.default);
+        credentialId = (parsed.searchParams.get("credentialId") ?? "").trim();
+      } catch {
+        // ignore invalid uri
+      }
+      break;
+    }
+  }
+  if (!actionLabel) return {};
+  if (!credentialId) return { actionStatus: "enabled", actionLabel };
+  const cred = await db.queryOne<{ enabled: number; last_error: string | null }>(
+    "SELECT enabled,last_error FROM music_source_credentials WHERE id=? AND submitted_by_user_id=?",
+    [credentialId, row.user_id],
+  );
+  if (!cred) return { actionStatus: "completed", actionLabel: "已启用" };
+  if (Number(cred.enabled) === 1 && cred.last_error !== "error_20028") {
+    return { actionStatus: "completed", actionLabel: "已启用" };
+  }
+  return { actionStatus: "enabled", actionLabel };
+}
+
+function toDetailItem(row: UserNotificationRow, actionState?: { actionStatus?: "enabled" | "completed"; actionLabel?: string | null }): ClientNotificationDetail {
   const body = parseStoredPmDoc(row.body_doc_json, "notification") ?? {
     schemaVersion: 1,
     blocks: [{ type: "paragraph", inlines: [{ type: "text", text: row.summary || row.title }] }],
@@ -140,6 +247,8 @@ function toDetailItem(row: UserNotificationRow): ClientNotificationDetail {
   return {
     ...toListItem(row),
     templateCode: row.template_code ?? null,
+    actionStatus: actionState?.actionStatus,
+    actionLabel: actionState?.actionLabel ?? null,
     body,
   };
 }
@@ -199,7 +308,8 @@ export async function getClientNotificationDetail(
     await markUserNotificationRead(userId, cleanId, now, db);
     row.read_at = now;
   }
-  return toDetailItem(row);
+  const actionState = await resolve20028ActionState(row, db);
+  return toDetailItem(row, actionState);
 }
 
 export async function markClientNotificationRead(
@@ -234,7 +344,9 @@ export async function listAdminNotificationTemplates(
   const storedMap = new Map(stored.map((r) => [r.code, r]));
   return BUILTIN_NOTIFICATION_TEMPLATES.map((builtin) => {
     const custom = storedMap.get(builtin.code);
+    const supports20028RetryAction = builtin.code === RETRY_20028_TEMPLATE_CODE;
     if (!custom) {
+      const retryCfg = supports20028RetryAction ? extractRetry20028Config(builtin.bodyDoc) : { enabled: false, label: DEFAULT_RETRY_20028_LABEL };
       return {
         code: builtin.code,
         category: builtin.category,
@@ -244,12 +356,17 @@ export async function listAdminNotificationTemplates(
         titleTemplate: builtin.titleTemplate,
         bodyDoc: builtin.bodyDoc,
         variables: builtin.variables,
+        supports20028RetryAction,
+        retry20028ActionEnabled: retryCfg.enabled,
+        retry20028ActionLabel: retryCfg.label,
         enabled: true,
         customized: false,
         updatedBy: "",
         updatedAt: 0,
       };
     }
+    const bodyDoc = parseStoredPmDoc(custom.body_doc_json, "notification") ?? builtin.bodyDoc;
+    const retryCfg = supports20028RetryAction ? extractRetry20028Config(bodyDoc) : { enabled: false, label: DEFAULT_RETRY_20028_LABEL };
     return {
       code: builtin.code,
       category: custom.category,
@@ -257,8 +374,11 @@ export async function listAdminNotificationTemplates(
       description: custom.description || builtin.description,
       tone: isPmDocCardTone(custom.tone) ? custom.tone : builtin.tone,
       titleTemplate: custom.title_template,
-      bodyDoc: parseStoredPmDoc(custom.body_doc_json, "notification") ?? builtin.bodyDoc,
+      bodyDoc,
       variables: builtin.variables,
+      supports20028RetryAction,
+      retry20028ActionEnabled: retryCfg.enabled,
+      retry20028ActionLabel: retryCfg.label,
       enabled: Number(custom.enabled) === 1,
       customized: true,
       updatedBy: custom.updated_by,
@@ -285,6 +405,18 @@ export async function saveAdminNotificationTemplate(
   } catch (err) {
     if (err instanceof PmDocValidationError) throw new NotificationError(err.message, err.status);
     throw err;
+  }
+
+  if (rawBody.retry20028ActionEnabled !== undefined && code !== RETRY_20028_TEMPLATE_CODE) {
+    throw new NotificationError("20028 重试触发动作仅对 firefly_credential_20028 模板有效");
+  }
+  if (code === RETRY_20028_TEMPLATE_CODE && (rawBody.retry20028ActionEnabled !== undefined || rawBody.retry20028ActionLabel !== undefined)) {
+    const currentRetry = extractRetry20028Config(bodyDoc);
+    const nextEnabled = rawBody.retry20028ActionEnabled === undefined ? currentRetry.enabled : Boolean(rawBody.retry20028ActionEnabled);
+    const nextLabel = typeof rawBody.retry20028ActionLabel === "string" && rawBody.retry20028ActionLabel.trim()
+      ? rawBody.retry20028ActionLabel.trim().slice(0, 100)
+      : currentRetry.label;
+    bodyDoc = applyRetry20028ActionToDoc(bodyDoc, nextEnabled, nextLabel);
   }
 
   const now = Date.now();

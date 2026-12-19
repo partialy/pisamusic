@@ -243,6 +243,12 @@ export default function NotificationCenterPage() {
         tone: editingTpl.tone,
         enabled: editingTpl.enabled,
         bodyDoc: editingTpl.bodyDoc,
+        ...(editingTpl.code === "firefly_credential_20028"
+          ? {
+              retry20028ActionEnabled: Boolean(editingTpl.retry20028ActionEnabled),
+              retry20028ActionLabel: editingTpl.retry20028ActionLabel || "重新校验并启用",
+            }
+          : {}),
       });
       setTemplates((prev) => prev.map((t) => (t.code === saved.code ? saved : t)));
       setEditingTpl(null);
@@ -694,6 +700,37 @@ export default function NotificationCenterPage() {
               label: "发送通知",
               children: (
                 <div className="space-y-4">
+                  <div className="rounded-lg border border-[var(--pisa-page-line)] bg-[var(--pisa-page-subtle)] p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-medium">从模板填充（可选）</div>
+                        <div className="text-[11px] pisa-text-tertiary">
+                          选择内置或已自定义模板后，自动填入标题、分类、语义色与正文（若模板含 {"{{变量}}"} 请在下方手动替换）。
+                        </div>
+                      </div>
+                      <Select
+                        allowClear
+                        showSearch
+                        optionFilterProp="label"
+                        placeholder="选择通知模板…"
+                        style={{ minWidth: 260 }}
+                        options={templates.map((t) => ({
+                          value: t.code,
+                          label: `${t.name} (${t.code})`,
+                        }))}
+                        onChange={(code) => {
+                          if (!code) return;
+                          const tpl = templates.find((t) => t.code === code);
+                          if (!tpl) return;
+                          setSendTitle(tpl.titleTemplate);
+                          setSendCategory(tpl.category);
+                          setSendTone(tpl.tone);
+                          setSendDoc(JSON.parse(JSON.stringify(tpl.bodyDoc)) as PmDoc);
+                          void message.success(`已载入模板「${tpl.name}」`);
+                        }}
+                      />
+                    </div>
+                  </div>
                   <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                     <div className="space-y-1 md:col-span-2">
                       <label className="block text-xs font-medium">通知标题</label>
@@ -1009,6 +1046,44 @@ export default function NotificationCenterPage() {
                     </Tooltip>
                   ))}
                 </Space>
+              </div>
+            )}
+
+            {editingTpl.code === "firefly_credential_20028" && (
+              <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-medium">20028 重试触发（仅对当前模板有效）</div>
+                    <div className="text-[11px] pisa-text-tertiary">
+                      开启后用户点击通知动作按钮会调用申诉接口重新校验 20028；通过后恢复启用且按钮显示「已启用」并禁用。
+                    </div>
+                  </div>
+                  <Switch
+                    checked={Boolean(editingTpl.retry20028ActionEnabled)}
+                    disabled={tplSaving}
+                    onChange={(checked) =>
+                      setEditingTpl({
+                        ...editingTpl,
+                        retry20028ActionEnabled: checked,
+                        retry20028ActionLabel: editingTpl.retry20028ActionLabel || "重新校验并启用",
+                      })
+                    }
+                  />
+                </div>
+                {editingTpl.retry20028ActionEnabled && (
+                  <div className="space-y-1">
+                    <label className="block text-xs font-medium">动作按钮文案</label>
+                    <Input
+                      value={editingTpl.retry20028ActionLabel ?? "重新校验并启用"}
+                      maxLength={100}
+                      disabled={tplSaving}
+                      placeholder="重新校验并启用"
+                      onChange={(e) =>
+                        setEditingTpl({ ...editingTpl, retry20028ActionLabel: e.target.value })
+                      }
+                    />
+                  </div>
+                )}
               </div>
             )}
 
