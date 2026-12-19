@@ -9,6 +9,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -27,6 +28,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
 import cn.partialy.pm.action.PmActionDispatcher
+import cn.partialy.pm.action.PmActionUiState
 import cn.partialy.pm.activity.AppActivityTransitions
 import cn.partialy.pm.activity.LoginActivity
 import cn.partialy.pm.activity.base.BaseActivity
@@ -81,6 +83,8 @@ class NotificationCenterActivity : BaseActivity() {
 
     private var detailOpen = false
     private var activeDetailId: String? = null
+    private var activeDetail: NotificationDetailDto? = null
+    private val detailActionStates = linkedMapOf<String, PmActionUiState>()
     private val markingReadIds = mutableSetOf<String>()
     private var detailTopTitleShown = false
     private var statusBarTopPx = 0
@@ -630,6 +634,8 @@ class NotificationCenterActivity : BaseActivity() {
         if (!detailOpen) return
         detailOpen = false
         activeDetailId = null
+        activeDetail = null
+        detailActionStates.clear()
         backCallback.isEnabled = false
         binding.viewDetail.animate().cancel()
         binding.viewDetail.animate()
@@ -661,7 +667,14 @@ class NotificationCenterActivity : BaseActivity() {
         binding.detailTopbarTitle.translationY = 0f
     }
 
-    private fun renderDetailContent(detail: NotificationDetailDto) {
+    private fun renderDetailContent(detail: NotificationDetailDto, preserveLocalActionStates: Boolean = false) {
+        activeDetail = detail
+        if (!preserveLocalActionStates) {
+            detailActionStates.clear()
+            detail.actionStates?.forEach { (uri, dto) ->
+                detailActionStates[uri] = dto.toUiState()
+            }
+        }
         binding.detailLoadingContainer.isVisible = false
         binding.detailInvalidContainer.isVisible = false
         binding.detailScrollView.isVisible = true
@@ -692,48 +705,27 @@ class NotificationCenterActivity : BaseActivity() {
         PmDocRenderer.render(
             container = binding.detailBodyContainer,
             doc = doc,
+            actionStates = detailActionStates.toMap(),
             actionStatus = detail.actionStatus,
+            actionLabel = detail.actionLabel,
             onAction = { actionBinding ->
                 val uri = actionBinding.select("android")
                 if (uri.isNullOrBlank()) {
                     PmMessage.error(this, R.string.common_operation_failed)
                     return@render
                 }
-                if (uri.startsWith("pm://action/appeal_20028")) {
-                    val credId = runCatching { Uri.parse(uri).getQueryParameter("credentialId").orEmpty().trim() }.getOrDefault("")
-                    if (credId.isEmpty()) {
-                        PmActionDispatcher.execute(
-                            "pm://action/open_page?page=credential_contribution&tab=mine",
-                            PmActionDispatcher.Context(activity = this),
-                        )
-                        return@render
-                    }
-                    lifecycleScope.launch {
-                        try {
-                            val res = notificationRepository.appeal20028(credId)
-                            if (res.passed || res.enabled) {
-                                PmMessage.success(this@NotificationCenterActivity, res.message.ifBlank { "验证通过，凭据已恢复启用" })
-                                renderDetailContent(detail.copy(actionStatus = "completed", actionLabel = "已启用"))
-                            } else {
-                                PmMessage.error(
-                                    this@NotificationCenterActivity,
-                                    res.message.ifBlank { "验证失败，请稍等一两分钟再试，或者撤回后重新登录" },
-                                )
-                            }
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            PmMessage.error(
-                                this@NotificationCenterActivity,
-                                e.message ?: "验证失败，请稍等一两分钟再试，或者撤回后重新登录",
-                            )
-                        }
-                    }
-                    return@render
-                }
                 val result = PmActionDispatcher.execute(
                     uri,
-                    PmActionDispatcher.Context(activity = this),
+                    PmActionDispatcher.Context(
+                        activity = this,
+                        notificationId = detail.id,
+                        onActionStateChanged = { nextState ->
+                            if (activeDetailId != detail.id || isFinishing || isDestroyed) return@Context
+                            detailActionStates[uri] = nextState
+                            val latestDetail = activeDetail ?: detail
+                            renderDetailContent(latestDetail, preserveLocalActionStates = true)
+                        },
+                    ),
                 )
                 if (!result.success && result.code != "BUSY" && result.code != "LOGIN_REQUIRED") {
                     PmMessage.error(this, result.message ?: getString(R.string.common_operation_failed))

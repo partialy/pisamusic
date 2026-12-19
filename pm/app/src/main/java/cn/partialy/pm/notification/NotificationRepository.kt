@@ -83,11 +83,15 @@ class NotificationRepository @Inject constructor(
         data
     }
 
-    suspend fun appeal20028(credentialId: String): Appeal20028ResultDto = withContext(Dispatchers.IO) {
+    suspend fun appeal20028(
+        credentialId: String,
+        notificationId: String? = null,
+    ): Appeal20028ResultDto = withContext(Dispatchers.IO) {
         val (auth, generation) = requireAuthScope()
         val cleanId = credentialId.trim()
         if (cleanId.isEmpty()) throw NotificationApiException(400, "凭据编号不能为空")
-        val response = api.appealMusicCredential20028(auth, cleanId)
+        val cleanNotifId = notificationId?.trim()?.takeIf { it.isNotEmpty() }
+        val response = api.appealMusicCredential20028(auth, cleanId, Appeal20028Request(cleanNotifId))
         ensureGenerationUnchanged(generation)
         if (!response.isSuccessful) {
             val errorText = runCatching { response.errorBody()?.string() }.getOrNull()
@@ -96,7 +100,12 @@ class NotificationRepository @Inject constructor(
             }
             val msg = parsed?.msg?.trim()?.takeIf { it.isNotEmpty() }
                 ?: "验证失败，请稍等一两分钟再试，或者撤回后重新登录"
-            return@withContext Appeal20028ResultDto(passed = false, enabled = false, message = msg)
+            return@withContext Appeal20028ResultDto(
+                passed = false,
+                enabled = false,
+                message = msg,
+                errorCode = parsed?.errorCode,
+            )
         }
         val body = response.body()
         val data = body?.data
@@ -106,6 +115,7 @@ class NotificationRepository @Inject constructor(
                 enabled = false,
                 message = body?.msg?.trim()?.takeIf { it.isNotEmpty() }
                     ?: "验证失败，请稍等一两分钟再试，或者撤回后重新登录",
+                errorCode = body?.errorCode,
             )
         }
         data

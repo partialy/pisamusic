@@ -30,6 +30,8 @@ object PmActionDispatcher {
         val openScan: (() -> Unit)? = (activity as? MainActivity)?.let { it::startDrawerQrScan },
         val openDiscover: (() -> Unit)? = null,
         val onOverlayDismiss: (() -> Unit)? = null,
+        val notificationId: String? = null,
+        val onActionStateChanged: ((PmActionUiState) -> Unit)? = null,
     )
     private val handlers: Map<String, (Context, Map<String, String>) -> Unit> = mapOf(
         "open_page" to { ctx, p -> PmPageActionRouter.execute(ctx, p) },
@@ -89,7 +91,8 @@ object PmActionDispatcher {
             if (ShareLink.parse(ShareLink.buildAppLink(uuid)) == null)
                 throw PmActionException("INVALID_PARAMS", "分享编号格式无效")
             ShareDetailActivity.start(ctx.activity, uuid)
-        }
+        },
+        "appeal_20028" to { ctx, p -> Appeal20028ActionHandler.execute(ctx, p) },
     )
 
     fun capabilities(context: Context): List<String> = PmActionRegistry.capabilities(context)

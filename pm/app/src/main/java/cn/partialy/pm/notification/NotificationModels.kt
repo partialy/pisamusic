@@ -7,6 +7,7 @@ data class NotificationApiResponse<T>(
     val msg: String = "",
     val success: Boolean = false,
     val data: T? = null,
+    val errorCode: String? = null,
 )
 
 data class StartupNotificationSummaryDto(
@@ -34,10 +35,31 @@ data class NotificationListPageDto(
     val unreadCount: Int = 0,
 )
 
+data class NotificationActionStateDto(
+    val actionKey: String? = null,
+    val status: String = "enabled",
+    val label: String? = null,
+    val executable: Boolean? = null,
+    val completedAt: Long? = null,
+) {
+    fun toUiState(): cn.partialy.pm.action.PmActionUiState {
+        val isTerminal = status == cn.partialy.pm.action.PmActionUiState.STATUS_COMPLETED ||
+            status == cn.partialy.pm.action.PmActionUiState.STATUS_EXPIRED
+        return cn.partialy.pm.action.PmActionUiState(
+            actionKey = actionKey,
+            status = status,
+            label = label,
+            executable = executable ?: !isTerminal,
+            completedAt = completedAt,
+        )
+    }
+}
+
 data class NotificationDetailDto(
     val id: String = "",
     val category: String = "system",
     val templateCode: String? = null,
+    val actionStates: Map<String, NotificationActionStateDto>? = null,
     val actionStatus: String? = null,
     val actionLabel: String? = null,
     val title: String = "",
@@ -49,12 +71,18 @@ data class NotificationDetailDto(
     val createdAt: Long = 0L,
 )
 
+data class Appeal20028Request(
+    val notificationId: String? = null,
+)
+
 data class Appeal20028ResultDto(
     val passed: Boolean = false,
     val enabled: Boolean = false,
     val status: String = "",
     val message: String = "",
     val checkedAt: Long = 0L,
+    val actionState: NotificationActionStateDto? = null,
+    val errorCode: String? = null,
 )
 
 data class NotificationMarkReadResultDto(

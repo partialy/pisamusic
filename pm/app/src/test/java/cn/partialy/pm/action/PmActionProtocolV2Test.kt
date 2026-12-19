@@ -102,4 +102,90 @@ class PmActionProtocolV2Test {
         assertFalse(PmActionOverlayCoordinator.isOverlayAction(navFaq))
         assertTrue(PmActionOverlayCoordinator.shouldConfirmAnnouncementAfterAction(navFaq))
     }
+
+    @Test
+    fun appeal20028RegisteredAndSupportsCamelCaseParamsAndUiStates() {
+        val uri = "pm://action/appeal_20028?credentialId=cred-abc_1&notificationId=notif-xyz_2"
+        val parsed = PmActionProtocol.parse(uri)
+        assertEquals("appeal_20028", parsed.operation)
+        assertEquals("cred-abc_1", parsed.params["credentialId"])
+        assertEquals("notif-xyz_2", parsed.params["notificationId"])
+        assertTrue(PmActionProtocol.supports(parsed, "android"))
+        assertTrue(PmActionProtocol.supports(parsed, "desktop"))
+        assertTrue(PmActionRegistry.isRegisteredOperation("appeal_20028"))
+        assertTrue(cn.partialy.pm.pmdoc.PmDocParser.isAndroidActionSupportedUri(uri))
+
+        val legacyUri = "pm://action/appeal_20028?credentialId=cred-legacy"
+        val legacyParsed = PmActionProtocol.parse(legacyUri)
+        assertEquals("cred-legacy", legacyParsed.params["credentialId"])
+        assertFalse(legacyParsed.params.containsKey("notificationId"))
+        assertTrue(cn.partialy.pm.pmdoc.PmDocParser.isAndroidActionSupportedUri(legacyUri))
+
+        // 通用状态解析：待执行 / 执行中 / 已完成 / 已失效 / 旧服务端兼容
+        val pending = PmActionStateResolver.resolve(uri, "重新校验并启用", emptyMap())
+        assertFalse(pending.isDisabled)
+        assertEquals("重新校验并启用", pending.label)
+
+        val executing = PmActionStateResolver.resolve(
+            uri,
+            "重新校验并启用",
+            mapOf(uri to PmActionUiState(status = PmActionUiState.STATUS_EXECUTING, label = "正在校验…", executable = false)),
+        )
+        assertTrue(executing.isDisabled)
+        assertTrue(executing.isExecuting)
+        assertEquals("正在校验…", executing.label)
+
+        val completed = PmActionStateResolver.resolve(
+            uri,
+            "重新校验并启用",
+            mapOf(uri to PmActionUiState(status = PmActionUiState.STATUS_COMPLETED, label = "已启用", executable = false)),
+        )
+        assertTrue(completed.isDisabled)
+        assertTrue(completed.isCompleted)
+        assertEquals("已启用", completed.label)
+
+        val expired = PmActionStateResolver.resolve(
+            uri,
+            "重新校验并启用",
+            mapOf(uri to PmActionUiState(status = PmActionUiState.STATUS_EXPIRED, label = "已失效", executable = false)),
+        )
+        assertTrue(expired.isDisabled)
+        assertTrue(expired.isExpired)
+        assertEquals("已失效", expired.label)
+
+        val legacyCompat = PmActionStateResolver.resolve(
+            legacyUri,
+            "重新校验并启用",
+            emptyMap(),
+            legacyStatus = "completed",
+            legacyLabel = "已启用",
+        )
+        assertTrue(legacyCompat.isDisabled)
+        assertEquals("已启用", legacyCompat.label)
+
+        // 普通导航动作不受旧 actionStatus 影响
+        val navCompat = PmActionStateResolver.resolve(
+            "pm://action/open_page?page=credential_contribution&tab=mine",
+            "前往萤火计划",
+            emptyMap(),
+            legacyStatus = "completed",
+            legacyLabel = "已启用",
+        )
+        assertFalse(navCompat.isDisabled)
+        assertEquals("前往萤火计划", navCompat.label)
+
+        // 终态错误码映射
+        assertEquals(
+            PmActionUiState.STATUS_COMPLETED,
+            Appeal20028ActionHandler.terminalStateForErrorCode("appeal_20028:c1", "ACTION_ALREADY_COMPLETED")?.status,
+        )
+        assertEquals(
+            PmActionUiState.STATUS_EXPIRED,
+            Appeal20028ActionHandler.terminalStateForErrorCode("appeal_20028:c1", "ACTION_EXPIRED")?.status,
+        )
+        assertEquals(
+            null,
+            Appeal20028ActionHandler.terminalStateForErrorCode("appeal_20028:c1", "APPEAL_RATE_LIMITED"),
+        )
+    }
 }

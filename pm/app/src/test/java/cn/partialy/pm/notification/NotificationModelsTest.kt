@@ -86,4 +86,61 @@ class NotificationModelsTest {
         NotificationUnreadStore.decrement()
         assertEquals(0, NotificationUnreadStore.count)
     }
+
+    @Test
+    fun deserializesNotificationDetailWithGenericActionStatesAndAppealButton() {
+        val appealUri = "pm://action/appeal_20028?credentialId=cred-1&notificationId=notif-20028"
+        val raw = """
+            {
+              "id": "notif-20028",
+              "category": "system",
+              "templateCode": "firefly_credential_20028",
+              "actionStates": {
+                "$appealUri": {
+                  "actionKey": "appeal_20028:cred-1",
+                  "status": "completed",
+                  "label": "已启用",
+                  "executable": false,
+                  "completedAt": 1700000200000
+                }
+              },
+              "actionStatus": "completed",
+              "actionLabel": "已启用",
+              "title": "凭据异常提醒",
+              "summary": "触发 20028",
+              "tone": "amber",
+              "read": true,
+              "createdAt": 1700000000000,
+              "body": {
+                "schemaVersion": 1,
+                "blocks": [
+                  {
+                    "type": "action_bar",
+                    "actions": [
+                      {
+                        "label": "重新校验并启用",
+                        "binding": { "default": "$appealUri" }
+                      },
+                      {
+                        "label": "前往萤火计划",
+                        "binding": { "default": "pm://action/open_page?page=credential_contribution&tab=mine" }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+
+        val dto = gson.fromJson(raw, NotificationDetailDto::class.java)
+        val state = dto.actionStates?.get(appealUri)?.toUiState()
+        assertNotNull(state)
+        assertEquals("completed", state!!.status)
+        assertEquals("已启用", state.label)
+        assertTrue(state.isDisabled)
+        val bar = dto.body!!.blocks.first() as PmDocBlock.ActionBar
+        assertEquals(2, bar.actions.size)
+        assertEquals("appeal_20028", PmDocParser.androidOperation(bar.actions[0].binding))
+        assertEquals("open_page", PmDocParser.androidOperation(bar.actions[1].binding))
+    }
 }
