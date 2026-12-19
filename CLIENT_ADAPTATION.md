@@ -6,6 +6,16 @@
 
 ## 适配清单
 
+### QQ 登录防缓存机制统一改造（2026-12-19）
+
+- **状态**：`[x] 三端代码与 Mock HTTP 严格校验回归测试已完成`
+- **背景与原因**：`music-service` 已升级 QQMusicApi v0.9.1 并在 QQ 第一层网关支持 `X-ApiCache-Bypass: 1` 缓存与 Singleflight 绕过；QQ Python 对 Query 参数执行严格校验，附加 `pisa_login_nonce` 等未声明参数会触发 HTTP 422。
+- **统一契约**：所有 QQ 登录、扫码轮询（`/login/qrcode/{login_type}`、`/status`）、短信发送与授权（`/login/phone/authcode`、`/authorize`）、凭证过期检测（`/login/check_expired`）及凭证刷新（`/login/refresh_credential`）统一使用请求头 `X-ApiCache-Bypass: 1` + `Cache-Control: no-store` 绕过网关与客户端本地缓存，禁止为防缓存追加 `timestamp`/`T`/`t`/`pisa_login_nonce` 等随机 Query 参数；普通可缓存 QQ 请求与非 QQ 音源保持原策略不变。
+- **涉及三端与源码路径**：
+  - `[x]` **Pisa Music手机端**：`pm/app/src/main/java/cn/partialy/pm/network/login/PrivateProxyLoginTransport.kt`、`pm/app/src/main/java/cn/partialy/pm/network/musicservice/MusicServiceApi.kt`
+  - `[x]` **Pisa Music桌面端**：`yixi/electron/login/proxyLoginTransport.ts`、`yixi/electron/cookie/cookieRequest.ts`
+  - `[x]` **Server**：`server/src/services/musicCredentials/loginUpstream.ts`、`server/src/services/musicCredentials/qqRefresh.ts`
+
 ### 歌单与收藏排序同步（2026-12-15）
 
 - [ ] Pisa Music手机端 `pm/app/src/main/java/cn/partialy/pm/sync/SyncManager.kt` 对接排序能力标记、完整快照及分块上传。

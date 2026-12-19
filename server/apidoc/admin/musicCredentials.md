@@ -85,7 +85,7 @@ KG、WY、QQ 支持按账号检测，停用的账号也可测试。服务端读�
 
 QQ 取链走既有 music-service POST /api/v1/lib/song/url 或 /quality，实际回源时按 qqMode 注入选中的完整 Cookie；其他 QQ 业务保持原有直连或客户端 Cookie。无可用托管账号时不注入 Cookie，由原 music-service 策略处理。
 
-QQ 刷新使用 QQMusicApi-py。优先使用 Admin 已配置的 QQ 登录服务地址（地址应指向服务根或网关的 QQ 子路径），否则走系统音源网关的 /qq/login/refresh_credential。签名网关通过 X-Music-Credential 传显式凭证，直连通过 Cookie 传入。均绕过缓存。网关应转发刷新与过期检查路由并按账号传递凭证。
+QQ 刷新使用 QQMusicApi-py。优先使用 Admin 已配置的 QQ 登录服务地址（地址应指向服务根或网关的 QQ 子路径），否则走系统音源网关的 /qq/login/refresh_credential。签名网关通过 X-Music-Credential 传显式凭证，直连通过 Cookie 传入。所有 QQ 登录、扫码轮询、短信验证、过期检测与刷新请求统一通过请求头 `X-ApiCache-Bypass: 1`（配合 `Cache-Control: no-store`）绕过网关及本地缓存，不再追加 `timestamp`/`T`/`t`/`pisa_login_nonce` 等防缓存 Query 参数，避免触发 QQ Python 参数严格校验 HTTP 422。网关应转发刷新与过期检查路由并按账号传递凭证。
 
 刷新成功后核对账号，写回完整的 Credential 字段及取链所需的兼容别名。旧版 uin、qqmusic_key、qm_keyst 和 psrf_qq* 在请求时映射，缺少 refresh_key 仍可尝试。管理员可通过一次「立即刷新」完成旧 Cookie 迁移。新任务按平台采用默认随机周期，酷狗 20～26 天，网易云 30～170 天，QQ 40～70 小时。可配置最长 180 天。QQ 按票据签发时间安排，并为实际到期预留重试时间。微信登录凭据暂不支持此刷新路径。
 
