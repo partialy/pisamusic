@@ -15,6 +15,8 @@ enum class PlaybackDiagnosticEventType {
     SERVICE_LIFECYCLE,
     SESSION_HEALTH,
     SOURCE_FALLBACK,
+    MEDIA_ITEM_TRANSITION,
+    PLAYER_ERROR,
 }
 
 enum class PlaybackControlSource {

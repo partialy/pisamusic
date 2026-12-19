@@ -25,6 +25,7 @@ object PlaybackSourceErrorClassifier {
     fun isTerminalNonSourceError(error: Throwable): Boolean {
         if (error is TimeoutCancellationException) return false
         if (error is CancellationException) return true
+        if (cn.partialy.pm.player.cache.PlaceholderMediaException.find(error) != null) return true
         if (GuestPlaybackQuotaException.find(error) != null) return true
 
         val apiError = generateSequence(error) { it.cause?.takeUnless { c -> c === it } }

@@ -128,8 +128,8 @@ class MediaItemFactory(
         triggerReason: String = "initial",
         forceOriginalSource: Boolean = false,
     ): MediaItem {
-        // Only actual playback resolution; queue placeholders and offline restoration never show UI.
-        val showLoading = allowNetwork && triggerReason != "restore" &&
+        // Only actual playback resolution; queue placeholders, offline restoration and background prewarm never show UI.
+        val showLoading = allowNetwork && triggerReason != "restore" && triggerReason != "prewarm" &&
             (forceOriginalSource || shouldUseSourceFallback(song))
         currentCoroutineContext().ensureActive()
         val loadingId = if (showLoading) playbackSourceStateStore.beginLoading(keyOf(song)) else null
