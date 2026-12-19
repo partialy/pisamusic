@@ -32,7 +32,18 @@ export const defaultActionDraft = (): ActionDraft => ({
 export function toActionDraft(uri: string, vars: ActionTemplateVariable[] = []): ActionDraft {
   const action = parseAction(sampleUri(uri, vars));
   const params = { ...action.params } as Record<string, string>;
-  for (const part of (uri.split("?")[1] ?? "").split("&")) { const i = part.indexOf("="); if (i > 0 && part.includes("{{")) params[part.slice(0,i)] = decodeURIComponent(part.slice(i+1)); }
+  for (const part of (uri.split("?")[1] ?? "").split("&")) {
+    const i = part.indexOf("=");
+    if (i > 0 && part.includes("{{")) {
+      const key = part.slice(0, i);
+      const raw = part.slice(i + 1);
+      try {
+        params[key] = decodeURIComponent(raw);
+      } catch {
+        params[key] = raw;
+      }
+    }
+  }
   return { operation: action.operation, params };
 }
 
@@ -47,11 +58,36 @@ export function toBindingDraft(binding: ActionBinding, vars: ActionTemplateVaria
   };
 }
 
-export function sampleBinding(binding: ActionBinding, vars: ActionTemplateVariable[]): ActionBinding { return { default: sampleUri(binding.default, vars), overrides: Object.fromEntries(Object.entries(binding.overrides ?? {}).map(([k,v]) => [k,sampleUri(v,vars)])) }; }
+export function sampleBinding(binding: ActionBinding, vars: ActionTemplateVariable[]): ActionBinding {
+  return {
+    default: sampleUri(binding.default, vars),
+    overrides: Object.fromEntries(Object.entries(binding.overrides ?? {}).map(([k, v]) => [k, sampleUri(v, vars)])),
+  };
+}
+
 export function serializeAction(draft: ActionDraft, vars: ActionTemplateVariable[] = []): string {
-  const params = Object.fromEntries(Object.entries(draft.params).map(([k,v]) => [k, v.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (token, key) => vars.find(x => x.key === key)?.example ?? token)]));
+  const params = Object.fromEntries(
+    Object.entries(draft.params).map(([k, v]) => [
+      k,
+      v.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_token, key: string) => {
+        const found = vars.find((x) => x.key === key);
+        if (!found) {
+          throw new ProtocolError("INVALID_PARAMS", `未知模板变量：{{${key}}}`);
+        }
+        return found.example;
+      }),
+    ]),
+  );
   const uri = buildAction(draft.operation, params as ActionParams<Operation>);
-  return uri.replace(/([?&])([^=]+)=([^&]*)/g, (part, sep, key) => { const raw = draft.params[key]; return raw?.includes("{{") ? sep+key+"="+encodeURIComponent(raw).replace(/[!'()*]/g, c => "%" + c.charCodeAt(0).toString(16).toUpperCase()).replace(/%7B%7B([a-zA-Z0-9_]+)%7D%7D/g,"{{$1}}") : part; });
+  return uri.replace(/([?&])([^=]+)=([^&]*)/g, (part, sep, key) => {
+    const raw = draft.params[key];
+    if (!raw?.includes("{{")) return part;
+    const normalized = raw.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, "{{$1}}");
+    const encoded = encodeURIComponent(normalized)
+      .replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase())
+      .replace(/%7B%7B([a-zA-Z0-9_]+)%7D%7D/g, "{{$1}}");
+    return `${sep}${key}=${encoded}`;
+  });
 }
 
 export function serializeBinding(draft: BindingDraft, vars: ActionTemplateVariable[] = []): ActionBinding {

@@ -1,4 +1,4 @@
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useContext, useState, type ReactNode } from "react";
 import { Button, Segmented, Space, Tooltip, Typography } from "antd";
 import { CopyOutlined } from "@ant-design/icons";
 import {
@@ -10,13 +10,18 @@ import {
   type Platform,
 } from "../../shared/pmAction/protocol";
 import type { PmDoc, PmDocBlock, PmDocInline } from "../../shared/pmDoc/protocol";
+import { ActionTemplateContext, sampleUri, type ActionTemplateVariable } from "../pmAction/actionTemplate";
 import "./pmDocEditor.css";
 
 const LINK_OPS = new Set(["open_url", "open_page", "open_setting", "open_faq", "join_room", "open_share"]);
 
-function resolvePlatformAction(binding: ActionBinding, platform: Platform) {
+function resolvePlatformAction(
+  binding: ActionBinding,
+  platform: Platform,
+  vars: ActionTemplateVariable[] = [],
+) {
   try {
-    const uri = selectAction(binding, platform);
+    const uri = sampleUri(selectAction(binding, platform), vars);
     const parsed = parseAction(uri);
     if (!supportsPlatform(parsed, platform)) return null;
     return {
@@ -40,7 +45,15 @@ function renderMultiline(text: string) {
   ));
 }
 
-function InlineRun({ inlines, platform }: { inlines: PmDocInline[]; platform: Platform }) {
+function InlineRun({
+  inlines,
+  platform,
+  vars,
+}: {
+  inlines: PmDocInline[];
+  platform: Platform;
+  vars: ActionTemplateVariable[];
+}) {
   return (
     <>
       {inlines.map((inline, idx) => {
@@ -68,7 +81,7 @@ function InlineRun({ inlines, platform }: { inlines: PmDocInline[]; platform: Pl
           );
         }
 
-        const resolved = resolvePlatformAction(inline.target.binding, platform);
+        const resolved = resolvePlatformAction(inline.target.binding, platform, vars);
         if (!resolved) {
           return (
             <Tooltip key={idx} title={`当前平台（${platform === "android" ? "手机端" : "桌面端"}）不支持该动作，降级为纯文本`}>
@@ -100,11 +113,19 @@ function InlineRun({ inlines, platform }: { inlines: PmDocInline[]; platform: Pl
   );
 }
 
-function BlockItem({ block, platform }: { block: PmDocBlock; platform: Platform }) {
+function BlockItem({
+  block,
+  platform,
+  vars,
+}: {
+  block: PmDocBlock;
+  platform: Platform;
+  vars: ActionTemplateVariable[];
+}) {
   if (block.type === "paragraph") {
     return (
       <p className="m-0 text-sm leading-relaxed break-words">
-        <InlineRun inlines={block.inlines} platform={platform} />
+        <InlineRun inlines={block.inlines} platform={platform} vars={vars} />
       </p>
     );
   }
@@ -121,7 +142,7 @@ function BlockItem({ block, platform }: { block: PmDocBlock; platform: Platform 
       <ListTag className={`m-0 pl-5 space-y-1 text-sm leading-relaxed ${block.ordered ? "list-decimal" : "list-disc"}`}>
         {block.items.map((item, idx) => (
           <li key={idx}>
-            <InlineRun inlines={item} platform={platform} />
+            <InlineRun inlines={item} platform={platform} vars={vars} />
           </li>
         ))}
       </ListTag>
@@ -146,7 +167,7 @@ function BlockItem({ block, platform }: { block: PmDocBlock; platform: Platform 
     );
   }
   if (block.type === "callout") {
-    const act = block.action ? resolvePlatformAction(block.action.binding, platform) : null;
+    const act = block.action ? resolvePlatformAction(block.action.binding, platform, vars) : null;
     return (
       <div className="pmdoc-card rounded-xl px-3.5 py-3 text-sm leading-relaxed space-y-2" data-tone={block.tone}>
         <div className="whitespace-pre-wrap break-words">{block.text}</div>
@@ -181,7 +202,7 @@ function BlockItem({ block, platform }: { block: PmDocBlock; platform: Platform 
     return (
       <div className="flex flex-col gap-2 pt-1">
         {block.actions.map((act, idx) => {
-          const resolved = resolvePlatformAction(act.binding, platform);
+          const resolved = resolvePlatformAction(act.binding, platform, vars);
           return (
             <Tooltip key={idx} title={resolved ? resolved.description : "当前平台不支持此动作"}>
               <Button type="primary" block disabled={!resolved}>
@@ -216,6 +237,7 @@ export function PmDocPreview({
   showPlatformToggle?: boolean;
   footer?: ReactNode;
 }) {
+  const vars = useContext(ActionTemplateContext);
   const [innerPlatform, setInnerPlatform] = useState<Platform>("android");
   const platform = controlledPlatform ?? innerPlatform;
   const setPlatform = (next: Platform) => {
@@ -251,7 +273,7 @@ export function PmDocPreview({
         {doc.blocks.length ? (
           <div className="space-y-2.5">
             {doc.blocks.map((block, idx) => (
-              <BlockItem key={idx} block={block} platform={platform} />
+              <BlockItem key={idx} block={block} platform={platform} vars={vars} />
             ))}
           </div>
         ) : (
