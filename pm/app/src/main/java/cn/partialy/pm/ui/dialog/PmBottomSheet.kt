@@ -448,4 +448,40 @@ object PmBottomSheet {
         dialog.show()
         return dialog
     }
+
+    fun showInfoSheet(
+        activity: Activity,
+        title: String,
+        message: CharSequence,
+        confirmText: String = "我知道了",
+        cancelable: Boolean = true,
+        onDismiss: (() -> Unit)? = null,
+    ): BottomSheetDialog {
+        val dialog = createDialog(activity, cancelable = cancelable, draggable = cancelable)
+        val root = activity.layoutInflater.inflate(R.layout.layout_pm_confirm_bottom_sheet, null)
+        dialog.setContentView(root)
+        applyNavigationBarInsetPadding(root)
+
+        root.findViewById<View>(R.id.pmConfirmSheetDragHandle)?.isVisible = cancelable
+        root.findViewById<TextView>(R.id.pmConfirmSheetTitle)?.text = title
+        root.findViewById<TextView>(R.id.pmConfirmSheetMessage)?.text = message
+
+        val buttonContainer = root.findViewById<LinearLayout>(R.id.pmConfirmSheetButtonContainer)
+        if (buttonContainer != null) {
+            val okBtn = createActionButton(
+                context = activity,
+                text = confirmText,
+                style = ButtonStyle.PRIMARY,
+                onClick = { dialog.dismiss() },
+            )
+            buttonContainer.addView(okBtn)
+        }
+
+        if (onDismiss != null) {
+            dialog.setOnDismissListener { onDismiss() }
+        }
+        dialog.setOnShowListener { configureExpanded(dialog, maxHeightFraction = 0.85f) }
+        dialog.show()
+        return dialog
+    }
 }

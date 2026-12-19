@@ -49,6 +49,8 @@ abstract class SubSettingsActivity : BaseActivity() {
 
     protected open fun onRefreshedHeaderDetached(view: View) = Unit
 
+    protected open fun onConfigureToolbar(toolbar: MaterialToolbar) = Unit
+
     protected open fun onSettingsItemClick(item: SubSettingsItem) = Unit
 
     protected open fun onSettingsSwitchChanged(item: SubSettingsItem.Switch, checked: Boolean) = Unit
@@ -71,6 +73,7 @@ abstract class SubSettingsActivity : BaseActivity() {
         }
         binding.toolbar.title = settingsPageTitle
         binding.toolbar.setNavigationOnClickListener { finish() }
+        onConfigureToolbar(binding.toolbar)
 
         settingsAdapter = SubSettingsAdapter(
             refreshed = layoutMode == SettingsPrefs.LayoutMode.Refreshed,

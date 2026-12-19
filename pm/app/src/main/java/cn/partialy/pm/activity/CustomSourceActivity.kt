@@ -1,12 +1,18 @@
 package cn.partialy.pm.activity
 
 import android.app.Dialog
+import android.content.res.ColorStateList
 import android.os.Bundle
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.ViewGroup
+import android.widget.ImageButton
+import android.widget.ImageView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.appcompat.widget.Toolbar
 import androidx.core.content.ContextCompat
+import androidx.core.widget.ImageViewCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -27,6 +33,7 @@ import cn.partialy.pm.ui.customsource.CustomSourceListAdapter
 import cn.partialy.pm.ui.customsource.CustomSourceMessageType
 import cn.partialy.pm.ui.customsource.CustomSourceUiEvent
 import cn.partialy.pm.ui.customsource.CustomSourceViewModel
+import cn.partialy.pm.ui.dialog.PmBottomSheet
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.dialog.SettingsOption
 import cn.partialy.pm.ui.dialog.showSettingsOptionPicker
@@ -36,8 +43,10 @@ import cn.partialy.pm.ui.settings.SettingsHeaderController
 import cn.partialy.pm.utils.SettingsPrefs
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.color.MaterialColors
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @AndroidEntryPoint
 class CustomSourceActivity : BaseActivity() {
@@ -53,6 +62,7 @@ class CustomSourceActivity : BaseActivity() {
     private var importSheet: CustomSourceImportSheet? = null
     private var detailSheet: CustomSourceDetailSheet? = null
     private var codeDialog: BottomSheetDialog? = null
+    private var infoDialog: BottomSheetDialog? = null
     private var errorDialog: Dialog? = null
     private var loadingHandle: MessageHandle? = null
 
@@ -97,6 +107,7 @@ class CustomSourceActivity : BaseActivity() {
         }
         toolbar.setTitle(R.string.custom_source_title)
         toolbar.setNavigationOnClickListener { finish() }
+        attachIntroButton(toolbar)
 
         val recycler = root.findViewById<RecyclerView>(R.id.customSourceRecycler)
         recycler.layoutManager = LinearLayoutManager(this)
@@ -154,6 +165,8 @@ class CustomSourceActivity : BaseActivity() {
         importSheet?.dismiss()
         detailSheet?.dismiss()
         codeDialog?.dismiss()
+        infoDialog?.dismiss()
+        infoDialog = null
         errorDialog?.dismiss()
         errorDialog = null
         dragCallback?.release()
@@ -317,6 +330,40 @@ class CustomSourceActivity : BaseActivity() {
                 detailSheet?.dismiss()
                 viewModel.deleteScript(record.id)
             },
+        )
+    }
+
+    private fun attachIntroButton(toolbar: MaterialToolbar) {
+        val density = resources.displayMetrics.density
+        val sizePx = (44f * density).roundToInt()
+        val padPx = (10f * density).roundToInt()
+        val marginEndPx = (8f * density).roundToInt()
+        val rippleAttr = TypedValue()
+        theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, rippleAttr, true)
+        val tintColor = MaterialColors.getColor(toolbar, com.google.android.material.R.attr.colorOnSurface)
+        val button = ImageButton(this).apply {
+            layoutParams = Toolbar.LayoutParams(sizePx, sizePx, Gravity.END or Gravity.CENTER_VERTICAL).apply {
+                marginEnd = marginEndPx
+            }
+            setBackgroundResource(rippleAttr.resourceId)
+            setPadding(padPx, padPx, padPx, padPx)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            setImageResource(R.drawable.ic_detail_24)
+            ImageViewCompat.setImageTintList(this, ColorStateList.valueOf(tintColor))
+            contentDescription = getString(R.string.custom_source_intro_title)
+            setOnClickListener { showIntroSheet() }
+        }
+        toolbar.addView(button)
+    }
+
+    private fun showIntroSheet() {
+        if (isFinishing || isDestroyed) return
+        infoDialog?.dismiss()
+        infoDialog = PmBottomSheet.showInfoSheet(
+            activity = this,
+            title = getString(R.string.custom_source_intro_title),
+            message = getString(R.string.custom_source_intro_content),
+            onDismiss = { infoDialog = null },
         )
     }
 

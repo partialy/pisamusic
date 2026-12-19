@@ -8,6 +8,9 @@ import cn.partialy.pm.R
 import cn.partialy.pm.customsource.model.CustomSourceRecord
 import cn.partialy.pm.databinding.SheetCustomSourceImportBinding
 import cn.partialy.pm.ui.dialog.PmBottomSheet
+import cn.partialy.pm.ui.dialog.PmSheetImeConfig
+import cn.partialy.pm.ui.insets.PmImeActions
+import cn.partialy.pm.ui.insets.PmImeWindowMode
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.widget.PmSegmentItem
 import cn.partialy.pm.ui.widget.PmSegmentStyle
@@ -36,7 +39,13 @@ internal class CustomSourceImportSheet(
     private var lastState: CustomSourceUiState? = null
 
     fun show(state: CustomSourceUiState) {
-        val sheetDialog = PmBottomSheet.createDialog(activity)
+        val sheetDialog = PmBottomSheet.createDialog(
+            context = activity,
+            imeConfig = PmSheetImeConfig(
+                mode = PmImeWindowMode.SHEET_WHOLE_TRANSLATE,
+                maxHeightFraction = 0.88f,
+            ),
+        )
         val viewBinding = SheetCustomSourceImportBinding.inflate(sheetDialog.layoutInflater)
         dialog = sheetDialog
         binding = viewBinding
@@ -57,9 +66,7 @@ internal class CustomSourceImportSheet(
             currentMethod = if (item.id == Method.URL.id) Method.URL else Method.FILE
             viewBinding.importMethodSegment.setSelectedId(currentMethod.id, animate = true)
             if (currentMethod == Method.FILE) {
-                viewBinding.urlEditText.clearFocus()
-                (activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)
-                    ?.hideSoftInputFromWindow(viewBinding.urlEditText.windowToken, 0)
+                PmImeActions.hide(viewBinding.urlEditText, clearFocus = true)
             }
             render(ui)
         }
@@ -105,10 +112,12 @@ internal class CustomSourceImportSheet(
         }
 
         sheetDialog.setContentView(viewBinding.root)
-        PmBottomSheet.applyNavigationBarInsetPadding(viewBinding.root)
-        sheetDialog.setOnShowListener {
-            PmBottomSheet.configureExpanded(sheetDialog, maxHeightFraction = 0.88f)
-        }
+        PmBottomSheet.bindIme(
+            dialog = sheetDialog,
+            contentRoot = viewBinding.root,
+            mode = PmImeWindowMode.SHEET_WHOLE_TRANSLATE,
+            maxHeightFraction = 0.88f,
+        )
         sheetDialog.setOnDismissListener {
             if (lastState?.activePreview != null) {
                 onCancelPreview()

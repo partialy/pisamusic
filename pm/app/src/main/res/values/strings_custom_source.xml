@@ -70,4 +70,7 @@
     <string name="custom_source_code_copy">复制源码</string>
     <string name="custom_source_copied">已复制到剪贴板</string>
     <string name="custom_source_close">关闭</string>
+
+    <string name="custom_source_intro_title">自定义音源介绍</string>
+    <string name="custom_source_intro_content">自定义音源可以让你导入外部的音源脚本，用来扩展歌曲的播放与下载来源。\n\n• 支持的脚本\n目前兼容常见的落雪（LX）音源 JS 脚本，支持通过本地文件或在线链接导入。\n\n• 自由管理与排序\n导入后可随时开启或停用，拖动列表即可调整使用优先级；也能在页面顶部按需选择播放与下载时是否优先使用自定义音源。\n\n• 更新与回退\n支持更新已导入的脚本，若新版本不好用，可在详情中随时回退到上一版本。\n\n• 安全提醒\n音源脚本由第三方提供，请仅导入你信任的来源，不要使用来路不明的脚本。</string>
 </resources>
