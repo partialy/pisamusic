@@ -14,7 +14,7 @@ import { CredentialContributeError, decideContributionSubmission } from "../../s
 import { runSubmissionDiagnostic } from "../../services/musicCredentials/submissionDiagnostic";
 import { getContributionPolicy, getPoolTasks, getValidationLogDetail, pageContributionAdmin, recheckContributionByAdmin,
   retryContributionReward, runPoolTask, saveContributionPolicy } from "../../services/musicCredentials/contributionAdminService";
-import { CredentialAdminError, createAdminCredential, deleteAdminCredential, getAdminCredentialDiagnostic, getAdminCredentialDiagnosticResponse, getAdminCredentialSettings, getContributionLoginMode, listAdminCredentials,
+import { CredentialAdminError, checkAdminCredential20028, createAdminCredential, deleteAdminCredential, disableAdminCredential20028, getAdminCredentialDiagnostic, getAdminCredentialDiagnosticResponse, getAdminCredentialSettings, getContributionLoginMode, listAdminCredentials,
   replaceAdminCredentialCookie, runAdminCredentialDiagnostic, saveAdminCredentialSettings, saveContributionLoginMode, updateAdminCredential } from "../../services/musicCredentials/adminService";
 
 import { backfillCredentialRefreshTasks, getCredentialRefreshTask, queueCredentialRefresh, saveCredentialRefreshTask, TaskAdminError } from "../../services/scheduledTasks/taskService";
@@ -93,6 +93,8 @@ adminMusicCredentialsRouter.delete("/:id", route(req => deleteAdminCredential(St
 adminMusicCredentialsRouter.get("/:id/diagnostic", route(req => getAdminCredentialDiagnostic(String(req.params.id))));
 adminMusicCredentialsRouter.get("/:id/diagnostic/response", route(req => getAdminCredentialDiagnosticResponse(String(req.params.id), req.query.checkedAt)));
 adminMusicCredentialsRouter.post("/:id/diagnostic", route(req => runAdminCredentialDiagnostic(String(req.params.id), req.body)));
+adminMusicCredentialsRouter.post("/:id/check-20028", route(req => checkAdminCredential20028(String(req.params.id), req.body)));
+adminMusicCredentialsRouter.post("/:id/disable-20028", route(req => disableAdminCredential20028(String(req.params.id), req.body, getAdminAuth(req).username)));
 adminMusicCredentialsRouter.post("/:id/refresh", route(req => queueCredentialRefresh(String(req.params.id))));
 adminMusicCredentialsRouter.post("/refresh-tasks/backfill", route(req => backfillCredentialRefreshTasks(req.query.after)));
 adminMusicCredentialsRouter.get("/:id/refresh-task", route(req => getCredentialRefreshTask(String(req.params.id))));

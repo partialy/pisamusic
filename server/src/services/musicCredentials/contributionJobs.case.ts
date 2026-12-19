@@ -133,7 +133,10 @@ test("patrol sleeps until next daily run, settles min/cap reward, and handles un
     );
   }
 
-  const handler = contributionCheckHandler(db, async (source, cookie) => mockCheck(source, cookie));
+  const handler = contributionCheckHandler(db, async (source, cookie) => mockCheck(source, cookie), {
+    staggerWindowMs: 0,
+    check20028: async () => ({ status: "passed", reason: "ok", attempts: [] }),
+  });
   const taskRow = (await new ScheduledTaskStore(db).read(CONTRIBUTION_CHECK_TASK))!;
   const res1 = await handler(taskRow, new AbortController().signal);
   await db.transaction(async tx => {

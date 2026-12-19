@@ -2,6 +2,34 @@ import type { DbTransaction } from "../core/types";
 import type { PoolMode } from "../../services/musicCredentials/pool";
 
 const KEY = "bootstrap.musicCredentialSettings";
+export const DEFAULT_KG_20028_TEST_HASH = "93C00897311A513D098463BBE68AA8AC";
+const HASH_PATTERN = /^[a-f0-9]{32}$/i;
+
+export function parseKg20028TestHashes(raw: unknown): string[] {
+  if (raw === undefined || raw === null) return [DEFAULT_KG_20028_TEST_HASH];
+  if (typeof raw !== "string") throw new Error("20028 测试 Hash 配置无效");
+  const trimmed = raw.trim();
+  if (!trimmed) return [DEFAULT_KG_20028_TEST_HASH];
+  const parts = trimmed.split(/[\s,，]+/).map(s => s.trim()).filter(Boolean);
+  if (!parts.length) return [DEFAULT_KG_20028_TEST_HASH];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of parts) {
+    if (!HASH_PATTERN.test(part)) throw new Error("20028 测试 Hash 必须为 32 位十六进制字符串，多个用逗号分隔");
+    const upper = part.toUpperCase();
+    if (!seen.has(upper)) {
+      seen.add(upper);
+      out.push(upper);
+    }
+  }
+  if (out.length > 20) throw new Error("20028 测试 Hash 最多配置 20 个");
+  return out;
+}
+
+export function normalizeKg20028TestHashes(raw: unknown): string {
+  return parseKg20028TestHashes(raw).join(",");
+}
+
 export type MusicCredentialSettings = {
   kgMode: PoolMode;
   kgLiteMode?: PoolMode;
@@ -12,6 +40,7 @@ export type MusicCredentialSettings = {
   qianqianMode: PoolMode;
   wyOs: string;
   wyAppver: string;
+  kg20028TestHashes?: string;
 };
 export const defaultCredentialSettings = (): MusicCredentialSettings => ({
   kgMode: "round-robin",
@@ -23,6 +52,7 @@ export const defaultCredentialSettings = (): MusicCredentialSettings => ({
   qianqianMode: "round-robin",
   wyOs: "android",
   wyAppver: "9.6.22",
+  kg20028TestHashes: DEFAULT_KG_20028_TEST_HASH,
 });
 
 export function validateCredentialSettings(input: unknown): MusicCredentialSettings {
@@ -44,6 +74,7 @@ export function validateCredentialSettings(input: unknown): MusicCredentialSetti
   ) {
     throw new Error("账号池策略或网易云参数无效");
   }
+  const kg20028TestHashes = normalizeKg20028TestHashes(value.kg20028TestHashes);
   return {
     kgMode: value.kgMode,
     kgLiteMode: mode(value.kgLiteMode) ? value.kgLiteMode : value.kgMode,
@@ -54,6 +85,7 @@ export function validateCredentialSettings(input: unknown): MusicCredentialSetti
     qianqianMode: mode(value.qianqianMode) ? value.qianqianMode : "round-robin",
     wyOs: value.wyOs,
     wyAppver: value.wyAppver,
+    kg20028TestHashes,
   };
 }
 

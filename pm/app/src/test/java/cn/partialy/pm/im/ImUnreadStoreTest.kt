@@ -1,5 +1,7 @@
 package cn.partialy.pm.im
 
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -146,5 +148,37 @@ class ImUnreadStoreTest {
             ),
         )
         assertFalse(store.current.isEffectiveEntryVisible(loggedIn = true, sidebarBuiltinEnabled = true))
+    }
+
+    @Test
+    fun peerProfileRevision_accepts13DigitTimestampFromServer() {
+        val json = """
+            {
+              "code": 0,
+              "success": true,
+              "msg": "ok",
+              "data": {
+                "list": [
+                  {
+                    "id": "conv-1",
+                    "peerProfile": {
+                      "userId": "u-normal",
+                      "displayName": "普通用户",
+                      "avatarUrl": "",
+                      "isOfficial": false,
+                      "profileRevision": 1797298763652
+                    }
+                  }
+                ],
+                "total": 1,
+                "offset": 0,
+                "limit": 20,
+                "hasMore": false
+              }
+            }
+        """.trimIndent()
+        val type = object : TypeToken<ImApiResponse<ImPaginatedList<ImConversationDto>>>() {}.type
+        val parsed = Gson().fromJson<ImApiResponse<ImPaginatedList<ImConversationDto>>>(json, type)
+        assertEquals(1797298763652L, parsed.data?.list?.firstOrNull()?.peerProfile?.profileRevision)
     }
 }

@@ -1,5 +1,6 @@
 package cn.partialy.pm.action
 
+import androidx.activity.ComponentActivity
 import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.FragmentActivity
 import cn.partialy.pm.activity.base.BaseActivity
@@ -27,6 +28,7 @@ internal object PmActionRegistry {
         "playback_control",
         "join_room",
         "open_share",
+        "appeal_20028",
         "set_theme",
     )
 
@@ -36,6 +38,7 @@ internal object PmActionRegistry {
             "playback_control" -> context.activity is BaseActivity
             "share_app" -> context.activity is FragmentActivity
             "check_update" -> context.activity is AppCompatActivity
+            "appeal_20028" -> context.activity is ComponentActivity
             else -> true
         }
     }
@@ -52,6 +55,7 @@ internal object PmActionRegistry {
             "scan" -> context.openScan != null
             "share_app" -> context.activity is FragmentActivity
             "check_update" -> context.activity is AppCompatActivity
+            "appeal_20028" -> context.activity is ComponentActivity && !action.params["credentialId"].isNullOrBlank()
             else -> true
         }
     }

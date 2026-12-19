@@ -170,7 +170,8 @@ class Media3CacheStore @Inject constructor(
         return ProgressiveMediaSource.Factory(routingDataSourceFactory)
             .setLoadErrorHandlingPolicy(object : androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy() {
                 override fun getRetryDelayMsFor(loadErrorInfo: androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo): Long {
-                    if (cn.partialy.pm.network.auth.GuestPlaybackQuotaException.find(loadErrorInfo.exception) != null ||
+                    if (PlaceholderMediaException.find(loadErrorInfo.exception) != null ||
+                        cn.partialy.pm.network.auth.GuestPlaybackQuotaException.find(loadErrorInfo.exception) != null ||
                         cn.partialy.pm.network.api.PlaybackQualityChangedException.find(loadErrorInfo.exception) != null ||
                         cn.partialy.pm.player.source.NoAvailableSourceException.find(loadErrorInfo.exception) != null
                     ) {
@@ -265,6 +266,17 @@ class Media3CacheStore @Inject constructor(
     }
 }
 
+/** 队列占位项（pm://placeholder/...）被底层预加载打开时抛出的受控异常，禁止重试且不计入故障。 */
+class PlaceholderMediaException(uri: String) : IOException("placeholder media item is not directly playable: $uri") {
+    companion object {
+        fun find(error: Throwable?): PlaceholderMediaException? =
+            generateSequence(error) { it.cause?.takeUnless { cause -> cause === it } }
+                .take(16)
+                .filterIsInstance<PlaceholderMediaException>()
+                .firstOrNull()
+    }
+}
+
 /** 逻辑在线 URI 进入缓存链路，本地 content/file URI 直接读取。 */
 @UnstableApi
 private class PlaybackRoutingDataSource(
@@ -284,7 +296,11 @@ private class PlaybackRoutingDataSource(
 
     override fun open(dataSpec: DataSpec): Long {
         close()
-        val cacheKey = LogicalMediaUri.parse(dataSpec.uri.toString())
+        val rawUri = dataSpec.uri.toString()
+        if (rawUri.startsWith(cn.partialy.pm.player.MediaItemFactory.PLACEHOLDER_URI_PREFIX)) {
+            throw PlaceholderMediaException(rawUri)
+        }
+        val cacheKey = LogicalMediaUri.parse(rawUri)
         return try {
             val uri = dataSpec.uri
             cacheKey?.let(registry::requireAllowed)

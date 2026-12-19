@@ -64,6 +64,7 @@ internal object PmSettingActionRouter {
         ("data" to "backup_restore") to Entry("本地备份与恢复", "数据与同步", destination = DataSettingsActivity::class.java, targetView = R.id.btnExportBackup),
 
         // diagnostics
+        ("diagnostics" to "custom_source") to Entry("自定义音源", "诊断与实验室", destination = CustomSourceActivity::class.java),
         ("diagnostics" to "audio_analysis") to Entry("音频分析", "诊断与实验室", destination = LabsSettingsActivity::class.java, itemId = "audio_analysis"),
         ("diagnostics" to "log_center") to Entry("诊断日志中心", "诊断与实验室", destination = DiagnosticsSettingsActivity::class.java, targetView = R.id.openLogCenterButton),
         ("diagnostics" to "fault_report") to Entry("立即故障上报", "诊断与实验室", destination = DiagnosticsSettingsActivity::class.java, targetView = R.id.reportNowButton),

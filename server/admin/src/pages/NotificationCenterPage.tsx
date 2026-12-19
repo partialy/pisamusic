@@ -694,6 +694,37 @@ export default function NotificationCenterPage() {
               label: "发送通知",
               children: (
                 <div className="space-y-4">
+                  <div className="rounded-lg border border-[var(--pisa-page-line)] bg-[var(--pisa-page-subtle)] p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-medium">从模板填充（可选）</div>
+                        <div className="text-[11px] pisa-text-tertiary">
+                          选择内置或已自定义模板后，自动填入标题、分类、语义色与正文（若模板含 {"{{变量}}"} 请在下方手动替换）。
+                        </div>
+                      </div>
+                      <Select
+                        allowClear
+                        showSearch
+                        optionFilterProp="label"
+                        placeholder="选择通知模板…"
+                        style={{ minWidth: 260 }}
+                        options={templates.map((t) => ({
+                          value: t.code,
+                          label: `${t.name} (${t.code})`,
+                        }))}
+                        onChange={(code) => {
+                          if (!code) return;
+                          const tpl = templates.find((t) => t.code === code);
+                          if (!tpl) return;
+                          setSendTitle(tpl.titleTemplate);
+                          setSendCategory(tpl.category);
+                          setSendTone(tpl.tone);
+                          setSendDoc(JSON.parse(JSON.stringify(tpl.bodyDoc)) as PmDoc);
+                          void message.success(`已载入模板「${tpl.name}」`);
+                        }}
+                      />
+                    </div>
+                  </div>
                   <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                     <div className="space-y-1 md:col-span-2">
                       <label className="block text-xs font-medium">通知标题</label>
@@ -1013,6 +1044,7 @@ export default function NotificationCenterPage() {
             )}
 
             <PmDocEditor
+              templateVariables={editingTpl.variables}
               value={editingTpl.bodyDoc}
               preset="notification"
               disabled={tplSaving}

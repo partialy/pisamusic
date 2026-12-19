@@ -453,6 +453,41 @@ export const BUILTIN_NOTIFICATION_TEMPLATES: readonly BuiltinNotificationTemplat
     },
   },
   {
+    code: "firefly_credential_20028",
+    category: "system",
+    name: "萤火计划凭据 20028 异常停用提醒",
+    description: "酷狗/概念版凭据在巡检、人工排查或取链时触发 20028 错误并短暂禁用时触发。",
+    tone: "rose",
+    titleTemplate: "你的萤火计划 {{source}} 凭据请求发生错误",
+    variables: [
+      { key: "source", label: "音源", example: "KG" },
+      { key: "credentialId", label: "凭据 ID", example: "cred_demo_20028" },
+      { key: "notificationId", label: "通知 ID", example: "notification_demo_20028" },
+      { key: "reason", label: "错误说明", example: "请求发生了错误，请重新登录。" },
+    ],
+    bodyDoc: {
+      schemaVersion: PM_DOC_SCHEMA_VERSION,
+      blocks: [
+        {
+          type: "paragraph",
+          inlines: [
+            { type: "text", text: "请求发生了错误，请重新登录。" },
+          ],
+        },
+        {
+          type: "action_bar",
+          actions: [
+            { label: "重新校验并启用", binding: { default: "pm://action/appeal_20028?credentialId={{credentialId}}&notificationId={{notificationId}}" } },
+            {
+              label: "前往萤火计划",
+              binding: { default: "pm://action/open_page?page=credential_contribution&tab=mine" },
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     code: "download_permission_changed",
     category: "system",
     name: "下载权限变更通知",

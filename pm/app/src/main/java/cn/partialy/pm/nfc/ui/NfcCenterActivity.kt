@@ -1,31 +1,84 @@
 package cn.partialy.pm.nfc.ui
 
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.nfc.NfcAdapter
 import android.os.Bundle
 import android.provider.Settings
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.TextView
+import androidx.appcompat.widget.Toolbar
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
+import androidx.core.widget.ImageViewCompat
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.SearchActivity
 import cn.partialy.pm.activity.SubSettingsActivity
 import cn.partialy.pm.nfc.protocol.NfcAction
 import cn.partialy.pm.nfc.protocol.NfcActionProtocol
+import cn.partialy.pm.ui.dialog.PmBottomSheet
 import cn.partialy.pm.ui.settings.SettingsTone
 import cn.partialy.pm.ui.settings.SubSettingsItem
 import cn.partialy.pm.ui.settings.SubSettingsSection
+import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.color.MaterialColors
 import dagger.hilt.android.AndroidEntryPoint
+import kotlin.math.roundToInt
 
 @AndroidEntryPoint
 class NfcCenterActivity : SubSettingsActivity() {
     override val settingsPageTitle: CharSequence = "NFC 音乐贴纸"
+    private var infoDialog: BottomSheetDialog? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         openPendingWrite(intent)
+    }
+
+    override fun onDestroy() {
+        infoDialog?.dismiss()
+        infoDialog = null
+        super.onDestroy()
+    }
+
+    override fun onConfigureToolbar(toolbar: MaterialToolbar) {
+        val density = resources.displayMetrics.density
+        val sizePx = (44f * density).roundToInt()
+        val padPx = (10f * density).roundToInt()
+        val marginEndPx = (8f * density).roundToInt()
+        val rippleAttr = TypedValue()
+        theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, rippleAttr, true)
+        val tintColor = MaterialColors.getColor(toolbar, com.google.android.material.R.attr.colorOnSurface)
+        val button = ImageButton(this).apply {
+            layoutParams = Toolbar.LayoutParams(sizePx, sizePx, Gravity.END or Gravity.CENTER_VERTICAL).apply {
+                marginEnd = marginEndPx
+            }
+            setBackgroundResource(rippleAttr.resourceId)
+            setPadding(padPx, padPx, padPx, padPx)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            setImageResource(R.drawable.ic_detail_24)
+            ImageViewCompat.setImageTintList(this, ColorStateList.valueOf(tintColor))
+            contentDescription = NFC_INTRO_TITLE
+            setOnClickListener { showIntroSheet() }
+        }
+        toolbar.addView(button)
+    }
+
+    private fun showIntroSheet() {
+        if (isFinishing || isDestroyed) return
+        infoDialog?.dismiss()
+        infoDialog = PmBottomSheet.showInfoSheet(
+            activity = this,
+            title = NFC_INTRO_TITLE,
+            message = NFC_INTRO_CONTENT,
+            onDismiss = { infoDialog = null },
+        )
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -150,6 +203,18 @@ class NfcCenterActivity : SubSettingsActivity() {
     }
 
     companion object {
+        private const val NFC_INTRO_TITLE = "NFC 音乐贴纸介绍"
+        private const val NFC_INTRO_CONTENT =
+            "NFC 音乐贴纸可以把你喜欢的歌曲、歌单或收藏写进实体 NFC 贴纸，手机轻轻一碰就能直接播放。\n\n" +
+                "• 支持写入的内容\n" +
+                "支持写入单曲（在搜索结果的更多菜单中选择写入）、歌单（在歌单的更多菜单中选择写入），以及本页的「播放收藏」。\n\n" +
+                "• 碰一碰即刻听\n" +
+                "开启手机系统 NFC 后，在亮屏解锁状态下将手机背面靠近贴纸，即可自动打开并开始播放。\n\n" +
+                "• 查看与重复使用\n" +
+                "点击本页「读取标签」可查看贴纸里绑定的内容，不会打断当前播放；普通可擦写 NFC 贴纸支持反复覆盖写入新内容。\n\n" +
+                "• 使用前准备\n" +
+                "需要手机本身支持 NFC 功能，并准备常见的空白 NFC 贴纸或卡片即可使用。"
+
         fun start(context: android.content.Context) {
             context.startActivity(Intent(context, NfcCenterActivity::class.java))
             cn.partialy.pm.activity.AppActivityTransitions.applyForward(context)

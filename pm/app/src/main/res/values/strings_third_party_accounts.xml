@@ -15,7 +15,9 @@
     <string name="third_party_accounts_refreshed">刷新成功</string>
     <string name="third_party_accounts_auto_refresh">自动刷新凭据</string>
     <string name="third_party_accounts_auto_refresh_description">按各平台周期自动续期：KG 20~25天、WY 30~170天、QQ 48~68h；KL 请从 KLAUTO 导入</string>
-    <string name="third_party_accounts_qr_login_hint">目前扫码有概率登录失败，若失败请使用网页登录。</string>
+    <string name="third_party_login_subtitle_kg_kl">登录是有限流的，建议24h内少于3次，优先使用手机号登录，更加稳定，支持多账号选择</string>
+    <string name="third_party_login_subtitle_wy">登录是有限流的，建议24h内少于3次，若扫码登录、手机号登录无法使用，请使用网页登录，并在登录后点击右上角「导入COOKIE」</string>
+    <string name="third_party_login_subtitle_qq">登录是有限流的，建议24h内少于3次，若扫码登录（需用QQ扫）、手机号登录无法使用或需要微信登录，请使用网页登录（支持QQ、微信），并在登录后点击右上角「导入COOKIE」</string>
     <string name="third_party_accounts_last_refresh">上次刷新 %1$s</string>
     <string name="third_party_accounts_last_refresh_result">上次结果：%1$s</string>
     <string name="third_party_accounts_refresh_none">暂无</string>

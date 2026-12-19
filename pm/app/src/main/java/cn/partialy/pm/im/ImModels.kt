@@ -117,7 +117,7 @@ data class StartupImAuthorDto(
     val id: String = "",
     val nickname: String = "",
     val avatar: String = "",
-    val profileRevision: Int = 1,
+    val profileRevision: Long = 1L,
     val official: Boolean = true,
 ) {
     fun toPeerProfile(resolveUrl: (String) -> String = { it }): ImPeerProfile = ImPeerProfile(
@@ -174,7 +174,7 @@ data class ImPeerProfile(
     val displayName: String = "",
     val avatarUrl: String = "",
     val isOfficial: Boolean = false,
-    val profileRevision: Int = 0,
+    val profileRevision: Long = 0L,
 )
 
 data class ImMuteInfo(
@@ -539,7 +539,7 @@ data class ImConfigChangedEvent(
     val enabled: Boolean = false,
     val authorEpoch: Int = 0,
     val configRevision: Int = 0,
-    val profileRevision: Int = 0,
+    val profileRevision: Long = 0L,
     val autoReleaseEnabled: Boolean = true,
     val releaseDelaySeconds: Int = 120,
     val maxTextLength: Int = 2000,
@@ -567,7 +567,7 @@ data class ImConfigChangedEvent(
 
 data class ImProfileUpdatedEvent(
     val authorEpoch: Int = 0,
-    val profileRevision: Int = 0,
+    val profileRevision: Long = 0L,
     val author: ImPeerProfile? = null,
 )
 

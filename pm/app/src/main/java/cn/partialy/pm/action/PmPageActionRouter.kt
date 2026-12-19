@@ -68,6 +68,13 @@ internal object PmPageActionRouter {
                 LoginActivity.start(ctx.activity)
             }
         },
+        "contact_author" to { ctx, _ ->
+            if (AccountSessionStore.read(ctx.activity).loggedIn) {
+                ImConversationListActivity.start(ctx.activity)
+            } else {
+                LoginActivity.start(ctx.activity)
+            }
+        },
         "profile" to { ctx, _ ->
             if (AccountSessionStore.read(ctx.activity).loggedIn) {
                 AccountProfileActivity.start(ctx.activity)
@@ -106,6 +113,7 @@ internal object PmPageActionRouter {
             )
         },
         "listening_footprint" to { ctx, _ -> ListeningFootprintActivity.start(ctx.activity) },
+        "lan_link" to { ctx, _ -> LanLinkActivity.start(ctx.activity) },
         "concept_vip" to { ctx, _ -> ConceptVipActivity.start(ctx.activity) },
         "cloud_music" to { ctx, _ ->
             MainActivity.openNavigation(
@@ -173,6 +181,7 @@ internal object PmPageActionRouter {
             LocalMediaMatchActivity.open(ctx.activity)
         },
         "local_music_scan" to { ctx, _ -> LocalMusicScanActivity.start(ctx.activity) },
+        "custom_source" to { ctx, _ -> launch(ctx.activity, CustomSourceActivity::class.java) },
         "audio_analysis" to { ctx, _ -> AudioAnalysisActivity.start(ctx.activity) },
         "nfc_center" to { ctx, _ -> NfcCenterActivity.start(ctx.activity) },
         "log_center" to { ctx, _ -> LogCenterActivity.start(ctx.activity) },

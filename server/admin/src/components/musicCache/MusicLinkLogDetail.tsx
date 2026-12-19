@@ -79,6 +79,7 @@ const eventNames: Record<string, string> = {
   refresh_lock: "刷新锁等待",
   upstream: "上游回源",
   credential: "凭据尝试",
+  credential_attempt: "凭据尝试",
   media_probe: "媒体探测",
   media_url: "媒体链接",
   probe_policy: "探测配置",
@@ -313,6 +314,44 @@ export default function MusicLinkLogDetail({
                   </Descriptions.Item>
                   <Descriptions.Item label="失败阶段">
                     {logLabel(linkLogStage, data.error_stage)}
+                  </Descriptions.Item>
+                  <Descriptions.Item label="使用凭据" span={2}>
+                    {data.credential_id === "no" ? (
+                      <Space size={6}>
+                        <Tag className="pisa-mono" style={{ marginInlineEnd: 0 }}>no</Tag>
+                        <span className="text-xs pisa-text-tertiary">命中缓存，未消耗凭据</span>
+                      </Space>
+                    ) : data.credentials && data.credentials.length > 0 ? (
+                      <Space direction="vertical" size={4} className="w-full">
+                        {data.credentials.map((cred, index) => (
+                          <Space key={`${cred.id}-${index}`} wrap size={6}>
+                            {data.credentials!.length > 1 ? (
+                              <Tag style={{ marginInlineEnd: 0 }}>第 {index + 1} 次</Tag>
+                            ) : null}
+                            {cred.id === "anonymous" ? (
+                              <Tag style={{ marginInlineEnd: 0 }}>匿名回源</Tag>
+                            ) : (
+                              <>
+                                <span className="font-medium">{cred.name || "已删除或未知凭据"}</span>
+                                <Typography.Text copyable className="pisa-mono text-xs">
+                                  {cred.id}
+                                </Typography.Text>
+                                <Button
+                                  type="link"
+                                  size="small"
+                                  className="!p-0 !h-auto text-xs"
+                                  onClick={() => onFilterDevice(cred.id)}
+                                >
+                                  筛选该凭据日志
+                                </Button>
+                              </>
+                            )}
+                          </Space>
+                        ))}
+                      </Space>
+                    ) : (
+                      <span className="pisa-text-tertiary">—</span>
+                    )}
                   </Descriptions.Item>
                   <Descriptions.Item label="异常码">
                     <span className="pisa-mono">{data.error_code || "—"}</span>

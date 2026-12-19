@@ -12,6 +12,7 @@ export type CredentialSettings = {
   qianqianMode: "round-robin" | "priority";
   wyOs: string;
   wyAppver: string;
+  kg20028TestHashes?: string;
 };
 export interface CredentialContributionInfo {
   userId: string;
@@ -33,6 +34,7 @@ export type CredentialAuthorizationSummary={loginMode:string;total:number;confir
 export interface CredentialRow {
   id: string; source: CredentialSource; name: string; enabled: number; status: string; priority: number; revision: number;
   request_count: number; success_count: number; failure_count: number; last_refresh_at: number | null; last_used_at: number | null;
+  last_error?: string | null;
   submitted_by_user_id?: string | null;
   authorization?:CredentialAuthorization|null;
   contribution?: CredentialContributionInfo | null;
@@ -125,6 +127,42 @@ export const runCredentialDiagnostic = (id: string, mode: CredentialDiagnosticMo
 export interface CredentialDiagnosticStep { path: string; response: RefreshRawResponse | null; error?: string }
 export const getCredentialDiagnosticResponse = (id: string, checkedAt: number, signal?: AbortSignal) =>
   request<{ steps: CredentialDiagnosticStep[] }>("/" + encodeURIComponent(id) + "/diagnostic/response?checkedAt=" + checkedAt, { signal, cache: "no-store" });
+
+export interface Kg20028ProbeAttempt {
+  credentialId: string;
+  source: "kg" | "kg-lite";
+  hash: string;
+  requestUrl: string;
+  method: "GET";
+  quality: "128";
+  durationMs: number;
+  httpStatus: number | null;
+  is20028: boolean;
+  mediaUrl: string | null;
+  body: unknown;
+  rawBody: unknown;
+  error: string | null;
+  checkedAt: number;
+}
+export interface Disable20028Result {
+  disabled: boolean;
+  alreadyDisabled: boolean;
+  notified: boolean;
+  credential: CredentialRow | null;
+}
+export const checkCredential20028 = (id: string, hash?: string, signal?: AbortSignal) =>
+  request<Kg20028ProbeAttempt>("/" + encodeURIComponent(id) + "/check-20028", {
+    method: "POST",
+    body: JSON.stringify(hash ? { hash } : {}),
+    signal,
+    cache: "no-store",
+  });
+export const disableCredential20028 = (id: string, body?: { hash?: string; reason?: string }) =>
+  request<Disable20028Result>("/" + encodeURIComponent(id) + "/disable-20028", {
+    method: "POST",
+    body: JSON.stringify(body ?? {}),
+    cache: "no-store",
+  });
 
 export type SubmissionDiagnostic = {
   autoApproved?:boolean;

@@ -8,18 +8,30 @@ import { useRuntimeConfigStore } from "@/store/runtimeConfig";
 import { usePlaybackCommands } from "@/listenTogether/playbackCommands";
 import { useListenTogetherStore } from "@/store/listenTogether";
 import { isDesktopActionSupportedUri } from "./desktopActionRegistry";
+import { executeAppeal20028Action } from "./appeal20028Handler";
 import { executeDialogAction } from "./dialogActionRouter";
 import { executePageAction, pushDesktopRoute } from "./pageActionRouter";
 import { executeSettingAction } from "./settingActionRouter";
 import { buildAction } from "./protocol";
 import { ActionDispatcher, ProtocolError, type ActionResult } from "./protocol";
+import type { NotificationActionState } from "@/types/notification";
+
+export type DesktopActionExecutionOptions = {
+  menuKey?: string;
+  notificationId?: string;
+  onActionStateChanged?: (state: NotificationActionState) => void;
+};
 
 export function supportsDesktopAction(uri: string): boolean {
   return isDesktopActionSupportedUri(uri);
 }
 
 /** Renderer-only entry point; never expose directly to arbitrary webviews. */
-export async function executeDesktopAction(uri: string, router: Router, options?: { menuKey?: string }): Promise<ActionResult> {
+export async function executeDesktopAction(
+  uri: string,
+  router: Router,
+  options?: DesktopActionExecutionOptions,
+): Promise<ActionResult> {
   const dispatcher = new ActionDispatcher("desktop");
   const push = (target: Parameters<typeof pushDesktopRoute>[1]) => pushDesktopRoute(router, target);
   const login = () => { useAccountLoginDialog().openAccountLogin(); };
@@ -103,6 +115,13 @@ export async function executeDesktopAction(uri: string, router: Router, options?
   dispatcher.register("open_share",async action=>{
     if(action.operation!=="open_share")return;
     openSharedMediaDetail(router,action.params.uuid);
+  });
+  dispatcher.register("appeal_20028", async (action) => {
+    if (action.operation !== "appeal_20028") return;
+    await executeAppeal20028Action(action.params, {
+      notificationId: options?.notificationId,
+      onActionStateChanged: options?.onActionStateChanged,
+    });
   });
   return dispatcher.execute(uri);
 }

@@ -7,6 +7,7 @@ import { useRedemptionDialog } from "@/composables/useRedemptionDialog";
 import { useSettingsDialog } from "@/composables/useSettingsDialog";
 import { useCommonStore } from "@/store/commonStore";
 import { useEqualizerStore } from "@/store/equalizerStore";
+import { useImStore } from "@/store/im";
 import { useNotificationStore } from "@/store/notifications";
 import { useUserStore } from "@/store/user";
 import { useActionDialogs } from "./actionDialogs";
@@ -202,6 +203,19 @@ export async function executePageAction(
       } else {
         login();
       }
+      return;
+    case "contact_author":
+      if (useUserStore().isLogin) {
+        void useImStore().openImModal();
+      } else {
+        login();
+      }
+      return;
+    case "lan_link":
+      useActionDialogs().openLanLink();
+      return;
+    case "custom_source":
+      useSettingsDialog().openSettingsDialog({ group: "lab", anchor: "custom-source" });
       return;
     case "about":
       useSettingsDialog().openSettingsDialog({ group: "about" });

@@ -185,6 +185,11 @@ class PlayerEngine(
     private val engineScope = CoroutineScope(engineJob + Dispatchers.Main.immediate)
     private val mediaRefreshGate = LatestRequestGate()
     private var mediaRefreshJob: Job? = null
+    private val prewarmGate = LatestRequestGate()
+    private var prewarmJob: Job? = null
+    private var lastPrewarmAttemptKey: String? = null
+    private var lastPrewarmAttemptAtMs = 0L
+    private val prewarmedCloudItems = java.util.Collections.synchronizedMap(java.util.WeakHashMap<MediaItem, PrewarmedCloudStamp>())
     private var hardPauseRevision = 0L
     private val transitionGuard = DeferredRefreshTransitionGuard()
     private val commentVoiceTakeover = CommentVoiceTakeover()
@@ -238,6 +243,11 @@ class PlayerEngine(
         val controllerPackage: String = "",
         val expectedPlayWhenReady: Boolean,
         val createdAtElapsed: Long,
+    )
+
+    private data class PrewarmedCloudStamp(
+        val resolvedAtElapsedMs: Long,
+        val accountGeneration: Long,
     )
 
     private data class MediaButtonState(
@@ -440,6 +450,8 @@ class PlayerEngine(
         _playWhenReadyFlow.value = player.playWhenReady
         playlistManager.exoPlayer = player
         transitionGuard.reset()
+        cancelNextTrackPrewarm(clearAttempt = true)
+        prewarmedCloudItems.clear()
 
         externalControlPlayer = PlaybackIntentForwardingPlayer(
             player = player,
@@ -449,11 +461,21 @@ class PlayerEngine(
             },
             onPauseRequested = {
                 cancelCommentVoice()
-                val context = markControlRequest("pause", PlaybackControlSource.EXTERNAL_DIRECT_PLAYER)
+                val context = if (player.playWhenReady) {
+                    markControlRequest("pause", PlaybackControlSource.EXTERNAL_DIRECT_PLAYER)
+                } else {
+                    recordDiagnostic(
+                        eventType = PlaybackDiagnosticEventType.CONTROL_REQUEST,
+                        action = "pause",
+                        reason = "already_paused",
+                        controlSource = PlaybackControlSource.EXTERNAL_DIRECT_PLAYER,
+                    )
+                    null
+                }
                 handleHardPauseRequest(
                     reason = "explicit_pause_external_direct_player",
                     source = PlaybackControlSource.EXTERNAL_DIRECT_PLAYER,
-                    handledRequestId = context.requestId,
+                    handledRequestId = context?.requestId,
                 )
             },
         )
@@ -494,7 +516,7 @@ class PlayerEngine(
 
         audioEffectsRendererDisabledForSession = true
         val startPositionMs = player.currentPosition.coerceAtLeast(0L)
-        val shouldPlay = player.playWhenReady
+        val shouldPlay = desiredAutoPlay(player)
         Log.w(TAG, "Retry playback with native renderer: ${buildPlaybackErrorSummary(error)?.toDebugString()}")
         val replacement = replacePlayer(
             useAudioEffectsRenderer = false,
@@ -503,7 +525,12 @@ class PlayerEngine(
             startPositionMs = startPositionMs,
         )
         replacement.prepare()
-        if (shouldPlay) replacement.play() else replacement.pause()
+        if (shouldPlay) {
+            clearStalePauseControlContext()
+            replacement.play()
+        } else {
+            replacement.pause()
+        }
         persistState(force = true)
         return true
     }
@@ -514,18 +541,32 @@ class PlayerEngine(
 
         /**
          * 媒体项切换回调。
-         * AUTO 切歌时优先消费插播队列：把队首歌曲插入当前位置并跳转播放。
+         * 自然播完（顺序/随机 AUTO 及单曲循环 REPEAT）时优先消费插播队列：把队首歌曲插入目标位置并跳转播放。
          */
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             super.onMediaItemTransition(mediaItem, reason)
             if (replacingLocalArtwork && reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) return
             if (commentVoiceTakeover.active) cancelCommentVoice()
+            cancelNextTrackPrewarm(clearAttempt = true)
             val player = exoPlayer ?: return
             val previousIndex = playlistManager.currentIndex.value
             syncPlaybackCacheAt(previousIndex)
             val newIndex = player.currentMediaItemIndex
             val newSong = playlistManager.playList.value.getOrNull(newIndex)
             val newSongKey = newSong?.let(factory::keyOf)
+            val shouldContinuePlaying = desiredAutoPlay(player)
+            recordDiagnostic(
+                eventType = PlaybackDiagnosticEventType.MEDIA_ITEM_TRANSITION,
+                action = Media3ReasonNames.mediaItemTransition(reason),
+                controlSource = PlaybackControlSource.UNKNOWN,
+                details = mapOf(
+                    "from_index" to previousIndex.toString(),
+                    "to_index" to newIndex.toString(),
+                    "is_placeholder" to factory.isPlaceholderMediaItem(mediaItem).toString(),
+                    "has_play_next" to playlistManager.hasPlayNext().toString(),
+                    "should_continue" to shouldContinuePlaying.toString(),
+                ),
+            )
             if (newSongKey != fallbackAttemptSongKey) {
                 resetSourceFallbackAttempt(newSongKey)
             }
@@ -535,7 +576,10 @@ class PlayerEngine(
             }
             val songEndedNaturally = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
                 reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
-            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) playlistManager.beginLyricPlaybackRound()
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
+                playlistManager.beginLyricPlaybackRound()
+                if (mediaItem != null) prewarmedCloudItems.remove(mediaItem)
+            }
             if (songEndedNaturally && onSongEnded()) {
                 player.pause()
                 playlistManager.updateCurrentIndex(newIndex)
@@ -544,19 +588,35 @@ class PlayerEngine(
                 return
             }
 
-            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
-                && playlistManager.hasPlayNext()
-            ) {
+            if (songEndedNaturally && playlistManager.hasPlayNext()) {
                 val song = playlistManager.dequeuePlayNext()!!
-                val targetIndex = playlistManager.placePlayNextAt(newIndex, song)
-                pauseBeforeDeferredRefresh(player, targetIndex, requireCurrentIndexMatch = false)
-                ensurePlayableAtIndex(targetIndex, autoPlay = true)
+                val requestedIndex = if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
+                    newIndex + 1
+                } else {
+                    newIndex
+                }
+                val targetIndex = playlistManager.placePlayNextAt(requestedIndex, song)
+                val targetKey = factory.keyOf(song)
+                if (targetKey != fallbackAttemptSongKey) {
+                    resetSourceFallbackAttempt(targetKey)
+                }
+                if (targetKey != prematureEndRecoverySongKey) {
+                    prematureEndRecoverySongKey = targetKey
+                    prematureEndRecoveryCount = 0
+                }
+                playlistManager.updateCurrentIndex(targetIndex)
+                if (targetIndex != previousIndex) syncPlaybackCacheAt(targetIndex)
+                if (needsDeferredRefreshAt(player, targetIndex)) {
+                    pauseForInternalTransition(player)
+                } else if (player.currentMediaItemIndex != targetIndex) {
+                    performPreparedSeek(player, targetIndex, 0L)
+                }
+                ensurePlayableAtIndex(targetIndex, autoPlay = shouldContinuePlaying)
                 return
             }
 
             playlistManager.updateCurrentIndex(newIndex)
             if (newIndex != previousIndex) syncPlaybackCacheAt(newIndex)
-            val shouldContinuePlaying = player.playWhenReady
             when (reason) {
                 Player.MEDIA_ITEM_TRANSITION_REASON_SEEK,
                 Player.MEDIA_ITEM_TRANSITION_REASON_AUTO,
@@ -588,6 +648,7 @@ class PlayerEngine(
                     context = it,
                     playWhenReady = playWhenReady,
                     reason = reason,
+                    nowElapsed = now,
                 )
             }
             val effectiveContext = matchedContext ?: handledPauseContext
@@ -708,10 +769,45 @@ class PlayerEngine(
         override fun onPlayerError(error: PlaybackException) {
             cancelCommentVoice()
             super.onPlayerError(error)
+            val player = exoPlayer
+            val currentItem = player?.currentMediaItem
+            val song = player?.let { playlistManager.playList.value.getOrNull(it.currentMediaItemIndex) }
+            val songKey = song?.let(factory::keyOf)
+            val isPlaceholderError = cn.partialy.pm.player.cache.PlaceholderMediaException.find(error) != null ||
+                factory.isPlaceholderMediaItem(currentItem)
+            val ignoredByRefresh = transitionGuard.shouldIgnorePlayerError(
+                isPlaceholder = isPlaceholderError,
+                errorSongKey = songKey,
+            )
+            recordDiagnostic(
+                eventType = PlaybackDiagnosticEventType.PLAYER_ERROR,
+                action = error.errorCodeName,
+                reason = when {
+                    ignoredByRefresh && isPlaceholderError -> "ignored_placeholder_while_refreshing"
+                    ignoredByRefresh -> "ignored_non_target_while_refreshing"
+                    isPlaceholderError -> "placeholder_recovery"
+                    else -> summarizeCause(error)
+                },
+                controlSource = PlaybackControlSource.PLAYBACK_FAILURE,
+                details = mapOf(
+                    "is_placeholder" to isPlaceholderError.toString(),
+                    "media_refresh_active" to transitionGuard.isRefreshActive().toString(),
+                    "pending_auto_play" to transitionGuard.hasPendingAutoPlay().toString(),
+                    "ignored" to ignoredByRefresh.toString(),
+                ),
+            )
+            if (ignoredByRefresh) return
+            if (isPlaceholderError) {
+                val shouldPlay = desiredAutoPlay(player)
+                if (player != null && song != null && shouldPlay) {
+                    val targetIndex = player.currentMediaItemIndex
+                    pauseBeforeDeferredRefresh(player, targetIndex)
+                    ensurePlayableAtIndex(targetIndex, autoPlay = true)
+                }
+                return
+            }
             NoAvailableSourceException.find(error)?.let { noSource ->
-                val active = exoPlayer
-                val failed = active?.let { playlistManager.playList.value.getOrNull(it.currentMediaItemIndex) }
-                handleNoAvailableSource(noSource, failed, autoPlay = active?.playWhenReady == true)
+                handleNoAvailableSource(noSource, song, autoPlay = desiredAutoPlay(player))
                 return
             }
             if (cn.partialy.pm.ui.dialog.GuestPlaybackQuotaDialog.handle(error)) {
@@ -719,13 +815,10 @@ class PlayerEngine(
                 return
             }
             if (recoverEffectiveQuality(error)) return
-            val player = exoPlayer
-            val song = player?.let { playlistManager.playList.value.getOrNull(it.currentMediaItemIndex) }
-            val songKey = song?.let(factory::keyOf)
             val forceOriginal = isForceOriginalSource(songKey)
             if (player != null && song != null && song.type !in setOf(SongType.LOCAL, SongType.CLOUD) && !song.isPersonalCloud &&
-                player.currentMediaItem?.let { !factory.isPlaceholderMediaItem(it) && !factory.hasCurrentCacheRoute(song, it, forceOriginalSource = forceOriginal) } == true) {
-                ensurePlayableAtIndex(player.currentMediaItemIndex, player.playWhenReady)
+                currentItem?.let { !factory.isPlaceholderMediaItem(it) && !factory.hasCurrentCacheRoute(song, it, forceOriginalSource = forceOriginal) } == true) {
+                ensurePlayableAtIndex(player.currentMediaItemIndex, desiredAutoPlay(player))
                 return
             }
             if (recoverWithSourceFallbackContinuation(error)) return
@@ -805,8 +898,10 @@ class PlayerEngine(
         val token = mediaRefreshGate.next()
         val pauseRevision = hardPauseRevision
         val position = player.currentPosition.coerceAtLeast(0L)
-        val shouldPlay = player.playWhenReady
+        val shouldPlay = desiredAutoPlay(player)
         val account = cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration
+        val songKey = factory.keyOf(song)
+        transitionGuard.beginDeferredRefresh(token, songKey, shouldPlay)
         mediaRefreshJob?.cancel()
         mediaRefreshJob = engineScope.launch {
             try {
@@ -817,19 +912,26 @@ class PlayerEngine(
                     check(account == cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration)
                     factory.createEffectiveMediaItem(song, changed.effectiveKey, changed.resolvedUrl)
                 }
-                val index = resolveQueueIndex(player, factory.keyOf(song)) ?: return@launch
+                val index = resolveQueueIndex(player, songKey) ?: return@launch
                 if (!mediaRefreshGate.isLatest(token) || player !== exoPlayer ||
-                    player.currentMediaItemIndex != index || playlistManager.playList.value.getOrNull(index)?.let(factory::keyOf) != factory.keyOf(song) ||
+                    player.currentMediaItemIndex != index || playlistManager.playList.value.getOrNull(index)?.let(factory::keyOf) != songKey ||
                     account != cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration) return@launch
                 replaceMediaItemAndRefreshCurrent(index, item, position)
                 player.seekTo(index, position)
                 player.prepare()
-                if (shouldPlay && pauseRevision == hardPauseRevision) player.play() else player.pause()
+                if (shouldPlay && pauseRevision == hardPauseRevision) {
+                    clearStalePauseControlContext()
+                    player.play()
+                } else {
+                    player.pause()
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
                 Log.w(TAG, "Playback quality rebind failed", failure)
                 if (mediaRefreshGate.isLatest(token) && player === exoPlayer) player.pause()
+            } finally {
+                transitionGuard.endDeferredRefresh(token)
             }
         }
         return true
@@ -1485,14 +1587,26 @@ class PlayerEngine(
         cancelCommentVoice()
         CoroutineScope(Dispatchers.Main).launch {
             try {
-                val context = markControlRequest("pause", source, controllerPackage)
+                val player = exoPlayer
+                val context = if (player?.playWhenReady == true) {
+                    markControlRequest("pause", source, controllerPackage)
+                } else {
+                    recordDiagnostic(
+                        eventType = PlaybackDiagnosticEventType.CONTROL_REQUEST,
+                        action = "pause",
+                        reason = "already_paused",
+                        controlSource = source,
+                        controllerPackage = controllerPackage,
+                    )
+                    null
+                }
                 handleHardPauseRequest(
                     reason = "explicit_pause",
                     source = source,
                     controllerPackage = controllerPackage,
-                    handledRequestId = context.requestId,
+                    handledRequestId = context?.requestId,
                 )
-                exoPlayer?.pause()
+                player?.pause()
                 persistState(force = true)
             } catch (e: Exception) {
                 e.printStackTrace()
@@ -1527,6 +1641,7 @@ class PlayerEngine(
     /** 供直接点歌等异步播放入口在取链前登记本机播放意图。 */
     fun onManualPlayRequested(source: PlaybackControlSource) {
         resumptionGate.invalidate()
+        clearStalePauseControlContext()
         onPlaybackRequested()
         if (source != PlaybackControlSource.VOICE_COMMENT) cancelCommentVoice()
         if (source.isManualPlayRequest()) {
@@ -1637,6 +1752,7 @@ class PlayerEngine(
             val hardPaused = requestedPauseRevision != hardPauseRevision
             val stillWantsPlay = player.playWhenReady
             if (shouldPlay && !staleToken && !hardPaused && stillWantsPlay) {
+                clearStalePauseControlContext()
                 player.play()
                 recordAsyncPlayApplied(
                     song = currentSong,
@@ -1675,6 +1791,7 @@ class PlayerEngine(
             while (isActive) {
                 exoPlayer?.let { player ->
                     updateProgressSnapshot(player)
+                    maybePrewarmNextTrack(player)
                     persistState(force = false)
                 }
                 delay(PROGRESS_UPDATE_INTERVAL_MS)
@@ -1717,6 +1834,8 @@ class PlayerEngine(
     fun invalidatePendingMediaRefresh(): Long {
         resumptionGate.invalidate()
         cancelCommentVoice()
+        cancelNextTrackPrewarm(clearAttempt = true)
+        transitionGuard.clearDeferredRefresh()
         val token = mediaRefreshGate.next()
         mediaRefreshJob?.cancel()
         mediaRefreshJob = null
@@ -1731,24 +1850,48 @@ class PlayerEngine(
      */
     fun ensurePlayableAtIndex(index: Int, autoPlay: Boolean) {
         cancelCommentVoice()
+        cancelNextTrackPrewarm()
         val token = mediaRefreshGate.next()
         val requestedPauseRevision = hardPauseRevision
         mediaRefreshJob?.cancel()
+        val initialSong = playlistManager.playList.value.getOrNull(index)
+        if (initialSong != null) {
+            transitionGuard.beginDeferredRefresh(token, factory.keyOf(initialSong), autoPlay)
+        } else {
+            transitionGuard.clearDeferredRefresh()
+        }
         mediaRefreshJob = engineScope.launch {
-            val expectedPlayer = exoPlayer ?: return@launch
-            val expectedSong = playlistManager.playList.value.getOrNull(index) ?: return@launch
-            if (!expectedSong.playable || index !in 0 until expectedPlayer.mediaItemCount) return@launch
-            val expectedKey = factory.keyOf(expectedSong)
-            if (expectedKey != fallbackAttemptSongKey) {
-                resetSourceFallbackAttempt(expectedKey)
-            }
-            val startPositionMs = if (expectedPlayer.currentMediaItemIndex == index) {
-                expectedPlayer.currentPosition.coerceAtLeast(0L)
-            } else {
-                0L
-            }
-
             try {
+                val expectedPlayer = exoPlayer ?: return@launch
+                val expectedSong = playlistManager.playList.value.getOrNull(index) ?: run {
+                    recordDiagnostic(
+                        eventType = PlaybackDiagnosticEventType.ASYNC_PLAY_DROPPED,
+                        action = "ensure_playable",
+                        reason = "index_out_of_playlist",
+                        controlSource = PlaybackControlSource.ASYNC_MEDIA_REFRESH,
+                        details = mapOf("index" to index.toString()),
+                    )
+                    return@launch
+                }
+                if (!expectedSong.playable || index !in 0 until expectedPlayer.mediaItemCount) {
+                    recordAsyncDropForSong(
+                        song = expectedSong,
+                        reason = if (!expectedSong.playable) "song_unplayable" else "index_out_of_player_bounds",
+                        requestedPauseRevision = requestedPauseRevision,
+                    )
+                    if (autoPlay && !expectedSong.playable) handlePlaybackRequestFailure()
+                    return@launch
+                }
+                val expectedKey = factory.keyOf(expectedSong)
+                if (expectedKey != fallbackAttemptSongKey) {
+                    resetSourceFallbackAttempt(expectedKey)
+                }
+                val startPositionMs = if (expectedPlayer.currentMediaItemIndex == index) {
+                    expectedPlayer.currentPosition.coerceAtLeast(0L)
+                } else {
+                    0L
+                }
+
                 if (!factory.isPlayableWithFallback(expectedSong)) {
                     if (expectedPlayer.currentMediaItemIndex == index) expectedPlayer.pause()
                     if (autoPlay) handlePlaybackRequestFailure()
@@ -1785,10 +1928,31 @@ class PlayerEngine(
                 }
 
                 val player = exoPlayer ?: return@launch
-                if (player !== expectedPlayer) return@launch
-                val index = resolveQueueIndex(player, expectedKey) ?: return@launch
+                if (player !== expectedPlayer) {
+                    recordAsyncDropForSong(
+                        song = expectedSong,
+                        reason = "player_replaced",
+                        requestedPauseRevision = requestedPauseRevision,
+                    )
+                    return@launch
+                }
+                val index = resolveQueueIndex(player, expectedKey) ?: run {
+                    recordAsyncDropForSong(
+                        song = expectedSong,
+                        reason = "queue_index_missing",
+                        requestedPauseRevision = requestedPauseRevision,
+                    )
+                    return@launch
+                }
                 val currentSong = playlistManager.playList.value.getOrNull(index) ?: return@launch
-                if (factory.keyOf(currentSong) != expectedKey || !currentSong.playable) return@launch
+                if (factory.keyOf(currentSong) != expectedKey || !currentSong.playable) {
+                    recordAsyncDropForSong(
+                        song = expectedSong,
+                        reason = "song_changed_or_unplayable",
+                        requestedPauseRevision = requestedPauseRevision,
+                    )
+                    return@launch
+                }
 
                 if (refreshedMediaItem != null) {
                     replaceMediaItemAndRefreshCurrent(index, refreshedMediaItem, startPositionMs)
@@ -1830,6 +1994,7 @@ class PlayerEngine(
                     return@launch
                 }
                 if (autoPlay) {
+                    clearStalePauseControlContext()
                     activePlayer.play()
                     recordAsyncPlayApplied(
                         song = activeSong,
@@ -1844,19 +2009,143 @@ class PlayerEngine(
                 throw error
             } catch (error: Throwable) {
                 if (!mediaRefreshGate.isLatest(token)) return@launch
+                val failedSong = playlistManager.playList.value.getOrNull(index) ?: initialSong
                 NoAvailableSourceException.find(error)?.let { noSource ->
-                    if (exoPlayer !== expectedPlayer || requestedPauseRevision != hardPauseRevision) return@launch
-                    handleNoAvailableSource(noSource, expectedSong, autoPlay)
+                    if (requestedPauseRevision != hardPauseRevision) return@launch
+                    handleNoAvailableSource(noSource, failedSong, autoPlay)
                     return@launch
                 }
                 if (cn.partialy.pm.ui.dialog.GuestPlaybackQuotaDialog.handle(error)) {
                     exoPlayer?.pause()
                     return@launch
                 }
-                Log.w(TAG, "Failed to refresh media item before playback: $expectedKey", error)
+                Log.w(TAG, "Failed to refresh media item before playback: ${failedSong?.let(factory::keyOf)}", error)
                 if (autoPlay) handlePlaybackRequestFailure() else exoPlayer?.pause()
+            } finally {
+                transitionGuard.endDeferredRefresh(token)
             }
         }
+    }
+
+    /** 曲尾 15 秒后台预热下一曲（优先插播队首，其次顺序/随机下一曲），避免自然切歌时临时暂停释放音频焦点。 */
+    private fun maybePrewarmNextTrack(player: ExoPlayer) {
+        if (released || player !== exoPlayer) return
+        if (mediaRefreshJob?.isActive == true || prewarmJob?.isActive == true) return
+        if (!NextTrackPrewarmPolicy.shouldTriggerPrewarm(
+                isPlaying = player.isPlaying,
+                playWhenReady = player.playWhenReady,
+                listenTogetherActive = playbackSourceStateStore.isListenTogetherActive,
+                positionMs = player.currentPosition,
+                durationMs = player.duration,
+            )
+        ) {
+            return
+        }
+        val songs = playlistManager.playList.value
+        val currentIndex = player.currentMediaItemIndex
+        val currentSong = songs.getOrNull(currentIndex) ?: return
+        val playNextHeadKey = playlistManager.playNextQueue.value.firstOrNull()?.let(factory::keyOf)
+        val targetIndex = NextTrackPrewarmPolicy.selectPrewarmTargetIndex(
+            currentIndex = currentIndex,
+            repeatModeOne = player.repeatMode == Player.REPEAT_MODE_ONE,
+            playNextHeadKey = playNextHeadKey,
+            nextTimelineIndex = player.nextMediaItemIndex,
+            size = minOf(songs.size, player.mediaItemCount),
+            keyAt = { songs.getOrNull(it)?.let(factory::keyOf) },
+        ) ?: return
+        val targetSong = songs.getOrNull(targetIndex) ?: return
+        if (!targetSong.playable || !factory.isPlayableWithFallback(targetSong)) return
+        if (!needsDeferredRefreshAt(player, targetIndex)) return
+
+        val currentKey = factory.keyOf(currentSong)
+        val targetKey = factory.keyOf(targetSong)
+        val attemptKey = "$currentKey->$targetKey"
+        val nowElapsed = SystemClock.elapsedRealtime()
+        if (lastPrewarmAttemptKey == attemptKey &&
+            nowElapsed - lastPrewarmAttemptAtMs < PREWARM_RETRY_COOLDOWN_MS
+        ) {
+            return
+        }
+        lastPrewarmAttemptKey = attemptKey
+        lastPrewarmAttemptAtMs = nowElapsed
+
+        val token = prewarmGate.next()
+        val accountGen = cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration
+        val forceOriginal = isForceOriginalSource(targetKey)
+        prewarmJob = engineScope.launch {
+            try {
+                val resolvedItem = withContext(Dispatchers.IO) {
+                    factory.createMediaItem(
+                        song = targetSong,
+                        allowNetwork = true,
+                        triggerReason = "prewarm",
+                        forceOriginalSource = forceOriginal,
+                    )
+                }
+                if (released || !prewarmGate.isLatest(token) || exoPlayer !== player ||
+                    accountGen != cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration
+                ) {
+                    return@launch
+                }
+                val resolvedIndex = resolveQueueIndex(player, targetKey) ?: return@launch
+                if (resolvedIndex == player.currentMediaItemIndex) return@launch
+                if (!needsDeferredRefreshAt(player, resolvedIndex)) return@launch
+                if (targetSong.type == SongType.CLOUD || targetSong.isPersonalCloud) {
+                    prewarmedCloudItems[resolvedItem] = PrewarmedCloudStamp(
+                        resolvedAtElapsedMs = SystemClock.elapsedRealtime(),
+                        accountGeneration = accountGen,
+                    )
+                }
+                player.replaceMediaItem(resolvedIndex, resolvedItem)
+                recordDiagnostic(
+                    eventType = PlaybackDiagnosticEventType.ASYNC_PLAY_APPLIED,
+                    action = "prewarm_next_track",
+                    controlSource = PlaybackControlSource.ASYNC_MEDIA_REFRESH,
+                    details = mapOf(
+                        "target_source" to targetSong.type.name.lowercase(Locale.ROOT),
+                        "target_song_id" to targetSong.id.take(256),
+                        "target_index" to resolvedIndex.toString(),
+                        "from_play_next" to (playNextHeadKey == targetKey).toString(),
+                    ),
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Throwable) {
+                Log.d(TAG, "Background prewarm skipped for $targetKey: ${failure.message}")
+            }
+        }
+    }
+
+    private fun cancelNextTrackPrewarm(clearAttempt: Boolean = false) {
+        prewarmGate.invalidate()
+        prewarmJob?.cancel()
+        prewarmJob = null
+        if (clearAttempt) {
+            lastPrewarmAttemptKey = null
+            lastPrewarmAttemptAtMs = 0L
+        }
+    }
+
+    private fun desiredAutoPlay(player: ExoPlayer?): Boolean =
+        player?.playWhenReady == true || transitionGuard.hasPendingAutoPlay()
+
+    private fun clearStalePauseControlContext() {
+        if (pendingControlContext?.expectedPlayWhenReady == false) {
+            pendingControlContext = null
+        }
+    }
+
+    private fun isFreshPrewarmedCloudItem(item: MediaItem): Boolean {
+        if (factory.isPlaceholderMediaItem(item)) return false
+        val uri = item.localConfiguration?.uri?.toString().orEmpty()
+        if (!uri.startsWith("http://") && !uri.startsWith("https://")) return false
+        val stamp = prewarmedCloudItems[item] ?: return false
+        if (stamp.accountGeneration != cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration) {
+            prewarmedCloudItems.remove(item)
+            return false
+        }
+        val age = SystemClock.elapsedRealtime() - stamp.resolvedAtElapsedMs
+        return age in 0L..NextTrackPrewarmPolicy.CLOUD_PREWARM_FRESHNESS_MS
     }
 
     /** 自动切换到需要激活的媒体项时，先暂停再替换占位地址。 */
@@ -1874,11 +2163,14 @@ class PlayerEngine(
     private fun needsDeferredRefreshAt(player: ExoPlayer, index: Int): Boolean {
         val song = playlistManager.playList.value.getOrNull(index) ?: return false
         if (index !in 0 until player.mediaItemCount) return false
+        val item = player.getMediaItemAt(index)
         val forceOriginal = isForceOriginalSource(factory.keyOf(song))
-        return song.type == SongType.CLOUD || song.isPersonalCloud ||
-            (!forceOriginal && !factory.isPlayableWithFallback(song)) ||
+        if (song.type == SongType.CLOUD || song.isPersonalCloud) {
+            return !isFreshPrewarmedCloudItem(item)
+        }
+        return (!forceOriginal && !factory.isPlayableWithFallback(song)) ||
             (forceOriginal && !factory.isSourceEnabled(song)) ||
-            !factory.hasCurrentCacheRoute(song, player.getMediaItemAt(index), forceOriginalSource = forceOriginal)
+            !factory.hasCurrentCacheRoute(song, item, forceOriginalSource = forceOriginal)
     }
 
     private fun pauseForInternalTransition(player: ExoPlayer) {
@@ -1901,7 +2193,7 @@ class PlayerEngine(
     ) {
         // 恢复态（pause + prepare）若触发 source error，不应自动切歌导致看起来“自动播放”。
         val player = exoPlayer ?: return
-        if (player.playWhenReady != true) return
+        if (!desiredAutoPlay(player)) return
         val summary = previousSummary ?: buildPlaybackErrorSummary(error)
         handleExhaustedPlaybackFailure(summary)
     }
@@ -2051,9 +2343,11 @@ class PlayerEngine(
         context: PendingControlContext,
         playWhenReady: Boolean,
         reason: Int,
+        nowElapsed: Long,
     ): Boolean =
         !playWhenReady &&
             reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST &&
+            nowElapsed - context.createdAtElapsed <= CONTROL_CONTEXT_TTL_MS &&
             context.action == "pause" &&
             context.expectedPlayWhenReady == false &&
             handledPauseRequestIds.contains(context.requestId)
@@ -2066,6 +2360,7 @@ class PlayerEngine(
     ) {
         hardPauseRevision += 1L
         transitionGuard.clearPendingInternalPauses()
+        cancelNextTrackPrewarm()
         resumptionGate.invalidate()
         mediaRefreshGate.invalidate()
         mediaRefreshJob?.cancel()
@@ -2324,6 +2619,7 @@ class PlayerEngine(
         val pauseRevision = hardPauseRevision
         val accountGen = cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration
         cancelActiveFullCache()
+        transitionGuard.beginDeferredRefresh(token, songKey, autoPlay = true)
         mediaRefreshJob?.cancel()
         mediaRefreshJob = engineScope.launch {
             try {
@@ -2355,6 +2651,7 @@ class PlayerEngine(
                 publishActiveSourceStateIfReady()
                 scheduleFullCacheForCurrentSong()
                 if (pauseRevision == hardPauseRevision) {
+                    clearStalePauseControlContext()
                     player.play()
                     recordDiagnostic(
                         eventType = PlaybackDiagnosticEventType.SOURCE_FALLBACK,
@@ -2380,6 +2677,8 @@ class PlayerEngine(
                 ) {
                     if (onSongEnded()) player.pause()
                 }
+            } finally {
+                transitionGuard.endDeferredRefresh(token)
             }
         }
         return true
@@ -2557,7 +2856,7 @@ class PlayerEngine(
     private fun recoverWithSourceFallbackContinuation(error: PlaybackException): Boolean {
         if (PlaybackSourceErrorClassifier.isTerminalNonSourceError(error)) return false
         val player = exoPlayer ?: return false
-        if (!player.playWhenReady) return false
+        if (!desiredAutoPlay(player)) return false
         val index = player.currentMediaItemIndex
         val song = playlistManager.playList.value.getOrNull(index) ?: return false
         val songKey = factory.keyOf(song)
@@ -2582,6 +2881,7 @@ class PlayerEngine(
         val pauseRevision = hardPauseRevision
         val accountGen = cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration
         val excludedSnapshot = failedFallbackCandidates.toSet()
+        transitionGuard.beginDeferredRefresh(token, songKey, autoPlay = true)
         mediaRefreshJob?.cancel()
         mediaRefreshJob = engineScope.launch {
             try {
@@ -2606,6 +2906,7 @@ class PlayerEngine(
                 player.prepare()
                 publishActiveSourceStateIfReady()
                 if (pauseRevision == hardPauseRevision) {
+                    clearStalePauseControlContext()
                     player.play()
                 } else {
                     player.pause()
@@ -2638,6 +2939,8 @@ class PlayerEngine(
                 }
                 val summary = buildPlaybackErrorSummary(failure)
                 handlePlaybackFailureAndSkip(failure, summary)
+            } finally {
+                transitionGuard.endDeferredRefresh(token)
             }
         }
         return true
@@ -2803,6 +3106,8 @@ class PlayerEngine(
         lyricPrefListener = null
         lastMediaButtonState = null
         cacheSyncJob.cancel()
+        cancelNextTrackPrewarm(clearAttempt = true)
+        prewarmedCloudItems.clear()
         mediaRefreshGate.invalidate()
         mediaRefreshJob?.cancel()
         mediaRefreshJob = null
@@ -2839,6 +3144,7 @@ class PlayerEngine(
         private const val CONTROL_CONTEXT_TTL_MS = 2_000L
         private const val MAX_HANDLED_PAUSE_REQUEST_IDS = 32
         private const val PROGRESS_UPDATE_INTERVAL_MS = 160L
+        private const val PREWARM_RETRY_COOLDOWN_MS = 20_000L
         private const val MANUAL_NAVIGATION_DEBOUNCE_MS = 650L
         private const val MANUAL_END_SEEK_GUARD_MS = 1_000L
         private const val MAX_DIAGNOSTIC_LENGTH = 512

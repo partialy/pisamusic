@@ -26,6 +26,12 @@ function patrolWindowMinutes(hour: number): [number, number] {
   return [Math.max(0, hour * 60 - 30), hour * 60 + 30];
 }
 
+export function patrolWindowBounds(day: string, hour: number): { start: number; end: number } {
+  const [startMin, endMin] = patrolWindowMinutes(hour);
+  const midnight = dayAt(day, 0);
+  return { start: midnight + startMin * MINUTE_MS, end: midnight + endMin * MINUTE_MS };
+}
+
 export function contributionPatrolAt(day: string, hour: number) {
   const [start, end] = patrolWindowMinutes(hour);
   // 同一天与同一配置复用同一个随机分钟，重启或保存其他设置时沿用。

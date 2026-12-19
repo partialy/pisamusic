@@ -328,7 +328,11 @@ export async function adminSoftDeleteUserNotification(
     "UPDATE user_notifications SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL",
     [now, id],
   );
-  return (res.affectedRows ?? 0) > 0;
+  if ((res.affectedRows ?? 0) > 0) {
+    await db.execute("DELETE FROM notification_action_states WHERE notification_id = ?", [id]);
+    return true;
+  }
+  return false;
 }
 
 export async function adminDeleteNotificationCampaign(
@@ -347,6 +351,10 @@ export async function adminDeleteNotificationCampaign(
     const notifRes = await tx.execute(
       "UPDATE user_notifications SET deleted_at = ? WHERE campaign_id = ? AND deleted_at IS NULL",
       [now, id],
+    );
+    await tx.execute(
+      "DELETE FROM notification_action_states WHERE notification_id IN (SELECT id FROM user_notifications WHERE campaign_id = ?)",
+      [id],
     );
     await tx.execute("DELETE FROM notification_campaigns WHERE id = ?", [id]);
     return {

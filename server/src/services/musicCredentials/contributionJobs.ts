@@ -10,39 +10,93 @@ import { MusicCredentialStore } from "../../db/musicCredentialStore";
 import { pauseBoundRefreshTask, syncBoundRefreshTask } from "./credentialRefreshSchedule";
 import { contributionRewardCutoff, readUnsettledContributions, settleContributionInTx, type DailyContribution } from "../../db/musicContributionRewardStore";
 import {
-  beijingDay, contributionPatrolAt, DAY_MS, dayAt, nextContributionPatrolAt, readContributionPolicy, yesterdayBeijingDay, type ContributionPolicy,
+  beijingDay, contributionPatrolAt, DAY_MS, nextContributionPatrolAt, readContributionPolicy, yesterdayBeijingDay, type ContributionPolicy,
 } from "../../db/system/credentialContributionPolicyStore";
 import type { TaskHandler, TaskRow } from "../scheduledTasks/types";
 import { ensureGrowthTask, syncGrowthTaskSchedule } from "./contributorGrowthJobs";
 import { noteAuthorizationValidation } from "../../db/musicCredentialAuthorizationStore";
 import { CredentialContributeError } from "./contributeService";
 import { checkWindow, contributionFingerprint, validateContribution, type ContributionCheck } from "./contributionValidation";
+import {
+  disableCredentialFor20028, disableCredentialFor20028InTx, isKg20028Source, runCredential20028Check, type Kg20028CheckOutcome,
+} from "./kg20028Service";
 import { encryptCredential } from "./secret";
 import { sendTemplatedNotification } from "../notificationService";
 
 export const CONTRIBUTION_CHECK_TASK = "credential-contribution-check";
 export const CONTRIBUTION_REWARD_TASK = "credential-contribution-settle";
 const MINUTE = 60_000;
+const DEFAULT_STAGGER_WINDOW_MS = 55 * MINUTE;
 const TASK_NAME = "号池每日巡检与奖励结算";
 const REWARD_BATCH_SIZE = 100;
 
 export type ContributionValidator = typeof validateContribution;
+export type Kg20028Checker = (db: DbClient, credentialId: string, signal?: AbortSignal) => Promise<Kg20028CheckOutcome>;
+
+export type PatrolQueueItem = {
+  credentialId: string;
+  kind: "contribution" | "admin";
+  runAt: number;
+};
+
+export type AdminRetryItem = {
+  credentialId: string;
+  retryAt: number;
+};
 
 type PatrolTaskConfig = {
-  mode?: "patrol" | "retry";
+  mode?: "patrol" | "patrol_step" | "retry";
   trigger?: "manual";
   schedule?: "daily-jitter";
   lastPatrolDay?: string;
+  queue?: PatrolQueueItem[];
+  adminRetries?: AdminRetryItem[];
 };
+
+function sanitizeQueue(raw: unknown): PatrolQueueItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: PatrolQueueItem[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const rec = item as Record<string, unknown>;
+    if (typeof rec.credentialId !== "string" || !rec.credentialId) continue;
+    if (rec.kind !== "contribution" && rec.kind !== "admin") continue;
+    const runAt = Number(rec.runAt);
+    if (!Number.isFinite(runAt)) continue;
+    out.push({ credentialId: rec.credentialId, kind: rec.kind, runAt });
+  }
+  out.sort((a, b) => a.runAt - b.runAt || a.credentialId.localeCompare(b.credentialId));
+  return out;
+}
+
+function sanitizeAdminRetries(raw: unknown): AdminRetryItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: AdminRetryItem[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const rec = item as Record<string, unknown>;
+    if (typeof rec.credentialId !== "string" || !rec.credentialId) continue;
+    const retryAt = Number(rec.retryAt);
+    if (!Number.isFinite(retryAt)) continue;
+    out.push({ credentialId: rec.credentialId, retryAt });
+  }
+  out.sort((a, b) => a.retryAt - b.retryAt || a.credentialId.localeCompare(b.credentialId));
+  return out;
+}
 
 function parseTaskConfig(raw: string): PatrolTaskConfig {
   try {
     const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const mode = parsed.mode === "retry" ? "retry" : parsed.mode === "patrol_step" ? "patrol_step" : "patrol";
+    const queue = sanitizeQueue(parsed.queue);
+    const adminRetries = sanitizeAdminRetries(parsed.adminRetries);
     return {
-      mode: parsed.mode === "retry" ? "retry" : "patrol",
+      mode,
       trigger: parsed.trigger === "manual" ? "manual" : undefined,
       schedule: parsed.schedule === "daily-jitter" ? "daily-jitter" : undefined,
       lastPatrolDay: typeof parsed.lastPatrolDay === "string" ? parsed.lastPatrolDay : undefined,
+      ...(queue.length ? { queue } : {}),
+      ...(adminRetries.length ? { adminRetries } : {}),
     };
   } catch {
     return { mode: "patrol" };
@@ -50,7 +104,40 @@ function parseTaskConfig(raw: string): PatrolTaskConfig {
 }
 
 export function manualContributionTaskConfig(raw: string): PatrolTaskConfig {
-  return { ...parseTaskConfig(raw), mode: "patrol", trigger: "manual" };
+  const current = parseTaskConfig(raw);
+  return { ...current, mode: "patrol", trigger: "manual", queue: undefined };
+}
+
+/** 将一批待巡检凭据随机均匀分散到指定时间窗口内（默认 55 分钟，确保 1 小时内完成且不短时间集中爆发）。 */
+export function planStaggeredPatrolQueue(
+  items: ReadonlyArray<{ credentialId: string; kind: "contribution" | "admin" }>,
+  day: string,
+  now: number,
+  windowMs: number,
+): PatrolQueueItem[] {
+  if (!items.length) return [];
+  const ordered = [...items]
+    .map(item => ({
+      ...item,
+      orderKey: createHash("sha256").update(`patrol-order:${day}:${item.kind}:${item.credentialId}`).digest("hex"),
+    }))
+    .sort((a, b) => a.orderKey.localeCompare(b.orderKey));
+
+  if (ordered.length === 1 || windowMs <= 0) {
+    return ordered.map(({ credentialId, kind }) => ({ credentialId, kind, runAt: now }));
+  }
+
+  const slotMs = windowMs / ordered.length;
+  return ordered.map((item, index) => {
+    if (index === 0) {
+      return { credentialId: item.credentialId, kind: item.kind, runAt: now };
+    }
+    const draw = createHash("sha256").update(`patrol-slot:${day}:${item.credentialId}`).digest().readUInt32BE(0);
+    const slotStart = index * slotMs;
+    const jitter = Math.floor((draw / 0x1_0000_0000) * Math.max(1, Math.floor(slotMs * 0.8)));
+    const offset = Math.min(windowMs, Math.floor(slotStart + jitter));
+    return { credentialId: item.credentialId, kind: item.kind, runAt: now + offset };
+  }).sort((a, b) => a.runAt - b.runAt || a.credentialId.localeCompare(b.credentialId));
 }
 
 async function findEarliestRetryAt(tx: DbTransaction): Promise<number | null> {
@@ -96,19 +183,43 @@ async function writePatrolSchedule(
   tx: DbTransaction, task: TaskRow, config: PatrolTaskConfig, policy: ContributionPolicy, now: number,
   nextPatrol = nextContributionPatrolAt(now, policy.recheckHour, config.lastPatrolDay), allowRetryWhenDisabled = false,
 ) {
-  const retryAt = policy.recheckEnabled || allowRetryWhenDisabled ? await findEarliestRetryAt(tx) : null;
-  const useRetry = retryAt !== null && retryAt < nextPatrol;
-  const enabled = policy.recheckEnabled || useRetry;
-  const nextRunAt = enabled ? (useRetry ? Math.max(now, retryAt) : nextPatrol) : null;
+  const queue = sanitizeQueue(config.queue);
+  const adminRetries = sanitizeAdminRetries(config.adminRetries);
+  const contribRetryAt = policy.recheckEnabled || allowRetryWhenDisabled ? await findEarliestRetryAt(tx) : null;
+  const adminRetryAt = (policy.recheckEnabled || allowRetryWhenDisabled) && adminRetries.length ? adminRetries[0]!.retryAt : null;
+  const retryAt = contribRetryAt !== null && adminRetryAt !== null
+    ? Math.min(contribRetryAt, adminRetryAt)
+    : (contribRetryAt ?? adminRetryAt);
+  const queueAt = queue.length ? queue[0]!.runAt : null;
+
+  let mode: "patrol" | "patrol_step" | "retry" = "patrol";
+  let nextRunAt: number | null = policy.recheckEnabled ? nextPatrol : null;
+
+  if (queueAt !== null && (retryAt === null || queueAt <= retryAt)) {
+    mode = "patrol_step";
+    nextRunAt = Math.max(now, queueAt);
+  } else if (retryAt !== null && (nextRunAt === null || retryAt < nextRunAt)) {
+    mode = "retry";
+    nextRunAt = Math.max(now, retryAt);
+  }
+
+  const enabled = nextRunAt !== null;
+  const nextConfig: PatrolTaskConfig = {
+    mode,
+    schedule: "daily-jitter",
+    ...(config.lastPatrolDay ? { lastPatrolDay: config.lastPatrolDay } : {}),
+    ...(queue.length ? { queue } : {}),
+    ...(adminRetries.length ? { adminRetries } : {}),
+  };
+
   await tx.execute(
     "UPDATE scheduled_tasks SET name=?,config_json=?,schedule_type='fixed',interval_ms=?,enabled=?,status=?,next_run_at=?,revision=revision+1,updated_at=? WHERE id=? AND revision=? AND status<>'running' AND lease_owner IS NULL",
-    [TASK_NAME, JSON.stringify({ mode: useRetry ? "retry" : "patrol", schedule: "daily-jitter", lastPatrolDay: config.lastPatrolDay }),
-      DAY_MS, enabled ? 1 : 0, enabled ? "waiting" : "paused", nextRunAt, now, task.id, task.revision],
+    [TASK_NAME, JSON.stringify(nextConfig), DAY_MS, enabled ? 1 : 0, enabled ? "waiting" : "paused", nextRunAt, now, task.id, task.revision],
   );
 }
 
 export async function syncContributionTaskSchedule(tx: DbTransaction, policy: ContributionPolicy, now = Date.now()) {
-  await syncGrowthTaskSchedule(tx,policy,now);
+  await syncGrowthTaskSchedule(tx, policy, now);
   const task = await tx.queryOne<TaskRow>("SELECT * FROM scheduled_tasks WHERE id=?", [CONTRIBUTION_CHECK_TASK]);
   if (task && task.status !== "running") {
     const config = parseTaskConfig(task.config_json);
@@ -188,6 +299,20 @@ async function settlePendingRewards(db: DbClient, policy: ContributionPolicy, no
   return totals;
 }
 
+function summarize20028Outcome(outcome: Kg20028CheckOutcome) {
+  return {
+    status: outcome.status,
+    reason: outcome.reason,
+    attempts: outcome.attempts.map(a => ({
+      hash: a.hash,
+      httpStatus: a.httpStatus,
+      is20028: a.is20028,
+      durationMs: a.durationMs,
+      error: a.error,
+    })),
+  };
+}
+
 async function applyPatrolResult(
   tx: DbTransaction,
   credential: Credentials["row"],
@@ -215,11 +340,24 @@ async function applyPatrolResult(
   const trigger = options.isManual ? "manual_recheck" : "scheduled";
   const attempt = options.isRetryOnly ? 2 : 1;
 
+  if (check.status === "error_20028") {
+    const reason = options.isRetryOnly
+      ? `${policy.retryMinutes} 分钟后复试检测到 20028 错误，已短暂禁用${check.reason ? `：${check.reason}` : ""}`
+      : `${check.reason || "检测到 20028 错误"}（已短暂禁用）`;
+    await disableCredentialFor20028InTx(tx, credential.id, {
+      trigger: "scheduled",
+      reason,
+      detail: { ...(check.detail ?? {}), attempt, retried: options.isRetryOnly, finalAction: "disabled_20028" },
+      now,
+    });
+    return { outcome: "disabled", rewarded: 0, granted: 0, rewardFailures: 0 };
+  }
+
   if (check.status === "passed") {
     const nextDaily = nextContributionPatrolAt(now, policy.recheckHour, options.lastPatrolDay);
     await tx.execute(
-      "UPDATE music_source_credentials SET enabled=1,status='healthy',cooldown_until=NULL,last_error=NULL,revision=revision+1,updated_at=? WHERE id=?",
-      [now, credential.id],
+      "UPDATE music_source_credentials SET enabled=1,status='healthy',cooldown_until=NULL,last_error=NULL,last_checked_at=?,revision=revision+1,updated_at=? WHERE id=?",
+      [now, now, credential.id],
     );
     await tx.execute(
       "UPDATE music_credential_contributions SET check_status='passed',valid_until=?,next_check_at=?,checked_at=?,check_failures=0,updated_at=? WHERE credential_id=?",
@@ -298,25 +436,65 @@ async function applyPatrolResult(
   return { outcome: "disabled", rewarded: 0, granted: 0, rewardFailures: 0 };
 }
 
-async function checkForCredential(credential: Credentials, validator: ContributionValidator, signal?: AbortSignal): Promise<ContributionCheck> {
+async function checkForCredential(
+  db: DbClient,
+  credential: Credentials,
+  validator: ContributionValidator,
+  check20028: Kg20028Checker,
+  signal?: AbortSignal,
+): Promise<ContributionCheck> {
   const check = await validator(credential.row.source, credential.cookie, signal, credential);
   if (check.accountId && credential.row.account_fingerprint &&
       contributionFingerprint(credential.row.source, credential.cookie, check.accountId) !== credential.row.account_fingerprint) {
     return { status: "expired", reason: "当前凭据与已审核账号不一致", detail: check.detail };
   }
+  if (check.status === "passed" && isKg20028Source(credential.row.source)) {
+    const kg20028 = await check20028(db, credential.row.id, signal);
+    const summary = summarize20028Outcome(kg20028);
+    if (kg20028.status === "error_20028") {
+      return {
+        status: "error_20028",
+        accountId: check.accountId,
+        expiresAt: check.expiresAt,
+        reason: kg20028.reason,
+        detail: { ...(check.detail ?? {}), check20028: summary },
+      };
+    }
+    if (kg20028.status === "unknown") {
+      return {
+        status: "unknown",
+        accountId: check.accountId,
+        expiresAt: check.expiresAt,
+        reason: kg20028.reason,
+        detail: { ...(check.detail ?? {}), check20028: summary },
+      };
+    }
+    return { ...check, detail: { ...(check.detail ?? {}), check20028: summary } };
+  }
   return check;
 }
 
-export function contributionCheckHandler(db: DbClient, validator: ContributionValidator = validateContribution): TaskHandler {
+const defaultCheck20028: Kg20028Checker = (db, credentialId, signal) =>
+  runCredential20028Check(db, credentialId, { signal });
+
+export function contributionCheckHandler(
+  db: DbClient,
+  validator: ContributionValidator = validateContribution,
+  options: { check20028?: Kg20028Checker; staggerWindowMs?: number } = {},
+): TaskHandler {
+  const check20028 = options.check20028 ?? defaultCheck20028;
+  const staggerWindowMs = options.staggerWindowMs ?? DEFAULT_STAGGER_WINDOW_MS;
+
   return async (task, signal) => {
     const now = Date.now();
     const policy = await readContributionPolicy(db);
     const config = parseTaskConfig(task.config_json);
     const isManual = config.trigger === "manual";
     const isRetryOnly = !isManual && config.mode === "retry";
-    const isPatrol = !isManual && !isRetryOnly;
+    const isPatrolStep = !isManual && config.mode === "patrol_step";
+    const isPatrolStart = !isManual && !isRetryOnly && !isPatrolStep;
 
-    if (isPatrol && !policy.recheckEnabled) {
+    if (isPatrolStart && !policy.recheckEnabled) {
       return {
         success: true,
         detail: { mode: "patrol", skipped: "disabled" },
@@ -324,57 +502,64 @@ export function contributionCheckHandler(db: DbClient, validator: ContributionVa
       };
     }
 
-    // 已入账奖励按账本发放，账号失效或无可用凭据仍可结算。
-    const lastPatrolDay = isPatrol ? beijingDay(now) : config.lastPatrolDay;
-    const cutoff = isPatrol ? beijingDay(now) : contributionRewardCutoff(now, policy.recheckHour);
+    const today = beijingDay(now);
+    const lastPatrolDay = isPatrolStart ? today : config.lastPatrolDay;
+    const cutoff = isPatrolStart ? today : contributionRewardCutoff(now, policy.recheckHour);
     const rewardDay = yesterdayBeijingDay(now);
-    const rewards = await settlePendingRewards(db, policy, now, cutoff, signal);
-    const targets = isRetryOnly
-      ? await db.query<ContributionRow>(
-        `SELECT c.* FROM music_credential_contributions c
-         JOIN music_source_credentials m ON m.id=c.credential_id
-         WHERE c.review_status='approved' AND c.manual_disabled=0 AND c.withdrawn_at IS NULL
-           AND m.enabled=1 AND c.check_failures>=1 AND c.next_check_at<=?
-         ORDER BY c.next_check_at,c.credential_id`,
-        [now],
-      )
-      : await db.query<ContributionRow>(
-        `SELECT c.* FROM music_credential_contributions c
-         JOIN music_source_credentials m ON m.id=c.credential_id
-         WHERE c.review_status='approved' AND c.manual_disabled=0 AND c.withdrawn_at IS NULL
-           AND m.enabled=1
-         ORDER BY c.credential_id`,
-      );
+    const rewards = isPatrolStep
+      ? { rewarded: 0, granted: 0, rewardFailures: 0 }
+      : await settlePendingRewards(db, policy, now, cutoff, signal);
 
     const store = new MusicCredentialStore(db);
     const detail = {
-      mode: isRetryOnly ? "retry" : isManual ? "manual" : "patrol",
-      checked: 0, passed: 0, pendingRetry: 0, disabled: 0,
-      ...rewards, skippedUnsupported: 0,
+      mode: isRetryOnly ? "retry" : isManual ? "manual" : isPatrolStep ? "patrol_step" : "patrol",
+      checked: 0,
+      passed: 0,
+      pendingRetry: 0,
+      disabled: 0,
+      adminChecked: 0,
+      adminDisabled: 0,
+      queuedRemaining: 0,
+      ...rewards,
+      skippedUnsupported: 0,
     };
 
-    for (const state of targets) {
-      if (signal.aborted) break;
+    let remainingQueue: PatrolQueueItem[] = config.queue ? [...config.queue] : [];
+    const adminRetriesMap = new Map<string, number>((config.adminRetries ?? []).map(item => [item.credentialId, item.retryAt]));
+
+    async function processContribution(credentialId: string, retryMode: boolean) {
+      const state = await db.queryOne<ContributionRow>(
+        `SELECT c.* FROM music_credential_contributions c
+         JOIN music_source_credentials m ON m.id=c.credential_id
+         WHERE c.credential_id=? AND c.review_status='approved' AND c.manual_disabled=0
+           AND c.withdrawn_at IS NULL AND m.enabled=1`,
+        [credentialId],
+      );
+      if (!state) return;
       if (!policy.autoSources.includes(state.source)) {
         detail.skippedUnsupported++;
-        continue;
+        return;
       }
       const credential = await store.readSecret(state.credential_id).catch(() => null);
       let row = credential?.row ?? null;
       let check: ContributionCheck;
       if (!credential) {
         row = await store.read(state.credential_id);
-        if (!row) continue;
+        if (!row) return;
         check = { status: "unknown", reason: "凭据暂时无法读取" };
       } else {
-        check = await checkForCredential(credential, validator, signal);
+        check = await checkForCredential(db, credential, validator, check20028, signal);
       }
       detail.checked++;
-      const applied = await db.transaction(async tx=>{
-        const result=await applyPatrolResult(tx,row!,credential?.cookie??"",check,policy,Date.now(),{isManual,isRetryOnly,lastPatrolDay,rewardDay});
-        if(result.outcome!=="skipped"){
-          if(check.status==="passed")await noteAuthorizationValidation(tx,row!.id,"passed",Date.now());
-          else if(check.detail?.diagnosticStatus==="expired"||check.detail?.diagnosticStatus==="invalid")await noteAuthorizationValidation(tx,row!.id,"invalid",Date.now(),String(check.detail.diagnosticStatus));
+      const applied = await db.transaction(async tx => {
+        const result = await applyPatrolResult(tx, row!, credential?.cookie ?? "", check, policy, Date.now(), {
+          isManual, isRetryOnly: retryMode, lastPatrolDay, rewardDay,
+        });
+        if (result.outcome !== "skipped") {
+          if (check.status === "passed") await noteAuthorizationValidation(tx, row!.id, "passed", Date.now());
+          else if (check.detail?.diagnosticStatus === "expired" || check.detail?.diagnosticStatus === "invalid") {
+            await noteAuthorizationValidation(tx, row!.id, "invalid", Date.now(), String(check.detail.diagnosticStatus));
+          }
         }
         return result;
       });
@@ -390,15 +575,165 @@ export function contributionCheckHandler(db: DbClient, validator: ContributionVa
       }
     }
 
+    async function processAdminKgCredential(credentialId: string, retryMode: boolean) {
+      const row = await store.read(credentialId);
+      if (!row || !row.enabled || row.submitted_by_user_id || !isKg20028Source(row.source)) return;
+      const outcome = await check20028(db, credentialId, signal);
+      const checkedAt = Date.now();
+      detail.checked++;
+      detail.adminChecked++;
+      if (outcome.status === "passed") {
+        detail.passed++;
+        await db.execute(
+          "UPDATE music_source_credentials SET last_checked_at=?,updated_at=? WHERE id=? AND revision=?",
+          [checkedAt, checkedAt, credentialId, row.revision],
+        );
+        await db.execute(
+          "INSERT INTO music_source_credential_logs(id,credential_id,source,event,result,summary,created_at) VALUES(?,?,?,?,?,?,?)",
+          [randomUUID(), credentialId, row.source, "check", "success", retryMode ? "每日巡检 20028 复试通过" : "每日巡检 20028 检查通过", checkedAt],
+        );
+        return;
+      }
+      if (outcome.status === "error_20028") {
+        const disabled = await disableCredentialFor20028(db, credentialId, {
+          trigger: "scheduled",
+          reason: retryMode ? "每日巡检 20028 复试确认错误，已短暂禁用" : "每日巡检检测到 20028 错误，已短暂禁用",
+          detail: { check20028: summarize20028Outcome(outcome), retried: retryMode },
+          now: checkedAt,
+        });
+        if (disabled.disabled) {
+          detail.disabled++;
+          detail.adminDisabled++;
+        }
+        return;
+      }
+      if (!retryMode) {
+        adminRetriesMap.set(credentialId, checkedAt + policy.retryMinutes * MINUTE);
+        detail.pendingRetry++;
+        await db.execute(
+          "INSERT INTO music_source_credential_logs(id,credential_id,source,event,result,summary,created_at) VALUES(?,?,?,?,?,?,?)",
+          [randomUUID(), credentialId, row.source, "check", "failure", `每日巡检 20028 校验暂无法确认，${policy.retryMinutes} 分钟后复试`, checkedAt],
+        );
+      } else {
+        await db.execute(
+          "INSERT INTO music_source_credential_logs(id,credential_id,source,event,result,summary,created_at) VALUES(?,?,?,?,?,?,?)",
+          [randomUUID(), credentialId, row.source, "check", "failure", "每日巡检 20028 复试仍无法确认，本次保留状态", checkedAt],
+        );
+      }
+    }
+
+    if (isRetryOnly) {
+      const dueContribs = await db.query<ContributionRow>(
+        `SELECT c.* FROM music_credential_contributions c
+         JOIN music_source_credentials m ON m.id=c.credential_id
+         WHERE c.review_status='approved' AND c.manual_disabled=0 AND c.withdrawn_at IS NULL
+           AND m.enabled=1 AND c.check_failures>=1 AND c.next_check_at<=?
+         ORDER BY c.next_check_at,c.credential_id`,
+        [now],
+      );
+      for (const state of dueContribs) {
+        if (signal.aborted) break;
+        await processContribution(state.credential_id, true);
+      }
+      const dueAdminIds = [...adminRetriesMap.entries()]
+        .filter(([, retryAt]) => retryAt <= now)
+        .map(([credentialId]) => credentialId);
+      for (const credentialId of dueAdminIds) {
+        if (signal.aborted) break;
+        adminRetriesMap.delete(credentialId);
+        await processAdminKgCredential(credentialId, true);
+      }
+    } else if (isManual) {
+      remainingQueue = [];
+      const contribTargets = await db.query<ContributionRow>(
+        `SELECT c.* FROM music_credential_contributions c
+         JOIN music_source_credentials m ON m.id=c.credential_id
+         WHERE c.review_status='approved' AND c.manual_disabled=0 AND c.withdrawn_at IS NULL
+           AND m.enabled=1
+         ORDER BY c.credential_id`,
+      );
+      const adminTargets = await db.query<{ id: string }>(
+        "SELECT id FROM music_source_credentials WHERE submitted_by_user_id IS NULL AND enabled=1 AND source IN ('kg','kg-lite') ORDER BY id",
+      );
+      for (const state of contribTargets) {
+        if (signal.aborted) break;
+        await processContribution(state.credential_id, false);
+      }
+      for (const admin of adminTargets) {
+        if (signal.aborted) break;
+        await processAdminKgCredential(admin.id, false);
+      }
+    } else {
+      if (isPatrolStart) {
+        const [contribTargets, adminTargets] = await Promise.all([
+          db.query<Pick<ContributionRow, "credential_id" | "source">>(
+            `SELECT c.credential_id, c.source FROM music_credential_contributions c
+             JOIN music_source_credentials m ON m.id=c.credential_id
+             WHERE c.review_status='approved' AND c.manual_disabled=0 AND c.withdrawn_at IS NULL
+               AND m.enabled=1
+             ORDER BY c.credential_id`,
+          ),
+          db.query<{ id: string }>(
+            "SELECT id FROM music_source_credentials WHERE submitted_by_user_id IS NULL AND enabled=1 AND source IN ('kg','kg-lite') ORDER BY id",
+          ),
+        ]);
+        const eligibleContribs = contribTargets.filter(item => {
+          if (policy.autoSources.includes(item.source)) return true;
+          detail.skippedUnsupported++;
+          return false;
+        });
+        const allItems = [
+          ...eligibleContribs.map(item => ({ credentialId: item.credential_id, kind: "contribution" as const })),
+          ...adminTargets.map(item => ({ credentialId: item.id, kind: "admin" as const })),
+        ];
+        remainingQueue = planStaggeredPatrolQueue(allItems, today, now, staggerWindowMs);
+      }
+
+      const dueThreshold = Date.now() + 5_000;
+      const dueItems: PatrolQueueItem[] = [];
+      const futureItems: PatrolQueueItem[] = [];
+      for (const item of remainingQueue) {
+        if (item.runAt <= dueThreshold) dueItems.push(item);
+        else futureItems.push(item);
+      }
+      // 防止因时钟边界导致队列存在元素却一轮空转。
+      if (!dueItems.length && futureItems.length) {
+        dueItems.push(futureItems.shift()!);
+      }
+      remainingQueue = futureItems;
+
+      for (let i = 0; i < dueItems.length; i++) {
+        if (signal.aborted) {
+          remainingQueue = [...dueItems.slice(i), ...remainingQueue];
+          break;
+        }
+        const item = dueItems[i]!;
+        if (item.kind === "contribution") await processContribution(item.credentialId, false);
+        else await processAdminKgCredential(item.credentialId, false);
+      }
+    }
+
+    detail.queuedRemaining = remainingQueue.length;
     const finishNow = Date.now();
+    const nextAdminRetries = [...adminRetriesMap.entries()].map(([credentialId, retryAt]) => ({ credentialId, retryAt }));
+
     return {
       success: detail.rewardFailures === 0,
       detail: { ...detail, ...(detail.rewardFailures ? { reason: "部分奖励发放失败，请查看发放记录" } : {}) },
       commit: async tx => {
-        await tx.execute("DELETE FROM music_credential_validation_logs WHERE created_at<?", [finishNow - 90 * DAY_MS]);
-        // Usage event cleanup belongs to the independent growth task.
+        if (isPatrolStart || isManual) {
+          await tx.execute("DELETE FROM music_credential_validation_logs WHERE created_at<?", [finishNow - 90 * DAY_MS]);
+        }
         const currentPolicy = await readContributionPolicy(tx);
-        await writePatrolSchedule(tx, task, { lastPatrolDay }, currentPolicy, finishNow, undefined, !policy.recheckEnabled && !isPatrol);
+        await writePatrolSchedule(
+          tx,
+          task,
+          { lastPatrolDay, queue: remainingQueue, adminRetries: nextAdminRetries },
+          currentPolicy,
+          finishNow,
+          undefined,
+          !policy.recheckEnabled && !isPatrolStart,
+        );
       },
     };
   };
@@ -437,10 +772,21 @@ async function applyManualRecheck(
   const state = await readContribution(tx, credential.id);
   if (!state || state.withdrawn_at != null || (state.manual_disabled && !resume)) return false;
 
+  if (check.status === "error_20028") {
+    await disableCredentialFor20028InTx(tx, credential.id, {
+      trigger: "admin_20028",
+      actor,
+      reason: check.reason || "人工复检检测到 20028 错误，已短暂禁用",
+      detail: check.detail ?? undefined,
+      now,
+    });
+    return true;
+  }
+
   if (check.status === "passed") {
     await tx.execute(
-      "UPDATE music_source_credentials SET enabled=1,status='healthy',cooldown_until=NULL,last_error=NULL,revision=revision+1,updated_at=? WHERE id=?",
-      [now, credential.id],
+      "UPDATE music_source_credentials SET enabled=1,status='healthy',cooldown_until=NULL,last_error=NULL,last_checked_at=?,revision=revision+1,updated_at=? WHERE id=?",
+      [now, now, credential.id],
     );
     await tx.execute(
       "UPDATE music_credential_contributions SET check_status='passed',valid_until=?,next_check_at=?,checked_at=?,check_failures=0,manual_disabled=?,updated_at=? WHERE credential_id=?",
@@ -494,16 +840,14 @@ export async function manuallyRecheckContribution(db: DbClient, id: string, acto
   const userId = credential?.row.submitted_by_user_id;
   if (!credential || !userId) throw new CredentialContributeError("投稿账号不存在", 404);
   const policy = await readContributionPolicy(db);
-  const result = await validateContribution(credential.row.source, credential.cookie, undefined, credential);
+  const result = await checkForCredential(db, credential, validateContribution, defaultCheck20028);
   const state = await readContribution(db, id);
   if (state) {
-    const check = result.accountId && contributionFingerprint(credential.row.source, credential.cookie, result.accountId) !== credential.row.account_fingerprint
-      ? { status: "expired", reason: "当前凭据与已审核账号不一致", detail: result.detail } as const : result;
-    if (!await db.transaction(tx => applyManualRecheck(tx, credential.row, credential.cookie, check, policy, Date.now(), actor, resume))) {
+    if (!await db.transaction(tx => applyManualRecheck(tx, credential.row, credential.cookie, result, policy, Date.now(), actor, resume))) {
       throw new CredentialContributeError("账号已撤回、手动停用或版本已变化", 409);
     }
-    const {upstreamSteps, ...detail} = check.detail ?? {};
-    return {...check, detail};
+    const { upstreamSteps, ...detail } = result.detail ?? {};
+    return { ...result, detail };
   }
   // 历史凭据保留现有启停状态，管理员可转入审核流程。
   return db.transaction(async tx => {
@@ -528,16 +872,20 @@ export async function manuallyRecheckContribution(db: DbClient, id: string, acto
       submission.decision = "approved";
     } else if (result.status === "unknown" || result.status === "passed") {
       submission.candidate_encrypted = encryptCredential(credential.cookie, candidateCipherContext(submission.id));
+    } else if (result.status === "error_20028") {
+      submission.decision = "rejected";
     } else {
       submission.decision = result.status;
     }
-    await tx.execute("DELETE FROM music_credential_authorizations WHERE id IN (SELECT id FROM music_credential_submissions WHERE credential_id=? AND decision='pending')",[id]);
-    await tx.execute("DELETE FROM music_credential_devices WHERE id IN (SELECT id FROM music_credential_submissions WHERE credential_id=? AND decision='pending')",[id]);
+    await tx.execute("DELETE FROM music_credential_authorizations WHERE id IN (SELECT id FROM music_credential_submissions WHERE credential_id=? AND decision='pending')", [id]);
+    await tx.execute("DELETE FROM music_credential_devices WHERE id IN (SELECT id FROM music_credential_submissions WHERE credential_id=? AND decision='pending')", [id]);
     await tx.execute("UPDATE music_credential_submissions SET decision='rejected',reason=?,candidate_encrypted=NULL,updated_at=? WHERE credential_id=? AND decision='pending'", ["有更新的复检申请", now, id]);
     await insertContributionSubmission(tx, submission);
-    await addContributionValidationLog(tx, { credentialId: id, userId, source: credential.row.source,
-      trigger: "manual_recheck", result: result.status, reason: result.reason, detail: result.detail ?? null, now, actor });
-    const {upstreamSteps, ...detail} = result.detail ?? {};
+    await addContributionValidationLog(tx, {
+      credentialId: id, userId, source: credential.row.source,
+      trigger: "manual_recheck", result: result.status, reason: result.reason, detail: result.detail ?? null, now, actor,
+    });
+    const { upstreamSteps, ...detail } = result.detail ?? {};
     return { ...result, detail, accountId: undefined, submissionId: submission.id };
   });
 }

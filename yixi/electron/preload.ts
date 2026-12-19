@@ -880,6 +880,8 @@ const notificationIpc = {
     ipcRenderer.invoke("notifications:mark-read", id),
   markAllNotificationsRead: (category?: import("../src/types/notification").NotificationCategory | "all") =>
     ipcRenderer.invoke("notifications:mark-all-read", category),
+  appealNotification20028: (credentialId: string, notificationId?: string) =>
+    ipcRenderer.invoke("notifications:appeal-20028", cloneIpcPayload({ credentialId, notificationId })),
 };
 
 const imIpc = {

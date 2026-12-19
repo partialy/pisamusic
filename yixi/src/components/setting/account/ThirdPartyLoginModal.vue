@@ -1,5 +1,7 @@
 <template>
   <div class="tp-login-modal">
+    <p v-if="loginSubtitle" class="login-subtitle">{{ loginSubtitle }}</p>
+
     <n-tabs
       v-model:value="activeTab"
       type="segment"
@@ -165,6 +167,19 @@ const cooldownLeft = computed(() => {
   return Math.max(0, Math.ceil((until - now.value) / 1000));
 });
 
+const loginSubtitle = computed(() => {
+  if (props.source === "kg" || props.source === "kg-lite") {
+    return "登录是有限流的，建议24h内少于3次，优先使用手机号登录，更加稳定，支持多账号选择";
+  }
+  if (props.source === "wy") {
+    return "登录是有限流的，建议24h内少于3次，若扫码登录、手机号登录无法使用，请使用网页登录，并在登录后点击右上角「导入COOKIE」";
+  }
+  if (props.source === "qq") {
+    return "登录是有限流的，建议24h内少于3次，若扫码登录（需用QQ扫）、手机号登录无法使用或需要微信登录，请使用网页登录（支持QQ、微信），并在登录后点击右上角「导入COOKIE」";
+  }
+  return "";
+});
+
 const statusText = computed(() => {
   const s = session.value;
   if (!s) return "点击下方获取二维码";
@@ -327,9 +342,6 @@ function handleTabChange(nextTab: "qr" | "sms") {
 }
 
 onMounted(() => {
-  if (props.source === "qq" || props.source === "wy") {
-    window.$message?.info("目前扫码有概率登录失败，若失败请使用网页登录。", { duration: 4000 });
-  }
   tickTimer = setInterval(() => {
     now.value = Date.now();
   }, 1000);
@@ -348,6 +360,12 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+.login-subtitle {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
 }
 .qr-pane,
 .sms-pane {

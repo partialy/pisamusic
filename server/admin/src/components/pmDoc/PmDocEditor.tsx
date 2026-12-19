@@ -28,6 +28,7 @@ import {
 } from "@ant-design/icons";
 import { MODAL_WIDTH } from "../../constants/theme";
 import { ModalTitle } from "../ui/ModalTitle";
+import { ActionTemplateContext, type ActionTemplateVariable } from "../pmAction/actionTemplate";
 import { ActionBindingField } from "../pmAction/ActionBindingField";
 import type { ActionBinding, Platform } from "../../shared/pmAction/protocol";
 import {
@@ -67,6 +68,7 @@ export type PmDocImageUploader = {
 };
 
 type Props = {
+  templateVariables?: ActionTemplateVariable[];
   value: PmDoc;
   preset: PmDocPreset;
   disabled?: boolean;
@@ -90,6 +92,7 @@ export function PmDocEditor({
   previewTitle,
   previewSubtitle,
   renderPreview,
+  templateVariables,
 }: Props) {
   const allowedBlocks = useMemo(() => new Set<string>(pmDocSchema.presets[preset].blocks), [preset]);
   const [platform, setPlatform] = useState<Platform>("android");
@@ -440,7 +443,7 @@ export function PmDocEditor({
   );
 
   return (
-    <>
+    <ActionTemplateContext.Provider value={templateVariables ?? []}>
       {showPreview ? (
         <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.85fr)]">
           <div className="min-w-0">{editorBox}</div>
@@ -510,6 +513,6 @@ export function PmDocEditor({
           )}
         </div>
       </Modal>
-    </>
+    </ActionTemplateContext.Provider>
   );
 }

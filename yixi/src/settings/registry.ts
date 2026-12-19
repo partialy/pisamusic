@@ -1104,6 +1104,7 @@ export const SETTING_PROTOCOL_MAP: Readonly<Record<string, SettingProtocolTarget
   "data:backup_restore": { group: "storage", anchor: "backup" },
   "data:third_party_accounts": { group: "account", anchor: "third-party" },
   "data:kl_accounts": { group: "account", anchor: "kl-accounts" },
+  "diagnostics:custom_source": { group: "lab", anchor: "custom-source" },
   "diagnostics:audio_analysis": { group: "lab", anchor: "analysis-slot" },
   "diagnostics:log_center": { group: "lab", anchor: "logs" },
   "diagnostics:shortcuts": { group: "shortcut", anchor: "shortcut-bind" },

@@ -5,6 +5,7 @@ import { Router, type Request, type Response } from "express";
 import { getUserAuth, requireUserJwt, tokenFromRequest, verifyUserToken, type UserAuthedRequest } from "../middleware/requireUserJwt";
 import { CredentialContributeError, contributeUserCredential, getUserContributions, precheckUserCredential,
   readUserCredentialSubmission, withdrawUserCredential } from "../services/musicCredentials/contributeService";
+import { Appeal20028Error, appealCredential20028 } from "../services/musicCredentials/kg20028Service";
 import { CredentialKeyError } from "../services/musicCredentials/secret";
 import { contributionLogin, recoverContributionLogin } from "../services/musicCredentials/contributionLoginService";
 import { fail, ok } from "../types/response";
@@ -23,6 +24,9 @@ function route(handler: (req: UserAuthedRequest, res: Response) => Promise<unkno
   } catch (error) {
     if (error instanceof CredentialContributeError) {
       return res.status(error.status).json(fail(error.message, error.code));
+    }
+    if (error instanceof Appeal20028Error) {
+      return res.status(error.status).json({ ...fail(error.message, error.status), errorCode: error.code });
     }
     if (error instanceof CredentialKeyError) {
       return res.status(503).json(fail(error.message, 503));
@@ -94,3 +98,10 @@ musicCredentialsRouter.get("/submissions/:id", route(async (req, res) =>
   res.json(ok(await readUserCredentialSubmission(getUserAuth(req).user.id, String(req.params.id))))));
 musicCredentialsRouter.post("/:id/withdraw", route(async (req, res) =>
   res.json(ok(await withdrawUserCredential(getUserAuth(req).user.id, String(req.params.id))))));
+musicCredentialsRouter.post("/:id/appeal-20028", route(async (req, res) => {
+  const notificationId = typeof req.body?.notificationId === "string" ? req.body.notificationId.trim() : "";
+  const result = await appealCredential20028(getUserAuth(req).user.id, String(req.params.id), {
+    notificationId: notificationId || undefined,
+  });
+  return res.json(ok(result, result.message));
+}));

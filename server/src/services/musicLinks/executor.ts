@@ -140,7 +140,10 @@ async function fetchUpstream(source: LinkSource, target: ReturnType<typeof build
         undefined,
         credentialId,
         { method: target.method, body: target.body, expectedMid: qqContext?.expectedMid, qualityValue: qqContext?.qualityValue, deferSuccess: true },
-        data => trace?.add('credential', data),
+        data => {
+          trace?.recordCredential(data.credentialId);
+          trace?.add('credential', data);
+        },
       );
       log("upstream", source, { status: reply.status, durationMs: Date.now() - now });
       if (reply.status === 429 || reply.status === 503) backoffUntil.set(source, Date.now() + 15_000);
@@ -231,6 +234,7 @@ export async function executeMusicLink(request: MusicLinkRequest, purpose: LinkP
       const cached = await lookup();
       if (cached) { op.cacheStatus=cached.tier; if(trustedMusicMediaUrl(cached.entry.mediaUrl,source)) op.url=loggedMediaUrl(source,cached.entry.mediaUrl); op.captureResponse(loggedLinkBody(source,cached.entry.body), requestUrl); }
       if (cached && (cached.tier!=="db" || (process.env.SERVER_ROLE!=="master"&&process.env.SERVER_ROLE!=="worker")) && await probeEntry(source, cached.entry, probeEnabled, op)) {
+        op.cacheHitNoCredential = true;
         recordCacheTier(cached.tier);
         log("hit", source, { tier: cached.tier });
         if(cached.tier==="db")await writeHotMusicLink(key,cached.entry,remainingMusicLinkTtl(cached.entry,ttl));
@@ -245,6 +249,7 @@ export async function executeMusicLink(request: MusicLinkRequest, purpose: LinkP
           if(trustedMusicMediaUrl(updated.entry.mediaUrl,source)) op.url=loggedMediaUrl(source,updated.entry.mediaUrl);
           if (await probeEntry(source, updated.entry, probeEnabled, op)) {
             await assertMusicLinkRefreshLease();
+            op.cacheHitNoCredential = true;
             if(updated.tier==="db")await writeHotMusicLink(key,updated.entry,remainingMusicLinkTtl(updated.entry,ttl));
             recordCacheTier(updated.tier); return { response: updated.entry, hit: true, probed: probeEnabled };
           }
@@ -346,7 +351,10 @@ export async function executeMusicLink(request: MusicLinkRequest, purpose: LinkP
       throw new MusicLinkError(502, "音源返回无效的媒体地址");
     }
     hit = result.hit;
-    if(trace) trace.row.cache_hit=hit?1:0;
+    if(trace) {
+      trace.row.cache_hit=hit?1:0;
+      if (hit && !trace.row.credential_id) trace.row.credential_id = "no";
+    }
     if (media && trace) { trace.row.media_url=loggedMediaUrl(source,media); trace.setStage("issuance"); }
     return { ...result.response, probed: result.probed, assetVersion: audioFile ? `${audioFile.id}:${audioFile.hash}` : undefined };
   } finally {

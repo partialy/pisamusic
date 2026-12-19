@@ -13,6 +13,7 @@ import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityImArchivedConversationsBinding
+import cn.partialy.pm.im.ImApiException
 import cn.partialy.pm.im.ImConversationDto
 import cn.partialy.pm.im.ImSessionCoordinator
 import cn.partialy.pm.ui.im.ImConversationAdapter
@@ -192,11 +193,19 @@ class ImArchivedConversationsActivity : BaseActivity() {
                 render(errorMsg = null)
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (ex: Exception) {
+            } catch (ex: ImApiException) {
+                val message = ex.message.takeIf { it.isNotBlank() } ?: getString(R.string.im_load_failed)
                 if (archivedItems.isEmpty()) {
-                    render(errorMsg = ex.message ?: getString(R.string.im_load_failed))
+                    render(errorMsg = message)
                 } else {
-                    PmMessage.error(this@ImArchivedConversationsActivity, ex.message ?: getString(R.string.im_load_failed))
+                    PmMessage.error(this@ImArchivedConversationsActivity, message)
+                }
+            } catch (_: Exception) {
+                val message = getString(R.string.im_load_failed)
+                if (archivedItems.isEmpty()) {
+                    render(errorMsg = message)
+                } else {
+                    PmMessage.error(this@ImArchivedConversationsActivity, message)
                 }
             } finally {
                 loading = false

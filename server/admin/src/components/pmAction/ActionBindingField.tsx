@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
+import { ActionTemplateContext, sampleUri } from "./actionTemplate";
 import { Button, Modal, Space, Tag, Typography } from "antd";
 import { MODAL_WIDTH } from "../../constants/theme";
 import { ModalTitle } from "../ui/ModalTitle";
@@ -31,12 +32,13 @@ export function ActionBindingField({
   allowEmpty?: boolean;
   mode?: "modal" | "inline";
 }) {
+  const vars = useContext(ActionTemplateContext);
   const [draft, setDraft] = useState<BindingDraft | null>(null);
   let binding: ActionBinding | undefined;
   let error: string | undefined;
   if (draft) {
     try {
-      binding = serializeBinding(draft);
+      binding = serializeBinding(draft, vars);
     } catch (e) {
       error = e instanceof ProtocolError ? e.message : "动作配置无效";
     }
@@ -45,9 +47,9 @@ export function ActionBindingField({
   const parsedSummary = (() => {
     if (!value) return null;
     try {
-      const defAction = parseAction(value.default);
-      const androidOk = supportsPlatform(parseAction(selectAction(value, "android")), "android");
-      const desktopOk = supportsPlatform(parseAction(selectAction(value, "desktop")), "desktop");
+      const defAction = parseAction(sampleUri(value.default, vars));
+      const androidOk = supportsPlatform(parseAction(sampleUri(selectAction(value, "android"), vars)), "android");
+      const desktopOk = supportsPlatform(parseAction(sampleUri(selectAction(value, "desktop"), vars)), "desktop");
       return {
         label: definition(defAction.operation).label,
         description: describeAction(defAction),
@@ -65,7 +67,7 @@ export function ActionBindingField({
     const inlineDraft = (() => {
       if (!value) return null;
       try {
-        return toBindingDraft(value);
+        return toBindingDraft(value, vars);
       } catch {
         return { default: defaultActionDraft() };
       }
@@ -96,7 +98,7 @@ export function ActionBindingField({
             value={inlineDraft}
             onChange={(next) => {
               try {
-                onChange(serializeBinding(next));
+                onChange(serializeBinding(next, vars));
               } catch {
                 // 等待用户补全必填参数时暂不覆盖外部合法绑定
               }
@@ -117,7 +119,7 @@ export function ActionBindingField({
         {parsedSummary?.hasDesktopOverride && <Tag color="purple" className="!mr-0">桌面端独立</Tag>}
         <Button
           size="small"
-          onClick={() => setDraft(value ? toBindingDraft(value) : { default: defaultActionDraft() })}
+          onClick={() => setDraft(value ? toBindingDraft(value, vars) : { default: defaultActionDraft() })}
         >
           {value ? "编辑动作" : "配置动作"}
         </Button>

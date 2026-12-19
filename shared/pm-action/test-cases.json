@@ -283,4 +283,36 @@
     "operation": "open_dialog",
     "params": { "dialog": "mini_player_water_settings" }
   }
+,
+  {
+    "uri": "pm://action/appeal_20028?credentialId=abc-123&notificationId=def-456",
+    "operation": "appeal_20028",
+    "params": {
+      "credentialId": "abc-123",
+      "notificationId": "def-456"
+    }
+  },
+  {
+    "uri": "pm://action/appeal_20028?credentialId=abc-123",
+    "operation": "appeal_20028",
+    "params": {
+      "credentialId": "abc-123"
+    }
+  },
+  {
+    "uri": "pm://action/appeal_20028",
+    "error": "INVALID_PARAMS"
+  },
+  {
+    "uri": "pm://action/appeal_20028?notificationId=abc",
+    "error": "INVALID_PARAMS"
+  },
+  {
+    "uri": "pm://action/appeal_20028?credentialId=a%2Fb",
+    "error": "INVALID_PARAMS"
+  },
+  {
+    "uri": "pm://action/appeal_20028?credentialId=abc&notificationId=a%2Fb",
+    "error": "INVALID_PARAMS"
+  }
 ]

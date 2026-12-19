@@ -89,7 +89,7 @@ export function parseAction(uri:string):Action{
     const idx=part.indexOf("=");
     if(idx<1)fail("INVALID_PROTOCOL","动作参数无效");
     const key=part.slice(0,idx);
-    if(!/^[a-z][a-z0-9_]*$/.test(key)||own(params,key))fail("INVALID_PARAMS","动作参数无效或重复");
+    if(!/^[a-z][A-Za-z0-9_]*$/.test(key)||own(params,key))fail("INVALID_PARAMS","动作参数无效或重复");
     const raw=part.slice(idx+1);
     if(!/^(?:[A-Za-z0-9._~-]|%[0-9A-Fa-f]{2})*$/.test(raw))fail("INVALID_PROTOCOL","动作参数未正确编码");
     params[key]=decode(raw);

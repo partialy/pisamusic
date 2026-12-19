@@ -49,6 +49,9 @@ import { upgradeMysqlImSettingsV46 } from "./imSettingsV46Migration";
 import { upgradeMysqlImV47 } from "./imV47Migration";
 import { upgradeMysqlPmDocV48 } from "./pmDocV48Migration";
 import { notificationTables } from "./notificationSchema";
+import { schemaFingerprintV50 } from "./version";
+import { upgradeMysqlNotificationActionStateV51 } from "./notificationActionStateV51Migration";
+import { upgradeMysqlMusicLinkLogsV50 } from "./musicLinkLogsV50Migration";
 import { credentialAuthorizationTables } from "./credentialAuthorizationSchema";
 import { kgCredentialDeviceTable } from "./kgCredentialDeviceSchema";
 import { adminLoginAuditTable } from "./adminLoginAuditSchema";
@@ -67,6 +70,7 @@ import {
   schemaFingerprintV46,
   schemaFingerprintV47,
   schemaFingerprintV48,
+  schemaFingerprintV49,
   schemaFingerprintV38,
   schemaFingerprintV37,
   schemaFingerprintV36,
@@ -292,7 +296,15 @@ export function mysqlMigrationRegistry(client: DbClient, validateRecoveryTable: 
     } },
     { version: 49, up: async (row) => {
       if (Number(row.version) === 48 && row.fingerprint !== schemaFingerprintV48) throw new DatabaseError("DB_SCHEMA_NOT_READY", "v48 Schema 指纹不匹配");
-      await upgradeMysqlTables(client, schemaFingerprint, validateRecoveryTable, 49, "upgrade-v49-notification-center", notificationTables);
+      await upgradeMysqlTables(client, schemaFingerprintV49, validateRecoveryTable, 49, "upgrade-v49-notification-center", notificationTables);
+    } },
+    { version: 50, up: async (row) => {
+      if (Number(row.version) === 49 && row.fingerprint !== schemaFingerprintV49) throw new DatabaseError("DB_SCHEMA_NOT_READY", "v49 Schema 指纹不匹配");
+      await upgradeMysqlMusicLinkLogsV50(client, schemaFingerprintV50, validateRecoveryTable);
+    } },
+    { version: 51, up: async (row) => {
+      if (Number(row.version) === 50 && row.fingerprint !== schemaFingerprintV50) throw new DatabaseError("DB_SCHEMA_NOT_READY", "v50 Schema 指纹不匹配");
+      await upgradeMysqlNotificationActionStateV51(client, schemaFingerprint, validateRecoveryTable);
     } },
   ];
 }

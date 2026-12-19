@@ -31,6 +31,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.DrawableCompat
 import cn.partialy.pm.R
 import cn.partialy.pm.action.PmActionBinding
+import cn.partialy.pm.action.PmActionStateResolver
+import cn.partialy.pm.action.PmActionUiState
 import cn.partialy.pm.ui.widget.PmLoadingAnimationView
 import coil.load
 import coil.transform.RoundedCornersTransformation
@@ -53,6 +55,9 @@ object PmDocRenderer {
         onAction: (PmActionBinding) -> Unit,
         onExternalUrl: ((String) -> Unit)? = null,
         onImageClick: (url: String, alt: String) -> Unit = { url, _ -> showImageLightbox(container.context, url) },
+        actionStates: Map<String, PmActionUiState> = emptyMap(),
+        actionStatus: String? = null,
+        actionLabel: String? = null,
     ) {
         container.removeAllViews()
         val ctx = container.context
@@ -174,14 +179,25 @@ object PmDocRenderer {
                     )
                     block.action?.let { act ->
                         if (PmDocParser.androidOperation(act.binding) != null) {
+                            val state = PmActionStateResolver.resolve(
+                                uri = act.binding.select("android"),
+                                defaultLabel = act.label,
+                                actionStates = actionStates,
+                                legacyStatus = actionStatus,
+                                legacyLabel = actionLabel,
+                            )
                             card.addView(
                                 TextView(ctx).apply {
-                                    text = "${act.label} ›"
+                                    text = if (state.isDisabled) (state.label ?: act.label) else "${state.label ?: act.label} ›"
                                     textSize = 13f
                                     setTypeface(typeface, Typeface.BOLD)
-                                    setTextColor(palette.accent)
+                                    setTextColor(if (state.isDisabled) secondaryText else palette.accent)
+                                    isEnabled = !state.isDisabled
+                                    alpha = if (state.isDisabled) 0.6f else 1f
                                     setPadding(0, dp(ctx, 8), dp(ctx, 8), 0)
-                                    setOnClickListener { onAction(act.binding) }
+                                    if (!state.isDisabled) {
+                                        setOnClickListener { onAction(act.binding) }
+                                    }
                                 },
                             )
                         }
@@ -255,22 +271,39 @@ object PmDocRenderer {
                             ).apply { topMargin = dp(ctx, 12) }
                         }
                         supported.forEachIndexed { aIdx, act ->
+                            val state = PmActionStateResolver.resolve(
+                                uri = act.binding.select("android"),
+                                defaultLabel = act.label,
+                                actionStates = actionStates,
+                                legacyStatus = actionStatus,
+                                legacyLabel = actionLabel,
+                            )
                             bar.addView(
                                 TextView(ctx).apply {
-                                    text = act.label
+                                    text = state.label ?: act.label
                                     textSize = 14f
                                     setTypeface(typeface, Typeface.BOLD)
-                                    setTextColor(Color.WHITE)
                                     gravity = Gravity.CENTER
-                                    background = GradientDrawable(
-                                        GradientDrawable.Orientation.TL_BR,
-                                        intArrayOf(Color.parseColor("#38BDF8"), Color.parseColor("#0077FF")),
-                                    ).apply { cornerRadius = dp(ctx, 14).toFloat() }
+                                    isEnabled = !state.isDisabled
+                                    alpha = if (state.isDisabled) 0.55f else 1f
+                                    if (state.isDisabled) {
+                                        setTextColor(secondaryText)
+                                        background = GradientDrawable().apply {
+                                            cornerRadius = dp(ctx, 14).toFloat()
+                                            setColor(hairline)
+                                        }
+                                    } else {
+                                        setTextColor(Color.WHITE)
+                                        background = GradientDrawable(
+                                            GradientDrawable.Orientation.TL_BR,
+                                            intArrayOf(Color.parseColor("#38BDF8"), Color.parseColor("#0077FF")),
+                                        ).apply { cornerRadius = dp(ctx, 14).toFloat() }
+                                        setOnClickListener { onAction(act.binding) }
+                                    }
                                     layoutParams = LinearLayout.LayoutParams(
                                         LinearLayout.LayoutParams.MATCH_PARENT,
                                         dp(ctx, 44),
                                     ).apply { if (aIdx > 0) topMargin = dp(ctx, 8) }
-                                    setOnClickListener { onAction(act.binding) }
                                 },
                             )
                         }

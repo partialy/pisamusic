@@ -14,6 +14,7 @@ export const DESKTOP_SUPPORTED_OPERATIONS: ReadonlySet<Operation> = new Set([
   "check_update",
   "join_room",
   "open_share",
+  "appeal_20028",
   "set_theme",
   "search",
   "open_playlist",
@@ -29,6 +30,7 @@ export const DESKTOP_SUPPORTED_PAGES: ReadonlySet<string> = new Set([
   "player",
   "announcements",
   "notifications",
+  "contact_author",
   "profile",
   "edit_profile",
   "login",
@@ -37,6 +39,7 @@ export const DESKTOP_SUPPORTED_PAGES: ReadonlySet<string> = new Set([
   "checkin",
   "faq",
   "listening_footprint",
+  "lan_link",
   "concept_vip",
   "cloud_music",
   "playlist_square",
@@ -62,6 +65,7 @@ export const DESKTOP_SUPPORTED_PAGES: ReadonlySet<string> = new Set([
   "cached_songs",
   "local_media_match",
   "local_music_scan",
+  "custom_source",
   "audio_analysis",
   "log_center",
   "dev_debug",
@@ -132,6 +136,7 @@ export const DESKTOP_SETTINGS_OVERLAY_PAGES: ReadonlySet<string> = new Set([
   "favorites_sync",
   "third_party_accounts",
   "labs_settings",
+  "custom_source",
   "diagnostics_settings",
   "log_center",
 ]);
@@ -151,6 +156,8 @@ export const DESKTOP_OVERLAY_PAGES: ReadonlySet<string> = new Set([
   "audio_effect_presets",
   "cached_songs",
   "notifications",
+  "contact_author",
+  "lan_link",
   "player",
   "login",
   ...DESKTOP_SETTINGS_OVERLAY_PAGES,
@@ -172,6 +179,9 @@ export function isDesktopActionSupported(action: Action): boolean {
   }
   if (action.operation === "open_dialog") {
     return DESKTOP_SUPPORTED_DIALOGS.has(action.params.dialog);
+  }
+  if (action.operation === "appeal_20028") {
+    return Boolean(action.params.credentialId?.trim());
   }
   return true;
 }

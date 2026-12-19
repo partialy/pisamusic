@@ -26,6 +26,7 @@ export const schema = {
             "player": "播放页面",
             "announcements": "系统公告",
             "notifications": "站内通知",
+            "contact_author": "联系作者",
             "profile": "个人资料",
             "edit_profile": "编辑个人资料",
             "login": "登录",
@@ -36,6 +37,7 @@ export const schema = {
             "checkin": "签到",
             "faq": "问答",
             "listening_footprint": "听歌足迹",
+            "lan_link": "内网组播",
             "concept_vip": "概念会员",
             "cloud_music": "音乐空间",
             "playlist_square": "歌单广场",
@@ -62,6 +64,7 @@ export const schema = {
             "local_media_match": "本地批量词图匹配",
             "local_music_scan": "本地音乐导入扫描",
             "labs_settings": "实验室",
+            "custom_source": "自定义音源",
             "audio_analysis": "音频分析实验室",
             "nfc_center": "NFC 音乐贴纸",
             "diagnostics_settings": "诊断与日志",
@@ -146,6 +149,7 @@ export const schema = {
             "player",
             "announcements",
             "notifications",
+            "contact_author",
             "profile",
             "edit_profile",
             "login",
@@ -158,6 +162,7 @@ export const schema = {
             "checkin",
             "faq",
             "listening_footprint",
+            "lan_link",
             "concept_vip",
             "cloud_music",
             "playlist_square",
@@ -188,6 +193,7 @@ export const schema = {
           ],
           "实验室与诊断": [
             "labs_settings",
+            "custom_source",
             "audio_analysis",
             "nfc_center",
             "diagnostics_settings",
@@ -413,6 +419,7 @@ export const schema = {
             "backup_restore": "本地备份与恢复",
             "third_party_accounts": "第三方音乐账号",
             "kl_accounts": "KL 多账号管理",
+            "custom_source": "自定义音源",
             "audio_analysis": "音频分析",
             "log_center": "诊断日志中心",
             "fault_report": "立即故障上报",
@@ -499,6 +506,7 @@ export const schema = {
               "kl_accounts"
             ],
             "diagnostics": [
+              "custom_source",
               "audio_analysis",
               "log_center",
               "fault_report",
@@ -862,6 +870,7 @@ export const schema = {
           "required": false,
           "options": {
             "kg": "酷狗音乐",
+            "kg-lite": "酷狗概念版",
             "wy": "网易云音乐",
             "kw": "酷我音乐",
             "qq": "QQ 音乐",
@@ -976,6 +985,33 @@ export const schema = {
           "pattern": "^[0-9a-fA-F-]{32,40}$",
           "label": "分享编号",
           "placeholder": "请输入分享编号"
+        }
+      },
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "requiresUserGesture": true
+    },
+    "appeal_20028": {
+      "label": "萤火计划凭据申诉恢复",
+      "category": "system",
+      "params": {
+        "credentialId": {
+          "type": "string",
+          "required": true,
+          "max": 64,
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "label": "凭据编号",
+          "placeholder": "请输入凭据编号"
+        },
+        "notificationId": {
+          "type": "string",
+          "required": false,
+          "max": 64,
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "label": "通知编号",
+          "placeholder": "请输入通知编号"
         }
       },
       "platforms": [
@@ -1112,7 +1148,7 @@ export function parseAction(uri:string):Action{
     const idx=part.indexOf("=");
     if(idx<1)fail("INVALID_PROTOCOL","动作参数无效");
     const key=part.slice(0,idx);
-    if(!/^[a-z][a-z0-9_]*$/.test(key)||own(params,key))fail("INVALID_PARAMS","动作参数无效或重复");
+    if(!/^[a-z][A-Za-z0-9_]*$/.test(key)||own(params,key))fail("INVALID_PARAMS","动作参数无效或重复");
     const raw=part.slice(idx+1);
     if(!/^(?:[A-Za-z0-9._~-]|%[0-9A-Fa-f]{2})*$/.test(raw))fail("INVALID_PROTOCOL","动作参数未正确编码");
     params[key]=decode(raw);

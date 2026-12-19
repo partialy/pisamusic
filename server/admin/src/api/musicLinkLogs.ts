@@ -1,14 +1,20 @@
 import { fetchWithAuth, parseJson } from "./client";
+export type LinkLogCredentialSummary = {
+  id: string;
+  name: string | null;
+  source: string | null;
+};
 export type MusicLinkLog = {
   id:string; created_at:number; completed_at:number|null; duration_ms:number|null;
   user_id:string|null; user_name:string|null; device_id:string|null; device_kind:string|null; client_ip:string|null;
   source:string|null; song_id:string|null; purpose:string; requested_quality:string|null; effective_quality:string|null;
   cache_status:string|null; cache_hit:number|null; cache_key:string|null; operation_id:string|null; status:string;
   http_status:number|null; error_stage:string|null; error_code:string|null; error_message:string|null;
+  credential_id?:string|null; credentials?:LinkLogCredentialSummary[];
 };
 export type MusicLinkLogDetail=MusicLinkLog & {media_url:string|null;trace_json:string|null;response_json:string|null;has_raw_response?:boolean};
 export type LinkLogRawResponse={id:string;source:string|null;songId:string|null;filename:string;rawJson:string};
-export type LinkLogFilter={from?:number;to?:number;keyword?:string;source?:string;purpose?:string;status?:string;deviceKind?:string;cacheStatus?:string};
+export type LinkLogFilter={from?:number;to?:number;keyword?:string;source?:string;purpose?:string;status?:string;deviceKind?:string;cacheStatus?:string;credentialId?:string};
 export type LogPage={list:MusicLinkLog[];total:number;offset:number;limit:number;hasMore:boolean};
 export type LogOverview={total:number;success:number;failed:number;rejected:number;hits:number;cacheRequests:number;successRate:number|null;cacheHitRate:number|null;writeFailures:number};
 export type LogPolicy={retentionDays:number;writeFailures:number;cleaning:boolean};

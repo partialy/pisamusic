@@ -1,3 +1,4 @@
+import { resolveNotificationActionStates, type NotificationActionState } from "./notificationActionState";
 import { createHash, randomUUID } from "node:crypto";
 import { getAppDb } from "../db/appDb";
 import type { DbClient, DbTransaction } from "../db/core/types";
@@ -23,6 +24,7 @@ import {
   type NotificationTargetType,
   type UserNotificationRow,
 } from "../db/notificationStore";
+import { validateNotificationTemplate, parseNotificationTemplate, renderNotificationTemplate } from "./notificationTemplateDoc";
 import { normalizePagination } from "../utils/pagination";
 import {
   BUILTIN_NOTIFICATION_TEMPLATES,
@@ -35,7 +37,6 @@ import {
   isPmDocCardTone,
   parseStoredPmDoc,
   PmDocValidationError,
-  renderPmDocTemplate,
   serializeStoredPmDoc,
   validatePmDocForPreset,
   type PmDoc,
@@ -70,6 +71,9 @@ export type ClientNotificationListItem = {
 
 export type ClientNotificationDetail = ClientNotificationListItem & {
   templateCode: string | null;
+  actionStates?: Record<string, NotificationActionState>;
+  actionStatus?: "enabled" | "completed";
+  actionLabel?: string | null;
   body: PmDoc;
 };
 
@@ -90,7 +94,6 @@ export type AdminNotificationTemplateView = {
 
 const VALID_CATEGORIES = new Set<NotificationCategory>(["system", "benefit", "interaction"]);
 const VALID_TARGETS = new Set<NotificationTargetType>(["users", "vip", "all"]);
-
 function normalizeCategory(raw: unknown, allowAll = false): NotificationCategory | undefined {
   if (raw === undefined || raw === null || raw === "" || (allowAll && raw === "all")) return undefined;
   if (typeof raw === "string" && VALID_CATEGORIES.has(raw as NotificationCategory)) {
@@ -132,7 +135,7 @@ function toListItem(row: UserNotificationRow): ClientNotificationListItem {
   };
 }
 
-function toDetailItem(row: UserNotificationRow): ClientNotificationDetail {
+function toDetailItem(row: UserNotificationRow, actionState?: Awaited<ReturnType<typeof resolveNotificationActionStates>>): ClientNotificationDetail {
   const body = parseStoredPmDoc(row.body_doc_json, "notification") ?? {
     schemaVersion: 1,
     blocks: [{ type: "paragraph", inlines: [{ type: "text", text: row.summary || row.title }] }],
@@ -140,6 +143,9 @@ function toDetailItem(row: UserNotificationRow): ClientNotificationDetail {
   return {
     ...toListItem(row),
     templateCode: row.template_code ?? null,
+    actionStates: actionState?.actionStates,
+    actionStatus: actionState?.actionStatus,
+    actionLabel: actionState?.actionLabel ?? null,
     body,
   };
 }
@@ -199,7 +205,8 @@ export async function getClientNotificationDetail(
     await markUserNotificationRead(userId, cleanId, now, db);
     row.read_at = now;
   }
-  return toDetailItem(row);
+  const actionState = await resolveNotificationActionStates(row, db);
+  return toDetailItem(row, actionState);
 }
 
 export async function markClientNotificationRead(
@@ -250,6 +257,7 @@ export async function listAdminNotificationTemplates(
         updatedAt: 0,
       };
     }
+    const bodyDoc = parseNotificationTemplate(custom.body_doc_json, builtin.variables) ?? builtin.bodyDoc;
     return {
       code: builtin.code,
       category: custom.category,
@@ -257,7 +265,7 @@ export async function listAdminNotificationTemplates(
       description: custom.description || builtin.description,
       tone: isPmDocCardTone(custom.tone) ? custom.tone : builtin.tone,
       titleTemplate: custom.title_template,
-      bodyDoc: parseStoredPmDoc(custom.body_doc_json, "notification") ?? builtin.bodyDoc,
+      bodyDoc,
       variables: builtin.variables,
       enabled: Number(custom.enabled) === 1,
       customized: true,
@@ -281,7 +289,7 @@ export async function saveAdminNotificationTemplate(
   const enabled = rawBody.enabled === undefined ? true : Boolean(rawBody.enabled);
   let bodyDoc: PmDoc;
   try {
-    bodyDoc = validatePmDocForPreset(rawBody.bodyDoc, "notification");
+    bodyDoc = validateNotificationTemplate(rawBody.bodyDoc, builtin.variables);
   } catch (err) {
     if (err instanceof PmDocValidationError) throw new NotificationError(err.message, err.status);
     throw err;
@@ -370,7 +378,7 @@ export async function sendTemplatedNotification(params: {
   }
 
   const titleTemplate = stored?.title_template ?? builtin.titleTemplate;
-  const rawDoc = stored ? parseStoredPmDoc(stored.body_doc_json, "notification") ?? builtin.bodyDoc : builtin.bodyDoc;
+  const rawDoc = stored ? parseNotificationTemplate(stored.body_doc_json, builtin.variables) ?? builtin.bodyDoc : builtin.bodyDoc;
   const tone = stored && isPmDocCardTone(stored.tone) ? stored.tone : builtin.tone;
   const category = stored?.category ?? builtin.category;
 
@@ -378,10 +386,11 @@ export async function sendTemplatedNotification(params: {
   for (const [k, v] of Object.entries(params.variables)) {
     if (v !== null && v !== undefined) cleanVars[k] = v;
   }
-  const renderedTitle = interpolatePmDocText(titleTemplate, cleanVars).trim().slice(0, 200) || builtin.name;
-  const renderedDoc = renderPmDocTemplate(rawDoc, cleanVars, "notification");
-  const summary = extractPmDocSummary(renderedDoc, 200);
   const id = randomUUID();
+  cleanVars.notificationId = id;
+  const renderedTitle = interpolatePmDocText(titleTemplate, cleanVars).trim().slice(0, 200) || builtin.name;
+  const renderedDoc = renderNotificationTemplate(rawDoc, cleanVars);
+  const summary = extractPmDocSummary(renderedDoc, 200);
   const now = Date.now();
 
   const inserted = await insertUserNotification(

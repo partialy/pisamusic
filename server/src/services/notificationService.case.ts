@@ -222,10 +222,10 @@ test("管理员群发（VIP / 全部）、客户端阅读与一键已读，仅�
   }
 });
 
-test("15 套内置事件模板均可安全插值发送，且事件开关可一键启停业务钩子", async () => {
+test("16 套内置事件模板均可安全插值发送，且事件开关可一键启停业务钩子", async () => {
   const db = await createFixture();
   try {
-    assert.equal(BUILTIN_NOTIFICATION_TEMPLATES.length, 15);
+    assert.equal(BUILTIN_NOTIFICATION_TEMPLATES.length, 16);
     for (const tpl of BUILTIN_NOTIFICATION_TEMPLATES) {
       const vars: Record<string, string> = {};
       for (const v of tpl.variables) vars[v.key] = v.example;
@@ -238,7 +238,7 @@ test("15 套内置事件模板均可安全插值发送，且事件开关可一�
       });
       assert.equal(res.sent, true, `模板 ${tpl.code} 应能正常发送`);
     }
-    assert.equal((await getClientNotificationSummary("u1", db)).unreadCount, 15);
+    assert.equal((await getClientNotificationSummary("u1", db)).unreadCount, 16);
 
     // 通过快速开关关闭 im_muted，禁言操作不再产生新通知
     const disabled = await setAdminNotificationTemplateEnabled("im_muted", false, "admin", db);
@@ -257,4 +257,23 @@ test("15 套内置事件模板均可安全插值发送，且事件开关可一�
   } finally {
     await db.close();
   }
+});
+
+test("20028 template uses standard action and preserves custom layout", async () => {
+  const db = await createFixture();
+  try {
+    const code = "firefly_credential_20028";
+    const initial = (await listAdminNotificationTemplates(db)).find(t => t.code === code)!;
+    const bar = initial.bodyDoc.blocks.find(b => b.type === "action_bar");
+    assert.ok(bar && bar.type === "action_bar");
+    assert.match(bar.actions[0].binding.default, /appeal_20028/);
+    bar.actions[0].label = "Retry";
+    const saved = await saveAdminNotificationTemplate(code, { titleTemplate: initial.titleTemplate, bodyDoc: initial.bodyDoc }, "admin", db);
+    assert.deepEqual(saved.bodyDoc, initial.bodyDoc);
+    const sent = await sendTemplatedNotification({ userId: "u1", templateCode: code, variables: { source: "KG", credentialId: "cred-1" }, db });
+    assert.equal(sent.sent, true);
+    const row = await db.queryOne<{body_doc_json: string}>("SELECT body_doc_json FROM user_notifications WHERE id=?", [sent.notificationId!]);
+    const body = JSON.parse(row!.body_doc_json);
+    assert.equal(body.blocks.find((b: {type: string}) => b.type === "action_bar").actions[0].binding.default, "pm://action/appeal_20028?credentialId=cred-1&notificationId=" + sent.notificationId);
+  } finally { await db.close(); }
 });

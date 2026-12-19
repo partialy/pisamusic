@@ -8,6 +8,10 @@
     <TextView android:id="@+id/sheetTitle" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:text="参与计划" android:textStyle="bold" android:textSize="18sp"
         android:gravity="start|center_vertical" android:textColor="?attr/colorOnSurface" android:paddingVertical="8dp"/>
+    <TextView android:id="@+id/sheetSubtitle" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginBottom="6dp" android:gravity="start"
+        android:textColor="@color/text_secondary" android:textSize="12sp"
+        android:lineSpacingExtra="2dp" android:visibility="gone"/>
     <androidx.core.widget.NestedScrollView android:id="@+id/contentScroll" android:tag="pm_sheet_body"
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:clipToPadding="false" android:scrollbars="none">
