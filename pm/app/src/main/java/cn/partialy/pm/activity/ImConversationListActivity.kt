@@ -359,8 +359,10 @@ class ImConversationListActivity : BaseActivity() {
                 probeArchivedEntry()
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (ex: Exception) {
-                loadErrorMessage = ex.message?.takeIf { it.isNotBlank() } ?: getString(R.string.im_load_failed)
+            } catch (ex: ImApiException) {
+                loadErrorMessage = ex.message.takeIf { it.isNotBlank() } ?: getString(R.string.im_load_failed)
+            } catch (_: Exception) {
+                loadErrorMessage = getString(R.string.im_load_failed)
             } finally {
                 isInitialLoading = false
                 renderList()
@@ -390,8 +392,13 @@ class ImConversationListActivity : BaseActivity() {
                 loadErrorMessage = null
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (ex: Exception) {
-                PmMessage.error(this@ImConversationListActivity, ex.message ?: getString(R.string.im_load_failed))
+            } catch (ex: ImApiException) {
+                PmMessage.error(
+                    this@ImConversationListActivity,
+                    ex.message.takeIf { it.isNotBlank() } ?: getString(R.string.im_load_failed),
+                )
+            } catch (_: Exception) {
+                PmMessage.error(this@ImConversationListActivity, getString(R.string.im_load_failed))
             } finally {
                 binding.imSwipeRefresh.isRefreshing = false
                 isInitialLoading = false

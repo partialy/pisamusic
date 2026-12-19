@@ -403,7 +403,7 @@ class ImUnreadStore(
             val base = _state.value
             if (base.userId.isBlank()) return
             if (base.authorEpoch > 0 && event.authorEpoch != base.authorEpoch) return
-            val currentRevision = base.author?.profileRevision ?: 0
+            val currentRevision = base.author?.profileRevision ?: 0L
             if (event.profileRevision < currentRevision) return
             val updatedAuthor = event.author?.let { it.copy(avatarUrl = resolveUrl(it.avatarUrl)) } ?: return
             val next = base.copy(author = updatedAuthor)
