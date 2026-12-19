@@ -38,9 +38,9 @@ export async function requestSignedGatewayWithCookie<T>(
   const requestHeaders = {
     ...signed.headers,
     ...(body ? { "content-type": options.contentType || "application/json" } : {}),
-    ...(options.privateRequest ? {"cache-control":"no-store"} : {}),
+    ...(options.privateRequest ? { "cache-control": "no-store" } : {}),
     ...(currentCookie ? { [options.credentialHeader || "Cookie"]: currentCookie } : {}),
-    ...(options.bypassCache ? { "x-apicache-bypass": "1" } : {}),
+    ...(options.bypassCache ? { "X-ApiCache-Bypass": "1" } : {}),
   };
   if (!options.privateRequest) logDebugRequest({
     scope: "gateway:cookie",
@@ -59,6 +59,7 @@ export async function requestSignedGatewayWithCookie<T>(
       method,
       headers: requestHeaders,
       body: typeof body === 'string' ? body || undefined : new Uint8Array(body),
+      ...(options.bypassCache || options.privateRequest ? { cache: "no-store" as const } : {}),
       ...(options.privateRequest ? {redirect:'error' as const,signal:AbortSignal.timeout(options.rawBody?180000:30000)} : {}),
     });
     status = response.status;
