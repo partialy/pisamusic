@@ -243,12 +243,6 @@ export default function NotificationCenterPage() {
         tone: editingTpl.tone,
         enabled: editingTpl.enabled,
         bodyDoc: editingTpl.bodyDoc,
-        ...(editingTpl.code === "firefly_credential_20028"
-          ? {
-              retry20028ActionEnabled: Boolean(editingTpl.retry20028ActionEnabled),
-              retry20028ActionLabel: editingTpl.retry20028ActionLabel || "重新校验并启用",
-            }
-          : {}),
       });
       setTemplates((prev) => prev.map((t) => (t.code === saved.code ? saved : t)));
       setEditingTpl(null);
@@ -1049,45 +1043,8 @@ export default function NotificationCenterPage() {
               </div>
             )}
 
-            {editingTpl.code === "firefly_credential_20028" && (
-              <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <div className="text-xs font-medium">20028 重试触发（仅对当前模板有效）</div>
-                    <div className="text-[11px] pisa-text-tertiary">
-                      开启后用户点击通知动作按钮会调用申诉接口重新校验 20028；通过后恢复启用且按钮显示「已启用」并禁用。
-                    </div>
-                  </div>
-                  <Switch
-                    checked={Boolean(editingTpl.retry20028ActionEnabled)}
-                    disabled={tplSaving}
-                    onChange={(checked) =>
-                      setEditingTpl({
-                        ...editingTpl,
-                        retry20028ActionEnabled: checked,
-                        retry20028ActionLabel: editingTpl.retry20028ActionLabel || "重新校验并启用",
-                      })
-                    }
-                  />
-                </div>
-                {editingTpl.retry20028ActionEnabled && (
-                  <div className="space-y-1">
-                    <label className="block text-xs font-medium">动作按钮文案</label>
-                    <Input
-                      value={editingTpl.retry20028ActionLabel ?? "重新校验并启用"}
-                      maxLength={100}
-                      disabled={tplSaving}
-                      placeholder="重新校验并启用"
-                      onChange={(e) =>
-                        setEditingTpl({ ...editingTpl, retry20028ActionLabel: e.target.value })
-                      }
-                    />
-                  </div>
-                )}
-              </div>
-            )}
-
             <PmDocEditor
+              templateVariables={editingTpl.variables}
               value={editingTpl.bodyDoc}
               preset="notification"
               disabled={tplSaving}

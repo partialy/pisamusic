@@ -20,9 +20,6 @@ export type AdminNotificationTemplate = {
   titleTemplate: string;
   bodyDoc: PmDoc;
   variables: NotificationTemplateVariable[];
-  supports20028RetryAction?: boolean;
-  retry20028ActionEnabled?: boolean;
-  retry20028ActionLabel?: string;
   enabled: boolean;
   customized: boolean;
   updatedBy: string;
@@ -90,8 +87,6 @@ export function saveNotificationTemplate(
     tone: PmDocCardTone;
     enabled: boolean;
     bodyDoc: PmDoc;
-    retry20028ActionEnabled?: boolean;
-    retry20028ActionLabel?: string;
   },
 ): Promise<AdminNotificationTemplate> {
   return request<AdminNotificationTemplate>(`/templates/${encodeURIComponent(code)}`, {

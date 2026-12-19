@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import { Alert, Button, Card, Input, Segmented, Select, Space, Tag, Typography } from "antd";
+import { ActionTemplateContext, sampleUri, type ActionTemplateVariable } from "./actionTemplate";
 import type { DefaultOptionType } from "antd/es/select";
 import {
   allowedParamValues,
@@ -28,32 +29,40 @@ export const defaultActionDraft = (): ActionDraft => ({
   params: { page: "discover" },
 });
 
-export function toActionDraft(uri: string): ActionDraft {
-  const action = parseAction(uri);
-  return { operation: action.operation, params: { ...action.params } };
+export function toActionDraft(uri: string, vars: ActionTemplateVariable[] = []): ActionDraft {
+  const action = parseAction(sampleUri(uri, vars));
+  const params = { ...action.params } as Record<string, string>;
+  for (const part of (uri.split("?")[1] ?? "").split("&")) { const i = part.indexOf("="); if (i > 0 && part.includes("{{")) params[part.slice(0,i)] = decodeURIComponent(part.slice(i+1)); }
+  return { operation: action.operation, params };
 }
 
-export function toBindingDraft(binding: ActionBinding): BindingDraft {
-  const clean = parseBinding(binding);
+export function toBindingDraft(binding: ActionBinding, vars: ActionTemplateVariable[] = []): BindingDraft {
+  const clean = binding;
+  parseBinding(sampleBinding(binding, vars));
   return {
-    default: toActionDraft(clean.default),
+    default: toActionDraft(clean.default, vars),
     overrides: Object.fromEntries(
-      Object.entries(clean.overrides ?? {}).map(([p, v]) => [p, toActionDraft(v)]),
+      Object.entries(clean.overrides ?? {}).map(([p, v]) => [p, toActionDraft(v, vars)]),
     ),
   };
 }
 
-export function serializeAction(draft: ActionDraft): string {
-  return buildAction(draft.operation, draft.params as ActionParams<Operation>);
+export function sampleBinding(binding: ActionBinding, vars: ActionTemplateVariable[]): ActionBinding { return { default: sampleUri(binding.default, vars), overrides: Object.fromEntries(Object.entries(binding.overrides ?? {}).map(([k,v]) => [k,sampleUri(v,vars)])) }; }
+export function serializeAction(draft: ActionDraft, vars: ActionTemplateVariable[] = []): string {
+  const params = Object.fromEntries(Object.entries(draft.params).map(([k,v]) => [k, v.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (token, key) => vars.find(x => x.key === key)?.example ?? token)]));
+  const uri = buildAction(draft.operation, params as ActionParams<Operation>);
+  return uri.replace(/([?&])([^=]+)=([^&]*)/g, (part, sep, key) => { const raw = draft.params[key]; return raw?.includes("{{") ? sep+key+"="+encodeURIComponent(raw).replace(/[!'()*]/g, c => "%" + c.charCodeAt(0).toString(16).toUpperCase()).replace(/%7B%7B([a-zA-Z0-9_]+)%7D%7D/g,"{{$1}}") : part; });
 }
 
-export function serializeBinding(draft: BindingDraft): ActionBinding {
-  return parseBinding({
-    default: serializeAction(draft.default),
+export function serializeBinding(draft: BindingDraft, vars: ActionTemplateVariable[] = []): ActionBinding {
+  const binding: ActionBinding = {
+    default: serializeAction(draft.default, vars),
     overrides: Object.fromEntries(
-      Object.entries(draft.overrides ?? {}).map(([p, v]) => [p, serializeAction(v)]),
+      Object.entries(draft.overrides ?? {}).map(([p, v]) => [p, serializeAction(v, vars)]),
     ),
-  });
+  };
+  const validated = parseBinding(sampleBinding(binding, vars));
+  return vars.length ? binding : validated;
 }
 
 const V1_PAGES = new Set([
@@ -75,10 +84,10 @@ function isV2FeatureDraft(draft: ActionDraft): boolean {
   return false;
 }
 
-function preview(draft: ActionDraft, platform?: Platform): { uri: string; error?: string } {
+function preview(draft: ActionDraft, platform?: Platform, vars: ActionTemplateVariable[] = []): { uri: string; error?: string } {
   try {
-    const uri = serializeAction(draft);
-    if (platform && !supportsPlatform(parseAction(uri), platform)) {
+    const uri = serializeAction(draft, vars);
+    if (platform && !supportsPlatform(parseAction(sampleUri(uri, vars)), platform)) {
       const name = platform === "android" ? "Pisa Music手机端" : "Pisa Music桌面端";
       return { uri, error: `${name}不支持此动作或参数组合` };
     }
@@ -164,8 +173,9 @@ export function PmActionEditor({
   onChange: (draft: ActionDraft) => void;
   platform?: Platform;
 }) {
+  const vars = useContext(ActionTemplateContext);
   const def = definition(value.operation);
-  const result = preview(value, platform);
+  const result = preview(value, platform, vars);
 
   const actionGroupOptions = useMemo(() => {
     const categories = schema.categories as Record<Category, string>;
@@ -264,6 +274,7 @@ export function PmActionEditor({
             <Typography.Text className="mb-1 block text-xs">
               {p.label}{p.required ? " *" : ""}
             </Typography.Text>
+            {vars.length > 0 && <Select style={{width:"100%",marginBottom:4}} placeholder="选择模板变量" value={undefined} options={vars.map(v => ({label:v.label,value:"{{"+v.key+"}}"}))} onChange={v => handleParamChange(key,v)} />}
             <Input
               value={value.params[key] ?? ""}
               maxLength={p.max}
@@ -312,12 +323,13 @@ export function ActionBindingEditor({
   onChange?: (draft: BindingDraft) => void;
   compact?: boolean;
 }) {
+  const vars = useContext(ActionTemplateContext);
   const [activeTab, setActiveTab] = useState<BindingTargetTab>("default");
   const emitChange = (next: BindingDraft) => onChange?.(next);
 
   const platformStatus = useMemo(() => {
     try {
-      const serialized = serializeBinding(value);
+      const serialized = sampleBinding(serializeBinding(value, vars), vars);
       return (["android", "desktop"] as const).map((platform) => {
         const uri = selectAction(serialized, platform);
         const action = parseAction(uri);
@@ -334,7 +346,7 @@ export function ActionBindingEditor({
     } catch {
       return null;
     }
-  }, [value]);
+  }, [value, vars]);
 
   const currentOverride = activeTab === "default" ? undefined : value.overrides?.[activeTab];
 
