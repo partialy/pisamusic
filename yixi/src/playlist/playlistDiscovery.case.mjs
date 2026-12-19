@@ -1,5 +1,5 @@
-import test from "node:test";
 import assert from "node:assert/strict";
+import { test } from "vitest";
 import { canMusicSource } from "../musicQuality/musicSourceRuntime.ts";
 test("category scope and independent recommendations", () => {
  const cfg = { enabled: true, capabilities: [] };

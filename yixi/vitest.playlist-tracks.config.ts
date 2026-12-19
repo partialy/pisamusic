@@ -8,7 +8,7 @@ export default defineConfig({
     },
   },
   test: {
-    include: ["src/utils/playlistTracks.test.ts"],
+    include: ["src/utils/playlistTracks.test.ts", "src/playlist/*.case.mjs"],
     environment: "node",
   },
 });

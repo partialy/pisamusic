@@ -7,7 +7,9 @@ import { identityRevision, onAccountIdentityChanged } from "../account/accountId
 import { getAccountSession, getDesktopDeviceClientId, getCachedBootstrapSync, getStartupServiceState } from "../system/systemClient";
 import { canMusicSource } from "../../src/musicQuality/musicSourceRuntime";
 import { QQ_WEB_LOGIN_URL, isQqLoginNavigation, pickQqMusicSession,qqCookiePairs } from "./qqWebLoginPolicy";
-import { qqAccountBaseUrl,validateQqAccount } from "./qqAccountClient";
+import { fetchQqPlaylistCandidates,qqAccountBaseUrl,validateQqAccount } from "./qqAccountClient";
+import { getAppDatabase } from "../database";
+import type { CommonPlaylist } from "../../src/types/song";
 import { emptyWebMusicStatus,type QqWebStatus,type QqRefreshResult } from "../../src/types/webMusicAccount";
 
 type QqSession = { cookie: string; userId: string; status?:QqWebStatus };
@@ -53,6 +55,45 @@ export function getQqWebLoginStatus(): QqStatus {
   }
   return status;
 }
+
+function playlistCacheKey() {
+  return "main:qq-playlist-candidates:" + path.basename(filePath(), ".enc");
+}
+
+function playlistSessionKey(userId: string) {
+  return createHash("sha256").update(JSON.stringify([identityRevision(), revision, userId])).digest("hex");
+}
+
+export function currentQqPlaylistSessionKey() {
+  const data = readQqMusicSession();
+  return enabled() && data ? playlistSessionKey(data.userId) : null;
+}
+
+export async function getQqPlaylistCandidates(refresh = false) {
+  const data = readQqMusicSession();
+  if (!data || !enabled()) {
+    if (refresh) throw new Error("QQ 音乐账号未登录或歌单服务未启用");
+    return { sessionKey: null, items: null };
+  }
+  const expected = revision;
+  const identity = identityRevision();
+  const sessionKey = playlistSessionKey(data.userId);
+  const key = playlistCacheKey();
+  const db = getAppDatabase();
+  if (!refresh) {
+    const cached = db.getSetting<{ userId: string; items: CommonPlaylist[] }>(key)?.value;
+    return { sessionKey, items: cached?.userId === data.userId && Array.isArray(cached.items) ? cached.items : null };
+  }
+  const check = () => {
+    if (revision !== expected || identityRevision() !== identity || readQqMusicSession()?.cookie !== data.cookie || !enabled()) {
+      throw new Error("QQ 账号已变化，请重新拉取歌单");
+    }
+  };
+  const items = await fetchQqPlaylistCandidates(data, check);
+  check();
+  db.setSetting(key, { userId: data.userId, items });
+  return { sessionKey, items };
+}
 let refreshInFlight:{revision:number;identity:number;cookie:string;task:Promise<QqRefreshResult>}|null=null;
 export async function refreshQqWebLogin(renew=true):Promise<QqRefreshResult>{
  const data=readQqMusicSession(),previous=getQqWebLoginStatus();
@@ -83,6 +124,8 @@ export async function loadQqWebLoginStatus(){
 function save(data: QqSession) {
   if (!canEncrypt()) throw new Error("系统安全存储不可用");
   const target = filePath(), temp = target + "." + randomUUID() + ".tmp";
+  const previous = readQqMusicSession();
+  if (previous && previous.userId !== data.userId) getAppDatabase().deleteSetting(playlistCacheKey());
   mkdirSync(path.dirname(target), { recursive: true });
   try {
     writeFileSync(temp, safeStorage.encryptString(JSON.stringify(data)), { mode: 0o600 });
@@ -118,6 +161,7 @@ export function clearQqWebLogin(): QqStatus {
   revision++;
   login?.cancel();
   if (existsSync(filePath())) unlinkSync(filePath());
+  getAppDatabase().deleteSetting(playlistCacheKey());
   return emptyWebMusicStatus("qq");
 }
 export async function openQqWebLogin(): Promise<{ saved: boolean } & QqStatus> {

@@ -13,11 +13,15 @@ setupEnvironmentUserDataPaths();
 import { closeAppDatabase } from "./database";
 import { DesktopLyricManager } from "./desktopLyric/desktopLyricManager";
 import { setupListenTogetherIpc } from "./ipc/listenTogetherIpc";
+import { setupLanLinkIpc, disposeLanLink } from "./ipc/lanLinkIpc";
+import { setupImIpc } from "./im/imIpc";
+import { closeImSocket } from "./im/imSocketManager";
 import { setupLogIpc } from "./ipc/logIpc";
 import { setupClientLogsIpc } from "./ipc/clientLogsIpc";
 import { startClientLogs,stopClientLogs,recordCrashSpool } from "./clientLogs/service";
 import { recordDiagnostic } from "./clientLogs/capture";
 import { setupMusicApiIpc } from "./ipc/musicIpc";
+import { setupCustomSourceIpc } from "./ipc/customSourceIpc";
 import { setupArtistIpc } from "./ipc/artistIpc";
 import { setupPersistenceIpc } from "./ipc/persistenceIpc";
 import { setupSystemIpc } from "./ipc/systemIpc";
@@ -30,6 +34,7 @@ import {
   tryHandleDiscoverDidAttach,
 } from "./ipc/discoverIpc";
 import { setupQaIpc } from "./ipc/qaIpc";
+import { setupNotificationIpc } from "./ipc/notificationIpc";
 import { setupWebHostIpc } from "./ipc/webHostIpc";
 import {
   initWebHostGuestSession,
@@ -253,6 +258,7 @@ function setupAppIpc() {
   setupWindowIpc(() => mainWindow);
   setupDiscoverIpc(() => mainWindow);
   setupQaIpc(() => mainWindow);
+  setupNotificationIpc(() => mainWindow);
   setupWebHostIpc(() => mainWindow);
   setupLogIpc();
   startClientLogs();
@@ -260,6 +266,7 @@ function setupAppIpc() {
   setupSystemIpc(startOnlineServices);
   setupDirectMessageIpc();
   setupMusicApiIpc();
+  setupCustomSourceIpc(() => mainWindow, join(currentDir, "custom-source-worker.js"));
   setupArtistIpc();
   setupPersistenceIpc();
   setupUtilsIpc();
@@ -274,6 +281,8 @@ function setupAppIpc() {
   setupShareIpc();
   setupSyncIpc();
   setupListenTogetherIpc(() => mainWindow);
+  setupLanLinkIpc(() => mainWindow);
+  setupImIpc(() => mainWindow);
   setupUpdaterIpc(() => mainWindow);
   setupMediaCacheIpc();
   setupFaultReportIpc();
@@ -654,6 +663,8 @@ if (!hasSingleInstanceLock) {
     disposePlayerControlsIpc();
     getListeningManager().shutdown();
     closeListenTogetherSocket();
+    void disposeLanLink();
+    closeImSocket();
     closeMediaCache();
     startupWindow?.destroy();
     desktopLyric?.destroy();

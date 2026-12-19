@@ -24,7 +24,8 @@ import {
   registerAccount,
   resetAccountPassword,
   sendAccountEmailCode,
-  sendProfileEmailCode,
+  sendAccountPhoneResetCode,
+  sendProfileContactCode,
   submitFeedback,
   listMyFeedback,
   getMyFeedbackDetail,
@@ -35,6 +36,7 @@ import {
   updateAccountProfile,
 } from "../system/systemClient";
 import { closeListenTogetherSocket } from "../listenTogether/listenTogetherService";
+import { closeImSocket } from "../im/imSocketManager";
 import { onAccountLogout } from "../sync/syncService";
 import { getListeningManager } from "../listening";
 import { getDirectMessageManager } from "../directMessage/directMessageService";
@@ -143,8 +145,8 @@ export function setupSystemIpc(onReconnected: () => void = () => {}) {
   );
 
   ipcMain.handle("account:session", () => publicAccountSession());
-  ipcMain.handle("account:upload-avatar", async () => {
-    const result = await uploadAccountAvatar();
+  ipcMain.handle("account:upload-avatar", async (_event, data?: ArrayBuffer) => {
+    const result = await uploadAccountAvatar(data);
     return { canceled: result.canceled, session: publicAccountSession() };
   });
   ipcMain.handle("account:refresh", async (_event, options?: { forceNetwork?: boolean }) => {
@@ -167,8 +169,9 @@ export function setupSystemIpc(onReconnected: () => void = () => {}) {
   });
   ipcMain.handle("account:logout", async () => {
     getListeningManager().onAccountLogout();
-    // 退出账号前先断开一起听 socket，避免旧账号连接残留
+    // 退出账号前先断开一起听与 IM socket，避免旧账号连接残留
     closeListenTogetherSocket();
+    closeImSocket();
     clearAccountSession();
     getDirectMessageManager().onAccountSessionChanged();
     onAccountLogout();
@@ -176,6 +179,9 @@ export function setupSystemIpc(onReconnected: () => void = () => {}) {
   });
   ipcMain.handle("account:send-email-code", (_event, payload: { email: string; purpose: "register" | "login" | "reset_password" }) =>
     sendAccountEmailCode(payload)
+  );
+  ipcMain.handle("account:send-phone-reset-code", (_event, payload: { phone: string }) =>
+    sendAccountPhoneResetCode(payload.phone)
   );
   ipcMain.handle("account:login-password", async (_event, payload: { identifier: string; password: string }) => {
     const session = await loginAccountByPassword(payload);
@@ -202,7 +208,10 @@ export function setupSystemIpc(onReconnected: () => void = () => {}) {
     return publicAccountSession();
   });
   ipcMain.handle("account:profile-email-code", (_event, payload: { email: string }) =>
-    sendProfileEmailCode(payload)
+    sendProfileContactCode("email", payload.email)
+  );
+  ipcMain.handle("account:profile-phone-code", (_event, payload: { phone: string }) =>
+    sendProfileContactCode("phone", payload.phone)
   );
   ipcMain.handle(
     "account:update-profile",
@@ -212,7 +221,7 @@ export function setupSystemIpc(onReconnected: () => void = () => {}) {
   ipcMain.handle("account:change-password", (_event, payload: { currentPassword: string; newPassword: string }) =>
     changeAccountPassword(payload)
   );
-  ipcMain.handle("account:reset-password", (_event, payload: { email: string; code: string; newPassword: string }) =>
+  ipcMain.handle("account:reset-password", (_event, payload: Parameters<typeof resetAccountPassword>[0]) =>
     resetAccountPassword(payload)
   );
 

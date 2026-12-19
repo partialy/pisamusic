@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="im_canvas_bg">#FBFBFD</color>
+    <color name="im_text_primary">#181B22</color>
+    <color name="im_text_secondary">#667085</color>
+    <color name="im_text_tertiary">#98A2B3</color>
+    <color name="im_hairline">#120F172A</color>
+
+    <!-- 官方置顶柔和淡蓝与官方徽章 -->
+    <color name="im_pinned_row_bg">#100EA5E9</color>
+    <color name="im_official_badge_bg">#1A0EA5E9</color>
+    <color name="im_official_badge_fg">#0369A1</color>
+    <color name="im_pin_tint">#0284C7</color>
+
+    <!-- 未读与单向在线态 -->
+    <color name="im_unread_red">#E64343</color>
+    <color name="im_online_dot">#10B981</color>
+    <color name="im_offline_dot">#98A2B3</color>
+    <color name="im_online_dot_ring">#FBFBFD</color>
+
+    <!-- 顶部专用 IM 横幅 -->
+    <color name="im_banner_glass_tint">#CCFFFFFF</color>
+    <color name="im_banner_fallback_bg">#F5FFFFFF</color>
+    <color name="im_banner_stroke">#140F172A</color>
+
+    <!-- 聊天详情气泡、状态与输入栏（供 Part 2 聊天详情页复用） -->
+    <color name="im_bubble_self_start">#DCF2FF</color>
+    <color name="im_bubble_self_end">#C8E9FF</color>
+    <color name="im_bubble_self_text">#0F2942</color>
+    <color name="im_bubble_peer_bg">#F2F4F8</color>
+    <color name="im_bubble_peer_text">#181B22</color>
+    <color name="im_status_sent">#8A94A6</color>
+    <color name="im_status_read">#0077FF</color>
+    <color name="im_status_failed">#E64343</color>
+    <color name="im_retry_bg">#1AE64343</color>
+    <color name="im_input_bar_bg">#FBFBFD</color>
+    <color name="im_input_field_bg">#F2F4F8</color>
+    <color name="im_send_btn_bg">#0077FF</color>
+    <color name="im_panel_bg">#F6F7FB</color>
+    <color name="im_panel_tile_bg">#FFFFFF</color>
+    <color name="im_muted_bar_bg">#1AF59E0B</color>
+    <color name="im_muted_bar_fg">#B45309</color>
+    <color name="im_archive_bar_bg">#F2F4F8</color>
+    <color name="im_archive_bar_fg">#667085</color>
+</resources>

@@ -18,7 +18,7 @@
             android:layout_width="match_parent"
             android:layout_height="?attr/actionBarSize"
             android:background="@color/settings_page_background"
-            app:navigationIcon="@drawable/ic_back_24"
+            app:navigationIcon="@drawable/ic_chevron_left_24"
             app:title="@string/settings" />
 
     </com.google.android.material.appbar.AppBarLayout>

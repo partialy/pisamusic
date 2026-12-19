@@ -249,8 +249,8 @@ class DownloadTaskRepository @Inject constructor(
     }
 
     /** 限额只暂停尚未取链的任务，已开始传输或本地保存不受影响。 */
-    fun pauseQueuedForDailyLimit(reason: String) = synchronized(stateLock) {
-        _tasks.value.filter { it.status == DownloadTaskStatus.QUEUED }.forEach { task ->
+    fun pauseQueuedForDailyLimit(reason: String, serverOnly:(DownloadTask)->Boolean={true}) = synchronized(stateLock) {
+        _tasks.value.filter { it.status == DownloadTaskStatus.QUEUED && serverOnly(it) }.forEach { task ->
             update(task.id, task.attemptGeneration) {
                 it.copy(status = DownloadTaskStatus.PAUSED, pauseReason = reason)
             }
@@ -291,13 +291,14 @@ class DownloadTaskRepository @Inject constructor(
             actualDownloadSongId = resource.actualSongId,
             actualDownloadQualityKey = resource.choice.toPlaybackQualityKey(),
             downloadResourceIdentity = identity,
+            serverDownloadBatchId = if(resource.localAllowed!=null)null else task.serverDownloadBatchId,
             downloadDowngraded = resource.downgraded,
-            resumeEtag = if (first) null else task.resumeEtag,
-            resumeLastModified = if (first) null else task.resumeLastModified,
-            resumeTotalBytes = if (first) null else task.resumeTotalBytes,
-            resumeQualityKey = if (first) null else task.resumeQualityKey,
-            resumeResourceIdentity = if (first) null else task.resumeResourceIdentity,
-            resumeFileModified = if (first) null else task.resumeFileModified,
+            resumeEtag = if (first || resource.localAllowed != null) null else task.resumeEtag,
+            resumeLastModified = if (first || resource.localAllowed != null) null else task.resumeLastModified,
+            resumeTotalBytes = if (first || resource.localAllowed != null) null else task.resumeTotalBytes,
+            resumeQualityKey = if (first || resource.localAllowed != null) null else task.resumeQualityKey,
+            resumeResourceIdentity = if (first || resource.localAllowed != null) null else task.resumeResourceIdentity,
+            resumeFileModified = if (first || resource.localAllowed != null) null else task.resumeFileModified,
         ))
         true
     }

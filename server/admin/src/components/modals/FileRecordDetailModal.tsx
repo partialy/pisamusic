@@ -45,7 +45,7 @@ export default function FileRecordDetailModal({ file, onClose, onCompress }: Pro
     >
       <FileImagePreview key={file.id} file={file} />
       <div className="pisa-drawer-list">
-        {file.usageType === "account-avatar" && <div className="pisa-drawer-row">
+        {(file.usageType === "account-avatar" || file.usageType === "im-attachment") && <div className="pisa-drawer-row">
           <span className="pisa-drawer-key">关联用户</span>
           <span className="pisa-drawer-val"><FileAvatarOwner file={file} onNavigate={onClose} /></span>
         </div>}

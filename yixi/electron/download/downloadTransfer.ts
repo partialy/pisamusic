@@ -1,6 +1,8 @@
 import { lstat, mkdir, open, stat, unlink } from "node:fs/promises";
 import { diagnosticFetch } from "../clientLogs/diagnosticFetch";
 import path from "node:path";
+import {Readable} from "node:stream";
+import {openCustomMedia} from "../customSource/security/customMediaTransport.ts";
 import { parseFile } from "music-metadata";
 import { getAppDataPath } from "../core/appPaths";
 import type { PersistedDownloadTask } from "../database/downloadTypes";
@@ -52,22 +54,30 @@ export async function validateAudio(filePath: string, expectedSize: number) {
   return { size: info.size, durationMs: Math.round(metadata.format.duration * 1000), extension };
 }
 /** 写入句柄只在本方法持有；返回/抛错前必定关闭，再以实际长度提交检查点。 */
-export async function transferDownload(task: PersistedDownloadTask, url: string, signal: AbortSignal, checkpoint: () => void) {
+export async function transferDownload(task: PersistedDownloadTask, url: string, signal: AbortSignal, checkpoint: () => void, localAllowed?:()=>boolean) {
   await mkdir(downloadCacheRoot(), { recursive: true });
   const part = managedPartPath(task.taskId);
   const lease = await acquireFileLock(part, `transfer:${task.taskId}`, "exclusive", true);
   let handle: Awaited<ReturnType<typeof open>> | undefined;
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  let closeLocal:(()=>void)|undefined;
   try {
     const actual = await readPartSize(task.taskId);
-    const canRange = actual > 0 && actual === task.receivedBytes && task.totalBytes > actual && Boolean(task.validator && task.validatorKind);
+    const canRange = !localAllowed && actual > 0 && actual === task.receivedBytes && task.totalBytes > actual && Boolean(task.validator && task.validatorKind);
     let offset = canRange ? actual : 0;
     const headers: Record<string, string> = {
       "Accept-Encoding": "identity",
       ...musicServiceMediaHeaders(task.downloadResolution?.actualSource??task.source, url),
     };
     if (offset) { headers.Range = `bytes=${offset}-`; headers["If-Range"] = task.validator; }
-    const request = () => diagnosticFetch(url, { headers, signal }, fetch, true);
+    const request = async () => {
+      if(!localAllowed)return diagnosticFetch(url,{headers,signal},fetch,true);
+      if(!localAllowed())throw new DownloadFailure("自定义音源访问权限已变化");
+      const opened=await openCustomMedia(url,undefined,signal);
+      closeLocal=opened.close;
+      if(!localAllowed()){opened.close();throw new DownloadFailure("自定义音源访问权限已变化");}
+      return new Response(Readable.toWeb(opened.stream) as ReadableStream<Uint8Array>,{status:200,headers:{"content-type":opened.contentType,"content-length":String(opened.representation.length)}});
+    };
     let response = await request();
     let current = validator(response.headers);
     const range = response.headers.get("content-range")?.match(/^bytes (\d+)-(\d+)\/(\d+)$/);
@@ -95,7 +105,7 @@ export async function transferDownload(task: PersistedDownloadTask, url: string,
     task.partPath = part;
     task.totalBytes = offset ? task.totalBytes : Number(response.headers.get("content-length")) || 0;
     task.receivedBytes = offset;
-    Object.assign(task,current,{ status: "running", transferComplete: false });
+    Object.assign(task,localAllowed?{validator:"",validatorKind:""}:current,{ status: "running", transferComplete: false });
     checkpoint();
     handle = await open(part, offset ? "a" : "w");
     reader = response.body?.getReader();
@@ -103,7 +113,9 @@ export async function transferDownload(task: PersistedDownloadTask, url: string,
     const started = Date.now(); let lastCheckpoint = 0;
     while (true) {
       if (signal.aborted) throw signal.reason;
+      if(localAllowed&&!localAllowed())throw new DownloadFailure("自定义音源访问权限已变化");
       const { done, value } = await reader.read();
+      if(localAllowed&&!localAllowed())throw new DownloadFailure("自定义音源访问权限已变化");
       if (done) break;
       let written = 0;
       while (written < value.length) { const result = await handle.write(value, written, value.length - written); if (!result.bytesWritten) throw new DownloadFailure("写入音频失败"); written += result.bytesWritten; }
@@ -120,9 +132,10 @@ export async function transferDownload(task: PersistedDownloadTask, url: string,
     if (signal.aborted || error instanceof DownloadFailure) throw error;
     const code = (error as NodeJS.ErrnoException)?.code;
     if (code && /^(ENOSPC|EACCES|EPERM|EROFS|ENOENT|EIO)$/.test(code)) throw new DownloadFailure(`文件写入失败：${code}`);
-    throw new DownloadFailure(error instanceof Error ? error.message : String(error), true);
+    throw new DownloadFailure(localAllowed?"自定义音源媒体传输失败":error instanceof Error ? error.message : String(error), true);
   } finally {
     try {
+      closeLocal?.();
       await reader?.cancel().catch(() => undefined);
       await handle?.close();
       task.receivedBytes = await readPartSize(task.taskId);

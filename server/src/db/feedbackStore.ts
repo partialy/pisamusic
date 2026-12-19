@@ -561,6 +561,19 @@ export async function replyToFeedback(
   }
   const detail = (await readAdminFeedbackDetail(id));
   if (!detail) throw new FeedbackReplyError("not_found", "反馈不存在");
+  const ownerRow = await db.queryOne<{ user_id: string | null }>("SELECT user_id FROM feedback WHERE id = ?", [id]);
+  if (ownerRow?.user_id) {
+    const { sendTemplatedNotification } = await import("../services/notificationService.js");
+    await sendTemplatedNotification({
+      userId: ownerRow.user_id,
+      templateCode: "feedback_replied",
+      dedupeKey: `feedback-reply:${id}`,
+      variables: {
+        feedbackType: detail.feedbackType || "意见反馈",
+        replyExcerpt: input.content.trim().slice(0, 120) || "管理员已回复你的反馈",
+      },
+    }).catch(() => undefined);
+  }
   return detail;
 }
 

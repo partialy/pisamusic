@@ -90,15 +90,16 @@ object SidebarBuiltinKeys {
     const val IMPORT_PLAYLISTS = "import_playlists"
     const val FIREFLY = "firefly"
     const val KL_AUTO = "kl_auto"
+    const val CONTACT_AUTHOR = "contact_author"
     const val LINK_IMPORT = "link_import"
     const val SLEEP_TIMER = "sleep_timer"
     const val THEME = "theme"
 
-    val ORDERED = listOf(IMPORT_PLAYLISTS, FIREFLY, KL_AUTO, LINK_IMPORT, SLEEP_TIMER, THEME)
+    val ORDERED = listOf(IMPORT_PLAYLISTS, FIREFLY, KL_AUTO, CONTACT_AUTHOR, LINK_IMPORT, SLEEP_TIMER, THEME)
 
     fun defaultItems(): List<SidebarBuiltinItemDto> = ORDERED.map(::defaultItem)
 
-    fun defaultEnabled(key: String): Boolean = key != KL_AUTO
+    fun defaultEnabled(key: String): Boolean = key != KL_AUTO && key != CONTACT_AUTHOR
 
     fun defaultItem(key: String): SidebarBuiltinItemDto = SidebarBuiltinItemDto(
         key = key,
@@ -115,6 +116,9 @@ data class SidebarMenuUiState(
     val listSections: List<SidebarListSectionDto> = emptyList(),
     val gridSection: SidebarGridSectionDto = SidebarGridSectionDto(),
     val dismissedBadgeKeys: Set<String> = emptySet(),
+    val imShowEntryBubble: Boolean = false,
+    val imUnreadCount: Int = 0,
+    val notificationUnreadCount: Int = 0,
     val nowMillis: Long = System.currentTimeMillis(),
     val updatedAt: Long = 0L,
 ) {
@@ -124,8 +128,8 @@ data class SidebarMenuUiState(
     val hasGridItems: Boolean
         get() = !isLocalMode && gridSection.enabled && gridSection.items.isNotEmpty()
 
-    /** 三条杠汇总红点：横栏与宫格中存在任意按规则可见的红点 */
-    val hasUnreadOnceRedDot: Boolean
+    /** 侧栏横栏与宫格按规则计算的可见红点（不含 IM 与站内通知未读数字）。 */
+    val hasRuleRedDot: Boolean
         get() {
             if (isLocalMode) return false
             val visibleItems = buildList {
@@ -138,6 +142,18 @@ data class SidebarMenuUiState(
             }
             return visibleItems.any { item -> shouldShowRedDot(item) }
         }
+
+    /** 站内通知 + 联系作者（入口气泡有效时）合并未读消息数，驱动三条杠与底部导航栏数字角标。 */
+    val messageBadgeCount: Int
+        get() {
+            if (isLocalMode) return 0
+            val imCount = if (imShowEntryBubble) imUnreadCount.coerceAtLeast(0) else 0
+            return imCount + notificationUnreadCount.coerceAtLeast(0)
+        }
+
+    /** 三条杠汇总提示（保留兼容）：存在未读数字消息或规则红点时为 true。 */
+    val hasUnreadOnceRedDot: Boolean
+        get() = !isLocalMode && (messageBadgeCount > 0 || imShowEntryBubble || hasRuleRedDot)
 
     fun findBuiltin(key: String): SidebarBuiltinItemDto {
         return builtinItems.firstOrNull { it.key == key }
@@ -182,6 +198,9 @@ class SidebarMenuRepository(
     private var cachedConfig: SidebarMenuConfigDto = loadCachedConfig()
     private var dismissedKeys: Set<String> = cache.readDismissedBadgeKeys()
     private var localMode: Boolean = false
+    private var imShowEntryBubble: Boolean = false
+    private var imUnreadCount: Int = 0
+    private var notificationUnreadCount: Int = 0
 
     private val _state = MutableStateFlow(buildUiState())
     val state: StateFlow<SidebarMenuUiState> = _state.asStateFlow()
@@ -209,6 +228,29 @@ class SidebarMenuRepository(
         synchronized(lock) {
             if (localMode == enabled) return
             localMode = enabled
+            _state.value = buildUiState()
+        }
+    }
+
+    fun setImShowEntryBubble(visible: Boolean) {
+        setImEntryUnread(visible, if (visible) imUnreadCount else 0)
+    }
+
+    fun setImEntryUnread(showBubble: Boolean, unreadCount: Int) {
+        val safeCount = if (showBubble) unreadCount.coerceAtLeast(0) else 0
+        synchronized(lock) {
+            if (imShowEntryBubble == showBubble && imUnreadCount == safeCount) return
+            imShowEntryBubble = showBubble
+            imUnreadCount = safeCount
+            _state.value = buildUiState()
+        }
+    }
+
+    fun setNotificationUnreadCount(count: Int) {
+        val safeCount = count.coerceAtLeast(0)
+        synchronized(lock) {
+            if (notificationUnreadCount == safeCount) return
+            notificationUnreadCount = safeCount
             _state.value = buildUiState()
         }
     }
@@ -348,6 +390,9 @@ class SidebarMenuRepository(
             listSections = cachedConfig.listSections,
             gridSection = effectiveGrid,
             dismissedBadgeKeys = dismissedKeys,
+            imShowEntryBubble = imShowEntryBubble,
+            imUnreadCount = imUnreadCount,
+            notificationUnreadCount = notificationUnreadCount,
             nowMillis = System.currentTimeMillis(),
             updatedAt = cachedConfig.updatedAt,
         )

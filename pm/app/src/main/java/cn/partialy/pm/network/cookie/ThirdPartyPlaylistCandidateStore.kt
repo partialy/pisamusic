@@ -25,6 +25,7 @@ data class ThirdPartyPlaylistCandidate(
         val type = when (source.lowercase()) {
             MusicCookieManager.SOURCE_KG -> CollectedPlaylistType.KG
             MusicCookieManager.SOURCE_WY -> CollectedPlaylistType.WY
+            "qq" -> CollectedPlaylistType.QQ
             else -> error("unsupported candidate source: $source")
         }
         return CollectedPlaylist(
@@ -41,6 +42,7 @@ data class ThirdPartyPlaylistCandidate(
 data class ThirdPartyCandidateSnapshot(
     val items: List<ThirdPartyPlaylistCandidate>,
     val updatedAtBySource: Map<String, Long>,
+    val qqSessionKey: String? = null,
 ) {
     fun hasCacheFor(source: String): Boolean = updatedAtBySource.containsKey(source)
 
@@ -48,8 +50,7 @@ data class ThirdPartyCandidateSnapshot(
 }
 
 /**
- * 三方平台（KG/WY）拉取歌单候选列表的 SQLite 本地缓存。
- * 与 [MusicCookieManager] 同作用域，不绑定 pisamusic 主账号；注销或切换三方账号时清空对应来源缓存。
+ * KG/WY 沿用设备级缓存，QQ 只读取当前 Pisa 和 QQ 账号的候选列表。
  */
 @Singleton
 class ThirdPartyPlaylistCandidateStore @Inject constructor(
@@ -58,14 +59,16 @@ class ThirdPartyPlaylistCandidateStore @Inject constructor(
     private val helper = LocalMusicDbOpenHelper.shared(context.applicationContext)
     private val lock = Any()
 
-    fun getAll(): ThirdPartyCandidateSnapshot = synchronized(lock) {
+    fun getAll(qqCacheSource: String?, qqSessionKey: String?): ThirdPartyCandidateSnapshot = synchronized(lock) {
         val db = helper.readableDatabase
+        val selection = "source IN ('kg', 'wy', ?)"
+        val args = arrayOf(qqCacheSource.orEmpty())
         val items = ArrayList<ThirdPartyPlaylistCandidate>()
         db.query(
             TABLE_CANDIDATES,
             arrayOf("source", "playlist_id", "name", "intro", "cover", "song_count", "updated_at"),
-            null,
-            null,
+            selection,
+            args,
             null,
             null,
             "CASE source WHEN 'kg' THEN 0 WHEN 'wy' THEN 1 ELSE 2 END ASC, sort_order ASC",
@@ -77,7 +80,7 @@ class ThirdPartyPlaylistCandidateStore @Inject constructor(
                 if (source.isBlank() || id.isBlank() || name.isBlank()) continue
                 items.add(
                     ThirdPartyPlaylistCandidate(
-                        source = source,
+                        source = if (source == qqCacheSource) "qq" else source,
                         id = id,
                         name = name,
                         intro = cursor.getString(3).orEmpty(),
@@ -93,8 +96,8 @@ class ThirdPartyPlaylistCandidateStore @Inject constructor(
         db.query(
             TABLE_META,
             arrayOf("source", "updated_at"),
-            null,
-            null,
+            selection,
+            args,
             null,
             null,
             null,
@@ -102,11 +105,11 @@ class ThirdPartyPlaylistCandidateStore @Inject constructor(
             while (cursor.moveToNext()) {
                 val source = cursor.getString(0).orEmpty()
                 if (source.isNotBlank()) {
-                    updatedAtBySource[source] = cursor.getLong(1)
+                    updatedAtBySource[if (source == qqCacheSource) "qq" else source] = cursor.getLong(1)
                 }
             }
         }
-        ThirdPartyCandidateSnapshot(items = items, updatedAtBySource = updatedAtBySource)
+        ThirdPartyCandidateSnapshot(items = items, updatedAtBySource = updatedAtBySource, qqSessionKey = qqSessionKey)
     }
 
     fun replaceSource(
@@ -164,10 +167,11 @@ class ThirdPartyPlaylistCandidateStore @Inject constructor(
     }
 
     private fun normalizeSource(source: String): String =
-        when (source.trim().lowercase()) {
+        when (val key = source.trim().lowercase()) {
             MusicCookieManager.SOURCE_KG -> MusicCookieManager.SOURCE_KG
             MusicCookieManager.SOURCE_WY -> MusicCookieManager.SOURCE_WY
-            else -> error("unsupported candidate source: $source")
+            else -> key.takeIf { it.matches(Regex("qq:[0-9a-f]{64}")) }
+                ?: error("unsupported candidate source: $source")
         }
 
     companion object {
@@ -188,8 +192,8 @@ class ThirdPartyPlaylistCandidateStore @Inject constructor(
         internal fun clearAllInDb(db: SQLiteDatabase) {
             db.beginTransaction()
             try {
-                db.delete(TABLE_CANDIDATES, null, null)
-                db.delete(TABLE_META, null, null)
+                db.delete(TABLE_CANDIDATES, "source IN ('kg', 'wy')", null)
+                db.delete(TABLE_META, "source IN ('kg', 'wy')", null)
                 db.setTransactionSuccessful()
             } finally {
                 db.endTransaction()

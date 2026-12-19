@@ -4,11 +4,20 @@ import { normalizeQqLyricXml } from "./qqLyricXml";
 import { parseQQStructured } from "../../src/utils/common/QQLyricParser";
 import { parsePlaybackWordLyrics, type PlaybackLyricParser } from "../../src/utils/common/playbackLyricParser";
 import { getAllowedPlaybackOptions, getVisibleQualityOptions } from "../../src/musicQuality/musicQualityPolicy";
-import { mapComments, mapQqCommentPage } from "./songCommentMappers";
-import { isByThreadOwner, isReplyToThreadOwner, parseReplyContent } from "../../src/utils/commentFormatter";
+import { mapComments, mapQqCommentPage, mapQqNativeCommentPage } from "./songCommentMappers";
+import { isByThreadOwner, isReplyToThreadOwner, parseReplyContent, resolveReplyNames, sortRepliesByLikes } from "../../src/utils/commentFormatter";
 const song = (mid: string) => ({ mid, name: mid, id: 12, type: 0, file: { media_mid: "MEDIA123" }, album: { mid: "ALBUM123" }, interval: 2 });
 
 describe("song comments", () => {
+  it("ranks replies across pages by likes and keeps loading order for ties", () => {
+    const loaded = mapComments([
+      { commentId: 100, likedCount: 8 }, { commentId: 101, likedCount: 2 },
+      { commentId: 102, likedCount: 8 }, { commentId: 103, likedCount: 15 },
+    ], false, false);
+    expect(sortRepliesByLikes(loaded).map(({ id }) => id)).toEqual(["103", "100", "102", "101"]);
+    expect(loaded.map(({ id }) => id)).toEqual(["100", "101", "102", "103"]);
+  });
+
   it("matches a WY thread owner by IDs when names change or collide", () => {
     const [parent] = mapComments([{ commentId: 100, user: { userId: 101, nickname: "新昵称" } }], false, true);
     const [reply] = mapComments([{ commentId: 102, user: { userId: 103, nickname: "新昵称" }, content: "同意",
@@ -17,20 +26,37 @@ describe("song comments", () => {
     expect(isReplyToThreadOwner(reply, parent)).toBe(true);
     expect(parseReplyContent(reply.content, isReplyToThreadOwner(reply, parent), reply.replyTo)).toEqual({ body: "同意", replyTo: null });
     expect(isByThreadOwner({ ...reply, authorId: "101", author: "旧昵称" }, parent)).toBe(true);
-    const other = { ...reply, replyToCommentId: "104", replyToAuthorId: "103", replyTo: "新昵称" };
-    expect(parseReplyContent(other.content, isReplyToThreadOwner(other, parent), other.replyTo).replyTo).toBe("新昵称");
+    const other = { ...reply, id: "105", authorId: "106", replyToCommentId: "104", replyToAuthorId: "103", replyTo: "旧昵称" };
+    expect(isReplyToThreadOwner(other, parent)).toBe(false);
+    expect(resolveReplyNames([reply, other]).get(other.id)).toBe("新昵称");
+    expect(resolveReplyNames([other]).get(other.id)).toBe("旧昵称");
   });
 
   it("distinguishes KG direct and nested replies using pid, tid and puser_id", () => {
     const [parent] = mapComments([{ id: 100, user_id: 101, user_name: "新昵称" }], true, true);
     const [direct, nested] = mapComments([
-      { id: 102, tid: 100, pid: 0, puser_id: "101", user_id: 103, content: "同意//@旧昵称:原评论" },
-      { id: 104, tid: 100, pid: 102, puser_id: "103", user_id: 101, content: "谢谢//@新昵称:其他人的评论" },
+      { id: 102, tid: 100, pid: 0, puser_id: "101", user_id: 103, user_name: "新昵称", content: "同意//@旧楼主:原评论" },
+      { id: 104, tid: 100, pid: 102, puser_id: "103", user_id: 101, content: "谢谢//@旧昵称:其他人的评论" },
     ], true, false);
     expect(isReplyToThreadOwner({ ...direct, replyToAuthorId: null }, parent)).toBe(true);
     expect(parseReplyContent(direct.content, isReplyToThreadOwner(direct, parent))).toEqual({ body: "同意", replyTo: null });
     expect(isByThreadOwner(nested, parent)).toBe(true);
-    expect(parseReplyContent(nested.content, isReplyToThreadOwner(nested, parent))).toEqual({ body: "谢谢", replyTo: "新昵称" });
+    const names = resolveReplyNames([nested, direct]);
+    expect(parseReplyContent(nested.content, isReplyToThreadOwner(nested, parent), names.get(nested.id)))
+      .toEqual({ body: "谢谢", replyTo: "新昵称" });
+    expect(parseReplyContent(nested.content, false)).toEqual({ body: "谢谢", replyTo: "该用户" });
+    expect(parseReplyContent("谢谢", false, null, true)).toEqual({ body: "谢谢", replyTo: "该用户" });
+    expect(resolveReplyNames([direct, { ...nested, replyToAuthorId: null }]).get(nested.id)).toBe("新昵称");
+    expect(resolveReplyNames([direct, { ...nested, replyToAuthorId: "105" }]).get(nested.id)).toBeUndefined();
+  });
+
+  it("uses QQ ParentComment identity when RepliedComments is missing", () => {
+    const { items } = mapQqNativeCommentPage({ CommentList: { Comments: [
+      { CmId: "1!target*", EncryptUin: "target-key", Nick: "新昵称" },
+      { CmId: "1!reply*", Content: "收到", ParentComment: { CmId: "1!target*", EncryptUin: "target-key", Nick: "旧昵称" } },
+    ] } }, undefined, true);
+    expect(items[1]).toMatchObject({ replyToAuthorId: "target-key", replyToCommentId: "1!target*" });
+    expect(resolveReplyNames(items).get(items[1].id)).toBe("新昵称");
   });
 
   it("keeps QQ's exact cursor and full total without mapping embedded replies", () => {
@@ -100,11 +126,11 @@ describe("QQ native protocol", () => {
     expect(parsePlaybackWordLyrics("qq", "", cases[0][1], false)).toEqual([]);
     expect(parsePlaybackWordLyrics("qq", "", "[00:01.000]Plain LRC", false)).toEqual([]);
   });
-  it("keeps default standard and accepts the configured 17 QQ tiers without enabling absent tiers", () => {
+  it("keeps default standard and enables the configured QQ tiers without requiring VIP", () => {
     const keys = ["aac_48","aac_96","ogg_96","standard","aac_192","ogg_192","high","ogg_320","ultra","lossless","master","dts_x","atmos","atmos_51","atmos_71","dolby","nac"];
     const bootstrap = { musicSources: { qualities: { qq: keys.map((value,rank)=>({key:"qq:"+value,value,label:value,rank:rank<11?rank:-1,downloadable:true})) } } };
     expect(getAllowedPlaybackOptions("qq","vip")).toHaveLength(1);
     expect(getAllowedPlaybackOptions("qq","vip",bootstrap)).toHaveLength(17);
-    expect(getVisibleQualityOptions("qq","account",bootstrap,false).filter(v=>v.enabled)).toHaveLength(1);
+    expect(getVisibleQualityOptions("qq","account",bootstrap,false).filter(v=>v.enabled)).toHaveLength(keys.length);
   });
 });

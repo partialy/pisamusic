@@ -217,9 +217,11 @@ export async function requestProxyLogin(
   const method = options.method ?? "GET";
   const params = options.params ?? {};
   const url = new URL(path.replace(/^\//, ""), endpoint.baseUrl);
-  // 每请求唯一 UUID nonce + 时间戳，必须在网关签名前拼接。
-  url.searchParams.set("timestamp", Date.now().toString());
-  url.searchParams.set("pisa_login_nonce", randomUUID());
+  // 非 QQ 源保留每请求唯一 UUID nonce + 时间戳防缓存；QQ 统一改由 X-ApiCache-Bypass: 1 控制缓存绕过。
+  if (endpoint.source !== "qq") {
+    url.searchParams.set("timestamp", Date.now().toString());
+    url.searchParams.set("pisa_login_nonce", randomUUID());
+  }
 
   const isJsonPost = method === "POST" && endpoint.source !== "qq";
   if (!isJsonPost) {

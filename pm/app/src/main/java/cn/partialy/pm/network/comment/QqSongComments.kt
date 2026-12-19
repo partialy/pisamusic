@@ -58,7 +58,7 @@ internal fun mapQqNativeCommentPage(data: JsonObject, cursor: String?, isReply: 
 
 private fun mapQqNativeComment(row: JsonObject, isReply: Boolean, authenticated: Boolean): SongComment? {
     val id = commentId(row.string("CmId")) ?: return null
-    val target = if (isReply) row.objects("RepliedComments").firstOrNull() else null
+    val target = if (isReply) row.objects("RepliedComments").firstOrNull() ?: row.obj("ParentComment") else null
     return SongComment(
         id = id,
         author = row.string("Nick"),

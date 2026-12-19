@@ -330,13 +330,14 @@ class QqNativeClient @Inject internal constructor(
         return (0 until rows.length()).map { playlistRow(rows.getJSONObject(it).getJSONObject("Playlist").getJSONObject("basic")) }
     }
 
-    suspend fun playlistDetailPage(id: String, page: Int, size: Int): QqPlaylistDetailData {
+    suspend fun playlistDetailPage(id: String, page: Int, size: Int, cookie: String? = null): QqPlaylistDetailData {
         val numeric = id.toLongOrNull()?.takeIf { it > 0 && it.toString() == id }
         require(numeric != null && page in 1..200 && size in 1..100)
         val offset = (page - 1) * size
         val data = call("music.srfDissInfo.DissInfo", "CgiGetDiss", JSONObject()
             .put("disstid", numeric).put("dirid", 0).put("tag", true).put("song_begin", offset)
-            .put("song_num", size).put("userinfo", true).put("orderlist", true).put("onlysonglist", false))
+            .put("song_num", size).put("userinfo", true).put("orderlist", true).put("onlysonglist", false),
+            personalCookie = cookie)
         val info = data.getJSONObject("dirinfo")
         val rows = data.getJSONArray("songlist")
         val total = data.getInt("total_song_num")

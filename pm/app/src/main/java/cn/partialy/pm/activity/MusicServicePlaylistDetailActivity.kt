@@ -112,7 +112,9 @@ class MusicServicePlaylistDetailActivity : BaseDownloadActivity() {
         adapter.showInitialLoading()
         lifecycleScope.launch {
             try {
-                val snapshot = OnlinePlaylistBatchSessionStore.getComplete(intent.getStringExtra("snapshotToken"), source.songType, playlist.id)
+                val snapshot = if (source != MusicServiceSource.QQ || intent.getStringExtra("qqSessionKey") == repository.qqPlaylistSessionKey()) {
+                    OnlinePlaylistBatchSessionStore.getComplete(intent.getStringExtra("snapshotToken"), source.songType, playlist.id)
+                } else null
                 val songs = snapshot ?: repository.playlistTracks(source, playlist.id).map { it.toSongInfo() }
                 complete = true
                 playlist = playlist.copy(count = songs.size)
@@ -122,7 +124,12 @@ class MusicServicePlaylistDetailActivity : BaseDownloadActivity() {
                     description = playlist.intro)
                 syncCollection()
             } catch (cancel: CancellationException) { throw cancel }
-            catch (error: Exception) { adapter.setFirstPageFailed(error) }
+            catch (error: Exception) {
+                adapter.setFirstPageFailed(error)
+                if (source == MusicServiceSource.QQ) {
+                    cn.partialy.pm.ui.message.PmMessage.warning(this@MusicServicePlaylistDetailActivity, R.string.playlist_account_load_failed)
+                }
+            }
         }
     }
 
@@ -161,11 +168,15 @@ class MusicServicePlaylistDetailActivity : BaseDownloadActivity() {
     }
 
     companion object {
-        fun start(context: Context, source: String, id: String, name: String, cover: String, desc: String, count: Int, snapshotToken: String? = null) {
+        fun start(
+            context: Context, source: String, id: String, name: String, cover: String, desc: String, count: Int,
+            snapshotToken: String? = null, qqSessionKey: String? = null,
+        ) {
             if (MusicServiceSource.entries.none { it.platform == source } || id.isBlank()) return
             val intent = Intent(context, MusicServicePlaylistDetailActivity::class.java).apply {
                 putExtra("source", source); putExtra("id", id); putExtra("name", name)
                 putExtra("cover", cover); putExtra("desc", desc); putExtra("count", count); putExtra("snapshotToken", snapshotToken)
+                putExtra("qqSessionKey", qqSessionKey)
             }
             AppActivityTransitions.startMiniPlayerPage(context, intent)
         }

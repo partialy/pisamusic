@@ -224,23 +224,54 @@
                 android:layout_width="wrap_content"
                 android:layout_height="match_parent"
                 android:layout_gravity="end|center_vertical"
+                android:clipChildren="false"
+                android:clipToPadding="false"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
                 android:paddingEnd="8dp">
 
-                <ImageButton
-                    android:id="@+id/mineSearchButton"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
-                    android:background="@android:color/transparent"
-                    android:contentDescription="@string/search"
-                    android:padding="8dp"
-                    android:src="@drawable/ic_search_24"
-                    app:tint="@android:color/white" />
+                <FrameLayout
+                    android:id="@+id/mineNotificationContainer"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:clipChildren="false"
+                    android:clipToPadding="false">
+
+                    <ImageButton
+                        android:id="@+id/mineNotificationButton"
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
+                        android:layout_gravity="center"
+                        android:background="@android:color/transparent"
+                        android:contentDescription="站内通知"
+                        android:padding="8dp"
+                        android:src="@drawable/ic_notifications_24"
+                        app:tint="@android:color/white" />
+
+                    <TextView
+                        android:id="@+id/mineNotificationBadge"
+                        android:layout_width="wrap_content"
+                        android:layout_height="16dp"
+                        android:layout_gravity="top|end"
+                        android:layout_marginTop="3dp"
+                        android:layout_marginEnd="1dp"
+                        android:background="@drawable/bg_im_unread_bubble"
+                        android:fontFeatureSettings="tnum"
+                        android:gravity="center"
+                        android:includeFontPadding="false"
+                        android:minWidth="16dp"
+                        android:paddingHorizontal="4dp"
+                        android:textColor="#FFFFFF"
+                        android:textSize="9.5sp"
+                        android:textStyle="bold"
+                        android:visibility="gone" />
+                </FrameLayout>
 
                 <FrameLayout
                     android:layout_width="48dp"
-                    android:layout_height="48dp">
+                    android:layout_height="48dp"
+                    android:clipChildren="false"
+                    android:clipToPadding="false">
 
                     <ImageButton
                         android:id="@+id/mineMenuButton"
@@ -257,6 +288,24 @@
                         android:layout_marginTop="11dp"
                         android:layout_marginEnd="10dp"
                         android:background="@drawable/bg_sidebar_red_dot"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/mineMenuUnreadBadge"
+                        android:layout_width="wrap_content"
+                        android:layout_height="16dp"
+                        android:layout_gravity="top|end"
+                        android:layout_marginTop="5dp"
+                        android:layout_marginEnd="3dp"
+                        android:background="@drawable/bg_im_unread_bubble"
+                        android:fontFeatureSettings="tnum"
+                        android:gravity="center"
+                        android:includeFontPadding="false"
+                        android:minWidth="16dp"
+                        android:paddingHorizontal="4dp"
+                        android:textColor="#FFFFFF"
+                        android:textSize="9.5sp"
+                        android:textStyle="bold"
                         android:visibility="gone" />
                 </FrameLayout>
             </LinearLayout>

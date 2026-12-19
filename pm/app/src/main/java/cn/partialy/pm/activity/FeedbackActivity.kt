@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.text.InputFilter
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -28,18 +29,20 @@ import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityFeedbackBinding
 import cn.partialy.pm.databinding.ActivityFeedbackRefreshedBinding
+import cn.partialy.pm.databinding.IncludeFeedbackTypePickerBinding
 import cn.partialy.pm.feedback.FeedbackFormRepository
 import cn.partialy.pm.logging.network.diagnostic
 import cn.partialy.pm.logging.upload.LogUploadRepository
 import cn.partialy.pm.model.FeedbackFormConfigDto
-import cn.partialy.pm.ui.dialog.ImagePreviewDialog
-import cn.partialy.pm.ui.dialog.PreviewImageItem
-import cn.partialy.pm.ui.dialog.SettingsOption
-import cn.partialy.pm.ui.dialog.showSettingsOptionPicker
+import cn.partialy.pm.ui.imageeditor.PmImageEditorContract
+import cn.partialy.pm.ui.imageeditor.PmImageEditorRequest
 import cn.partialy.pm.ui.imageupload.ImageUploadController
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.settings.SettingsHeaderController
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredPopupHandle
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredSelect
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredSelectOption
 import cn.partialy.pm.utils.ServerDevicePrefs
 import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.network.auth.AccountSessionStore
@@ -67,12 +70,11 @@ class FeedbackActivity : BaseActivity() {
 
     private lateinit var layoutMode: SettingsPrefs.LayoutMode
     private var header: SettingsHeaderController? = null
+    private var typePopup: PmAnchoredPopupHandle? = null
     private lateinit var views: FeedbackViews
 
     private class FeedbackViews(
-        val typeSelector: View,
-        val typeValueText: android.widget.TextView,
-        val typeHintText: android.widget.TextView,
+        val typePicker: IncludeFeedbackTypePickerBinding,
         val descInputLayout: com.google.android.material.textfield.TextInputLayout,
         val descInput: com.google.android.material.textfield.TextInputEditText,
         val imagesHintText: android.widget.TextView,
@@ -111,26 +113,39 @@ class FeedbackActivity : BaseActivity() {
     }
 
     private val pickedImages = mutableListOf<Uri>()
+    private var imageOwnerId: String? = null
+    private var imageOwnerGeneration = 0L
+    private var replacingImages = false
     private var selectedType: String = ""
     private var submitting: Boolean = false
     private var config: FeedbackFormConfigDto = FeedbackFormRepository.DEFAULT_CONFIG
     private var pendingOpenHistoryAfterLogin: Boolean = false
 
+    private val imageEditorLauncher = registerForActivityResult(PmImageEditorContract()) { result ->
+        if (result == null || !isImageOwnerCurrent()) return@registerForActivityResult
+        val outputUris = result.items.map { it.outputUri }
+        if (replacingImages) {
+            // 编辑期间配置上限可能下调，只替换仍在表单里的位置。
+            outputUris.take(pickedImages.size).forEachIndexed { index, uri -> pickedImages[index] = uri }
+        } else {
+            val remaining = (config.maxImages - pickedImages.size).coerceAtLeast(0)
+            if (outputUris.size > remaining) showImageLimit()
+            pickedImages.addAll(outputUris.take(remaining))
+        }
+        renderImagePreviews()
+    }
+
     private val pickImagesLauncher =
         registerForActivityResult(
             ActivityResultContracts.PickMultipleVisualMedia(MAX_PICK_IMAGES),
         ) { uris ->
-            if (uris.isNullOrEmpty()) return@registerForActivityResult
+            if (uris.isNullOrEmpty() || !isImageOwnerCurrent()) return@registerForActivityResult
             val remaining = config.maxImages - pickedImages.size
+            if (uris.size > remaining) showImageLimit()
             if (remaining <= 0) {
-                PmMessage.warning(this, getString(R.string.feedback_image_count_exceeded, config.maxImages))
                 return@registerForActivityResult
             }
-            if (uris.size > remaining) {
-                PmMessage.warning(this, getString(R.string.feedback_image_count_exceeded, config.maxImages))
-            }
-            pickedImages.addAll(uris.take(remaining))
-            renderImagePreviews()
+            openImageEditor(uris.take(remaining), initialIndex = 0, replaceExisting = false)
         }
 
     private val loginLauncher =
@@ -161,9 +176,7 @@ class FeedbackActivity : BaseActivity() {
             rb.toolbar.setNavigationOnClickListener { finish() }
             rb.feedbackHistoryButton.setOnClickListener { openHistory() }
             views = FeedbackViews(
-                typeSelector = rb.feedbackTypeSelector,
-                typeValueText = rb.feedbackTypeValueText,
-                typeHintText = rb.feedbackTypeHintText,
+                typePicker = rb.feedbackTypePicker,
                 descInputLayout = rb.feedbackDescInputLayout,
                 descInput = rb.feedbackDescInput,
                 imagesHintText = rb.feedbackImagesHintText,
@@ -194,9 +207,7 @@ class FeedbackActivity : BaseActivity() {
             cb.feedbackBackButton.setOnClickListener { finish() }
             cb.feedbackHistoryButton.setOnClickListener { openHistory() }
             views = FeedbackViews(
-                typeSelector = cb.feedbackTypeSelector,
-                typeValueText = cb.feedbackTypeValueText,
-                typeHintText = cb.feedbackTypeHintText,
+                typePicker = cb.feedbackTypePicker,
                 descInputLayout = cb.feedbackDescInputLayout,
                 descInput = cb.feedbackDescInput,
                 imagesHintText = cb.feedbackImagesHintText,
@@ -215,10 +226,23 @@ class FeedbackActivity : BaseActivity() {
             },
         )
 
-        views.typeSelector.setOnClickListener { openTypePicker() }
+        views.typePicker.feedbackTypeSelector.setOnClickListener { openTypePicker() }
+        views.remarkInput.setOnTouchListener { input, event ->
+            if (event.actionMasked == MotionEvent.ACTION_DOWN &&
+                (input.canScrollVertically(-1) || input.canScrollVertically(1))
+            ) {
+                input.parent?.requestDisallowInterceptTouchEvent(true)
+            }
+            false
+        }
 
         config = formRepository.current()
-        selectedType = intent.getStringExtra(EXTRA_INITIAL_TYPE).orEmpty()
+        selectedType = savedInstanceState?.getString(STATE_FEEDBACK_TYPE)
+            ?: intent.getStringExtra(EXTRA_INITIAL_TYPE).orEmpty()
+        imageOwnerId = savedInstanceState?.getString(STATE_IMAGE_OWNER)
+        imageOwnerGeneration = savedInstanceState?.getLong(STATE_IMAGE_GENERATION) ?: 0L
+        replacingImages = savedInstanceState?.getBoolean(STATE_REPLACING_IMAGES) ?: false
+        savedInstanceState?.getStringArrayList(STATE_PICKED_IMAGES)?.mapTo(pickedImages, Uri::parse)
         applyConfig(config)
         renderImagePreviews()
 
@@ -241,9 +265,20 @@ class FeedbackActivity : BaseActivity() {
             return
         }
         header?.refresh()
+        discardStaleImages()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_FEEDBACK_TYPE, selectedType)
+        outState.putString(STATE_IMAGE_OWNER, imageOwnerId)
+        outState.putLong(STATE_IMAGE_GENERATION, imageOwnerGeneration)
+        outState.putBoolean(STATE_REPLACING_IMAGES, replacingImages)
+        outState.putStringArrayList(STATE_PICKED_IMAGES, ArrayList(pickedImages.map(Uri::toString)))
     }
 
     override fun onDestroy() {
+        typePopup?.dismissImmediate()
         header?.release()
         super.onDestroy()
     }
@@ -270,7 +305,6 @@ class FeedbackActivity : BaseActivity() {
         lifecycleScope.launch {
             val latest = withContext(Dispatchers.IO) { runCatching { formRepository.refresh() }.getOrNull() }
             if (latest != null && !isFinishing && !isDestroyed) {
-                config = latest
                 applyConfig(latest)
                 renderImagePreviews()
             }
@@ -278,6 +312,7 @@ class FeedbackActivity : BaseActivity() {
     }
 
     private fun applyConfig(value: FeedbackFormConfigDto) {
+        if (config.types != value.types) typePopup?.dismissImmediate()
         config = value
         val typeOptions = value.types.orEmpty()
         if (typeOptions.none { it.value == selectedType }) {
@@ -298,34 +333,61 @@ class FeedbackActivity : BaseActivity() {
 
     private fun renderTypeSelector() {
         val option = config.types.orEmpty().firstOrNull { it.value == selectedType }
-        views.typeValueText.text = option?.label?.takeIf { it.isNotBlank() }
+        val picker = views.typePicker
+        picker.feedbackTypeValueText.text = option?.label?.takeIf { it.isNotBlank() }
             ?: getString(R.string.feedback_type_placeholder)
         val hint = option?.hint?.trim().orEmpty()
-        views.typeHintText.isVisible = hint.isNotEmpty()
-        views.typeHintText.text = hint
+        picker.feedbackTypeHintText.text = hint
+        picker.feedbackTypeHintText.isVisible = hint.isNotEmpty()
     }
 
     private fun openTypePicker() {
         val options = config.types.orEmpty()
         if (options.isEmpty()) return
-        val selectedIndex = options.indexOfFirst { it.value == selectedType }.coerceAtLeast(0)
-        lifecycleScope.launch {
-            val picked = showSettingsOptionPicker(
-                context = this@FeedbackActivity,
-                title = getString(R.string.feedback_type_selector_title),
-                options = options.map { option ->
-                    SettingsOption(
-                        id = option.value,
-                        label = option.label,
-                        summary = option.hint.takeIf { it.isNotBlank() },
-                    )
-                },
-                selectedIndex = selectedIndex,
-            ) ?: return@launch
-            if (picked.id == selectedType) return@launch
-            selectedType = picked.id
+        val picker = views.typePicker
+        val anchor = picker.feedbackTypeSelector
+        typePopup = PmAnchoredSelect.show(
+            anchor = anchor,
+            options = options.map { PmAnchoredSelectOption(it.value, it.label) },
+            selectedValue = selectedType,
+            arrowView = picker.feedbackTypeArrow,
+            minWidthDp = 120,
+            topOffsetDp = (anchor.height / resources.displayMetrics.density).toInt() + 4,
+        ) { picked ->
+            selectedType = picked
             renderTypeSelector()
         }
+    }
+
+    private fun isImageOwnerCurrent(): Boolean {
+        val session = AccountSessionStore.read(this)
+        return session.loggedIn && session.user.id == imageOwnerId &&
+            AccountSessionStore.libraryGeneration == imageOwnerGeneration
+    }
+
+    private fun discardStaleImages(): Boolean {
+        if (imageOwnerId == null || isImageOwnerCurrent()) return false
+        val hadImages = pickedImages.isNotEmpty()
+        imageOwnerId = null
+        pickedImages.clear()
+        if (hadImages) {
+            renderImagePreviews()
+            PmMessage.warning(this, R.string.feedback_images_account_changed)
+        }
+        return hadImages
+    }
+
+    private fun showImageLimit() {
+        PmMessage.warning(this, getString(R.string.feedback_image_count_exceeded, config.maxImages))
+    }
+
+    private fun openImageEditor(uris: List<Uri>, initialIndex: Int, replaceExisting: Boolean) {
+        replacingImages = replaceExisting
+        imageEditorLauncher.launch(PmImageEditorRequest(
+            uris = uris,
+            initialIndex = initialIndex,
+            validateUploadSources = true,
+        ))
     }
 
     private fun renderImagePreviews() {
@@ -353,13 +415,11 @@ class FeedbackActivity : BaseActivity() {
                     .build()
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 load(uri)
+                contentDescription = getString(R.string.feedback_edit_image, index + 1)
                 setOnClickListener {
-                    ImagePreviewDialog.show(
-                        context = this@FeedbackActivity,
-                        items = pickedImages.map { PreviewImageItem(it) },
-                        initialIndex = index,
-                        title = getString(R.string.feedback_image_preview_title),
-                    )
+                    if (!submitting && !discardStaleImages() && index in pickedImages.indices) {
+                        openImageEditor(pickedImages.toList(), index, replaceExisting = true)
+                    }
                 }
             }
             val deleteSize = (22 * density + 0.5f).toInt()
@@ -381,6 +441,7 @@ class FeedbackActivity : BaseActivity() {
                 contentDescription = getString(R.string.feedback_image_delete)
                 setColorFilter(android.graphics.Color.WHITE)
                 setOnClickListener {
+                    if (submitting) return@setOnClickListener
                     pickedImages.removeAt(index)
                     renderImagePreviews()
                 }
@@ -400,7 +461,16 @@ class FeedbackActivity : BaseActivity() {
                 gravity = android.view.Gravity.CENTER
                 isClickable = true
                 isFocusable = true
+                contentDescription = getString(R.string.feedback_pick_image)
                 setOnClickListener {
+                    if (submitting || discardStaleImages()) return@setOnClickListener
+                    val session = AccountSessionStore.read(this@FeedbackActivity)
+                    if (!session.loggedIn) {
+                        requestLogin()
+                        return@setOnClickListener
+                    }
+                    imageOwnerId = session.user.id
+                    imageOwnerGeneration = AccountSessionStore.libraryGeneration
                     pickImagesLauncher.launch(
                         PickVisualMediaRequest(
                             ActivityResultContracts.PickVisualMedia.ImageOnly,
@@ -421,7 +491,7 @@ class FeedbackActivity : BaseActivity() {
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                 ).apply { topMargin = (4 * density + 0.5f).toInt() }
-                text = getString(R.string.feedback_image_upload)
+                text = getString(R.string.feedback_section_images)
                 textSize = 10f
                 setTextColor(
                     ContextCompat.getColor(this@FeedbackActivity, R.color.feedback_pick_button_icon),
@@ -434,7 +504,8 @@ class FeedbackActivity : BaseActivity() {
     }
 
     private fun onSubmitClicked() {
-        if (submitting) return
+        if (submitting || discardStaleImages()) return
+        val accountGeneration = AccountSessionStore.libraryGeneration
         val session = AccountSessionStore.read(this)
         if (!session.loggedIn) {
             requestLogin()
@@ -459,10 +530,10 @@ class FeedbackActivity : BaseActivity() {
             PmMessage.warning(this, getString(R.string.feedback_remark_too_long, REMARK_MAX_LENGTH))
             return
         }
-        submitFeedback(session.user.id, desc, remark)
+        submitFeedback(session.user.id, accountGeneration, desc, remark)
     }
 
-    private fun submitFeedback(accountId: String, description: String, remark: String) {
+    private fun submitFeedback(accountId: String, accountGeneration: Long, description: String, remark: String) {
         submitting = true
         views.submitButton.isEnabled = false
         views.submitButton.alpha = 0.7f
@@ -487,6 +558,7 @@ class FeedbackActivity : BaseActivity() {
                 val submit: suspend (List<ImageUploadController.PreparedImage>) -> FeedbackSubmitResponse = { prepared ->
                     uploadFeedback(
                         accountId = accountId,
+                        accountGeneration = accountGeneration,
                         type = typeForUpload,
                         description = description,
                         remark = remark,
@@ -554,19 +626,21 @@ class FeedbackActivity : BaseActivity() {
 
     private suspend fun uploadFeedback(
         accountId: String,
+        accountGeneration: Long,
         type: String,
         description: String,
         remark: String,
         device: String,
         images: List<ImageUploadController.PreparedImage>,
     ): FeedbackSubmitResponse {
+        fun accountChanged() = AccountSessionStore.libraryGeneration != accountGeneration
+        val sessionChanged = FeedbackSubmitResponse(false, getString(R.string.feedback_login_required_submit), 401)
         val session = AccountSessionStore.read(this)
-        if (!session.loggedIn || session.user.id != accountId) {
-            return FeedbackSubmitResponse(false, getString(R.string.feedback_login_required_submit), 401)
-        }
+        if (accountChanged() || !session.loggedIn || session.user.id != accountId) return sessionChanged
         val jsonType = "application/json".toMediaTypeOrNull()
         val sessionIds = JSONArray()
         images.forEach { image ->
+            if (accountChanged()) return sessionChanged
             val fileDetails = JSONObject().put("fileSize", image.bytes.size).put("mimeType", image.mimeType)
             val ticketRequest = Request.Builder()
                 .url(serviceDiscoveryManager.resolveApiUrl("/api/feedback/uploads"))
@@ -578,6 +652,7 @@ class FeedbackActivity : BaseActivity() {
                 check(response.isSuccessful && json.optBoolean("success")) { json.optString("msg", "申请反馈图片凭证失败") }
                 json.getJSONObject("data")
             }
+            if (accountChanged()) return sessionChanged
             val rawHeaders = ticket.optJSONObject("headers")
             val headers = rawHeaders?.keys()?.asSequence()?.associateWith { rawHeaders.getString(it) }
             val method = ticket.optString("method").ifBlank { null }
@@ -591,9 +666,7 @@ class FeedbackActivity : BaseActivity() {
             }
             sessionIds.put(ticket.getString("sessionId"))
         }
-        if (AccountSessionStore.read(this).user.id != accountId) {
-            return FeedbackSubmitResponse(false, getString(R.string.feedback_login_required_submit), 401)
-        }
+        if (accountChanged()) return sessionChanged
         val payload = JSONObject().put("feedback_type", type).put("description", description)
             .put("device", device).put("remark", remark).put("imageSessionIds", sessionIds)
         val requestBuilder = Request.Builder()
@@ -674,6 +747,11 @@ class FeedbackActivity : BaseActivity() {
         private const val REMARK_MAX_LENGTH = 500
         private const val EXTRA_INITIAL_TYPE = "feedback_initial_type"
         private const val EXTRA_INITIAL_MESSAGE = "feedback_initial_message"
+        private const val STATE_FEEDBACK_TYPE = "feedback.type"
+        private const val STATE_PICKED_IMAGES = "feedback.images"
+        private const val STATE_IMAGE_OWNER = "feedback.imagesOwner"
+        private const val STATE_IMAGE_GENERATION = "feedback.imagesGeneration"
+        private const val STATE_REPLACING_IMAGES = "feedback.replacingImages"
         private const val QUALITY_UNLOCK_TYPE = "account"
 
         fun start(context: Context) {

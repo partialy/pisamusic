@@ -365,7 +365,7 @@ class DownloadManagementActivity : BaseActivity() {
         editHeaderWrap.isVisible = state.editing
         moreButton.isVisible = !state.editing
         doneButton.isVisible = state.editing
-        backButton.setImageResource(if (state.editing) R.drawable.ic_close_24dp else R.drawable.ic_back_24)
+        backButton.setImageResource(if (state.editing) R.drawable.ic_close_24dp else R.drawable.ic_chevron_left_24)
 
         if (state.editing) {
             editTitleTextView.setText(

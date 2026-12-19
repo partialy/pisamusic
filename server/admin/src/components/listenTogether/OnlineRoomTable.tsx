@@ -16,13 +16,13 @@ import type { ColumnsType } from "antd/es/table";
 import {
   EyeOutlined,
   SearchOutlined,
-  SoundOutlined,
   StopOutlined,
   SyncOutlined,
   UserOutlined,
 } from "@ant-design/icons";
 import type { AdminOnlineRoomListItem } from "../../api/listenTogetherAdmin";
 import { formatSeconds, formatTimestamp } from "../../utils/date";
+import { DEFAULT_MUSIC_COVER_URL, resolveSongCoverUrl } from "../../utils/songCover";
 
 const { Text } = Typography;
 
@@ -144,26 +144,20 @@ export default function OnlineRoomTable({
         };
         return (
           <div className="flex items-center gap-2.5 min-w-0">
-            {r.song.cover ? (
-              <Image
-                src={r.song.cover.replace("{size}", "120")}
-                width={42}
-                height={42}
-                className="rounded-md object-cover shrink-0"
-                style={{ border: "1px solid var(--pisa-page-line)" }}
-                fallback="/static/account-avatars/default.jpg"
-              />
-            ) : (
-              <div
-                className="w-[42px] h-[42px] rounded-md flex items-center justify-center shrink-0"
-                style={{
-                  background: "var(--pisa-page-subtle)",
-                  border: "1px solid var(--pisa-page-line)",
-                }}
-              >
-                <SoundOutlined className="pisa-text-tertiary" />
-              </div>
-            )}
+            {(() => {
+              const coverSrc = resolveSongCoverUrl(r.song.cover, 120);
+              return (
+                <Image
+                  src={coverSrc || DEFAULT_MUSIC_COVER_URL}
+                  width={42}
+                  height={42}
+                  preview={Boolean(coverSrc)}
+                  className="rounded-md object-cover shrink-0"
+                  style={{ border: "1px solid var(--pisa-page-line)" }}
+                  fallback={DEFAULT_MUSIC_COVER_URL}
+                />
+              );
+            })()}
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 min-w-0">
                 <Text strong ellipsis className="text-xs max-w-[148px]" title={r.song.name}>

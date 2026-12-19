@@ -70,7 +70,7 @@
                                 android:layout_height="28dp"
                                 android:layout_gravity="center"
                                 android:contentDescription="@null"
-                                android:src="@drawable/ic_splash_music_note"
+                                android:src="@drawable/ic_music_note_24"
                                 app:tint="@color/discover_violet_accent" />
                         </FrameLayout>
 
@@ -812,7 +812,7 @@
                 android:id="@+id/backButton"
                 style="@style/Widget.Pm.PageLeadingAction"
                 android:contentDescription="@string/cd_back"
-                android:src="@drawable/ic_back_24"
+                android:src="@drawable/ic_chevron_left_24"
                 app:tint="@color/mine_refreshed_text_primary" />
 
             <TextView
@@ -832,7 +832,7 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="统计口径说明"
                 android:padding="9dp"
-                android:src="@drawable/ic_info_24"
+                android:src="@drawable/ic_detail_24"
                 app:tint="@color/mine_refreshed_text_primary" />
         </LinearLayout>
     </LinearLayout>

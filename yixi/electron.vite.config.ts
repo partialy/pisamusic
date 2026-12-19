@@ -33,6 +33,7 @@ export default defineConfig({
       rollupOptions: {
         input: {
           main: resolve(__dirname, "electron/main.ts"),
+          "custom-source-worker": resolve(__dirname, "electron/customSource/runtime/worker.ts"),
           store: resolve(__dirname, "electron/store/index.ts"),
           lyric: resolve(__dirname, "web/lyric-window.html"),
           startup: resolve(__dirname, "web/startup-window.html"),

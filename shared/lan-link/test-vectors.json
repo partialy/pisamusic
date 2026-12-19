@@ -1,0 +1,185 @@
+{
+  "protocol": "pm-lan-link/1",
+  "description": "跨端一致性测试向量（供 Kotlin 单测与 Vitest 共同校验）",
+  "udpClockV1": {
+    "ping": {
+      "pingId": 101,
+      "cSendUs": 92014512000,
+      "expectedHex": "504301010000000000000065000000156c7e0780"
+    },
+    "pong": {
+      "pingId": 101,
+      "cSendUs": 92014512000,
+      "hRecvUs": 184921120310,
+      "hSendUs": 184921120490,
+      "expectedHex": "504301020000000000000065000000156c7e07800000002b0e285e360000002b0e285eea"
+    }
+  },
+  "udpPackets": [
+    {
+      "name": "host_announce_desktop",
+      "json": {
+        "magic": "PMLK",
+        "v": 1,
+        "type": "host_announce",
+        "hostId": "9f2c1b8a-4e21-4d9a-a12c-8c1e7a00b321",
+        "deviceName": "Partial 的桌面电脑",
+        "platform": "windows",
+        "appVersion": "3.4.0",
+        "wsPort": 41235,
+        "pinRequired": true,
+        "clientCount": 2,
+        "maxClients": 8,
+        "nowPlaying": {
+          "title": "晴天",
+          "artist": "周杰伦",
+          "playing": true
+        },
+        "sentAtUs": 184920384912
+      }
+    },
+    {
+      "name": "client_probe_android",
+      "json": {
+        "magic": "PMLK",
+        "v": 1,
+        "type": "client_probe",
+        "clientId": "c7a1d044-1f0a-4a53-b071-6e91c52d1108",
+        "platform": "android",
+        "minVersion": 1,
+        "maxVersion": 1
+      }
+    },
+    {
+      "name": "host_bye",
+      "json": {
+        "magic": "PMLK",
+        "v": 1,
+        "type": "host_bye",
+        "hostId": "9f2c1b8a-4e21-4d9a-a12c-8c1e7a00b321"
+      }
+    }
+  ],
+  "wsMessages": [
+    {
+      "name": "auth_hello",
+      "json": {
+        "v": 1,
+        "type": "auth.hello",
+        "seq": 1,
+        "payload": {
+          "clientId": "c7a1d044-1f0a-4a53-b071-6e91c52d1108",
+          "deviceName": "Xiaomi 15",
+          "platform": "android",
+          "appVersion": "3.4.0",
+          "pin": "4821",
+          "resumeToken": null,
+          "deviceOffsetMs": 0,
+          "capabilities": {
+            "codecs": [
+              "pcm_s16le"
+            ],
+            "sampleRates": [
+              48000
+            ],
+            "outputLatencyHintMs": 42
+          }
+        }
+      }
+    },
+    {
+      "name": "clock_pong",
+      "json": {
+        "v": 1,
+        "type": "clock.pong",
+        "seq": 2,
+        "payload": {
+          "pingId": 101,
+          "cSendUs": 92014512000,
+          "hRecvUs": 184921120310,
+          "hSendUs": 184921120490
+        }
+      }
+    },
+    {
+      "name": "sync_config_update",
+      "json": {
+        "v": 1,
+        "type": "sync.config_update",
+        "seq": 15,
+        "payload": {
+          "driftToleranceMs": 20,
+          "syncBufferMs": 250
+        }
+      }
+    }
+  ],
+  "binaryFrames": [
+    {
+      "name": "audio_epoch7_seq0_epoch_start_2_samples",
+      "header": {
+        "version": 1,
+        "frameType": 1,
+        "codec": 1,
+        "flags": 1,
+        "sampleCount": 2,
+        "epoch": 7,
+        "seq": 0,
+        "playAtHostUs": 184921250000
+      },
+      "pcmS16LeSamples": [
+        0,
+        16384,
+        -16384,
+        32767
+      ],
+      "expectedHex": "504d01010101000200000007000000000000002b0e2a58d00000004000c0ff7f"
+    },
+    {
+      "name": "silence_keepalive_epoch7_seq42",
+      "header": {
+        "version": 1,
+        "frameType": 2,
+        "codec": 1,
+        "flags": 0,
+        "sampleCount": 0,
+        "epoch": 7,
+        "seq": 42,
+        "playAtHostUs": 184922090000
+      },
+      "pcmS16LeSamples": [],
+      "expectedHex": "504d010201000000000000070000002a0000002b0e372a10"
+    }
+  ],
+  "clockSyncCases": [
+    {
+      "name": "symmetric_4ms_rtt",
+      "cSendUs": 1000000,
+      "hRecvUs": 5002000,
+      "hSendUs": 5002200,
+      "cRecvUs": 1004200,
+      "expectedRttUs": 4000,
+      "expectedOffsetUs": 4000000
+    }
+  ],
+  "driftDecisionCases": [
+    {
+      "name": "within_deadband_15ms_tol",
+      "driftMs": 0.3,
+      "driftToleranceMs": 15,
+      "expectedZone": "DEADBAND"
+    },
+    {
+      "name": "soft_resample_15ms_tol",
+      "driftMs": 4.0,
+      "driftToleranceMs": 15,
+      "expectedZone": "SOFT_RESAMPLE"
+    },
+    {
+      "name": "hard_resync_over_tol",
+      "driftMs": -20.0,
+      "driftToleranceMs": 15,
+      "expectedZone": "HARD_RESYNC"
+    }
+  ]
+}

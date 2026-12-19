@@ -1,6 +1,7 @@
 package cn.partialy.pm.ui.mine
 
 import android.view.View
+import android.widget.ImageView
 import cn.partialy.pm.R
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.ui.widget.SongSourceTagBinder
@@ -13,7 +14,7 @@ import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredSelectOption
 object PlaylistSourceFilterPopup {
     fun show(
         anchor: View,
-        arrowView: View? = null,
+        arrowView: ImageView? = null,
         selected: ThirdPartySourceFilter,
         counts: Map<ThirdPartySourceFilter, Int>,
         onSelected: (ThirdPartySourceFilter) -> Unit,
@@ -24,6 +25,7 @@ object PlaylistSourceFilterPopup {
                 ThirdPartySourceFilter.ALL -> null
                 ThirdPartySourceFilter.KG -> { tv -> SongSourceTagBinder.bind(tv, SongType.KG) }
                 ThirdPartySourceFilter.WY -> { tv -> SongSourceTagBinder.bind(tv, SongType.WY) }
+                ThirdPartySourceFilter.QQ -> { tv -> SongSourceTagBinder.bind(tv, SongType.QQ) }
             }
             PmAnchoredSelectOption(
                 value = filter,
@@ -53,5 +55,6 @@ object PlaylistSourceFilterPopup {
         ThirdPartySourceFilter.ALL -> R.string.third_party_import_source_all
         ThirdPartySourceFilter.KG -> R.string.third_party_import_source_kg
         ThirdPartySourceFilter.WY -> R.string.third_party_import_source_wy
+        ThirdPartySourceFilter.QQ -> R.string.third_party_import_source_qq
     }
 }

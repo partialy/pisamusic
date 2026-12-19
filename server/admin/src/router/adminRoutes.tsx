@@ -12,6 +12,7 @@ export type AdminRouteKey =
   | "downloadPermissions"
   | "downloadQuota"
   | "devices"
+  | "imInbox"
   | "musicSources"
   | "musicCredentials"
   | "musicCredentialPool"
@@ -25,6 +26,7 @@ export type AdminRouteKey =
   | "listenTogether"
   | "update"
   | "announcements"
+  | "notifications"
   | "faqs"
   | "content"
   | "appShare"
@@ -56,6 +58,7 @@ export type AdminRouteKey =
   | "authConfig"
   | "websiteRateLimit"
   | "systemSync"
+  | "systemIm"
   | "systemRequestCache"
   | "systemNodes"
   | "systemStorage"
@@ -157,6 +160,7 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
   { key: "tasks", path: "/tasks", title: "任务中心", hideGlobalActions: true },
   { key: "scheduledTasks", path: "/scheduled-tasks", title: "定时任务" },
   { key: "files", path: "/files", title: "文件管理", hideGlobalActions: true },
+  { key: "imInbox", path: "/im-inbox", title: "联系作者", hideGlobalActions: true },
   { key: "qualityCatalog", path: "/quality-catalog", title: "音质目录", hideGlobalActions: true },
 
   {
@@ -314,6 +318,16 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     key: "announcements",
     path: "/announcements",
     title: "公告管理",
+    groupKey: "operation_group",
+    subGroupKey: "operation_publish",
+    groupTitle: GROUP_TITLE_MAP.operation_group,
+    subGroupTitle: SUBGROUP_TITLE_MAP.operation_publish,
+    hideGlobalActions: true,
+  },
+  {
+    key: "notifications",
+    path: "/notifications",
+    title: "通知中心",
     groupKey: "operation_group",
     subGroupKey: "operation_publish",
     groupTitle: GROUP_TITLE_MAP.operation_group,

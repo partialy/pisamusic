@@ -160,7 +160,7 @@
                                 android:contentDescription="@null"
                                 android:importantForAccessibility="no"
                                 android:scaleType="fitCenter"
-                                app:srcCompat="@drawable/ic_login_24"
+                                app:srcCompat="@drawable/ic_import_playlist_24"
                                 app:tint="@color/settings_home_icon_download" />
 
                             <TextView
@@ -266,6 +266,136 @@
                         </LinearLayout>
 
                         <LinearLayout
+                            android:id="@+id/drawerContactAuthorRow"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:contentDescription="@string/drawer_contact_author"
+                            android:focusable="true"
+                            android:gravity="center_vertical"
+                            android:minHeight="48dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="16dp"
+                            android:paddingVertical="10dp"
+                            android:visibility="gone">
+
+                            <androidx.appcompat.widget.AppCompatImageView
+                                android:id="@+id/drawerContactAuthorIcon"
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="14dp"
+                                android:contentDescription="@null"
+                                android:importantForAccessibility="no"
+                                android:scaleType="fitCenter"
+                                app:srcCompat="@drawable/ic_sider_feedback_24"
+                                app:tint="@color/settings_home_icon_playback" />
+
+                            <TextView
+                                android:id="@+id/drawerContactAuthorTitle"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:text="@string/drawer_contact_author"
+                                android:textColor="@color/colorOnBgNormal"
+                                android:textSize="14sp" />
+
+                            <TextView
+                                android:id="@+id/drawerContactAuthorBadge"
+                                android:layout_width="wrap_content"
+                                android:layout_height="18dp"
+                                android:layout_marginStart="8dp"
+                                android:background="@drawable/bg_im_unread_bubble"
+                                android:fontFeatureSettings="tnum"
+                                android:gravity="center"
+                                android:includeFontPadding="false"
+                                android:minWidth="18dp"
+                                android:paddingHorizontal="5dp"
+                                android:textColor="#FFFFFF"
+                                android:textSize="10.5sp"
+                                android:textStyle="bold"
+                                android:visibility="gone"
+                                tools:text="3"
+                                tools:visibility="visible" />
+
+                            <androidx.appcompat.widget.AppCompatImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:layout_marginStart="6dp"
+                                android:contentDescription="@null"
+                                android:importantForAccessibility="no"
+                                app:srcCompat="@drawable/ic_chevron_right_24"
+                                app:tint="@color/text_secondary" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/drawerNotificationsRow"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:contentDescription="站内通知"
+                            android:focusable="true"
+                            android:gravity="center_vertical"
+                            android:minHeight="48dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="16dp"
+                            android:paddingVertical="10dp"
+                            android:visibility="gone">
+
+                            <androidx.appcompat.widget.AppCompatImageView
+                                android:id="@+id/drawerNotificationsIcon"
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="14dp"
+                                android:contentDescription="@null"
+                                android:importantForAccessibility="no"
+                                android:scaleType="fitCenter"
+                                app:srcCompat="@drawable/ic_notifications_24"
+                                app:tint="@color/settings_home_icon_download" />
+
+                            <TextView
+                                android:id="@+id/drawerNotificationsTitle"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:text="站内通知"
+                                android:textColor="@color/colorOnBgNormal"
+                                android:textSize="14sp" />
+
+                            <TextView
+                                android:id="@+id/drawerNotificationsBadge"
+                                android:layout_width="wrap_content"
+                                android:layout_height="18dp"
+                                android:layout_marginStart="8dp"
+                                android:background="@drawable/bg_im_unread_bubble"
+                                android:fontFeatureSettings="tnum"
+                                android:gravity="center"
+                                android:includeFontPadding="false"
+                                android:minWidth="18dp"
+                                android:paddingHorizontal="5dp"
+                                android:textColor="#FFFFFF"
+                                android:textSize="10.5sp"
+                                android:textStyle="bold"
+                                android:visibility="gone"
+                                tools:text="3"
+                                tools:visibility="visible" />
+
+                            <androidx.appcompat.widget.AppCompatImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:layout_marginStart="6dp"
+                                android:contentDescription="@null"
+                                android:importantForAccessibility="no"
+                                app:srcCompat="@drawable/ic_chevron_right_24"
+                                app:tint="@color/text_secondary" />
+                        </LinearLayout>
+
+                        <LinearLayout
                             android:id="@+id/drawerLinkImportRow"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
@@ -357,6 +487,52 @@
                                 android:visibility="gone"
                                 tools:text="09:42"
                                 tools:visibility="visible" />
+
+                            <androidx.appcompat.widget.AppCompatImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:layout_marginStart="6dp"
+                                android:contentDescription="@null"
+                                android:importantForAccessibility="no"
+                                app:srcCompat="@drawable/ic_chevron_right_24"
+                                app:tint="@color/text_secondary" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/drawerLanLinkRow"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:contentDescription="@string/lan_link_title"
+                            android:focusable="true"
+                            android:gravity="center_vertical"
+                            android:minHeight="48dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="16dp"
+                            android:paddingVertical="10dp">
+
+                            <androidx.appcompat.widget.AppCompatImageView
+                                android:id="@+id/drawerLanLinkIcon"
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="14dp"
+                                android:contentDescription="@null"
+                                android:importantForAccessibility="no"
+                                android:scaleType="fitCenter"
+                                app:srcCompat="@drawable/ic_link_device_24"
+                                app:tint="@color/search_brand" />
+
+                            <TextView
+                                android:id="@+id/drawerLanLinkTitle"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:text="@string/lan_link_title"
+                                android:textColor="@color/colorOnBgNormal"
+                                android:textSize="14sp" />
 
                             <androidx.appcompat.widget.AppCompatImageView
                                 android:layout_width="20dp"

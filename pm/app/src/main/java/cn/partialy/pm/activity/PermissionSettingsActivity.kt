@@ -38,7 +38,7 @@ class PermissionSettingsActivity : SubSettingsActivity() {
                 SubSettingsItem.Info(
                     id = "permission_info",
                     title = getString(R.string.permission_settings_summary),
-                    iconRes = R.drawable.ic_info_24,
+                    iconRes = R.drawable.ic_detail_24,
                     iconTone = SettingsTone.NEUTRAL,
                 ),
             ),

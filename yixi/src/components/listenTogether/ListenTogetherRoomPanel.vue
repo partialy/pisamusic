@@ -131,7 +131,7 @@ import type { ListenTogetherMember } from "@/types/listenTogether";
 import { buildListenTogetherJoinLink } from "@/listenTogether/listenTogetherShareLink";
 import { fromListenTogetherSong } from "@/listenTogether/listenTogetherSong";
 import { defaultSongCover, getSongCover } from "@/utils/common";
-import defaultAvatar from "@/assets/defaultAdminAvatar.jpg";
+import defaultAvatar from "@/assets/pisamusic_icon_1024.png";
 
 const emit = defineEmits<{
   left: [];

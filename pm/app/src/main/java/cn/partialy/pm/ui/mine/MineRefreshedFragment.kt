@@ -35,7 +35,6 @@ import cn.partialy.pm.activity.LoginActivity
 import cn.partialy.pm.activity.LovedSongsPlaylistActivity
 import cn.partialy.pm.activity.MainActivity
 import cn.partialy.pm.activity.PlaylistManagementActivity
-import cn.partialy.pm.activity.SearchActivity
 import cn.partialy.pm.activity.ThirdPartyPlaylistImportActivity
 import cn.partialy.pm.databinding.FragmentMineRefreshedBinding
 import cn.partialy.pm.ui.widget.PmCapsuleItem
@@ -51,10 +50,14 @@ import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.network.config.ConfigManager
 import cn.partialy.pm.network.cookie.ThirdPartyAccountsRepository
 import cn.partialy.pm.network.cookie.WyCookieRepository
+import cn.partialy.pm.notification.NotificationCenterActivity
+import cn.partialy.pm.notification.NotificationUnreadStore
 import cn.partialy.pm.player.MusicController
 import cn.partialy.pm.ui.collapsing.CollapsingHeaderPolicy
 import cn.partialy.pm.ui.dialog.LocalPlaylistCreateDialog
+import cn.partialy.pm.ui.drawer.SidebarMenuBadgeBinder
 import cn.partialy.pm.ui.drawer.SidebarMenuRepository
+import cn.partialy.pm.ui.im.ImFormatters
 import cn.partialy.pm.ui.home.MainBottomChromeHost
 import cn.partialy.pm.ui.home.DrawerSwipeHitPolicy
 import cn.partialy.pm.ui.home.drawerSwipeContains
@@ -308,6 +311,7 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         }
         cn.partialy.pm.ui.credentialcontribution.bindContributorBadge(b.contributorBadge, session.user, session.loggedIn, onPhoto = true)
         applyListeningSummary()
+        renderNotificationEntry()
     }
 
     override fun restoreSystemBarStyleForCurrentHeader() {
@@ -345,8 +349,8 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         binding.mineMenuButton.setOnClickListener {
             (activity as? MainActivity)?.openMainDrawer()
         }
-        binding.mineSearchButton.setOnClickListener {
-            SearchActivity.start(requireActivity())
+        binding.mineNotificationButton.setOnClickListener {
+            openNotificationEntry()
         }
         binding.profileIdentityContainer.setOnClickListener { openAccountEntry() }
         binding.mineHeaderAccountEntry.setOnClickListener { openAccountEntry() }
@@ -524,7 +528,17 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
                 }
                 launch {
                     sidebarMenuRepository.state.collect { state ->
-                        _binding?.mineMenuRedDot?.isVisible = state.hasUnreadOnceRedDot
+                        SidebarMenuBadgeBinder.bind(
+                            state = state,
+                            redDot = _binding?.mineMenuRedDot,
+                            badgeView = _binding?.mineMenuUnreadBadge,
+                        )
+                        renderNotificationEntry()
+                    }
+                }
+                launch {
+                    NotificationUnreadStore.unreadCount.collect {
+                        renderNotificationEntry()
                     }
                 }
                 launch {
@@ -683,7 +697,7 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         } else {
             ContextCompat.getColor(requireContext(), R.color.mine_refreshed_text_primary)
         }
-        b.mineSearchButton.setColorFilter(iconColor)
+        b.mineNotificationButton.setColorFilter(iconColor)
         b.mineMenuButton.setColorFilter(iconColor)
         applyStatusBarIconStyle(state.usePhotoWhiteIcons)
 
@@ -850,6 +864,34 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         } else {
             LoginActivity.start(hostActivity)
         }
+    }
+
+    private fun openNotificationEntry() {
+        val hostActivity = requireActivity()
+        if (configManager.isLocalMode() || sidebarMenuRepository.state.value.isLocalMode) return
+        if (AccountSessionStore.read(hostActivity).loggedIn) {
+            NotificationCenterActivity.start(hostActivity)
+        } else {
+            LoginActivity.start(hostActivity)
+        }
+    }
+
+    private fun renderNotificationEntry() {
+        val b = _binding ?: return
+        val localMode = configManager.isLocalMode() || sidebarMenuRepository.state.value.isLocalMode
+        b.mineNotificationContainer.isVisible = !localMode
+        if (localMode) {
+            b.mineNotificationBadge.isVisible = false
+            return
+        }
+        val loggedIn = AccountSessionStore.read(requireContext()).loggedIn
+        val badgeText = if (loggedIn) {
+            ImFormatters.formatBadgeCount(NotificationUnreadStore.count)
+        } else {
+            ""
+        }
+        b.mineNotificationBadge.text = badgeText
+        b.mineNotificationBadge.isVisible = badgeText.isNotEmpty()
     }
 
     private fun applyListeningSummary() {

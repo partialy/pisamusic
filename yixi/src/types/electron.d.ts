@@ -1,6 +1,7 @@
 import type { LibraryIdentity, UnassociatedPreview, LibraryImportResult } from "./accountLibrary";
 import type { AppShareResult } from "./appShare";
 import type {
+  AccountPasswordResetPayload,
   AccountUser,
   ContributorGrowth,
   LoginPageNotice,
@@ -459,12 +460,6 @@ type AccountPasswordChangePayload = {
   newPassword: string;
 };
 
-type AccountPasswordResetPayload = {
-  email: string;
-  code: string;
-  newPassword: string;
-};
-
 type SearchHistoryItem = {
   id: number;
   keyword: string;
@@ -618,6 +613,7 @@ type PlaylistTracksParams = {
   source: "kg" | "wy" | import("../musicQuality/musicSourceRuntime").MusicServiceSource;
   id: string;
   publicOnly?: boolean;
+  expectedSessionKey?: string | null;
   forceRefresh?: boolean;
   offset?: number;
   page?: number;
@@ -824,7 +820,29 @@ type ShortcutRegistrationResult = {
   reason?: string;
 };
 
+type CustomSourceRegistry = import("../../electron/customSource/types").Registry;
+type CustomSourceRecord = import("../../electron/customSource/types").ScriptRecord;
+type CustomSourceCapability = import("../../electron/customSource/types").Capability;
+type CustomSourceMode = import("../../electron/customSource/types").ProviderMode;
+type CustomSourcePreview = {token:string;metadata:import("../../electron/customSource/types").ScriptMetadata;sha256:string;bytes:number};
+
 type ElectronIpcApi = {
+  customSourceList(): Promise<CustomSourceRegistry>;
+  customSourceConfigureDownload(mode:CustomSourceMode): Promise<CustomSourceRegistry>;
+  customSourceConfigure(enabled:boolean,mode:CustomSourceMode): Promise<CustomSourceRegistry>;
+  customSourceSetEnabled(id:string,enabled:boolean): Promise<CustomSourceRegistry>;
+  customSourceReorder(ids:string[]): Promise<CustomSourceRegistry>;
+  customSourcePreviewFile(updateId?:string): Promise<CustomSourcePreview|null>;
+  customSourcePreviewUrl(url:string,updateId?:string): Promise<CustomSourcePreview>;
+  customSourceCheckUpdate(id:string): Promise<CustomSourcePreview>;
+  customSourcePreviewRollback(id:string): Promise<CustomSourcePreview>;
+  customSourceConfirm(token:string): Promise<CustomSourceRecord>;
+  customSourceCancel(token:string): Promise<void>;
+  customSourceDelete(id:string): Promise<CustomSourceRegistry>;
+  customSourceReadCode(id:string): Promise<string>;
+  customSourceTest(id:string): Promise<CustomSourceCapability[]>;
+  customSourceExport(id:string): Promise<boolean>;
+  onCustomSourceChanged(callback:(revision:number)=>void): ()=>void;
   minimizeWindow: () => void;
   maximizeWindow: () => void;
   closeWindow: () => void;
@@ -920,16 +938,86 @@ type ElectronIpcApi = {
   markFeedbackRepliesRead: (payload: { ids: string[] }) => Promise<number>;
   takeUnreadFeedbackReplies: (consume?: boolean, fresh?: boolean) => Promise<UnreadFeedbackReplies | null>;
   getAccountSession: () => Promise<AccountSession>;
-  uploadAccountAvatar: () => Promise<AccountAvatarUploadResult>;
+  uploadAccountAvatar: (data?: ArrayBuffer) => Promise<AccountAvatarUploadResult>;
   refreshAccountSession: (options?: { forceNetwork?: boolean }) => Promise<AccountSession>;
   logoutAccount: () => Promise<AccountSession>;
   sendAccountEmailCode: (payload: AccountEmailCodePayload) => Promise<AccountEmailCodeResult>;
+  sendAccountPhoneResetCode: (payload: { phone: string }) => Promise<AccountEmailCodeResult>;
   loginAccountByPassword: (payload: AccountPasswordLoginPayload) => Promise<AccountSession>;
   loginAccountByCode: (payload: AccountCodeLoginPayload) => Promise<AccountSession>;
   registerAccount: (payload: AccountRegisterPayload) => Promise<AccountSession>;
   listUnreadDirectMessages: () => Promise<DirectMessageUnreadPage>;
   dismissDirectMessage: (id: string) => void;
+
+  // 联系作者 IM
+  getImConfig: () => Promise<import("./im").ImUserConfigDto>;
+  ensureImAuthorConversation: () => Promise<import("./im").ImEnsureAuthorConversationResult>;
+  listImConversations: (params?: {
+    offset?: number;
+    limit?: number;
+    archived?: boolean;
+    keyword?: string;
+  }) => Promise<import("./im").ImPaginatedConversations>;
+  listImMessages: (params: {
+    conversationId: string;
+    offset?: number;
+    limit?: number;
+    snapshotSeq?: number;
+    afterSeq?: number;
+  }) => Promise<import("./im").ImMessagesPageDto>;
+  sendImMessage: (params: {
+    conversationId: string;
+    clientMessageId: string;
+    content?: string;
+    messageType?: import("./im").ImMessageType;
+    fileId?: string;
+    isOriginal?: boolean;
+  }) => Promise<import("./im").ImSendMessageResultDto>;
+  moderateImMessage: (params: {
+    conversationId: string;
+    messageId: string;
+    action: import("./im").ImMessageModerationAction;
+  }) => Promise<import("./im").ImModerateMessageResultDto>;
+  markImConversationRead: (params: {
+    conversationId: string;
+    throughSeq: number;
+  }) => Promise<import("./im").ImMarkReadResultDto>;
+  getImUnreadSummary: () => Promise<import("./im").ImUnreadSummaryDto>;
+  muteImUser: (params: {
+    userId: string;
+    mutedUntil?: number | null;
+    reason?: string;
+  }) => Promise<import("./im").ImMuteInfo & { userId: string }>;
+  unmuteImUser: (userId: string) => Promise<{ userId: string; removed: boolean }>;
+  connectImSocket: () => Promise<{ ok: boolean; msg?: string }>;
+  disconnectImSocket: () => Promise<boolean>;
+  syncImSocket: (params?: { offset?: number; limit?: number }) => Promise<import("./im").ImSocketAck<import("./im").ImSyncAckData>>;
+  setImViewState: (payload: { modalOpen?: boolean; activeConversationId?: string }) => void;
+  pickImLocalFile: () => Promise<{ filePath: string; fileName: string; fileSize: number; mimeType: string } | null>;
+  uploadImAttachment: (input: {
+    uploadId: string;
+    conversationId: string;
+    kind: "image" | "file";
+    fileName: string;
+    mimeType: string;
+    data?: ArrayBuffer;
+    filePath?: string;
+    sendOriginal?: boolean;
+    policy?: Partial<import("./im").ImAttachmentPolicyDto> | null;
+  }) => Promise<import("./im").ImAttachmentUploadResult>;
+  handleImAttachmentFileAction: (params: {
+    url: string;
+    fileName: string;
+    fileId?: string;
+    action: "open" | "reveal" | "save-as";
+  }) => Promise<{ ok: boolean; path?: string; canceled?: boolean }>;
+  onImConnection: (callback: (event: import("./im").ImConnectionEvent) => void) => () => void;
+  onImEvent: (callback: (payload: import("./im").ImServerPushEvent) => void) => () => void;
+  onImUploadProgress: (callback: (payload: import("./im").ImUploadProgressEvent) => void) => () => void;
+  onImOpenConversation: (callback: (payload: { conversationId: string }) => void) => () => void;
+  onImInAppNotify: (callback: (payload: import("./im").ImInAppNotifyPayload) => void) => () => void;
   sendProfileEmailCode: (payload: { email: string }) => Promise<AccountEmailCodeResult>;
+  sendProfilePhoneCode: (payload: { phone: string }) => Promise<AccountEmailCodeResult>;
   updateAccountProfile: (payload: AccountProfileUpdatePayload) => Promise<AccountSession>;
   changeAccountPassword: (payload: AccountPasswordChangePayload) => Promise<{ updated: boolean }>;
   resetAccountPassword: (payload: AccountPasswordResetPayload) => Promise<{ updated: boolean }>;
@@ -947,7 +1035,8 @@ type ElectronIpcApi = {
   searchMusic: <T = any>(payload: MusicSearchParams) => Promise<T>;
   searchSuggest: (payload: MusicSuggestParams) => Promise<string[]>;
   searchPlaylists: <T = any>(payload: PlaylistSearchParams) => Promise<T>;
-  parseOnlinePlaylist: (payload: { source: import("../musicQuality/musicSourceRuntime").MusicServiceSource; link: string }) => Promise<{ playlist: import("./song").CommonPlaylist; songs: import("./song").Song[] }>;
+  parseOnlinePlaylist: (payload: { source: import("../musicQuality/musicSourceRuntime").MusicServiceSource; link: string }) => Promise<{ playlist: import("./song").CommonPlaylist; songs: import("./song").Song[]; sessionKey?: string | null }>;
+  getPlaylistSessionKey: (source: "qq" | "wy") => Promise<string | null>;
   getKgPlaylistTags: <T = any>() => Promise<T>;
   getPlaylistTags: <T = any>(payload: PlaylistTagsParams) => Promise<T>;
   getTopPlaylists: <T = any>(payload: TopPlaylistParams) => Promise<T>;
@@ -1009,6 +1098,7 @@ type ElectronIpcApi = {
   qqWebLoginStatus: () => Promise<import("./webMusicAccount").QqWebStatus>;
   qqRefreshWebLogin: () => Promise<import("./webMusicAccount").QqRefreshResult>;
   qqClearWebLogin: () => Promise<import("./webMusicAccount").QqWebStatus>;
+  getQqPlaylistCandidates: (refresh?: boolean) => Promise<{ sessionKey: string | null; items: import("./song").CommonPlaylist[] | null }>;
   getUserCookie: (source: CookieSource) => Promise<string>;
   clearUserCookie: (source: CookieSource) => Promise<boolean>;
   kgSendCaptcha: <T = any>(payload: { mobile: string }) => Promise<T>;
@@ -1147,6 +1237,7 @@ type ElectronIpcApi = {
   selectPlaylistCover: () => Promise<import("./playlistCover").PlaylistCoverSelection | null>;
   // 本机封面管理（独立于下载 IPC）
   selectManagedPlaylistCover: () => Promise<import("./playlistCover").PlaylistCoverSelection | null>;
+  importManagedPlaylistCover: (data: ArrayBuffer) => Promise<import("./playlistCover").PlaylistCoverSelection>;
   savePlaylistEdit: (input: import("./playlistCover").PlaylistEditInput) => Promise<UserPlaylistItem>;
   retryPlaylistCover: (input: { playlistId: string; identityRevision: number }) => Promise<void>;
   compressCoverImage: (data: ArrayBuffer) => Promise<ArrayBuffer>;
@@ -1210,6 +1301,7 @@ type ElectronIpcApi = {
     identityRevision?: number;
   }) => Promise<UserPlaylistItem[]>;
   importUserPlaylists: (payload: {
+    qqSessionKey?: string;
     playlists: PlaylistSnapshot[];
     identityRevision?: number;
   }) => Promise<{ added: number; skipped: number }>;
@@ -1468,6 +1560,86 @@ type ElectronIpcApi = {
     id: string,
     input: import("./qa").QaPostCommentInput,
   ) => Promise<import("./qa").QaPostCommentResult>;
+  lanLinkClockUs: () => Promise<number>;
+  lanLinkGetState: () => Promise<import("./lanLink").LanLinkManagerSnapshot>;
+  lanLinkStartHost: (pinRequired?: boolean) => Promise<import("./lanLink").LanLinkManagerSnapshot>;
+  lanLinkStop: () => Promise<import("./lanLink").LanLinkManagerSnapshot>;
+  lanLinkStartScan: () => Promise<import("./lanLink").LanLinkManagerSnapshot>;
+  lanLinkStopScan: () => Promise<import("./lanLink").LanLinkManagerSnapshot>;
+  lanLinkConnect: (params: {
+    hostIp: string;
+    hostIdHint?: string;
+    wsPort: number;
+    pin?: string | null;
+    deviceOffsetMs?: number;
+  }) => Promise<import("./lanLink").LanLinkManagerSnapshot>;
+  lanLinkDisconnect: () => Promise<import("./lanLink").LanLinkManagerSnapshot>;
+  lanLinkSetPinPolicy: (payload: {
+    pinRequired: boolean;
+    pinCode?: string;
+  }) => Promise<import("./lanLink").LanLinkManagerSnapshot>;
+  lanLinkRegenPin: () => Promise<string | null>;
+  lanLinkUpdateSyncConfig: (
+    partial: Partial<import("./lanLink").LanLinkSyncConfig>,
+  ) => Promise<import("./lanLink").LanLinkManagerSnapshot>;
+  lanLinkSetCalibrationTone: (
+    enabled: boolean,
+  ) => Promise<import("./lanLink").LanLinkManagerSnapshot>;
+  lanLinkControlClient: (payload: {
+    clientId: string;
+    muted?: boolean;
+    volume?: number;
+    deviceOffsetMs?: number;
+  }) => Promise<import("./lanLink").LanLinkManagerSnapshot>;
+  lanLinkKickClient: (clientId: string) => Promise<import("./lanLink").LanLinkManagerSnapshot>;
+  lanLinkSetClientOffset: (
+    offsetMs: number,
+  ) => Promise<import("./lanLink").LanLinkManagerSnapshot>;
+  lanLinkSetClientMuted: (muted: boolean) => Promise<import("./lanLink").LanLinkManagerSnapshot>;
+  lanLinkUpdateTrack: (payload: {
+    track: import("./lanLink").LanLinkTrackSnapshot | null;
+    resetStream?: boolean;
+  }) => Promise<void>;
+  lanLinkUpdatePlayback: (payload: {
+    status: import("./lanLink").LanLinkPlaybackSnapshot["status"];
+    positionMs: number;
+    playbackRate?: number;
+    resetReason?: string;
+  }) => Promise<void>;
+  lanLinkSendHostPcm: (pcm: Uint8Array, sampleCount?: number, playAtHostUs?: number, epoch?: number) => void;
+  lanLinkSendClientMetrics: (telemetry: {
+    syncState?: import("./lanLink").LanLinkSyncState;
+    driftMs?: number;
+    bufferFillMs?: number;
+    droppedFrames?: number;
+    underruns?: number;
+    hardResyncCount?: number;
+  }) => void;
+  onLanLinkStateChanged: (
+    callback: (snapshot: import("./lanLink").LanLinkManagerSnapshot) => void,
+  ) => () => void;
+  onLanLinkClientStreamReset: (
+    callback: (payload: { epoch: number; reason: string; clearBuffer: boolean }) => void,
+  ) => () => void;
+  onLanLinkClientAudioFrame: (
+    callback: (frame: import("../utils/lanLink/lanClientAudio").LanClientAudioFrameEvent) => void,
+  ) => () => void;
+  getNotificationSummary: (
+    fresh?: boolean,
+  ) => Promise<import("./notification").NotificationSummary>;
+  listNotifications: (
+    query?: import("./notification").NotificationListQuery,
+  ) => Promise<import("./notification").NotificationListResult>;
+  getNotificationDetail: (
+    id: string,
+    markRead?: boolean,
+  ) => Promise<import("./notification").NotificationDetail>;
+  markNotificationRead: (
+    id: string,
+  ) => Promise<{ id: string } & import("./notification").NotificationSummary>;
+  markAllNotificationsRead: (
+    category?: import("./notification").NotificationCategory | "all",
+  ) => Promise<{ markedCount: number } & import("./notification").NotificationSummary>;
 };
 
 declare global {

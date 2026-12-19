@@ -14,12 +14,13 @@ import {
 } from "@ant-design/icons";
 import type { ColumnsType } from "antd/es/table";
 import { discardFaqImages, getFaqV2, listFaqs, removeFaq, saveFaqV2, setFaqStatus, uploadFaqImage } from "../api/faqs";
-import type { FaqBatchDraft, QaBlock, QaFaqDetail, QaFaqDraft, FaqFilters, FaqSummary } from "../types/faq";
+import type { FaqBatchDraft, QaFaqDetail, QaFaqDraft, FaqFilters, FaqSummary } from "../types/faq";
+import { extractPmDocFileIds, type PmDoc } from "../shared/pmDoc/protocol";
 import { FaqEditModal } from "../components/faqs/FaqEditModal";
 import { FaqBatchEditModal } from "../components/faqs/FaqBatchEditModal";
 import { FaqMarkdownImportModal } from "../components/faqs/FaqMarkdownImportModal";
 import { clearFaqBatchSession, readFaqBatchSession, type FaqBatchSession } from "../utils/faqBatch";
-import { FaqV2Preview } from "../components/faqs/FaqV2Preview";
+import { PmDocPreview } from "../components/pmDoc/PmDocPreview";
 import { FaqQuestionsWorkspace } from "../components/faqs/FaqQuestionsWorkspace";
 import { FaqCommentsDrawer } from "../components/faqs/FaqCommentsDrawer";
 import { buildQaFaqPayload, createQaFaqDraft, unusedFaqFiles } from "../utils/faqV2";
@@ -279,19 +280,17 @@ export default function FaqManagementPage() {
     syncDirty();
   }
 
-  function handleBlocksChange(nextBlocks: QaBlock[]) {
+  function handleContentChange(nextDoc: PmDoc) {
     const current = read();
     if (!current.editing || current.saving || current.uploading) return;
-    const prevBlocks = current.editing.value.content;
-    const retained = new Set(nextBlocks.flatMap((block) => (block.type === "image" ? [block.fileId] : [])));
+    const prevIds = extractPmDocFileIds(current.editing.value.content);
+    const retained = new Set(extractPmDocFileIds(nextDoc));
     const reservedSet = new Set(current.editing.reservedFileIds);
-    const removed = prevBlocks.flatMap((block) =>
-      block.type === "image" && reservedSet.has(block.fileId) && !retained.has(block.fileId) ? [block.fileId] : [],
-    );
+    const removed = prevIds.filter((id) => reservedSet.has(id) && !retained.has(id));
     update({
       editing: {
         ...current.editing,
-        value: { ...current.editing.value, content: nextBlocks },
+        value: { ...current.editing.value, content: nextDoc },
       },
       saveError: undefined,
     });
@@ -711,7 +710,7 @@ export default function FaqManagementPage() {
           uploadProgress={uploadProgress}
           error={saveError}
           onChange={handleDraftChange}
-          onBlocksChange={handleBlocksChange}
+          onContentChange={handleContentChange}
           onUploadImage={handleUploadImage}
           onClose={closeEditor}
           onSave={() => void handleSave()}
@@ -728,7 +727,7 @@ export default function FaqManagementPage() {
           footer={<Button onClick={() => setPreview(null)}>关闭</Button>}
         >
           <div className={MODAL_BODY_SCROLL_CLASS}>
-            <FaqV2Preview title={preview.title} blocks={preview.content} />
+            <PmDocPreview doc={preview.content} title={preview.title} />
           </div>
         </Modal>
       )}

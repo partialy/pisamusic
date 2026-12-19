@@ -1,5 +1,5 @@
 import { readAppConfig, type Announcement } from "../db/configStore";
-import { parseAnnouncementContent } from "./announcementContent";
+import { validatePmDocForPreset } from "./pmDocService";
 import { ANNOUNCEMENT_VERSION, normalizeAnnouncementDelivery, type AnnouncementDelivery } from "./announcementDelivery";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -26,7 +26,7 @@ export async function normalizeAnnouncementDraft(
   if (!id.ok) return id;
   let content: Announcement["content"];
   try {
-    content = parseAnnouncementContent(body.content);
+    content = validatePmDocForPreset(body.content, "announcement");
   } catch (e) {
     return { ok: false, msg: e instanceof Error ? e.message : "公告内容不合法" };
   }

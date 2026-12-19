@@ -125,7 +125,7 @@ import { listMinePlaylistSongs, listMinePlaylists } from "@/utils/api/mineLibrar
 import PlaylistEditDialog from "@/components/mine/PlaylistEditDialog.vue";
 import { usePlaylistManagement } from "@/composables/usePlaylistManagement";
 import { getPlaylistCover, playlistCoverFallback } from "@/playlist/playlistCover";
-import defaultPlaylistCover from "@/assets/images/default-created-playlist-cover.svg";
+import defaultPlaylistCover from "@/assets/images/default-playlist-cover.webp";
 import { EllipsisVertical, FolderInput, Info, RefreshCw, Share2, SquarePen, Trash2 } from "lucide-vue-next";
 import ShareDialog from "@/components/common/ShareDialog.vue";
 import OnlinePlaylistConversionDialog from "./OnlinePlaylistConversionDialog.vue";
@@ -138,6 +138,7 @@ import { useLibrarySort } from "@/composables/useLibrarySort";
 import LibrarySortMenu from "@/components/list/LibrarySortMenu.vue";
 import SongList from "@/components/list/SongList.vue";
 import { resolveDynamicBatchSize, fetchPlaylistTrackPageResult } from "@/utils/playlistTracks";
+import { PLAYLIST_ACCOUNT_LOAD_FAILED } from "@/playlist/playlistLoadError";
 
 import { getParsedPlaylist } from "@/playlist/parsedPlaylistSnapshot";
 import { isMusicServiceSource, type MusicServiceSource } from "@/musicQuality/musicSourceRuntime";
@@ -336,7 +337,9 @@ const getListDetail = async (request: DetailRequest) => {
   }
 
   if (isMusicServiceSource(origin)) {
-    const parsed = request.forceRefresh ? undefined : getParsedPlaylist(origin, id);
+    const sessionKey = origin === "qq" && !request.forceRefresh ? await window.electronAPI.getPlaylistSessionKey("qq") : undefined;
+    if (!isCurrentDetailRequest(request)) return;
+    const parsed = request.forceRefresh ? undefined : getParsedPlaylist(origin, id, sessionKey);
     const result = parsed ? { items: parsed.songs } : await getPlaylistTracks<{ items: Song[] }>({ source: origin, id });
     if (!isCurrentDetailRequest(request)) return;
     const saved = parsed?.playlist ?? collector.playlists.find(item => item.id === id && item.source === origin);
@@ -373,6 +376,7 @@ const getListDetail = async (request: DetailRequest) => {
 };
 
 let initialRawCount = 0;
+let wyTrackSessionKey: string | null | undefined;
 const seenPlaylistPages = new Set<string>();
 function finishLoadedTracks() {
   allTracksLoaded.value = true;
@@ -382,7 +386,9 @@ function finishLoadedTracks() {
 const getSongList = async (batchSize: number, request: DetailRequest) => {
   const origin = request.origin;
   const snapshot = origin === "local" || isMusicServiceSource(origin);
-  const result = snapshot ? { items: localSongCache.value, rawCount: localSongCache.value.length, fingerprint: "" } : await fetchPlaylistTrackPageResult(request.id, origin, 0, batchSize, request.forceRefresh, request.publicOnly);
+  const result = snapshot ? { items: localSongCache.value, rawCount: localSongCache.value.length, fingerprint: "" } : await fetchPlaylistTrackPageResult(
+    request.id, origin, 0, batchSize, request.forceRefresh, request.publicOnly, wyTrackSessionKey,
+  );
   if (!isCurrentDetailRequest(request)) return;
   initialRawCount = result.rawCount;
   if ("totalHint" in result && result.totalHint !== undefined) page.value.total = result.totalHint;
@@ -536,7 +542,7 @@ const loadAll = async (batchSize: number = page.value.size) => {
       const origin = request.origin;
       if (origin !== "kg" && origin !== "wy") return;
       for (let guard = 0; guard < 10000 && isCurrentDetailRequest(request); guard++) {
-        const result = await fetchPlaylistTrackPageResult(request.id, origin, initialRawCount, batchSize, request.forceRefresh, request.publicOnly);
+        const result = await fetchPlaylistTrackPageResult(request.id, origin, initialRawCount, batchSize, request.forceRefresh, request.publicOnly, wyTrackSessionKey);
         if (!isCurrentDetailRequest(request)) return;
         if (result.rawCount > batchSize || (result.rawCount && seenPlaylistPages.has(result.fingerprint))) throw new Error("重复或异常分页");
         if (result.rawCount) seenPlaylistPages.add(result.fingerprint);
@@ -550,7 +556,7 @@ const loadAll = async (batchSize: number = page.value.size) => {
         if (allSong.value.length) {
           partialTracks.value = true;
           finishLoadedTracks();
-          window.$message.warning("部分曲目读取失败，仍可使用已加载歌曲");
+          window.$message.warning(request.origin === "wy" ? PLAYLIST_ACCOUNT_LOAD_FAILED : "部分曲目读取失败，仍可使用已加载歌曲");
         } else throw error;
       }
     } finally {
@@ -627,6 +633,9 @@ const initData = debounce(async () => {
     page.value.currentPage = 1;
     page.value.size = 50;
     page.value.total = 0;
+    const sessionKey = request.origin === "wy" ? await window.electronAPI.getPlaylistSessionKey("wy") : undefined;
+    if (!isCurrentDetailRequest(request)) return;
+    wyTrackSessionKey = sessionKey;
     await getListDetail(request);
     if (!isCurrentDetailRequest(request)) return;
     const batchSize = resolveDynamicBatchSize(page.value.total);
@@ -640,9 +649,9 @@ const initData = debounce(async () => {
   } catch (error) {
     if ((request.origin === "local" && !isCurrentLibraryRevision(revision)) || !isCurrentDetailRequest(request)) return;
     listDetail.value = undefined;
-    loadError.value = getUserErrorMessage(error);
+    loadError.value = request.origin === "wy" || request.origin === "qq" ? PLAYLIST_ACCOUNT_LOAD_FAILED : getUserErrorMessage(error);
     loading.value = false;
-    window.$message.error(getUserErrorMessage(error));
+    window.$message.error(loadError.value);
     void window.electronAPI.reportError(error, { scope: "playlist-detail", action: "load" });
   }
 }, 300);

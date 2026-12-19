@@ -50,7 +50,7 @@ export type ReleaseFileInfo = {
   desktopUpdateAsset?: DesktopUpdateAssetInfo;
 };
 
-export type FileRecordUsageType = "release-package" | "desktop-update" | "cloud-music" | "announcement-image" | "app-share-icon" | "sidebar-menu-icon" | "discover-image" | "playlist-cover" | "feedback-reply-image" | "faq-image" | "account-avatar" | "feedback-image" | "player-theme";
+export type FileRecordUsageType = "release-package" | "desktop-update" | "cloud-music" | "announcement-image" | "app-share-icon" | "sidebar-menu-icon" | "discover-image" | "playlist-cover" | "feedback-reply-image" | "faq-image" | "account-avatar" | "feedback-image" | "player-theme" | "im-attachment";
 export type FileRecordStatus = ReleaseFileStatus | "pending";
 export type FileRecordOwnerType = "system" | "user";
 
@@ -77,9 +77,11 @@ export type FileRecordInfo = {
   deletedAt: number | null;
 };
 
+export type FileRecordUsageFilter = FileRecordUsageType | "im-image" | "im-file" | "all";
+
 export type FileRecordListQuery = {
   status?: FileRecordStatus | "all";
-  usageType?: FileRecordUsageType | "all";
+  usageType?: FileRecordUsageFilter;
   provider?: StorageProvider;
   platform?: string;
   version?: string;
@@ -270,7 +272,8 @@ export function mapFileRecord(row?: FileRecordRow | null): FileRecordInfo | null
       row.usage_type === "sidebar-menu-icon" ||
       row.usage_type === "discover-image" ||
       row.usage_type === "account-avatar" ||
-      row.usage_type === "feedback-image"
+      row.usage_type === "feedback-image" ||
+      row.usage_type === "im-attachment"
         ? row.usage_type
         : "release-package",
     ownerType: row.owner_type === "user" ? "user" : "system",
@@ -519,8 +522,13 @@ export async function listFileRecords(query: FileRecordListQuery = {}): Promise<
     params.push(query.provider);
   }
   if (query.usageType && query.usageType !== "all") {
-    where.push("usage_type = ?");
-    params.push(query.usageType);
+    if (query.usageType === "im-image" || query.usageType === "im-file") {
+      where.push("usage_type = ? AND asset_type = ?");
+      params.push("im-attachment", query.usageType);
+    } else {
+      where.push("usage_type = ?");
+      params.push(query.usageType);
+    }
   }
   if (query.platform?.trim()) {
     where.push("platform LIKE ?");

@@ -232,11 +232,13 @@ class WyCookieRepository @Inject constructor(
     }
 
     /** 新鲜成员身份快照，用于校验分页没有提前结束或漏页。 */
-    suspend fun getPlaylistDetailAuthority(id: String, publicOnly: Boolean = false): Result<WyPlaylistDetailAuthorityResponse> {
+    private suspend fun getPlaylistDetailAuthority(id: String): Result<WyPlaylistDetailAuthorityResponse> {
         if (!MusicSourceRuntime.can(SongType.WY, MusicCapability.PLAYLIST)) {
             return Result.failure(IllegalStateException("网易歌单已停用"))
         }
-        val public = publicOnly || !hasCookie()
+        val session = cookieManager.snapshot(MusicCookieManager.SOURCE_WY)
+            .takeIf { ThirdPartyCookiePolicy.extractValidWyMusicU(it.cookie) != null }
+        val public = session == null
         val ticket = configManager.musicApiRouteTicket()
         val decision = MusicApiRoutePolicy.decide(ticket, "wy", MusicApiOperation.PLAYLIST_DETAIL)
         if (public) logMusicApiRoute(ticket, "wy", decision.operation, decision.route)
@@ -247,7 +249,8 @@ class WyCookieRepository @Inject constructor(
             path = "playlist/detail",
             params = mapOf("id" to id, "s" to "0", "timestamp" to System.currentTimeMillis().toString()),
             type = WyPlaylistDetailAuthorityResponse::class.java,
-            extraHeaders = mapOf("x-apicache-bypass" to "1"), anonymous = public,
+            extraHeaders = ThirdPartyCookiePolicy.NO_CACHE_HEADERS,
+            anonymous = public, session = session,
         ).mapCatching { response ->
             if (public) {
                 configManager.requireMusicApiRouteCurrent(ticket)
@@ -274,6 +277,8 @@ class WyCookieRepository @Inject constructor(
         }
     }
 
+    internal fun playlistSessionKey(): String = cookieManager.snapshot(MusicCookieManager.SOURCE_WY).sessionKey
+
     /**
      * 歌单全部歌曲（分页）：`/playlist/track/all?id=&limit=&offset=`。
      * @param limit null 时由服务端按歌单曲目数决定（尽量不传以免超大响应）。
@@ -283,12 +288,20 @@ class WyCookieRepository @Inject constructor(
         limit: Int? = null,
         offset: Int = 0,
         forceRefresh: Boolean = false,
-        publicOnly: Boolean = false,
+        expectedSessionKey: String? = null,
     ): Result<WyPlaylistTrackAllResponse> = withContext(Dispatchers.IO) {
         if (!MusicSourceRuntime.can(SongType.WY, MusicCapability.PLAYLIST)) {
             return@withContext Result.failure(IllegalStateException("网易歌单已停用"))
         }
-        val public = publicOnly || !hasCookie()
+        val snapshot = cookieManager.snapshot(MusicCookieManager.SOURCE_WY)
+        if (expectedSessionKey != null && snapshot.sessionKey != expectedSessionKey) {
+            return@withContext Result.failure(IllegalStateException("网易云账号已变化"))
+        }
+        val session = snapshot.takeIf { ThirdPartyCookiePolicy.extractValidWyMusicU(it.cookie) != null }
+        val public = session == null
+        fun requireCurrentSession() {
+            check(cookieManager.withCurrentSession(snapshot) { true } == true) { "网易云账号已变化" }
+        }
         val ticket = configManager.musicApiRouteTicket()
         val decision = MusicApiRoutePolicy.decide(ticket, "wy", MusicApiOperation.PLAYLIST_TRACKS)
         if (public && decision.route == MusicApiRoute.DIRECT) {
@@ -300,6 +313,7 @@ class WyCookieRepository @Inject constructor(
                     listOf(id, limit, offset), { it.code == 200 && !it.songs.isNullOrEmpty() }, coalesce = false, forceRefresh = forceRefresh,
                 ) { native.wyPlaylistTracks(id, offset, limit).also { configManager.requireMusicApiRouteCurrent(ticket) } }
                 configManager.requireMusicApiRouteCurrent(ticket)
+                requireCurrentSession()
                 Result.success(response)
             } catch (cancelled: CancellationException) { throw cancelled } catch (e: Exception) { Result.failure(e) }
         }
@@ -311,14 +325,16 @@ class WyCookieRepository @Inject constructor(
                 limit?.let { put("limit", it.toString()) }
             }
             val target = configManager.wyApiTarget("playlist/track/all")
-            val headers = if (forceRefresh) mapOf("x-apicache-bypass" to "1") else emptyMap()
+            val headers = if (forceRefresh || session != null) ThirdPartyCookiePolicy.NO_CACHE_HEADERS else emptyMap()
             val result = if (public) CookieRequest.getBlocking(target.url, params, cookie = null, extraHeaders = headers, mergeResponseSetCookie = false, runtimeState = target.state)
-                else http.getBlocking(target, params, extraHeaders = headers)
+                else http.getBlocking(target, params, session = session, extraHeaders = headers + ("Cache-Control" to "no-store"))
             if (public) configManager.requireMusicApiRouteCurrent(ticket)
+            requireCurrentSession()
             result.parseTrackAllOrThrow()
         }
         try {
-            val namespace = configManager.isLocalMode().toString() + "|wy|" + configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl + if (public) "|" + decision.cacheNamespace else "|legacy"
+            if (!public) return@withContext Result.success(fetchPage())
+            val namespace = configManager.isLocalMode().toString() + "|wy|" + configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl + "|" + decision.cacheNamespace
             if (limit == null || limit <= 0 || offset < 0) return@withContext Result.success(fetchPage())
             val page = requestCache.load<VerifiedWyPlaylistPage>(
                 PublicCacheOperation.PLAYLIST_TRACKS, namespace, listOf(id, limit, offset),
@@ -328,14 +344,15 @@ class WyCookieRepository @Inject constructor(
                 val response = fetchPage()
                 val verified = if (requestCache.canCache(PublicCacheOperation.PLAYLIST_TRACKS, namespace) &&
                     response.code == 200 && !response.songs.isNullOrEmpty()) {
-                    val authority = getPlaylistDetailAuthority(id, publicOnly = public)
-                    val error = authority.exceptionOrNull()
+                    val authority = if (playlistSessionKey() == snapshot.sessionKey) getPlaylistDetailAuthority(id) else null
+                    val error = authority?.exceptionOrNull()
                     if (error is CancellationException) throw error
-                    authority.getOrNull()?.provesPublicPage(id, limit, offset, response) == true
+                    authority?.getOrNull()?.provesPublicPage(id, limit, offset, response) == true && playlistSessionKey() == snapshot.sessionKey
                 } else false
                 VerifiedWyPlaylistPage(response, verified)
             }
-            if (public) configManager.requireMusicApiRouteCurrent(ticket)
+            configManager.requireMusicApiRouteCurrent(ticket)
+            requireCurrentSession()
             Result.success(page.response)
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -428,11 +445,12 @@ class WyCookieRepository @Inject constructor(
         type: Type,
         extraHeaders: Map<String, String> = emptyMap(),
         anonymous: Boolean = false,
+        session: MusicSessionSnapshot? = null,
     ): Result<T> = withContext(Dispatchers.IO) {
         runCatching {
             val target = configManager.wyApiTarget(path)
             val result = if (anonymous) CookieRequest.getBlocking(target.url, params, cookie = null, extraHeaders = extraHeaders, mergeResponseSetCookie = false, runtimeState = target.state)
-                else http.getBlocking(target, params, extraHeaders = extraHeaders)
+                else http.getBlocking(target, params, session = session, extraHeaders = extraHeaders)
             if (!result.isSuccessful) throw cn.partialy.pm.network.cache.CacheHttpStatusException(result.code)
             gson.fromJson<T>(result.body, type) ?: error("empty json")
         }

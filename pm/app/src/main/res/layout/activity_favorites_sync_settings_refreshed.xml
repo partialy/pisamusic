@@ -240,7 +240,7 @@
                             android:background="@drawable/bg_account_profile_stat_icon_rose"
                             android:contentDescription="@null"
                             android:padding="8dp"
-                            android:src="@drawable/ic_mine_card_heart_24"
+                            android:src="@drawable/ic_love_fill_24"
                             app:tint="@android:color/white" />
 
                         <LinearLayout
@@ -347,7 +347,7 @@
                             android:background="@drawable/bg_home_icon_violet"
                             android:contentDescription="@null"
                             android:padding="8dp"
-                            android:src="@drawable/ic_refresh_24"
+                            android:src="@drawable/ic_restart_24"
                             app:tint="@android:color/white" />
 
                         <LinearLayout
@@ -486,7 +486,7 @@
                             android:layout_height="17dp"
                             android:layout_gravity="center"
                             android:contentDescription="@null"
-                            android:src="@drawable/ic_refresh_24"
+                            android:src="@drawable/ic_restart_24"
                             app:tint="@color/settings_tone_sky_fg" />
                     </FrameLayout>
 
@@ -645,7 +645,7 @@
             android:layout_width="match_parent"
             android:layout_height="@dimen/home_header_bar_height"
             android:background="@android:color/transparent"
-            app:navigationIcon="@drawable/ic_back_24"
+            app:navigationIcon="@drawable/ic_chevron_left_24"
             app:title="@string/settings_sync_title" />
     </LinearLayout>
 </FrameLayout>

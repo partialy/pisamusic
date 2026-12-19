@@ -12,11 +12,17 @@ export type AccountProfileUpdatePayload = {
   username?: string;
   nickname?: string;
   email?: string;
+  phone?: string;
   code?: string;
   avatarKey?: string;
   gender?: AccountGender | null;
   birthday?: string | null;
   bio?: string | null;
+};
+
+export type AccountPasswordResetPayload = ({ email: string; phone?: never } | { phone: string; email?: never }) & {
+  code: string;
+  newPassword: string;
 };
 
 export type ContributorGrowth = {
@@ -41,10 +47,12 @@ export type AccountUser = {
   username: string;
   nickname?: string;
   email: string;
+  phone?: string | null;
   avatar: string;
   avatarKey: string;
   avatarUrl: string;
   createdAt: number;
+  lastLoginAt?: number | null;
   vip: boolean;
   vipExpiresAt: number | null;
   vipLevel?: number;

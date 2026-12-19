@@ -1,12 +1,9 @@
 <template>
   <section class="account-section">
     <div class="refresh-toolbar">
-      <div class="refresh-summary">
-        <span class="refresh-title">自动刷新</span>
-        <span class="refresh-meta">{{ lastRefreshSummary }}</span>
-      </div>
+      <span class="refresh-title">自动刷新</span>
       <div class="refresh-controls">
-        <label class="auto-refresh-toggle" title="KG 20~25天 · WY 30~170天 · QQ 48~68h · KL 不自动刷新">
+        <label class="auto-refresh-toggle">
           <span>自动刷新凭据</span>
           <n-switch
             :value="refreshState.autoRefresh"
@@ -26,6 +23,8 @@
           刷新全部
         </n-button>
       </div>
+      <p class="refresh-description">KG 20~25天 · WY 30~170天 · QQ 48~68h · KL 不自动刷新</p>
+      <p class="refresh-description">{{ lastRefreshSummary }}</p>
     </div>
 
     <div class="tw-grid tw-grid-cols-2 tw-gap-4 account-grid">
@@ -113,7 +112,7 @@ import { KGIcon, NeteaseIcon } from "@/icons";
 import { MUSIC_SOURCE_TAG_META } from "@/musicQuality/musicSourceRuntime";
 import electronAPI from "@/utils/electron";
 import { renderIcon } from "@/utils/common";
-import defaultAvatar from "@/assets/defaultAdminAvatar.jpg";
+import defaultAvatar from "@/assets/pisamusic_icon_1024.png";
 import { useCookieAccountStatus } from "@/composables/useCookieAccountStatus";
 import { useCookieContribution } from "@/composables/useCookieContribution";
 import { useMineLibraryStore } from "@/store";
@@ -421,17 +420,11 @@ async function logout(source: PlatformSource) {
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 6px 12px;
   padding: 12px 16px;
   border-radius: var(--radius-control);
   border: 1px solid var(--border-subtle);
   background: var(--surface-card);
-}
-
-.refresh-summary {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
 }
 
 .refresh-title {
@@ -440,7 +433,9 @@ async function logout(source: PlatformSource) {
   font-weight: 700;
 }
 
-.refresh-meta {
+.refresh-description {
+  flex-basis: 100%;
+  margin: 0;
   color: var(--text-secondary);
   font-size: 12px;
 }

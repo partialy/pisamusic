@@ -36,7 +36,7 @@
         <n-empty
           v-else-if="!hasAnyThirdPartyLogin && !store.candidatePlaylists.length"
           class="empty-wrap"
-          description="请先登录酷狗或网易云账号后再拉取歌单"
+          description="请先登录酷狗、网易云或 QQ 音乐账号后再拉取歌单"
         >
           <template #extra>
             <n-button type="primary" round @click="handleGoAccount">
@@ -160,6 +160,7 @@ import {
   Check,
   Download,
   ListChecks,
+  ListMusic,
   LogIn,
   RefreshCw,
   X,
@@ -170,13 +171,14 @@ import BatchSegmentedActions, {
 } from "@/components/batch/BatchSegmentedActions.vue";
 import ExpandableSearchInput from "@/components/common/ExpandableSearchInput.vue";
 import { KGIcon, ListUnorderedIcon, NeteaseIcon } from "@/icons";
+import { getSourceTagColor } from "@/musicQuality/musicSourceRuntime";
 import { useMineLibraryStore } from "@/store";
 import { useCookieAccountStatus } from "@/composables/useCookieAccountStatus";
 import { getSongCover } from "@/utils/common";
-import defaultPlaylistCover from "@/assets/images/default-created-playlist-cover.svg";
+import defaultPlaylistCover from "@/assets/images/default-playlist-cover.webp";
 import type { CommonPlaylist } from "@/types/song";
 
-type SourceFilter = "all" | "kg" | "wy";
+type SourceFilter = "all" | "kg" | "wy" | "qq";
 
 const emit = defineEmits<{
   goAccount: [];
@@ -193,12 +195,17 @@ const importingMode = ref<"" | "selected" | "all">("");
 
 const busy = computed(() => store.candidatePulling || Boolean(importingMode.value));
 const hasAnyThirdPartyLogin = computed(
-  () => accounts.kg.loggedIn || accounts.wy.loggedIn
+  () => accounts.kg.loggedIn || accounts.wy.loggedIn || Boolean(store.qqSessionKey)
 );
+
+watch(() => store.qqSessionKey, () => {
+  selectedKeys.value = new Set([...selectedKeys.value].filter((key) => !key.startsWith("qq:")));
+});
 
 const sourceCandidates = computed(() => {
   if (activeSource.value === "kg") return store.candidateCache.kg;
   if (activeSource.value === "wy") return store.candidateCache.wy;
+  if (activeSource.value === "qq") return store.qqCandidates ?? [];
   return store.candidatePlaylists;
 });
 
@@ -251,6 +258,15 @@ const sourceActions = computed<SegmentedActionItem[]>(() => [
     iconColor: "#d71920",
     active: activeSource.value === "wy",
     primary: activeSource.value === "wy",
+    disabled: busy.value,
+  },
+  {
+    key: "qq",
+    label: `QQ (${store.qqCandidates?.length ?? 0})`,
+    icon: ListMusic,
+    iconColor: getSourceTagColor("qq"),
+    active: activeSource.value === "qq",
+    primary: activeSource.value === "qq",
     disabled: busy.value,
   },
 ]);

@@ -15,7 +15,20 @@ import cn.partialy.pm.R
 import cn.partialy.pm.ui.widget.PmFeatheredGlassView
 import kotlin.math.abs
 
-internal class PmNotificationBannerView(context: Context) : FrameLayout(context) {
+internal interface PmBannerCard {
+    val asView: View
+    var onActivate: (() -> Unit)?
+    var onSwipe: (() -> Unit)?
+    var onTouching: ((Boolean) -> Unit)?
+    fun bind(value: BannerSpec, clickable: Boolean)
+    fun bindBackdrop(source: FrameLayout, exclude: View)
+    fun syncSamplingPosition()
+    fun setSamplingEnabled(enabled: Boolean)
+    fun release()
+}
+
+internal class PmNotificationBannerView(context: Context) : FrameLayout(context), PmBannerCard {
+    override val asView: View get() = this
     private val glass = PmFeatheredGlassView(context)
     private val corner = dp(16).toFloat()
     private val roundedOutline = object : ViewOutlineProvider() {
@@ -48,9 +61,9 @@ internal class PmNotificationBannerView(context: Context) : FrameLayout(context)
     private val body = content.findViewById<TextView>(R.id.bannerContent)
     private val badge = content.findViewById<TextView>(R.id.bannerBadge)
     private var spec: BannerSpec? = null
-    var onActivate: (() -> Unit)? = null
-    var onSwipe: (() -> Unit)? = null
-    var onTouching: ((Boolean) -> Unit)? = null
+    override var onActivate: (() -> Unit)? = null
+    override var onSwipe: (() -> Unit)? = null
+    override var onTouching: ((Boolean) -> Unit)? = null
     private var downX = 0f
     private var downY = 0f
     private var dragging = false
@@ -76,7 +89,7 @@ internal class PmNotificationBannerView(context: Context) : FrameLayout(context)
         accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
     }
 
-    fun bind(value: BannerSpec, clickable: Boolean) {
+    override fun bind(value: BannerSpec, clickable: Boolean) {
         spec = value
         title.text = value.title
         body.text = value.content
@@ -87,21 +100,21 @@ internal class PmNotificationBannerView(context: Context) : FrameLayout(context)
         isClickable = clickable
     }
 
-    fun bindBackdrop(source: FrameLayout, exclude: View) {
+    override fun bindBackdrop(source: FrameLayout, exclude: View) {
         glass.bindBackdropSource(source, exclude)
         glass.notifyBackdropChanged()
     }
 
-    fun syncSamplingPosition() {
+    override fun syncSamplingPosition() {
         glass.samplingTranslationYOffset = translationY
     }
 
-    fun setSamplingEnabled(enabled: Boolean) {
+    override fun setSamplingEnabled(enabled: Boolean) {
         glass.frostedGlassEnabled = enabled
         if (enabled) glass.notifyBackdropChanged()
     }
 
-    fun release() {
+    override fun release() {
         tracker?.recycle()
         tracker = null
         animate().cancel()

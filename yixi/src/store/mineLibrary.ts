@@ -51,6 +51,8 @@ export const useMineLibraryStore = defineStore("mineLibrary", () => {
   const candidateCacheLoaded = ref(false);
   const candidatePulling = ref(false);
   const candidateError = ref("");
+  const qqCandidates = ref<CommonPlaylist[] | null>(null);
+  const qqSessionKey = ref<string | null>(null);
   const initialized = ref(false);
   const cloudRefreshing = ref(false);
   const playlistError = ref("");
@@ -63,6 +65,8 @@ export const useMineLibraryStore = defineStore("mineLibrary", () => {
     playlists.value = [];
     playlistSongs.value = {};
     playlistError.value = "";
+    qqCandidates.value = null;
+    qqSessionKey.value = null;
     void loadCache();
   });
 
@@ -75,8 +79,10 @@ export const useMineLibraryStore = defineStore("mineLibrary", () => {
   const candidatePlaylists = computed(() => [
     ...candidateCache.value.kg,
     ...candidateCache.value.wy,
+    ...(qqCandidates.value ?? []),
   ]);
   const hasCandidateCache = computed(() => candidatePlaylists.value.length > 0);
+  const qqNeedsCandidatePull = computed(() => qqSessionKey.value !== null && qqCandidates.value === null);
   const importedPlaylistKeySet = computed(
     () => new Set(playlists.value.map((item) => `${item.source}:${item.id}`))
   );
@@ -126,6 +132,14 @@ export const useMineLibraryStore = defineStore("mineLibrary", () => {
     return candidateCache.value;
   }
 
+  async function loadQqCandidateCache() {
+    const revision = await captureLibraryRevision();
+    const snapshot = await window.electronAPI.getQqPlaylistCandidates();
+    if (!isCurrentLibraryRevision(revision)) return;
+    qqSessionKey.value = snapshot.sessionKey;
+    qqCandidates.value = snapshot.items;
+  }
+
   async function saveCandidateCache(next: ThirdPartyPlaylistCandidateCache) {
     // 另一音源的候选列表可能来自响应式状态，跨 contextBridge 前转成普通 DTO。
     const snapshot: ThirdPartyPlaylistCandidateCache = {
@@ -153,36 +167,40 @@ export const useMineLibraryStore = defineStore("mineLibrary", () => {
     await saveCandidateCache(next);
   }
 
-  async function pullCandidatePlaylists(sources?: CookieSource[]) {
+  async function pullCandidatePlaylists(sources?: (CookieSource | "qq")[]) {
     if (candidatePulling.value) return candidatePlaylists.value;
-    await loadCandidateCache();
-
-    const [kgCookie, wyCookie] = await Promise.all([
-      getUserCookie("kg"),
-      getUserCookie("wy"),
-    ]);
-    const canFetchKg = hasLoginCookie("kg", kgCookie);
-    const canFetchWy = hasLoginCookie("wy", wyCookie);
-    const requested = sources?.length ? new Set<CookieSource>(sources) : new Set<CookieSource>(["kg", "wy"]);
-    const pullKg = canFetchKg && requested.has("kg");
-    const pullWy = canFetchWy && requested.has("wy");
-
-    if (!canFetchKg && !canFetchWy) {
-      await clearCandidateCache();
-      throw new Error("请先登录酷狗或网易云账号");
-    }
-
-    if (!pullKg && !pullWy) {
-      return candidatePlaylists.value;
-    }
-
     candidatePulling.value = true;
     candidateError.value = "";
     try {
-      const [kgResult, wyResult] = await Promise.allSettled([
+      const revision = await captureLibraryRevision();
+      const [kgCookie, wyCookie] = await Promise.all([
+        getUserCookie("kg"),
+        getUserCookie("wy"),
+        loadCandidateCache(),
+        loadQqCandidateCache(),
+      ]);
+      if (!isCurrentLibraryRevision(revision)) return candidatePlaylists.value;
+      const canFetchKg = hasLoginCookie("kg", kgCookie);
+      const canFetchWy = hasLoginCookie("wy", wyCookie);
+      const canFetchQq = qqSessionKey.value !== null;
+      const requested = new Set(sources?.length ? sources : ["kg", "wy", "qq"]);
+      const pullKg = canFetchKg && requested.has("kg");
+      const pullWy = canFetchWy && requested.has("wy");
+      const pullQq = canFetchQq && requested.has("qq");
+
+      if (!canFetchKg && !canFetchWy && !canFetchQq) {
+        await clearCandidateCache();
+        throw new Error("请先登录酷狗、网易云或 QQ 音乐账号");
+      }
+
+      const [kgResult, wyResult, qqResult] = await Promise.allSettled([
         pullKg ? fetchCookiePlaylists("kg") : Promise.resolve(null),
         pullWy ? fetchCookiePlaylists("wy") : Promise.resolve(null),
+        pullQq ? window.electronAPI.getQqPlaylistCandidates(true) : Promise.resolve(null),
       ]);
+      if (!isCurrentLibraryRevision(revision)) return candidatePlaylists.value;
+      if (pullQq) await loadQqCandidateCache();
+      if (!isCurrentLibraryRevision(revision)) return candidatePlaylists.value;
 
       const nextKg = !canFetchKg
         ? []
@@ -204,8 +222,9 @@ export const useMineLibraryStore = defineStore("mineLibrary", () => {
       const rejectedReasons = [
         pullKg && kgResult.status === "rejected" ? kgResult.reason : null,
         pullWy && wyResult.status === "rejected" ? wyResult.reason : null,
+        pullQq && qqResult.status === "rejected" ? qqResult.reason : null,
       ].filter(Boolean);
-      const totalAttempted = Number(pullKg) + Number(pullWy);
+      const totalAttempted = Number(pullKg) + Number(pullWy) + Number(pullQq);
       if (totalAttempted > 0 && rejectedReasons.length === totalAttempted) {
         throw rejectedReasons[0];
       }
@@ -222,14 +241,18 @@ export const useMineLibraryStore = defineStore("mineLibrary", () => {
   }
 
   async function importCandidatePlaylists(targets: CommonPlaylist[]) {
+    const expectedQqSession = qqSessionKey.value;
     const revision = await captureLibraryRevision();
     const validTargets = targets.filter(
-      (item) => item.source === "kg" || item.source === "wy"
+      (item) => item.source === "kg" || item.source === "wy" || item.source === "qq"
     );
     if (!validTargets.length) {
       return { added: 0, skipped: 0 };
     }
-    const result = await importMinePlaylists(validTargets, revision);
+    const importsQq = validTargets.some((item) => item.source === "qq");
+    const qqImportSession = importsQq ? expectedQqSession : undefined;
+    if (qqImportSession === null) throw new Error("QQ 账号已变化，请重新拉取歌单");
+    const result = await importMinePlaylists(validTargets, revision, qqImportSession);
     await loadCache();
     return result;
   }
@@ -423,6 +446,10 @@ export const useMineLibraryStore = defineStore("mineLibrary", () => {
     init,
     loadCache,
     loadCandidateCache,
+    loadQqCandidateCache,
+    qqCandidates,
+    qqSessionKey,
+    qqNeedsCandidatePull,
     clearCandidateCache,
     pullCandidatePlaylists,
     importCandidatePlaylists,

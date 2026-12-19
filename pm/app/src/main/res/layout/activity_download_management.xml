@@ -43,7 +43,7 @@
                     android:id="@+id/backButton"
                     style="@style/Widget.Pm.PageLeadingAction"
                     android:contentDescription="@string/cd_back"
-                    android:src="@drawable/ic_back_24"
+                    android:src="@drawable/ic_chevron_left_24"
                     app:tint="@color/search_text_primary" />
 
                 <!-- 浏览态：靠左紧跟返回的一级双 Tab（由 PmAnimatedTextTabs 驱动） -->
@@ -98,7 +98,7 @@
                     android:contentDescription="@string/more"
                     android:padding="10dp"
                     android:scaleType="centerInside"
-                    android:src="@drawable/ic_more_vert_24"
+                    android:src="@drawable/ic_more_24"
                     app:tint="@color/search_text_primary" />
 
                 <TextView

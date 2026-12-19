@@ -673,7 +673,7 @@ internal class ArtistProfileActivity : BaseDownloadActivity() {
             add(
                 PmAnchoredMenuItem(
                     title = "刷新",
-                    iconRes = R.drawable.ic_refresh_24,
+                    iconRes = R.drawable.ic_restart_24,
                     onClick = { viewModel.refresh() },
                 ),
             )

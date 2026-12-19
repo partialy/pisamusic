@@ -43,6 +43,7 @@ import {
   toCloudMusicTrackDto,
 } from "./cloudMusicShared";
 import { buildPaginatedList } from "../../utils/pagination";
+import { sendTemplatedNotification } from "../notificationService";
 import type {
   CloudMusicAdminParsedAudioInput,
   CloudMusicAdminSaveInput,
@@ -303,7 +304,20 @@ export async function review(uuid: string, input: CloudMusicReviewInput, adminUs
       reviewedBy: adminUsername,
     });
     if (!updated) throw new Error("审核操作失败");
-    return await toCloudMusicTrackDto(updated);
+    const dto = await toCloudMusicTrackDto(updated);
+    if (dto.owner.type === "user" && dto.owner.userId) {
+      await sendTemplatedNotification({
+        userId: dto.owner.userId,
+        templateCode: "cloud_submission_approved",
+        dedupeKey: `cloud-review:${uuid}:${updated.reviewedAt ?? Date.now()}`,
+        variables: {
+          songName: updated.title || "未命名歌曲",
+          artistName: updated.artist || "未知歌手",
+          reason: updated.statusReason || "管理员审核通过",
+        },
+      }).catch(() => undefined);
+    }
+    return dto;
   }
 
   if (input.decision === "reject") {
@@ -318,7 +332,19 @@ export async function review(uuid: string, input: CloudMusicReviewInput, adminUs
       reviewedBy: adminUsername,
     });
     if (!updated) throw new Error("审核操作失败");
-    return await toCloudMusicTrackDto(updated);
+    const dto = await toCloudMusicTrackDto(updated);
+    if (dto.owner.type === "user" && dto.owner.userId) {
+      await sendTemplatedNotification({
+        userId: dto.owner.userId,
+        templateCode: "cloud_submission_rejected",
+        dedupeKey: `cloud-review:${uuid}:${updated.reviewedAt ?? Date.now()}`,
+        variables: {
+          songName: updated.title || "未命名歌曲",
+          reason,
+        },
+      }).catch(() => undefined);
+    }
+    return dto;
   }
 
   if (input.decision === "resubmit") {
@@ -337,13 +363,26 @@ export async function review(uuid: string, input: CloudMusicReviewInput, adminUs
     if (!reason || reason.length > 500) {
       throw new Error("违规销毁原因长度应在 1-500 字符之间");
     }
+    const beforeDto = await toCloudMusicTrackDto(track);
     await transitionCloudMusicStatus({
       uuid,
       status: "rejected",
       statusReason: `【违规销毁】${reason}`,
       reviewedBy: adminUsername,
     });
-    return await deleteCloudMusic(uuid);
+    const deletedDto = await deleteCloudMusic(uuid);
+    if (beforeDto.owner.type === "user" && beforeDto.owner.userId) {
+      await sendTemplatedNotification({
+        userId: beforeDto.owner.userId,
+        templateCode: "cloud_submission_rejected",
+        dedupeKey: `cloud-review:${uuid}:ban`,
+        variables: {
+          songName: track.title || "未命名歌曲",
+          reason: `【违规销毁】${reason}`,
+        },
+      }).catch(() => undefined);
+    }
+    return deletedDto;
   }
 
   throw new Error("未知的审核决策");

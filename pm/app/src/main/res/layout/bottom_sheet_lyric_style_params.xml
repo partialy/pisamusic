@@ -38,7 +38,7 @@
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/lyric_settings_style_params_restore"
             android:padding="8dp"
-            android:src="@drawable/ic_refresh_24"
+            android:src="@drawable/ic_restart_24"
             app:tint="?attr/colorOnSurfaceVariant" />
     </LinearLayout>
 

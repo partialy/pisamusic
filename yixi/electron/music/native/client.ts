@@ -176,7 +176,7 @@ export async function nativePublicPlaylistDetail(source:Source,id:string){
   const r=kgOk(await kg("/v3/get_list_info",{},"","gateway.kugou.com","pubsongs.kugou.com",JSON.stringify({data:[{global_collection_id:id}],userid:0,token:""})));
   const row=r.data?.[0];if(r.data?.length!==1||String(row?.global_collection_id)!==id||row.is_pri!==0||row.is_publish!==1||row.is_drop!==0)throw apiError("歌单身份或公开性未确认");return r;
  }
- const r=wyOk(await wy("/api/v6/playlist/detail",{id,n:100000,s:3}));
+ const r=wyOk(await wy("/api/v6/playlist/detail",{id,n:100000,s:3},null));
  const row=r.playlist;if(String(row?.id)!==id||row.privacy!==0||row.cloudTrackCount!==0)throw apiError("歌单身份或公开性未确认");return r;
 }
 export async function nativePublicPlaylistTracks(source:Source,id:string,offset:number,size:number,verifiedProof?:any){
@@ -196,7 +196,7 @@ export async function nativePublicPlaylistTracks(source:Source,id:string,offset:
  const ids=list?.trackIds?.map((x:any)=>x?.id);
  if(!Array.isArray(ids)||ids.length!==list.trackCount||ids.some((v:any)=>!Number.isSafeInteger(v)||v<=0))throw apiError("歌单完整曲目ID未确认");
  const expected=ids.slice(offset,offset+size);if(!expected.length)return {code:200,songs:[]};
- const r=wyOk(await wy("/api/v3/song/detail",{c:JSON.stringify(expected.map((id:number)=>({id})))},"","weapi"));
+ const r=wyOk(await wy("/api/v3/song/detail",{c:JSON.stringify(expected.map((id:number)=>({id})))},null,"weapi"));
  if(!Array.isArray(r.songs)||r.songs.length!==expected.length||!r.songs.every((s:any,i:number)=>s?.id===expected[i]))throw apiError("歌单曲目ID或顺序异常");return r;
 }
 export async function nativePublicPlaylistList(source:Source,category:string,page:number,size:number,order="hot"){

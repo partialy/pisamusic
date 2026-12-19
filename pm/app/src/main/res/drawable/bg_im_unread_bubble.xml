@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 统一圆形/全圆角红色数字角标底（单位数正圆，多位数平滑延展，最大 99+） -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/im_unread_red" />
+    <corners android:radius="999dp" />
+</shape>

@@ -14,6 +14,7 @@ import {
   getPlaylistDetail,
   getPlaylistTags,
   getPlaylistTracks,
+  getPlaylistSessionKey,
   getTopPlaylists,
   getTopSongs,
   getWyPersonalizedNewSongs,
@@ -67,6 +68,7 @@ export function setupMusicApiIpc() {
     withDiagnostic("search_playlists",{source:params.source},()=>searchPlaylists(params))
   );
   ipcMain.handle("music:playlist-parse", (_event, params: Parameters<typeof parseOnlinePlaylist>[0]) => parseOnlinePlaylist(params));
+  ipcMain.handle("music:playlist-session-key", (_event, source: "qq" | "wy") => getPlaylistSessionKey(source));
   ipcMain.handle("music:kg-playlist-tags", () => getKgPlaylistTags());
   ipcMain.handle("music:playlist-tags", (_event, params: PlaylistTagsParams) =>
     getPlaylistTags(params)

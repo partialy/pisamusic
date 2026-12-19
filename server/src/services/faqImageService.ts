@@ -3,7 +3,7 @@ import path from "node:path";
 import { deleteStorageObject, publicStorageUrl } from "./storage/objectStorage";
 import { preparePublicImageUpload, readPublicImageInfo, verifyPublicImageUpload } from "./storage/publicImages";
 import { readStorageProvider, type StorageObject } from "./storage/types";
-import { FaqError,faqId,faqObject,safeHttps } from "./faqContent";
+import { FaqError, faqId, faqObject, safeHttps } from "./faqCommon";
 import { reserveFaqImage,readFaqUpload,confirmFaqImage,discardFaqImages,requestFaqImageDeletion,faqImageCandidates,claimFaqImageDeletion,finishFaqImageDeletion } from "../db/files/faqImageStore";
 import { readFileRecordById } from "../db/files/fileRecordStore";
 import { readOperationState,trackBusinessRequest } from "../operations/maintenance";

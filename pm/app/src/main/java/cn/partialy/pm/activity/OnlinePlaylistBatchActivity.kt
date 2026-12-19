@@ -215,6 +215,9 @@ class OnlinePlaylistBatchActivity : BaseDownloadActivity() {
                     sourceSongs = state.songs
                     complete = state.complete
                     loadFailed = state.failed
+                    if (loadFailed && (source == SongType.WY || source == SongType.QQ)) {
+                        PmMessage.warning(this@OnlinePlaylistBatchActivity, R.string.playlist_account_load_failed)
+                    }
                     if (complete) selectedKeys.retainAll(sourceSongs.mapTo(mutableSetOf(), ::playlistSongKey))
                     runFilter(resetWindow = false)
                     render()
@@ -389,11 +392,11 @@ class OnlinePlaylistBatchActivity : BaseDownloadActivity() {
                 actionText = getString(R.string.retry),
                 isError = true,
                 clickable = true,
-                iconRes = R.drawable.ic_refresh_24,
+                iconRes = R.drawable.ic_restart_24,
             )
             complete -> PmBatchStatusStripState(
                 text = getString(R.string.online_batch_complete, sourceSongs.size),
-                iconRes = R.drawable.ic_info_24,
+                iconRes = R.drawable.ic_detail_24,
                 clickable = false,
             )
             else -> PmBatchStatusStripState(

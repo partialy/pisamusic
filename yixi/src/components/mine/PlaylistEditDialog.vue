@@ -43,7 +43,8 @@ import AppModal from "@/components/common/AppModal.vue";
 import type { CommonPlaylist } from "@/types/song";
 import type { PlaylistCoverChoice } from "@/types/playlistCover";
 import { useMineLibraryStore } from "@/store";
-import { selectPlaylistCover } from "@/utils/api/mineLibraryAPI";
+import { importPlaylistCover } from "@/utils/api/mineLibraryAPI";
+import { pickAndEditImages } from "@/components/imageEditor/useImageEditor";
 import { captureLibraryRevision, isCurrentLibraryRevision, onLibraryIdentityChanged } from "@/utils/libraryIdentity";
 import { getPlaylistCover, playlistCoverFallback, playlistCoverPresets } from "@/playlist/playlistCover";
 const emit = defineEmits<{ saved: [playlist: CommonPlaylist] }>();
@@ -91,9 +92,19 @@ function requestClose() {
   window.$dialog.warning({ title: "放弃修改？", content: "未保存的标题、描述、标签和封面选择将丢失。", positiveText: "放弃修改", negativeText: "继续编辑", onPositiveClick: () => { if (request === generation) close(); }, onAfterLeave: () => { confirmationOpen = false; } });
 }
 async function chooseCover() {
-  const request = generation; selecting.value = true;
+  const request = generation;
+  const edited = await pickAndEditImages({
+    maxCount: 1,
+    allowAdd: false,
+    allowOriginalToggle: false,
+    confirmText: "应用封面",
+    accept: "image/jpeg,image/png,image/webp",
+  });
+  const file = edited?.items[0]?.file;
+  if (!file || request !== generation || !show.value || !isCurrentLibraryRevision(revision)) return;
+  selecting.value = true;
   try {
-    const selected = await selectPlaylistCover();
+    const selected = await importPlaylistCover(await file.arrayBuffer());
     if (request !== generation || !show.value || !isCurrentLibraryRevision(revision)) return;
     if (selected) { selectedPreview.value = selected.preview; coverChoice.value = { kind: "local", assetId: selected.assetId }; }
   } catch (error) { if (request === generation) window.$message.error(getUserErrorMessage(error)); }

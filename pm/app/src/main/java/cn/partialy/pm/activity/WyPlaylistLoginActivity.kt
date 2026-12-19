@@ -1,19 +1,18 @@
 package cn.partialy.pm.activity
 
-import cn.partialy.pm.ui.widget.PmSegmentItem
-import cn.partialy.pm.ui.widget.PmSegmentStyle
+import cn.partialy.pm.ui.dialog.hideKeyboard
 import cn.partialy.pm.ui.message.PmMessage
+import cn.partialy.pm.ui.thirdparty.bindPlaylistImportLoginForm
+import cn.partialy.pm.ui.thirdparty.requestPlaylistImportCaptcha
 
 import android.content.Context
 import android.content.Intent
-import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.BitmapFactory
 import android.os.Bundle
 import android.util.Base64
 import android.view.View
 import androidx.activity.OnBackPressedCallback
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
@@ -57,7 +56,6 @@ class WyPlaylistLoginActivity : BaseActivity() {
     private lateinit var binding: ActivityWyPlaylistLoginBinding
     private val wyGson = Gson()
     private var wyQrPollJob: Job? = null
-    private var wyCaptchaCountdownJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         binding = ActivityWyPlaylistLoginBinding.inflate(layoutInflater)
@@ -91,7 +89,7 @@ class WyPlaylistLoginActivity : BaseActivity() {
             getString(R.string.search_source_wy),
         )
 
-        applyWyLoginTheme(binding.wyLogin)
+        bindWyLoginCopy(binding.wyLogin)
 
         binding.btnStartImport.setOnClickListener {
             if (wyCookieRepository.getCookie().isBlank()) {
@@ -113,57 +111,31 @@ class WyPlaylistLoginActivity : BaseActivity() {
         )
     }
 
-    private fun applyWyLoginTheme(b: IncludePlaylistImportKgLoginBinding) {
-        val wy = ContextCompat.getColor(this, R.color.playlist_import_wy_brand)
-        val tint = ColorStateList.valueOf(wy)
+    private fun bindWyLoginCopy(b: IncludePlaylistImportKgLoginBinding) {
         b.kgLoginTitle.setText(R.string.playlist_import_wy_login_title)
         b.kgQrStatusHint.setText(R.string.playlist_import_wy_qr_hint_scan)
         b.kgQrConfirmHintText.setText(R.string.playlist_import_wy_qr_confirm_on_phone)
-        b.kgSendCodeBtn.setTextColor(wy)
-        b.kgLoginSubmitBtn.backgroundTintList = tint
-        b.kgQrRefreshBtn.backgroundTintList = tint
-        b.kgQrSuccessReturnBtn.backgroundTintList = tint
     }
 
     private fun bindWyLoginPanel() {
         val b = binding.wyLogin
-        b.kgMethodSegments.setStyle(PmSegmentStyle.Large)
-        b.kgMethodSegments.submitItems(listOf(
-            PmSegmentItem("phone", getString(R.string.playlist_import_kg_tab_phone)),
-            PmSegmentItem("qr", getString(R.string.playlist_import_kg_tab_qr)),
-        ), "phone", animate = false)
-        applyWyMethodTabStyle(phoneSelected = true)
-        b.kgPhonePanel.visibility = View.VISIBLE
-        b.kgQrPanel.visibility = View.GONE
-
-        b.kgMethodSegments.onItemSelected = { item ->
-            if (item.id == "phone") {
-                wyQrPollJob?.cancel()
-                applyWyMethodTabStyle(phoneSelected = true)
-                b.kgPhonePanel.visibility = View.VISIBLE
-                b.kgQrPanel.visibility = View.GONE
-            } else {
-                applyWyMethodTabStyle(phoneSelected = false)
-                b.kgPhonePanel.visibility = View.GONE
-                b.kgQrPanel.visibility = View.VISIBLE
-                startWyQrLoginFlow()
-            }
+        b.bindPlaylistImportLoginForm(R.color.playlist_import_wy_brand) { qrSelected ->
+            if (qrSelected) startWyQrLoginFlow() else wyQrPollJob?.cancel()
         }
-
-        b.kgSendCodeBtn.setOnClickListener { requestWyCaptcha() }
-        b.kgLoginSubmitBtn.setOnClickListener { submitWyPhoneLogin() }
+        b.smsFields.sendSms.setOnClickListener { requestWyCaptcha() }
+        b.smsAction.verifySms.setOnClickListener { submitWyPhoneLogin() }
         b.kgQrRefreshBtn.setOnClickListener { startWyQrLoginFlow() }
         b.kgQrSuccessReturnBtn.setOnClickListener { finish() }
     }
 
     private fun requestWyCaptcha() {
-        val phone = binding.wyLogin.kgPhoneInput.text?.toString()?.trim().orEmpty()
+        val fields = binding.wyLogin.smsFields
+        val phone = fields.phoneInput.text?.toString()?.trim().orEmpty()
         if (phone.length != 11) {
             PmMessage.warning(this, R.string.playlist_import_kg_phone_invalid)
             return
         }
-        wyCaptchaCountdownJob?.cancel()
-        lifecycleScope.launch {
+        fields.requestPlaylistImportCaptcha(lifecycleScope) {
             try {
                 val resp = withContext(Dispatchers.IO) {
                     wyApiService.sendLoginCaptcha(
@@ -174,35 +146,23 @@ class WyPlaylistLoginActivity : BaseActivity() {
                 val root = resp.body() ?: JsonObject()
                 val code = root.get("code")?.asInt ?: -1
                 if (code != 200) {
-                    val msg = jsonMessage(root) ?: getString(R.string.playlist_import_kg_captcha_fail)
+                    val msg = jsonMessage(root) ?: getString(R.string.get_verification_code_failed)
                     PmMessage.error(this@WyPlaylistLoginActivity, msg)
-                    return@launch
+                    return@requestPlaylistImportCaptcha false
                 }
-                startWyCaptchaCountdown()
+                true
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 PmMessage.error(this@WyPlaylistLoginActivity, R.string.playlist_import_kg_network_error)
+                false
             }
-        }
-    }
-
-    private fun startWyCaptchaCountdown() {
-        val sendBtn = binding.wyLogin.kgSendCodeBtn
-        wyCaptchaCountdownJob?.cancel()
-        wyCaptchaCountdownJob = lifecycleScope.launch {
-            sendBtn.isEnabled = false
-            for (sec in 60 downTo 1) {
-                sendBtn.text = getString(R.string.playlist_import_kg_send_code_cd, sec)
-                delay(1000)
-            }
-            sendBtn.text = getString(R.string.playlist_import_kg_send_code)
-            sendBtn.isEnabled = true
         }
     }
 
     private fun submitWyPhoneLogin() {
-        val phone = binding.wyLogin.kgPhoneInput.text?.toString()?.trim().orEmpty()
-        val captcha = binding.wyLogin.kgCodeInput.text?.toString()?.trim().orEmpty()
+        val fields = binding.wyLogin.smsFields
+        val phone = fields.phoneInput.text?.toString()?.trim().orEmpty()
+        val captcha = fields.codeInput.text?.toString()?.trim().orEmpty()
         if (phone.length != 11) {
             PmMessage.warning(this, R.string.playlist_import_kg_phone_invalid)
             return
@@ -211,6 +171,10 @@ class WyPlaylistLoginActivity : BaseActivity() {
             PmMessage.warning(this, R.string.playlist_import_kg_code_empty)
             return
         }
+        val submitButton = binding.wyLogin.smsAction.verifySms
+        if (!submitButton.isEnabled) return
+        fields.hideKeyboard()
+        submitButton.isEnabled = false
         lifecycleScope.launch {
             try {
                 val resp = withContext(Dispatchers.IO) {
@@ -246,6 +210,8 @@ class WyPlaylistLoginActivity : BaseActivity() {
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 PmMessage.error(this@WyPlaylistLoginActivity, R.string.playlist_import_kg_network_error)
+            } finally {
+                submitButton.isEnabled = true
             }
         }
     }
@@ -432,10 +398,6 @@ class WyPlaylistLoginActivity : BaseActivity() {
         b.kgQrStatusHint.visibility = View.GONE
     }
 
-    private fun applyWyMethodTabStyle(phoneSelected: Boolean) {
-        binding.wyLogin.kgMethodSegments.setSelectedId(if (phoneSelected) "phone" else "qr")
-    }
-
     private fun mergeWyCookieChain(headerMerged: String, bodyCookie: String?): String {
         val map = ThirdPartyCookiePolicy.sanitizeCookiePairs(headerMerged)
         if (!bodyCookie.isNullOrBlank()) {
@@ -480,7 +442,6 @@ class WyPlaylistLoginActivity : BaseActivity() {
 
     override fun onDestroy() {
         wyQrPollJob?.cancel()
-        wyCaptchaCountdownJob?.cancel()
         super.onDestroy()
     }
 

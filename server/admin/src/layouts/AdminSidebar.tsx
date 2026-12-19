@@ -50,6 +50,7 @@ const overviewIcons: Partial<Record<AdminRouteKey, typeof DashboardOutlined>> = 
   tasks: CloudUploadOutlined,
   scheduledTasks: ClockCircleOutlined,
   files: FolderOutlined,
+  imInbox: MessageOutlined,
   qualityCatalog: SoundOutlined,
 };
 const subgroupIcons = {

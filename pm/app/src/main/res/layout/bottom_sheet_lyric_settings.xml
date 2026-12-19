@@ -295,7 +295,7 @@
                             android:background="@drawable/bg_listen_together_stepper_circle"
                             android:contentDescription="@string/lyric_settings_decrease"
                             android:padding="6dp"
-                            android:src="@drawable/ic_stepper_minus_24"
+                            android:src="@drawable/ic_minus_24"
                             app:tint="?attr/colorPrimary" />
                         <EditText
                             android:id="@+id/lyricSettingsFontSizeInput"
@@ -318,7 +318,7 @@
                             android:background="@drawable/bg_listen_together_stepper_circle"
                             android:contentDescription="@string/lyric_settings_increase"
                             android:padding="6dp"
-                            android:src="@drawable/ic_stepper_plus_24"
+                            android:src="@drawable/ic_add_24"
                             app:tint="?attr/colorPrimary" />
                     </LinearLayout>
                 </LinearLayout>
@@ -522,7 +522,7 @@
                             android:background="@drawable/bg_listen_together_stepper_circle"
                             android:contentDescription="@string/lyric_settings_decrease"
                             android:padding="6dp"
-                            android:src="@drawable/ic_stepper_minus_24"
+                            android:src="@drawable/ic_minus_24"
                             app:tint="?attr/colorPrimary" />
                         <EditText
                             android:id="@+id/lyricSettingsCurrentEnlargedDxInput"
@@ -545,7 +545,7 @@
                             android:background="@drawable/bg_listen_together_stepper_circle"
                             android:contentDescription="@string/lyric_settings_increase"
                             android:padding="6dp"
-                            android:src="@drawable/ic_stepper_plus_24"
+                            android:src="@drawable/ic_add_24"
                             app:tint="?attr/colorPrimary" />
                     </LinearLayout>
                 </LinearLayout>

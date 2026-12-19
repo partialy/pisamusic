@@ -38,6 +38,7 @@ export const SIDEBAR_BUILTIN_KEYS = [
   "import_playlists",
   "firefly",
   "kl_auto",
+  "contact_author",
   "link_import",
   "sleep_timer",
   "theme",
@@ -45,7 +46,10 @@ export const SIDEBAR_BUILTIN_KEYS = [
 export type SidebarBuiltinKey = typeof SIDEBAR_BUILTIN_KEYS[number];
 
 export function sidebarBuiltinEnabled(key: SidebarBuiltinKey, value?: unknown): boolean {
-  return key === "kl_auto" ? value === true : value === undefined || Boolean(value);
+  if (key === "kl_auto" || key === "contact_author") {
+    return value === true;
+  }
+  return value === undefined || Boolean(value);
 }
 
 export type SidebarBuiltinItemStored = {

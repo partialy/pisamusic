@@ -54,7 +54,7 @@
                 :disabled="!searchOriginOptions.length"
                 :value="searchOrigin ?? null"
                 :options="searchOriginOptions"
-                :render-label="renderOriginLabel"
+                :render-label="renderSearchOriginLabel"
                 @update:value="handleSearchOriginChange"
               />
             </div>
@@ -98,7 +98,7 @@
       <HeaderGridMenuEntry />
       <!-- 反馈未读入口：有未读才显示，无未读完全不渲染 -->
       <FeedbackUnreadEntry v-if="feedbackHasUnread" />
-      <!-- 快捷设置（合并定时关闭与原设置下拉功能） -->
+      <!-- 快捷设置（合并定时关闭、消息通知与原设置下拉功能） -->
       <n-dropdown
         :options="quickSettingOptions"
         @select="handleSetting"
@@ -107,19 +107,27 @@
       >
         <n-tooltip trigger="hover" placement="bottom">
           <template #trigger>
-            <n-button
-              secondary
-              circle
-              aria-label="快捷设置"
-              class="quick-setting-btn"
-              :class="{ 'has-active-timer': sleepTimerStore.isActive }"
-            >
-              <template #icon>
-                <n-icon :component="WrenchIcon" class="icon" />
-              </template>
-            </n-button>
+            <div class="quick-setting-badge-wrapper">
+              <n-button
+                secondary
+                circle
+                :aria-label="quickSettingTooltipText"
+                class="quick-setting-btn"
+                :class="{
+                  'has-active-timer':
+                    quickSettingUnreadCount === 0 && (sleepTimerStore.isActive || lanLinkStore.isActive),
+                }"
+              >
+                <template #icon>
+                  <n-icon :component="WrenchIcon" class="icon" />
+                </template>
+              </n-button>
+              <span v-if="quickSettingUnreadCount > 0" class="count-badge">
+                {{ quickSettingUnreadLabel }}
+              </span>
+            </div>
           </template>
-          <span>快捷设置</span>
+          <span>{{ quickSettingTooltipText }}</span>
         </n-tooltip>
       </n-dropdown>
       <!-- 设置中心 Modal 入口 -->
@@ -142,6 +150,14 @@
       <ElectronOperation></ElectronOperation>
     </div>
     <SleepTimerModal v-model:show="sleepTimerVisible" />
+    <AppModal
+      v-model:show="lanLinkVisible"
+      title="内网组播"
+      :icon="RadioIcon"
+      :width="lanLinkStore.isHost ? 660 : 520"
+    >
+      <LanLinkPanel />
+    </AppModal>
     <PlaylistLinkImportDialog v-model:show="playlistImportVisible" />
     <n-modal v-model:show="themeVisible" preset="card" title="主题外观" style="width: min(360px, 90vw)">
       <ThemeModeSegmented :model-value="themeStore.mode" @update:model-value="handleActionTheme" />
@@ -158,9 +174,11 @@
 <script setup lang="ts">
 import { onUnmounted } from "vue";
 import SearchHistoryPopover from "./search/SearchHistoryPopover.vue";
-import { useSearchOrigins, type SearchOriginOption } from "./search/useSearchOrigins";
+import { renderSearchOriginLabel, useSearchOrigins } from "./search/useSearchOrigins";
 import ElectronOperation from "./ElectronOperation.vue";
 import { SleepTimerModal } from "./sleepTimer";
+import AppModal from "./common/AppModal.vue";
+import LanLinkPanel from "./lanLink/LanLinkPanel.vue";
 import HeaderGridMenuEntry from "./sidebar/HeaderGridMenuEntry.vue";
 import FeedbackUnreadEntry from "./feedback/FeedbackUnreadEntry.vue";
 import PlaylistLinkImportDialog from "./playList/PlaylistLinkImportDialog.vue";
@@ -172,6 +190,7 @@ import AppShareDialog from "./common/AppShareDialog.vue";
 import AboutFeedbackDialog from "./about/AboutFeedbackDialog.vue";
 import { useAppShareDialog } from "@/composables/useAppShareDialog";
 import { useFeedbackDialog } from "@/composables/useFeedbackDialog";
+import { useFeedbackLoginGate } from "@/composables/useFeedbackLoginGate";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import { tryWebHostNavigateBack, useWebHostCanGoBack } from "@/composables/useWebHostNavigation";
 import {
@@ -185,8 +204,6 @@ import {
   NSelect,
   NTooltip,
   type DropdownOption,
-  type SelectOption,
-  type SelectGroupOption,
 } from "naive-ui";
 import { useRoute, useRouter } from "vue-router";
 import { getAccountDisplayName } from "@/types/account";
@@ -211,15 +228,24 @@ import {
   LogOutOutline as LogoutIcon,
   PersonCircleOutline as UserIcon,
 } from "@vicons/ionicons5";
-import { Sliders as EqualizerIcon, Wrench as WrenchIcon } from "lucide-vue-next";
+import {
+  Bell as BellIcon,
+  MessageCircle as MessageCircleIcon,
+  Radio as RadioIcon,
+  Sliders as EqualizerIcon,
+  Wrench as WrenchIcon,
+} from "lucide-vue-next";
 import { computed, h, onMounted, ref, watch } from "vue";
 import type { ListeningSummary } from "@/types/listening";
-import avatarImg from "../assets/defaultAdminAvatar.jpg";
+import avatarImg from "@/assets/pisamusic_icon_1024.png";
 import { renderIcon } from "@/utils/common";
 import electronAPI from "@/utils/electron";
 import { searchSuggest } from "@/utils/api/musicAPI";
 import {
   useEqualizerStore,
+  useImStore,
+  useLanLinkStore,
+  useNotificationStore,
   useThemeStore,
   useUserStore,
   useSidebarMenuStore,
@@ -236,9 +262,13 @@ import { storeToRefs } from "pinia";
 const userStore = useUserStore();
 const themeStore = useThemeStore();
 const equalizerStore = useEqualizerStore();
+const imStore = useImStore();
+const lanLinkStore = useLanLinkStore();
+const notificationStore = useNotificationStore();
 const sidebarMenuStore = useSidebarMenuStore();
 const sleepTimerStore = useSleepTimerStore();
 const { openSettingsDialog } = useSettingsDialog();
+const { requireLogin } = useFeedbackLoginGate();
 const { isLogin, userInfo } = storeToRefs(userStore);
 const { hasUnread: feedbackHasUnread, sync: syncFeedbackUnread } = useFeedbackUnreadStore();
 
@@ -259,6 +289,7 @@ const development = import.meta.env.DEV;
 
 // 未登录不展示反馈红点；登录后读取当前账号未读总数
 onMounted(() => {
+  void lanLinkStore.init();
   if (isLogin.value) void syncFeedbackUnread(false);
 });
 watch(() => userInfo.value.id, (id) => {
@@ -292,6 +323,7 @@ const {
   sleepTimerVisible,
   linkImportVisible: playlistImportVisible,
   themeVisible,
+  lanLinkVisible,
 } = useActionDialogs();
 function handleActionTheme(value: ThemeMode) {
   void themeStore.setMode(value);
@@ -312,13 +344,6 @@ const searchOrigin = computed(() => {
   const queryOrigin = route.path === "/search" && typeof route.query.tab === "string" ? route.query.tab : undefined;
   return resolveOrigin(searchType.value, queryOrigin || settingStore.basic.defaultSearchOrigin);
 });
-
-function renderOriginLabel(option: SelectOption | SelectGroupOption) {
-  const item = option as unknown as SearchOriginOption;
-  return h("span", {
-    style: `display: inline-block; min-width: 22px; padding: 0 4px; text-align: center; border-radius: 4px; font-size: 11px; font-weight: 700; line-height: 16px; color: ${item.color}; border: 1px solid ${item.color};`,
-  }, item.label);
-}
 
 function handleSearchOriginChange(value: string) {
   if (!searchOriginOptions.value.some((option) => option.value === value)) return;
@@ -470,6 +495,60 @@ const dropDownOptions = computed<DropdownOption[]>(() => [
   },
 ]);
 
+const showImEntry = computed(() => isLogin.value && imStore.isEnabled);
+const showNotificationEntry = computed(() => isLogin.value && !isLocalMode.value);
+const imUnreadCount = computed(() => (showImEntry.value ? Math.max(0, imStore.totalUnreadCount) : 0));
+const notificationUnreadCount = computed(() =>
+  showNotificationEntry.value ? Math.max(0, notificationStore.unreadCount) : 0,
+);
+const quickSettingUnreadCount = computed(() => imUnreadCount.value + notificationUnreadCount.value);
+const formatUnreadCount = (count: number) => (count > 99 ? "99+" : String(count));
+const quickSettingUnreadLabel = computed(() => formatUnreadCount(quickSettingUnreadCount.value));
+const quickSettingTooltipText = computed(() =>
+  quickSettingUnreadCount.value > 0
+    ? `快捷设置（${quickSettingUnreadLabel.value} 条未读）`
+    : "快捷设置",
+);
+
+const renderUnreadOptionLabel = (text: string, count: number) => {
+  if (count <= 0) return text;
+  return () =>
+    h(
+      "span",
+      {
+        style: {
+          display: "inline-flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "12px",
+          width: "100%",
+        },
+      },
+      [
+        h("span", text),
+        h(
+          "span",
+          {
+            style: {
+              minWidth: "16px",
+              height: "16px",
+              padding: "0 5px",
+              borderRadius: "8px",
+              background: "#ef4444",
+              color: "#ffffff",
+              fontSize: "10px",
+              lineHeight: "16px",
+              textAlign: "center",
+              fontWeight: "600",
+              boxSizing: "border-box",
+            },
+          },
+          formatUnreadCount(count),
+        ),
+      ],
+    );
+};
+
 const quickSettingOptions = computed(() => {
   const sleepBuiltin = sidebarMenuStore.builtinItem("sleep_timer");
   const showSleepEntry = sleepTimerStore.isActive || sidebarMenuStore.showBuiltinEntry("sleep_timer");
@@ -480,6 +559,11 @@ const quickSettingOptions = computed(() => {
   const link = sidebarMenuStore.builtinItem("link_import");
   const theme = sidebarMenuStore.builtinItem("theme");
   const dark = themeStore.resolvedColorScheme === "dark";
+  const lanLinkLabel = lanLinkStore.isHost
+    ? `内网组播（主设备 · ${lanLinkStore.snapshot.members.length}台）`
+    : lanLinkStore.isClient
+      ? "内网组播（同步中）"
+      : "内网组播";
   const options: DropdownOption[] = [
     ...(showSleepEntry
       ? [
@@ -493,6 +577,11 @@ const quickSettingOptions = computed(() => {
           },
         ]
       : []),
+    {
+      label: lanLinkLabel,
+      key: "lan-link",
+      icon: renderIcon(RadioIcon, lanLinkStore.isActive ? { color: "var(--color-primary)" } : undefined),
+    },
     ...(sidebarMenuStore.showBuiltinEntry("link_import") ? [{
       label: sidebarBuiltinLabel(link, "链接导入歌单"),
       key: "playlist-import",
@@ -512,6 +601,24 @@ const quickSettingOptions = computed(() => {
       key: "header-divider",
       type: "divider",
     },
+    ...(showImEntry.value
+      ? [
+          {
+            label: renderUnreadOptionLabel("联系作者", imUnreadCount.value),
+            key: "im-contact",
+            icon: renderIcon(MessageCircleIcon),
+          },
+        ]
+      : []),
+    ...(showNotificationEntry.value
+      ? [
+          {
+            label: renderUnreadOptionLabel("站内通知", notificationUnreadCount.value),
+            key: "notifications",
+            icon: renderIcon(BellIcon),
+          },
+        ]
+      : []),
     {
       label: "查看公告",
       key: "announcements",
@@ -567,8 +674,18 @@ const handleSelect = async (key: string) => {
 const handleSetting = (key: string) => {
   if (key === "sleep-timer") {
     sleepTimerVisible.value = true;
+  } else if (key === "lan-link") {
+    lanLinkVisible.value = true;
   } else if (key === "playlist-import") {
     playlistImportVisible.value = true;
+  } else if (key === "im-contact") {
+    requireLogin(() => {
+      void imStore.openImModal();
+    });
+  } else if (key === "notifications") {
+    requireLogin(() => {
+      void notificationStore.openDrawer();
+    });
   } else if (key === "app-share") {
     openAppShare();
   } else if (key == "equalizer") {
@@ -756,10 +873,35 @@ onMounted(async () => {
       background-color: var(--color-primary);
     }
 
+    .quick-setting-badge-wrapper {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      margin-right: 16px;
+      -webkit-app-region: no-drag;
+
+      .count-badge {
+        position: absolute;
+        top: -4px;
+        right: -4px;
+        min-width: 16px;
+        height: 16px;
+        padding: 0 4px;
+        border-radius: 8px;
+        background: #ef4444;
+        color: #ffffff;
+        font-size: 10px;
+        line-height: 16px;
+        text-align: center;
+        font-weight: 600;
+        pointer-events: none;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+      }
+    }
+
     .quick-setting-btn {
       position: relative;
       -webkit-app-region: no-drag;
-      margin-right: 16px;
       cursor: pointer;
 
       .icon {

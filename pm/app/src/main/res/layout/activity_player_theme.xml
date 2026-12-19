@@ -38,7 +38,7 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/cancel"
                 android:padding="9dp"
-                android:src="@drawable/ic_back_24"
+                android:src="@drawable/ic_chevron_left_24"
                 app:tint="@color/player_theme_text_primary" />
 
             <LinearLayout

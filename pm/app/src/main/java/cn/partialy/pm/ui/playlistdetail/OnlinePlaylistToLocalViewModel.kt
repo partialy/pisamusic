@@ -30,6 +30,7 @@ data class PlaylistConversionState(
     val createdId: String? = null,
     val songCount: Int = 0,
     val partial: Boolean = false,
+    val accountLoadFailed: Boolean = false,
 )
 
 /** 会话仅存在 ViewModel 内，不把整首列表放入 Intent/SavedState；进程重建不会自动重提。 */
@@ -80,8 +81,10 @@ class OnlinePlaylistToLocalViewModel @Inject constructor(
                 if (!completeSnapshot) loader.load(source, metadata.id, metadata.song_count, seed, publicOnly = publicOnly) { loaded ->
                     withContext(Dispatchers.Main.immediate) {
                         result = loaded
-                        mutableState.value = PlaylistConversionState(PlaylistConversionStage.LOADING,
-                            loaded.readCount, loaded.skippedCount)
+                        mutableState.value = PlaylistConversionState(
+                            PlaylistConversionStage.LOADING, loaded.readCount, loaded.skippedCount,
+                            accountLoadFailed = loaded.failed && (source == SongType.QQ || source == SongType.WY),
+                        )
                     }
                 }
                 ensureActive()

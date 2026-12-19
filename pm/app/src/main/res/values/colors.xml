@@ -160,6 +160,7 @@
     <color name="playlist_import_input_divider">#E0E0E0</color>
     <color name="playlist_import_qr_overlay">#CCFFFFFF</color>
     <color name="playlist_import_qr_success">#4CAF50</color>
+    <color name="local_scan_fallback_icon">#CA64EA</color>
     <color name="cache_usage_bar_app">#F44336</color>
     <color name="cache_usage_bar_phone_used">#D0D0D0</color>
     <color name="cache_usage_bar_free">#EEEEEE</color>
@@ -251,6 +252,7 @@
     <color name="account_login_text_hint">#96A4B8</color>
     <color name="account_login_field_bg">#F7FBFF</color>
     <color name="account_login_field_stroke">#DDE6F0</color>
+    <color name="pm_text_input_highlight">#18A9E6</color>
     <color name="account_login_divider">#D9E2EE</color>
     <color name="account_login_brand">#18A9E6</color>
     <color name="account_login_method_bg">#FCFEFF</color>

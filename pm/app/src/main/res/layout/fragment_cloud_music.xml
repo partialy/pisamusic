@@ -50,7 +50,7 @@
                             android:layout_height="24dp"
                             android:layout_gravity="center"
                             android:contentDescription="@null"
-                            android:src="@drawable/ic_mine_music_24dp"
+                            android:src="@drawable/ic_music_note_24"
                             app:tint="@android:color/white" />
                     </FrameLayout>
 

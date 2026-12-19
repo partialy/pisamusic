@@ -1,0 +1,224 @@
+{
+  "$id": "urn:pisamusic:lan-link:v1",
+  "title": "Pisa Music LAN Link Protocol v1",
+  "protocol": "pm-lan-link/1",
+  "version": 1,
+  "constants": {
+    "udpDiscoveryPort": 41234,
+    "defaultWsPort": 41235,
+    "mdnsServiceType": "_pisamusic-lan._tcp.",
+    "wsPath": "/lan-link/v1",
+    "coverPathPrefix": "/lan-link/v1/cover/",
+    "qrScheme": "pisamusic://lan-link",
+    "udpMagic": "PMLK",
+    "udpMaxPacketBytes": 1024,
+    "udpAudioV1": {
+      "probePrefix": "PMLU1:", "probeAck": "PMLU1:OK", "clockMagicHex": "0x5043",
+      "clockPingBytes": 20, "clockPongBytes": 36, "audioPacketBytes": 984, "version": 1
+    },
+    "hostAnnounceIntervalMs": 1500,
+    "hostAnnounceJitterMs": 150,
+    "hostOfflineTtlMs": 5000,
+    "probeFastDelaysMs": [0, 300, 1000],
+    "probeSteadyIntervalMs": 3000,
+    "authTimeoutMs": 3000,
+    "clockCalibrationBurstCount": 8,
+    "clockCalibrationIntervalMs": 50,
+    "clockCalibrationMinSamples": 3,
+    "clockSteadyIntervalMs": 1000,
+    "clockWindowSize": 20,
+    "clockBestSampleCount": 6,
+    "metricsReportIntervalMs": 1000,
+    "membersBroadcastIntervalMs": 2000,
+    "maxClientsDefault": 8,
+    "maxClientsHardLimit": 12,
+    "hostClientSendQueueMaxFrames": 64,
+    "reconnectBackoffMs": [500, 1000, 2000, 2000, 2000],
+    "audio": {
+      "codec": "pcm_s16le",
+      "sampleRate": 48000,
+      "channels": 2,
+      "bitsPerSample": 16,
+      "frameDurationMs": 5,
+      "samplesPerChannelPerFrame": 240,
+      "pcmBytesPerFrame": 960
+    },
+    "binaryFrame": {
+      "magicHex": "0x504D",
+      "magicUint16": 20557,
+      "headerBytes": 24,
+      "endianness": "big-endian",
+      "pcmEndianness": "little-endian",
+      "frameTypes": {
+        "AUDIO": 1,
+        "SILENCE_KEEPALIVE": 2,
+        "CALIBRATION_PULSE": 3,
+        "END_OF_STREAM": 4
+      },
+      "codecs": {
+        "PCM_S16LE_48K_2CH": 1,
+        "OPUS_V2_RESERVED": 2
+      },
+      "flags": {
+        "EPOCH_START": 1,
+        "DISCONTINUITY": 2
+      }
+    },
+    "syncBounds": {
+      "driftToleranceMs": {
+        "min": 5,
+        "max": 50,
+        "default": 15,
+        "step": 5
+      },
+      "syncBufferMs": {
+        "min": 40,
+        "max": 400,
+        "default": 80,
+        "step": 10
+      },
+      "deviceOffsetMs": {
+        "min": -300,
+        "max": 300,
+        "default": 0,
+        "step": 5
+      },
+      "deadbandMaxMs": 0.5,
+      "deadbandToleranceRatio": 0.05,
+      "softResampleMaxDeltaRatio": 0.001,
+      "hardResyncCrossfadeMs": 5
+    }
+  },
+  "enums": {
+    "NodeRole": ["IDLE", "HOST", "CLIENT"],
+    "Platform": ["android", "windows", "macos", "linux"],
+    "ClientSyncState": ["CALIBRATING", "BUFFERING", "SYNCED", "RESYNCING"],
+    "PlaybackStatus": ["PLAYING", "PAUSED", "BUFFERING", "STOPPED"],
+    "StreamResetReason": [
+      "TRACK_CHANGE",
+      "SEEK",
+      "PAUSE",
+      "RESUME",
+      "BUFFER_CHANGED",
+      "FORMAT_CHANGED",
+      "CALIBRATION_START",
+      "CALIBRATION_STOP"
+    ],
+    "RejectCode": [
+      "INVALID_PIN",
+      "ROOM_FULL",
+      "VERSION_MISMATCH",
+      "CODEC_UNSUPPORTED",
+      "HOST_BUSY",
+      "AUTH_TIMEOUT"
+    ],
+    "UdpMessageType": ["host_announce", "client_probe", "host_bye"],
+    "WsMessageType": [
+      "auth.hello",
+      "auth.welcome",
+      "auth.reject",
+      "clock.ping",
+      "clock.pong",
+      "audio.transport",
+      "audio.fallback",
+      "sync.config_update",
+      "sync.client_control",
+      "sync.client_offset",
+      "sync.calibration_tone",
+      "sync.metrics_report",
+      "stream.reset",
+      "playback.track",
+      "playback.state",
+      "session.members",
+      "session.kick",
+      "session.close",
+      "session.leave"
+    ]
+  },
+  "$defs": {
+    "SyncConfig": {
+      "type": "object",
+      "required": ["driftToleranceMs", "syncBufferMs"],
+      "properties": {
+        "driftToleranceMs": { "type": "integer", "minimum": 5, "maximum": 50 },
+        "syncBufferMs": { "type": "integer", "minimum": 40, "maximum": 400 }
+      },
+      "additionalProperties": false
+    },
+    "AudioFormat": {
+      "type": "object",
+      "required": ["codec", "sampleRate", "channels", "bitsPerSample", "frameDurationMs"],
+      "properties": {
+        "codec": { "const": "pcm_s16le" },
+        "sampleRate": { "const": 48000 },
+        "channels": { "const": 2 },
+        "bitsPerSample": { "const": 16 },
+        "frameDurationMs": { "const": 5 }
+      },
+      "additionalProperties": false
+    },
+    "PlaybackSnapshot": {
+      "type": "object",
+      "required": ["status", "positionMs", "hostTimeUs", "playbackRate"],
+      "properties": {
+        "status": { "enum": ["PLAYING", "PAUSED", "BUFFERING", "STOPPED"] },
+        "positionMs": { "type": "integer", "minimum": 0 },
+        "hostTimeUs": { "type": "integer", "minimum": 0 },
+        "playbackRate": { "type": "number", "minimum": 0.25, "maximum": 4.0 }
+      },
+      "additionalProperties": false
+    },
+    "TrackSnapshot": {
+      "type": "object",
+      "required": ["trackId", "title", "artist", "album", "durationMs"],
+      "properties": {
+        "trackId": { "type": "string", "minLength": 1 },
+        "title": { "type": "string" },
+        "artist": { "type": "string" },
+        "album": { "type": "string" },
+        "durationMs": { "type": "integer", "minimum": 0 },
+        "sourceBadge": { "type": ["string", "null"] },
+        "coverPath": { "type": ["string", "null"] }
+      },
+      "additionalProperties": false
+    },
+    "MemberSummary": {
+      "type": "object",
+      "required": [
+        "clientId",
+        "deviceName",
+        "platform",
+        "ip",
+        "state",
+        "rttMs",
+        "driftMs",
+        "deviceOffsetMs",
+        "muted"
+      ],
+      "properties": {
+        "clientId": { "type": "string", "minLength": 1 },
+        "deviceName": { "type": "string" },
+        "platform": { "enum": ["android", "windows", "macos", "linux"] },
+        "ip": { "type": "string" },
+        "state": { "enum": ["CALIBRATING", "BUFFERING", "SYNCED", "RESYNCING"] },
+        "rttMs": { "type": "number", "minimum": 0 },
+        "driftMs": { "type": "number" },
+        "deviceOffsetMs": { "type": "integer", "minimum": -300, "maximum": 300 },
+        "muted": { "type": "boolean" },
+        "transport": { "enum": ["WS", "UDP"] }
+      },
+      "additionalProperties": false
+    },
+    "WsEnvelope": {
+      "type": "object",
+      "required": ["v", "type", "seq", "payload"],
+      "properties": {
+        "v": { "const": 1 },
+        "type": { "type": "string" },
+        "seq": { "type": "integer", "minimum": 0 },
+        "payload": { "type": "object" }
+      },
+      "additionalProperties": false
+    }
+  }
+}

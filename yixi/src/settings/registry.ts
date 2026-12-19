@@ -944,6 +944,19 @@ export const SETTING_REGISTRY: readonly SettingEntry[] = [
     "anchor": "shortcut-bind"
   },
   {
+    "id": "custom-source",
+    "group": "lab",
+    "title": "自定义音源",
+    "keywords": [
+      "脚本",
+      "导入",
+      "LX",
+      "取链",
+      "JS"
+    ],
+    "anchor": "custom-source"
+  },
+  {
     "id": "logs",
     "group": "lab",
     "title": "诊断日志中心与故障上报",

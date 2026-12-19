@@ -68,7 +68,7 @@
                 android:background="@android:color/transparent"
                 android:contentDescription="@string/cancel"
                 android:padding="12dp"
-                android:src="@drawable/ic_arrow_down_24"
+                android:src="@drawable/ic_chevron_down_24"
                 app:tint="@android:color/white" />
 
             <cn.partialy.pm.ui.player.PlayerPageIndicatorView
@@ -307,7 +307,7 @@
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="@string/player_more_actions"
                     android:padding="12dp"
-                    android:src="@drawable/ic_more_vert_24"
+                    android:src="@drawable/ic_more_24"
                     app:tint="@android:color/white" />
             </LinearLayout>
 

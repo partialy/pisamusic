@@ -180,6 +180,7 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
         val container: LinearLayout,
         val icon: ImageView,
         val label: TextView,
+        val badge: TextView? = null,
     )
 
     init {
@@ -201,7 +202,7 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
         }
 
         val singleHome = createTabItem(Tab.HOME, R.drawable.ic_nav_home_24, R.string.title_home)
-        val singleSearch = createTabItem(Tab.SEARCH, R.drawable.ic_nav_search_24, R.string.search)
+        val singleSearch = createTabItem(Tab.SEARCH, R.drawable.ic_search_24, R.string.search)
         val singleDiscover = createTabItem(Tab.DISCOVER, R.drawable.ic_nav_discover_24, R.string.home_note)
         val singleMine = createTabItem(Tab.MINE, R.drawable.ic_nav_mine_24, R.string.mine)
         singleTabViews = linkedMapOf(
@@ -271,7 +272,7 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
             clipToPadding = false
         }
         val dualHome = createTabItem(Tab.HOME, R.drawable.ic_nav_home_24, R.string.title_home)
-        val dualSearch = createTabItem(Tab.SEARCH, R.drawable.ic_nav_search_24, R.string.search)
+        val dualSearch = createTabItem(Tab.SEARCH, R.drawable.ic_search_24, R.string.search)
         val dualDiscover = createTabItem(Tab.DISCOVER, R.drawable.ic_nav_discover_24, R.string.home_note)
         val dualMine = createTabItem(Tab.MINE, R.drawable.ic_nav_mine_24, R.string.mine)
         dualTabViews = linkedMapOf(
@@ -323,7 +324,7 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
             setBackgroundResource(R.drawable.bg_floating_nav_collapse_circle)
         }
         val collapseIcon = ImageView(context).apply {
-            setImageResource(R.drawable.ic_arrow_down_24)
+            setImageResource(R.drawable.ic_chevron_down_24)
             imageTintList = ColorStateList.valueOf(activeColor)
             scaleType = ImageView.ScaleType.FIT_CENTER
         }
@@ -444,6 +445,15 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
             invalidate()
         }
         syncAnimationsActive()
+    }
+
+    fun setMineBadgeCount(count: Int) {
+        val text = cn.partialy.pm.ui.im.ImFormatters.formatBadgeCount(count)
+        listOf(singleTabViews[Tab.MINE]?.badge, dualTabViews[Tab.MINE]?.badge).forEach { badge ->
+            if (badge == null) return@forEach
+            badge.text = text
+            badge.isVisible = text.isNotEmpty()
+        }
     }
 
     fun setSelectedTab(tab: Tab, animate: Boolean = true) {
@@ -1294,14 +1304,48 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
             maxLines = 1
             includeFontPadding = false
         }
+        val badgeView = if (tab == Tab.MINE) {
+            TextView(context).apply {
+                setBackgroundResource(R.drawable.bg_im_unread_bubble)
+                setTextColor(Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
+                typeface = Typeface.DEFAULT_BOLD
+                fontFeatureSettings = "tnum"
+                includeFontPadding = false
+                gravity = Gravity.CENTER
+                minWidth = dp(15f)
+                setPadding(dp(4f), 0, dp(4f), 0)
+                isVisible = false
+            }
+        } else {
+            null
+        }
         val container = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
+            clipChildren = false
+            clipToPadding = false
             // 触摸统一交由 TabStripGestureController 接管以实现点击、300ms 长按及手指拖动胶囊跟随
             isClickable = false
             isFocusable = false
             contentDescription = context.getString(labelRes)
-            addView(icon, LinearLayout.LayoutParams(dp(21f), dp(21f)))
+            if (badgeView != null) {
+                val iconHost = FrameLayout(context).apply {
+                    clipChildren = false
+                    clipToPadding = false
+                    addView(icon, LayoutParams(dp(21f), dp(21f), Gravity.CENTER))
+                    addView(
+                        badgeView,
+                        LayoutParams(LayoutParams.WRAP_CONTENT, dp(15f), Gravity.TOP or Gravity.END).apply {
+                            topMargin = -dp(3f)
+                            marginEnd = -dp(4f)
+                        },
+                    )
+                }
+                addView(iconHost, LinearLayout.LayoutParams(dp(40f), dp(22f)))
+            } else {
+                addView(icon, LinearLayout.LayoutParams(dp(21f), dp(21f)))
+            }
             addView(
                 label,
                 LinearLayout.LayoutParams(
@@ -1310,7 +1354,7 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
                 ).apply { topMargin = dp(2f) },
             )
         }
-        return TabItemHolder(tab, container, icon, label)
+        return TabItemHolder(tab, container, icon, label, badgeView)
     }
 
     private data class VinylBundle(
@@ -1333,16 +1377,10 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
             isClickable = false
             isFocusable = false
         }
-        val hole = View(context).apply {
-            setBackgroundResource(R.drawable.bg_mini_player_vinyl_hole)
-            isClickable = false
-            isFocusable = false
-        }
         val host = FrameLayout(context).apply {
             addView(ring, LayoutParams(dp(48f), dp(48f), Gravity.CENTER))
             addView(disc, LayoutParams(dp(41f), dp(41f), Gravity.CENTER))
             addView(cover, LayoutParams(dp(35f), dp(35f), Gravity.CENTER))
-            addView(hole, LayoutParams(dp(5f), dp(5f), Gravity.CENTER))
         }
         return VinylBundle(host, ring, cover)
     }

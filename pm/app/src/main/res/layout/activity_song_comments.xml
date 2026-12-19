@@ -99,7 +99,7 @@
                 android:contentDescription="@string/feedback_back"
                 android:padding="12dp"
                 android:scaleType="fitCenter"
-                android:src="@drawable/ic_back_24"
+                android:src="@drawable/ic_chevron_left_24"
                 app:tint="@color/comment_text_primary" />
 
             <FrameLayout
@@ -151,7 +151,7 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- 底部评论输入栏（仅 Debug 构建开放写入） -->
+    <!-- 底部评论输入栏 -->
     <LinearLayout
         android:id="@+id/commentComposer"
         android:layout_width="match_parent"

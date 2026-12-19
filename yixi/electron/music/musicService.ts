@@ -11,7 +11,9 @@ import { prepareNativeDevice } from "./native/identity";
 import { musicApiRouteTicket, resolveMusicApiRoute, resolveMusicApiRouteDecision, routeCacheSuffix, canFallbackSearch, requireMusicApiRouteCurrent, type MusicApiRouteTicket } from "./native/routePolicy";
 import { getServiceDiscoverySnapshot } from "../system/serviceDiscovery";
 import { publicRequestCache } from "../requestCache/cacheManager";
-import { projectPublicGatewayPayload, isPublicKgPlaylist, isPublicWyPlaylist, verifiesWyPublicPage, projectWyTrackPage } from "../requestCache/publicGatewayPayload";
+import { projectPublicGatewayPayload, isPublicKgPlaylist, isPublicWyPlaylist, projectWyTrackPage } from "../requestCache/publicGatewayPayload";
+import { nativePersonalAccount, requireNativeAccountCurrent, type NativePersonalSession } from "./native/personalAccounts";
+import { PLAYLIST_ACCOUNT_LOAD_FAILED } from "../../src/playlist/playlistLoadError";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { captureAccountLibrary } from "../account/accountLibraryContext";
@@ -366,8 +368,19 @@ function toCommonPlaylist(source: MusicServiceSource, row: MusicServicePlaylist)
 export async function parseOnlinePlaylist(params: { source: MusicServiceSource; link: string }) {
   const link = parseMusicServicePlaylistLink(params.link);
   if (!link || link.source !== params.source) throw new Error("无效歌单链接");
+  const sessionKey = link.source === "qq" ? getPlaylistSessionKey("qq") : undefined;
   const parsed = await parseMusicServicePlaylist(link.source, link.link);
-  return { playlist: { ...toCommonPlaylist(link.source, parsed.playlist), song_count: parsed.songs.length }, songs: parsed.songs.map(track => ({ ...track, duration: track.durationMs })) };
+  if (link.source === "qq" && sessionKey !== getPlaylistSessionKey("qq")) throw new Error(PLAYLIST_ACCOUNT_LOAD_FAILED);
+  return {
+    playlist: { ...toCommonPlaylist(link.source, parsed.playlist), song_count: parsed.songs.length },
+    songs: parsed.songs.map(track => ({ ...track, duration: track.durationMs })),
+    sessionKey,
+  };
+}
+
+export function getPlaylistSessionKey(source: "qq" | "wy"): string | null {
+  if (source !== "qq" && source !== "wy") throw new Error("不支持的歌单音源");
+  return nativePersonalAccount(source)?.revision ?? null;
 }
 export async function getPlaylistTags(params: PlaylistTagsParams) {
   if (isMusicServiceSource(params.source)) {
@@ -532,7 +545,9 @@ export async function getHomeRecommendations(forceRefresh = false) {
 }
 
 export async function getPlaylistDetail(params: PlaylistDetailParams) {
-  const publicOnly=params.publicOnly===true||!getUserCookie(params.source);
+  const wySession = params.source === "wy" ? nativePersonalAccount("wy") : null;
+  if (wySession) return requestWyPlaylist(wySession, "/playlist/detail", { id: params.id, s: 3 });
+  const publicOnly=params.source==="wy"||params.publicOnly===true||!getUserCookie(params.source);
   const ticket=currentRouteTicket(),decision=resolveMusicApiRouteDecision(ticket,params.source,"playlistDetail"),guard=()=>requireRouteCurrent(ticket);
   if(publicOnly){
     if(!canMusicSource(params.source,"playlist",getCachedBootstrapSync(),Boolean(getStartupServiceState().localMode)))throw new Error("歌单未启用");
@@ -564,6 +579,39 @@ export async function getPlaylistDetail(params: PlaylistDetailParams) {
 }
 
 export async function getPlaylistTracks(params: PlaylistTracksParams) {
+  try {
+    const expectedSessionKey = params.source === "wy" && params.expectedSessionKey === undefined
+      ? getPlaylistSessionKey("wy")
+      : params.expectedSessionKey;
+    const checkSession = () => {
+      if (params.source === "wy" && expectedSessionKey !== getPlaylistSessionKey("wy")) {
+        throw new Error("网易云账号已变化");
+      }
+    };
+    checkSession();
+    const result = await fetchPlaylistTracks(params);
+    checkSession();
+    if (params.source === "wy" && (!Array.isArray(result?.songs) || (result.code != null && result.code !== 200))) {
+      throw new Error("网易云歌单曲目响应无效");
+    }
+    return result;
+  } catch (error) {
+    if (params.source === "qq" || params.source === "wy") throw new Error(PLAYLIST_ACCOUNT_LOAD_FAILED);
+    throw error;
+  }
+}
+
+async function requestWyPlaylist(session: NativePersonalSession, path: string, params: Record<string, string | number>) {
+  const endpoints = await getRuntimeEndpointsCached();
+  requireNativeAccountCurrent(session);
+  const response = await requestSignedGatewayWithCookie<any>(buildUrl(endpoints.wyServer, path, {
+    ...params, timestamp: Date.now(),
+  }), { cookie: session.cookie, privateRequest: true, bypassCache: true });
+  requireNativeAccountCurrent(session);
+  return response.data;
+}
+
+async function fetchPlaylistTracks(params: PlaylistTracksParams): Promise<any> {
   if (isMusicServiceSource(params.source)) {
     const tracks = await getMusicServicePlaylistTracks(params.source, params.id);
     return { route: "music-service", items: tracks.map(track => ({ ...track, duration: track.durationMs })), hasMore: false };
@@ -572,7 +620,9 @@ export async function getPlaylistTracks(params: PlaylistTracksParams) {
   const pageSize = params.pageSize ?? 30;
   const offset = params.offset ?? pageSize * (page - 1);
   if(params.source==="kg"||params.source==="wy"){
-    const publicOnly=params.publicOnly===true||!getUserCookie(params.source);
+    const wySession = params.source === "wy" ? nativePersonalAccount("wy") : null;
+    if (wySession) return requestWyPlaylist(wySession, "/playlist/track/all", { id: params.id, limit: pageSize, offset });
+    const publicOnly=params.source==="wy"||params.publicOnly===true||!getUserCookie(params.source);
     const ticket=currentRouteTicket(),decision=resolveMusicApiRouteDecision(ticket,params.source,"playlistTracks"),guard=()=>requireRouteCurrent(ticket);
     if(publicOnly){
       if(!canMusicSource(params.source,"playlist",getCachedBootstrapSync(),Boolean(getStartupServiceState().localMode)))throw new Error("歌单未启用");
@@ -605,30 +655,6 @@ export async function getPlaylistTracks(params: PlaylistTracksParams) {
           pagesize: pageSize,
         }), { forceRefresh: params.forceRefresh, bypassCache: params.forceRefresh }
       );
-    case "wy": {
-      const namespace = (getStartupServiceState().localMode ? "local" : "online") + "|wy|" + endpoints.wyServer;
-      const request = () => requestMusicGateway<any>("wy", buildUrl(endpoints.wyServer, "/playlist/track/all", {
-        id: params.id, limit: pageSize, offset,
-      }), { bypassCache: params.forceRefresh });
-      if (!canMusicSource("wy", "playlist", getCachedBootstrapSync(), Boolean(getStartupServiceState().localMode))) return request();
-      const cached = await publicRequestCache.load("playlistTracks", namespace, [params.id, pageSize, offset],
-        (page: { response: any; verified: boolean }) => page.verified === true && page.response?.code === 200 &&
-          Array.isArray(page.response.songs) && page.response.songs.length > 0,
-        async () => {
-          const response = await request();
-          let verified = false;
-          if (publicRequestCache.canCache("playlistTracks", namespace) && response?.code === 200 && response.songs?.length) {
-            try {
-              const detail = await requestMusicGateway<unknown>("wy", buildUrl(endpoints.wyServer, "/playlist/detail", {
-                id: params.id, s: 0, timestamp: Date.now(),
-              }), { bypassCache: true, skipLocalCache: true });
-              verified = verifiesWyPublicPage(detail, response, params.id, offset, pageSize);
-            } catch { /* The live response remains usable when public proof is unavailable. */ }
-          }
-          return { response, verified };
-        }, page => ({ response: projectWyTrackPage(page.response), verified: page.verified }), false, params.forceRefresh === true);
-      return cached.response;
-    }
   }
 }
 

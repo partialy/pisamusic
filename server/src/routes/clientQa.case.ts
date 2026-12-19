@@ -75,14 +75,24 @@ test("FAQ V2 HTTP：加密、游客阅读、私有答复、公开、幂等、审
     const action = { default: buildAction("open_page", { page: "redemption" }) };
     const faqBody = {
       id: randomUUID(), title: "官方问题 100%_", status: "published", permission: "commentable", sortOrder: 0,
-      content: [{ type: "text", content: "点击这里兑换", color: "primary", end_wrap: 2, sort: 0, action }],
+      content: {
+        schemaVersion: 1,
+        blocks: [
+          {
+            type: "paragraph",
+            inlines: [
+              { type: "link", text: "点击这里兑换", tone: "brand", bold: true, target: { kind: "action", binding: action } },
+            ],
+          },
+        ],
+      },
     };
     const official = await asAdmin("", "POST", faqBody);
     assert.equal((await fetch(origin + qa + "/list")).status, 401);
     assert.equal((await request(qa + "/list?keyword=100%25_")).list[0].id, official.id);
     assert.deepEqual(Object.keys((await request(qa + "/list")).list[0]).sort(),
       ["id", "title", "isOfficial", "askerName", "commentCount", "permission", "sortOrder", "askedAt", "answeredAt", "updatedAt"].sort());
-    assert.deepEqual((await request(qa + "/items/" + official.id)).content[0].action, action);
+    assert.deepEqual((await request(qa + "/items/" + official.id)).content.blocks[0].inlines[0].target.binding, action);
     assert.deepEqual((await request(qa + "/items/" + official.id + "/comments")).list, []);
     await request(qa + "/my-questions", { expected: 401 });
     await request(qa + "/my-questions/" + randomUUID(), { expected: 401 });

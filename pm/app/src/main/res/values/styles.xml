@@ -66,21 +66,74 @@
     <style name="Widget.Pm" parent="" />
 
 
-    <!-- 保留 M3 / MaterialComponents 各自语义和颜色，统一轮廓圆角 -->
-    <style name="Widget.Pm.TextInput.Outlined.Material3" parent="Widget.Material3.TextInputLayout.OutlinedBox">
+    <style name="ThemeOverlay.Pm.TextInput.Material3" parent="ThemeOverlay.Material3.TextInputEditText.OutlinedBox">
+        <item name="colorPrimary">@color/pm_text_input_highlight</item>
+        <item name="colorControlActivated">@color/pm_text_input_highlight</item>
+    </style>
+
+    <style name="ThemeOverlay.Pm.TextInput.MaterialComponents" parent="ThemeOverlay.MaterialComponents.TextInputEditText.OutlinedBox">
+        <item name="colorPrimary">@color/pm_text_input_highlight</item>
+        <item name="colorControlActivated">@color/pm_text_input_highlight</item>
+    </style>
+
+    <style name="Widget.Pm.TextInput.Outlined" parent="Widget.Material3.TextInputLayout.OutlinedBox">
+        <item name="materialThemeOverlay">@style/ThemeOverlay.Pm.TextInput.Material3</item>
+    </style>
+
+    <style name="Widget.Pm.TextInput.Outlined.Material3" parent="Widget.Pm.TextInput.Outlined">
         <item name="boxCornerRadiusTopStart">@dimen/pm_text_input_corner_radius</item>
         <item name="boxCornerRadiusTopEnd">@dimen/pm_text_input_corner_radius</item>
         <item name="boxCornerRadiusBottomStart">@dimen/pm_text_input_corner_radius</item>
         <item name="boxCornerRadiusBottomEnd">@dimen/pm_text_input_corner_radius</item>
     </style>
     <style name="Widget.Pm.TextInput.Outlined.MaterialComponents" parent="Widget.MaterialComponents.TextInputLayout.OutlinedBox">
+        <item name="materialThemeOverlay">@style/ThemeOverlay.Pm.TextInput.MaterialComponents</item>
         <item name="boxCornerRadiusTopStart">@dimen/pm_text_input_corner_radius</item>
         <item name="boxCornerRadiusTopEnd">@dimen/pm_text_input_corner_radius</item>
         <item name="boxCornerRadiusBottomStart">@dimen/pm_text_input_corner_radius</item>
         <item name="boxCornerRadiusBottomEnd">@dimen/pm_text_input_corner_radius</item>
     </style>
 
-    <!-- 48dp 点击区内的 24dp 图标从页面 12dp 基线开始绘制。 -->
+    <style name="Widget.Pm.EditText" parent="Widget.AppCompat.EditText">
+        <item name="android:textCursorDrawable">@drawable/pm_text_input_cursor</item>
+    </style>
+
+    <style name="Widget.Pm.EditText.Platform" parent="@android:style/Widget.Material.EditText">
+        <item name="android:textCursorDrawable">@drawable/pm_text_input_cursor</item>
+    </style>
+
+    <style name="Widget.Pm.TextInput.Outlined.AccountPassword" parent="Widget.Pm.TextInput.Outlined.MaterialComponents">
+        <item name="android:textColorHint">@color/account_login_text_hint</item>
+        <item name="boxBackgroundColor">@color/account_login_field_bg</item>
+        <item name="boxStrokeColor">@color/account_text_input_stroke</item>
+        <item name="endIconMode">password_toggle</item>
+        <item name="endIconTint">@color/account_login_text_hint</item>
+        <item name="hintTextColor">@color/account_text_input_stroke</item>
+    </style>
+
+    <style name="Widget.Pm.TextInputEditText.AccountPassword" parent="">
+        <item name="android:inputType">textPassword</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:textColor">@color/account_login_text_primary</item>
+        <item name="android:textSize">15sp</item>
+    </style>
+
+    <style name="Widget.Pm.VerificationCodeAction" parent="">
+        <item name="android:background">?attr/selectableItemBackground</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:gravity">center</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:minWidth">80dp</item>
+        <item name="android:paddingHorizontal">10dp</item>
+        <item name="android:paddingVertical">10dp</item>
+        <item name="android:text">@string/get_verification_code</item>
+        <item name="android:textColor">@color/feedback_chip_selected_text</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <!-- 前导按钮使用 48dp 点击区和 24dp 图标绘制区。 -->
     <style name="Widget.Pm.PageLeadingAction">
         <item name="android:layout_width">48dp</item>
         <item name="android:layout_height">48dp</item>

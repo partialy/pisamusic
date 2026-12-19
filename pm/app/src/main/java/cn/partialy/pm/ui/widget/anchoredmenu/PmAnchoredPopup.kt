@@ -16,6 +16,7 @@ import android.view.ViewGroup
 import android.view.animation.LinearInterpolator
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.PopupWindow
 import cn.partialy.pm.R
 import kotlin.math.max
@@ -62,7 +63,7 @@ internal data class PmAnchoredPopupConfig(
 internal class PmAnchoredPopupController(
     private val anchor: View,
     private val config: PmAnchoredPopupConfig,
-    private val arrowView: View? = null,
+    private val arrowView: ImageView? = null,
     private val buildItems: (PmAnchoredPopupController, ViewGroup) -> Unit,
 ) : PmAnchoredPopupHandle {
 
@@ -88,7 +89,6 @@ internal class PmAnchoredPopupController(
     }
 
     private var popupWindow: AnimatedPopupWindow? = null
-    private var arrowController: AnchoredArrowController? = arrowView?.let { AnchoredArrowController(it) }
 
     // 严格分离的三大状态
     var expanded: Boolean = false
@@ -152,7 +152,7 @@ internal class PmAnchoredPopupController(
             expanded = true
             pendingPostDismissAction = null
             actionDispatched = false
-            arrowController?.animateOpen()
+            arrowView?.setImageResource(R.drawable.ic_chevron_up_24)
             startOpenAnimation()
             return
         }
@@ -275,7 +275,7 @@ internal class PmAnchoredPopupController(
             panelTop - shadowLayout.padTopPx,
         )
 
-        arrowController?.animateOpen()
+        arrowView?.setImageResource(R.drawable.ic_chevron_up_24)
         pendingMountFrame = true
         shadowLayout.postOnAnimation(mountRunnable)
     }
@@ -310,8 +310,7 @@ internal class PmAnchoredPopupController(
         closing = true
         cancelRunningAnimations()
 
-        // 收起一开始就回转箭头
-        arrowController?.animateClose()
+        arrowView?.setImageResource(R.drawable.ic_chevron_down_24)
 
         val q = progress.coerceIn(0f, 1f)
         if (q <= 0.001f) {
@@ -358,7 +357,7 @@ internal class PmAnchoredPopupController(
         pendingPostDismissAction = null
         actionDispatched = false
         cancelRunningAnimations()
-        arrowController?.resetImmediate()
+        arrowView?.setImageResource(R.drawable.ic_chevron_down_24)
         if (wasMounted) {
             forceDismissWindow()
         }
@@ -501,7 +500,7 @@ internal class PmAnchoredPopupController(
         fun showOrToggle(
             anchor: View,
             config: PmAnchoredPopupConfig,
-            arrowView: View? = null,
+            arrowView: ImageView? = null,
             buildItems: (PmAnchoredPopupController, ViewGroup) -> Unit,
         ): PmAnchoredPopupHandle {
             val existing = anchor.getTag(R.id.tag_pm_anchored_popup) as? PmAnchoredPopupController

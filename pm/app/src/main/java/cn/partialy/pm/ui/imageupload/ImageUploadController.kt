@@ -100,6 +100,11 @@ internal object ImageUploadController {
         if (Thread.currentThread().isInterrupted) throw InterruptedIOException("图片处理已取消")
     }
 
+    fun validateSourceDimensions(width: Int, height: Int) {
+        require(width > 0 && height > 0 && width <= MAX_SOURCE_EDGE && height <= MAX_SOURCE_EDGE &&
+            width.toLong() * height <= MAX_SOURCE_PIXELS) { "图片尺寸过大" }
+    }
+
     /** 供受管本地导入同步复用；调用方必须在 IO 线程执行。 */
     @Suppress("DEPRECATION")
     fun encode(source: ImageDecoder.Source, policy: Policy, maxBytes: Long = policy.maxBytes): ByteArray {
@@ -113,8 +118,7 @@ internal object ImageUploadController {
             decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
             val width = info.size.width
             val height = info.size.height
-            require(width > 0 && height > 0 && width <= MAX_SOURCE_EDGE && height <= MAX_SOURCE_EDGE &&
-                width.toLong() * height <= MAX_SOURCE_PIXELS) { "图片尺寸过大" }
+            validateSourceDimensions(width, height)
             val longEdge = maxOf(width, height)
             if (longEdge > policy.maxLongEdge) {
                 decoder.setTargetSize(

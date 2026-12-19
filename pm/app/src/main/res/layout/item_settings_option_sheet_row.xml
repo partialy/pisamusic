@@ -91,7 +91,8 @@
             android:layout_marginStart="10dp"
             android:contentDescription="@null"
             android:scaleType="fitCenter"
-            android:src="@drawable/ic_batch_check_14"
+            app:tint="@android:color/white"
+            android:src="@drawable/ic_check_24"
             android:visibility="gone"
             tools:visibility="visible" />
     </LinearLayout>

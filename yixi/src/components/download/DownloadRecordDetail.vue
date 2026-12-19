@@ -35,7 +35,7 @@ import { computed, ref, watch, onBeforeUnmount } from "vue";
 import { NAlert, NButton, NEmpty, NIcon, NImage, NSpin, NTag } from "naive-ui";
 import { getSourceTagLabel, getSourceTagColor } from "@/musicQuality/musicSourceRuntime";
 import { FolderOpen, Info, RefreshCw, Wrench } from "lucide-vue-next";
-import defaultCover from "@/assets/images/default-cover.png";
+import defaultCover from "@/assets/images/default-cover.webp";
 import AppModal from "@/components/common/AppModal.vue";
 import { getSongCover } from "@/utils/common";
 import type { DownloadFileDetail, DownloadFileTarget } from "@/types/download";

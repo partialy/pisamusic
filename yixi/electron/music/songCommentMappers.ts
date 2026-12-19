@@ -121,7 +121,7 @@ export function mapQqNativeCommentPage(data: Record<string, unknown>, cursor?: s
       time: qqTimestamp(row.PubTime), likes: count(row.PraiseNum), specialId: "", authorId: qqIdentity(row.EncryptUin),
       replyCount: isThread ? 0 : count(row.ReplyCnt),
       ...(authenticated?{ownedByMe:explicitCommentBool(row.IsSelf)}:{}),
-      ...(isThread ? qqReplyTarget(rows(row.RepliedComments)[0]) : {}),
+      ...(isThread ? qqReplyTarget(rows(row.RepliedComments)[0] ?? record(row.ParentComment)) : {}),
     });
   }
   const seq = raw.at(-1)?.SeqNo;

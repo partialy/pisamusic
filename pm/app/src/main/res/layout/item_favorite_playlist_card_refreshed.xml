@@ -28,7 +28,7 @@
                 android:layout_height="match_parent"
                 android:contentDescription="@null"
                 android:scaleType="centerCrop"
-                tools:src="@drawable/default_music_cover" />
+                tools:src="@drawable/default_playlist_cover" />
 
             <View
                 android:layout_width="match_parent"

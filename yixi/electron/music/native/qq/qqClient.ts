@@ -349,10 +349,10 @@ export async function nativeQqPublicArtistRead(path: string, params: Record<stri
   return {code:0,data};
 }
 
-export async function nativeQqPlaylistDetailPage(id:string,page:number,size:number) {
+export async function nativeQqPlaylistDetailPage(id:string,page:number,size:number,cookie?:string) {
   const numeric=Number(id), offset=(page-1)*size;
   if(!Number.isSafeInteger(numeric)||numeric<=0||String(numeric)!==id||!Number.isInteger(page)||page<1||page>200||!Number.isInteger(size)||size<1||size>100)throw new Error("QQ 歌单分页参数无效");
-  const data=await callQqMusicu("music.srfDissInfo.DissInfo","CgiGetDiss",{disstid:numeric,dirid:0,tag:true,song_begin:offset,song_num:size,userinfo:true,orderlist:true,onlysonglist:false},"web",false);
+  const data=await callQqMusicu("music.srfDissInfo.DissInfo","CgiGetDiss",{disstid:numeric,dirid:0,tag:true,song_begin:offset,song_num:size,userinfo:true,orderlist:true,onlysonglist:false},"web",false,cookie);
   const rows=data.songlist,total=data.total_song_num,more=data.hasmore;
   if(String(data.dirinfo?.id)!==id||!Number.isSafeInteger(total)||total<0||!Array.isArray(rows)||rows.length!==data.songlist_size||rows.length!==Math.max(0,Math.min(size,total-offset))||![0,1].includes(more)||(more===1)!==(offset+rows.length<total))throw new Error("QQ 歌单分页身份或数量异常");
   return {info:data.dirinfo,songs:rows,total,hasmore:more};

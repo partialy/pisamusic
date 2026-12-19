@@ -102,6 +102,9 @@ object PlaylistLinkImportDialog {
                     return@setConfirmButton
                 }
                 binding.linkInputLayout.error = null
+                val failureMessage = if (parsed is PlaylistShareLinkResult.Netease ||
+                    online?.source == cn.partialy.pm.network.musicservice.MusicServiceSource.QQ
+                ) R.string.playlist_account_load_failed else R.string.playlist_link_failed
                 setBusy(dialog, true)
                 val libraryGeneration = cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration
                 request = activity.lifecycleScope.launch {
@@ -128,13 +131,18 @@ object PlaylistLinkImportDialog {
                                 }
                                 PlaylistShareLinkResult.Invalid -> {
                                     val target = online ?: error("Invalid playlist link")
+                                    val qqSessionKey = if (target.source == cn.partialy.pm.network.musicservice.MusicServiceSource.QQ) {
+                                        musicServiceRepository.qqPlaylistSessionKey()
+                                    } else null
                                     val (meta, tracks) = musicServiceRepository.parsePlaylist(target.source, target.link)
+                                    check(qqSessionKey == null || qqSessionKey == musicServiceRepository.qqPlaylistSessionKey())
                                     val id = requireNotNull(meta.id)
                                     val songs = tracks.map { it.toSongInfo() }
                                     val open: () -> Unit = {
                                         cn.partialy.pm.activity.MusicServicePlaylistDetailActivity.start(activity, target.source.platform, id,
                                             meta.name.orEmpty(), meta.cover.orEmpty(), meta.description.orEmpty(), songs.size,
-                                            snapshotToken = cn.partialy.pm.ui.playlistdetail.OnlinePlaylistBatchSessionStore.put(songs, target.source.songType, id))
+                                            snapshotToken = cn.partialy.pm.ui.playlistdetail.OnlinePlaylistBatchSessionStore.put(songs, target.source.songType, id),
+                                            qqSessionKey = qqSessionKey)
                                     }
                                     open
                                 }
@@ -144,11 +152,11 @@ object PlaylistLinkImportDialog {
                         openPlaylist()
                         dialog.dismiss()
                     } catch (error: kotlinx.coroutines.TimeoutCancellationException) {
-                        if (!closed) message(R.string.playlist_link_failed)
+                        if (!closed) message(failureMessage)
                     } catch (error: CancellationException) {
                         throw error
                     } catch (error: Exception) {
-                        if (!closed) message(R.string.playlist_link_failed)
+                        if (!closed) message(failureMessage)
                     } finally {
                         if (!closed) setBusy(dialog, false)
                     }

@@ -30,7 +30,7 @@
             android:id="@+id/cloudMusicSubmissionBackButton"
             style="@style/Widget.Pm.PageLeadingAction"
             android:contentDescription="@string/cloud_music_back"
-            android:src="@drawable/ic_back_24"
+            android:src="@drawable/ic_chevron_left_24"
             app:tint="@color/home_tab_selected" />
 
         <LinearLayout
@@ -132,7 +132,7 @@
                     android:contentDescription="@null"
                     android:importantForAccessibility="no"
                     android:padding="12dp"
-                    android:src="@drawable/ic_feedback_type_account"
+                    android:src="@drawable/ic_nav_mine_24"
                     app:tint="?attr/colorPrimary" />
 
                 <TextView
@@ -478,7 +478,7 @@
                             android:layout_width="26dp"
                             android:layout_height="26dp"
                             android:importantForAccessibility="no"
-                            android:src="@drawable/ic_settings_row_lyrics_24"
+                            android:src="@drawable/ic_lyric_setting"
                             app:tint="@color/feedback_pick_button_icon" />
 
                         <TextView
@@ -530,7 +530,7 @@
                                     android:layout_height="22dp"
                                     android:layout_gravity="center"
                                     android:importantForAccessibility="no"
-                                    android:src="@drawable/ic_settings_row_lyrics_24"
+                                    android:src="@drawable/ic_lyric_setting"
                                     app:tint="?attr/colorPrimary" />
                             </FrameLayout>
 

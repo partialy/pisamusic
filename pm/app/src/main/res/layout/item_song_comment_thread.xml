@@ -271,7 +271,7 @@
                 android:layout_height="14dp"
                 android:layout_marginStart="4dp"
                 android:importantForAccessibility="no"
-                android:src="@drawable/ic_expand_more_24"
+                android:src="@drawable/ic_chevron_down_24"
                 app:tint="@color/comment_text_secondary" />
         </LinearLayout>
 
@@ -363,7 +363,7 @@
                         android:layout_height="13dp"
                         android:layout_marginStart="3dp"
                         android:importantForAccessibility="no"
-                        android:src="@drawable/ic_expand_more_24"
+                        android:src="@drawable/ic_chevron_down_24"
                         app:tint="@color/comment_accent" />
                 </LinearLayout>
 
@@ -401,8 +401,7 @@
                         android:layout_height="13dp"
                         android:layout_marginStart="3dp"
                         android:importantForAccessibility="no"
-                        android:rotation="180"
-                        android:src="@drawable/ic_expand_more_24"
+                        android:src="@drawable/ic_chevron_up_24"
                         app:tint="@color/comment_text_secondary" />
                 </LinearLayout>
             </LinearLayout>

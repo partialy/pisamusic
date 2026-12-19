@@ -35,8 +35,8 @@ class AudioEffectAdvancedActivity : SubSettingsActivity() {
     private fun iconFor(page: DspControlPage): Int = when (page) {
         DspControlPage.PEQ -> R.drawable.ic_settings_diagnostics_v2
         DspControlPage.TONE -> R.drawable.ic_audio_quality_24
-        DspControlPage.SPATIAL -> R.drawable.ic_home_radar_24
-        DspControlPage.REVERB -> R.drawable.ic_home_24
+        DspControlPage.SPATIAL -> R.drawable.ic_scan_radio_24
+        DspControlPage.REVERB -> R.drawable.ic_nav_home_24
         DspControlPage.OUTPUT -> R.drawable.ic_permission_24
         else -> R.drawable.ic_equalizer_24
     }

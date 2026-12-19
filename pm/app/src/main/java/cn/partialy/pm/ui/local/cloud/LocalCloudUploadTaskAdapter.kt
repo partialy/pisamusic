@@ -82,7 +82,7 @@ internal class LocalCloudUploadTaskAdapter(
                 uploadTaskStatusBadge.isVisible = true
                 uploadTaskProgressText.isVisible = false
                 bindTerminalBadge(task)
-                uploadTaskActionBtn.setImageResource(R.drawable.ic_more_vert_24)
+                uploadTaskActionBtn.setImageResource(R.drawable.ic_more_24)
                 uploadTaskActionBtn.contentDescription = ctx.getString(R.string.more)
             } else {
                 uploadTaskStatusBadge.isVisible = false

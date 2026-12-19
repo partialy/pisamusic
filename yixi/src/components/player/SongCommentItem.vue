@@ -95,6 +95,7 @@ const props = withDefaults(
     voiceState?: CommentVoiceState;
     voiceElapsedSec?: number;
     parentComment?: Pick<SongComment, "id" | "authorId">;
+    replyToName?: string;
     isReply?: boolean;
     interactive?: boolean;
 
@@ -117,7 +118,12 @@ const parsed = computed(() => {
   if (!props.isReply) {
     return { replyTo: null, body: props.comment.content };
   }
-  return parseReplyContent(props.comment.content, isReplyToThreadOwner(props.comment, props.parentComment), props.comment.replyTo);
+  return parseReplyContent(
+    props.comment.content,
+    isReplyToThreadOwner(props.comment, props.parentComment),
+    props.replyToName,
+    Boolean(props.comment.replyToAuthorId || props.comment.replyToCommentId),
+  );
 });
 
 const bodySegments = computed(() => tokenizeCommentText(parsed.value.body));

@@ -42,7 +42,7 @@ import {
 function createDefaultBuiltinItems(): SidebarBuiltinItem[] {
   return SIDEBAR_BUILTIN_META.map((m) => ({
     key: m.key,
-    enabled: m.key !== "kl_auto",
+    enabled: m.key !== "kl_auto" && m.key !== "contact_author",
     name: "",
     iconType: "default",
     iconFileId: null,

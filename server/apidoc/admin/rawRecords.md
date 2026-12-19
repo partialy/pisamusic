@@ -42,7 +42,7 @@ GET /api/admin/raw-records/:entity/:id
 | client-log-audit | client_log_audit_logs | id |
 | music-credential | music_source_credentials | id |
 
-URL 中的 id 表示已注册实体的单列主键（id、uuid、event_id 或 batch_id）。id 限定为字母、数字、下划线、连字符，用户 ID 最长 128，其余最长 191。禁止额外 query 参数。服务端按当前 SQLite 或 MySQL 5.7 实际表结构发现字段，包含已存在生成列；只有明确安全分类的实际字段进入参数化 SELECT 投影。
+URL 中的 id 表示已注册实体的单列主键（id、uuid、event_id 或 batch_id）。id 限定为字母、数字、下划线、连字符，用户 ID 最长 128，其余最长 191。禁止额外 query 参数。服务端按当前 SQLite 或 MySQL 5.7 实际表结构发现字段，包含已存在生成列；实体和主键由注册表固定，读取列按实际 Schema 和[字段策略](../../src/services/rawRecord/rawRecordRegistry.ts)决定，主键值参数化。
 
 成功响应（示例仅节选字段）：
 
@@ -67,7 +67,7 @@ URL 中的 id 表示已注册实体的单列主键（id、uuid、event_id 或 ba
 }
 ```
 
-fields 按实际 Schema 顺序返回；name 是数据库原字段名，type 是声明类型，label 是中文说明；visibility=visible/masked/hidden。hidden 不包含 value；masked 仅提供过滤后的安全内容。未知列只返回元数据，待登记后才允许读值。数据库 NULL 保持 null，空串保持空串，安全整数保持数字，超安全整数和精确小数按十进制字符串返回并标记 valueEncoding=decimal-string。枚举 displayValue 不覆盖数据库存储状态。时间戳为原始毫秒数，由 Admin 附加本地时间说明。extra_info 保留安全原文本或过滤后的 JSON 文本，无法解析时隐藏；自由文本检测到疑似凭据时隐藏。密码哈希和验证码明文不进入 SQL 可读投影；不提供解密、揭示或绕过按钮。
+`fields` 按 Schema 顺序返回原字段名、类型、中文说明和可见性。未知列和嵌套 JSON 可以原样查看。注册表保护字段以及 `password`、`password_hash`、`passwd` 不进入 SELECT，响应项为 `hidden` 并省略 `value`。普通文本不做猜测式过滤。NULL 保持 null，空串保持空串，超安全整数和精确小数按十进制以字符串返回并标识编码。枚举可附显示值，原存储值保持。
 
 | HTTP | 说明 |
 | --- | --- |
@@ -77,4 +77,4 @@ fields 按实际 Schema 顺序返回；name 是数据库原字段名，type 是�
 | 404 | 记录不存在或已删除 |
 | 500 | 查询失败，不返回数据库异常详情 |
 
-每次有效管理员请求记录结构化 admin.raw_record.read 事件（actor、entity、id、at、result），不记录字段值、凭据或完整异常。审计走现有服务端运行日志，不新增表。Admin 的字段视图和原始 JSON 均是同一安全只读快照，不是无损数据库备份。
+每次有效管理员请求记录结构化 admin.raw_record.read 事件（actor、entity、id、at、result），不记录字段值、凭据或完整异常。审计走现有服务端运行日志，不新增表。Admin 的字段视图和原始 JSON 均是同一只读诊断快照。

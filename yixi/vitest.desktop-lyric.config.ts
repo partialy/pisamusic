@@ -11,6 +11,7 @@ export default defineConfig({
     include: [
       "src/desktopLyric/**/*.test.ts",
       "src/lyricStyles/**/*.test.ts",
+      "src/utils/common/QQLyricParser.case.ts",
       "electron/desktopLyric/**/*.test.ts",
       "web/desktopLyric/**/*.test.ts",
     ],

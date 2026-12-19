@@ -62,6 +62,6 @@
         android:layout_height="48dp"
         android:background="@android:color/transparent"
         android:contentDescription="@string/local_music_folder_menu"
-        android:src="@drawable/ic_more_vert_24"
+        android:src="@drawable/ic_more_24"
         app:tint="?attr/colorOnSurface" />
 </LinearLayout>

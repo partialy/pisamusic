@@ -60,6 +60,7 @@ object ShareBottomSheet {
             title = safe.name,
             description = description,
             cover = SongCoverUrl.getRemoteCover(safe.source, safe.cover, SongCoverUrl.SIZE_MEDIUM),
+            fallbackCoverRes = R.drawable.default_playlist_cover,
         ) { repository, token ->
             repository.createPlaylistShare(token, safe)
         }
@@ -70,6 +71,7 @@ object ShareBottomSheet {
         title: String,
         description: String,
         cover: String,
+        fallbackCoverRes: Int = R.drawable.default_music_cover,
         createShare: suspend (ShareRepository, String) -> cn.partialy.pm.share.ShareCreateData,
     ) {
         val session = AccountSessionStore.read(activity)
@@ -80,7 +82,7 @@ object ShareBottomSheet {
 
         val dialog = PmBottomSheet.createDialog(activity)
         val root = activity.layoutInflater.inflate(R.layout.bottom_sheet_share, null)
-        bindHeader(root, title, description, cover)
+        bindHeader(root, title, description, cover, fallbackCoverRes)
 
         val loading = root.findViewById<PmLoadingAnimationView>(R.id.shareSheetLoading)
         val qrImage = root.findViewById<ImageView>(R.id.shareSheetQrImage)
@@ -123,18 +125,24 @@ object ShareBottomSheet {
         }
     }
 
-    private fun bindHeader(root: View, title: String, description: String, cover: String) {
+    private fun bindHeader(
+        root: View,
+        title: String,
+        description: String,
+        cover: String,
+        fallbackCoverRes: Int,
+    ) {
         root.findViewById<TextView>(R.id.shareInfoTitleView).text = title
         root.findViewById<TextView>(R.id.shareInfoDescriptionView).text = description
         val coverView = root.findViewById<ImageView>(R.id.shareInfoCoverView)
         val coverData = cover.remoteOrEmpty()
         if (coverData.isBlank()) {
-            coverView.setImageResource(R.drawable.default_music_cover)
+            coverView.setImageResource(fallbackCoverRes)
         } else {
             coverView.load(coverData) {
-                placeholder(R.drawable.default_music_cover)
-                error(R.drawable.default_music_cover)
-                fallback(R.drawable.default_music_cover)
+                placeholder(fallbackCoverRes)
+                error(fallbackCoverRes)
+                fallback(fallbackCoverRes)
             }
         }
     }

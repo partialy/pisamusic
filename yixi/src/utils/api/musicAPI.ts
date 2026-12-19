@@ -99,6 +99,7 @@ export async function getPlaylistTracks<T = any>(payload: {
   source: "kg" | "wy" | import("@/musicQuality/musicSourceRuntime").MusicServiceSource;
   id: string;
   publicOnly?: boolean;
+  expectedSessionKey?: string | null;
   forceRefresh?: boolean;
   offset?: number;
   page?: number;

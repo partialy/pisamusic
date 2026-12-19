@@ -95,7 +95,7 @@ import { useSettingsDialog } from "@/composables/useSettingsDialog";
 import { useUserStore } from "@/store";
 import { formatFireflyBadgeLabel, getAccountDisplayName, isSystemVipActive } from "@/types/account";
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
-import avatarImg from "@/assets/defaultAdminAvatar.jpg";
+import avatarImg from "@/assets/pisamusic_icon_1024.png";
 
 type SyncState = Awaited<ReturnType<typeof window.electronAPI.getSyncState>>;
 

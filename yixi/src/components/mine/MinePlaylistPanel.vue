@@ -318,21 +318,19 @@ function handleDefaultAction(key: string, event: MouseEvent) {
 
 async function handleOpenImportModal() {
   if (batchBusy.value || store.candidatePulling) return;
-  await store.loadCandidateCache();
-  if (store.hasCandidateCache) {
-    importModalRef.value?.open();
-    return;
-  }
-
-  if (!accounts.kg.loggedIn && !accounts.wy.loggedIn) {
-    window.$message.warning("请先登录酷狗或网易云账号后再拉取导入歌单");
-    emit("goAccount");
-    return;
-  }
-
   try {
-    await store.pullCandidatePlaylists();
+    await Promise.all([store.loadCandidateCache(), store.loadQqCandidateCache()]);
+    if (!accounts.kg.loggedIn && !accounts.wy.loggedIn && !store.qqSessionKey && !store.hasCandidateCache) {
+      window.$message.warning("请先登录酷狗、网易云或 QQ 音乐账号");
+      emit("goAccount");
+      return;
+    }
     importModalRef.value?.open();
+    if (!store.hasCandidateCache && (accounts.kg.loggedIn || accounts.wy.loggedIn || store.qqNeedsCandidatePull)) {
+      await store.pullCandidatePlaylists();
+    } else if (store.qqNeedsCandidatePull) {
+      await store.pullCandidatePlaylists(["qq"]);
+    }
   } catch (error) {
     window.$message.error(
       getUserErrorMessage(error)

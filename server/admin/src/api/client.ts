@@ -588,7 +588,7 @@ export async function deleteUpdateHistory(historyId: string): Promise<{ id: stri
 
 export async function fetchFileRecords(params: {
   status?: "uploaded" | "deleted" | "pending" | "all";
-  usageType?: FileRecordInfo["usageType"] | "all";
+  usageType?: FileRecordInfo["usageType"] | "im-image" | "im-file" | "all";
   provider?: FileRecordInfo["provider"] | "all";
   platform?: string;
   version?: string;

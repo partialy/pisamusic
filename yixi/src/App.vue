@@ -62,6 +62,10 @@
             <AppDirectMessagePopup :ready="directMessageReady" :online="directMessageOnline" />
             <AppFeedbackReplyPopup :ready="directMessageReady" :online="directMessageOnline" />
             <AboutFeedbackHistoryDialog v-model:show="feedbackHistoryVisible" />
+            <PmImageEditorModal />
+            <ImChatModal />
+            <ImImageViewerModal />
+            <NotificationCenterDrawer />
           </n-modal-provider>
         </n-message-provider>
       </n-notification-provider>
@@ -109,6 +113,18 @@ const AppFeedbackReplyPopup = defineAsyncComponent(
 const AboutFeedbackHistoryDialog = defineAsyncComponent(
   () => import("./components/about/AboutFeedbackHistoryDialog.vue")
 );
+const PmImageEditorModal = defineAsyncComponent(
+  () => import("./components/imageEditor/PmImageEditorModal.vue")
+);
+const ImChatModal = defineAsyncComponent(
+  () => import("./components/im/ImChatModal.vue")
+);
+const ImImageViewerModal = defineAsyncComponent(
+  () => import("./components/im/ImImageViewerModal.vue")
+);
+const NotificationCenterDrawer = defineAsyncComponent(
+  () => import("./components/notifications/NotificationCenterDrawer.vue")
+);
 
 import {
   useCommonStore,
@@ -116,6 +132,8 @@ import {
   useFavoriteArtistsStore,
   useAudioStore,
   useEqualizerStore,
+  useImStore,
+  useNotificationStore,
   useLowPowerStore,
   useLyricStore,
   useMineLibraryStore,
@@ -181,11 +199,21 @@ const shortcutStore = useShortcutStore();
 const settingStore = useSettingStore();
 const sidebarMenuStore = useSidebarMenuStore();
 const userStore = useUserStore();
+const imStore = useImStore();
+const notificationStore = useNotificationStore();
 const router = useRouter();
 const directMessageReady = ref(false);
 const { historyVisible: feedbackHistoryVisible } = useFeedbackHistoryDialog();
 const directMessageOnline = ref(false);
 watch(() => runtimeConfig.localMode, local => { directMessageOnline.value = !local; });
+watch(
+  [directMessageReady, () => userStore.isLogin, () => userStore.userInfo.id, directMessageOnline],
+  ([ready, loggedIn, userId, online]) => {
+    if (!ready) return;
+    void imStore.initForUser(loggedIn, userId, online);
+    void notificationStore.initForUser(loggedIn, userId, online);
+  },
+);
 // 初始化
 commonStore.hidePlayer();
 
@@ -661,6 +689,7 @@ onBeforeUnmount(() => {
   collector.save();
   themeStore.dispose();
   shortcutStore.dispose();
+  imStore.dispose();
   stopShareInviteListener?.();
   sidebarMenuStore.stopBadgeClock();
   if (handleWindowOnline) {

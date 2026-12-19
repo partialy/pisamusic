@@ -78,9 +78,10 @@ import { useRouter } from "vue-router";
 import { NAvatar, NButton, NDatePicker, NForm, NFormItem, NInput, NSelect } from "naive-ui";
 import { storeToRefs } from "pinia";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
+import { pickAndEditImages } from "@/components/imageEditor/useImageEditor";
 import { useUserStore } from "@/store";
 import { accountGenderOptions, getAccountDisplayName, validateLoginUsername, type AccountGender } from "@/types/account";
-import avatarImg from "@/assets/defaultAdminAvatar.jpg";
+import avatarImg from "@/assets/pisamusic_icon_1024.png";
 
 defineOptions({ name: "EditUserProfileView" });
 
@@ -175,9 +176,18 @@ async function saveProfile() {
 }
 
 async function uploadAvatar() {
+  const edited = await pickAndEditImages({
+    maxCount: 1,
+    allowAdd: false,
+    allowOriginalToggle: false,
+    confirmText: "使用头像",
+    accept: "image/jpeg,image/png,image/webp",
+  });
+  const file = edited?.items[0]?.file;
+  if (!file) return;
   avatarSaving.value = true;
   try {
-    const result = await window.electronAPI.uploadAccountAvatar();
+    const result = await window.electronAPI.uploadAccountAvatar(await file.arrayBuffer());
     if (result.canceled) return;
     userStore.setSession(result.session);
     window.$message.success("头像已更新");

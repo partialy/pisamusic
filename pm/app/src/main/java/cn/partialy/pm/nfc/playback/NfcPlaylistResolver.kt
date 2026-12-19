@@ -58,12 +58,13 @@ class NfcPlaylistResolver @Inject constructor(
                 QueueOriginMetadata(sourceId, meta.name, meta.pic)
             }
             SongType.WY -> {
+                val sessionKey = wy.playlistSessionKey()
                 val meta = wy.getPlaylistMetadata(id).getOrThrow()
                 var offset = 0
                 while (true) {
                     coroutineContext.ensureActive()
                     check(offset < 20000) { "歌单过大或分页未结束" }
-                    val data = wy.getPlaylistTrackAll(id, 100, offset, forceRefresh = true).getOrThrow()
+                    val data = wy.getPlaylistTrackAll(id, 100, offset, forceRefresh = true, expectedSessionKey = sessionKey).getOrThrow()
                     check(data.code == 200) { "歌单曲目查询失败" }
                     val rows = data.songs ?: error("歌单曲目响应为空")
                     if (rows.isEmpty()) break

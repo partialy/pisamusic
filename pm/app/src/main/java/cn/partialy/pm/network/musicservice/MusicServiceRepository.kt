@@ -23,6 +23,7 @@ import cn.partialy.pm.network.api.MusicLinkPlayRequest
 import cn.partialy.pm.network.api.SystemApiService
 import cn.partialy.pm.network.api.checkPlaybackHttp
 import cn.partialy.pm.network.auth.DeviceBoundSystemRequest
+import cn.partialy.pm.network.cookie.QqMusicSessionStore
 import cn.partialy.pm.network.qq.QqApiService
 import cn.partialy.pm.network.qq.QqTrackMapper
 import cn.partialy.pm.network.qq.isValidQqMediaMid
@@ -73,6 +74,7 @@ class MusicServiceRepository @Inject constructor(
     private val api: MusicServiceApi,
     private val qqApi: QqApiService,
     private val qqNative: QqNativeClient,
+    private val qqSessionStore: QqMusicSessionStore,
     private val systemApi: SystemApiService,
     private val deviceRequest: DeviceBoundSystemRequest,
     private val configManager: ConfigManager,
@@ -81,6 +83,8 @@ class MusicServiceRepository @Inject constructor(
     private val coverRequests = Semaphore(3)
 
     internal fun currentRuntime(): ConfigManager.RuntimeBootstrapState = configManager.getRuntimeBootstrapState()
+
+    internal fun qqPlaylistSessionKey(): String = qqSessionStore.sessionKey()
 
     internal suspend fun refreshPlaybackPolicy(token: String?, force: Boolean) = configManager.refreshPlaybackPolicyIfDue(token, force)
 
@@ -342,6 +346,7 @@ class MusicServiceRepository @Inject constructor(
     suspend fun playlistTracks(source: MusicServiceSource, id: String): List<SearchTrackRow> {
         require(id.isNotBlank())
         if (source == MusicServiceSource.QQ) {
+            val (attempt, session) = qqSessionStore.snapshot()
             val ticket = configManager.musicApiRouteTicket()
             val decision = MusicApiRoutePolicy.decide(ticket, "qq", MusicApiOperation.PLAYLIST_TRACKS)
             check(MusicSourceRuntime.can(SongType.QQ, MusicCapability.PLAYLIST_TRACKS) && !configManager.isLocalMode())
@@ -352,7 +357,9 @@ class MusicServiceRepository @Inject constructor(
                 var expected: Int? = null
                 for (page in 1..200) {
                     configManager.requireMusicApiRouteCurrent(ticket)
-                    val detail = qqNative.playlistDetailPage(id.trim(), page, QQ_PLAYLIST_BATCH_SIZE)
+                    check(qqSessionStore.isCurrent(attempt)) { "QQ 账号已变化" }
+                    val detail = qqNative.playlistDetailPage(id.trim(), page, QQ_PLAYLIST_BATCH_SIZE, cookie = session?.cookie.orEmpty())
+                    check(qqSessionStore.isCurrent(attempt)) { "QQ 账号已变化" }
                     configManager.requireMusicApiRouteCurrent(ticket)
                     val total = requireNotNull(detail.total)
                     check(expected == null || expected == total) { "QQ 歌单曲目数量变化" }
@@ -368,7 +375,7 @@ class MusicServiceRepository @Inject constructor(
                 }
                 error("QQ 歌单超过分页安全上限")
             }
-            return fetchQqPlaylistAllTracks(playlistRuntime(source, MusicCapability.PLAYLIST_TRACKS), id.trim())
+            return fetchQqPlaylistAllTracks(playlistRuntime(source, MusicCapability.PLAYLIST_TRACKS), id.trim(), attempt, session?.cookie)
                 .also { configManager.requireMusicApiRouteCurrent(ticket) }
         }
         val songs = api.playlistTracks(playlistRuntime(source, MusicCapability.PLAYLIST_TRACKS),
@@ -383,9 +390,11 @@ class MusicServiceRepository @Inject constructor(
                 ?: link.trim().takeIf(::isValidQqSongId)
                 ?: throw MusicServiceException("QQ 歌单链接或 ID 无效")
             val runtime = playlistRuntime(source, MusicCapability.PLAYLIST_PARSE)
-            val firstPage = qqApi.getPlaylistDetail(runtime, playlistId, page = 1, num = QQ_PLAYLIST_BATCH_SIZE)
-                .checkedData("QQ 歌单详情响应无效")
-            val playlist = firstPage.info?.let { QqTrackMapper.toMusicServicePlaylist(it, playlistId) }
+            val (attempt, session) = qqSessionStore.snapshot()
+            val firstPage = getQqPlaylistPage(runtime, playlistId, 1, attempt, session?.cookie)
+            val returnedId = firstPage.info?.let { it.id ?: it.dissid }
+            check(returnedId?.toString() == playlistId) { "QQ 歌单详情标识不匹配" }
+            val playlist = QqTrackMapper.toMusicServicePlaylist(firstPage.info, playlistId)
                 ?: MusicServicePlaylist(
                     id = playlistId,
                     source = MusicServiceSource.QQ.wireSource,
@@ -398,7 +407,7 @@ class MusicServiceRepository @Inject constructor(
                     playCount = null,
                     extra = null,
                 )
-            val tracks = fetchQqPlaylistAllTracks(runtime, playlistId, initialPage = firstPage)
+            val tracks = fetchQqPlaylistAllTracks(runtime, playlistId, attempt, session?.cookie, initialPage = firstPage)
             return playlist to tracks
         }
         val result = api.parsePlaylist(playlistRuntime(source, MusicCapability.PLAYLIST_PARSE),
@@ -518,47 +527,59 @@ class MusicServiceRepository @Inject constructor(
         return tracks.firstOrNull { it.id?.toString() == rawId && isValidQqSongMid(it.mid) }?.mid?.trim()
     }
 
+    private suspend fun getQqPlaylistPage(
+        runtime: ConfigManager.RuntimeBootstrapState,
+        playlistId: String,
+        page: Int,
+        attempt: QqMusicSessionStore.Attempt,
+        cookie: String?,
+    ): cn.partialy.pm.network.qq.QqPlaylistDetailData {
+        check(qqSessionStore.isCurrent(attempt)) { "QQ 账号已变化" }
+        val response = qqApi.getPlaylistDetail(runtime, playlistId, page, QQ_PLAYLIST_BATCH_SIZE, credential = cookie)
+        check(qqSessionStore.isCurrent(attempt)) { "QQ 账号已变化" }
+        return response.checkedData("QQ 歌单曲目分页响应无效")
+    }
+
     private suspend fun fetchQqPlaylistAllTracks(
         runtime: ConfigManager.RuntimeBootstrapState,
         playlistId: String,
+        attempt: QqMusicSessionStore.Attempt,
+        cookie: String?,
         initialPage: cn.partialy.pm.network.qq.QqPlaylistDetailData? = null,
     ): List<SearchTrackRow> {
         val collected = ArrayList<SearchTrackRow>()
         var page = 1
         var current = initialPage
-        var totalBound: Int? = null
-        var previousSignatures: Set<String> = emptySet()
+        var expectedTotal: Int? = null
+        val signatures = HashSet<List<String>>()
 
         while (page <= MUSIC_SERVICE_MAX_SEARCH_PAGE) {
             coroutineContext.ensureActive()
-            val detail = current ?: qqApi.getPlaylistDetail(runtime, playlistId, page = page, num = QQ_PLAYLIST_BATCH_SIZE)
-                .checkedData("QQ 歌单曲目分页响应无效")
+            val detail = current ?: getQqPlaylistPage(runtime, playlistId, page, attempt, cookie)
             current = null
-            if (detail.total != null && detail.total > 0) {
-                totalBound = maxOf(totalBound ?: 0, detail.total)
+            val total = detail.total ?: detail.info?.songnum?.takeIf { it in 0..Int.MAX_VALUE.toLong() }?.toInt()
+            if (total != null) {
+                check(total >= 0 && (expectedTotal == null || expectedTotal == total)) { "QQ 歌单曲目数量变化" }
+                expectedTotal = total
             }
-            val rawSongs = detail.songs.orEmpty()
-            val mapped = rawSongs.mapNotNull(QqTrackMapper::toSearchTrackRow)
-            if (rawSongs.isNotEmpty() && mapped.isEmpty()) {
-                throw MusicServiceException("QQ 歌单曲目格式无效")
+            val returnedId = detail.info?.let { it.id ?: it.dissid }
+            check(returnedId == null || returnedId.toString() == playlistId) { "QQ 歌单详情标识不匹配" }
+            val rawSongs = detail.songs ?: error("QQ 歌单曲目响应无效")
+            val mapped = rawSongs.map { song ->
+                QqTrackMapper.toSearchTrackRow(song) ?: error("QQ 歌单曲目格式无效")
             }
-            val signature = mapped.mapIndexed { idx, row -> "$idx:${row.stableId}" }.toSet()
-            if (mapped.isNotEmpty() && signature == previousSignatures) {
-                break
-            }
-            previousSignatures = signature
-            val remaining = totalBound?.let { (it - collected.size).coerceAtLeast(0) }
-            val accepted = if (remaining != null && remaining < mapped.size) mapped.take(remaining) else mapped
-            collected.addAll(accepted)
-
-            val reachedTotal = totalBound != null && collected.size >= totalBound
-            val explicitNoMore = detail.hasmore != null && detail.hasmore == 0
-            if (mapped.isEmpty() || reachedTotal || explicitNoMore) {
-                break
+            check(mapped.isEmpty() || signatures.add(mapped.map { it.stableId })) { "QQ 歌单分页重复" }
+            collected.addAll(mapped)
+            check(expectedTotal == null || collected.size <= expectedTotal) { "QQ 歌单曲目数量异常" }
+            val shortLastPage = expectedTotal == null && detail.hasmore == null && mapped.size < QQ_PLAYLIST_BATCH_SIZE
+            if (mapped.isEmpty() || detail.hasmore == 0 || collected.size == expectedTotal || shortLastPage) {
+                check(expectedTotal == null || collected.size == expectedTotal) { "QQ 歌单未完整加载" }
+                check(mapped.isNotEmpty() || detail.hasmore != 1) { "QQ 歌单未完整加载" }
+                return collected
             }
             page++
         }
-        return collected
+        error("QQ 歌单超过分页上限")
     }
 
     suspend fun listQualities(source: MusicServiceSource): List<MusicServiceQuality> {

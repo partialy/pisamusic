@@ -55,15 +55,6 @@
                 android:src="@drawable/default_music_cover"
                 app:shapeAppearanceOverlay="@style/CircleShape" />
 
-            <View
-                android:id="@+id/miniPlayerVinylHole"
-                android:layout_width="5dp"
-                android:layout_height="5dp"
-                android:layout_gravity="center"
-                android:background="@drawable/bg_mini_player_vinyl_hole"
-                android:clickable="false"
-                android:focusable="false"
-                android:importantForAccessibility="no" />
         </FrameLayout>
 
         <TextView
@@ -181,7 +172,7 @@
                     android:layout_height="15dp"
                     android:layout_gravity="center"
                     android:scaleType="fitCenter"
-                    android:src="@drawable/ic_arrow_down_24"
+                    android:src="@drawable/ic_chevron_down_24"
                     app:tint="@color/floating_nav_collapse_icon" />
             </FrameLayout>
         </FrameLayout>

@@ -269,14 +269,14 @@ internal class LocalCloudUploadQueueController(
                 add(
                     PmAnchoredMenuItem(
                         title = activity.getString(R.string.personal_cloud_upload_view_in_cloud, task.platform.name),
-                        iconRes = R.drawable.ic_cloud_upload_queue_24,
+                        iconRes = R.drawable.ic_cloud_upload_24,
                     ) { onViewInCloud(task.platform) },
                 )
             } else {
                 add(
                     PmAnchoredMenuItem(
                         title = activity.getString(R.string.personal_cloud_upload_retry),
-                        iconRes = R.drawable.ic_refresh_24,
+                        iconRes = R.drawable.ic_restart_24,
                     ) {
                         uploadManager.retryTask(task.id)
                         activeTab = 0

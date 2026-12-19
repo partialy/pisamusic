@@ -1,6 +1,6 @@
 import { ipcMain } from "electron";
 import { openExtraWebLogin,getExtraWebLoginStatus,clearExtraWebLogin } from "../cookie/extraWebLogin";
-import { openQqWebLogin, loadQqWebLoginStatus, refreshQqWebLogin, clearQqWebLogin } from "../cookie/qqWebLogin";
+import { openQqWebLogin, loadQqWebLoginStatus, refreshQqWebLogin, clearQqWebLogin, getQqPlaylistCandidates } from "../cookie/qqWebLogin";
 import {
   clearUserCookie,
   listMyCookieContributions,
@@ -43,6 +43,7 @@ export function setupCookieIpc() {
   ipcMain.handle("cookie:qq-web-status", () => loadQqWebLoginStatus());
   ipcMain.handle("cookie:qq-web-refresh", () => refreshQqWebLogin());
   ipcMain.handle("cookie:qq-web-clear", () => clearQqWebLogin());
+  ipcMain.handle("cookie:qq-playlist-candidates", (_event, refresh: unknown) => getQqPlaylistCandidates(refresh === true));
   ipcMain.handle("cookie:contributions", (_event, offset:number) => listMyCookieContributions(offset));
   ipcMain.handle("cookie:withdraw-contribution", (_event, id:string,userId:string) => withdrawCookieContribution(id,userId));
   ipcMain.handle("cookie:get-cookie", (_event, source: CookieSource) => getUserCookie(source));

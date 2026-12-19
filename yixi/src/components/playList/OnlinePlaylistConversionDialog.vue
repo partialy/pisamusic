@@ -16,6 +16,7 @@
 
 <script setup lang="ts">
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
+import { PLAYLIST_ACCOUNT_LOAD_FAILED } from "@/playlist/playlistLoadError";
 import { onBeforeUnmount, ref, watch } from "vue";
 import { NButton } from "naive-ui";
 import { useRouter } from "vue-router";
@@ -68,7 +69,9 @@ async function convert() {
     if (current !== generation || controller.signal.aborted) return;
     if (!isCurrentLibraryRevision(revision)) throw new Error("账号已变化，请重新确认转换。");
     if (result.warning && playlist.source === "kg") throw new Error("歌单曲目读取不完整，请重试转换");
-    if (result.warning) window.$message.warning("部分曲目读取失败，将保存已加载歌曲");
+    if (result.warning) window.$message.warning(playlist.source === "wy"
+      ? PLAYLIST_ACCOUNT_LOAD_FAILED
+      : "部分曲目读取失败，将保存已加载歌曲");
     if (!runtimeConfig.can(playlist.source, "playlist")) throw new Error("当前音源不允许加入本地歌单");
     const eligible = result.songs.filter(song => runtimeConfig.can(song.source, "playlist") && song.id);
     if (result.songs.length && !eligible.length) throw new Error("暂无允许加入本地歌单的歌曲");

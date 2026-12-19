@@ -5,11 +5,11 @@ import { useSystemSettingsEditor } from "../hooks/useSystemSettingsEditor";
 import SystemSettingsPage from "../components/system/SystemSettingsPage";
 import ContentTab, { type ContentDraft } from "../components/tabs/ContentTab";
 import type { AnnouncementContent, AppConfigJson } from "../types/config";
-import { validateAnnouncementBlocks } from "../utils/announcementDraft";
+import { validatePmDocDraft } from "../utils/announcementDraft";
 
 const DEFAULT_CONTACT_CONTENT: AnnouncementContent = {
-  schemaVersion: 2,
-  blocks: [{ type: "text", text: "暂无联系方式" }],
+  schemaVersion: 1,
+  blocks: [{ type: "paragraph", inlines: [{ type: "text", text: "暂无联系方式" }] }],
 };
 
 function pickContent(config: AppConfigJson): ContentDraft {
@@ -34,7 +34,7 @@ export default function ContentManagementPage() {
     if (uploadingContactBlock !== undefined) {
       throw new Error("联系我们图片正在上传，请稍候保存");
     }
-    const contactError = validateAnnouncementBlocks(draft.contact.blocks, "联系我们");
+    const contactError = validatePmDocDraft(draft.contact, "contact");
     if (contactError) {
       throw new Error(contactError);
     }

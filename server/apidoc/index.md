@@ -9,6 +9,9 @@
 
 ## 模块快速导航
 
+- [站内通知](./notifications/overview.md)含客户端收件箱、管理模板及群发。
+- [联系作者与 IM](./im/overview.md)含会话、附件、读取同步及后台管理。
+
 - [对象存储、直传及反馈附件](./storage/overview.md)
 
 - [服务端定时任务](./admin/scheduledTasks.md)：凭据刷新、链接健康检测及执行报告。

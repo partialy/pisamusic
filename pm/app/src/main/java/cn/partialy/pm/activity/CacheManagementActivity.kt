@@ -135,7 +135,7 @@ class CacheManagementActivity : BaseActivity() {
             rb.btnCleanAll.setOnClickListener { confirmCleanAllRuntimeCaches() }
 
             bindRowIcon(songRow, R.drawable.ic_audio_quality_24, SettingsTone.SKY)
-            bindRowIcon(lyricRow, R.drawable.ic_settings_row_lyrics_24, SettingsTone.VIOLET)
+            bindRowIcon(lyricRow, R.drawable.ic_lyric_setting, SettingsTone.VIOLET)
             bindRowIcon(requestRow, R.drawable.ic_lighting_24, SettingsTone.AMBER)
             bindRowIcon(localMediaRow, R.drawable.ic_image_24, SettingsTone.ROSE)
             bindRowIcon(downloadedRow, R.drawable.ic_download_24, SettingsTone.EMERALD)

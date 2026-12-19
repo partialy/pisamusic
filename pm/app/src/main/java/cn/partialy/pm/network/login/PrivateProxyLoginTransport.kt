@@ -117,9 +117,14 @@ class SessionCookieJar {
 }
 
 @Singleton
-class PrivateProxyLoginTransport @Inject constructor(
-    private val configManager: ConfigManager,
+class PrivateProxyLoginTransport private constructor(
+    private val configManagerProvider: () -> ConfigManager?,
 ) {
+    @Inject
+    constructor(configManager: ConfigManager) : this({ configManager })
+
+    internal constructor() : this({ null })
+
     private val client: OkHttpClient = OkHttpClient.Builder()
         .cache(null)
         .cookieJar(CookieJar.NO_COOKIES)
@@ -132,7 +137,8 @@ class PrivateProxyLoginTransport @Inject constructor(
         .build()
 
     fun resolveEndpoint(source: ProxyLoginSource): ProxyEndpointSnapshot {
-        val state = configManager.captureRuntimeState()
+        val state = configManagerProvider()?.captureRuntimeState()
+            ?: throw ProxyLoginTransportException("endpoint", "运行时配置未就绪")
         val rawBase = when (source) {
             ProxyLoginSource.WY -> MusicSourceRuntime.serviceBaseUrl(state.endpoints.wyBaseUrl)
             ProxyLoginSource.QQ ->
@@ -166,8 +172,11 @@ class PrivateProxyLoginTransport @Inject constructor(
         val urlBuilder = baseHttpUrl.newBuilder()
             .addPathSegments(cleanPath)
             .removeAllQueryParameters("res-dec")
-            .addQueryParameter("timestamp", System.currentTimeMillis().toString())
-            .addQueryParameter("pisa_login_nonce", UUID.randomUUID().toString())
+        if (endpoint.source != ProxyLoginSource.QQ) {
+            urlBuilder
+                .addQueryParameter("timestamp", System.currentTimeMillis().toString())
+                .addQueryParameter("pisa_login_nonce", UUID.randomUUID().toString())
+        }
 
         val upperMethod = method.uppercase()
         val isJsonPost = upperMethod == "POST" && endpoint.source != ProxyLoginSource.QQ

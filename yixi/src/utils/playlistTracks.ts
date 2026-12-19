@@ -3,6 +3,7 @@ import type { CommonPlaylist, Song } from "@/types/song";
 import { getPlaylistDetail, getPlaylistTracks } from "@/utils/api/musicAPI";
 import { convertor } from "@/utils/convertor";
 import { traversePlaylistPages, type PageResult } from "@/playlist/playlistPaging";
+import { PLAYLIST_ACCOUNT_LOAD_FAILED } from "@/playlist/playlistLoadError";
 
 /**
  * 根据歌单总曲目数动态计算单页/单批拉取大小。
@@ -30,13 +31,14 @@ export async function fetchAllPlaylistTracks(playlist: CommonPlaylist, publicOnl
     return listMinePlaylistSongs(playlist.id);
   }
 
+  const sessionKey = source === "wy" ? await window.electronAPI.getPlaylistSessionKey("wy") : undefined;
   const total = await fetchPlaylistTotal(playlist, source, publicOnly);
   const result = await traversePlaylistPages({
     pageSize: resolveDynamicBatchSize(total),
-    fetchPage: (offset, size) => fetchPlaylistTrackPageResult(playlist.id, source, offset, size, false, publicOnly),
+    fetchPage: (offset, size) => fetchPlaylistTrackPageResult(playlist.id, source, offset, size, false, publicOnly, sessionKey),
     key: song => song.source === source && song.id ? source + ":" + song.id : undefined,
   });
-  if (result.warning) window.$message.warning("部分曲目读取失败，仍可使用已加载歌曲");
+  if (result.warning) window.$message.warning(source === "wy" ? PLAYLIST_ACCOUNT_LOAD_FAILED : "部分曲目读取失败，仍可使用已加载歌曲");
   return result.items;
 }
 
@@ -72,7 +74,10 @@ export async function fetchPlaylistTrackPage(
   return (await fetchPlaylistTrackPageResult(id, source, offset, pageSize)).items;
 }
 
-export async function fetchPlaylistTrackPageResult(id: string, source: NetworkPlaylistSource, offset: number, pageSize: number, forceRefresh = false, publicOnly = false): Promise<PageResult<Song>> {
+export async function fetchPlaylistTrackPageResult(
+  id: string, source: NetworkPlaylistSource, offset: number, pageSize: number,
+  forceRefresh = false, publicOnly = false, expectedSessionKey?: string | null,
+): Promise<PageResult<Song>> {
   const res: any = await getPlaylistTracks({
     source,
     id,
@@ -80,6 +85,7 @@ export async function fetchPlaylistTrackPageResult(id: string, source: NetworkPl
     pageSize,
     forceRefresh,
     publicOnly,
+    expectedSessionKey,
   });
 
   const kgData = source === "kg" ? res?.data : undefined;

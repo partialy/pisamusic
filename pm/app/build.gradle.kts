@@ -11,14 +11,17 @@ plugins {
 
 android {
     namespace = "cn.partialy.pm"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
+    sourceSets.getByName("main").assets.srcDir(rootProject.file("../shared/custom-source/protocol"))
 
     defaultConfig {
         applicationId = "cn.partialy.pm"
         minSdk = 29
         targetSdk = 35
-        versionCode = 549
-        versionName = "3.4.0"
+        versionCode = 550
+        versionName = "3.5.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -93,10 +96,11 @@ hilt {
 }
 
 dependencies {
+    implementation(libs.quickjs.kt)
     // AndroidX 核心库
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.webkit)
-    implementation("androidx.work:work-runtime-ktx:2.9.1")
+    implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.constraintlayout)
     implementation(libs.androidx.lifecycle.livedata.ktx)

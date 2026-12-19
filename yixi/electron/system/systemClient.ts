@@ -87,6 +87,8 @@ type DesktopStartupSnapshot = {
   unreadConsumed: boolean;
   unreadFeedbackReplies: UnreadFeedbackReplies | null;
   unreadFeedbackRepliesConsumed: boolean;
+  notifications: { unreadCount: number; latestAt: number | null } | null;
+  notificationsConsumed: boolean;
   sidebarMenu: PublicSidebarMenuConfig | null;
 };
 
@@ -382,6 +384,10 @@ export async function executeDesktopStartup(options: { signal?: AbortSignal; req
       session.user.id === getAccountSession().user.id &&
       feedbackRevision === feedbackReadRevision ? result.unreadFeedbackReplies ?? null : null,
     unreadFeedbackRepliesConsumed: false,
+    notifications: attempt === currentAuthAttempt() &&
+      session.user.id === getAccountSession().user.id
+      ? result.notifications ?? null : null,
+    notificationsConsumed: false,
     sidebarMenu: result.sidebarMenu ?? null,
   };
     registerTrustedH5OriginsFromAnnouncements(startupSnapshot.announcements);
@@ -706,6 +712,22 @@ export async function takeStartupUnreadFeedbackReplies(consume = false, fresh = 
   return { total: items.length, limit: items.length, items };
 }
 
+export function takeStartupNotificationSummary(): { unreadCount: number; latestAt: number | null } | null {
+  if (!getAccountSession().loggedIn || startupServiceState.localMode) return null;
+  if (
+    startupSnapshot?.notifications &&
+    !startupSnapshot.notificationsConsumed &&
+    Date.now() - startupSnapshot.receivedAt <= STARTUP_SNAPSHOT_TTL_MS
+  ) {
+    startupSnapshot.notificationsConsumed = true;
+    return {
+      unreadCount: Number(startupSnapshot.notifications.unreadCount) || 0,
+      latestAt: startupSnapshot.notifications.latestAt ?? null,
+    };
+  }
+  return null;
+}
+
 export async function submitFeedback(payload: FeedbackPayload) {
   const revision = identityRevision();
   requireFeedbackToken();
@@ -853,6 +875,7 @@ import type {
   AccountUser,
   AccountAuthResult,
   AccountSession,
+  AccountPasswordResetPayload,
 } from "../../src/types/account";
 export type { AccountUser, AccountAuthResult, AccountSession };
 
@@ -907,6 +930,8 @@ function invalidateStartupSnapshotSessionCaches() {
   startupSnapshot.unreadConsumed = true;
   startupSnapshot.unreadFeedbackRepliesConsumed = true;
   startupSnapshot.unreadFeedbackReplies = null;
+  startupSnapshot.notificationsConsumed = true;
+  startupSnapshot.notifications = null;
 }
 
 export function saveAccountSession(
@@ -948,6 +973,14 @@ export async function sendAccountEmailCode(payload: { email: string; purpose: "r
   const response = await requestSystem<{ expiresAt: number; nextSendAt: number }>("/api/auth/email-code", {
     method: "POST",
     body: payload,
+  });
+  return unwrapVerificationSend(response);
+}
+
+export async function sendAccountPhoneResetCode(phone: string) {
+  const response = await requestSystem<{ expiresAt: number; nextSendAt: number }>("/api/auth/phone-code", {
+    method: "POST",
+    body: { phone, purpose: "reset_password" },
   });
   return unwrapVerificationSend(response);
 }
@@ -1040,14 +1073,16 @@ export async function refreshAccountSession(options: { forceNetwork?: boolean } 
   return task;
 }
 
-export async function sendProfileEmailCode(payload: { email: string }) {
+export async function sendProfileContactCode(channel: "email" | "phone", contact: string) {
   const session = getAccountSession();
   if (!session.loggedIn) throw new Error("请先登录账号");
-  const response = await requestSystem<{ expiresAt: number; nextSendAt: number }>("/api/auth/profile/email-code", {
+  const attempt = currentAuthAttempt();
+  const response = await requestSystem<{ expiresAt: number; nextSendAt: number }>(`/api/auth/profile/${channel}-code`, {
     method: "POST",
     token: session.token,
-    body: payload,
+    body: { [channel]: contact },
   });
+  if (attempt !== currentAuthAttempt()) throw new Error("账号操作已过期");
   return unwrapVerificationSend(response);
 }
 
@@ -1065,25 +1100,30 @@ export async function updateAccountProfile(payload: import("../../src/types/acco
   return saveAccountSession(unwrapResponse(response));
 }
 
-export async function uploadAccountAvatar(): Promise<AccountAvatarUploadResult> {
+export async function uploadAccountAvatar(rawData?: ArrayBuffer): Promise<AccountAvatarUploadResult> {
   const session = getAccountSession();
   if (!session.loggedIn) throw new Error("请先登录账号");
-  const selected = await dialog.showOpenDialog({
-    title: "选择账号头像",
-    properties: ["openFile"],
-    filters: [
-      {
-        name: "Images",
-        extensions: ["jpg", "jpeg", "png", "webp"],
-      },
-    ],
-  });
-  if (selected.canceled || !selected.filePaths.length) {
-    return { canceled: true, session };
+  let sourceBuffer: Buffer;
+  if (rawData instanceof ArrayBuffer && rawData.byteLength > 0) {
+    sourceBuffer = Buffer.from(rawData);
+  } else {
+    const selected = await dialog.showOpenDialog({
+      title: "选择账号头像",
+      properties: ["openFile"],
+      filters: [
+        {
+          name: "Images",
+          extensions: ["jpg", "jpeg", "png", "webp"],
+        },
+      ],
+    });
+    if (selected.canceled || !selected.filePaths.length) {
+      return { canceled: true, session };
+    }
+    sourceBuffer = await readImageSource(selected.filePaths[0]);
   }
 
-  const filePath = selected.filePaths[0];
-  const buffer = await compressImage(await readImageSource(filePath), imagePolicies.avatar);
+  const buffer = await compressImage(sourceBuffer, imagePolicies.avatar);
   const fileName = "avatar.webp";
   const mimeType = "image/webp";
   if (session.token !== getAccountSession().token) throw new Error("账号操作已过期");
@@ -1115,7 +1155,7 @@ export async function changeAccountPassword(payload: { currentPassword: string; 
   return unwrapResponse(response);
 }
 
-export async function resetAccountPassword(payload: { email: string; code: string; newPassword: string }) {
+export async function resetAccountPassword(payload: AccountPasswordResetPayload) {
   const response = await requestSystem<{ updated: boolean }>("/api/auth/password/reset", {
     method: "POST",
     body: payload,

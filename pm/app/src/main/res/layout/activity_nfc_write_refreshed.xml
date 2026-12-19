@@ -232,7 +232,7 @@
             android:layout_width="match_parent"
             android:layout_height="@dimen/home_header_bar_height"
             android:background="@android:color/transparent"
-            app:navigationIcon="@drawable/ic_back_24" />
+            app:navigationIcon="@drawable/ic_chevron_left_24" />
     </LinearLayout>
 
     <!-- 底部固定操作坞（44dp 胶囊按钮） -->

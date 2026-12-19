@@ -7,14 +7,14 @@
     <path
         android:fillColor="#00000000"
         android:pathData="M12,21A9,9 0,1 1,12 3A9,9 0,1 1,12 21Z"
-        android:strokeColor="@color/floating_nav_tab_inactive"
+        android:strokeColor="@color/colorOnSurface"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
         android:strokeWidth="1.9" />
     <path
         android:fillColor="#00000000"
         android:pathData="M15.6,8.4L13.5,13.5L8.4,15.6L10.5,10.5L15.6,8.4Z"
-        android:strokeColor="@color/floating_nav_tab_inactive"
+        android:strokeColor="@color/colorOnSurface"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
         android:strokeWidth="1.8" />

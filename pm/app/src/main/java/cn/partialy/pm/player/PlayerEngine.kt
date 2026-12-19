@@ -1095,7 +1095,7 @@ class PlayerEngine(
                     Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_STOP)) cancelCommentVoice()
             return when (playerCommand) {
                 Player.COMMAND_SET_SPEED_AND_PITCH -> SessionResult.RESULT_ERROR_PERMISSION_DENIED
-                Player.COMMAND_SEEK_TO_NEXT -> {
+                Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> {
                     next(manual = true)
                     recordDiagnostic(
                         eventType = PlaybackDiagnosticEventType.MEDIA_SESSION_COMMAND,
@@ -1239,7 +1239,7 @@ class PlayerEngine(
         return listOf(
             notificationButton(
                 action = ACTION_NOTIFICATION_TOGGLE_FAVORITE,
-                icon = if (liked) R.drawable.ic_love_fill_24 else R.drawable.ic_notification_love_outline_24,
+                icon = if (liked) R.drawable.ic_love_fill_24 else R.drawable.ic_love_24,
                 label = context.getString(
                     if (liked) R.string.song_more_cancel_favorite else R.string.song_more_favorite
                 ),
@@ -1570,6 +1570,8 @@ class PlayerEngine(
         val player = exoPlayer ?: return null
         val item = player.currentMediaItem ?: return null
         val song = playlistManager.playList.value.getOrNull(player.currentMediaItemIndex) ?: return null
+        val custom=item.localConfiguration?.uri?.let(cn.partialy.pm.customsource.security.CustomPlaybackHandles::find)
+        if(custom!=null&&custom.songId==song.id&&custom.source==song.type.name)return custom.qualityKey
         return playbackMediaCache.qualityKeyOf(song, item)?.substringBefore(MUSIC_SERVICE_CACHE_SEPARATOR)
     }
 
@@ -2774,6 +2776,8 @@ class PlayerEngine(
                     pause()
                     updateProgressSnapshot(this, resetPosition = true)
                 }
+                refreshMediaButtonPreferences(force = true)
+                restoreOriginalMediaMetadata(forceInvalidate = true)
             }
         }
     }
@@ -2781,6 +2785,11 @@ class PlayerEngine(
     /** 仅向当前会话代理发送展示数据，失效媒体项由代理拒绝。 */
     internal fun updateBluetoothLyricOutput(output: cn.partialy.pm.bluetoothlyric.BluetoothLyricOutput?): Boolean =
         (mediaSession?.player as? BluetoothLyricSessionPlayer)?.updateOutput(output) ?: (output == null)
+
+    /** 暂停保活与启动广播时强制清除歌词覆写，向系统提供歌曲原始元数据。 */
+    internal fun restoreOriginalMediaMetadata(forceInvalidate: Boolean = true) {
+        (mediaSession?.player as? BluetoothLyricSessionPlayer)?.restoreOriginalMetadata(forceInvalidate)
+    }
 
     /** 释放 ExoPlayer 和 MediaSession */
     fun release() {
@@ -2813,6 +2822,7 @@ class PlayerEngine(
         mediaSession?.release()
         mediaSession = null
         player?.release()
+        cn.partialy.pm.customsource.security.CustomPlaybackHandles.clear()
         cancelActiveFullCache()
         playbackMediaCache.shutdown()
         playbackSourceStateStore.clear()

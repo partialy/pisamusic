@@ -54,6 +54,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
+import okhttp3.ResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -320,6 +321,20 @@ class KgLiteIntegrationContractTest {
                         ),
                     )
                 }
+
+                override suspend fun getUserInfo(
+                    runtime: ConfigManager.RuntimeBootstrapState,
+                    cookie: String,
+                    timestamp: Long,
+                    nonce: String,
+                ): Response<ResponseBody> = error("unused in search overflow test")
+
+                override suspend fun getVipDetail(
+                    runtime: ConfigManager.RuntimeBootstrapState,
+                    cookie: String,
+                    timestamp: Long,
+                    nonce: String,
+                ): Response<ResponseBody> = error("unused in search overflow test")
             }
             val fakeConfig = createFakeConfigManager(enabledState)
             val repo = KgLiteRepository(

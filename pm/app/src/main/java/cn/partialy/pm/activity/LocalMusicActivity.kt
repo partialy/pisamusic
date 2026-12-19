@@ -1100,7 +1100,7 @@ class LocalMusicActivity : BaseDownloadActivity() {
         popup = PmAnchoredMenu.show(
             anchor,
             listOf(
-                PmAnchoredMenuItem(getString(R.string.local_music_folder_refresh), iconRes = R.drawable.ic_refresh_24) { refreshFolder(group) },
+                PmAnchoredMenuItem(getString(R.string.local_music_folder_refresh), iconRes = R.drawable.ic_restart_24) { refreshFolder(group) },
                 PmAnchoredMenuItem(getString(R.string.local_music_folder_remove), iconRes = R.drawable.ic_delete_24, danger = true) { confirmRemove(group) },
             ),
         )

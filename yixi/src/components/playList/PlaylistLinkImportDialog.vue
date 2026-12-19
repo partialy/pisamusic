@@ -26,6 +26,7 @@ import { cacheParsedPlaylist } from "@/playlist/parsedPlaylistSnapshot";
 import { captureLibraryRevision, isCurrentLibraryRevision } from "@/utils/libraryIdentity";
 import { useRuntimeConfigStore } from "@/store";
 import { parsePlaylistShareLink } from "@/utils/playlistShareLinkParser";
+import { PLAYLIST_ACCOUNT_LOAD_FAILED } from "@/playlist/playlistLoadError";
 
 const props = defineProps<{ show: boolean }>();
 const emit = defineEmits<{ (event: "update:show", value: boolean): void }>();
@@ -53,13 +54,13 @@ async function openPlaylist() {
     const revision = await captureLibraryRevision();
     const parsed = online ? await window.electronAPI.parseOnlinePlaylist(online) : null;
     if (!isCurrentLibraryRevision(revision) || !props.show) return;
-    if (parsed) cacheParsedPlaylist(parsed.playlist, parsed.songs);
+    if (parsed) cacheParsedPlaylist(parsed.playlist, parsed.songs, parsed.sessionKey);
     const target = parsed?.playlist ?? link!;
     const failure = await router.push({ path: "/playlist/detail", query: { id: target.id, origin: target.source } });
     if (failure && router.currentRoute.value.query.id !== target.id) throw new Error("导航失败，请重试。");
     emit("update:show", false);
   } catch (cause) {
-    error.value = getUserErrorMessage(cause);
+    error.value = online?.source === "qq" || link?.source === "wy" ? PLAYLIST_ACCOUNT_LOAD_FAILED : getUserErrorMessage(cause);
   } finally { loading.value = false; }
 }
 </script>

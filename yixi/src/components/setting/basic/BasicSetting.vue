@@ -285,6 +285,7 @@ import {
 import { useLowPowerStore } from "@/store/lowPower";
 import { useSettingStore, type CloseAppAction } from "@/store/settingStore";
 import { useImageManager } from "@/composables/useImageManager";
+import { openImageEditor, pickAndEditImages } from "@/components/imageEditor/useImageEditor";
 import AppImageCenterModal from "@/components/common/AppImageCenterModal.vue";
 import RefreshedThemeSettingsPanel from "@/components/theme/RefreshedThemeSettingsPanel.vue";
 
@@ -430,6 +431,23 @@ const handleBrightnessChange = (val: number) => {
 
 const handleSelectCustomImage = async () => {
   try {
+    if (window.electronAPI?.importBackgroundImage) {
+      const edited = await pickAndEditImages({
+        maxCount: 1,
+        allowAdd: false,
+        allowOriginalToggle: false,
+        confirmText: "设为背景",
+        accept: "image/*",
+      });
+      const file = edited?.items[0]?.file;
+      if (!file) return;
+      if (!file.size || file.size > 32 * 1024 * 1024) throw new Error("图片无效或超过安全上限");
+      const url = await window.electronAPI.importBackgroundImage(await file.arrayBuffer());
+      await themeStore.setCustomBackgroundImage(url);
+      await imageManager.addImage(url, file.name);
+      window.$message?.success("背景图片已更新");
+      return;
+    }
     if (window.electronAPI?.selectBackgroundImage) {
       const filePath = await window.electronAPI.selectBackgroundImage();
       if (filePath) {
@@ -449,10 +467,20 @@ const handleSelectCustomImage = async () => {
 
 const handleFileInputChange = async (event: Event) => {
   const target = event.target as HTMLInputElement;
-  const file = target.files?.[0];
+  const rawFile = target.files?.[0];
   target.value = "";
-  if (!file) return;
+  if (!rawFile) return;
   try {
+    const edited = await openImageEditor({
+      files: [rawFile],
+      maxCount: 1,
+      allowAdd: false,
+      allowOriginalToggle: false,
+      confirmText: "设为背景",
+      accept: "image/*",
+    });
+    const file = edited?.items[0]?.file;
+    if (!file) return;
     if (!window.electronAPI?.importBackgroundImage || !file.size || file.size > 32 * 1024 * 1024) throw new Error("图片无效或超过安全上限");
     const url = await window.electronAPI.importBackgroundImage(await file.arrayBuffer());
     await themeStore.setCustomBackgroundImage(url);

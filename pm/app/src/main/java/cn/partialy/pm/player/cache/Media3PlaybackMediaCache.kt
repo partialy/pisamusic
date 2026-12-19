@@ -335,6 +335,7 @@ class Media3PlaybackMediaCache @Inject constructor(
             .setTitle(song.name)
             .setArtist(song.artist)
             .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
+        song.album?.takeIf(String::isNotBlank)?.let(metadata::setAlbumTitle)
         SongCoverUrl.getSongCover(song, SongCoverUrl.SIZE_XLARGE)
             .takeIf(String::isNotBlank)
             ?.let { metadata.setArtworkUri(android.net.Uri.parse(it)) }

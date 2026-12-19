@@ -48,7 +48,7 @@ export async function replaceMinePlaylists(source: Exclude<CommonPlaylist["sourc
   });
 }
 
-export async function importMinePlaylists(playlists: CommonPlaylist[], identityRevision?: number) {
+export async function importMinePlaylists(playlists: CommonPlaylist[], identityRevision?: number, qqSessionKey?: string) {
   const normalizedPlaylists = playlists.map((item) =>
     normalizePlaylist(toRaw(item) as unknown as Record<string, unknown>)
   );
@@ -59,6 +59,7 @@ export async function importMinePlaylists(playlists: CommonPlaylist[], identityR
     return window.electronAPI.importUserPlaylists({
       playlists: normalizedPlaylists,
       identityRevision,
+      qqSessionKey,
     });
   });
 }
@@ -123,6 +124,12 @@ export async function retryMinePlaylistCover(playlistId: string, identityRevisio
 
 export async function selectPlaylistCover() {
   return invokeMineApi("selectPlaylistCover", {}, () => window.electronAPI.selectManagedPlaylistCover());
+}
+
+export async function importPlaylistCover(data: ArrayBuffer) {
+  return invokeMineApi("importPlaylistCover", { byteLength: data.byteLength }, () =>
+    window.electronAPI.importManagedPlaylistCover(data),
+  );
 }
 
 function normalizeTags(tags?: CommonPlaylist["tags"]) {

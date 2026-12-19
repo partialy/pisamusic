@@ -27,6 +27,7 @@ import org.jaudiotagger.tag.TagOptionSingleton
 import javax.inject.Inject
 
 @HiltAndroidApp
+@androidx.media3.common.util.UnstableApi
 class App : Application(), coil.ImageLoaderFactory {
 
     override fun newImageLoader(): coil.ImageLoader = coil.ImageLoader.Builder(this)
@@ -49,8 +50,17 @@ class App : Application(), coil.ImageLoaderFactory {
     @Inject lateinit var kgRepository: KgRepository
     @Inject lateinit var localMediaMatchScheduler: cn.partialy.pm.localmedia.LocalMediaMatchScheduler
     @Inject lateinit var localMediaMaintenance: cn.partialy.pm.localmedia.LocalMediaMaintenance
+    @Inject lateinit var imSessionCoordinator: cn.partialy.pm.im.ImSessionCoordinator
+    @Inject lateinit var notificationRepository: cn.partialy.pm.notification.NotificationRepository
+    @Inject lateinit var musicController: cn.partialy.pm.player.MusicController
+
+    private var startedActivityCount = 0
+    private var appLaunchBroadcastRequested = false
 
     override fun onCreate() {
+        // 隔离 UID 仅运行脚本 Service；禁止 Hilt 注入及任何主进程初始化。
+        // Application.onCreate 本身为空；主进程仍正常调用 Hilt 生成的 super。
+        if (android.os.Process.isIsolated()) return
         super.onCreate()
         TagOptionSingleton.getInstance().isAndroid = true
         MusicSourceRuntime.bind(configManager::getRuntimeBootstrapState, configManager::isLocalMode)
@@ -58,15 +68,24 @@ class App : Application(), coil.ImageLoaderFactory {
         configManager.restoreCachedRuntimeIfNeeded()
         loveManager.preloadFromDiskAsync()
         PmMessage.init(this)
+        registerPlaybackForegroundLifecycle()
         cn.partialy.pm.conceptvip.ui.ConceptVipBannerDispatcher.install(this)
+        cn.partialy.pm.ui.im.ImMessageBannerDispatcher.install(this, imSessionCoordinator)
         cn.partialy.pm.ui.player.theme.pkg.ThemePackageRepository.install(this)
         cn.partialy.pm.ui.dialog.GuestPlaybackQuotaDialog.install(this)
         TokenManager.init(this)
+        imSessionCoordinator.initializeForCurrentAccount()
         AccountSessionStore.onLibraryAccountChanged {
             cn.partialy.pm.playlistcover.PlaylistCoverWork.request(this, replace = true)
             val session = AccountSessionStore.read(this)
             val token = session.token.ifBlank { null }
+            imSessionCoordinator.onAccountChanged(session.user.id.takeIf { session.loggedIn })
             configManager.refreshUserPermissionsInBackground(token)
+            if (session.loggedIn && !configManager.isLocalMode()) {
+                appScope.launch {
+                    runCatching { notificationRepository.refreshSummary() }
+                }
+            }
             logUploadRepository.cancelPendingForAccountSwitch()
             val policy = pmLogger.policyStore.current()
             logUploadRepository.syncAutoUploadWindow(session.loggedIn && policy.isAutoUploadEffective())
@@ -79,6 +98,21 @@ class App : Application(), coil.ImageLoaderFactory {
         )
         GlobalExceptionHandler.init(this, BuildConfig.DEBUG)
         PmLoggerRuntime.bind(pmLogger, this)
+        cn.partialy.pm.customsource.CustomSourceDiagnostics.bind {
+            val scope=PmLoggerRuntime.currentAccountScopeOrGuest()
+            val sink:(cn.partialy.pm.customsource.CustomSourceDiagnosticEvent)->Unit={ event ->
+                pmLogger.log(
+                    category=cn.partialy.pm.logging.LogCategory.SYSTEM,
+                    level=if(event.outcome=="failed")cn.partialy.pm.logging.LogLevel.WARN else cn.partialy.pm.logging.LogLevel.INFO,
+                    eventName="custom_source_operation",
+                    fields=mapOf("action" to event.action,"versionFingerprint" to event.versionFingerprint),
+                    trace=cn.partialy.pm.logging.trace.TraceContext(event.traceId,event.traceId),
+                    outcome=event.outcome,source=when(event.source){"tx"->"qq";"mg"->"migu";else->event.source},
+                    durationMs=event.durationMs,errorCode=event.errorCode,accountScope=scope,
+                )
+            }
+            sink
+        }
         bindLoggingPolicyRuntime()
         legacyLogMigrator.startAsync()
         logRetentionManager.scheduleMaintenance()
@@ -95,6 +129,31 @@ class App : Application(), coil.ImageLoaderFactory {
                 android.util.Log.w("LocalMediaMatch", "词图任务恢复调度失败: ${it.javaClass.simpleName}")
             }
         }
+    }
+
+    @androidx.media3.common.util.UnstableApi
+    private fun registerPlaybackForegroundLifecycle() {
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityStarted(activity: android.app.Activity) {
+                val previous = startedActivityCount
+                startedActivityCount += 1
+                if (previous == 0) {
+                    val coldLaunch = !appLaunchBroadcastRequested
+                    appLaunchBroadcastRequested = true
+                    musicController.onAppForeground(isColdLaunch = coldLaunch)
+                }
+            }
+
+            override fun onActivityStopped(activity: android.app.Activity) {
+                startedActivityCount = (startedActivityCount - 1).coerceAtLeast(0)
+            }
+
+            override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) = Unit
+            override fun onActivityResumed(activity: android.app.Activity) = Unit
+            override fun onActivityPaused(activity: android.app.Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: android.app.Activity, outState: android.os.Bundle) = Unit
+            override fun onActivityDestroyed(activity: android.app.Activity) = Unit
+        })
     }
 
     private fun bindLoggingPolicyRuntime() {

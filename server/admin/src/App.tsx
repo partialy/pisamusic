@@ -47,6 +47,7 @@ const MusicCacheManagementPage = lazy(() => import("./pages/MusicCacheManagement
 const UserManagementPage = lazy(() => import("./pages/UserManagementPage"));
 const ContentManagementPage = lazy(() => import("./pages/ContentManagementPage"));
 const AnnouncementsManagementPage = lazy(() => import("./pages/AnnouncementsManagementPage"));
+const NotificationCenterPage = lazy(() => import("./pages/NotificationCenterPage"));
 const FaqManagementPage = lazy(() => import("./pages/FaqManagementPage"));
 const SidebarMenuManagementPage = lazy(() => import("./pages/SidebarMenuManagementPage"));
 const PlayerThemesPage = lazy(() => import("./pages/PlayerThemesPage"));
@@ -60,6 +61,7 @@ const DynamicConfigPage = lazy(() => import("./pages/DynamicConfigPage"));
 const EncryptionPage = lazy(() => import("./pages/EncryptionPage"));
 const DatabaseMigrationPage = lazy(() => import("./pages/DatabaseMigrationPage"));
 const DevicesPage = lazy(() => import("./pages/DevicesPage"));
+const ImInboxPage = lazy(() => import("./pages/ImInboxPage"));
 const ListenTogetherManagementPage = lazy(() => import("./pages/ListenTogetherManagementPage"));
 const ClientLogOverviewPage = lazy(() => import("./pages/clientLogs/ClientLogOverviewPage"));
 const ClientDiagnosticLogsPage = lazy(() => import("./pages/clientLogs/ClientDiagnosticLogsPage"));
@@ -148,6 +150,7 @@ export default function App() {
               <Route path="/listening-levels" element={<ListeningLevelsRoute />} />
               <Route path="/download-quota" element={<PlaybackDownloadPage />} />
               <Route path="/devices" element={<DevicesPage />} />
+              <Route path="/im-inbox" element={<ImInboxPage />} />
               <Route path="/messages" element={<Navigate to="/users" replace />} />
 
               <Route path="/music-sources" element={<MusicSourcesPage />} />
@@ -164,6 +167,7 @@ export default function App() {
 
               <Route path="/updates" element={<UpdateManagementPage />} />
               <Route path="/announcements" element={<AnnouncementsManagementPage />} />
+              <Route path="/notifications" element={<NotificationCenterPage />} />
               <Route path="/faqs" element={<FaqManagementPage />} />
               <Route path="/content" element={<ContentManagementPage />} />
               <Route path="/sidebar-menus" element={<SidebarMenuManagementPage />} />

@@ -76,6 +76,7 @@ internal class ThirdPartyLoginBottomSheet(
             }
         }
 
+        binding.sheetTitle.text = title
         binding.loginModeGroup.isVisible = false
         binding.sourceGroup.isVisible = false
         binding.methodGroup.isVisible = true
@@ -87,6 +88,7 @@ internal class ThirdPartyLoginBottomSheet(
         }
 
         smsFields.sendSms.setOnClickListener { sendSms() }
+        verifySms.setText(R.string.pm_sms_confirm_login)
         verifySms.setOnClickListener { verifySms(null) }
         smsFields.bindEditorActions(verifySms)
 
@@ -94,6 +96,9 @@ internal class ThirdPartyLoginBottomSheet(
             if (method == "qr") startQrSession()
         }
         binding.primaryButton.setOnClickListener {
+            if (method == "qr") startQrSession()
+        }
+        binding.secondaryActionButton.setOnClickListener {
             when {
                 source == "kg-lite" && onImportKlAuto != null -> {
                     dismiss()
@@ -103,14 +108,15 @@ internal class ThirdPartyLoginBottomSheet(
                     dismiss()
                     onWebFallback.invoke()
                 }
-                method == "qr" -> startQrSession()
             }
         }
 
         render()
         startTicker()
         dialog.show()
-        startQrSession()
+        if (source == "wy" || source == "qq") {
+            PmMessage.info(activity, R.string.third_party_accounts_qr_login_hint, durationMs = 4000L, dialog = dialog)
+        }
     }
 
     fun dismiss() {
@@ -135,9 +141,7 @@ internal class ThirdPartyLoginBottomSheet(
         smsFields.codeInput.text?.clear()
         method = nextMethod
         render()
-        if (method == "qr") {
-            startQrSession()
-        } else {
+        if (method == "sms") {
             startSmsSession()
         }
     }
@@ -251,7 +255,7 @@ internal class ThirdPartyLoginBottomSheet(
             } catch (c: CancellationException) {
                 throw c
             } catch (e: Exception) {
-                errorText = e.message ?: "发送验证码失败"
+                errorText = e.message ?: activity.getString(R.string.get_verification_code_failed)
             } finally {
                 busy = false
                 render()
@@ -317,7 +321,7 @@ internal class ThirdPartyLoginBottomSheet(
                 smsFields.sendSms.text = activity.getString(R.string.pm_sms_send_countdown, leftSec)
             } else {
                 smsFields.sendSms.isEnabled = !busy
-                smsFields.sendSms.setText(R.string.account_profile_send_code)
+                smsFields.sendSms.setText(R.string.get_verification_code)
             }
             return
         }
@@ -366,6 +370,7 @@ internal class ThirdPartyLoginBottomSheet(
         smsFields.codeInput.isEnabled = showSms && !busy
         verifySms.isVisible = showSms
         verifySms.isEnabled = showSms && !busy && (state == UnifiedLoginState.SMS_SENT || state == UnifiedLoginState.SELECT_ACCOUNT)
+        verifySms.alpha = if (verifySms.isEnabled) 1f else 0.5f
 
         if (state == UnifiedLoginState.SELECT_ACCOUNT && s != null && s.candidates.isNotEmpty()) {
             if (lastPickerSessionId != s.sessionId || pickerDialog?.isShowing != true) {
@@ -396,23 +401,37 @@ internal class ThirdPartyLoginBottomSheet(
             state == UnifiedLoginState.EXPIRED -> "登录会话已过期"
             state == UnifiedLoginState.REJECTED -> "已取消授权"
             state == UnifiedLoginState.FAILED -> "登录失败"
+            method == "qr" -> activity.getString(R.string.contribution_get_qr)
             else -> ""
         }
         binding.statusText.isVisible = binding.statusText.text.isNotBlank()
 
-        binding.hintText.text = errorText ?: s?.reason ?: if (activeQr) activity.getString(R.string.contribution_scan_hint) else ""
+        val defaultQrHint = when {
+            activeQr -> activity.getString(R.string.contribution_scan_hint)
+            method == "qr" && !busy -> "点击下方按钮获取登录二维码"
+            else -> ""
+        }
+        binding.hintText.text = errorText ?: s?.reason ?: defaultQrHint
         binding.hintText.isVisible = binding.hintText.text.isNotBlank()
 
-        binding.refreshButton.isVisible = method == "qr"
+        binding.refreshButton.isVisible = method == "qr" && activeQr
         binding.refreshButton.isEnabled = !busy
 
-        val hasFallback = (source == "kg-lite" && onImportKlAuto != null) || ((source == "wy" || source == "qq") && onWebFallback != null)
-        binding.primaryButton.isVisible = hasFallback || (method == "qr" && !activeQr)
+        binding.primaryButton.isVisible = method == "qr" && !activeQr
         binding.primaryButton.isEnabled = !busy
-        binding.primaryButton.text = when {
+        binding.primaryButton.alpha = if (binding.primaryButton.isEnabled) 1f else 0.5f
+        binding.primaryButton.text = activity.getString(R.string.contribution_get_qr)
+
+        val fallbackText = when {
             source == "kg-lite" && onImportKlAuto != null -> "从 KLAUTO 导入"
             (source == "wy" || source == "qq") && onWebFallback != null -> "网页登录兜底"
-            else -> activity.getString(R.string.contribution_get_qr)
+            else -> null
+        }
+        binding.secondaryActionButton.isVisible = fallbackText != null
+        binding.secondaryActionButton.isEnabled = !busy
+        binding.secondaryActionButton.alpha = if (binding.secondaryActionButton.isEnabled) 1f else 0.5f
+        if (fallbackText != null) {
+            binding.secondaryActionButton.text = fallbackText
         }
         renderTimer()
     }

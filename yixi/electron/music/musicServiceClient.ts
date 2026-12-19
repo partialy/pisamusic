@@ -16,6 +16,8 @@ import { recordDiagnostic } from "../clientLogs/capture";
 import { requestMusicProxy } from "./playbackLinkClient";
 import { mapQqSearchTrack, mapQqSearchPlaylist, unwrapQqSearchData, unwrapQqData, loadQqPlaylistPages } from "./qqSearchAdapter";
 import { parseMusicServicePlaylistLink } from "../../src/playlist/musicServicePlaylistLink";
+import { qqAccountRead } from "../cookie/qqAccountClient";
+import { nativePersonalAccount, requireNativeAccountCurrent, type NativePersonalSession } from "./native/personalAccounts";
 import { nativeQqPlaylistSearch, nativeQqRecommendedPlaylists, nativeQqPlaylistDetailPage, nativeQqPlaylistCategories, nativeQqCategoryPlaylists } from "./native/qq/qqClient";
 import { musicApiRouteTicket, resolveMusicApiRouteDecision, requireMusicApiRouteCurrent, type MusicApiOperation } from "./native/routePolicy";
 import { normalizeQqLyricXml } from "./qqLyricXml";
@@ -520,11 +522,19 @@ export async function searchMusicServicePlaylists(source: MusicServiceSource, ke
 export async function getMusicServicePlaylistTracks(source: MusicServiceSource, id: string) {
   if (source === "qq") {
     const route=qqPlaylistRoute("playlistTracks","playlistTracks");
+    const session = nativePersonalAccount("qq");
     if(route.decision.route==="direct"){
-      const result=await loadQqPlaylistPages(id,async(page,num)=>{route.guard();const data=await nativeQqPlaylistDetailPage(id,page,num);route.guard();return data;});
+      const result = await loadQqPlaylistPages(id, async (page, num) => {
+        route.guard();
+        if (session) requireNativeAccountCurrent(session);
+        const data = await nativeQqPlaylistDetailPage(id, page, num, session?.cookie ?? "");
+        if (session) requireNativeAccountCurrent(session);
+        route.guard();
+        return data;
+      });
       route.guard();return result.songs;
     }
-    const result=await getNativeQqPlaylist(id,"playlistTracks");route.guard();return result.songs;
+    const result=await getNativeQqPlaylist(id,"playlistTracks",session);route.guard();return result.songs;
   }
   return mapPlaylistTracks(source, await requestOnlinePlaylist<MusicServiceSong[]>(source, "playlistTracks", "tracks", { id }));
 }
@@ -533,20 +543,25 @@ export async function parseMusicServicePlaylist(source: MusicServiceSource, link
     const parsed = parseMusicServicePlaylistLink(link);
     const id = parsed?.source === "qq" ? new URL(parsed.link).pathname.split("/").filter(Boolean).pop() : undefined;
     if (!id) throw new Error("QQ 歌单链接无效");
-    return getNativeQqPlaylist(id, "playlistParse");
+    return getNativeQqPlaylist(id, "playlistParse", nativePersonalAccount("qq"));
   }
   const result = await requestOnlinePlaylist<MusicServiceParsedPlaylist>(source, "playlistParse", "parse", { link });
   const playlist = validPlaylistRows(source, result.playlist ? [result.playlist] : [])[0];
   if (!playlist || !result.songs) throw new Error("歌单解析响应无效");
   return { playlist, songs: mapPlaylistTracks(source, result.songs) };
 }
-async function getNativeQqPlaylist(id: string, capability: OnlinePlaylistCapability) {
+async function getNativeQqPlaylist(id: string, capability: OnlinePlaylistCapability, session: NativePersonalSession | null) {
   if (!/^[1-9][0-9]{0,19}$/.test(id)) throw new Error("QQ 歌单编号无效");
   const baseUrl = resolveMusicServiceBaseUrl("qq", capability);
   if (!baseUrl) throw new Error("在线歌单能力未启用");
-  return loadQqPlaylistPages(id, async (page, num) => unwrapQqData(await requestSignedGateway<unknown>(
-    buildServiceUrl(baseUrl, "qq/songlist/" + id + "/detail", { page, num }),
-  )));
+  const path = "qq/songlist/" + id + "/detail";
+  return loadQqPlaylistPages(id, async (page, num) => {
+    if (!session) return unwrapQqData(await requestSignedGateway<unknown>(buildServiceUrl(baseUrl, path, { page, num })));
+    requireNativeAccountCurrent(session);
+    const response = await qqAccountRead(path, session, { page, num });
+    requireNativeAccountCurrent(session);
+    return unwrapQqData(response);
+  });
 }
 export async function getMusicServiceRecommendedPlaylists(source: MusicServiceSource) {
   const route=source==="qq"?qqPlaylistRoute("playlistList","playlistRecommended"):undefined;

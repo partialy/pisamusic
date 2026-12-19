@@ -7,6 +7,7 @@ import android.graphics.Typeface
 import android.os.Build
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -60,16 +61,37 @@ object PmBottomSheet {
         cancelable: Boolean = true,
         draggable: Boolean = cancelable,
         imeConfig: PmSheetImeConfig? = null,
-    ): BottomSheetDialog = BottomSheetDialog(
+        dragHandle: View? = null,
+    ): BottomSheetDialog = object : BottomSheetDialog(
         context,
         R.style.ThemeOverlay_Pm_BottomSheetDialog,
-    ).apply {
+    ) {
+        override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+            if (dragHandle == null || !draggable) return super.dispatchTouchEvent(event)
+
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                // 在 CoordinatorLayout 收到按下事件前确定本次手势的拖动权限。
+                val location = IntArray(2)
+                dragHandle.getLocationOnScreen(location)
+                val x = event.rawX - location[0]
+                val y = event.rawY - location[1]
+                behavior.isDraggable = dragHandle.isShown &&
+                    x >= 0 && x < dragHandle.width && y >= 0 && y < dragHandle.height
+            }
+
+            val handled = super.dispatchTouchEvent(event)
+            if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                behavior.isDraggable = false
+            }
+            return handled
+        }
+    }.apply {
         setCancelable(cancelable)
         setCanceledOnTouchOutside(cancelable)
         behavior.apply {
             skipCollapsed = true
             isHideable = cancelable
-            isDraggable = draggable
+            isDraggable = draggable && dragHandle == null
             state = BottomSheetBehavior.STATE_EXPANDED
         }
         if (imeConfig != null) {

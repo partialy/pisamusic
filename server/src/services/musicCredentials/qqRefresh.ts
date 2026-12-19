@@ -39,7 +39,7 @@ export async function refreshQqCookie(original: string, base: URL, signing: Gate
       status = result.status;
       body = result.body;
     } else {
-      const raw = await (options.fetcher ?? fetch)(target, { headers: { Cookie: cookie, "Cache-Control": "no-store", Accept: "application/json" }, redirect: "manual", signal });
+      const raw = await (options.fetcher ?? fetch)(target, { headers: { Cookie: cookie, "Cache-Control": "no-store", "X-ApiCache-Bypass": "1", Accept: "application/json" }, redirect: "manual", signal });
       status = raw.status;
       const captured = await captureRefreshResponse(raw);
       capture(captured);
@@ -71,7 +71,7 @@ export async function checkQqRefreshSession(original: string, target: { base: UR
       return qqExpired(reply.status, reply.body);
     }
     const signal = options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(5500)]) : AbortSignal.timeout(5500);
-    const reply = await (options.fetcher ?? fetch)(url, { headers: { Cookie: cookie, "Cache-Control": "no-store" }, redirect: "manual", signal });
+    const reply = await (options.fetcher ?? fetch)(url, { headers: { Cookie: cookie, "Cache-Control": "no-store", "X-ApiCache-Bypass": "1" }, redirect: "manual", signal });
     const response = await captureRefreshResponse(reply);
     return response.truncated ? undefined : qqExpired(reply.status, JSON.parse(response.body));
   } catch { return undefined; }

@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite --host",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:manifest": "node --test tests/manifest.case.cjs"
   },
   "dependencies": {
     "@heroui/react": "^3.2.8",

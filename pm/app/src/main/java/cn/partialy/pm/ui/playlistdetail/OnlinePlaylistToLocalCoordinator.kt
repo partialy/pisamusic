@@ -76,8 +76,9 @@ class OnlinePlaylistToLocalCoordinator(
                         result.createdId?.let { LocalPlaylistDetailActivity.start(activity, it) }
                     }
                 } else {
-                    PmMessage.error(activity, activity.getString(R.string.playlist_convert_failed,
-                        result.readCount, result.skippedCount), 3500)
+                    val message = if (result.accountLoadFailed) activity.getString(R.string.playlist_account_load_failed)
+                        else activity.getString(R.string.playlist_convert_failed, result.readCount, result.skippedCount)
+                    PmMessage.error(activity, message, 3500)
                 }
             }
         }

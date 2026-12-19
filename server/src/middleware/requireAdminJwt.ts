@@ -21,6 +21,30 @@ export function getAdminJwtSecret(): string {
   return process.env.ADMIN_JWT_SECRET ?? "pisa-admin-dev-secret-change-in-production";
 }
 
+export async function verifyAdminToken(rawToken: string): Promise<{ username: string } | null> {
+  const raw = rawToken.trim();
+  if (!raw) return null;
+  try {
+    const decoded = jwt.verify(raw, getAdminJwtSecret()) as { sub?: unknown; installationId?: unknown };
+    if (typeof decoded.sub !== "string" || !decoded.sub.trim()) {
+      return null;
+    }
+    const username = decoded.sub.trim();
+    const installation = await readInstallation();
+    if (
+      !installation?.initialized_at ||
+      installation.transfer_status !== "ready" ||
+      decoded.installationId !== installation.installation_id ||
+      !(await readAdminUser(username))
+    ) {
+      return null;
+    }
+    return { username };
+  } catch {
+    return null;
+  }
+}
+
 export async function requireAdminJwt(req: AdminAuthedRequest, res: Response, next: NextFunction): Promise<void> {
   const auth = req.headers.authorization;
   if (!auth?.startsWith("Bearer ")) {
@@ -32,22 +56,12 @@ export async function requireAdminJwt(req: AdminAuthedRequest, res: Response, ne
     res.status(401).json(fail("需要登录", 401));
     return;
   }
-  try {
-    const decoded = jwt.verify(raw, getAdminJwtSecret()) as { sub?: unknown; installationId?: unknown };
-    if (typeof decoded.sub !== "string" || !decoded.sub.trim()) {
-      res.status(401).json(fail("登录已失效，请重新登录", 401));
-      return;
-    }
-    const username = decoded.sub.trim();
-    const installation = await readInstallation();
-    if (!installation?.initialized_at || installation.transfer_status !== "ready" || decoded.installationId !== installation.installation_id || !await readAdminUser(username)) {
-      res.status(401).json(fail("登录已失效，请重新登录", 401));
-      return;
-    }
-    req.adminAuth = { username };
-    req.adminUsername = username;
-    next();
-  } catch {
+  const verified = await verifyAdminToken(raw);
+  if (!verified) {
     res.status(401).json(fail("登录已失效，请重新登录", 401));
+    return;
   }
+  req.adminAuth = { username: verified.username };
+  req.adminUsername = verified.username;
+  next();
 }

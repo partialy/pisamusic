@@ -29,7 +29,7 @@ const { Text } = Typography;
 
 export type FileFilters = {
   status: "uploaded" | "deleted" | "pending" | "all";
-  usageType: FileRecordInfo["usageType"] | "all";
+  usageType: FileRecordInfo["usageType"] | "im-image" | "im-file" | "all";
   provider: FileRecordInfo["provider"] | "all";
   keyword: string;
   sort?: "size-asc" | "size-desc";
@@ -85,6 +85,7 @@ function providerTag(provider: FileRecordInfo["provider"]) {
 function usageColor(usageType: FileRecordInfo["usageType"]): string {
   if (usageType === "desktop-update" || usageType === "release-package") return "blue";
   if (usageType === "cloud-music") return "purple";
+  if (usageType === "im-attachment") return "green";
   if (usageType === "faq-image" || usageType === "announcement-image" || usageType === "discover-image") return "geekblue";
   return "cyan";
 }
@@ -402,6 +403,8 @@ export default function FileManagementTab({
                   { label: "反馈回复图片", value: "feedback-reply-image" },
                   { label: "用户反馈图片", value: "feedback-image" },
                   { label: "用户头像", value: "account-avatar" },
+                  { label: "聊天图片", value: "im-image" },
+                  { label: "聊天文件", value: "im-file" },
                   { label: "常见问题图片", value: "faq-image" },
                   { label: "播放器主题", value: "player-theme" },
                 ]}

@@ -155,6 +155,7 @@ const desktopLyricIpc = {
 // 本机歌单封面：只传受管资源 ID 和公开表单，不传磁盘路径或凭据。
 const playlistCoverIpc = {
   selectManagedPlaylistCover: () => ipcRenderer.invoke("playlist-cover:select"),
+  importManagedPlaylistCover: (data: ArrayBuffer) => ipcRenderer.invoke("playlist-cover:import", data),
   savePlaylistEdit: (input: import("../src/types/playlistCover").PlaylistEditInput) => ipcRenderer.invoke("playlist-cover:save-edit", cloneIpcPayload(input)),
   retryPlaylistCover: (input: { playlistId: string; identityRevision: number }) => ipcRenderer.invoke("playlist-cover:retry", cloneIpcPayload(input)),
 };
@@ -272,7 +273,7 @@ const libraryIpc = {
     invokeLibrary("library:playlists:upsert", cloneIpcPayload(playlist)),
   replaceUserPlaylists: (payload: { source: "kg" | "wy" | "kw" | "qq"; playlists: any[]; identityRevision?: number }) =>
     invokeLibrary("library:playlists:replace-source", cloneIpcPayload(payload)),
-  importUserPlaylists: (payload: { playlists: any[]; identityRevision?: number }) =>
+  importUserPlaylists: (payload: { playlists: any[]; identityRevision?: number; qqSessionKey?: string }) =>
     invokeLibrary("library:playlists:import", cloneIpcPayload(payload)),
   listUserPlaylistTracks: (payload: { playlistId: string }) =>
     invokeLibrary("library:playlists:tracks:list", cloneIpcPayload(payload)),
@@ -361,12 +362,14 @@ const systemIpc = {
 
 const accountIpc = {
   getAccountSession: () => ipcRenderer.invoke("account:session"),
-  uploadAccountAvatar: () => ipcRenderer.invoke("account:upload-avatar"),
+  uploadAccountAvatar: (data?: ArrayBuffer) => ipcRenderer.invoke("account:upload-avatar", data),
   refreshAccountSession: (options?: { forceNetwork?: boolean }) =>
     ipcRenderer.invoke("account:refresh", options),
   logoutAccount: () => ipcRenderer.invoke("account:logout"),
   sendAccountEmailCode: (payload: { email: string; purpose: "register" | "login" | "reset_password" }) =>
     ipcRenderer.invoke("account:send-email-code", cloneIpcPayload(payload)),
+  sendAccountPhoneResetCode: (payload: { phone: string }) =>
+    ipcRenderer.invoke("account:send-phone-reset-code", cloneIpcPayload(payload)),
   loginAccountByPassword: (payload: { identifier: string; password: string }) =>
     ipcRenderer.invoke("account:login-password", cloneIpcPayload(payload)),
   loginAccountByCode: (payload: { email: string; code: string }) =>
@@ -375,11 +378,13 @@ const accountIpc = {
     ipcRenderer.invoke("account:register", cloneIpcPayload(payload)),
   sendProfileEmailCode: (payload: { email: string }) =>
     ipcRenderer.invoke("account:profile-email-code", cloneIpcPayload(payload)),
+  sendProfilePhoneCode: (payload: { phone: string }) =>
+    ipcRenderer.invoke("account:profile-phone-code", cloneIpcPayload(payload)),
   updateAccountProfile: (payload: import("../src/types/account").AccountProfileUpdatePayload) =>
     ipcRenderer.invoke("account:update-profile", cloneIpcPayload(payload)),
   changeAccountPassword: (payload: { currentPassword: string; newPassword: string }) =>
     ipcRenderer.invoke("account:change-password", cloneIpcPayload(payload)),
-  resetAccountPassword: (payload: { email: string; code: string; newPassword: string }) =>
+  resetAccountPassword: (payload: import("../src/types/account").AccountPasswordResetPayload) =>
     ipcRenderer.invoke("account:reset-password", cloneIpcPayload(payload)),
 };
 
@@ -423,6 +428,7 @@ const musicApiIpc = {
   }) => ipcRenderer.invoke("music:search-playlists", cloneIpcPayload(payload)),
   getKgPlaylistTags: () => ipcRenderer.invoke("music:kg-playlist-tags"),
   parseOnlinePlaylist: (payload: { source: import("../src/musicQuality/musicSourceRuntime").MusicServiceSource; link: string }) => ipcRenderer.invoke("music:playlist-parse", cloneIpcPayload(payload)),
+  getPlaylistSessionKey: (source: "qq" | "wy") => ipcRenderer.invoke("music:playlist-session-key", source),
   getPlaylistTags: (payload: { source: "kg" | "wy" | import("../src/musicQuality/musicSourceRuntime").MusicServiceSource }) =>
     ipcRenderer.invoke("music:playlist-tags", cloneIpcPayload(payload)),
   getTopPlaylists: (payload: {
@@ -454,7 +460,8 @@ const musicApiIpc = {
   getPlaylistTracks: (payload: {
     source: "kg" | "wy" | import("../src/musicQuality/musicSourceRuntime").MusicServiceSource;
     id: string;
-  forceRefresh?: boolean;
+    expectedSessionKey?: string | null;
+    forceRefresh?: boolean;
     offset?: number;
     page?: number;
     pageSize?: number;
@@ -572,6 +579,7 @@ const cookieApiIpc = {
   qqWebLoginStatus: () => ipcRenderer.invoke("cookie:qq-web-status"),
   qqRefreshWebLogin: () => ipcRenderer.invoke("cookie:qq-web-refresh"),
   qqClearWebLogin: () => ipcRenderer.invoke("cookie:qq-web-clear"),
+  getQqPlaylistCandidates: (refresh = false) => ipcRenderer.invoke("cookie:qq-playlist-candidates", refresh),
   conceptVipList: (scope?: "auto"|"personal") => ipcRenderer.invoke("concept-vip:list",scope),
   klImportChoices: (scope:"auto"|"personal") => ipcRenderer.invoke("concept-vip:import-choices",scope),
   klImportAccount: (scope:"auto"|"personal",uid:string,from:string,to:string|null) => ipcRenderer.invoke("concept-vip:import-account",scope,uid,from,to),
@@ -842,7 +850,140 @@ const qaIpc = {
     ipcRenderer.invoke("qa:post-comment", cloneIpcPayload({ id, input })),
 };
 
+const customSourceIpc = {
+  customSourceList: () => ipcRenderer.invoke("custom-source:list"),
+  customSourceConfigureDownload: (mode:import("./customSource/types").ProviderMode) => ipcRenderer.invoke("custom-source:configure-download",mode),
+  customSourceConfigure: (enabled:boolean, mode:import("./customSource/types").ProviderMode) => ipcRenderer.invoke("custom-source:configure",enabled,mode),
+  customSourceSetEnabled: (id:string, enabled:boolean) => ipcRenderer.invoke("custom-source:set-enabled",id,enabled),
+  customSourceReorder: (ids:string[]) => ipcRenderer.invoke("custom-source:reorder",cloneIpcPayload(ids)),
+  customSourcePreviewFile: (updateId?:string) => ipcRenderer.invoke("custom-source:preview-file",updateId),
+  customSourcePreviewUrl: (url:string,updateId?:string) => ipcRenderer.invoke("custom-source:preview-url",url,updateId),
+  customSourceCheckUpdate: (id:string) => ipcRenderer.invoke("custom-source:check-update",id),
+  customSourcePreviewRollback: (id:string) => ipcRenderer.invoke("custom-source:preview-rollback",id),
+  customSourceConfirm: (token:string) => ipcRenderer.invoke("custom-source:confirm",token),
+  customSourceCancel: (token:string) => ipcRenderer.invoke("custom-source:cancel",token),
+  customSourceDelete: (id:string) => ipcRenderer.invoke("custom-source:delete",id),
+  customSourceReadCode: (id:string) => ipcRenderer.invoke("custom-source:read-code",id),
+  customSourceTest: (id:string) => ipcRenderer.invoke("custom-source:test",id),
+  customSourceExport: (id:string) => ipcRenderer.invoke("custom-source:export",id),
+  onCustomSourceChanged: (callback:(revision:number)=>void) => on("custom-source:changed",callback),
+};
+
+const notificationIpc = {
+  getNotificationSummary: (fresh = false) =>
+    ipcRenderer.invoke("notifications:summary", Boolean(fresh)),
+  listNotifications: (query?: import("../src/types/notification").NotificationListQuery) =>
+    ipcRenderer.invoke("notifications:list", cloneIpcPayload(query ?? {})),
+  getNotificationDetail: (id: string, markRead = true) =>
+    ipcRenderer.invoke("notifications:detail", cloneIpcPayload({ id, markRead })),
+  markNotificationRead: (id: string) =>
+    ipcRenderer.invoke("notifications:mark-read", id),
+  markAllNotificationsRead: (category?: import("../src/types/notification").NotificationCategory | "all") =>
+    ipcRenderer.invoke("notifications:mark-all-read", category),
+};
+
+const imIpc = {
+  getImConfig: () => ipcRenderer.invoke("im:get-config"),
+  ensureImAuthorConversation: () => ipcRenderer.invoke("im:ensure-author-conversation"),
+  listImConversations: (params?: { offset?: number; limit?: number; archived?: boolean; keyword?: string }) =>
+    ipcRenderer.invoke("im:list-conversations", cloneIpcPayload(params ?? {})),
+  listImMessages: (params: {
+    conversationId: string;
+    offset?: number;
+    limit?: number;
+    snapshotSeq?: number;
+    afterSeq?: number;
+  }) => ipcRenderer.invoke("im:list-messages", cloneIpcPayload(params)),
+  sendImMessage: (params: {
+    conversationId: string;
+    clientMessageId: string;
+    content?: string;
+    messageType?: import("../src/types/im").ImMessageType;
+    fileId?: string;
+    isOriginal?: boolean;
+  }) => ipcRenderer.invoke("im:send-message", cloneIpcPayload(params)),
+  moderateImMessage: (params: {
+    conversationId: string;
+    messageId: string;
+    action: import("../src/types/im").ImMessageModerationAction;
+  }) => ipcRenderer.invoke("im:moderate-message", cloneIpcPayload(params)),
+  markImConversationRead: (params: { conversationId: string; throughSeq: number }) =>
+    ipcRenderer.invoke("im:mark-read", cloneIpcPayload(params)),
+  getImUnreadSummary: () => ipcRenderer.invoke("im:get-unread"),
+  muteImUser: (params: { userId: string; mutedUntil?: number | null; reason?: string }) =>
+    ipcRenderer.invoke("im:mute-user", cloneIpcPayload(params)),
+  unmuteImUser: (userId: string) => ipcRenderer.invoke("im:unmute-user", userId),
+  connectImSocket: () => ipcRenderer.invoke("im:connect-socket"),
+  disconnectImSocket: () => ipcRenderer.invoke("im:disconnect-socket"),
+  syncImSocket: (params?: { offset?: number; limit?: number }) =>
+    ipcRenderer.invoke("im:sync-socket", cloneIpcPayload(params ?? {})),
+  setImViewState: (payload: { modalOpen?: boolean; activeConversationId?: string }) =>
+    ipcRenderer.send("im:set-view-state", cloneIpcPayload(payload)),
+  pickImLocalFile: () => ipcRenderer.invoke("im:pick-file"),
+  uploadImAttachment: (input: {
+    uploadId: string;
+    conversationId: string;
+    kind: "image" | "file";
+    fileName: string;
+    mimeType: string;
+    data?: ArrayBuffer;
+    filePath?: string;
+    sendOriginal?: boolean;
+    policy?: Partial<import("../src/types/im").ImAttachmentPolicyDto> | null;
+  }) => ipcRenderer.invoke("im:upload-attachment", input),
+  handleImAttachmentFileAction: (params: {
+    url: string;
+    fileName: string;
+    fileId?: string;
+    action: "open" | "reveal" | "save-as";
+  }) => ipcRenderer.invoke("im:attachment-file-action", cloneIpcPayload(params)),
+  onImConnection: (callback: (event: import("../src/types/im").ImConnectionEvent) => void) =>
+    on("im:connection", callback),
+  onImEvent: (callback: (payload: import("../src/types/im").ImServerPushEvent) => void) =>
+    on("im:event", callback),
+  onImUploadProgress: (callback: (payload: import("../src/types/im").ImUploadProgressEvent) => void) =>
+    on("im:upload-progress", callback),
+  onImOpenConversation: (callback: (payload: { conversationId: string }) => void) =>
+    on("im:open-conversation", callback),
+  onImInAppNotify: (callback: (payload: import("../src/types/im").ImInAppNotifyPayload) => void) =>
+    on("im:in-app-notify", callback),
+};
+
+const lanLinkIpc = {
+  lanLinkClockUs: () => ipcRenderer.invoke("lan-link:clock-us"),
+  lanLinkGetState: () => ipcRenderer.invoke("lan-link:get-state"),
+  lanLinkStartHost: (pinRequired?: boolean) => ipcRenderer.invoke("lan-link:start-host", pinRequired),
+  lanLinkStop: () => ipcRenderer.invoke("lan-link:stop"),
+  lanLinkStartScan: () => ipcRenderer.invoke("lan-link:start-scan"),
+  lanLinkStopScan: () => ipcRenderer.invoke("lan-link:stop-scan"),
+  lanLinkConnect: (params: { hostIp: string; wsPort: number; pin?: string | null; deviceOffsetMs?: number; hostIdHint?: string }) =>
+    ipcRenderer.invoke("lan-link:connect", params),
+  lanLinkDisconnect: () => ipcRenderer.invoke("lan-link:disconnect"),
+  lanLinkSetPinPolicy: (payload: { pinRequired: boolean; pinCode?: string }) =>
+    ipcRenderer.invoke("lan-link:set-pin-policy", payload),
+  lanLinkRegenPin: () => ipcRenderer.invoke("lan-link:regen-pin"),
+  lanLinkUpdateSyncConfig: (partial: Partial<import("../src/types/lanLink").LanLinkSyncConfig>) =>
+    ipcRenderer.invoke("lan-link:update-sync-config", partial),
+  lanLinkSetCalibrationTone: (enabled: boolean) => ipcRenderer.invoke("lan-link:set-calibration-tone", enabled),
+  lanLinkControlClient: (payload: { clientId: string; muted?: boolean; volume?: number; deviceOffsetMs?: number }) =>
+    ipcRenderer.invoke("lan-link:control-client", payload),
+  lanLinkKickClient: (clientId: string) => ipcRenderer.invoke("lan-link:kick-client", clientId),
+  lanLinkSetClientOffset: (offsetMs: number) => ipcRenderer.invoke("lan-link:set-client-offset", offsetMs),
+  lanLinkSetClientMuted: (muted: boolean) => ipcRenderer.invoke("lan-link:set-client-muted", muted),
+  lanLinkUpdateTrack: (payload: { track: any; resetStream?: boolean }) =>
+    ipcRenderer.invoke("lan-link:update-track", payload),
+  lanLinkUpdatePlayback: (payload: { status: string; positionMs: number; playbackRate?: number; resetReason?: string }) =>
+    ipcRenderer.invoke("lan-link:update-playback", payload),
+  lanLinkSendHostPcm: (pcm: Uint8Array, sampleCount?: number, playAtHostUs?: number, epoch?: number) =>
+    ipcRenderer.send("lan-link:host-pcm", pcm, sampleCount, playAtHostUs, epoch),
+  lanLinkSendClientMetrics: (telemetry: any) => ipcRenderer.send("lan-link:client-metrics", telemetry),
+  onLanLinkStateChanged: (callback: (snapshot: any) => void) => on("lan-link:state-changed", callback),
+  onLanLinkClientStreamReset: (callback: (payload: any) => void) => on("lan-link:client-stream-reset", callback),
+  onLanLinkClientAudioFrame: (callback: (frame: any) => void) => on("lan-link:client-audio-frame", callback),
+};
+
 contextBridge.exposeInMainWorld("electronAPI", {
+  ...customSourceIpc,
   ...windowIpc,
   ...startupIpc,
   ...updaterIpc,
@@ -850,8 +991,10 @@ contextBridge.exposeInMainWorld("electronAPI", {
   ...desktopLyricIpc,
   ...systemIpc,
   ...qaIpc,
+  ...notificationIpc,
   ...accountIpc,
   ...directMessageIpc,
+  ...imIpc,
   ...syncIpc,
   ...shareIpc,
   ...musicApiIpc,
@@ -865,6 +1008,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   ...libraryIpc,
   ...utilsIpc,
   ...listenTogetherIpc,
+  ...lanLinkIpc,
   ...debugIpc,
   ...faultReportIpc,
   ...cloudMusicIpc,

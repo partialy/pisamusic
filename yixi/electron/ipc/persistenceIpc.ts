@@ -13,6 +13,7 @@ import { setupStorageIpc } from "./storageIpc";
 import { canMusicSource } from "../../src/musicQuality/musicSourceRuntime";
 import { getCachedBootstrapSync, getStartupServiceState } from "../system/systemClient";
 import { assertPublicSetting } from "./publicSettingsPolicy";
+import { currentQqPlaylistSessionKey } from "../cookie/qqWebLogin";
 
 import { setupPlaylistCoverIpc } from "./playlistCoverIpc";
 import { decoratePlaylist, discardPlaylistCover } from "../playlistCover/coverUploadManager";
@@ -152,7 +153,12 @@ export function setupPersistenceIpc() {
   scoped("library:playlists:create", true, (context, playlist) => context.repo.createUserPlaylist(playlist).playlist);
   scoped("library:playlists:upsert", true, (context, playlist) => context.repo.upsertUserPlaylist(playlist));
   scoped("library:playlists:replace-source", true, (context, payload) => context.repo.replaceUserPlaylists(payload.source, payload.playlists));
-  scoped("library:playlists:import", true, (context, payload) => context.repo.importUserPlaylists(Array.isArray(payload?.playlists) ? payload.playlists : []));
+  scoped("library:playlists:import", true, (context, payload) => {
+    if (payload?.qqSessionKey !== undefined && payload.qqSessionKey !== currentQqPlaylistSessionKey()) {
+      throw new Error("QQ 账号已变化，请重新拉取歌单");
+    }
+    return context.repo.importUserPlaylists(Array.isArray(payload?.playlists) ? payload.playlists : []);
+  });
   scoped("library:playlists:tracks:list", false, (context, payload) => {
     const resolve = createLocalTrackResolver(context.repo);
     const rows = context.repo.listUserPlaylistTracks(payload.playlistId).map(item => ({ ...item, payload: resolve(item.payload) }));

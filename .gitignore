@@ -34,6 +34,16 @@ yixi/docs/
 # Server / tooling scripts.
 server/scripts/*
 !server/scripts/verify-config-usage.cjs
+!server/scripts/check-mysql57-target.cjs
+!server/scripts/integration-mysql57-sandbox.cjs
+!server/scripts/smoke-mysql57-ddl.cjs
+!server/scripts/verify-independent-databases.cjs
+!server/scripts/verify-mysql57-schema.cjs
+!server/scripts/verify-setup-http.cjs
+!server/scripts/verify-sync.cjs
+!server/scripts/sql/
+server/scripts/sql/*
+!server/scripts/sql/cleanup-legacy-migration-metadata.sql
 # Android / Gradle.
 **/.gradle/
 **/build/

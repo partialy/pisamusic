@@ -14,6 +14,8 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import cn.partialy.pm.R
 import cn.partialy.pm.action.PmActionDispatcher
+import cn.partialy.pm.im.ImUnreadSnapshot
+import cn.partialy.pm.ui.im.ImFormatters
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.databinding.ItemDrawerDynamicRowBinding
 import cn.partialy.pm.databinding.ItemDrawerGridEntryBinding
@@ -34,12 +36,48 @@ class DrawerDynamicMenusController(
     private val openDiscover: () -> Unit,
 ) {
     private var destroyed = false
+    private var latestState: SidebarMenuUiState = SidebarMenuUiState()
+    private var latestImState: ImUnreadSnapshot = ImUnreadSnapshot()
+    private var latestLoggedIn: Boolean = false
 
     fun render(state: SidebarMenuUiState) {
         if (destroyed) return
+        latestState = state
         renderBuiltinItems(state)
+        renderContactAuthorRow()
         renderListSections(state)
         renderGridSection(state)
+    }
+
+    fun renderImEntry(imState: ImUnreadSnapshot, loggedIn: Boolean) {
+        if (destroyed) return
+        latestImState = imState
+        latestLoggedIn = loggedIn
+        renderContactAuthorRow()
+    }
+
+    private fun renderContactAuthorRow() {
+        val item = latestState.findBuiltin(SidebarBuiltinKeys.CONTACT_AUTHOR)
+        val builtinEnabled = item.enabled ?: SidebarBuiltinKeys.defaultEnabled(item.key)
+        val visible = !latestState.isLocalMode &&
+            latestImState.isEffectiveEntryVisible(
+                loggedIn = latestLoggedIn,
+                sidebarBuiltinEnabled = builtinEnabled,
+            )
+        binding.drawerContactAuthorRow.isVisible = visible
+        if (!visible) {
+            binding.drawerContactAuthorBadge.isVisible = false
+            return
+        }
+        val displayName = item.name.trim().ifEmpty { activity.getString(R.string.drawer_contact_author) }
+        binding.drawerContactAuthorTitle.text = displayName
+        binding.drawerContactAuthorRow.contentDescription = displayName
+        SidebarIconBinder.bindBuiltinIcon(binding.drawerContactAuthorIcon, item, R.drawable.ic_sider_feedback_24)
+
+        val showBubble = latestImState.showEntryBubble
+        val badgeText = if (showBubble) ImFormatters.formatBadgeCount(latestImState.unreadCount) else ""
+        binding.drawerContactAuthorBadge.isVisible = badgeText.isNotEmpty()
+        binding.drawerContactAuthorBadge.text = badgeText
     }
 
     private fun renderBuiltinItems(state: SidebarMenuUiState) {
@@ -49,7 +87,7 @@ class DrawerDynamicMenusController(
             titleView = binding.drawerImportPlaylistsTitle,
             item = state.findBuiltin(SidebarBuiltinKeys.IMPORT_PLAYLISTS),
             defaultTitleResId = R.string.drawer_import_playlists,
-            defaultIconResId = R.drawable.ic_login_24,
+            defaultIconResId = R.drawable.ic_import_playlist_24,
         )
         applyBuiltinRow(
             rowView = binding.drawerContributionRow,

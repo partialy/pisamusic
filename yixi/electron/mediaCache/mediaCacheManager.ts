@@ -14,6 +14,9 @@ import { getAppDataPath, getDatabasePath } from "../core/appPaths";
 import { getAppDatabase } from "../database";
 import { isListenTogetherSocketConnected } from "../listenTogether/listenTogetherSocketClient";
 import { resolvePlayableUrl } from "../music/musicService";
+import {CustomPlaybackSession} from "../customSource/customPlaybackSession";
+import {customMode,resolveLocalResource,canFallbackFromServer} from "../customSource/businessRouting";
+import {executeProviderOrder} from "../customSource/routeExecution";
 import { isExplicitNoSourceError, NoAvailableSourceError } from "../music/sourceFallback/types";
 import {
   getPlaybackSourceResolver,
@@ -81,6 +84,7 @@ export class MediaCacheManager {
   private readonly descriptors = new Map<string, MediaCacheDescriptor>();
   private readonly inflightWrites = new Map<string, Promise<void>>();
   private readonly fullCache = new FullCacheCoordinator();
+  private readonly customPlayback = new CustomPlaybackSession();
   private playbackIdentity = -1;
   private playbackGeneration=0;
   private playbackController=new AbortController();
@@ -113,7 +117,7 @@ export class MediaCacheManager {
   }
 
   recordPlaybackState(playing:boolean){const descriptor=this.activeDescriptor;if(!descriptor)return false;withCapturedDiagnosticContext(descriptor.diagnostic,()=>recordDiagnostic("playback_state",playing?"playing":"stopped",{source:descriptor.track.source}));return true;}
-  cancelBackground(){this.playbackGeneration++;this.activeDescriptor=undefined;this.playbackController.abort();this.playbackController=new AbortController();this.fullCache.activate("");}
+  cancelBackground(){this.customPlayback.clear();this.playbackGeneration++;this.activeDescriptor=undefined;this.playbackController.abort();this.playbackController=new AbortController();this.fullCache.activate("");}
   private checkGeneration(generation:number){if(this.closed||generation!==this.playbackGeneration)throw new Error("播放会话已切换");}
   private signalFor(descriptor:MediaCacheDescriptor){if(this.activeDescriptor!==descriptor)throw new Error("播放会话已切换");return this.playbackController.signal;}
 
@@ -125,6 +129,7 @@ export class MediaCacheManager {
     if (!isCacheableSource(track.source)) {this.fullCache.activate("");return { url: await resolvePlayableUrl(track) };}
     this.cancelBackground();
     const generation=this.playbackGeneration;
+    const signal=this.playbackController.signal;
     const revision = identityRevision();
     const policy = await this.getPolicy();
     const fallbackResolver = getPlaybackSourceResolver();
@@ -156,6 +161,7 @@ export class MediaCacheManager {
     }
     if(policy.enabled)recordDiagnostic("media_cache_miss","ok",{source:track.source,cacheKey:originalKey,qualityKey:original?.qualityKey});
 
+    const builtin=async()=>{
     if (track.source !== "kg-lite" && !track.forceOriginalSource && fallbackResolver.isFallbackEnabledFor(track.source)) {
       const originId = String(track.urlParam || track.id || "").trim();
       if (!originId) throw new Error("歌曲 ID 不能为空");
@@ -288,6 +294,13 @@ export class MediaCacheManager {
     this.checkGeneration(generation);
     this.registerDescriptor(descriptor);
     return { url: `pisacache://media/${cacheKey}`, qualityKey: track.qualityKey };
+    };
+    this.checkGeneration(generation);
+    const mode=original&&!track.excludedCandidates?.includes(original.source+"_"+getMediaCacheIdentity(original).songId)?customMode(original,"play"):"builtin";
+    const result=await executeProviderOrder(mode,async()=>original?resolveLocalResource(original,"play",signal):undefined,builtin,canFallbackFromServer,signal);
+    this.checkGeneration(generation);
+    if(result.kind==="builtin")return result.value;
+    return {url:this.customPlayback.register(result.value,signal),qualityKey:original?.qualityKey};
   }
 
   private registerDescriptor(descriptor: MediaCacheDescriptor) {
@@ -308,6 +321,7 @@ export class MediaCacheManager {
   }
 
   handleRequest(request: Request): Promise<Response> {
+    if(new URL(request.url).host==="custom")return this.customPlayback.handle(request);
     const descriptor=this.descriptors.get(parseCacheKey(request.url));
     return withCapturedDiagnosticContext(descriptor?.diagnostic,async()=>{
       const finish=beginDiagnostic("media_cache_request",{source:descriptor?.track.source});

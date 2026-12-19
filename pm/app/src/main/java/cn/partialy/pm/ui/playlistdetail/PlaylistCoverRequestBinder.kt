@@ -11,7 +11,7 @@ import kotlinx.coroutines.*
 /** 每个信息头独立管理请求，Sheet 关闭后不再允许迟到回调重新绑定。 */
 class PlaylistCoverRequestBinder(
     private val view: ImageView,
-    private val fallbackRes: Int = R.drawable.default_music_cover,
+    private val fallbackRes: Int = R.drawable.default_playlist_cover,
 ) {
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
     private var fallbackJob: Job? = null

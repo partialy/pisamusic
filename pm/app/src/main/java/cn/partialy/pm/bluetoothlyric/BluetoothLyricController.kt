@@ -160,8 +160,10 @@ class BluetoothLyricController @Inject constructor(
             previousTest = sample
             if (!playing || !clock.isPlaying) {
                 val player = music.exoPlayer
-                if (player == null || player.playbackState == Player.STATE_ENDED ||
-                    (config.restoreOnPause && !player.playWhenReady)) publish(null, force = true)
+                // 暂停或播放结束时一律恢复歌曲原始元数据，避免通知栏/锁屏/车机停留歌词文本。
+                if (player == null || player.playbackState == Player.STATE_ENDED || !player.playWhenReady) {
+                    publish(null, force = true)
+                }
                 if (sample != null) cancelTest()
                 setStage(BluetoothLyricStage.SUSPENDED)
                 return@collectLatest

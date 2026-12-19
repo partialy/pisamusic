@@ -30,13 +30,13 @@ internal object SettingsRegistry {
         HomeEntry(R.id.dataManagement, R.string.settings_data_management, R.drawable.settings_ic_data, R.drawable.ic_library_24, R.color.settings_home_icon_data, R.string.settings_group_data_v2),
         HomeEntry(R.id.storageSettings, R.string.settings_storage_title, R.drawable.settings_ic_cache, R.drawable.ic_settings_storage_v2, R.color.settings_home_icon_storage, R.string.settings_group_data_v2),
         HomeEntry(R.id.diagnosticsSettings, R.string.settings_diagnostics_title, R.drawable.settings_ic_fault_report, R.drawable.ic_settings_diagnostics_v2, R.color.settings_home_icon_diagnostics, R.string.settings_group_data_v2),
-        HomeEntry(R.id.moreSettings, R.string.settings_labs_title, R.drawable.settings_ic_more_settings, R.drawable.ic_nfc_24, R.color.settings_home_icon_more, R.string.settings_group_data_v2),
+        HomeEntry(R.id.moreSettings, R.string.settings_labs_title, R.drawable.ic_wrench_24, R.drawable.ic_wrench_24, R.color.settings_home_icon_more, R.string.settings_group_data_v2),
         HomeEntry(R.id.feedbackEntry, R.string.feedback_title, R.drawable.settings_ic_feedback, R.drawable.ic_sider_feedback_24, R.color.settings_home_icon_feedback, R.string.settings_group_support),
         HomeEntry(R.id.announcementEntry, R.string.settings_announcements, R.drawable.settings_ic_announcement, R.drawable.ic_sider_announcement_24, R.color.settings_home_icon_announcement, R.string.settings_group_support),
         HomeEntry(R.id.checkUpdateEntry, R.string.check_update, R.drawable.settings_ic_update, R.drawable.ic_sider_update_24, R.color.settings_home_icon_update, R.string.settings_group_support),
         HomeEntry(R.id.appShareEntry, R.string.app_share_title, R.drawable.settings_ic_app_share, R.drawable.ic_share_24, R.color.settings_home_icon_share, R.string.settings_group_support),
         HomeEntry(R.id.permissionEntry, R.string.permission_settings_title, R.drawable.ic_permission_24, R.drawable.ic_permission_24, R.color.settings_home_icon_playback, R.string.settings_group_support),
-        HomeEntry(R.id.aboutEntry, R.string.about, R.drawable.settings_ic_about, R.drawable.ic_info_24, R.color.settings_home_icon_about, R.string.settings_group_support),
+        HomeEntry(R.id.aboutEntry, R.string.about, R.drawable.settings_ic_about, R.drawable.ic_detail_24, R.color.settings_home_icon_about, R.string.settings_group_support),
     )
     val debug = HomeEntry(R.id.devDebugEntry, R.string.settings_dev_debug_title, R.drawable.settings_ic_developer,
         R.drawable.ic_equalizer_24, R.color.settings_home_icon_debug, R.string.settings_dev_debug_title)
@@ -56,6 +56,8 @@ internal object SettingsRegistry {
         cn.partialy.pm.permission.PmPermission.entries.forEach { permission ->
             item(PermissionSettingsActivity::class.java, R.string.permission_settings_title, permission.name, permission.title, summary = permission.summary)
         }
+        items += Entry(context.getString(R.string.custom_source_title), context.getString(R.string.settings_labs_title),
+            destination = CustomSourceActivity::class.java, keywords = "脚本 导入 LX 取链 JS 音源")
         items += Entry(context.getString(R.string.audio_analysis_title), context.getString(R.string.settings_labs_title),
             destination = AudioAnalysisActivity::class.java, keywords = "PCM FFT BPM spectrum waveform beat rhythm")
         items += Entry("NFC 音乐贴纸", context.getString(R.string.settings_labs_title), destination = cn.partialy.pm.nfc.ui.NfcCenterActivity::class.java, keywords = "碰一碰 写入标签")

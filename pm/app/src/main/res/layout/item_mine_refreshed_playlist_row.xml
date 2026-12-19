@@ -26,7 +26,7 @@
             android:contentDescription="@null"
             android:scaleType="centerCrop"
             app:shapeAppearanceOverlay="@style/ShapeAppearance.Pm.Corner14"
-            tools:src="@drawable/default_music_cover" />
+            tools:src="@drawable/default_playlist_cover" />
 
         <TextView
             android:id="@+id/sourceBadgeTextView"
@@ -89,7 +89,7 @@
         android:background="?attr/selectableItemBackgroundBorderless"
         android:contentDescription="@string/more"
         android:padding="7dp"
-        android:src="@drawable/ic_more_vert_24"
+        android:src="@drawable/ic_more_24"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toTopOf="parent"

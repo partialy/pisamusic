@@ -1,39 +1,23 @@
 
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
 const test = require("node:test");
-const ts = require("typescript");
+const { loadTypescript } = require("./loadTypescript.cjs");
 
-// 同一套纯函数由 Vite 打包，定向单测以 CommonJS 转译后运行。
-function loadTypescript(relative, imports = {}) {
-  const file = path.resolve(__dirname, "..", relative);
-  const source = fs.readFileSync(file, "utf8");
-  const { outputText } = ts.transpileModule(source, {
-    fileName: file,
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  });
-  const mod = { exports: {} };
-  const load = name => {
-    if (!Object.hasOwn(imports, name)) throw Error("测试模块未声明依赖 " + name);
-    return imports[name];
-  };
-  new Function("module", "exports", "require", outputText)(mod, mod.exports, load);
-  return mod.exports;
-}
-
-const protocol = loadTypescript("src/shared/pmAction/protocol.ts");
-const { buildQaFaqPayload, canSaveQaFaq, createQaFaqDraft, faqPreviewAction, unusedFaqFiles } =
-  loadTypescript("src/utils/faqV2.ts", { "../shared/pmAction/protocol": protocol });
+const protocol = loadTypescript("shared/pmAction/protocol.ts");
+const { buildQaFaqPayload, canSaveQaFaq, createQaFaqDraft, unusedFaqFiles } =
+  loadTypescript("utils/faqV2.ts");
 
 test("FAQ V2 编辑稿保留排序、并发版本和图片归属，提交时移除临时展示地址", () => {
   const item = {
     id: "faq-id", title: " 图文内容 ", updatedAt: 42, permission: "readonly", status: "hidden",
-    askerName: "提问人", sortOrder: 9, answer: "截图  正文 ",
-    content: [
-      { type: "image", fileId: "file-id", alt: "截图", content: "https://example.test/image.png", sort: 8, end_wrap: 1 },
-      { type: "text", content: " 正文 ", end_wrap: 2, sort: 2 },
-    ],
+    askerName: "提问人", sortOrder: 9, answer: "截图 正文",
+    content: {
+      schemaVersion: 1,
+      blocks: [
+        { type: "image", fileId: "file-id", alt: "截图", url: "https://example.test/image.png" },
+        { type: "paragraph", inlines: [{ type: "text", text: " 正文 " }] },
+      ],
+    },
   };
   const draft = createQaFaqDraft(item);
   assert.equal(draft.answerSummary, "");
@@ -43,25 +27,38 @@ test("FAQ V2 编辑稿保留排序、并发版本和图片归属，提交时移�
   assert.equal(payload.title, "图文内容");
   assert.equal(payload.expectedUpdatedAt, 42);
   assert.equal(payload.permission, "readonly");
-  assert.deepEqual(payload.content, [
-    { type: "image", fileId: "file-id", alt: "截图", sort: 0, end_wrap: 1 },
-    { type: "text", content: " 正文 ", end_wrap: 2, sort: 1 },
-  ]);
+  assert.equal(payload.sortOrder, 9);
+  assert.deepEqual(payload.content, {
+    schemaVersion: 1,
+    blocks: [
+      { type: "image", fileId: "file-id", alt: "截图" },
+      { type: "paragraph", inlines: [{ type: "text", text: " 正文 " }] },
+    ],
+  });
   assert.deepEqual(unusedFaqFiles(payload, new Set(["file-id", "discarded-id"])), ["discarded-id"]);
   assert.equal(createQaFaqDraft({ ...item, answer: "管理员编写的摘要" }).answerSummary, "管理员编写的摘要");
 });
 
-test("答案预览按平台选择动作，草稿校验忽略空白文字", () => {
+test("答案提交保留各平台动作，草稿拒绝空文档和无效动作", () => {
   const redemption = protocol.buildAction("open_page", { page: "redemption" });
   const copy = protocol.buildAction("copy_text", { text: "ABC" });
-  const block = {
-    type: "text", content: "去兑换", sort: 0, end_wrap: 0,
-    action: { default: redemption, overrides: { desktop: copy } },
-  };
-  assert.equal(faqPreviewAction(block, "android"), protocol.describeAction(protocol.parseAction(redemption)));
-  assert.equal(faqPreviewAction(block, "desktop"), protocol.describeAction(protocol.parseAction(copy)));
-  assert.equal(faqPreviewAction({ ...block, action: { default: "invalid" } }, "desktop"), null);
   const draft = createQaFaqDraft(undefined, "draft-id");
-  assert.equal(canSaveQaFaq({ ...draft, title: "问题", content: [{ ...block, content: " " }] }), false);
-  assert.equal(canSaveQaFaq({ ...draft, title: "问题", content: [block] }), true);
+  const makeDraft = (binding) => ({
+    ...draft,
+    title: "问题",
+    content: {
+      schemaVersion: 1,
+      blocks: [{
+        type: "paragraph",
+        inlines: [{ type: "link", text: "去兑换", target: { kind: "action", binding } }],
+      }],
+    },
+  });
+  const valid = makeDraft({ default: redemption, overrides: { desktop: copy } });
+  assert.equal(canSaveQaFaq({ ...draft, title: "问题" }), false);
+  assert.equal(canSaveQaFaq(makeDraft({ default: "invalid" })), false);
+  assert.equal(canSaveQaFaq(valid), true);
+  const binding = buildQaFaqPayload(valid).content.blocks[0].inlines[0].target.binding;
+  assert.equal(protocol.selectAction(binding, "android"), redemption);
+  assert.equal(protocol.selectAction(binding, "desktop"), copy);
 });

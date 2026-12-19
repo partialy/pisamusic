@@ -25,7 +25,7 @@
             android:id="@+id/backButton"
             style="@style/Widget.Pm.PageLeadingAction"
             android:contentDescription="@string/cd_back"
-            android:src="@drawable/ic_back_24" />
+            android:src="@drawable/ic_chevron_left_24" />
 
         <TextView
             android:layout_width="0dp"
@@ -45,7 +45,7 @@
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/more"
             android:padding="12dp"
-            android:src="@drawable/ic_more_vert_24"
+            android:src="@drawable/ic_more_24"
             app:tint="?attr/colorOnSurface" />
     </LinearLayout>
 
@@ -61,24 +61,15 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
-            android:minHeight="56dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/third_party_accounts_auto_refresh"
-                android:textColor="?attr/colorOnSurface"
-                android:textSize="14sp" />
+            android:minHeight="48dp">
 
             <TextView
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_marginEnd="12dp"
                 android:layout_weight="1"
-                android:text="@string/third_party_accounts_auto_refresh_description"
-                android:textColor="@color/text_secondary"
-                android:textSize="11sp" />
+                android:text="@string/third_party_accounts_auto_refresh"
+                android:textColor="?attr/colorOnSurface"
+                android:textSize="14sp" />
 
             <cn.partialy.pm.ui.widget.PmSwitch
                 android:id="@+id/autoRefreshSwitch"
@@ -87,6 +78,14 @@
                 android:layout_height="wrap_content"
                 android:contentDescription="@string/third_party_accounts_auto_refresh" />
         </LinearLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:text="@string/third_party_accounts_auto_refresh_description"
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp" />
 
         <LinearLayout
             android:layout_width="match_parent"

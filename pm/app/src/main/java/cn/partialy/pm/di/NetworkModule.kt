@@ -2,6 +2,9 @@ package cn.partialy.pm.di
 
 import android.content.Context
 import cn.partialy.pm.BuildConfig
+import cn.partialy.pm.im.ImApiService
+import cn.partialy.pm.im.ImSocketClient
+import cn.partialy.pm.im.ImSocketTransport
 import cn.partialy.pm.listen.ListenTogetherConfigApiService
 import cn.partialy.pm.network.api.KgApiService
 import cn.partialy.pm.network.api.KgLiteApiService
@@ -207,6 +210,25 @@ object NetworkModule {
             .build()
             .create(SystemApiService::class.java)
     }
+
+    @Provides
+    @Singleton
+    fun provideImApiService(
+        @Named("system_okhttp") okHttpClient: OkHttpClient,
+    ): ImApiService {
+        return Retrofit.Builder()
+            .baseUrl(SystemServiceEndpointInterceptor.PLACEHOLDER_BASE_URL)
+            .callFactory(okHttpClient.traced())
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(ImApiService::class.java)
+    }
+
+    @Provides
+    @Singleton
+    fun provideImSocketTransport(
+        client: ImSocketClient,
+    ): ImSocketTransport = client
 
     @Provides
     @Singleton

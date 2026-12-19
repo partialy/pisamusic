@@ -12,7 +12,7 @@ const ALLOWED_DOMAIN_PREFIXES = new Set([
   "songPlayback", "musicLinkLogs", "clientLogging", "clientRequestCache",
   "userPermission", "analytics", "listening", "listenTogether", "announcement",
   "faultReports", "feedback", "shares", "content", "businessPages", "checkin",
-  "email", "updater", "internal", "bootstrap",
+  "email", "updater", "internal", "bootstrap", "interfaceManagement",
 ]);
 const MAX_FINITE_KEYS = 512;
 

@@ -502,7 +502,8 @@ import {
   saveSubmitTrack,
 } from "@/utils/api/cloudSubmitAPI";
 import type { CloudMusicTrackDto } from "@/types/cloudMusic";
-import defaultCoverImg from "@/assets/images/default-cover.png";
+import { openImageEditor } from "@/components/imageEditor/useImageEditor";
+import defaultCoverImg from "@/assets/images/default-cover.webp";
 
 const route = useRoute();
 const message = useMessage();
@@ -703,11 +704,25 @@ function handleAudioDrop(e: DragEvent) {
   }
 }
 
-function handleCoverSelect(e: Event) {
-  const files = (e.target as HTMLInputElement).files;
-  if (files && files[0]) {
-    coverFile.value = files[0];
-  }
+async function editSelectedCoverFile(rawFile: File): Promise<File | null> {
+  const edited = await openImageEditor({
+    files: [rawFile],
+    maxCount: 1,
+    allowAdd: false,
+    allowOriginalToggle: false,
+    confirmText: "使用封面",
+    accept: coverFileTypes,
+  });
+  return edited?.items[0]?.file ?? null;
+}
+
+async function handleCoverSelect(e: Event) {
+  const input = e.target as HTMLInputElement;
+  const raw = input.files?.[0];
+  input.value = "";
+  if (!raw) return;
+  const edited = await editSelectedCoverFile(raw);
+  if (edited) coverFile.value = edited;
 }
 
 function handleLyricsSelect(e: Event) {
@@ -760,9 +775,12 @@ async function startUploadAndExtract() {
 
 // 更换封面
 async function handleReplaceCoverSelect(e: Event) {
-  const files = (e.target as HTMLInputElement).files;
-  if (!files || !files[0] || !currentTrack.value) return;
-  const file = files[0];
+  const input = e.target as HTMLInputElement;
+  const raw = input.files?.[0];
+  input.value = "";
+  if (!raw || !currentTrack.value) return;
+  const file = await editSelectedCoverFile(raw);
+  if (!file || !currentTrack.value) return;
   isUpdatingCover.value = true;
   try {
     const updated = await replaceSubmitCover(currentTrack.value.uuid, file);
@@ -887,9 +905,12 @@ function openResubmitModal(item: CloudMusicTrackDto) {
 
 // 模态框中更换封面
 async function handleModalCoverSelect(e: Event) {
-  const files = (e.target as HTMLInputElement).files;
-  if (!files || !files[0] || !resubmittingItem.value) return;
-  const file = files[0];
+  const input = e.target as HTMLInputElement;
+  const raw = input.files?.[0];
+  input.value = "";
+  if (!raw || !resubmittingItem.value) return;
+  const file = await editSelectedCoverFile(raw);
+  if (!file || !resubmittingItem.value) return;
   isUpdatingModalCover.value = true;
   try {
     const updated = await replaceSubmitCover(resubmittingItem.value.uuid, file);

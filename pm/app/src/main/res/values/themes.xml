@@ -15,6 +15,9 @@
         <!-- Customize your theme here. -->
         <item name="colorBackground">@color/white</item>
         <item name="bottomSheetDialogTheme">@style/ThemeOverlay.Pm.BottomSheetDialog</item>
+        <item name="textInputOutlinedStyle">@style/Widget.Pm.TextInput.Outlined</item>
+        <item name="editTextStyle">@style/Widget.Pm.EditText</item>
+        <item name="android:editTextStyle">@style/Widget.Pm.EditText.Platform</item>
     </style>
 
     <!-- 启动页面专用主题：原生渐变首帧，状态栏由 Activity 隐藏 -->

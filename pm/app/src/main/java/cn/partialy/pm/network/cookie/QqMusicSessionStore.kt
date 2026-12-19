@@ -22,7 +22,10 @@ import javax.inject.Singleton
 
 /** Private, device-local QQ music credentials. Never use general Cookie debug/export or sync. */
 @Singleton
-class QqMusicSessionStore @Inject constructor(@ApplicationContext private val context: Context) {
+class QqMusicSessionStore @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val playlistCandidates: ThirdPartyPlaylistCandidateStore,
+) {
     private var revision = 0L
     private val mutableChanges = MutableStateFlow(0L)
     internal val changes = mutableChanges.asStateFlow()
@@ -58,13 +61,20 @@ class QqMusicSessionStore @Inject constructor(@ApplicationContext private val co
         }
     }
 
-    private fun file(): AtomicFile {
+    private fun pisaAccountId(): String {
         val account = AccountSessionStore.read(context)
-        val id = if (account.loggedIn) account.user.id else ""
-        val scope = MessageDigest.getInstance("SHA-256").digest(id.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it.toInt() and 255) }
-        return AtomicFile(File(context.noBackupFilesDir, "qq-music-" + scope + ".enc"))
+        return if (account.loggedIn) account.user.id else ""
     }
+
+    private fun scopeHash(value: String): String =
+        MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it.toInt() and 255) }
+
+    internal fun playlistCacheSource(session: QqMusicSession): String =
+        "qq:" + scopeHash("${pisaAccountId()}:${session.userId}")
+
+    private fun file(): AtomicFile =
+        AtomicFile(File(context.noBackupFilesDir, "qq-music-" + scopeHash(pisaAccountId()) + ".enc"))
     private fun key(create: Boolean): SecretKey? {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val existing = ks.getKey(ALIAS, null) as? SecretKey
@@ -78,6 +88,7 @@ class QqMusicSessionStore @Inject constructor(@ApplicationContext private val co
 
     internal fun save(attempt: Attempt, candidate: QqMusicSession): Boolean = synchronized(AccountSessionStore.libraryBoundary) {
         if (!isCurrent(attempt)) return@synchronized false
+        read()?.takeIf { it.userId != candidate.userId }?.let { playlistCandidates.clearSource(playlistCacheSource(it)) }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, requireNotNull(key(true)))
         val data = JSONObject().put("cookie", candidate.cookie).put("userId", candidate.userId).toString().toByteArray(Charsets.UTF_8)
@@ -109,6 +120,7 @@ class QqMusicSessionStore @Inject constructor(@ApplicationContext private val co
     }
     fun hasSession(): Boolean = read() != null
     fun clear() = synchronized(AccountSessionStore.libraryBoundary) {
+        read()?.let { playlistCandidates.clearSource(playlistCacheSource(it)) }
         revision++
         file().delete()
         mutableChanges.update { it + 1 }

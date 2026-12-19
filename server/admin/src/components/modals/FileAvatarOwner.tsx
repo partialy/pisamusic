@@ -4,6 +4,15 @@ import type { FileRecordInfo } from "../../types/config";
 
 export default function FileAvatarOwner({ file, onNavigate }: { file: FileRecordInfo; onNavigate?: () => void }) {
   const openDetail = useOpenDetail();
+  if (file.usageType === "im-attachment") {
+    const ownerId = file.fileOwner?.id || file.ownerUserId || "";
+    if (!ownerId) return "—";
+    const ownerName = file.fileOwner?.name || ownerId;
+    return <Button type="link" size="small" className="!px-0" onClick={() => {
+      onNavigate?.();
+      openDetail({ type: "user", id: ownerId });
+    }}>{ownerName}</Button>;
+  }
   if (file.usageType !== "account-avatar") return "—";
   if (file.defaultAvatar) return "系统默认头像";
   const owner = file.avatarOwner;

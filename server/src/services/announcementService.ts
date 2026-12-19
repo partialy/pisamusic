@@ -19,7 +19,7 @@ import {
 } from "./qiniuReleaseFiles";
 import { deleteStorageObject, publicStorageUrl } from "./storage/objectStorage";
 import { preparePublicImageUpload, publicImageMimeType, readPublicImageInfo, verifyPublicImageUpload } from "./storage/publicImages";
-import { getAnnouncementImageFileIds, type AnnouncementContent } from "./announcementContent";
+import { extractPmDocFileIds, hydratePmDocImages, type PmDoc } from "./pmDocService";
 
 export type AnnouncementImageRecord = {
   fileId: string;
@@ -78,8 +78,8 @@ export async function completeAnnouncementImageUpload(input: {
   };
 }
 
-export async function validateAnnouncementImages(content: AnnouncementContent): Promise<void> {
-  for (const fileId of getAnnouncementImageFileIds(content)) {
+export async function validateAnnouncementImages(content: PmDoc): Promise<void> {
+  for (const fileId of extractPmDocFileIds(content)) {
     const file = (await readFileRecordById(fileId));
     if (!file || file.usageType !== "announcement-image" || file.status !== "uploaded") {
       throw new Error(`公告图片文件无效：${fileId}`);
@@ -87,17 +87,13 @@ export async function validateAnnouncementImages(content: AnnouncementContent): 
   }
 }
 
-export async function hydrateAnnouncementContent(content: AnnouncementContent): Promise<AnnouncementContent> {
-  return {
-    schemaVersion: content.schemaVersion,
-    blocks: await Promise.all(content.blocks.map(async (block) => {
-      if (block.type !== "image") return block;
-      const file = (await readFileRecordById(block.fileId));
-      return file?.usageType === "announcement-image" && file.status === "uploaded"
-        ? { ...block, url: publicStorageUrl(file) }
-        : block;
-    })),
-  };
+export async function hydrateAnnouncementContent(content: PmDoc): Promise<PmDoc> {
+  return hydratePmDocImages(content, async (fileId) => {
+    const file = await readFileRecordById(fileId);
+    return file?.usageType === "announcement-image" && file.status === "uploaded"
+      ? publicStorageUrl(file)
+      : undefined;
+  });
 }
 
 export async function hydrateAnnouncement(announcement: Announcement): Promise<Announcement> {
@@ -114,9 +110,9 @@ export async function readPublicAnnouncements(input: Record<string, unknown>, st
   return Promise.all(announcements.filter((item) => matchesAnnouncement(item, query)).map(hydrateAnnouncement));
 }
 
-export async function reconcileAnnouncementImages(announcementId: string, content: AnnouncementContent): Promise<FileRecordInfo[]> {
+export async function reconcileAnnouncementImages(announcementId: string, content: PmDoc): Promise<FileRecordInfo[]> {
   (await validateAnnouncementImages(content));
-  return (await reconcileAnnouncementImageReferences(announcementId, getAnnouncementImageFileIds(content)));
+  return (await reconcileAnnouncementImageReferences(announcementId, extractPmDocFileIds(content)));
 }
 
 export async function saveManagedAnnouncement(
@@ -133,7 +129,7 @@ export async function saveManagedAnnouncement(
 }
 
 export async function deleteManagedAnnouncement(id: string): Promise<boolean> {
-  const removed = (await reconcileAnnouncementImages(id, { schemaVersion: 2, blocks: [{ type: "text", text: "deleted" }] }));
+  const removed = await reconcileAnnouncementImageReferences(id, []);
   const deleted = (await deleteAnnouncement(id));
   if (deleted) void (await cleanupUnreferencedAnnouncementImages(removed));
   return deleted;

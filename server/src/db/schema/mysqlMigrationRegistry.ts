@@ -44,6 +44,11 @@ import { migrateContributorGrowth } from './contributorGrowthMigration';
 import { userDeviceAuditTables } from "./userDeviceAuditSchema";
 import { downloadSourceMatchTable } from "./downloadSourceMatchSchema";
 import { userDailyActivityTable } from "./userDailyActivitySchema";
+import { imTablesV45 } from "./imSchema";
+import { upgradeMysqlImSettingsV46 } from "./imSettingsV46Migration";
+import { upgradeMysqlImV47 } from "./imV47Migration";
+import { upgradeMysqlPmDocV48 } from "./pmDocV48Migration";
+import { notificationTables } from "./notificationSchema";
 import { credentialAuthorizationTables } from "./credentialAuthorizationSchema";
 import { kgCredentialDeviceTable } from "./kgCredentialDeviceSchema";
 import { adminLoginAuditTable } from "./adminLoginAuditSchema";
@@ -57,6 +62,11 @@ import {
   schemaFingerprintV41,
   schemaFingerprintV42,
   schemaFingerprintV43,
+  schemaFingerprintV44,
+  schemaFingerprintV45,
+  schemaFingerprintV46,
+  schemaFingerprintV47,
+  schemaFingerprintV48,
   schemaFingerprintV38,
   schemaFingerprintV37,
   schemaFingerprintV36,
@@ -262,7 +272,27 @@ export function mysqlMigrationRegistry(client: DbClient, validateRecoveryTable: 
     } },
     { version: 44, up: async (row) => {
       if (Number(row.version) === 43 && row.fingerprint !== schemaFingerprintV43) throw new DatabaseError("DB_SCHEMA_NOT_READY", "v43 Schema 指纹不匹配");
-      await upgradeMysqlTables(client,schemaFingerprint,validateRecoveryTable,44,"upgrade-v44-user-daily-activity",[userDailyActivityTable]);
+      await upgradeMysqlTables(client,schemaFingerprintV44,validateRecoveryTable,44,"upgrade-v44-user-daily-activity",[userDailyActivityTable]);
+    } },
+    { version: 45, up: async (row) => {
+      if (Number(row.version) === 44 && row.fingerprint !== schemaFingerprintV44) throw new DatabaseError("DB_SCHEMA_NOT_READY", "v44 Schema 指纹不匹配");
+      await upgradeMysqlTables(client,schemaFingerprintV45,validateRecoveryTable,45,"upgrade-v45-contact-author-im",imTablesV45);
+    } },
+    { version: 46, up: async (row) => {
+      if (Number(row.version) === 45 && row.fingerprint !== schemaFingerprintV45) throw new DatabaseError("DB_SCHEMA_NOT_READY", "v45 Schema 指纹不匹配");
+      await upgradeMysqlImSettingsV46(client,schemaFingerprintV46,validateRecoveryTable);
+    } },
+    { version: 47, up: async (row) => {
+      if (Number(row.version) === 46 && row.fingerprint !== schemaFingerprintV46) throw new DatabaseError("DB_SCHEMA_NOT_READY", "v46 Schema 指纹不匹配");
+      await upgradeMysqlImV47(client, schemaFingerprintV47, validateRecoveryTable);
+    } },
+    { version: 48, up: async (row) => {
+      if (Number(row.version) === 47 && row.fingerprint !== schemaFingerprintV47) throw new DatabaseError("DB_SCHEMA_NOT_READY", "v47 Schema 指纹不匹配");
+      await upgradeMysqlPmDocV48(client, schemaFingerprintV48);
+    } },
+    { version: 49, up: async (row) => {
+      if (Number(row.version) === 48 && row.fingerprint !== schemaFingerprintV48) throw new DatabaseError("DB_SCHEMA_NOT_READY", "v48 Schema 指纹不匹配");
+      await upgradeMysqlTables(client, schemaFingerprint, validateRecoveryTable, 49, "upgrade-v49-notification-center", notificationTables);
     } },
   ];
 }

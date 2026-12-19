@@ -300,7 +300,11 @@ private class PlaybackRoutingDataSource(
                     throw IOException("文件修复尚未恢复")
                 }
             }
-            val delegate = if (cacheKey != null) cacheDataSourceFactory(cacheKey) else directDataSourceFactory.createDataSource()
+                        val delegate = when{
+                uri.scheme==cn.partialy.pm.customsource.security.CustomPlaybackHandles.SCHEME -> cn.partialy.pm.customsource.security.CustomPlaybackDataSource()
+                cacheKey!=null -> cacheDataSourceFactory(cacheKey)
+                else -> directDataSourceFactory.createDataSource()
+            }
             transferListeners.forEach(delegate::addTransferListener)
             activeDelegate = delegate
             delegate.open(dataSpec)

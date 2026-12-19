@@ -10,6 +10,7 @@ import androidx.core.view.updatePadding
 import cn.partialy.pm.R
 import cn.partialy.pm.action.PmActionOverlayCoordinator
 import cn.partialy.pm.model.AnnouncementItem
+import cn.partialy.pm.pmdoc.PmDocRenderer
 import cn.partialy.pm.ui.dialog.PmBottomSheet
 import cn.partialy.pm.ui.message.PmMessage
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -75,9 +76,9 @@ object AnnouncementDetailBottomSheet {
         metaView?.text = meta
 
         sheet.findViewById<ViewGroup>(R.id.announcementContentContainer)?.let { container ->
-            AnnouncementContentRenderer.render(
+            PmDocRenderer.render(
                 container = container,
-                content = item.content,
+                doc = item.content,
                 onAction = { action ->
                     if (!sheet.isShowing || confirmed) return@render
                     val result = hostController.execute(action)
