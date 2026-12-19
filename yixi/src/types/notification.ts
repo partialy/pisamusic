@@ -20,6 +20,8 @@ export type NotificationListItem = {
 
 export type NotificationDetail = NotificationListItem & {
   templateCode: string | null;
+  actionStatus?: "enabled" | "completed";
+  actionLabel?: string | null;
   body: PmDoc;
 };
 

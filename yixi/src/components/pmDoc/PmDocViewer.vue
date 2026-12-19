@@ -133,11 +133,11 @@
         <template v-for="(act, aIdx) in block.actions" :key="aIdx">
           <n-button
             v-if="resolveDesktopPmDocAction(act.binding)"
-            type="primary"
+            :type="isAppeal20028Binding(act.binding) && actionStatus === 'completed' ? 'default' : 'primary'"
             block
-            :disabled="disabled"
+            :disabled="disabled || (isAppeal20028Binding(act.binding) && actionStatus === 'completed')"
             @click="emit('action', act.binding)">
-            {{ act.label }}
+            {{ isAppeal20028Binding(act.binding) && actionStatus === "completed" ? "已启用" : act.label }}
           </n-button>
         </template>
       </div>
@@ -175,12 +175,18 @@ const props = withDefaults(
     doc: PmDoc;
     disabled?: boolean;
     enableLightbox?: boolean;
+    actionStatus?: "enabled" | "completed";
   }>(),
   {
     disabled: false,
     enableLightbox: true,
+    actionStatus: undefined,
   },
 );
+
+function isAppeal20028Binding(binding: ActionBinding): boolean {
+  return String(binding?.default ?? "").startsWith("pm://action/appeal_20028");
+}
 
 const emit = defineEmits<{
   action: [binding: ActionBinding];

@@ -131,3 +131,20 @@ export function markAllNotificationsRead(
     body: category && category !== "all" ? { category } : {},
   });
 }
+
+export type Appeal20028Response = {
+  passed: boolean;
+  enabled: boolean;
+  status: "passed" | "already_enabled" | "error_20028" | "unknown";
+  message: string;
+  checkedAt: number;
+};
+
+export function appealCredential20028(credentialId: string): Promise<Appeal20028Response> {
+  const cleanId = credentialId.trim();
+  if (!cleanId) throw new NotificationClientError(400, "凭据编号不能为空");
+  return scopedRequest<Appeal20028Response>(
+    `/api/music-credentials/${encodeURIComponent(cleanId)}/appeal-20028`,
+    { method: "POST", body: {} },
+  );
+}

@@ -120,6 +120,7 @@
             <PmDocViewer
               :doc="store.detail.body"
               :disabled="executingAction"
+              :action-status="store.detail.actionStatus"
               @action="handleDocAction"
             />
           </div>
@@ -224,6 +225,25 @@ async function handleDocAction(binding: ActionBinding) {
   executingAction.value = true;
   try {
     const uri = selectAction(binding, "desktop");
+    if (uri.startsWith("pm://action/appeal_20028")) {
+      const parsed = new URL(uri);
+      const credentialId = (parsed.searchParams.get("credentialId") ?? "").trim();
+      if (!credentialId) {
+        await executeDesktopAction("pm://action/open_page?page=credential_contribution&tab=mine", router);
+        store.closeDrawer();
+        return;
+      }
+      const res = await window.electronAPI.appealNotification20028(credentialId);
+      if (res?.passed || res?.enabled) {
+        window.$message?.success(res.message || "验证通过，凭据已恢复启用");
+        if (store.detail) {
+          store.detail = { ...store.detail, actionStatus: "completed", actionLabel: "已启用" };
+        }
+      } else {
+        window.$message?.warning(res?.message || "验证失败，请稍等一两分钟再试，或者撤回后重新登录");
+      }
+      return;
+    }
     const result = await executeDesktopAction(uri, router);
     if (!result.success) {
       if (result.message) window.$message?.warning?.(result.message);

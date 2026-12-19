@@ -1,6 +1,7 @@
 import { ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from "electron";
 import type { NotificationCategory, NotificationListQuery } from "../../src/types/notification";
 import {
+  appealCredential20028,
   getNotificationDetail,
   getNotificationSummary,
   listNotifications,
@@ -38,5 +39,10 @@ export function setupNotificationIpc(getMainWindow: () => BrowserWindow | null) 
   ipcMain.handle("notifications:mark-all-read", (event, category?: NotificationCategory | "all") => {
     assertMainWindowFrame(event, getMainWindow);
     return markAllNotificationsRead(category);
+  });
+
+  ipcMain.handle("notifications:appeal-20028", (event, credentialId: string) => {
+    assertMainWindowFrame(event, getMainWindow);
+    return appealCredential20028(credentialId);
   });
 }
