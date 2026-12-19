@@ -143,3 +143,65 @@ CREATE INDEX IF NOT EXISTS idx_user_notifications_inbox ON user_notifications (u
 CREATE INDEX IF NOT EXISTS idx_user_notifications_unread ON user_notifications (user_id, deleted_at, read_at);
 CREATE INDEX IF NOT EXISTS idx_user_notifications_campaign ON user_notifications (campaign_id, created_at);
 `;
+
+const actionStateColumns: readonly SchemaColumn[] = [
+  col("notification_id", "VARCHAR(64)", "TEXT"),
+  col("action_key", "VARCHAR(128)", "TEXT"),
+  col("status", "VARCHAR(24)", "TEXT", false, "'completed'"),
+  col("label", "VARCHAR(64)", "TEXT", true),
+  col("completed_at", "BIGINT", "INTEGER", true),
+  col("updated_at", "BIGINT", "INTEGER", false, "0"),
+];
+
+const actionExecutionLockColumns: readonly SchemaColumn[] = [
+  col("lock_key", "VARCHAR(128)", "TEXT"),
+  col("owner_token", "VARCHAR(64)", "TEXT"),
+  col("expires_at", "BIGINT", "INTEGER"),
+  col("created_at", "BIGINT", "INTEGER"),
+];
+
+export const notificationActionStatesTable: SchemaTable = {
+  name: "notification_action_states",
+  columns: actionStateColumns,
+  primaryKey: ["notification_id", "action_key"],
+  foreignSql: [],
+  createSql:
+    "CREATE TABLE " +
+    q("notification_action_states") +
+    " (" +
+    [
+      ...actionStateColumns.map((c) => formatColumn(c, true)),
+      `PRIMARY KEY (${q("notification_id")}, ${q("action_key")})`,
+      `KEY ${q("idx_notification_action_states_updated")} (${q("updated_at")})`,
+    ].join(", ") +
+    ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin ROW_FORMAT=DYNAMIC",
+};
+
+export const actionExecutionLocksTable: SchemaTable = {
+  name: "action_execution_locks",
+  columns: actionExecutionLockColumns,
+  primaryKey: ["lock_key"],
+  foreignSql: [],
+  createSql:
+    "CREATE TABLE " +
+    q("action_execution_locks") +
+    " (" +
+    [
+      ...actionExecutionLockColumns.map((c) => formatColumn(c, true)),
+      `PRIMARY KEY (${q("lock_key")})`,
+      `KEY ${q("idx_action_execution_locks_expires")} (${q("expires_at")})`,
+    ].join(", ") +
+    ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin ROW_FORMAT=DYNAMIC",
+};
+
+export const notificationActionStateTables: readonly SchemaTable[] = [
+  notificationActionStatesTable,
+  actionExecutionLocksTable,
+];
+
+export const NOTIFICATION_ACTION_STATE_SQL = `
+CREATE TABLE IF NOT EXISTS notification_action_states (${[...actionStateColumns.map((c) => formatColumn(c, false)), "PRIMARY KEY (notification_id, action_key)"].join(", ")});
+CREATE INDEX IF NOT EXISTS idx_notification_action_states_updated ON notification_action_states (updated_at);
+CREATE TABLE IF NOT EXISTS action_execution_locks (${[...actionExecutionLockColumns.map((c) => formatColumn(c, false)), "PRIMARY KEY (lock_key)"].join(", ")});
+CREATE INDEX IF NOT EXISTS idx_action_execution_locks_expires ON action_execution_locks (expires_at);
+`;

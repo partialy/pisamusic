@@ -4,7 +4,9 @@ import { IM_SQL } from "./imSchema";
 import { upgradeSqliteImSettingsV46 } from "./imSettingsV46Migration";
 import { upgradeSqliteImV47 } from "./imV47Migration";
 import { upgradeSqlitePmDocV48 } from "./pmDocV48Migration";
+import { schemaFingerprintV50 } from "./version";
 import { NOTIFICATION_SQL } from "./notificationSchema";
+import { upgradeSqliteNotificationActionStateV51 } from "./notificationActionStateV51Migration";
 import { upgradeSqliteMusicLinkLogsV50 } from "./musicLinkLogsV50Migration";
 import { USER_DAILY_ACTIVITY_SQL } from "./userDailyActivitySchema";
 import { CREDENTIAL_AUTHORIZATION_SQL } from "./credentialAuthorizationSchema";
@@ -43,7 +45,8 @@ const incremental = [
   { version: 49, previousFingerprint: schemaFingerprintV48, fingerprint: schemaFingerprintV49, up: async (db: DbClient) => {
     for (const sql of NOTIFICATION_SQL.split(";")) if (sql.trim()) await db.execute(sql);
   } },
-  { version: 50, previousFingerprint: schemaFingerprintV49, fingerprint: schemaFingerprint, up: upgradeSqliteMusicLinkLogsV50 },
+  { version: 50, previousFingerprint: schemaFingerprintV49, fingerprint: schemaFingerprintV50, up: upgradeSqliteMusicLinkLogsV50 },
+  { version: 51, previousFingerprint: schemaFingerprintV50, fingerprint: schemaFingerprint, up: upgradeSqliteNotificationActionStateV51 },
 ];
 
 /** 所有动作均由调用方持有 SQLite 跨进程写锁，失败整体回滚。 */

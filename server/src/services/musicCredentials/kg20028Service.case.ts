@@ -15,12 +15,16 @@ import { fetchManagedMusicLink } from "./managedLink";
 import { persistKgCredentialDevice } from "./kgCredentialDevice";
 import { encryptCredential } from "./secret";
 import {
+  Appeal20028Error,
   appealCredential20028,
   disableCredentialFor20028,
   is20028Response,
   probeCredential20028Single,
   runCredential20028Check,
 } from "./kg20028Service";
+import { getClientNotificationDetail } from "../notificationService";
+import { adminSoftDeleteUserNotification } from "../../db/notificationStore";
+import { acquireActionExecutionLock, releaseActionExecutionLock } from "../notificationActionState";
 import { CONTRIBUTION_CHECK_TASK, contributionCheckHandler, ensureContributionTasks, planStaggeredPatrolQueue } from "./contributionJobs";
 
 const FAIL_20028_BODY = { fail_process: ["pkg"], errcode: 20028, status: 2 };
@@ -338,6 +342,222 @@ test("每日巡检 1 小时错峰分片执行，并覆盖自建 KG 凭据 20028 
     assert.equal(Number(s2Notif?.c), 1);
     const totalNotif = await db.queryOne<{ c: number }>("SELECT COUNT(*) c FROM user_notifications");
     assert.equal(Number(totalNotif?.c), 1);
+  } finally {
+    await db.close();
+  }
+});
+
+test("通用动作状态持久化、周期隔离、跨进程并发锁、安全校验与删除清理", async () => {
+  const db = await createFixture();
+  const now = Date.now();
+  try {
+    await db.execute(
+      "INSERT OR REPLACE INTO bootstrap_endpoints(key,value,sort_order) VALUES('kgBaseUrl','https://kg.example.test/',1)",
+    );
+    await db.execute(
+      "INSERT OR REPLACE INTO app_settings(id,gateway_secret,gateway_as,created_at,updated_at) VALUES(1,'secret-test','as-test',?,?)",
+      [now, now],
+    );
+    await writeCredentialSettings(db, {
+      kgMode: "round-robin",
+      kgLiteMode: "round-robin",
+      wyMode: "round-robin",
+      qqMode: "round-robin",
+      miguMode: "round-robin",
+      fivesingMode: "round-robin",
+      qianqianMode: "round-robin",
+      wyOs: "android",
+      wyAppver: "9.6.22",
+      kg20028TestHashes: DEFAULT_KG_20028_TEST_HASH,
+    });
+    await seedContributedKg(db, "u-owner", "cred-cycle", now, "kg");
+    await seedContributedKg(db, "u-other", "cred-other", now, "kg");
+
+    // 1) 首次 20028 禁用并生成通知 n1
+    const d1 = await disableCredentialFor20028(db, "cred-cycle", { trigger: "admin_20028", actor: "admin", now });
+    assert.equal(d1.notified, true);
+    const n1Row = await db.queryOne<{ id: string }>(
+      "SELECT id FROM user_notifications WHERE user_id='u-owner' ORDER BY created_at DESC LIMIT 1",
+    );
+    const n1Id = n1Row!.id;
+    const n1Uri = `pm://action/appeal_20028?credentialId=cred-cycle&notificationId=${n1Id}`;
+    const detail1 = await getClientNotificationDetail("u-owner", n1Id, false, db);
+    assert.equal(detail1.actionStates?.[n1Uri]?.status, "enabled");
+    assert.equal(detail1.actionStates?.[n1Uri]?.executable, true);
+    assert.equal(detail1.actionStates?.[n1Uri]?.label, "重新校验并启用");
+
+    // 2) 安全校验：非本人凭据 / 非本人通知 / 伪造不匹配 notificationId 均拒绝
+    await assert.rejects(
+      appealCredential20028("u-other", "cred-cycle", { db, notificationId: n1Id }),
+      (e: unknown) => e instanceof Appeal20028Error && e.status === 404,
+    );
+    await assert.rejects(
+      appealCredential20028("u-owner", "cred-cycle", { db, notificationId: "fake-notif-id" }),
+      (e: unknown) => e instanceof Appeal20028Error && e.status === 404,
+    );
+
+    // 3) 跨进程执行锁防重 + 过期租约可自动恢复
+    let upstreamCalls = 0;
+    let releaseSlowFetch!: () => void;
+    const slowFetch = new Promise<void>((resolve) => { releaseSlowFetch = resolve; });
+    const p1 = appealCredential20028("u-owner", "cred-cycle", {
+      db,
+      notificationId: n1Id,
+      fetcher: async () => {
+        upstreamCalls += 1;
+        await slowFetch;
+        return Response.json(FAIL_20028_BODY);
+      },
+    });
+    // 等待 p1 持锁并进入上游探测
+    await new Promise((r) => setTimeout(r, 40));
+    await assert.rejects(
+      appealCredential20028("u-owner", "cred-cycle", {
+        db,
+        notificationId: n1Id,
+        fetcher: async () => {
+          upstreamCalls += 1;
+          return Response.json(OK_KG_BODY);
+        },
+      }),
+      (e: unknown) => e instanceof Appeal20028Error && e.status === 429 && e.code === "ACTION_IN_PROGRESS",
+    );
+    releaseSlowFetch();
+    const rFail = await p1;
+    assert.equal(rFail.passed, false);
+    assert.equal(upstreamCalls, 1);
+
+    // 校验失败不得标记完成，且锁已释放
+    const afterFail = await getClientNotificationDetail("u-owner", n1Id, false, db);
+    assert.equal(afterFail.actionStates?.[n1Uri]?.status, "enabled");
+    assert.equal(afterFail.actionStates?.[n1Uri]?.executable, true);
+
+    // 验证超时锁可被新进程接管
+    const staleOwner = await acquireActionExecutionLock(db, "appeal_20028:cred-cycle", 1_000, now - 10_000);
+    assert.ok(staleOwner);
+    const freshOwner = await acquireActionExecutionLock(db, "appeal_20028:cred-cycle", 30_000, now);
+    assert.ok(freshOwner);
+    await releaseActionExecutionLock(db, "appeal_20028:cred-cycle", freshOwner!);
+
+    // 4) 校验期间凭据被管理员修改 revision 时拒绝恢复（状态冲突 409）
+    await db.execute("DELETE FROM music_credential_validation_logs WHERE trigger_type='appeal_20028'");
+    await assert.rejects(
+      appealCredential20028("u-owner", "cred-cycle", {
+        db,
+        notificationId: n1Id,
+        fetcher: async () => {
+          await db.execute("UPDATE music_source_credentials SET revision=revision+1 WHERE id='cred-cycle'");
+          return Response.json(OK_KG_BODY);
+        },
+      }),
+      (e: unknown) => e instanceof Appeal20028Error && e.status === 409 && e.code === "STATE_CONFLICT",
+    );
+    assert.equal(Number((await db.queryOne<{ enabled: number }>("SELECT enabled FROM music_source_credentials WHERE id='cred-cycle'"))?.enabled), 0);
+
+    // 5) 申诉成功：原子恢复凭据并持久化完成态；清理校验日志后完成态不丢失；重复请求不调上游
+    await db.execute("DELETE FROM music_credential_validation_logs WHERE trigger_type='appeal_20028'");
+    upstreamCalls = 0;
+    const rPass = await appealCredential20028("u-owner", "cred-cycle", {
+      db,
+      notificationId: n1Id,
+      fetcher: async () => {
+        upstreamCalls += 1;
+        return Response.json(OK_KG_BODY);
+      },
+    });
+    assert.equal(rPass.passed, true);
+    assert.equal(rPass.actionState?.status, "completed");
+    assert.equal(rPass.actionState?.executable, false);
+    assert.equal(rPass.actionState?.label, "已启用");
+    assert.equal(upstreamCalls, 1);
+
+    await db.execute("DELETE FROM music_credential_validation_logs");
+    const afterLogClean = await getClientNotificationDetail("u-owner", n1Id, false, db);
+    assert.equal(afterLogClean.actionStates?.[n1Uri]?.status, "completed");
+    assert.equal(afterLogClean.actionStates?.[n1Uri]?.executable, false);
+    assert.equal(afterLogClean.actionStates?.[n1Uri]?.label, "已启用");
+
+    await assert.rejects(
+      appealCredential20028("u-owner", "cred-cycle", {
+        db,
+        notificationId: n1Id,
+        fetcher: async () => {
+          upstreamCalls += 1;
+          return Response.json(OK_KG_BODY);
+        },
+      }),
+      (e: unknown) => e instanceof Appeal20028Error && e.status === 409 && e.code === "ACTION_ALREADY_COMPLETED",
+    );
+    assert.equal(upstreamCalls, 1);
+
+    // 6) 同一凭据再次发生 20028 异常 -> 生成新通知 n2；旧通知 n1 保持已完成且不可用于恢复；新通知 n2 允许申诉
+    const d2 = await disableCredentialFor20028(db, "cred-cycle", { trigger: "runtime_20028", now: now + 60_000 });
+    assert.equal(d2.disabled, true);
+    assert.equal(d2.notified, true);
+    const n2Row = await db.queryOne<{ id: string }>(
+      "SELECT id FROM user_notifications WHERE user_id='u-owner' AND id<>? ORDER BY created_at DESC LIMIT 1",
+      [n1Id],
+    );
+    const n2Id = n2Row!.id;
+    const n2Uri = `pm://action/appeal_20028?credentialId=cred-cycle&notificationId=${n2Id}`;
+    const detail1Again = await getClientNotificationDetail("u-owner", n1Id, false, db);
+    assert.equal(detail1Again.actionStates?.[n1Uri]?.status, "completed");
+    const detail2 = await getClientNotificationDetail("u-owner", n2Id, false, db);
+    assert.equal(detail2.actionStates?.[n2Uri]?.status, "enabled");
+    assert.equal(detail2.actionStates?.[n2Uri]?.executable, true);
+
+    // 旧通知不能用于恢复新一轮异常
+    await assert.rejects(
+      appealCredential20028("u-owner", "cred-cycle", { db, notificationId: n1Id }),
+      (e: unknown) => e instanceof Appeal20028Error && e.status === 409 && e.code === "ACTION_ALREADY_COMPLETED",
+    );
+
+    // 7) 管理员手动停用不可绕过
+    await db.execute("UPDATE music_credential_contributions SET manual_disabled=1 WHERE credential_id='cred-cycle'");
+    await assert.rejects(
+      appealCredential20028("u-owner", "cred-cycle", { db, notificationId: n2Id }),
+      (e: unknown) => e instanceof Appeal20028Error && e.status === 403 && e.code === "MANUAL_DISABLED",
+    );
+    await db.execute("UPDATE music_credential_contributions SET manual_disabled=0 WHERE credential_id='cred-cycle'");
+
+    // 8) 凭据已被管理员手动恢复启用后点击 n2：不再调上游，直接落库 completed
+    await db.execute("UPDATE music_source_credentials SET enabled=1,last_error=NULL WHERE id='cred-cycle'");
+    const rAlready = await appealCredential20028("u-owner", "cred-cycle", {
+      db,
+      notificationId: n2Id,
+      fetcher: async () => {
+        upstreamCalls += 1;
+        return Response.json(OK_KG_BODY);
+      },
+    });
+    assert.equal(rAlready.status, "already_enabled");
+    assert.equal(rAlready.actionState?.status, "completed");
+    assert.equal(upstreamCalls, 1);
+
+    // 9) 第三轮异常未处理时进入第四轮异常 -> 第三轮自动置为 expired 且不可再执行
+    const d3 = await disableCredentialFor20028(db, "cred-cycle", { trigger: "scheduled", now: now + 120_000 });
+    assert.equal(d3.notified, true);
+    const n3Id = (await db.queryOne<{ id: string }>(
+      "SELECT id FROM user_notifications WHERE user_id='u-owner' AND id NOT IN (?,?) ORDER BY created_at DESC LIMIT 1",
+      [n1Id, n2Id],
+    ))!.id;
+    // 模拟未处理 n3 直接被管理员重启用后再遇 20028
+    await db.execute("UPDATE music_source_credentials SET enabled=1,last_error=NULL WHERE id='cred-cycle'");
+    const d4 = await disableCredentialFor20028(db, "cred-cycle", { trigger: "scheduled", now: now + 180_000 });
+    assert.equal(d4.notified, true);
+    const n3Detail = await getClientNotificationDetail("u-owner", n3Id, false, db);
+    const n3Uri = `pm://action/appeal_20028?credentialId=cred-cycle&notificationId=${n3Id}`;
+    assert.equal(n3Detail.actionStates?.[n3Uri]?.status, "expired");
+    assert.equal(n3Detail.actionStates?.[n3Uri]?.executable, false);
+    await assert.rejects(
+      appealCredential20028("u-owner", "cred-cycle", { db, notificationId: n3Id }),
+      (e: unknown) => e instanceof Appeal20028Error && e.status === 409 && e.code === "ACTION_EXPIRED",
+    );
+
+    // 10) 软删除通知同步清理 notification_action_states
+    assert.equal(await adminSoftDeleteUserNotification(n1Id, now + 200_000, db), true);
+    const orphan = await db.queryOne("SELECT notification_id FROM notification_action_states WHERE notification_id=?", [n1Id]);
+    assert.equal(orphan, null);
   } finally {
     await db.close();
   }

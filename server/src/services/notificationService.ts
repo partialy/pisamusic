@@ -1,3 +1,4 @@
+import { resolveNotificationActionStates, type NotificationActionState } from "./notificationActionState";
 import { createHash, randomUUID } from "node:crypto";
 import { getAppDb } from "../db/appDb";
 import type { DbClient, DbTransaction } from "../db/core/types";
@@ -70,6 +71,7 @@ export type ClientNotificationListItem = {
 
 export type ClientNotificationDetail = ClientNotificationListItem & {
   templateCode: string | null;
+  actionStates?: Record<string, NotificationActionState>;
   actionStatus?: "enabled" | "completed";
   actionLabel?: string | null;
   body: PmDoc;
@@ -92,7 +94,6 @@ export type AdminNotificationTemplateView = {
 
 const VALID_CATEGORIES = new Set<NotificationCategory>(["system", "benefit", "interaction"]);
 const VALID_TARGETS = new Set<NotificationTargetType>(["users", "vip", "all"]);
-const RETRY_20028_TEMPLATE_CODE = "firefly_credential_20028";
 function normalizeCategory(raw: unknown, allowAll = false): NotificationCategory | undefined {
   if (raw === undefined || raw === null || raw === "" || (allowAll && raw === "all")) return undefined;
   if (typeof raw === "string" && VALID_CATEGORIES.has(raw as NotificationCategory)) {
@@ -134,43 +135,7 @@ function toListItem(row: UserNotificationRow): ClientNotificationListItem {
   };
 }
 
-async function resolve20028ActionState(
-  row: UserNotificationRow,
-  db: DbClient,
-): Promise<{ actionStatus?: "enabled" | "completed"; actionLabel?: string | null }> {
-  if (row.template_code !== RETRY_20028_TEMPLATE_CODE) return {};
-  const doc = parseStoredPmDoc(row.body_doc_json, "notification");
-  if (!doc) return {};
-  let credentialId = "";
-  let actionLabel: string | null = null;
-  for (const block of doc.blocks) {
-    if (block.type !== "action_bar") continue;
-    const match = block.actions.find(a => a.binding.default.startsWith("pm://action/appeal_20028"));
-    if (match) {
-      actionLabel = match.label;
-      try {
-        const parsed = new URL(match.binding.default);
-        credentialId = (parsed.searchParams.get("credentialId") ?? "").trim();
-      } catch {
-        // ignore invalid uri
-      }
-      break;
-    }
-  }
-  if (!actionLabel) return {};
-  if (!credentialId) return { actionStatus: "enabled", actionLabel };
-  const cred = await db.queryOne<{ enabled: number; last_error: string | null }>(
-    "SELECT enabled,last_error FROM music_source_credentials WHERE id=? AND submitted_by_user_id=?",
-    [credentialId, row.user_id],
-  );
-  if (!cred) return { actionStatus: "completed", actionLabel: "已启用" };
-  if (Number(cred.enabled) === 1 && cred.last_error !== "error_20028") {
-    return { actionStatus: "completed", actionLabel: "已启用" };
-  }
-  return { actionStatus: "enabled", actionLabel };
-}
-
-function toDetailItem(row: UserNotificationRow, actionState?: { actionStatus?: "enabled" | "completed"; actionLabel?: string | null }): ClientNotificationDetail {
+function toDetailItem(row: UserNotificationRow, actionState?: Awaited<ReturnType<typeof resolveNotificationActionStates>>): ClientNotificationDetail {
   const body = parseStoredPmDoc(row.body_doc_json, "notification") ?? {
     schemaVersion: 1,
     blocks: [{ type: "paragraph", inlines: [{ type: "text", text: row.summary || row.title }] }],
@@ -178,6 +143,7 @@ function toDetailItem(row: UserNotificationRow, actionState?: { actionStatus?: "
   return {
     ...toListItem(row),
     templateCode: row.template_code ?? null,
+    actionStates: actionState?.actionStates,
     actionStatus: actionState?.actionStatus,
     actionLabel: actionState?.actionLabel ?? null,
     body,
@@ -239,7 +205,7 @@ export async function getClientNotificationDetail(
     await markUserNotificationRead(userId, cleanId, now, db);
     row.read_at = now;
   }
-  const actionState = await resolve20028ActionState(row, db);
+  const actionState = await resolveNotificationActionStates(row, db);
   return toDetailItem(row, actionState);
 }
 

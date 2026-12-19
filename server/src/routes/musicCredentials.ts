@@ -26,7 +26,7 @@ function route(handler: (req: UserAuthedRequest, res: Response) => Promise<unkno
       return res.status(error.status).json(fail(error.message, error.code));
     }
     if (error instanceof Appeal20028Error) {
-      return res.status(error.status).json(fail(error.message, error.status));
+      return res.status(error.status).json({ ...fail(error.message, error.status), errorCode: error.code });
     }
     if (error instanceof CredentialKeyError) {
       return res.status(503).json(fail(error.message, 503));
@@ -99,6 +99,9 @@ musicCredentialsRouter.get("/submissions/:id", route(async (req, res) =>
 musicCredentialsRouter.post("/:id/withdraw", route(async (req, res) =>
   res.json(ok(await withdrawUserCredential(getUserAuth(req).user.id, String(req.params.id))))));
 musicCredentialsRouter.post("/:id/appeal-20028", route(async (req, res) => {
-  const result = await appealCredential20028(getUserAuth(req).user.id, String(req.params.id));
+  const notificationId = typeof req.body?.notificationId === "string" ? req.body.notificationId.trim() : "";
+  const result = await appealCredential20028(getUserAuth(req).user.id, String(req.params.id), {
+    notificationId: notificationId || undefined,
+  });
   return res.json(ok(result, result.message));
 }));

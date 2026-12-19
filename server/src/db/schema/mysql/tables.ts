@@ -60,9 +60,10 @@ export const MYSQL_TABLES_V43: readonly SchemaTable[] = [...MYSQL_TABLES_V42, kg
 import { userDailyActivityTable } from "../userDailyActivitySchema";
 export const MYSQL_TABLES_V44: readonly SchemaTable[] = [...MYSQL_TABLES_V43, userDailyActivityTable];
 import { imTables, imTablesV45, imTablesV46 } from "../imSchema";
-import { notificationTables } from "../notificationSchema";
+import { notificationTables, notificationActionStateTables } from "../notificationSchema";
 export const MYSQL_TABLES_V45: readonly SchemaTable[] = [...MYSQL_TABLES_V44, ...imTablesV45];
 export const MYSQL_TABLES_V46: readonly SchemaTable[] = [...MYSQL_TABLES_V44, ...imTablesV46];
 export const MYSQL_TABLES_V47: readonly SchemaTable[] = [...MYSQL_TABLES_V44, ...imTables];
 export const MYSQL_TABLES_V49: readonly SchemaTable[] = [...MYSQL_TABLES_V47, ...notificationTables];
-export const MYSQL_TABLES: readonly SchemaTable[] = MYSQL_TABLES_V49.map(table => table.name === "music_link_logs" ? musicLinkLogsTable : table);
+export const MYSQL_TABLES_V50: readonly SchemaTable[] = MYSQL_TABLES_V49.map(table => table.name === "music_link_logs" ? musicLinkLogsTable : table);
+export const MYSQL_TABLES: readonly SchemaTable[] = [...MYSQL_TABLES_V50, ...notificationActionStateTables];

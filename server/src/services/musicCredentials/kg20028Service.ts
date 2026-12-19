@@ -1,3 +1,13 @@
+import {
+  acquireActionExecutionLock,
+  buildAppeal20028ActionKey,
+  completeNotificationActionInTx,
+  expirePendingNotificationActions,
+  readBoundNotificationAction,
+  readPersistedActionState,
+  releaseActionExecutionLock,
+  type NotificationActionState,
+} from "../notificationActionState";
 import { randomUUID } from "node:crypto";
 import { getAppDb } from "../../db/appDb";
 import { readAppConfigWithDb } from "../../db/system/systemConfigStore";
@@ -17,6 +27,7 @@ import type { CredentialSource } from "./pool";
 
 const HASH_PATTERN = /^[a-f0-9]{32}$/i;
 const APPEAL_COOLDOWN_MS = 15_000;
+const APPEAL_LOCK_TTL_MS = 60_000;
 const asyncDisablingIds = new Set<string>();
 
 export type Kg20028Source = "kg" | "kg-lite";
@@ -275,6 +286,14 @@ export async function disableCredentialFor20028InTx(
       now,
     });
     await syncContributorCounts(tx, userId, now, false);
+    // 新一轮 20028 异常开始前，将此前未终态的旧通知标记为已失效，防止旧通知跨周期恢复本轮异常
+    await expirePendingNotificationActions(tx, {
+      userId,
+      actionKey: buildAppeal20028ActionKey(credentialId),
+      beforeOrAt: now,
+      updatedAt: now,
+      label: "已失效",
+    });
     const sendResult = await sendTemplatedNotification({
       userId,
       templateCode: "firefly_credential_20028",
@@ -322,7 +341,11 @@ export function triggerAsync20028Disable(db: DbClient, credentialId: string, sou
 }
 
 export class Appeal20028Error extends Error {
-  constructor(message: string, public readonly status = 400) {
+  constructor(
+    message: string,
+    public readonly status = 400,
+    public readonly code = "APPEAL_FAILED",
+  ) {
     super(message);
   }
 }
@@ -333,56 +356,97 @@ export type Appeal20028Result = {
   status: "passed" | "already_enabled" | "error_20028" | "unknown";
   message: string;
   checkedAt: number;
+  actionState?: NotificationActionState;
 };
 
-export async function appealCredential20028(
+async function performAppealCredential20028(
   userId: string,
   credentialId: string,
-  options: { db?: DbClient; fetcher?: typeof fetch; signal?: AbortSignal } = {},
+  options: { db?: DbClient; fetcher?: typeof fetch; signal?: AbortSignal; notificationId?: string } = {},
 ): Promise<Appeal20028Result> {
   const db = options.db ?? getAppDb();
+  const cleanCredentialId = credentialId.trim();
+  const cleanNotificationId = options.notificationId?.trim() || undefined;
+  const actionKey = buildAppeal20028ActionKey(cleanCredentialId);
   const store = new MusicCredentialStore(db);
-  const secret = await store.readSecret(credentialId);
+  const secret = await store.readSecret(cleanCredentialId);
   if (!secret || secret.row.submitted_by_user_id !== userId) {
-    throw new Appeal20028Error("投稿凭据不存在", 404);
+    throw new Appeal20028Error("投稿凭据不存在", 404, "CREDENTIAL_NOT_FOUND");
   }
   const { row, cookie } = secret;
-  if (!isKg20028Source(row.source)) {
-    throw new Appeal20028Error("该音源不支持 20028 申诉恢复", 400);
+  if (cleanNotificationId) {
+    const bound = await readBoundNotificationAction(db, userId, cleanNotificationId, actionKey);
+    if (!bound) {
+      throw new Appeal20028Error("通知动作无效或已删除", 404, "NOTIFICATION_ACTION_INVALID");
+    }
+    const persisted = await readPersistedActionState(db, bound.row.id, actionKey);
+    if (persisted?.status === "completed") {
+      throw new Appeal20028Error("该申诉已完成，凭据已恢复启用", 409, "ACTION_ALREADY_COMPLETED");
+    }
+    if (persisted?.status === "expired") {
+      throw new Appeal20028Error("该通知申诉已失效，请查看最新通知或前往萤火计划处理", 409, "ACTION_EXPIRED");
+    }
   }
-  const state = await readContribution(db, credentialId);
+  if (!isKg20028Source(row.source)) {
+    throw new Appeal20028Error("该音源不支持 20028 申诉恢复", 400, "UNSUPPORTED_SOURCE");
+  }
+  const state = await readContribution(db, cleanCredentialId);
   if (!state || state.withdrawn_at != null) {
-    throw new Appeal20028Error("该投稿已撤回，请重新登录后提交", 409);
+    throw new Appeal20028Error("该投稿已撤回，请重新登录后提交", 409, "CONTRIBUTION_WITHDRAWN");
   }
   if (state.manual_disabled) {
-    throw new Appeal20028Error("该账号已由管理员手动停用，请联系作者处理", 403);
+    throw new Appeal20028Error("该账号已由管理员手动停用，请联系作者处理", 403, "MANUAL_DISABLED");
   }
   if (state.review_status !== "approved") {
-    throw new Appeal20028Error("该投稿尚未审核通过", 409);
+    throw new Appeal20028Error("该投稿尚未审核通过", 409, "REVIEW_NOT_APPROVED");
   }
   if (row.enabled) {
+    const checkedAt = Date.now();
+    const actionState = await db.transaction(async (tx) => {
+      if (cleanNotificationId) {
+        const latestBound = await readBoundNotificationAction(tx, userId, cleanNotificationId, actionKey);
+        if (!latestBound) {
+          throw new Appeal20028Error("通知动作无效或已删除", 404, "NOTIFICATION_ACTION_INVALID");
+        }
+        const existing = await readPersistedActionState(tx, latestBound.row.id, actionKey);
+        if (existing?.status === "completed") {
+          throw new Appeal20028Error("该申诉已完成，凭据已恢复启用", 409, "ACTION_ALREADY_COMPLETED");
+        }
+        if (existing?.status === "expired") {
+          throw new Appeal20028Error("该通知申诉已失效，请查看最新通知或前往萤火计划处理", 409, "ACTION_EXPIRED");
+        }
+      }
+      return completeNotificationActionInTx(tx, {
+        userId,
+        actionKey,
+        notificationId: cleanNotificationId,
+        label: "已启用",
+        completedAt: checkedAt,
+      });
+    });
     return {
       passed: true,
       enabled: true,
       status: "already_enabled",
       message: "该凭据当前已处于启用状态",
-      checkedAt: Date.now(),
+      checkedAt,
+      actionState,
     };
   }
   if (row.last_error !== "error_20028" && state.check_status !== "error_20028") {
-    throw new Appeal20028Error("当前账号不是因 20028 错误停用，请重新登录更新凭据", 409);
+    throw new Appeal20028Error("当前账号不是因 20028 错误停用，请重新登录更新凭据", 409, "NOT_DISABLED_BY_20028");
   }
 
   const now = Date.now();
   const recent = await db.queryOne<{ latest: number | null }>(
     "SELECT MAX(created_at) latest FROM music_credential_validation_logs WHERE credential_id=? AND trigger_type='appeal_20028' AND created_at>=?",
-    [credentialId, now - APPEAL_COOLDOWN_MS],
+    [cleanCredentialId, now - APPEAL_COOLDOWN_MS],
   );
   if (recent?.latest && now - Number(recent.latest) < APPEAL_COOLDOWN_MS) {
-    throw new Appeal20028Error("操作太频繁，请稍等片刻再试", 429);
+    throw new Appeal20028Error("操作太频繁，请稍等片刻再试", 429, "APPEAL_RATE_LIMITED");
   }
 
-  const check = await runCredential20028Check(db, credentialId, { fetcher: options.fetcher, signal: options.signal });
+  const check = await runCredential20028Check(db, cleanCredentialId, { fetcher: options.fetcher, signal: options.signal });
   const checkedAt = Date.now();
   const attemptSummaries = check.attempts.map(a => ({
     hash: a.hash,
@@ -394,7 +458,7 @@ export async function appealCredential20028(
 
   if (check.status !== "passed") {
     await addContributionValidationLog(db, {
-      credentialId,
+      credentialId: cleanCredentialId,
       userId,
       source: row.source,
       trigger: "appeal_20028",
@@ -413,31 +477,52 @@ export async function appealCredential20028(
   }
 
   const policy = await readContributionPolicy(db);
-  const restored = await db.transaction(async tx => {
-    if (!await lockContributionUser(tx, userId)) return false;
-    const current = await tx.queryOne<{ revision: number; enabled: number }>(
-      "SELECT revision,enabled FROM music_source_credentials WHERE id=? AND submitted_by_user_id=?" + forUpdate(tx),
-      [credentialId, userId],
+  const completedActionState = await db.transaction(async tx => {
+    if (!await lockContributionUser(tx, userId)) return null;
+    const current = await tx.queryOne<{ revision: number; enabled: number; last_error: string | null }>(
+      "SELECT revision,enabled,last_error FROM music_source_credentials WHERE id=? AND submitted_by_user_id=?" + forUpdate(tx),
+      [cleanCredentialId, userId],
     );
-    if (!current || Number(current.revision) !== Number(row.revision)) return false;
-    const latestState = await readContribution(tx, credentialId);
-    if (!latestState || latestState.withdrawn_at != null || latestState.manual_disabled || latestState.review_status !== "approved") {
-      return false;
+    if (!current || Number(current.revision) !== Number(row.revision) || Number(current.enabled) !== 0) {
+      return null;
+    }
+    const latestState = await readContribution(tx, cleanCredentialId);
+    if (
+      !latestState ||
+      latestState.withdrawn_at != null ||
+      latestState.manual_disabled ||
+      latestState.review_status !== "approved" ||
+      (current.last_error !== "error_20028" && latestState.check_status !== "error_20028")
+    ) {
+      return null;
+    }
+    if (cleanNotificationId) {
+      const bound = await readBoundNotificationAction(tx, userId, cleanNotificationId, actionKey);
+      if (!bound) {
+        throw new Appeal20028Error("通知动作无效或已删除", 404, "NOTIFICATION_ACTION_INVALID");
+      }
+      const existing = await readPersistedActionState(tx, bound.row.id, actionKey);
+      if (existing?.status === "completed") {
+        throw new Appeal20028Error("该申诉已完成，凭据已恢复启用", 409, "ACTION_ALREADY_COMPLETED");
+      }
+      if (existing?.status === "expired") {
+        throw new Appeal20028Error("该通知申诉已失效，请查看最新通知或前往萤火计划处理", 409, "ACTION_EXPIRED");
+      }
     }
     await tx.execute(
       "UPDATE music_source_credentials SET enabled=1,status='healthy',cooldown_until=NULL,last_error=NULL,revision=revision+1,updated_at=? WHERE id=?",
-      [checkedAt, credentialId],
+      [checkedAt, cleanCredentialId],
     );
     await tx.execute(
       "UPDATE music_credential_contributions SET check_status='passed',next_check_at=?,checked_at=?,check_failures=0,updated_at=? WHERE credential_id=?",
-      [nextContributionPatrolAt(checkedAt, policy.recheckHour), checkedAt, checkedAt, credentialId],
+      [nextContributionPatrolAt(checkedAt, policy.recheckHour), checkedAt, checkedAt, cleanCredentialId],
     );
     await tx.execute(
       "INSERT INTO music_source_credential_logs(id,credential_id,source,event,result,summary,created_at) VALUES(?,?,?,?,?,?,?)",
-      [randomUUID(), credentialId, row.source, "status", "success", "投稿者申诉 20028 校验通过，已恢复启用", checkedAt],
+      [randomUUID(), cleanCredentialId, row.source, "status", "success", "投稿者申诉 20028 校验通过，已恢复启用", checkedAt],
     );
     await addContributionValidationLog(tx, {
-      credentialId,
+      credentialId: cleanCredentialId,
       userId,
       source: row.source,
       trigger: "appeal_20028",
@@ -446,13 +531,20 @@ export async function appealCredential20028(
       detail: { attempts: attemptSummaries, finalAction: "re_enabled_by_appeal" },
       now: checkedAt,
     });
+    const actionState = await completeNotificationActionInTx(tx, {
+      userId,
+      actionKey,
+      notificationId: cleanNotificationId,
+      label: "已启用",
+      completedAt: checkedAt,
+    });
     await syncBoundRefreshTask(tx, { ...row, enabled: 1 }, cookie, { create: true });
     await syncContributorCounts(tx, userId, checkedAt, true);
-    return true;
+    return actionState;
   });
 
-  if (!restored) {
-    throw new Appeal20028Error("账号状态已变更，请刷新后重试", 409);
+  if (!completedActionState) {
+    throw new Appeal20028Error("账号状态已变更，请刷新后重试", 409, "STATE_CONFLICT");
   }
   return {
     passed: true,
@@ -460,5 +552,25 @@ export async function appealCredential20028(
     status: "passed",
     message: "验证通过，凭据已恢复启用",
     checkedAt,
+    actionState: completedActionState,
   };
+}
+
+export async function appealCredential20028(
+  userId: string,
+  credentialId: string,
+  options: { db?: DbClient; fetcher?: typeof fetch; signal?: AbortSignal; notificationId?: string; lockTtlMs?: number } = {},
+): Promise<Appeal20028Result> {
+  const db = options.db ?? getAppDb();
+  const cleanCredentialId = credentialId.trim();
+  const lockKey = buildAppeal20028ActionKey(cleanCredentialId);
+  const ownerToken = await acquireActionExecutionLock(db, lockKey, options.lockTtlMs ?? APPEAL_LOCK_TTL_MS);
+  if (!ownerToken) {
+    throw new Appeal20028Error("正在校验，请稍候", 429, "ACTION_IN_PROGRESS");
+  }
+  try {
+    return await performAppealCredential20028(userId, cleanCredentialId, options);
+  } finally {
+    await releaseActionExecutionLock(db, lockKey, ownerToken).catch(() => undefined);
+  }
 }

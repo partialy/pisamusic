@@ -576,6 +576,11 @@ export async function deleteAdminUser(id: string, actor = ""): Promise<boolean> 
     await deleteSubjectQuotaState(tx, "user", id, actor);
     await deleteUserPermissionInTx(tx, id);
     await preserveDeletedUserDeviceHistory(tx,id);
+    await tx.execute(
+      "DELETE FROM notification_action_states WHERE notification_id IN (SELECT id FROM user_notifications WHERE user_id=?)",
+      [id],
+    );
+    await tx.execute("DELETE FROM user_notifications WHERE user_id=?", [id]);
     await tx.execute("DELETE FROM user_device_relations WHERE user_id=?", [id]);
     const result = await tx.execute("DELETE FROM users WHERE id=?", [id]);
     return result.affectedRows > 0;

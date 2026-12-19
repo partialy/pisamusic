@@ -11,7 +11,7 @@ import { prepareSqliteStartup } from "./sqliteStartup";
 import { sqliteExpectedFingerprint, verifySqliteCatalog } from "./sqliteBaseline";
 import { mysqlExpectedFingerprint } from "./validator";
 import { readLatestLedger, VALIDATION_REVISION } from "./ledger";
-import { SCHEMA_VERSION, schemaFingerprint, schemaFingerprintV38, schemaFingerprintV41, schemaFingerprintV42, schemaFingerprintV43, schemaFingerprintV44, schemaFingerprintV45, schemaFingerprintV46, schemaFingerprintV49 } from "./version";
+import { SCHEMA_VERSION, schemaFingerprint, schemaFingerprintV38, schemaFingerprintV41, schemaFingerprintV42, schemaFingerprintV43, schemaFingerprintV44, schemaFingerprintV45, schemaFingerprintV46, schemaFingerprintV49, schemaFingerprintV50 } from "./version";
 import { mysqlMigrationRegistry, runMysqlMigrations, type MigrationRow } from "./mysqlMigrationRegistry";
 
 process.env.DB_STARTUP_VALIDATION="FAST";
@@ -48,7 +48,10 @@ test("SQLite V38 to V42 records pending versions and rejects incomplete copy",as
     await db.execute("DROP TABLE download_source_match_cache");
     await db.execute("UPDATE schema_migrations SET version=38,fingerprint=?,validation_revision=NULL",[schemaFingerprintV38]);
     await boot();
-    assert.deepEqual((await db.query<{version:number}>("SELECT version FROM schema_migrations ORDER BY version")).map(x=>x.version),[38,39,40,41,42,43,44,45,46,47,48,49,50]);
+    assert.deepEqual(
+      (await db.query<{version:number}>("SELECT version FROM schema_migrations ORDER BY version")).map(x=>x.version),
+      Array.from({ length: SCHEMA_VERSION - 37 }, (_, i) => 38 + i),
+    );
     assert.ok((await verifySqliteCatalog(db)).passed);
     await db.execute("UPDATE app_installation SET transfer_status='incomplete' WHERE id=1");
     await assert.rejects(boot(),(e:{code?:string})=>e.code==="DB_TRANSFER_INCOMPLETE");
@@ -442,5 +445,40 @@ test("SQLite V49 -> V50 adds credential_id to music_link_logs without losing exi
     assert.equal(row?.id, "log-v49");
     assert.equal(row?.credential_id, null);
     assert.ok((await verifySqliteCatalog(db)).passed);
+  }finally{await db.close();}
+});
+
+test("SQLite V50 -> V51 adds notification action state & lock tables and backfills safely by cycle",async()=>{
+  const {db,boot}=await fixture();
+  try{
+    await db.execute("DROP TABLE notification_action_states");
+    await db.execute("DROP TABLE action_execution_locks");
+    const doc = (credId: string, nid: string) => JSON.stringify({
+      schemaVersion: 1,
+      blocks: [
+        { type: "paragraph", inlines: [{ type: "text", text: "20028" }] },
+        { type: "action_bar", actions: [{ label: "重新校验并启用", binding: { default: `pm://action/appeal_20028?credentialId=${credId}&notificationId=${nid}` } }] },
+      ],
+    });
+    // 第一轮已通过，第二轮未处理，第三轮有新通知使第二轮失效、第三轮保持待执行
+    await db.execute("INSERT INTO user_notifications(id,user_id,category,template_code,title,summary,body_doc_json,tone,created_at) VALUES(?,?,?,?,?,?,?,?,?)",
+      ["n1","u1","system","firefly_credential_20028","t","s",doc("c1","n1"),"amber",1000]);
+    await db.execute("INSERT INTO music_credential_validation_logs(id,credential_id,user_id,source,trigger_type,result,created_at) VALUES(?,?,?,?,?,?,?)",
+      ["l1","c1","u1","kg","appeal_20028","passed",2000]);
+    await db.execute("INSERT INTO user_notifications(id,user_id,category,template_code,title,summary,body_doc_json,tone,created_at) VALUES(?,?,?,?,?,?,?,?,?)",
+      ["n2","u1","system","firefly_credential_20028","t","s",doc("c1","n2"),"amber",10000]);
+    await db.execute("INSERT INTO user_notifications(id,user_id,category,template_code,title,summary,body_doc_json,tone,created_at) VALUES(?,?,?,?,?,?,?,?,?)",
+      ["n3","u1","system","firefly_credential_20028","t","s",doc("c1","n3"),"amber",20000]);
+    await db.execute("UPDATE schema_migrations SET version=50,fingerprint=?,validation_revision=NULL",[schemaFingerprintV50]);
+    await boot();
+    assert.equal((await readLatestLedger(db))?.version,SCHEMA_VERSION);
+    assert.ok((await verifySqliteCatalog(db)).passed);
+    const s1 = await db.queryOne<{status:string;completed_at:number|null}>("SELECT status,completed_at FROM notification_action_states WHERE notification_id='n1' AND action_key='appeal_20028:c1'");
+    const s2 = await db.queryOne<{status:string;completed_at:number|null}>("SELECT status,completed_at FROM notification_action_states WHERE notification_id='n2' AND action_key='appeal_20028:c1'");
+    const s3 = await db.queryOne<{status:string}>("SELECT status FROM notification_action_states WHERE notification_id='n3' AND action_key='appeal_20028:c1'");
+    assert.equal(s1?.status,"completed");
+    assert.equal(Number(s1?.completed_at),2000);
+    assert.equal(s2?.status,"expired");
+    assert.equal(s3,null);
   }finally{await db.close();}
 });
