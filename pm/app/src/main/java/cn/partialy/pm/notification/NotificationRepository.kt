@@ -83,6 +83,34 @@ class NotificationRepository @Inject constructor(
         data
     }
 
+    suspend fun appeal20028(credentialId: String): Appeal20028ResultDto = withContext(Dispatchers.IO) {
+        val (auth, generation) = requireAuthScope()
+        val cleanId = credentialId.trim()
+        if (cleanId.isEmpty()) throw NotificationApiException(400, "凭据编号不能为空")
+        val response = api.appealMusicCredential20028(auth, cleanId)
+        ensureGenerationUnchanged(generation)
+        if (!response.isSuccessful) {
+            val errorText = runCatching { response.errorBody()?.string() }.getOrNull()
+            val parsed = errorText?.let {
+                runCatching { gson.fromJson(it, NotificationApiResponse::class.java) }.getOrNull()
+            }
+            val msg = parsed?.msg?.trim()?.takeIf { it.isNotEmpty() }
+                ?: "验证失败，请稍等一两分钟再试，或者撤回后重新登录"
+            return@withContext Appeal20028ResultDto(passed = false, enabled = false, message = msg)
+        }
+        val body = response.body()
+        val data = body?.data
+        if (body == null || !body.success || data == null) {
+            return@withContext Appeal20028ResultDto(
+                passed = false,
+                enabled = false,
+                message = body?.msg?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: "验证失败，请稍等一两分钟再试，或者撤回后重新登录",
+            )
+        }
+        data
+    }
+
     private fun requireAuthScope(): Pair<String, Long> {
         val generation = AccountSessionStore.libraryGeneration
         val session = AccountSessionStore.read(context)

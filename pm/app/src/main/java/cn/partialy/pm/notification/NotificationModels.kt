@@ -38,6 +38,8 @@ data class NotificationDetailDto(
     val id: String = "",
     val category: String = "system",
     val templateCode: String? = null,
+    val actionStatus: String? = null,
+    val actionLabel: String? = null,
     val title: String = "",
     val summary: String = "",
     val body: PmDoc? = null,
@@ -45,6 +47,14 @@ data class NotificationDetailDto(
     val read: Boolean = false,
     val readAt: Long? = null,
     val createdAt: Long = 0L,
+)
+
+data class Appeal20028ResultDto(
+    val passed: Boolean = false,
+    val enabled: Boolean = false,
+    val status: String = "",
+    val message: String = "",
+    val checkedAt: Long = 0L,
 )
 
 data class NotificationMarkReadResultDto(

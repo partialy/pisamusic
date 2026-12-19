@@ -692,10 +692,43 @@ class NotificationCenterActivity : BaseActivity() {
         PmDocRenderer.render(
             container = binding.detailBodyContainer,
             doc = doc,
+            actionStatus = detail.actionStatus,
             onAction = { actionBinding ->
                 val uri = actionBinding.select("android")
                 if (uri.isNullOrBlank()) {
                     PmMessage.error(this, R.string.common_operation_failed)
+                    return@render
+                }
+                if (uri.startsWith("pm://action/appeal_20028")) {
+                    val credId = runCatching { Uri.parse(uri).getQueryParameter("credentialId").orEmpty().trim() }.getOrDefault("")
+                    if (credId.isEmpty()) {
+                        PmActionDispatcher.execute(
+                            "pm://action/open_page?page=credential_contribution&tab=mine",
+                            PmActionDispatcher.Context(activity = this),
+                        )
+                        return@render
+                    }
+                    lifecycleScope.launch {
+                        try {
+                            val res = notificationRepository.appeal20028(credId)
+                            if (res.passed || res.enabled) {
+                                PmMessage.success(this@NotificationCenterActivity, res.message.ifBlank { "验证通过，凭据已恢复启用" })
+                                renderDetailContent(detail.copy(actionStatus = "completed", actionLabel = "已启用"))
+                            } else {
+                                PmMessage.error(
+                                    this@NotificationCenterActivity,
+                                    res.message.ifBlank { "验证失败，请稍等一两分钟再试，或者撤回后重新登录" },
+                                )
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            PmMessage.error(
+                                this@NotificationCenterActivity,
+                                e.message ?: "验证失败，请稍等一两分钟再试，或者撤回后重新登录",
+                            )
+                        }
+                    }
                     return@render
                 }
                 val result = PmActionDispatcher.execute(

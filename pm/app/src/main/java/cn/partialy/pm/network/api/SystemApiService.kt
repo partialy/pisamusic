@@ -590,6 +590,12 @@ interface SystemApiService {
         @Path("id") id: String,
     ): Response<MusicCredentialContributeResponse>
 
+    @POST("api/music-credentials/{id}/appeal-20028")
+    suspend fun appealMusicCredential20028(
+        @Header("Authorization") authorization: String,
+        @Path("id") id: String,
+    ): Response<cn.partialy.pm.notification.NotificationApiResponse<cn.partialy.pm.notification.Appeal20028ResultDto>>
+
     @GET("api/music-credentials/login/capabilities")
     suspend fun getContributionLoginCapabilities(@Header("Authorization") authorization: String): Response<ContributionLoginResponse<ContributionLoginCapabilities>>
     @POST("api/music-credentials/login/sessions")

@@ -53,6 +53,7 @@ object PmDocRenderer {
         onAction: (PmActionBinding) -> Unit,
         onExternalUrl: ((String) -> Unit)? = null,
         onImageClick: (url: String, alt: String) -> Unit = { url, _ -> showImageLightbox(container.context, url) },
+        actionStatus: String? = null,
     ) {
         container.removeAllViews()
         val ctx = container.context
@@ -255,22 +256,33 @@ object PmDocRenderer {
                             ).apply { topMargin = dp(ctx, 12) }
                         }
                         supported.forEachIndexed { aIdx, act ->
+                            val isAppealCompleted = act.binding.default.startsWith("pm://action/appeal_20028") && actionStatus == "completed"
                             bar.addView(
                                 TextView(ctx).apply {
-                                    text = act.label
+                                    text = if (isAppealCompleted) "已启用" else act.label
                                     textSize = 14f
                                     setTypeface(typeface, Typeface.BOLD)
-                                    setTextColor(Color.WHITE)
                                     gravity = Gravity.CENTER
-                                    background = GradientDrawable(
-                                        GradientDrawable.Orientation.TL_BR,
-                                        intArrayOf(Color.parseColor("#38BDF8"), Color.parseColor("#0077FF")),
-                                    ).apply { cornerRadius = dp(ctx, 14).toFloat() }
+                                    isEnabled = !isAppealCompleted
+                                    alpha = if (isAppealCompleted) 0.55f else 1f
+                                    if (isAppealCompleted) {
+                                        setTextColor(secondaryText)
+                                        background = GradientDrawable().apply {
+                                            cornerRadius = dp(ctx, 14).toFloat()
+                                            setColor(hairline)
+                                        }
+                                    } else {
+                                        setTextColor(Color.WHITE)
+                                        background = GradientDrawable(
+                                            GradientDrawable.Orientation.TL_BR,
+                                            intArrayOf(Color.parseColor("#38BDF8"), Color.parseColor("#0077FF")),
+                                        ).apply { cornerRadius = dp(ctx, 14).toFloat() }
+                                        setOnClickListener { onAction(act.binding) }
+                                    }
                                     layoutParams = LinearLayout.LayoutParams(
                                         LinearLayout.LayoutParams.MATCH_PARENT,
                                         dp(ctx, 44),
                                     ).apply { if (aIdx > 0) topMargin = dp(ctx, 8) }
-                                    setOnClickListener { onAction(act.binding) }
                                 },
                             )
                         }
