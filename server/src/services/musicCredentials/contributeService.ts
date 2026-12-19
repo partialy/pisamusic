@@ -226,7 +226,7 @@ export async function getUserContributions(userId: string, offsetValue: unknown,
   const { offset, limit } = normalizePagination(offsetValue, limitValue);
   const [summary, accounts, submissions, count, rewards, growth, submissionCount, policy] = await Promise.all([
     readContributorSummary(db, userId),
-    db.query("SELECT m.id,m.source,m.enabled,m.revision,c.review_status,c.check_status,c.valid_until,c.next_check_at,c.withdrawn_at FROM music_source_credentials m LEFT JOIN music_credential_contributions c ON c.credential_id=m.id WHERE m.submitted_by_user_id=? ORDER BY m.created_at DESC,m.id LIMIT ? OFFSET ?", [userId, limit, offset]),
+    db.query("SELECT m.id,m.source,m.enabled,m.revision,m.last_error,c.review_status,c.check_status,c.valid_until,c.next_check_at,c.manual_disabled,c.withdrawn_at FROM music_source_credentials m LEFT JOIN music_credential_contributions c ON c.credential_id=m.id WHERE m.submitted_by_user_id=? ORDER BY m.created_at DESC,m.id LIMIT ? OFFSET ?", [userId, limit, offset]),
     db.query<SubmissionRow>("SELECT id,credential_id,source,decision,reason,updated_at FROM music_credential_submissions WHERE user_id=? ORDER BY created_at DESC,id LIMIT ? OFFSET ?", [userId, limit, offset]),
     db.queryOne<{ total: number }>("SELECT COUNT(*) total FROM music_source_credentials WHERE submitted_by_user_id=?", [userId]),
     db.query("SELECT credential_id,source,day_key,eligible_count,ratio_bps,amount,status FROM music_credential_reward_logs WHERE user_id=? ORDER BY day_key DESC,credential_id LIMIT ? OFFSET ?", [userId, limit, offset]),
@@ -244,7 +244,15 @@ export async function getUserContributions(userId: string, offsetValue: unknown,
     : [];
   const taskByKey = new Map(refreshTasks.map(task => [task.resource_key, task.next_run_at]));
   const authRows=await Promise.all(rows.map(row=>readCredentialAuthorization(db,String(row.id))));
-  const list = rows.map((row,index) => ({ ...row, authorization:publicAuthorization(authRows[index]??null), todayCount: countById.get(row.id) ?? 0, refresh_next_run_at: taskByKey.get(refreshResource(String(row.id))) ?? null }));
+  const list = rows.map((row,index) => {
+    const canAppeal20028 = (row.source === "kg" || row.source === "kg-lite")
+      && !Number(row.enabled)
+      && row.review_status === "approved"
+      && !Number(row.manual_disabled ?? 0)
+      && row.withdrawn_at == null
+      && (row.last_error === "error_20028" || row.check_status === "error_20028");
+    return { ...row, can_appeal_20028: canAppeal20028, authorization:publicAuthorization(authRows[index]??null), todayCount: countById.get(row.id) ?? 0, refresh_next_run_at: taskByKey.get(refreshResource(String(row.id))) ?? null };
+  });
   return { ...buildPaginatedList(list, Number(count?.total ?? 0), offset, limit), submissionsHasMore: offset + submissions.length < Number(submissionCount?.total??0), summary:{...summary,contributorGrowth:growth,todayContributionCount:today.reduce((n,r)=>n+Number(r.request_count),0),recheckHour:policy.recheckHour}, submissions: submissions.map(row => viewSubmission(row)), rewards };
 }
 

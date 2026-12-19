@@ -4,7 +4,8 @@ import { getAppDb } from "../../db/appDb";
 import { readAppConfig } from "../../db/configStore";
 import { beijingDay } from "../../db/system/credentialContributionPolicyStore";
 import { MusicCredentialStore } from "../../db/musicCredentialStore";
-import { readCredentialSettings, validateCredentialSettings, writeCredentialSettings } from "../../db/system/musicCredentialSettingsStore";
+import { readCredentialSettings, validateCredentialSettings, writeCredentialSettings, parseKg20028TestHashes } from "../../db/system/musicCredentialSettingsStore";
+import { disableCredentialFor20028, isKg20028Source, probeCredential20028Single } from "./kg20028Service";
 import {
   contributionLoginSources, readGlobalContributionLoginMode, readLoginSettings,
   supportsClientContribution, supportsServerContribution, validateGlobalContributionLoginMode, writeGlobalContributionLoginMode,
@@ -200,9 +201,48 @@ export async function deleteAdminCredential(id: string) {
 export function getAdminCredentialSettings() { return readCredentialSettings(getAppDb()); }
 export async function saveAdminCredentialSettings(body: unknown) {
   let config;
-  try { config = validateCredentialSettings(body); } catch { throw new CredentialAdminError("账号池策略或网易云参数无效"); }
+  try { config = validateCredentialSettings(body); }
+  catch (error) { throw new CredentialAdminError(error instanceof Error ? error.message : "账号池策略或网易云参数无效"); }
   await writeCredentialSettings(getAppDb(), config);
   return config;
+}
+
+export async function checkAdminCredential20028(id: string, body: unknown) {
+  const input = body && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : {};
+  const db = getAppDb();
+  const row = await new MusicCredentialStore(db).read(id);
+  if (!row) throw new CredentialAdminError("账号不存在", 404);
+  if (!isKg20028Source(row.source)) throw new CredentialAdminError("仅酷狗（KG）和酷狗概念版（KL）支持 20028 检查", 400);
+  const settings = await readCredentialSettings(db);
+  const presets = parseKg20028TestHashes(settings.kg20028TestHashes);
+  const rawHash = typeof input.hash === "string" && input.hash.trim() ? input.hash.trim() : presets[0]!;
+  try {
+    return await probeCredential20028Single(db, id, rawHash);
+  } catch (error) {
+    throw new CredentialAdminError(error instanceof Error ? error.message : "20028 检查失败", 400);
+  }
+}
+
+export async function disableAdminCredential20028(id: string, body: unknown, actor: string) {
+  const input = body && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : {};
+  const db = getAppDb();
+  const row = await new MusicCredentialStore(db).read(id);
+  if (!row) throw new CredentialAdminError("账号不存在", 404);
+  if (!isKg20028Source(row.source)) throw new CredentialAdminError("仅酷狗（KG）和酷狗概念版（KL）支持此操作", 400);
+  const reason = typeof input.reason === "string" && input.reason.trim()
+    ? input.reason.trim().slice(0, 200)
+    : "管理员排查确认 20028 错误，已短暂禁用";
+  const hash = typeof input.hash === "string" && input.hash.trim() ? input.hash.trim().toUpperCase() : undefined;
+  const result = await disableCredentialFor20028(db, id, {
+    trigger: "admin_20028",
+    actor,
+    reason,
+    detail: hash ? { hash } : undefined,
+  });
+  return {
+    ...result,
+    credential: await new MusicCredentialStore(db).read(id),
+  };
 }
 
 export async function getAdminCredentialDiagnostic(id: string) {

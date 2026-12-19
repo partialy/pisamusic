@@ -5,7 +5,7 @@ import { lockContributionUser, syncContributorCounts } from "./musicContributorS
 import type { CredentialSource } from "../services/musicCredentials/pool";
 import { encryptCredential } from "../services/musicCredentials/secret";
 
-export type CheckStatus = "passed" | "no_vip" | "expired" | "unknown" | "manual";
+export type CheckStatus = "passed" | "no_vip" | "expired" | "unknown" | "manual" | "error_20028";
 export type SubmissionDecision = "approved" | "pending" | "rejected" | "expired" | "no_vip" | "withdrawn";
 export type SubmissionRow = {
   id: string; user_id: string; credential_id: string | null; source: CredentialSource; idempotency_key: string;

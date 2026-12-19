@@ -13,6 +13,7 @@ import { CredentialPool, type CredentialSource } from "./pool";
 import { ensureKgCredentialDevice, isKgDeviceSource } from "./kgCredentialDevice";
 import { resolveKgDfid, configuredKgDfid } from "../musicLinks/kgRegistration";
 import { nextSharedCredentialIndex } from "../musicLinks/cache";
+import { is20028Response, isKg20028Source, triggerAsync20028Disable } from "./kg20028Service";
 
 export type ManagedLinkOptions = {
   method?: "GET" | "POST";
@@ -24,8 +25,8 @@ export type ManagedLinkOptions = {
 };
 
 const pool = new CredentialPool();
-const MAX_ATTEMPTS = 2;
-type AttemptOutcome = "success" | "failure" | "invalid" | "cooldown";
+const MAX_ATTEMPTS = 3;
+type AttemptOutcome = "success" | "failure" | "invalid" | "cooldown" | "error_20028";
 const SENSITIVE_COOKIE_KEYS = new Set([
   "qm_keyst", "qqmusic_key", "musickey", "music_key", "psrf_qqaccess_token", "psrf_qqrefresh_token",
   "migu_music_sid", "5sing_auth", "access_token",
@@ -48,8 +49,9 @@ function modeForSource(source: CredentialSource, settings: Awaited<ReturnType<ty
 }
 
 function outcome(source: CredentialSource, reply: MusicLinkResponse, options?: ManagedLinkOptions): AttemptOutcome {
-  // 仅明确认证失败/限流才切换，不把歌曲版权、会员或音质拒绝当作账号异常。
+  // 仅明确认证失败/限流/20028才切换，不把歌曲版权、会员或音质拒绝当作账号异常。
   const body = reply.body && typeof reply.body === "object" ? reply.body as Record<string, unknown> : {};
+  if (isKg20028Source(source) && is20028Response(reply.body)) return "error_20028";
   if (source === "kg-lite" && Number(body.error_code) === 20017) return "invalid";
   if (source === "wy" && Number(body.code) === 301) return "invalid";
   if (reply.status === 429) return "cooldown";
@@ -148,6 +150,9 @@ export async function fetchManagedMusicLink(db: DbClient, source: CredentialSour
         completed = true;
         await store.recordAttempt(secret.row.id, secret.row.revision, success ? "success" : "failure").catch(() => {});
       };
+    } else if (result === "error_20028") {
+      await store.recordAttempt(secret.row.id, secret.row.revision, "failure").catch(() => {});
+      triggerAsync20028Disable(db, secret.row.id, source, reply.body);
     } else {
       await store.recordAttempt(secret.row.id, secret.row.revision, result).catch(() => {});
     }
@@ -155,14 +160,14 @@ export async function fetchManagedMusicLink(db: DbClient, source: CredentialSour
     if (contribution && eligible(contribution, occurredAt) && result === "success") {
       safe.contributionUsage = { credentialId: secret.row.id, revision: Number(secret.row.revision), occurredAt };
     }
-    if (result !== "invalid" && result !== "cooldown") return safe;
+    if (result !== "invalid" && result !== "cooldown" && result !== "error_20028") return safe;
     previous = safe;
   }
   if (credentialId) {
     if (previous) return previous;
     throw new MusicLinkError(409, "指定凭据不可用");
   }
-  if (previous && (previous.status === 429 || candidates.length > MAX_ATTEMPTS)) return previous;
+  if (previous && (previous.status === 429 || candidates.length > MAX_ATTEMPTS || is20028Response(previous.rawBody ?? previous.body))) return previous;
   // 没有可用账号时才匿名取链；不因版权或权限拒绝触发匿名回退。
   const started=Date.now();
   try {

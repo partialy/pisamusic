@@ -222,10 +222,10 @@ test("管理员群发（VIP / 全部）、客户端阅读与一键已读，仅�
   }
 });
 
-test("15 套内置事件模板均可安全插值发送，且事件开关可一键启停业务钩子", async () => {
+test("16 套内置事件模板均可安全插值发送，且事件开关可一键启停业务钩子", async () => {
   const db = await createFixture();
   try {
-    assert.equal(BUILTIN_NOTIFICATION_TEMPLATES.length, 15);
+    assert.equal(BUILTIN_NOTIFICATION_TEMPLATES.length, 16);
     for (const tpl of BUILTIN_NOTIFICATION_TEMPLATES) {
       const vars: Record<string, string> = {};
       for (const v of tpl.variables) vars[v.key] = v.example;
@@ -238,7 +238,7 @@ test("15 套内置事件模板均可安全插值发送，且事件开关可一�
       });
       assert.equal(res.sent, true, `模板 ${tpl.code} 应能正常发送`);
     }
-    assert.equal((await getClientNotificationSummary("u1", db)).unreadCount, 15);
+    assert.equal((await getClientNotificationSummary("u1", db)).unreadCount, 16);
 
     // 通过快速开关关闭 im_muted，禁言操作不再产生新通知
     const disabled = await setAdminNotificationTemplateEnabled("im_muted", false, "admin", db);
