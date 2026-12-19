@@ -143,6 +143,7 @@ export async function resolveKgLiteLink(
         if (trustedMusicMediaUrl(cached.mediaUrl, "kg-lite")) op.url = cached.mediaUrl;
         op.captureResponse(cached.body, base.href);
         if (await probeKgLiteEntry(cached, probeEnabled, op)) {
+          op.cacheHitNoCredential = true;
           recordCacheTier(hotTier);
           return { ok: true as const, response: cached, effectiveQuality: tier.key, actualValue: tier.value, hit: true, probed: probeEnabled };
         }
@@ -159,6 +160,7 @@ export async function resolveKgLiteLink(
         const updated = await readHotMusicLink(cacheKey, value => { refreshedTier = value; });
         if (updated && updated.version !== cached?.version && remainingMusicLinkTtl(updated, ttl) > 0) {
           if (await probeKgLiteEntry(updated, probeEnabled, op)) {
+            op.cacheHitNoCredential = true;
             recordCacheTier(refreshedTier);
             return { ok: true as const, response: updated, effectiveQuality: tier.key, actualValue: tier.value, hit: false, probed: probeEnabled };
           }
@@ -171,12 +173,15 @@ export async function resolveKgLiteLink(
         const target = buildKgLiteLinkTarget(candidateReq, bootstrap);
         const start = Date.now();
         const rawReply = await fetchManagedMusicLink(getAppDb(), "kg-lite", target.url, signing, options?.fetcher, undefined,
-          {method:"GET",deferSuccess:true}, event => op.add("credential_attempt",event));
+          {method:"GET",deferSuccess:true}, event => {
+            op.recordCredential(event.credentialId);
+            op.add("credential", event);
+          });
         let credentialSuccess = false;
         try {
         const cleanBody = publicProxyBody(rawReply.body);
         op.captureResponse(rawReply.rawBody ?? rawReply.body, target.url.href);
-        op.add("upstream", { status: rawReply.status, durationMs: Date.now() - start, host: target.url.hostname });
+        op.add("upstream", { status: rawReply.status, durationMs: Date.now() - start, credentialId: rawReply.credentialId ?? null, host: target.url.hostname });
 
         const mediaUrl = rawReply.status >= 200 && rawReply.status < 300 ? extractKgLiteMediaUrl(cleanBody) : undefined;
         if (!mediaUrl) {
@@ -262,6 +267,7 @@ export async function resolveKgLiteLink(
       trace?.effective(outcome.effectiveQuality);
       if (trace) {
         trace.row.cache_hit = outcome.hit ? 1 : 0;
+        if (outcome.hit && !trace.row.credential_id) trace.row.credential_id = "no";
         trace.row.media_url = outcome.response.mediaUrl;
         trace.setStage("issuance");
       }

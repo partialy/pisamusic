@@ -34,7 +34,7 @@ export function parseLinkLogQuery(raw:Record<string,unknown>, now=Date.now()):Li
   const from=epoch(raw.from,beijingToday(now)), to=epoch(raw.to,now+1);
   if(to<=from || to-from>91*DAY) throw new LinkLogValidationError("查询时间范围须在 91 天以内");
   const query:LinkLogQuery={from,to,offset:raw.offset,limit:raw.limit};
-  const limits={source:32,purpose:16,status:16,deviceKind:16,userId:32,deviceId:36,songId:255,id:36,cacheStatus:32,keyword:255} as const;
+  const limits={source:32,purpose:16,status:16,deviceKind:16,userId:32,deviceId:36,songId:255,id:36,cacheStatus:32,credentialId:64,keyword:255} as const;
   for(const key of Object.keys(limits) as (keyof typeof limits)[]) {
     const value=raw[key];
     if(value===undefined || value==="") continue;

@@ -6,10 +6,11 @@ import { songPlaybackTableNames } from "./mysql/songPlayback";
 import { authGuardTableNames } from "./mysql/authGuard";
 import { faqTableNames } from "./mysql/faqItems";
 import { scheduledTaskTableNames } from "./mysql/scheduledTasks";
-import { MYSQL_TABLES, MYSQL_TABLES_V27, MYSQL_TABLES_V28, MYSQL_TABLES_V29, MYSQL_TABLES_V30, MYSQL_TABLES_V31, MYSQL_TABLES_V32, MYSQL_TABLES_V33, MYSQL_TABLES_V34, MYSQL_TABLES_V35, MYSQL_TABLES_V36, MYSQL_TABLES_V37, MYSQL_TABLES_V38, MYSQL_TABLES_V39, MYSQL_TABLES_V40, MYSQL_TABLES_V41, MYSQL_TABLES_V42, MYSQL_TABLES_V43, MYSQL_TABLES_V44, MYSQL_TABLES_V45, MYSQL_TABLES_V46, MYSQL_TABLES_V47 } from "./mysql/tables";
+import { MYSQL_TABLES, MYSQL_TABLES_V27, MYSQL_TABLES_V28, MYSQL_TABLES_V29, MYSQL_TABLES_V30, MYSQL_TABLES_V31, MYSQL_TABLES_V32, MYSQL_TABLES_V33, MYSQL_TABLES_V34, MYSQL_TABLES_V35, MYSQL_TABLES_V36, MYSQL_TABLES_V37, MYSQL_TABLES_V38, MYSQL_TABLES_V39, MYSQL_TABLES_V40, MYSQL_TABLES_V41, MYSQL_TABLES_V42, MYSQL_TABLES_V43, MYSQL_TABLES_V44, MYSQL_TABLES_V45, MYSQL_TABLES_V46, MYSQL_TABLES_V47, MYSQL_TABLES_V49 } from "./mysql/tables";
 import { MYSQL_ARCHIVE_TABLES } from "./mysql/archives";
 
-export const SCHEMA_VERSION = 49;
+export const SCHEMA_VERSION = 50;
+export const schemaFingerprintV49 = createHash("sha256").update(JSON.stringify({ tables: MYSQL_TABLES_V49, archives: MYSQL_ARCHIVE_TABLES, dataRevision: "v49-notification-center" })).digest("hex");
 export const schemaFingerprintV48 = createHash("sha256").update(JSON.stringify({ tables: MYSQL_TABLES_V47, archives: MYSQL_ARCHIVE_TABLES, dataRevision: "v48-pmdoc-v1" })).digest("hex");
 export const schemaFingerprintV47 = createHash("sha256").update(JSON.stringify({ tables: MYSQL_TABLES_V47, archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
 export const schemaFingerprintV46 = createHash("sha256").update(JSON.stringify({ tables: MYSQL_TABLES_V46, archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
@@ -25,7 +26,7 @@ export const schemaFingerprintV37 = createHash("sha256").update(JSON.stringify({
 export const schemaFingerprintV36 = createHash("sha256").update(JSON.stringify({ tables: MYSQL_TABLES_V36, archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
 export const schemaFingerprintV35 = createHash("sha256").update(JSON.stringify({ tables: MYSQL_TABLES_V35, archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
 export const schemaFingerprintV34 = createHash("sha256").update(JSON.stringify({ tables: MYSQL_TABLES_V34, archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
-export const schemaFingerprint = createHash("sha256").update(JSON.stringify({ tables: MYSQL_TABLES, archives: MYSQL_ARCHIVE_TABLES, dataRevision: "v49-notification-center" })).digest("hex");
+export const schemaFingerprint = createHash("sha256").update(JSON.stringify({ tables: MYSQL_TABLES, archives: MYSQL_ARCHIVE_TABLES, dataRevision: "v50-music-link-log-credential" })).digest("hex");
 export const schemaFingerprintV33 = createHash("sha256").update(JSON.stringify({ tables: MYSQL_TABLES_V33, archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
 export const schemaFingerprintV32 = createHash("sha256").update(JSON.stringify({ tables: MYSQL_TABLES_V32, archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
 export const schemaFingerprintV31 = createHash("sha256").update(JSON.stringify({ tables: MYSQL_TABLES_V31, archives: MYSQL_ARCHIVE_TABLES })).digest("hex");

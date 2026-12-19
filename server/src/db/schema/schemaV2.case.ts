@@ -11,7 +11,7 @@ import { prepareSqliteStartup } from "./sqliteStartup";
 import { sqliteExpectedFingerprint, verifySqliteCatalog } from "./sqliteBaseline";
 import { mysqlExpectedFingerprint } from "./validator";
 import { readLatestLedger, VALIDATION_REVISION } from "./ledger";
-import { SCHEMA_VERSION, schemaFingerprint, schemaFingerprintV38, schemaFingerprintV41, schemaFingerprintV42, schemaFingerprintV43, schemaFingerprintV44, schemaFingerprintV45, schemaFingerprintV46 } from "./version";
+import { SCHEMA_VERSION, schemaFingerprint, schemaFingerprintV38, schemaFingerprintV41, schemaFingerprintV42, schemaFingerprintV43, schemaFingerprintV44, schemaFingerprintV45, schemaFingerprintV46, schemaFingerprintV49 } from "./version";
 import { mysqlMigrationRegistry, runMysqlMigrations, type MigrationRow } from "./mysqlMigrationRegistry";
 
 process.env.DB_STARTUP_VALIDATION="FAST";
@@ -48,7 +48,7 @@ test("SQLite V38 to V42 records pending versions and rejects incomplete copy",as
     await db.execute("DROP TABLE download_source_match_cache");
     await db.execute("UPDATE schema_migrations SET version=38,fingerprint=?,validation_revision=NULL",[schemaFingerprintV38]);
     await boot();
-    assert.deepEqual((await db.query<{version:number}>("SELECT version FROM schema_migrations ORDER BY version")).map(x=>x.version),[38,39,40,41,42,43,44,45,46,47,48,49]);
+    assert.deepEqual((await db.query<{version:number}>("SELECT version FROM schema_migrations ORDER BY version")).map(x=>x.version),[38,39,40,41,42,43,44,45,46,47,48,49,50]);
     assert.ok((await verifySqliteCatalog(db)).passed);
     await db.execute("UPDATE app_installation SET transfer_status='incomplete' WHERE id=1");
     await assert.rejects(boot(),(e:{code?:string})=>e.code==="DB_TRANSFER_INCOMPLETE");
@@ -426,6 +426,21 @@ test("SQLite V46 -> V47 adds attachment policy and message moderation/payload co
     assert.equal(mRow?.visibility, "visible");
     assert.equal(mRow?.moderated_by, null);
     assert.equal(mRow?.moderated_at, 0);
+    assert.ok((await verifySqliteCatalog(db)).passed);
+  }finally{await db.close();}
+});
+
+test("SQLite V49 -> V50 adds credential_id to music_link_logs without losing existing rows",async()=>{
+  const {db,boot}=await fixture();
+  try{
+    await db.execute("ALTER TABLE music_link_logs DROP COLUMN credential_id");
+    await db.execute("INSERT INTO music_link_logs(id,created_at,source,purpose,status) VALUES('log-v49',1000,'kg','play','success')");
+    await db.execute("UPDATE schema_migrations SET version=49,fingerprint=?,validation_revision=NULL",[schemaFingerprintV49]);
+    await boot();
+    assert.equal((await readLatestLedger(db))?.version,SCHEMA_VERSION);
+    const row = await db.queryOne<{ id: string; credential_id: string | null }>("SELECT id,credential_id FROM music_link_logs WHERE id='log-v49'");
+    assert.equal(row?.id, "log-v49");
+    assert.equal(row?.credential_id, null);
     assert.ok((await verifySqliteCatalog(db)).passed);
   }finally{await db.close();}
 });

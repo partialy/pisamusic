@@ -57,6 +57,8 @@ export function sanitizeStoredResponseJson(raw: string | null): string | null {
 export class LinkOperationTrace {
   readonly id = randomUUID();
   readonly events: LinkTraceEvent[] = [];
+  readonly credentialIds: string[] = [];
+  cacheHitNoCredential = false;
   cacheStatus: string | null = null;
   url: string | null = null;
   response: string | null = null;
@@ -68,6 +70,17 @@ export class LinkOperationTrace {
     const event={type,at:Date.now(),data};
     if (Buffer.byteLength(JSON.stringify([...this.events,event]),"utf8") > MAX_JSON-1024) { this.truncated=true; return; }
     this.events.push(event);
+  }
+  recordCredential(id: string | null | undefined) {
+    const token = typeof id === "string" && id.trim() ? id.trim() : "anonymous";
+    if (this.credentialIds[this.credentialIds.length - 1] !== token) {
+      this.credentialIds.push(token);
+    }
+  }
+  credentialSummary(): string | null {
+    if (this.credentialIds.length) return bounded(this.credentialIds.join(","), 512);
+    if (this.cacheHitNoCredential) return "no";
+    return null;
   }
   captureResponse(body: unknown, req?: string) { this.response=boundedResponseEnvelope(body, req); }
 }
@@ -85,7 +98,7 @@ export class MusicLinkTrace {
     this.row={id:this.id,created_at:Date.now(),completed_at:null,duration_ms:null,user_id:null,device_id:null,
       device_kind:deviceKind,client_ip:safeLogText(ip,128),source:safeLogId(source,32),song_id:null,purpose,
       requested_quality:null,effective_quality:null,cache_status:null,cache_hit:null,cache_key:null,operation_id:null,status:"processing",
-      http_status:null,error_stage:null,error_code:null,error_message:null,media_url:null,trace_json:null,response_json:null};
+      http_status:null,error_stage:null,error_code:null,error_message:null,media_url:null,trace_json:null,response_json:null,credential_id:null};
   }
   async begin() {
     this.release=trackBusinessRequest(); activeLogIds.add(this.id);
@@ -115,6 +128,20 @@ export class MusicLinkTrace {
     this.row.operation_id=op.id; this.row.cache_key=key; this.row.cache_hit=0;
     this.row.cache_status=joined?"coalesced":op.cacheStatus;
     this.row.media_url=op.url; this.row.response_json=op.response;
+    const opCred = op.credentialSummary();
+    if (opCred) {
+      if (opCred === "no") {
+        if (!this.row.credential_id) this.row.credential_id = "no";
+      } else if (!this.row.credential_id || this.row.credential_id === "no") {
+        this.row.credential_id = opCred;
+      } else {
+        const merged = this.row.credential_id.split(",").filter(Boolean);
+        for (const token of opCred.split(",").filter(Boolean)) {
+          if (merged[merged.length - 1] !== token) merged.push(token);
+        }
+        this.row.credential_id = bounded(merged.join(","), 512);
+      }
+    }
     this.add("operation",{operationId:op.id,cacheKey:key,joined,cacheStatus:op.cacheStatus});
     for (const event of op.events) {
       if (this.events.length >= MAX_EVENTS || Buffer.byteLength(JSON.stringify([...this.events,event]),"utf8")>MAX_JSON-1024) { this.truncated=true; break; }
@@ -129,6 +156,7 @@ export class MusicLinkTrace {
   mergeRemote(row: LinkLogRow) {
     this.row.operation_id=row.operation_id;this.row.cache_key=row.cache_key;this.row.cache_hit=row.cache_hit;this.row.cache_status=row.cache_status;
     this.row.media_url=row.media_url;this.row.response_json=row.response_json;
+    if (row.credential_id) this.row.credential_id = row.credential_id;
     if(row.error_stage)this.setStage(row.error_stage);
     this.failureCode=row.error_code;
     try {

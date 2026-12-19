@@ -1,5 +1,5 @@
 import { DatabaseError, type DbClient } from "../core/types";
-import { musicLinkLogsTable } from "./mysql/musicLinkLogs";
+import { musicLinkLogsTableV49 as musicLinkLogsTable } from "./mysql/musicLinkLogs";
 const VERSION = 23;
 const TASK = "upgrade-v23-music-link-logs";
 
