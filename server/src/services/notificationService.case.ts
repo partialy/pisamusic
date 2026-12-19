@@ -258,3 +258,22 @@ test("16 套内置事件模板均可安全插值发送，且事件开关可一�
     await db.close();
   }
 });
+
+test("20028 template uses standard action and preserves custom layout", async () => {
+  const db = await createFixture();
+  try {
+    const code = "firefly_credential_20028";
+    const initial = (await listAdminNotificationTemplates(db)).find(t => t.code === code)!;
+    const bar = initial.bodyDoc.blocks.find(b => b.type === "action_bar");
+    assert.ok(bar && bar.type === "action_bar");
+    assert.match(bar.actions[0].binding.default, /appeal_20028/);
+    bar.actions[0].label = "Retry";
+    const saved = await saveAdminNotificationTemplate(code, { titleTemplate: initial.titleTemplate, bodyDoc: initial.bodyDoc }, "admin", db);
+    assert.deepEqual(saved.bodyDoc, initial.bodyDoc);
+    const sent = await sendTemplatedNotification({ userId: "u1", templateCode: code, variables: { source: "KG", credentialId: "cred-1" }, db });
+    assert.equal(sent.sent, true);
+    const row = await db.queryOne<{body_doc_json: string}>("SELECT body_doc_json FROM user_notifications WHERE id=?", [sent.notificationId!]);
+    const body = JSON.parse(row!.body_doc_json);
+    assert.equal(body.blocks.find((b: {type: string}) => b.type === "action_bar").actions[0].binding.default, "pm://action/appeal_20028?credentialId=cred-1&notificationId=" + sent.notificationId);
+  } finally { await db.close(); }
+});

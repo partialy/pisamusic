@@ -25,3 +25,5 @@ Admin 路由前缀为 `/api/admin/notifications`，使用管理员 JWT 和系统
 | GET / DELETE | `/records`、`/records/:id` | 分页检索或软删通知明细 |
 
 请求校验及响应见[客户端路由](../../src/routes/notifications.ts)和[管理端路由](../../src/routes/adminNotifications.ts)。
+
+20028 异常停用模板使用标准 PMDoc 动作 `appeal_20028`，不再接受专属申诉配置字段。动作 URI 的查询参数值支持已声明的模板变量，发送时编码并重新校验；`notificationId` 由服务端生成并绑定实际通知编号。已有自定义模板保留其动作布局。

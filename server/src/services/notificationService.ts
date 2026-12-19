@@ -23,6 +23,7 @@ import {
   type NotificationTargetType,
   type UserNotificationRow,
 } from "../db/notificationStore";
+import { validateNotificationTemplate, parseNotificationTemplate, renderNotificationTemplate } from "./notificationTemplateDoc";
 import { normalizePagination } from "../utils/pagination";
 import {
   BUILTIN_NOTIFICATION_TEMPLATES,
@@ -35,11 +36,9 @@ import {
   isPmDocCardTone,
   parseStoredPmDoc,
   PmDocValidationError,
-  renderPmDocTemplate,
   serializeStoredPmDoc,
   validatePmDocForPreset,
   type PmDoc,
-  type PmDocBlock,
   type PmDocCardTone,
 } from "./pmDocService";
 
@@ -85,9 +84,6 @@ export type AdminNotificationTemplateView = {
   titleTemplate: string;
   bodyDoc: PmDoc;
   variables: NotificationTemplateVariable[];
-  supports20028RetryAction: boolean;
-  retry20028ActionEnabled: boolean;
-  retry20028ActionLabel: string;
   enabled: boolean;
   customized: boolean;
   updatedBy: string;
@@ -97,71 +93,6 @@ export type AdminNotificationTemplateView = {
 const VALID_CATEGORIES = new Set<NotificationCategory>(["system", "benefit", "interaction"]);
 const VALID_TARGETS = new Set<NotificationTargetType>(["users", "vip", "all"]);
 const RETRY_20028_TEMPLATE_CODE = "firefly_credential_20028";
-const DEFAULT_RETRY_20028_LABEL = "重新校验并启用";
-const RETRY_20028_URI_TEMPLATE = "pm://action/appeal_20028?credentialId={{credentialId}}&notificationId={{notificationId}}";
-
-function extractRetry20028Config(doc: PmDoc): { enabled: boolean; label: string } {
-  for (const block of doc.blocks) {
-    if (block.type !== "action_bar") continue;
-    const match = block.actions.find(a =>
-      a.binding.default.startsWith("pm://action/appeal_20028"),
-    );
-    if (match) {
-      return { enabled: true, label: match.label.trim() || DEFAULT_RETRY_20028_LABEL };
-    }
-  }
-  return { enabled: false, label: DEFAULT_RETRY_20028_LABEL };
-}
-
-function applyRetry20028ActionToDoc(
-  doc: PmDoc,
-  enabled: boolean,
-  label: string,
-): PmDoc {
-  const cleanLabel = label.trim().slice(0, 100) || DEFAULT_RETRY_20028_LABEL;
-  const filteredBlocks = doc.blocks
-    .map((block): PmDocBlock | null => {
-      if (block.type !== "action_bar") return block;
-      const kept = block.actions.filter(a => !a.binding.default.startsWith("pm://action/appeal_20028"));
-      return kept.length ? { ...block, actions: kept } : null;
-    })
-    .filter((b): b is PmDocBlock => b !== null);
-
-  if (!enabled) {
-    if (filteredBlocks.length) return { ...doc, blocks: filteredBlocks };
-    return {
-      schemaVersion: doc.schemaVersion,
-      blocks: [
-        {
-          type: "action_bar",
-          actions: [
-            {
-              label: "前往萤火计划",
-              binding: { default: "pm://action/open_page?page=credential_contribution&tab=mine" },
-            },
-          ],
-        },
-      ],
-    };
-  }
-
-  const appealAction = {
-    label: cleanLabel,
-    binding: { default: RETRY_20028_URI_TEMPLATE },
-  };
-  const barIdx = filteredBlocks.findIndex(b => b.type === "action_bar");
-  if (barIdx >= 0) {
-    const bar = filteredBlocks[barIdx] as Extract<PmDocBlock, { type: "action_bar" }>;
-    filteredBlocks[barIdx] = {
-      ...bar,
-      actions: [appealAction, ...bar.actions].slice(0, 4),
-    };
-  } else {
-    filteredBlocks.push({ type: "action_bar", actions: [appealAction] });
-  }
-  return { ...doc, blocks: filteredBlocks };
-}
-
 function normalizeCategory(raw: unknown, allowAll = false): NotificationCategory | undefined {
   if (raw === undefined || raw === null || raw === "" || (allowAll && raw === "all")) return undefined;
   if (typeof raw === "string" && VALID_CATEGORIES.has(raw as NotificationCategory)) {
@@ -344,9 +275,7 @@ export async function listAdminNotificationTemplates(
   const storedMap = new Map(stored.map((r) => [r.code, r]));
   return BUILTIN_NOTIFICATION_TEMPLATES.map((builtin) => {
     const custom = storedMap.get(builtin.code);
-    const supports20028RetryAction = builtin.code === RETRY_20028_TEMPLATE_CODE;
     if (!custom) {
-      const retryCfg = supports20028RetryAction ? extractRetry20028Config(builtin.bodyDoc) : { enabled: false, label: DEFAULT_RETRY_20028_LABEL };
       return {
         code: builtin.code,
         category: builtin.category,
@@ -356,17 +285,13 @@ export async function listAdminNotificationTemplates(
         titleTemplate: builtin.titleTemplate,
         bodyDoc: builtin.bodyDoc,
         variables: builtin.variables,
-        supports20028RetryAction,
-        retry20028ActionEnabled: retryCfg.enabled,
-        retry20028ActionLabel: retryCfg.label,
         enabled: true,
         customized: false,
         updatedBy: "",
         updatedAt: 0,
       };
     }
-    const bodyDoc = parseStoredPmDoc(custom.body_doc_json, "notification") ?? builtin.bodyDoc;
-    const retryCfg = supports20028RetryAction ? extractRetry20028Config(bodyDoc) : { enabled: false, label: DEFAULT_RETRY_20028_LABEL };
+    const bodyDoc = parseNotificationTemplate(custom.body_doc_json, builtin.variables) ?? builtin.bodyDoc;
     return {
       code: builtin.code,
       category: custom.category,
@@ -376,9 +301,6 @@ export async function listAdminNotificationTemplates(
       titleTemplate: custom.title_template,
       bodyDoc,
       variables: builtin.variables,
-      supports20028RetryAction,
-      retry20028ActionEnabled: retryCfg.enabled,
-      retry20028ActionLabel: retryCfg.label,
       enabled: Number(custom.enabled) === 1,
       customized: true,
       updatedBy: custom.updated_by,
@@ -401,22 +323,10 @@ export async function saveAdminNotificationTemplate(
   const enabled = rawBody.enabled === undefined ? true : Boolean(rawBody.enabled);
   let bodyDoc: PmDoc;
   try {
-    bodyDoc = validatePmDocForPreset(rawBody.bodyDoc, "notification");
+    bodyDoc = validateNotificationTemplate(rawBody.bodyDoc, builtin.variables);
   } catch (err) {
     if (err instanceof PmDocValidationError) throw new NotificationError(err.message, err.status);
     throw err;
-  }
-
-  if (rawBody.retry20028ActionEnabled !== undefined && code !== RETRY_20028_TEMPLATE_CODE) {
-    throw new NotificationError("20028 重试触发动作仅对 firefly_credential_20028 模板有效");
-  }
-  if (code === RETRY_20028_TEMPLATE_CODE && (rawBody.retry20028ActionEnabled !== undefined || rawBody.retry20028ActionLabel !== undefined)) {
-    const currentRetry = extractRetry20028Config(bodyDoc);
-    const nextEnabled = rawBody.retry20028ActionEnabled === undefined ? currentRetry.enabled : Boolean(rawBody.retry20028ActionEnabled);
-    const nextLabel = typeof rawBody.retry20028ActionLabel === "string" && rawBody.retry20028ActionLabel.trim()
-      ? rawBody.retry20028ActionLabel.trim().slice(0, 100)
-      : currentRetry.label;
-    bodyDoc = applyRetry20028ActionToDoc(bodyDoc, nextEnabled, nextLabel);
   }
 
   const now = Date.now();
@@ -502,7 +412,7 @@ export async function sendTemplatedNotification(params: {
   }
 
   const titleTemplate = stored?.title_template ?? builtin.titleTemplate;
-  const rawDoc = stored ? parseStoredPmDoc(stored.body_doc_json, "notification") ?? builtin.bodyDoc : builtin.bodyDoc;
+  const rawDoc = stored ? parseNotificationTemplate(stored.body_doc_json, builtin.variables) ?? builtin.bodyDoc : builtin.bodyDoc;
   const tone = stored && isPmDocCardTone(stored.tone) ? stored.tone : builtin.tone;
   const category = stored?.category ?? builtin.category;
 
@@ -510,10 +420,11 @@ export async function sendTemplatedNotification(params: {
   for (const [k, v] of Object.entries(params.variables)) {
     if (v !== null && v !== undefined) cleanVars[k] = v;
   }
-  const renderedTitle = interpolatePmDocText(titleTemplate, cleanVars).trim().slice(0, 200) || builtin.name;
-  const renderedDoc = renderPmDocTemplate(rawDoc, cleanVars, "notification");
-  const summary = extractPmDocSummary(renderedDoc, 200);
   const id = randomUUID();
+  cleanVars.notificationId = id;
+  const renderedTitle = interpolatePmDocText(titleTemplate, cleanVars).trim().slice(0, 200) || builtin.name;
+  const renderedDoc = renderNotificationTemplate(rawDoc, cleanVars);
+  const summary = extractPmDocSummary(renderedDoc, 200);
   const now = Date.now();
 
   const inserted = await insertUserNotification(

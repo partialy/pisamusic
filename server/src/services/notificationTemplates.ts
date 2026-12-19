@@ -462,6 +462,7 @@ export const BUILTIN_NOTIFICATION_TEMPLATES: readonly BuiltinNotificationTemplat
     variables: [
       { key: "source", label: "音源", example: "KG" },
       { key: "credentialId", label: "凭据 ID", example: "cred_demo_20028" },
+      { key: "notificationId", label: "通知 ID", example: "notification_demo_20028" },
       { key: "reason", label: "错误说明", example: "请求发生了错误，请重新登录。" },
     ],
     bodyDoc: {
@@ -476,6 +477,7 @@ export const BUILTIN_NOTIFICATION_TEMPLATES: readonly BuiltinNotificationTemplat
         {
           type: "action_bar",
           actions: [
+            { label: "重新校验并启用", binding: { default: "pm://action/appeal_20028?credentialId={{credentialId}}&notificationId={{notificationId}}" } },
             {
               label: "前往萤火计划",
               binding: { default: "pm://action/open_page?page=credential_contribution&tab=mine" },
