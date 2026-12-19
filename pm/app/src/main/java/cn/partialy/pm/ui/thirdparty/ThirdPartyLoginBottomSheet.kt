@@ -77,6 +77,16 @@ internal class ThirdPartyLoginBottomSheet(
         }
 
         binding.sheetTitle.text = title
+        val subtitleRes = when (source) {
+            "kg", "kg-lite" -> R.string.third_party_login_subtitle_kg_kl
+            "wy" -> R.string.third_party_login_subtitle_wy
+            "qq" -> R.string.third_party_login_subtitle_qq
+            else -> null
+        }
+        binding.sheetSubtitle.isVisible = subtitleRes != null
+        if (subtitleRes != null) {
+            binding.sheetSubtitle.setText(subtitleRes)
+        }
         binding.loginModeGroup.isVisible = false
         binding.sourceGroup.isVisible = false
         binding.methodGroup.isVisible = true
@@ -114,9 +124,6 @@ internal class ThirdPartyLoginBottomSheet(
         render()
         startTicker()
         dialog.show()
-        if (source == "wy" || source == "qq") {
-            PmMessage.info(activity, R.string.third_party_accounts_qr_login_hint, durationMs = 4000L, dialog = dialog)
-        }
     }
 
     fun dismiss() {

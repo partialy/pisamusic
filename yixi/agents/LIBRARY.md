@@ -76,7 +76,7 @@
 - 歌单右侧下拉过滤包含 `全部 / 自建 / KG / WY`，左侧为 `添加 / 导入歌单 / 多选` 胶囊组；云盘页已收敛为 WY 单源。
 - 自建歌单使用 `source: "local"`，与已导入的 KG/WY 歌单统一写入 SQLite `user_playlists`（其中仅 `local` 歌单写入 `sync_outbox` 参与跨端同步）；自建歌单歌曲写入 `user_playlist_tracks`，云盘歌曲缓存写入 `user_cloud_songs`。
 - 「三方账号 → 导入歌单」和「我的 → 歌单 → 导入歌单」打开同一 `ThirdPartyPlaylistImportModal.vue`，支持全部/KG/WY/QQ 筛选、搜索、刷新和多选。KG/WY 沿用 `useMineLibraryStore` 的分页与 SQLite 候选缓存；QQ 由 main 使用当前个人凭据拉取自建（uin）及收藏（euin），合并后使用按 Pisa 和 QQ 账号隔离的 main 私有缓存。更换 QQ 账号或注销会清理原候选。导入经 `library:playlists:import` 按来源及 ID 增量写入，QQ 写入前校验会话。
-- 三方账号区将自动刷新周期单列在控制区下方。QQ、网易云打开 `ThirdPartyLoginModal.vue` 时提示扫码失败可使用网页登录。
+- 三方账号区将自动刷新周期单列在控制区下方。`ThirdPartyLoginModal.vue` 打开 KG/KL/WY/QQ 登录弹窗时，在顶部以次要小字副标题展示对应平台的限流与登录方式说明（不再弹出轻提示）。
 - 自建歌单标签存入 `payload_json.tags`，最多 3 个，保存前需要过滤空标签并去重。
 - 歌曲右键 `添加到歌单` 只允许添加到自建歌单；无自建歌单时从弹窗内引导新建，创建完成后继续执行添加。
 - 自建歌单封面通过 `dialog:select-playlist-cover` 选择并缓存到 `app.getPath("userData")/data/covers/playlists`；renderer 不直接读写文件系统。

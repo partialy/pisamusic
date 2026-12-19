@@ -72,7 +72,7 @@
 - 普通本地歌单（含在线转本地副本）的更多菜单在详情下方提供“编辑”，进入 `PlaylistEditActivity`；系统“我的收藏”和 KG/WY 在线歌单不显示编辑。`ui/playlistedit/PlaylistEditViewModel` 使用 SavedStateHandle 保存名称、描述与封面草稿，复用 `updateLocalPlaylistMeta()` 和 playlistsFlow 刷新；名称必填最多 50 字符，描述可空最多 500 字符。封面支持模板、默认或系统图片选择，ImageDecoder 校正方向并规范化为最长边 1024px JPEG；临时图仅预览，提交时生成独立持久图，数据库成功后才清理无引用旧图，失败保留草稿。本地自建歌单支持本机保存并经 `PlaylistCoverUploadManager` 异步上传至账号空间，未登录或跨设备远端资源失效时回退本机副本或默认封面。分享详情页本地封面和网络封面统一复用 PlaylistCoverRequestBinder，公开分享不接受本地文件路径。
 
 - 侧栏“链接导入”复用 `PlaylistLinkImportDialog`，支持粘贴公开歌单链接或完整分享文案。酷狗、网易沿用 `PlaylistShareLinkParser` 的白名单规则及详情页，其中酷狗 `gcid` 还原分享副本身份。`MusicServicePlaylistLinkParser` 支持 QQ 的 `y.qq.com/n/ryqq/playlist/{id}` 和 `y.qq.com/n3/other/pages/details/playlist.html?id={id}`，只保留唯一正整数 ID。QQ 校验详情身份，按固定页大小载入曲目并打开在线详情。入口支持匿名访问，短链接暂不支持，导入失败保留输入，关闭弹窗取消请求。
-- 三方账号管理页的自动刷新周期说明单独占第二行。打开 QQ、网易云登录底部弹窗时，通过弹窗内轻提示说明扫码失败可使用网页登录。
+- 三方账号管理页的自动刷新周期说明单独占第二行。打开 KG/KL/WY/QQ 登录底部弹窗时，在标题下方以次要小字副标题展示对应平台的限流与登录方式说明（不再弹出轻提示）。
 
 - 单模块：`:app`
 - 主要语言：Kotlin，保留少量 Java
