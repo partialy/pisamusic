@@ -9,6 +9,9 @@ import {
 describe("Yixi Native Quick Actions V2", () => {
   it("validates desktop-supported pages, dialogs, settings, and faq URIs", () => {
     expect(DESKTOP_SUPPORTED_PAGES.has("home")).toBe(true);
+    expect(DESKTOP_SUPPORTED_PAGES.has("contact_author")).toBe(true);
+    expect(DESKTOP_SUPPORTED_PAGES.has("lan_link")).toBe(true);
+    expect(DESKTOP_SUPPORTED_PAGES.has("custom_source")).toBe(true);
     expect(DESKTOP_SUPPORTED_PAGES.has("downloads")).toBe(true);
     expect(DESKTOP_SUPPORTED_PAGES.has("labs_settings")).toBe(true);
     expect(DESKTOP_SUPPORTED_PAGES.has("audio_analysis")).toBe(true);
@@ -27,6 +30,11 @@ describe("Yixi Native Quick Actions V2", () => {
     expect(isDesktopActionSupportedUri("pm://action/open_page?page=shortcut_settings")).toBe(true);
     expect(isDesktopActionSupportedUri("pm://action/open_page?page=desktop_lyric_settings")).toBe(true);
     expect(isDesktopActionSupportedUri("pm://action/open_page?page=labs_settings")).toBe(true);
+    expect(isDesktopActionSupportedUri("pm://action/open_page?page=contact_author")).toBe(true);
+    expect(isDesktopActionSupportedUri("pm://action/open_page?page=lan_link")).toBe(true);
+    expect(isDesktopActionSupportedUri("pm://action/open_page?page=custom_source")).toBe(true);
+    expect(isDesktopActionSupportedUri("pm://action/open_setting?section=diagnostics&item=custom_source")).toBe(true);
+    expect(isDesktopActionSupportedUri("pm://action/search?keyword=%E7%A8%BB%E9%A6%99&source=kg-lite")).toBe(true);
     expect(isDesktopActionSupportedUri("pm://action/open_page?page=permission_settings")).toBe(false);
     expect(isDesktopActionSupportedUri("pm://action/open_page?page=register")).toBe(false);
     expect(isDesktopActionSupportedUri("pm://action/open_page?page=download_settings&tab=faq")).toBe(false);

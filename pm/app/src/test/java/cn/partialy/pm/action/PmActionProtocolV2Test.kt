@@ -42,6 +42,9 @@ class PmActionProtocolV2Test {
     @Test
     fun pageAndSettingRoutersCoverV2Targets() {
         assertTrue(PmPageActionRouter.supports("home"))
+        assertTrue(PmPageActionRouter.supports("contact_author"))
+        assertTrue(PmPageActionRouter.supports("lan_link"))
+        assertTrue(PmPageActionRouter.supports("custom_source"))
         assertTrue(PmPageActionRouter.supports("audio_effects"))
         assertTrue(PmPageActionRouter.supports("basic_audio_effects"))
         assertTrue(PmPageActionRouter.supports("audio_effect_peq"))
@@ -69,8 +72,14 @@ class PmActionProtocolV2Test {
         assertTrue(PmSettingActionRouter.supports("download", "write_lyrics"))
         assertTrue(PmSettingActionRouter.supports("appearance", "layout_mode"))
         assertTrue(PmSettingActionRouter.supports("appearance", "header_feather_height"))
+        assertTrue(PmSettingActionRouter.supports("diagnostics", "custom_source"))
         assertTrue(PmSettingActionRouter.supports("diagnostics", "nfc_center"))
         assertTrue(PmSettingActionRouter.supports("diagnostics", "fault_report"))
+
+        val searchKgLite = PmActionProtocol.parse("pm://action/search?keyword=%E7%A8%BB%E9%A6%99&source=kg-lite")
+        assertEquals("kg-lite", searchKgLite.params["source"])
+        assertTrue(PmActionProtocol.supports(searchKgLite, "android"))
+        assertTrue(PmActionProtocol.supports(searchKgLite, "desktop"))
         assertFalse(PmSettingActionRouter.supports("download", "layout_mode"))
         assertFalse(PmSettingActionRouter.supports("appearance", "perf_panel"))
     }
