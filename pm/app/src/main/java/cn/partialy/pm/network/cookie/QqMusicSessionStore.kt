@@ -25,6 +25,7 @@ import javax.inject.Singleton
 class QqMusicSessionStore @Inject constructor(
     @ApplicationContext private val context: Context,
     private val playlistCandidates: ThirdPartyPlaylistCandidateStore,
+    private val favoriteStore: cn.partialy.pm.thirdpartyfav.ThirdPartyFavoriteStore,
 ) {
     private var revision = 0L
     private val mutableChanges = MutableStateFlow(0L)
@@ -88,7 +89,11 @@ class QqMusicSessionStore @Inject constructor(
 
     internal fun save(attempt: Attempt, candidate: QqMusicSession): Boolean = synchronized(AccountSessionStore.libraryBoundary) {
         if (!isCurrent(attempt)) return@synchronized false
-        read()?.takeIf { it.userId != candidate.userId }?.let { playlistCandidates.clearSource(playlistCacheSource(it)) }
+        read()?.takeIf { it.userId != candidate.userId }?.let {
+            val oldScope = playlistCacheSource(it)
+            playlistCandidates.clearSource(oldScope)
+            favoriteStore.clearScope(oldScope)
+        }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, requireNotNull(key(true)))
         val data = JSONObject().put("cookie", candidate.cookie).put("userId", candidate.userId).toString().toByteArray(Charsets.UTF_8)
@@ -120,7 +125,11 @@ class QqMusicSessionStore @Inject constructor(
     }
     fun hasSession(): Boolean = read() != null
     fun clear() = synchronized(AccountSessionStore.libraryBoundary) {
-        read()?.let { playlistCandidates.clearSource(playlistCacheSource(it)) }
+        read()?.let {
+            val oldScope = playlistCacheSource(it)
+            playlistCandidates.clearSource(oldScope)
+            favoriteStore.clearScope(oldScope)
+        }
         revision++
         file().delete()
         mutableChanges.update { it + 1 }
