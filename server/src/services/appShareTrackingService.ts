@@ -29,6 +29,10 @@ import { readPublicAppShare, renderAppShareCopy } from "./appShareService";
 import { readAppShareConfig } from "../db/appShareStore";
 import { readReleaseFileById } from "../db/configStore";
 import { releaseStorageUrl } from "./storage/objectStorage";
+import {
+  UpdateDownloadProxyError,
+  resolveReleaseProxyDownloadUrl,
+} from "./storage/updateDownloadProxyService";
 export class AppShareTrackingError extends Error {
   constructor(
     message: string,
@@ -231,12 +235,26 @@ export async function trackWebsiteDownload(req: Request, input: DownloadRecordIn
 export async function resolveTrackedDownloadTarget(
   downloadUrl: string,
   fileRecordId: string | null,
+  options?: { useBackupProxy?: boolean },
 ): Promise<string> {
   if (fileRecordId) {
     const file = (await readReleaseFileById(fileRecordId));
     if (!file || file.status !== "uploaded")
       throw new AppShareTrackingError("安装包不存在或已删除", 404);
+    if (options?.useBackupProxy) {
+      try {
+        return (await resolveReleaseProxyDownloadUrl(file)).url;
+      } catch (err) {
+        if (err instanceof UpdateDownloadProxyError) {
+          throw new AppShareTrackingError(err.message, err.status);
+        }
+        throw err;
+      }
+    }
     return await releaseStorageUrl(file);
+  }
+  if (options?.useBackupProxy) {
+    throw new AppShareTrackingError("当前安装包不支持加速代理下载", 404);
   }
   // 根相对站内安装包地址是既有配置能力；拒绝协议相对地址及反斜杠，避免变成站外跳转。
   const isRootRelative = downloadUrl.startsWith("/");
