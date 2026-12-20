@@ -84,6 +84,7 @@ class MusicCookieManager @Inject constructor(
             )
             if (accountSwitched) {
                 ThirdPartyPlaylistCandidateStore.clearSourceInDb(db, normalized)
+                cn.partialy.pm.thirdpartyfav.ThirdPartyFavoriteStore.clearScopeInDb(db, normalized)
             }
             sessions[normalized] = session
             loaded = true
@@ -99,6 +100,7 @@ class MusicCookieManager @Inject constructor(
             val db = helper.writableDatabase
             db.delete(TABLE, "source = ?", arrayOf(normalized))
             ThirdPartyPlaylistCandidateStore.clearSourceInDb(db, normalized)
+            cn.partialy.pm.thirdpartyfav.ThirdPartyFavoriteStore.clearScopeInDb(db, normalized)
             sessions.remove(normalized)
             loaded = true
             invalidateValidationLocked(normalized)
@@ -111,6 +113,7 @@ class MusicCookieManager @Inject constructor(
             val db = helper.writableDatabase
             db.delete(TABLE, null, null)
             ThirdPartyPlaylistCandidateStore.clearAllInDb(db)
+            cn.partialy.pm.thirdpartyfav.ThirdPartyFavoriteStore.clearKgWyInDb(db)
             sessions.clear()
             loaded = true
             sources.forEach(::invalidateValidationLocked)

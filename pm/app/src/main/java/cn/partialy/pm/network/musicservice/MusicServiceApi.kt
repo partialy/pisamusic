@@ -145,6 +145,16 @@ interface MusicServiceApi {
         @Tag runtime: ConfigManager.RuntimeBootstrapState,
         @Query("platform") platform: String,
     ): MusicServiceResponse<List<MusicServiceQuality>>
+
+    @Headers("Cache-Control: no-store", "X-ApiCache-Bypass: 1")
+    @GET("api/v1/{source}/user/favorite/songs")
+    suspend fun getUserFavoriteSongs(
+        @Tag runtime: ConfigManager.RuntimeBootstrapState,
+        @Path("source") source: String,
+        @Header("X-Music-Credential") cookie: String,
+        @Query("offset") offset: Int,
+        @Query("limit") limit: Int,
+    ): MusicServiceResponse<ThirdPartyFavoritePageData>
 }
 
 @Keep
@@ -155,6 +165,29 @@ data class MusicServiceResponse<T>(
     val code: Int?,
     val success: Boolean?,
     val data: T?,
+    val msg: String? = null,
+)
+
+@Keep
+data class ThirdPartyFavoritePageData(
+    val source: String?,
+    val list: List<ThirdPartyFavoriteTrackDto>?,
+    val total: Int?,
+    val offset: Int?,
+    val limit: Int?,
+    val hasMore: Boolean?,
+)
+
+@Keep
+data class ThirdPartyFavoriteTrackDto(
+    val source: String?,
+    val id: String?,
+    val name: String?,
+    val singer: String?,
+    val album: String?,
+    val cover: String?,
+    val duration: Long?,
+    val playback: JsonObject?,
 )
 
 @Keep
