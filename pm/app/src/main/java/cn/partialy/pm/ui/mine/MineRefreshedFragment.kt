@@ -3,6 +3,7 @@ package cn.partialy.pm.ui.mine
 import cn.partialy.pm.player.history.QueueOriginMetadata
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -35,7 +36,12 @@ import cn.partialy.pm.activity.LoginActivity
 import cn.partialy.pm.activity.LovedSongsPlaylistActivity
 import cn.partialy.pm.activity.MainActivity
 import cn.partialy.pm.activity.PlaylistManagementActivity
+import cn.partialy.pm.activity.ThirdPartyAccountsActivity
+import cn.partialy.pm.activity.ThirdPartyFavoritesActivity
 import cn.partialy.pm.activity.ThirdPartyPlaylistImportActivity
+import cn.partialy.pm.thirdpartyfav.ThirdPartyFavoriteSource
+import cn.partialy.pm.thirdpartyfav.ThirdPartyFavoriteSummary
+import cn.partialy.pm.thirdpartyfav.ThirdPartyFavoritesRepository
 import cn.partialy.pm.databinding.FragmentMineRefreshedBinding
 import cn.partialy.pm.ui.widget.PmCapsuleItem
 import cn.partialy.pm.ui.widget.PmCapsuleStyle
@@ -99,6 +105,7 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
     @Inject lateinit var localSongStore: LocalSongStore
     @Inject lateinit var downloadTaskRepository: DownloadTaskRepository
     @Inject lateinit var musicController: MusicController
+    @Inject lateinit var thirdPartyFavoritesRepository: ThirdPartyFavoritesRepository
 
     private var _binding: FragmentMineRefreshedBinding? = null
     private val binding get() = _binding!!
@@ -219,6 +226,9 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         refreshProfileBackground()
         refreshAccountHeader()
         refreshLocalMusicCount()
+        viewLifecycleOwner.lifecycleScope.launch {
+            thirdPartyFavoritesRepository.refreshSummariesFromDisk()
+        }
         if ((activity as? MainActivity)?.isMineContentActive() == true) {
             restoreSystemBarStyleForCurrentHeader()
         }
@@ -375,6 +385,7 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
     }
 
     private fun setupAssetCards() {
+        binding.cardFavoriteSongsShell.clipToOutline = true
         binding.cardFavoriteSongs.setOnClickListener {
             LovedSongsPlaylistActivity.start(requireActivity())
         }
@@ -404,6 +415,23 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         }
         binding.cardDownloads.setOnClickListener {
             DownloadManagementActivity.start(requireActivity())
+        }
+        bindThirdPartyFavoriteCard(binding.cardKgFavorites, ThirdPartyFavoriteSource.KG)
+        bindThirdPartyFavoriteCard(binding.cardWyFavorites, ThirdPartyFavoriteSource.WY)
+        bindThirdPartyFavoriteCard(binding.cardQqFavorites, ThirdPartyFavoriteSource.QQ)
+    }
+
+    private fun bindThirdPartyFavoriteCard(card: View, source: ThirdPartyFavoriteSource) {
+        card.setOnClickListener {
+            if (!thirdPartyFavoritesRepository.isLoggedIn(source)) {
+                PmMessage.info(
+                    requireActivity(),
+                    getString(R.string.mine_third_party_fav_login_required, source.badgeText),
+                )
+                ThirdPartyAccountsActivity.start(requireActivity(), source.songType)
+                return@setOnClickListener
+            }
+            ThirdPartyFavoritesActivity.start(requireActivity(), source)
         }
     }
 
@@ -583,10 +611,34 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
                         _binding?.downloadsCountText?.text = getString(R.string.mine_refreshed_count_songs, completed)
                     }
                 }
+                launch {
+                    thirdPartyFavoritesRepository.summariesFlow.collect { summaries ->
+                        val b = _binding ?: return@collect
+                        applyThirdPartySummary(b.kgFavoritesSubText, summaries[ThirdPartyFavoriteSource.KG])
+                        applyThirdPartySummary(b.wyFavoritesSubText, summaries[ThirdPartyFavoriteSource.WY])
+                        applyThirdPartySummary(b.qqFavoritesSubText, summaries[ThirdPartyFavoriteSource.QQ])
+                    }
+                }
             }
         }
         loveManager.preloadFromDiskAsync()
         playlistCollectionManager.preloadIndexFromDiskAsync()
+    }
+
+    private fun applyThirdPartySummary(target: TextView, summary: ThirdPartyFavoriteSummary?) {
+        val synced = summary != null && summary.loggedIn && summary.hasSynced
+        target.text = when {
+            summary == null || !summary.loggedIn -> getString(R.string.mine_third_party_fav_not_logged_in)
+            summary.hasSynced -> getString(R.string.mine_refreshed_count_songs, summary.songCount)
+            else -> getString(R.string.mine_third_party_fav_tap_to_sync)
+        }
+        target.setTextColor(
+            ContextCompat.getColor(
+                target.context,
+                if (synced) R.color.mine_refreshed_text_primary else R.color.mine_refreshed_text_secondary,
+            ),
+        )
+        target.setTypeface(null, if (synced) Typeface.BOLD else Typeface.NORMAL)
     }
 
     private fun refreshLocalMusicCount() {

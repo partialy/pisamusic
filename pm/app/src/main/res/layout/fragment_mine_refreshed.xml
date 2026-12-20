@@ -179,23 +179,21 @@
                     android:paddingTop="16dp"
                     android:paddingBottom="6dp">
 
-                    <!-- Hero 宽幅卡：我的收藏（Rose 珊瑚红 · 单层零嵌套） -->
+                    <!-- Hero 宽幅卡：我的收藏（Rose 珊瑚红 · 底部融合 KG / WY / QQ 三等分入口） -->
                     <FrameLayout
-                        android:id="@+id/cardFavoriteSongs"
+                        android:id="@+id/cardFavoriteSongsShell"
                         android:layout_width="match_parent"
-                        android:layout_height="88dp"
-                        android:background="@drawable/bg_mine_card_rose"
-                        android:clickable="true"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_mine_card_rose_surface"
                         android:clipChildren="true"
-                        android:clipToPadding="false"
-                        android:focusable="true">
+                        android:clipToPadding="false">
 
                         <ImageView
-                            android:layout_width="80dp"
-                            android:layout_height="80dp"
-                            android:layout_gravity="bottom|end"
-                            android:layout_marginEnd="46dp"
-                            android:layout_marginBottom="-16dp"
+                            android:layout_width="78dp"
+                            android:layout_height="78dp"
+                            android:layout_gravity="top|end"
+                            android:layout_marginTop="20dp"
+                            android:layout_marginEnd="44dp"
                             android:contentDescription="@null"
                             android:importantForAccessibility="no"
                             android:src="@drawable/ic_love_fill_24"
@@ -203,86 +201,236 @@
 
                         <LinearLayout
                             android:layout_width="match_parent"
-                            android:layout_height="match_parent"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal"
-                            android:paddingHorizontal="15dp">
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical">
 
-                            <FrameLayout
-                                android:layout_width="44dp"
-                                android:layout_height="44dp"
-                                android:background="@drawable/bg_mine_icon_rose">
-
-                                <ImageView
-                                    android:layout_width="22dp"
-                                    android:layout_height="22dp"
-                                    android:layout_gravity="center"
-                                    android:contentDescription="@null"
-                                    app:tint="@android:color/white"
-                                    android:src="@drawable/ic_love_fill_24" />
-                            </FrameLayout>
-
+                            <!-- 顶部主区：我的收藏 -->
                             <LinearLayout
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_marginHorizontal="12dp"
-                                android:layout_weight="1"
-                                android:orientation="vertical">
+                                android:id="@+id/cardFavoriteSongs"
+                                android:layout_width="match_parent"
+                                android:layout_height="78dp"
+                                android:background="@drawable/bg_mine_rose_cell_ripple"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal"
+                                android:paddingHorizontal="14dp">
+
+                                <FrameLayout
+                                    android:layout_width="42dp"
+                                    android:layout_height="42dp"
+                                    android:background="@drawable/bg_mine_icon_rose">
+
+                                    <ImageView
+                                        android:layout_width="20dp"
+                                        android:layout_height="20dp"
+                                        android:layout_gravity="center"
+                                        android:contentDescription="@null"
+                                        android:src="@drawable/ic_love_fill_24"
+                                        app:tint="@android:color/white" />
+                                </FrameLayout>
 
                                 <LinearLayout
-                                    android:layout_width="match_parent"
+                                    android:layout_width="0dp"
                                     android:layout_height="wrap_content"
-                                    android:gravity="bottom"
-                                    android:orientation="horizontal">
+                                    android:layout_marginHorizontal="12dp"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical">
+
+                                    <LinearLayout
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:gravity="bottom"
+                                        android:orientation="horizontal">
+
+                                        <TextView
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:includeFontPadding="false"
+                                            android:text="@string/my_favorites"
+                                            android:textColor="@color/mine_refreshed_text_primary"
+                                            android:textSize="15.5sp"
+                                            android:textStyle="bold" />
+
+                                        <TextView
+                                            android:id="@+id/favSongsCountText"
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:layout_marginStart="6dp"
+                                            android:includeFontPadding="false"
+                                            android:textColor="@color/mine_card_rose_accent"
+                                            android:textSize="12sp"
+                                            android:textStyle="bold"
+                                            tools:text="40 首" />
+                                    </LinearLayout>
 
                                     <TextView
-                                        android:layout_width="wrap_content"
+                                        android:id="@+id/favSongsSubText"
+                                        android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
+                                        android:layout_marginTop="4dp"
+                                        android:ellipsize="end"
+                                        android:maxLines="1"
+                                        android:text="@string/mine_refreshed_fav_empty_sub"
+                                        android:textColor="@color/mine_refreshed_text_secondary"
+                                        android:textSize="11.5sp"
+                                        tools:text="最近喜欢 · 出现又离开 - 梁博" />
+                                </LinearLayout>
+
+                                <!-- 白色三角向右补偿 1dp，使图形重心与圆底居中。 -->
+                                <ImageButton
+                                    android:id="@+id/favQuickPlayButton"
+                                    android:layout_width="36dp"
+                                    android:layout_height="36dp"
+                                    android:background="@drawable/bg_mine_quick_play_rose"
+                                    android:contentDescription="@string/mine_refreshed_fav_play_cd"
+                                    android:paddingLeft="8dp"
+                                    android:paddingTop="7dp"
+                                    android:paddingRight="6dp"
+                                    android:paddingBottom="7dp"
+                                    android:scaleType="fitCenter"
+                                    android:src="@drawable/ic_play_anim_24"
+                                    app:tint="@android:color/white" />
+                            </LinearLayout>
+
+                            <!-- 淡粉色横分割线 -->
+                            <View
+                                android:layout_width="match_parent"
+                                android:layout_height="1dp"
+                                android:layout_marginHorizontal="14dp"
+                                android:background="@color/mine_card_rose_divider" />
+
+                            <!-- 底部三方融合条：KG / WY / QQ -->
+                            <LinearLayout
+                                android:id="@+id/thirdPartyFavoritesRow"
+                                android:layout_width="match_parent"
+                                android:layout_height="42dp"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <LinearLayout
+                                    android:id="@+id/cardKgFavorites"
+                                    android:layout_width="0dp"
+                                    android:layout_height="match_parent"
+                                    android:layout_weight="1"
+                                    android:background="@drawable/bg_mine_rose_cell_ripple"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:gravity="center"
+                                    android:orientation="horizontal"
+                                    android:paddingHorizontal="6dp">
+
+                                    <TextView
+                                        android:layout_width="22dp"
+                                        android:layout_height="22dp"
+                                        android:background="@drawable/bg_mine_tp_badge_kg"
+                                        android:gravity="center"
                                         android:includeFontPadding="false"
-                                        android:text="@string/my_favorites"
-                                        android:textColor="@color/mine_refreshed_text_primary"
-                                        android:textSize="16sp"
+                                        android:text="KG"
+                                        android:textColor="@android:color/white"
+                                        android:textSize="9.5sp"
                                         android:textStyle="bold" />
 
                                     <TextView
-                                        android:id="@+id/favSongsCountText"
+                                        android:id="@+id/kgFavoritesSubText"
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
-                                        android:layout_marginStart="7dp"
+                                        android:layout_marginStart="6dp"
+                                        android:ellipsize="end"
                                         android:includeFontPadding="false"
-                                        android:textColor="@color/mine_card_rose_accent"
+                                        android:maxLines="1"
+                                        android:text="@string/mine_third_party_fav_not_logged_in"
+                                        android:textColor="@color/mine_refreshed_text_secondary"
                                         android:textSize="12sp"
-                                        android:textStyle="bold"
-                                        tools:text="328 首" />
+                                        tools:text="未登录" />
                                 </LinearLayout>
 
-                                <TextView
-                                    android:id="@+id/favSongsSubText"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginTop="4dp"
-                                    android:ellipsize="end"
-                                    android:maxLines="1"
-                                    android:text="@string/mine_refreshed_fav_empty_sub"
-                                    android:textColor="@color/mine_refreshed_text_secondary"
-                                    android:textSize="12sp"
-                                    tools:text="最近喜欢 · 出现又离开 - 梁博" />
-                            </LinearLayout>
+                                <View
+                                    android:layout_width="1dp"
+                                    android:layout_height="match_parent"
+                                    android:layout_marginVertical="11dp"
+                                    android:background="@color/mine_card_rose_divider" />
 
-                            <!-- 白色三角向右补偿 1dp，使图形重心与圆底居中。 -->
-                            <ImageButton
-                                android:id="@+id/favQuickPlayButton"
-                                android:layout_width="38dp"
-                                android:layout_height="38dp"
-                                android:background="@drawable/bg_mine_quick_play_rose"
-                                android:contentDescription="@string/mine_refreshed_fav_play_cd"
-                                android:paddingLeft="8dp"
-                                android:paddingTop="7dp"
-                                android:paddingRight="6dp"
-                                android:paddingBottom="7dp"
-                                android:scaleType="fitCenter"
-                                app:tint="@android:color/white"
-                                android:src="@drawable/ic_play_anim_24" />
+                                <LinearLayout
+                                    android:id="@+id/cardWyFavorites"
+                                    android:layout_width="0dp"
+                                    android:layout_height="match_parent"
+                                    android:layout_weight="1"
+                                    android:background="@drawable/bg_mine_rose_cell_ripple"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:gravity="center"
+                                    android:orientation="horizontal"
+                                    android:paddingHorizontal="6dp">
+
+                                    <TextView
+                                        android:layout_width="22dp"
+                                        android:layout_height="22dp"
+                                        android:background="@drawable/bg_mine_tp_badge_wy"
+                                        android:gravity="center"
+                                        android:includeFontPadding="false"
+                                        android:text="WY"
+                                        android:textColor="@android:color/white"
+                                        android:textSize="9.5sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:id="@+id/wyFavoritesSubText"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="6dp"
+                                        android:ellipsize="end"
+                                        android:includeFontPadding="false"
+                                        android:maxLines="1"
+                                        android:text="@string/mine_third_party_fav_not_logged_in"
+                                        android:textColor="@color/mine_refreshed_text_secondary"
+                                        android:textSize="12sp"
+                                        tools:text="未登录" />
+                                </LinearLayout>
+
+                                <View
+                                    android:layout_width="1dp"
+                                    android:layout_height="match_parent"
+                                    android:layout_marginVertical="11dp"
+                                    android:background="@color/mine_card_rose_divider" />
+
+                                <LinearLayout
+                                    android:id="@+id/cardQqFavorites"
+                                    android:layout_width="0dp"
+                                    android:layout_height="match_parent"
+                                    android:layout_weight="1"
+                                    android:background="@drawable/bg_mine_rose_cell_ripple"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:gravity="center"
+                                    android:orientation="horizontal"
+                                    android:paddingHorizontal="6dp">
+
+                                    <TextView
+                                        android:layout_width="22dp"
+                                        android:layout_height="22dp"
+                                        android:background="@drawable/bg_mine_tp_badge_qq"
+                                        android:gravity="center"
+                                        android:includeFontPadding="false"
+                                        android:text="QQ"
+                                        android:textColor="@android:color/white"
+                                        android:textSize="9.5sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:id="@+id/qqFavoritesSubText"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="6dp"
+                                        android:ellipsize="end"
+                                        android:includeFontPadding="false"
+                                        android:maxLines="1"
+                                        android:text="@string/mine_third_party_fav_not_logged_in"
+                                        android:textColor="@color/mine_refreshed_text_secondary"
+                                        android:textSize="12sp"
+                                        tools:text="224 首" />
+                                </LinearLayout>
+                            </LinearLayout>
                         </LinearLayout>
                     </FrameLayout>
 
