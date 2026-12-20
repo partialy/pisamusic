@@ -28,6 +28,7 @@ class OnlinePlaylistBatchTrackLoader @Inject constructor(
     private val kgRepository: KgRepository,
     private val wyRepository: WyCookieRepository,
     private val musicServiceRepository: cn.partialy.pm.network.musicservice.MusicServiceRepository,
+    private val thirdPartyFavoritesRepository: cn.partialy.pm.thirdpartyfav.ThirdPartyFavoritesRepository,
 ) {
     @Suppress("UNUSED_PARAMETER")
     suspend fun load(
@@ -38,6 +39,12 @@ class OnlinePlaylistBatchTrackLoader @Inject constructor(
         publicOnly: Boolean = false,
         publish: suspend (OnlinePlaylistLoadState) -> Unit,
     ) = withContext(Dispatchers.IO) {
+        val tpFavoriteSource = cn.partialy.pm.thirdpartyfav.ThirdPartyFavoriteSource.fromBatchPlaylistId(playlistId)
+        if (tpFavoriteSource != null) {
+            val rows = thirdPartyFavoritesRepository.readCachedSongs(tpFavoriteSource)
+            publish(OnlinePlaylistLoadState(rows, complete = true, readCount = rows.size))
+            return@withContext
+        }
         val musicSource = cn.partialy.pm.network.musicservice.MusicServiceSource.forSongType(source)
         if (musicSource != null) {
             try {
