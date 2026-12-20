@@ -39,6 +39,7 @@ import cn.partialy.pm.activity.LoginActivity
 import cn.partialy.pm.activity.LovedSongsPlaylistActivity
 import cn.partialy.pm.activity.MainActivity
 import cn.partialy.pm.activity.PlaylistManagementActivity
+import cn.partialy.pm.activity.SearchActivity
 import cn.partialy.pm.activity.ThirdPartyAccountsActivity
 import cn.partialy.pm.activity.ThirdPartyFavoritesActivity
 import cn.partialy.pm.activity.ThirdPartyPlaylistImportActivity
@@ -74,6 +75,7 @@ import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.widget.PmAnimatedTextTabs
 import cn.partialy.pm.ui.widget.PmSearchExpandController
 import cn.partialy.pm.utils.LocalSongStore
+import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.utils.loveUtil.LoveManager
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
 import coil.load
@@ -134,6 +136,17 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
     private var searchOpen = false
     private var dynamicSources: List<String> = emptyList()
     private var lastResponsiveKey: String? = null
+    private var tabletLocalMusicCount = 0
+    private var tabletCompletedDownloadCount = 0
+
+    private val isTabletLayout: Boolean
+        get() = _binding?.mineTabletHeaderContent != null
+
+    override val isTabletGalleryHost: Boolean
+        get() = isTabletLayout
+
+    private val _isGridViewModeFlow = MutableStateFlow(true)
+    override val isGridViewModeFlow: StateFlow<Boolean> = _isGridViewModeFlow.asStateFlow()
 
     private val _searchQueryFlow = MutableStateFlow("")
     override val searchQueryFlow: StateFlow<String> = _searchQueryFlow.asStateFlow()
@@ -194,7 +207,14 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
             pendingTabIndex = null
         }
 
-        topChromeHeightPx = resources.getDimensionPixelSize(R.dimen.home_header_bar_height)
+        topChromeHeightPx = if (isTabletLayout) {
+            dp(56)
+        } else {
+            resources.getDimensionPixelSize(R.dimen.home_header_bar_height)
+        }
+        if (isTabletLayout) {
+            _isGridViewModeFlow.value = SettingsPrefs.isMineTabletPlaylistGridMode(requireContext())
+        }
         binding.headerGlassView.applyAppearanceFromPrefs()
         binding.headerGlassView.bindBackdropSource(binding.backdropContainer)
         binding.sourceFilterScroll.setStyle(PmCapsuleStyle.MINE_NORMAL)
@@ -335,7 +355,12 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
             b.vipExpiryTextView.contentDescription = null
             b.vipExpiryTextView.isVisible = false
         }
-        cn.partialy.pm.ui.credentialcontribution.bindContributorBadge(b.contributorBadge, session.user, session.loggedIn, onPhoto = true)
+        cn.partialy.pm.ui.credentialcontribution.bindContributorBadge(
+            b.contributorBadge,
+            session.user,
+            session.loggedIn,
+            onPhoto = !isTabletLayout && hasPhotoBackground,
+        )
         applyListeningSummary()
         renderNotificationEntry()
     }
@@ -353,7 +378,11 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
     }
 
     private fun setupInsets(root: View) {
-        val baseHeaderHeightPx = resources.getDimensionPixelSize(R.dimen.home_header_bar_height)
+        val baseHeaderHeightPx = if (isTabletLayout) {
+            dp(56)
+        } else {
+            resources.getDimensionPixelSize(R.dimen.home_header_bar_height)
+        }
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             statusBarTopPx = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
             val safeHoriz = insets.getInsets(
@@ -368,12 +397,20 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
                 statusBarTopPx = statusBarTopPx,
             )
             binding.statusBarSpacer.updateLayoutParams { height = statusBarTopPx }
-            binding.headerBar.updatePadding(left = safeLeftPx, right = safeRightPx)
-            binding.stickyPlaylistShell.updatePadding(left = safeLeftPx, right = safeRightPx)
-            binding.mineSheetBody.updatePadding(
-                left = dp(16) + safeLeftPx,
-                right = dp(16) + safeRightPx,
-            )
+            if (isTabletLayout) {
+                binding.headerBar.updatePadding(left = dp(36) + safeLeftPx, right = dp(36) + safeRightPx)
+                binding.stickyPlaylistShell.updatePadding(left = safeLeftPx, right = safeRightPx)
+                binding.mineTabletHeaderContent?.updatePadding(top = metrics.overlayHeightPx + dp(2))
+                binding.profileHeroStage.updatePadding(left = dp(36) + safeLeftPx, right = dp(36) + safeRightPx)
+                binding.mineSheetBody.updatePadding(left = dp(36) + safeLeftPx, right = dp(36) + safeRightPx)
+            } else {
+                binding.headerBar.updatePadding(left = safeLeftPx, right = safeRightPx)
+                binding.stickyPlaylistShell.updatePadding(left = safeLeftPx, right = safeRightPx)
+                binding.mineSheetBody.updatePadding(
+                    left = dp(16) + safeLeftPx,
+                    right = dp(16) + safeRightPx,
+                )
+            }
             binding.mineCollapsingHeader.minimumHeight = metrics.collapsingMinimumHeightPx
             topChromeHeightPx = metrics.overlayHeightPx
             syncResponsiveLayout(force = true)
@@ -391,15 +428,33 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         binding.mineNotificationButton.setOnClickListener {
             openNotificationEntry()
         }
+        binding.mineTabletGlobalSearchPill?.setOnClickListener {
+            SearchActivity.start(requireActivity())
+        }
         binding.profileIdentityContainer.setOnClickListener { openAccountEntry() }
         binding.mineHeaderAccountEntry.setOnClickListener { openAccountEntry() }
+        if (isTabletLayout) {
+            binding.mineTabletHeadingText?.alpha = 1f
+            binding.mineTabletHeadingText?.translationY = 0f
+            binding.mineHeaderAccountEntry.alpha = 0f
+            binding.mineHeaderAccountEntry.translationY = dp(8).toFloat()
+        }
     }
 
     private fun setupBackgroundController() {
+        if (isTabletLayout) {
+            hasPhotoBackground = false
+            usePhotoWhiteIcons = false
+            binding.mineAmbientBackdrop.isVisible = true
+            binding.mineSheetBody.background = null
+            binding.profileHeroStage.setOnClickListener(null)
+            return
+        }
+        val bgImageView = binding.profileBgImageView ?: return
         val controller = MineHeaderBackgroundController(
             activity = requireActivity(),
             owner = viewLifecycleOwner,
-            imageView = binding.profileBgImageView,
+            imageView = bgImageView,
             accounts = thirdPartyAccountsRepository,
             wyRepository = wyCookieRepository,
             allowAmbientDefault = true,
@@ -492,7 +547,7 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
             binding.mineTabViewPager.setCurrentItem(1, true)
         }
 
-        searchExpandController = PmSearchExpandController(binding.playlistSearchWrap)
+        binding.playlistSearchWrap?.let { searchExpandController = PmSearchExpandController(it) }
         binding.playlistSearchInput.setText(_searchQueryFlow.value)
         binding.playlistSearchClearButton.isVisible = _searchQueryFlow.value.isNotEmpty()
         binding.playlistSearchInput.doAfterTextChanged { editable ->
@@ -508,11 +563,20 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         binding.playlistSearchClearButton.setOnClickListener {
             binding.playlistSearchInput.text?.clear()
         }
-        binding.playlistSearchCancelButton.setOnClickListener {
+        binding.playlistSearchCancelButton?.setOnClickListener {
             setSearchOpen(false, animate = true)
         }
-        binding.plSearchToggleButton.setOnClickListener {
+        binding.plSearchToggleButton?.setOnClickListener {
             setSearchOpen(!searchOpen, animate = true)
+        }
+        binding.mineTabletViewGridButton?.setOnClickListener {
+            updateTabletGridMode(true)
+        }
+        binding.mineTabletViewListButton?.setOnClickListener {
+            updateTabletGridMode(false)
+        }
+        if (isTabletLayout) {
+            renderTabletViewModeButtons(_isGridViewModeFlow.value)
         }
         binding.plManageButton.setOnClickListener {
             if (currentTabIndex == 0) {
@@ -539,7 +603,32 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
             }
         }
 
-        setSearchOpen(searchOpen, animate = false)
+        if (!isTabletLayout) {
+            setSearchOpen(searchOpen, animate = false)
+        }
+    }
+
+    private fun updateTabletGridMode(isGrid: Boolean) {
+        if (_isGridViewModeFlow.value == isGrid) return
+        _isGridViewModeFlow.value = isGrid
+        context?.let { SettingsPrefs.setMineTabletPlaylistGridMode(it, isGrid) }
+        renderTabletViewModeButtons(isGrid)
+    }
+
+    private fun renderTabletViewModeButtons(isGrid: Boolean) {
+        val b = _binding ?: return
+        val ctx = context ?: return
+        val activeTint = ContextCompat.getColor(ctx, R.color.mine_refreshed_brand)
+        val inactiveTint = ContextCompat.getColor(ctx, R.color.mine_refreshed_text_tertiary)
+
+        b.mineTabletViewGridButton?.apply {
+            if (isGrid) setBackgroundResource(R.drawable.bg_mine_tablet_seg_active) else background = null
+            setColorFilter(if (isGrid) activeTint else inactiveTint)
+        }
+        b.mineTabletViewListButton?.apply {
+            if (!isGrid) setBackgroundResource(R.drawable.bg_mine_tablet_seg_active) else background = null
+            setColorFilter(if (!isGrid) activeTint else inactiveTint)
+        }
     }
 
     private fun setupAppBarAndPager() {
@@ -602,6 +691,7 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
                     loveManager.loveListFlow.collect { songs ->
                         val b = _binding ?: return@collect
                         b.favSongsCountText.text = getString(R.string.mine_refreshed_count_songs, songs.size)
+                        b.mineTabletStatFavoritesValue?.text = songs.size.toString()
                         val latest = songs.firstOrNull()
                         b.favSongsSubText.text = if (latest == null) {
                             getString(R.string.mine_refreshed_fav_empty_sub)
@@ -620,6 +710,7 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
                         val onlineList = all.filter { it.type != CollectedPlaylistType.LOCAL }
                         b.tabLocalCount.text = localList.size.toString()
                         b.tabCollectedCount.text = onlineList.size.toString()
+                        b.mineTabletStatPlaylistsValue?.text = all.size.toString()
                         b.favPlaylistsCountText.text = getString(R.string.mine_refreshed_count_playlists, onlineList.size)
 
                         val nextSources = MineRefreshedPlaylistRules.extractDynamicSources(onlineList)
@@ -637,7 +728,9 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
                 launch {
                     downloadTaskRepository.tasks.collect { tasks ->
                         val completed = tasks.count { it.status == DownloadTaskStatus.COMPLETED }
+                        tabletCompletedDownloadCount = completed
                         _binding?.downloadsCountText?.text = getString(R.string.mine_refreshed_count_songs, completed)
+                        updateTabletLocalDownloadStat()
                     }
                 }
                 launch {
@@ -675,8 +768,15 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
             val count = withContext(Dispatchers.IO) {
                 runCatching { localSongStore.countActiveSongs() }.getOrDefault(0)
             }
+            tabletLocalMusicCount = count
             _binding?.localMusicCountText?.text = getString(R.string.mine_refreshed_count_songs, count)
+            updateTabletLocalDownloadStat()
         }
+    }
+
+    private fun updateTabletLocalDownloadStat() {
+        _binding?.mineTabletStatLocalDownloadsValue?.text =
+            (tabletLocalMusicCount + tabletCompletedDownloadCount).toString()
     }
 
     private fun applyHeaderAppearanceSettings() {
@@ -687,10 +787,11 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
     }
 
     private fun applyPhotoMode(hasPhoto: Boolean) {
+        if (isTabletLayout) return
         val b = _binding ?: return
         hasPhotoBackground = hasPhoto
-        b.profileBgImageView.isVisible = hasPhoto
-        b.profileBgScrim.isVisible = hasPhoto
+        b.profileBgImageView?.isVisible = hasPhoto
+        b.profileBgScrim?.isVisible = hasPhoto
         b.mineAmbientBackdrop.isVisible = !hasPhoto
         b.avatarRingView.setBackgroundResource(
             if (hasPhoto) R.drawable.bg_mine_refreshed_avatar_ring_photo
@@ -727,6 +828,7 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
      *   竖屏或 P1 平行分栏窄左栏（< 680dp）平滑回退原 1 + 2×2 竖向堆叠
      */
     private fun syncResponsiveLayout(force: Boolean) {
+        if (isTabletLayout) return
         val b = _binding ?: return
         val ctx = context ?: return
         val dm = resources.displayMetrics
@@ -745,7 +847,7 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         if (useWideHero) {
             b.profileIdentityContainer.orientation = LinearLayout.HORIZONTAL
             b.profileIdentityContainer.gravity = Gravity.CENTER_VERTICAL
-            b.profileIdentityTextColumn.gravity = Gravity.START
+            b.profileIdentityTextColumn?.gravity = Gravity.START
             val avatarSize = dp(68)
             if (b.avatarRingView.layoutParams.width != avatarSize) {
                 b.avatarRingView.updateLayoutParams {
@@ -753,13 +855,13 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
                     height = avatarSize
                 }
             }
-            b.profileIdentityTextColumn.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+            b.profileIdentityTextColumn?.updateLayoutParams<ViewGroup.MarginLayoutParams> {
                 marginStart = dp(16)
                 topMargin = 0
             }
             b.nicknameTextView.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = 0 }
             b.subtitleTextView.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = dp(4) }
-            b.profileBadgesRow.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = dp(6) }
+            b.profileBadgesRow?.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = dp(6) }
             val topPad = statusBarTopPx + if (hasPhotoBackground) dp(40) else dp(44)
             val bottomPad = if (hasPhotoBackground) dp(34) else dp(12)
             b.profileIdentityContainer.updatePadding(
@@ -771,7 +873,7 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         } else {
             b.profileIdentityContainer.orientation = LinearLayout.VERTICAL
             b.profileIdentityContainer.gravity = Gravity.CENTER_HORIZONTAL
-            b.profileIdentityTextColumn.gravity = Gravity.CENTER_HORIZONTAL
+            b.profileIdentityTextColumn?.gravity = Gravity.CENTER_HORIZONTAL
             val avatarSize = dp(82)
             if (b.avatarRingView.layoutParams.width != avatarSize) {
                 b.avatarRingView.updateLayoutParams {
@@ -779,31 +881,36 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
                     height = avatarSize
                 }
             }
-            b.profileIdentityTextColumn.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+            b.profileIdentityTextColumn?.updateLayoutParams<ViewGroup.MarginLayoutParams> {
                 marginStart = 0
                 topMargin = 0
             }
             b.nicknameTextView.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = dp(12) }
             b.subtitleTextView.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = dp(6) }
-            b.profileBadgesRow.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = dp(8) }
+            b.profileBadgesRow?.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = dp(8) }
             updateProfileHeroPadding()
         }
 
-        // 2. 资产磁贴 Bento 排布（单行左大卡 + 右 2×2 vs 竖向 1 + 2×2）
+        // 2. 资产磁贴 Bento 排布（单行左融合大卡 + 右 2×2 vs 竖向 1 + 2×2）
         if (useBentoCards) {
             val bentoHeight = dp(128)
             b.mineAssetBentoRow.orientation = LinearLayout.HORIZONTAL
-            b.cardFavoriteSongs.layoutParams = LinearLayout.LayoutParams(0, bentoHeight, 1.12f)
-            b.mineSubTilesContainer.layoutParams = LinearLayout.LayoutParams(0, bentoHeight, 1.88f).apply {
-                marginStart = dp(10)
-                topMargin = 0
-            }
-            b.mineSubTilesRowTop.layoutParams = LinearLayout.LayoutParams(
+            b.cardFavoriteSongsShell.layoutParams = LinearLayout.LayoutParams(0, bentoHeight, 1.18f)
+            b.cardFavoriteSongs.layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 0,
                 1f,
             )
-            b.mineSubTilesRowBottom.layoutParams = LinearLayout.LayoutParams(
+            b.mineSubTilesContainer?.layoutParams = LinearLayout.LayoutParams(0, bentoHeight, 1.82f).apply {
+                marginStart = dp(10)
+                topMargin = 0
+            }
+            b.mineSubTilesRowTop?.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                0,
+                1f,
+            )
+            b.mineSubTilesRowBottom?.layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 0,
                 1f,
@@ -812,22 +919,26 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
             }
         } else {
             b.mineAssetBentoRow.orientation = LinearLayout.VERTICAL
+            b.cardFavoriteSongsShell.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
             b.cardFavoriteSongs.layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(88),
+                dp(78),
             )
-            b.mineSubTilesContainer.layoutParams = LinearLayout.LayoutParams(
+            b.mineSubTilesContainer?.layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply {
                 marginStart = 0
                 topMargin = dp(8)
             }
-            b.mineSubTilesRowTop.layoutParams = LinearLayout.LayoutParams(
+            b.mineSubTilesRowTop?.layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 dp(64),
             )
-            b.mineSubTilesRowBottom.layoutParams = LinearLayout.LayoutParams(
+            b.mineSubTilesRowBottom?.layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 dp(64),
             ).apply {
@@ -849,6 +960,7 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
     }
 
     private fun syncSheetBodyOverlap(heroHeightPx: Int) {
+        if (isTabletLayout) return
         val b = _binding ?: return
         val overlap = if (hasPhotoBackground) dp(20) else 0
         val targetTopMargin = (heroHeightPx - overlap).coerceAtLeast(0)
@@ -870,9 +982,19 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
 
     private fun syncHeaderChrome(notifyBackdrop: Boolean) {
         val b = _binding ?: return
-        val heroHeight = b.profileHeroStage.height.takeIf { it > 0 } ?: dp(260)
-        val overlap = if (hasPhotoBackground) dp(20) else 0
-        val triggerPx = (heroHeight - topChromeHeightPx - overlap).coerceAtLeast(dp(88))
+        val effectiveHasPhoto = !isTabletLayout && hasPhotoBackground
+        val heroHeight: Int
+        val overlap: Int
+        val triggerPx: Int
+        if (isTabletLayout) {
+            heroHeight = b.profileHeroStage.height.takeIf { it > 0 } ?: dp(96)
+            overlap = 0
+            triggerPx = heroHeight.coerceAtLeast(dp(64))
+        } else {
+            heroHeight = b.profileHeroStage.height.takeIf { it > 0 } ?: dp(260)
+            overlap = if (effectiveHasPhoto) dp(20) else 0
+            triggerPx = (heroHeight - topChromeHeightPx - overlap).coerceAtLeast(dp(88))
+        }
         val appBarBottom = b.mineAppBar.height + currentVerticalOffset
 
         val state = MineRefreshedChromePolicy.resolve(
@@ -882,7 +1004,7 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
             topChromeHeightPx = topChromeHeightPx,
             stickyBarHeightPx = stickyBarHeightPx,
             heroCollapseTriggerPx = triggerPx,
-            hasPhoto = hasPhotoBackground,
+            hasPhoto = effectiveHasPhoto,
             density = resources.displayMetrics.density,
         )
 
@@ -894,13 +1016,15 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         }
 
         usePhotoWhiteIcons = state.usePhotoWhiteIcons
-        val iconColor = if (state.usePhotoWhiteIcons) {
-            Color.WHITE
-        } else {
-            ContextCompat.getColor(requireContext(), R.color.mine_refreshed_text_primary)
+        if (!isTabletLayout) {
+            val iconColor = if (state.usePhotoWhiteIcons) {
+                Color.WHITE
+            } else {
+                ContextCompat.getColor(requireContext(), R.color.mine_refreshed_text_primary)
+            }
+            b.mineNotificationButton.setColorFilter(iconColor)
+            b.mineMenuButton.setColorFilter(iconColor)
         }
-        b.mineNotificationButton.setColorFilter(iconColor)
-        b.mineMenuButton.setColorFilter(iconColor)
         applyStatusBarIconStyle(state.usePhotoWhiteIcons)
 
         if (miniTitleShown != state.showMiniTitle) {
@@ -911,8 +1035,16 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
             b.mineHeaderAccountEntry.animate()
                 .alpha(if (state.showMiniTitle) 1f else 0f)
                 .translationY(if (state.showMiniTitle) 0f else dp(8).toFloat())
-                .setDuration(180L)
+                .setDuration(200L)
                 .start()
+            b.mineTabletHeadingText?.let { heading ->
+                heading.animate().cancel()
+                heading.animate()
+                    .alpha(if (state.showMiniTitle) 0f else 1f)
+                    .translationY(if (state.showMiniTitle) -dp(6).toFloat() else 0f)
+                    .setDuration(200L)
+                    .start()
+            }
         }
 
         if (stickyMerged != state.stickyMerged) {
@@ -923,10 +1055,12 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
 
     private fun applyStickySurfaceStyle() {
         val b = _binding ?: return
-        b.playlistSearchBox.setBackgroundResource(
-            if (stickyMerged) R.drawable.bg_pm_search_inline_stuck
-            else R.drawable.bg_pm_search_inline,
-        )
+        if (!isTabletLayout) {
+            b.playlistSearchBox.setBackgroundResource(
+                if (stickyMerged) R.drawable.bg_pm_search_inline_stuck
+                else R.drawable.bg_pm_search_inline,
+            )
+        }
         updateSourcePillStyles()
     }
 
@@ -945,18 +1079,24 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         b.plPrimaryActionButton.contentDescription = getString(
             if (isLocal) R.string.mine_new_local_playlist_entry else R.string.third_party_import_title,
         )
-        b.playlistSearchInput.setHint(
-            if (isLocal) R.string.mine_refreshed_search_local_hint else R.string.mine_refreshed_search_collected_hint,
+        b.plPrimaryActionLabel?.setText(
+            if (isLocal) R.string.mine_tablet_action_create else R.string.mine_tablet_action_import,
         )
+        if (!isTabletLayout) {
+            b.playlistSearchInput.setHint(
+                if (isLocal) R.string.mine_refreshed_search_local_hint else R.string.mine_refreshed_search_collected_hint,
+            )
+        }
         updateSourceFilterVisibility()
     }
 
     private fun setSearchOpen(open: Boolean, animate: Boolean) {
+        if (isTabletLayout) return
         val b = _binding ?: return
         searchOpen = open
         val ctx = requireContext()
-        b.plSearchToggleButton.isSelected = open
-        b.plSearchToggleButton.setColorFilter(
+        b.plSearchToggleButton?.isSelected = open
+        b.plSearchToggleButton?.setColorFilter(
             ContextCompat.getColor(
                 ctx,
                 if (open) R.color.search_brand else R.color.search_text_secondary,

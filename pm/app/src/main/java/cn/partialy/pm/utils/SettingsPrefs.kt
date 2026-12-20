@@ -643,4 +643,11 @@ object SettingsPrefs {
     fun getAudioCacheMaxMbLimit(): Long = MAX_AUDIO_CACHE_MAX_MB
 
     fun getAudioCacheDefaultMb(): Long = DEFAULT_AUDIO_CACHE_MAX_MB
+
+    fun isMineTabletPlaylistGridMode(context: Context): Boolean =
+        prefs(context).getBoolean("mine_tablet_playlist_grid_mode", true)
+
+    fun setMineTabletPlaylistGridMode(context: Context, isGrid: Boolean) {
+        prefs(context).edit().putBoolean("mine_tablet_playlist_grid_mode", isGrid).apply()
+    }
 }

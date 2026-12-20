@@ -341,8 +341,23 @@ class PmAdaptiveMetricsAndImmersiveTest {
         assertFalse(PmAdaptiveMetrics.shouldUseMineBentoCards((800 * density).toInt(), isLandscape = false, density = density))
 
         assertEquals(3, PmAdaptiveMetrics.computeMinePlaylistSpanCount((1097 * density).toInt(), isLandscape = true, density = density))
+        assertEquals(2, PmAdaptiveMetrics.computeMinePlaylistSpanCount((680 * density).toInt(), isLandscape = true, density = density))
         assertEquals(2, PmAdaptiveMetrics.computeMinePlaylistSpanCount((840 * density).toInt(), isLandscape = true, density = density))
         assertEquals(1, PmAdaptiveMetrics.computeMinePlaylistSpanCount((460 * density).toInt(), isLandscape = true, density = density))
         assertEquals(1, PmAdaptiveMetrics.computeMinePlaylistSpanCount((800 * density).toInt(), isLandscape = false, density = density))
+
+        // 「我的」平板双栏断点：仅横屏且 w >= 720dp、h >= 500dp 开启；手机横屏(840x392)与竖屏不开启
+        assertTrue(PmAdaptiveMetrics.shouldUseMineDualPane((1097 * density).toInt(), (617 * density).toInt(), isLandscape = true, density = density))
+        assertFalse(PmAdaptiveMetrics.shouldUseMineDualPane((840 * density).toInt(), (392 * density).toInt(), isLandscape = true, density = density))
+        assertFalse(PmAdaptiveMetrics.shouldUseMineDualPane((617 * density).toInt(), (1097 * density).toInt(), isLandscape = false, density = density))
+
+        // 透明 Activity 侧栏抽屉宽度：宽屏默认 430dp，自由窗口缩窄时不超窗口 92%
+        assertEquals((430 * density).toInt(), PmAdaptiveMetrics.computeActivityDrawerWidthPx((1097 * density).toInt(), density))
+        assertEquals((400 * 0.92f * density).toInt(), PmAdaptiveMetrics.computeActivityDrawerWidthPx((400 * density).toInt(), density))
+
+        // 平板「我的」歌单封面画廊列数：1025dp -> 6 列，888dp -> 5 列，648dp -> 4 列
+        assertEquals(6, PmAdaptiveMetrics.computeMineTabletGallerySpanCount((1025 * density).toInt(), density))
+        assertEquals(5, PmAdaptiveMetrics.computeMineTabletGallerySpanCount((888 * density).toInt(), density))
+        assertEquals(4, PmAdaptiveMetrics.computeMineTabletGallerySpanCount((648 * density).toInt(), density))
     }
 }

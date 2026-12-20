@@ -24,6 +24,7 @@ object PmAdaptiveMetrics {
     const val BOTTOM_CHROME_MAX_WIDTH_DP = 480f
     const val BOTTOM_SHEET_MAX_WIDTH_DP = 560f
     const val WIDE_DRAWER_MAX_WIDTH_DP = 380f
+    const val ACTIVITY_DRAWER_WIDTH_DP = 430f
     const val SIDE_SHEET_MAX_WIDTH_DP = 400f
     const val SIDE_SHEET_MIN_WIDTH_DP = 280f
     const val HORIZONTAL_SONG_CARD_MAX_WIDTH_DP = 340f
@@ -36,7 +37,12 @@ object PmAdaptiveMetrics {
     const val SETTINGS_HOME_TWO_COLUMN_MIN_WIDTH_DP = 680f
     const val MINE_WIDE_HERO_MIN_WIDTH_DP = 600f
     const val MINE_WIDE_BENTO_MIN_WIDTH_DP = 680f
+    const val MINE_DUAL_PANE_MIN_WIDTH_DP = 720f
+    const val MINE_DUAL_PANE_MIN_HEIGHT_DP = 500f
     const val MINE_PLAYLIST_GRID_MIN_WIDTH_DP = 320
+    const val MINE_TABLET_GALLERY_MIN_CARD_WIDTH_DP = 160
+    const val MINE_TABLET_GALLERY_MIN_SPAN = 4
+    const val MINE_TABLET_GALLERY_MAX_SPAN = 6
 
     data class HomeFeatureSplitMetrics(
         val dailyCardWidthPx: Int,
@@ -167,6 +173,20 @@ object PmAdaptiveMetrics {
         val maxByDp = (WIDE_DRAWER_MAX_WIDTH_DP * density).roundToInt()
         val maxByRatio = (windowWidthPx * 0.45f).roundToInt()
         return min(maxByDp, maxByRatio).coerceAtLeast(1)
+    }
+
+    /**
+     * 宽屏横屏下透明 Activity 侧栏抽屉宽度（默认 430dp，自由窗口缩窄时不超过窗口宽度的 92%）。
+     */
+    fun computeActivityDrawerWidthPx(
+        windowWidthPx: Int,
+        density: Float,
+    ): Int {
+        val safeDensity = density.coerceAtLeast(1f)
+        val desired = (ACTIVITY_DRAWER_WIDTH_DP * safeDensity).roundToInt().coerceAtLeast(1)
+        if (windowWidthPx <= 0) return desired
+        val cap = (windowWidthPx * 0.92f).roundToInt().coerceAtLeast(1)
+        return min(desired, cap)
     }
 
     /**
@@ -408,6 +428,21 @@ object PmAdaptiveMetrics {
     }
 
     /**
+     * 「我的」焕新版是否启用平板横屏左右双栏（左身份+5卡片+顶栏操作，右吸顶歌单栏+2列歌单）：
+     * 仅横屏且窗口宽 >= 720dp、高 >= 500dp 时生效；手机横屏（h < 500dp）与竖屏/窄分栏保持单列或紧凑布局。
+     */
+    fun shouldUseMineDualPane(
+        windowWidthPx: Int,
+        windowHeightPx: Int,
+        isLandscape: Boolean,
+        density: Float,
+    ): Boolean {
+        if (!isLandscape || windowWidthPx <= 0 || windowHeightPx <= 0 || density <= 0f) return false
+        return (windowWidthPx / density) >= MINE_DUAL_PANE_MIN_WIDTH_DP &&
+            (windowHeightPx / density) >= MINE_DUAL_PANE_MIN_HEIGHT_DP
+    }
+
+    /**
      * 「我的」焕新版歌单列表列数：
      * - 竖屏或平行分栏窄左栏（< 640dp）：1 列
      * - 手机横屏（~840dp）：2 列
@@ -425,6 +460,20 @@ object PmAdaptiveMetrics {
         minCardWidthDp = MINE_PLAYLIST_GRID_MIN_WIDTH_DP,
         maxSpan = 3,
     )
+
+    /**
+     * 平板端「我的」歌单封面画廊列数（按 `tablet-redesign-v2.html` `minmax(156px, 1fr)`）：
+     * 标准 10–12 寸横屏平板输出 5–6 列，720dp 窄横屏平滑降为 4 列。
+     */
+    fun computeMineTabletGallerySpanCount(
+        containerWidthPx: Int,
+        density: Float,
+    ): Int {
+        if (containerWidthPx <= 0 || density <= 0f) return 5
+        val widthDp = containerWidthPx / density
+        val computed = floor(widthDp / MINE_TABLET_GALLERY_MIN_CARD_WIDTH_DP.toFloat()).toInt()
+        return computed.coerceIn(MINE_TABLET_GALLERY_MIN_SPAN, MINE_TABLET_GALLERY_MAX_SPAN)
+    }
 
     /**
      * 为纵向网格 RecyclerView 绑定横屏自适应列数（竖屏固定为 [portraitSpan]）。
