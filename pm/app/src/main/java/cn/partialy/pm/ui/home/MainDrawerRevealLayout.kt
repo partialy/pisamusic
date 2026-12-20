@@ -6,6 +6,7 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Outline
 import android.util.AttributeSet
+import android.view.Gravity
 import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
@@ -17,6 +18,7 @@ import android.widget.FrameLayout
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import cn.partialy.pm.R
+import cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics
 import kotlin.math.abs
 
 /** 用同一个展开进度驱动主页面、底层侧栏和双向手势。 */
@@ -42,13 +44,23 @@ class MainDrawerRevealLayout @JvmOverloads constructor(
     private val density = resources.displayMetrics.density
     private val headerHeight = resources.getDimensionPixelSize(R.dimen.home_header_bar_height)
     private val openSwipeWidth = resources.getDimensionPixelSize(R.dimen.main_drawer_header_actions_width)
+    private val basePanelLeftMargin = resources.getDimensionPixelSize(R.dimen.main_drawer_content_inset)
     private val configuration = ViewConfiguration.get(context)
     private val touchSlop = configuration.scaledTouchSlop
     private val peek = 42f * density
     private val stageCornerRadius = 20f * density
     private val settleInterpolator = PathInterpolator(0.22f, 1f, 0.36f, 1f)
+    private val isWideLandscape: Boolean
+        get() = PmAdaptiveMetrics.isWideLandscape(width, height, density)
+    private val activeMinScale: Float
+        get() = if (isWideLandscape) MIN_SCALE_WIDE else MIN_SCALE
     private val travel: Float
-        get() = (width * (1f + MIN_SCALE) / 2f - peek).coerceAtLeast(1f)
+        get() = if (isWideLandscape) {
+            val drawerW = PmAdaptiveMetrics.computeWideDrawerWidthPx(width, density)
+            (drawerW - width * (1f - MIN_SCALE_WIDE) / 2f).coerceAtLeast(1f)
+        } else {
+            (width * (1f + MIN_SCALE) / 2f - peek).coerceAtLeast(1f)
+        }
 
     private var progress = 0f
     private var targetOpen = false
@@ -108,7 +120,23 @@ class MainDrawerRevealLayout @JvmOverloads constructor(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
+        updatePanelBounds(w, h)
         render(progress)
+    }
+
+    private fun updatePanelBounds(w: Int, h: Int) {
+        if (!::panel.isInitialized || w <= 0 || h <= 0) return
+        val lp = panel.layoutParams as? LayoutParams ?: return
+        val wide = PmAdaptiveMetrics.isWideLandscape(w, h, density)
+        val desiredWidth = if (wide) PmAdaptiveMetrics.computeWideDrawerWidthPx(w, density) else LayoutParams.MATCH_PARENT
+        val desiredLeftMargin = if (wide) 0 else basePanelLeftMargin
+        val desiredGravity = if (wide) Gravity.END else Gravity.NO_GRAVITY
+        if (lp.width != desiredWidth || lp.leftMargin != desiredLeftMargin || lp.gravity != desiredGravity) {
+            lp.width = desiredWidth
+            lp.leftMargin = desiredLeftMargin
+            lp.gravity = desiredGravity
+            panel.layoutParams = lp
+        }
     }
 
     override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
@@ -265,14 +293,16 @@ class MainDrawerRevealLayout @JvmOverloads constructor(
 
     private fun render(value: Float) {
         progress = value.coerceIn(0f, 1f)
-        val stageScale = 1f - (1f - MIN_SCALE) * progress
+        val minScale = activeMinScale
+        val stageScale = 1f - (1f - minScale) * progress
         stage.scaleX = stageScale
         stage.scaleY = stageScale
         stage.translationX = -travel * progress
         stage.elevation = 12f * density * progress
         stage.invalidateOutline()
 
-        val panelScale = DRAWER_MIN_SCALE + (1f - DRAWER_MIN_SCALE) * progress
+        val drawerMinScale = if (isWideLandscape) DRAWER_MIN_SCALE_WIDE else DRAWER_MIN_SCALE
+        val panelScale = drawerMinScale + (1f - drawerMinScale) * progress
         panel.scaleX = panelScale
         panel.scaleY = panelScale
     }
@@ -316,9 +346,11 @@ class MainDrawerRevealLayout @JvmOverloads constructor(
 
     private companion object {
         const val DRAWER_MIN_SCALE = 0.84f
+        const val DRAWER_MIN_SCALE_WIDE = 0.94f
         const val SETTLE_DURATION_MS = 500L
         const val INVALID_POINTER_ID = -1
         const val MIN_SCALE = 0.855f
+        const val MIN_SCALE_WIDE = 0.96f
         const val SETTLE_THRESHOLD = 0.42f
     }
 }

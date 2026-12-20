@@ -19,6 +19,7 @@ import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
@@ -1256,6 +1257,9 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
 
     private fun applyInsets() {
         binding.root.applySystemBarsInsets { insets ->
+            val cutout = ViewCompat.getRootWindowInsets(binding.root)
+                ?.getInsets(WindowInsetsCompat.Type.displayCutout())
+            val safeRight = maxOf(insets.right, cutout?.right ?: 0)
             binding.root.statusBarInsetTop = insets.top
             binding.statusBarSpacer.layoutParams = binding.statusBarSpacer.layoutParams.apply {
                 height = insets.top
@@ -1265,7 +1269,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             bottomChromeController.sync(isDiscoverActive = isDiscoverContentActive())
             binding.mainDrawerPanel.updatePadding(
                 top = insets.top,
-                right = insets.right,
+                right = safeRight,
                 bottom = insets.bottom,
             )
         }

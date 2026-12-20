@@ -71,12 +71,26 @@
                 android:src="@drawable/ic_chevron_down_24"
                 app:tint="@android:color/white" />
 
+            <Space
+                android:layout_width="48dp"
+                android:layout_height="0dp" />
+
             <cn.partialy.pm.ui.player.PlayerPageIndicatorView
                 android:id="@+id/pageIndicator"
                 android:layout_width="0dp"
                 android:layout_height="48dp"
                 android:layout_weight="1"
                 android:importantForAccessibility="yes" />
+
+            <cn.partialy.pm.ui.player.theme.widget.ThemePlayerButton
+                android:id="@+id/rotateButton"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/player_rotate_screen"
+                android:padding="12dp"
+                android:src="@drawable/ic_restart_24"
+                app:tint="@android:color/white" />
 
             <cn.partialy.pm.ui.player.theme.widget.ThemePlayerButton
                 android:id="@+id/shareButton"

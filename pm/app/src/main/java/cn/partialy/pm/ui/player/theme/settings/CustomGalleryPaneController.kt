@@ -42,9 +42,16 @@ internal class CustomGalleryPaneController(
     private val adapter = CustomGridAdapter()
 
     init {
-        recyclerView.layoutManager = GridLayoutManager(activity, 3)
+        val gridLm = GridLayoutManager(activity, 3)
+        recyclerView.layoutManager = gridLm
         recyclerView.adapter = adapter
         recyclerView.itemAnimator = null
+        cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics.attachAdaptiveGrid(
+            recyclerView = recyclerView,
+            layoutManager = gridLm,
+            portraitSpan = 3,
+            minCardWidthDp = 136,
+        )
     }
 
     fun render(profile: PlayerThemeProfile) {

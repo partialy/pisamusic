@@ -11,7 +11,7 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.PlaylistManagementActivity
@@ -20,6 +20,7 @@ import cn.partialy.pm.model.CollectedPlaylist
 import cn.partialy.pm.model.CollectedPlaylistType
 import cn.partialy.pm.model.toCanonicalPlaylist
 import cn.partialy.pm.model.toCanonicalSource
+import cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics
 import cn.partialy.pm.ui.dialog.LocalPlaylistCreateDialog
 import cn.partialy.pm.ui.dialog.PlaylistActionBottomSheet
 import cn.partialy.pm.ui.playlistdetail.BatchLongPressGuard
@@ -43,6 +44,7 @@ internal interface MineRefreshedPlaylistFilterHost {
     val collectedSourceFlow: StateFlow<String>
     val stickyTopPaddingFlow: StateFlow<Int>
     val bottomChromeInsetFlow: StateFlow<Int>
+    val horizontalSafeInsetFlow: StateFlow<Pair<Int, Int>>
     fun onChildRecyclerScrolled()
 }
 
@@ -113,40 +115,87 @@ class MineRefreshedPlaylistPageFragment : Fragment() {
                 host?.onChildRecyclerScrolled()
             }
         }
+        val dm = resources.displayMetrics
+        val initialSpan = PmAdaptiveMetrics.computeMinePlaylistSpanCount(
+            containerWidthPx = dm.widthPixels,
+            isLandscape = PmAdaptiveMetrics.isLandscape(requireContext()),
+            density = dm.density,
+        )
+        val gridLm = GridLayoutManager(requireContext(), initialSpan)
         binding.playlistsRecyclerView.apply {
-            layoutManager = LinearLayoutManager(requireContext())
+            layoutManager = gridLm
             adapter = this@MineRefreshedPlaylistPageFragment.adapter
             itemAnimator = null
             isNestedScrollingEnabled = true
             scrollListener?.let(::addOnScrollListener)
         }
 
+        var safeLeft = 0
+        var safeRight = 0
+        fun syncGridAndHorizontalPadding() {
+            val b = _binding ?: return
+            val ctx = context ?: return
+            val rv = b.playlistsRecyclerView
+            val rvW = rv.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
+            val usableW = (rvW - safeLeft - safeRight).coerceAtLeast(1)
+            val span = PmAdaptiveMetrics.computeMinePlaylistSpanCount(
+                containerWidthPx = usableW,
+                isLandscape = PmAdaptiveMetrics.isLandscape(ctx),
+                density = resources.displayMetrics.density,
+            )
+            if (gridLm.spanCount != span) {
+                gridLm.spanCount = span
+                rv.recycledViewPool.clear()
+                rv.requestLayout()
+            }
+            val extraSide = if (span > 1) (6f * resources.displayMetrics.density).toInt() else 0
+            val padLeft = safeLeft + extraSide
+            val padRight = safeRight + extraSide
+            if (rv.paddingLeft != padLeft || rv.paddingRight != padRight) {
+                rv.updatePadding(left = padLeft, right = padRight)
+            }
+        }
+
+        binding.playlistsRecyclerView.addOnLayoutChangeListener { _, l, _, r, _, oldL, _, oldR, _ ->
+            if (_binding != null && (r - l != oldR - oldL)) {
+                syncGridAndHorizontalPadding()
+            }
+        }
+        syncGridAndHorizontalPadding()
+
         if (host != null) {
             val fallbackBottomPx = (96f * resources.displayMetrics.density).toInt()
             viewLifecycleOwner.lifecycleScope.launch {
                 viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                    host.stickyTopPaddingFlow.collect(::applyTopPadding)
-                }
-            }
-            viewLifecycleOwner.lifecycleScope.launch {
-                viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                    host.bottomChromeInsetFlow.collect { inset ->
-                        binding.playlistsRecyclerView.updatePadding(
-                            bottom = if (inset > 0) inset else fallbackBottomPx,
-                        )
+                    launch {
+                        host.stickyTopPaddingFlow.collect(::applyTopPadding)
                     }
-                }
-            }
-            viewLifecycleOwner.lifecycleScope.launch {
-                viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                    combine(
-                        playlistCollectionManager.playlistsFlow,
-                        host.searchQueryFlow,
-                        host.collectedSourceFlow,
-                    ) { all, query, source ->
-                        Triple(all, query, source)
-                    }.collect { (all, query, source) ->
-                        scheduleRender(all, query, source)
+                    launch {
+                        host.bottomChromeInsetFlow.collect { inset ->
+                            binding.playlistsRecyclerView.updatePadding(
+                                bottom = if (inset > 0) inset else fallbackBottomPx,
+                            )
+                        }
+                    }
+                    launch {
+                        host.horizontalSafeInsetFlow.collect { (left, right) ->
+                            if (safeLeft != left || safeRight != right) {
+                                safeLeft = left
+                                safeRight = right
+                                syncGridAndHorizontalPadding()
+                            }
+                        }
+                    }
+                    launch {
+                        combine(
+                            playlistCollectionManager.playlistsFlow,
+                            host.searchQueryFlow,
+                            host.collectedSourceFlow,
+                        ) { all, query, source ->
+                            Triple(all, query, source)
+                        }.collect { (all, query, source) ->
+                            scheduleRender(all, query, source)
+                        }
                     }
                 }
             }

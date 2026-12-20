@@ -25,6 +25,8 @@ object SettingsPrefs {
     private const val KEY_AUTO_SWITCH_LIST_MODE = "auto_switch_list_mode"
     private const val KEY_AUTO_NEXT_NO_SOURCE = "auto_next_no_source"
     private const val KEY_PLAYER_KEEP_SCREEN_ON = "player_keep_screen_on"
+    private const val KEY_PLAYER_LANDSCAPE_AUTO_IMMERSIVE = "player_landscape_auto_immersive"
+    private const val KEY_PLAYER_LANDSCAPE_IMMERSIVE_CONTROLS = "player_landscape_immersive_controls"
     private const val KEY_AUDIO_COEXISTENCE_MODE = "audio_coexistence_mode"
     private const val KEY_DYNAMIC_LYRIC_BACKGROUND = "dynamic_lyric_background"
     private const val KEY_PLAYER_COVER_LINKAGE = "player_cover_linkage"
@@ -356,6 +358,20 @@ object SettingsPrefs {
 
     fun setPlayerKeepScreenOnEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_PLAYER_KEEP_SCREEN_ON, enabled).apply()
+    }
+
+    fun isPlayerLandscapeAutoImmersiveEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_PLAYER_LANDSCAPE_AUTO_IMMERSIVE, true)
+
+    fun setPlayerLandscapeAutoImmersiveEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_PLAYER_LANDSCAPE_AUTO_IMMERSIVE, enabled).apply()
+    }
+
+    fun isPlayerLandscapeImmersiveControlsEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_PLAYER_LANDSCAPE_IMMERSIVE_CONTROLS, true)
+
+    fun setPlayerLandscapeImmersiveControlsEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_PLAYER_LANDSCAPE_IMMERSIVE_CONTROLS, enabled).apply()
     }
 
     fun getAudioCoexistenceMode(context: Context): AudioCoexistenceMode {

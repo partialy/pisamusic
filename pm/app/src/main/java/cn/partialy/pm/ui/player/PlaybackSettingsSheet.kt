@@ -12,7 +12,6 @@ import cn.partialy.pm.ui.settings.PlaybackSettingsControls
 import cn.partialy.pm.ui.settings.SubSettingsAdapter
 import cn.partialy.pm.ui.settings.SubSettingsSection
 import cn.partialy.pm.utils.SettingsPrefs
-import com.google.android.material.bottomsheet.BottomSheetDialog
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -21,9 +20,10 @@ internal object PlaybackSettingsSheet {
         activity: ComponentActivity,
         musicController: MusicController,
         onKeepScreenOnChanged: () -> Unit,
+        onLandscapeImmersiveSettingsChanged: () -> Unit = {},
         onDismiss: () -> Unit,
-    ): BottomSheetDialog {
-        val dialog = PmBottomSheet.createDialog(activity)
+    ): Dialog {
+        val dialog = PmBottomSheet.createAdaptiveDialog(activity)
         val binding = BottomSheetPlaybackSettingsBinding.inflate(dialog.layoutInflater)
         val controls = PlaybackSettingsControls(activity, musicController)
         var optionJob: Job? = null
@@ -44,7 +44,12 @@ internal object PlaybackSettingsSheet {
             },
             onSwitchChanged = { item, checked ->
                 controls.setSwitch(item, checked)
-                if (item.id == PlaybackSettingsControls.KEEP_SCREEN_ON) onKeepScreenOnChanged()
+                when (item.id) {
+                    PlaybackSettingsControls.KEEP_SCREEN_ON -> onKeepScreenOnChanged()
+                    PlaybackSettingsControls.LANDSCAPE_AUTO_IMMERSIVE,
+                    PlaybackSettingsControls.LANDSCAPE_IMMERSIVE_CONTROLS,
+                    -> onLandscapeImmersiveSettingsChanged()
+                }
                 render()
             },
             refreshed = SettingsPrefs.getLayoutMode(activity) == SettingsPrefs.LayoutMode.Refreshed,
@@ -54,8 +59,8 @@ internal object PlaybackSettingsSheet {
         render()
 
         dialog.setContentView(binding.root)
-        PmBottomSheet.applyNavigationBarInsetPadding(binding.root)
-        dialog.setOnShowListener { PmBottomSheet.configureExpanded(dialog, maxHeightFraction = 0.85f) }
+        PmBottomSheet.applyAdaptiveNavigationBarInsetPadding(dialog, binding.root)
+        dialog.setOnShowListener { PmBottomSheet.configureAdaptiveExpanded(dialog, maxHeightFraction = 0.85f) }
         dialog.setOnDismissListener {
             optionJob?.cancel()
             feedbackDialog?.dismiss()

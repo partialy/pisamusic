@@ -10,6 +10,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
+import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -60,6 +61,9 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
 
     private val _bottomChromeInsetFlow = MutableStateFlow(0)
     override val bottomChromeInsetFlow: StateFlow<Int> = _bottomChromeInsetFlow.asStateFlow()
+
+    private val _horizontalSafeInsetFlow = MutableStateFlow(0 to 0)
+    override val horizontalSafeInsetFlow: StateFlow<Pair<Int, Int>> = _horizontalSafeInsetFlow.asStateFlow()
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -157,11 +161,22 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
 
     private fun setupInsets(root: View) {
         val baseHeaderHeightPx = resources.getDimensionPixelSize(R.dimen.home_header_bar_height)
+        val baseHeaderStartPx = dp(18)
+        val baseHeaderEndPx = dp(10)
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
-            statusBarTopPx = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
+            statusBarTopPx = bars.top
+            val safeLeft = maxOf(bars.left, cutout.left)
+            val safeRight = maxOf(bars.right, cutout.right)
             binding.statusBarSpacer.updateLayoutParams { height = statusBarTopPx }
+            binding.headerBar.updatePadding(
+                left = baseHeaderStartPx + safeLeft,
+                right = baseHeaderEndPx + safeRight,
+            )
             topChromeHeightPx = statusBarTopPx + baseHeaderHeightPx
             _topChromeInsetFlow.value = topChromeHeightPx
+            _horizontalSafeInsetFlow.value = safeLeft to safeRight
             updateGlassBounds()
             syncHeaderGlass(notifyBackdrop = true)
             insets

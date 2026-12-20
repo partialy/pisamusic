@@ -5,11 +5,14 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.widget.LinearLayout
 import android.widget.TextView
+import cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics
 import cn.partialy.pm.ui.insets.PmImeActions
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -110,6 +113,8 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
     private var searchExpandController: PmSearchExpandController? = null
 
     private var statusBarTopPx = 0
+    private var safeLeftPx = 0
+    private var safeRightPx = 0
     private var topChromeHeightPx = 0
     private var stickyBarHeightPx = 0
     private var currentVerticalOffset = 0
@@ -121,6 +126,7 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
     private var stickyMerged = false
     private var searchOpen = false
     private var dynamicSources: List<String> = emptyList()
+    private var lastResponsiveKey: String? = null
 
     private val _searchQueryFlow = MutableStateFlow("")
     override val searchQueryFlow: StateFlow<String> = _searchQueryFlow.asStateFlow()
@@ -133,6 +139,9 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
 
     private val _bottomChromeInsetFlow = MutableStateFlow(0)
     override val bottomChromeInsetFlow: StateFlow<Int> = _bottomChromeInsetFlow.asStateFlow()
+
+    private val _horizontalSafeInsetFlow = MutableStateFlow(0 to 0)
+    override val horizontalSafeInsetFlow: StateFlow<Pair<Int, Int>> = _horizontalSafeInsetFlow.asStateFlow()
 
     private val backgroundPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         uri?.let { backgroundController?.importImage(it) }
@@ -197,6 +206,12 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         setupAppBarAndPager()
         observeDataStreams()
         observeBottomInset()
+        view.addOnLayoutChangeListener { _, l, _, r, _, oldL, _, oldR, _ ->
+            if (_binding != null && (r - l != oldR - oldL)) {
+                syncResponsiveLayout(force = false)
+            }
+        }
+        syncResponsiveLayout(force = true)
 
         refreshAccountHeader()
         refreshLocalMusicCount()
@@ -251,6 +266,7 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         binding.headerGlassView.bindBackdropSource(null)
         binding.mineTabViewPager.adapter = null
         ViewCompat.setOnApplyWindowInsetsListener(binding.root, null)
+        lastResponsiveKey = null
         super.onDestroyView()
         _binding = null
     }
@@ -330,14 +346,27 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         val baseHeaderHeightPx = resources.getDimensionPixelSize(R.dimen.home_header_bar_height)
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             statusBarTopPx = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
+            val safeHoriz = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
+            )
+            safeLeftPx = safeHoriz.left
+            safeRightPx = safeHoriz.right
+            _horizontalSafeInsetFlow.value = safeLeftPx to safeRightPx
+
             val metrics = CollapsingHeaderPolicy.resolveLayout(
                 baseHeaderHeightPx = baseHeaderHeightPx,
                 statusBarTopPx = statusBarTopPx,
             )
             binding.statusBarSpacer.updateLayoutParams { height = statusBarTopPx }
+            binding.headerBar.updatePadding(left = safeLeftPx, right = safeRightPx)
+            binding.stickyPlaylistShell.updatePadding(left = safeLeftPx, right = safeRightPx)
+            binding.mineSheetBody.updatePadding(
+                left = dp(16) + safeLeftPx,
+                right = dp(16) + safeRightPx,
+            )
             binding.mineCollapsingHeader.minimumHeight = metrics.collapsingMinimumHeightPx
             topChromeHeightPx = metrics.overlayHeightPx
-            updateProfileHeroPadding()
+            syncResponsiveLayout(force = true)
             updateGlassBounds()
             syncHeaderChrome(notifyBackdrop = true)
             insets
@@ -632,18 +661,139 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
             b.mineSheetBody.background = null
             b.mineSheetBody.updatePadding(top = dp(2))
         }
-        updateProfileHeroPadding()
+        syncResponsiveLayout(force = true)
         if (b.profileHeroStage.height > 0) {
             syncSheetBodyOverlap(b.profileHeroStage.height)
         }
         syncHeaderChrome(notifyBackdrop = true)
     }
 
+    /**
+     * 「我的」焕新版响应式布局同步（兼容手机横屏、平板横屏与 P1 平行双栏窄左栏动态切换）：
+     * - 顶部个人名片：横屏宽容器（>= 600dp）切换为左头像 + 右文字的紧凑横向条幅，节省约 130dp 垂直高度
+     * - 资产磁贴区：横屏宽容器（>= 680dp）切为单行 Bento（左「我的收藏」大卡 + 右 2×2 副磁贴）；
+     *   竖屏或 P1 平行分栏窄左栏（< 680dp）平滑回退原 1 + 2×2 竖向堆叠
+     */
+    private fun syncResponsiveLayout(force: Boolean) {
+        val b = _binding ?: return
+        val ctx = context ?: return
+        val dm = resources.displayMetrics
+        val density = dm.density
+        val isLandscape = PmAdaptiveMetrics.isLandscape(ctx)
+        val rootW = b.root.width.takeIf { it > 0 } ?: dm.widthPixels
+        val usableW = (rootW - safeLeftPx - safeRightPx).coerceAtLeast(1)
+
+        val useWideHero = PmAdaptiveMetrics.shouldUseMineWideHero(usableW, isLandscape, density)
+        val useBentoCards = PmAdaptiveMetrics.shouldUseMineBentoCards(usableW, isLandscape, density)
+        val key = "$useWideHero|$useBentoCards|$hasPhotoBackground|$statusBarTopPx|$safeLeftPx|$safeRightPx"
+        if (!force && lastResponsiveKey == key) return
+        lastResponsiveKey = key
+
+        // 1. 顶部个人名片（紧凑横排 vs 经典居中竖排）
+        if (useWideHero) {
+            b.profileIdentityContainer.orientation = LinearLayout.HORIZONTAL
+            b.profileIdentityContainer.gravity = Gravity.CENTER_VERTICAL
+            b.profileIdentityTextColumn.gravity = Gravity.START
+            val avatarSize = dp(68)
+            if (b.avatarRingView.layoutParams.width != avatarSize) {
+                b.avatarRingView.updateLayoutParams {
+                    width = avatarSize
+                    height = avatarSize
+                }
+            }
+            b.profileIdentityTextColumn.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                marginStart = dp(16)
+                topMargin = 0
+            }
+            b.nicknameTextView.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = 0 }
+            b.subtitleTextView.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = dp(4) }
+            b.profileBadgesRow.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = dp(6) }
+            val topPad = statusBarTopPx + if (hasPhotoBackground) dp(40) else dp(44)
+            val bottomPad = if (hasPhotoBackground) dp(34) else dp(12)
+            b.profileIdentityContainer.updatePadding(
+                left = dp(24) + safeLeftPx,
+                top = topPad,
+                right = dp(24) + safeRightPx,
+                bottom = bottomPad,
+            )
+        } else {
+            b.profileIdentityContainer.orientation = LinearLayout.VERTICAL
+            b.profileIdentityContainer.gravity = Gravity.CENTER_HORIZONTAL
+            b.profileIdentityTextColumn.gravity = Gravity.CENTER_HORIZONTAL
+            val avatarSize = dp(82)
+            if (b.avatarRingView.layoutParams.width != avatarSize) {
+                b.avatarRingView.updateLayoutParams {
+                    width = avatarSize
+                    height = avatarSize
+                }
+            }
+            b.profileIdentityTextColumn.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                marginStart = 0
+                topMargin = 0
+            }
+            b.nicknameTextView.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = dp(12) }
+            b.subtitleTextView.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = dp(6) }
+            b.profileBadgesRow.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = dp(8) }
+            updateProfileHeroPadding()
+        }
+
+        // 2. 资产磁贴 Bento 排布（单行左大卡 + 右 2×2 vs 竖向 1 + 2×2）
+        if (useBentoCards) {
+            val bentoHeight = dp(128)
+            b.mineAssetBentoRow.orientation = LinearLayout.HORIZONTAL
+            b.cardFavoriteSongs.layoutParams = LinearLayout.LayoutParams(0, bentoHeight, 1.12f)
+            b.mineSubTilesContainer.layoutParams = LinearLayout.LayoutParams(0, bentoHeight, 1.88f).apply {
+                marginStart = dp(10)
+                topMargin = 0
+            }
+            b.mineSubTilesRowTop.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                0,
+                1f,
+            )
+            b.mineSubTilesRowBottom.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                0,
+                1f,
+            ).apply {
+                topMargin = dp(8)
+            }
+        } else {
+            b.mineAssetBentoRow.orientation = LinearLayout.VERTICAL
+            b.cardFavoriteSongs.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(88),
+            )
+            b.mineSubTilesContainer.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                marginStart = 0
+                topMargin = dp(8)
+            }
+            b.mineSubTilesRowTop.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(64),
+            )
+            b.mineSubTilesRowBottom.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(64),
+            ).apply {
+                topMargin = dp(8)
+            }
+        }
+    }
+
     private fun updateProfileHeroPadding() {
         val b = _binding ?: return
         val topPad = statusBarTopPx + if (hasPhotoBackground) dp(56) else dp(52)
         val bottomPad = if (hasPhotoBackground) dp(44) else dp(18)
-        b.profileIdentityContainer.updatePadding(top = topPad, bottom = bottomPad)
+        b.profileIdentityContainer.updatePadding(
+            left = dp(24) + safeLeftPx,
+            top = topPad,
+            right = dp(24) + safeRightPx,
+            bottom = bottomPad,
+        )
     }
 
     private fun syncSheetBodyOverlap(heroHeightPx: Int) {

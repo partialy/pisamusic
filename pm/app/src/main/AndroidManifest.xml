@@ -61,6 +61,11 @@
         tools:targetApi="31"
         android:requestLegacyExternalStorage="true">
 
+        <!-- 允许在平板/折叠屏横屏启用 Jetpack Activity Embedding 平行双栏 -->
+        <property
+            android:name="android.window.PROPERTY_ACTIVITY_EMBEDDING_SPLITS_ENABLED"
+            android:value="true" />
+
         <service android:name=".customsource.runtime.CustomSourceRuntimeService"
             android:exported="false" android:isolatedProcess="true" android:process=":custom_source" />
 

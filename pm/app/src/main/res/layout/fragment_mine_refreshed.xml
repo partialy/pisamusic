@@ -101,68 +101,77 @@
                                 app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Full" />
                         </FrameLayout>
 
-                        <TextView
-                            android:id="@+id/nicknameTextView"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
-                            android:ellipsize="end"
-                            android:maxLines="1"
-                            android:textColor="@android:color/white"
-                            android:textSize="20sp"
-                            android:textStyle="bold"
-                            tools:text="i_忆昔" />
-
-                        <TextView
-                            android:id="@+id/subtitleTextView"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
-                            android:ellipsize="end"
-                            android:maxLines="1"
-                            android:textColor="#DBFFFFFF"
-                            android:textSize="12sp"
-                            tools:text="Lv 7 · 累计听歌 254 小时" />
-
                         <LinearLayout
+                            android:id="@+id/profileIdentityTextColumn"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal">
+                            android:gravity="center_horizontal"
+                            android:orientation="vertical">
 
                             <TextView
-                                android:id="@+id/vipExpiryTextView"
+                                android:id="@+id/nicknameTextView"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:background="@drawable/bg_mine_refreshed_vip_photo"
-                                android:gravity="center"
-                                android:includeFontPadding="false"
-                                android:paddingHorizontal="9dp"
-                                android:paddingVertical="3dp"
-                                android:textColor="#FFFFE07D"
-                                android:textSize="10.5sp"
+                                android:layout_marginTop="12dp"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:textColor="@android:color/white"
+                                android:textSize="20sp"
                                 android:textStyle="bold"
-                                android:visibility="gone"
-                                tools:text="2026-8-27 10:50:25"
-                                tools:visibility="visible" />
+                                tools:text="i_忆昔" />
 
                             <TextView
-                                android:id="@+id/contributorBadge"
+                                android:id="@+id/subtitleTextView"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginStart="6dp"
-                                android:background="@drawable/bg_mine_refreshed_vip_photo"
-                                android:gravity="center"
-                                android:includeFontPadding="false"
-                                android:paddingHorizontal="8dp"
-                                android:paddingVertical="3dp"
-                                android:text="投稿人"
-                                android:textColor="#FF8AE3FF"
-                                android:textSize="10.5sp"
-                                android:textStyle="bold"
-                                android:visibility="gone"
-                                tools:visibility="visible" />
+                                android:layout_marginTop="6dp"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:textColor="#DBFFFFFF"
+                                android:textSize="12sp"
+                                tools:text="Lv 7 · 累计听歌 254 小时" />
+
+                            <LinearLayout
+                                android:id="@+id/profileBadgesRow"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:id="@+id/vipExpiryTextView"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:background="@drawable/bg_mine_refreshed_vip_photo"
+                                    android:gravity="center"
+                                    android:includeFontPadding="false"
+                                    android:paddingHorizontal="9dp"
+                                    android:paddingVertical="3dp"
+                                    android:textColor="#FFFFE07D"
+                                    android:textSize="10.5sp"
+                                    android:textStyle="bold"
+                                    android:visibility="gone"
+                                    tools:text="2026-8-27 10:50:25"
+                                    tools:visibility="visible" />
+
+                                <TextView
+                                    android:id="@+id/contributorBadge"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="6dp"
+                                    android:background="@drawable/bg_mine_refreshed_vip_photo"
+                                    android:gravity="center"
+                                    android:includeFontPadding="false"
+                                    android:paddingHorizontal="8dp"
+                                    android:paddingVertical="3dp"
+                                    android:text="投稿人"
+                                    android:textColor="#FF8AE3FF"
+                                    android:textSize="10.5sp"
+                                    android:textStyle="bold"
+                                    android:visibility="gone"
+                                    tools:visibility="visible" />
+                            </LinearLayout>
                         </LinearLayout>
                     </LinearLayout>
                 </androidx.constraintlayout.widget.ConstraintLayout>
@@ -178,6 +187,14 @@
                     android:paddingHorizontal="16dp"
                     android:paddingTop="16dp"
                     android:paddingBottom="6dp">
+
+                    <!-- 资产卡片 Bento 容器：竖屏/窄分栏维持 1 + 2×2 竖排；宽屏横屏切为左大卡 + 右 2×2 单行 Bento -->
+                    <LinearLayout
+                        android:id="@+id/mineAssetBentoRow"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:baselineAligned="false"
+                        android:orientation="vertical">
 
                     <!-- Hero 宽幅卡：我的收藏（Rose 珊瑚红 · 单层零嵌套） -->
                     <FrameLayout
@@ -288,9 +305,16 @@
 
                     <!-- 2×2 等宽副磁贴：上收藏入口，下音乐管理入口；统一左图标 + 右标题/计数 -->
                     <LinearLayout
+                        android:id="@+id/mineSubTilesContainer"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:orientation="vertical">
+
+                    <LinearLayout
+                        android:id="@+id/mineSubTilesRowTop"
                         android:layout_width="match_parent"
                         android:layout_height="64dp"
-                        android:layout_marginTop="8dp"
                         android:orientation="horizontal">
 
                         <!-- 歌单收藏 -->
@@ -429,6 +453,7 @@
                     </LinearLayout>
 
                     <LinearLayout
+                        android:id="@+id/mineSubTilesRowBottom"
                         android:layout_width="match_parent"
                         android:layout_height="64dp"
                         android:layout_marginTop="8dp"
@@ -567,6 +592,8 @@
                                 </LinearLayout>
                             </LinearLayout>
                         </FrameLayout>
+                    </LinearLayout>
+                    </LinearLayout>
                     </LinearLayout>
                 </LinearLayout>
             </com.google.android.material.appbar.CollapsingToolbarLayout>

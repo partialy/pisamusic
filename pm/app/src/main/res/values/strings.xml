@@ -1130,6 +1130,11 @@
     <string name="settings_playback_switch">播放失败处理</string>
     <string name="settings_playback_keep_screen_on">屏幕常亮</string>
     <string name="settings_playback_keep_screen_on_summary">全屏播放器在前台时保持屏幕常亮</string>
+    <string name="settings_playback_landscape_auto_immersive">横屏自动沉浸式</string>
+    <string name="settings_playback_landscape_auto_immersive_summary">横屏播放无操作 5 秒后自动隐藏控件，关闭时可轻触空白处隐藏</string>
+    <string name="settings_playback_landscape_immersive_controls">沉浸式显示播控</string>
+    <string name="settings_playback_landscape_immersive_controls_summary">横屏进入沉浸式后在封面下方显示进度条与上一曲/播放/下一曲</string>
+    <string name="player_rotate_screen">切换横竖屏</string>
     <string name="settings_auto_next_no_source">无源自动下一曲</string>
     <string name="settings_auto_next_no_source_summary">无可用音源时自动跳过</string>
     <string name="settings_audio_coexistence">与其他应用同时播放</string>

@@ -7,6 +7,7 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
@@ -40,7 +41,8 @@ internal class FavoritePlaylistGridAdapter(
             val pad = (11f * parent.resources.displayMetrics.density).roundToInt() * 2
             screenW - pad
         }
-        val itemW = max(1, availableWidth / 3)
+        val spanCount = ((parent as? RecyclerView)?.layoutManager as? GridLayoutManager)?.spanCount?.coerceAtLeast(1) ?: 3
+        val itemW = max(1, availableWidth / spanCount)
         val coverSize = max(1, itemW - binding.root.paddingStart - binding.root.paddingEnd)
         binding.root.layoutParams = RecyclerView.LayoutParams(itemW, RecyclerView.LayoutParams.WRAP_CONTENT)
         binding.coverContainer.layoutParams =

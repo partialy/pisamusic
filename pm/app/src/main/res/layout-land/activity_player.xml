@@ -1,0 +1,568 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/playerRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <cn.partialy.pm.ui.player.background.FlowingCoverBackgroundView
+        android:id="@+id/flowingCoverBackgroundView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:importantForAccessibility="no"
+        android:visibility="gone" />
+
+    <ImageView
+        android:id="@+id/blurredBgImageView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="centerCrop" />
+
+    <cn.partialy.pm.ui.player.theme.widget.ThemeBackgroundView
+        android:id="@+id/themeBackgroundView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
+    <cn.partialy.pm.ui.player.theme.widget.ThemeEffectView
+        android:id="@+id/themeEffectView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
+    <View
+        android:id="@+id/bgScrim"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#80000000" />
+
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:id="@+id/contentLayout"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipChildren="false"
+        android:clipToPadding="false">
+
+        <!-- Full-height landscape stage; padding stays fixed permanently so lyrics never shift or resize -->
+        <FrameLayout
+            android:id="@+id/lyricsContainer"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent">
+
+            <androidx.viewpager2.widget.ViewPager2
+                android:id="@+id/playerPager"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:id="@+id/landscapeStage"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:baselineAligned="false"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="24dp"
+                android:paddingTop="12dp"
+                android:paddingEnd="24dp"
+                android:paddingBottom="12dp">
+
+                <FrameLayout
+                    android:id="@+id/landscapeCoverHost"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="42"
+                    android:clipChildren="false"
+                    android:clipToPadding="false" />
+
+                <FrameLayout
+                    android:id="@+id/landscapeLyricsHost"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginStart="16dp"
+                    android:layout_weight="58"
+                    android:clipChildren="false"
+                    android:clipToPadding="false" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/listenTogetherChip"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:layout_gravity="top|center_horizontal"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_listen_together_chip"
+                android:clickable="true"
+                android:elevation="4dp"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:minWidth="150dp"
+                android:orientation="horizontal"
+                android:paddingStart="12dp"
+                android:paddingEnd="10dp"
+                android:visibility="gone"
+                tools:visibility="visible">
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="28dp"
+                    android:layout_marginEnd="10dp"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.imageview.ShapeableImageView
+                        android:id="@+id/listenTogetherAvatarFirst"
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:layout_gravity="start|center_vertical"
+                        android:scaleType="centerCrop"
+                        android:src="@drawable/ic_pm_icon"
+                        app:shapeAppearanceOverlay="@style/CircleShape"
+                        app:strokeColor="#40FFFFFF"
+                        app:strokeWidth="1dp" />
+
+                    <FrameLayout
+                        android:id="@+id/listenTogetherAvatarSecondContainer"
+                        android:layout_width="28dp"
+                        android:layout_height="26dp"
+                        android:layout_gravity="center_vertical"
+                        android:layout_marginStart="-12dp">
+
+                        <com.google.android.material.imageview.ShapeableImageView
+                            android:id="@+id/listenTogetherAvatarSecond"
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:layout_gravity="center"
+                            android:scaleType="centerCrop"
+                            android:src="@drawable/ic_pm_icon"
+                            app:shapeAppearanceOverlay="@style/CircleShape"
+                            app:strokeColor="#40FFFFFF"
+                            app:strokeWidth="1dp" />
+
+                        <FrameLayout
+                            android:id="@+id/listenTogetherAvatarMoreBadge"
+                            android:layout_width="10dp"
+                            android:layout_height="10dp"
+                            android:layout_gravity="bottom|end"
+                            android:background="@drawable/bg_listen_together_avatar_badge"
+                            android:padding="3dp"
+                            android:translationX="1dp"
+                            android:translationY="1dp">
+
+                            <View
+                                android:layout_width="4dp"
+                                android:layout_height="4dp"
+                                android:layout_gravity="center"
+                                android:background="@drawable/bg_listen_together_avatar_badge_dot" />
+                        </FrameLayout>
+                    </FrameLayout>
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/listenTogetherChipPeopleText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="8dp"
+                    android:fontFamily="sans-serif"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:textColor="#FFFFFF"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    tools:text="3人一起听中" />
+
+                <View
+                    android:layout_width="1dp"
+                    android:layout_height="14dp"
+                    android:layout_marginEnd="8dp"
+                    android:background="#33FFFFFF" />
+
+                <View
+                    android:id="@+id/listenTogetherChipStatusDot"
+                    android:layout_width="6dp"
+                    android:layout_height="6dp"
+                    android:layout_marginEnd="6dp"
+                    android:background="@drawable/bg_listen_together_status_dot" />
+
+                <TextView
+                    android:id="@+id/listenTogetherChipLatencyText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="monospace"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:textColor="#34D399"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    tools:text="23ms" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <!-- Header Bar -->
+        <LinearLayout
+            android:id="@+id/headerBar"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_player_landscape_header_scrim"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:gravity="center_vertical"
+            android:minHeight="48dp"
+            android:orientation="horizontal"
+            android:paddingHorizontal="12dp"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent">
+
+            <cn.partialy.pm.ui.player.theme.widget.ThemePlayerButton
+                android:id="@+id/collapseButton"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="@android:color/transparent"
+                android:contentDescription="@string/cancel"
+                android:padding="10dp"
+                android:src="@drawable/ic_chevron_down_24"
+                app:tint="@android:color/white" />
+
+            <cn.partialy.pm.ui.player.PlayerPageIndicatorView
+                android:id="@+id/pageIndicator"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:visibility="gone" />
+
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+
+            <cn.partialy.pm.ui.player.theme.widget.ThemePlayerButton
+                android:id="@+id/rotateButton"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/player_rotate_screen"
+                android:padding="10dp"
+                android:src="@drawable/ic_restart_24"
+                app:tint="@android:color/white" />
+
+            <cn.partialy.pm.ui.player.theme.widget.ThemePlayerButton
+                android:id="@+id/shareButton"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/song_more_share"
+                android:padding="10dp"
+                android:src="@drawable/ic_share_24"
+                app:tint="@android:color/white" />
+        </LinearLayout>
+
+        <!-- Bottom 3-Zone Control Bar (yixi-inspired) -->
+        <LinearLayout
+            android:id="@+id/landscapeBottomChrome"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_player_landscape_bottom_scrim"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:orientation="vertical"
+            android:paddingHorizontal="20dp"
+            android:paddingTop="8dp"
+            android:paddingBottom="10dp"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent">
+
+            <FrameLayout
+                android:id="@+id/progressContainer"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:clipChildren="false"
+                android:clipToPadding="false">
+
+                <cn.partialy.pm.ui.player.theme.widget.ThemeSeekBar
+                    android:id="@+id/progressBar"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="@string/player_seek_progress"
+                    android:max="1"
+                    android:paddingStart="20dp"
+                    android:paddingTop="0dp"
+                    android:paddingEnd="20dp"
+                    android:paddingBottom="10dp"
+                    android:progress="0"
+                    android:progressTint="@android:color/white"
+                    android:thumbTint="@android:color/white" />
+
+                <LinearLayout
+                    android:id="@+id/timeLayout"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="bottom"
+                    android:layout_marginHorizontal="6dp"
+                    android:layout_marginBottom="1dp"
+                    android:clickable="false"
+                    android:focusable="false"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/currentTimeTextView"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:clickable="false"
+                        android:focusable="false"
+                        android:includeFontPadding="false"
+                        android:text="@string/placeholder_time_zero"
+                        android:textColor="#B0B0B0"
+                        android:textSize="11sp" />
+
+                    <Space
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1" />
+
+                    <TextView
+                        android:id="@+id/playbackTuningLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:gravity="center"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:textColor="#B0B0B0"
+                        android:textSize="10sp"
+                        android:visibility="invisible"
+                        tools:text="1.1x | 升1调" />
+
+                    <Space
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1" />
+
+                    <TextView
+                        android:id="@+id/totalTimeTextView"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:clickable="false"
+                        android:focusable="false"
+                        android:includeFontPadding="false"
+                        android:text="@string/placeholder_time_zero"
+                        android:textColor="#B0B0B0"
+                        android:textSize="11sp" />
+                </LinearLayout>
+            </FrameLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <!-- Left Zone: Favorite, Comment, Listen Together, More -->
+                <LinearLayout
+                    android:id="@+id/actionRow"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
+                    android:gravity="start|center_vertical"
+                    android:orientation="horizontal">
+
+                    <cn.partialy.pm.ui.player.theme.widget.ThemePlayerButton
+                        android:id="@+id/loveButton"
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/like"
+                        android:padding="9dp"
+                        android:src="@drawable/ic_love_24"
+                        app:tint="@android:color/white" />
+
+                    <cn.partialy.pm.ui.player.theme.widget.ThemePlayerButton
+                        android:id="@+id/commentButton"
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:layout_marginStart="4dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/view_song_comments"
+                        android:padding="9dp"
+                        android:src="@drawable/ic_sider_feedback_24"
+                        app:tint="@android:color/white" />
+
+                    <cn.partialy.pm.ui.player.theme.widget.ThemePlayerButton
+                        android:id="@+id/listenTogetherButton"
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:layout_marginStart="4dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/listen_together_title"
+                        android:padding="9dp"
+                        android:src="@drawable/ic_listen_together_24"
+                        app:tint="@android:color/white" />
+
+                    <cn.partialy.pm.ui.player.theme.widget.ThemePlayerButton
+                        android:id="@+id/playerActionsButton"
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:layout_marginStart="4dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/player_more_actions"
+                        android:padding="9dp"
+                        android:src="@drawable/ic_more_24"
+                        app:tint="@android:color/white" />
+                </LinearLayout>
+
+                <!-- Center Zone: Repeat, Prev, Play/Pause, Next, Queue -->
+                <LinearLayout
+                    android:id="@+id/controlsLayout"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <cn.partialy.pm.ui.player.theme.widget.ThemePlayerButton
+                        android:id="@+id/repeatButton"
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/refresh"
+                        android:padding="9dp"
+                        android:src="@drawable/ic_repeat_24"
+                        app:tint="@android:color/white" />
+
+                    <cn.partialy.pm.ui.player.theme.widget.ThemePlayerButton
+                        android:id="@+id/previousButton"
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:layout_marginStart="6dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/song_name"
+                        android:padding="9dp"
+                        android:src="@drawable/ic_prev_new_24"
+                        app:tint="@android:color/white" />
+
+                    <cn.partialy.pm.ui.player.theme.widget.ThemePlayerButton
+                        android:id="@+id/playPauseButton"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:layout_marginHorizontal="10dp"
+                        android:background="@drawable/bg_play_pause_circle"
+                        android:contentDescription="@string/now_playing"
+                        android:padding="13dp"
+                        android:src="@drawable/ic_play_pause_pause"
+                        app:tint="@android:color/white" />
+
+                    <cn.partialy.pm.ui.player.theme.widget.ThemePlayerButton
+                        android:id="@+id/nextButton"
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:layout_marginEnd="6dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/song_name"
+                        android:padding="9dp"
+                        android:src="@drawable/ic_next_new_24"
+                        app:tint="@android:color/white" />
+
+                    <cn.partialy.pm.ui.player.theme.widget.ThemePlayerButton
+                        android:id="@+id/playListButton"
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/currentPlayList"
+                        android:padding="9dp"
+                        android:src="@drawable/ic_play_queue_24"
+                        app:tint="@android:color/white" />
+                </LinearLayout>
+
+                <!-- Right Zone: Quality, Audio Effects -->
+                <LinearLayout
+                    android:id="@+id/landscapeRightActions"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
+                    android:gravity="end|center_vertical"
+                    android:orientation="horizontal">
+
+                    <cn.partialy.pm.ui.player.theme.widget.ThemePlayerButton
+                        android:id="@+id/qualityButton"
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/playback_quality"
+                        android:padding="9dp"
+                        android:src="@drawable/ic_audio_quality_24"
+                        app:tint="@android:color/white" />
+
+                    <cn.partialy.pm.ui.player.theme.widget.ThemePlayerButton
+                        android:id="@+id/audioEffectsButton"
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:layout_marginStart="4dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/audio_effects_button_cd"
+                        android:padding="9dp"
+                        android:src="@drawable/ic_equalizer_24"
+                        app:tint="@android:color/white" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <cn.partialy.pm.ui.player.theme.widget.ThemeForegroundEffectView
+        android:id="@+id/themeForegroundEffectView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
+    <cn.partialy.pm.ui.player.theme.widget.ScrubBubbleOverlay
+        android:id="@+id/scrubBubbleOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
+    <!-- BottomSheet dimOverlay -->
+    <View
+        android:id="@+id/dimOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#99000000"
+        android:clickable="true"
+        android:focusable="true"
+        android:visibility="gone" />
+
+    <!-- Landscape Queue Side Sheet (full height, slides from right via PlayerQueueSheetController) -->
+    <FrameLayout
+        android:id="@+id/standardBottomSheet"
+        android:layout_width="360dp"
+        android:layout_height="match_parent"
+        android:layout_gravity="end"
+        android:background="@drawable/bg_side_sheet"
+        android:clickable="true"
+        android:elevation="16dp"
+        android:focusable="true"
+        android:visibility="gone">
+
+        <include
+            android:id="@+id/playlistBottomSheet"
+            layout="@layout/bottom_sheet_playlist"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+    </FrameLayout>
+
+</androidx.coordinatorlayout.widget.CoordinatorLayout>

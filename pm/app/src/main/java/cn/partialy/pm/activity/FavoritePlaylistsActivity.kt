@@ -141,8 +141,15 @@ class FavoritePlaylistsActivity : BaseActivity() {
         val adapter = HomePlaylistGridAdapter { item -> openPlaylist(item) }
         classicAdapter = adapter
         binding.playlistRecyclerView.apply {
-            layoutManager = GridLayoutManager(this@FavoritePlaylistsActivity, 3)
+            val gridLm = GridLayoutManager(this@FavoritePlaylistsActivity, 3)
+            layoutManager = gridLm
             this.adapter = adapter
+            cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics.attachAdaptiveGrid(
+                recyclerView = this,
+                layoutManager = gridLm,
+                portraitSpan = 3,
+                minCardWidthDp = 152,
+            )
             addOnScrollListener(object : RecyclerView.OnScrollListener() {
                 override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                     super.onScrolled(recyclerView, dx, dy)
@@ -229,8 +236,15 @@ class FavoritePlaylistsActivity : BaseActivity() {
         )
         refreshedAdapter = adapter
         binding.playlistRecyclerView.apply {
-            layoutManager = GridLayoutManager(this@FavoritePlaylistsActivity, 3)
+            val gridLm = GridLayoutManager(this@FavoritePlaylistsActivity, 3)
+            layoutManager = gridLm
             this.adapter = adapter
+            cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics.attachAdaptiveGrid(
+                recyclerView = this,
+                layoutManager = gridLm,
+                portraitSpan = 3,
+                minCardWidthDp = 152,
+            )
             itemAnimator = null
             applyAppearanceFromPrefs()
         }

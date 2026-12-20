@@ -2,6 +2,11 @@
 
 入口见[模块规范](../AGENTS.md)。源码路径沿用模块相对路径或显式仓库路径。
 
+## 大屏布局
+
+- `ui/adaptive/PmAdaptiveMetrics.kt` 统一计算窗口断点、网格列数和侧边弹层尺寸。首页推荐、「我的」和云盘按可用宽度调整布局，设置主页支持双栏。Activity 分栏规则由 `ui/adaptive/PmActivityEmbedding.kt` 集中注册，业务弹层按窗口宽度复用 `ui/dialog/PmSideSheetDialog.kt`。
+- 横屏播放器使用 `res/layout-land/`，由 `ui/player/controller/PlayerLandscapeImmersiveController.kt` 管理自动沉浸、空白处点击切换和精简播控。沉浸切换期间保持封面和歌词区域尺寸。
+
 ## 导航栏焕新 V2 与通用聚焦式功能引导 PmFeatureGuide V1（2026-12-15）
 
 - **通用聚焦式功能引导（强制复用）**：位于 `pm/app/src/main/java/cn/partialy/pm/ui/guide/`（`PmFeatureGuide`、`PmFeatureGuideOverlay`、`FeatureGuideSpec`、`FeatureGuideMaskView`、`FeatureGuidePositioner`、`FeatureGuidePrefs`、`FeatureGuideCoordinator`、`FeatureGuideMotion`）。后续所有新功能聚焦式遮罩引导统一复用 `PmFeatureGuide.show()` / `complete()`，禁止在业务页面自行实现遮罩或截屏高亮。组件挂载于 Activity 根级 `decorView`，原生 Canvas + `EVEN_ODD` 真实 View 镂空（多目标 `Path.Op.UNION` 合并防重叠反色），支持 `BlockAll` / `PassThroughTarget` 真实手势透传、上/下/左/右/自动定位与指向箭头、Insets 安全区、昼夜主题及独立 `pm_feature_guides` 持久化（仅用户确认/关闭/返回/业务完成记录，切后台/销毁不误标）。Debug 页 `DevDebugActivity` 提供单目标透传预览、多目标拦截预览与引导记录重置入口。

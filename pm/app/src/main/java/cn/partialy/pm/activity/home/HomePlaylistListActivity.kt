@@ -86,8 +86,15 @@ class HomePlaylistListActivity : BaseActivity() {
             )
         }
         binding.playlistRecyclerView.apply {
-            layoutManager = GridLayoutManager(this@HomePlaylistListActivity, 3)
+            val gridLm = GridLayoutManager(this@HomePlaylistListActivity, 3)
+            layoutManager = gridLm
             adapter = this@HomePlaylistListActivity.adapter
+            cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics.attachAdaptiveGrid(
+                recyclerView = this,
+                layoutManager = gridLm,
+                portraitSpan = 3,
+                minCardWidthDp = 152,
+            )
             addOnScrollListener(object : RecyclerView.OnScrollListener() {
                 override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                     super.onScrolled(recyclerView, dx, dy)

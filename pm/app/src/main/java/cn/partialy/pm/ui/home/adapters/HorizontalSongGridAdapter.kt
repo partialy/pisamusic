@@ -13,6 +13,7 @@ import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.ItemSongListBinding
 import cn.partialy.pm.model.SongInfo
+import cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics
 import cn.partialy.pm.ui.widget.SongListItemActions
 import cn.partialy.pm.ui.widget.SongListItemBinder
 import cn.partialy.pm.ui.widget.SongListItemOptions
@@ -39,10 +40,31 @@ open class HorizontalSongGridAdapter<T : Any>(
     SongListPlaybackStateTarget {
 
     private var showSkeleton = false
+    private var containerWidthPx = 0
     private val playbackStateDelegate = SongListPlaybackStateDelegate(
         indexOfSong = ::indexOfSong,
         notifyItemChanged = ::notifyItemChanged,
     )
+
+    fun updateContainerWidth(widthPx: Int) {
+        if (widthPx <= 0 || containerWidthPx == widthPx) return
+        containerWidthPx = widthPx
+        notifyDataSetChanged()
+    }
+
+    private fun resolveItemWidthPx(view: View): Int {
+        val containerW = containerWidthPx.takeIf { it > 0 }
+            ?: (view.parent as? View)?.measuredWidth?.takeIf { it > 0 }
+            ?: view.measuredWidth.takeIf { it > 0 }
+            ?: view.resources.displayMetrics.widthPixels
+        return PmAdaptiveMetrics.computeHorizontalCardWidthPx(
+            containerWidthPx = containerW,
+            isLandscape = PmAdaptiveMetrics.isLandscape(view.context),
+            density = view.resources.displayMetrics.density,
+            portraitFraction = 0.9f,
+            landscapeMaxWidthDp = PmAdaptiveMetrics.HORIZONTAL_SONG_CARD_MAX_WIDTH_DP,
+        )
+    }
 
     fun showSkeleton() {
         if (showSkeleton) return
@@ -58,14 +80,22 @@ open class HorizontalSongGridAdapter<T : Any>(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Vh {
         val binding = ItemSongListBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-        val screenW = parent.resources.displayMetrics.widthPixels
-        val itemW = (screenW * 0.9f).toInt()
+        if (containerWidthPx <= 0 && parent.measuredWidth > 0) {
+            containerWidthPx = parent.measuredWidth
+        }
+        val itemW = resolveItemWidthPx(parent)
         val itemH = parent.resources.getDimensionPixelSize(R.dimen.home_daily_song_row_height)
         binding.root.layoutParams = RecyclerView.LayoutParams(itemW, itemH)
         return Vh(binding)
     }
 
     override fun onBindViewHolder(holder: Vh, position: Int) {
+        val targetW = resolveItemWidthPx(holder.itemView)
+        val lp = holder.itemView.layoutParams
+        if (lp != null && lp.width != targetW) {
+            lp.width = targetW
+            holder.itemView.layoutParams = lp
+        }
         if (showSkeleton) {
             holder.bindSkeleton()
         } else {

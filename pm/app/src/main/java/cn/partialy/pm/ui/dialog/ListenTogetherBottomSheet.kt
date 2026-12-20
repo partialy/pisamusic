@@ -1,5 +1,6 @@
 package cn.partialy.pm.ui.dialog
 
+import android.app.Dialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -29,7 +30,6 @@ import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.utils.SongCoverUrl
 import coil.load
 import coil.transform.CircleCropTransformation
-import com.google.android.material.bottomsheet.BottomSheetDialog
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -44,14 +44,14 @@ class ListenTogetherBottomSheet(
     private val onOpenScanner: () -> Unit,
     private val onDismiss: (() -> Unit)? = null,
 ) {
-    private var dialog: BottomSheetDialog? = null
+    private var dialog: Dialog? = null
     private var sheetBinding: LayoutListenTogetherBottomSheetBinding? = null
     private var observeJob: Job? = null
 
     fun show() {
         if (dialog?.isShowing == true) return
-        val bsDialog = PmBottomSheet.createDialog(activity)
-        val binding = LayoutListenTogetherBottomSheetBinding.inflate(activity.layoutInflater)
+        val bsDialog = PmBottomSheet.createAdaptiveDialog(activity)
+        val binding = LayoutListenTogetherBottomSheetBinding.inflate(bsDialog.layoutInflater)
         dialog = bsDialog
         sheetBinding = binding
 
@@ -176,7 +176,7 @@ class ListenTogetherBottomSheet(
 
         renderSheet(binding, listenTogetherManager.state.value)
         bsDialog.setContentView(binding.root)
-        PmBottomSheet.bindIme(
+        PmBottomSheet.bindAdaptiveIme(
             dialog = bsDialog,
             contentRoot = binding.listenTogetherRoot,
             mode = PmImeWindowMode.SHEET_INTERNAL_COMPRESS,
@@ -184,7 +184,7 @@ class ListenTogetherBottomSheet(
             alwaysHiddenOnShow = true,
         )
         bsDialog.setOnShowListener {
-            PmBottomSheet.configureExpanded(bsDialog, maxHeightFraction = 0.85f)
+            PmBottomSheet.configureAdaptiveExpanded(bsDialog, maxHeightFraction = 0.85f)
         }
         observeJob?.cancel()
         observeJob = activity.lifecycleScope.launch {

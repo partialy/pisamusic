@@ -98,6 +98,8 @@ class HomePlaylistSquareFragment : Fragment(), HomeRefreshedAppearanceObserver {
         binding.refreshedFilterBar.isVisible = true
         val density = resources.displayMetrics.density
         val baseTopPx = (6f * density).roundToInt()
+        val baseFilterHPx = (16f * density).roundToInt()
+        val baseListHPx = resources.getDimensionPixelSize(R.dimen.pm_page_content_start)
         val fallbackBottomPadPx = (128f * density).roundToInt()
         binding.root.setBackgroundColor(Color.TRANSPARENT)
         binding.playlistRecyclerView.updatePadding(bottom = fallbackBottomPadPx)
@@ -113,6 +115,18 @@ class HomePlaylistSquareFragment : Fragment(), HomeRefreshedAppearanceObserver {
                     host.bottomChromeInsetFlow.collectLatest { inset ->
                         binding.playlistRecyclerView.updatePadding(
                             bottom = if (inset > 0) inset else fallbackBottomPadPx,
+                        )
+                    }
+                }
+                launch {
+                    host.horizontalSafeInsetFlow.collectLatest { (safeLeft, safeRight) ->
+                        binding.refreshedFilterBar.updatePadding(
+                            left = baseFilterHPx + safeLeft,
+                            right = baseFilterHPx + safeRight,
+                        )
+                        binding.playlistRecyclerView.updatePadding(
+                            left = baseListHPx + safeLeft,
+                            right = baseListHPx + safeRight,
                         )
                     }
                 }
@@ -147,8 +161,15 @@ class HomePlaylistSquareFragment : Fragment(), HomeRefreshedAppearanceObserver {
             )
         }
         binding.playlistRecyclerView.apply {
-            layoutManager = GridLayoutManager(context, 3)
+            val gridLm = GridLayoutManager(context, 3)
+            layoutManager = gridLm
             adapter = this@HomePlaylistSquareFragment.adapter
+            cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics.attachAdaptiveGrid(
+                recyclerView = this,
+                layoutManager = gridLm,
+                portraitSpan = 3,
+                minCardWidthDp = 152,
+            )
             addOnScrollListener(object : RecyclerView.OnScrollListener() {
                 override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                     super.onScrolled(recyclerView, dx, dy)

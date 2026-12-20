@@ -1,0 +1,243 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:paddingHorizontal="12dp">
+
+    <!-- 封面+歌名+沉浸精简播控整体编组：仅通过 translationY 平滑上下位移，封面尺寸与子布局永不重排 -->
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:id="@+id/coverMotionGroup"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:clipChildren="false"
+        android:clipToPadding="false">
+
+        <FrameLayout
+            android:id="@+id/coverStageHost"
+            android:layout_width="0dp"
+            android:layout_height="156dp"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent">
+
+            <cn.partialy.pm.ui.player.PlayerCoverStageLayout
+                android:id="@+id/coverStage"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clickable="true"
+                android:contentDescription="@string/player_theme_quick_title"
+                android:focusable="true">
+
+                <cn.partialy.pm.ui.player.CompactDiscView
+                    android:id="@+id/compactDisc"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:importantForAccessibility="no" />
+
+                <com.google.android.material.imageview.ShapeableImageView
+                    android:id="@+id/coverImage"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="@null"
+                    android:scaleType="centerCrop"
+                    app:shapeAppearanceOverlay="@style/ShapeAppearance.Pm.PlayerCover" />
+            </cn.partialy.pm.ui.player.PlayerCoverStageLayout>
+
+            <cn.partialy.pm.ui.player.theme.cover.VinylRecordStageView
+                android:id="@+id/vinylCoverStage"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clickable="true"
+                android:contentDescription="@string/player_theme_quick_title"
+                android:focusable="true"
+                android:visibility="gone" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:id="@+id/coverSongInfo"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center"
+            android:orientation="vertical"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/coverStageHost">
+
+            <TextView
+                android:id="@+id/songTitleTextView"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/song_name"
+                android:textColor="#FFFFFF"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <androidx.constraintlayout.widget.ConstraintLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:paddingHorizontal="6dp">
+
+                <TextView
+                    android:id="@+id/artistTextView"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:gravity="center_vertical"
+                    android:maxLines="1"
+                    android:text="@string/singer"
+                    android:textColor="#C4FFFFFF"
+                    android:textSize="12.5sp"
+                    app:layout_constrainedWidth="true"
+                    app:layout_constraintEnd_toStartOf="@id/songSourceTagTextView"
+                    app:layout_constraintHorizontal_bias="0.5"
+                    app:layout_constraintHorizontal_chainStyle="packed"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent" />
+
+                <TextView
+                    android:id="@+id/songSourceTagTextView"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="3dp"
+                    android:visibility="gone"
+                    app:layout_constraintBottom_toBottomOf="@id/artistTextView"
+                    app:layout_constraintEnd_toStartOf="@id/songSourceSwitchTagTextView"
+                    app:layout_constraintStart_toEndOf="@id/artistTextView"
+                    app:layout_constraintTop_toTopOf="@id/artistTextView" />
+
+                <TextView
+                    android:id="@+id/songSourceSwitchTagTextView"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="3dp"
+                    android:visibility="gone"
+                    app:layout_constraintBottom_toBottomOf="@id/artistTextView"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintStart_toEndOf="@id/songSourceTagTextView"
+                    app:layout_constraintTop_toTopOf="@id/artistTextView" />
+            </androidx.constraintlayout.widget.ConstraintLayout>
+        </LinearLayout>
+
+        <!-- 沉浸态精简播控：保持 INVISIBLE 占位，仅以纯 alpha 透明过渡显隐，杜绝布局跳变 -->
+        <LinearLayout
+            android:id="@+id/immersiveMiniControls"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:alpha="0"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:visibility="invisible"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/coverSongInfo"
+            app:layout_constraintWidth_max="288dp">
+
+            <SeekBar
+                android:id="@+id/immersiveSeekBar"
+                android:layout_width="match_parent"
+                android:layout_height="22dp"
+                android:contentDescription="@string/player_seek_progress"
+                android:max="1"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:progress="0"
+                android:progressDrawable="@drawable/bg_player_immersive_seekbar"
+                android:splitTrack="false"
+                android:thumb="@drawable/bg_player_immersive_seekbar_thumb" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="6dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/immersiveCurrentTimeTextView"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="monospace"
+                    android:includeFontPadding="false"
+                    android:text="@string/placeholder_time_zero"
+                    android:textColor="#A6FFFFFF"
+                    android:textSize="10.5sp" />
+
+                <Space
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:layout_weight="1" />
+
+                <TextView
+                    android:id="@+id/immersiveTotalTimeTextView"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="monospace"
+                    android:includeFontPadding="false"
+                    android:text="@string/placeholder_time_zero"
+                    android:textColor="#A6FFFFFF"
+                    android:textSize="10.5sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageButton
+                    android:id="@+id/immersivePreviousButton"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
+                    android:background="@drawable/bg_player_immersive_mini_btn"
+                    android:contentDescription="@string/song_name"
+                    android:padding="9dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_prev_new_24"
+                    app:tint="@android:color/white" />
+
+                <ImageButton
+                    android:id="@+id/immersivePlayPauseButton"
+                    android:layout_width="46dp"
+                    android:layout_height="46dp"
+                    android:layout_marginHorizontal="18dp"
+                    android:background="@drawable/bg_play_pause_circle"
+                    android:contentDescription="@string/now_playing"
+                    android:padding="12dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_play_pause_pause"
+                    app:tint="@android:color/white" />
+
+                <ImageButton
+                    android:id="@+id/immersiveNextButton"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
+                    android:background="@drawable/bg_player_immersive_mini_btn"
+                    android:contentDescription="@string/song_name"
+                    android:padding="9dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_next_new_24"
+                    app:tint="@android:color/white" />
+            </LinearLayout>
+        </LinearLayout>
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <cn.partialy.pm.ui.player.CompactLyricsView
+        android:id="@+id/compactLyrics"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:visibility="gone" />
+</FrameLayout>

@@ -12,6 +12,9 @@ internal interface HomeRefreshedTabHost {
     /** 底部导航栏 + 迷你播放器穿透区高度（供子页列表做底部安全避让）。 */
     val bottomChromeInsetFlow: StateFlow<Int>
 
+    /** 左右系统栏与挖孔安全区内边距（leftPx to rightPx，供横屏子页避让挖孔）。 */
+    val horizontalSafeInsetFlow: StateFlow<Pair<Int, Int>>
+
     /** 子 Tab 内容滚动时回调当前纵向滚动偏移（用于驱动范式一顶栏清透磨砂）。 */
     fun onTabScrolled(tabIndex: Int, scrollYPx: Int)
 

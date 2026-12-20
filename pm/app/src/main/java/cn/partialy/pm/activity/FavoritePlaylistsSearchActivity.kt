@@ -100,8 +100,15 @@ class FavoritePlaylistsSearchActivity : BaseActivity() {
     private fun setupResults() {
         adapter = HomePlaylistGridAdapter { item -> openPlaylist(item) }
         binding.searchResultsRecyclerView.apply {
-            layoutManager = GridLayoutManager(this@FavoritePlaylistsSearchActivity, 3)
+            val gridLm = GridLayoutManager(this@FavoritePlaylistsSearchActivity, 3)
+            layoutManager = gridLm
             adapter = this@FavoritePlaylistsSearchActivity.adapter
+            cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics.attachAdaptiveGrid(
+                recyclerView = this,
+                layoutManager = gridLm,
+                portraitSpan = 3,
+                minCardWidthDp = 152,
+            )
         }
     }
 

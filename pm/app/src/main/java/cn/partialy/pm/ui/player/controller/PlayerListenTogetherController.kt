@@ -45,6 +45,7 @@ internal class PlayerListenTogetherController(
     private val onLaunchScanner: (ScanOptions) -> Unit,
     private val onQueueUpdated: () -> Unit,
     private val onSpacingChanged: () -> Unit,
+    private val onTransitionLockChanged: (Boolean) -> Unit = {},
 ) {
     private val listenTogetherSheet = ListenTogetherBottomSheet(
         activity = activity,
@@ -249,6 +250,7 @@ internal class PlayerListenTogetherController(
         binding.previousButton.alpha = alphaValue
         binding.nextButton.isEnabled = !locked
         binding.nextButton.alpha = alphaValue
+        onTransitionLockChanged(locked)
     }
 
     private fun bindChipAvatars(room: ListenTogetherRoom, currentUserId: String) {

@@ -25,6 +25,24 @@ internal class PlaybackSettingsControls(
             iconTone = SettingsTone.AMBER,
             showClassicIcon = true,
         ),
+        SubSettingsItem.Switch(
+            id = LANDSCAPE_AUTO_IMMERSIVE,
+            title = context.getString(R.string.settings_playback_landscape_auto_immersive),
+            summary = context.getString(R.string.settings_playback_landscape_auto_immersive_summary),
+            checked = SettingsPrefs.isPlayerLandscapeAutoImmersiveEnabled(context),
+            iconRes = R.drawable.ic_settings_player_v2,
+            iconTone = SettingsTone.SKY,
+            showClassicIcon = true,
+        ),
+        SubSettingsItem.Switch(
+            id = LANDSCAPE_IMMERSIVE_CONTROLS,
+            title = context.getString(R.string.settings_playback_landscape_immersive_controls),
+            summary = context.getString(R.string.settings_playback_landscape_immersive_controls_summary),
+            checked = SettingsPrefs.isPlayerLandscapeImmersiveControlsEnabled(context),
+            iconRes = R.drawable.ic_play_24,
+            iconTone = SettingsTone.VIOLET,
+            showClassicIcon = true,
+        ),
         SubSettingsItem.Option(
             id = AUTO_SWITCH_LIST,
             title = context.getString(R.string.settings_playback_switch),
@@ -52,6 +70,8 @@ internal class PlaybackSettingsControls(
     fun setSwitch(item: SubSettingsItem.Switch, checked: Boolean) {
         when (item.id) {
             KEEP_SCREEN_ON -> SettingsPrefs.setPlayerKeepScreenOnEnabled(context, checked)
+            LANDSCAPE_AUTO_IMMERSIVE -> SettingsPrefs.setPlayerLandscapeAutoImmersiveEnabled(context, checked)
+            LANDSCAPE_IMMERSIVE_CONTROLS -> SettingsPrefs.setPlayerLandscapeImmersiveControlsEnabled(context, checked)
             AUTO_NEXT_NO_SOURCE -> SettingsPrefs.setAutoNextNoSourceEnabled(context, checked)
         }
     }
@@ -121,6 +141,8 @@ internal class PlaybackSettingsControls(
 
     companion object {
         const val KEEP_SCREEN_ON = "keep_screen_on"
+        const val LANDSCAPE_AUTO_IMMERSIVE = "landscape_auto_immersive"
+        const val LANDSCAPE_IMMERSIVE_CONTROLS = "landscape_immersive_controls"
         const val AUTO_SWITCH_LIST = "auto_switch_list"
         const val AUTO_NEXT_NO_SOURCE = "auto_next_no_source"
         const val AUDIO_COEXISTENCE = "audio_coexistence"

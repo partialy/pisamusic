@@ -51,7 +51,7 @@ import cn.partialy.pm.utils.LyricDisplayPrefs
 import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.utils.loveUtil.LoveManager
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
-import com.google.android.material.bottomsheet.BottomSheetDialog
+import android.app.Dialog
 import kotlinx.coroutines.launch
 
 /**
@@ -68,11 +68,13 @@ internal class PlayerControlsController(
     private val playlistCollectionManager: PlaylistCollectionManager,
     private val kgLiteRepository: cn.partialy.pm.network.repository.KgLiteRepository,
     private val onClosePlayer: () -> Unit,
+    private val onToggleOrientation: () -> Unit = {},
     private val onOpenListenTogether: () -> Unit,
     private val onOpenQueue: () -> Unit,
     private val onDownloadSong: (SongInfo) -> Unit,
     private val onLyricSettingsChanged: () -> Unit,
     private val onKeepScreenOnChanged: () -> Unit,
+    private val onLandscapeImmersiveSettingsChanged: () -> Unit = {},
     private val onOpenLyricParser: (SongInfo) -> Unit,
     private val hasLyricMatch: (SongInfo) -> Boolean,
     private val onOpenLyricMatch: (SongInfo) -> Unit,
@@ -84,9 +86,9 @@ internal class PlayerControlsController(
     private val progressController = PlayerProgressController(
         binding, musicController.playbackClockSnapshot, listenTogetherManager::requestSeek,
     )
-    private var playerActionsDialog: BottomSheetDialog? = null
-    private var playbackSettingsDialog: BottomSheetDialog? = null
-    private var playbackTuningDialog: BottomSheetDialog? = null
+    private var playerActionsDialog: Dialog? = null
+    private var playbackSettingsDialog: Dialog? = null
+    private var playbackTuningDialog: Dialog? = null
 
     @OptIn(UnstableApi::class)
     fun setup() {
@@ -99,6 +101,7 @@ internal class PlayerControlsController(
         )
 
         binding.collapseButton.setOnClickListener { onClosePlayer() }
+        binding.rotateButton.setOnClickListener { onToggleOrientation() }
 
         binding.shareButton.setOnClickListener {
             musicController.currentSong.value?.takeIf { MusicSourceRuntime.canShareSong(it.type, it.id) }
@@ -241,6 +244,11 @@ internal class PlayerControlsController(
         }
     }
 
+    fun hasOpenDialogs(): Boolean =
+        playerActionsDialog?.isShowing == true ||
+            playbackSettingsDialog?.isShowing == true ||
+            playbackTuningDialog?.isShowing == true
+
     fun dismissDialogs() {
         playerActionsDialog?.dismiss()
         playerActionsDialog = null
@@ -259,7 +267,12 @@ internal class PlayerControlsController(
 
     private fun openPlaybackSettings() {
         if (activity.isFinishing || activity.isDestroyed || playbackSettingsDialog?.isShowing == true) return
-        playbackSettingsDialog = PlaybackSettingsSheet.show(activity, musicController, onKeepScreenOnChanged) {
+        playbackSettingsDialog = PlaybackSettingsSheet.show(
+            activity = activity,
+            musicController = musicController,
+            onKeepScreenOnChanged = onKeepScreenOnChanged,
+            onLandscapeImmersiveSettingsChanged = onLandscapeImmersiveSettingsChanged,
+        ) {
             playbackSettingsDialog = null
         }
     }

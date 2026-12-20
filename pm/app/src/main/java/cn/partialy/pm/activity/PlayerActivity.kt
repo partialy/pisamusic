@@ -2,8 +2,10 @@ package cn.partialy.pm.activity
 
 import android.animation.ValueAnimator
 import android.app.Activity
+import android.app.Dialog
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.os.Bundle
 import android.view.MotionEvent
 import android.view.View
@@ -11,6 +13,8 @@ import android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
 import android.widget.ImageView
 import androidx.activity.addCallback
 import androidx.annotation.OptIn
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -38,9 +42,12 @@ import cn.partialy.pm.ui.player.PlayerCoverTransitionController
 import cn.partialy.pm.ui.player.PlayerCoverTransitionSpec
 import cn.partialy.pm.ui.player.PlayerPagesController
 import cn.partialy.pm.ui.player.controller.PlayerControlsController
+import cn.partialy.pm.ui.player.controller.PlayerLandscapeImmersiveController
 import cn.partialy.pm.ui.player.controller.PlayerListenTogetherController
 import cn.partialy.pm.ui.player.controller.PlayerLyricsController
 import cn.partialy.pm.ui.player.controller.PlayerQueueSheetController
+import cn.partialy.pm.ui.player.controller.ProgressVisualObserver
+import cn.partialy.pm.ui.player.controller.ProgressVisualState
 import cn.partialy.pm.ui.player.theme.data.ThemeConfigRepository
 import cn.partialy.pm.ui.player.theme.engine.PlayerThemeController
 import cn.partialy.pm.ui.player.theme.settings.PlayerThemeQuickSheet
@@ -82,9 +89,10 @@ class PlayerActivity : BaseDownloadActivity() {
     private lateinit var lyricsController: PlayerLyricsController
     private lateinit var listenTogetherController: PlayerListenTogetherController
     private lateinit var controlsController: PlayerControlsController
+    private var landscapeImmersiveController: PlayerLandscapeImmersiveController? = null
     private var coverTransitionController: PlayerCoverTransitionController? = null
     private var finishedViaCoverTransition: Boolean = false
-    private var themeQuickSheet: BottomSheetDialog? = null
+    private var themeQuickSheet: Dialog? = null
 
     private val listenTogetherScanLauncher = registerForActivityResult(ScanContract()) { result ->
         val contents = result.contents
@@ -112,7 +120,6 @@ class PlayerActivity : BaseDownloadActivity() {
             pages.setOnArtistClickListener { cn.partialy.pm.ui.artist.ArtistNavigator.openSong(this, it) }
 
             enableEdgeToEdgeSystemBars(lightStatusBarIcons = false, lightNavigationBarIcons = false)
-            applyInsets()
 
             queueController = PlayerQueueSheetController(
                 activity = this,
@@ -120,6 +127,9 @@ class PlayerActivity : BaseDownloadActivity() {
                 musicController = musicController,
                 loveManager = loveManager,
                 listenTogetherManager = listenTogetherManager,
+                onVisibilityChanged = { visible ->
+                    landscapeImmersiveController?.onOverlayBlockingChanged(visible || hasAnyBlockingOverlay())
+                },
             ).apply { setup() }
 
             lyricsController = PlayerLyricsController(
@@ -143,6 +153,9 @@ class PlayerActivity : BaseDownloadActivity() {
                 onLaunchScanner = { options -> listenTogetherScanLauncher.launch(options) },
                 onQueueUpdated = { queueController.refreshQueue() },
                 onSpacingChanged = { lyricsController.applyListenTogetherSpacing() },
+                onTransitionLockChanged = { locked ->
+                    landscapeImmersiveController?.setTransitionLocked(locked)
+                },
             ).apply { startObserving() }
 
             controlsController = PlayerControlsController(
@@ -156,11 +169,15 @@ class PlayerActivity : BaseDownloadActivity() {
                 playlistCollectionManager = playlistCollectionManager,
                 kgLiteRepository = kgLiteRepository,
                 onClosePlayer = { finish() },
+                onToggleOrientation = ::toggleScreenOrientation,
                 onOpenListenTogether = { listenTogetherController.showSheet() },
                 onOpenQueue = { queueController.open() },
                 onDownloadSong = { song -> onDownloadClick(song) },
                 onLyricSettingsChanged = { lyricsController.onLyricSettingsChanged() },
                 onKeepScreenOnChanged = ::updateKeepScreenOn,
+                onLandscapeImmersiveSettingsChanged = {
+                    landscapeImmersiveController?.refreshSettings()
+                },
                 onOpenLyricParser = lyricsController::openLyricParserPicker,
                 hasLyricMatch = { song -> lyricsController.hasLyricMatch(song) },
                 onOpenLyricMatch = { song -> lyricsController.openLyricMatch(song) },
@@ -172,11 +189,30 @@ class PlayerActivity : BaseDownloadActivity() {
                 },
             ).apply { setup() }
 
+            if (pages.isLandscapeSplit) {
+                landscapeImmersiveController = PlayerLandscapeImmersiveController(
+                    activity = this,
+                    binding = binding,
+                    pages = pages,
+                    clock = musicController.playbackClockSnapshot,
+                    onRequestSeek = listenTogetherManager::requestSeek,
+                    onRequestPrevious = listenTogetherManager::requestPrevious,
+                    onRequestTogglePlayPause = listenTogetherManager::requestTogglePlayPause,
+                    onRequestNext = listenTogetherManager::requestNext,
+                    hasBlockingOverlay = ::hasAnyBlockingOverlay,
+                ).apply { setup() }
+            }
+
+            applyInsets()
+
             themeController = PlayerThemeController(
                 activity = this,
                 binding = binding,
                 scope = lifecycleScope,
-                onProgressTick = { controlsController.renderProgress(allowInternalSchedule = false) },
+                onProgressTick = {
+                    controlsController.renderProgress(allowInternalSchedule = false)
+                    landscapeImmersiveController?.renderProgress()
+                },
                 readProgressVisualState = { controlsController.currentProgressVisualState() },
                 setProgressExternalDriving = { enabled ->
                     controlsController.setProgressExternalFrameDriving(enabled)
@@ -194,7 +230,29 @@ class PlayerActivity : BaseDownloadActivity() {
                     }
                 },
             ).apply {
-                controlsController.setProgressVisualObserver(this)
+                controlsController.setProgressVisualObserver(
+                    object : ProgressVisualObserver {
+                        override fun onProgressVisualState(state: ProgressVisualState) {
+                            this@apply.onProgressVisualState(state)
+                            landscapeImmersiveController?.renderProgress()
+                        }
+                        override fun onScrubStarted(fraction: Float, positionMs: Long) {
+                            this@apply.onScrubStarted(fraction, positionMs)
+                            landscapeImmersiveController?.onPrimaryScrubbingChanged(true)
+                        }
+                        override fun onScrubMoved(fraction: Float, positionMs: Long) {
+                            this@apply.onScrubMoved(fraction, positionMs)
+                        }
+                        override fun onScrubEnded(fraction: Float, positionMs: Long) {
+                            this@apply.onScrubEnded(fraction, positionMs)
+                            landscapeImmersiveController?.onPrimaryScrubbingChanged(false)
+                        }
+                        override fun onScrubCancelled() {
+                            this@apply.onScrubCancelled()
+                            landscapeImmersiveController?.onPrimaryScrubbingChanged(false)
+                        }
+                    },
+                )
                 setup()
             }
 
@@ -204,7 +262,7 @@ class PlayerActivity : BaseDownloadActivity() {
             coverTransitionController = PlayerCoverTransitionController(
                 binding = binding,
                 pages = pages,
-                spec = if (ThemeConfigRepository.isCoverLinkageAllowed(this)) {
+                spec = if (!pages.isLandscapeSplit && ThemeConfigRepository.isCoverLinkageAllowed(this)) {
                     PlayerCoverTransitionSpec.fromIntent(intent)
                 } else {
                     null
@@ -234,6 +292,7 @@ class PlayerActivity : BaseDownloadActivity() {
         if (::themeController.isInitialized) {
             themeController.onRootTouchEvent(ev)
         }
+        landscapeImmersiveController?.onRootTouchEvent(ev)
         return super.dispatchTouchEvent(ev)
     }
 
@@ -247,6 +306,7 @@ class PlayerActivity : BaseDownloadActivity() {
         if (::listenTogetherController.isInitialized) {
             listenTogetherController.onResume()
         }
+        landscapeImmersiveController?.onResume()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -254,6 +314,7 @@ class PlayerActivity : BaseDownloadActivity() {
         if (::themeController.isInitialized) {
             themeController.onWindowFocusChanged(hasFocus)
         }
+        landscapeImmersiveController?.onWindowFocusChanged(hasFocus)
     }
 
     override fun onStart() {
@@ -266,6 +327,7 @@ class PlayerActivity : BaseDownloadActivity() {
 
     override fun onPause() {
         window.clearFlags(FLAG_KEEP_SCREEN_ON)
+        landscapeImmersiveController?.onPause()
         if (::themeController.isInitialized) themeController.onPause()
         if (isFinishing) pauseActiveRendering()
         super.onPause()
@@ -298,6 +360,7 @@ class PlayerActivity : BaseDownloadActivity() {
             ) { playbackState, isPlaying -> playbackState to isPlaying }
                 .collect { (playbackState, isPlaying) ->
                     controlsController.renderPlaybackState(playbackState, isPlaying)
+                    landscapeImmersiveController?.renderPlaybackState(playbackState, isPlaying)
                     pages.setPlayback(isPlaying)
                     themeController.onPlaybackStateChanged(
                         isPlaying = isPlaying,
@@ -358,6 +421,7 @@ class PlayerActivity : BaseDownloadActivity() {
                 var lastPlaying: Boolean? = null
                 musicController.playbackClockSnapshot.collect { snapshot ->
                     controlsController.renderProgress()
+                    landscapeImmersiveController?.renderProgress()
                     if (!snapshot.isPlaying || lastPlaying != snapshot.isPlaying ||
                         !ValueAnimator.areAnimatorsEnabled()
                     ) {
@@ -404,16 +468,38 @@ class PlayerActivity : BaseDownloadActivity() {
 
     private fun showThemeQuickSheet() {
         if (isFinishing || isDestroyed || themeQuickSheet?.isShowing == true) return
+        landscapeImmersiveController?.onOverlayBlockingChanged(true)
         themeQuickSheet = PlayerThemeQuickSheet.show(
             this,
-            onClosed = { themeQuickSheet = null },
+            onClosed = {
+                themeQuickSheet = null
+                landscapeImmersiveController?.onOverlayBlockingChanged(hasAnyBlockingOverlay())
+            },
             onMore = { PlayerThemeActivity.start(this) },
         )
+    }
+
+    private fun toggleScreenOrientation() {
+        val isLandscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        requestedOrientation = if (isLandscape) {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+    }
+
+    private fun hasAnyBlockingOverlay(): Boolean {
+        val queueOpen = ::queueController.isInitialized && queueController.isOpen
+        val controlsOpen = ::controlsController.isInitialized && controlsController.hasOpenDialogs()
+        val themeOpen = themeQuickSheet?.isShowing == true
+        return queueOpen || controlsOpen || themeOpen
     }
 
     override fun onDestroy() {
         themeQuickSheet?.dismiss()
         themeQuickSheet = null
+        landscapeImmersiveController?.release()
+        landscapeImmersiveController = null
         if (::controlsController.isInitialized) controlsController.release()
         if (::lyricsController.isInitialized) lyricsController.release()
         if (::listenTogetherController.isInitialized) listenTogetherController.release()
@@ -435,6 +521,18 @@ class PlayerActivity : BaseDownloadActivity() {
     }
 
     private fun applyInsets() {
+        val landscapeController = landscapeImmersiveController
+        if (landscapeController != null) {
+            ViewCompat.setOnApplyWindowInsetsListener(binding.playerRoot) { _, windowInsets ->
+                // 使用 ignoringVisibility 避免系统栏显隐时顶底控件发生二次 padding 跳动。
+                val bars = windowInsets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.systemBars())
+                val cutout = windowInsets.getInsets(WindowInsetsCompat.Type.displayCutout())
+                landscapeController.applyInsets(bars, cutout)
+                windowInsets
+            }
+            ViewCompat.requestApplyInsets(binding.playerRoot)
+            return
+        }
         binding.playerRoot.applySystemBarsInsets { insets ->
             binding.headerBar.updatePadding(top = insets.top)
             val density = resources.displayMetrics.density

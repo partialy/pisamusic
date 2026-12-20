@@ -1,5 +1,6 @@
 package cn.partialy.pm.ui.player
 
+import android.app.Dialog
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.text.StaticLayout
@@ -16,6 +17,7 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import cn.partialy.pm.databinding.BottomSheetLyricSettingsBinding
+import cn.partialy.pm.ui.dialog.PmSideSheetDialog
 import cn.partialy.pm.ui.insets.PmImeAnimationController
 import cn.partialy.pm.ui.insets.PmImeAnimationStrategy
 import cn.partialy.pm.ui.insets.PmImeBindingHandle
@@ -31,7 +33,7 @@ import kotlin.math.roundToInt
 /** 固定头部与预览，余下窗口空间只分配给设置列表。 */
 internal class LyricSettingsSheetWindow(
     private val activity: ComponentActivity,
-    private val dialog: BottomSheetDialog,
+    private val dialog: Dialog,
     private val binding: BottomSheetLyricSettingsBinding,
     private val preview: LyricPreviewController,
     private val steppers: List<LyricSettingsStepper>,
@@ -57,6 +59,11 @@ internal class LyricSettingsSheetWindow(
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         activity.lifecycle.addObserver(this)
         dialog.setOnShowListener {
+            if (dialog is PmSideSheetDialog) {
+                hostVisible = activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                preview.setVisible(hostVisible && !imeVisible && !compactPreviewHidden)
+                return@setOnShowListener
+            }
             bottomSheet = dialog.findViewById(com.google.android.material.R.id.design_bottom_sheet)
             bottomSheet?.let { sheet ->
                 sheet.layoutParams = sheet.layoutParams.apply { height = ViewGroup.LayoutParams.WRAP_CONTENT }

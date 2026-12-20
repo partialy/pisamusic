@@ -287,7 +287,7 @@ internal class ArtistProfileActivity : BaseDownloadActivity() {
         val albumGridManager = GridLayoutManager(this, 2).apply {
             spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
                 override fun getSpanSize(position: Int): Int =
-                    if (position >= albumsAdapter.itemCount) 2 else 1
+                    if (position >= albumsAdapter.itemCount) spanCount else 1
             }
         }
         albumsPage.pageRecycler.apply {
@@ -295,6 +295,12 @@ internal class ArtistProfileActivity : BaseDownloadActivity() {
             adapter = ConcatAdapter(albumsAdapter, albumsFooterAdapter)
             itemAnimator = null
             updatePadding(left = dp(10), right = dp(10))
+            cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics.attachAdaptiveGrid(
+                recyclerView = this,
+                layoutManager = albumGridManager,
+                portraitSpan = 2,
+                minCardWidthDp = 172,
+            )
             addOnScrollListener(createPageScrollListener(ArtistTab.ALBUMS))
         }
         albumsPage.pageRefresh.setOnRefreshListener { viewModel.refresh(ArtistTab.ALBUMS) }

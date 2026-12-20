@@ -5,6 +5,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnLayout
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
@@ -12,6 +13,7 @@ import androidx.core.widget.NestedScrollView
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.LinearLayoutManager
 import cn.partialy.pm.R
+import cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics
 import cn.partialy.pm.ui.insets.PmImeAnimationStrategy
 import cn.partialy.pm.ui.insets.PmImeBindingHandle
 import cn.partialy.pm.ui.insets.PmImePaddingMode
@@ -34,15 +36,23 @@ internal class SettingsHeaderController(
     private val applyContentInsets: ((topPx: Int, bottomPx: Int) -> Unit)? = null,
     imeStrategy: PmImeAnimationStrategy = PmImeAnimationStrategy.ANIMATED_PADDING,
     imeTargets: List<PmImeTarget> = emptyList(),
+    private val contentMaxWidthDp: Float = PmAdaptiveMetrics.SETTINGS_CONTENT_MAX_WIDTH_DP,
 ) {
     private val glass = root.findViewById<PmFeatheredGlassView>(R.id.settingsGlass)
     private val backdrop = root.findViewById<View>(R.id.settingsBackdrop)
     private val chrome = root.findViewById<View>(R.id.appBarLayout)
+    private val headerRow: View? = (chrome as? ViewGroup)?.getChildAt(1)
     private val density = root.resources.displayMetrics.density
     private val baseTop = scroll.paddingTop
     private val baseBottom = scroll.paddingBottom
+    private val baseLeft = scroll.paddingLeft
+    private val baseRight = scroll.paddingRight
+    private val baseHeaderLeft = headerRow?.paddingLeft ?: 0
+    private val baseHeaderRight = headerRow?.paddingRight ?: 0
     private var topInset = 0
     private var bottomInset = 0
+    private var safeLeftInset = 0
+    private var safeRightInset = 0
     private var released = false
     private var lastOffset = -1
     private var shortListAnchorRequested = false
@@ -76,9 +86,15 @@ internal class SettingsHeaderController(
             paddingMode = if (protectIme) PmImePaddingMode.EXTRA_OVER_NAV else PmImePaddingMode.NONE,
             strategy = if (protectIme) imeStrategy else PmImeAnimationStrategy.NONE,
             targets = if (protectIme) imeTargets else emptyList(),
-            onSystemBarsChanged = { insets ->
-                topInset = insets.top
-                bottomInset = insets.bottom
+            onInsetsApplied = { rawInsets, _ ->
+                val sysBars = rawInsets.getInsets(WindowInsetsCompat.Type.systemBars())
+                val safeHoriz = rawInsets.getInsets(
+                    WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
+                )
+                topInset = sysBars.top
+                bottomInset = sysBars.bottom
+                safeLeftInset = safeHoriz.left
+                safeRightInset = safeHoriz.right
                 if (statusSpacer.layoutParams.height != topInset) {
                     statusSpacer.updateLayoutParams<ViewGroup.LayoutParams> { height = topInset }
                 }
@@ -123,23 +139,46 @@ internal class SettingsHeaderController(
 
     private fun applyGeometry() {
         // The measured chrome height may still reflect the previous status inset.
-        val headerRow = (chrome as ViewGroup).getChildAt(1)
-        val rowHeight = headerRow.layoutParams.height.takeIf { it > 0 } ?: headerRow.height
+        val row = headerRow ?: (chrome as ViewGroup).getChildAt(1)
+        val rowHeight = row.layoutParams.height.takeIf { it > 0 } ?: row.height
         val solid = rowHeight + topInset
         if (solid <= 0) return
+
+        val containerWidth = root.width.takeIf { it > 0 } ?: root.resources.displayMetrics.widthPixels
+        val isLandscape = PmAdaptiveMetrics.isLandscape(root.context)
+        val effectiveMaxWidthDp = if (applyContentInsets == null) contentMaxWidthDp else 0f
+        val (padLeft, padRight) = PmAdaptiveMetrics.computeCenteredHorizontalPaddingPx(
+            containerWidthPx = containerWidth,
+            safeLeftPx = safeLeftInset,
+            safeRightPx = safeRightInset,
+            isLandscape = isLandscape,
+            density = density,
+            maxContentWidthDp = effectiveMaxWidthDp,
+        )
+
+        val targetHeaderLeft = baseHeaderLeft + padLeft
+        val targetHeaderRight = baseHeaderRight + padRight
+        if (row.paddingLeft != targetHeaderLeft || row.paddingRight != targetHeaderRight) {
+            row.updatePadding(left = targetHeaderLeft, right = targetHeaderRight)
+        }
+
         if (applyContentInsets != null) {
             applyContentInsets.invoke(solid, bottomInset)
         } else {
             val top = solid + baseTop
             val bottom = baseBottom + bottomInset
-            if (scroll.paddingTop != top || scroll.paddingBottom != bottom) {
+            val left = baseLeft + padLeft
+            val right = baseRight + padRight
+            if (scroll.paddingTop != top || scroll.paddingBottom != bottom ||
+                scroll.paddingLeft != left || scroll.paddingRight != right
+            ) {
                 val topChanged = scroll.paddingTop != top
                 val list = scroll as? RecyclerView
                 val manager = list?.layoutManager as? LinearLayoutManager
                 val first = manager?.findViewByPosition(0)
                 val atTop = first != null && manager != null && list != null &&
                     decoratedStart(manager, first) >= list.paddingTop
-                scroll.updatePadding(top = top, bottom = bottom)
+                scroll.updatePadding(left = left, top = top, right = right, bottom = bottom)
                 // Preserve the logical start during inset changes; don't reset a genuinely
                 // scrolled list or a pending restored/deep-link position.
                 if (atTop && topChanged) {
