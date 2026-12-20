@@ -244,3 +244,11 @@
 - `SongCommentsActivity` 在 Debug 和 Release 均显示底部输入栏，登录个人账号后支持发表评论、回复及删除本人评论。写入协调层校验账号世代和目标证据，提交中互斥，结果未知要求用户核对后解锁；不因刷新失败重复发送。点赞数仅展示。KG 设备字段兼容 mid/KUGOU_API_MID/kg_mid 与 dfid/kg_dfid，字段冲突时拒绝写入。
 - 评论登录复用侧栏「导入歌单」进入的个人三方账号：KG/WY 使用 MusicCookieManager，QQ 使用 QqMusicSessionStore，KL 使用本机 ConceptVipAccountStore；禁止公共凭据。未登录允许匿名阅读，点击评论输入栏或回复入口会引导进入三方账号页。返回后重新加载评论；已知过期的同世代会话不可用于评论写入。
 - 侧栏「导入歌单」右侧固定 K / Y / L / Q 四个登录状态标签，复用 SongSourceTagBinder 的 accountStatus 模式（不受音源试用标签影响）。本地已保存且未明确过期的三方会话点亮；KL 以独立个人账号存储非空为准；侧栏打开、回前台与三方状态变化刷新。三方账号页新增 KL 管理入口，不改歌单导入支持范围。
+
+## 歌词渲染与帧调度性能优化（2026-12-20）
+
+- `DefaultLyricLineRenderer` 改为单 Pass 双色 `LinearGradient` Shader（消除 `canvas.saveLayer` 与 `DST_IN` 双遍绘制），补充未唱/已落位整段单次 `drawText` 快路径与长词强调（≥1s 轻微放大、≥1.2s 柔和辉光）；`SecondaryLyricCanvasDrawer` 默认样式（`DEFAULT`、`ACCOMPANIST`）改为纯透明度整段绘制（零 `saveLayer`），缓存改为先做原始字段比对消除每帧 Key 分配。
+- `KaraokeLyricLayoutEngine` 多行排版统一采用 `paint.getTextWidths` $O(N)$ 前缀和测宽，并对 `buildCurrentLineEffectLayout` 增加原始字段快路径；`LyricFrameRateLimiter` 抖动容差改为自适应 `min(1.2, interval * 0.08)`，防止 144Hz 屏幕下 120 FPS 目标误放行。
+- `LyricIdleFramePolicy` 统一托管空闲停帧与防饿死边界唤醒（`shouldKeepExistingWake` 避免 160ms 周期 `bind()` 反复重置定时器漏切 `0:01` 首句）；`KaraokeLyricsView` 在 LRC 逐行与逐字句间空档停掉 `Choreographer` 并按边界唤醒，且快路径推进当前行索引。
+- `CompactLyricsView` 增加主行/词宽、副行与下一句截断文本测量缓存，接入限帧器与静止停帧/防饿死边界唤醒，并将超长行 `saveLayer` 垂直区域收缩至单行高度。
+- `Accompanist-Lyric`（Compose 版）：`AccompanistAlignedLine` 仅聚焦行读取每帧 `currentPosition()`，副歌词改为纯透明 `BasicText` 柔和过渡；`AccompanistLyricsViewport` 仅在模糊或非 `SrcOver` 混合时开启 `CompositingStrategy.Offscreen`；`AccompanistLyricsHost` 在纯 LRC 逐行模式改为行边界 `delay` 唤醒，停止 120Hz `withFrameNanos` 空转。
