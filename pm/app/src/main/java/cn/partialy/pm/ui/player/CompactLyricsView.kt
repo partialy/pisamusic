@@ -19,6 +19,8 @@ import cn.partialy.pm.lyric.LyricContent
 import cn.partialy.pm.lyric.LyricLine
 import cn.partialy.pm.lyric.LyricParser
 import cn.partialy.pm.lyric.SecondaryLyricMode
+import cn.partialy.pm.ui.player.lyricstyle.LyricFrameRateLimiter
+import cn.partialy.pm.ui.player.lyricstyle.LyricIdleFramePolicy
 import cn.partialy.pm.ui.player.lyricstyle.SecondaryLyricCanvasDrawer
 import cn.partialy.pm.ui.player.lyricstyle.easeOutCubic
 import kotlin.math.PI
@@ -46,9 +48,11 @@ class CompactLyricsView @JvmOverloads constructor(
         xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
     }
     private val particleEngine = CompactLyricParticleEngine()
+    private val frameLimiter = LyricFrameRateLimiter()
     private val choreographer = Choreographer.getInstance()
 
     private var framePosted = false
+    private var boundaryWakeDueUptimeMs = 0L
     private var renderingActive = false
     private var playing = false
     private var lines: List<LyricLine> = emptyList()
@@ -78,6 +82,185 @@ class CompactLyricsView @JvmOverloads constructor(
     private var outgoingSubX = 0f
     private var outgoingHadSecondary = false
     private var outgoingUseParticles = false
+
+    // 主行 / 副行 / 下一句预览测量缓存（消除 onDraw 每帧重复 measureText 与 ellipsize 字符串分配）
+    private var cachedPrimaryLine: LyricLine? = null
+    private var cachedPrimarySizeBits = 0
+    private var cachedPrimaryBold = false
+    private var cachedPrimaryTextWidth = 0f
+    private var cachedWordWidths = FloatArray(0)
+
+    private var cachedSubText: String? = null
+    private var cachedSubSizeBits = 0
+    private var cachedSubBold = false
+    private var cachedSubWidth = 0f
+
+    private var cachedNextText: String? = null
+    private var cachedNextAvailableBits = 0
+    private var cachedNextSizeBits = 0
+    private var cachedNextEllipsized = ""
+    private var cachedNextWidth = 0f
+
+    private val boundaryWakeRunnable = Runnable {
+        boundaryWakeDueUptimeMs = 0L
+        if (!canRenderFrames() || !playing) return@Runnable
+        val nowUptimeMs = SystemClock.uptimeMillis()
+        positionMs = positionProvider?.invoke()
+            ?: (anchorPositionMs + (nowUptimeMs - anchorUptimeMs).coerceAtLeast(0L))
+        val prevIdx = currentIndex
+        updateCurrentIndex(
+            nextIndex = CompactLyricRules.currentIndex(lines, positionMs),
+            allowTransition = true,
+        )
+        if (prevIdx != currentIndex || transitionActive || particleEngine.isActive) {
+            invalidate()
+        }
+        updateScheduling(forceReschedule = true)
+    }
+
+    private fun clearMeasureCache() {
+        cachedPrimaryLine = null
+        cachedPrimaryTextWidth = 0f
+        cachedSubText = null
+        cachedSubWidth = 0f
+        cachedNextText = null
+        cachedNextEllipsized = ""
+        cachedNextWidth = 0f
+    }
+
+    private fun ensurePrimaryMetrics(line: LyricLine, textSize: Float, bold: Boolean): Float {
+        val sizeBits = textSize.toRawBits()
+        if (cachedPrimaryLine === line && cachedPrimarySizeBits == sizeBits && cachedPrimaryBold == bold) {
+            return cachedPrimaryTextWidth
+        }
+        paint.textSize = textSize
+        paint.isFakeBoldText = bold
+        val total = paint.measureText(line.lineText)
+        val wordCount = line.words.size
+        if (cachedWordWidths.size < wordCount) {
+            cachedWordWidths = FloatArray(wordCount)
+        }
+        for (i in 0 until wordCount) {
+            cachedWordWidths[i] = paint.measureText(line.words[i].word)
+        }
+        cachedPrimaryLine = line
+        cachedPrimarySizeBits = sizeBits
+        cachedPrimaryBold = bold
+        cachedPrimaryTextWidth = total
+        return total
+    }
+
+    private fun ensureSubMetrics(text: String, textSize: Float, bold: Boolean): Float {
+        val sizeBits = textSize.toRawBits()
+        if (cachedSubText == text && cachedSubSizeBits == sizeBits && cachedSubBold == bold) {
+            return cachedSubWidth
+        }
+        paint.textSize = textSize
+        paint.isFakeBoldText = bold
+        val w = paint.measureText(text)
+        cachedSubText = text
+        cachedSubSizeBits = sizeBits
+        cachedSubBold = bold
+        cachedSubWidth = w
+        return w
+    }
+
+    private fun ensureNextPreviewMetrics(text: String, available: Float, textSize: Float): Pair<String, Float> {
+        val availBits = available.toRawBits()
+        val sizeBits = textSize.toRawBits()
+        if (cachedNextText == text && cachedNextAvailableBits == availBits && cachedNextSizeBits == sizeBits) {
+            return cachedNextEllipsized to cachedNextWidth
+        }
+        paint.textSize = textSize
+        paint.isFakeBoldText = false
+        val ellipsized = TextUtils.ellipsize(
+            text,
+            paint,
+            available,
+            TextUtils.TruncateAt.END,
+        ).toString()
+        val w = paint.measureText(ellipsized)
+        cachedNextText = text
+        cachedNextAvailableBits = availBits
+        cachedNextSizeBits = sizeBits
+        cachedNextEllipsized = ellipsized
+        cachedNextWidth = w
+        return ellipsized to w
+    }
+
+    private fun needsContinuousFrames(): Boolean {
+        if (!canRenderFrames()) return false
+        if (transitionActive || particleEngine.isActive) return true
+        if (!playing || currentIndex !in lines.indices) return false
+        val line = lines[currentIndex]
+        val available = (width - paddingLeft - paddingRight).toFloat()
+        if (available > 0f) {
+            val primarySize = currentSize()
+            val primaryW = ensurePrimaryMetrics(line, primarySize, style.currentLineBold)
+            if (primaryW > available) return true
+            val subText = line.secondaryText(effectiveSecondaryMode)?.takeIf { it.isNotBlank() }
+            if (subText != null) {
+                val subW = ensureSubMetrics(subText, secondaryLineSize(primarySize), style.currentLineBold)
+                if (subW > available) return true
+            }
+        }
+        if (useWordTiming && line.hasWordTiming && line.words.isNotEmpty()) {
+            val firstStart = line.words.first().startTime
+            val lastEnd = line.words.fold(line.startTime) { acc, w -> maxOf(acc, w.endTime) }
+            if (positionMs in firstStart..(lastEnd + 200L)) return true
+        }
+        return false
+    }
+
+    private fun updateScheduling(forceReschedule: Boolean) {
+        if (needsContinuousFrames()) {
+            clearBoundaryWake()
+            scheduleFrame()
+        } else {
+            removeChoreographerFrame()
+            if (canRenderFrames() && playing) {
+                scheduleBoundaryWake(forceReschedule)
+            } else {
+                clearBoundaryWake()
+            }
+        }
+    }
+
+    private fun scheduleBoundaryWake(forceReschedule: Boolean) {
+        if (!canRenderFrames() || !playing) {
+            clearBoundaryWake()
+            return
+        }
+        val nowUptimeMs = SystemClock.uptimeMillis()
+        val nextBoundary = LyricIdleFramePolicy.findNextWakeBoundaryMs(
+            lines = lines,
+            interludes = emptyList(),
+            outroStartMs = null,
+            currentLine = lines.getOrNull(currentIndex),
+            useWordTiming = useWordTiming,
+            nowMs = positionMs,
+        )
+        val waitMs = LyricIdleFramePolicy.computeWakeDelayMs(positionMs, nextBoundary)
+        val nextDue = nowUptimeMs + waitMs
+        if (LyricIdleFramePolicy.shouldKeepExistingWake(nowUptimeMs, boundaryWakeDueUptimeMs, nextDue, forceReschedule)) {
+            return
+        }
+        clearBoundaryWake()
+        boundaryWakeDueUptimeMs = nextDue
+        postDelayed(boundaryWakeRunnable, waitMs)
+    }
+
+    private fun clearBoundaryWake() {
+        removeCallbacks(boundaryWakeRunnable)
+        boundaryWakeDueUptimeMs = 0L
+    }
+
+    private fun removeChoreographerFrame() {
+        if (framePosted) {
+            choreographer.removeFrameCallback(frameCallback)
+            framePosted = false
+        }
+    }
 
     private val frameCallback = Choreographer.FrameCallback { frameTimeNanos ->
         framePosted = false
@@ -109,8 +292,10 @@ class CompactLyricsView @JvmOverloads constructor(
         }
         particleEngine.step(dtMs)
 
-        postInvalidateOnAnimation()
-        scheduleFrame()
+        if (frameLimiter.shouldDrawNanos(frameTimeNanos)) {
+            postInvalidateOnAnimation()
+        }
+        updateScheduling(forceReschedule = false)
     }
 
     fun bind(
@@ -176,6 +361,7 @@ class CompactLyricsView @JvmOverloads constructor(
             this.positionMs = positionMs
         }
         if (contentChanged) {
+            clearMeasureCache()
             this.currentIndex = currentIndex
         } else {
             updateCurrentIndex(
@@ -185,11 +371,12 @@ class CompactLyricsView @JvmOverloads constructor(
         }
         if (!wasPlaying && isPlaying) {
             lastFrameTimeNanos = 0L
+            frameLimiter.reset()
         }
         contentDescription = lines.getOrNull(this.currentIndex)?.lineText.orEmpty()
         if (sizeChanged) requestLayout()
         invalidate()
-        scheduleFrame()
+        updateScheduling(forceReschedule = contentChanged || jumped || !wasPlaying)
     }
 
     fun setRenderingActive(active: Boolean) {
@@ -224,9 +411,10 @@ class CompactLyricsView @JvmOverloads constructor(
         scheduleFrame()
     }
 
-    override fun onDetachedFromWindow() {
+        override fun onDetachedFromWindow() {
         removeFrame()
         clearTransitionAndParticles()
+        clearMeasureCache()
         particleEngine.release()
         super.onDetachedFromWindow()
     }
@@ -281,10 +469,8 @@ class CompactLyricsView @JvmOverloads constructor(
     }
 
     private fun removeFrame() {
-        if (framePosted) {
-            choreographer.removeFrameCallback(frameCallback)
-            framePosted = false
-        }
+        clearBoundaryWake()
+        removeChoreographerFrame()
     }
 
     private fun clearTransitionAndParticles() {
@@ -600,7 +786,7 @@ class CompactLyricsView @JvmOverloads constructor(
         paint.textSize = textSize
         paint.isFakeBoldText = style.currentLineBold && emphasis >= 0.5f
         val text = line.lineText
-        val textWidth = paint.measureText(text)
+        val textWidth = ensurePrimaryMetrics(line, textSize, paint.isFakeBoldText)
         val overflow = (textWidth - available).coerceAtLeast(0f)
         val origin = if (overflow > 0f) paddingLeft.toFloat() else paddingLeft + (available - textWidth) / 2f
         val offset = if (overflow > 0f && animate && ValueAnimator.areAnimatorsEnabled()) {
@@ -615,13 +801,16 @@ class CompactLyricsView @JvmOverloads constructor(
         }
         val x = origin - offset
         val baseline = centerY - (paint.ascent() + paint.descent()) / 2f
+        val padY = dp(4f)
+        val layerTop = (baseline + paint.ascent() - padY).coerceAtLeast(0f)
+        val layerBottom = (baseline + paint.descent() + padY).coerceAtMost(height.toFloat())
 
         val layer = if (overflow > 0f) {
             canvas.saveLayer(
                 paddingLeft.toFloat(),
-                0f,
+                layerTop,
                 (width - paddingRight).toFloat(),
-                height.toFloat(),
+                layerBottom,
                 null,
             )
         } else {
@@ -637,9 +826,11 @@ class CompactLyricsView @JvmOverloads constructor(
         drawLine(canvas, line, text, x, baseline, selected = true)
 
         if (useWordTiming && line.hasWordTiming) {
-            val sung = line.words.sumOf {
-                (paint.measureText(it.word) * CompactLyricRules.wordProgress(it, positionMs)).toDouble()
-            }.toFloat()
+            var sung = 0f
+            for (i in line.words.indices) {
+                val w = if (i < cachedWordWidths.size) cachedWordWidths[i] else paint.measureText(line.words[i].word)
+                sung += w * CompactLyricRules.wordProgress(line.words[i], positionMs)
+            }
             if (sung > 0.5f) {
                 canvas.save()
                 canvas.clipRect(x, 0f, x + sung, height.toFloat())
@@ -681,7 +872,7 @@ class CompactLyricsView @JvmOverloads constructor(
         )
         paint.textSize = textSize
         paint.isFakeBoldText = style.currentLineBold
-        val subWidth = paint.measureText(secondaryText)
+        val subWidth = ensureSubMetrics(secondaryText, textSize, paint.isFakeBoldText)
         val subOverflow = (subWidth - available).coerceAtLeast(0f)
         val subX = if (subOverflow <= 0f) {
             paddingLeft + (available - subWidth) / 2f
@@ -689,13 +880,16 @@ class CompactLyricsView @JvmOverloads constructor(
             paddingLeft - subOverflow * progress
         }
         val baseline = centerY - (paint.ascent() + paint.descent()) / 2f
+        val padY = dp(4f)
+        val layerTop = (baseline + paint.ascent() - padY).coerceAtLeast(0f)
+        val layerBottom = (baseline + paint.descent() + padY).coerceAtMost(height.toFloat())
 
         val layer = if (subOverflow > 0f) {
             canvas.saveLayer(
                 paddingLeft.toFloat(),
-                0f,
+                layerTop,
                 (width - paddingRight).toFloat(),
-                height.toFloat(),
+                layerBottom,
                 null,
             )
         } else {
@@ -734,15 +928,9 @@ class CompactLyricsView @JvmOverloads constructor(
         centerY: Float,
         color: Int,
     ) {
+        val (ellipsized, textW) = ensureNextPreviewMetrics(nextLine.lineText, available, textSize)
         paint.textSize = textSize
         paint.isFakeBoldText = false
-        val ellipsized = TextUtils.ellipsize(
-            nextLine.lineText,
-            paint,
-            available,
-            TextUtils.TruncateAt.END,
-        ).toString()
-        val textW = paint.measureText(ellipsized)
         val x = paddingLeft + (available - textW) / 2f
         val baseline = centerY - (paint.ascent() + paint.descent()) / 2f
         canvas.save()
@@ -767,18 +955,21 @@ class CompactLyricsView @JvmOverloads constructor(
             return
         }
         var cursor = x
-        line.words.forEach { word ->
-            val wordWidth = paint.measureText(word.word)
+        for (i in line.words.indices) {
+            val word = line.words[i]
+            val wordWidth = if (i < cachedWordWidths.size) cachedWordWidths[i] else paint.measureText(word.word)
             val active = positionMs >= word.startTime && positionMs < word.endTime
-            canvas.save()
             if (active) {
+                canvas.save()
                 val scale = 1f + .14f * sin(
                     CompactLyricRules.wordProgress(word, positionMs) * PI,
                 ).toFloat()
                 canvas.scale(scale, scale, cursor + wordWidth / 2f, baseline)
+                canvas.drawText(word.word, cursor, baseline, paint)
+                canvas.restore()
+            } else {
+                canvas.drawText(word.word, cursor, baseline, paint)
             }
-            canvas.drawText(word.word, cursor, baseline, paint)
-            canvas.restore()
             cursor += wordWidth
         }
     }
