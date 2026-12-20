@@ -34,8 +34,7 @@
             android:id="@+id/stickyPlayAllBar"
             layout="@layout/playlist_detail_sticky_play_all"
             android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:elevation="8dp" />
+            android:layout_height="52dp" />
     </com.google.android.material.appbar.AppBarLayout>
 
     <androidx.recyclerview.widget.RecyclerView
@@ -141,12 +140,27 @@
     </FrameLayout>
 
     <include
-        android:id="@+id/homeMiniPlayer"
-        layout="@layout/home_mini_player"
+        android:id="@+id/searchOverlay"
+        layout="@layout/layout_host_search_overlay"
         android:layout_width="match_parent"
-        android:layout_height="@dimen/home_mini_player_height"
-        android:layout_gravity="bottom|center_horizontal"
-        android:layout_marginHorizontal="16dp"
-        android:layout_marginBottom="@dimen/home_mini_player_bottom_margin" />
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
+    <FrameLayout
+        android:id="@+id/miniPlayerHost"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipChildren="false"
+        android:elevation="20dp">
+
+        <include
+            android:id="@+id/homeMiniPlayer"
+            layout="@layout/home_mini_player"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/home_mini_player_height"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginHorizontal="16dp"
+            android:layout_marginBottom="@dimen/home_mini_player_bottom_margin" />
+    </FrameLayout>
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>
