@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert, Button, Descriptions, Input, Modal, Popconfirm, Space, Tag, Typography, message } from "antd";
-import { BugOutlined, CopyOutlined, StopOutlined } from "@ant-design/icons";
+import { BugOutlined, CheckCircleOutlined, CopyOutlined, StopOutlined } from "@ant-design/icons";
 import {
   checkCredential20028,
   disableCredential20028,
+  restoreCredential20028,
   type CredentialRow,
   type Kg20028ProbeAttempt,
 } from "../../api/musicCredentials";
@@ -36,9 +37,13 @@ export function Credential20028Modal({
   const [hash, setHash] = useState<string>(presets[0] ?? DEFAULT_20028_HASH);
   const [checking, setChecking] = useState(false);
   const [disabling, setDisabling] = useState(false);
+  const [restoring, setRestoring] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<Kg20028ProbeAttempt | null>(null);
-  const [disabledDone, setDisabledDone] = useState(false);
+  const [isEnabled, setIsEnabled] = useState<boolean>(Boolean(row.enabled));
+  const [has20028Error, setHas20028Error] = useState<boolean>(
+    row.last_error === "error_20028" || row.contribution?.checkStatus === "error_20028",
+  );
   const [msg, contextHolder] = message.useMessage();
   const activeRef = useRef<AbortController>();
 
@@ -47,6 +52,8 @@ export function Credential20028Modal({
   }, []);
 
   const isContributed = Boolean(row.submitted_by_user_id);
+  const is20028Disabled = !isEnabled && has20028Error;
+  const canRestore = !isEnabled || has20028Error;
 
   async function handleCheck(targetHash?: string) {
     const useHash = (targetHash ?? hash).trim();
@@ -75,14 +82,15 @@ export function Credential20028Modal({
   }
 
   async function handleDisableAndNotify() {
-    if (disabling) return;
+    if (disabling || restoring) return;
     setDisabling(true);
     setError("");
     try {
       const res = await disableCredential20028(row.id, {
         hash: result?.hash || hash.trim() || undefined,
       });
-      setDisabledDone(true);
+      setIsEnabled(false);
+      setHas20028Error(true);
       if (res.alreadyDisabled) {
         msg.info("该凭据此前已因 20028 短暂禁用");
       } else if (isContributed) {
@@ -98,6 +106,29 @@ export function Credential20028Modal({
     }
   }
 
+  async function handleRestore() {
+    if (restoring || disabling) return;
+    setRestoring(true);
+    setError("");
+    try {
+      const res = await restoreCredential20028(row.id, {
+        hash: result?.hash || hash.trim() || undefined,
+      });
+      setIsEnabled(true);
+      setHas20028Error(false);
+      if (res.alreadyNormal) {
+        msg.info("该凭据当前已处于正常启用状态");
+      } else {
+        msg.success("已解除禁用并恢复正常启用");
+      }
+      onDisabled();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "解除禁用操作失败");
+    } finally {
+      setRestoring(false);
+    }
+  }
+
   const rawText = result ? prettyJson(result.rawBody ?? result.body) : "";
 
   return (
@@ -108,28 +139,46 @@ export function Credential20028Modal({
       onCancel={onClose}
       footer={
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <Popconfirm
-            title={isContributed ? "确认短暂禁用该凭据并通知投稿者？" : "确认短暂禁用该自建凭据？"}
-            description={
-              isContributed
-                ? "凭据将被短暂禁用（退出号池、暂停自动刷新），并向投稿者发送新版站内通知。"
-                : "自建凭据将被短暂禁用（退出号池、暂停自动刷新），不会发送用户通知。"
-            }
-            okText={isContributed ? "禁用并通知" : "确认禁用"}
-            cancelText="取消"
-            okButtonProps={{ danger: true }}
-            disabled={disabling || disabledDone}
-            onConfirm={() => void handleDisableAndNotify()}
-          >
-            <Button
-              danger
-              icon={<StopOutlined />}
-              loading={disabling}
-              disabled={disabledDone}
+          <Space wrap>
+            <Popconfirm
+              title={isContributed ? "确认短暂禁用该凭据并通知投稿者？" : "确认短暂禁用该自建凭据？"}
+              description={
+                isContributed
+                  ? "凭据将被短暂禁用（退出号池、暂停自动刷新），并向投稿者发送新版站内通知。"
+                  : "自建凭据将被短暂禁用（退出号池、暂停自动刷新），不会发送用户通知。"
+              }
+              okText={isContributed ? "禁用并通知" : "确认禁用"}
+              cancelText="取消"
+              okButtonProps={{ danger: true }}
+              disabled={disabling || restoring || is20028Disabled}
+              onConfirm={() => void handleDisableAndNotify()}
             >
-              {disabledDone ? "已禁用" : isContributed ? "禁用并通知" : "短暂禁用"}
-            </Button>
-          </Popconfirm>
+              <Button
+                danger
+                icon={<StopOutlined />}
+                loading={disabling}
+                disabled={restoring || is20028Disabled}
+              >
+                {is20028Disabled ? "已禁用" : isContributed ? "禁用并通知" : "短暂禁用"}
+              </Button>
+            </Popconfirm>
+            <Popconfirm
+              title="确认解除该凭据的禁用并恢复正常？"
+              description="凭据将重新启用并清除 20028 异常标记，恢复加入号池与自动刷新。"
+              okText="解除禁用"
+              cancelText="取消"
+              disabled={restoring || disabling || !canRestore}
+              onConfirm={() => void handleRestore()}
+            >
+              <Button
+                icon={<CheckCircleOutlined />}
+                loading={restoring}
+                disabled={disabling || !canRestore}
+              >
+                解除禁用
+              </Button>
+            </Popconfirm>
+          </Space>
           <Space>
             <Button
               type="primary"
@@ -166,9 +215,12 @@ export function Credential20028Modal({
             )}
           </Descriptions.Item>
           <Descriptions.Item label="当前启用状态">
-            <Tag color={row.enabled && !disabledDone ? "success" : "default"}>
-              {row.enabled && !disabledDone ? "已启用" : "已停用"}
-            </Tag>
+            <Space size={4} wrap>
+              <Tag color={isEnabled ? "success" : "default"}>
+                {isEnabled ? "已启用" : "已停用"}
+              </Tag>
+              {has20028Error ? <Tag color="error">20028 异常</Tag> : null}
+            </Space>
           </Descriptions.Item>
         </Descriptions>
 

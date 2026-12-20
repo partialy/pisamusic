@@ -42,6 +42,7 @@ const labels: Record<string, string> = {
   manual_review: "人工审核",
   manual_recheck: "人工复检",
   admin_20028: "人工 20028 禁用",
+  admin_20028_restore: "人工 20028 解除禁用",
   runtime_20028: "取链 20028 触发",
   appeal_20028: "投稿者申诉",
 };
@@ -78,6 +79,7 @@ const triggerOptions = [
   { value: "manual_review", label: "人工审核" },
   { value: "manual_recheck", label: "人工复检" },
   { value: "admin_20028", label: "人工 20028 禁用" },
+  { value: "admin_20028_restore", label: "人工 20028 解除禁用" },
   { value: "runtime_20028", label: "取链 20028 触发" },
   { value: "appeal_20028", label: "投稿者申诉" },
 ];
