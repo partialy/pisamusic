@@ -21,6 +21,7 @@ import {
   removeAdminUserMute,
   setAdminUserMute,
 } from "../services/im/imMuteService";
+import { getImUserDetail } from "../services/im/imProfileService";
 import {
   getUserUnreadSummary,
   markConversationRead,
@@ -355,6 +356,21 @@ imRouter.delete("/mutes/:userId", async (req: UserAuthedRequest, res) => {
     return res.json(ok(data, "已解除用户禁言"));
   } catch (error) {
     handleImRouteError(res, error, "解除禁言失败");
+    return undefined;
+  }
+});
+
+imRouter.get("/users/:userId/detail", async (req: UserAuthedRequest, res) => {
+  try {
+    const { userId } = getUserAuth(req);
+    const settings = await readImSettings();
+    if (resolveImRole(userId, settings) !== "author") {
+      throw new ImError("IM_FORBIDDEN", "仅作者可查看用户详情", 403);
+    }
+    const targetUserId = String(req.params.userId ?? "");
+    return res.json(ok(await getImUserDetail(targetUserId)));
+  } catch (error) {
+    handleImRouteError(res, error, "获取用户详情失败");
     return undefined;
   }
 });
