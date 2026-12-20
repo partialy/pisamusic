@@ -134,3 +134,10 @@
 - `songCommentEvidence.ts` 保存 main-only 有界、短期目标证据，`songCommentWrites.ts` 经 typed IPC 接收仅标识与期望账号世代，不接受 renderer 自报归属、Cookie 或请求 URL。成功/未知结果通过歌曲级持久化 epoch 定向失效主评与楼层缓存，KG/KL 共用公开池；不自动重试、代理或换源。
 - `SongCommentsDrawer.vue` / `SongCommentItem.vue` 提供固定输入栏、回复、本人删除确认与 KL 账号选择。写入 IPC 与 UI 均限制开发运行环境，正式包保持只读；真实账号写入仍待验证。V1 不支持点赞或取消点赞，点赞数仅展示；KG 设备字段兼容 mid/KUGOU_API_MID/kg_mid 与 dfid/kg_dfid，字段冲突时拒绝写入。
 - 评论未登录时保留匿名阅读，开发联调输入栏禁用编辑并提供「去登录」；KG/WY/QQ 打开现有设置-个人账号-三方账号，KL 打开独立概念账号管理。退出播放器后导航，重新进入评论时读取个人本地会话。首页推荐不在本专项范围。
+
+## 主播放器默认歌词与滚动引擎（对齐 AMLL，2026-12-20）
+
+- `src/components/player/CommonLyric.vue` 统一改为绝对定位 + 缓存行高（读写分离批量测量）+ `src/lyricStyles/amLyricSpring.ts` 闭式解析弹簧波浪滚动 + 视口外 `display: none` 裁剪（带脏检查）；保持与 `AMLyric.vue` 共存，并完整保留滚轮/触摸自由浏览、悬停时间、居中模式、对齐锚点、间奏灯、`PlayerOutroLyricLine` 收尾吹散与 6 款 Canvas 特效样式。
+- `src/components/player/PlayerDefaultLyricLine.vue` + `src/lyricStyles/amDefaultWordEngine.ts`：默认样式（`default`）彻底移除双 Canvas 2D 每帧重绘，改为 DOM 分词 + CSS `mask-image` 软边扫光 + WAAPI (`element.animate`) 上浮与长词强调特效（≥1s 且 1–7 字触发 `matrix3d` 缩放与辉光）；支持同色单层与异色双层，并提前 1 行 `prewarm` 预建。默认样式副歌词改为纯 CSS `opacity` 过渡（零 Canvas）。
+- 智能 rAF 调度：仅在弹簧活跃或 `clockBus.subscriberCount > 0`（6 款特效/间奏灯/收尾特效）且播放中时启动 `requestAnimationFrame`；默认样式正常吟唱且弹簧静止时自动停掉 rAF 并通过单个精准定时器预约下一行/间奏/收尾边界。`src/utils/frameRateLimiter.ts` 抖动容差改为按目标帧间隔自适应（`min(1.2, interval * 0.08)`），避免 144Hz 显示器下 120 FPS 目标误放行跑满；播放中 `< 80ms` 时钟漂移温和吸收，消除逐字回拉抖动。
+- 验证：`pnpm --dir yixi test:desktop-lyric`、`pnpm --dir yixi test:theme`、`pnpm --dir yixi build:t`。
