@@ -53,7 +53,7 @@
       <div class="setting-item">
         <div class="setting-info">
           <div data-setting-id="player-theme-backdrop" class="setting-title">背景氛围</div>
-          <div class="setting-desc">选择雪夜极光、雨窗夜景、暗夜雨海、深海光束、深空星云或封面流光。</div>
+          <div class="setting-desc">选择雪夜极光、雨窗夜景、暗夜雨海、深海光束、深空星云、封面流光或自定义/预制图片背景。</div>
         </div>
         <n-select
           class="slot-select"
@@ -62,6 +62,19 @@
           @update:value="(v) => handleSlotChange({ backdrop: v })"
         />
       </div>
+
+      <RefreshedImageBackdropControls
+        v-if="cfg.backdrop === 'image'"
+        :image-url="playerEffectiveImageUrl"
+        :blur="playerImageCfg.blur"
+        :brightness="playerImageCfg.brightness"
+        :mask="playerImageCfg.mask"
+        description="独立选用预制壁纸或本地图片替换主播放器底图，保留粒子、波纹、进度条与光学玻璃按钮。"
+        @select-image="handleSelectPlayerImage"
+        @update:blur="(v) => handleUpdatePlayerImage({ blur: v })"
+        @update:brightness="(v) => handleUpdatePlayerImage({ brightness: v })"
+        @update:mask="(v) => handleUpdatePlayerImage({ mask: v })"
+      />
 
       <!-- 3.5 暗夜雨海专属参数 -->
       <template v-if="cfg.backdrop === 'rainy-sea'">
@@ -195,6 +208,19 @@
 
       <div class="setting-item">
         <div class="setting-info">
+          <div data-setting-id="player-theme-cover-frame" class="setting-title">封面框样式</div>
+          <div class="setting-desc">切换主播放器大封面外框的材质风格（默认磨砂，可选高透液态玻璃相框）。</div>
+        </div>
+        <n-select
+          class="slot-select"
+          :value="cfg.coverFrameStyle"
+          :options="coverFrameOptions"
+          @update:value="(v) => handleOptionChange({ coverFrameStyle: v })"
+        />
+      </div>
+
+      <div class="setting-item">
+        <div class="setting-info">
           <div data-setting-id="player-theme-tint" class="setting-title">点睛配色</div>
           <div class="setting-desc">用于星轨辉光、点击波纹与经典流光点睛。</div>
         </div>
@@ -266,17 +292,6 @@
 
       <div class="setting-item">
         <div class="setting-info">
-          <div data-setting-id="player-theme-ripple" class="setting-title">点击与拖曳背景波纹</div>
-          <div class="setting-desc">点击或拖曳主播放器空白背景触发水波、雨涟、冰晶或星光脉冲。</div>
-        </div>
-        <n-switch
-          :value="cfg.clickRipple"
-          @update:value="(v) => handleOptionChange({ clickRipple: v })"
-        />
-      </div>
-
-      <div class="setting-item">
-        <div class="setting-info">
           <div data-setting-id="player-theme-wind" class="setting-title">鼠标风场与气泡推开</div>
           <div class="setting-desc">光标移动时轻柔偏转雨雪风向并推开附近气泡。</div>
         </div>
@@ -335,7 +350,10 @@ import { computed } from "vue";
 import { NButton, NSelect, NSlider, NSwitch } from "naive-ui";
 import AppColorPicker from "@/components/common/AppColorPicker.vue";
 import SettingAdjustment from "@/components/setting/SettingAdjustment.vue";
+import RefreshedImageBackdropControls from "@/components/theme/RefreshedImageBackdropControls.vue";
+import { useLyricStore } from "@/store/lyricStore";
 import { useThemeStore } from "@/store/theme";
+import type { PlayerBackgroundConfig } from "@/playerBackground/backgroundConfig";
 import {
   MAIN_PLAYER_BUILTIN_PRESETS,
   MAIN_PLAYER_PLANET_THUMB_OPTIONS,
@@ -353,7 +371,12 @@ import type {
 } from "@/theme/refreshed/mainPlayerTypes";
 
 const themeStore = useThemeStore();
+const lyricStore = useLyricStore();
 const cfg = computed(() => themeStore.mainPlayerTheme);
+const playerImageCfg = computed(() => lyricStore.setting.background.image);
+const playerEffectiveImageUrl = computed(
+  () => playerImageCfg.value.url || themeStore.backgroundImage || ""
+);
 
 const backdropOptions = [
   { label: "冬日雪夜极光", value: "winter" },
@@ -362,6 +385,7 @@ const backdropOptions = [
   { label: "深海焦散光束", value: "water" },
   { label: "深空星云流星", value: "planet" },
   { label: "经典封面流光", value: "classic" },
+  { label: "图片背景（自定义 / 预制）", value: "image" },
 ];
 
 const particleOptions = [
@@ -389,6 +413,11 @@ const buttonMatOptions = [
   { label: "原生无壳", value: "none" },
 ];
 
+const coverFrameOptions = [
+  { label: "磨砂玻璃（默认）", value: "frosted" },
+  { label: "真液态玻璃", value: "liquid" },
+];
+
 function handleModeChange(mode: MainPlayerAppearanceMode) {
   void themeStore.setMainPlayerThemeMode(mode);
 }
@@ -405,6 +434,14 @@ function handleSlotChange(patch: Partial<MainPlayerThemeSlots>) {
   void themeStore.updateMainPlayerSlots(patch);
 }
 
+function handleSelectPlayerImage(url: string) {
+  lyricStore.updateBackgroundSetting({ image: { url } });
+}
+
+function handleUpdatePlayerImage(patch: Partial<PlayerBackgroundConfig["image"]>) {
+  lyricStore.updateBackgroundSetting({ image: patch });
+}
+
 function handleOptionChange(
   patch: Partial<
     Pick<
@@ -414,7 +451,6 @@ function handleOptionChange(
       | "progressFps"
       | "density"
       | "speed"
-      | "clickRipple"
       | "mouseField"
       | "pauseFreeze"
       | "rainySeaLightningEnabled"
@@ -422,6 +458,7 @@ function handleOptionChange(
       | "rainySeaWindAngleDeg"
       | "rainySeaDropScale"
       | "rainySeaForegroundRain"
+      | "coverFrameStyle"
     >
   >
 ) {

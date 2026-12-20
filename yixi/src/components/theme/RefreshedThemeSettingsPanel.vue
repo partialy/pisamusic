@@ -26,7 +26,7 @@
     <div class="setting-item">
       <div class="setting-info">
         <div data-setting-id="refreshed-backdrop" class="setting-title">整窗动态背景</div>
-        <div class="setting-desc">贯通侧栏、内容区与底栏的动态氛围画布。</div>
+        <div class="setting-desc">贯通侧栏、内容区与底栏的动态氛围画布，或复用图片库与预制壁纸仅替换底图。</div>
       </div>
       <n-select
         class="slot-select"
@@ -35,6 +35,18 @@
         @update:value="(v) => handleSlotChange({ backdrop: v })"
       />
     </div>
+
+    <RefreshedImageBackdropControls
+      v-if="cfg.backdrop === 'image'"
+      :image-url="themeStore.backgroundImage"
+      :blur="themeStore.backgroundBlur"
+      :brightness="themeStore.backgroundBrightness"
+      :mask="cfg.imageMask"
+      @select-image="(url) => void themeStore.setBackgroundImage(url)"
+      @update:blur="(v) => void themeStore.setBackgroundBlur(v)"
+      @update:brightness="(v) => void themeStore.setBackgroundBrightness(v)"
+      @update:mask="(v) => handleOptionChange({ imageMask: v })"
+    />
 
     <div class="setting-item">
       <div class="setting-info">
@@ -77,8 +89,8 @@
 
     <div class="setting-item">
       <div class="setting-info">
-        <div data-setting-id="refreshed-button-mat" class="setting-title">底栏按钮玻璃材质</div>
-        <div class="setting-desc">为底栏主控与辅助按钮应用独立的光学玻璃底壳。</div>
+        <div data-setting-id="refreshed-button-mat" class="setting-title">按钮样式</div>
+        <div class="setting-desc">为顶栏右上角、用户胶囊与底栏按钮应用统一光学玻璃材质。</div>
       </div>
       <n-select
         class="slot-select"
@@ -131,7 +143,7 @@
       </div>
     </div>
 
-    <div class="setting-item">
+    <div v-if="cfg.backdrop !== 'image'" class="setting-item">
       <div class="setting-info">
         <div data-setting-id="refreshed-backdrop-fps" class="setting-title">全窗动态背景帧率</div>
         <div class="setting-desc">独立调节全窗动态背景画布的刷新上限（默认 30 FPS，越高越丝滑、越低越省 GPU）。</div>
@@ -191,17 +203,6 @@
       <n-switch
         :value="cfg.upperWeatherEnabled"
         @update:value="(v) => handleOptionChange({ upperWeatherEnabled: v })"
-      />
-    </div>
-
-    <div class="setting-item">
-      <div class="setting-info">
-        <div data-setting-id="refreshed-click-ripple" class="setting-title">点击底栏玻璃互动</div>
-        <div class="setting-desc">点击玻璃窗底栏空白处触发波纹，雨天可震落水珠、雪天可局部微融。</div>
-      </div>
-      <n-switch
-        :value="cfg.barClickRipple"
-        @update:value="(v) => handleOptionChange({ barClickRipple: v })"
       />
     </div>
 
@@ -288,6 +289,7 @@ import { computed } from "vue";
 import { NButton, NSelect, NSwitch } from "naive-ui";
 import AppColorPicker from "@/components/common/AppColorPicker.vue";
 import SettingAdjustment from "@/components/setting/SettingAdjustment.vue";
+import RefreshedImageBackdropControls from "@/components/theme/RefreshedImageBackdropControls.vue";
 import { useThemeStore } from "@/store/theme";
 import {
   REFRESHED_BUILTIN_PRESETS,
@@ -309,6 +311,7 @@ const backdropOptions = [
   { label: "冬日雪夜极光", value: "winter" },
   { label: "深海焦散光束", value: "water" },
   { label: "深空星云流星", value: "planet" },
+  { label: "图片背景（自定义 / 预制）", value: "image" },
 ];
 
 const weatherOptions = [
@@ -335,10 +338,10 @@ const surfaceOptions = [
 ];
 
 const buttonMatOptions = [
-  { label: "真磨砂玻璃按钮", value: "frosted" },
-  { label: "真液态玻璃按钮", value: "liquid" },
-  { label: "真冰冻结霜按钮", value: "frozen" },
-  { label: "原生无壳按钮", value: "none" },
+  { label: "真磨砂玻璃", value: "frosted" },
+  { label: "真液态玻璃", value: "liquid" },
+  { label: "真冰冻结霜", value: "frozen" },
+  { label: "原生无壳", value: "none" },
 ];
 
 function handleApplyPreset(id: RefreshedPresetId) {
@@ -354,12 +357,12 @@ function handleOptionChange(
     Pick<
       RefreshedThemeSetting,
       | "upperWeatherEnabled"
-      | "barClickRipple"
       | "pauseFreeze"
       | "density"
       | "targetFps"
       | "backdropFps"
       | "barFxFps"
+      | "imageMask"
     >
   >
 ) {
