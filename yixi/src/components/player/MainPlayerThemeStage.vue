@@ -1,6 +1,12 @@
 <template>
-  <div class="mp-theme-stage" aria-hidden="true">
-    <canvas ref="bgCanvasRef" class="mp-stage-canvas mp-stage-bg" />
+  <div ref="stageRef" class="mp-theme-stage" aria-hidden="true">
+    <div v-if="isImageBackdrop" class="mp-stage-image" :style="imageStageStyle" />
+    <div
+      v-if="isImageBackdrop"
+      class="mp-stage-image-mask"
+      :style="{ opacity: imageMaskOpacity }"
+    />
+    <canvas v-show="!isImageBackdrop" ref="bgCanvasRef" class="mp-stage-canvas mp-stage-bg" />
     <div v-if="themeStore.mainPlayerTheme.backdrop !== 'rainy-sea'" class="mp-stage-vignette" />
     <canvas
       ref="particleCanvasRef"
@@ -11,9 +17,10 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watchEffect } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from "vue";
 import { storeToRefs } from "pinia";
 import { useAudioStore, useCommonStore, useLowPowerStore, useThemeStore } from "@/store";
+import { useLyricStore } from "@/store/lyricStore";
 import { FramePacer, mainPlayerFrameScheduler } from "@/theme/refreshed/frameScheduler";
 import type { RefreshedTargetFps } from "@/theme/refreshed/types";
 import {
@@ -30,12 +37,34 @@ const backdropPacer = new FramePacer(30);
 const particlePacer = new FramePacer(120);
 
 const themeStore = useThemeStore();
+const lyricStore = useLyricStore();
 const audioStore = useAudioStore();
 const commonStore = useCommonStore();
 const lowPowerStore = useLowPowerStore();
 const { isPlaying } = storeToRefs(audioStore);
 const { showPlayer } = storeToRefs(commonStore);
 
+const isImageBackdrop = computed(() => themeStore.mainPlayerTheme.backdrop === "image");
+const playerImageCfg = computed(() => lyricStore.setting.background.image);
+const effectiveImageUrl = computed(
+  () => playerImageCfg.value.url || themeStore.backgroundImage || ""
+);
+const imageStageStyle = computed(() => {
+  const blur = Math.max(0, Math.min(100, playerImageCfg.value.blur));
+  const brightness = Math.max(0, Math.min(100, playerImageCfg.value.brightness));
+  return {
+    backgroundImage: effectiveImageUrl.value
+      ? `url(${JSON.stringify(effectiveImageUrl.value)})`
+      : "none",
+    filter: `blur(${(blur * 0.4).toFixed(1)}px) brightness(${(brightness / 100).toFixed(2)})`,
+    transform: blur > 0 ? "scale(1.08)" : "none",
+  };
+});
+const imageMaskOpacity = computed(
+  () => Math.max(0, Math.min(80, playerImageCfg.value.mask)) / 100
+);
+
+const stageRef = ref<HTMLElement | null>(null);
 const bgCanvasRef = ref<HTMLCanvasElement | null>(null);
 const particleCanvasRef = ref<HTMLCanvasElement | null>(null);
 
@@ -59,10 +88,11 @@ let lastBackdropKey = "";
 let lastParticleKey = "";
 
 function resizeCanvases(): void {
+  const stageEl = stageRef.value;
   const bgEl = bgCanvasRef.value;
   const pEl = particleCanvasRef.value;
-  if (!bgEl || !pEl) return;
-  const rect = bgEl.getBoundingClientRect();
+  if (!stageEl || !bgEl || !pEl) return;
+  const rect = stageEl.getBoundingClientRect();
   if (rect.width < 2 || rect.height < 2) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   cssW = rect.width;
@@ -74,11 +104,11 @@ function resizeCanvases(): void {
   bgCtx = bgEl.getContext("2d");
   bgCtx?.setTransform(BACKDROP_SCALE, 0, 0, BACKDROP_SCALE, 0, 0);
 
-  // 合并为单张前景粒子/波纹画布，减少一张全屏 HiDPI 合成层
-  pEl.width = Math.round(cssW * dpr);
-  pEl.height = Math.round(cssH * dpr);
+  // 粒子层采用 1x 逻辑像素渲染，柔粒子画质无损且大幅降低全屏 clearRect 与 GPU 填充开销
+  pEl.width = Math.max(2, Math.round(cssW));
+  pEl.height = Math.max(2, Math.round(cssH));
   particleCtx = pEl.getContext("2d");
-  particleCtx?.setTransform(dpr, 0, 0, dpr, 0, 0);
+  particleCtx?.setTransform(1, 0, 0, 1, 0, 0);
 
   backdropDirty = true;
   particlesDirty = true;
@@ -92,17 +122,9 @@ function handlePointerLeave(): void {
   particleEngine.clearPointer();
 }
 
-function triggerRipple(x: number, y: number, light = false): void {
-  const cfg = themeStore.mainPlayerTheme;
-  if (!cfg.clickRipple) return;
-  particleEngine.spawnRipple(x, y, cfg.backdrop, cfg.tint, light);
-  particlesDirty = true;
-}
-
 defineExpose({
   handlePointerMove,
   handlePointerLeave,
-  triggerRipple,
 });
 
 watchEffect(() => {
@@ -136,9 +158,9 @@ watchEffect(() => {
 
 onMounted(() => {
   resizeCanvases();
-  if (bgCanvasRef.value && typeof ResizeObserver !== "undefined") {
+  if (stageRef.value && typeof ResizeObserver !== "undefined") {
     resizeObserver = new ResizeObserver(resizeCanvases);
-    resizeObserver.observe(bgCanvasRef.value);
+    resizeObserver.observe(stageRef.value);
   }
   window.addEventListener("resize", resizeCanvases);
   unsubscribeWake = sharedRainySeaEngine.onWake(() => {
@@ -149,6 +171,7 @@ onMounted(() => {
   unsubscribe = mainPlayerFrameScheduler.subscribe(({ now, dt, activeMotion }) => {
     const cfg = themeStore.mainPlayerTheme;
     const isRainySea = cfg.backdrop === "rainy-sea";
+    const isImage = cfg.backdrop === "image";
     const schedulerFps = Math.max(cfg.targetFps, cfg.backdropFps, cfg.progressFps);
     const speedRatio = cfg.speed / 100;
     if (activeMotion) {
@@ -177,9 +200,10 @@ onMounted(() => {
     const bypassBackdropPacer =
       isRainySea && sharedRainySeaEngine.flashIntensity > 0.01;
     const shouldDrawBackdrop =
-      backdropDirty ||
-      bypassBackdropPacer ||
-      (activeMotion && (cfg.backdropFps >= schedulerFps || backdropPacer.shouldDraw(now)));
+      !isImage &&
+      (backdropDirty ||
+        bypassBackdropPacer ||
+        (activeMotion && (cfg.backdropFps >= schedulerFps || backdropPacer.shouldDraw(now))));
     if (shouldDrawBackdrop && bgCtx && cssW > 1 && cssH > 1) {
       const bgDt =
         lastBackdropDrawMs > 0 ? Math.min(0.1, (now - lastBackdropDrawMs) / 1000) : dt;
@@ -210,12 +234,10 @@ onMounted(() => {
       );
     }
 
-    // 2. 粒子与波纹层：暂停冻结且无活跃波纹/配置变更时短路跳过重绘
+    // 2. 粒子层：暂停冻结且无配置变更时短路跳过重绘
     const hasTransientFx =
-      particleEngine.activeRippleCount > 0 ||
-      particleEngine.activeShardCount > 0 ||
-      (isRainySea &&
-        (sharedRainySeaEngine.activeRippleCount > 0 || sharedRainySeaEngine.isLightningActive));
+      isRainySea &&
+      (sharedRainySeaEngine.activeRippleCount > 0 || sharedRainySeaEngine.isLightningActive);
     const wantParticles = activeMotion || hasTransientFx || particlesDirty;
     const shouldDrawParticles =
       wantParticles &&
@@ -230,7 +252,7 @@ onMounted(() => {
           : dt;
       lastParticleDrawMs = now;
       particlesDirty = false;
-      renderPerfMonitor.measure("mp-particles", "主播放器粒子与波纹", "main-player", () => {
+      renderPerfMonitor.measure("mp-particles", "主播放器粒子", "main-player", () => {
         particleEngine.step(pDt, simTimeScaled, activeMotion, speedRatio, cfg.mouseField, cssW, cssH);
         particleEngine.render(particleCtx!, particleCtx!, cssW, cssH, simTimeScaled);
         if (isRainySea) {
@@ -268,6 +290,25 @@ onBeforeUnmount(() => {
   width: 100%;
   height: 100%;
   display: block;
+  pointer-events: none;
+}
+
+.mp-stage-image {
+  position: absolute;
+  inset: 0;
+  z-index: 96;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  background-color: #081220;
+  pointer-events: none;
+}
+
+.mp-stage-image-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 97;
+  background: #040a16;
   pointer-events: none;
 }
 

@@ -2,10 +2,67 @@
  * 离屏雪晶精灵与光学位移贴图生成器（浏览器运行时按需懒构建并缓存）
  */
 
+export interface SnowCrystalAtlas {
+  source: HTMLCanvasElement | ImageBitmap;
+  cellSize: number;
+  variants: number;
+  steps: number;
+}
+
 let cachedSnowSprites: HTMLCanvasElement[] | null = null;
+let cachedSnowAtlas: SnowCrystalAtlas | null = null;
 let cachedMainSnowSprites: HTMLCanvasElement[] | null = null;
+let cachedMainSnowAtlas: SnowCrystalAtlas | null = null;
 let cachedBtnLensDataUrl: string | null = null;
 let cachedBarLensDataUrl: string | null = null;
+
+export const SNOW_ROTATION_STEPS = 12;
+const SIXTY_DEG = Math.PI / 3;
+
+/**
+ * 利用六角雪晶 60° 旋转对称特性，将任意弧度量化为 0..11 的预烘焙帧索引
+ */
+export function quantizeHexRotationStep(rad: number): number {
+  const norm = ((rad % SIXTY_DEG) + SIXTY_DEG) % SIXTY_DEG;
+  return Math.min(SNOW_ROTATION_STEPS - 1, Math.floor((norm / SIXTY_DEG) * SNOW_ROTATION_STEPS));
+}
+
+function buildSnowAtlas(baseSprites: HTMLCanvasElement[]): SnowCrystalAtlas | null {
+  if (typeof document === "undefined" || baseSprites.length === 0) return null;
+  const cellSize = baseSprites[0].width;
+  const variants = baseSprites.length;
+  const half = cellSize * 0.5;
+  const canvas = document.createElement("canvas");
+  canvas.width = cellSize * SNOW_ROTATION_STEPS;
+  canvas.height = cellSize * variants;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    for (let v = 0; v < variants; v++) {
+      const src = baseSprites[v];
+      for (let step = 0; step < SNOW_ROTATION_STEPS; step++) {
+        ctx.save();
+        ctx.translate(step * cellSize + half, v * cellSize + half);
+        ctx.rotate((step / SNOW_ROTATION_STEPS) * SIXTY_DEG);
+        ctx.drawImage(src, -half, -half, cellSize, cellSize);
+        ctx.restore();
+      }
+    }
+  }
+  const atlas: SnowCrystalAtlas = {
+    source: canvas,
+    cellSize,
+    variants,
+    steps: SNOW_ROTATION_STEPS,
+  };
+  if (typeof createImageBitmap === "function") {
+    void createImageBitmap(canvas)
+      .then((bmp) => {
+        atlas.source = bmp;
+      })
+      .catch(() => {});
+  }
+  return atlas;
+}
 
 export function getSnowCrystalSprites(): HTMLCanvasElement[] {
   if (cachedSnowSprites) return cachedSnowSprites;
@@ -148,6 +205,20 @@ export function getMainPlayerSnowSprites(): HTMLCanvasElement[] {
   });
 
   return cachedMainSnowSprites;
+}
+
+export function getSnowCrystalAtlas(): SnowCrystalAtlas | null {
+  if (cachedSnowAtlas) return cachedSnowAtlas;
+  if (typeof document === "undefined") return null;
+  cachedSnowAtlas = buildSnowAtlas(getSnowCrystalSprites());
+  return cachedSnowAtlas;
+}
+
+export function getMainPlayerSnowAtlas(): SnowCrystalAtlas | null {
+  if (cachedMainSnowAtlas) return cachedMainSnowAtlas;
+  if (typeof document === "undefined") return null;
+  cachedMainSnowAtlas = buildSnowAtlas(getMainPlayerSnowSprites());
+  return cachedMainSnowAtlas;
 }
 
 export function getLiquidButtonLensDataUrl(): string {

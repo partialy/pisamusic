@@ -28,18 +28,20 @@ describe("MainPlayerParticleEngine", () => {
     expect(engine.particleCount).toBe(0);
   });
 
-  it("spawns themed ripples and shards and ages them cleanly to completion", () => {
+  it("steps snow and rain particle pools smoothly with wind field enabled", () => {
     const engine = new MainPlayerParticleEngine(createRng(5));
     engine.configure("snow", 85);
-    engine.spawnRipple(400, 300, "winter", "#9dd4ff", false);
-    expect(engine.activeRippleCount).toBe(1);
-    expect(engine.activeShardCount).toBe(16);
-
-    for (let i = 0; i < 60; i++) {
-      engine.step(0.05, i * 0.05, true, 1, true, 1280, 720);
+    engine.setPointer(1100, 300, 1280);
+    for (let i = 0; i < 30; i++) {
+      engine.step(0.03, i * 0.03, true, 1, true, 1280, 720);
     }
-    expect(engine.activeRippleCount).toBe(0);
-    expect(engine.activeShardCount).toBe(0);
+    expect(engine.particleCount).toBeGreaterThan(80);
+
+    engine.configure("rain", 85);
+    for (let i = 0; i < 30; i++) {
+      engine.step(0.03, i * 0.03, true, 1, true, 1280, 720);
+    }
+    expect(engine.particleCount).toBeGreaterThan(100);
   });
 
   it("supports bubble pointer interaction and stays stable when paused", () => {

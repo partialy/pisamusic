@@ -1,11 +1,21 @@
-import { getMainPlayerSnowSprites } from "./sprites";
-import type { MainPlayerBackdropId } from "./mainPlayerTypes";
+import { getMainPlayerSnowAtlas, quantizeHexRotationStep } from "./sprites";
 import type { RefreshedWeatherEffect } from "./types";
 
-let cachedBokehSnowSprite: HTMLCanvasElement | null = null;
+let cachedGlassDropSprite: HTMLCanvasElement | ImageBitmap | null = null;
+let cachedIridescentBubbleSprite: HTMLCanvasElement | ImageBitmap | null = null;
 
-function getBokehSnowSprite(): HTMLCanvasElement | null {
-  if (cachedBokehSnowSprite) return cachedBokehSnowSprite;
+function promoteSpriteBitmap(
+  canvas: HTMLCanvasElement,
+  assign: (bmp: ImageBitmap) => void
+): void {
+  if (typeof createImageBitmap !== "function") return;
+  void createImageBitmap(canvas)
+    .then(assign)
+    .catch(() => {});
+}
+
+function getGlassDropSprite(): HTMLCanvasElement | ImageBitmap | null {
+  if (cachedGlassDropSprite) return cachedGlassDropSprite;
   if (typeof document === "undefined") return null;
   const s = 32;
   const c = document.createElement("canvas");
@@ -13,17 +23,73 @@ function getBokehSnowSprite(): HTMLCanvasElement | null {
   c.height = s;
   const ctx = c.getContext("2d");
   if (!ctx) return null;
-  const half = s * 0.5;
-  const g = ctx.createRadialGradient(half, half, 0, half, half, half);
-  g.addColorStop(0, "rgba(232, 246, 255, 0.44)");
-  g.addColorStop(0.55, "rgba(196, 232, 255, 0.16)");
-  g.addColorStop(1, "rgba(196, 232, 255, 0)");
+  const r = 14;
+  const cx = s * 0.5;
+  const cy = s * 0.5;
+  const g = ctx.createRadialGradient(cx - r * 0.3, cy - r * 0.35, 0.8, cx, cy, r);
+  g.addColorStop(0, "rgba(255, 255, 255, 0.72)");
+  g.addColorStop(0.45, "rgba(186, 230, 255, 0.16)");
+  g.addColorStop(0.85, "rgba(14, 38, 62, 0.36)");
+  g.addColorStop(1, "rgba(205, 240, 255, 0.52)");
   ctx.fillStyle = g;
   ctx.beginPath();
-  ctx.arc(half, half, half, 0, Math.PI * 2);
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
   ctx.fill();
-  cachedBokehSnowSprite = c;
-  return cachedBokehSnowSprite;
+  cachedGlassDropSprite = c;
+  promoteSpriteBitmap(c, (bmp) => {
+    cachedGlassDropSprite = bmp;
+  });
+  return cachedGlassDropSprite;
+}
+
+function getIridescentBubbleSprite(): HTMLCanvasElement | ImageBitmap | null {
+  if (cachedIridescentBubbleSprite) return cachedIridescentBubbleSprite;
+  if (typeof document === "undefined") return null;
+  const s = 64;
+  const c = document.createElement("canvas");
+  c.width = s;
+  c.height = s;
+  const ctx = c.getContext("2d");
+  if (!ctx) return null;
+  const cx = s * 0.5;
+  const cy = s * 0.5;
+  const r = 28;
+  ctx.translate(cx, cy);
+
+  const g = ctx.createRadialGradient(-r * 0.32, -r * 0.32, r * 0.08, 0, 0, r);
+  g.addColorStop(0, "rgba(255, 255, 255, 0.92)");
+  g.addColorStop(0.28, "rgba(186, 250, 255, 0.14)");
+  g.addColorStop(0.78, "rgba(56, 200, 248, 0.12)");
+  g.addColorStop(0.94, "rgba(165, 243, 252, 0.62)");
+  g.addColorStop(1, "rgba(240, 171, 252, 0.5)");
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fill();
+
+  const rim = ctx.createLinearGradient(-r, -r, r, r);
+  rim.addColorStop(0, "rgba(255, 255, 255, 0.85)");
+  rim.addColorStop(0.35, "rgba(103, 232, 249, 0.72)");
+  rim.addColorStop(0.7, "rgba(216, 180, 254, 0.55)");
+  rim.addColorStop(1, "rgba(253, 230, 138, 0.62)");
+  ctx.strokeStyle = rim;
+  ctx.lineWidth = 2.1;
+  ctx.stroke();
+
+  ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+  ctx.beginPath();
+  ctx.ellipse(-r * 0.34, -r * 0.34, r * 0.24, r * 0.12, -0.7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "rgba(165, 248, 255, 0.55)";
+  ctx.beginPath();
+  ctx.arc(r * 0.32, r * 0.36, r * 0.11, 0, Math.PI * 2);
+  ctx.fill();
+
+  cachedIridescentBubbleSprite = c;
+  promoteSpriteBitmap(c, (bmp) => {
+    cachedIridescentBubbleSprite = bmp;
+  });
+  return cachedIridescentBubbleSprite;
 }
 
 interface SnowItem {
@@ -40,6 +106,7 @@ interface SnowItem {
   rotSpd: number;
   sprite: number;
   glintPhase: number;
+  bright: boolean;
 }
 
 interface RainItem {
@@ -96,45 +163,23 @@ interface StardustItem {
   hue: string;
 }
 
-interface RippleWave {
-  kind: "water" | "rain" | "frost" | "cosmic";
-  x: number;
-  y: number;
-  age: number;
-  maxAge: number;
-  maxR: number;
-  color: string;
-}
-
-interface RippleShard {
-  kind: "bubble" | "drop" | "crystal" | "star";
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  r: number;
-  age: number;
-  maxAge: number;
-  color: string;
-  rot: number;
-  rotSpd: number;
-  sprite: number;
-}
-
 /**
- * 全屏主播放器独立粒子与互动波纹引擎（与业务界面物理引擎完全隔离）
+ * 全屏主播放器独立粒子引擎（与业务界面物理引擎完全隔离）
  */
 export class MainPlayerParticleEngine {
   private effect: RefreshedWeatherEffect = "none";
   private density = 85;
-  private snowItems: SnowItem[] = [];
+  private snowBokeh: SnowItem[] = [];
+  private snowMid0: SnowItem[] = [];
+  private snowMid1: SnowItem[] = [];
+  private snowMid2: SnowItem[] = [];
+  private snowFg: SnowItem[] = [];
+  private snowPools: SnowItem[][] = [];
   private rainItems: RainItem[] = [];
   private glassDrops: GlassDropItem[] = [];
   private rainSplashes: RainSplashItem[] = [];
   private bubbles: BubbleItem[] = [];
   private stardust: StardustItem[] = [];
-  private ripples: RippleWave[] = [];
-  private shards: RippleShard[] = [];
 
   private mouseX = -999;
   private mouseY = -999;
@@ -147,19 +192,19 @@ export class MainPlayerParticleEngine {
   }
 
   get particleCount(): number {
-    if (this.effect === "snow") return this.snowItems.length;
+    if (this.effect === "snow") {
+      return (
+        this.snowBokeh.length +
+        this.snowMid0.length +
+        this.snowMid1.length +
+        this.snowMid2.length +
+        this.snowFg.length
+      );
+    }
     if (this.effect === "rain") return this.rainItems.length;
     if (this.effect === "bubbles") return this.bubbles.length;
     if (this.effect === "stardust") return this.stardust.length;
     return 0;
-  }
-
-  get activeRippleCount(): number {
-    return this.ripples.length;
-  }
-
-  get activeShardCount(): number {
-    return this.shards.length;
   }
 
   setPointer(x: number, y: number, viewportWidth: number): void {
@@ -181,134 +226,6 @@ export class MainPlayerParticleEngine {
     this.rebuildPools();
   }
 
-  spawnRipple(
-    x: number,
-    y: number,
-    backdrop: MainPlayerBackdropId,
-    tint: string,
-    light = false
-  ): void {
-    const themeKind = this.effect !== "none" ? this.effect : backdrop;
-    if (themeKind === "bubbles" || themeKind === "water") {
-      this.ripples.push({
-        kind: "water",
-        x,
-        y,
-        age: 0,
-        maxAge: light ? 1.15 : 1.85,
-        maxR: light ? 95 : 170,
-        color: tint,
-      });
-      const n = light ? 4 : 12;
-      for (let i = 0; i < n; i++) {
-        const a = this.rand() * Math.PI * 2;
-        this.shards.push({
-          kind: "bubble",
-          x: x + Math.cos(a) * 14,
-          y: y + Math.sin(a) * 10,
-          vx: Math.cos(a) * (16 + this.rand() * 28),
-          vy: -32 - this.rand() * 58,
-          r: 2 + this.rand() * 5,
-          age: 0,
-          maxAge: 1.0 + this.rand() * 0.65,
-          color: "#aef8ff",
-          rot: 0,
-          rotSpd: 0,
-          sprite: 0,
-        });
-      }
-    } else if (themeKind === "rain" || themeKind === "rainy" || themeKind === "rainy-sea") {
-      this.ripples.push({
-        kind: "rain",
-        x,
-        y,
-        age: 0,
-        maxAge: light ? 1.0 : 1.55,
-        maxR: light ? 88 : 155,
-        color: "#bae6fd",
-      });
-      const n = light ? 5 : 14;
-      for (let i = 0; i < n; i++) {
-        const a = -Math.PI * (0.12 + this.rand() * 0.76);
-        const spd = 45 + this.rand() * 95;
-        this.shards.push({
-          kind: "drop",
-          x,
-          y,
-          vx: Math.cos(a) * spd,
-          vy: Math.sin(a) * spd - 20,
-          r: 1.4 + this.rand() * 2.2,
-          age: 0,
-          maxAge: 0.65 + this.rand() * 0.3,
-          color: "#e0f2fe",
-          rot: 0,
-          rotSpd: 0,
-          sprite: 0,
-        });
-      }
-    } else if (themeKind === "snow" || themeKind === "winter") {
-      this.ripples.push({
-        kind: "frost",
-        x,
-        y,
-        age: 0,
-        maxAge: light ? 0.9 : 1.35,
-        maxR: light ? 84 : 145,
-        color: "#e0f2fe",
-      });
-      const n = light ? 6 : 16;
-      for (let i = 0; i < n; i++) {
-        const a = (Math.PI * 2 * i) / n + (this.rand() - 0.5) * 0.3;
-        const spd = 34 + this.rand() * 78;
-        this.shards.push({
-          kind: "crystal",
-          x,
-          y,
-          vx: Math.cos(a) * spd,
-          vy: Math.sin(a) * spd,
-          r: 6 + this.rand() * 9,
-          rot: this.rand() * Math.PI,
-          rotSpd: (this.rand() - 0.5) * 5,
-          sprite: i % 4,
-          age: 0,
-          maxAge: 0.85 + this.rand() * 0.45,
-          color: "#e0f2fe",
-        });
-      }
-    } else {
-      this.ripples.push({
-        kind: "cosmic",
-        x,
-        y,
-        age: 0,
-        maxAge: light ? 1.0 : 1.5,
-        maxR: light ? 90 : 160,
-        color: tint,
-      });
-      const n = light ? 5 : 16;
-      for (let i = 0; i < n; i++) {
-        const a = this.rand() * Math.PI * 2;
-        const spd = 42 + this.rand() * 92;
-        this.shards.push({
-          kind: "star",
-          x,
-          y,
-          vx: Math.cos(a) * spd,
-          vy: Math.sin(a) * spd,
-          r: 2 + this.rand() * 3,
-          age: 0,
-          maxAge: 0.75 + this.rand() * 0.45,
-          color: i % 2 ? "#fde68a" : tint,
-          rot: 0,
-          rotSpd: 0,
-          sprite: 0,
-        });
-      }
-    }
-    if (this.ripples.length > 24) this.ripples.splice(0, this.ripples.length - 24);
-    if (this.shards.length > 160) this.shards.splice(0, this.shards.length - 160);
-  }
-
   step(
     dt: number,
     simTime: number,
@@ -324,19 +241,28 @@ export class MainPlayerParticleEngine {
     const spd = activeMotion ? speedRatio : 0;
     if (spd > 0) {
       if (this.effect === "snow") {
-        for (const p of this.snowItems) {
-          const gust =
-            Math.sin(simTime * 0.65 + p.y * 3.2) * 0.018 +
-            this.smoothWind * (0.045 + p.depth * 0.09);
-          p.y += p.vy * spd * dt;
-          p.x += (p.vxBase + Math.sin(simTime * p.swayFreq + p.phase) * p.swayAmp + gust) * spd * dt;
-          p.rot += p.rotSpd * spd * dt;
-          if (p.y > 1.06) {
-            p.y = -0.05;
-            p.x = this.rand();
+        const pools = this.snowPools;
+        for (let k = 0; k < pools.length; k++) {
+          const pool = pools[k];
+          const isFg = pool === this.snowFg;
+          for (let i = 0; i < pool.length; i++) {
+            const p = pool[i];
+            const gust =
+              Math.sin(simTime * 0.65 + p.y * 3.2) * 0.018 +
+              this.smoothWind * (0.045 + p.depth * 0.09);
+            p.y += p.vy * spd * dt;
+            p.x += (p.vxBase + Math.sin(simTime * p.swayFreq + p.phase) * p.swayAmp + gust) * spd * dt;
+            if (isFg) {
+              p.rot += p.rotSpd * spd * dt;
+              p.bright = Math.sin(simTime * 2.8 + p.glintPhase) >= 0;
+            }
+            if (p.y > 1.06) {
+              p.y = -0.05;
+              p.x = this.rand();
+            }
+            if (p.x > 1.05) p.x = -0.04;
+            if (p.x < -0.05) p.x = 1.04;
           }
-          if (p.x > 1.05) p.x = -0.04;
-          if (p.x < -0.05) p.x = 1.04;
         }
       } else if (this.effect === "rain") {
         const windSlope = -0.16 + this.smoothWind * 0.22;
@@ -389,19 +315,21 @@ export class MainPlayerParticleEngine {
           }
         }
       } else if (this.effect === "bubbles") {
+        const damping = Math.pow(0.08, dt);
         for (const p of this.bubbles) {
           if (mouseField && this.mouseX > 0) {
             const dx = p.x * w - this.mouseX;
             const dy = p.y * h - this.mouseY;
-            const dist = Math.hypot(dx, dy);
-            if (dist < 130 && dist > 1) {
+            const distSq = dx * dx + dy * dy;
+            if (distSq < 16900 && distSq > 1) {
+              const dist = Math.sqrt(distSq);
               const force = ((130 - dist) / 130) * 0.38 * dt;
               p.pushVx += (dx / dist) * force;
               p.pushVy += (dy / dist) * force;
             }
           }
-          p.pushVx *= Math.pow(0.08, dt);
-          p.pushVy *= Math.pow(0.08, dt);
+          p.pushVx *= damping;
+          p.pushVy *= damping;
           p.y += (p.vy * spd + p.pushVy) * dt;
           p.x +=
             (Math.sin(simTime * p.wobbleFreq + p.phase) * p.wobbleAmp * spd +
@@ -432,28 +360,6 @@ export class MainPlayerParticleEngine {
         this.rainSplashes.splice(i, 1);
       }
     }
-    for (let i = this.ripples.length - 1; i >= 0; i--) {
-      this.ripples[i].age += dt;
-      if (this.ripples[i].age >= this.ripples[i].maxAge) {
-        this.ripples.splice(i, 1);
-      }
-    }
-    for (let i = this.shards.length - 1; i >= 0; i--) {
-      const s = this.shards[i];
-      s.age += dt;
-      if (s.age >= s.maxAge) {
-        this.shards.splice(i, 1);
-        continue;
-      }
-      s.x += s.vx * dt;
-      s.y += s.vy * dt;
-      if (s.kind === "drop") s.vy += 260 * dt;
-      if (s.kind === "crystal") {
-        s.vx *= Math.pow(0.25, dt);
-        s.vy *= Math.pow(0.25, dt);
-        s.rot += s.rotSpd * dt;
-      }
-    }
   }
 
   render(
@@ -469,31 +375,48 @@ export class MainPlayerParticleEngine {
     }
     if (w < 2 || h < 2) return;
 
-    const snowSprites = getMainPlayerSnowSprites();
-
     if (this.effect === "snow") {
-      // 1. 远景焦外柔斑：复用离屏 Bokeh 贴图（替代每雪花创建 RadialGradient）
-      const bokehSprite = getBokehSnowSprite();
-      if (bokehSprite) {
-        for (const p of this.snowItems) {
-          if (p.depth >= 0.38) continue;
+      // 1. 远景焦外柔斑：以 2 次合批 arc()+fill() 替代 ~55 次 drawImage
+      const bokeh = this.snowBokeh;
+      if (bokeh.length > 0) {
+        midCtx.fillStyle = "rgba(196, 232, 255, 0.14)";
+        midCtx.beginPath();
+        for (let i = 0; i < bokeh.length; i++) {
+          const p = bokeh[i];
           const px = p.x * w;
           const py = p.y * h;
-          midCtx.drawImage(bokehSprite, px - p.size, py - p.size, p.size * 2, p.size * 2);
+          const r = p.size * 0.9;
+          midCtx.moveTo(px + r, py);
+          midCtx.arc(px, py, r, 0, Math.PI * 2);
         }
+        midCtx.fill();
+
+        midCtx.fillStyle = "rgba(236, 248, 255, 0.34)";
+        midCtx.beginPath();
+        for (let i = 0; i < bokeh.length; i++) {
+          const p = bokeh[i];
+          const px = p.x * w;
+          const py = p.y * h;
+          const r = p.size * 0.45;
+          midCtx.moveTo(px + r, py);
+          midCtx.arc(px, py, r, 0, Math.PI * 2);
+        }
+        midCtx.fill();
       }
 
-      // 2. 中景雪粒：按 3 档亮度合批 fill()
-      const midBuckets: Array<{ min: number; max: number; fill: string }> = [
-        { min: 0.38, max: 0.5, fill: "rgba(238, 248, 255, 0.42)" },
-        { min: 0.5, max: 0.62, fill: "rgba(238, 248, 255, 0.58)" },
-        { min: 0.62, max: 0.74, fill: "rgba(238, 248, 255, 0.74)" },
+      // 2. 中景雪粒：直接遍历预分桶数组，按 3 档亮度各 1 次合批 fill()
+      const midTiers: Array<{ pool: SnowItem[]; fill: string }> = [
+        { pool: this.snowMid0, fill: "rgba(238, 248, 255, 0.42)" },
+        { pool: this.snowMid1, fill: "rgba(238, 248, 255, 0.58)" },
+        { pool: this.snowMid2, fill: "rgba(238, 248, 255, 0.74)" },
       ];
-      for (const bucket of midBuckets) {
-        midCtx.fillStyle = bucket.fill;
+      for (let t = 0; t < midTiers.length; t++) {
+        const { pool, fill } = midTiers[t];
+        if (pool.length === 0) continue;
+        midCtx.fillStyle = fill;
         midCtx.beginPath();
-        for (const p of this.snowItems) {
-          if (p.depth < bucket.min || p.depth >= bucket.max) continue;
+        for (let i = 0; i < pool.length; i++) {
+          const p = pool[i];
           const px = p.x * w;
           const py = p.y * h;
           const rad = p.size * 0.38;
@@ -503,21 +426,50 @@ export class MainPlayerParticleEngine {
         midCtx.fill();
       }
 
-      // 3. 前景六角雪晶：离屏树枝状雪晶贴图
-      if (snowSprites.length > 0) {
-        for (const p of this.snowItems) {
-          if (p.depth < 0.74) continue;
-          const px = p.x * w;
-          const py = p.y * h;
-          const sp = snowSprites[p.sprite % snowSprites.length];
-          const alpha = 0.62 + 0.36 * (0.5 + 0.5 * Math.sin(simTime * 2.8 + p.glintPhase));
-          fgCtx.save();
-          fgCtx.globalAlpha = alpha;
-          fgCtx.translate(px, py);
-          fgCtx.rotate(p.rot);
-          fgCtx.drawImage(sp, -p.size * 0.5, -p.size * 0.5, p.size, p.size);
-          fgCtx.restore();
+      // 3. 前景六角雪晶：单张 Sprite Atlas (ImageBitmap) 分 2 档透明度绘制，单纹理绑定零旋转
+      const atlas = getMainPlayerSnowAtlas();
+      const fg = this.snowFg;
+      if (atlas && fg.length > 0) {
+        const src = atlas.source;
+        const cs = atlas.cellSize;
+        const variants = atlas.variants;
+        fgCtx.globalAlpha = 0.7;
+        for (let i = 0; i < fg.length; i++) {
+          const p = fg[i];
+          if (p.bright) continue;
+          const half = p.size * 0.5;
+          const step = quantizeHexRotationStep(p.rot);
+          fgCtx.drawImage(
+            src,
+            step * cs,
+            (p.sprite % variants) * cs,
+            cs,
+            cs,
+            p.x * w - half,
+            p.y * h - half,
+            p.size,
+            p.size
+          );
         }
+        fgCtx.globalAlpha = 0.94;
+        for (let i = 0; i < fg.length; i++) {
+          const p = fg[i];
+          if (!p.bright) continue;
+          const half = p.size * 0.5;
+          const step = quantizeHexRotationStep(p.rot);
+          fgCtx.drawImage(
+            src,
+            step * cs,
+            (p.sprite % variants) * cs,
+            cs,
+            cs,
+            p.x * w - half,
+            p.y * h - half,
+            p.size,
+            p.size
+          );
+        }
+        fgCtx.globalAlpha = 1;
       }
     } else if (this.effect === "rain") {
       const windSlope = -0.16 + this.smoothWind * 0.22;
@@ -549,200 +501,166 @@ export class MainPlayerParticleEngine {
         }
         target.stroke();
       }
-      for (const sp of this.rainSplashes) {
-        const pr = sp.age / sp.maxAge;
-        midCtx.strokeStyle = `rgba(205, 238, 255, ${(1 - pr) * 0.42})`;
+
+      // 雨滴撞击水花分 3 档透明度合批 stroke()
+      if (this.rainSplashes.length > 0) {
+        const splashAlphas = [0.36, 0.22, 0.1];
+        midCtx.strokeStyle = "#cdeeff";
         midCtx.lineWidth = 1;
-        midCtx.beginPath();
-        midCtx.ellipse(sp.x, sp.y, 2 + pr * sp.r, 1 + pr * sp.r * 0.26, 0, 0, Math.PI * 2);
-        midCtx.stroke();
+        for (let b = 0; b < 3; b++) {
+          let started = false;
+          for (const sp of this.rainSplashes) {
+            const pr = sp.age / sp.maxAge;
+            const bucket = pr < 0.33 ? 0 : pr < 0.67 ? 1 : 2;
+            if (bucket !== b) continue;
+            if (!started) {
+              midCtx.beginPath();
+              started = true;
+            }
+            const rx = 2 + pr * sp.r;
+            const ry = 1 + pr * sp.r * 0.26;
+            midCtx.moveTo(sp.x + rx, sp.y);
+            midCtx.ellipse(sp.x, sp.y, rx, ry, 0, 0, Math.PI * 2);
+          }
+          if (started) {
+            midCtx.globalAlpha = splashAlphas[b];
+            midCtx.stroke();
+          }
+        }
+        midCtx.globalAlpha = 1;
       }
-      for (const d of this.glassDrops) {
-        for (const tb of d.trail) {
-          fgCtx.fillStyle = `rgba(210, 238, 255, ${tb.a * 0.6})`;
-          fgCtx.beginPath();
-          fgCtx.arc(tb.x * w, tb.y * h, tb.r, 0, Math.PI * 2);
+
+      // 玻璃滑落水珠拖尾微珠分 2 档透明度合批 fill()
+      const trailAlphas = [0.09, 0.2];
+      fgCtx.fillStyle = "#d2eeff";
+      for (let b = 0; b < 2; b++) {
+        let started = false;
+        for (const d of this.glassDrops) {
+          for (const tb of d.trail) {
+            const bucket = tb.a >= 0.22 ? 1 : 0;
+            if (bucket !== b) continue;
+            if (!started) {
+              fgCtx.beginPath();
+              started = true;
+            }
+            const tx = tb.x * w;
+            const ty = tb.y * h;
+            fgCtx.moveTo(tx + tb.r, ty);
+            fgCtx.arc(tx, ty, tb.r, 0, Math.PI * 2);
+          }
+        }
+        if (started) {
+          fgCtx.globalAlpha = trailAlphas[b];
           fgCtx.fill();
         }
-        const dx = d.x * w;
-        const dy = d.y * h;
-        fgCtx.save();
-        const dg = fgCtx.createRadialGradient(dx - d.r * 0.3, dy - d.r * 0.35, 0.3, dx, dy, d.r);
-        dg.addColorStop(0, "rgba(255, 255, 255, 0.72)");
-        dg.addColorStop(0.45, "rgba(186, 230, 255, 0.16)");
-        dg.addColorStop(0.85, "rgba(14, 38, 62, 0.36)");
-        dg.addColorStop(1, "rgba(205, 240, 255, 0.52)");
-        fgCtx.fillStyle = dg;
+      }
+      fgCtx.globalAlpha = 1;
+
+      const dropSprite = getGlassDropSprite();
+      if (dropSprite) {
+        for (const d of this.glassDrops) {
+          const dx = d.x * w;
+          const dy = d.y * h;
+          const rx = d.r * 0.88;
+          const ry = d.r * (d.sliding ? 1.24 : 1.05);
+          fgCtx.drawImage(dropSprite, dx - rx, dy - ry, rx * 2, ry * 2);
+        }
+      } else {
+        fgCtx.fillStyle = "rgba(205, 240, 255, 0.36)";
         fgCtx.beginPath();
-        fgCtx.ellipse(dx, dy, d.r * 0.88, d.r * (d.sliding ? 1.24 : 1.05), 0, 0, Math.PI * 2);
+        for (const d of this.glassDrops) {
+          const dx = d.x * w;
+          const dy = d.y * h;
+          const rx = d.r * 0.88;
+          const ry = d.r * (d.sliding ? 1.24 : 1.05);
+          fgCtx.moveTo(dx + rx, dy);
+          fgCtx.ellipse(dx, dy, rx, ry, 0, 0, Math.PI * 2);
+        }
         fgCtx.fill();
-        fgCtx.restore();
       }
     } else if (this.effect === "bubbles") {
-      for (const p of this.bubbles) {
-        const px = p.x * w;
-        const py = p.y * h;
-        const target = p.depth > 0.65 ? fgCtx : midCtx;
-        const squash = 1 + Math.sin(simTime * 3.4 + p.phase) * 0.055;
-        const rx = p.r * squash;
-        const ry = p.r / squash;
-        const alpha = 0.32 + p.depth * 0.5;
-
-        target.save();
-        target.translate(px, py);
-        const g = target.createRadialGradient(-rx * 0.32, -ry * 0.32, rx * 0.08, 0, 0, Math.max(rx, ry));
-        g.addColorStop(0, `rgba(255, 255, 255, ${alpha * 0.92})`);
-        g.addColorStop(0.28, `rgba(186, 250, 255, ${alpha * 0.14})`);
-        g.addColorStop(0.78, `rgba(56, 200, 248, ${alpha * 0.12})`);
-        g.addColorStop(0.94, `rgba(165, 243, 252, ${alpha * 0.62})`);
-        g.addColorStop(1, `rgba(240, 171, 252, ${alpha * 0.5})`);
-        target.fillStyle = g;
-        target.beginPath();
-        target.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
-        target.fill();
-
-        const rim = target.createLinearGradient(-rx, -ry, rx, ry);
-        rim.addColorStop(0, `rgba(255, 255, 255, ${alpha * 0.85})`);
-        rim.addColorStop(0.35, `rgba(103, 232, 249, ${alpha * 0.72})`);
-        rim.addColorStop(0.7, `rgba(216, 180, 254, ${alpha * 0.55})`);
-        rim.addColorStop(1, `rgba(253, 230, 138, ${alpha * 0.62})`);
-        target.strokeStyle = rim;
-        target.lineWidth = Math.max(0.8, p.r * 0.075);
-        target.stroke();
-
-        target.fillStyle = `rgba(255, 255, 255, ${alpha * 0.92})`;
-        target.beginPath();
-        target.ellipse(-rx * 0.34, -ry * 0.34, rx * 0.24, ry * 0.12, -0.7, 0, Math.PI * 2);
-        target.fill();
-        target.fillStyle = `rgba(165, 248, 255, ${alpha * 0.55})`;
-        target.beginPath();
-        target.arc(rx * 0.32, ry * 0.36, Math.max(0.8, rx * 0.11), 0, Math.PI * 2);
-        target.fill();
-        target.restore();
+      const bubbleSprite = getIridescentBubbleSprite();
+      if (bubbleSprite) {
+        for (const p of this.bubbles) {
+          const px = p.x * w;
+          const py = p.y * h;
+          const target = p.depth > 0.65 ? fgCtx : midCtx;
+          const squash = 1 + Math.sin(simTime * 3.4 + p.phase) * 0.055;
+          const rx = p.r * squash;
+          const ry = p.r / squash;
+          target.globalAlpha = 0.32 + p.depth * 0.5;
+          target.drawImage(bubbleSprite, px - rx, py - ry, rx * 2, ry * 2);
+        }
+        midCtx.globalAlpha = 1;
+        if (fgCtx !== midCtx) fgCtx.globalAlpha = 1;
+      } else {
+        midCtx.strokeStyle = "rgba(165, 243, 252, 0.55)";
+        midCtx.beginPath();
+        for (const p of this.bubbles) {
+          const px = p.x * w;
+          const py = p.y * h;
+          midCtx.moveTo(px + p.r, py);
+          midCtx.arc(px, py, p.r, 0, Math.PI * 2);
+        }
+        midCtx.stroke();
       }
     } else if (this.effect === "stardust") {
-      for (const p of this.stardust) {
-        const px = p.x * w;
-        const py = p.y * h;
-        const tw = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(simTime * p.twinkle + p.phase));
-        const target = p.depth > 0.68 ? fgCtx : midCtx;
-        target.save();
-        target.globalAlpha = tw;
-        target.fillStyle = p.hue;
-        if (p.diamond) {
-          const r = p.r * 2.4;
-          target.beginPath();
-          target.moveTo(px, py - r);
-          target.lineTo(px + r * 0.32, py - r * 0.32);
-          target.lineTo(px + r, py);
-          target.lineTo(px + r * 0.32, py + r * 0.32);
-          target.lineTo(px, py + r);
-          target.lineTo(px - r * 0.32, py + r * 0.32);
-          target.lineTo(px - r, py);
-          target.lineTo(px - r * 0.32, py - r * 0.32);
-          target.closePath();
-          target.fill();
-        } else {
-          target.beginPath();
-          target.arc(px, py, p.r, 0, Math.PI * 2);
-          target.fill();
+      const hues = ["#fde68a", "#c4b5fd", "#bae6fd"];
+      const alphas = [0.42, 0.86];
+      const targets = fgCtx === midCtx ? [midCtx] : [midCtx, fgCtx];
+      for (const target of targets) {
+        const isSingle = fgCtx === midCtx;
+        const isFg = target === fgCtx;
+        for (let hIdx = 0; hIdx < hues.length; hIdx++) {
+          const hue = hues[hIdx];
+          target.fillStyle = hue;
+          for (let aIdx = 0; aIdx < 2; aIdx++) {
+            let started = false;
+            for (const p of this.stardust) {
+              if (!isSingle && (p.depth > 0.68) !== isFg) continue;
+              if (p.hue !== hue) continue;
+              const tw = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(simTime * p.twinkle + p.phase));
+              if ((tw < 0.6 ? 0 : 1) !== aIdx) continue;
+              if (!started) {
+                target.beginPath();
+                started = true;
+              }
+              const px = p.x * w;
+              const py = p.y * h;
+              if (p.diamond) {
+                const r = p.r * 2.4;
+                target.moveTo(px, py - r);
+                target.lineTo(px + r * 0.32, py - r * 0.32);
+                target.lineTo(px + r, py);
+                target.lineTo(px + r * 0.32, py + r * 0.32);
+                target.lineTo(px, py + r);
+                target.lineTo(px - r * 0.32, py + r * 0.32);
+                target.lineTo(px - r, py);
+                target.lineTo(px - r * 0.32, py - r * 0.32);
+                target.closePath();
+              } else {
+                target.moveTo(px + p.r, py);
+                target.arc(px, py, p.r, 0, Math.PI * 2);
+              }
+            }
+            if (started) {
+              target.globalAlpha = alphas[aIdx];
+              target.fill();
+            }
+          }
         }
-        target.restore();
+        target.globalAlpha = 1;
       }
-    }
-
-    // Ripples & Shards on foreground layer
-    for (const rp of this.ripples) {
-      const p = rp.age / rp.maxAge;
-      const e1 = 1 - Math.pow(1 - p, 3);
-      const e2 = 1 - Math.pow(1 - Math.max(0, (p - 0.12) / 0.88), 3);
-      const e3 = 1 - Math.pow(1 - Math.max(0, (p - 0.24) / 0.76), 3);
-      fgCtx.save();
-      if (rp.kind === "water" || rp.kind === "rain") {
-        const rings: Array<[number, number, number]> = [
-          [e1, 2.8, 0.78],
-          [e2, 1.6, 0.48],
-          [e3, 1.0, 0.26],
-        ];
-        for (const [ease, lw, op] of rings) {
-          if (ease <= 0) continue;
-          const rad = 10 + ease * rp.maxR;
-          fgCtx.strokeStyle = rp.color;
-          fgCtx.globalAlpha = (1 - p) * op;
-          fgCtx.lineWidth = lw * (1 - p * 0.55);
-          fgCtx.beginPath();
-          fgCtx.ellipse(rp.x, rp.y, rad, rad * (rp.kind === "rain" ? 0.58 : 0.96), 0, 0, Math.PI * 2);
-          fgCtx.stroke();
-        }
-      } else if (rp.kind === "frost") {
-        const rad = 12 + e1 * rp.maxR;
-        fgCtx.translate(rp.x, rp.y);
-        fgCtx.rotate(p * 0.35);
-        fgCtx.strokeStyle = "#e0f2fe";
-        fgCtx.globalAlpha = (1 - p) * 0.72;
-        fgCtx.lineWidth = 2.2 * (1 - p * 0.5);
-        fgCtx.beginPath();
-        for (let k = 0; k < 6; k++) {
-          const a = (Math.PI / 3) * k;
-          if (k === 0) fgCtx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
-          else fgCtx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
-        }
-        fgCtx.closePath();
-        fgCtx.stroke();
-        fgCtx.globalAlpha = (1 - p) * 0.4;
-        fgCtx.beginPath();
-        fgCtx.arc(0, 0, rad * 0.65, 0, Math.PI * 2);
-        fgCtx.stroke();
-      } else {
-        const rad = 10 + e1 * rp.maxR;
-        fgCtx.strokeStyle = rp.color;
-        fgCtx.globalAlpha = (1 - p) * 0.75;
-        fgCtx.lineWidth = 2.4 * (1 - p * 0.5);
-        fgCtx.shadowColor = rp.color;
-        fgCtx.shadowBlur = 14;
-        fgCtx.beginPath();
-        fgCtx.arc(rp.x, rp.y, rad, 0, Math.PI * 2);
-        fgCtx.stroke();
-        fgCtx.strokeStyle = "#fde68a";
-        fgCtx.globalAlpha = (1 - p) * 0.45;
-        fgCtx.lineWidth = 1.2;
-        fgCtx.beginPath();
-        fgCtx.arc(rp.x, rp.y, 6 + e2 * rp.maxR * 0.72, 0, Math.PI * 2);
-        fgCtx.stroke();
-      }
-      fgCtx.restore();
-    }
-
-    for (const s of this.shards) {
-      const a = 1 - s.age / s.maxAge;
-      fgCtx.save();
-      fgCtx.globalAlpha = a;
-      if (s.kind === "crystal" && snowSprites.length > 0) {
-        fgCtx.translate(s.x, s.y);
-        fgCtx.rotate(s.rot);
-        fgCtx.drawImage(snowSprites[s.sprite % snowSprites.length], -s.r, -s.r, s.r * 2, s.r * 2);
-      } else if (s.kind === "bubble") {
-        fgCtx.strokeStyle = s.color;
-        fgCtx.lineWidth = 1.1;
-        fgCtx.beginPath();
-        fgCtx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
-        fgCtx.stroke();
-        fgCtx.fillStyle = "#ffffff";
-        fgCtx.beginPath();
-        fgCtx.arc(s.x - s.r * 0.3, s.y - s.r * 0.3, s.r * 0.25, 0, Math.PI * 2);
-        fgCtx.fill();
-      } else {
-        fgCtx.fillStyle = s.color;
-        fgCtx.beginPath();
-        fgCtx.arc(s.x, s.y, s.r * a, 0, Math.PI * 2);
-        fgCtx.fill();
-      }
-      fgCtx.restore();
     }
   }
 
   private rebuildPools(): void {
-    this.snowItems = [];
+    this.snowBokeh = [];
+    this.snowMid0 = [];
+    this.snowMid1 = [];
+    this.snowMid2 = [];
+    this.snowFg = [];
+    this.snowPools = [];
     this.rainItems = [];
     this.glassDrops = [];
     this.rainSplashes = [];
@@ -755,7 +673,8 @@ export class MainPlayerParticleEngine {
       const count = Math.max(20, Math.round(145 * mul));
       for (let i = 0; i < count; i++) {
         const depth = this.rand();
-        this.snowItems.push({
+        const glintPhase = this.rand() * Math.PI * 2;
+        const item: SnowItem = {
           x: this.rand(),
           y: this.rand(),
           depth,
@@ -768,9 +687,22 @@ export class MainPlayerParticleEngine {
           rot: this.rand() * Math.PI * 2,
           rotSpd: (this.rand() - 0.5) * 1.5,
           sprite: i % 4,
-          glintPhase: this.rand() * Math.PI * 2,
-        });
+          glintPhase,
+          bright: Math.sin(glintPhase) >= 0,
+        };
+        if (depth < 0.38) this.snowBokeh.push(item);
+        else if (depth < 0.5) this.snowMid0.push(item);
+        else if (depth < 0.62) this.snowMid1.push(item);
+        else if (depth < 0.74) this.snowMid2.push(item);
+        else this.snowFg.push(item);
       }
+      this.snowPools = [
+        this.snowBokeh,
+        this.snowMid0,
+        this.snowMid1,
+        this.snowMid2,
+        this.snowFg,
+      ];
     } else if (this.effect === "rain") {
       const count = Math.max(24, Math.round(190 * mul));
       for (let i = 0; i < count; i++) {

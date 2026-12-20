@@ -29,13 +29,12 @@ function resizeCanvas(): void {
   if (!el) return;
   const rect = el.getBoundingClientRect();
   if (rect.width < 2 || rect.height < 2) return;
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
   cssW = rect.width;
   cssH = rect.height;
-  el.width = Math.round(cssW * dpr);
-  el.height = Math.round(cssH * dpr);
+  el.width = Math.max(2, Math.round(cssW));
+  el.height = Math.max(2, Math.round(cssH));
   ctx = el.getContext("2d");
-  ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx?.setTransform(1, 0, 0, 1, 0, 0);
   dirty = true;
 }
 
