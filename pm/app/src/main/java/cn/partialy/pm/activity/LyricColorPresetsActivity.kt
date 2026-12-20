@@ -73,10 +73,10 @@ class LyricColorPresetsActivity : BaseActivity() {
         if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
             val root = layoutInflater.inflate(R.layout.activity_lyric_color_presets_refreshed, null)
             binding = ActivityLyricColorPresetsBinding.bind(root.findViewById(R.id.colorManagerRoot))
-            setContentView(root)
+            setDrawerContentView(root, savedInstanceState)
         } else {
             binding = ActivityLyricColorPresetsBinding.inflate(layoutInflater)
-            setContentView(binding.root)
+            setDrawerContentView(binding.root, savedInstanceState)
         }
         super.onCreate(savedInstanceState)
 
@@ -421,11 +421,6 @@ class LyricColorPresetsActivity : BaseActivity() {
 
     private fun dp(value: Float): Int = (value * resources.displayMetrics.density).roundToInt()
 
-    override fun finish() {
-        super.finish()
-        AppActivityTransitions.applyBack(this)
-    }
-
     companion object {
         private const val EXTRA_SOURCE_MODE = "extra_source_mode"
         private const val EXTRA_STYLE_ID = "extra_style_id"
@@ -444,8 +439,7 @@ class LyricColorPresetsActivity : BaseActivity() {
                     putExtra(EXTRA_FOCUS_SLOT_KEY, focusSlotKey)
                 }
             }
-            context.startActivity(intent)
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(context, intent)
         }
     }
 }

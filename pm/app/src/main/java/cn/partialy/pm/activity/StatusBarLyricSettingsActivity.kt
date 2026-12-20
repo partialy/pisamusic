@@ -40,7 +40,7 @@ class StatusBarLyricSettingsActivity : BaseActivity() {
             if (refreshed) R.layout.activity_status_bar_lyric_settings_refreshed
             else R.layout.activity_status_bar_lyric_settings, null,
         ) as ViewGroup
-        setContentView(root)
+        setDrawerContentView(root, savedInstanceState)
         super.onCreate(savedInstanceState)
         val scroll = root.findViewById<NestedScrollView>(R.id.statusLyricScroll)
         val spacer = root.findViewById<View>(R.id.statusBarSpacer)
@@ -99,17 +99,14 @@ class StatusBarLyricSettingsActivity : BaseActivity() {
         super.onDestroy()
     }
 
-    override fun finish() {
-        super.finish()
-        AppActivityTransitions.applyBack(this)
-    }
-
     companion object {
         private const val KEY_PRESET_TAB = "status_lyric_preset_tab"
 
         fun start(context: Context) {
-            context.startActivity(Intent(context, StatusBarLyricSettingsActivity::class.java))
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(
+                context,
+                Intent(context, StatusBarLyricSettingsActivity::class.java),
+            )
         }
     }
 }

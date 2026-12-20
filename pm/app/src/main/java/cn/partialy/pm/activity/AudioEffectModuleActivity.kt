@@ -42,7 +42,7 @@ class AudioEffectModuleActivity : BaseActivity() {
 
         if (mode == SettingsPrefs.LayoutMode.Refreshed && isAdvancedTabsPage(page)) {
             val advBinding = ActivityAudioEffectAdvancedTabsRefreshedBinding.inflate(layoutInflater)
-            setContentView(advBinding.root)
+            setDrawerContentView(advBinding.root, savedInstanceState)
             super.onCreate(savedInstanceState)
             val host = DspAdvancedTabsHost(this, manager, advBinding, page).also { advancedTabsHost = it }
             lifecycleScope.launch {
@@ -59,7 +59,7 @@ class AudioEffectModuleActivity : BaseActivity() {
             R.layout.activity_audio_effect_module
         }
         val root = layoutInflater.inflate(layoutRes, null) as ViewGroup
-        setContentView(root)
+        setDrawerContentView(root, savedInstanceState)
         super.onCreate(savedInstanceState)
 
         root.findViewById<MaterialToolbar>(R.id.toolbar).apply {
@@ -157,8 +157,10 @@ class AudioEffectModuleActivity : BaseActivity() {
     companion object {
         const val EXTRA_PAGE = "dsp_control_page"
         fun start(context: Context, page: DspControlPage) {
-            context.startActivity(Intent(context, AudioEffectModuleActivity::class.java).putExtra(EXTRA_PAGE, page.name))
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(
+                context,
+                Intent(context, AudioEffectModuleActivity::class.java).putExtra(EXTRA_PAGE, page.name),
+            )
         }
     }
 }

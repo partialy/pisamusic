@@ -90,7 +90,7 @@ class FeedbackHistoryActivity : BaseActivity() {
         layoutMode = SettingsPrefs.getLayoutMode(this)
         if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
             val rb = ActivityFeedbackHistoryRefreshedBinding.inflate(layoutInflater)
-            setContentView(rb.root)
+            setDrawerContentView(rb.root, savedInstanceState)
             rootView = rb.feedbackHistoryRoot
             statusBarSpacer = rb.feedbackHistoryStatusBarSpacer
             backButton = rb.feedbackHistoryBackButton
@@ -107,7 +107,7 @@ class FeedbackHistoryActivity : BaseActivity() {
             failureIllustration = rb.feedbackHistoryFailureIllustration
         } else {
             val cb = ActivityFeedbackHistoryBinding.inflate(layoutInflater)
-            setContentView(cb.root)
+            setDrawerContentView(cb.root, savedInstanceState)
             rootView = cb.feedbackHistoryRoot
             statusBarSpacer = cb.feedbackHistoryStatusBarSpacer
             backButton = cb.feedbackHistoryBackButton
@@ -414,8 +414,10 @@ class FeedbackHistoryActivity : BaseActivity() {
         private const val FILTER_ALL = "all"
 
         fun start(context: Context) {
-            context.startActivity(Intent(context, FeedbackHistoryActivity::class.java))
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(
+                context,
+                Intent(context, FeedbackHistoryActivity::class.java),
+            )
         }
     }
 }

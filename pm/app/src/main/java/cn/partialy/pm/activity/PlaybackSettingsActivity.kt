@@ -130,8 +130,10 @@ class PlaybackSettingsActivity : SubSettingsActivity() {
         private const val ITEM_SLEEP_TIMER_CONFIG = "sleep_timer_config"
 
         fun start(context: Context) {
-            context.startActivity(Intent(context, PlaybackSettingsActivity::class.java))
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(
+                context,
+                Intent(context, PlaybackSettingsActivity::class.java),
+            )
         }
     }
 }

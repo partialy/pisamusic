@@ -60,7 +60,7 @@ class PlaybackCacheSongsActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityPlaybackCacheSongsBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
         val light = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK != Configuration.UI_MODE_NIGHT_YES
         enableEdgeToEdgeSystemBars(light,light)
         binding.root.bindImeInsets(
@@ -204,8 +204,10 @@ class PlaybackCacheSongsActivity : BaseActivity() {
 
     companion object {
         fun start(context: android.content.Context) {
-            context.startActivity(android.content.Intent(context, PlaybackCacheSongsActivity::class.java))
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(
+                context,
+                android.content.Intent(context, PlaybackCacheSongsActivity::class.java),
+            )
         }
     }
 }

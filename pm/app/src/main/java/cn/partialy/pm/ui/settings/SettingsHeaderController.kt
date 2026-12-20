@@ -144,7 +144,8 @@ internal class SettingsHeaderController(
         val solid = rowHeight + topInset
         if (solid <= 0) return
 
-        val containerWidth = root.width.takeIf { it > 0 } ?: root.resources.displayMetrics.widthPixels
+        // 首次测量前 root.width == 0，不能回退用整屏宽度计算居中留白，避免 430dp 抽屉内首帧闪跳
+        val containerWidth = root.width.coerceAtLeast(0)
         val isLandscape = PmAdaptiveMetrics.isLandscape(root.context)
         val effectiveMaxWidthDp = if (applyContentInsets == null) contentMaxWidthDp else 0f
         val (padLeft, padRight) = PmAdaptiveMetrics.computeCenteredHorizontalPaddingPx(
@@ -176,13 +177,13 @@ internal class SettingsHeaderController(
                 val list = scroll as? RecyclerView
                 val manager = list?.layoutManager as? LinearLayoutManager
                 val first = manager?.findViewByPosition(0)
-                val atTop = first != null && manager != null && list != null &&
+                val atTop = first != null && manager != null &&
                     decoratedStart(manager, first) >= list.paddingTop
                 scroll.updatePadding(left = left, top = top, right = right, bottom = bottom)
                 // Preserve the logical start during inset changes; don't reset a genuinely
                 // scrolled list or a pending restored/deep-link position.
                 if (atTop && topChanged) {
-                    manager?.scrollToPositionWithOffset(0, 0)
+                    manager.scrollToPositionWithOffset(0, 0)
                 }
             }
         }

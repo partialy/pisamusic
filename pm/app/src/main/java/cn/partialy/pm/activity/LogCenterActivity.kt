@@ -103,11 +103,11 @@ class LogCenterActivity : BaseActivity() {
         if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
             val rb = ActivityLogCenterRefreshedBinding.inflate(layoutInflater)
             refreshedBinding = rb
-            setContentView(rb.root)
+            setDrawerContentView(rb.root, savedInstanceState)
         } else {
             val cb = ActivityLogCenterBinding.inflate(layoutInflater)
             classicBinding = cb
-            setContentView(cb.root)
+            setDrawerContentView(cb.root, savedInstanceState)
         }
         super.onCreate(savedInstanceState)
 
@@ -428,8 +428,10 @@ class LogCenterActivity : BaseActivity() {
 
     companion object {
         fun start(context: Context) {
-            context.startActivity(Intent(context, LogCenterActivity::class.java))
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(
+                context,
+                Intent(context, LogCenterActivity::class.java),
+            )
         }
     }
 }

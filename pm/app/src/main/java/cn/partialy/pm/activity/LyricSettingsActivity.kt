@@ -105,8 +105,10 @@ class LyricSettingsActivity : SubSettingsActivity() {
 
     companion object {
         fun start(context: android.content.Context) {
-            context.startActivity(Intent(context, LyricSettingsActivity::class.java))
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(
+                context,
+                Intent(context, LyricSettingsActivity::class.java),
+            )
         }
     }
 }

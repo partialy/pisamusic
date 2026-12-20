@@ -125,7 +125,7 @@ class PlayerThemeActivity : BaseActivity() {
         }
         exportBusy = pendingExport != null
         binding = ActivityPlayerThemeBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
 
         val isNight = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
@@ -706,8 +706,7 @@ class PlayerThemeActivity : BaseActivity() {
             val intent = Intent(context, PlayerThemeActivity::class.java).apply {
                 if (initialTab != null) putExtra(EXTRA_INITIAL_TAB, initialTab)
             }
-            context.startActivity(intent)
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(context, intent)
         }
     }
 }

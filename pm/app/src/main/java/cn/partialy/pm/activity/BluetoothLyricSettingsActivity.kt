@@ -37,8 +37,10 @@ class BluetoothLyricSettingsActivity : SubSettingsActivity() {
         const val EXTRA_DEVICE_ADDRESS = "bluetooth_lyric_device_address"
 
         fun start(context: android.content.Context) {
-            context.startActivity(Intent(context, BluetoothLyricSettingsActivity::class.java))
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(
+                context,
+                Intent(context, BluetoothLyricSettingsActivity::class.java),
+            )
         }
     }
 
@@ -343,7 +345,10 @@ class BluetoothLyricSettingsActivity : SubSettingsActivity() {
         val c = prefs.effective(address)
         when (item.id) {
             "permission" -> requestPermission()
-            "devices" -> startActivity(Intent(this, BluetoothLyricDevicesActivity::class.java))
+            "devices" -> AppActivityTransitions.startDrawerPage(
+                this,
+                Intent(this, BluetoothLyricDevicesActivity::class.java),
+            )
             "trigger" -> pick("触发条件", TriggerMode.entries, c.triggerMode, { it.label }) { v -> prefs.update { it.copy(triggerMode = v) } }
             "mode" -> pick("显示模式", DisplayMode.entries, c.displayMode, { it.label }) { v -> update { it.copy(displayMode = v) } }
             "dual" -> pick("双行内容", DualLineMode.entries, c.dualLineMode, { it.label }) { v -> update { it.copy(dualLineMode = v) } }

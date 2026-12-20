@@ -110,7 +110,7 @@ class CacheManagementActivity : BaseActivity() {
         if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
             val rb = ActivityCacheManagementRefreshedBinding.inflate(layoutInflater)
             refreshedBinding = rb
-            setContentView(rb.root)
+            setDrawerContentView(rb.root, savedInstanceState)
             songRow = CategoryRowViews.fromFlat(rb.cardSongCache)
             lyricRow = CategoryRowViews.fromFlat(rb.cardLyricCache)
             localMediaRow = CategoryRowViews.fromFlat(rb.cardLocalMedia)
@@ -119,7 +119,7 @@ class CacheManagementActivity : BaseActivity() {
         } else {
             val cb = ActivityCacheManagementBinding.inflate(layoutInflater)
             classicBinding = cb
-            setContentView(cb.root)
+            setDrawerContentView(cb.root, savedInstanceState)
             songRow = CategoryRowViews.fromCard(cb.cardSongCache)
             lyricRow = CategoryRowViews.fromCard(cb.cardLyricCache)
             localMediaRow = CategoryRowViews.fromCard(cb.cardLocalMedia)
@@ -275,7 +275,12 @@ class CacheManagementActivity : BaseActivity() {
                 background = songRow.btnManage.background?.constantState?.newDrawable()?.mutate()
                 isClickable = true
                 isFocusable = true
-                setOnClickListener { startActivity(Intent(this@CacheManagementActivity, PlaybackCacheSongsActivity::class.java)) }
+                setOnClickListener {
+                    AppActivityTransitions.startDrawerPage(
+                        this@CacheManagementActivity,
+                        Intent(this@CacheManagementActivity, PlaybackCacheSongsActivity::class.java),
+                    )
+                }
             }
             val params = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, songRow.btnManage.layoutParams.height)
             params.marginStart = (8 * resources.displayMetrics.density).toInt()
@@ -766,14 +771,10 @@ class CacheManagementActivity : BaseActivity() {
 
     companion object {
         fun start(context: Context) {
-            val intent = Intent(context, CacheManagementActivity::class.java)
-            context.startActivity(intent)
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(
+                context,
+                Intent(context, CacheManagementActivity::class.java),
+            )
         }
-    }
-
-    override fun finish() {
-        super.finish()
-        AppActivityTransitions.applyBack(this)
     }
 }

@@ -86,7 +86,11 @@ class NfcWriteActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         layoutMode = SettingsPrefs.getLayoutMode(this)
         val refreshed = layoutMode == SettingsPrefs.LayoutMode.Refreshed
-        setContentView(if (refreshed) R.layout.activity_nfc_write_refreshed else R.layout.activity_nfc_write)
+        val contentView = layoutInflater.inflate(
+            if (refreshed) R.layout.activity_nfc_write_refreshed else R.layout.activity_nfc_write,
+            null,
+        )
+        setDrawerContentView(contentView, savedInstanceState)
         super.onCreate(savedInstanceState)
 
         read = intent.getBooleanExtra("read", false)

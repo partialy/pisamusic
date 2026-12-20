@@ -337,8 +337,10 @@ class PlayerSettingsActivity : SubSettingsActivity() {
         private const val ITEM_DYNAMIC_BACKGROUND_SETTINGS = "dynamic_background_settings"
         private const val ITEM_PLAYER_COVER_LINKAGE = "player_cover_linkage"
         fun start(context: Context) {
-            context.startActivity(Intent(context, PlayerSettingsActivity::class.java))
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(
+                context,
+                Intent(context, PlayerSettingsActivity::class.java),
+            )
         }
     }
 }

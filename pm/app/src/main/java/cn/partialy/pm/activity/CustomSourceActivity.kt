@@ -96,7 +96,7 @@ class CustomSourceActivity : BaseActivity() {
             if (refreshed) R.layout.activity_custom_source_refreshed else R.layout.activity_custom_source,
             null,
         ) as ViewGroup
-        setContentView(root)
+        setDrawerContentView(root, savedInstanceState)
         super.onCreate(savedInstanceState)
 
         val toolbar = root.findViewById<MaterialToolbar>(R.id.toolbar)

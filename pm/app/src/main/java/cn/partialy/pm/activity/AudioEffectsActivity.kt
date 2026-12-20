@@ -57,13 +57,13 @@ class AudioEffectsActivity : BaseActivity() {
         if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
             val rb = ActivityAudioEffectsRefreshedBinding.inflate(layoutInflater)
             refreshedBinding = rb
-            setContentView(rb.root)
+            setDrawerContentView(rb.root, savedInstanceState)
             super.onCreate(savedInstanceState)
             setupRefreshed(rb)
         } else {
             val cb = ActivityAudioEffectsBinding.inflate(layoutInflater)
             classicBinding = cb
-            setContentView(cb.root)
+            setDrawerContentView(cb.root, savedInstanceState)
             super.onCreate(savedInstanceState)
             setupClassic(cb)
         }
@@ -609,8 +609,10 @@ class AudioEffectsActivity : BaseActivity() {
 
     companion object {
         fun start(context: Context) {
-            context.startActivity(Intent(context, AudioEffectsActivity::class.java))
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(
+                context,
+                Intent(context, AudioEffectsActivity::class.java),
+            )
         }
     }
 }

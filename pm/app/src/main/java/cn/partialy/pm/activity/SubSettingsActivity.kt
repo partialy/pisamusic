@@ -39,7 +39,7 @@ abstract class SubSettingsActivity : BaseActivity() {
         get() = ::layoutMode.isInitialized && layoutMode == SettingsPrefs.LayoutMode.Refreshed
 
     protected abstract val settingsPageTitle: CharSequence
-    protected open val openAsDrawer = false
+    protected open val openAsDrawer = true
 
     protected abstract fun createSettingsSections(): List<SubSettingsSection>
 

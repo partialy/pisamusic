@@ -65,11 +65,11 @@ class DiagnosticsSettingsActivity : BaseActivity() {
         if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
             val rb = ActivityDiagnosticsSettingsRefreshedBinding.inflate(layoutInflater)
             refreshedBinding = rb
-            setContentView(rb.root)
+            setDrawerContentView(rb.root, savedInstanceState)
         } else {
             val cb = ActivityDataManagementBinding.inflate(layoutInflater)
             classicBinding = cb
-            setContentView(cb.root)
+            setDrawerContentView(cb.root, savedInstanceState)
         }
         super.onCreate(savedInstanceState)
 
@@ -322,14 +322,10 @@ class DiagnosticsSettingsActivity : BaseActivity() {
 
     companion object {
         fun start(context: Context) {
-            val intent = Intent(context, DiagnosticsSettingsActivity::class.java)
-            context.startActivity(intent)
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(
+                context,
+                Intent(context, DiagnosticsSettingsActivity::class.java),
+            )
         }
-    }
-
-    override fun finish() {
-        super.finish()
-        AppActivityTransitions.applyBack(this)
     }
 }

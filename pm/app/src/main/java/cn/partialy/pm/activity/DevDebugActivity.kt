@@ -64,7 +64,7 @@ class DevDebugActivity : BaseActivity() {
         mode = SettingsPrefs.getLayoutMode(this)
         val layout = if (mode == SettingsPrefs.LayoutMode.Refreshed) R.layout.activity_dev_debug_refreshed else R.layout.activity_dev_debug
         binding = DebugViews(layoutInflater.inflate(layout, null) as ViewGroup)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
         super.onCreate(savedInstanceState)
 
         if (mode == SettingsPrefs.LayoutMode.Refreshed) {

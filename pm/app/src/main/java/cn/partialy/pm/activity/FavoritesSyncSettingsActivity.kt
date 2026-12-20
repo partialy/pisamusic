@@ -83,7 +83,7 @@ class FavoritesSyncSettingsActivity : BaseActivity() {
         if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
             val rb = ActivityFavoritesSyncSettingsRefreshedBinding.inflate(layoutInflater)
             refreshedBinding = rb
-            setContentView(rb.root)
+            setDrawerContentView(rb.root, savedInstanceState)
             views = SyncViews(
                 containerLoggedIn = rb.containerLoggedIn,
                 containerNotLoggedIn = rb.containerNotLoggedIn,
@@ -107,7 +107,7 @@ class FavoritesSyncSettingsActivity : BaseActivity() {
         } else {
             val cb = ActivityFavoritesSyncSettingsBinding.inflate(layoutInflater)
             classicBinding = cb
-            setContentView(cb.root)
+            setDrawerContentView(cb.root, savedInstanceState)
             views = SyncViews(
                 containerLoggedIn = cb.containerLoggedIn,
                 containerNotLoggedIn = cb.containerNotLoggedIn,
@@ -360,14 +360,10 @@ class FavoritesSyncSettingsActivity : BaseActivity() {
 
     companion object {
         fun start(context: Context) {
-            val intent = Intent(context, FavoritesSyncSettingsActivity::class.java)
-            context.startActivity(intent)
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(
+                context,
+                Intent(context, FavoritesSyncSettingsActivity::class.java),
+            )
         }
-    }
-
-    override fun finish() {
-        super.finish()
-        AppActivityTransitions.applyBack(this)
     }
 }

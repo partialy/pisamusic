@@ -302,8 +302,10 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
         private const val ITEM_EDGE_FEATHER = "header_edge_feather"
         private const val ITEM_FEATHER_HEIGHT = "header_feather_height"
         fun start(context: Context) {
-            context.startActivity(Intent(context, AppearanceSettingsActivity::class.java))
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(
+                context,
+                Intent(context, AppearanceSettingsActivity::class.java),
+            )
         }
     }
 }
