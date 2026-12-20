@@ -22,6 +22,7 @@ import com.mocharealm.accompanist.lyrics.core.model.karaoke.KaraokeAlignment
 import com.mocharealm.accompanist.lyrics.core.model.karaoke.KaraokeLine
 import com.mocharealm.accompanist.lyrics.core.model.karaoke.KaraokeSyllable
 import com.mocharealm.accompanist.lyrics.core.model.synced.SyncedLine
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
 internal class AccompanistLyricsHost(private val view: ComposeView, private val preview: Boolean = false) {
@@ -92,10 +93,33 @@ internal class AccompanistLyricsHost(private val view: ComposeView, private val 
         view.setContent {
             val lyrics = document
             if (renderingEnabled && lyrics != null) {
-                // 播放时按显示帧读毫秒进度。暂停后的拖动仍由宿主播放进度更新。
-                LaunchedEffect(playbackRunning) {
-                    if (playbackRunning) while (isActive) {
-                        withFrameNanos { readPositionMs?.invoke()?.let(::updatePosition) }
+                // 逐字模式按显示帧读毫秒进度；纯 LRC 逐行模式按行边界 delay 唤醒，避免 120Hz 空转且不漏切首句
+                val hasKaraoke = lyrics.lines.any { it is KaraokeLine }
+                LaunchedEffect(playbackRunning, lyrics, hasKaraoke) {
+                    if (!playbackRunning) return@LaunchedEffect
+                    if (hasKaraoke) {
+                        while (isActive) {
+                            withFrameNanos { readPositionMs?.invoke()?.let(::updatePosition) }
+                        }
+                    } else {
+                        while (isActive) {
+                            val currentPos = readPositionMs?.invoke() ?: positionMs.toLong()
+                            updatePosition(currentPos)
+                            var nextBoundary = Long.MAX_VALUE
+                            for (line in lyrics.lines) {
+                                val start = line.start.toLong()
+                                if (start > currentPos && start < nextBoundary) {
+                                    nextBoundary = start
+                                    break
+                                }
+                            }
+                            val waitMs = if (nextBoundary == Long.MAX_VALUE) {
+                                250L
+                            } else {
+                                ((nextBoundary - currentPos).coerceAtLeast(1L) + 4L).coerceIn(16L, 250L)
+                            }
+                            delay(waitMs)
+                        }
                     }
                 }
                 key(lyrics) {
