@@ -235,6 +235,8 @@ export type RuntimeEndpoints = {
 
 export type DesktopDeviceReportRequest = {
   clientId: string;
+  hardwareId?: string;
+  osMachineId?: string;
   installationId?: string;
   identityPublicKey?: string;
   identityChallenge?: string;
