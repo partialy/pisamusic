@@ -162,6 +162,23 @@ export type UpdateHistoryDeletionPreview = {
   files: FileRecordInfo[];
 };
 
+export type UpdateDownloadProxyConfig = {
+  enabled: boolean;
+  baseUrl: string;
+  hasSecret: boolean;
+  secretPreview: string;
+  ttlSeconds: number;
+  ready: boolean;
+};
+
+export type SaveUpdateDownloadProxyPayload = {
+  enabled: boolean;
+  baseUrl: string;
+  secret?: string;
+  clearSecret?: boolean;
+  ttlSeconds: number;
+};
+
 export type GatewaySignConfig = {
   secret: string;
   as: string;

@@ -29,49 +29,27 @@ import javax.inject.Inject
 class StatusBarLyricSettingsActivity : BaseActivity() {
     @Inject lateinit var statusBarLyricOverlayController: StatusBarLyricOverlayController
 
-    private lateinit var layoutMode: SettingsPrefs.LayoutMode
     private lateinit var controls: StatusBarLyricControls
     private var header: SettingsHeaderController? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        layoutMode = SettingsPrefs.getLayoutMode(this)
-        val refreshed = layoutMode == SettingsPrefs.LayoutMode.Refreshed
-        val root = layoutInflater.inflate(
-            if (refreshed) R.layout.activity_status_bar_lyric_settings_refreshed
-            else R.layout.activity_status_bar_lyric_settings, null,
-        ) as ViewGroup
+        val root = layoutInflater.inflate(R.layout.activity_status_bar_lyric_settings_refreshed, null) as ViewGroup
         setContentView(root)
         super.onCreate(savedInstanceState)
         val scroll = root.findViewById<NestedScrollView>(R.id.statusLyricScroll)
         val spacer = root.findViewById<View>(R.id.statusBarSpacer)
         val toolbar = root.findViewById<MaterialToolbar>(R.id.toolbar)
-        if (refreshed) {
-            header = SettingsHeaderController(this, root, scroll, statusSpacer = spacer)
-        } else {
-            val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                Configuration.UI_MODE_NIGHT_YES
-            enableEdgeToEdgeSystemBars(lightStatusBarIcons = !night, lightNavigationBarIcons = !night)
-            root.applySystemBarsInsets { insets ->
-                spacer.layoutParams = spacer.layoutParams.apply { height = insets.top }
-                scroll.updatePadding(bottom = insets.bottom)
-            }
-            setSupportActionBar(toolbar)
-            supportActionBar?.setDisplayHomeAsUpEnabled(true)
-        }
+        header = SettingsHeaderController(this, root, scroll, statusSpacer = spacer)
         toolbar.setNavigationOnClickListener { finish() }
         controls = StatusBarLyricControls(
             this, LayoutStatusBarLyricControlsBinding.bind(root.findViewById(R.id.statusBarLyricContent)),
-            refreshed, ::openOverlayPermission, statusBarLyricOverlayController::showWidthBounds,
+            true, ::openOverlayPermission, statusBarLyricOverlayController::showWidthBounds,
         )
         controls.restoreTab(savedInstanceState?.getBoolean(KEY_PRESET_TAB) == true)
     }
 
     override fun onResume() {
         super.onResume()
-        if (layoutMode != SettingsPrefs.getLayoutMode(this)) {
-            recreate()
-            return
-        }
         header?.refresh()
         controls.refresh()
         statusBarLyricOverlayController.showSettingsPreview()

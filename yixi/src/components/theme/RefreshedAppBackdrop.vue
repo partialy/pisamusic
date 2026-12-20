@@ -1,12 +1,18 @@
 <template>
   <div class="refreshed-app-backdrop" aria-hidden="true">
-    <canvas ref="canvasRef" class="refreshed-backdrop-canvas" />
+    <div v-if="isImageBackdrop" class="refreshed-backdrop-image" :style="imageBackdropStyle" />
+    <div
+      v-if="isImageBackdrop"
+      class="refreshed-backdrop-image-mask"
+      :style="{ opacity: imageMaskOpacity }"
+    />
+    <canvas v-show="!isImageBackdrop" ref="canvasRef" class="refreshed-backdrop-canvas" />
     <div class="refreshed-backdrop-scrim" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watchEffect } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watchEffect } from "vue";
 import { storeToRefs } from "pinia";
 import { useAudioStore, useCommonStore, useLowPowerStore, useThemeStore } from "@/store";
 import { renderRefreshedAppBackground } from "@/theme/refreshed/appBackgroundRenderer";
@@ -26,6 +32,22 @@ const commonStore = useCommonStore();
 const lowPowerStore = useLowPowerStore();
 const { isPlaying } = storeToRefs(audioStore);
 const { showPlayer } = storeToRefs(commonStore);
+
+const isImageBackdrop = computed(() => themeStore.refreshed.backdrop === "image");
+const imageBackdropStyle = computed(() => {
+  const blur = Math.max(0, Math.min(100, themeStore.backgroundBlur));
+  const brightness = Math.max(0, Math.min(100, themeStore.backgroundBrightness));
+  return {
+    backgroundImage: themeStore.backgroundImage
+      ? `url(${JSON.stringify(themeStore.backgroundImage)})`
+      : "none",
+    filter: `blur(${(blur * 0.4).toFixed(1)}px) brightness(${(brightness / 100).toFixed(2)})`,
+    transform: blur > 0 ? "scale(1.08)" : "none",
+  };
+});
+const imageMaskOpacity = computed(
+  () => Math.max(0, Math.min(80, themeStore.refreshed.imageMask)) / 100
+);
 
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 let ctx: CanvasRenderingContext2D | null = null;
@@ -67,8 +89,12 @@ watchEffect(() => {
   );
   refreshedFrameScheduler.setActiveMotion(isPlaying.value || !cfg.pauseFreeze);
   if (cfg.backdrop !== lastBackdropId) {
+    const leavingImage = lastBackdropId === "image" && cfg.backdrop !== "image";
     lastBackdropId = cfg.backdrop;
-    backdropDirty = true;
+    backdropDirty = cfg.backdrop !== "image";
+    if (leavingImage) {
+      void nextTick(() => resizeCanvas());
+    }
   }
 });
 
@@ -101,8 +127,9 @@ onMounted(() => {
     }
 
     const shouldDrawBg =
-      backdropDirty ||
-      (activeMotion && (cfg.backdropFps >= schedulerFps || backdropPacer.shouldDraw(now)));
+      cfg.backdrop !== "image" &&
+      (backdropDirty ||
+        (activeMotion && (cfg.backdropFps >= schedulerFps || backdropPacer.shouldDraw(now))));
     if (shouldDrawBg && ctx && cssW > 1 && cssH > 1) {
       backdropDirty = false;
       renderPerfMonitor.measure(
@@ -133,6 +160,21 @@ onBeforeUnmount(() => {
   z-index: 0;
   pointer-events: none;
   overflow: hidden;
+}
+
+.refreshed-backdrop-image {
+  position: absolute;
+  inset: 0;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  background-color: #081220;
+}
+
+.refreshed-backdrop-image-mask {
+  position: absolute;
+  inset: 0;
+  background: #040a16;
 }
 
 .refreshed-backdrop-canvas {

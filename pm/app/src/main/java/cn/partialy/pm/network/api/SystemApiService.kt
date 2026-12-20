@@ -235,6 +235,9 @@ interface SystemApiService {
     @GET("api/config/check-update")
     suspend fun getCheckUpdate(): CheckUpdateResponse
 
+    @GET
+    suspend fun resolveBackupDownloadUrl(@Url url: String): cn.partialy.pm.model.BackupDownloadUrlResponse
+
     @GET("api/config/discover")
     suspend fun getDiscover(): DiscoverResponse
 

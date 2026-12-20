@@ -12,7 +12,6 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
-import cn.partialy.pm.databinding.ActivityDataManagementBinding
 import cn.partialy.pm.databinding.ActivityDataManagementRefreshedBinding
 import cn.partialy.pm.model.CollectedPlaylist
 import cn.partialy.pm.model.SongInfo
@@ -50,9 +49,7 @@ class DataManagementActivity : BaseActivity() {
     @Inject lateinit var playlistCollectionManager: PlaylistCollectionManager
     @Inject lateinit var syncManager: cn.partialy.pm.sync.SyncManager
 
-    private lateinit var layoutMode: SettingsPrefs.LayoutMode
     private var band: SettingsBandController? = null
-    private var classicBinding: ActivityDataManagementBinding? = null
     private var refreshedBinding: ActivityDataManagementRefreshedBinding? = null
     private val gson = Gson()
     private var quickSyncing = false
@@ -66,51 +63,25 @@ class DataManagementActivity : BaseActivity() {
     ) { uri -> if (uri != null) confirmAndImport(uri) }
 
     private val exportBtnView: View
-        get() = refreshedBinding?.btnExportBackup ?: checkNotNull(classicBinding).btnExportBackup
+        get() = checkNotNull(refreshedBinding).btnExportBackup
 
     private val importBtnView: View
-        get() = refreshedBinding?.btnImportBackup ?: checkNotNull(classicBinding).btnImportBackup
+        get() = checkNotNull(refreshedBinding).btnImportBackup
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        layoutMode = SettingsPrefs.getLayoutMode(this)
-        if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
-            val rb = ActivityDataManagementRefreshedBinding.inflate(layoutInflater)
-            refreshedBinding = rb
-            setContentView(rb.root)
-        } else {
-            val cb = ActivityDataManagementBinding.inflate(layoutInflater)
-            classicBinding = cb
-            setContentView(cb.root)
-        }
+        val rb = ActivityDataManagementRefreshedBinding.inflate(layoutInflater)
+        refreshedBinding = rb
+        setContentView(rb.root)
         super.onCreate(savedInstanceState)
 
-        refreshedBinding?.let { rb ->
-            band = SettingsBandController(this, rb.root, rb.scrollView, rb.statusBarSpacer)
-            rb.toolbar.setTitle(R.string.settings_data_management)
-            rb.toolbar.setNavigationOnClickListener { finish() }
-            rb.btnDeleteAll.setOnClickListener { confirmDeleteAll() }
-            rb.btnExportBackup.setOnClickListener { startExport() }
-            rb.btnImportBackup.setOnClickListener { startImport() }
-            rb.syncEntry.setOnClickListener { FavoritesSyncSettingsActivity.start(this) }
-            rb.btnQuickSync.setOnClickListener { performQuickSync() }
-        }
-
-        classicBinding?.let { cb ->
-            setupClassicSystemBars(cb)
-            setSupportActionBar(cb.toolbar)
-            supportActionBar?.setDisplayHomeAsUpEnabled(true)
-            cb.toolbar.setNavigationOnClickListener { finish() }
-            cb.btnDeleteAll.setOnClickListener { confirmDeleteAll() }
-            cb.btnExportBackup.setOnClickListener { startExport() }
-            cb.btnImportBackup.setOnClickListener { startImport() }
-            cb.syncEntry.setOnClickListener { FavoritesSyncSettingsActivity.start(this) }
-            cb.cardFaultReport.visibility = View.GONE
-            cb.cardDataDiagnostics.visibility = View.GONE
-            cb.toolbar.setTitle(R.string.settings_data_management)
-            val parent = cb.cardDataBackupRestore.parent as android.view.ViewGroup
-            parent.removeView(cb.cardDataBackupRestore)
-            parent.addView(cb.cardDataBackupRestore, 1)
-        }
+        band = SettingsBandController(this, rb.root, rb.scrollView, rb.statusBarSpacer)
+        rb.toolbar.setTitle(R.string.settings_data_management)
+        rb.toolbar.setNavigationOnClickListener { finish() }
+        rb.btnDeleteAll.setOnClickListener { confirmDeleteAll() }
+        rb.btnExportBackup.setOnClickListener { startExport() }
+        rb.btnImportBackup.setOnClickListener { startImport() }
+        rb.syncEntry.setOnClickListener { FavoritesSyncSettingsActivity.start(this) }
+        rb.btnQuickSync.setOnClickListener { performQuickSync() }
 
         loadDataOverview()
     }
@@ -122,10 +93,6 @@ class DataManagementActivity : BaseActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (layoutMode != SettingsPrefs.getLayoutMode(this)) {
-            recreate()
-            return
-        }
         band?.refresh()
         if (intent.hasExtra(cn.partialy.pm.ui.settings.SettingsSearchIndex.EXTRA_VIEW)) {
             val viewId = intent.getIntExtra(cn.partialy.pm.ui.settings.SettingsSearchIndex.EXTRA_VIEW, 0)
@@ -133,18 +100,6 @@ class DataManagementActivity : BaseActivity() {
             band?.locate(viewId)
         }
         loadDataOverview()
-    }
-
-    private fun setupClassicSystemBars(cb: ActivityDataManagementBinding) {
-        val isNight = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-            Configuration.UI_MODE_NIGHT_YES
-        enableEdgeToEdgeSystemBars(lightStatusBarIcons = !isNight, lightNavigationBarIcons = !isNight)
-        cb.dataManagementRoot.applySystemBarsInsets { insets ->
-            val lp = cb.statusBarSpacer.layoutParams
-            lp.height = insets.top
-            cb.statusBarSpacer.layoutParams = lp
-            cb.scrollView.setPadding(0, 0, 0, insets.bottom)
-        }
     }
 
     // ==================== 数据概览与云同步状态 ====================
@@ -171,13 +126,10 @@ class DataManagementActivity : BaseActivity() {
     }
 
     private fun bindOverviewNumbers(stats: DataStats) {
-        val lovedCountTv: TextView = refreshedBinding?.overviewLovedCount ?: checkNotNull(classicBinding).overviewLovedCount
-        val playlistCountTv: TextView = refreshedBinding?.overviewPlaylistCount ?: checkNotNull(classicBinding).overviewPlaylistCount
-        val totalSizeTv: TextView = refreshedBinding?.overviewTotalSize ?: checkNotNull(classicBinding).overviewTotalSize
-
-        lovedCountTv.text = getString(R.string.data_count_songs_format, stats.lovedCount)
-        playlistCountTv.text = getString(R.string.data_count_playlists_format, stats.playlistCount)
-        totalSizeTv.text = formatSize(stats.totalSize)
+        val rb = checkNotNull(refreshedBinding)
+        rb.overviewLovedCount.text = getString(R.string.data_count_songs_format, stats.lovedCount)
+        rb.overviewPlaylistCount.text = getString(R.string.data_count_playlists_format, stats.playlistCount)
+        rb.overviewTotalSize.text = formatSize(stats.totalSize)
     }
 
     private fun bindSyncHero(

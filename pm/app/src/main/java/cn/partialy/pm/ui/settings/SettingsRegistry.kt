@@ -10,35 +10,31 @@ import cn.partialy.pm.model.SongType
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.ui.settings.SettingsSearchIndex.Entry
-import cn.partialy.pm.utils.SettingsPrefs
 
 /** 首页及搜索共享同一入口元数据；业务操作仍在各自页面。 */
 internal object SettingsRegistry {
-    data class HomeEntry(val row: Int, val title: Int, val classicIcon: Int, val icon: Int, val tint: Int, val group: Int) {
-        fun iconFor(layoutMode: SettingsPrefs.LayoutMode): Int =
-            if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) icon else classicIcon
-    }
+    data class HomeEntry(val row: Int, val title: Int, val icon: Int, val tint: Int, val group: Int)
 
-    val playbackHome = HomeEntry(R.id.playbackSettings, R.string.settings_playback_title, R.drawable.settings_ic_playback, R.drawable.ic_play_24, R.color.settings_home_icon_playback, R.string.settings_group_music)
+    val playbackHome = HomeEntry(R.id.playbackSettings, R.string.settings_playback_title, R.drawable.ic_play_24, R.color.settings_home_icon_playback, R.string.settings_group_music)
     val regularHome = listOf(
         playbackHome,
-        HomeEntry(R.id.audioEffectsSettings, R.string.audio_effects_title, R.drawable.settings_ic_developer, R.drawable.ic_equalizer_24, R.color.settings_home_icon_audio, R.string.settings_group_music),
-        HomeEntry(R.id.lyricSettings, R.string.settings_lyrics_center, R.drawable.ic_status_bar_lyric_24, R.drawable.ic_status_bar_lyric_24, R.color.settings_home_icon_lyrics, R.string.settings_group_music),
-        HomeEntry(R.id.downloadSettings, R.string.settings_download_title, R.drawable.settings_ic_download_settings, R.drawable.ic_download_24, R.color.settings_home_icon_download, R.string.settings_group_music),
-        HomeEntry(R.id.appearanceSettings, R.string.settings_appearance_title, R.drawable.settings_ic_theme, R.drawable.ic_sider_theme_24, R.color.settings_home_icon_appearance, R.string.settings_group_personal),
-        HomeEntry(R.id.playerSettings, R.string.settings_player_title, R.drawable.settings_ic_playback, R.drawable.ic_settings_player_v2, R.color.settings_home_icon_player, R.string.settings_group_personal),
-        HomeEntry(R.id.dataManagement, R.string.settings_data_management, R.drawable.settings_ic_data, R.drawable.ic_library_24, R.color.settings_home_icon_data, R.string.settings_group_data_v2),
-        HomeEntry(R.id.storageSettings, R.string.settings_storage_title, R.drawable.settings_ic_cache, R.drawable.ic_settings_storage_v2, R.color.settings_home_icon_storage, R.string.settings_group_data_v2),
-        HomeEntry(R.id.diagnosticsSettings, R.string.settings_diagnostics_title, R.drawable.settings_ic_fault_report, R.drawable.ic_settings_diagnostics_v2, R.color.settings_home_icon_diagnostics, R.string.settings_group_data_v2),
-        HomeEntry(R.id.moreSettings, R.string.settings_labs_title, R.drawable.ic_wrench_24, R.drawable.ic_wrench_24, R.color.settings_home_icon_more, R.string.settings_group_data_v2),
-        HomeEntry(R.id.feedbackEntry, R.string.feedback_title, R.drawable.settings_ic_feedback, R.drawable.ic_sider_feedback_24, R.color.settings_home_icon_feedback, R.string.settings_group_support),
-        HomeEntry(R.id.announcementEntry, R.string.settings_announcements, R.drawable.settings_ic_announcement, R.drawable.ic_sider_announcement_24, R.color.settings_home_icon_announcement, R.string.settings_group_support),
-        HomeEntry(R.id.checkUpdateEntry, R.string.check_update, R.drawable.settings_ic_update, R.drawable.ic_sider_update_24, R.color.settings_home_icon_update, R.string.settings_group_support),
-        HomeEntry(R.id.appShareEntry, R.string.app_share_title, R.drawable.settings_ic_app_share, R.drawable.ic_share_24, R.color.settings_home_icon_share, R.string.settings_group_support),
-        HomeEntry(R.id.permissionEntry, R.string.permission_settings_title, R.drawable.ic_permission_24, R.drawable.ic_permission_24, R.color.settings_home_icon_playback, R.string.settings_group_support),
-        HomeEntry(R.id.aboutEntry, R.string.about, R.drawable.settings_ic_about, R.drawable.ic_detail_24, R.color.settings_home_icon_about, R.string.settings_group_support),
+        HomeEntry(R.id.audioEffectsSettings, R.string.audio_effects_title, R.drawable.ic_equalizer_24, R.color.settings_home_icon_audio, R.string.settings_group_music),
+        HomeEntry(R.id.lyricSettings, R.string.settings_lyrics_center, R.drawable.ic_status_bar_lyric_24, R.color.settings_home_icon_lyrics, R.string.settings_group_music),
+        HomeEntry(R.id.downloadSettings, R.string.settings_download_title, R.drawable.ic_download_24, R.color.settings_home_icon_download, R.string.settings_group_music),
+        HomeEntry(R.id.appearanceSettings, R.string.settings_appearance_title, R.drawable.ic_sider_theme_24, R.color.settings_home_icon_appearance, R.string.settings_group_personal),
+        HomeEntry(R.id.playerSettings, R.string.settings_player_title, R.drawable.ic_settings_player_v2, R.color.settings_home_icon_player, R.string.settings_group_personal),
+        HomeEntry(R.id.dataManagement, R.string.settings_data_management, R.drawable.ic_library_24, R.color.settings_home_icon_data, R.string.settings_group_data_v2),
+        HomeEntry(R.id.storageSettings, R.string.settings_storage_title, R.drawable.ic_settings_storage_v2, R.color.settings_home_icon_storage, R.string.settings_group_data_v2),
+        HomeEntry(R.id.diagnosticsSettings, R.string.settings_diagnostics_title, R.drawable.ic_settings_diagnostics_v2, R.color.settings_home_icon_diagnostics, R.string.settings_group_data_v2),
+        HomeEntry(R.id.moreSettings, R.string.settings_labs_title, R.drawable.ic_wrench_24, R.color.settings_home_icon_more, R.string.settings_group_data_v2),
+        HomeEntry(R.id.feedbackEntry, R.string.feedback_title, R.drawable.ic_sider_feedback_24, R.color.settings_home_icon_feedback, R.string.settings_group_support),
+        HomeEntry(R.id.announcementEntry, R.string.settings_announcements, R.drawable.ic_sider_announcement_24, R.color.settings_home_icon_announcement, R.string.settings_group_support),
+        HomeEntry(R.id.checkUpdateEntry, R.string.check_update, R.drawable.ic_sider_update_24, R.color.settings_home_icon_update, R.string.settings_group_support),
+        HomeEntry(R.id.appShareEntry, R.string.app_share_title, R.drawable.ic_share_24, R.color.settings_home_icon_share, R.string.settings_group_support),
+        HomeEntry(R.id.permissionEntry, R.string.permission_settings_title, R.drawable.ic_permission_24, R.color.settings_home_icon_playback, R.string.settings_group_support),
+        HomeEntry(R.id.aboutEntry, R.string.about, R.drawable.ic_detail_24, R.color.settings_home_icon_about, R.string.settings_group_support),
     )
-    val debug = HomeEntry(R.id.devDebugEntry, R.string.settings_dev_debug_title, R.drawable.settings_ic_developer,
+    val debug = HomeEntry(R.id.devDebugEntry, R.string.settings_dev_debug_title,
         R.drawable.ic_equalizer_24, R.color.settings_home_icon_debug, R.string.settings_dev_debug_title)
     fun visibleHome() = regularHome + if (BuildConfig.DEBUG) listOf(debug) else emptyList()
     fun searchableEntries(context: Context): List<Entry> {
@@ -87,14 +83,14 @@ internal object SettingsRegistry {
         item(DownloadSettingsActivity::class.java, R.string.settings_download_title, "write_tags", R.string.settings_write_tag, summary = R.string.settings_write_tags_summary)
         item(DownloadSettingsActivity::class.java, R.string.settings_download_title, "write_lyrics", R.string.settings_write_lyric, aliases = "内嵌歌词")
         item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "theme_mode", R.string.settings_appearance_theme, aliases = "浅色 深色 跟随系统")
-        item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "layout_mode", R.string.settings_appearance_layout_mode_title, aliases = "经典 焕新 布局")
         item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "bottom_nav_style", R.string.settings_appearance_bottom_nav_style_title, aliases = "导航栏 底部导航 经典 单岛 双岛 悬浮 胶囊 封面位置 常驻 自动收起 打开播放界面 双击 长按 点击触感 长按触感 拖动触感 震动")
         item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "splash_color_scheme", R.string.settings_appearance_splash_color_scheme_title, aliases = "启动页 品牌 动效 配色")
         item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "header_frosted_glass", R.string.settings_appearance_frosted_glass_title, aliases = "毛玻璃 模糊 顶栏")
-        item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "bottom_nav_frosted_glass", R.string.settings_appearance_bottom_nav_frosted_glass_title, aliases = "底栏 底部导航 磨砂")
+        item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "bottom_nav_frosted_glass", R.string.settings_bottom_nav_effect_title, aliases = "底栏 底部导航 底栏磨砂 磨砂 液态玻璃 经典")
+        item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "bottom_nav_liquid_sensor_highlight", R.string.settings_bottom_nav_liquid_sensor_highlight_title, aliases = "液态玻璃 高光 重力 传感器 陀螺仪 反光")
         item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "header_edge_feather", R.string.settings_appearance_edge_feather_title, aliases = "渐隐 渐变")
         item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "header_feather_height", R.string.settings_appearance_feather_height_title, aliases = "羽化高度 程度")
-        item(PlayerSettingsActivity::class.java, R.string.settings_player_title, "mini_player_backdrop", R.string.settings_appearance_mini_player_backdrop_title)
+        item(PlayerSettingsActivity::class.java, R.string.settings_player_title, "mini_player_backdrop", R.string.settings_appearance_mini_player_backdrop_title, aliases = "毛玻璃 液态玻璃 气泡水 底盘 实底")
         if (cn.partialy.pm.utils.SettingsPrefs.getMiniPlayerAppearanceConfig(context).backdropMode.isWaterEnabled) item(PlayerSettingsActivity::class.java, R.string.settings_player_title, "mini_player_water_tint", R.string.settings_appearance_mini_player_tint_title)
         if (cn.partialy.pm.utils.SettingsPrefs.getMiniPlayerAppearanceConfig(context).backdropMode.isWaterEnabled) item(PlayerSettingsActivity::class.java, R.string.settings_player_title, "mini_player_water_advanced", R.string.settings_appearance_mini_player_water_advanced_title, aliases = "波纹 气泡 渲染 帧率")
         fun deep(page: Class<*>, category: Int, view: Int, title: Int, aliases: String = "") {
@@ -206,8 +202,8 @@ internal object SettingsRegistry {
             R.string.settings_group_storage to setOf("folder_access", "storage_mode", "download_location", "probe_directory"),
             R.string.settings_group_files to setOf("file_naming_rule", "download_lyrics", "write_cover", "write_tags", "write_lyrics"))
         "appearance" -> listOf(
-            R.string.settings_group_appearance to setOf("theme_mode", "layout_mode", "bottom_nav_style", "splash_color_scheme"),
-            R.string.settings_group_glass to setOf("header_frosted_glass", "bottom_nav_frosted_glass", "header_edge_feather", "header_feather_height"))
+            R.string.settings_group_appearance to setOf("theme_mode", "bottom_nav_style", "splash_color_scheme"),
+            R.string.settings_group_glass to setOf("header_frosted_glass", "bottom_nav_frosted_glass", "bottom_nav_liquid_sensor_highlight", "header_edge_feather", "header_feather_height"))
         else -> emptyList()
     }
 }

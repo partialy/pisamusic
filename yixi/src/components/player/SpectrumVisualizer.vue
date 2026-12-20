@@ -1,5 +1,5 @@
 <!-- SpectrumVisualizer.vue -->
-<!-- 高颜值细条音频频谱仪：支持封面提取主色调自适应渐变、单次批处理高密度细条、物理缓降峰值点与 60FPS 节能限频 -->
+<!-- 高颜值细条音频频谱仪：支持封面提取主色调自适应渐变、单次批处理高密度细条、物理缓降峰值点与 30FPS 节能限频 -->
 <template>
   <div ref="containerRef" class="spectrum-visualizer-container">
     <canvas ref="canvasRef" class="spectrum-canvas" />
@@ -9,7 +9,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount, watch, computed } from "vue";
 import { storeToRefs } from "pinia";
-import { useAudioStore, useThemeStore } from "@/store";
+import { useAudioStore, useCommonStore, useThemeStore } from "@/store";
 import { audioAnalyser } from "@/utils/audioAnalyser";
 import { getColorFromUrl } from "@/utils/common";
 import { FrameRateLimiter } from "@/utils/frameRateLimiter";
@@ -36,8 +36,10 @@ const containerRef = ref<HTMLDivElement>();
 const canvasRef = ref<HTMLCanvasElement>();
 
 const audioStore = useAudioStore();
+const commonStore = useCommonStore();
 const themeStore = useThemeStore();
 const { isPlaying, currentSong } = storeToRefs(audioStore);
+const { showPlayer } = storeToRefs(commonStore);
 const { accentColor } = storeToRefs(themeStore);
 
 // 提取自封面的主题主色
@@ -54,18 +56,23 @@ let cssWidth = 0;
 let cssHeight = 0;
 let cachedGradient: CanvasGradient | null = null;
 let cachedGradientKey = "";
+let cachedGlowColor = "#2897ff2e";
+let cachedTableKey = "";
+let freqIndexTable = new Int16Array(0);
+let boostTable = new Float32Array(0);
 
-// 频谱稳定限频至 60 FPS，避免 120/144Hz 屏上产生无意义双倍开销
-const frameLimiter = new FrameRateLimiter(60);
+// 频谱稳定限频至 30 FPS，兼顾律动顺滑度与低 GPU/CPU 占用
+const frameLimiter = new FrameRateLimiter(30);
 
 // 记录当前高度与峰值高度数组
 const currentHeights: number[] = [];
 const peakHeights: number[] = [];
 const peakHoldTimes: number[] = [];
 
-const PEAK_GRAVITY = 0.65;
-const PEAK_HOLD_FRAMES = 10;
-const DECAY_RATE = 0.88;
+// 针对 30 FPS 校准物理阻尼与峰值重力，保持与原 60 FPS 一致的视觉手感
+const PEAK_GRAVITY = 1.3;
+const PEAK_HOLD_FRAMES = 5;
+const DECAY_RATE = 0.78;
 
 watch(
   () => props.coverUrl,
@@ -125,7 +132,25 @@ const getBarGradient = (ctx: CanvasRenderingContext2D, height: number, baseColor
   gradient.addColorStop(1, "#ffffff");
   cachedGradient = gradient;
   cachedGradientKey = key;
+  cachedGlowColor = `${baseColor}2e`;
   return gradient;
+};
+
+const ensureFreqLookupTables = (count: number, freqLength: number) => {
+  const key = `${count}:${freqLength}`;
+  if (cachedTableKey === key) return;
+  cachedTableKey = key;
+  freqIndexTable = new Int16Array(count);
+  boostTable = new Float32Array(count);
+  const center = Math.max(1, (count - 1) / 2);
+  for (let i = 0; i < count; i++) {
+    const normalizedDist = Math.abs(i - center) / center;
+    freqIndexTable[i] = Math.min(
+      Math.max(0, freqLength - 1),
+      Math.floor(Math.pow(normalizedDist, 1.45) * (freqLength * 0.78))
+    );
+    boostTable[i] = 1.05 + Math.sin(normalizedDist * Math.PI) * 0.28;
+  }
 };
 
 /**
@@ -133,7 +158,7 @@ const getBarGradient = (ctx: CanvasRenderingContext2D, height: number, baseColor
  */
 const drawFrame = (now: number) => {
   animationFrameId = null;
-  if (typeof document !== "undefined" && document.hidden) {
+  if ((typeof document !== "undefined" && document.hidden) || !showPlayer.value) {
     return;
   }
 
@@ -158,7 +183,6 @@ const drawFrame = (now: number) => {
   const gap = props.barGap;
   const totalBarWidth = (width - (count - 1) * gap) / count;
   const barWidth = Math.max(1.8, totalBarWidth);
-  const radius = Math.min(barWidth / 2, 1.5);
 
   while (currentHeights.length < count) {
     currentHeights.push(0);
@@ -171,30 +195,28 @@ const drawFrame = (now: number) => {
 
   let hasMotion = false;
   const freqLength = freqData ? freqData.length : 0;
-  const center = (count - 1) / 2;
+  if (freqLength > 0) {
+    ensureFreqLookupTables(count, freqLength);
+  }
+  const heightScale = (height - 6) / 255;
+  const maxBarH = height - 4;
 
   // 第一步：先更新全部柱条与峰值高度
   for (let i = 0; i < count; i++) {
     let targetHeight = 0;
 
     if (isPlaying.value && freqData && freqLength > 0) {
-      const normalizedDist = Math.abs(i - center) / center;
-      const freqIndex = Math.min(
-        freqLength - 1,
-        Math.floor(Math.pow(normalizedDist, 1.45) * (freqLength * 0.78))
-      );
-
-      const prevVal = freqData[Math.max(0, freqIndex - 1)] || 0;
+      const freqIndex = freqIndexTable[i];
+      const prevVal = freqData[freqIndex > 0 ? freqIndex - 1 : 0] || 0;
       const curVal = freqData[freqIndex] || 0;
-      const nextVal = freqData[Math.min(freqLength - 1, freqIndex + 1)] || 0;
+      const nextVal = freqData[freqIndex + 1 < freqLength ? freqIndex + 1 : freqLength - 1] || 0;
       const rawValue = curVal * 0.6 + (prevVal + nextVal) * 0.2;
 
-      const boost = 1.05 + Math.sin(normalizedDist * Math.PI) * 0.28;
-      targetHeight = Math.min(height - 4, ((rawValue * boost) / 255) * (height - 6));
+      targetHeight = Math.min(maxBarH, rawValue * boostTable[i] * heightScale);
     }
 
     if (targetHeight > currentHeights[i]) {
-      currentHeights[i] = currentHeights[i] * 0.25 + targetHeight * 0.75;
+      currentHeights[i] = currentHeights[i] * 0.15 + targetHeight * 0.85;
     } else {
       currentHeights[i] = currentHeights[i] * DECAY_RATE;
     }
@@ -205,7 +227,7 @@ const drawFrame = (now: number) => {
       hasMotion = true;
     }
 
-    const curH = Math.min(height - 4, Math.max(1.5, currentHeights[i]));
+    const curH = Math.min(maxBarH, Math.max(1.5, currentHeights[i]));
     currentHeights[i] = curH;
 
     if (props.enablePeaks) {
@@ -224,7 +246,7 @@ const drawFrame = (now: number) => {
   }
 
   // 第二步：单次批处理绘制柔和辉光底座（替代每柱昂贵的 shadowBlur）
-  ctx.fillStyle = `${baseColor}2e`;
+  ctx.fillStyle = cachedGlowColor;
   ctx.beginPath();
   for (let i = 0; i < count; i++) {
     const curH = currentHeights[i];
@@ -235,14 +257,14 @@ const drawFrame = (now: number) => {
   }
   ctx.fill();
 
-  // 第三步：单次批处理绘制全部 88 根渐变圆角柱条
+  // 第三步：单次批处理绘制全部 88 根渐变细条（走 Skia rect 快路径）
   ctx.fillStyle = gradient;
   ctx.beginPath();
   for (let i = 0; i < count; i++) {
     const curH = currentHeights[i];
     const x = i * (barWidth + gap);
     const y = height - curH;
-    ctx.roundRect(x, y, barWidth, curH, [radius, radius, 0, 0]);
+    ctx.rect(x, y, barWidth, curH);
   }
   ctx.fill();
 
@@ -263,7 +285,7 @@ const drawFrame = (now: number) => {
   if (perfStart > 0) {
     renderPerfMonitor.record(
       "mp-spectrum",
-      "主播放器频谱仪(88柱)",
+      "主播放器频谱仪(88柱/30fps)",
       "main-player",
       performance.now() - perfStart
     );
@@ -277,7 +299,7 @@ const drawFrame = (now: number) => {
 };
 
 const startLoop = () => {
-  if (animationFrameId !== null) return;
+  if (!showPlayer.value || animationFrameId !== null) return;
   frameLimiter.reset();
   animationFrameId = requestAnimationFrame(drawFrame);
 };
@@ -306,6 +328,18 @@ watch(
     startLoop();
   },
   { immediate: true }
+);
+
+watch(
+  () => showPlayer.value,
+  (open) => {
+    if (open) {
+      updateCanvasSize();
+      startLoop();
+    } else {
+      stopLoop();
+    }
+  }
 );
 
 watch(

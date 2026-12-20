@@ -23,7 +23,6 @@ import cn.partialy.pm.audioeffect.AudioEffectsManager
 import cn.partialy.pm.audioeffect.model.AudioEffectsStateV2
 import cn.partialy.pm.audioeffect.model.DspRuntimeStatus
 import cn.partialy.pm.audioeffect.model.ReverbMode
-import cn.partialy.pm.databinding.ActivityAudioEffectsBinding
 import cn.partialy.pm.databinding.ActivityAudioEffectsRefreshedBinding
 import cn.partialy.pm.ui.audioeffect.DspUiFormatters
 import cn.partialy.pm.ui.audioeffect.PeqCurveMath
@@ -43,38 +42,21 @@ import kotlin.math.roundToInt
 class AudioEffectsActivity : BaseActivity() {
     @Inject lateinit var audioEffectsManager: AudioEffectsManager
 
-    private lateinit var layoutMode: SettingsPrefs.LayoutMode
     private var header: SettingsHeaderController? = null
     private var refreshedBinding: ActivityAudioEffectsRefreshedBinding? = null
-    private var classicBinding: ActivityAudioEffectsBinding? = null
     private var advancedControls: DspAdvancedControls? = null
-    private val eqRows = mutableListOf<EqControlRow>()
     private var rendering = false
-    private var advancedSpatialExpanded = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        layoutMode = SettingsPrefs.getLayoutMode(this)
-        if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
-            val rb = ActivityAudioEffectsRefreshedBinding.inflate(layoutInflater)
-            refreshedBinding = rb
-            setContentView(rb.root)
-            super.onCreate(savedInstanceState)
-            setupRefreshed(rb)
-        } else {
-            val cb = ActivityAudioEffectsBinding.inflate(layoutInflater)
-            classicBinding = cb
-            setContentView(cb.root)
-            super.onCreate(savedInstanceState)
-            setupClassic(cb)
-        }
+        val rb = ActivityAudioEffectsRefreshedBinding.inflate(layoutInflater)
+        refreshedBinding = rb
+        setContentView(rb.root)
+        super.onCreate(savedInstanceState)
+        setupRefreshed(rb)
     }
 
     override fun onResume() {
         super.onResume()
-        if (layoutMode != SettingsPrefs.getLayoutMode(this)) {
-            recreate()
-            return
-        }
         header?.refresh()
         advancedControls?.renderCompare()
         refreshedBinding?.let { renderRefreshed(it, audioEffectsManager.stateV2.value, audioEffectsManager.runtimeStatus.value) }
@@ -348,180 +330,6 @@ class AudioEffectsActivity : BaseActivity() {
         tv.setTypeface(null, if (accent) Typeface.BOLD else Typeface.NORMAL)
     }
 
-    // ==================== 经典布局（保持原有实现零回归） ====================
-
-    private fun setupClassic(cb: ActivityAudioEffectsBinding) {
-        setSupportActionBar(cb.toolbar)
-        supportActionBar?.setDisplayHomeAsUpEnabled(true)
-        supportActionBar?.setDisplayShowTitleEnabled(false)
-        cb.toolbar.title = getString(R.string.audio_effects_title)
-        cb.toolbar.setNavigationOnClickListener { finish() }
-
-        setupEqRows(cb)
-        setupClassicListeners(cb)
-        val content = cb.effectsContent
-        for (index in 2 until content.childCount) content.getChildAt(index).visibility = View.GONE
-        val parent = cb.savePresetButton.parent as LinearLayout
-        fun addPage(title: Int, open: () -> Unit) {
-            val row = layoutInflater.inflate(R.layout.item_settings_row, parent, false)
-            row.findViewById<TextView>(R.id.titleTextView).setText(title)
-            row.findViewById<android.widget.ImageView>(R.id.iconImageView).setImageResource(R.drawable.ic_equalizer_24)
-            row.setOnClickListener { open() }
-            parent.addView(row, parent.indexOfChild(cb.savePresetButton))
-        }
-        addPage(R.string.settings_basic_tuning) { AudioEffectModuleActivity.start(this, DspControlPage.BASIC) }
-        addPage(R.string.settings_advanced_tuning) { AudioEffectAdvancedActivity.start(this) }
-        val controls = DspAdvancedControls(this, audioEffectsManager, parent).also { advancedControls = it }
-
-        lifecycleScope.launch { audioEffectsManager.stateV2.collect { controls.render(it) } }
-        lifecycleScope.launch { audioEffectsManager.runtimeStatus.collect { controls.renderStatus(it) } }
-        lifecycleScope.launch { audioEffectsManager.state.collect { renderClassicState(cb, it) } }
-    }
-
-    private fun setupClassicListeners(cb: ActivityAudioEffectsBinding) {
-        cb.audioEffectEnabledSwitch.setOnCheckedChangeListener { _, checked ->
-            if (!rendering) audioEffectsManager.setEnabled(checked)
-        }
-        cb.bassSeekBar.setOnSeekBarChangeListener(simpleSeekListener { value ->
-            audioEffectsManager.updateBass(value)
-        })
-        cb.vocalSeekBar.setOnSeekBarChangeListener(simpleSeekListener { value ->
-            audioEffectsManager.updateVocal(value)
-        })
-        cb.stereoWidthSeekBar.setOnSeekBarChangeListener(simpleSeekListener { value ->
-            audioEffectsManager.updateStereoWidth(value + AudioEffectState.STEREO_WIDTH_MIN)
-        })
-        cb.centerRetentionSeekBar.setOnSeekBarChangeListener(simpleSeekListener { value ->
-            audioEffectsManager.updateCenterRetention(value + AudioEffectState.CENTER_RETENTION_MIN)
-        })
-        cb.spatialDelaySeekBar.setOnSeekBarChangeListener(simpleSeekListener { value ->
-            audioEffectsManager.updateSpatialDelayUs(value)
-        })
-        cb.bassMonoProtectSeekBar.setOnSeekBarChangeListener(simpleSeekListener { value ->
-            audioEffectsManager.updateBassMonoProtectHz(
-                AudioEffectState.BASS_MONO_PROTECT_OPTIONS_HZ.getOrElse(value) {
-                    AudioEffectState.BASS_MONO_PROTECT_DEFAULT_HZ
-                },
-            )
-        })
-        cb.advancedSpatialHeader.setOnClickListener {
-            advancedSpatialExpanded = !advancedSpatialExpanded
-            renderAdvancedSpatialVisibility(cb)
-        }
-        cb.savePresetButton.setOnClickListener { showSavePresetDialog() }
-    }
-
-    private fun setupEqRows(cb: ActivityAudioEffectsBinding) {
-        cb.eqControlsContainer.removeAllViews()
-        AudioEffectState.EQ_FREQUENCIES_HZ.forEachIndexed { index, frequency ->
-            val row = createEqRow(index, frequency)
-            eqRows += row
-            cb.eqControlsContainer.addView(row.root)
-        }
-    }
-
-    private fun createEqRow(index: Int, frequency: Int): EqControlRow {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(44)
-            setPadding(0, dp(4), 0, dp(4))
-        }
-        val label = TextView(this).apply {
-            text = formatFrequency(frequency)
-            setTextColor(ContextCompat.getColor(this@AudioEffectsActivity, R.color.text_secondary))
-            textSize = 13f
-            gravity = Gravity.CENTER_VERTICAL
-            typeface = Typeface.DEFAULT_BOLD
-        }
-        root.addView(label, LinearLayout.LayoutParams(dp(48), LinearLayout.LayoutParams.WRAP_CONTENT))
-
-        val seekBar = SeekBar(this).apply {
-            max = AudioEffectState.EQ_MAX_DB - AudioEffectState.EQ_MIN_DB
-            progress = -AudioEffectState.EQ_MIN_DB
-            progressDrawable = ContextCompat.getDrawable(this@AudioEffectsActivity, R.drawable.bg_lyric_settings_seekbar_progress)
-            thumb = ContextCompat.getDrawable(this@AudioEffectsActivity, R.drawable.bg_lyric_settings_seekbar_thumb)
-            splitTrack = false
-            thumbOffset = dp(6)
-            setOnSeekBarChangeListener(simpleSeekListener { progress ->
-                val gain = progress + AudioEffectState.EQ_MIN_DB
-                audioEffectsManager.updateEqGain(index, gain)
-            })
-        }
-        root.addView(seekBar, LinearLayout.LayoutParams(0, dp(36), 1f))
-
-        val value = TextView(this).apply {
-            text = formatDb(0)
-            gravity = Gravity.CENTER_VERTICAL or Gravity.END
-            setTextColor(ContextCompat.getColor(this@AudioEffectsActivity, R.color.blue_selected))
-            textSize = 13f
-            typeface = Typeface.DEFAULT_BOLD
-        }
-        root.addView(value, LinearLayout.LayoutParams(dp(54), LinearLayout.LayoutParams.WRAP_CONTENT))
-        return EqControlRow(root, seekBar, value)
-    }
-
-    private fun renderClassicState(cb: ActivityAudioEffectsBinding, state: AudioEffectState) {
-        rendering = true
-        cb.audioEffectEnabledSwitch.isChecked = state.enabled
-        renderClassicPresetRow(cb, state)
-        renderEqRows(state)
-        renderStrengthControls(cb, state)
-        renderSpatialControls(cb, state)
-        renderAdvancedSpatialVisibility(cb)
-        rendering = false
-    }
-
-    private fun renderClassicPresetRow(cb: ActivityAudioEffectsBinding, state: AudioEffectState) {
-        cb.presetRow.removeAllViews()
-        audioEffectsManager.availablePresets(state).forEach { preset ->
-            val chip = TextView(this).apply {
-                text = preset.name
-                gravity = Gravity.CENTER
-                minWidth = dp(72)
-                minHeight = dp(36)
-                setPadding(dp(14), 0, dp(14), 0)
-                textSize = 14f
-                setTextColor(
-                    ContextCompat.getColor(
-                        this@AudioEffectsActivity,
-                        if (preset.id == state.selectedPresetId) R.color.white else R.color.text_secondary,
-                    ),
-                )
-                setBackgroundResource(
-                    if (preset.id == state.selectedPresetId) {
-                        R.drawable.bg_audio_effect_preset_selected
-                    } else {
-                        R.drawable.bg_audio_effect_preset
-                    },
-                )
-                setOnClickListener { audioEffectsManager.selectPreset(preset.id) }
-            }
-            cb.presetRow.addView(
-                chip,
-                LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    dp(36),
-                ).apply { marginEnd = dp(8) },
-            )
-        }
-
-        val addButton = TextView(this).apply {
-            text = "+"
-            gravity = Gravity.CENTER
-            textSize = 22f
-            typeface = Typeface.DEFAULT_BOLD
-            contentDescription = getString(R.string.audio_effects_add_preset)
-            setTextColor(ContextCompat.getColor(this@AudioEffectsActivity, R.color.blue_selected))
-            setBackgroundResource(R.drawable.bg_audio_effect_preset)
-            setOnClickListener { AudioEffectPresetEditActivity.start(this@AudioEffectsActivity) }
-        }
-        cb.presetRow.addView(addButton, LinearLayout.LayoutParams(dp(44), dp(36)))
-
-        cb.savePresetButton.visibility =
-            if (state.selectedPresetId == AudioEffectPreset.ID_MANUAL) View.VISIBLE else View.GONE
-    }
-
     private fun showSavePresetDialog() {
         val currentState = audioEffectsManager.state.value
         PmSlotDialog.Builder(this)
@@ -552,60 +360,7 @@ class AudioEffectsActivity : BaseActivity() {
             .show()
     }
 
-    private fun renderEqRows(state: AudioEffectState) {
-        val gains = AudioEffectState.normalizeEqGains(state.eqGains)
-        eqRows.forEachIndexed { index, row ->
-            val gain = gains[index]
-            row.seekBar.progress = gain - AudioEffectState.EQ_MIN_DB
-            row.valueText.text = formatDb(gain)
-        }
-    }
-
-    private fun renderStrengthControls(cb: ActivityAudioEffectsBinding, state: AudioEffectState) {
-        cb.bassSeekBar.progress = state.bass
-        cb.bassValueText.text = getString(R.string.common_percent_value, state.bass)
-        cb.vocalSeekBar.progress = state.vocal
-        cb.vocalValueText.text = getString(R.string.common_percent_value, state.vocal)
-    }
-
-    private fun renderSpatialControls(cb: ActivityAudioEffectsBinding, state: AudioEffectState) {
-        cb.stereoWidthSeekBar.progress = state.stereoWidth - AudioEffectState.STEREO_WIDTH_MIN
-        cb.stereoWidthValueText.text = getString(R.string.common_percent_value, state.stereoWidth)
-        cb.centerRetentionSeekBar.progress = state.centerRetention - AudioEffectState.CENTER_RETENTION_MIN
-        cb.centerRetentionValueText.text = getString(R.string.common_percent_value, state.centerRetention)
-        cb.spatialDelaySeekBar.progress = state.spatialDelayUs
-        cb.spatialDelayValueText.text = getString(R.string.common_microseconds_value, state.spatialDelayUs)
-        val protectIndex = AudioEffectState.BASS_MONO_PROTECT_OPTIONS_HZ.indexOf(state.bassMonoProtectHz)
-            .coerceAtLeast(0)
-        cb.bassMonoProtectSeekBar.progress = protectIndex
-        cb.bassMonoProtectValueText.text = formatBassProtect(this, state.bassMonoProtectHz)
-    }
-
-    private fun renderAdvancedSpatialVisibility(cb: ActivityAudioEffectsBinding) {
-        cb.advancedSpatialContainer.visibility =
-            if (advancedSpatialExpanded) View.VISIBLE else View.GONE
-        cb.advancedSpatialToggleText.setText(
-            if (advancedSpatialExpanded) R.string.audio_effects_collapse else R.string.audio_effects_expand,
-        )
-    }
-
-    private fun simpleSeekListener(onChanged: (Int) -> Unit): SeekBar.OnSeekBarChangeListener =
-        object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                if (fromUser && !rendering) onChanged(progress)
-            }
-
-            override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
-            override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
-        }
-
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
-
-    private data class EqControlRow(
-        val root: View,
-        val seekBar: SeekBar,
-        val valueText: TextView,
-    )
 
     companion object {
         fun start(context: Context) {

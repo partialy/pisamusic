@@ -130,8 +130,10 @@ app.use(
       paths: configManager.get("security.downloadRateLimitPaths", [
         "/api/config/download/*",
         "/api/config/release-files/*",
+        "/api/config/releases/backup-download",
         "/api/config/desktop-updates/win32/x64/latest.yml",
         "/api/config/desktop-updates/win32/x64/*",
+        "/api/config/desktop-updates/backup/win32/x64/*",
       ]),
       windowSeconds: configManager.get("security.downloadRateLimitWindowSeconds", 60),
       maxRequests: configManager.get("security.downloadRateLimitMaxRequests", 5),

@@ -36,7 +36,8 @@ class LyricFrameRateLimiter(targetFps: Int = LyricRenderFps.DEFAULT) {
             lastDrawAtMs = nowMs
             return true
         }
-        if (elapsed + JITTER_TOLERANCE_MS < minIntervalMs) {
+        val toleranceMs = minOf(JITTER_TOLERANCE_MS, minIntervalMs * 0.08)
+        if (elapsed + toleranceMs < minIntervalMs) {
             return false
         }
         val remainder = if (elapsed >= minIntervalMs * 2.0) 0.0 else (elapsed - minIntervalMs).coerceAtLeast(0.0)

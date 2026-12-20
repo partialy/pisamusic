@@ -41,9 +41,8 @@ class LyricSpringPhysicsTest {
         controller.updateTarget(nextCurrentIndex = 1, animate = true, visibleStart = 0, visibleEnd = 5)
         assertTrue(controller.hasActiveAnimation)
 
-        // 推进 2 帧（共 32ms）：上方旧行（0）和刚切入行（1）已起跳，下方第 3 行仍在级联延迟等待
-        controller.step(16f)
-        controller.step(16f)
+        // 推进 4 帧（共 64ms，错峰起步 50ms）：上方旧行（0）和刚切入行（1）已起跳，下方第 3 行（约 126ms）仍在级联延迟等待
+        repeat(4) { controller.step(16f) }
 
         val posLine0 = controller.scrollPositionForLine(0, 1)
         val posLine1 = controller.scrollPositionForLine(1, 1)
@@ -51,7 +50,7 @@ class LyricSpringPhysicsTest {
 
         assertTrue("Line 0 should start moving first", posLine0 > 0f)
         assertTrue("Line 1 should lead Line 3 during cascade", posLine1 > posLine3)
-        assertEquals("Line 3 should still be waiting for cascade delay at 32ms", 0f, posLine3, 0.0001f)
+        assertEquals("Line 3 should still be waiting for cascade delay at 64ms", 0f, posLine3, 0.0001f)
     }
 
     @Test

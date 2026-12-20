@@ -43,16 +43,18 @@
 ### 1.3 焕新模式 (`data-bg-mode="refreshed"`)
 焕新模式在底层挂载全窗动态氛围画布与业务区前景天气层，并将底部迷你播放器（`PlayerBar`）渲染为玻璃窗面板：
 - 样式由 `src/styles/theme.refreshed.css` 集中供给全部 32 个语义 Token，采用纯净中性深色毛玻璃表面（同样禁止 `color-mix` 或主色脏染底色）。
-- 根元素通过 `data-refreshed-surface`、`data-refreshed-btn-mat` 与 `--refreshed-tint` 驱动真磨砂、SVG 折射真液态玻璃、冰冻结霜材质与点睛色，业务组件保持零 `[data-bg-mode]` 分支。
+- 根元素通过 `data-refreshed-surface`、`data-refreshed-btn-mat` 与 `--refreshed-tint` 驱动真磨砂、高透真液态玻璃（常态纯 GPU 原生高透 + 纯白对角双瓣亮线，仅主播放键与悬停启用 1-pass SDF 引力透镜折射）、冰冻结霜材质与点睛色，统一覆盖顶栏右上角按钮、已登录用户胶囊与底栏按钮；所有图标按钮统一正圆形（`border-radius: 50%`），文字/用户胶囊保持全圆弧胶囊（`border-radius: 999px`），业务组件保持零 `[data-bg-mode]` 分支。
 - 内置 4 套套装（**冬日落雪**［默认］、听雨观窗、深海气泡、深空星轨）并支持 6 槽位自由混搭与个人自定义搭配；默认目标帧率 120 FPS（支持 120/90/60/30/20 五档），在低功耗、进入全屏主播放器或窗口不可见时自动停绘。
+- 背景槽位支持切换为「图片背景（`image`）」，复用现有壁纸图片库、22 张预制壁纸与本地导入管线（`backgroundImage` / `backgroundBlur` / `backgroundBrightness`），并附带可调深色遮罩 `refreshed.imageMask`（0–80，默认 32）；仅替换底层背景并停绘背景 Canvas，完整保留落雪/落雨/气泡/星尘粒子、主题进度条、底栏玻璃窗与点睛色。
 - **新版本一次性默认迁移策略**：`refreshedDefaultMigrationVersion < 1` 时（新装及老版本首次升级），一次性切入焕新模式（默认套装为「冬日落雪」）；迁移完成后，用户自行切换回颜色/图片或自定义套装将被永久保留，不再覆盖。
 
 ### 1.4 全屏主播放器独立焕新主题 (`MainPlayer`)
 全屏主播放器拥有完全独立于业务界面的外观配置（持久化于 `app-theme.mainPlayerTheme`）：
 - 支持 `classic`（复用现有封面流光/动态/图片背景）与 `refreshed`（默认「冬日落雪」）双模式独立切换；
 - 独立提供 4 套内置套装、6 个混搭槽位（背景氛围、三层精细粒子、主题进度条含雨天浪花与 6 种星轨天体滑块、真磨砂/真液态/真冰冻按钮材质与点睛配色）、点击/拖曳波纹、鼠标风场与独立 120 FPS 调度器（`mainPlayerFrameScheduler`）；
-- 光学玻璃按钮样式由 `src/styles/theme.main-player.css` 通过主播放器容器自身的 `[data-mp-btn-mat]` 驱动，不依赖且不侵入业务界面 `[data-bg-mode]` 语义 Token；
+- 光学玻璃按钮样式由 `src/styles/theme.main-player.css` 通过主播放器容器自身的 `[data-mp-btn-mat]` 驱动，不依赖且不侵入业务界面 `[data-bg-mode]` 语义 Token；液态玻璃态下全部图标按钮统一正圆形（`border-radius: 50%`），常态采用纯 GPU 原生高透底盘与纯白对角双瓣亮线，仅主播放键与悬停态启用 1-pass SDF 引力透镜折射并随鼠标更新单按钮光源角度，兼顾水晶质感与满帧性能。大封面相框独立提供 `coverFrameStyle`（「封面框样式」：`frosted` 默认磨砂 / `liquid` 纯 GPU 高透液态玻璃相框，零 SVG pass）。
 - 主播放器主题外观配置统一收纳在设置中心「歌词与播放器设置 → 主播放器 → 主题外观」及播放页右侧「播放页设置」弹窗中，共享同一左右布局配置组件 `MainPlayerThemeSettingsPanel.vue`。
+- 主播放器背景槽位支持切换为「图片背景（`image`）」，复用 `lyricStore.setting.background.image`（为空时回退展示外界面 `themeStore.backgroundImage`）并支持独立选用图片库/预制壁纸/本地图片与调节模糊、亮度、深色遮罩；仅替换底图并完整保留三层粒子、波纹、鼠标风场、主题进度条与光学玻璃按钮。**暗夜雨海（`rainy-sea`）保持独立，不支持换图。**
 
 ---
 

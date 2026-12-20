@@ -7,9 +7,10 @@ import type {
 } from "./types";
 
 export type MainPlayerAppearanceMode = "classic" | "refreshed";
-export type MainPlayerBackdropId = "winter" | "rainy" | "water" | "planet" | "rainy-sea" | "classic";
+export type MainPlayerBackdropId = "winter" | "rainy" | "water" | "planet" | "rainy-sea" | "classic" | "image";
 export type MainPlayerPresetId = RefreshedPresetId | "rainy-sea";
 export type MainPlayerPlanetThumbShape = "saturn" | "moon" | "sun" | "star" | "comet" | "nebula";
+export type MainPlayerCoverFrameStyle = "frosted" | "liquid";
 
 export interface MainPlayerThemeSlots {
   backdrop: MainPlayerBackdropId;
@@ -48,8 +49,6 @@ export interface MainPlayerThemeSetting extends MainPlayerThemeSlots {
   density: number;
   /** 动画速率百分比（30..180） */
   speed: number;
-  /** 点击/拖曳背景触发波纹特效 */
-  clickRipple: boolean;
   /** 鼠标风场与气泡流体推开 */
   mouseField: boolean;
   /** 暂停播放时冻结动效 */
@@ -64,6 +63,8 @@ export interface MainPlayerThemeSetting extends MainPlayerThemeSlots {
   rainySeaDropScale: number;
   /** 暗夜雨海：歌词前景雨丝开关（默认 true） */
   rainySeaForegroundRain: boolean;
+  /** 主播放器大封面外框材质（默认磨砂，可选高透液态玻璃） */
+  coverFrameStyle: MainPlayerCoverFrameStyle;
   /** 主播放器独立个人自定义搭配列表 */
   customPresets: CustomMainPlayerPreset[];
 }

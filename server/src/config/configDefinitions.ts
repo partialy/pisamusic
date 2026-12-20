@@ -18,6 +18,7 @@ import { createDefaultDownloadSourcePolicy, parseStoredDownloadSourcePolicy, val
 import { createDefaultDownloadQualityMappingConfig, parseStoredDownloadQualityMappingConfig, validateStoredDownloadQualityMappingConfig } from "./downloadQualityMapping";
 import { INTERFACE_MANAGEMENT_URL_KEY, normalizeInterfaceManagementUrl } from "./interfaceManagement";
 import { validateStorageSelection } from "./storageEnvironment";
+import { UPDATE_DOWNLOAD_PROXY_CONFIG_DEFINITIONS } from "./updateDownloadProxy";
 
 function parseNumberInRange(val: unknown, min?: number, max?: number, def = 0): number {
   const num = typeof val === "number" ? val : Number(val);
@@ -52,6 +53,7 @@ function parseStringList(val: unknown, def: string[] = []): string[] {
 
 export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
   ...REQUEST_CACHE_DEFINITIONS,
+  ...UPDATE_DOWNLOAD_PROXY_CONFIG_DEFINITIONS,
   {
     key: INTERFACE_MANAGEMENT_URL_KEY, group: "http", groupLabel: "接口管理",
     label: "接口管理面板地址", type: "string", defaultValue: "",
@@ -119,14 +121,18 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
     defaultValue: [
       "/api/config/download/*",
       "/api/config/release-files/*",
+      "/api/config/releases/backup-download",
       "/api/config/desktop-updates/win32/x64/latest.yml",
       "/api/config/desktop-updates/win32/x64/*",
+      "/api/config/desktop-updates/backup/win32/x64/*",
     ],
     parse: (v) => parseStringList(v, [
       "/api/config/download/*",
       "/api/config/release-files/*",
+      "/api/config/releases/backup-download",
       "/api/config/desktop-updates/win32/x64/latest.yml",
       "/api/config/desktop-updates/win32/x64/*",
+      "/api/config/desktop-updates/backup/win32/x64/*",
     ]),
     validate: (v) => {
       if (!Array.isArray(v) || v.length === 0) return "限流路径列表不能为空";

@@ -64,8 +64,13 @@
 }
 
 :root[data-bg-mode="refreshed"][data-refreshed-surface="liquid"] {
-  --filter-player: url(#yixi-refreshed-bar-lens) blur(7px) saturate(210%) contrast(1.06);
-  --shadow-player: 0 -12px 34px rgba(0, 16, 40, 0.30), inset 0 2px 3px rgba(255, 255, 255, 0.54);
+  --surface-player: rgba(14, 22, 36, 0.24);
+  --border-player: rgba(255, 255, 255, 0.28);
+  --filter-player: blur(10px) saturate(185%) contrast(1.05) brightness(1.04);
+  --shadow-player:
+    0 -10px 30px rgba(0, 0, 0, 0.28),
+    inset 0 1.2px 1.5px rgba(255, 255, 255, 0.44),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.22);
 }
 
 :root[data-bg-mode="refreshed"][data-refreshed-surface="frozen"] {
@@ -73,30 +78,161 @@
   --shadow-player: 0 -10px 32px rgba(8, 28, 56, 0.32), inset 0 1.5px 2.5px rgba(235, 248, 255, 0.68);
 }
 
-/* 焕新模式迷你播放器真玻璃按钮材质（由根属性驱动，避免组件分支） */
+/* 焕新模式顶栏与迷你播放器真玻璃按钮材质（全正圆 .refreshed-glass-btn + 胶囊 .refreshed-glass-pill） */
 :root[data-bg-mode="refreshed"][data-refreshed-btn-mat="frosted"] .refreshed-glass-btn {
+  border-radius: 50% !important;
+}
+
+:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="frosted"] .refreshed-glass-pill {
+  border-radius: 999px !important;
+}
+
+:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="frosted"] .refreshed-glass-btn,
+:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="frosted"] .refreshed-glass-pill {
   background: rgba(255, 255, 255, 0.14) !important;
   border: 1px solid rgba(255, 255, 255, 0.32) !important;
   backdrop-filter: blur(18px) saturate(175%);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18), inset 0 1px 1px rgba(255, 255, 255, 0.60);
 }
 
+:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="frosted"] .refreshed-glass-btn > *,
+:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="frosted"] .refreshed-glass-pill > * {
+  position: relative;
+  z-index: 1;
+}
+
 :root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-btn {
+  border-radius: 50% !important;
+  backdrop-filter: blur(3.2px) saturate(175%) contrast(1.05) brightness(1.06);
+  -webkit-backdrop-filter: blur(3.2px) saturate(175%) brightness(1.06);
+}
+
+:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-pill {
+  border-radius: 999px !important;
+  backdrop-filter: blur(3.2px) saturate(175%) contrast(1.05) brightness(1.06);
+  -webkit-backdrop-filter: blur(3.2px) saturate(175%) brightness(1.06);
+}
+
+/* 仅主播放键与悬停态启用 1-pass SVG 透镜折射 */
+:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-btn.play-btn,
+:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-btn:hover:not(:disabled) {
+  backdrop-filter: url(#yixi-refreshed-btn-lens) blur(2.2px) saturate(175%) contrast(1.05) brightness(1.06);
+}
+
+:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-pill:hover:not(:disabled) {
+  backdrop-filter: url(#yixi-refreshed-pill-lens) blur(2.4px) saturate(172%) contrast(1.05) brightness(1.06);
+}
+
+:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-btn,
+:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-pill {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
   background: radial-gradient(
-    ellipse 90% 75% at 34% 24%,
-    rgba(255, 255, 255, 0.44) 0%,
-    rgba(255, 255, 255, 0.08) 46%,
-    rgba(16, 40, 68, 0.24) 100%
+    circle at var(--mx, 34%) var(--my, 24%),
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(255, 255, 255, 0.04) 56%,
+    rgba(8, 14, 26, 0.14) 100%
   ) !important;
-  border: 1px solid rgba(255, 255, 255, 0.48) !important;
-  backdrop-filter: url(#yixi-refreshed-btn-lens) blur(2px) saturate(210%);
+  border: none !important;
   box-shadow:
-    0 6px 18px rgba(0, 18, 42, 0.26),
-    inset 0 2px 3px rgba(255, 255, 255, 0.78),
-    inset 0 -2px 5px rgba(103, 232, 249, 0.36);
+    0 6px 18px rgba(0, 0, 0, 0.26),
+    0 1.5px 4px rgba(0, 0, 0, 0.16),
+    inset 0 1px 1.2px rgba(255, 255, 255, 0.28),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.20);
+  transition:
+    transform 0.34s cubic-bezier(0.22, 1.4, 0.36, 1),
+    box-shadow 0.22s ease,
+    background 0.22s ease;
+}
+
+:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-btn .n-button__border,
+:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-btn .n-button__state-border,
+:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-pill .n-button__border,
+:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-pill .n-button__state-border {
+  display: none !important;
+}
+
+:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-btn::before,
+:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-pill::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at var(--mx, 34%) var(--my, 24%),
+    rgba(255, 255, 255, 0.22) 0%,
+    rgba(255, 255, 255, 0.04) 52%,
+    transparent 78%
+  );
+  opacity: 0.32;
+}
+
+:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-btn::after,
+:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-pill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.15px;
+  z-index: 0;
+  pointer-events: none;
+  background: conic-gradient(
+    from var(--glass-light-angle, -42deg),
+    rgba(255, 255, 255, 0.90) 0deg,
+    rgba(255, 255, 255, 0.38) 26deg,
+    rgba(255, 255, 255, 0.04) 68deg,
+    rgba(255, 255, 255, 0.02) 118deg,
+    rgba(255, 255, 255, 0.16) 152deg,
+    rgba(255, 255, 255, 0.54) 180deg,
+    rgba(255, 255, 255, 0.14) 210deg,
+    rgba(255, 255, 255, 0.02) 256deg,
+    rgba(255, 255, 255, 0.05) 304deg,
+    rgba(255, 255, 255, 0.40) 334deg,
+    rgba(255, 255, 255, 0.90) 360deg
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  opacity: 0.90;
+  transition: opacity 0.22s ease;
+}
+
+:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-btn > *,
+:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-pill > * {
+  position: relative;
+  z-index: 1;
+}
+
+:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-btn:hover:not(:disabled),
+:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-pill:hover:not(:disabled) {
+  background: radial-gradient(
+    circle at var(--mx, 34%) var(--my, 24%),
+    rgba(255, 255, 255, 0.24) 0%,
+    rgba(255, 255, 255, 0.08) 58%,
+    rgba(10, 18, 32, 0.12) 100%
+  ) !important;
+  transform: scale(1.07);
+}
+
+:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-btn:active:not(:disabled),
+:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-pill:active:not(:disabled) {
+  transform: scale(0.94);
 }
 
 :root[data-bg-mode="refreshed"][data-refreshed-btn-mat="frozen"] .refreshed-glass-btn {
+  border-radius: 50% !important;
+}
+
+:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="frozen"] .refreshed-glass-pill {
+  border-radius: 999px !important;
+}
+
+:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="frozen"] .refreshed-glass-btn,
+:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="frozen"] .refreshed-glass-pill {
   background: linear-gradient(
     142deg,
     rgba(235, 248, 255, 0.36),
@@ -107,6 +243,12 @@
   box-shadow:
     0 5px 16px rgba(14, 38, 72, 0.26),
     inset 0 1.5px 2px rgba(255, 255, 255, 0.82);
+}
+
+:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="frozen"] .refreshed-glass-btn > *,
+:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="frozen"] .refreshed-glass-pill > * {
+  position: relative;
+  z-index: 1;
 }
 
 :root[data-bg-mode="refreshed"][data-refreshed-surface="frosted"] .refreshed-bar-noise-layer {

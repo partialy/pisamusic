@@ -48,14 +48,27 @@ object SplashActionBottomSheet {
         val dialog: BottomSheetDialog,
         private val primaryButton: TextView?,
         private val allButtons: List<TextView>,
+        private val backupButton: TextView? = null,
     ) {
-        fun updateDownloadProgress(downloading: Boolean, progress: Int, customText: String = "") {
+        fun updateDownloadProgress(
+            downloading: Boolean,
+            progress: Int,
+            customText: String = "",
+            isBackup: Boolean = false,
+        ) {
             primaryButton?.let { btn ->
                 if (downloading) {
                     val label = if (progress >= 0) {
-                        btn.context.getString(R.string.startup_downloading_progress, progress)
+                        btn.context.getString(
+                            if (isBackup) R.string.startup_backup_downloading_progress else R.string.startup_downloading_progress,
+                            progress,
+                        )
                     } else {
-                        customText.ifBlank { btn.context.getString(R.string.startup_downloading_default) }
+                        customText.ifBlank {
+                            btn.context.getString(
+                                if (isBackup) R.string.startup_backup_downloading_default else R.string.startup_downloading_default,
+                            )
+                        }
                     }
                     btn.text = label
                     btn.isEnabled = false
@@ -76,6 +89,11 @@ object SplashActionBottomSheet {
                     }
                 }
             }
+            backupButton?.let { btn ->
+                val backupEnabled = !downloading || !isBackup
+                btn.isEnabled = backupEnabled
+                btn.alpha = if (backupEnabled) 1.0f else 0.65f
+            }
         }
 
         fun dismiss() {
@@ -92,6 +110,8 @@ object SplashActionBottomSheet {
         contentLines: List<String> = emptyList(),
         actions: List<Action>,
         cancelable: Boolean = false,
+        showBackupAction: Boolean = false,
+        onBackupClick: ((handle: Handle) -> Unit)? = null,
         onDismiss: () -> Unit = {},
     ): Handle {
         val dialog = PmBottomSheet.createDialog(
@@ -119,6 +139,11 @@ object SplashActionBottomSheet {
         if (hasMeta) {
             metaView?.text = meta
         }
+
+        val backupRow = root.findViewById<View>(R.id.splashActionBackupRow)
+        val backupButton = root.findViewById<TextView>(R.id.splashActionBackupButton)
+        val enableBackup = showBackupAction && onBackupClick != null
+        backupRow?.isVisible = enableBackup
 
         // 内容卡片列表
         val contentContainer = dialog.findViewById<ViewGroup>(R.id.splashActionSheetContentContainer)
@@ -208,8 +233,14 @@ object SplashActionBottomSheet {
             dialog = dialog,
             primaryButton = primaryBtn,
             allButtons = buttonViews,
+            backupButton = if (enableBackup) backupButton else null,
         )
         handleRef = handle
+        if (enableBackup) {
+            backupButton?.setOnClickListener {
+                onBackupClick?.invoke(handle)
+            }
+        }
 
         dialog.setOnShowListener { PmBottomSheet.configureExpanded(dialog, maxHeightFraction = 0.85f) }
         dialog.setOnDismissListener { onDismiss() }
@@ -227,7 +258,9 @@ object SplashActionBottomSheet {
         updateTime: String?,
         updateContent: String?,
         forceUpdate: Boolean,
+        backupDownloadAvailable: Boolean = false,
         onUpdateClick: (handle: Handle) -> Unit,
+        onBackupClick: ((handle: Handle) -> Unit)? = null,
         onOfficialClick: (handle: Handle) -> Unit,
         onSkipClick: (handle: Handle) -> Unit,
     ): Handle {
@@ -277,6 +310,8 @@ object SplashActionBottomSheet {
             contentLines = lines,
             actions = actions,
             cancelable = false,
+            showBackupAction = backupDownloadAvailable,
+            onBackupClick = onBackupClick,
             onDismiss = {},
         )
     }

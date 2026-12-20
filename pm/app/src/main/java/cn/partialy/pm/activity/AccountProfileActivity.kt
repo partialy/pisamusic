@@ -26,7 +26,6 @@ import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
-import cn.partialy.pm.databinding.ActivityAccountProfileBinding
 import cn.partialy.pm.databinding.ActivityAccountProfileRefreshedBinding
 import cn.partialy.pm.model.AccountAuthResult
 import cn.partialy.pm.model.AccountUser
@@ -88,7 +87,6 @@ import okhttp3.RequestBody.Companion.toRequestBody
 @AndroidEntryPoint
 class AccountProfileActivity : BaseActivity() {
     private lateinit var views: AccountProfileViews
-    private lateinit var layoutMode: SettingsPrefs.LayoutMode
     private var refreshedView: RefreshedAccountProfileView? = null
     private val avatarHttpClient = OkHttpClient.Builder().diagnostic("avatar_storage").build()
     private var avatarUpdateJob: Job? = null
@@ -150,13 +148,8 @@ class AccountProfileActivity : BaseActivity() {
                 AvatarSelection(accountId, state.getLong(STATE_AVATAR_GENERATION))
             }
         }
-        layoutMode = SettingsPrefs.getLayoutMode(this)
-        refreshedView = if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
-            RefreshedAccountProfileView(ActivityAccountProfileRefreshedBinding.inflate(layoutInflater))
-        } else null
-        views = AccountProfileViews(
-            refreshedView?.binding?.root ?: ActivityAccountProfileBinding.inflate(layoutInflater).root,
-        )
+        refreshedView = RefreshedAccountProfileView(ActivityAccountProfileRefreshedBinding.inflate(layoutInflater))
+        views = AccountProfileViews(checkNotNull(refreshedView).binding.root)
         setContentView(views.root)
         super.onCreate(savedInstanceState)
         draftOwnerId = savedInstanceState?.getString(STATE_DRAFT_OWNER)
@@ -195,7 +188,6 @@ class AccountProfileActivity : BaseActivity() {
         views.phoneRow.setOnClickListener { showEditContactDialog(true) }
         views.genderRow.setOnClickListener { showGenderPicker() }
         views.birthdayRow.setOnClickListener { showBirthdayPicker() }
-        views.classicBio?.root?.setOnClickListener { showBioEditor() }
         views.passwordRow.setOnClickListener { showPasswordEditor() }
         views.idRow.setOnClickListener { copyUserIdToClipboard() }
         views.save.setOnClickListener { saveProfile() }
@@ -219,10 +211,6 @@ class AccountProfileActivity : BaseActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (layoutMode != SettingsPrefs.getLayoutMode(this)) {
-            recreate()
-            return
-        }
         refreshedView?.applyAppearance()
         renderProfile()
     }
@@ -590,8 +578,6 @@ class AccountProfileActivity : BaseActivity() {
         views.loginName.text = draft.username
         views.gender.setText(genderOptions[draft.gender] ?: R.string.account_profile_not_specified)
         views.birthday.text = draft.birthday ?: getString(R.string.account_profile_not_specified)
-        views.classicBio?.profileEditValue?.text =
-            draft.normalizedBio ?: getString(R.string.account_profile_not_specified)
         val busy = profileUpdateInProgress || avatarUpdateJob?.isActive == true
         views.save.isEnabled = !busy
         refreshedView?.let { refreshed ->

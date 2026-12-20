@@ -14,6 +14,8 @@ object QQLyricParser {
     private val header = Regex("""^\[(\d+),(\d+)]""")
     private val word = Regex("""\((\d+),(\d+)\)""")
     private val stamp = Regex("""\[(\d+):(\d{1,2})(?:\.(\d{1,3}))?]""")
+    private val xmlLineBreak = Regex("\r\n?|\n")
+    private const val LYRIC_CONTENT_ATTRIBUTE = "LyricContent"
     private fun time(value: String): Long? = value.toLongOrNull()?.takeIf { it in 0..MAX_TIME }
     private fun timestamp(m: MatchResult): Long? {
         val min = time(m.groupValues[1]) ?: return null
@@ -38,7 +40,7 @@ object QQLyricParser {
         val parser = runCatching {
             Xml.newPullParser().apply {
                 setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
-                setInput(StringReader(text))
+                setInput(StringReader(preserveXmlLyricLineBreaks(text)))
             }
         }.getOrNull() ?: return emptyList()
 
@@ -50,7 +52,7 @@ object QQLyricParser {
                 val tagName = parser.name?.trim().orEmpty()
                 if (tagName.startsWith("Lyric_", ignoreCase = true) || tagName.equals("LyricContent", ignoreCase = true)) {
                     val content = (0 until parser.attributeCount).firstNotNullOfOrNull { idx ->
-                        if (parser.getAttributeName(idx).equals("LyricContent", ignoreCase = true)) {
+                        if (parser.getAttributeName(idx).equals(LYRIC_CONTENT_ATTRIBUTE, ignoreCase = true)) {
                             parser.getAttributeValue(idx)
                         } else {
                             null
@@ -66,6 +68,59 @@ object QQLyricParser {
             event = runCatching { parser.next() }.getOrElse { XmlPullParser.END_DOCUMENT }
         }
         return extracted.filter { it.isNotBlank() }
+    }
+
+    // XML 会将属性中的字面换行折叠为空格。用字符引用保留断行，属性值仍由 XML 解析器读取。
+    private fun preserveXmlLyricLineBreaks(xml: String): String {
+        if ('\r' !in xml && '\n' !in xml) return xml
+
+        val result = StringBuilder(xml.length)
+        var copiedUntil = 0
+        var cursor = 0
+        while (cursor < xml.length) {
+            val tagStart = xml.indexOf('<', cursor)
+            if (tagStart < 0) break
+            val section = when {
+                xml.startsWith("<!--", tagStart) -> "<!--" to "-->"
+                xml.startsWith("<![CDATA[", tagStart) -> "<![CDATA[" to "]]>"
+                xml.startsWith("<?", tagStart) -> "<?" to "?>"
+                else -> null
+            }
+            if (section != null) {
+                val (opening, closing) = section
+                val end = xml.indexOf(closing, tagStart + opening.length)
+                if (end < 0) return xml
+                cursor = end + closing.length
+                continue
+            }
+
+            cursor = tagStart + 1
+            while (cursor < xml.length && xml[cursor] != '>') {
+                val quote = xml[cursor++]
+                if (quote != '"' && quote != '\'') continue
+                val valueEnd = xml.indexOf(quote, cursor)
+                if (valueEnd < 0) return xml
+                if (isLyricContentAttribute(xml, tagStart, cursor - 1)) {
+                    result.append(xml, copiedUntil, cursor)
+                    result.append(xmlLineBreak.replace(xml.substring(cursor, valueEnd), "&#10;"))
+                    copiedUntil = valueEnd
+                }
+                cursor = valueEnd + 1
+            }
+        }
+        if (copiedUntil == 0) return xml
+        return result.append(xml, copiedUntil, xml.length).toString()
+    }
+
+    private fun isLyricContentAttribute(xml: String, tagStart: Int, quoteAt: Int): Boolean {
+        var equalsAt = quoteAt - 1
+        while (equalsAt > tagStart && xml[equalsAt].isWhitespace()) equalsAt--
+        if (xml[equalsAt] != '=') return false
+        var nameEnd = equalsAt
+        while (nameEnd > tagStart + 1 && xml[nameEnd - 1].isWhitespace()) nameEnd--
+        val nameStart = nameEnd - LYRIC_CONTENT_ATTRIBUTE.length
+        return nameStart > tagStart + 1 && xml[nameStart - 1].isWhitespace() &&
+            xml.regionMatches(nameStart, LYRIC_CONTENT_ATTRIBUTE, 0, LYRIC_CONTENT_ATTRIBUTE.length, ignoreCase = true)
     }
 
     private fun decodeTrackLines(raw: String?, preferQrc: Boolean): List<LyricLine> {

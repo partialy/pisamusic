@@ -1,40 +1,63 @@
 <template>
   <svg width="0" height="0" class="refreshed-svg-defs" aria-hidden="true">
     <defs>
+      <!-- 正圆按钮：轻量 1-pass SDF 引力透镜折射 -->
       <filter
         id="yixi-refreshed-btn-lens"
-        x="-15%"
-        y="-15%"
-        width="130%"
-        height="130%"
+        x="-12%"
+        y="-12%"
+        width="124%"
+        height="124%"
         color-interpolation-filters="sRGB"
       >
-        <feImage ref="btnLensRef" result="d1" preserveAspectRatio="none" />
+        <feImage ref="btnLensRef" result="dBtn" preserveAspectRatio="none" />
         <feDisplacementMap
           in="SourceGraphic"
-          in2="d1"
-          scale="13"
+          in2="dBtn"
+          scale="14"
           xChannelSelector="R"
           yChannelSelector="G"
         />
       </filter>
+
+      <!-- 全圆弧药丸胶囊：轻量 1-pass SDF 引力透镜折射 -->
+      <filter
+        id="yixi-refreshed-pill-lens"
+        x="-10%"
+        y="-14%"
+        width="120%"
+        height="128%"
+        color-interpolation-filters="sRGB"
+      >
+        <feImage ref="pillLensRef" result="dPill" preserveAspectRatio="none" />
+        <feDisplacementMap
+          in="SourceGraphic"
+          in2="dPill"
+          scale="11"
+          xChannelSelector="R"
+          yChannelSelector="G"
+        />
+      </filter>
+
+      <!-- 底栏宽玻璃窗：保留兼容滤镜（1-pass SDF） -->
       <filter
         id="yixi-refreshed-bar-lens"
-        x="-5%"
+        x="-4%"
         y="-10%"
-        width="110%"
+        width="108%"
         height="120%"
         color-interpolation-filters="sRGB"
       >
-        <feImage ref="barLensRef" result="d2" preserveAspectRatio="none" />
+        <feImage ref="barLensRef" result="dBar" preserveAspectRatio="none" />
         <feDisplacementMap
           in="SourceGraphic"
-          in2="d2"
+          in2="dBar"
           scale="8"
           xChannelSelector="R"
           yChannelSelector="G"
         />
       </filter>
+
       <filter
         id="yixi-refreshed-frost-lens"
         x="-10%"
@@ -64,9 +87,14 @@
 
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
-import { getLiquidBarLensDataUrl, getLiquidButtonLensDataUrl } from "@/theme/refreshed/sprites";
+import {
+  getLiquidCircleLensDataUrl,
+  getLiquidPillLensDataUrl,
+  getLiquidWideBarLensDataUrl,
+} from "@/theme/refreshed/liquidGlassLens";
 
 const btnLensRef = ref<SVGFEImageElement | null>(null);
+const pillLensRef = ref<SVGFEImageElement | null>(null);
 const barLensRef = ref<SVGFEImageElement | null>(null);
 
 function applyHref(el: SVGFEImageElement | null, url: string): void {
@@ -76,8 +104,9 @@ function applyHref(el: SVGFEImageElement | null, url: string): void {
 }
 
 onMounted(() => {
-  applyHref(btnLensRef.value, getLiquidButtonLensDataUrl());
-  applyHref(barLensRef.value, getLiquidBarLensDataUrl());
+  applyHref(btnLensRef.value, getLiquidCircleLensDataUrl());
+  applyHref(pillLensRef.value, getLiquidPillLensDataUrl());
+  applyHref(barLensRef.value, getLiquidWideBarLensDataUrl());
 });
 </script>
 

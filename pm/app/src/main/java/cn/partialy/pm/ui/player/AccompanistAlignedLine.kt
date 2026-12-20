@@ -1,5 +1,7 @@
 package cn.partialy.pm.ui.player
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -8,20 +10,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -48,6 +48,7 @@ internal fun AccompanistAlignedLine(
     currentPosition: () -> Int,
     secondaryText: String? = null,
     focused: Boolean = false,
+    passed: Boolean = false,
 ) {
     val hasSecondary = !secondaryText.isNullOrBlank()
     Column(Modifier.fillMaxWidth()) {
@@ -103,7 +104,15 @@ internal fun AccompanistAlignedLine(
                     calculateRowRenderData(aligned, showPhonetic = false, density = density.density) to height
                 }
                 Canvas(Modifier.fillMaxWidth().height(with(density) { height.toDp() })) {
-                    drawLyricsLine(rows, currentPosition(), color, blendMode, isRtl, showPhonetic = false)
+                    // 仅聚焦行读取每帧 currentPosition()，非聚焦行使用静态时间避免 120Hz 全屏重绘
+                    val pos = if (focused) {
+                        currentPosition()
+                    } else if (passed) {
+                        line.end
+                    } else {
+                        (line.start - 1).coerceAtLeast(0)
+                    }
+                    drawLyricsLine(rows, pos, color, blendMode, isRtl, showPhonetic = false)
                 }
             }
 
@@ -116,11 +125,8 @@ internal fun AccompanistAlignedLine(
                 line = line,
                 alignment = alignment,
                 mainTextStyle = textStyle,
-                measurer = measurer,
                 color = color,
-                blendMode = blendMode,
                 focused = focused,
-                currentPosition = currentPosition,
             )
         }
     }
@@ -132,110 +138,39 @@ private fun AccompanistSecondaryLine(
     line: ISyncedLine,
     alignment: AccompanistLyricAlignment,
     mainTextStyle: TextStyle,
-    measurer: TextMeasurer,
     color: Color,
-    blendMode: BlendMode,
     focused: Boolean,
-    currentPosition: () -> Int,
 ) {
     val subFontSize = (mainTextStyle.fontSize.value - 1f).coerceAtLeast(11f).sp
     val topGap = (mainTextStyle.fontSize.value * 0.36f).coerceAtLeast(8f).dp
     val bottomGap = if (line is SyncedLine) 12.dp else 10.dp
+    val subAlpha by animateFloatAsState(
+        targetValue = if (focused) 0.88f else 0.48f,
+        animationSpec = tween(260),
+        label = "accompanist secondary alpha",
+    )
     val subStyle = mainTextStyle.copy(
+        color = color,
         fontSize = subFontSize,
         lineHeight = 1.35.em,
         textAlign = alignment.toTextAlign(),
         textDirection = TextDirection.Content,
     )
 
-    BoxWithConstraints(
-        Modifier
+    // 对齐 Yixi 方案 A：副歌词纯透明柔和过渡，零每帧 Canvas / clipRect / 数组分配
+    BasicText(
+        text = text,
+        style = subStyle,
+        modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .padding(top = topGap, bottom = bottomGap),
-    ) {
-        val maxWidthPx = constraints.maxWidth
-        if (maxWidthPx <= 0) return@BoxWithConstraints
-        val density = LocalDensity.current
-        val layoutResult = remember(text, subStyle, maxWidthPx, measurer) {
-            measurer.measure(
-                text = AnnotatedString(text),
-                style = subStyle,
-                constraints = Constraints(maxWidth = maxWidthPx),
-            )
-        }
-        val heightDp = with(density) { layoutResult.size.height.toDp() }
-        val unlitColor = color.copy(alpha = color.alpha * 0.48f)
-
-        Canvas(Modifier.fillMaxWidth().height(heightDp)) {
-            drawText(
-                textLayoutResult = layoutResult,
-                color = unlitColor,
-                blendMode = blendMode,
-            )
-            if (!focused) return@Canvas
-
-            val progress = computeLineProgress(line, currentPosition())
-            if (progress <= 0f) return@Canvas
-
-            val lineCount = layoutResult.lineCount
-            var totalWidth = 0f
-            val lineWidths = FloatArray(lineCount) { i ->
-                val w = (layoutResult.getLineRight(i) - layoutResult.getLineLeft(i)).coerceAtLeast(0f)
-                totalWidth += w
-                w
-            }
-            val targetSung = totalWidth * progress
-            var consumed = 0f
-            for (i in 0 until lineCount) {
-                val lw = lineWidths[i]
-                val segSung = (targetSung - consumed).coerceIn(0f, lw)
-                if (segSung > 0.5f) {
-                    val left = layoutResult.getLineLeft(i)
-                    clipRect(
-                        left = left,
-                        top = layoutResult.getLineTop(i),
-                        right = left + segSung,
-                        bottom = layoutResult.getLineBottom(i),
-                    ) {
-                        drawText(
-                            textLayoutResult = layoutResult,
-                            color = color,
-                            blendMode = blendMode,
-                        )
-                    }
-                }
-                consumed += lw
-            }
-        }
-    }
+            .padding(top = topGap, bottom = bottomGap)
+            .graphicsLayer { alpha = subAlpha },
+    )
 }
 
 private fun AccompanistLyricAlignment.toTextAlign(): TextAlign = when (this) {
     AccompanistLyricAlignment.LEFT -> TextAlign.Left
     AccompanistLyricAlignment.CENTER -> TextAlign.Center
     AccompanistLyricAlignment.RIGHT -> TextAlign.Right
-}
-
-private fun computeLineProgress(line: ISyncedLine, posMs: Int): Float = when (line) {
-    is KaraokeLine -> {
-        var totalWeight = 0f
-        var sungWeight = 0f
-        for (syllable in line.syllables) {
-            val weight = syllable.content.length.coerceAtLeast(1).toFloat()
-            totalWeight += weight
-            when {
-                posMs >= syllable.end -> sungWeight += weight
-                posMs > syllable.start -> {
-                    val dur = (syllable.end - syllable.start).coerceAtLeast(1)
-                    sungWeight += weight * ((posMs - syllable.start).toFloat() / dur.toFloat()).coerceIn(0f, 1f)
-                }
-            }
-        }
-        if (totalWeight > 0f) (sungWeight / totalWeight).coerceIn(0f, 1f) else 0f
-    }
-    else -> {
-        val dur = (line.end - line.start).coerceAtLeast(1)
-        ((posMs - line.start).toFloat() / dur.toFloat()).coerceIn(0f, 1f)
-    }
 }

@@ -26,6 +26,7 @@ import {
 import {
   completeImOfficialAvatarUpload,
   createImOfficialAvatarToken,
+  getImUserDetail,
 } from "../services/im/imProfileService";
 import { markConversationRead } from "../services/im/imUnreadService";
 import {
@@ -364,6 +365,15 @@ adminImRouter.delete("/mutes/:userId", async (req, res) => {
     return res.json(ok(data, "已解除用户 IM 禁言"));
   } catch (error) {
     handleImRouteError(res, error, "解除用户禁言失败");
+    return undefined;
+  }
+});
+
+adminImRouter.get("/users/:userId/detail", async (req, res) => {
+  try {
+    return res.json(ok(await getImUserDetail(String(req.params.userId ?? ""))));
+  } catch (error) {
+    handleImRouteError(res, error, "获取用户详情失败");
     return undefined;
   }
 });

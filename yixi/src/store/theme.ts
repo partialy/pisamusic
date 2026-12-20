@@ -55,6 +55,7 @@ import {
   applyCustomPresetToSetting,
   deleteCustomPresetFromSetting,
   normalizeDensity,
+  normalizeImageMask,
   normalizeTargetFps,
   patchRefreshedSlots,
   resolveOneTimeRefreshedDefaultMigration,
@@ -427,12 +428,12 @@ export const useThemeStore = defineStore("theme", () => {
       Pick<
         RefreshedThemeSetting,
         | "upperWeatherEnabled"
-        | "barClickRipple"
         | "pauseFreeze"
         | "density"
         | "targetFps"
         | "backdropFps"
         | "barFxFps"
+        | "imageMask"
       >
     >
   ) {
@@ -442,10 +443,6 @@ export const useThemeStore = defineStore("theme", () => {
         typeof patch.upperWeatherEnabled === "boolean"
           ? patch.upperWeatherEnabled
           : refreshed.value.upperWeatherEnabled,
-      barClickRipple:
-        typeof patch.barClickRipple === "boolean"
-          ? patch.barClickRipple
-          : refreshed.value.barClickRipple,
       pauseFreeze:
         typeof patch.pauseFreeze === "boolean"
           ? patch.pauseFreeze
@@ -466,6 +463,10 @@ export const useThemeStore = defineStore("theme", () => {
         patch.barFxFps !== undefined
           ? normalizeTargetFps(patch.barFxFps as RefreshedTargetFps, refreshed.value.barFxFps)
           : refreshed.value.barFxFps,
+      imageMask:
+        patch.imageMask !== undefined
+          ? normalizeImageMask(patch.imageMask, refreshed.value.imageMask)
+          : refreshed.value.imageMask,
     };
     applyRuntimeTheme();
     await persist();
@@ -529,7 +530,6 @@ export const useThemeStore = defineStore("theme", () => {
         | "progressFps"
         | "density"
         | "speed"
-        | "clickRipple"
         | "mouseField"
         | "pauseFreeze"
         | "rainySeaLightningEnabled"
@@ -537,6 +537,7 @@ export const useThemeStore = defineStore("theme", () => {
         | "rainySeaWindAngleDeg"
         | "rainySeaDropScale"
         | "rainySeaForegroundRain"
+        | "coverFrameStyle"
       >
     >
   ) {
@@ -568,10 +569,6 @@ export const useThemeStore = defineStore("theme", () => {
         patch.speed !== undefined
           ? normalizeMainPlayerSpeed(patch.speed, mainPlayerTheme.value.speed)
           : mainPlayerTheme.value.speed,
-      clickRipple:
-        typeof patch.clickRipple === "boolean"
-          ? patch.clickRipple
-          : mainPlayerTheme.value.clickRipple,
       mouseField:
         typeof patch.mouseField === "boolean"
           ? patch.mouseField
@@ -606,6 +603,10 @@ export const useThemeStore = defineStore("theme", () => {
         typeof patch.rainySeaForegroundRain === "boolean"
           ? patch.rainySeaForegroundRain
           : mainPlayerTheme.value.rainySeaForegroundRain,
+      coverFrameStyle:
+        patch.coverFrameStyle === "liquid" || patch.coverFrameStyle === "frosted"
+          ? patch.coverFrameStyle
+          : mainPlayerTheme.value.coverFrameStyle,
     };
     await persist();
   }

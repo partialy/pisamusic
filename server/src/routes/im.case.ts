@@ -194,6 +194,23 @@ test("IM HTTP：鉴权隔离、no-store、防伪造字段、双端收发审计�
       body: { clientMessageId: "http-u-3", content: "解禁后发送成功" },
     });
     assert.equal(afterUnmute.body.data.message.seq, 3);
+
+    // 7. 作者与 Admin 查看用户详情；普通用户调用应返回 403；占位邮箱 @phone.invalid 应归一化为空串
+    await db.execute("UPDATE users SET phone = ? WHERE id = ?", ["13800138000", "im-user"]);
+    await req("/api/im/users/im-user/detail", { auth: userToken, expected: 403 });
+    const authorDetail = await req("/api/im/users/im-user/detail", { auth: authorToken });
+    assert.equal(authorDetail.body.data.userId, "im-user");
+    assert.equal(authorDetail.body.data.phone, "13800138000");
+    assert.ok(authorDetail.body.data.username);
+    assert.ok(authorDetail.body.data.email);
+
+    await db.execute("UPDATE users SET email = ? WHERE id = ?", ["13800138000@phone.invalid", "im-user"]);
+    const adminDetail = await req("/api/admin/im/users/im-user/detail", { auth: adminToken });
+    assert.equal(adminDetail.body.data.userId, "im-user");
+    assert.equal(adminDetail.body.data.phone, "13800138000");
+    assert.equal(adminDetail.body.data.email, "");
+
+    await req("/api/im/users/not-exists-uid/detail", { auth: authorToken, expected: 404 });
   } finally {
     server.close();
     await db.close();

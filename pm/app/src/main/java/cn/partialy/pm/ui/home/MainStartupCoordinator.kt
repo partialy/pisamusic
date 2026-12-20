@@ -74,14 +74,19 @@ class MainStartupCoordinator(
     private val appUpdateInstaller = AppUpdateInstaller(
         activity = activity,
         callbacks = object : AppUpdateInstaller.Callbacks {
-            override fun onDownloadProgress(downloading: Boolean, progress: Int, text: String) {
+            override fun onDownloadProgress(
+                downloading: Boolean,
+                progress: Int,
+                text: String,
+                isBackup: Boolean,
+            ) {
                 activity.runOnUiThread {
-                    updateSheetHandle?.updateDownloadProgress(downloading, progress, text)
+                    updateSheetHandle?.updateDownloadProgress(downloading, progress, text, isBackup)
                 }
             }
 
             override fun onError(message: String) {
-                showStartupErrorDialog(message)
+                PmMessage.error(activity, message)
             }
 
             override fun onMessage(message: String) {
@@ -469,14 +474,24 @@ class MainStartupCoordinator(
                 latestDownloadUrl = info.downloadUrl
                 latestOfficialUrl = info.officialUrl
                 updateSheetHandle?.dismiss()
-                updateSheetHandle = SplashActionBottomSheet.showUpdate(
+                val handle = SplashActionBottomSheet.showUpdate(
                     activity = activity,
                     latestVersion = info.latestVersion,
                     updateTime = info.updateTime,
                     updateContent = info.updateContent,
                     forceUpdate = info.forceUpdate,
+                    backupDownloadAvailable = info.hasBackupDownload(),
                     onUpdateClick = {
                         appUpdateInstaller.startDownload(latestDownloadUrl)
+                    },
+                    onBackupClick = if (info.hasBackupDownload()) {
+                        {
+                            appUpdateInstaller.requestBackupDownload(info) {
+                                configManager.resolveBackupDownloadUrl(it)
+                            }
+                        }
+                    } else {
+                        null
                     },
                     onOfficialClick = {
                         openOfficialSite()
@@ -496,18 +511,21 @@ class MainStartupCoordinator(
                                         presentSheet(latest.copy(forceUpdate = true))
                                         return@fold
                                     }
+                                    appUpdateInstaller.bindProgressBannerDialog(null)
                                     updateSheetHandle?.dismiss()
                                     updateSheetHandle = null
                                     if (cont.isActive) cont.resume(true)
                                 },
                                 onFailure = { err ->
                                     if (err.isServiceUnavailable()) {
+                                        appUpdateInstaller.bindProgressBannerDialog(null)
                                         updateSheetHandle?.dismiss()
                                         updateSheetHandle = null
                                         navigateToServiceUnavailableIntercept(err)
                                         if (cont.isActive) cont.resume(false)
                                         return@fold
                                     }
+                                    appUpdateInstaller.bindProgressBannerDialog(null)
                                     updateSheetHandle?.dismiss()
                                     updateSheetHandle = null
                                     if (cont.isActive) cont.resume(true)
@@ -516,6 +534,8 @@ class MainStartupCoordinator(
                         }
                     },
                 )
+                updateSheetHandle = handle
+                appUpdateInstaller.bindProgressBannerDialog(handle.dialog)
             }
 
             presentSheet(initialInfo)

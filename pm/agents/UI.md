@@ -7,6 +7,14 @@
 - **通用聚焦式功能引导（强制复用）**：位于 `pm/app/src/main/java/cn/partialy/pm/ui/guide/`（`PmFeatureGuide`、`PmFeatureGuideOverlay`、`FeatureGuideSpec`、`FeatureGuideMaskView`、`FeatureGuidePositioner`、`FeatureGuidePrefs`、`FeatureGuideCoordinator`、`FeatureGuideMotion`）。后续所有新功能聚焦式遮罩引导统一复用 `PmFeatureGuide.show()` / `complete()`，禁止在业务页面自行实现遮罩或截屏高亮。组件挂载于 Activity 根级 `decorView`，原生 Canvas + `EVEN_ODD` 真实 View 镂空（多目标 `Path.Op.UNION` 合并防重叠反色），支持 `BlockAll` / `PassThroughTarget` 真实手势透传、上/下/左/右/自动定位与指向箭头、Insets 安全区、昼夜主题及独立 `pm_feature_guides` 持久化（仅用户确认/关闭/返回/业务完成记录，切后台/销毁不误标）。Debug 页 `DevDebugActivity` 提供单目标透传预览、多目标拦截预览与引导记录重置入口。
 - **导航栏焕新 V2**：`PmFloatingBottomNavView` + `MainBottomChromeController` + `BottomNavStyleSettingsBottomSheet` + `BottomNavFeatureGuide`。配置版本号 `bottom_nav_config_version = 2` 执行一次性迁移（老版本首次升级与全新安装均只迁移一次为：单岛、迷你播放器非常驻、封面长按打开播放界面、点击/长按/拖动触感全开；迁移完成后用户主动切回经典或改任意项均不再被重置）。经典/单岛/双岛底栏全部支持 300ms 长按呼出「导航栏设置」Sheet；设置内所有分段器采用「左标题 + 右分段器」布局，常驻开启时「打开播放界面」置灰且点击提示无需设置。底栏首次焕新引导（`bottom_nav_refresh_v2`）在 `MainStartupCoordinator.onStartupFinished` 且无启动弹窗/权限请求/跳转动作/侧栏遮挡时以 `PassThroughTarget` 展示，长按打开设置时调用 `BottomNavFeatureGuide.complete()` 永久收口。
 
+## 底栏效果
+
+- 「外观设置」与长按底栏打开的「导航栏设置」共用 `SettingsPrefs.BottomNavEffect`，可选磨砂、液态玻璃、经典。默认磨砂。旧开关开启映射为磨砂，关闭映射为经典。设置改动即时刷新底栏，外观设置返回首页时热同步。
+- 单岛和双岛在 API 33+ 使用 1:1 原生分辨率的 `PmBottomNavLens` 绘制 Regular 高透透镜（逆幂折射压缩环、轻量边缘柔化、三通道物理色散、Vibrancy 提饱和、浅/深色逐像素自适应染色及对角双瓣边缘亮线），移除静态 1dp 描边，复用 `PmFeatheredGlassView` 的失效通知、自身分支排除和播放页转场偏移。API 31–32 使用实时磨砂，API 29–30 使用原有降级底色。焕新布局的经典通栏在选液态玻璃时沿用磨砂，继续响应边缘羽化。经典效果使用实底。
+- 液态玻璃模式下，选中指示由挂载在 `PmFloatingBottomNavView` 顶层的 `PmBottomNavLiquidDroplet`（1:1 AGSL 真折射玻璃滴覆盖层，脱离卡片 `clipToOutline` 裁切）接管，并由纯 Kotlin 6 通道阻尼弹簧物理引擎 `PmLiquidSpringPhysics` 统一驱动：静止态保持轻灰/微白轻透且内部文字锐利（仅录制目标底栏），按压、点击切换与拖动时果冻膨大并自然溢出底栏上下左右边缘，按局部包围盒双层录制外部真实背景与目标底栏，呈现厚水晶折射压缩环、中心微放大、彩虹色散、内壁反光环与外侧悬浮投影，拖出两端时橡皮筋挤压回弹；单岛滑过中央黑胶封面时平滑收拢淡化并弱化折射。磨砂与经典模式沿用轻量 `PmBottomNavIndicator`。
+- 「动态边缘高光」由 `SettingsPrefs.isBottomNavLiquidSensorHighlightEnabled` 控制（默认开启），外观设置与导航栏设置双入口联动，仅单/双岛 + 液态玻璃 + API 33+ 可用。`PmGlassLightController` 以引用计数共享重力传感器，仅首页前台可见时注册；切后台、省电模式或系统关闭动画时自动停用并回归默认对角光源。
+- 验收时检查两处入口的选择同步、动态边缘高光开关、浅深色、单岛与双岛、单岛穿越中央封面、经典通栏、快速滚动、播放页转场及 Android 13 以下降级。
+
 ## 原生快捷动作 V2（2026-12-13）
 
 - 快捷动作模块位于 `pm/app/src/main/java/cn/partialy/pm/action/`：`PmActionSchema.kt` 由 `shared/pm-action/generate.mjs` 生成，`PmActionProtocol.kt` 校验 `paramConstraints` 与 `valuePlatforms`，`PmActionRegistry.kt` 统一收口 `supports()` 与 `execute()`，杜绝声明支持但无运行态实现。
@@ -21,7 +29,7 @@
 
 - 本文件只维护手机端实现规则；PC、Admin、Server 规范见[根模块索引](../../AGENTS.md)。
 - 修改跨端接口、账号、同步、分享、一起听、发布等公共行为时，按需阅读[跨模块契约](../../agents/CROSS_MODULE.md)对应章节；后端修改另读 [Server 入口](../../server/AGENTS.md)。
-- 手机端新页面与界面重构的视觉、配色、淡蓝白顶底渐变、双范式顶栏磨砂/边缘羽化及外观设置联动规范，以 [UI 设计规范](../UI_DESIGN_SPEC.md)（`pm/UI_DESIGN_SPEC.md`）为准；「设置 → 外观设置」统一维护【布局模式】（`SettingsPrefs.LayoutMode`：经典 `Classic` / 焕新 `Refreshed`，默认焕新）、【启动页配色】（`SettingsPrefs.SplashColorScheme`：晴空蓝 `Sky`[默认] / 丁香紫 `Violet` / 翡翠绿 `Emerald` / 珊瑚红 `Rose`，仅焕新布局模式生效，经典模式置灰禁用）、「顶栏磨砂」开关、「底栏磨砂」开关（默认开，仅焕新主界面原生底栏生效）；「设置 → 播放器设置」维护【迷你播放器】独立分组（「迷你播放器底盘」4 模式：经典实底 / 纯毛玻璃 / 气泡水 + 毛玻璃[全新默认] / 气泡水纯底，兼容旧开关迁移；「气泡水色调」冰川气泡蓝 / 薄荷苏打 / 蜜桃汽水 / 跟随封面主色 / 自定义；「气泡水高级设置」含头部 52dp 模拟预览、色调与双色选取、6 项物理参数、30/60/90/120/不限渲染帧率（默认 30fps）及定时波纹频率（较快 3s / 推荐 5s / 较慢 8s / 关闭，仅实际播放时从封面位置定时扩散，暂停或缓冲时重置计时，手动点击水波不受影响））、「边缘羽化」开关与 `10–40dp`「羽化程度」设置。后续所有既有页面的焕新改造均须**保留原有经典布局实现**、**新建独立焕新实现**并按 `SettingsPrefs.getLayoutMode(context)` 路由且支持 `onResume()` 免重启热切换（复用 `PmFeatheredGlassView` / `PmTopAmbientBackdropView` 与 `SettingsPrefs`）。
+- 手机端新页面与界面重构的视觉、配色、淡蓝白顶底渐变、双范式顶栏磨砂/边缘羽化及外观设置联动规范，以 [UI 设计规范](../UI_DESIGN_SPEC.md)（`pm/UI_DESIGN_SPEC.md`）为准；「设置 → 外观设置」统一维护【启动页配色】（`SettingsPrefs.SplashColorScheme`：晴空蓝 `Sky`[默认] / 丁香紫 `Violet` / 翡翠绿 `Emerald` / 珊瑚红 `Rose`）、「顶栏磨砂」开关、「底栏效果」（见[底栏效果](#底栏效果)）；「设置 → 播放器设置」维护【迷你播放器】独立分组（「迷你播放器底盘」5 模式：经典实底 / 纯毛玻璃 / 液态玻璃 / 气泡水 + 毛玻璃[全新默认] / 气泡水纯底，兼容旧开关迁移；「气泡水色调」冰川气泡蓝 / 薄荷苏打 / 蜜桃汽水 / 跟随封面主色 / 自定义；「气泡水高级设置」含头部 52dp 模拟预览、色调与双色选取、6 项物理参数、30/60/90/120/不限渲染帧率（默认 30fps）及定时波纹频率（较快 3s / 推荐 5s / 较慢 8s / 关闭，仅实际播放时从封面位置定时扩散，暂停或缓冲时重置计时，手动点击水波不受影响））、「边缘羽化」开关与 `10–40dp`「羽化程度」设置。原「布局模式」与经典布局已于 2026-12-20 清理，统一使用焕新布局（复用 `PmFeatheredGlassView` / `PmTopAmbientBackdropView` 与 `SettingsPrefs`）。
 - 新构建 `pm` UI 界面、弹窗、表单、列表行、按钮、开关、卡片等视觉或交互单元前，先查看 [组件索引](../components.md)；有同款或近似 UI 时优先复用对应 layout、drawable、style、Kotlin 封装或交互模式，只有没有合适参考时才新建，新建可复用 UI 后同步补充该索引。
 - 三方账号管理的未登录行在 48dp 头像区内居中显示 `FireflySourceSegments` 彩标。已登录行与账号菜单使用圆形账号头像，加载中、缺失或失败时使用 Pisa Music 品牌图标 `ic_pm_icon`，状态标签由 `SongSourceTagBinder` 绑定。
 - 全页和内容区的状态统一复用 `PmStateIllustrationView`（纯插画）、`PmStateMessageView`（插画＋空态文案）、`PmPageErrorView`（页面错误＋操作）。列表成功无数据用 `LIST_EMPTY`，有效查询或主动筛选无匹配用 `SEARCH_EMPTY`，未筛选的收藏为空用 `FAVORITE_EMPTY`。明确网络断开、DNS、连接或超时失败用 `NETWORK`，业务、HTTP、配置和其余失败用 `ERROR`。首屏加载完成后才判断空态；有内容时保留内容，刷新失败或分页失败沿用轻提示或页脚。
@@ -29,7 +37,7 @@
 
 本文件用于指导 Codex / Claude Code 在 `pm/` 手机端 App 项目内协作。外层总规则见 `../AGENTS.md`。
 
-- 少量固定互斥选项需要滑动选中胶囊时必须复用 `PmSegmentedControl`；与横向独立筛选胶囊 `PmCapsuleStripView` 区分，尺寸及主题资源使用 `PmSegmentStyle` 配置，可选 `PmSegmentTagStyle` 彩色短标签，状态由业务单向驱动。萤火授权使用 44dp 全宽、明细筛选 32dp，KG/WY/QQ 标签及列表共用 `FireflySourceSegments`。统一使用 Compact 28dp、Standard 32dp、Large 44dp 样式；多项或大字体采用横向滚动自然宽度；禁止新增独立 MaterialButtonToggleGroup 或手动选中背景分段器，页面级 ViewPager2 文字 Tab 及独立筛选条继续使用原组件。
+- 少量固定互斥选项需要滑动选中胶囊时必须复用 `PmSegmentedControl`；与横向独立筛选胶囊 `PmCapsuleStripView` 区分，尺寸及主题资源使用 `PmSegmentStyle` 配置，可选 `PmSegmentTagStyle` 彩色短标签，状态由业务单向驱动。保留原版选中胶囊样式与 240ms 滑移过渡，并支持按住当前选中胶囊横向拖动跟手切项（松手严格交由业务决定是否切换，否则吸附回原项）。萤火授权使用 44dp 全宽、明细筛选 32dp，KG/WY/QQ 标签及列表共用 `FireflySourceSegments`。统一使用 Compact 28dp、Standard 32dp、Large 44dp 样式；多项或大字体采用横向滚动自然宽度；禁止新增独立 MaterialButtonToggleGroup 或手动选中背景分段器，页面级 ViewPager2 文字 Tab 及独立筛选条继续使用原组件。
 
 ## BottomSheet 高度与确认交互（强制）
 - 带固定确认、保存、取消等操作栏且内容可能超高的 Sheet 统一使用 `PmSheetLayout`，直接滚动子项标记 `android:tag="pm_sheet_body"`，其余直接子项先测量并保留自然高度；底部胶囊按钮保持 44dp。短内容仍 wrap_content，长内容只收缩滚动区。不得在 post/GlobalLayout 中读取已被裁切的底栏高度反推列表高度。
@@ -116,7 +124,7 @@
 
 ## 设置中心焕新（2026-12-07）
 
-- SettingsActivity、SubSettingsActivity 与缓存/同步/导入导出/歌词颜色/状态栏歌词页面按 SettingsPrefs.LayoutMode 双轨加载原经典 XML 和独立 *_refreshed.xml；布局切换后原业务配置、入口、权限检查、数据与播放行为保持不变。设置首页焕新为共享页内搜索、账号信息、无独立底色的全宽分组，顶栏按「我的」三层磨砂叠加与滚动策略；二级页共享 SubSettingsItem 与 SubSettingsAdapter，SettingsSectionGrouping 对经典与焕新统一展示功能分组，未知设置项原样保留。复杂页使用现有通栏控件、灰底说明及与首页统一的三层磨砂顶栏。
+- SettingsActivity、SubSettingsActivity 与缓存/同步/导入导出/歌词颜色/状态栏歌词等设置页面统一加载独立 *_refreshed.xml（经典布局已移除），原业务配置、入口、权限检查、数据与播放行为保持不变。设置首页焕新为共享页内搜索、账号信息、无独立底色的全宽分组，顶栏按「我的」三层磨砂叠加与滚动策略；二级页共享 SubSettingsItem 与 SubSettingsAdapter，SettingsSectionGrouping 统一展示功能分组，未知设置项原样保留。复杂页使用现有通栏控件、灰底说明及与首页统一的三层磨砂顶栏。
 - 设置搜索仅本地，SettingsSearchIndex 维护真实标题、稳定 item ID、路径及深层 View ID；新增或删除设置项时同步索引和可见性条件。音源质量/下载能力及 Debug 专属入口分别过滤。搜索只导航和高亮，不触发开关、清理或其他副作用。
 - SettingsHeaderController 复用 PmTopAmbientBackdropView、PmFeatheredGlassView 和现有 Insets 扩展，支持实时外观设置；SettingsBandController 复用同一 SettingsHeaderController；SettingsTargetPulse 采用 overlay 高亮避免覆盖控件背景。状态栏歌词采用原生经典/焕新布局与共享控件，不再使用 H5 或 JSBridge。
 - 焕新设置所有层使用 pm_glass_fallback_surface，与氛围渐变终点一致；首次布局前预留顶栏空间，RecyclerView 短列表保持透明顶栏，实际滚动以首条装饰边界为准。
@@ -135,7 +143,7 @@
 - Debug 包开发者调试提供独立模拟预览，复用生产 Banner API；不调用权限申请或真实消息接口。
 - 权限统一使用 `permission/PermissionRegistry` / `PmPermissionManager` 查询，`PermissionRequestController` 串行申请；首次引导只申请通知、音乐访问，全文件访问、相机、附近设备（车载蓝牙歌词）、悬浮窗、安装更新等按需由用户主动申请。照片选择器不扩大图库授权；已授权项只读，不在 App 内主动撤销。
 - `FirstLaunchPermissionCoordinator` 在启动阻塞检查和通知流程结束且 Main RESUMED、有窗口焦点后推进。V1 不可备份 AtomicFile 仅记录引导尝试和关闭，不记录真实授权。旧版升级缺少权限亦引导一次；拒绝不阻断在线播放或重复弹系统框，全部满足自动收起，上滑可永久关闭本轮引导。
-- 顶部通知统一使用 `ui/banner/PmNotificationBanner`（Activity 内按需挂载，与 PmMessage 互不替代）。16dp 无边框独立磨砂复用 PmFeatheredGlassView.NONE，卡片外触摸透传，队列去重、优先级与常驻挂起恢复，按前台可见时间计时；宿主销毁清理。不得为 App 内通知申请系统悬浮窗或新建后台服务。未来 App 消息复用 BannerSpec，业务已读状态不由卡片关闭事件自动变更。详见 [实施记录](../docs/2026-12-10-pm-permission-banner-v1-plan.md)。
+- 顶部通知统一使用 `ui/banner/PmNotificationBanner`（Activity 内按需挂载，与 PmMessage 互不替代）。16dp 无边框独立磨砂复用 PmFeatheredGlassView.NONE（API 33+ 按圆角启用 1:1 液态玻璃折射与对角双瓣高光，低版本回退磨砂；IM 18dp 消息横幅同步支持并在液态态隐藏静态描边），卡片外触摸透传，队列去重、优先级与常驻挂起恢复，按前台可见时间计时；宿主销毁清理。不得为 App 内通知申请系统悬浮窗或新建后台服务。未来 App 消息复用 BannerSpec，业务已读状态不由卡片关闭事件自动变更。详见 [实施记录](../docs/2026-12-10-pm-permission-banner-v1-plan.md)。
 
 ## 发现页原生 FAQ V2（2026-12-11）
 

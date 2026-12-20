@@ -3,6 +3,7 @@ package cn.partialy.pm.ui.banner
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Outline
+import android.os.Build
 import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
@@ -79,6 +80,8 @@ internal class PmNotificationBannerView(context: Context) : FrameLayout(context)
         glass.apply {
             featherEdge = PmFeatheredGlassView.FeatherEdge.NONE
             edgeFeatherEnabled = false
+            liquidCornerRadiusPx = corner
+            liquidGlassEnabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
             frostedGlassEnabled = true
             glassProgress = 1f
         }
@@ -110,6 +113,7 @@ internal class PmNotificationBannerView(context: Context) : FrameLayout(context)
     }
 
     override fun setSamplingEnabled(enabled: Boolean) {
+        glass.liquidGlassEnabled = enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
         glass.frostedGlassEnabled = enabled
         if (enabled) glass.notifyBackdropChanged()
     }

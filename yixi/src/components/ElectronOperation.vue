@@ -1,13 +1,13 @@
 <template>
   <div class="controller">
     <!-- 最小化 -->
-    <n-button secondary class="control-btn" @click="minimizeWindow" circle>
+    <n-button secondary class="control-btn refreshed-glass-btn" @click="minimizeWindow" circle>
       <template #icon>
         <n-icon :component="MiniWindowIcon" class="icon"></n-icon>
       </template>
     </n-button>
     <!-- 切换最大化,正常 -->
-    <n-button secondary class="control-btn" @click="toggleFullscreen" circle>
+    <n-button secondary class="control-btn refreshed-glass-btn" @click="toggleFullscreen" circle>
       <template #icon>
         <n-icon
           v-if="!isFullscreen"
@@ -18,7 +18,7 @@
       </template>
     </n-button>
     <!-- 关闭 -->
-    <n-button class="control-btn close" secondary @click="closeWindow" circle>
+    <n-button class="control-btn close refreshed-glass-btn" secondary @click="closeWindow" circle>
       <template #icon>
         <n-icon :component="CloseIcon" class="icon"></n-icon>
       </template>

@@ -389,7 +389,6 @@ export const schema = {
             "download_quality_wy": "网易云下载音质",
             "download_concurrency": "同时下载任务数",
             "theme_mode": "深浅色主题",
-            "layout_mode": "界面布局模式",
             "splash_color_scheme": "启动页配色",
             "header_frosted_glass": "顶栏磨砂",
             "bottom_nav_frosted_glass": "底栏磨砂",
@@ -466,7 +465,6 @@ export const schema = {
             ],
             "appearance": [
               "theme_mode",
-              "layout_mode",
               "splash_color_scheme",
               "header_frosted_glass",
               "bottom_nav_frosted_glass",
@@ -559,9 +557,6 @@ export const schema = {
               ]
             },
             "appearance": {
-              "layout_mode": [
-                "android"
-              ],
               "splash_color_scheme": [
                 "android"
               ],

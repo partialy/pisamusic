@@ -472,6 +472,8 @@
     <color name="mine_card_rose_icon_end">#F43F5E</color>
     <color name="mine_card_rose_accent">#E11D48</color>
     <color name="mine_card_rose_watermark">#14F43F5E</color>
+    <color name="mine_card_rose_divider">#1CE11D48</color>
+    <color name="mine_card_rose_cell_ripple">#14E11D48</color>
     <!-- Amber 琥珀橙 · 歌单收藏 -->
     <color name="mine_card_amber_start">#FFFBF0</color>
     <color name="mine_card_amber_center">#FFF2D6</color>

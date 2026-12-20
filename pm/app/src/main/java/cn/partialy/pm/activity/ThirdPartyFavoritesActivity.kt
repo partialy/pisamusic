@@ -1,0 +1,358 @@
+package cn.partialy.pm.activity
+
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.OnBackPressedCallback
+import androidx.annotation.OptIn
+import androidx.core.view.isVisible
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.media3.common.util.UnstableApi
+import androidx.recyclerview.widget.LinearLayoutManager
+import cn.partialy.pm.R
+import cn.partialy.pm.activity.base.BaseDownloadActivity
+import cn.partialy.pm.databinding.ActivityPlaylistDetailBinding
+import cn.partialy.pm.model.CanonicalPlaylist
+import cn.partialy.pm.model.SongInfo
+import cn.partialy.pm.player.history.QueueOriginMetadata
+import cn.partialy.pm.thirdpartyfav.ThirdPartyFavoriteAuthException
+import cn.partialy.pm.thirdpartyfav.ThirdPartyFavoriteRefreshResult
+import cn.partialy.pm.thirdpartyfav.ThirdPartyFavoriteSnapshot
+import cn.partialy.pm.thirdpartyfav.ThirdPartyFavoriteSource
+import cn.partialy.pm.thirdpartyfav.ThirdPartyFavoritesRepository
+import cn.partialy.pm.ui.dialog.PlaylistActionBottomSheet
+import cn.partialy.pm.ui.dialog.SongMoreMenu
+import cn.partialy.pm.ui.dialog.SongMoreMenuDependencies
+import cn.partialy.pm.ui.home.HomeMiniPlayerBinder
+import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
+import cn.partialy.pm.ui.message.MessageHandle
+import cn.partialy.pm.ui.message.PmMessage
+import cn.partialy.pm.ui.mine.playlistSongKey
+import cn.partialy.pm.ui.playlistdetail.BatchLongPressGuard
+import cn.partialy.pm.ui.playlistdetail.PlaylistDetailContentAdapter
+import cn.partialy.pm.ui.playlistdetail.PlaylistDetailHeaderController
+import cn.partialy.pm.ui.playlistdetail.PlaylistDetailInteractionController
+import cn.partialy.pm.ui.playlistdetail.PlaylistHeaderArtwork
+import cn.partialy.pm.ui.widget.observeSongListPlaybackState
+import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/** KG / WY / QQ 三方红心收藏详情页（远端只读镜像，红心操作仍写入本 App「我的收藏」）。 */
+@AndroidEntryPoint
+class ThirdPartyFavoritesActivity : BaseDownloadActivity() {
+
+    @Inject lateinit var thirdPartyFavoritesRepository: ThirdPartyFavoritesRepository
+    @Inject lateinit var playlistCollectionManager: PlaylistCollectionManager
+
+    private lateinit var source: ThirdPartyFavoriteSource
+    private lateinit var binding: ActivityPlaylistDetailBinding
+    private lateinit var headerController: PlaylistDetailHeaderController
+    private lateinit var contentAdapter: PlaylistDetailContentAdapter
+    private lateinit var interactionController: PlaylistDetailInteractionController
+    private var miniPlayerBinder: HomeMiniPlayerBinder? = null
+    private val batchLongPressGuard = BatchLongPressGuard()
+
+    private var latestSnapshot: ThirdPartyFavoriteSnapshot? = null
+    private var refreshing = false
+    private var manualLoadingHandle: MessageHandle? = null
+
+    private fun createContentAdapter() = PlaylistDetailContentAdapter(
+        onSongClick = ::playFromSong,
+        isSongLiked = { loveManager.isSongInLoveList(it) },
+        onLoveClick = { song ->
+            loveManager.toggleLikeStatus(song)
+            contentAdapter.notifySongChanged(song)
+        },
+        onMoreClick = ::openSongMoreMenu,
+        onSongLongClick = { song ->
+            openBatchSelection(initialSelectedKey = playlistSongKey(song))
+        },
+    )
+
+    @OptIn(UnstableApi::class)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        source = ThirdPartyFavoriteSource.fromWire(intent.getStringExtra(EXTRA_SOURCE)) ?: run {
+            finish()
+            return
+        }
+
+        binding = ActivityPlaylistDetailBinding.inflate(layoutInflater)
+        headerController = PlaylistDetailHeaderController(binding.playlistHeader)
+        setContentView(binding.root)
+
+        enableEdgeToEdgeSystemBars(lightStatusBarIcons = false, lightNavigationBarIcons = true)
+
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(enabled = true) {
+                override fun handleOnBackPressed() {
+                    if (::interactionController.isInitialized && interactionController.closeSearchIfOpen()) return
+                    finish()
+                }
+            },
+        )
+
+        val title = getString(source.titleRes)
+        binding.backButton.setOnClickListener { finish() }
+        binding.shareButton.isVisible = false
+        binding.moreButton.setOnClickListener {
+            PlaylistActionBottomSheet.show(
+                activity = this,
+                playlist = buildCanonicalPlaylist(),
+                onRefresh = ::triggerManualRefresh,
+                allowCollectAndShare = false,
+                refreshLabelRes = R.string.third_party_fav_refresh_action,
+            )
+        }
+
+        contentAdapter = createContentAdapter()
+        observeSongListPlaybackState(musicController, contentAdapter)
+        binding.recyclerView.apply {
+            layoutManager = LinearLayoutManager(this@ThirdPartyFavoritesActivity)
+            adapter = contentAdapter
+            itemAnimator = null
+        }
+
+        headerController.updateHeader(
+            title = title,
+            description = getString(source.introRes),
+            artwork = PlaylistHeaderArtwork.DrawableRes(R.drawable.my_favorites_cover_peach),
+            trackCountText = getString(R.string.playlist_zero_tracks),
+        )
+        headerController.setSearchEnabled(true)
+        headerController.updateCollectionState(
+            visible = true,
+            enabled = false,
+            collected = true,
+        )
+
+        val playAll: () -> Unit = {
+            contentAdapter.currentSongs.takeIf { it.isNotEmpty() }?.let { songs ->
+                musicController.setPlayListLazy(
+                    songs,
+                    startIndex = 0,
+                    origin = QueueOriginMetadata("third_party_fav_${source.wire}", title),
+                )
+            }
+        }
+        interactionController = PlaylistDetailInteractionController.attach(
+            activity = this,
+            binding = binding,
+            headerController = headerController,
+            contentAdapter = contentAdapter,
+            onPlayAll = playAll,
+            onToggleCollect = {},
+            onSearchRequested = null,
+            onBatchRequested = { openBatchSelection(initialSelectedKey = null) },
+        )
+
+        miniPlayerBinder = HomeMiniPlayerBinder(this, binding.homeMiniPlayer, musicController).apply {
+            setupClicks()
+            startObserving(this@ThirdPartyFavoritesActivity)
+        }
+
+        observeData()
+        checkAndAutoRefresh()
+    }
+
+    private fun observeData() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    thirdPartyFavoritesRepository.observeSource(source).collect { snapshot ->
+                        latestSnapshot = snapshot
+                        renderSnapshot(snapshot)
+                    }
+                }
+                launch {
+                    loveManager.loveListFlow.collect {
+                        contentAdapter.notifyDataSetChanged()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun renderSnapshot(snapshot: ThirdPartyFavoriteSnapshot) {
+        val newestCover = snapshot.songs.firstOrNull()?.coverUrl?.trim().orEmpty()
+        val artwork = if (newestCover.isBlank()) {
+            PlaylistHeaderArtwork.DrawableRes(R.drawable.my_favorites_cover_peach)
+        } else {
+            PlaylistHeaderArtwork.Remote(
+                newestCover,
+                R.drawable.my_favorites_cover_peach,
+                source = source.songType,
+            )
+        }
+        headerController.updateHeader(
+            artwork = artwork,
+            trackCountText = getString(R.string.playlist_track_count_compact, snapshot.songs.size),
+        )
+        if (!snapshot.hasSynced && refreshing) {
+            contentAdapter.showInitialLoading()
+        } else if (snapshot.hasSynced) {
+            contentAdapter.setStaticSongs(snapshot.songs, R.string.loved_songs_empty_hint)
+        }
+    }
+
+    private fun checkAndAutoRefresh() {
+        if (refreshing) return
+        if (!thirdPartyFavoritesRepository.isLoggedIn(source)) {
+            PmMessage.info(this, getString(R.string.mine_third_party_fav_login_required, source.badgeText))
+            return
+        }
+        refreshing = true
+        if (latestSnapshot?.hasSynced != true) {
+            contentAdapter.showInitialLoading()
+        }
+        lifecycleScope.launch {
+            val outcome = thirdPartyFavoritesRepository.refreshIfDue(source)
+            refreshing = false
+            if (isFinishing || isDestroyed) return@launch
+            if (outcome == null) {
+                latestSnapshot?.let(::renderSnapshot)
+                return@launch
+            }
+            outcome.fold(
+                onSuccess = { diff ->
+                    if (diff.changed) {
+                        PmMessage.success(this@ThirdPartyFavoritesActivity, formatDiffMessage(diff))
+                    }
+                },
+                onFailure = { error ->
+                    val msg = resolveErrorMessage(error)
+                    if (latestSnapshot?.hasSynced == true) {
+                        PmMessage.warning(this@ThirdPartyFavoritesActivity, msg)
+                    } else {
+                        contentAdapter.setFirstPageFailed(error)
+                        PmMessage.warning(this@ThirdPartyFavoritesActivity, msg)
+                    }
+                },
+            )
+        }
+    }
+
+    private fun triggerManualRefresh() {
+        if (refreshing) {
+            PmMessage.info(this, R.string.third_party_fav_refreshing)
+            return
+        }
+        refreshing = true
+        manualLoadingHandle?.dismiss()
+        manualLoadingHandle = PmMessage.loading(this, getString(R.string.third_party_fav_refreshing))
+        lifecycleScope.launch {
+            val result = thirdPartyFavoritesRepository.refreshNow(source)
+            refreshing = false
+            manualLoadingHandle?.dismiss()
+            manualLoadingHandle = null
+            if (isFinishing || isDestroyed) return@launch
+            result.fold(
+                onSuccess = { diff ->
+                    if (!diff.changed) {
+                        PmMessage.info(this@ThirdPartyFavoritesActivity, R.string.third_party_fav_up_to_date)
+                    } else {
+                        PmMessage.success(this@ThirdPartyFavoritesActivity, formatDiffMessage(diff))
+                    }
+                },
+                onFailure = { error ->
+                    val msg = resolveErrorMessage(error)
+                    if (latestSnapshot?.hasSynced != true) {
+                        contentAdapter.setFirstPageFailed(error)
+                    }
+                    PmMessage.warning(this@ThirdPartyFavoritesActivity, msg)
+                },
+            )
+        }
+    }
+
+    private fun formatDiffMessage(diff: ThirdPartyFavoriteRefreshResult): String {
+        val parts = buildList {
+            if (diff.addedCount > 0) add(getString(R.string.third_party_fav_diff_added, diff.addedCount))
+            if (diff.removedCount > 0) add(getString(R.string.third_party_fav_diff_removed, diff.removedCount))
+            if (diff.updatedCount > 0) add(getString(R.string.third_party_fav_diff_updated, diff.updatedCount))
+        }
+        val detail = if (parts.isEmpty()) getString(R.string.third_party_fav_up_to_date) else parts.joinToString("、")
+        return getString(R.string.third_party_fav_synced_summary, detail)
+    }
+
+    private fun resolveErrorMessage(error: Throwable): String = when (error) {
+        is ThirdPartyFavoriteAuthException -> error.message ?: getString(R.string.mine_third_party_fav_login_required, source.badgeText)
+        else -> error.message?.takeIf { it.isNotBlank() } ?: getString(R.string.third_party_fav_refresh_failed)
+    }
+
+    private fun buildCanonicalPlaylist(): CanonicalPlaylist = CanonicalPlaylist(
+        id = source.batchPlaylistId(),
+        source = source.wire,
+        name = getString(source.titleRes),
+        desc = getString(source.introRes),
+        cover = contentAdapter.currentSongs.firstOrNull()?.coverUrl?.trim().orEmpty(),
+        song_count = contentAdapter.currentSongs.size,
+    )
+
+    private fun openBatchSelection(initialSelectedKey: String?) {
+        if (isFinishing || isDestroyed || !batchLongPressGuard.acquire()) return
+        val songs = contentAdapter.currentSongs
+        OnlinePlaylistBatchActivity.start(
+            context = this,
+            source = source.songType,
+            playlistId = source.batchPlaylistId(),
+            title = getString(source.titleRes),
+            songs = songs,
+            total = songs.size,
+            initialSelectedKey = initialSelectedKey,
+            snapshotComplete = true,
+        )
+    }
+
+    private fun openSongMoreMenu(song: SongInfo) {
+        SongMoreMenu.show(
+            this,
+            song,
+            SongMoreMenuDependencies(
+                musicController = musicController,
+                loveManager = loveManager,
+                playlistCollectionManager = playlistCollectionManager,
+                onDownloadClick = { startSongDownloadFlow(it) },
+            ),
+        )
+    }
+
+    private fun playFromSong(song: SongInfo) {
+        val songs = contentAdapter.currentSongs
+        val index = songs.indexOfFirst { it.id == song.id && it.type == song.type }
+        if (index < 0) return
+        musicController.setPlayListLazy(
+            songs,
+            startIndex = index,
+            origin = QueueOriginMetadata("third_party_fav_${source.wire}", getString(source.titleRes)),
+        )
+    }
+
+    override fun onDestroy() {
+        manualLoadingHandle?.dismiss()
+        manualLoadingHandle = null
+        if (::interactionController.isInitialized) interactionController.dispose()
+        if (::headerController.isInitialized) headerController.dispose()
+        miniPlayerBinder?.onDestroy()
+        miniPlayerBinder = null
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val EXTRA_SOURCE = "third_party_fav_source"
+
+        fun start(context: Context, source: ThirdPartyFavoriteSource) {
+            AppActivityTransitions.startMiniPlayerPage(
+                context,
+                Intent(context, ThirdPartyFavoritesActivity::class.java).apply {
+                    putExtra(EXTRA_SOURCE, source.wire)
+                },
+            )
+        }
+    }
+}

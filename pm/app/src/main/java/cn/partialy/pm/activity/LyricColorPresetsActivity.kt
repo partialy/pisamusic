@@ -24,7 +24,7 @@ import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.ui.settings.SettingsHeaderController
 import com.google.android.material.color.MaterialColors
 import cn.partialy.pm.activity.base.BaseActivity
-import cn.partialy.pm.databinding.ActivityLyricColorPresetsBinding
+import cn.partialy.pm.databinding.ActivityLyricColorPresetsRefreshedBinding
 import cn.partialy.pm.databinding.ItemLyricColorGroupBinding
 import cn.partialy.pm.databinding.ItemLyricColorPillBinding
 import cn.partialy.pm.ui.dialog.ColorPickerBottomSheet
@@ -51,8 +51,7 @@ import kotlin.math.roundToInt
 class LyricColorPresetsActivity : BaseActivity() {
 
     private var header: SettingsHeaderController? = null
-    private lateinit var layoutMode: SettingsPrefs.LayoutMode
-    private lateinit var binding: ActivityLyricColorPresetsBinding
+    private lateinit var binding: ActivityLyricColorPresetsRefreshedBinding
     private var styleId: LyricEffectStyleId = LyricEffectStyleId.DEFAULT
     private var focusSlotKey: String? = null
     private var sourceMode = LyricStyleParamsMode.PLAYER
@@ -69,15 +68,8 @@ class LyricColorPresetsActivity : BaseActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        layoutMode = SettingsPrefs.getLayoutMode(this)
-        if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
-            val root = layoutInflater.inflate(R.layout.activity_lyric_color_presets_refreshed, null)
-            binding = ActivityLyricColorPresetsBinding.bind(root.findViewById(R.id.colorManagerRoot))
-            setContentView(root)
-        } else {
-            binding = ActivityLyricColorPresetsBinding.inflate(layoutInflater)
-            setContentView(binding.root)
-        }
+        binding = ActivityLyricColorPresetsRefreshedBinding.inflate(layoutInflater)
+        setContentView(binding.root)
         super.onCreate(savedInstanceState)
 
         styleId = LyricEffectStyleId.fromId(intent.getStringExtra(EXTRA_STYLE_ID))
@@ -85,9 +77,7 @@ class LyricColorPresetsActivity : BaseActivity() {
         focusSlotKey = intent.getStringExtra(EXTRA_FOCUS_SLOT_KEY)?.takeIf { it.isNotBlank() }
 
         onBackPressedDispatcher.addCallback(this, editBackCallback)
-        if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
-            header = SettingsHeaderController(this, binding.root, binding.colorManagerScroll)
-        } else setupSystemBars()
+        header = SettingsHeaderController(this, binding.root, binding.colorManagerScroll)
         setupHeader()
         renderGroups()
         focusSlotIfNeeded()
@@ -95,10 +85,6 @@ class LyricColorPresetsActivity : BaseActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (layoutMode != SettingsPrefs.getLayoutMode(this)) {
-            recreate()
-            return
-        }
         header?.refresh()
     }
 
@@ -109,27 +95,6 @@ class LyricColorPresetsActivity : BaseActivity() {
         focusAnimator?.cancel()
         focusAnimator = null
         super.onDestroy()
-    }
-
-    private fun setupSystemBars() {
-        val isNight = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-            Configuration.UI_MODE_NIGHT_YES
-        enableEdgeToEdgeSystemBars(lightStatusBarIcons = !isNight, lightNavigationBarIcons = !isNight)
-        val baseScrollBottomPadding = dp(28f)
-        binding.colorManagerRoot.applySystemBarsInsets { insets ->
-            binding.colorManagerRoot.setPadding(
-                insets.left,
-                insets.top,
-                insets.right,
-                0,
-            )
-            binding.colorManagerScroll.setPadding(
-                0,
-                dp(4f),
-                0,
-                baseScrollBottomPadding + insets.bottom,
-            )
-        }
     }
 
     private fun setupHeader() {

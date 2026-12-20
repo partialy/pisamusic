@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
@@ -32,6 +33,7 @@ import cn.partialy.pm.ui.widget.MiniPlayerBackdropMode
 import cn.partialy.pm.ui.widget.MiniPlayerWaterPalette
 import cn.partialy.pm.ui.widget.MiniPlayerWaterTintMode
 import cn.partialy.pm.ui.widget.PlaybackButtonStateRenderer
+import cn.partialy.pm.ui.widget.PmFeatheredGlassView
 import cn.partialy.pm.utils.AudioEmbeddedArtReader
 import cn.partialy.pm.utils.SongCoverUrl
 import coil.load
@@ -132,6 +134,7 @@ internal class MiniPlayerSettingsPreviewController(
         preview.miniPlayerWaterView.onPaletteInterpolated = null
         preview.miniPlayerWaterView.setActive(false)
         preview.miniPlayerWaterView.release()
+        preview.miniPlayerGlassView.bindBackdropSource(null, null)
         preview.miniPlayerProgressRing.setActive(false)
         preview.miniPlayerProgressRing.release()
         coverMotion.release()
@@ -205,6 +208,9 @@ internal class MiniPlayerSettingsPreviewController(
         val safe = lastConfig
         val mode = safe.backdropMode
         if (mode.isWaterEnabled) {
+            preview.miniPlayerGlassView.liquidGlassEnabled = false
+            preview.miniPlayerGlassView.bindBackdropSource(null, null)
+            preview.miniPlayerGlassView.isVisible = false
             preview.miniPlayerWaterView.isVisible = true
             preview.miniPlayerCard.setCardBackgroundColor(Color.TRANSPARENT)
             preview.miniPlayerCard.cardElevation = 0f
@@ -219,10 +225,34 @@ internal class MiniPlayerSettingsPreviewController(
             val palette = resolvePalette(safe)
             preview.miniPlayerWaterView.setTargetPalette(palette, animate = animatePalette)
             if (!animatePalette) applyAccent(palette)
-        } else {
+        } else if (mode == MiniPlayerBackdropMode.LIQUID_GLASS && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             preview.miniPlayerWaterView.setActive(false)
             preview.miniPlayerWaterView.isVisible = false
-            val isGlass = mode == MiniPlayerBackdropMode.GLASS
+            preview.miniPlayerCard.setCardBackgroundColor(Color.TRANSPARENT)
+            preview.miniPlayerCard.cardElevation = 0f
+            preview.miniPlayerCard.foreground = null
+            preview.miniPlayerGlassView.featherEdge = PmFeatheredGlassView.FeatherEdge.NONE
+            preview.miniPlayerGlassView.edgeFeatherEnabled = false
+            preview.miniPlayerGlassView.liquidGlassEnabled = true
+            preview.miniPlayerGlassView.frostedGlassEnabled = true
+            preview.miniPlayerGlassView.setSurfaceColors(
+                tintColor = ContextCompat.getColor(activity, R.color.mini_player_glass_surface),
+                fallbackColor = ContextCompat.getColor(activity, R.color.home_mini_player_bg),
+            )
+            preview.miniPlayerGlassView.glassProgress = 1f
+            preview.miniPlayerGlassView.isVisible = true
+            val exclude = preview.miniPlayerCard.parent as? View
+            val source = exclude?.parent as? View
+            preview.miniPlayerGlassView.bindBackdropSource(source, exclude)
+            preview.miniPlayerGlassView.notifyBackdropChanged()
+            applyAccent(MiniPlayerWaterPalette.ICE_BLUE)
+        } else {
+            preview.miniPlayerGlassView.liquidGlassEnabled = false
+            preview.miniPlayerGlassView.bindBackdropSource(null, null)
+            preview.miniPlayerGlassView.isVisible = false
+            preview.miniPlayerWaterView.setActive(false)
+            preview.miniPlayerWaterView.isVisible = false
+            val isGlass = mode == MiniPlayerBackdropMode.GLASS || mode == MiniPlayerBackdropMode.LIQUID_GLASS
             preview.miniPlayerCard.setCardBackgroundColor(
                 ContextCompat.getColor(
                     activity,

@@ -159,25 +159,7 @@ class NfcCenterActivity : SubSettingsActivity() {
     }
 
     override fun createSettingsSections(): List<SubSettingsSection> {
-        val adapter = NfcAdapter.getDefaultAdapter(this)
         val sections = mutableListOf<SubSettingsSection>()
-        if (!isRefreshedLayout) {
-            sections += SubSettingsSection(
-                id = "nfc_status",
-                title = "设备状态",
-                tone = SettingsTone.SKY,
-                items = listOf(
-                    SubSettingsItem.Navigation(
-                        id = "hardware",
-                        title = "NFC 状态",
-                        value = if (adapter == null) "设备不支持" else if (adapter.isEnabled) "已开启" else "未开启",
-                        summary = "碰一碰，即刻听。建议在亮屏解锁状态下使用。",
-                        iconRes = R.drawable.ic_nfc_24,
-                        iconTone = SettingsTone.SKY,
-                    ),
-                ),
-            )
-        }
         sections += SubSettingsSection(
             id = "nfc_actions",
             title = "音乐贴纸",

@@ -15,6 +15,7 @@ import {
   type ImUnreadSummaryDto,
   type ImUploadProgressEvent,
   type ImUserConfigDto,
+  type ImUserDetailDto,
 } from "@/types/im";
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import defaultAvatarImg from "@/assets/pisamusic_icon_1024.png";
@@ -1171,6 +1172,10 @@ export const useImStore = defineStore("im", () => {
     }
   }
 
+  async function getUserDetail(userId: string): Promise<ImUserDetailDto> {
+    return await window.electronAPI.getImUserDetail(userId);
+  }
+
   function openImagePreview(conversationId: string, messageId: string) {
     previewImageState.value = { visible: true, conversationId, messageId };
   }
@@ -1221,6 +1226,7 @@ export const useImStore = defineStore("im", () => {
     moderateMessage,
     muteUser,
     unmuteUser,
+    getUserDetail,
     markConversationRead,
     openImagePreview,
     closeImagePreview,

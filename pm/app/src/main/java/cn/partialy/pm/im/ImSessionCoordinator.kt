@@ -431,6 +431,10 @@ class ImSessionCoordinator(
         return cleared
     }
 
+    suspend fun getUserDetail(userId: String): ImUserDetailDto {
+        return repository.getUserDetail(userId)
+    }
+
     private fun updateConversationMuteLocally(userId: String, mute: ImMuteInfo) {
         synchronized(convLock) {
             val current = _conversations.value

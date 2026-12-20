@@ -3,9 +3,6 @@ import { Router } from "express";
 import type { Request } from "express";
 
 import {
-  type AppConfig,
-  type ReleaseConfig,
-  type ReleaseInfo,
   readAppConfig,
   readActiveDesktopUpdateAsset,
   readPublishedDesktopBlockmap,
@@ -17,6 +14,13 @@ import { tokenFromRequest, verifyUserToken } from "../middleware/requireUserJwt"
 import { resolveUserPermissions } from "../db/userPermissionStore";
 import { applyUserPermissionsToBootstrap, getPublicUserPermissionsPayload } from "../services/userPermissionService";
 import { releaseStorageUrl } from "../services/storage/objectStorage";
+import {
+  UpdateDownloadProxyError,
+  decorateAppUpdateWithBackupProxy,
+  decorateDesktopUpdaterConfigWithBackupProxy,
+  decorateReleaseForBackupCheck,
+  resolveReleaseProxyDownloadUrl,
+} from "../services/storage/updateDownloadProxyService";
 import { readPublicAnnouncements } from "../services/announcementService";
 import { readFeedbackFormConfig } from "../services/feedbackFormConfigService";
 import { AnnouncementDeliveryError } from "../services/announcementDelivery";
@@ -85,37 +89,30 @@ function toAbsoluteUrl(url: string, req: Request): string {
   return baseUrl ? `${baseUrl}${url}` : url;
 }
 
-function absolutizeRelease(release: ReleaseInfo, req: Request): ReleaseInfo {
-  return {
-    ...release,
-    downloadUrl: toAbsoluteUrl(release.downloadUrl, req),
-  };
-}
-
-function absolutizeConfigDownloads(cfg: AppConfig, req: Request): AppConfig {
-  const releases: ReleaseConfig = {
-    android: absolutizeRelease(cfg.releases.android, req),
-    desktop: absolutizeRelease(cfg.releases.desktop, req),
-  };
-  return {
-    ...cfg,
-    update: {
-      ...cfg.update,
-      downloadUrl: toAbsoluteUrl(cfg.update.downloadUrl, req),
-    },
-    releases,
-  };
-}
-
-configRouter.get("/bootstrap", async (_req, res) => {
+configRouter.get("/bootstrap", async (req, res) => {
   try {
     const { cfg, state } = (await blockedResponse());
     if (state.blocked) {
       res.json(fail(state.reason, -233));
       return;
     }
-    const permissions = await resolveUserPermissions(null);
-    res.json(ok(applyUserPermissionsToBootstrap(cfg.bootstrap, permissions)));
+    const [permissions, desktopUpdater] = await Promise.all([
+      resolveUserPermissions(null),
+      decorateDesktopUpdaterConfigWithBackupProxy(
+        cfg.bootstrap.updater?.desktop,
+        (url) => toAbsoluteUrl(url, req),
+      ),
+    ]);
+    const bootstrapWithProxy = desktopUpdater
+      ? {
+          ...cfg.bootstrap,
+          updater: {
+            ...cfg.bootstrap.updater,
+            desktop: desktopUpdater,
+          },
+        }
+      : cfg.bootstrap;
+    res.json(ok(applyUserPermissionsToBootstrap(bootstrapWithProxy, permissions)));
   } catch (e) {
     const message = e instanceof Error ? e.message : "读取配置失败";
     res.status(500).json(fail(message, 500));
@@ -187,7 +184,8 @@ configRouter.get("/check-update", async (req, res) => {
       res.json(fail(state.reason, -233));
       return;
     }
-    res.json(ok(absolutizeConfigDownloads(cfg, req).update));
+    const decorated = await decorateAppUpdateWithBackupProxy(cfg.update, (url) => toAbsoluteUrl(url, req));
+    res.json(ok(decorated));
   } catch (e) {
     const message = e instanceof Error ? e.message : "读取配置失败";
     res.status(500).json(fail(message, 500));
@@ -201,10 +199,127 @@ configRouter.get("/releases", async (req, res) => {
       res.json(fail(state.reason, -233));
       return;
     }
-    res.json(ok(absolutizeConfigDownloads(cfg, req).releases));
+    const absolutize = (url: string) => toAbsoluteUrl(url, req);
+    const [android, desktop] = await Promise.all([
+      decorateReleaseForBackupCheck(cfg.releases.android, absolutize),
+      decorateReleaseForBackupCheck(cfg.releases.desktop, absolutize),
+    ]);
+    res.json(ok({ android, desktop }));
   } catch (e) {
     const message = e instanceof Error ? e.message : "读取配置失败";
     res.status(500).json(fail(message, 500));
+  }
+});
+
+configRouter.get("/releases/backup-download", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    const { cfg, state } = (await blockedResponse());
+    if (state.blocked) {
+      res.status(403).json(fail(state.reason, -233));
+      return;
+    }
+    const platformParam = String(req.query.platform ?? "android").trim().toLowerCase();
+    if (platformParam !== "android" && platformParam !== "desktop") {
+      res.status(400).json(fail("platform 仅支持 android 或 desktop", 400));
+      return;
+    }
+    const platform = platformParam as "android" | "desktop";
+    const release = cfg.releases[platform];
+    if (!release || !release.available || !release.downloadUrl) {
+      res.status(404).json(fail(`${platform} 下载暂未开放`, 404));
+      return;
+    }
+    const fileId = extractFileRecordId(release.downloadUrl);
+    if (!fileId) {
+      res.status(404).json(fail("当前版本安装包不支持加速代理下载", 404));
+      return;
+    }
+    const file = await readReleaseFileById(fileId);
+    if (!file || file.status !== "uploaded") {
+      res.status(404).json(fail("安装包不存在或已删除", 404));
+      return;
+    }
+    const resolved = await resolveReleaseProxyDownloadUrl(file);
+    res.json(ok({
+      platform,
+      version: release.latestVersion,
+      url: resolved.url,
+      proxied: resolved.proxied,
+      expiresAt: resolved.expiresAt ?? null,
+    }));
+  } catch (e) {
+    if (e instanceof UpdateDownloadProxyError) {
+      res.status(e.status).json(fail(e.message, e.status));
+      return;
+    }
+    const message = e instanceof Error ? e.message : "生成加速下载链接失败";
+    res.status(500).json(fail(message, 500));
+  }
+});
+
+configRouter.get("/desktop-updates/backup/:platform/:arch/latest.yml", async (req, res) => {
+  try {
+    const { state } = (await blockedResponse());
+    if (state.blocked) {
+      res.status(403).type("text/plain").send(state.reason);
+      return;
+    }
+    const platform = String(req.params.platform ?? "").trim();
+    const arch = String(req.params.arch ?? "").trim();
+    if (platform !== "win32" || arch !== "x64") {
+      res.status(404).type("text/plain").send("Not found");
+      return;
+    }
+    const asset = await readActiveDesktopUpdateAsset("latest.yml", platform, arch);
+    if (!asset) {
+      res.status(404).type("text/plain").send("latest.yml not configured");
+      return;
+    }
+    const resolved = await resolveReleaseProxyDownloadUrl(asset);
+    res.setHeader("Cache-Control", "no-store");
+    res.redirect(302, resolved.url);
+  } catch (e) {
+    if (e instanceof UpdateDownloadProxyError) {
+      res.status(e.status).type("text/plain").send(e.message);
+      return;
+    }
+    const message = e instanceof Error ? e.message : "读取自动更新代理配置失败";
+    res.status(500).type("text/plain").send(message);
+  }
+});
+
+configRouter.get("/desktop-updates/backup/:platform/:arch/:fileName", async (req, res) => {
+  try {
+    const { state } = (await blockedResponse());
+    if (state.blocked) {
+      res.status(403).type("text/plain").send(state.reason);
+      return;
+    }
+    const platform = String(req.params.platform ?? "").trim();
+    const arch = String(req.params.arch ?? "").trim();
+    const fileName = String(req.params.fileName ?? "").trim();
+    if (platform !== "win32" || arch !== "x64" || !fileName || fileName === "latest.yml") {
+      res.status(404).type("text/plain").send("Not found");
+      return;
+    }
+    const asset =
+      (await readActiveDesktopUpdateAsset(fileName, platform, arch)) ??
+      (await readPublishedDesktopBlockmap(fileName, platform, arch));
+    if (!asset) {
+      res.status(404).type("text/plain").send("update asset not configured");
+      return;
+    }
+    const resolved = await resolveReleaseProxyDownloadUrl(asset);
+    res.setHeader("Cache-Control", "no-store");
+    res.redirect(302, resolved.url);
+  } catch (e) {
+    if (e instanceof UpdateDownloadProxyError) {
+      res.status(e.status).type("text/plain").send(e.message);
+      return;
+    }
+    const message = e instanceof Error ? e.message : "读取自动更新代理文件失败";
+    res.status(500).type("text/plain").send(message);
   }
 });
 
@@ -485,6 +600,36 @@ configRouter.get("/releases/detail", async (req, res) => {
   }
 });
 
+configRouter.get("/release-files/:id/backup-url", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    const { state } = (await blockedResponse());
+    if (state.blocked) {
+      res.status(403).json(fail(state.reason, -233));
+      return;
+    }
+    const id = String(req.params.id ?? "").trim();
+    const file = await readReleaseFileById(id);
+    if (!file || file.status !== "uploaded") {
+      res.status(404).json(fail("安装包不存在或已删除", 404));
+      return;
+    }
+    const resolved = await resolveReleaseProxyDownloadUrl(file);
+    res.json(ok({
+      url: resolved.url,
+      proxied: resolved.proxied,
+      expiresAt: resolved.expiresAt ?? null,
+    }));
+  } catch (e) {
+    if (e instanceof UpdateDownloadProxyError) {
+      res.status(e.status).json(fail(e.message, e.status));
+      return;
+    }
+    const message = e instanceof Error ? e.message : "生成加速下载链接失败";
+    res.status(500).json(fail(message, 500));
+  }
+});
+
 configRouter.get("/release-files/:id/download", async (req, res) => {
   try {
     const { state } = (await blockedResponse());
@@ -498,9 +643,17 @@ configRouter.get("/release-files/:id/download", async (req, res) => {
       res.status(404).json(fail("安装包不存在或已删除", 404));
       return;
     }
+    const useBackupProxy = String(req.query.route ?? "").trim().toLowerCase() === "backup";
+    const targetUrl = useBackupProxy
+      ? (await resolveReleaseProxyDownloadUrl(file)).url
+      : await releaseStorageUrl(file);
     res.setHeader("Cache-Control", "no-store");
-    res.redirect(302, await releaseStorageUrl(file));
+    res.redirect(302, targetUrl);
   } catch (e) {
+    if (e instanceof UpdateDownloadProxyError) {
+      res.status(e.status).json(fail(e.message, e.status));
+      return;
+    }
     const message = e instanceof Error ? e.message : "生成下载链接失败";
     res.status(500).json(fail(message, 500));
   }
@@ -553,8 +706,9 @@ configRouter.get("/download/:platform", async (req, res) => {
     }
 
     const fileRecordId = extractFileRecordId(downloadUrl);
+    const useBackupProxy = String(req.query.route ?? "").trim().toLowerCase() === "backup";
     // 先核验实际对象并生成签名，再统计成功的下载触发，避免第二跳失败被误计数。
-    const redirectUrl = (await resolveTrackedDownloadTarget(downloadUrl, fileRecordId));
+    const redirectUrl = (await resolveTrackedDownloadTarget(downloadUrl, fileRecordId, { useBackupProxy }));
     const ipAddress = cleanIp(req);
     const userAgent = cleanString(req.headers["user-agent"], 512);
     const referrer = cleanString(req.headers.referer || req.headers.referrer, 512);

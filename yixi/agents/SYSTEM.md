@@ -63,6 +63,7 @@
 - main 进程启动阶段先完成第 0 层服务发现，再检查外层服务可用性、刷新 bootstrap 并上报 PC 设备；没网、服务不可用或 `appAvailable=false` 时才设置本地模式继续打开主窗口，renderer 只读取 `system:get-startup-service-state` 并用 `window.$notification` 提示。PC 设备封禁必须阻止进入。
 - 本地模式下右上角设置下拉显示“重新连接”，通过 main 进程单飞强制服务发现并重新执行 desktop-startup；成功后恢复在线配置、账号、同步等服务，不重启 App 或 renderer，也不调用播放状态恢复。失败保留本地模式和播放状态，可再次尝试；协议更新须正常启动确认，不允许借重连绕过。
 - PC 设备上报走 `/api/device/desktop/report`，服务端存储在 `desktop_device_info`，不要复用 Android 设备表。
+- 2026-12-20：桌面端上报接入稳定硬件指纹（`electron/system/desktopMachineId.ts`）：Windows 采集主板 SMBIOS UUID（`Get-CimInstance`，`wmic` 兜底）与 `MachineGuid`，macOS 采集 `IOPlatformUUID`，Linux 采集 `product_uuid` / `machine-id`，启动阶段与服务发现并行预热并过滤占位值；`clientId` 同步备份至 `device-instance-v1.json` 防止删库脱节。服务端不再将 `hostname` 与 `arch` 纳入指纹计算，并对同公钥同 `installationId` 升级实例平滑迁移及继承封禁状态。
 - PC 在线升级走 `electron-updater`，main 进程只能从 `serviceDiscovery` 快照和 bootstrap 的 `updater.desktop.feedBaseUrl` 组合候选 feed；候选必须逐个校验，非法 bootstrap feed 不得阻断有效 discovery fallback；开发模式、未打包运行不检查更新，本地模式仍允许检查更新以保留恢复通道。
 - 更新通知与关于页共用 `src/utils/updaterDownload.ts`。点击下载时立即显示加载消息并锁定重复点击，随后用同一条消息显示进度和结果。
 

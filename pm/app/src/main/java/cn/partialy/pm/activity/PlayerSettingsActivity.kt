@@ -192,6 +192,7 @@ class PlayerSettingsActivity : SubSettingsActivity() {
     private fun backdropModeLabel(mode: MiniPlayerBackdropMode): String = when (mode) {
         MiniPlayerBackdropMode.CLASSIC -> getString(R.string.settings_appearance_mini_player_backdrop_classic)
         MiniPlayerBackdropMode.GLASS -> getString(R.string.settings_appearance_mini_player_backdrop_glass)
+        MiniPlayerBackdropMode.LIQUID_GLASS -> getString(R.string.settings_appearance_mini_player_backdrop_liquid_glass)
         MiniPlayerBackdropMode.WATER_GLASS -> getString(R.string.settings_appearance_mini_player_backdrop_water_glass)
         MiniPlayerBackdropMode.WATER_SOLID -> getString(R.string.settings_appearance_mini_player_backdrop_water_solid)
     }
@@ -199,6 +200,7 @@ class PlayerSettingsActivity : SubSettingsActivity() {
     private fun backdropModeSummary(mode: MiniPlayerBackdropMode): String = when (mode) {
         MiniPlayerBackdropMode.CLASSIC -> getString(R.string.settings_appearance_mini_player_backdrop_classic_summary)
         MiniPlayerBackdropMode.GLASS -> getString(R.string.settings_appearance_mini_player_backdrop_glass_summary)
+        MiniPlayerBackdropMode.LIQUID_GLASS -> getString(R.string.settings_appearance_mini_player_backdrop_liquid_glass_summary)
         MiniPlayerBackdropMode.WATER_GLASS -> getString(R.string.settings_appearance_mini_player_backdrop_water_glass_summary)
         MiniPlayerBackdropMode.WATER_SOLID -> getString(R.string.settings_appearance_mini_player_backdrop_water_solid_summary)
     }
@@ -223,6 +225,11 @@ class PlayerSettingsActivity : SubSettingsActivity() {
                     label = backdropModeLabel(MiniPlayerBackdropMode.WATER_GLASS),
                     summary = backdropModeSummary(MiniPlayerBackdropMode.WATER_GLASS),
                     badge = getString(R.string.settings_option_badge_default),
+                ),
+                SettingsOption(
+                    id = MiniPlayerBackdropMode.LIQUID_GLASS.key,
+                    label = backdropModeLabel(MiniPlayerBackdropMode.LIQUID_GLASS),
+                    summary = backdropModeSummary(MiniPlayerBackdropMode.LIQUID_GLASS),
                 ),
                 SettingsOption(
                     id = MiniPlayerBackdropMode.WATER_SOLID.key,

@@ -207,6 +207,26 @@ data class UpdateInfo(
     val downloadUrl: String,
     val officialUrl: String,
     val updateContent: String,
+    val backupDownloadAvailable: Boolean = false,
+    val backupDownloadUrl: String? = null,
+    val backupDownloadResolveUrl: String? = null,
+) {
+    fun hasBackupDownload(): Boolean =
+        backupDownloadAvailable &&
+            (!backupDownloadResolveUrl.isNullOrBlank() || !backupDownloadUrl.isNullOrBlank())
+}
+
+data class BackupDownloadUrlResponse(
+    val msg: String = "",
+    val code: Int = 0,
+    val success: Boolean = true,
+    val data: BackupDownloadUrlData? = null,
+)
+
+data class BackupDownloadUrlData(
+    val url: String = "",
+    val proxied: Boolean = false,
+    val expiresAt: Long? = null,
 )
 
 data class AgreementResponse(

@@ -51,7 +51,9 @@ let cssH = 0;
 let resizeObserver: ResizeObserver | null = null;
 let unsubscribe: (() => void) | null = null;
 let lastSeekEmitTs = 0;
-let dirty = true;
+let immediateDirty = true;
+let timeDirty = true;
+let lastDrawnPct = -1;
 
 function resizeCanvas(): void {
   const el = canvasRef.value;
@@ -65,20 +67,27 @@ function resizeCanvas(): void {
   el.height = Math.round(cssH * dpr);
   ctx = el.getContext("2d");
   ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
-  dirty = true;
+  immediateDirty = true;
+  lastDrawnPct = -1;
 }
 
 watch(
+  () => [displayTime.value, props.duration],
+  () => {
+    timeDirty = true;
+  }
+);
+
+watch(
   () => [
-    displayTime.value,
-    props.duration,
     dragging.value,
     themeStore.mainPlayerTheme.progressStyle,
     themeStore.mainPlayerTheme.planetThumb,
     themeStore.mainPlayerTheme.tint,
   ],
   () => {
-    dirty = true;
+    immediateDirty = true;
+    lastDrawnPct = -1;
   }
 );
 
@@ -151,7 +160,7 @@ onMounted(() => {
   let lastDrawMs = 0;
   unsubscribe = mainPlayerFrameScheduler.subscribe(({ now, dt, simTime, activeMotion }) => {
     if (!ctx || cssW < 2 || cssH < 2) return;
-    if (!activeMotion && !dirty && sparks.length === 0) {
+    if (!activeMotion && !immediateDirty && !timeDirty && sparks.length === 0) {
       lastDrawMs = 0;
       return;
     }
@@ -159,23 +168,36 @@ onMounted(() => {
     const schedulerFps = Math.max(cfg.targetFps, cfg.backdropFps, cfg.progressFps);
     if (
       !dragging.value &&
-      !dirty &&
+      !immediateDirty &&
       cfg.progressFps < schedulerFps &&
       !progressPacer.shouldDraw(now)
     ) {
       return;
     }
+    const dur = props.duration > 0 ? props.duration : 1;
+    const pct = displayTime.value / dur;
+    if (
+      !immediateDirty &&
+      !dragging.value &&
+      cfg.progressStyle === "classic" &&
+      sparks.length === 0 &&
+      Math.abs(pct - lastDrawnPct) * cssW < 0.35
+    ) {
+      timeDirty = false;
+      return;
+    }
     const drawDt =
       lastDrawMs > 0 ? Math.min(0.06, Math.max(0.001, (now - lastDrawMs) / 1000)) : dt;
     lastDrawMs = now;
-    dirty = false;
-    const dur = props.duration > 0 ? props.duration : 1;
+    immediateDirty = false;
+    timeDirty = false;
+    lastDrawnPct = pct;
     renderPerfMonitor.measure("mp-progress", "主播放器主题进度条", "main-player", () => {
       renderMainPlayerProgress({
         ctx: ctx!,
         w: cssW,
         h: cssH,
-        pct: displayTime.value / dur,
+        pct,
         simTime,
         dt: drawDt,
         scrubbing: dragging.value,

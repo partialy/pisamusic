@@ -11,7 +11,6 @@ import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.settings.PlaybackSettingsControls
 import cn.partialy.pm.ui.settings.SubSettingsAdapter
 import cn.partialy.pm.ui.settings.SubSettingsSection
-import cn.partialy.pm.utils.SettingsPrefs
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -47,7 +46,6 @@ internal object PlaybackSettingsSheet {
                 if (item.id == PlaybackSettingsControls.KEEP_SCREEN_ON) onKeepScreenOnChanged()
                 render()
             },
-            refreshed = SettingsPrefs.getLayoutMode(activity) == SettingsPrefs.LayoutMode.Refreshed,
         )
         binding.playbackSettingsList.layoutManager = LinearLayoutManager(activity)
         binding.playbackSettingsList.adapter = adapter

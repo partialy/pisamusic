@@ -29,6 +29,7 @@ internal class LocalMusicDbOpenHelper(context: Context, databaseName: String = D
         createPlaybackSourceMatchCacheTable(db)
         createPlaybackSourceTracesTable(db)
         cn.partialy.pm.utils.artist.FavoriteArtistStore.createSchema(db)
+        cn.partialy.pm.thirdpartyfav.ThirdPartyFavoriteStore.createSchema(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -92,6 +93,7 @@ internal class LocalMusicDbOpenHelper(context: Context, databaseName: String = D
         }
         if (oldVersion < 29) createPlaybackAliasTable(db)
         if (oldVersion < 30) cn.partialy.pm.librarysort.LibrarySortStore.createSchema(db)
+        if (oldVersion < 31) cn.partialy.pm.thirdpartyfav.ThirdPartyFavoriteStore.createSchema(db)
     }
 
     private fun createLocalPlaylistTables(db: SQLiteDatabase) {
@@ -586,7 +588,7 @@ internal class LocalMusicDbOpenHelper(context: Context, databaseName: String = D
             sharedInstance ?: LocalMusicDbOpenHelper(context.applicationContext).also { sharedInstance = it }
         }
         const val DB_NAME = "pm_local_music.db"
-        private const val DB_VERSION = 30
+        private const val DB_VERSION = 31
     }
 
     /** V21：将音频等级与本地歌词标记持久化到 local_songs，迁移旧表数据后删除无用旧表 local_music_audio_profiles。 */

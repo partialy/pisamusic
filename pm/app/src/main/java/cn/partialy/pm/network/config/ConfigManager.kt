@@ -649,6 +649,27 @@ class ConfigManager @Inject constructor(
         return response.data
     }
 
+    suspend fun resolveBackupDownloadUrl(updateInfo: UpdateInfo): String {
+        val resolveUrl = updateInfo.backupDownloadResolveUrl?.trim().orEmpty()
+        if (resolveUrl.startsWith("http://") || resolveUrl.startsWith("https://")) {
+            val response = systemCall("加速下载地址获取失败") {
+                systemApiService.resolveBackupDownloadUrl(resolveUrl)
+            }
+            if (!response.success || response.code != 0) {
+                throw ApiException(response.code, response.msg.ifBlank { "加速下载地址获取失败" })
+            }
+            val signedUrl = response.data?.url?.trim().orEmpty()
+            if (signedUrl.startsWith("http://") || signedUrl.startsWith("https://")) {
+                return signedUrl
+            }
+        }
+        val fallbackUrl = updateInfo.backupDownloadUrl?.trim().orEmpty()
+        if (fallbackUrl.startsWith("http://") || fallbackUrl.startsWith("https://")) {
+            return fallbackUrl
+        }
+        throw ApiException(-1, "加速下载地址不可用")
+    }
+
     suspend fun getAgreementInfo(): AgreementInfo {
         val response = systemCall("用户协议获取失败") { systemApiService.getAgreement() }
         if (!response.success || response.code != 0) throw ApiException(response.code, response.msg.ifBlank { "用户协议获取失败" })

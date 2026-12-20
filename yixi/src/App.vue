@@ -158,7 +158,13 @@ import { message } from "./utils/pure/message";
 import { normalizeSong } from "./utils/song";
 import { setupPlaybackBridge, usePlaybackCommands } from "./listenTogether/playbackCommands";
 import { normalizeReleaseNotes, normalizeVersionLabel } from "./utils/updaterNotes";
-import { requestUpdateDownload, syncUpdateDownloadMessage, updateDownloadPending } from "./utils/updaterDownload";
+import {
+  requestBackupUpdateDownload,
+  requestUpdateDownload,
+  syncUpdateDownloadMessage,
+  updateDownloadPending,
+  updateDownloadRoute,
+} from "./utils/updaterDownload";
 import { openSharedMediaDetail } from "./share/mediaDetailRoute";
 import { executeDesktopAction } from "./action/desktopDispatcher";
 import { listeningPlaybackAdapter } from "./listening/listeningPlaybackAdapter";
@@ -471,9 +477,20 @@ function setupUpdaterNotifications() {
   let lastNotifiedAvailableKey = "";
   let availableNotification: ReturnType<typeof notification.info> | undefined;
 
-  const renderAvailableContent = (versionLabel: string, notes: string) =>
+  const renderAvailableContent = (versionLabel: string, notes: string, backupAvailable: boolean) =>
     h("div", { style: "display: grid; gap: 6px;" }, [
       h("div", { style: "font-weight: 600;" }, `新版本 v${versionLabel} 已可用`),
+      ...(backupAvailable
+        ? [
+            h(
+              "div",
+              {
+                style: "font-size: 11.5px; line-height: 1.5; opacity: 0.72;",
+              },
+              "主线路采用海外存储节点，部分用户可能下载较慢。若更新较慢，点击“加速下载”按钮。",
+            ),
+          ]
+        : []),
       h(
         "div",
         {
@@ -490,14 +507,15 @@ function setupUpdaterNotifications() {
       if (state.manual) return;
       const versionLabel = normalizeVersionLabel(state.updateInfo?.version);
       const notes = normalizeReleaseNotes(state.updateInfo?.releaseNotes);
-      const notifyKey = `${versionLabel}:${notes}:${state.simulated ? "sim" : "real"}`;
+      const backupAvailable = Boolean(state.backupDownloadAvailable);
+      const notifyKey = `${versionLabel}:${notes}:${state.simulated ? "sim" : "real"}:${backupAvailable ? "1" : "0"}`;
       if (notifyKey === lastNotifiedAvailableKey) return;
       lastNotifiedAvailableKey = notifyKey;
 
       if (state.simulated) {
         window.$notification.info({
           title: `发现新版本 v${versionLabel}`,
-          content: () => renderAvailableContent(versionLabel, notes),
+          content: () => renderAvailableContent(versionLabel, notes, backupAvailable),
           duration: 10000,
         });
         return;
@@ -505,19 +523,39 @@ function setupUpdaterNotifications() {
       availableNotification?.destroy();
       availableNotification = window.$notification.info({
         title: state.forceUpdate ? `发现必须更新版本 v${versionLabel}` : `发现新版本 v${versionLabel}`,
-        content: () => renderAvailableContent(versionLabel, notes),
+        content: () => renderAvailableContent(versionLabel, notes, backupAvailable),
         duration: state.forceUpdate ? 0 : 10000,
         action: () =>
-          h(
-            NButton,
-            {
-              size: "small",
-              type: "primary",
-              loading: updateDownloadPending.value,
-              onClick: () => void requestUpdateDownload(),
-            },
-            { default: () => "下载更新" },
-          ),
+          h("div", { style: "display: flex; align-items: center; gap: 8px; flex-wrap: wrap;" }, [
+            h(
+              NButton,
+              {
+                size: "small",
+                type: "primary",
+                loading: updateDownloadPending.value && updateDownloadRoute.value !== "backup",
+                disabled: updateDownloadPending.value,
+                onClick: () => void requestUpdateDownload(),
+              },
+              { default: () => "下载更新" },
+            ),
+            ...(backupAvailable
+              ? [
+                  h(
+                    NButton,
+                    {
+                      size: "small",
+                      strong: true,
+                      style:
+                        "background: linear-gradient(135deg, #34d399 0%, #059669 100%); color: #fff; border: none;",
+                      loading: updateDownloadPending.value && updateDownloadRoute.value === "backup",
+                      disabled: updateDownloadPending.value && updateDownloadRoute.value === "backup",
+                      onClick: () => void requestBackupUpdateDownload(),
+                    },
+                    { default: () => "加速下载" },
+                  ),
+                ]
+              : []),
+          ]),
       });
     } else if (state.status === "downloaded") {
       availableNotification?.destroy();

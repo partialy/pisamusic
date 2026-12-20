@@ -14,6 +14,7 @@ import kotlin.math.roundToInt
 enum class MiniPlayerBackdropMode(val key: String) {
     CLASSIC("classic"),
     GLASS("glass"),
+    LIQUID_GLASS("liquid_glass"),
     WATER_GLASS("water_glass"),
     WATER_SOLID("water_solid"),
     ;
@@ -22,7 +23,10 @@ enum class MiniPlayerBackdropMode(val key: String) {
         get() = this == WATER_GLASS || this == WATER_SOLID
 
     val isGlassEnabled: Boolean
-        get() = this == GLASS || this == WATER_GLASS
+        get() = this == GLASS || this == WATER_GLASS || this == LIQUID_GLASS
+
+    val isLiquidGlassEnabled: Boolean
+        get() = this == LIQUID_GLASS
 
     companion object {
         fun fromKey(key: String?): MiniPlayerBackdropMode? =

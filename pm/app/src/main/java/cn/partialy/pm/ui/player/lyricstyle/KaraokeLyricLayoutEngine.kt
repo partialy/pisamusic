@@ -129,12 +129,27 @@ internal class KaraokeLyricLayoutEngine {
     private var lastEffectKey: EffectCacheKey? = null
     private var lastEffectLayout: EffectLineLayout? = null
 
+    private var lastEffectLineIdentity = 0
+    private var lastEffectText = ""
+    private var lastEffectMaxTextWidth = 0
+    private var lastEffectViewWidth = 0
+    private var lastEffectPaddingLeft = 0
+    private var lastEffectPaddingRight = 0
+    private var lastEffectTextSizeBits = 0
+    private var lastEffectBold = false
+    private var lastEffectAlignment: LyricAlignment? = null
+    private var lastEffectWrappedLineGapBits = 0
+    private var lastEffectLineEndMs = 0L
+
     fun clearCache() {
         wrapCache.clear()
         singleLineCache.clear()
         rowDualCache.clear()
         lastEffectKey = null
         lastEffectLayout = null
+        lastEffectLineIdentity = 0
+        lastEffectText = ""
+        lastEffectAlignment = null
     }
 
     fun wrapText(paint: TextPaint, text: String, maxTextWidth: Int): List<WrappedSegment> {
@@ -178,17 +193,37 @@ internal class KaraokeLyricLayoutEngine {
         singleLine: Boolean = false,
     ): EffectLineLayout {
         val fullText = line.lineText
+        val lineIdentity = System.identityHashCode(line)
+        val textSizeBits = paint.textSize.toRawBits()
+        val bold = paint.isFakeBoldText
+        val wrappedGapBits = wrappedLineGapPx.toRawBits()
+        if (!singleLine &&
+            lastEffectLayout != null &&
+            lastEffectLineIdentity == lineIdentity &&
+            lastEffectText == fullText &&
+            lastEffectMaxTextWidth == maxTextWidth &&
+            lastEffectViewWidth == viewWidth &&
+            lastEffectPaddingLeft == paddingLeft &&
+            lastEffectPaddingRight == paddingRight &&
+            lastEffectTextSizeBits == textSizeBits &&
+            lastEffectBold == bold &&
+            lastEffectAlignment == alignment &&
+            lastEffectWrappedLineGapBits == wrappedGapBits &&
+            lastEffectLineEndMs == lineEndMs
+        ) {
+            return lastEffectLayout!!
+        }
         val key = EffectCacheKey(
-            lineIdentity = System.identityHashCode(line),
+            lineIdentity = lineIdentity,
             text = fullText,
             maxTextWidth = maxTextWidth,
             viewWidth = viewWidth,
             paddingLeft = paddingLeft,
             paddingRight = paddingRight,
-            textSizeBits = paint.textSize.toRawBits(),
-            bold = paint.isFakeBoldText,
+            textSizeBits = textSizeBits,
+            bold = bold,
             alignment = alignment,
-            wrappedLineGapBits = wrappedLineGapPx.toRawBits(),
+            wrappedLineGapBits = wrappedGapBits,
             lineEndMs = lineEndMs,
         )
         if (!singleLine && key == lastEffectKey && lastEffectLayout != null) {
@@ -224,18 +259,16 @@ internal class KaraokeLyricLayoutEngine {
             val rowOffset = glyphs.size
             val rowGlyphs = mutableListOf<EffectGlyph>()
 
-            val prefixWidths = if (singleLine) {
-                val widths = FloatArray(segment.text.length)
-                paint.getTextWidths(segment.text, widths)
-                FloatArray(widths.size + 1).also { prefix ->
-                    for (i in widths.indices) prefix[i + 1] = prefix[i] + widths[i]
-                }
-            } else null
+            val widths = FloatArray(segment.text.length)
+            paint.getTextWidths(segment.text, widths)
+            val prefixWidths = FloatArray(widths.size + 1).also { prefix ->
+                for (i in widths.indices) prefix[i + 1] = prefix[i] + widths[i]
+            }
             val graphemeRanges = splitGraphemeRanges(segment.text)
             for (range in graphemeRanges) {
                 val gText = segment.text.substring(range.first, range.last + 1)
-                val relLeft = prefixWidths?.get(range.first) ?: paint.measureText(segment.text, 0, range.first)
-                val relRight = prefixWidths?.get(range.last + 1) ?: paint.measureText(segment.text, 0, range.last + 1)
+                val relLeft = prefixWidths[range.first]
+                val relRight = prefixWidths[range.last + 1]
                 val gWidth = (relRight - relLeft).coerceAtLeast(0f)
                 val globalStart = (segment.startChar + range.first).coerceIn(0, (charTimings.size - 1).coerceAtLeast(0))
                 val globalEnd = (segment.startChar + range.last).coerceIn(globalStart, (charTimings.size - 1).coerceAtLeast(0))
@@ -268,9 +301,7 @@ internal class KaraokeLyricLayoutEngine {
                     val overlapEnd = minOf(segment.endChar, wordEnd)
                     if (overlapStart < overlapEnd) {
                         val subText = word.word.substring(overlapStart - wordStart, overlapEnd - wordStart)
-                        val subWidth = if (prefixWidths != null) {
-                            (prefixWidths[overlapEnd - segment.startChar] - prefixWidths[overlapStart - segment.startChar]).coerceAtLeast(0f)
-                        } else paint.measureText(subText)
+                        val subWidth = (prefixWidths[overlapEnd - segment.startChar] - prefixWidths[overlapStart - segment.startChar]).coerceAtLeast(0f)
                         val dur = (word.endTime - word.startTime).coerceAtLeast(1L)
                         val wordLen = word.word.length.coerceAtLeast(1)
                         val subStart = word.startTime + dur * (overlapStart - wordStart) / wordLen
@@ -338,6 +369,17 @@ internal class KaraokeLyricLayoutEngine {
         if (!singleLine) {
             lastEffectKey = key
             lastEffectLayout = layout
+            lastEffectLineIdentity = lineIdentity
+            lastEffectText = fullText
+            lastEffectMaxTextWidth = maxTextWidth
+            lastEffectViewWidth = viewWidth
+            lastEffectPaddingLeft = paddingLeft
+            lastEffectPaddingRight = paddingRight
+            lastEffectTextSizeBits = textSizeBits
+            lastEffectBold = bold
+            lastEffectAlignment = alignment
+            lastEffectWrappedLineGapBits = wrappedGapBits
+            lastEffectLineEndMs = lineEndMs
         }
         return layout
     }

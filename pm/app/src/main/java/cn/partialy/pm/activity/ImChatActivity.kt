@@ -70,6 +70,7 @@ import cn.partialy.pm.ui.im.ImFormatters
 import cn.partialy.pm.ui.im.ImMessageActionSheet
 import cn.partialy.pm.ui.im.ImMessageAdapter
 import cn.partialy.pm.ui.im.ImMessageBannerDispatcher
+import cn.partialy.pm.ui.im.ImUserDetailBottomSheet
 import cn.partialy.pm.ui.imageeditor.PmImageEditorContract
 import cn.partialy.pm.ui.imageeditor.PmImageEditorRequest
 import cn.partialy.pm.ui.insets.PmImeActions
@@ -331,17 +332,20 @@ class ImChatActivity : BaseActivity() {
         if (conv.muted != null) peerMuteInfo = conv.muted
     }
 
-    private fun canAuthorMutePeer(): Boolean {
+    private fun canAuthorViewPeerDetail(): Boolean {
         val snap = imSessionCoordinator.unreadState.value
         return snap.isAuthorRole &&
-            !isArchived &&
             peerUserId.isNotBlank() &&
             peerUserId != selfUserId
     }
 
+    private fun canAuthorMutePeer(): Boolean {
+        return canAuthorViewPeerDetail() && !isArchived
+    }
+
     private fun updateHeaderMoreVisibility() {
         if (!::binding.isInitialized) return
-        binding.chatMoreBtn.isVisible = canAuthorMutePeer()
+        binding.chatMoreBtn.isVisible = canAuthorViewPeerDetail()
     }
 
     private fun refreshPeerMuteStateIfNeeded(force: Boolean = false) {
@@ -361,38 +365,54 @@ class ImChatActivity : BaseActivity() {
     }
 
     private fun showPeerMoreMenu() {
-        if (!canAuthorMutePeer() || muteActionLoading) return
+        if (!canAuthorViewPeerDetail()) return
         if (trayPolicy.activePanel != ImChatPanelMode.NONE) {
             closePanel(animate = false)
         }
         PmImeActions.hide(binding.chatInputEdit)
-        val muted = peerMuteInfo?.isEffectivelyMuted() == true
-        val items = if (muted) {
-            listOf(
-                PmAnchoredMenuItem(
+        val items = mutableListOf(
+            PmAnchoredMenuItem(
+                title = getString(R.string.im_chat_action_user_detail),
+                iconRes = R.drawable.ic_detail_24,
+                onClick = { showPeerUserDetailSheet() },
+            ),
+        )
+        if (canAuthorMutePeer() && !muteActionLoading) {
+            val muted = peerMuteInfo?.isEffectivelyMuted() == true
+            if (muted) {
+                items += PmAnchoredMenuItem(
                     title = getString(R.string.im_chat_action_edit_mute),
                     iconRes = R.drawable.ic_im_mute_24,
                     onClick = { showMuteUserDialog() },
-                ),
-                PmAnchoredMenuItem(
+                )
+                items += PmAnchoredMenuItem(
                     title = getString(R.string.im_chat_action_unmute_user),
                     iconRes = R.drawable.ic_msg_success_24,
                     onClick = { performUnmutePeer() },
-                ),
-            )
-        } else {
-            listOf(
-                PmAnchoredMenuItem(
+                )
+            } else {
+                items += PmAnchoredMenuItem(
                     title = getString(R.string.im_chat_action_mute_user),
                     iconRes = R.drawable.ic_im_mute_24,
                     danger = true,
                     onClick = { showMuteUserDialog() },
-                ),
-            )
+                )
+            }
         }
         PmAnchoredMenu.show(
             anchor = binding.chatMoreBtn,
             items = items,
+        )
+    }
+
+    private fun showPeerUserDetailSheet() {
+        if (!canAuthorViewPeerDetail()) return
+        val targetUid = peerUserId
+        ImUserDetailBottomSheet.show(
+            activity = this,
+            fallbackUserId = targetUid,
+            fallbackDisplayName = peerName,
+            loadDetail = { imSessionCoordinator.getUserDetail(targetUid) },
         )
     }
 

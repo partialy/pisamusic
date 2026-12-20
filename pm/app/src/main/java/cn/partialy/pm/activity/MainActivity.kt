@@ -8,7 +8,6 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
-import android.widget.PopupMenu
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -26,7 +25,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.util.UnstableApi
-import androidx.viewpager2.widget.ViewPager2
 import cn.partialy.pm.R
 import cn.partialy.pm.action.PmActionDispatcher
 import cn.partialy.pm.action.PmActionProtocol
@@ -63,13 +61,11 @@ import cn.partialy.pm.sync.SyncManager
 import cn.partialy.pm.ui.dialog.PlaylistLinkImportDialog
 import cn.partialy.pm.ui.dialog.SleepTimerBottomSheet
 import cn.partialy.pm.ui.discover.nativeui.DiscoverNativeFragment
-import cn.partialy.pm.ui.home.HomeFragmentStateAdapter
 import cn.partialy.pm.ui.home.HomeMiniPlayerBinder
 import cn.partialy.pm.ui.home.MainBottomChromeController
 import cn.partialy.pm.ui.home.MainBottomChromeHost
 import cn.partialy.pm.ui.home.MiniPlayerPageTransition
 import cn.partialy.pm.ui.home.refreshed.HomeRefreshedFragment
-import cn.partialy.pm.ui.mine.MineFragment
 import cn.partialy.pm.ui.mine.MinePageHost
 import cn.partialy.pm.ui.mine.MineRefreshedFragment
 import cn.partialy.pm.ui.home.drawerSwipeContains
@@ -146,10 +142,6 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
     @Inject
     lateinit var imSessionCoordinator: cn.partialy.pm.im.ImSessionCoordinator
 
-    private var viewPager: ViewPager2? = null
-    private var homeAdapter: HomeFragmentStateAdapter? = null
-    private var classicHeaderSetupDone = false
-    private var classicPageCallback: ViewPager2.OnPageChangeCallback? = null
     private val baseBottomNavPadding by lazy { (resources.displayMetrics.density * 8).toInt() }
     private var homeMiniPlayerBinder: HomeMiniPlayerBinder? = null
     private var startupCoordinator: MainStartupCoordinator? = null
@@ -410,35 +402,6 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         onBackPressedDispatcher.addCallback(this, drawerBackCallback)
     }
 
-    private fun setupHeaderBar() {
-        if (classicHeaderSetupDone) return
-        classicHeaderSetupDone = true
-        binding.menuButton.setOnClickListener { openMainDrawer() }
-        binding.searchButton.setOnClickListener {
-            openSearchFromHome()
-        }
-
-        binding.tabRecommendContainer.setOnClickListener {
-            viewPager?.setCurrentItem(0, true)
-        }
-        binding.tabFavoriteContainer.setOnClickListener {
-            viewPager?.setCurrentItem(1, true)
-        }
-        binding.tabPodcastContainer.setOnClickListener {
-            viewPager?.setCurrentItem(2, true)
-        }
-
-        val unsupportedTabContainers = listOf(
-            binding.tabAudiobookContainer,
-            binding.tabMidnightContainer,
-        )
-        unsupportedTabContainers.forEach { container ->
-            container.setOnClickListener {
-                PmMessage.info(this, R.string.main_channel_building)
-            }
-        }
-    }
-
     internal fun openSearchFromHome() {
         SearchActivity.start(this)
         selectBottomNavigation(R.id.navSearchContainer)
@@ -446,38 +409,11 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
 
     private fun ensureHomeMountedForCurrentLayoutMode() {
         setupDrawerBackCallbackIfNeeded()
-        val mode = SettingsPrefs.getLayoutMode(this)
-        when (mode) {
-            SettingsPrefs.LayoutMode.Classic -> {
-                supportFragmentManager.findFragmentById(R.id.homeRefreshedContainer)?.let { refreshed ->
-                    supportFragmentManager.beginTransaction()
-                        .remove(refreshed)
-                        .commitNowAllowingStateLoss()
-                }
-                if (homeAdapter == null) {
-                    val vp = binding.viewPager
-                    val adapter = HomeFragmentStateAdapter(this)
-                    viewPager = vp
-                    homeAdapter = adapter
-                    vp.adapter = adapter
-                    setupViewPage(vp)
-                    vp.offscreenPageLimit = 1
-                }
-                setupHeaderBar()
-            }
-            SettingsPrefs.LayoutMode.Refreshed -> {
-                classicPageCallback?.let { binding.viewPager.unregisterOnPageChangeCallback(it) }
-                classicPageCallback = null
-                binding.viewPager.adapter = null
-                homeAdapter = null
-                viewPager = null
-                val existing = supportFragmentManager.findFragmentById(R.id.homeRefreshedContainer)
-                if (existing !is HomeRefreshedFragment) {
-                    supportFragmentManager.beginTransaction()
-                        .replace(R.id.homeRefreshedContainer, HomeRefreshedFragment())
-                        .commitNowAllowingStateLoss()
-                }
-            }
+        val existing = supportFragmentManager.findFragmentById(R.id.homeRefreshedContainer)
+        if (existing !is HomeRefreshedFragment) {
+            supportFragmentManager.beginTransaction()
+                .replace(R.id.homeRefreshedContainer, HomeRefreshedFragment())
+                .commitNowAllowingStateLoss()
         }
         applyTopLevelContainerVisibility(currentTopLevelDestination)
     }
@@ -490,13 +426,8 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
 
     private fun selectHomeTab(position: Int, smoothScroll: Boolean = true) {
         ensureHomeMountedForCurrentLayoutMode()
-        when (SettingsPrefs.getLayoutMode(this)) {
-            SettingsPrefs.LayoutMode.Classic -> viewPager?.setCurrentItem(position, smoothScroll)
-            SettingsPrefs.LayoutMode.Refreshed -> {
-                val refreshed = supportFragmentManager.findFragmentById(R.id.homeRefreshedContainer) as? HomeRefreshedFragment
-                refreshed?.selectTab(position, smoothScroll)
-            }
-        }
+        val refreshed = supportFragmentManager.findFragmentById(R.id.homeRefreshedContainer) as? HomeRefreshedFragment
+        refreshed?.selectTab(position, smoothScroll)
     }
 
     private fun setupBottomNavigationBar() {
@@ -681,7 +612,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
     }
 
     /**
-     * 首页顶栏为浅色背景（或深色模式下为深底）：与 [MineFragment] 内根据滚动切换的状态栏样式区分开，
+     * 首页顶栏为浅色背景（或深色模式下为深底）：与 [MineRefreshedFragment] 内根据滚动切换的状态栏样式区分开，
      * 从「我的」返回时必须按当前主题恢复，否则浅色主题下会残留白色状态栏图标。
      */
     private fun applyHomeTabSystemBarAppearance() {
@@ -706,47 +637,14 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
     }
 
     private fun ensureMineFragmentForCurrentLayoutMode(): MinePageHost? {
-        val desiredMode = SettingsPrefs.getLayoutMode(this)
         val existing = supportFragmentManager.findFragmentById(R.id.mineContainer)
-        if (existing != null && matchesMineLayoutMode(existing, desiredMode)) {
-            return existing as? MinePageHost
+        if (existing is MineRefreshedFragment) {
+            return existing
         }
-        val replacement = createMineFragmentForLayoutMode(desiredMode)
         supportFragmentManager.beginTransaction()
-            .replace(R.id.mineContainer, replacement)
+            .replace(R.id.mineContainer, MineRefreshedFragment())
             .commitNowAllowingStateLoss()
         return supportFragmentManager.findFragmentById(R.id.mineContainer) as? MinePageHost
-    }
-
-    private fun syncMineFragmentLayoutModeIfMounted() {
-        val existing = supportFragmentManager.findFragmentById(R.id.mineContainer) ?: return
-        val desiredMode = SettingsPrefs.getLayoutMode(this)
-        if (matchesMineLayoutMode(existing, desiredMode)) return
-        val replacement = createMineFragmentForLayoutMode(desiredMode)
-        supportFragmentManager.beginTransaction()
-            .replace(R.id.mineContainer, replacement)
-            .commitNowAllowingStateLoss()
-        val mineHost = supportFragmentManager.findFragmentById(R.id.mineContainer) as? MinePageHost
-        mineHost?.refreshProfileBackground()
-        mineHost?.refreshAccountHeader()
-        if (isMineContentActive()) {
-            mineHost?.restoreSystemBarStyleForCurrentHeader()
-        }
-    }
-
-    private fun matchesMineLayoutMode(
-        fragment: androidx.fragment.app.Fragment,
-        mode: SettingsPrefs.LayoutMode,
-    ): Boolean = when (mode) {
-        SettingsPrefs.LayoutMode.Classic -> fragment is MineFragment
-        SettingsPrefs.LayoutMode.Refreshed -> fragment is MineRefreshedFragment
-    }
-
-    private fun createMineFragmentForLayoutMode(
-        mode: SettingsPrefs.LayoutMode,
-    ): androidx.fragment.app.Fragment = when (mode) {
-        SettingsPrefs.LayoutMode.Classic -> MineFragment()
-        SettingsPrefs.LayoutMode.Refreshed -> MineRefreshedFragment()
     }
 
     private fun showDiscoverContent(): DiscoverNativeFragment? {
@@ -769,11 +667,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
 
     private fun applyTopLevelContainerVisibility(destination: MainTopLevelDestination) {
         val homeVisible = destination == MainTopLevelDestination.HOME
-        val isRefreshedHome = SettingsPrefs.getLayoutMode(this) == SettingsPrefs.LayoutMode.Refreshed
-        binding.statusBarSpacer.visibility = if (homeVisible && !isRefreshedHome) View.VISIBLE else View.GONE
-        binding.headerBar.visibility = if (homeVisible && !isRefreshedHome) View.VISIBLE else View.GONE
-        binding.viewPager.visibility = if (homeVisible && !isRefreshedHome) View.VISIBLE else View.GONE
-        binding.homeRefreshedContainer.visibility = if (homeVisible && isRefreshedHome) View.VISIBLE else View.GONE
+        binding.homeRefreshedContainer.visibility = if (homeVisible) View.VISIBLE else View.GONE
         binding.mineContainer.visibility =
             if (destination == MainTopLevelDestination.MINE) View.VISIBLE else View.GONE
         binding.discoverContainer.visibility =
@@ -808,21 +702,11 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
     private fun collectMiniPlayerTransitionCompanions(): List<MiniPlayerPageTransition.CompanionTarget> {
         val list = bottomChromeController.collectBottomTransitionCompanions().toMutableList()
         if (currentTopLevelDestination == MainTopLevelDestination.HOME) {
-            val isRefreshed = SettingsPrefs.getLayoutMode(this) == SettingsPrefs.LayoutMode.Refreshed
-            if (isRefreshed) {
-                val refreshed = supportFragmentManager.findFragmentById(R.id.homeRefreshedContainer) as? HomeRefreshedFragment
-                refreshed?.transitionHeaderViews()?.forEach { view ->
-                    list.add(
-                        MiniPlayerPageTransition.CompanionTarget(
-                            view,
-                            MiniPlayerPageTransition.CompanionTarget.Direction.UP,
-                        ),
-                    )
-                }
-            } else {
+            val refreshed = supportFragmentManager.findFragmentById(R.id.homeRefreshedContainer) as? HomeRefreshedFragment
+            refreshed?.transitionHeaderViews()?.forEach { view ->
                 list.add(
                     MiniPlayerPageTransition.CompanionTarget(
-                        binding.headerBar,
+                        view,
                         MiniPlayerPageTransition.CompanionTarget.Direction.UP,
                     ),
                 )
@@ -860,7 +744,6 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         syncNotificationSidebarUnread()
         renderNotificationsEntry()
         syncHomeLayoutModeIfNeeded()
-        syncMineFragmentLayoutModeIfMounted()
         (supportFragmentManager.findFragmentById(R.id.discoverContainer) as? DiscoverNativeFragment)
             ?.applyAppearanceSettings()
         bottomChromeController.sync(isDiscoverActive = isDiscoverContentActive())
@@ -1153,11 +1036,6 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
                     sidebarMenuRepository.state.collect { state ->
-                        cn.partialy.pm.ui.drawer.SidebarMenuBadgeBinder.bind(
-                            state = state,
-                            redDot = binding.menuRedDot,
-                            badgeView = binding.menuUnreadBadge,
-                        )
                         renderBottomNavMineBadge(state.messageBadgeCount)
                         drawerDynamicMenusController?.render(state)
                         syncImSidebarRedDot(state, imSessionCoordinator.unreadState.value)
@@ -1257,9 +1135,6 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
     private fun applyInsets() {
         binding.root.applySystemBarsInsets { insets ->
             binding.root.statusBarInsetTop = insets.top
-            binding.statusBarSpacer.layoutParams = binding.statusBarSpacer.layoutParams.apply {
-                height = insets.top
-            }
             binding.navigationBar.updatePadding(bottom = baseBottomNavPadding + insets.bottom)
             bottomChromeController.updateSystemNavBarInsetBottom(insets.bottom)
             bottomChromeController.sync(isDiscoverActive = isDiscoverContentActive())
@@ -1269,53 +1144,6 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
                 bottom = insets.bottom,
             )
         }
-    }
-
-    private fun setupViewPage(viewPager: ViewPager2) {
-        classicPageCallback?.let { viewPager.unregisterOnPageChangeCallback(it) }
-        val callback = object : ViewPager2.OnPageChangeCallback() {
-            override fun onPageSelected(position: Int) {
-                super.onPageSelected(position)
-                when (position) {
-                    0 -> updateHeaderTabs(0)
-                    1 -> updateHeaderTabs(1)
-                    2 -> updateHeaderTabs(2)
-                }
-            }
-        }
-        classicPageCallback = callback
-        viewPager.registerOnPageChangeCallback(callback)
-        updateHeaderTabs(0)
-    }
-
-    private fun updateHeaderTabs(selected: Int) {
-        updateTabState(
-            binding.tabRecommend,
-            binding.tabRecommendUnderline,
-            selected == 0,
-        )
-        updateTabState(
-            binding.tabFavorite,
-            binding.tabFavoriteUnderline,
-            selected == 1,
-        )
-        updateTabState(
-            binding.tabPodcast,
-            binding.tabPodcastUnderline,
-            selected == 2,
-        )
-        if (currentTopLevelDestination == MainTopLevelDestination.HOME) {
-            selectBottomNavigation(R.id.navHomeContainer)
-        }
-    }
-
-    private fun updateTabState(tab: TextView, underline: View, isSelected: Boolean) {
-        val selectedColor = ContextCompat.getColor(this, R.color.home_tab_selected)
-        val unselectedColor = ContextCompat.getColor(this, R.color.home_tab_unselected)
-        tab.setTextColor(if (isSelected) selectedColor else unselectedColor)
-        tab.alpha = 1f
-        underline.visibility = if (isSelected) View.VISIBLE else View.INVISIBLE
-        underline.setBackgroundColor(selectedColor)
     }
 
     private fun selectBottomNavigation(selectedContainerId: Int) {
@@ -1341,58 +1169,6 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             else -> cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab.HOME
         }
         bottomChromeController.setSelectedTab(floatingTab, animate = true)
-    }
-
-    private fun showMoreMenu() {
-        PopupMenu(this, binding.menuButton).apply {
-            menuInflater.inflate(R.menu.drawer_menu, menu)
-            setOnMenuItemClickListener { menuItem ->
-                handleLegacyMenu(menuItem.itemId)
-            }
-            show()
-        }
-    }
-
-    private fun handleLegacyMenu(itemId: Int): Boolean {
-        return when (itemId) {
-            R.id.nav_home -> {
-                selectBottomNavigation(R.id.navHomeContainer)
-                selectHomeTab(0, true)
-                true
-            }
-
-            R.id.nav_library -> {
-                PmMessage.info(this, R.string.common_not_implemented)
-                true
-            }
-
-            R.id.nav_local_music -> {
-                LocalMusicActivity.start(this)
-                true
-            }
-
-            R.id.nav_public_info -> {
-                showPublicInformationDialog()
-                true
-            }
-
-            R.id.nav_check_update -> {
-                showCheckUpdateDialog()
-                true
-            }
-
-            R.id.nav_settings -> {
-                SettingsActivity.start(context = this)
-                true
-            }
-
-            R.id.nav_about -> {
-                showAboutDialog()
-                true
-            }
-
-            else -> false
-        }
     }
 
     fun downloadSong(songInfo: SongInfo) {

@@ -27,7 +27,6 @@ import androidx.lifecycle.withResumed
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
-import cn.partialy.pm.databinding.ActivityFeedbackBinding
 import cn.partialy.pm.databinding.ActivityFeedbackRefreshedBinding
 import cn.partialy.pm.databinding.IncludeFeedbackTypePickerBinding
 import cn.partialy.pm.feedback.FeedbackFormRepository
@@ -68,7 +67,6 @@ import org.json.JSONObject
 @AndroidEntryPoint
 class FeedbackActivity : BaseActivity() {
 
-    private lateinit var layoutMode: SettingsPrefs.LayoutMode
     private var header: SettingsHeaderController? = null
     private var typePopup: PmAnchoredPopupHandle? = null
     private lateinit var views: FeedbackViews
@@ -161,63 +159,30 @@ class FeedbackActivity : BaseActivity() {
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        layoutMode = SettingsPrefs.getLayoutMode(this)
-        if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
-            val rb = ActivityFeedbackRefreshedBinding.inflate(layoutInflater)
-            setContentView(rb.root)
-            super.onCreate(savedInstanceState)
-            header = SettingsHeaderController(
-                activity = this,
-                root = rb.root,
-                scroll = rb.feedbackScrollView,
-                protectIme = true,
-                statusSpacer = rb.feedbackStatusBarSpacer,
-            )
-            rb.toolbar.setNavigationOnClickListener { finish() }
-            rb.feedbackHistoryButton.setOnClickListener { openHistory() }
-            views = FeedbackViews(
-                typePicker = rb.feedbackTypePicker,
-                descInputLayout = rb.feedbackDescInputLayout,
-                descInput = rb.feedbackDescInput,
-                imagesHintText = rb.feedbackImagesHintText,
-                imagesContainer = rb.feedbackImagesContainer,
-                remarkInput = rb.feedbackRemarkInput,
-                attachLogsRow = rb.feedbackAttachLogsRow,
-                attachLogsSwitch = rb.feedbackAttachLogsSwitch,
-                submitButton = rb.feedbackSubmitButton,
-            )
-            views.attachLogsRow.setOnClickListener { views.attachLogsSwitch.toggle() }
-        } else {
-            val cb = ActivityFeedbackBinding.inflate(layoutInflater)
-            setContentView(cb.root)
-            super.onCreate(savedInstanceState)
-            val isNight =
-                (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                    Configuration.UI_MODE_NIGHT_YES
-            enableEdgeToEdgeSystemBars(
-                lightStatusBarIcons = !isNight,
-                lightNavigationBarIcons = !isNight,
-            )
-            cb.feedbackRoot.applySystemBarsInsets(protectIme = true) { bars ->
-                val lp = cb.feedbackStatusBarSpacer.layoutParams
-                lp.height = bars.top
-                cb.feedbackStatusBarSpacer.layoutParams = lp
-                cb.feedbackScrollView.setPadding(0, 0, 0, bars.bottom)
-            }
-            cb.feedbackBackButton.setOnClickListener { finish() }
-            cb.feedbackHistoryButton.setOnClickListener { openHistory() }
-            views = FeedbackViews(
-                typePicker = cb.feedbackTypePicker,
-                descInputLayout = cb.feedbackDescInputLayout,
-                descInput = cb.feedbackDescInput,
-                imagesHintText = cb.feedbackImagesHintText,
-                imagesContainer = cb.feedbackImagesContainer,
-                remarkInput = cb.feedbackRemarkInput,
-                attachLogsRow = cb.feedbackAttachLogsRow,
-                attachLogsSwitch = cb.feedbackAttachLogsSwitch,
-                submitButton = cb.feedbackSubmitButton,
-            )
-        }
+        val rb = ActivityFeedbackRefreshedBinding.inflate(layoutInflater)
+        setContentView(rb.root)
+        super.onCreate(savedInstanceState)
+        header = SettingsHeaderController(
+            activity = this,
+            root = rb.root,
+            scroll = rb.feedbackScrollView,
+            protectIme = true,
+            statusSpacer = rb.feedbackStatusBarSpacer,
+        )
+        rb.toolbar.setNavigationOnClickListener { finish() }
+        rb.feedbackHistoryButton.setOnClickListener { openHistory() }
+        views = FeedbackViews(
+            typePicker = rb.feedbackTypePicker,
+            descInputLayout = rb.feedbackDescInputLayout,
+            descInput = rb.feedbackDescInput,
+            imagesHintText = rb.feedbackImagesHintText,
+            imagesContainer = rb.feedbackImagesContainer,
+            remarkInput = rb.feedbackRemarkInput,
+            attachLogsRow = rb.feedbackAttachLogsRow,
+            attachLogsSwitch = rb.feedbackAttachLogsSwitch,
+            submitButton = rb.feedbackSubmitButton,
+        )
+        views.attachLogsRow.setOnClickListener { views.attachLogsSwitch.toggle() }
 
         onBackPressedDispatcher.addCallback(
             this,
@@ -260,10 +225,6 @@ class FeedbackActivity : BaseActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (::layoutMode.isInitialized && layoutMode != SettingsPrefs.getLayoutMode(this)) {
-            recreate()
-            return
-        }
         header?.refresh()
         discardStaleImages()
     }

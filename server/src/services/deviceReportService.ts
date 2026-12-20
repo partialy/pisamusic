@@ -4,6 +4,10 @@ import {
   reportPlaceholderAndroidDevice,
 } from "./androidDeviceIdentityPolicy";
 import {
+  reportVerifiedDesktopDevice,
+  resolveDesktopIdentityTarget,
+} from "./desktopDeviceIdentityPolicy";
+import {
   buildAndroidAuditSnapshot,
   buildBoundedExtraInfoJson,
   buildDesktopAuditSnapshot,
@@ -89,6 +93,7 @@ export function androidDeviceFingerprint(androidId: string, model: string): stri
     .digest("hex");
 }
 
+/** 保留兼容导出；桌面端上报主流程已由 desktopDeviceIdentityPolicy.ts 接管。 */
 export function desktopDeviceFingerprint(
   clientId: string,
   hostname: string,
@@ -260,7 +265,29 @@ export async function reportDesktopDevice(
     throw new DeviceReportValidationError("缺少必填字段");
   }
 
-  const fp = desktopDeviceFingerprint(clientId, hostname, platform, arch);
+  const extraPatch = asRecord(body.extras);
+  const verifiedDesktop = await reportVerifiedDesktopDevice({
+    body,
+    clientId: clip(clientId, 128),
+    deviceName,
+    hostname,
+    osName,
+    osVersion,
+    platform,
+    arch,
+    appVersion,
+    extraPatch,
+    ip,
+  });
+  if (verifiedDesktop) return verifiedDesktop;
+
+  const fallbackTarget = resolveDesktopIdentityTarget({
+    hardwareId: typeof body.hardwareId === "string" ? body.hardwareId : undefined,
+    osMachineId: typeof body.osMachineId === "string" ? body.osMachineId : undefined,
+    clientId,
+    platform,
+  });
+  const fp = fallbackTarget.fingerprint;
   return getAppDb().transaction(async tx=>{
   await lockDeviceFamily(tx,{kind:"desktop",fingerprint:fp});
   await lockAuthScopes(tx,[authScopeKey("device-report","desktop:"+fp)]);
@@ -273,8 +300,11 @@ export async function reportDesktopDevice(
   );
   const fallbackBaseline = existing ? snapshotFromExistingDesktopRow(existing) : undefined;
   const extras = buildBoundedExtraInfoJson(String(existing?.extra_info ?? "{}"), {
-    ...asRecord(body.extras),
+    ...extraPatch,
     clientId: clip(clientId, 128),
+    identityMode: fallbackTarget.identityMode,
+    ...(fallbackTarget.hardwareIdDigest ? { hardwareIdDigest: fallbackTarget.hardwareIdDigest } : {}),
+    ...(fallbackTarget.osMachineIdDigest ? { osMachineIdDigest: fallbackTarget.osMachineIdDigest } : {}),
   });
 
   if (existing) {

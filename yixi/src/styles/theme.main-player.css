@@ -1,17 +1,30 @@
 /**
  * 全屏主播放器独立光学玻璃控件材质样式（真磨砂 / 真液态玻璃 / 真冰冻结霜）
  * 由主播放器容器自身的 [data-mp-btn-mat] 驱动，完全独立于业务界面全局主题模式。
- * 性能约束：
- * - frozen 移除实时 SVG feTurbulence 位移滤镜，采用纯 CSS 冰晶漫射 + 静态斜切晶面高光；
- * - liquid 常规图标按钮采用纯 CSS 弯月高光 + 棱镜色散环，仅主播放键(.main-play-btn)与悬浮态启用 SVG 折射透镜，大幅降低 GPU 合成负载。
+ * - .mp-glass-btn 统一为正圆形（border-radius: 50%）；
+ * - .mp-glass-pill 用于音质与音/译双段等文字胶囊（border-radius: 999px），匹配专属胶囊透镜滤镜。
+ * - liquid 采用 SDF 引力透镜 + 三通道物理色散 + 极细纯白对角双瓣动态光源亮线，彻底移除假彩虹边框与大块白斑。
  */
 
 .mp-themed-root {
   --mp-glass-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
 }
 
+.mp-themed-root[data-mp-btn-mat="frosted"] .mp-glass-btn,
+.mp-themed-root[data-mp-btn-mat="liquid"] .mp-glass-btn,
+.mp-themed-root[data-mp-btn-mat="frozen"] .mp-glass-btn {
+  border-radius: 50% !important;
+}
+
+.mp-themed-root[data-mp-btn-mat="frosted"] .mp-glass-pill,
+.mp-themed-root[data-mp-btn-mat="liquid"] .mp-glass-pill,
+.mp-themed-root[data-mp-btn-mat="frozen"] .mp-glass-pill {
+  border-radius: 999px !important;
+}
+
 /* 1. 真磨砂玻璃（frosted）：光学漫射 + 细砂晶噪点 + 立体高光倒角 */
-.mp-themed-root[data-mp-btn-mat="frosted"] .mp-glass-btn {
+.mp-themed-root[data-mp-btn-mat="frosted"] .mp-glass-btn,
+.mp-themed-root[data-mp-btn-mat="frosted"] .mp-glass-pill {
   background: linear-gradient(
     155deg,
     rgba(255, 255, 255, 0.24) 0%,
@@ -31,7 +44,8 @@
   isolation: isolate;
 }
 
-.mp-themed-root[data-mp-btn-mat="frosted"] .mp-glass-btn::before {
+.mp-themed-root[data-mp-btn-mat="frosted"] .mp-glass-btn::before,
+.mp-themed-root[data-mp-btn-mat="frosted"] .mp-glass-pill::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -44,74 +58,124 @@
   mix-blend-mode: overlay;
 }
 
-/* 2. 真液态玻璃（liquid）：常态轻量玻璃 + 主播放键/悬浮态启用 SVG 径向透镜折射 */
-.mp-themed-root[data-mp-btn-mat="liquid"] .mp-glass-btn {
+/* 2. 真液态玻璃（liquid）：高透水晶底盘 + 三通道 RGB 物理色散 + 对角双瓣动态光源亮线 */
+.mp-themed-root[data-mp-btn-mat="liquid"] .mp-glass-btn,
+.mp-themed-root[data-mp-btn-mat="liquid"] .mp-glass-pill {
+  position: relative;
   background: radial-gradient(
-    ellipse 95% 75% at var(--mx, 35%) var(--my, 22%),
-    rgba(255, 255, 255, 0.36) 0%,
-    rgba(255, 255, 255, 0.06) 44%,
-    rgba(10, 28, 48, 0.22) 84%,
-    rgba(255, 255, 255, 0.24) 100%
+    circle at var(--mx, 34%) var(--my, 24%),
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(255, 255, 255, 0.04) 56%,
+    rgba(8, 14, 26, 0.14) 100%
   ) !important;
-  border: 1px solid rgba(255, 255, 255, 0.44) !important;
-  backdrop-filter: blur(10px) saturate(200%) contrast(1.06) brightness(1.08);
-  -webkit-backdrop-filter: blur(10px) saturate(200%) brightness(1.08);
-  box-shadow:
-    0 12px 28px rgba(0, 14, 32, 0.40),
-    0 2px 8px rgba(0, 0, 0, 0.24),
-    inset 0 2.5px 4px rgba(255, 255, 255, 0.78),
-    inset 0 -3px 7px rgba(103, 232, 249, 0.36),
-    inset 2px 0 5px rgba(103, 232, 249, 0.28),
-    inset -2px 0 5px rgba(216, 180, 254, 0.24);
+  border: none !important;
   color: rgba(255, 255, 255, 0.96) !important;
+  box-shadow:
+    0 8px 22px rgba(0, 0, 0, 0.28),
+    0 1.5px 4px rgba(0, 0, 0, 0.18),
+    inset 0 1px 1.2px rgba(255, 255, 255, 0.28),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.22);
   overflow: hidden;
   isolation: isolate;
+  transition:
+    transform 0.34s cubic-bezier(0.22, 1.4, 0.36, 1),
+    box-shadow 0.22s ease,
+    background 0.22s ease;
 }
 
+.mp-themed-root[data-mp-btn-mat="liquid"] .mp-glass-btn,
+.mp-themed-root[data-mp-btn-mat="liquid"] .mp-glass-pill {
+  backdrop-filter: blur(3.5px) saturate(175%) contrast(1.05) brightness(1.06);
+  -webkit-backdrop-filter: blur(3.5px) saturate(175%) brightness(1.06);
+}
+
+/* 仅主播放键与悬停态启用 1-pass SVG 透镜折射，每帧 SVG pass 从 207 降至 1 */
 .mp-themed-root[data-mp-btn-mat="liquid"] .mp-glass-btn.main-play-btn,
-.mp-themed-root[data-mp-btn-mat="liquid"] .mp-glass-btn:hover {
-  backdrop-filter: url(#yixi-refreshed-btn-lens) blur(2.5px) saturate(210%) contrast(1.08) brightness(1.08);
+.mp-themed-root[data-mp-btn-mat="liquid"] .mp-glass-btn:hover:not(:disabled) {
+  backdrop-filter: url(#yixi-refreshed-btn-lens) blur(2.2px) saturate(175%) contrast(1.05) brightness(1.06);
 }
 
-.mp-themed-root[data-mp-btn-mat="liquid"] .mp-glass-btn::before {
-  content: "";
-  position: absolute;
-  top: 2px;
-  left: 14%;
-  right: 14%;
-  height: 40%;
-  border-radius: 50%;
-  z-index: 0;
-  pointer-events: none;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.60) 0%, rgba(255, 255, 255, 0.12) 56%, transparent 100%);
+.mp-themed-root[data-mp-btn-mat="liquid"] .mp-glass-pill:hover:not(:disabled) {
+  backdrop-filter: url(#yixi-refreshed-pill-lens) blur(2.4px) saturate(172%) contrast(1.05) brightness(1.06);
 }
 
-.mp-themed-root[data-mp-btn-mat="liquid"] .mp-glass-btn::after {
+.mp-themed-root[data-mp-btn-mat="liquid"] .mp-glass-btn::before,
+.mp-themed-root[data-mp-btn-mat="liquid"] .mp-glass-pill::before {
   content: "";
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  padding: 1.4px;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at var(--mx, 34%) var(--my, 24%),
+    rgba(255, 255, 255, 0.24) 0%,
+    rgba(255, 255, 255, 0.04) 52%,
+    transparent 78%
+  );
+  opacity: 0.35;
+}
+
+.mp-themed-root[data-mp-btn-mat="liquid"] .mp-glass-btn::after,
+.mp-themed-root[data-mp-btn-mat="liquid"] .mp-glass-pill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.15px;
   z-index: 0;
   pointer-events: none;
   background: conic-gradient(
-    from 20deg,
-    rgba(255, 255, 255, 0.76) 0deg,
-    rgba(103, 232, 249, 0.62) 80deg,
-    rgba(196, 181, 253, 0.54) 160deg,
-    rgba(253, 230, 138, 0.50) 225deg,
-    rgba(147, 197, 253, 0.66) 295deg,
-    rgba(255, 255, 255, 0.76) 360deg
+    from var(--glass-light-angle, -42deg),
+    rgba(255, 255, 255, 0.90) 0deg,
+    rgba(255, 255, 255, 0.38) 26deg,
+    rgba(255, 255, 255, 0.04) 68deg,
+    rgba(255, 255, 255, 0.02) 118deg,
+    rgba(255, 255, 255, 0.16) 152deg,
+    rgba(255, 255, 255, 0.54) 180deg,
+    rgba(255, 255, 255, 0.14) 210deg,
+    rgba(255, 255, 255, 0.02) 256deg,
+    rgba(255, 255, 255, 0.05) 304deg,
+    rgba(255, 255, 255, 0.40) 334deg,
+    rgba(255, 255, 255, 0.90) 360deg
   );
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   mask-composite: exclude;
-  opacity: 0.74;
+  opacity: 0.92;
+  transition: opacity 0.22s ease;
+}
+
+.mp-themed-root[data-mp-btn-mat="liquid"] .mp-glass-btn:hover:not(:disabled),
+.mp-themed-root[data-mp-btn-mat="liquid"] .mp-glass-pill:hover:not(:disabled) {
+  background: radial-gradient(
+    circle at var(--mx, 34%) var(--my, 24%),
+    rgba(255, 255, 255, 0.24) 0%,
+    rgba(255, 255, 255, 0.08) 58%,
+    rgba(10, 18, 32, 0.12) 100%
+  ) !important;
+  transform: scale(1.07);
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.34),
+    0 2px 6px rgba(0, 0, 0, 0.22),
+    inset 0 1px 1.6px rgba(255, 255, 255, 0.40),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.20);
+}
+
+.mp-themed-root[data-mp-btn-mat="liquid"] .mp-glass-btn:hover:not(:disabled)::after,
+.mp-themed-root[data-mp-btn-mat="liquid"] .mp-glass-pill:hover:not(:disabled)::after {
+  opacity: 1;
+}
+
+.mp-themed-root[data-mp-btn-mat="liquid"] .mp-glass-btn:active:not(:disabled),
+.mp-themed-root[data-mp-btn-mat="liquid"] .mp-glass-pill:active:not(:disabled) {
+  transform: scale(0.94);
 }
 
 /* 3. 真冰冻结霜（frozen）：与迷你播放器冰冻玻璃按钮保持完全一致的清透冰霜质感（零实时 SVG 滤镜，不裁切角标） */
-.mp-themed-root[data-mp-btn-mat="frozen"] .mp-glass-btn {
+.mp-themed-root[data-mp-btn-mat="frozen"] .mp-glass-btn,
+.mp-themed-root[data-mp-btn-mat="frozen"] .mp-glass-pill {
   background: linear-gradient(
     142deg,
     rgba(235, 248, 255, 0.36),
@@ -126,7 +190,8 @@
   color: rgba(255, 255, 255, 0.96) !important;
 }
 
-.mp-themed-root[data-mp-btn-mat="frozen"] .mp-glass-btn:hover:not(:disabled) {
+.mp-themed-root[data-mp-btn-mat="frozen"] .mp-glass-btn:hover:not(:disabled),
+.mp-themed-root[data-mp-btn-mat="frozen"] .mp-glass-pill:hover:not(:disabled) {
   background: linear-gradient(
     142deg,
     rgba(242, 251, 255, 0.44),
@@ -139,7 +204,88 @@
 }
 
 .mp-themed-root[data-mp-btn-mat="frosted"] .mp-glass-btn > *,
-.mp-themed-root[data-mp-btn-mat="liquid"] .mp-glass-btn > * {
+.mp-themed-root[data-mp-btn-mat="frosted"] .mp-glass-pill > *,
+.mp-themed-root[data-mp-btn-mat="liquid"] .mp-glass-btn > *,
+.mp-themed-root[data-mp-btn-mat="liquid"] .mp-glass-pill > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* 4. 大封面相框液态玻璃样式（纯 GPU 高透水晶框 + 对角双瓣动态光源亮线，零 SVG pass） */
+.mp-themed-root[data-mp-cover-mat="liquid"] .glass-cover-card {
+  position: relative;
+  background: radial-gradient(
+    circle at var(--mx, 30%) var(--my, 22%),
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(255, 255, 255, 0.03) 56%,
+    rgba(8, 14, 26, 0.14) 100%
+  ) !important;
+  border: none !important;
+  backdrop-filter: blur(4px) saturate(180%) contrast(1.05) brightness(1.06);
+  -webkit-backdrop-filter: blur(4px) saturate(180%) brightness(1.06);
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.44),
+    0 8px 20px rgba(0, 0, 0, 0.24),
+    inset 0 1px 1.6px rgba(255, 255, 255, 0.34),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.24);
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.mp-themed-root[data-mp-cover-mat="liquid"] .glass-cover-card.is-playing {
+  box-shadow:
+    0 30px 76px rgba(0, 0, 0, 0.50),
+    0 10px 26px rgba(0, 0, 0, 0.28),
+    inset 0 1px 1.8px rgba(255, 255, 255, 0.42),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.22);
+}
+
+.mp-themed-root[data-mp-cover-mat="liquid"] .glass-cover-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at var(--mx, 30%) var(--my, 22%),
+    rgba(255, 255, 255, 0.24) 0%,
+    rgba(255, 255, 255, 0.04) 50%,
+    transparent 76%
+  );
+  opacity: 0.28;
+}
+
+.mp-themed-root[data-mp-cover-mat="liquid"] .glass-cover-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.35px;
+  z-index: 2;
+  pointer-events: none;
+  background: conic-gradient(
+    from var(--glass-light-angle, -42deg),
+    rgba(255, 255, 255, 0.90) 0deg,
+    rgba(255, 255, 255, 0.36) 28deg,
+    rgba(255, 255, 255, 0.04) 70deg,
+    rgba(255, 255, 255, 0.02) 120deg,
+    rgba(255, 255, 255, 0.16) 152deg,
+    rgba(255, 255, 255, 0.56) 180deg,
+    rgba(255, 255, 255, 0.14) 210deg,
+    rgba(255, 255, 255, 0.02) 256deg,
+    rgba(255, 255, 255, 0.05) 304deg,
+    rgba(255, 255, 255, 0.38) 334deg,
+    rgba(255, 255, 255, 0.90) 360deg
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  opacity: 0.92;
+}
+
+.mp-themed-root[data-mp-cover-mat="liquid"] .glass-cover-card > .glass-cover-frame {
   position: relative;
   z-index: 1;
 }

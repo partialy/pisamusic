@@ -25,46 +25,52 @@ object PlaylistActionBottomSheet {
         onDeleted: () -> Unit = {},
         onConvertToLocal: (() -> Unit)? = null,
         onRefresh: (() -> Unit)? = null,
+        allowCollectAndShare: Boolean = true,
+        @androidx.annotation.StringRes refreshLabelRes: Int = R.string.request_cache_refresh,
     ) {
         val items = buildList {
             add(ActionMenuItem(R.drawable.ic_detail_24, activity.getString(R.string.song_more_detail)) {
                 ShareDetailActivity.startPlaylistDetail(activity, playlist)
             })
-            if (playlist.source.equals("local", ignoreCase = true) &&
+            if (allowCollectAndShare && playlist.source.equals("local", ignoreCase = true) &&
                 manager?.getCollectedPlaylist(CollectedPlaylistType.LOCAL, playlist.id) != null) {
                 add(ActionMenuItem(R.drawable.ic_edit_24, activity.getString(R.string.playlist_edit_action)) {
                     PlaylistEditActivity.start(activity, playlist.id)
                 })
             }
-            cn.partialy.pm.nfc.ui.NfcUiLauncher.playlistAction(playlist)?.let { action ->
-                add(ActionMenuItem(R.drawable.ic_nfc_24, "写入 NFC") {
-                    cn.partialy.pm.nfc.ui.NfcUiLauncher.write(activity, action, playlist.name)
-                })
+            if (allowCollectAndShare) {
+                cn.partialy.pm.nfc.ui.NfcUiLauncher.playlistAction(playlist)?.let { action ->
+                    add(ActionMenuItem(R.drawable.ic_nfc_24, "写入 NFC") {
+                        cn.partialy.pm.nfc.ui.NfcUiLauncher.write(activity, action, playlist.name)
+                    })
+                }
             }
-            if (onRefresh != null) add(ActionMenuItem(R.drawable.ic_restart_24, activity.getString(R.string.request_cache_refresh)) { onRefresh() })
-            val favoriteTarget = manager?.let { findCollectedPlaylist(it, playlist) }
-            val source = cn.partialy.pm.network.musicservice.MusicServiceSource.entries.firstOrNull { it.platform == playlist.source }
-            val canCollect = source == null || cn.partialy.pm.network.config.MusicSourceRuntime.can(source.songType, cn.partialy.pm.network.config.MusicCapability.PLAYLIST_TRACKS)
-            if (manager != null && playlist.source.lowercase() != "local" && playlist.id.isNotBlank() && (favoriteTarget != null || canCollect)) {
-                add(ActionMenuItem(
-                    iconRes = if (favoriteTarget == null) R.drawable.ic_love_24 else R.drawable.ic_love_fill_24,
-                    text = activity.getString(
-                        if (favoriteTarget == null) R.string.collect_playlist else R.string.song_more_cancel_favorite,
-                    ),
-                    colorRes = if (favoriteTarget == null) null else R.color.red,
-                ) {
-                    toggleFavorite(activity, playlist, favoriteTarget, manager)
-                })
-            }
-            if (!playlist.source.equals("local", ignoreCase = true) && (playlist.source.lowercase() in listOf("kg", "wy") || cn.partialy.pm.network.musicservice.MusicServiceSource.entries.any { it.platform == playlist.source && cn.partialy.pm.network.config.MusicSourceRuntime.can(it.songType, cn.partialy.pm.network.config.MusicCapability.SHARE) })) {
-                add(ActionMenuItem(R.drawable.ic_share_24, activity.getString(R.string.song_more_share)) {
-                    ShareBottomSheet.showPlaylist(activity, playlist)
-                })
-            }
-            if (onConvertToLocal != null && playlist.source.lowercase() != "local") {
-                add(ActionMenuItem(R.drawable.ic_playlist_24, activity.getString(R.string.playlist_convert_action)) {
-                    onConvertToLocal()
-                })
+            if (onRefresh != null) add(ActionMenuItem(R.drawable.ic_restart_24, activity.getString(refreshLabelRes)) { onRefresh() })
+            if (allowCollectAndShare) {
+                val favoriteTarget = manager?.let { findCollectedPlaylist(it, playlist) }
+                val source = cn.partialy.pm.network.musicservice.MusicServiceSource.entries.firstOrNull { it.platform == playlist.source }
+                val canCollect = source == null || cn.partialy.pm.network.config.MusicSourceRuntime.can(source.songType, cn.partialy.pm.network.config.MusicCapability.PLAYLIST_TRACKS)
+                if (manager != null && playlist.source.lowercase() != "local" && playlist.id.isNotBlank() && (favoriteTarget != null || canCollect)) {
+                    add(ActionMenuItem(
+                        iconRes = if (favoriteTarget == null) R.drawable.ic_love_24 else R.drawable.ic_love_fill_24,
+                        text = activity.getString(
+                            if (favoriteTarget == null) R.string.collect_playlist else R.string.song_more_cancel_favorite,
+                        ),
+                        colorRes = if (favoriteTarget == null) null else R.color.red,
+                    ) {
+                        toggleFavorite(activity, playlist, favoriteTarget, manager)
+                    })
+                }
+                if (!playlist.source.equals("local", ignoreCase = true) && (playlist.source.lowercase() in listOf("kg", "wy") || cn.partialy.pm.network.musicservice.MusicServiceSource.entries.any { it.platform == playlist.source && cn.partialy.pm.network.config.MusicSourceRuntime.can(it.songType, cn.partialy.pm.network.config.MusicCapability.SHARE) })) {
+                    add(ActionMenuItem(R.drawable.ic_share_24, activity.getString(R.string.song_more_share)) {
+                        ShareBottomSheet.showPlaylist(activity, playlist)
+                    })
+                }
+                if (onConvertToLocal != null && playlist.source.lowercase() != "local") {
+                    add(ActionMenuItem(R.drawable.ic_playlist_24, activity.getString(R.string.playlist_convert_action)) {
+                        onConvertToLocal()
+                    })
+                }
             }
             if (deleteTarget != null && manager != null) {
                 add(ActionMenuItem(

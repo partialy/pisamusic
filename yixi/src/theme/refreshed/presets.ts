@@ -91,12 +91,12 @@ export function createDefaultRefreshedSetting(): RefreshedThemeSetting {
     barButtonMaterial: base.barButtonMaterial,
     tint: base.tint,
     upperWeatherEnabled: true,
-    barClickRipple: true,
     pauseFreeze: true,
     density: 85,
     targetFps: 120,
     backdropFps: 30,
     barFxFps: 60,
+    imageMask: 32,
     customPresets: [],
   };
 }

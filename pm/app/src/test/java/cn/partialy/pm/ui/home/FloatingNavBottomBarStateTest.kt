@@ -2,6 +2,7 @@ package cn.partialy.pm.ui.home
 
 import android.content.SharedPreferences
 import cn.partialy.pm.ui.widget.PmFloatingBottomNavView
+import cn.partialy.pm.ui.widget.PmLiquidDropletPhysics
 import cn.partialy.pm.utils.SettingsPrefs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -251,6 +252,58 @@ class FloatingNavBottomBarStateTest {
                 drawerOpen = true,
             ),
         )
+    }
+
+    @Test
+    fun bottomNavLiquidSensorHighlightDefaultsTrueAndPersists() {
+        val prefs = InMemorySharedPreferences()
+        assertTrue(SettingsPrefs.isBottomNavLiquidSensorHighlightEnabled(prefs))
+        SettingsPrefs.setBottomNavLiquidSensorHighlightEnabled(prefs, false)
+        assertFalse(SettingsPrefs.isBottomNavLiquidSensorHighlightEnabled(prefs))
+        SettingsPrefs.setBottomNavLiquidSensorHighlightEnabled(prefs, true)
+        assertTrue(SettingsPrefs.isBottomNavLiquidSensorHighlightEnabled(prefs))
+    }
+
+    @Test
+    fun liquidDropletPhysicsConvergesOnTapSwitchAndAttenuatesOverCover() {
+        val physics = PmLiquidDropletPhysics()
+        physics.setCoverObstacle(left = 180f, right = 260f)
+        physics.snapTo(centerX = 60f, width = 80f)
+        assertEquals(60f, physics.snapshot().centerX, 0.1f)
+        assertEquals(1f, physics.snapshot().opacity, 0.01f)
+        assertEquals(1f, physics.snapshot().refractGain, 0.01f)
+
+        // 点击跨越中央封面切换到右侧 Tab：过程中放大镜先升后降，经过封面时透明度和折射衰减，最终精准落位
+        physics.onTapSwitchTo(targetCenterX = 360f, targetWidth = 80f, animate = true)
+        var maxLens = 0f
+        var minOpacityOverCover = 1f
+        var minRefractOverCover = 1f
+        repeat(120) {
+            physics.step(1f / 60f)
+            val s = physics.snapshot()
+            if (s.lensIntensity > maxLens) maxLens = s.lensIntensity
+            if (s.centerX in 180f..260f) {
+                if (s.opacity < minOpacityOverCover) minOpacityOverCover = s.opacity
+                if (s.refractGain < minRefractOverCover) minRefractOverCover = s.refractGain
+            }
+        }
+        val settled = physics.snapshot()
+        assertTrue("Expected lensIntensity pulse > 0.5, got $maxLens", maxLens > 0.5f)
+        assertTrue("Expected opacity attenuation over cover < 0.9, got $minOpacityOverCover", minOpacityOverCover < 0.9f)
+        assertTrue("Expected refract attenuation over cover < 0.9, got $minRefractOverCover", minRefractOverCover < 0.9f)
+        assertEquals(360f, settled.centerX, 0.5f)
+        assertTrue("Expected lensIntensity settled < 0.05, got ${settled.lensIntensity}", settled.lensIntensity < 0.05f)
+        assertEquals(1f, settled.opacity, 0.02f)
+        assertEquals(1f, settled.refractGain, 0.02f)
+
+        // 拖出右边界：橡皮筋限制位移，横向收紧、纵向微鼓
+        physics.onDragStart(fingerX = 360f, tabWidth = 80f, minCenterX = 60f, maxCenterX = 360f)
+        physics.onDragMove(fingerX = 460f, velocityPxPerSec = 0f, tabWidth = 80f, minCenterX = 60f, maxCenterX = 360f)
+        repeat(45) { physics.step(1f / 60f) }
+        val squeezed = physics.snapshot()
+        assertTrue("Expected rubber-band centerX < 410f, got ${squeezed.centerX}", squeezed.centerX < 410f)
+        assertTrue("Expected horizontal squeeze < 1.15, got ${squeezed.scaleX}", squeezed.scaleX < 1.15f)
+        assertTrue("Expected vertical bulge > 1.35, got ${squeezed.scaleY}", squeezed.scaleY > 1.35f)
     }
 
     internal class InMemorySharedPreferences : SharedPreferences {

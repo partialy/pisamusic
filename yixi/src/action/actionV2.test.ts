@@ -49,7 +49,7 @@ describe("Yixi Native Quick Actions V2", () => {
     expect(isDesktopActionSupportedUri("pm://action/open_setting?section=playback&item=source_policy")).toBe(true);
     expect(isDesktopActionSupportedUri("pm://action/open_setting?section=appearance&item=perf_panel")).toBe(true);
     expect(isDesktopActionSupportedUri("pm://action/open_setting?section=data&item=kl_accounts")).toBe(true);
-    expect(isDesktopActionSupportedUri("pm://action/open_setting?section=appearance&item=layout_mode")).toBe(false);
+    expect(isDesktopActionSupportedUri("pm://action/open_setting?section=appearance&item=splash_color_scheme")).toBe(false);
     expect(isDesktopActionSupportedUri("pm://action/open_setting?section=playback&item=keep_screen_on")).toBe(false);
 
     expect(isDesktopActionSupportedUri("pm://action/open_faq?id=123")).toBe(true);

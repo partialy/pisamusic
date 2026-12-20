@@ -1,6 +1,6 @@
 <template>
-  <div class="bar-container" @pointerdown="handleBarGlassPointerDown">
-    <RefreshedBarGlassLayer v-if="themeStore.isRefreshedMode" ref="barGlassLayerRef" />
+  <div class="bar-container" @pointermove="handleBarGlassPointerMove">
+    <RefreshedBarGlassLayer v-if="themeStore.isRefreshedMode" />
     <RefreshedBarProgress
       v-if="themeStore.isRefreshedMode"
       :current-time="currentTime"
@@ -110,7 +110,7 @@
         @unlock-required="openQualityUnlockFeedback">
         <n-button
           quaternary
-          class="quality-pill"
+          class="quality-pill refreshed-glass-pill"
           :disabled="!qualityOptions.length"
           :title="currentQualityOption?.label || '音质'">
           {{ currentQualityOption?.shortLabel || "AUTO" }}
@@ -237,9 +237,10 @@ import { useDesktopLyricStore } from "@/store/desktopLyric";
 import { useThemeStore } from "@/store/theme";
 import RefreshedBarGlassLayer from "./RefreshedBarGlassLayer.vue";
 import RefreshedBarProgress from "./RefreshedBarProgress.vue";
+import { computeGlassLightAngleDeg } from "@/theme/refreshed/liquidGlassLens";
 const player = useAudioStore();
 const themeStore = useThemeStore();
-const barGlassLayerRef = ref<InstanceType<typeof RefreshedBarGlassLayer> | null>(null);
+
 const userStore = useUserStore();
 const runtimeConfig = useRuntimeConfigStore();
 const { openAccountLogin } = useAccountLoginDialog();
@@ -402,20 +403,26 @@ const handleSeek = debounce((val: number) => {
   playbackCommands.seekSeconds(val);
 }, 50);
 
-const handleBarGlassPointerDown = (event: PointerEvent) => {
-  if (!themeStore.isRefreshedMode || !barGlassLayerRef.value) return;
-  const target = event.target as HTMLElement | null;
-  if (target?.closest("button, .cover, .refreshed-bar-progress-wrap, .n-button, .n-popover")) {
+const handleBarGlassPointerMove = (event: PointerEvent) => {
+  if (
+    !themeStore.isRefreshedMode ||
+    (themeStore.refreshed.barSurface !== "liquid" &&
+      themeStore.refreshed.barButtonMaterial !== "liquid")
+  ) {
     return;
   }
-  const container = event.currentTarget as HTMLElement | null;
-  if (!container) return;
-  const rect = container.getBoundingClientRect();
-  barGlassLayerRef.value.triggerClickInteraction(
-    event.clientX - rect.left,
-    event.clientY - rect.top,
-    rect.width
-  );
+  const targetBtn = (event.target as HTMLElement | null)?.closest?.(
+    ".refreshed-glass-btn, .refreshed-glass-pill"
+  ) as HTMLElement | null;
+  if (targetBtn) {
+    const rect = targetBtn.getBoundingClientRect();
+    const mx = ((event.clientX - rect.left) / Math.max(1, rect.width)) * 100;
+    const my = ((event.clientY - rect.top) / Math.max(1, rect.height)) * 100;
+    const angle = computeGlassLightAngleDeg(event.clientX, event.clientY, rect);
+    targetBtn.style.setProperty("--mx", `${mx.toFixed(1)}%`);
+    targetBtn.style.setProperty("--my", `${my.toFixed(1)}%`);
+    targetBtn.style.setProperty("--glass-light-angle", `${angle}deg`);
+  }
 };
 </script>
 

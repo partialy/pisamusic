@@ -21,7 +21,6 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
-import cn.partialy.pm.databinding.ActivityLogCenterBinding
 import cn.partialy.pm.databinding.ActivityLogCenterRefreshedBinding
 import cn.partialy.pm.logging.LogCategory
 import cn.partialy.pm.logging.LogLevel
@@ -50,8 +49,6 @@ import java.util.Locale
 @AndroidEntryPoint
 class LogCenterActivity : BaseActivity() {
 
-    private lateinit var layoutMode: SettingsPrefs.LayoutMode
-    private var classicBinding: ActivityLogCenterBinding? = null
     private var refreshedBinding: ActivityLogCenterRefreshedBinding? = null
     private var header: SettingsHeaderController? = null
     private var refreshedChips: List<Pair<TextView, LogCategory?>> = emptyList()
@@ -60,23 +57,23 @@ class LogCenterActivity : BaseActivity() {
     private lateinit var adapter: LogListAdapter
 
     private val recyclerView: RecyclerView
-        get() = refreshedBinding?.logRecyclerView ?: checkNotNull(classicBinding).logRecyclerView
+        get() = checkNotNull(refreshedBinding).logRecyclerView
     private val emptyStateView: PmStateMessageView
-        get() = refreshedBinding?.emptyStateView ?: checkNotNull(classicBinding).emptyStateView
+        get() = checkNotNull(refreshedBinding).emptyStateView
     private val errorStateView: PmPageErrorView
-        get() = refreshedBinding?.errorStateView ?: checkNotNull(classicBinding).errorStateView
+        get() = checkNotNull(refreshedBinding).errorStateView
     private val storageText: TextView
-        get() = refreshedBinding?.storageText ?: checkNotNull(classicBinding).storageText
+        get() = checkNotNull(refreshedBinding).storageText
     private val statsText: TextView
-        get() = refreshedBinding?.statsText ?: checkNotNull(classicBinding).statsText
+        get() = checkNotNull(refreshedBinding).statsText
     private val traceSearchInput: EditText
-        get() = refreshedBinding?.traceSearchInput ?: checkNotNull(classicBinding).traceSearchInput
+        get() = checkNotNull(refreshedBinding).traceSearchInput
     private val btnClearLogs: View
-        get() = refreshedBinding?.btnClearLogs ?: checkNotNull(classicBinding).btnClearLogs
+        get() = checkNotNull(refreshedBinding).btnClearLogs
     private val btnExportLogs: View
-        get() = refreshedBinding?.btnExportLogs ?: checkNotNull(classicBinding).btnExportLogs
+        get() = checkNotNull(refreshedBinding).btnExportLogs
     private val btnUploadLogs: View
-        get() = refreshedBinding?.btnUploadLogs ?: checkNotNull(classicBinding).btnUploadLogs
+        get() = checkNotNull(refreshedBinding).btnUploadLogs
 
     private val exportZipLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip"),
@@ -99,16 +96,9 @@ class LogCenterActivity : BaseActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        layoutMode = SettingsPrefs.getLayoutMode(this)
-        if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
-            val rb = ActivityLogCenterRefreshedBinding.inflate(layoutInflater)
-            refreshedBinding = rb
-            setContentView(rb.root)
-        } else {
-            val cb = ActivityLogCenterBinding.inflate(layoutInflater)
-            classicBinding = cb
-            setContentView(cb.root)
-        }
+        val rb = ActivityLogCenterRefreshedBinding.inflate(layoutInflater)
+        refreshedBinding = rb
+        setContentView(rb.root)
         super.onCreate(savedInstanceState)
 
         setupChrome()
@@ -120,10 +110,6 @@ class LogCenterActivity : BaseActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (::layoutMode.isInitialized && layoutMode != SettingsPrefs.getLayoutMode(this)) {
-            recreate()
-            return
-        }
         header?.refresh()
     }
 
@@ -133,43 +119,22 @@ class LogCenterActivity : BaseActivity() {
     }
 
     private fun setupChrome() {
-        refreshedBinding?.let { rb ->
-            rb.toolbar.setNavigationOnClickListener { finish() }
-            val baseBottom = rb.bottomActionsBar.paddingBottom
-            header = SettingsHeaderController(
-                activity = this,
-                root = rb.root,
-                scroll = rb.logRecyclerView,
-                protectIme = true,
-                enableScrollGlass = false,
-                applyContentInsets = { topPx, bottomPx ->
-                    rb.logCenterContent.updatePadding(top = topPx)
-                    rb.bottomActionsBar.updatePadding(bottom = baseBottom + bottomPx)
-                },
-                imeStrategy = PmImeAnimationStrategy.TRANSLATE_DEFERRED,
-                imeTargets = listOf(PmImeTarget(rb.bottomActionsBar)),
-            )
-            return
-        }
-
-        val cb = checkNotNull(classicBinding)
-        val isNight = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-            Configuration.UI_MODE_NIGHT_YES
-        enableEdgeToEdgeSystemBars(lightStatusBarIcons = !isNight, lightNavigationBarIcons = !isNight)
-        cb.logCenterRoot.applySystemBarsInsets { insets ->
-            val lp = cb.statusBarSpacer.layoutParams
-            lp.height = insets.top
-            cb.statusBarSpacer.layoutParams = lp
-            cb.bottomActionsBar.setPadding(
-                cb.bottomActionsBar.paddingLeft,
-                cb.bottomActionsBar.paddingTop,
-                cb.bottomActionsBar.paddingRight,
-                resources.getDimensionPixelSize(R.dimen.pm_page_content_start) / 2 + insets.bottom,
-            )
-        }
-        setSupportActionBar(cb.toolbar)
-        supportActionBar?.setDisplayHomeAsUpEnabled(true)
-        cb.toolbar.setNavigationOnClickListener { finish() }
+        val rb = checkNotNull(refreshedBinding)
+        rb.toolbar.setNavigationOnClickListener { finish() }
+        val baseBottom = rb.bottomActionsBar.paddingBottom
+        header = SettingsHeaderController(
+            activity = this,
+            root = rb.root,
+            scroll = rb.logRecyclerView,
+            protectIme = true,
+            enableScrollGlass = false,
+            applyContentInsets = { topPx, bottomPx ->
+                rb.logCenterContent.updatePadding(top = topPx)
+                rb.bottomActionsBar.updatePadding(bottom = baseBottom + bottomPx)
+            },
+            imeStrategy = PmImeAnimationStrategy.TRANSLATE_DEFERRED,
+            imeTargets = listOf(PmImeTarget(rb.bottomActionsBar)),
+        )
     }
 
     private fun setupFilters() {
@@ -196,24 +161,6 @@ class LogCenterActivity : BaseActivity() {
             rb.traceSearchInput.doAfterTextChanged { text ->
                 rb.clearTraceButton.isVisible = !text.isNullOrEmpty()
             }
-        }
-
-        classicBinding?.let { cb ->
-            cb.categoryChipGroup.setOnCheckedStateChangeListener { _, checkedIds ->
-                val category = when (checkedIds.firstOrNull()) {
-                    R.id.chipPlayback -> LogCategory.PLAYBACK
-                    R.id.chipDownload -> LogCategory.DOWNLOAD
-                    R.id.chipSearch -> LogCategory.SEARCH
-                    R.id.chipNetwork -> LogCategory.NETWORK
-                    R.id.chipSourceMatch -> LogCategory.SOURCE_MATCH
-                    R.id.chipSystem -> LogCategory.SYSTEM
-                    R.id.chipWebview -> LogCategory.WEBVIEW
-                    R.id.chipCrash -> LogCategory.CRASH
-                    else -> null
-                }
-                viewModel.selectCategory(category)
-            }
-            cb.levelFilterButton.setOnClickListener { openLevelPicker() }
         }
 
         traceSearchInput.setOnEditorActionListener { v, actionId, _ ->
@@ -259,7 +206,7 @@ class LogCenterActivity : BaseActivity() {
     }
 
     private fun setupRecyclerView() {
-        adapter = LogListAdapter(refreshed = layoutMode == SettingsPrefs.LayoutMode.Refreshed) { item ->
+        adapter = LogListAdapter { item ->
             lifecycleScope.launch {
                 val timeline = item.traceId?.let { viewModel.loadTraceTimeline(it) }.orEmpty()
                 LogDetailBottomSheet.show(
@@ -357,7 +304,6 @@ class LogCenterActivity : BaseActivity() {
                     val pct = if (softLimitBytes > 0L) {
                         ((totalBytes * 100L) / softLimitBytes).toInt().coerceIn(0, 100)
                     } else 0
-                    classicBinding?.storageProgress?.setProgress(pct, true)
                     refreshedBinding?.storageRingView?.let { ring ->
                         val ringColor = ContextCompat.getColor(
                             this@LogCenterActivity,
@@ -393,7 +339,6 @@ class LogCenterActivity : BaseActivity() {
                             "暂无记录"
                         }
                     }
-                    classicBinding?.levelFilterButton?.text = levelLabel
 
                     btnUploadLogs.isEnabled = !state.uploading
                     btnUploadLogs.alpha = if (state.uploading) 0.5f else 1f

@@ -38,6 +38,15 @@ export interface ImPeerProfile {
   profileRevision: number;
 }
 
+export interface ImUserDetailDto {
+  userId: string;
+  username: string;
+  displayName: string;
+  phone: string | null;
+  email: string;
+  avatarUrl: string;
+}
+
 export interface ImMuteInfo {
   muted: boolean;
   mutedUntil: number | null;

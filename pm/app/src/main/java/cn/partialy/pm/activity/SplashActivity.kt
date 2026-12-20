@@ -7,7 +7,6 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
 import android.os.SystemClock
-import android.view.View
 import android.view.animation.DecelerateInterpolator
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
@@ -17,7 +16,6 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
-import cn.partialy.pm.databinding.ActivitySplashBinding
 import cn.partialy.pm.databinding.ActivitySplashRefreshedBinding
 import cn.partialy.pm.model.AndroidStartupRequest
 import cn.partialy.pm.network.auth.AccountSessionStore
@@ -46,7 +44,7 @@ import kotlinx.coroutines.withTimeout
 import javax.inject.Inject
 
 /**
- * 原生启动页：XML 渐变品牌区 + Canvas 音柱动效，状态栏隐藏。
+ * 原生启动页：焕新 Lottie 品牌区 + 三层椭圆柔光背景，状态栏隐藏。
  * 结合 SWR 服务发现缓存优先，在单次 `POST /api/config/startup` 内完成必须配置拉取与启动上下文聚合：
  * - 若返回 `-233` 或设备封禁 `locked`，立即跳转全屏 [ServiceInterceptActivity]；
  * - 否则立即进入 [MainActivity]，由 [MainStartupCoordinator] 消费内存快照零等待按需弹窗。
@@ -55,9 +53,7 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class SplashActivity : AppCompatActivity() {
 
-    private var classicBinding: ActivitySplashBinding? = null
     private var refreshedController: RefreshedSplashViewController? = null
-    private var isRefreshedMode = false
     private var refreshedShownAtElapsedMs = 0L
     private var hasNavigated = false
     private var bootstrapRequested = false
@@ -78,12 +74,7 @@ class SplashActivity : AppCompatActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         hideStatusBar()
 
-        isRefreshedMode = SettingsPrefs.getLayoutMode(this) == SettingsPrefs.LayoutMode.Refreshed
-        if (isRefreshedMode) {
-            setupRefreshedSplash()
-        } else {
-            setupClassicSplash()
-        }
+        setupRefreshedSplash()
 
         tryBootstrap()
 
@@ -102,23 +93,6 @@ class SplashActivity : AppCompatActivity() {
                 }
             },
         )
-    }
-
-    private fun setupClassicSplash() {
-        val binding = ActivitySplashBinding.inflate(layoutInflater)
-        classicBinding = binding
-        setContentView(binding.root)
-
-        binding.splashRoot.applySystemBarsInsets { insets ->
-            binding.splashRoot.updatePadding(bottom = insets.bottom)
-        }
-        binding.btnEnterLocalMode.setOnClickListener {
-            enterLocalModeImmediately(
-                localModeReason = getString(R.string.splash_local_mode_manual_reason),
-                skipMinDisplay = true,
-            )
-        }
-        playBrandEntranceAnimation(binding)
     }
 
     private fun setupRefreshedSplash() {
@@ -158,13 +132,8 @@ class SplashActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         localModeButtonJob?.cancel()
-        classicBinding?.let {
-            it.splashBrandGroup.animate().cancel()
-            it.splashLocalModeBox.animate().cancel()
-        }
         refreshedController?.release()
         refreshedController = null
-        classicBinding = null
         super.onDestroy()
     }
 
@@ -180,19 +149,6 @@ class SplashActivity : AppCompatActivity() {
             systemBarsBehavior =
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
-    }
-
-    private fun playBrandEntranceAnimation(binding: ActivitySplashBinding) {
-        if (!ValueAnimator.areAnimatorsEnabled()) return
-        val offsetPx = 20f * resources.displayMetrics.density
-        binding.splashBrandGroup.alpha = 0f
-        binding.splashBrandGroup.translationY = offsetPx
-        binding.splashBrandGroup.animate()
-            .alpha(1f)
-            .translationY(0f)
-            .setDuration(600L)
-            .setInterpolator(DecelerateInterpolator())
-            .start()
     }
 
     private fun tryBootstrap() {
@@ -284,31 +240,7 @@ class SplashActivity : AppCompatActivity() {
     }
 
     private fun showLocalModeBox(show: Boolean) {
-        refreshedController?.let {
-            it.showLocalModeBox(show)
-            return
-        }
-        val box = classicBinding?.splashLocalModeBox ?: return
-        box.animate().cancel()
-        if (!show) {
-            box.visibility = View.INVISIBLE
-            box.alpha = 0f
-            return
-        }
-        box.visibility = View.VISIBLE
-        if (!ValueAnimator.areAnimatorsEnabled()) {
-            box.alpha = 1f
-            box.translationY = 0f
-            return
-        }
-        box.alpha = 0f
-        box.translationY = 6f * resources.displayMetrics.density
-        box.animate()
-            .alpha(1f)
-            .translationY(0f)
-            .setDuration(350L)
-            .setInterpolator(DecelerateInterpolator())
-            .start()
+        refreshedController?.showLocalModeBox(show)
     }
 
     private fun enterLocalModeImmediately(
@@ -360,7 +292,7 @@ class SplashActivity : AppCompatActivity() {
                 showErrorDialog(e.message ?: "收藏数据读取失败")
                 return@launch
             }
-            if (isRefreshedMode && !skipMinDisplay && ValueAnimator.areAnimatorsEnabled()) {
+            if (!skipMinDisplay && ValueAnimator.areAnimatorsEnabled()) {
                 val elapsedMs = SystemClock.elapsedRealtime() - refreshedShownAtElapsedMs
                 val remainingMs = REFRESHED_MIN_DISPLAY_MS - elapsedMs
                 if (remainingMs > 0L) {
