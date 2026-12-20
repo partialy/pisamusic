@@ -35,6 +35,8 @@
         android:id="@+id/topChrome"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:orientation="vertical">
 
         <View
@@ -46,6 +48,8 @@
             android:id="@+id/headerBar"
             android:layout_width="match_parent"
             android:layout_height="56dp"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingHorizontal="36dp">
@@ -72,8 +76,8 @@
                 <cn.partialy.pm.ui.widget.PmGlassSegmentedTabs
                     android:id="@+id/homeTabletSegmentedTabs"
                     android:layout_width="wrap_content"
-                    android:layout_height="36dp"
-                    android:layout_marginStart="16dp" />
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp" />
             </LinearLayout>
 
             <LinearLayout

@@ -111,7 +111,13 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
 
     override fun onResume() {
         super.onResume()
+        _binding?.homeTabletSegmentedTabs?.setHostActive(true)
         applyHeaderAppearanceSettings()
+    }
+
+    override fun onPause() {
+        _binding?.homeTabletSegmentedTabs?.setHostActive(false)
+        super.onPause()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -289,8 +295,7 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
                     ViewPager2.SCROLL_STATE_IDLE -> {
                         if (pagerUserDragging) {
                             pagerUserDragging = false
-                            _binding?.homeTabletSegmentedTabs?.setPagerScrollActive(false)
-                            _binding?.homeTabletSegmentedTabs?.setSelectedIndex(currentTabIndex, animate = false)
+                            _binding?.homeTabletSegmentedTabs?.finishPagerScroll(currentTabIndex)
                         }
                     }
                 }
