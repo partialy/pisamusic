@@ -4,14 +4,17 @@
 
 ## 大屏横屏页面抽屉
 
-- 窗口 `sw ≥ 600dp`、`w ≥ 680dp` 且横屏时，四种歌单详情、歌手主页、全局搜索、云盘搜索、云盘投稿与「我的」五个资产入口使用透明 Activity 主题和右侧 `430dp` 抽屉。页面入口走 `AppActivityTransitions.startDrawerPage`，内容走 `BaseActivity.setDrawerContentView`，在 `PmActivityEmbedding` 中登记全窗口规则，首页保留全宽。通用导航根据目标的 `Theme.Pm.ActivityDrawer` 选择转场；其他窗口形态继续使用原全屏主题与转场。
+- 窗口 `sw ≥ 600dp`、`w ≥ 680dp` 且横屏时，四种歌单详情、三方红心收藏详情、歌手主页、全局搜索、云盘搜索、云盘投稿、批量管理本地歌单与收藏歌单，以及「我的」五个资产入口使用透明 Activity 主题和右侧 `430dp` 抽屉。页面入口走 `AppActivityTransitions.startDrawerPage`，内容走 `BaseActivity.setDrawerContentView`，在 `PmActivityEmbedding` 中登记全窗口规则，首页保留全宽。通用导航根据目标的 `Theme.Pm.ActivityDrawer` 选择转场；其他窗口形态继续使用原全屏主题与转场。
 - 侧栏的账号资料、账号登录、三方账号与导入、萤火计划、KLAUTO、联系作者、站内通知、内网组播、反馈和设置入口使用同款抽屉。公告、关于、下载设置、数据管理和带顶栏的内嵌网页也接入。登录、联系作者会话列表和设置通过独立的侧栏 Activity 接入，保留其他入口的原主题和专用分栏。扫码、全屏网页、外部浏览器及现有弹窗执行各自的打开方式。
+- 二级设置页统一接入同款抽屉：`SubSettingsActivity` 默认 `openAsDrawer=true`，直接继承 `BaseActivity` 的设置页在 `onCreate` 调 `setDrawerContentView`，Manifest 主题改为 `Theme.Pm.ActivityDrawer`。入口统一走 `AppActivityTransitions.startDrawerPage` 或按主题自动选择的 `startConfiguredPage`；这些页从 `PmActivityEmbedding` 的 `settingsSecondaries` 移入 `alwaysExpand`，设置主页不再分栏，避免与抽屉冲突。手机端由 `pm_activity_drawer=false` 回退原全屏主题与转场。
 - `ui/adaptive/PmActivityDrawer.kt` 复用 `SideSheetSwipeContainer`，支持点遮罩、右滑及原页面返回按钮关闭，保留页面内可横滑控件的手势。通过 Insets 避让右侧系统区域。窗口切换使用静止动画，全屏遮罩原地从透明线性淡入到目标浓度，关闭时线性淡回透明，只有抽屉内容水平移动。打开和关闭时，遮罩淡入淡出与抽屉滑动各使用 300ms 线性动画。关闭系统过渡动画或 Animator 时，抽屉直接显示和关闭。
 - 全局搜索空关键词入口与云盘搜索在抽屉入场完成后自动弹键盘，关闭抽屉时同步收起已聚焦输入框的键盘。全局搜索带关键词启动继续直接执行搜索。云盘投稿和投稿记录继续使用同一个 ActivityResultLauncher 接收结果，提交变更后刷新云盘列表。大屏验收覆盖遮罩关闭、右滑、搜索结果打开歌单及返回原抽屉，并对照竖屏的原全屏入口。
 
 ## 大屏布局
 
 - `ui/adaptive/PmAdaptiveMetrics.kt` 统一计算窗口断点、网格列数和侧边弹层尺寸。首页推荐、「我的」和云盘按可用宽度调整布局，设置主页支持双栏。Activity 分栏规则由 `ui/adaptive/PmActivityEmbedding.kt` 集中注册，业务弹层按窗口宽度复用 `ui/dialog/PmSideSheetDialog.kt`。
+- 平板横屏（`layout-w720dp-h500dp-land/fragment_mine_refreshed.xml`）「我的」页面采用纯氛围无头图设计，顶栏左侧静止显示「我的」并在滚过名片区后 200ms 交叉淡变为迷你头像与昵称，右侧提供直跳 `SearchActivity` 的搜索胶囊、通知与侧栏入口；统计区居中展示收藏曲目（仅本 App）、自建与收藏歌单、本地与已下载三项；下方歌单区支持 4–6 列 1:1 封面画廊（`computeMineTabletGallerySpanCount`）与紧凑双列切换，并由 `SettingsPrefs.isMineTabletPlaylistGridMode` 持久化。
+- 通用对话框 `ui/dialog/PmSlotDialog.kt` 在大屏横屏下把窗口宽度收敛到 `480dp`（链接导入等弹窗适用）；手机端依据 `R.bool.pm_activity_drawer` 保持原 `WRAP_CONTENT` 行为。
 - 横屏播放器使用 `res/layout-land/`，由 `ui/player/controller/PlayerLandscapeImmersiveController.kt` 管理自动沉浸、空白处点击切换和精简播控。沉浸切换期间保持封面和歌词区域尺寸。
 
 ## 导航栏焕新 V2 与通用聚焦式功能引导 PmFeatureGuide V1（2026-12-15）
