@@ -16,7 +16,6 @@ import cn.partialy.pm.ui.settings.SettingsTargetPulse
 import cn.partialy.pm.ui.settings.SubSettingsAdapter
 import cn.partialy.pm.ui.settings.SubSettingsItem
 import cn.partialy.pm.ui.settings.SubSettingsSection
-import cn.partialy.pm.utils.SettingsPrefs
 import com.google.android.material.appbar.MaterialToolbar
 
 abstract class SubSettingsActivity : BaseActivity() {
@@ -30,13 +29,9 @@ abstract class SubSettingsActivity : BaseActivity() {
     private lateinit var settingsAdapter: SubSettingsAdapter
     private var headerPreviewAdapter: RefreshedHeaderAdapter? = null
 
-    private lateinit var layoutMode: SettingsPrefs.LayoutMode
     private var header: SettingsHeaderController? = null
     private var pendingItem: String? = null
     private val pulse = SettingsTargetPulse()
-
-    protected val isRefreshedLayout: Boolean
-        get() = ::layoutMode.isInitialized && layoutMode == SettingsPrefs.LayoutMode.Refreshed
 
     protected abstract val settingsPageTitle: CharSequence
 
@@ -58,25 +53,16 @@ abstract class SubSettingsActivity : BaseActivity() {
     protected open fun onSettingsStepperChanged(item: SubSettingsItem.Stepper, value: Int) = Unit
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        layoutMode = SettingsPrefs.getLayoutMode(this)
-        val layout = if (layoutMode == SettingsPrefs.LayoutMode.Refreshed)
-            R.layout.activity_sub_settings_refreshed else R.layout.activity_sub_settings
-        binding = Views(layoutInflater.inflate(layout, null) as ViewGroup)
+        binding = Views(layoutInflater.inflate(R.layout.activity_sub_settings_refreshed, null) as ViewGroup)
         pendingItem = if (savedInstanceState == null) intent.getStringExtra(SettingsSearchIndex.EXTRA_ITEM) else null
         setContentView(binding.root)
         super.onCreate(savedInstanceState)
 
-        if (layoutMode == SettingsPrefs.LayoutMode.Classic) {
-            setSupportActionBar(binding.toolbar)
-            supportActionBar?.setDisplayHomeAsUpEnabled(true)
-            supportActionBar?.setDisplayShowTitleEnabled(true)
-        }
         binding.toolbar.title = settingsPageTitle
         binding.toolbar.setNavigationOnClickListener { finish() }
         onConfigureToolbar(binding.toolbar)
 
         settingsAdapter = SubSettingsAdapter(
-            refreshed = layoutMode == SettingsPrefs.LayoutMode.Refreshed,
             onItemClick = ::onSettingsItemClick,
             onSwitchChanged = ::onSettingsSwitchChanged,
             onStepperChanged = { item, value ->
@@ -89,18 +75,14 @@ abstract class SubSettingsActivity : BaseActivity() {
         // XML inflate(parent, false) 仍需通过 RecyclerView 的 LayoutManager 生成 LayoutParams。
         binding.settingsList.layoutManager = LinearLayoutManager(this)
 
-        val rootAdapter: RecyclerView.Adapter<*> = if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
-            val preview = createRefreshedHeaderView(binding.settingsList)
-            if (preview != null) {
-                RefreshedHeaderAdapter(
-                    headerView = preview,
-                    onBind = ::bindRefreshedHeaderView,
-                    onDetach = ::onRefreshedHeaderDetached,
-                ).also { headerPreviewAdapter = it }.let { headerAdp ->
-                    ConcatAdapter(headerAdp, settingsAdapter)
-                }
-            } else {
-                settingsAdapter
+        val preview = createRefreshedHeaderView(binding.settingsList)
+        val rootAdapter: RecyclerView.Adapter<*> = if (preview != null) {
+            RefreshedHeaderAdapter(
+                headerView = preview,
+                onBind = ::bindRefreshedHeaderView,
+                onDetach = ::onRefreshedHeaderDetached,
+            ).also { headerPreviewAdapter = it }.let { headerAdp ->
+                ConcatAdapter(headerAdp, settingsAdapter)
             }
         } else {
             settingsAdapter
@@ -110,18 +92,12 @@ abstract class SubSettingsActivity : BaseActivity() {
             adapter = rootAdapter
             itemAnimator = null
         }
-        if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
-            header = SettingsHeaderController(this, binding.root, binding.settingsList, protectIme = true)
-        }
+        header = SettingsHeaderController(this, binding.root, binding.settingsList, protectIme = true)
         refreshSettings()
     }
 
     override fun onResume() {
         super.onResume()
-        if (::layoutMode.isInitialized && layoutMode != SettingsPrefs.getLayoutMode(this)) {
-            recreate()
-            return
-        }
         header?.refresh()
         if (::settingsAdapter.isInitialized) refreshSettings()
     }
@@ -149,10 +125,6 @@ abstract class SubSettingsActivity : BaseActivity() {
     }
 
     protected fun refreshSettings() {
-        if (layoutMode != SettingsPrefs.getLayoutMode(this)) {
-            recreate()
-            return
-        }
         headerPreviewAdapter?.rebind()
         val sections = createSettingsSections()
         val shown = SettingsSectionGrouping.group(this, sections)

@@ -11,7 +11,6 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
-import cn.partialy.pm.databinding.ItemLogEntryBinding
 import cn.partialy.pm.databinding.ItemLogEntryRefreshedBinding
 import cn.partialy.pm.logging.LogCategory
 import cn.partialy.pm.logging.LogLevel
@@ -21,7 +20,6 @@ import java.util.Date
 import java.util.Locale
 
 class LogListAdapter(
-    private val refreshed: Boolean = false,
     private val onClick: (UnifiedLogItem) -> Unit,
 ) : ListAdapter<UnifiedLogItem, LogListAdapter.ViewHolder>(DiffCallback) {
 
@@ -29,29 +27,16 @@ class LogListAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val inflater = LayoutInflater.from(parent.context)
-        return if (refreshed) {
-            val binding = ItemLogEntryRefreshedBinding.inflate(inflater, parent, false)
-            ViewHolder(
-                root = binding.root,
-                levelBadge = binding.levelBadge,
-                categoryText = binding.categoryText,
-                timeText = binding.timeText,
-                titleText = binding.titleText,
-                summaryText = binding.summaryText,
-                traceBadge = binding.traceBadge,
-            )
-        } else {
-            val binding = ItemLogEntryBinding.inflate(inflater, parent, false)
-            ViewHolder(
-                root = binding.root,
-                levelBadge = binding.levelBadge,
-                categoryText = binding.categoryText,
-                timeText = binding.timeText,
-                titleText = binding.titleText,
-                summaryText = binding.summaryText,
-                traceBadge = binding.traceBadge,
-            )
-        }
+        val binding = ItemLogEntryRefreshedBinding.inflate(inflater, parent, false)
+        return ViewHolder(
+            root = binding.root,
+            levelBadge = binding.levelBadge,
+            categoryText = binding.categoryText,
+            timeText = binding.timeText,
+            titleText = binding.titleText,
+            summaryText = binding.summaryText,
+            traceBadge = binding.traceBadge,
+        )
     }
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
@@ -71,13 +56,9 @@ class LogListAdapter(
         fun bind(item: UnifiedLogItem) {
             val ctx = root.context
             levelBadge.text = item.level.wireName
-            if (refreshed) {
-                val (bgRes, fgRes) = refreshedLevelStyle(item.level)
-                levelBadge.setBackgroundResource(bgRes)
-                levelBadge.setTextColor(ContextCompat.getColor(ctx, fgRes))
-            } else {
-                levelBadge.setTextColor(levelColor(ctx, item.level))
-            }
+            val (bgRes, fgRes) = refreshedLevelStyle(item.level)
+            levelBadge.setBackgroundResource(bgRes)
+            levelBadge.setTextColor(ContextCompat.getColor(ctx, fgRes))
             categoryText.text = categoryLabel(ctx, item.category)
             timeText.text = timeFormat.format(Date(item.occurredAt))
             titleText.text = LogDisplayFormatter.formatTitle(item)

@@ -9,7 +9,6 @@ import androidx.core.view.isVisible
 import androidx.core.widget.ImageViewCompat
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
-import cn.partialy.pm.databinding.ItemFeedbackHistoryBinding
 import cn.partialy.pm.databinding.ItemFeedbackHistoryRefreshedBinding
 import cn.partialy.pm.databinding.ItemPlaylistDetailStatusBinding
 import cn.partialy.pm.feedback.FeedbackFormatters
@@ -22,7 +21,6 @@ class FeedbackHistoryAdapter(
     private val resolveImageUrl: (String?) -> String?,
     private val typeOptions: () -> List<FeedbackFormTypeOptionDto>?,
     private val onItemClick: (FeedbackHistoryItemDto) -> Unit,
-    private val refreshed: Boolean = false,
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     enum class FooterState {
@@ -58,16 +56,11 @@ class FeedbackHistoryAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         val inflater = LayoutInflater.from(parent.context)
-        return when {
-            viewType != VIEW_TYPE_ITEM -> FooterViewHolder(ItemPlaylistDetailStatusBinding.inflate(inflater, parent, false))
-            refreshed -> RefreshedItemViewHolder(
+        return if (viewType != VIEW_TYPE_ITEM) {
+            FooterViewHolder(ItemPlaylistDetailStatusBinding.inflate(inflater, parent, false))
+        } else {
+            RefreshedItemViewHolder(
                 ItemFeedbackHistoryRefreshedBinding.inflate(inflater, parent, false),
-                resolveImageUrl,
-                typeOptions,
-                onItemClick,
-            )
-            else -> ItemViewHolder(
-                ItemFeedbackHistoryBinding.inflate(inflater, parent, false),
                 resolveImageUrl,
                 typeOptions,
                 onItemClick,
@@ -77,51 +70,8 @@ class FeedbackHistoryAdapter(
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         when (holder) {
-            is ItemViewHolder -> holder.bind(items[position])
             is RefreshedItemViewHolder -> holder.bind(items[position], isLast = position == items.lastIndex)
             is FooterViewHolder -> holder.bind(footerState)
-        }
-    }
-
-    class ItemViewHolder(
-        private val binding: ItemFeedbackHistoryBinding,
-        private val resolveImageUrl: (String?) -> String?,
-        private val typeOptions: () -> List<FeedbackFormTypeOptionDto>?,
-        private val onItemClick: (FeedbackHistoryItemDto) -> Unit,
-    ) : RecyclerView.ViewHolder(binding.root) {
-
-        fun bind(item: FeedbackHistoryItemDto) = with(binding) {
-            val context = root.context
-            feedbackTypeTextView.text = FeedbackFormatters.typeLabel(context, item.feedbackType, typeOptions())
-            feedbackDescTextView.text = item.description
-            feedbackTimeTextView.text = FeedbackFormatters.formatListTime(item.createdAt)
-            feedbackPlaceholderIcon.setImageResource(FeedbackFormatters.typeIconRes(item.feedbackType))
-
-            val thumbUrl = resolveImageUrl(item.firstImageUrl ?: item.images.orEmpty().firstOrNull())
-            if (thumbUrl != null) {
-                feedbackThumbnailImageView.visibility = View.VISIBLE
-                feedbackPlaceholderContainer.visibility = View.VISIBLE
-                feedbackThumbnailImageView.load(thumbUrl) {
-                    crossfade(true)
-                    listener(
-                        onError = { _, _ ->
-                            feedbackThumbnailImageView.visibility = View.GONE
-                        },
-                    )
-                }
-            } else {
-                feedbackThumbnailImageView.setImageDrawable(null)
-                feedbackThumbnailImageView.visibility = View.GONE
-                feedbackPlaceholderContainer.visibility = View.VISIBLE
-            }
-
-            feedbackStatusPillTextView.text = FeedbackFormatters.statusLabel(context, item.status)
-            feedbackStatusPillTextView.setBackgroundResource(FeedbackFormatters.statusPillRes(item.status))
-            feedbackStatusPillTextView.setTextColor(
-                ContextCompat.getColor(context, FeedbackFormatters.statusColorRes(item.status)),
-            )
-
-            root.setOnClickListener { onItemClick(item) }
         }
     }
 

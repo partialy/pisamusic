@@ -15,7 +15,7 @@ class AudioEffectAdvancedActivity : SubSettingsActivity() {
     override fun createSettingsSections() = listOf(
         SubSettingsSection(
             id = "dsp_advanced",
-            title = if (isRefreshedLayout) getString(R.string.settings_advanced_tuning) else null,
+            title = getString(R.string.settings_advanced_tuning),
             tone = SettingsTone.VIOLET,
             items = DspControlPage.advanced.map { page ->
                 SubSettingsItem.Navigation(

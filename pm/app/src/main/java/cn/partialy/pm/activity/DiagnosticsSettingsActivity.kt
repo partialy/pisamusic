@@ -11,7 +11,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
-import cn.partialy.pm.databinding.ActivityDataManagementBinding
 import cn.partialy.pm.databinding.ActivityDiagnosticsSettingsRefreshedBinding
 import cn.partialy.pm.fault.FaultReportRepository
 import cn.partialy.pm.fault.PlaybackFaultStats
@@ -42,9 +41,7 @@ class DiagnosticsSettingsActivity : BaseActivity() {
     @Inject lateinit var faultReportRepository: FaultReportRepository
     @Inject lateinit var logQueryRepository: LogQueryRepository
 
-    private lateinit var layoutMode: SettingsPrefs.LayoutMode
     private var band: SettingsBandController? = null
-    private var classicBinding: ActivityDataManagementBinding? = null
     private var refreshedBinding: ActivityDiagnosticsSettingsRefreshedBinding? = null
     private var pendingDiagnosticsLimit: Int? = null
     private var submittingFaultReport = false
@@ -54,50 +51,24 @@ class DiagnosticsSettingsActivity : BaseActivity() {
     ) { uri -> if (uri != null) performExportDiagnostics(uri, pendingDiagnosticsLimit) }
 
     private val reportNowBtn: TextView
-        get() = refreshedBinding?.reportNowButton ?: checkNotNull(classicBinding).reportNowButton
+        get() = checkNotNull(refreshedBinding).reportNowButton
 
     private val exportDiagnosticsBtn: View
-        get() = refreshedBinding?.btnExportDiagnostics ?: checkNotNull(classicBinding).btnExportDiagnostics
+        get() = checkNotNull(refreshedBinding).btnExportDiagnostics
 
     override fun onCreate(savedInstanceState: Bundle?) {
         pendingDiagnosticsLimit = savedInstanceState?.getInt("diagnostics_limit", -1)?.takeIf { it > 0 }
-        layoutMode = SettingsPrefs.getLayoutMode(this)
-        if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
-            val rb = ActivityDiagnosticsSettingsRefreshedBinding.inflate(layoutInflater)
-            refreshedBinding = rb
-            setContentView(rb.root)
-        } else {
-            val cb = ActivityDataManagementBinding.inflate(layoutInflater)
-            classicBinding = cb
-            setContentView(cb.root)
-        }
+        val rb = ActivityDiagnosticsSettingsRefreshedBinding.inflate(layoutInflater)
+        refreshedBinding = rb
+        setContentView(rb.root)
         super.onCreate(savedInstanceState)
 
-        refreshedBinding?.let { rb ->
-            band = SettingsBandController(this, rb.root, rb.scrollView, rb.statusBarSpacer)
-            rb.toolbar.setTitle(R.string.settings_diagnostics_title)
-            rb.toolbar.setNavigationOnClickListener { finish() }
-            rb.btnExportDiagnostics.visibility = View.GONE
-            rb.reportNowButton.setOnClickListener { confirmFaultReport() }
-            rb.openLogCenterButton.setOnClickListener { LogCenterActivity.start(this) }
-        }
-
-        classicBinding?.let { cb ->
-            setupClassicSystemBars(cb)
-            setSupportActionBar(cb.toolbar)
-            supportActionBar?.setDisplayHomeAsUpEnabled(true)
-            cb.toolbar.setNavigationOnClickListener { finish() }
-            cb.cardDataDiagnostics.visibility = View.GONE
-            cb.reportNowButton.setOnClickListener { confirmFaultReport() }
-            cb.openLogCenterButton.setOnClickListener { LogCenterActivity.start(this) }
-            cb.cardDataOverview.visibility = View.GONE
-            cb.cardDataBackupRestore.visibility = View.GONE
-            cb.syncEntry.visibility = View.GONE
-            cb.toolbar.setTitle(R.string.settings_diagnostics_title)
-            val parent = cb.cardFaultReport.parent as android.view.ViewGroup
-            parent.removeView(cb.cardFaultReport)
-            parent.addView(cb.cardFaultReport, 0)
-        }
+        band = SettingsBandController(this, rb.root, rb.scrollView, rb.statusBarSpacer)
+        rb.toolbar.setTitle(R.string.settings_diagnostics_title)
+        rb.toolbar.setNavigationOnClickListener { finish() }
+        rb.btnExportDiagnostics.visibility = View.GONE
+        rb.reportNowButton.setOnClickListener { confirmFaultReport() }
+        rb.openLogCenterButton.setOnClickListener { LogCenterActivity.start(this) }
     }
 
     override fun onDestroy() {
@@ -107,10 +78,6 @@ class DiagnosticsSettingsActivity : BaseActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (layoutMode != SettingsPrefs.getLayoutMode(this)) {
-            recreate()
-            return
-        }
         band?.refresh()
         if (intent.hasExtra(cn.partialy.pm.ui.settings.SettingsSearchIndex.EXTRA_VIEW)) {
             val viewId = intent.getIntExtra(cn.partialy.pm.ui.settings.SettingsSearchIndex.EXTRA_VIEW, 0)
@@ -118,18 +85,6 @@ class DiagnosticsSettingsActivity : BaseActivity() {
             band?.locate(viewId)
         }
         if (!submittingFaultReport) loadFaultReportStats()
-    }
-
-    private fun setupClassicSystemBars(cb: ActivityDataManagementBinding) {
-        val isNight = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-            Configuration.UI_MODE_NIGHT_YES
-        enableEdgeToEdgeSystemBars(lightStatusBarIcons = !isNight, lightNavigationBarIcons = !isNight)
-        cb.dataManagementRoot.applySystemBarsInsets { insets ->
-            val lp = cb.statusBarSpacer.layoutParams
-            lp.height = insets.top
-            cb.statusBarSpacer.layoutParams = lp
-            cb.scrollView.setPadding(0, 0, 0, insets.bottom)
-        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -151,9 +106,7 @@ class DiagnosticsSettingsActivity : BaseActivity() {
                 .onSuccess { (stats, logSummary) ->
                     renderFaultReportStats(stats)
                     if (logSummary != null) {
-                        val summaryTv = refreshedBinding?.logCenterSummaryText
-                            ?: checkNotNull(classicBinding).logCenterSummaryText
-                        summaryTv.text = getString(
+                        checkNotNull(refreshedBinding).logCenterSummaryText.text = getString(
                             R.string.log_center_data_card_summary,
                             formatSize(logSummary.totalStorageBytes),
                             logSummary.totalCount,
@@ -167,27 +120,22 @@ class DiagnosticsSettingsActivity : BaseActivity() {
     }
 
     private fun renderFaultReportStats(stats: PlaybackFaultStats) {
-        val totalTv = refreshedBinding?.faultTotalCountText ?: checkNotNull(classicBinding).faultTotalCountText
-        val recentTv = refreshedBinding?.faultRecentCountText ?: checkNotNull(classicBinding).faultRecentCountText
-        val pendingTv = refreshedBinding?.faultPendingCountText ?: checkNotNull(classicBinding).faultPendingCountText
-        val latestTv = refreshedBinding?.faultLatestErrorText ?: checkNotNull(classicBinding).faultLatestErrorText
-        val lastTv = refreshedBinding?.faultLastReportText ?: checkNotNull(classicBinding).faultLastReportText
-
-        totalTv.text = stats.totalCount.toString()
-        recentTv.text = stats.recentSevenDaysCount.toString()
-        pendingTv.text = stats.pendingCount.toString()
-        latestTv.text = getString(
+        val rb = checkNotNull(refreshedBinding)
+        rb.faultTotalCountText.text = stats.totalCount.toString()
+        rb.faultRecentCountText.text = stats.recentSevenDaysCount.toString()
+        rb.faultPendingCountText.text = stats.pendingCount.toString()
+        rb.faultLatestErrorText.text = getString(
             R.string.fault_report_latest_error,
             formatFaultReportTime(stats.latestOccurredAt),
         )
         val formattedLast = formatFaultReportTime(stats.lastReportedAt)
-        lastTv.text = if (stats.pendingTraceCount > 0) {
+        rb.faultLastReportText.text = if (stats.pendingTraceCount > 0) {
             getString(R.string.fault_report_last_time_with_traces, formattedLast, stats.pendingTraceCount)
         } else {
             getString(R.string.fault_report_last_time, formattedLast)
         }
         val canSubmit = (stats.pendingCount + stats.pendingTraceCount) > 0 && !submittingFaultReport
-        refreshedBinding?.faultPendingSubText?.setText(
+        rb.faultPendingSubText.setText(
             if (canSubmit) R.string.settings_diag_stat_pending_wait else R.string.settings_diag_stat_pending_done,
         )
         reportNowBtn.isEnabled = canSubmit

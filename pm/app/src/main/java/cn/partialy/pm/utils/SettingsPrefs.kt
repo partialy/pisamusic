@@ -46,7 +46,6 @@ object SettingsPrefs {
     private const val KEY_MINI_PLAYER_APPEARANCE = "mini_player_appearance_config"
     private const val KEY_HEADER_EDGE_FEATHER = "header_edge_feather_enabled"
     private const val KEY_HEADER_FEATHER_HEIGHT_DP = "header_feather_height_dp"
-    private const val KEY_LAYOUT_MODE = "layout_mode"
     private const val KEY_SPLASH_COLOR_SCHEME = "splash_color_scheme"
     private const val KEY_PLAYBACK_QUALITY_KG = "playback_quality_kg"
     private const val KEY_PLAYBACK_QUALITY_KGL = "playback_quality_kg_lite"
@@ -81,18 +80,6 @@ object SettingsPrefs {
         System(0),
         Light(1),
         Dark(2),
-    }
-
-    enum class LayoutMode(val prefValue: Int) {
-        Classic(0),
-        Refreshed(1),
-
-        ;
-
-        companion object {
-            fun fromPrefValue(value: Int): LayoutMode =
-                values().firstOrNull { it.prefValue == value } ?: Refreshed
-        }
     }
 
     enum class BottomNavStyle(val prefValue: Int) {
@@ -588,15 +575,6 @@ object SettingsPrefs {
         prefs(context).edit()
             .putInt(KEY_HEADER_FEATHER_HEIGHT_DP, clampHeaderFeatherHeightDp(valueDp))
             .apply()
-    }
-
-    fun getLayoutMode(context: Context): LayoutMode {
-        val value = prefs(context).getInt(KEY_LAYOUT_MODE, LayoutMode.Refreshed.prefValue)
-        return LayoutMode.fromPrefValue(value)
-    }
-
-    fun setLayoutMode(context: Context, mode: LayoutMode) {
-        prefs(context).edit().putInt(KEY_LAYOUT_MODE, mode.prefValue).apply()
     }
 
     fun getSplashColorScheme(context: Context): SplashColorScheme {

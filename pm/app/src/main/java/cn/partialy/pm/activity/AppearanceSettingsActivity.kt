@@ -23,8 +23,6 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
 
     override fun createSettingsSections(): List<SubSettingsSection> {
         val edgeFeatherEnabled = SettingsPrefs.isHeaderEdgeFeatherEnabled(this)
-        val layoutMode = SettingsPrefs.getLayoutMode(this)
-        val refreshedLayout = layoutMode == SettingsPrefs.LayoutMode.Refreshed
         val splashColorScheme = SettingsPrefs.getSplashColorScheme(this)
         val bottomNavStyle = SettingsPrefs.getBottomNavStyle(this)
         val bottomNavEffect = SettingsPrefs.getBottomNavEffect(this)
@@ -43,16 +41,6 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
             )
             add(
                 SubSettingsItem.Option(
-                    id = ITEM_LAYOUT_MODE,
-                    title = getString(R.string.settings_appearance_layout_mode_title),
-                    value = layoutModeLabel(layoutMode),
-                    iconRes = R.drawable.ic_nav_home_24,
-                    iconTone = SettingsTone.SKY,
-                    accentValue = true,
-                ),
-            )
-            add(
-                SubSettingsItem.Option(
                     id = ITEM_BOTTOM_NAV_STYLE,
                     title = getString(R.string.settings_appearance_bottom_nav_style_title),
                     value = bottomNavStyleDisplayValue(bottomNavStyle),
@@ -66,8 +54,8 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
                     id = ITEM_SPLASH_COLOR_SCHEME,
                     title = getString(R.string.settings_appearance_splash_color_scheme_title),
                     value = splashColorSchemeLabel(splashColorScheme),
-                    summary = if (refreshedLayout) null else getString(R.string.settings_appearance_splash_color_scheme_classic_disabled_summary),
-                    enabled = refreshedLayout,
+                    summary = null,
+                    enabled = true,
                     iconRes = R.drawable.ic_sider_theme_24,
                     iconTone = SettingsTone.VIOLET,
                     valueSwatchColor = splashColorSwatch(splashColorScheme),
@@ -153,7 +141,6 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
     override fun onSettingsItemClick(item: SubSettingsItem) {
         when (item.id) {
             "theme_mode" -> showThemePicker()
-            ITEM_LAYOUT_MODE -> showLayoutModePicker()
             ITEM_BOTTOM_NAV_STYLE -> showBottomNavStyleSettings()
             ITEM_BOTTOM_NAV_EFFECT -> showBottomNavEffectPicker()
             ITEM_SPLASH_COLOR_SCHEME -> showSplashColorSchemePicker()
@@ -201,11 +188,6 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
             androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(SettingsPrefs.toNightMode(mode))
             recreate()
         }
-    }
-
-    private fun layoutModeLabel(mode: SettingsPrefs.LayoutMode): String = when (mode) {
-        SettingsPrefs.LayoutMode.Classic -> getString(R.string.settings_appearance_layout_mode_classic)
-        SettingsPrefs.LayoutMode.Refreshed -> getString(R.string.settings_appearance_layout_mode_refreshed)
     }
 
     private fun splashColorSchemeLabel(scheme: SettingsPrefs.SplashColorScheme): String = when (scheme) {
@@ -261,40 +243,6 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
         }
     }
 
-    private fun showLayoutModePicker() {
-        lifecycleScope.launch {
-            val current = SettingsPrefs.getLayoutMode(this@AppearanceSettingsActivity)
-            val picked = showSettingsOptionPicker(
-                context = this@AppearanceSettingsActivity,
-                title = getString(R.string.settings_appearance_layout_mode_title),
-                options = listOf(
-                    SettingsOption(
-                        id = "refreshed",
-                        label = getString(R.string.settings_appearance_layout_mode_refreshed),
-                        summary = getString(R.string.settings_appearance_layout_mode_refreshed_summary),
-                        badge = getString(R.string.settings_option_badge_default),
-                    ),
-                    SettingsOption(
-                        id = "classic",
-                        label = getString(R.string.settings_appearance_layout_mode_classic),
-                        summary = getString(R.string.settings_appearance_layout_mode_classic_summary),
-                    ),
-                ),
-                selectedIndex = when (current) {
-                    SettingsPrefs.LayoutMode.Refreshed -> 0
-                    SettingsPrefs.LayoutMode.Classic -> 1
-                },
-            )
-            val next = when (picked?.id) {
-                "refreshed" -> SettingsPrefs.LayoutMode.Refreshed
-                "classic" -> SettingsPrefs.LayoutMode.Classic
-                else -> return@launch
-            }
-            SettingsPrefs.setLayoutMode(this@AppearanceSettingsActivity, next)
-            refreshSettings()
-        }
-    }
-
     private fun bottomNavStyleDisplayValue(style: SettingsPrefs.BottomNavStyle): String {
         val label = when (style) {
             SettingsPrefs.BottomNavStyle.Classic -> getString(R.string.settings_appearance_bottom_nav_style_classic)
@@ -343,7 +291,6 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
     }
 
     companion object {
-        private const val ITEM_LAYOUT_MODE = "layout_mode"
         private const val ITEM_BOTTOM_NAV_STYLE = "bottom_nav_style"
         private const val ITEM_SPLASH_COLOR_SCHEME = "splash_color_scheme"
         private const val ITEM_FROSTED_GLASS = "header_frosted_glass"

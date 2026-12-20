@@ -17,13 +17,11 @@ import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityFavoritePlaylistsRefreshedBinding
-import cn.partialy.pm.databinding.ActivityHomePlaylistListBinding
 import cn.partialy.pm.model.CollectedPlaylist
 import cn.partialy.pm.model.CollectedPlaylistType
 import cn.partialy.pm.model.HomeRecommendPlaylist
 import cn.partialy.pm.model.toCanonicalSource
 import cn.partialy.pm.ui.home.HomeMiniPlayerBinder
-import cn.partialy.pm.ui.home.adapters.HomePlaylistGridAdapter
 import cn.partialy.pm.ui.insets.PmImeActions
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
@@ -47,10 +45,7 @@ class FavoritePlaylistsActivity : BaseActivity() {
     @Inject
     lateinit var playlistCollectionManager: PlaylistCollectionManager
 
-    private lateinit var layoutMode: SettingsPrefs.LayoutMode
-    private var classicBinding: ActivityHomePlaylistListBinding? = null
     private var refreshedBinding: ActivityFavoritePlaylistsRefreshedBinding? = null
-    private var classicAdapter: HomePlaylistGridAdapter? = null
     private var refreshedAdapter: FavoritePlaylistGridAdapter? = null
     private var playlistMenu: FavoritePlaylistMenu? = null
     private var searchExpand: PmSearchExpandController? = null
@@ -62,15 +57,8 @@ class FavoritePlaylistsActivity : BaseActivity() {
     private var query: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        layoutMode = SettingsPrefs.getLayoutMode(this)
-        if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
-            refreshedBinding = ActivityFavoritePlaylistsRefreshedBinding.inflate(layoutInflater).also {
-                setContentView(it.root)
-            }
-        } else {
-            classicBinding = ActivityHomePlaylistListBinding.inflate(layoutInflater).also {
-                setContentView(it.root)
-            }
+        refreshedBinding = ActivityFavoritePlaylistsRefreshedBinding.inflate(layoutInflater).also {
+            setContentView(it.root)
         }
         super.onCreate(savedInstanceState)
 
@@ -88,72 +76,14 @@ class FavoritePlaylistsActivity : BaseActivity() {
             },
         )
 
-        if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
-            setupRefreshed()
-        } else {
-            setupClassic()
-        }
+        setupRefreshed()
         observeFavorites()
         playlistCollectionManager.preloadIndexFromDiskAsync()
     }
 
     override fun onResume() {
         super.onResume()
-        if (::layoutMode.isInitialized && layoutMode != SettingsPrefs.getLayoutMode(this)) {
-            recreate()
-            return
-        }
         refreshedBinding?.playlistRecyclerView?.applyAppearanceFromPrefs()
-    }
-
-    private fun setupClassic() {
-        val binding = classicBinding ?: return
-        binding.root.applySystemBarsInsets { insets ->
-            binding.statusBarSpacer.updateLayoutParams { height = insets.top }
-            binding.playlistRecyclerView.updatePadding(bottom = insets.bottom + dp(20))
-            binding.backToTopFab.updateLayoutParams<androidx.constraintlayout.widget.ConstraintLayout.LayoutParams> {
-                bottomMargin = insets.bottom + dp(20)
-            }
-        }
-        binding.emptyView.stateKind = PmStateKind.FAVORITE_EMPTY
-        binding.emptyView.setText(R.string.mine_playlists_empty)
-        binding.titleTextView.setText(R.string.my_favorite_playlists)
-        binding.backButton.setOnClickListener { finish() }
-        playlistMenu = FavoritePlaylistMenu(
-            anchor = binding.searchButton,
-            onSearch = { FavoritePlaylistsSearchActivity.start(this) },
-            onMultiSelect = { PlaylistManagementActivity.start(this) },
-            onImport = { ThirdPartyPlaylistImportActivity.start(this) },
-        )
-        binding.searchButton.apply {
-            isVisible = true
-            setImageResource(R.drawable.ic_more_24)
-            contentDescription = getString(R.string.more)
-            updateLayoutParams { width = dp(48); height = dp(48) }
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-            setOnClickListener { playlistMenu?.show() }
-        }
-        binding.swipeRefreshLayout.isEnabled = false
-        binding.progressBar.isVisible = false
-        binding.loadMoreProgressBar.isVisible = false
-        binding.errorView.isVisible = false
-
-        val adapter = HomePlaylistGridAdapter { item -> openPlaylist(item) }
-        classicAdapter = adapter
-        binding.playlistRecyclerView.apply {
-            layoutManager = GridLayoutManager(this@FavoritePlaylistsActivity, 3)
-            this.adapter = adapter
-            addOnScrollListener(object : RecyclerView.OnScrollListener() {
-                override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                    super.onScrolled(recyclerView, dx, dy)
-                    val lm = recyclerView.layoutManager as? GridLayoutManager ?: return
-                    binding.backToTopFab.isVisible = lm.findFirstVisibleItemPosition() > 8
-                }
-            })
-        }
-        binding.backToTopFab.setOnClickListener {
-            binding.playlistRecyclerView.smoothScrollToPosition(0)
-        }
     }
 
     private fun setupRefreshed() {
@@ -245,13 +175,7 @@ class FavoritePlaylistsActivity : BaseActivity() {
         lifecycleScope.launch {
             playlistCollectionManager.playlistsFlow.collectLatest { list ->
                 allPlaylists = list.filter { it.type != CollectedPlaylistType.LOCAL }
-                if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
-                    renderRefreshed()
-                } else {
-                    val items = allPlaylists.map { it.toHomePlaylist() }
-                    classicAdapter?.submitList(items)
-                    classicBinding?.emptyView?.isVisible = items.isEmpty()
-                }
+                renderRefreshed()
             }
         }
     }
@@ -431,12 +355,7 @@ class FavoritePlaylistsActivity : BaseActivity() {
 
         fun start(context: Context) {
             val intent = Intent(context, FavoritePlaylistsActivity::class.java)
-            if (SettingsPrefs.getLayoutMode(context) == SettingsPrefs.LayoutMode.Refreshed) {
-                AppActivityTransitions.startMiniPlayerPage(context, intent)
-            } else {
-                context.startActivity(intent)
-                AppActivityTransitions.applyForward(context)
-            }
+            AppActivityTransitions.startMiniPlayerPage(context, intent)
         }
     }
 }

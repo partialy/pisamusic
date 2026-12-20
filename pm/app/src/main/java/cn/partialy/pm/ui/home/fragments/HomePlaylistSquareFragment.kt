@@ -51,9 +51,6 @@ class HomePlaylistSquareFragment : Fragment(), HomeRefreshedAppearanceObserver {
     private var sourcePopup: PmAnchoredPopupHandle? = null
     private var categoryPopup: PmAnchoredPopupHandle? = null
 
-    private val isRefreshedHost: Boolean
-        get() = parentFragment is HomeRefreshedTabHost
-
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
@@ -74,15 +71,13 @@ class HomePlaylistSquareFragment : Fragment(), HomeRefreshedAppearanceObserver {
 
     override fun onResume() {
         super.onResume()
-        if (isRefreshedHost) {
-            binding.playlistRecyclerView.applyAppearanceFromPrefs()
-            renderRefreshedSourcePills()
-        }
+        binding.playlistRecyclerView.applyAppearanceFromPrefs()
+        renderRefreshedSourcePills()
         viewModel.ensureInitialLoaded()
     }
 
     override fun onHostAppearanceSettingsChanged() {
-        if (_binding == null || !isRefreshedHost) return
+        if (_binding == null) return
         binding.playlistRecyclerView.applyAppearanceFromPrefs()
     }
 
@@ -191,12 +186,10 @@ class HomePlaylistSquareFragment : Fragment(), HomeRefreshedAppearanceObserver {
             showCategoryPicker(anchor, binding.refreshedCategoryArrow, PmAnchoredHorizontalAlign.END)
         }
 
-        if (isRefreshedHost) {
-            binding.refreshedSourceStrip.onItemClick = { item ->
-                viewModel.supportedSources().firstOrNull { it.name == item.id }?.let(viewModel::selectSource)
-            }
-            renderRefreshedSourcePills()
+        binding.refreshedSourceStrip.onItemClick = { item ->
+            viewModel.supportedSources().firstOrNull { it.name == item.id }?.let(viewModel::selectSource)
         }
+        renderRefreshedSourcePills()
 
         fun updatePicker() {
             val current = viewModel.source.value
@@ -209,11 +202,9 @@ class HomePlaylistSquareFragment : Fragment(), HomeRefreshedAppearanceObserver {
             binding.playlistCategoryButton.isVisible = categoriesVisible
             binding.playlistCategoryLabel.text = categoryLabel
 
-            if (isRefreshedHost) {
-                renderRefreshedSourcePills()
-                binding.refreshedCategoryButton.isVisible = categoriesVisible
-                binding.refreshedCategoryLabel.text = categoryLabel
-            }
+            renderRefreshedSourcePills()
+            binding.refreshedCategoryButton.isVisible = categoriesVisible
+            binding.refreshedCategoryLabel.text = categoryLabel
         }
         viewLifecycleOwner.lifecycleScope.launch { viewModel.source.collectLatest { updatePicker() } }
         viewLifecycleOwner.lifecycleScope.launch { viewModel.categories.collectLatest { updatePicker() } }

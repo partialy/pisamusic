@@ -13,7 +13,6 @@ import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.audioanalysis.model.AudioAnalysisCapability
 import cn.partialy.pm.ui.audioanalysis.AudioAnalysisContentBinder
 import cn.partialy.pm.ui.settings.SettingsHeaderController
-import cn.partialy.pm.utils.SettingsPrefs
 import com.google.android.material.appbar.MaterialToolbar
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.delay
@@ -23,27 +22,23 @@ import kotlinx.coroutines.launch
 /** Experimental real PCM diagnostics. Uses the same page shell as DSP settings. */
 @AndroidEntryPoint
 class AudioAnalysisActivity : BaseActivity() {
-    private lateinit var mode: SettingsPrefs.LayoutMode
     private lateinit var controls: AudioAnalysisContentBinder
     private var header: SettingsHeaderController? = null
     private var subscription: AutoCloseable? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        mode = SettingsPrefs.getLayoutMode(this)
-        val refreshed = mode == SettingsPrefs.LayoutMode.Refreshed
-        val root = layoutInflater.inflate(if (refreshed) R.layout.activity_audio_effect_module_refreshed
-            else R.layout.activity_audio_effect_module, null) as ViewGroup
+        val root = layoutInflater.inflate(R.layout.activity_audio_effect_module_refreshed, null) as ViewGroup
         setContentView(root)
         super.onCreate(savedInstanceState)
         root.findViewById<MaterialToolbar>(R.id.toolbar).apply {
             setTitle(R.string.audio_analysis_title)
             setNavigationOnClickListener { finish() }
         }
-        if (refreshed) header = SettingsHeaderController(this, root,
+        header = SettingsHeaderController(this, root,
             root.findViewById<NestedScrollView>(R.id.dspModuleScroll))
         val manager = musicController.audioAnalysisManager
         controls = AudioAnalysisContentBinder(this, root.findViewById<LinearLayout>(R.id.dspModuleContent),
-            mode, manager, musicController, savedInstanceState?.getString("spectrum_mode"))
+            manager, musicController, savedInstanceState?.getString("spectrum_mode"))
         val power = getSystemService(PowerManager::class.java)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -70,7 +65,7 @@ class AudioAnalysisActivity : BaseActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (mode != SettingsPrefs.getLayoutMode(this)) recreate() else header?.refresh()
+        header?.refresh()
     }
 
     override fun onPause() {

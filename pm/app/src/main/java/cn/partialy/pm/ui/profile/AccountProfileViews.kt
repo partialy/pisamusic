@@ -11,7 +11,6 @@ import androidx.core.view.updatePadding
 import androidx.core.widget.NestedScrollView
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.ActivityAccountProfileRefreshedBinding
-import cn.partialy.pm.databinding.ItemAccountProfileEditRowBinding
 import kotlin.math.ceil
 
 internal class AccountProfileViews(val root: ViewGroup) {
@@ -38,22 +37,11 @@ internal class AccountProfileViews(val root: ViewGroup) {
     val save = view<View>(R.id.accountProfileSaveButton)
     val logout = view<View>(R.id.accountProfileLogoutButton)
 
-    val genderRow = root.findViewById<View>(R.id.accountProfileGenderRow)
-        ?: view(R.id.accountProfileGender)
-    val gender = root.findViewById<TextView>(R.id.accountProfileGenderValue)
-        ?: classicRow(genderRow, R.string.account_profile_label_gender).profileEditValue
-    val birthdayRow = root.findViewById<View>(R.id.accountProfileBirthdayRow)
-        ?: view(R.id.accountProfileBirthday)
-    val birthday = root.findViewById<TextView>(R.id.accountProfileBirthdayValue)
-        ?: classicRow(birthdayRow, R.string.account_profile_label_birthday).profileEditValue
-    val passwordRow = root.findViewById<View>(R.id.accountProfilePasswordRow)
-        ?: classicRow(view(R.id.accountProfilePassword), R.string.account_profile_change_password).root
-    val classicBio = root.findViewById<View>(R.id.accountProfileBio)?.let {
-        classicRow(it, R.string.account_profile_label_bio)
-    }
-
-    private fun classicRow(row: View, label: Int) =
-        ItemAccountProfileEditRowBinding.bind(row).apply { profileEditLabel.setText(label) }
+    val genderRow = view<View>(R.id.accountProfileGenderRow)
+    val gender = view<TextView>(R.id.accountProfileGenderValue)
+    val birthdayRow = view<View>(R.id.accountProfileBirthdayRow)
+    val birthday = view<TextView>(R.id.accountProfileBirthdayValue)
+    val passwordRow = view<View>(R.id.accountProfilePasswordRow)
 
     private fun <T : View> view(id: Int): T = checkNotNull(root.findViewById<T>(id))
 }

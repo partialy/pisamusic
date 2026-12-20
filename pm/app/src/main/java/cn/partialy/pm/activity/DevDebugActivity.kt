@@ -10,7 +10,6 @@ import android.widget.TextView
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
 import cn.partialy.pm.ui.settings.SettingsHeaderController
-import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.network.CookieHttpResult
 import cn.partialy.pm.network.cookie.KugouCookieRepository
 import cn.partialy.pm.network.cookie.MusicCookieManager
@@ -41,7 +40,6 @@ class DevDebugActivity : BaseActivity() {
     lateinit var musicCookieManager: MusicCookieManager
 
     private lateinit var binding: DebugViews
-    private lateinit var mode: SettingsPrefs.LayoutMode
     private var header: SettingsHeaderController? = null
 
     private class DebugViews(val root: ViewGroup) {
@@ -61,15 +59,11 @@ class DevDebugActivity : BaseActivity() {
     private var bannerPreview: cn.partialy.pm.ui.banner.BannerPreviewController? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        mode = SettingsPrefs.getLayoutMode(this)
-        val layout = if (mode == SettingsPrefs.LayoutMode.Refreshed) R.layout.activity_dev_debug_refreshed else R.layout.activity_dev_debug
-        binding = DebugViews(layoutInflater.inflate(layout, null) as ViewGroup)
+        binding = DebugViews(layoutInflater.inflate(R.layout.activity_dev_debug_refreshed, null) as ViewGroup)
         setContentView(binding.root)
         super.onCreate(savedInstanceState)
 
-        if (mode == SettingsPrefs.LayoutMode.Refreshed) {
-            header = SettingsHeaderController(this, binding.root, binding.root.findViewById(R.id.scrollView), protectIme = true)
-        }
+        header = SettingsHeaderController(this, binding.root, binding.root.findViewById(R.id.scrollView), protectIme = true)
         setSupportActionBar(binding.toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         binding.toolbar.setNavigationOnClickListener { finish() }
@@ -102,7 +96,6 @@ class DevDebugActivity : BaseActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (mode != SettingsPrefs.getLayoutMode(this)) { recreate(); return }
         header?.refresh()
     }
 

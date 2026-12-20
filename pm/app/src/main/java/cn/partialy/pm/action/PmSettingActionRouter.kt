@@ -32,7 +32,6 @@ internal object PmSettingActionRouter {
 
         // appearance
         ("appearance" to "theme_mode") to Entry("深浅色主题", "外观设置", destination = AppearanceSettingsActivity::class.java, itemId = "theme_mode"),
-        ("appearance" to "layout_mode") to Entry("界面布局模式", "外观设置", destination = AppearanceSettingsActivity::class.java, itemId = "layout_mode"),
         ("appearance" to "splash_color_scheme") to Entry("启动页配色", "外观设置", destination = AppearanceSettingsActivity::class.java, itemId = "splash_color_scheme"),
         ("appearance" to "header_frosted_glass") to Entry("顶栏磨砂", "外观设置", destination = AppearanceSettingsActivity::class.java, itemId = "header_frosted_glass"),
         ("appearance" to "bottom_nav_frosted_glass") to Entry("底栏效果", "外观设置", destination = AppearanceSettingsActivity::class.java, itemId = "bottom_nav_frosted_glass"),
