@@ -1934,6 +1934,16 @@
     <string name="im_chat_camera_unavailable">无法启动相机，请检查权限或重试</string>
     <string name="im_chat_retry_pick_again">附件未完成上传，请重新选择发送</string>
     <string name="im_chat_header_more_cd">更多操作</string>
+    <string name="im_chat_action_user_detail">用户详情</string>
+    <string name="im_chat_user_detail_title">用户详情</string>
+    <string name="im_chat_user_detail_username">用户名</string>
+    <string name="im_chat_user_detail_phone">手机号</string>
+    <string name="im_chat_user_detail_email">邮箱</string>
+    <string name="im_chat_user_detail_uid">用户 ID</string>
+    <string name="im_chat_user_detail_unbound">未绑定</string>
+    <string name="im_chat_user_detail_copied">已复制%1$s</string>
+    <string name="im_chat_user_detail_load_failed">获取用户详情失败</string>
+    <string name="im_chat_user_detail_retry">重试</string>
     <string name="im_chat_action_mute_user">禁言用户</string>
     <string name="im_chat_action_edit_mute">调整禁言</string>
     <string name="im_chat_action_unmute_user">解除禁言</string>

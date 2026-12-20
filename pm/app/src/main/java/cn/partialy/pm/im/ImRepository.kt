@@ -243,6 +243,11 @@ class ImRepository @Inject constructor(
         return unwrap(apiService.unmuteUser(userId), "解除禁言失败")
     }
 
+    suspend fun getUserDetail(userId: String): ImUserDetailDto {
+        val raw = unwrap(apiService.getUserDetail(userId), "获取用户详情失败")
+        return raw.copy(avatarUrl = resolveAssetUrl(raw.avatarUrl))
+    }
+
     private fun <T> unwrap(response: Response<ImApiResponse<T>>, fallbackMessage: String): T {
         if (response.isSuccessful) {
             val body = response.body()

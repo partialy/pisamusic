@@ -105,4 +105,9 @@ interface ImApiService {
     suspend fun unmuteUser(
         @Path("userId") userId: String,
     ): Response<ImApiResponse<ImUnmuteUserResultDto>>
+
+    @GET("api/im/users/{userId}/detail")
+    suspend fun getUserDetail(
+        @Path("userId") userId: String,
+    ): Response<ImApiResponse<ImUserDetailDto>>
 }
