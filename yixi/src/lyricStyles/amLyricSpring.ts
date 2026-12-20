@@ -397,12 +397,14 @@ export class LyricViewportLayoutEngine {
     this.scrollBoundary = [minOffset, maxOffset];
 
     const inactiveScale = enableScale && !isUserScrolling ? INACTIVE_SCALE : 1;
+    const overscan = this.getOverscanPx();
     let delay = 0;
     let baseDelay = WAVE_BASE_DELAY_SEC;
     let anyMoving = false;
 
     for (let i = 0; i < count; i++) {
       const row = this.rows[i];
+      const rowH = this.heights[i];
 
       if (hasInterlude && i === interlude!.nextLineIndex) {
         const targetDotsY = curPos;
@@ -420,11 +422,20 @@ export class LyricViewportLayoutEngine {
         row.posY.setPosition(curPos);
         row.scale.setPosition(targetScale);
       } else {
-        const rowDelay = isUserScrolling ? 0 : Math.min(delay, WAVE_MAX_DELAY_SEC);
-        row.posY.setTargetPosition(curPos, rowDelay);
-        row.scale.setTargetPosition(targetScale, 0);
-        if (!row.posY.isSettled() || !row.scale.isSettled()) {
-          anyMoving = true;
+        const prevY = row.posY.getCurrentPosition();
+        const prevOffscreen = prevY + rowH < -overscan || prevY > this.viewportHeight + overscan;
+        const nextOffscreen = curPos + rowH < -overscan || curPos > this.viewportHeight + overscan;
+        if (prevOffscreen && nextOffscreen) {
+          // 始终处于视口外（含 overscan）的行直接吸附到位，避免无意义的离屏弹簧解算
+          row.posY.setPosition(curPos);
+          row.scale.setPosition(targetScale);
+        } else {
+          const rowDelay = isUserScrolling ? 0 : Math.min(delay, WAVE_MAX_DELAY_SEC);
+          row.posY.setTargetPosition(curPos, rowDelay);
+          row.scale.setTargetPosition(targetScale, 0);
+          if (!row.posY.isSettled() || !row.scale.isSettled()) {
+            anyMoving = true;
+          }
         }
       }
 
@@ -433,7 +444,7 @@ export class LyricViewportLayoutEngine {
         baseDelay /= WAVE_DELAY_DECAY;
       }
 
-      curPos += this.heights[i] + this.rowGap;
+      curPos += rowH + this.rowGap;
     }
 
     this.active = anyMoving;
@@ -459,6 +470,32 @@ export class LyricViewportLayoutEngine {
 
   getOverscanPx(): number {
     return Math.max(180, this.viewportHeight * 0.35);
+  }
+
+  getViewportHeight(): number {
+    return this.viewportHeight;
+  }
+
+  getRowY(index: number): number {
+    const row = this.rows[index];
+    return row ? row.posY.getCurrentPosition() : -10000;
+  }
+
+  getRowScale(index: number): number {
+    const row = this.rows[index];
+    return row ? row.scale.getCurrentPosition() : 1;
+  }
+
+  isInterludeVisible(): boolean {
+    return this.interludeVisible;
+  }
+
+  getInterludeY(): number {
+    return this.interludeY.getCurrentPosition();
+  }
+
+  getInterludeHeight(): number {
+    return this.interludeHeight;
   }
 
   isRowInSight(index: number, overscanPx = this.getOverscanPx()): boolean {

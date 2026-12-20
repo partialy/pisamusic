@@ -218,16 +218,20 @@ let lastViewportHeight = 0;
 let cachedInterludeHeight = 48;
 let userScrollOffset = 0;
 let interludeLastHidden: boolean | undefined;
-let interludeLastTransform = "";
+let interludeLastY10 = Number.NaN;
 
 const rowEls: Array<HTMLElement | null> = [];
 const rowLastHidden: boolean[] = [];
-const rowLastTransform: string[] = [];
+const rowLastY10: number[] = [];
+const rowLastS1000: number[] = [];
 
 const syncRowElements = () => {
   rowEls.length = 0;
   rowLastHidden.length = 0;
-  rowLastTransform.length = 0;
+  rowLastY10.length = 0;
+  rowLastS1000.length = 0;
+  interludeLastHidden = undefined;
+  interludeLastY10 = Number.NaN;
   const viewport = viewportRef.value;
   if (!viewport) return;
   const nodes = viewport.querySelectorAll<HTMLElement>("[data-lyric-index]");
@@ -458,42 +462,54 @@ const resolveTargetIndex = (): number => {
 
 const applyRowStyles = () => {
   const overscan = layoutEngine.getOverscanPx();
+  const vpH = layoutEngine.getViewportHeight();
   const count = displayLyrics.value.length;
   for (let i = 0; i < count; i++) {
     const el = rowEls[i];
     if (!el) continue;
-    const snap = layoutEngine.getRowSnapshot(i, overscan);
-    if (snap.visible) {
+    const y = layoutEngine.getRowY(i);
+    const h = layoutEngine.getRowHeight(i);
+    const visible = y + h >= -overscan && y <= vpH + overscan;
+    if (visible) {
       if (rowLastHidden[i] !== false) {
         rowLastHidden[i] = false;
         el.style.display = "";
       }
-      const nextTransform = `translate3d(0,${snap.y.toFixed(1)}px,0) scale(${snap.scale.toFixed(4)})`;
-      if (rowLastTransform[i] !== nextTransform) {
-        rowLastTransform[i] = nextTransform;
-        el.style.transform = nextTransform;
+      const scale = layoutEngine.getRowScale(i);
+      const y10 = Math.round(y * 10);
+      const s1000 = Math.round(scale * 1000);
+      if (rowLastY10[i] !== y10 || rowLastS1000[i] !== s1000) {
+        rowLastY10[i] = y10;
+        rowLastS1000[i] = s1000;
+        el.style.transform = `translate3d(0,${(y10 / 10).toFixed(1)}px,0) scale(${(s1000 / 1000).toFixed(3)})`;
       }
     } else if (rowLastHidden[i] !== true) {
       rowLastHidden[i] = true;
+      rowLastY10[i] = Number.NaN;
+      rowLastS1000[i] = Number.NaN;
       el.style.display = "none";
     }
   }
 
   const dotsEl = interludeEl.value;
   if (dotsEl) {
-    const dotsSnap = layoutEngine.getInterludeSnapshot();
-    if (dotsSnap.visible) {
+    const dotsH = layoutEngine.getInterludeHeight();
+    const dotsY = layoutEngine.getInterludeY();
+    const dotsVisible =
+      layoutEngine.isInterludeVisible() && dotsY + dotsH >= -overscan && dotsY <= vpH + overscan;
+    if (dotsVisible) {
       if (interludeLastHidden !== false) {
         interludeLastHidden = false;
         dotsEl.style.display = "";
       }
-      const nextDotsTransform = `translate3d(0,${dotsSnap.y.toFixed(1)}px,0)`;
-      if (interludeLastTransform !== nextDotsTransform) {
-        interludeLastTransform = nextDotsTransform;
-        dotsEl.style.transform = nextDotsTransform;
+      const y10 = Math.round(dotsY * 10);
+      if (interludeLastY10 !== y10) {
+        interludeLastY10 = y10;
+        dotsEl.style.transform = `translate3d(0,${(y10 / 10).toFixed(1)}px,0)`;
       }
     } else if (interludeLastHidden !== true) {
       interludeLastHidden = true;
+      interludeLastY10 = Number.NaN;
       dotsEl.style.display = "none";
     }
   }
@@ -589,9 +605,10 @@ const measureAllRows = () => {
     dotsEl.style.visibility = "";
   }
   rowLastHidden.length = 0;
-  rowLastTransform.length = 0;
+  rowLastY10.length = 0;
+  rowLastS1000.length = 0;
   interludeLastHidden = undefined;
-  interludeLastTransform = "";
+  interludeLastY10 = Number.NaN;
 
   layoutEngine.setHeights(heights);
 };
@@ -704,28 +721,37 @@ const renderFrame = (now: number) => {
   if (disposed || document.hidden || reducedMotion.value) return;
 
   const hasCanvasSubscribers = isPlaying.value && clockBus.subscriberCount > 0;
-  const shouldEmitClock = hasCanvasSubscribers && frameLimiter.shouldDraw(now);
   const shouldStepSpring = layoutEngine.isActive;
 
-  if (shouldEmitClock || shouldStepSpring) {
-    renderPerfMonitor.measure("mp-lyric", "主播放器歌词时钟与滚动", "lyric", () => {
-      if (shouldEmitClock) {
-        const nextTimeMs = getSongTimeMs(now);
-        clockBus.emit(nextTimeMs);
-        updateActiveTrackers(nextTimeMs);
-      } else if (isPlaying.value) {
-        // 默认样式弹簧滚动期间也持续检查行边界，避免连续快句漏切
-        updateActiveTrackers(getSongTimeMs(now));
-      }
-      if (shouldStepSpring) {
-        const dtSec = Math.max(0, (now - (lastFrameAtMs ?? now)) / 1000);
-        layoutEngine.step(dtSec);
-        applyRowStyles();
-      }
-    });
+  if (!hasCanvasSubscribers && !shouldStepSpring) {
+    lastFrameAtMs = now;
+    scheduleNextTick();
+    return;
   }
 
+  // 时钟广播与弹簧滚动统一受 frameLimiter 限频，彻底杜绝弹簧绕过用户设置的 FPS 上限
+  if (!frameLimiter.shouldDraw(now)) {
+    scheduleNextTick();
+    return;
+  }
+
+  const dtSec = Math.max(0, (now - (lastFrameAtMs ?? now)) / 1000);
   lastFrameAtMs = now;
+
+  renderPerfMonitor.measure("mp-lyric", "主播放器歌词时钟与滚动", "lyric", () => {
+    if (hasCanvasSubscribers) {
+      const nextTimeMs = getSongTimeMs(now);
+      clockBus.emit(nextTimeMs);
+      updateActiveTrackers(nextTimeMs);
+    } else if (isPlaying.value) {
+      updateActiveTrackers(getSongTimeMs(now));
+    }
+    if (shouldStepSpring) {
+      layoutEngine.step(dtSec);
+      applyRowStyles();
+    }
+  });
+
   scheduleNextTick();
 };
 
