@@ -116,6 +116,8 @@ export type BootstrapConfig = {
       feedBaseUrl: string;
       checkOnStartup: boolean;
       startupDelayMs: number;
+      backupDownloadAvailable?: boolean;
+      backupFeedBaseUrl?: string;
     };
   };
 };
@@ -279,6 +281,9 @@ export type DesktopReleaseInfo = {
   platformLabel?: string;
   fileSizeText?: string;
   available?: boolean;
+  backupDownloadAvailable?: boolean;
+  backupDownloadUrl?: string;
+  backupDownloadResolveUrl?: string;
 };
 
 export type DesktopStartupAgreement = {

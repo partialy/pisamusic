@@ -91,7 +91,8 @@ const updaterIpc = {
   checkForUpdates: (options?: { manual?: boolean }) =>
     ipcRenderer.invoke("updater:check", cloneIpcPayload(options ?? {})),
   simulateCheckForUpdates: () => ipcRenderer.invoke("updater:simulate-check"),
-  downloadUpdate: () => ipcRenderer.invoke("updater:download"),
+  downloadUpdate: (options?: { route?: "primary" | "backup" }) =>
+    ipcRenderer.invoke("updater:download", cloneIpcPayload(options ?? {})),
   quitAndInstallUpdate: () => ipcRenderer.invoke("updater:quit-and-install"),
   onUpdaterState: (callback: (state: any) => void) => on("updater:state", callback),
 };
