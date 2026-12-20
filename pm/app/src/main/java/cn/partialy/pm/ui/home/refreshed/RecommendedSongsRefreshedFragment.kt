@@ -7,6 +7,8 @@ import android.graphics.Outline
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.util.Log
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -606,13 +608,83 @@ class RecommendedSongsRefreshedFragment : BaseSongFragment(), HomeRefreshedAppea
 
         val dpInt = { value: Int -> (value * density).roundToInt() }
 
+        // 0. 页面左右安全内容边距（平板横屏对齐顶栏 36dp，手机端保持 16dp）
+        val useTabletThreeCardRow = PmAdaptiveMetrics.shouldUseHomeTabletThreeCardRow(
+            containerWidthPx = scrollW,
+            windowHeightPx = rootH,
+            isLandscape = isLandscape,
+            density = density,
+        )
+        val sidePad = if (useTabletThreeCardRow) dpInt(36) else dpInt(16)
+        b.featureArrayContainer.updatePadding(left = sidePad, right = sidePad)
+        b.playlistsSectionHeader.updatePadding(
+            left = sidePad,
+            right = if (useTabletThreeCardRow) dpInt(32) else dpInt(10),
+        )
+        b.dailySongsSectionHeader.updatePadding(
+            left = sidePad,
+            right = if (useTabletThreeCardRow) dpInt(36) else dpInt(14),
+        )
+        listOf(b.topCardTitle3, b.topCardTitle4, b.topCardTitle5, b.topCardTitle6).forEach { title ->
+            title.updatePadding(left = sidePad, right = sidePad)
+        }
+        b.homePlaylistRecyclerView.updatePadding(
+            left = sidePad,
+            right = if (useTabletThreeCardRow) dpInt(28) else dpInt(8),
+        )
+        val songListStartPad = if (useTabletThreeCardRow) dpInt(24) else dpInt(4)
+        val songListEndPad = if (useTabletThreeCardRow) dpInt(28) else dpInt(8)
+        listOf(
+            b.homeDailySongsRecyclerView,
+            b.homeTopCardRecyclerView3,
+            b.homeTopCardRecyclerView4,
+            b.homeTopCardRecyclerView5,
+            b.homeTopCardRecyclerView6,
+        ).forEach { rv ->
+            rv.updatePadding(left = songListStartPad, right = songListEndPad)
+        }
+
         // 1. 顶部 1+2 焦点区
         val useFeatureSplit = dailyVisible && PmAdaptiveMetrics.shouldUseHomeLandscapeFeatureSplit(
             containerWidthPx = scrollW,
             isLandscape = isLandscape,
             density = density,
         )
-        if (useFeatureSplit) {
+        if (dailyVisible && useTabletThreeCardRow) {
+            val contentW = (scrollW - b.featureArrayContainer.paddingLeft - b.featureArrayContainer.paddingRight)
+                .coerceAtLeast(1)
+            val gapPx = dpInt(14)
+            val metrics = PmAdaptiveMetrics.computeHomeTabletThreeCardMetrics(
+                contentWidthPx = contentW,
+                density = density,
+                gapPx = gapPx,
+            )
+            b.featureArrayContainer.orientation = LinearLayout.HORIZONTAL
+            b.dailyCardContainer.layoutParams = LinearLayout.LayoutParams(metrics.dailyCardWidthPx, metrics.rowHeightPx)
+            b.dailyRecommendCard.updateLayoutParams<ConstraintLayout.LayoutParams> {
+                bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
+                dimensionRatio = null
+            }
+            b.subFeatureRow.orientation = LinearLayout.HORIZONTAL
+            b.subFeatureRow.layoutParams = LinearLayout.LayoutParams(0, metrics.rowHeightPx, 1f).apply {
+                marginStart = gapPx
+                topMargin = 0
+            }
+            b.cardCloudSpace.layoutParams = LinearLayout.LayoutParams(
+                0,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                1f,
+            )
+            b.cardRadarPlaylist.layoutParams = LinearLayout.LayoutParams(
+                0,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                1f,
+            ).apply {
+                marginStart = gapPx
+                topMargin = 0
+            }
+            applySubFeatureCardLayout(stackedTall = true, density = density)
+        } else if (useFeatureSplit) {
             val contentW = (scrollW - b.featureArrayContainer.paddingLeft - b.featureArrayContainer.paddingRight)
                 .coerceAtLeast(1)
             val gapPx = dpInt(10)
@@ -646,6 +718,7 @@ class RecommendedSongsRefreshedFragment : BaseSongFragment(), HomeRefreshedAppea
                 marginStart = 0
                 topMargin = dpInt(8)
             }
+            applySubFeatureCardLayout(stackedTall = false, density = density)
         } else {
             b.featureArrayContainer.orientation = LinearLayout.VERTICAL
             b.dailyCardContainer.layoutParams = LinearLayout.LayoutParams(
@@ -670,6 +743,7 @@ class RecommendedSongsRefreshedFragment : BaseSongFragment(), HomeRefreshedAppea
                 topMargin = 0
                 marginStart = dpInt(9)
             }
+            applySubFeatureCardLayout(stackedTall = false, density = density)
         }
 
         // 2. 今日推荐歌单（平板横屏/平行分栏保持 2 行，仅手机横屏改为 1 行；横屏或平板按卡宽计算 1:1 封面行高避免上下压扁）
@@ -731,6 +805,70 @@ class RecommendedSongsRefreshedFragment : BaseSongFragment(), HomeRefreshedAppea
                 rv.updateLayoutParams { height = songStripHeight }
             }
             songAdapter?.updateContainerWidth(scrollW)
+        }
+    }
+
+    private fun applySubFeatureCardLayout(stackedTall: Boolean, density: Float) {
+        val b = _binding ?: return
+        val dpInt = { v: Int -> (v * density).roundToInt() }
+        val pairs = listOf(
+            arrayOf(b.cloudSpaceContent, b.cloudSpaceIconBox, b.cloudSpaceIcon, b.cloudSpaceTextBox, b.cloudSpaceTitle, b.cloudSpaceDesc),
+            arrayOf(b.radarPlaylistContent, b.radarPlaylistIconBox, b.radarPlaylistIcon, b.radarPlaylistTextBox, b.radarPlaylistTitle, b.radarPlaylistDesc),
+        )
+        pairs.forEach { views ->
+            val content = views[0] as LinearLayout
+            val iconBox = views[1] as View
+            val icon = views[2] as View
+            val textBox = views[3] as LinearLayout
+            val title = views[4] as android.widget.TextView
+            val desc = views[5] as android.widget.TextView
+            if (stackedTall) {
+                content.orientation = LinearLayout.VERTICAL
+                content.gravity = Gravity.TOP or Gravity.START
+                content.setPadding(dpInt(20), dpInt(18), dpInt(20), dpInt(18))
+                iconBox.updateLayoutParams {
+                    width = dpInt(40)
+                    height = dpInt(40)
+                }
+                icon.updateLayoutParams {
+                    width = dpInt(20)
+                    height = dpInt(20)
+                }
+                textBox.layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    0,
+                    1f,
+                ).apply {
+                    marginStart = 0
+                }
+                textBox.gravity = Gravity.BOTTOM
+                title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16.5f)
+                desc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                desc.updateLayoutParams<LinearLayout.LayoutParams> { topMargin = dpInt(4) }
+            } else {
+                content.orientation = LinearLayout.HORIZONTAL
+                content.gravity = Gravity.CENTER_VERTICAL
+                content.setPaddingRelative(dpInt(11), 0, dpInt(10), 0)
+                iconBox.updateLayoutParams {
+                    width = dpInt(34)
+                    height = dpInt(34)
+                }
+                icon.updateLayoutParams {
+                    width = dpInt(18)
+                    height = dpInt(18)
+                }
+                textBox.layoutParams = LinearLayout.LayoutParams(
+                    0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    1f,
+                ).apply {
+                    marginStart = dpInt(9)
+                }
+                textBox.gravity = Gravity.NO_GRAVITY
+                title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+                desc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                desc.updateLayoutParams<LinearLayout.LayoutParams> { topMargin = dpInt(2) }
+            }
         }
     }
 

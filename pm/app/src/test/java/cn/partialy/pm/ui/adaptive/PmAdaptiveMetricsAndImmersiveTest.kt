@@ -358,6 +358,19 @@ class PmAdaptiveMetricsAndImmersiveTest {
         // 平板「我的」歌单封面画廊列数：1025dp -> 6 列，888dp -> 5 列，648dp -> 4 列
         assertEquals(6, PmAdaptiveMetrics.computeMineTabletGallerySpanCount((1025 * density).toInt(), density))
         assertEquals(5, PmAdaptiveMetrics.computeMineTabletGallerySpanCount((888 * density).toInt(), density))
+
+        // 平板横屏首页焦点区三卡同行判定与比例计算
+        assertTrue(PmAdaptiveMetrics.shouldUseHomeTabletThreeCardRow((1097 * density).toInt(), (617 * density).toInt(), isLandscape = true, density = density))
+        assertFalse(PmAdaptiveMetrics.shouldUseHomeTabletThreeCardRow((840 * density).toInt(), (392 * density).toInt(), isLandscape = true, density = density))
+        assertFalse(PmAdaptiveMetrics.shouldUseHomeTabletThreeCardRow((617 * density).toInt(), (1097 * density).toInt(), isLandscape = false, density = density))
+        val threeCard = PmAdaptiveMetrics.computeHomeTabletThreeCardMetrics(
+            contentWidthPx = (1025 * density).toInt(),
+            density = density,
+            gapPx = (14 * density).toInt(),
+        )
+        assertTrue(threeCard.rowHeightPx in (136 * density).toInt()..(162 * density).toInt())
+        val remainingForPair = (1025 * density).toInt() - threeCard.dailyCardWidthPx - (28 * density).toInt()
+        assertTrue(remainingForPair >= (352 * density).toInt())
         assertEquals(4, PmAdaptiveMetrics.computeMineTabletGallerySpanCount((648 * density).toInt(), density))
     }
 }

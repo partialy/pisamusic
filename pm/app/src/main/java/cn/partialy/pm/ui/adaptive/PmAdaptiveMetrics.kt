@@ -31,6 +31,7 @@ object PmAdaptiveMetrics {
     const val HORIZONTAL_PLAYLIST_CARD_MAX_WIDTH_DP = 136f
     const val PLAYER_COMPACT_LANDSCAPE_HEIGHT_DP = 500f
     const val HOME_LANDSCAPE_FEATURE_SPLIT_MIN_WIDTH_DP = 540f
+    const val HOME_TABLET_THREE_CARD_MIN_WIDTH_DP = 720f
     const val CLOUD_TWO_COLUMN_MIN_WIDTH_DP = 600f
     const val SETTINGS_CONTENT_MAX_WIDTH_DP = 720f
     const val SETTINGS_HOME_MAX_WIDTH_DP = 960f
@@ -340,6 +341,47 @@ object PmAdaptiveMetrics {
         val minRowH = (120f * safeDensity).roundToInt()
         val maxRowH = ((if (isCompactHeight) 144f else 168f) * safeDensity).roundToInt()
         val rowHeightPx = (maxDailyWidth * (250f / 800f)).roundToInt().coerceIn(minRowH, maxRowH)
+        val dailyCardWidthPx = (rowHeightPx * (800f / 250f)).roundToInt()
+            .coerceAtMost(maxDailyByRight)
+            .coerceAtLeast(1)
+        return HomeFeatureSplitMetrics(
+            dailyCardWidthPx = dailyCardWidthPx,
+            rowHeightPx = rowHeightPx,
+        )
+    }
+
+    /**
+     * 平板横屏首页焦点区三卡同行（左每日推荐 + 右音乐空间/雷达歌单左右并排）判定。
+     */
+    fun shouldUseHomeTabletThreeCardRow(
+        containerWidthPx: Int,
+        windowHeightPx: Int,
+        isLandscape: Boolean,
+        density: Float,
+    ): Boolean {
+        if (!isLandscape || containerWidthPx <= 0 || windowHeightPx <= 0 || density <= 0f) return false
+        val widthDp = containerWidthPx / density
+        val heightDp = windowHeightPx / density
+        return widthDp >= HOME_TABLET_THREE_CARD_MIN_WIDTH_DP && heightDp >= 500f
+    }
+
+    /**
+     * 平板横屏首页三卡同行尺寸计算：目标宽度比例 1.75 : 1 : 1，并贴合每日推荐 800:250 比例避免 Lottie 裁切。
+     */
+    fun computeHomeTabletThreeCardMetrics(
+        contentWidthPx: Int,
+        density: Float,
+        gapPx: Int,
+    ): HomeFeatureSplitMetrics {
+        val safeDensity = density.coerceAtLeast(1f)
+        val safeContent = contentWidthPx.coerceAtLeast(1)
+        val minSideCardPx = (176f * safeDensity).roundToInt()
+        val maxDailyByRight = (safeContent - gapPx * 2 - minSideCardPx * 2).coerceAtLeast(1)
+        val targetDaily = ((safeContent - gapPx * 2) * (1.75f / 3.75f)).roundToInt()
+        val dailyCap = min(targetDaily, maxDailyByRight)
+        val minRowH = (136f * safeDensity).roundToInt()
+        val maxRowH = (162f * safeDensity).roundToInt()
+        val rowHeightPx = (dailyCap * (250f / 800f)).roundToInt().coerceIn(minRowH, maxRowH)
         val dailyCardWidthPx = (rowHeightPx * (800f / 250f)).roundToInt()
             .coerceAtMost(maxDailyByRight)
             .coerceAtLeast(1)
