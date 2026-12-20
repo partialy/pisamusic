@@ -4,6 +4,8 @@ const PRIORITY_EXTRA_KEYS = [
   "androidId",
   "clientId",
   "identityMode",
+  "hardwareIdDigest",
+  "osMachineIdDigest",
   "androidIdPlaceholder",
   "totalMemoryMB",
   "totalStorageMB",
@@ -50,6 +52,8 @@ const HARDWARE_EQ_KEYS = new Set([
 const FIELD_LABELS: Record<string, string> = {
   androidId: "Android ID",
   clientId: "客户端 ID",
+  hardwareIdDigest: "硬件标识摘要",
+  osMachineIdDigest: "系统机器码摘要",
   deviceName: "设备名称",
   brand: "品牌",
   model: "型号",
