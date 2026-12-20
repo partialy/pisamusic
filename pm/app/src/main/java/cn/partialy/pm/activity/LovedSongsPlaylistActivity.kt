@@ -206,7 +206,11 @@ class LovedSongsPlaylistActivity : BaseDownloadActivity() {
 
     companion object {
         fun start(context: Context) {
-            AppActivityTransitions.startDrawerPage(context, Intent(context, LovedSongsPlaylistActivity::class.java))
+            AppActivityTransitions.startDrawerPage(
+                context,
+                Intent(context, LovedSongsPlaylistActivity::class.java),
+                useMiniPlayerTransition = true,
+            )
         }
     }
 }

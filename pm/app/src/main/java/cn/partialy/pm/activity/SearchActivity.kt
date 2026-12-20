@@ -1152,7 +1152,12 @@ class SearchActivity : BaseDownloadActivity() {
                 if (source != null) putExtra(EXTRA_ACTION_SOURCE, source)
                 if (preferPlaylist) putExtra(EXTRA_PREFER_PLAYLIST, true)
             }
-            AppActivityTransitions.startDrawerPage(context, intent, R.anim.slide_down_from_top)
+            AppActivityTransitions.startDrawerPage(
+                context,
+                intent,
+                enterAnimation = R.anim.slide_down_from_top,
+                useMiniPlayerTransition = true,
+            )
         }
     }
 

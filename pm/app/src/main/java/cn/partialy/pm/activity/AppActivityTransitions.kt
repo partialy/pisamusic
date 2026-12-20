@@ -28,7 +28,7 @@ object AppActivityTransitions {
         context: Context,
         intent: Intent,
         @AnimRes enterAnimation: Int = R.anim.slide_to_left,
-        useMiniPlayerTransition: Boolean = true,
+        useMiniPlayerTransition: Boolean = false,
     ) {
         if (canOpenDrawer(context)) {
             val still = R.anim.pm_drawer_window_still

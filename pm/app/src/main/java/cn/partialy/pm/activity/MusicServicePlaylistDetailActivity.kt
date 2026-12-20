@@ -178,7 +178,7 @@ class MusicServicePlaylistDetailActivity : BaseDownloadActivity() {
                 putExtra("cover", cover); putExtra("desc", desc); putExtra("count", count); putExtra("snapshotToken", snapshotToken)
                 putExtra("qqSessionKey", qqSessionKey)
             }
-            AppActivityTransitions.startDrawerPage(context, intent)
+            AppActivityTransitions.startDrawerPage(context, intent, useMiniPlayerTransition = true)
         }
     }
 }

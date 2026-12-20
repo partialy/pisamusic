@@ -339,6 +339,13 @@ internal class SideSheetSwipeContainer(
     private var dragging = false
     private var velocityTracker: VelocityTracker? = null
 
+    override fun onDetachedFromWindow() {
+        dragging = false
+        velocityTracker?.recycle()
+        velocityTracker = null
+        super.onDetachedFromWindow()
+    }
+
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
         if (!swipeEnabledProvider()) return false
         when (ev.actionMasked) {

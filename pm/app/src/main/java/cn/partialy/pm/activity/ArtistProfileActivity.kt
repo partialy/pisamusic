@@ -852,7 +852,11 @@ internal class ArtistProfileActivity : BaseDownloadActivity() {
 
         fun start(context: Context, ref: ArtistRef) {
             val extras = Bundle().apply { putRef(this, ref) }
-            AppActivityTransitions.startDrawerPage(context, Intent(context, ArtistProfileActivity::class.java).putExtras(extras))
+            AppActivityTransitions.startDrawerPage(
+                context,
+                Intent(context, ArtistProfileActivity::class.java).putExtras(extras),
+                useMiniPlayerTransition = true,
+            )
         }
     }
 }

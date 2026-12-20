@@ -462,7 +462,7 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
                 putExtra(EXTRA_TRACK_COUNT, trackCount)
                 putExtra(EXTRA_PUBLIC_ONLY, publicOnly)
             }
-            AppActivityTransitions.startDrawerPage(context, i)
+            AppActivityTransitions.startDrawerPage(context, i, useMiniPlayerTransition = true)
         }
     }
 }

@@ -173,6 +173,10 @@ internal class FavoriteArtistsActivity : BaseDownloadActivity() {
 
     companion object {
         fun start(context: Context) =
-            AppActivityTransitions.startDrawerPage(context, Intent(context, FavoriteArtistsActivity::class.java))
+            AppActivityTransitions.startDrawerPage(
+                context,
+                Intent(context, FavoriteArtistsActivity::class.java),
+                useMiniPlayerTransition = true,
+            )
     }
 }

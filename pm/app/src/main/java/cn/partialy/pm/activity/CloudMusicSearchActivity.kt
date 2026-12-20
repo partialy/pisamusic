@@ -265,7 +265,11 @@ class CloudMusicSearchActivity : BaseDownloadActivity() {
         private const val LOAD_MORE_THRESHOLD = 5
 
         fun start(context: Context) {
-            AppActivityTransitions.startDrawerPage(context, Intent(context, CloudMusicSearchActivity::class.java))
+            AppActivityTransitions.startDrawerPage(
+                context,
+                Intent(context, CloudMusicSearchActivity::class.java),
+                useMiniPlayerTransition = true,
+            )
         }
     }
 }

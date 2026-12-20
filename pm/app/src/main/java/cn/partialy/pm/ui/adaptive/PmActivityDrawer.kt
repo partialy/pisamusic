@@ -8,11 +8,12 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewOutlineProvider
+import android.view.WindowInsets
 import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
-import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnPreDraw
+import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import cn.partialy.pm.R
 import cn.partialy.pm.ui.dialog.SideSheetSwipeContainer
@@ -22,10 +23,13 @@ import kotlin.math.roundToInt
 internal class PmActivityDrawer(
     context: Context,
     content: View,
-    onDismissRequested: () -> Unit,
+    private val onDismissRequested: () -> Unit,
 ) : FrameLayout(context) {
     private val density = resources.displayMetrics.density
-    private val drawerWidth = (430f * density).roundToInt()
+    private var drawerWidth = PmAdaptiveMetrics.computeActivityDrawerWidthPx(
+        windowWidthPx = resources.displayMetrics.widthPixels,
+        density = density,
+    )
     private val interpolator = LinearInterpolator()
     private var entering = false
     private var closing = false
@@ -33,13 +37,13 @@ internal class PmActivityDrawer(
     private val scrim = View(context).apply {
         setBackgroundColor(0x66000000)
         contentDescription = context.getString(R.string.pm_activity_drawer_close)
-        setOnClickListener { onDismissRequested() }
+        setOnClickListener { dispatchDismissRequest(fromSwipe = false) }
     }
     private val drawer = SideSheetSwipeContainer(
         context = context,
         swipeEnabledProvider = { !entering && !closing },
         onDragProgress = { scrim.alpha = 1f - it },
-        onDismissRequested = onDismissRequested,
+        onDismissRequested = { dispatchDismissRequest(fromSwipe = true) },
         onCancelDrag = {
             scrim.animate().alpha(1f).setDuration(200L).setInterpolator(interpolator).start()
         },
@@ -60,13 +64,42 @@ internal class PmActivityDrawer(
 
     init {
         addView(scrim, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        addView(drawer, LayoutParams(drawerWidth, LayoutParams.MATCH_PARENT, Gravity.RIGHT))
-        ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
-            val safeRight = insets.getInsets(
-                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
-            ).right
-            if (safeRight != drawer.paddingRight) drawer.updatePadding(right = safeRight)
-            insets
+        addView(drawer, LayoutParams(drawerWidth, LayoutParams.MATCH_PARENT, Gravity.END))
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (w <= 0 || w == oldw) return
+        val nextWidth = PmAdaptiveMetrics.computeActivityDrawerWidthPx(w, density)
+        if (nextWidth != drawerWidth) {
+            drawerWidth = nextWidth
+            drawer.updateLayoutParams<LayoutParams> { width = nextWidth }
+        }
+    }
+
+    override fun dispatchApplyWindowInsets(insets: WindowInsets): WindowInsets {
+        val compat = WindowInsetsCompat.toWindowInsetsCompat(insets, this)
+        val safeRight = compat.getInsets(
+            WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
+        ).right
+        if (safeRight != drawer.paddingRight) {
+            drawer.updatePadding(right = safeRight)
+        }
+        // 已在抽屉外壳消费右侧安全区，向下分发时扣除 right，避免内部页面二次叠加挖孔留白。
+        val childInsets = if (safeRight > 0) compat.inset(0, 0, safeRight, 0) else compat
+        val childPlatformInsets = childInsets.toWindowInsets() ?: insets
+        scrim.dispatchApplyWindowInsets(insets)
+        drawer.dispatchApplyWindowInsets(childPlatformInsets)
+        return insets
+    }
+
+    private fun dispatchDismissRequest(fromSwipe: Boolean) {
+        if (closing) return
+        onDismissRequested()
+        // 若页面拦截了返回（例如 WebView 后退、退出分组详情或弹出放弃编辑确认框），则平滑复位抽屉。
+        if (!closing && (fromSwipe || drawer.translationX != 0f || scrim.alpha < 1f)) {
+            drawer.animate().translationX(0f).setDuration(200L).setInterpolator(interpolator).start()
+            scrim.animate().alpha(1f).setDuration(200L).setInterpolator(interpolator).start()
         }
     }
 
@@ -109,6 +142,12 @@ internal class PmActivityDrawer(
         drawer.animate().translationX(drawer.width.toFloat()).setDuration(TRANSITION_DURATION_MS).setInterpolator(interpolator)
             .withEndAction(onClosed)
             .start()
+    }
+
+    fun cancelAnimations() {
+        closing = true
+        scrim.animate().cancel()
+        drawer.animate().cancel()
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean =

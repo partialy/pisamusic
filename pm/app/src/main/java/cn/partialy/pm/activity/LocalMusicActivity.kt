@@ -1554,7 +1554,7 @@ class LocalMusicActivity : BaseDownloadActivity() {
 
         fun start(context: Context, initialTab: Int = TAB_LOCAL) {
             val intent = Intent(context, LocalMusicActivity::class.java).putExtra(EXTRA_INITIAL_TAB, initialTab)
-            AppActivityTransitions.startDrawerPage(context, intent)
+            AppActivityTransitions.startDrawerPage(context, intent, useMiniPlayerTransition = true)
         }
     }
 }

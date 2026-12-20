@@ -83,7 +83,7 @@ class ThirdPartyFavoritesActivity : BaseDownloadActivity() {
 
         binding = ActivityPlaylistDetailBinding.inflate(layoutInflater)
         headerController = PlaylistDetailHeaderController(binding.playlistHeader)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
 
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = false, lightNavigationBarIcons = true)
 
@@ -347,11 +347,12 @@ class ThirdPartyFavoritesActivity : BaseDownloadActivity() {
         private const val EXTRA_SOURCE = "third_party_fav_source"
 
         fun start(context: Context, source: ThirdPartyFavoriteSource) {
-            AppActivityTransitions.startMiniPlayerPage(
+            AppActivityTransitions.startDrawerPage(
                 context,
                 Intent(context, ThirdPartyFavoritesActivity::class.java).apply {
                     putExtra(EXTRA_SOURCE, source.wire)
                 },
+                useMiniPlayerTransition = true,
             )
         }
     }

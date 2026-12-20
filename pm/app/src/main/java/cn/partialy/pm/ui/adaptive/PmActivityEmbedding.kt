@@ -2,7 +2,6 @@ package cn.partialy.pm.ui.adaptive
 
 import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
 import android.content.res.Configuration
 import android.util.Log
 import androidx.window.embedding.ActivityFilter
@@ -15,7 +14,6 @@ import androidx.window.embedding.SplitAttributes
 import androidx.window.embedding.SplitController
 import androidx.window.embedding.SplitPairFilter
 import androidx.window.embedding.SplitPairRule
-import androidx.window.embedding.SplitPlaceholderRule
 import androidx.window.embedding.SplitRule
 import cn.partialy.pm.activity.AccountAssistActivity
 import cn.partialy.pm.activity.AccountProfileActivity
@@ -55,6 +53,7 @@ import cn.partialy.pm.activity.LanLinkActivity
 import cn.partialy.pm.activity.ListeningFootprintActivity
 import cn.partialy.pm.activity.LocalMusicActivity
 import cn.partialy.pm.activity.LocalPlaylistDetailActivity
+import cn.partialy.pm.activity.LocalPlaylistManagementActivity
 import cn.partialy.pm.activity.LogCenterActivity
 import cn.partialy.pm.activity.LoginActivity
 import cn.partialy.pm.activity.LovedSongsPlaylistActivity
@@ -69,6 +68,7 @@ import cn.partialy.pm.activity.PlayerActivity
 import cn.partialy.pm.activity.PlayerSettingsActivity
 import cn.partialy.pm.activity.PlayerThemeActivity
 import cn.partialy.pm.activity.PlaylistDetailActivity
+import cn.partialy.pm.activity.PlaylistManagementActivity
 import cn.partialy.pm.activity.PortraitCaptureActivity
 import cn.partialy.pm.activity.SearchActivity
 import cn.partialy.pm.activity.ServiceInterceptActivity
@@ -81,6 +81,7 @@ import cn.partialy.pm.activity.SongCommentsActivity
 import cn.partialy.pm.activity.SplashActivity
 import cn.partialy.pm.activity.StatusBarLyricSettingsActivity
 import cn.partialy.pm.activity.ThirdPartyAccountsActivity
+import cn.partialy.pm.activity.ThirdPartyFavoritesActivity
 import cn.partialy.pm.activity.WebContentActivity
 import cn.partialy.pm.activity.WyPlaylistDetailActivity
 import cn.partialy.pm.activity.WyPlaylistLoginActivity
@@ -187,7 +188,54 @@ object PmActivityEmbedding {
             SongCommentsActivity::class.java,
         )
 
-        val settingsSecondaries = listOf(
+        val imSecondaries = listOf(
+            ImChatActivity::class.java,
+            ImArchivedConversationsActivity::class.java,
+        )
+
+        val alwaysExpandActivities = listOf(
+            PlaylistDetailActivity::class.java,
+            WyPlaylistDetailActivity::class.java,
+            MusicServicePlaylistDetailActivity::class.java,
+            LocalPlaylistDetailActivity::class.java,
+            LocalPlaylistManagementActivity::class.java,
+            PlaylistManagementActivity::class.java,
+            SearchActivity::class.java,
+            LovedSongsPlaylistActivity::class.java,
+            ThirdPartyFavoritesActivity::class.java,
+            FavoriteArtistsActivity::class.java,
+            FavoritePlaylistsActivity::class.java,
+            LocalMusicActivity::class.java,
+            DownloadManagementActivity::class.java,
+            ArtistProfileActivity::class.java,
+            CloudMusicSearchActivity::class.java,
+            CloudMusicSubmissionActivity::class.java,
+            AccountProfileActivity::class.java,
+            ThirdPartyAccountsActivity::class.java,
+            SidebarLoginActivity::class.java,
+            SidebarConversationsActivity::class.java,
+            SidebarSettingsActivity::class.java,
+            SettingsActivity::class.java,
+            NotificationCenterActivity::class.java,
+            FeedbackActivity::class.java,
+            LanLinkActivity::class.java,
+            SettingAnnouncementsActivity::class.java,
+            SettingAboutActivity::class.java,
+            DownloadSettingsActivity::class.java,
+            DataManagementActivity::class.java,
+            WebContentActivity::class.java,
+            PlayerActivity::class.java,
+            SplashActivity::class.java,
+            LoginActivity::class.java,
+            AccountAssistActivity::class.java,
+            ServiceInterceptActivity::class.java,
+            PmImageEditorActivity::class.java,
+            PortraitCaptureActivity::class.java,
+            FullscreenWebContentActivity::class.java,
+            WyPlaylistLoginActivity::class.java,
+            WyWebPlaylistLoginActivity::class.java,
+            CredentialContributionLoginActivity::class.java,
+            ConceptVipActivity::class.java,
             PlaybackSettingsActivity::class.java,
             AudioEffectsActivity::class.java,
             AudioEffectAdvancedActivity::class.java,
@@ -217,70 +265,11 @@ object PmActivityEmbedding {
             NfcWriteActivity::class.java,
         )
 
-        val imSecondaries = listOf(
-            ImChatActivity::class.java,
-            ImArchivedConversationsActivity::class.java,
-        )
-
-        val alwaysExpandActivities = listOf(
-            PlaylistDetailActivity::class.java,
-            WyPlaylistDetailActivity::class.java,
-            MusicServicePlaylistDetailActivity::class.java,
-            LocalPlaylistDetailActivity::class.java,
-            SearchActivity::class.java,
-            LovedSongsPlaylistActivity::class.java,
-            FavoriteArtistsActivity::class.java,
-            FavoritePlaylistsActivity::class.java,
-            LocalMusicActivity::class.java,
-            DownloadManagementActivity::class.java,
-            ArtistProfileActivity::class.java,
-            CloudMusicSearchActivity::class.java,
-            CloudMusicSubmissionActivity::class.java,
-            AccountProfileActivity::class.java,
-            ThirdPartyAccountsActivity::class.java,
-            SidebarLoginActivity::class.java,
-            SidebarConversationsActivity::class.java,
-            SidebarSettingsActivity::class.java,
-            NotificationCenterActivity::class.java,
-            FeedbackActivity::class.java,
-            LanLinkActivity::class.java,
-            SettingAnnouncementsActivity::class.java,
-            SettingAboutActivity::class.java,
-            DownloadSettingsActivity::class.java,
-            DataManagementActivity::class.java,
-            WebContentActivity::class.java,
-            PlayerActivity::class.java,
-            SplashActivity::class.java,
-            LoginActivity::class.java,
-            AccountAssistActivity::class.java,
-            ServiceInterceptActivity::class.java,
-            PmImageEditorActivity::class.java,
-            PortraitCaptureActivity::class.java,
-            FullscreenWebContentActivity::class.java,
-            WyPlaylistLoginActivity::class.java,
-            WyWebPlaylistLoginActivity::class.java,
-            CredentialContributionLoginActivity::class.java,
-            ConceptVipActivity::class.java,
-        )
-
         val alwaysExpandRule = ActivityRule.Builder(
             alwaysExpandActivities.map { ActivityFilter(component(it), null) }.toSet(),
         )
             .setTag("pm_always_expand")
             .setAlwaysExpand(true)
-            .build()
-
-        val settingsPlaceholderRule = SplitPlaceholderRule.Builder(
-            setOf(ActivityFilter(component(SettingsActivity::class.java), null)),
-            Intent().setComponent(component(PlaybackSettingsActivity::class.java)),
-        )
-            .setTag("pm_settings_placeholder")
-            .setMinWidthDp(PmAdaptiveMetrics.SPLIT_MIN_WIDTH_DP)
-            .setMinSmallestWidthDp(PmAdaptiveMetrics.SPLIT_MIN_SMALLEST_WIDTH_DP)
-            .setMaxAspectRatioInPortrait(EmbeddingAspectRatio.ALWAYS_DISALLOW)
-            .setFinishPrimaryWithPlaceholder(SplitRule.FinishBehavior.ADJACENT)
-            .setSticky(false)
-            .setDefaultSplitAttributes(buildSplitAttributes(0.38f))
             .build()
 
         return linkedSetOf(
@@ -291,13 +280,6 @@ object PmActivityEmbedding {
                 secondaries = mainSecondaries,
                 primaryRatio = 0.42f,
             ),
-            splitPairRule(
-                tag = "pm_settings_split",
-                primary = SettingsActivity::class.java,
-                secondaries = settingsSecondaries,
-                primaryRatio = 0.38f,
-            ),
-            settingsPlaceholderRule,
             splitPairRule(
                 tag = "pm_im_split",
                 primary = ImConversationListActivity::class.java,

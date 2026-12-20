@@ -1043,6 +1043,7 @@ class DownloadManagementActivity : BaseActivity() {
             AppActivityTransitions.startDrawerPage(
                 context,
                 Intent(context, DownloadManagementActivity::class.java).putExtra(EXTRA_SHOW_COMPLETED, showCompleted),
+                useMiniPlayerTransition = true,
             )
         }
     }

@@ -479,7 +479,7 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
                 putExtra(EXTRA_STORAGE_TYPE, storageType.name)
                 putExtra(EXTRA_PUBLIC_ONLY, publicOnly)
             }
-            AppActivityTransitions.startDrawerPage(context, i)
+            AppActivityTransitions.startDrawerPage(context, i, useMiniPlayerTransition = true)
         }
     }
 }

@@ -48,7 +48,7 @@ class PlaylistManagementActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = LayoutPmBatchSelectionBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
 
         batchController = PmBatchSelectionController(
             binding = binding,
@@ -198,13 +198,13 @@ class PlaylistManagementActivity : BaseActivity() {
 
     companion object {
         fun start(context: Context, initialSource: String? = null, initialId: String? = null) {
-            context.startActivity(
+            AppActivityTransitions.startDrawerPage(
+                context,
                 Intent(context, PlaylistManagementActivity::class.java).apply {
                     putExtra("initialSource", initialSource)
                     putExtra("initialId", initialId)
                 },
             )
-            AppActivityTransitions.applyForward(context)
         }
     }
 }

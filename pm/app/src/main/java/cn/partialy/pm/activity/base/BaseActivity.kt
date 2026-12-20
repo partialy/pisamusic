@@ -85,7 +85,11 @@ open class BaseActivity : AppCompatActivity() {
             overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, still, still)
             overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, still, still)
         }
-        val shell = PmActivityDrawer(this, view, onDismissRequested = ::finish)
+        val shell = PmActivityDrawer(
+            context = this,
+            content = view,
+            onDismissRequested = { onBackPressedDispatcher.onBackPressed() },
+        )
         activityDrawer = shell
         setContentView(shell)
         shell.enter(animate = savedInstanceState == null, onEntered = onDrawerEntered)
@@ -139,6 +143,8 @@ open class BaseActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        activityDrawer?.cancelAnimations()
+        activityDrawer = null
         miniPlayerPage?.release()
         miniPlayerPage = null
         super.onDestroy()

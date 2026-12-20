@@ -244,7 +244,7 @@ class LocalPlaylistDetailActivity : BaseDownloadActivity() {
             val intent = Intent(context, LocalPlaylistDetailActivity::class.java).apply {
                 putExtra(EXTRA_PLAYLIST_ID, playlistId)
             }
-            AppActivityTransitions.startDrawerPage(context, intent)
+            AppActivityTransitions.startDrawerPage(context, intent, useMiniPlayerTransition = true)
         }
     }
 }
