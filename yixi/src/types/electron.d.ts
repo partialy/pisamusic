@@ -989,6 +989,7 @@ type ElectronIpcApi = {
     reason?: string;
   }) => Promise<import("./im").ImMuteInfo & { userId: string }>;
   unmuteImUser: (userId: string) => Promise<{ userId: string; removed: boolean }>;
+  getImUserDetail: (userId: string) => Promise<import("./im").ImUserDetailDto>;
   connectImSocket: () => Promise<{ ok: boolean; msg?: string }>;
   disconnectImSocket: () => Promise<boolean>;
   syncImSocket: (params?: { offset?: number; limit?: number }) => Promise<import("./im").ImSocketAck<import("./im").ImSyncAckData>>;

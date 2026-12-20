@@ -176,6 +176,19 @@
               <span>{{ connectionBadge.label }}</span>
             </button>
 
+            <n-dropdown
+              v-if="headerMoreOptions.length"
+              trigger="click"
+              placement="bottom-end"
+              :options="headerMoreOptions"
+            >
+              <n-button quaternary circle size="small" title="更多">
+                <template #icon>
+                  <n-icon :component="MoreHorizontal" :size="18" />
+                </template>
+              </n-button>
+            </n-dropdown>
+
             <n-button quaternary circle size="small" title="关闭" @click="imStore.closeImModal()">
               <template #icon>
                 <n-icon :component="X" :size="18" />
@@ -389,6 +402,48 @@
     </template>
   </AppModal>
 
+  <!-- 作者用户详情弹窗 -->
+  <AppModal
+    :show="detailModalVisible"
+    title="用户详情"
+    :width="420"
+    @update:show="handleDetailModalUpdate"
+  >
+    <div v-if="detailLoading && !detailData" class="user-detail-state">
+      <n-spin size="small" />
+    </div>
+    <div v-else-if="detailError && !detailData" class="user-detail-state">
+      <span class="user-detail-error">{{ detailError }}</span>
+      <n-button size="small" secondary round @click="reloadUserDetail">重试</n-button>
+    </div>
+    <div v-else class="user-detail-list">
+      <div v-for="item in detailRows" :key="item.label" class="user-detail-row">
+        <div class="user-detail-meta">
+          <span class="user-detail-label">{{ item.label }}</span>
+          <span
+            class="user-detail-value"
+            :class="{ mono: item.mono, empty: !item.value }"
+          >
+            {{ item.value || "未绑定" }}
+          </span>
+        </div>
+        <button
+          v-if="item.value"
+          type="button"
+          class="user-detail-copy-btn"
+          :title="`复制${item.label}`"
+          @click="copyDetailField(item.label, item.value)"
+        >
+          <n-icon :component="Copy" :size="15" />
+        </button>
+      </div>
+    </div>
+
+    <template #footer>
+      <n-button round secondary @click="detailModalVisible = false">关闭</n-button>
+    </template>
+  </AppModal>
+
   <AppConfirmDialog
     v-model:show="deleteConfirmVisible"
     title="删除消息"
@@ -404,8 +459,10 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { NAvatar, NButton, NDropdown, NEmpty, NIcon, NModal, NSpin, type DropdownOption } from "naive-ui";
 import {
   ArrowDown,
+  Copy,
   ImagePlus,
   MessageCircle,
+  MoreHorizontal,
   Paperclip,
   RefreshCw,
   Search,
@@ -413,6 +470,7 @@ import {
   ShieldAlert,
   ShieldBan,
   ShieldCheck,
+  User,
   WifiOff,
   X,
 } from "lucide-vue-next";
@@ -422,7 +480,7 @@ import AppModal from "@/components/common/AppModal.vue";
 import ImMessageBubble from "./ImMessageBubble.vue";
 import { openImageEditor, pickAndEditImages } from "@/components/imageEditor/useImageEditor";
 import { useImStore, useUserStore } from "@/store";
-import type { ImConversationDto, ImMessageDto, ImMessageModerationAction } from "@/types/im";
+import type { ImConversationDto, ImMessageDto, ImMessageModerationAction, ImUserDetailDto } from "@/types/im";
 import { renderIcon } from "@/utils/common";
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import defaultAvatarImg from "@/assets/pisamusic_icon_1024.png";
@@ -460,6 +518,13 @@ const muteTargetUserId = ref("");
 const muteTargetName = ref("");
 const muteDurationKey = ref<MuteDurationKey>("24h");
 const muteReason = ref("");
+
+const detailModalVisible = ref(false);
+const detailLoading = ref(false);
+const detailError = ref("");
+const detailData = ref<ImUserDetailDto | null>(null);
+const detailTargetUserId = ref("");
+let detailRequestSeq = 0;
 
 let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 let loadingOlderGuard = false;
@@ -525,45 +590,117 @@ function isConvMuted(conv: ImConversationDto | null | undefined): boolean {
   return typeof mute.mutedUntil === "number" ? mute.mutedUntil > Date.now() : true;
 }
 
-const convMenuOptions = computed<DropdownOption[]>(() => {
-  const conv = convMenuTarget.value;
+function buildAuthorPeerMenuOptions(conv: ImConversationDto | null | undefined): DropdownOption[] {
   const targetUserId = conv?.peerProfile?.userId;
-  if (!imStore.isAuthor || !conv || !targetUserId) return [];
-  const muted = isConvMuted(conv);
-  const opts: DropdownOption[] = [];
-  if (muted) {
-    opts.push(
-      {
-        label: "调整禁言",
-        key: "mute-edit",
-        icon: renderIcon(ShieldBan, {}, { size: 16 }),
+  if (!imStore.isAuthor || !conv || !targetUserId || targetUserId === myUserId.value) return [];
+  const opts: DropdownOption[] = [
+    {
+      label: "用户详情",
+      key: "user-detail",
+      icon: renderIcon(User, {}, { size: 16 }),
+      props: {
+        onClick: () => openUserDetailModal(conv),
+      },
+    },
+  ];
+  if (!conv.archived) {
+    const muted = isConvMuted(conv);
+    if (muted) {
+      opts.push(
+        {
+          label: "调整禁言",
+          key: "mute-edit",
+          icon: renderIcon(ShieldBan, {}, { size: 16 }),
+          props: {
+            onClick: () => openMuteModal(conv),
+          },
+        },
+        {
+          label: "解除禁言",
+          key: "unmute",
+          icon: renderIcon(ShieldCheck, {}, { size: 16, color: "#18a058" }),
+          props: {
+            style: { color: "#18a058" },
+            onClick: () => void imStore.unmuteUser(targetUserId),
+          },
+        },
+      );
+    } else {
+      opts.push({
+        label: "禁言用户",
+        key: "mute",
+        icon: renderIcon(ShieldBan, {}, { size: 16, color: "#ef4444" }),
         props: {
+          style: { color: "#ef4444" },
           onClick: () => openMuteModal(conv),
         },
-      },
-      {
-        label: "解除禁言",
-        key: "unmute",
-        icon: renderIcon(ShieldCheck, {}, { size: 16, color: "#18a058" }),
-        props: {
-          style: { color: "#18a058" },
-          onClick: () => void imStore.unmuteUser(targetUserId),
-        },
-      },
-    );
-  } else {
-    opts.push({
-      label: "禁言用户",
-      key: "mute",
-      icon: renderIcon(ShieldBan, {}, { size: 16, color: "#ef4444" }),
-      props: {
-        style: { color: "#ef4444" },
-        onClick: () => openMuteModal(conv),
-      },
-    });
+      });
+    }
   }
   return opts;
-});
+}
+
+const convMenuOptions = computed<DropdownOption[]>(() => buildAuthorPeerMenuOptions(convMenuTarget.value));
+const headerMoreOptions = computed<DropdownOption[]>(() => buildAuthorPeerMenuOptions(imStore.activeConversation));
+
+const detailRows = computed(() => [
+  { label: "用户名", value: detailData.value?.username?.trim() || "", mono: false },
+  { label: "手机号", value: detailData.value?.phone?.trim() || "", mono: false },
+  { label: "邮箱", value: detailData.value?.email?.trim() || "", mono: false },
+  { label: "用户 ID", value: detailData.value?.userId?.trim() || detailTargetUserId.value, mono: true },
+]);
+
+async function fetchUserDetail(userId: string) {
+  const reqId = ++detailRequestSeq;
+  detailLoading.value = true;
+  detailError.value = "";
+  try {
+    const data = await imStore.getUserDetail(userId);
+    if (reqId === detailRequestSeq) {
+      detailData.value = data;
+    }
+  } catch (error) {
+    if (reqId === detailRequestSeq) {
+      detailError.value = getUserErrorMessage(error);
+    }
+  } finally {
+    if (reqId === detailRequestSeq) {
+      detailLoading.value = false;
+    }
+  }
+}
+
+function openUserDetailModal(conv: ImConversationDto) {
+  const userId = conv.peerProfile?.userId;
+  if (!userId) return;
+  detailTargetUserId.value = userId;
+  detailData.value = null;
+  detailError.value = "";
+  detailModalVisible.value = true;
+  void fetchUserDetail(userId);
+}
+
+function reloadUserDetail() {
+  if (!detailTargetUserId.value) return;
+  void fetchUserDetail(detailTargetUserId.value);
+}
+
+function handleDetailModalUpdate(val: boolean) {
+  detailModalVisible.value = val;
+  if (!val) {
+    detailRequestSeq += 1;
+    detailLoading.value = false;
+  }
+}
+
+async function copyDetailField(label: string, value: string) {
+  try {
+    await navigator.clipboard.writeText(value);
+    window.$message?.success(`已复制${label}`);
+  } catch {
+    window.$message?.error("复制失败");
+  }
+}
 
 function openConvContextMenu(e: MouseEvent, conv: ImConversationDto) {
   if (!imStore.isAuthor || !conv.peerProfile?.userId) return;
@@ -1531,6 +1668,90 @@ onBeforeUnmount(() => {
 
   &:focus {
     border-color: var(--color-primary);
+  }
+}
+
+.user-detail-state {
+  min-height: 120px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.user-detail-error {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.user-detail-list {
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-input);
+  overflow: hidden;
+}
+
+.user-detail-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 14px;
+
+  & + .user-detail-row {
+    border-top: 1px solid var(--border-subtle);
+  }
+}
+
+.user-detail-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.user-detail-label {
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+.user-detail-value {
+  font-size: 13.5px;
+  color: var(--text-primary);
+  word-break: break-all;
+  user-select: text;
+  -webkit-user-select: text;
+
+  &.mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12.5px;
+  }
+
+  &.empty {
+    color: var(--text-tertiary);
+  }
+}
+
+.user-detail-copy-btn {
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+
+  &:hover {
+    background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+    color: var(--text-primary);
   }
 }
 </style>

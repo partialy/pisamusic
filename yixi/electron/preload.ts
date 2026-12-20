@@ -915,6 +915,7 @@ const imIpc = {
   muteImUser: (params: { userId: string; mutedUntil?: number | null; reason?: string }) =>
     ipcRenderer.invoke("im:mute-user", cloneIpcPayload(params)),
   unmuteImUser: (userId: string) => ipcRenderer.invoke("im:unmute-user", userId),
+  getImUserDetail: (userId: string) => ipcRenderer.invoke("im:get-user-detail", userId),
   connectImSocket: () => ipcRenderer.invoke("im:connect-socket"),
   disconnectImSocket: () => ipcRenderer.invoke("im:disconnect-socket"),
   syncImSocket: (params?: { offset?: number; limit?: number }) =>
