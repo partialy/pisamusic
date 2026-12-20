@@ -246,7 +246,7 @@
    - 后续按本规范新建或改造的所有 Android 原生页面，均**必须**响应「设置 → 外观设置」（`AppearanceSettingsActivity` / `SettingsPrefs`）中的以下 4 个配置项，并在页面 `onResume()` 时热同步刷新（返回页面即时生效，无需重启 App）：
      1. **布局模式**（`SettingsPrefs.getLayoutMode` / `SettingsPrefs.LayoutMode`，枚举：`Classic` 经典、`Refreshed` 焕新，默认 `Refreshed` 焕新）：所有既有页面的焕新改造均**必须保留原经典实现**、**新建独立焕新实现**（禁止在单一布局或类内用大量条件分支混写两套 UI），由宿主入口按当前 `LayoutMode` 动态路由并在 `onResume()` 检测变更后即时热切换（免重启）。经典版保持原有视觉与交互零回归，焕新版严格按本规范落地。
      2. **顶栏磨砂**（`SettingsPrefs.isHeaderFrostedGlassEnabled`，默认开启）：仅作用于范式一顶栏；开启时呈现清透实时磨砂玻璃，**关闭时自动释放模糊资源并改为 `100%` 纯色画布底**（浅色 `#FBFBFD` / 深色 `#111318`）。
-     3. **底栏磨砂**（`SettingsPrefs.isBottomNavFrostedGlassEnabled`，默认开启）：仅作用于焕新布局模式下的主界面原生页面（首页 / 我的）底部 4-Tab 导航栏（`PmFeatheredGlassView(FeatherEdge.TOP)`）；开启时呈现官网同款清透实时磨砂玻璃，关闭时释放模糊资源并回退纯色画布底（仍响应「边缘羽化」向上渐隐）；「发现」WebView 与经典模式保留底栏纯色不穿透。
+     3. **底栏效果**（`SettingsPrefs.BottomNavEffect`，默认磨砂）：外观设置和导航栏设置共用该枚举。磨砂使用现有清透材质，液态玻璃在 Android 13 及以上为单岛和双岛增加边缘折射、细微色散和高光。焕新布局的经典通栏选择液态玻璃时使用磨砂并保留顶部羽化。经典效果使用不透明底色并释放模糊资源，通栏继续响应边缘羽化。经典布局的经典通栏使用原有纯色底。
      4. **悬浮播放器磨砂**（`SettingsPrefs.isMiniPlayerFrostedGlassEnabled`，默认开启）：作用于全站底部悬浮迷你播放器（`PmFeatheredGlassView(FeatherEdge.NONE)`）；开启时呈现无羽化实时清透磨砂胶囊（`1dp` 玻璃细描边、去底影），关闭时恢复原实底卡片与阴影。
      5. **边缘羽化**（`SettingsPrefs.isHeaderEdgeFeatherEnabled`，默认开启）：同时作用于范式一顶栏下缘、范式二滚动列表顶部衔接处以及焕新底栏上缘；开启时呈现平滑羽化渐隐，**关闭时取消羽化延展、边缘平整收口**（磨砂关闭 + 羽化开启时仍保留纯色到透明的边缘羽化）。
      6. **羽化程度**（`SettingsPrefs.getHeaderFeatherHeightDp`，范围 `10–40dp`，默认 `16dp`）：控制范式一顶栏底部与焕新底栏顶部羽化延展高度（`PmFeatheredGlassView.applyAppearanceFromPrefs()` / `applyBottomNavAppearanceFromPrefs()` 自动同步并据此重算高度）以及范式二列表顶部 `fadingEdgeLength`（`isHeaderEdgeFeatherEnabled` 为 `false` 时关闭 `verticalFadingEdge`）。
