@@ -231,6 +231,7 @@
   - `MusicApiRoutePolicy` 扩展 `MusicApiRouteDecision`，分离音源身份与 `protocolSource`：KL 评论/歌词/热词/联想词复用 `kg` 协议，KL 搜索与下载音质保持 `kg-lite` 独立协议与缓存命名空间；`MusicSourceRuntime` 解耦 `KGL` 的 `SEARCH`/`LYRICS`/`QUALITY` 与 `kgLiteServiceBaseUrl` 强绑定。
   - `network/nativeapi/qq/` 新增 `QqNativeCrypto`（含 `zzc` 签名与 QRC 自定义 3DES-ECB + Zlib 解密）、`QqDeviceSessionStore` 与 `QqNativeClient`，接入 QQ 搜索、详情、评论/楼中楼、逐字 QRC 歌词与下载音质直连，并接入 KL 官方搜索直连；`SongCommentsActivity` 开放 `KGL` 评论入口。
   - `LyricRepository` 与 `DownloadLyricResolver` 统一播放/下载/手动匹配歌词入口；`SongDownloadQualityRepository` 对 `KG`/`KGL`/`WY`/`QQ` 接入官方动态音质查询直连（`downloadCatalogForDynamicQuery`），其中 KG/KL 调用 `/v2/get_res_privilege/lite` 显式携带 12 档 `qualities` 数组（含 `viper_atmos`、`viper_clear`、`viper_tape`、`viper_hifi`、`dolby`、`multichannel`、`acappella`、`super`），公共缓存命名空间使用 `native-v2|quality-info`；`KGL` 播放 4 态权益查询仍走 Server。
+  - QQ 歌词由 `QQLyricParser` 将 XML 的 `LyricContent` 属性内的字面换行转为字符引用，再用 Android XML 解析器读取，保留原词、译词与音译的行边界。`QQLyricXmlTest` 覆盖播放解析与手动匹配候选校验。
   - `LocalMediaSourceResolver`、`LocalMediaMatcher` 与 `LocalMediaMatchConfirmSheet` 接入 QQ 本地批量词图匹配（仅 KG/WY/QQ，KL 不加入），并修复 `LocalMediaMatcher.rank` 过滤掉 WY 的问题及跨源去重键前缀。
 
 ## 原生歌曲评论交互 V1
