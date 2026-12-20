@@ -4,6 +4,7 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Outline
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.VelocityTracker
@@ -93,13 +94,14 @@ internal class ImMessageBannerView(context: Context) : FrameLayout(context), PmB
         glass.apply {
             featherEdge = PmFeatheredGlassView.FeatherEdge.NONE
             edgeFeatherEnabled = false
+            liquidCornerRadiusPx = corner
             setSurfaceColors(
                 ContextCompat.getColor(context, R.color.im_banner_glass_tint),
                 ContextCompat.getColor(context, R.color.im_banner_fallback_bg),
             )
-            frostedGlassEnabled = SettingsPrefs.isHeaderFrostedGlassEnabled(context)
             glassProgress = 1f
         }
+        syncGlassMode(samplingEnabled = true)
         card.addView(glass, LayoutParams(-1, -1))
         card.addView(content, LayoutParams(-1, -2))
         card.addView(strokeOverlay, LayoutParams(-1, -1))
@@ -108,9 +110,19 @@ internal class ImMessageBannerView(context: Context) : FrameLayout(context), PmB
         accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
     }
 
+    private fun syncGlassMode(samplingEnabled: Boolean) {
+        val prefEnabled = SettingsPrefs.isHeaderFrostedGlassEnabled(context)
+        val frosted = samplingEnabled && prefEnabled
+        val liquid = frosted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        glass.liquidCornerRadiusPx = corner
+        glass.liquidGlassEnabled = liquid
+        glass.frostedGlassEnabled = frosted
+        strokeOverlay.isVisible = !liquid
+    }
+
     override fun bind(value: BannerSpec, clickable: Boolean) {
         spec = value
-        glass.frostedGlassEnabled = SettingsPrefs.isHeaderFrostedGlassEnabled(context)
+        syncGlassMode(samplingEnabled = true)
         val im = value.imMessage
         if (im != null) {
             nameView.text = im.peerDisplayName.ifBlank { value.title }
@@ -154,9 +166,8 @@ internal class ImMessageBannerView(context: Context) : FrameLayout(context), PmB
     }
 
     override fun setSamplingEnabled(enabled: Boolean) {
-        val prefEnabled = SettingsPrefs.isHeaderFrostedGlassEnabled(context)
-        glass.frostedGlassEnabled = enabled && prefEnabled
-        if (enabled && prefEnabled) glass.notifyBackdropChanged()
+        syncGlassMode(samplingEnabled = enabled)
+        if (enabled && SettingsPrefs.isHeaderFrostedGlassEnabled(context)) glass.notifyBackdropChanged()
     }
 
     override fun release() {
