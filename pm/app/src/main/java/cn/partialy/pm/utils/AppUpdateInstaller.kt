@@ -1,5 +1,6 @@
 package cn.partialy.pm.utils
 
+import android.app.Dialog
 import android.app.DownloadManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -12,16 +13,36 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
+import cn.partialy.pm.model.UpdateInfo
+import cn.partialy.pm.ui.banner.BannerHandle
+import cn.partialy.pm.ui.banner.BannerPriority
+import cn.partialy.pm.ui.banner.BannerSpec
+import cn.partialy.pm.ui.banner.PmNotificationBanner
+import cn.partialy.pm.ui.dialog.PmMinimalDialog
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class AppUpdateInstaller(
     private val activity: AppCompatActivity,
     private val callbacks: Callbacks,
 ) {
+    enum class DownloadRoute {
+        NONE,
+        PRIMARY,
+        BACKUP,
+    }
+
     interface Callbacks {
-        fun onDownloadProgress(downloading: Boolean, progress: Int, text: String)
+        fun onDownloadProgress(
+            downloading: Boolean,
+            progress: Int,
+            text: String,
+            isBackup: Boolean = false,
+        )
         fun onError(message: String)
         fun onMessage(message: String) = Unit
     }
@@ -29,21 +50,52 @@ class AppUpdateInstaller(
     private var pendingDownloadId: Long = -1L
     private var downloadReceiverRegistered = false
     private var downloadProgressJob: Job? = null
+    private var backupResolveJob: Job? = null
     private var pendingInstallUri: Uri? = null
+    private var activeRoute: DownloadRoute = DownloadRoute.NONE
+    private var progressBannerDialog: Dialog? = null
+    private var progressBannerHandle: BannerHandle? = null
+    private var lastBannerSignature: String? = null
 
-    fun startDownload(rawUrl: String?) {
-        pendingInstallUri?.let {
-            installOrRequestPermission(it)
-            return
+    fun bindProgressBannerDialog(dialog: Dialog?) {
+        if (progressBannerDialog !== dialog) {
+            dismissProgressBanner()
+            progressBannerDialog = dialog
         }
+    }
 
-        if (pendingDownloadId > 0L) {
-            callbacks.onDownloadProgress(true, -1, text(R.string.update_downloading))
-            return
+    fun isDownloading(): Boolean = pendingDownloadId > 0L || backupResolveJob?.isActive == true
+
+    fun activeRoute(): DownloadRoute = activeRoute
+
+    fun startDownload(
+        rawUrl: String?,
+        route: DownloadRoute = DownloadRoute.PRIMARY,
+        replaceExisting: Boolean = false,
+    ) {
+        if (!replaceExisting) {
+            pendingInstallUri?.let {
+                installOrRequestPermission(it)
+                return
+            }
+
+            if (pendingDownloadId > 0L || backupResolveJob?.isActive == true) {
+                notifyProgress(
+                    downloading = true,
+                    progress = -1,
+                    text = text(R.string.update_downloading),
+                    isBackup = activeRoute == DownloadRoute.BACKUP,
+                )
+                return
+            }
+        } else {
+            cancelActiveDownloadInternal()
         }
 
         val url = rawUrl?.trim().orEmpty()
         if (!(url.startsWith("http://") || url.startsWith("https://"))) {
+            activeRoute = DownloadRoute.NONE
+            notifyProgress(false, -1, text(R.string.update_download_failed), isBackup = false)
             callbacks.onError(text(R.string.update_download_url_invalid))
             return
         }
@@ -59,16 +111,92 @@ class AppUpdateInstaller(
             .setAllowedOverRoaming(true)
 
         val dm = activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-        pendingDownloadId = runCatching { dm.enqueue(request) }.getOrElse {
+        val enqueuedId = runCatching { dm.enqueue(request) }.getOrElse {
+            activeRoute = DownloadRoute.NONE
+            notifyProgress(false, -1, text(R.string.update_download_failed), isBackup = false)
             callbacks.onError(
                 text(R.string.update_download_start_failed, it.message ?: text(R.string.common_unknown_error)),
             )
             return
         }
 
+        activeRoute = route
+        pendingDownloadId = enqueuedId
         startDownloadProgressPolling()
-        callbacks.onDownloadProgress(true, 0, text(R.string.update_download_starting))
+        val isBackup = route == DownloadRoute.BACKUP
+        notifyProgress(true, 0, text(R.string.update_download_starting), isBackup = isBackup)
         callbacks.onMessage(text(R.string.update_download_started))
+    }
+
+    fun requestBackupDownload(
+        info: UpdateInfo,
+        resolveBackupUrl: suspend (UpdateInfo) -> String,
+    ) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        pendingInstallUri?.let {
+            installOrRequestPermission(it)
+            return
+        }
+        if (backupResolveJob?.isActive == true || (activeRoute == DownloadRoute.BACKUP && pendingDownloadId > 0L)) {
+            return
+        }
+
+        if (pendingDownloadId > 0L) {
+            PmMinimalDialog.show(
+                context = activity,
+                title = text(R.string.startup_update_backup_confirm_title),
+                message = text(R.string.startup_update_backup_confirm_message),
+                cancelText = text(R.string.cancel),
+                confirmText = text(R.string.dialog_ok),
+                onConfirm = {
+                    launchBackupDownload(info, resolveBackupUrl, cancelExisting = true)
+                },
+            )
+        } else {
+            launchBackupDownload(info, resolveBackupUrl, cancelExisting = false)
+        }
+    }
+
+    private fun launchBackupDownload(
+        info: UpdateInfo,
+        resolveBackupUrl: suspend (UpdateInfo) -> String,
+        cancelExisting: Boolean,
+    ) {
+        if (cancelExisting) {
+            cancelActiveDownloadInternal()
+        }
+        backupResolveJob?.cancel()
+        activeRoute = DownloadRoute.BACKUP
+        notifyProgress(true, -1, text(R.string.startup_update_backup_resolving), isBackup = true)
+
+        backupResolveJob = activity.lifecycleScope.launch {
+            val resolved = try {
+                withContext(Dispatchers.IO) { resolveBackupUrl(info) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (activity.isFinishing || activity.isDestroyed) return@launch
+                activeRoute = DownloadRoute.NONE
+                notifyProgress(false, -1, text(R.string.update_download_failed), isBackup = false)
+                callbacks.onError(
+                    text(
+                        R.string.startup_update_backup_resolve_failed,
+                        e.message ?: text(R.string.common_unknown_error),
+                    ),
+                )
+                return@launch
+            }
+            if (activity.isFinishing || activity.isDestroyed) return@launch
+            startDownload(resolved, route = DownloadRoute.BACKUP, replaceExisting = true)
+        }
+    }
+
+    fun cancelCurrentDownload() {
+        backupResolveJob?.cancel()
+        backupResolveJob = null
+        cancelActiveDownloadInternal()
+        activeRoute = DownloadRoute.NONE
+        notifyProgress(false, -1, "", isBackup = false)
     }
 
     fun retryPendingInstall() {
@@ -80,12 +208,77 @@ class AppUpdateInstaller(
     }
 
     fun destroy() {
+        backupResolveJob?.cancel()
+        backupResolveJob = null
         downloadProgressJob?.cancel()
         downloadProgressJob = null
+        dismissProgressBanner()
+        progressBannerDialog = null
         if (downloadReceiverRegistered) {
             activity.unregisterReceiver(downloadReceiver)
             downloadReceiverRegistered = false
         }
+    }
+
+    private fun cancelActiveDownloadInternal() {
+        downloadProgressJob?.cancel()
+        downloadProgressJob = null
+        pendingInstallUri = null
+        val oldId = pendingDownloadId
+        pendingDownloadId = -1L
+        if (oldId > 0L) {
+            val dm = activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            runCatching { dm.remove(oldId) }
+        }
+    }
+
+    private fun notifyProgress(downloading: Boolean, progress: Int, text: String, isBackup: Boolean) {
+        if (downloading) {
+            showOrUpdateProgressBanner(progress, isBackup)
+        } else {
+            dismissProgressBanner()
+        }
+        callbacks.onDownloadProgress(downloading, progress, text, isBackup)
+    }
+
+    private fun showOrUpdateProgressBanner(progress: Int, isBackup: Boolean) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        val title = text(if (isBackup) R.string.update_banner_title_backup else R.string.update_banner_title)
+        val content = if (progress >= 0) {
+            text(R.string.update_banner_progress_content, progress)
+        } else {
+            text(R.string.update_banner_preparing_content)
+        }
+        val signature = "$title|$content"
+        if (signature == lastBannerSignature && progressBannerHandle?.isShowing() == true) return
+        lastBannerSignature = signature
+
+        val spec = BannerSpec(
+            id = PROGRESS_BANNER_ID,
+            title = title,
+            content = content,
+            durationMs = null,
+            priority = BannerPriority.HIGH,
+            swipeDismissible = false,
+            dismissOnClick = false,
+        )
+        val existing = progressBannerHandle
+        if (existing != null && existing.isShowing()) {
+            existing.update(spec)
+            return
+        }
+        val dialog = progressBannerDialog?.takeIf { it.isShowing }
+        progressBannerHandle = if (dialog != null) {
+            PmNotificationBanner.showInDialog(activity, dialog, spec)
+        } else {
+            PmNotificationBanner.show(activity, spec)
+        }
+    }
+
+    private fun dismissProgressBanner() {
+        lastBannerSignature = null
+        progressBannerHandle?.dismiss()
+        progressBannerHandle = null
     }
 
     private fun ensureDownloadReceiverRegistered() {
@@ -113,21 +306,22 @@ class AppUpdateInstaller(
         val snapshot = queryDownload(downloadId)
         pendingDownloadId = -1L
         downloadProgressJob?.cancel()
+        activeRoute = DownloadRoute.NONE
 
         if (snapshot?.status != DownloadManager.STATUS_SUCCESSFUL) {
-            callbacks.onDownloadProgress(false, -1, text(R.string.update_download_failed))
+            notifyProgress(false, -1, text(R.string.update_download_failed), isBackup = false)
             callbacks.onError(text(R.string.download_failed_retry))
             return
         }
 
         val uri = dm.getUriForDownloadedFile(downloadId)
         if (uri == null) {
-            callbacks.onDownloadProgress(false, -1, text(R.string.update_download_install_unavailable))
+            notifyProgress(false, -1, text(R.string.update_download_install_unavailable), isBackup = false)
             callbacks.onError(text(R.string.update_download_package_missing))
             return
         }
 
-        callbacks.onDownloadProgress(false, 100, text(R.string.update_download_ready_install))
+        notifyProgress(false, 100, text(R.string.update_download_ready_install), isBackup = false)
         installOrRequestPermission(uri)
     }
 
@@ -135,30 +329,35 @@ class AppUpdateInstaller(
         downloadProgressJob?.cancel()
         downloadProgressJob = activity.lifecycleScope.launch {
             while (pendingDownloadId > 0L) {
-                val snapshot = queryDownload(pendingDownloadId)
+                val currentId = pendingDownloadId
+                val snapshot = queryDownload(currentId)
+                if (currentId != pendingDownloadId) break
                 if (snapshot != null) {
                     val progress = if (snapshot.total > 0L) {
                         ((snapshot.downloaded * 100) / snapshot.total).toInt().coerceIn(0, 100)
                     } else {
                         -1
                     }
+                    val isBackup = activeRoute == DownloadRoute.BACKUP
                     when (snapshot.status) {
                         DownloadManager.STATUS_RUNNING,
                         DownloadManager.STATUS_PENDING,
                         DownloadManager.STATUS_PAUSED -> {
-                            callbacks.onDownloadProgress(
-                                true,
-                                progress,
-                                if (progress >= 0) {
+                            notifyProgress(
+                                downloading = true,
+                                progress = progress,
+                                text = if (progress >= 0) {
                                     text(R.string.update_downloading_progress, progress)
                                 } else {
                                     text(R.string.update_downloading)
                                 },
+                                isBackup = isBackup,
                             )
                         }
                         DownloadManager.STATUS_FAILED -> {
                             pendingDownloadId = -1L
-                            callbacks.onDownloadProgress(false, -1, text(R.string.update_download_failed))
+                            activeRoute = DownloadRoute.NONE
+                            notifyProgress(false, -1, text(R.string.update_download_failed), isBackup = false)
                             callbacks.onError(text(R.string.download_failed_retry))
                         }
                     }
@@ -190,7 +389,7 @@ class AppUpdateInstaller(
         }
 
         pendingInstallUri = uri
-        callbacks.onDownloadProgress(false, 100, text(R.string.update_install_permission_required))
+        notifyProgress(false, 100, text(R.string.update_install_permission_required), isBackup = false)
         callbacks.onMessage(text(R.string.update_install_permission_required))
         val settingsIntent = Intent(
             Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
@@ -239,5 +438,6 @@ class AppUpdateInstaller(
 
     companion object {
         private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
+        private const val PROGRESS_BANNER_ID = "app_update_download_progress"
     }
 }

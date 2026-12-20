@@ -13,33 +13,78 @@
         android:id="@+id/splashActionDragHandle"
         layout="@layout/include_pm_bottom_sheet_handle" />
 
-    <!-- 顶部标题与副标题/时间 -->
+    <!-- 顶部标题与副标题/时间 + 可选加速下载提示行 -->
     <LinearLayout
         android:id="@+id/splashActionHeader"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
+        android:orientation="vertical"
         android:paddingHorizontal="20dp"
         android:paddingBottom="12dp">
 
-        <TextView
-            android:id="@+id/splashActionSheetTitle"
-            android:layout_width="0dp"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:textColor="@color/pm_dialog_title"
-            android:textSize="18sp"
-            android:textStyle="bold"
-            tools:text="发现新版本 v2.1.0" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <TextView
-            android:id="@+id/splashActionSheetMeta"
-            android:layout_width="wrap_content"
+            <TextView
+                android:id="@+id/splashActionSheetTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textColor="@color/pm_dialog_title"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                tools:text="发现新版本 v2.1.0" />
+
+            <TextView
+                android:id="@+id/splashActionSheetMeta"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/home_mini_player_subtitle"
+                android:textSize="12sp"
+                tools:text="2026-09-03" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/splashActionBackupRow"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textColor="@color/home_mini_player_subtitle"
-            android:textSize="12sp"
-            tools:text="2026-09-03" />
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone"
+            tools:visibility="visible">
+
+            <TextView
+                android:id="@+id/splashActionBackupDesc"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="12dp"
+                android:layout_weight="1"
+                android:lineSpacingExtra="2dp"
+                android:text="@string/startup_update_backup_desc"
+                android:textColor="@color/home_mini_player_subtitle"
+                android:textSize="11.5sp" />
+
+            <androidx.appcompat.widget.AppCompatTextView
+                android:id="@+id/splashActionBackupButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_pm_sheet_emerald_button"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:maxLines="1"
+                android:minHeight="34dp"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="6dp"
+                android:text="@string/startup_update_backup_action"
+                android:textColor="@android:color/white"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
     </LinearLayout>
 
     <!-- 中间可滚动卡片区域 -->

@@ -92,8 +92,13 @@ object ManualUpdateChecker {
         private val installer = AppUpdateInstaller(
             activity = activity,
             callbacks = object : AppUpdateInstaller.Callbacks {
-                override fun onDownloadProgress(downloading: Boolean, progress: Int, text: String) {
-                    sheet?.updateDownloadProgress(downloading, progress, text)
+                override fun onDownloadProgress(
+                    downloading: Boolean,
+                    progress: Int,
+                    text: String,
+                    isBackup: Boolean,
+                ) {
+                    sheet?.updateDownloadProgress(downloading, progress, text, isBackup)
                 }
 
                 override fun onError(message: String) {
@@ -108,16 +113,29 @@ object ManualUpdateChecker {
 
         fun show() {
             activity.lifecycle.addObserver(this)
-            sheet = SplashActionBottomSheet.showUpdate(
+            val handle = SplashActionBottomSheet.showUpdate(
                 activity = activity,
                 latestVersion = info.latestVersion,
                 updateTime = info.updateTime,
                 updateContent = info.updateContent,
                 forceUpdate = info.forceUpdate,
+                backupDownloadAvailable = info.hasBackupDownload(),
                 onUpdateClick = { installer.startDownload(info.downloadUrl) },
+                onBackupClick = if (info.hasBackupDownload()) {
+                    {
+                        val config = EntryPointAccessors.fromApplication(
+                            activity.applicationContext, Dependencies::class.java,
+                        ).configManager()
+                        installer.requestBackupDownload(info) { config.resolveBackupDownloadUrl(it) }
+                    }
+                } else {
+                    null
+                },
                 onOfficialClick = { openOfficial() },
                 onSkipClick = { release() },
             )
+            sheet = handle
+            installer.bindProgressBannerDialog(handle.dialog)
         }
 
         private fun openOfficial() {
