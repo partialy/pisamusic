@@ -16,10 +16,12 @@ import { persistKgCredentialDevice } from "./kgCredentialDevice";
 import { encryptCredential } from "./secret";
 import {
   Appeal20028Error,
+  Restore20028Error,
   appealCredential20028,
   disableCredentialFor20028,
   is20028Response,
   probeCredential20028Single,
+  restoreCredentialFor20028,
   runCredential20028Check,
 } from "./kg20028Service";
 import { getClientNotificationDetail } from "../notificationService";
@@ -558,6 +560,77 @@ test("通用动作状态持久化、周期隔离、跨进程并发锁、安全�
     assert.equal(await adminSoftDeleteUserNotification(n1Id, now + 200_000, db), true);
     const orphan = await db.queryOne("SELECT notification_id FROM notification_action_states WHERE notification_id=?", [n1Id]);
     assert.equal(orphan, null);
+  } finally {
+    await db.close();
+  }
+});
+
+test("管理员 20028 解除禁用：恢复投稿/自建凭据、更新通知动作、幂等且拦截已撤回投稿", async () => {
+  const db = await createFixture();
+  try {
+    const now = Date.now();
+    await seedContributedKg(db, "u-restore", "cred-restore", now, "kg");
+    const store = new MusicCredentialStore(db);
+    const adminId = await store.create({
+      source: "kg",
+      name: "自建-restore",
+      cookie: "token=t-admin-restore; userid=3001; dfid=df-admin-restore",
+      priority: 1,
+    });
+
+    // 1) 投稿凭据因 20028 禁用并发送通知
+    const d1 = await disableCredentialFor20028(db, "cred-restore", { trigger: "admin_20028", actor: "admin", now });
+    assert.equal(d1.disabled, true);
+    assert.equal(d1.notified, true);
+    const notif = await db.queryOne<{ id: string }>(
+      "SELECT id FROM user_notifications WHERE user_id='u-restore' ORDER BY created_at DESC LIMIT 1",
+    );
+    assert.ok(notif?.id);
+
+    // 2) 管理员解除禁用 -> 恢复启用、清空 last_error、恢复 check_status 与巡检时间、通知动作置为 completed
+    const r1 = await restoreCredentialFor20028(db, "cred-restore", { actor: "admin", now: now + 5_000 });
+    assert.deepEqual(r1, { restored: true, alreadyNormal: false });
+    const credAfter = await store.read("cred-restore");
+    assert.equal(Number(credAfter?.enabled), 1);
+    assert.equal(credAfter?.status, "healthy");
+    assert.equal(credAfter?.last_error, null);
+    const contribAfter = await db.queryOne<{ check_status: string; next_check_at: number | null; manual_disabled: number }>(
+      "SELECT check_status,next_check_at,manual_disabled FROM music_credential_contributions WHERE credential_id='cred-restore'",
+    );
+    assert.equal(contribAfter?.check_status, "passed");
+    assert.ok(contribAfter?.next_check_at && Number(contribAfter.next_check_at) > now + 5_000);
+    assert.equal(Number(contribAfter?.manual_disabled), 0);
+
+    const notifDetail = await getClientNotificationDetail("u-restore", notif!.id, false, db);
+    const notifUri = `pm://action/appeal_20028?credentialId=cred-restore&notificationId=${notif!.id}`;
+    assert.equal(notifDetail.actionStates?.[notifUri]?.status, "completed");
+    assert.equal(notifDetail.actionStates?.[notifUri]?.label, "已启用");
+
+    const logRow = await db.queryOne<{ trigger_type: string; result: string; actor: string | null }>(
+      "SELECT trigger_type,result,actor FROM music_credential_validation_logs WHERE credential_id='cred-restore' AND trigger_type='admin_20028_restore'",
+    );
+    assert.equal(logRow?.result, "passed");
+    assert.equal(logRow?.actor, "admin");
+
+    // 3) 重复解除禁用 -> 幂等返回 alreadyNormal
+    const r2 = await restoreCredentialFor20028(db, "cred-restore", { actor: "admin", now: now + 10_000 });
+    assert.deepEqual(r2, { restored: false, alreadyNormal: true });
+
+    // 4) 自建凭据 20028 禁用后解除禁用
+    const dAdmin = await disableCredentialFor20028(db, adminId, { trigger: "admin_20028", actor: "admin", now: now + 15_000 });
+    assert.equal(dAdmin.disabled, true);
+    const rAdmin = await restoreCredentialFor20028(db, adminId, { actor: "admin", now: now + 20_000 });
+    assert.deepEqual(rAdmin, { restored: true, alreadyNormal: false });
+    const adminAfter = await store.read(adminId);
+    assert.equal(Number(adminAfter?.enabled), 1);
+    assert.equal(adminAfter?.last_error, null);
+
+    // 5) 已撤回投稿拒绝解除禁用
+    await db.execute("UPDATE music_credential_contributions SET withdrawn_at=? WHERE credential_id='cred-restore'", [now + 25_000]);
+    await assert.rejects(
+      restoreCredentialFor20028(db, "cred-restore", { actor: "admin", now: now + 30_000 }),
+      (e: unknown) => e instanceof Restore20028Error && e.status === 409,
+    );
   } finally {
     await db.close();
   }
