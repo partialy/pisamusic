@@ -5,7 +5,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
@@ -16,12 +15,6 @@ import androidx.core.widget.NestedScrollView
 import androidx.core.widget.doAfterTextChanged
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
-import androidx.core.view.updateLayoutParams
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.repeatOnLifecycle
-import androidx.window.embedding.SplitController
-import cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics
 import cn.partialy.pm.ui.widget.PmStateMessageView
 import cn.partialy.pm.ui.widget.PmStateKind
 import cn.partialy.pm.ui.insets.PmImeActions
@@ -44,27 +37,25 @@ import cn.partialy.pm.ui.settings.SettingsRegistry
 import cn.partialy.pm.ui.dialog.AppShareBottomSheet
 import cn.partialy.pm.utils.ServerDevicePrefs
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
 open class SettingsActivity : BaseActivity() {
-    protected open val openAsDrawer = false
+    protected open val openAsDrawer: Boolean = false
     private lateinit var binding: SettingsHomeViews
     private var header: SettingsHeaderController? = null
     private var searchInput: EditText? = null
     private var pendingSearch: String = ""
     private var pendingScroll: Int = 0
-    private var homeTwoColumnActive: Boolean? = null
-    private var lastMeasuredContentWidthPx: Int = -1
-    private var isSplitActive: Boolean = false
-    private var selectedRowId: Int = R.id.playbackSettings
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // 先创建绑定
         binding = SettingsHomeViews(layoutInflater.inflate(R.layout.activity_settings_refreshed, null) as ViewGroup)
         // 在调用 super.onCreate 之前设置 contentView，这样父类就能找到根视图
-        if (openAsDrawer) setDrawerContentView(binding.root, savedInstanceState) else setContentView(binding.root)
+        if (openAsDrawer) {
+            setDrawerContentView(binding.root, savedInstanceState)
+        } else {
+            setContentView(binding.root)
+        }
         // 调用父类的 onCreate，它会添加悬浮按钮
         super.onCreate(savedInstanceState)
 
@@ -74,12 +65,10 @@ open class SettingsActivity : BaseActivity() {
             finish()
         }
 
+        bindSettingsItems()
         pendingSearch = savedInstanceState?.getString("settings_query").orEmpty()
         pendingScroll = savedInstanceState?.getInt("settings_scroll") ?: 0
-        selectedRowId = savedInstanceState?.getInt("settings_selected_row", R.id.playbackSettings)
-            ?: R.id.playbackSettings
         bindRefreshed()
-        observeSplitState()
     }
 
     private fun bindNavRow(
@@ -101,12 +90,10 @@ open class SettingsActivity : BaseActivity() {
     }
 
     private fun openPage(page: Class<*>) {
-        AppActivityTransitions.startConfiguredPage(this, Intent(this, page), animate = !isSplitActive)
+        AppActivityTransitions.startConfiguredPage(this, Intent(this, page))
     }
 
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
-
-    private fun buildHomeRows(twoColumn: Boolean) {
+    private fun buildHomeRows() {
         val container = findViewById<LinearLayout>(R.id.settingsDynamicGroups)
         container.removeAllViews()
         fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
@@ -115,11 +102,7 @@ open class SettingsActivity : BaseActivity() {
                 text = getString(group)
                 textSize = 12f
                 setTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.colorOnBgSecond))
-                if (layeredSurface) {
-                    setPadding(dp(6), dp(2), dp(6), dp(6))
-                } else {
-                    setPadding(dp(18), dp(8), dp(18), dp(6))
-                }
+                setPadding(dp(18), dp(8), dp(18), dp(6))
             }, LinearLayout.LayoutParams(-1, -2))
             val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             container.addView(rows, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
@@ -132,74 +115,38 @@ open class SettingsActivity : BaseActivity() {
                 rows.addView(row)
             }
         }
-
-        if (!classic && twoColumn) {
-            container.orientation = LinearLayout.HORIZONTAL
-            container.isBaselineAligned = false
-            container.setPadding(dp(16), 0, dp(16), 0)
-
-            val leftCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            val rightCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            container.addView(leftCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginEnd = dp(8)
-            })
-            container.addView(rightCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = dp(8)
-            })
-
-            val leftGroups = setOf(
-                R.string.settings_group_music,
-                R.string.settings_group_personal,
-                R.string.settings_dev_debug_title,
-            )
-            grouped.forEach { (group, entries) ->
-                val targetCol = if (group in leftGroups) leftCol else rightCol
-                addGroupBlock(targetCol, group, entries, layeredSurface = true)
-            }
-        } else {
-            container.orientation = LinearLayout.VERTICAL
-            container.setPadding(0, 0, 0, 0)
-            grouped.forEach { (group, entries) ->
-                addGroupBlock(container, group, entries, layeredSurface = false)
-            }
-        }
     }
 
-    private fun bindSettingsItems(twoColumn: Boolean = false) {
-        buildHomeRows(twoColumn)
+    private fun bindSettingsItems() {
+        buildHomeRows()
         SettingsRegistry.visibleHome().forEach { entry ->
             val row = findViewById<View>(entry.row)
             bindNavRow(row, entry.icon, getString(entry.title), null)
             row.findViewById<ImageView>(R.id.iconImageView).setColorFilter(ContextCompat.getColor(this, entry.tint))
             row.setOnClickListener {
-                if (entry.row != R.id.checkUpdateEntry && entry.row != R.id.appShareEntry) {
-                    selectedRowId = entry.row
-                    updateSplitSelectionHighlight()
-                }
                 when (entry.row) {
-                    R.id.playbackSettings -> PlaybackSettingsActivity.start(this)
-                    R.id.audioEffectsSettings -> AudioEffectsActivity.start(this)
-                    R.id.lyricSettings -> openPage(LyricSettingsActivity::class.java)
-                    R.id.downloadSettings -> DownloadSettingsActivity.start(this)
-                    R.id.appearanceSettings -> AppearanceSettingsActivity.start(this)
-                    R.id.playerSettings -> PlayerSettingsActivity.start(this)
-                    R.id.dataManagement -> DataManagementActivity.start(this)
-                    R.id.storageSettings -> CacheManagementActivity.start(this)
-                    R.id.diagnosticsSettings -> DiagnosticsSettingsActivity.start(this)
-                    R.id.moreSettings -> openPage(LabsSettingsActivity::class.java)
-                    R.id.feedbackEntry -> FeedbackActivity.start(this)
-                    R.id.announcementEntry -> openPage(SettingAnnouncementsActivity::class.java)
-                    R.id.checkUpdateEntry -> ManualUpdateChecker.check(this)
-                    R.id.appShareEntry -> AppShareBottomSheet.show(this)
-                    R.id.permissionEntry -> openPage(PermissionSettingsActivity::class.java)
-                    R.id.aboutEntry -> openPage(SettingAboutActivity::class.java)
+                R.id.playbackSettings -> PlaybackSettingsActivity.start(this)
+                R.id.audioEffectsSettings -> AudioEffectsActivity.start(this)
+                R.id.lyricSettings -> openPage(LyricSettingsActivity::class.java)
+                R.id.downloadSettings -> DownloadSettingsActivity.start(this)
+                R.id.appearanceSettings -> AppearanceSettingsActivity.start(this)
+                R.id.playerSettings -> PlayerSettingsActivity.start(this)
+                R.id.dataManagement -> DataManagementActivity.start(this)
+                R.id.storageSettings -> CacheManagementActivity.start(this)
+                R.id.diagnosticsSettings -> DiagnosticsSettingsActivity.start(this)
+                R.id.moreSettings -> openPage(LabsSettingsActivity::class.java)
+                R.id.feedbackEntry -> FeedbackActivity.start(this)
+                R.id.announcementEntry -> openPage(SettingAnnouncementsActivity::class.java)
+                R.id.checkUpdateEntry -> ManualUpdateChecker.check(this)
+                R.id.appShareEntry -> AppShareBottomSheet.show(this)
+                R.id.permissionEntry -> openPage(PermissionSettingsActivity::class.java)
+                R.id.aboutEntry -> openPage(SettingAboutActivity::class.java)
                     R.id.devDebugEntry -> openPage(DevDebugActivity::class.java)
                 }
             }
         }
         findViewById<View>(R.id.devDebugEntry)?.isVisible = BuildConfig.DEBUG
         bindDeviceIdLabel()
-        updateSplitSelectionHighlight()
     }
 
     override fun onResume() {
@@ -207,14 +154,12 @@ open class SettingsActivity : BaseActivity() {
         bindDeviceIdLabel()
         header?.refresh()
         bindAccount()
-        updateSplitSelectionHighlight()
         renderSearch(searchInput?.text?.toString().orEmpty())
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("settings_query", searchInput?.text?.toString().orEmpty())
         outState.putInt("settings_scroll", findViewById<NestedScrollView>(R.id.settingsScroll)?.scrollY ?: 0)
-        outState.putInt("settings_selected_row", selectedRowId)
         super.onSaveInstanceState(outState)
     }
 
@@ -242,129 +187,6 @@ open class SettingsActivity : BaseActivity() {
         renderSearch(pendingSearch)
     }
 
-    private fun observeSplitState() {
-        if (layoutMode != SettingsPrefs.LayoutMode.Refreshed) return
-        runCatching {
-            val controller = SplitController.getInstance(this)
-            if (controller.splitSupportStatus != SplitController.SplitSupportStatus.SPLIT_AVAILABLE) return
-            lifecycleScope.launch {
-                repeatOnLifecycle(Lifecycle.State.STARTED) {
-                    controller.splitInfoList(this@SettingsActivity).collectLatest { splits ->
-                        val active = splits.isNotEmpty()
-                        if (isSplitActive != active) {
-                            isSplitActive = active
-                            syncResponsiveHomeLayout(force = false)
-                            updateSplitSelectionHighlight()
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private fun syncResponsiveHomeLayout(force: Boolean) {
-        if (layoutMode != SettingsPrefs.LayoutMode.Refreshed) return
-        val scroll = findViewById<NestedScrollView>(R.id.settingsScroll)
-        val dm = resources.displayMetrics
-        val usableW = (scroll.width - scroll.paddingLeft - scroll.paddingRight)
-            .takeIf { it > 0 } ?: dm.widthPixels
-        val twoCol = !isSplitActive && PmAdaptiveMetrics.shouldUseSettingsHomeTwoColumn(
-            containerWidthPx = usableW,
-            isLandscape = PmAdaptiveMetrics.isLandscape(this),
-            density = dm.density,
-        )
-        if (!force && homeTwoColumnActive == twoCol) return
-        homeTwoColumnActive = twoCol
-        applyTopBarLayout(twoCol)
-        bindSettingsItems(twoColumn = twoCol)
-        renderSearch(searchInput?.text?.toString() ?: pendingSearch)
-    }
-
-    private fun applyTopBarLayout(twoColumn: Boolean) {
-        val topBar = findViewById<LinearLayout?>(R.id.settingsTopBar) ?: return
-        val inlineSearch = findViewById<View?>(R.id.inlineSearch) ?: return
-        val accountRow = findViewById<View?>(R.id.settingsAccountRow) ?: return
-        val searching = !searchInput?.text?.toString().isNullOrBlank()
-
-        if (twoColumn) {
-            topBar.orientation = LinearLayout.HORIZONTAL
-            topBar.gravity = Gravity.CENTER_VERTICAL
-            topBar.setPadding(dp(16), dp(2), dp(16), dp(14))
-            if (topBar.getChildAt(0) !== accountRow) {
-                topBar.removeView(accountRow)
-                topBar.addView(accountRow, 0)
-            }
-            accountRow.layoutParams = LinearLayout.LayoutParams(
-                0,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                1.12f,
-            )
-            accountRow.minimumHeight = dp(64)
-            accountRow.setPadding(dp(14), dp(10), dp(14), dp(10))
-            accountRow.setBackgroundResource(R.drawable.bg_settings_pane_surface)
-            accountRow.clipToOutline = true
-
-            inlineSearch.layoutParams = LinearLayout.LayoutParams(
-                0,
-                dp(42),
-                0.88f,
-            ).apply {
-                marginStart = if (searching) 0 else dp(16)
-                marginEnd = 0
-                topMargin = 0
-                bottomMargin = 0
-            }
-        } else {
-            topBar.orientation = LinearLayout.VERTICAL
-            topBar.gravity = Gravity.NO_GRAVITY
-            topBar.setPadding(0, 0, 0, 0)
-            if (topBar.getChildAt(0) !== inlineSearch) {
-                topBar.removeView(inlineSearch)
-                topBar.addView(inlineSearch, 0)
-            }
-            inlineSearch.layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(38),
-            ).apply {
-                marginStart = dp(16)
-                marginEnd = dp(16)
-                topMargin = 0
-                bottomMargin = dp(12)
-            }
-            accountRow.layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply {
-                bottomMargin = dp(8)
-            }
-            accountRow.minimumHeight = dp(78)
-            accountRow.setPadding(dp(18), dp(15), dp(18), dp(15))
-            accountRow.background = null
-            accountRow.clipToOutline = false
-        }
-    }
-
-    private fun updateSplitSelectionHighlight() {
-        if (layoutMode != SettingsPrefs.LayoutMode.Refreshed) return
-        val showHighlight = isSplitActive
-        SettingsRegistry.visibleHome().forEach { entry ->
-            val row = findViewById<View?>(entry.row) ?: return@forEach
-            if (showHighlight && entry.row == selectedRowId) {
-                row.setBackgroundResource(R.drawable.bg_settings_row_selected)
-            } else {
-                row.background = null
-            }
-        }
-        val accountRow = findViewById<View?>(R.id.settingsAccountRow)
-        if (accountRow != null && homeTwoColumnActive != true) {
-            if (showHighlight && selectedRowId == R.id.settingsAccountRow) {
-                accountRow.setBackgroundResource(R.drawable.bg_settings_row_selected)
-            } else {
-                accountRow.background = null
-            }
-        }
-    }
-
     private fun bindAccount() {
         val session = AccountSessionStore.read(this)
         findViewById<TextView>(R.id.settingsAccountName).text = if (session.loggedIn)
@@ -383,11 +205,8 @@ open class SettingsActivity : BaseActivity() {
             error(R.drawable.ic_pm_icon)
         }
         findViewById<View>(R.id.settingsAccountRow).setOnClickListener {
-            if (AccountSessionStore.read(this).loggedIn) {
-                selectedRowId = R.id.settingsAccountRow
-                updateSplitSelectionHighlight()
-                AccountProfileActivity.start(this)
-            } else LoginActivity.start(this)
+            if (AccountSessionStore.read(this).loggedIn) AccountProfileActivity.start(this)
+            else LoginActivity.start(this)
         }
     }
 
@@ -397,14 +216,6 @@ open class SettingsActivity : BaseActivity() {
         val groups = findViewById<View>(R.id.settingsHomeGroups)
         val active = query.isNotBlank()
         findViewById<View>(R.id.clearSearchButton).isVisible = query.isNotEmpty()
-        if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
-            findViewById<View?>(R.id.settingsAccountRow)?.isVisible = !active
-            if (homeTwoColumnActive == true) {
-                findViewById<View?>(R.id.inlineSearch)?.updateLayoutParams<LinearLayout.LayoutParams> {
-                    marginStart = if (active) 0 else dp(16)
-                }
-            }
-        }
         groups.isVisible = !active
         results.isVisible = active
         results.removeAllViews()
@@ -480,15 +291,25 @@ open class SettingsActivity : BaseActivity() {
 
     companion object {
         fun start(context: Context, preferDrawer: Boolean = false) {
-            if (preferDrawer && AppActivityTransitions.canOpenDrawer(context)) {
-                AppActivityTransitions.startDrawerPage(context, Intent(context, SidebarSettingsActivity::class.java))
-                return
+            val target = if (preferDrawer && AppActivityTransitions.canOpenDrawer(context)) {
+                SidebarSettingsActivity::class.java
+            } else {
+                SettingsActivity::class.java
             }
-            val intent = Intent(context, SettingsActivity::class.java)
-            context.startActivity(intent)
-            // 设置启动动画
-            AppActivityTransitions.applyForward(context)
+            val intent = Intent(context, target)
+            if (target == SidebarSettingsActivity::class.java) {
+                AppActivityTransitions.startDrawerPage(context, intent)
+            } else {
+                context.startActivity(intent)
+                AppActivityTransitions.applyForward(context)
+            }
         }
     }
 
+    override fun finish() {
+        super.finish()
+        if (!openAsDrawer) {
+            AppActivityTransitions.applyBack(this)
+        }
+    }
 } 

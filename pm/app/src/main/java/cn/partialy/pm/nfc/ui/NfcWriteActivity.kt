@@ -83,7 +83,7 @@ class NfcWriteActivity : BaseActivity() {
     private var currentTone = VisualTone.BRAND
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        setDrawerContentView(R.layout.activity_nfc_write_refreshed, savedInstanceState)
+        setDrawerContentView(layoutInflater.inflate(R.layout.activity_nfc_write_refreshed, null), savedInstanceState)
         super.onCreate(savedInstanceState)
 
         read = intent.getBooleanExtra("read", false)

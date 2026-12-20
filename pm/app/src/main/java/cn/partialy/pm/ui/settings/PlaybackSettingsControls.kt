@@ -31,7 +31,6 @@ internal class PlaybackSettingsControls(
             checked = SettingsPrefs.isPlayerLandscapeAutoImmersiveEnabled(context),
             iconRes = R.drawable.ic_settings_player_v2,
             iconTone = SettingsTone.SKY,
-            showClassicIcon = true,
         ),
         SubSettingsItem.Switch(
             id = LANDSCAPE_IMMERSIVE_CONTROLS,
@@ -40,7 +39,6 @@ internal class PlaybackSettingsControls(
             checked = SettingsPrefs.isPlayerLandscapeImmersiveControlsEnabled(context),
             iconRes = R.drawable.ic_play_24,
             iconTone = SettingsTone.VIOLET,
-            showClassicIcon = true,
         ),
         SubSettingsItem.Option(
             id = AUTO_SWITCH_LIST,
