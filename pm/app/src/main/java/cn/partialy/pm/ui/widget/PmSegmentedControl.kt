@@ -1,6 +1,7 @@
 package cn.partialy.pm.ui.widget
 
 import android.animation.ValueAnimator
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Canvas
@@ -11,6 +12,9 @@ import android.text.TextUtils
 import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -20,6 +24,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.interpolator.view.animation.FastOutSlowInInterpolator
 import cn.partialy.pm.R
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -71,7 +76,7 @@ data class PmSegmentStyle(
     }
 }
 
-/** 共享胶囊在原生文字按钮下滑动；选中状态由调用方驱动，首绑与离屏恢复不播放动画。 */
+/** 共享胶囊在原生文字按钮下滑动；支持点击 240ms 滑移与按住当前胶囊横向拖动跟手切项。 */
 class PmSegmentedControl @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
@@ -85,9 +90,23 @@ class PmSegmentedControl @JvmOverloads constructor(
     // 权重同时决定背景边界与文字颜色，中断时保留当前显示位置。
     private var weights = FloatArray(0)
     private var animator: ValueAnimator? = null
+    private var dragSettleAnimator: ValueAnimator? = null
     private var indicator: Drawable? = null
     private var selectedColor = 0
     private var normalColor = 0
+
+    // 轻量拖拽跟手状态（不改变原版指示胶囊视觉）
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+    private var dragPressed = false
+    private var dragging = false
+    private var downX = 0f
+    private var downY = 0f
+    private var hoveredIndex = -1
+    private var dragLeft = 0f
+    private var dragWidth = 0f
+    private var hasPendingReleaseOrigin = false
+    private var pendingFromLeft = 0f
+    private var pendingFromRight = 0f
 
     var onItemSelected: ((PmSegmentItem) -> Unit)? = null
 
@@ -130,11 +149,17 @@ class PmSegmentedControl @JvmOverloads constructor(
     fun setSelectedId(id: String?, animate: Boolean = true) {
         val next = validSelection(id)
         if (next == selectedId) {
-            if (!animate) { stopMotion(); render(targetWeights()) }
+            if (!animate) {
+                stopMotion()
+                render(targetWeights())
+            }
             return
         }
         val previous = selectedId
         selectedId = next
+        val fromDrag = hasPendingReleaseOrigin
+        val releaseLeft = pendingFromLeft
+        val releaseRight = pendingFromRight
         stopMotion()
         updateSelectionSemantics()
         val target = targetWeights()
@@ -142,6 +167,13 @@ class PmSegmentedControl @JvmOverloads constructor(
             !isAttachedToWindow || !ValueAnimator.areAnimatorsEnabled() || style.durationMs == 0L) {
             render(target)
             return
+        }
+        if (fromDrag) {
+            val targetLabel = labels.getOrNull(items.indexOfFirst { it.id == next })
+            if (targetLabel != null && targetLabel.width > 0) {
+                startSettleFromBounds(releaseLeft, releaseRight, targetLabel.left.toFloat(), targetLabel.right.toFloat(), target)
+                return
+            }
         }
         val start = weights.copyOf()
         animator = ValueAnimator.ofFloat(0f, 1f).apply {
@@ -161,6 +193,12 @@ class PmSegmentedControl @JvmOverloads constructor(
     private fun stopMotion() {
         animator?.cancel()
         animator = null
+        dragSettleAnimator?.cancel()
+        dragSettleAnimator = null
+        dragPressed = false
+        dragging = false
+        hoveredIndex = -1
+        hasPendingReleaseOrigin = false
     }
 
     private fun applyStyle() {
@@ -259,21 +297,208 @@ class PmSegmentedControl @JvmOverloads constructor(
         invalidate()
     }
 
+    private fun findLabelIndexAt(x: Float): Int {
+        labels.forEachIndexed { i, label ->
+            if (label.width > 0 && x >= label.left && x <= label.right) return i
+        }
+        return -1
+    }
+
+    private fun findNearestLabelIndex(x: Float): Int {
+        if (labels.isEmpty()) return -1
+        var bestIdx = 0
+        var bestDist = abs(x - (labels[0].left + labels[0].right) * 0.5f)
+        for (i in 1 until labels.size) {
+            val d = abs(x - (labels[i].left + labels[i].right) * 0.5f)
+            if (d < bestDist) {
+                bestDist = d
+                bestIdx = i
+            }
+        }
+        return bestIdx
+    }
+
+    private fun updateDragVisuals(fingerX: Float) {
+        val first = labels.firstOrNull() ?: return
+        val last = labels.lastOrNull() ?: return
+        val nearestIdx = findNearestLabelIndex(fingerX)
+        val nearest = labels.getOrNull(nearestIdx) ?: return
+        dragWidth = nearest.width.toFloat().coerceAtLeast(1f)
+        val minLeft = first.left.toFloat()
+        val maxLeft = (last.right - dragWidth).coerceAtLeast(minLeft)
+        dragLeft = (fingerX - dragWidth * 0.5f).coerceIn(minLeft, maxLeft)
+
+        val dragCenter = dragLeft + dragWidth * 0.5f
+        val nextWeights = FloatArray(labels.size) { i ->
+            val label = labels[i]
+            val center = (label.left + label.right) * 0.5f
+            val span = label.width.toFloat().coerceAtLeast(1f)
+            (1f - abs(dragCenter - center) / span).coerceIn(0f, 1f)
+        }
+        render(nextWeights)
+
+        if (nearestIdx != hoveredIndex) {
+            hoveredIndex = nearestIdx
+            if (items.getOrNull(nearestIdx)?.enabled == true) {
+                performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            }
+        }
+    }
+
+    private fun startSettleFromBounds(
+        fromLeft: Float,
+        fromRight: Float,
+        toLeft: Float,
+        toRight: Float,
+        targetWeights: FloatArray,
+    ) {
+        dragSettleAnimator?.cancel()
+        val startWeights = weights.copyOf()
+        dragLeft = fromLeft
+        dragWidth = (fromRight - fromLeft).coerceAtLeast(1f)
+        dragSettleAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = style.durationMs
+            interpolator = FastOutSlowInInterpolator()
+            addUpdateListener { va ->
+                val t = va.animatedFraction
+                dragLeft = fromLeft + (toLeft - fromLeft) * t
+                val curRight = fromRight + (toRight - fromRight) * t
+                dragWidth = (curRight - dragLeft).coerceAtLeast(1f)
+                render(FloatArray(targetWeights.size) { i -> startWeights[i] + (targetWeights[i] - startWeights[i]) * t })
+                if (t >= 1f) {
+                    dragSettleAnimator = null
+                    render(targetWeights)
+                }
+            }
+            start()
+        }
+    }
+
+    private fun settleBackToCurrentSelection(fromLeft: Float, fromRight: Float) {
+        val selectedLabel = labels.getOrNull(items.indexOfFirst { it.id == selectedId })
+        val target = targetWeights()
+        if (selectedLabel != null && selectedLabel.width > 0 && ValueAnimator.areAnimatorsEnabled() && style.durationMs > 0L) {
+            startSettleFromBounds(fromLeft, fromRight, selectedLabel.left.toFloat(), selectedLabel.right.toFloat(), target)
+        } else {
+            render(target)
+        }
+    }
+
+    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        if (!isEnabled || items.size < 2) return super.onInterceptTouchEvent(ev)
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                val hitIdx = findLabelIndexAt(ev.x)
+                val selectedIdx = items.indexOfFirst { it.id == selectedId }
+                if (hitIdx >= 0 && hitIdx == selectedIdx) {
+                    downX = ev.x
+                    downY = ev.y
+                    hoveredIndex = hitIdx
+                    dragPressed = true
+                    dragging = false
+                }
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (dragPressed) {
+                    val dx = abs(ev.x - downX)
+                    val dy = abs(ev.y - downY)
+                    if (dx > touchSlop * 0.65f && dx > dy) {
+                        animator?.cancel()
+                        animator = null
+                        dragSettleAnimator?.cancel()
+                        dragSettleAnimator = null
+                        dragging = true
+                        parent?.requestDisallowInterceptTouchEvent(true)
+                        updateDragVisuals(ev.x)
+                        return true
+                    }
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (dragPressed && !dragging) {
+                    dragPressed = false
+                    hoveredIndex = -1
+                }
+            }
+        }
+        return super.onInterceptTouchEvent(ev)
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!dragging) return super.onTouchEvent(event)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_MOVE -> {
+                updateDragVisuals(event.x)
+                return true
+            }
+            MotionEvent.ACTION_UP -> {
+                parent?.requestDisallowInterceptTouchEvent(false)
+                val fromLeft = dragLeft
+                val fromRight = dragLeft + dragWidth
+                val nearestIdx = findNearestLabelIndex(event.x)
+                val item = items.getOrNull(nearestIdx)
+                val prevSelectedId = selectedId
+                dragging = false
+                dragPressed = false
+                hoveredIndex = -1
+                if (item != null && item.enabled && item.id != selectedId) {
+                    hasPendingReleaseOrigin = true
+                    pendingFromLeft = fromLeft
+                    pendingFromRight = fromRight
+                    onItemSelected?.invoke(item)
+                    hasPendingReleaseOrigin = false
+                    // 业务未变更 selectedId（如拦截或拒绝）时，平滑吸附回原选中项
+                    if (selectedId == prevSelectedId) {
+                        settleBackToCurrentSelection(fromLeft, fromRight)
+                    }
+                } else {
+                    settleBackToCurrentSelection(fromLeft, fromRight)
+                }
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                parent?.requestDisallowInterceptTouchEvent(false)
+                val fromLeft = dragLeft
+                val fromRight = dragLeft + dragWidth
+                dragging = false
+                dragPressed = false
+                hoveredIndex = -1
+                settleBackToCurrentSelection(fromLeft, fromRight)
+                return true
+            }
+        }
+        return true
+    }
+
     override fun dispatchDraw(canvas: Canvas) {
         // 使用实际布局坐标，兼容 RTL、不同宽度和字体缩放。
-        if (labels.isNotEmpty() && weights.size == labels.size && weights.sum() > 0f) {
-            var left = 0f
-            var right = 0f
-            labels.forEachIndexed { i, label ->
-                left += label.left * weights[i]
-                right += label.right * weights[i]
-            }
+        if (labels.isNotEmpty()) {
             val top = labels.first().top
             val bottom = labels.first().bottom
-            if (right > left && bottom > top) {
-                indicator?.apply {
-                    setBounds(left.roundToInt(), top, right.roundToInt(), bottom)
-                    draw(canvas)
+            if (bottom > top) {
+                if (dragging || dragSettleAnimator?.isRunning == true) {
+                    val left = dragLeft.roundToInt()
+                    val right = (dragLeft + dragWidth).roundToInt()
+                    if (right > left) {
+                        indicator?.apply {
+                            setBounds(left, top, right, bottom)
+                            draw(canvas)
+                        }
+                    }
+                } else if (weights.size == labels.size && weights.sum() > 0f) {
+                    var left = 0f
+                    var right = 0f
+                    labels.forEachIndexed { i, label ->
+                        left += label.left * weights[i]
+                        right += label.right * weights[i]
+                    }
+                    if (right > left) {
+                        indicator?.apply {
+                            setBounds(left.roundToInt(), top, right.roundToInt(), bottom)
+                            draw(canvas)
+                        }
+                    }
                 }
             }
         }
@@ -288,7 +513,7 @@ class PmSegmentedControl @JvmOverloads constructor(
 
     override fun onVisibilityAggregated(isVisible: Boolean) {
         super.onVisibilityAggregated(isVisible)
-        if (!isVisible && animator != null) {
+        if (!isVisible && (animator != null || dragSettleAnimator != null || dragging)) {
             stopMotion()
             render(targetWeights())
         }
