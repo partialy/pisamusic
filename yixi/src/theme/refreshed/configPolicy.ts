@@ -23,7 +23,7 @@ const MAX_CUSTOM_PRESETS = 12;
 const MIN_DENSITY = 25;
 const MAX_DENSITY = 125;
 
-const BACKDROPS = new Set<RefreshedBackdropId>(["rainy", "winter", "water", "planet"]);
+const BACKDROPS = new Set<RefreshedBackdropId>(["rainy", "winter", "water", "planet", "image"]);
 const WEATHER_EFFECTS = new Set<RefreshedWeatherEffect>([
   "rain",
   "snow",
@@ -97,6 +97,11 @@ export function normalizeDensity(value: unknown, fallback = 85): number {
   return Math.max(MIN_DENSITY, Math.min(MAX_DENSITY, Math.round(value)));
 }
 
+export function normalizeImageMask(value: unknown, fallback = 32): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  return Math.max(0, Math.min(80, Math.round(value)));
+}
+
 function normalizeCustomPresets(
   raw: unknown,
   fallbackSlots: RefreshedThemeSlots
@@ -152,16 +157,13 @@ export function normalizeRefreshedSetting(
       typeof input.upperWeatherEnabled === "boolean"
         ? input.upperWeatherEnabled
         : defaults.upperWeatherEnabled,
-    barClickRipple:
-      typeof input.barClickRipple === "boolean"
-        ? input.barClickRipple
-        : defaults.barClickRipple,
     pauseFreeze:
       typeof input.pauseFreeze === "boolean" ? input.pauseFreeze : defaults.pauseFreeze,
     density: normalizeDensity(input.density, defaults.density),
     targetFps: normalizeTargetFps(input.targetFps, defaults.targetFps),
     backdropFps: normalizeTargetFps(input.backdropFps, defaults.backdropFps),
     barFxFps: normalizeTargetFps(input.barFxFps, defaults.barFxFps),
+    imageMask: normalizeImageMask(input.imageMask, defaults.imageMask),
     customPresets,
   };
 }
@@ -206,6 +208,7 @@ export function saveCustomPresetToSetting(
     winter: "冬雪",
     water: "深海",
     planet: "星轨",
+    image: "图片",
   };
   const trimmed = typeof name === "string" ? name.trim().slice(0, 32) : "";
   const id = `custom:${nowMs}`;

@@ -28,6 +28,7 @@ const BACKDROPS = new Set<MainPlayerBackdropId>([
   "planet",
   "rainy-sea",
   "classic",
+  "image",
 ]);
 const PARTICLES = new Set<RefreshedWeatherEffect>([
   "snow",
@@ -162,8 +163,6 @@ export function normalizeMainPlayerThemeSetting(
     progressFps: normalizeTargetFps(input.progressFps, defaults.progressFps),
     density: normalizeMainPlayerDensity(input.density, defaults.density),
     speed: normalizeMainPlayerSpeed(input.speed, defaults.speed),
-    clickRipple:
-      typeof input.clickRipple === "boolean" ? input.clickRipple : defaults.clickRipple,
     mouseField:
       typeof input.mouseField === "boolean" ? input.mouseField : defaults.mouseField,
     pauseFreeze:
@@ -188,6 +187,7 @@ export function normalizeMainPlayerThemeSetting(
       typeof input.rainySeaForegroundRain === "boolean"
         ? input.rainySeaForegroundRain
         : defaults.rainySeaForegroundRain,
+    coverFrameStyle: input.coverFrameStyle === "liquid" ? "liquid" : "frosted",
     customPresets,
   };
 }
@@ -236,6 +236,7 @@ export function saveMainPlayerCustomPreset(
     planet: "星轨",
     "rainy-sea": "雨海",
     classic: "流光",
+    image: "图片",
   };
   const trimmed = typeof name === "string" ? name.trim().slice(0, 32) : "";
   const id = `custom:${nowMs}`;

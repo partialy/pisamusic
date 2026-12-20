@@ -21,7 +21,6 @@ describe("mainPlayerPolicy", () => {
     expect(def.targetFps).toBe(120);
     expect(def.backdropFps).toBe(30);
     expect(def.progressFps).toBe(60);
-    expect(def.clickRipple).toBe(true);
     expect(def.mouseField).toBe(true);
   });
 
@@ -118,5 +117,33 @@ describe("mainPlayerPolicy", () => {
     expect(applied.backdrop).toBe("rainy-sea");
     expect(applied.particles).toBe("none");
     expect(applied.buttonMaterial).toBe("frosted");
+  });
+
+  it("supports image backdrop while keeping particles and rainy-sea independent", () => {
+    const imgCfg = normalizeMainPlayerThemeSetting({
+      mode: "refreshed",
+      backdrop: "image",
+      particles: "bubbles",
+    });
+    expect(imgCfg.backdrop).toBe("image");
+    expect(imgCfg.particles).toBe("bubbles");
+
+    const saved = saveMainPlayerCustomPreset(imgCfg, undefined, 1700000003000);
+    expect(saved.customPresets[0].name).toContain("图片");
+    expect(saved.customPresets[0].slots.backdrop).toBe("image");
+    expect(saved.customPresets[0].slots.particles).toBe("bubbles");
+
+    const switched = applyMainPlayerBuiltinPreset(saved, "rainy-sea");
+    expect(switched.backdrop).toBe("rainy-sea");
+
+    const restored = applyMainPlayerCustomPreset(switched, saved.customPresets[0].id);
+    expect(restored.backdrop).toBe("image");
+    expect(restored.particles).toBe("bubbles");
+  });
+
+  it("normalizes independent coverFrameStyle defaulting to frosted", () => {
+    expect(normalizeMainPlayerThemeSetting(null).coverFrameStyle).toBe("frosted");
+    expect(normalizeMainPlayerThemeSetting({ coverFrameStyle: "invalid" as never }).coverFrameStyle).toBe("frosted");
+    expect(normalizeMainPlayerThemeSetting({ coverFrameStyle: "liquid" }).coverFrameStyle).toBe("liquid");
   });
 });

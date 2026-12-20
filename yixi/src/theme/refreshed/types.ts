@@ -1,5 +1,5 @@
 export type RefreshedPresetId = "rainy" | "winter" | "water" | "planet";
-export type RefreshedBackdropId = "rainy" | "winter" | "water" | "planet";
+export type RefreshedBackdropId = "rainy" | "winter" | "water" | "planet" | "image";
 export type RefreshedWeatherEffect = "rain" | "snow" | "bubbles" | "stardust" | "none";
 export type RefreshedProgressStyle = "rainy" | "winter" | "water" | "planet" | "classic";
 export type RefreshedGlassMaterial = "frosted" | "liquid" | "frozen" | "classic";
@@ -33,8 +33,6 @@ export interface RefreshedThemeSetting extends RefreshedThemeSlots {
   activePresetId: string;
   /** Whether upper business workspace displays live weather particles */
   upperWeatherEnabled: boolean;
-  /** Whether clicking the mini-player glass pane triggers ripples / shakes drops */
-  barClickRipple: boolean;
   /** Freeze motion when playback is paused */
   pauseFreeze: boolean;
   /** Particle density percentage (25..125) */
@@ -45,6 +43,8 @@ export interface RefreshedThemeSetting extends RefreshedThemeSlots {
   backdropFps: RefreshedTargetFps;
   /** Mini-bar frost/seepage & progress bar FPS cap (default 60) */
   barFxFps: RefreshedTargetFps;
+  /** 图片背景下的深色遮罩强度（0..80，默认 32），保障暗色焕新白字与粒子清晰度 */
+  imageMask: number;
   /** User-saved custom combinations */
   customPresets: CustomRefreshedPreset[];
 }

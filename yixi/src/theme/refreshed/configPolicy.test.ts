@@ -141,4 +141,37 @@ describe("refreshed theme configPolicy", () => {
     expect(userBackToImage.didMigrate).toBe(false);
     expect(userBackToImage.backgroundMode).toBe("image");
   });
+
+  it("supports image backdrop with clamped imageMask and custom preset label", () => {
+    const def = normalizeRefreshedSetting(null);
+    expect(def.imageMask).toBe(32);
+
+    const low = normalizeRefreshedSetting({ backdrop: "image", imageMask: -10 });
+    expect(low.backdrop).toBe("image");
+    expect(low.imageMask).toBe(0);
+
+    const high = normalizeRefreshedSetting({ backdrop: "image", imageMask: 99 });
+    expect(high.backdrop).toBe("image");
+    expect(high.imageMask).toBe(80);
+
+    const withImage = patchRefreshedSlots(def, {
+      backdrop: "image",
+      weatherEffect: "snow",
+    });
+    expect(withImage.activePresetId).toBe("custom");
+    expect(withImage.backdrop).toBe("image");
+    expect(withImage.weatherEffect).toBe("snow");
+
+    const saved = saveCustomPresetToSetting(withImage, undefined, 1700000002000);
+    expect(saved.customPresets[0].name).toContain("图片");
+    expect(saved.customPresets[0].slots.backdrop).toBe("image");
+    expect(saved.customPresets[0].slots.weatherEffect).toBe("snow");
+
+    const restored = applyCustomPresetToSetting(
+      applyBuiltinPresetToSetting(saved, "water"),
+      saved.customPresets[0].id
+    );
+    expect(restored.backdrop).toBe("image");
+    expect(restored.weatherEffect).toBe("snow");
+  });
 });
