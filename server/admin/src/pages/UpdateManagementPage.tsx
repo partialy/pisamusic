@@ -4,6 +4,8 @@ import type {
   DesktopUpdateAssetInfo,
   DesktopUpdateAssetType,
   ReleasePlatform,
+  SaveUpdateDownloadProxyPayload,
+  UpdateDownloadProxyConfig,
   UpdateFormDraft,
   UpdateHistoryDeletionPreview,
   UpdateHistoryItem,
@@ -26,8 +28,10 @@ import {
   deleteUpdateHistory,
   exportUpdateHistory,
   fetchDesktopUpdateAssets,
+  fetchUpdateDownloadProxyConfig,
   fetchUpdateHistoryDeletePreview,
   fetchUpdateHistoryPage,
+  saveUpdateDownloadProxyConfig,
 } from "../api/client";
 import { useAdminConfigWorkspace } from "../state/AdminConfigWorkspaceContext";
 import { useReleasePublishQueue } from "../state/ReleasePublishQueueContext";
@@ -35,6 +39,7 @@ import { useAdminLayout } from "../layouts/AdminLayoutContext";
 import { useAdminWorkspaceStore } from "../hooks/useAdminWorkspaceStore";
 import UpdateTab, { type UpdateHistoryPlatformFilter } from "../components/tabs/UpdateTab";
 import UpdateModal from "../components/modals/UpdateModal";
+import UpdateDownloadProxyModal from "../components/modals/UpdateDownloadProxyModal";
 import UpdateHistoryDeletePreviewModal from "../components/modals/UpdateHistoryDeletePreviewModal";
 
 function mapAssetsByType(
@@ -100,7 +105,27 @@ export default function UpdateManagementPage() {
   const [deletingHistoryId, setDeletingHistoryId] = useState<string | null>(null);
   const [updateHistoryDeletePreview, setUpdateHistoryDeletePreview] =
     useState<UpdateHistoryDeletionPreview | null>(null);
+  const [proxyModalOpen, setProxyModalOpen] = useState(false);
+  const [proxyConfig, setProxyConfig] = useState<UpdateDownloadProxyConfig | null>(null);
+  const [proxyLoading, setProxyLoading] = useState(false);
+  const [proxySaving, setProxySaving] = useState(false);
+  const [proxyError, setProxyError] = useState<string>();
   const historyRequest = useRef(0);
+
+  const loadProxyConfig = useCallback(async (silent = false) => {
+    if (!silent) setProxyLoading(true);
+    setProxyError(undefined);
+    try {
+      const cfg = await fetchUpdateDownloadProxyConfig();
+      setProxyConfig(cfg);
+    } catch (error) {
+      if (!silent) {
+        setProxyError(error instanceof Error ? error.message : "读取加速代理配置失败");
+      }
+    } finally {
+      if (!silent) setProxyLoading(false);
+    }
+  }, []);
 
   const setEditor = useCallback((next?: Editor) => {
     if (update({ editor: next })) setTabDirty(ROUTE_KEY, hasChanges(next));
@@ -129,8 +154,12 @@ export default function UpdateManagementPage() {
 
   const refresh = useCallback(async () => {
     setEditor();
-    await Promise.all([refreshRemote(), loadHistoryPage()]);
-  }, [loadHistoryPage, refreshRemote, setEditor]);
+    await Promise.all([refreshRemote(), loadHistoryPage(), loadProxyConfig(true)]);
+  }, [loadHistoryPage, loadProxyConfig, refreshRemote, setEditor]);
+
+  useEffect(() => {
+    void loadProxyConfig(true);
+  }, [loadProxyConfig]);
 
   useEffect(() => {
     void loadHistoryPage();
@@ -414,6 +443,25 @@ export default function UpdateManagementPage() {
     }
   };
 
+  const handleOpenProxyConfig = () => {
+    setProxyModalOpen(true);
+    void loadProxyConfig(false);
+  };
+
+  const handleSaveProxyConfig = async (payload: SaveUpdateDownloadProxyPayload) => {
+    setProxySaving(true);
+    try {
+      const saved = await saveUpdateDownloadProxyConfig(payload);
+      setProxyConfig(saved);
+      setProxyModalOpen(false);
+      void message.success(saved.ready ? "加速代理配置已保存并启用" : "加速代理配置已保存");
+    } catch (e) {
+      void message.error(e instanceof Error ? e.message : "保存加速代理配置失败");
+    } finally {
+      setProxySaving(false);
+    }
+  };
+
   return (
     <>
       {modalHolder}
@@ -434,6 +482,8 @@ export default function UpdateManagementPage() {
         onRetry={() => void loadHistoryPage()}
         onExport={(format) => void handleExport(format)}
         onOpenQueueModal={openQueueModal}
+        onOpenProxyConfig={handleOpenProxyConfig}
+        proxyReady={Boolean(proxyConfig?.ready)}
         onPublishNew={() => openEditor()}
         onEdit={openEditor}
         onDeletePackage={handleDeleteReleasePackage}
@@ -478,6 +528,17 @@ export default function UpdateManagementPage() {
           onConfirm={() => void handleConfirmDeleteUpdateHistory()}
         />
       )}
+
+      <UpdateDownloadProxyModal
+        open={proxyModalOpen}
+        loading={proxyLoading}
+        saving={proxySaving}
+        config={proxyConfig}
+        error={proxyError}
+        onRetry={() => void loadProxyConfig(false)}
+        onClose={() => setProxyModalOpen(false)}
+        onSave={handleSaveProxyConfig}
+      />
     </>
   );
 }

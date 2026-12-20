@@ -51,6 +51,8 @@ import type {
   DesktopDeviceListResponse,
   ReleaseFileInfo,
   ReleasePlatform,
+  SaveUpdateDownloadProxyPayload,
+  UpdateDownloadProxyConfig,
   UpdateHistoryDeletionPreview,
   UpdateHistoryItem,
   VerificationCodeFilter,
@@ -580,6 +582,29 @@ export async function deleteUpdateHistory(historyId: string): Promise<{ id: stri
     method: "DELETE",
   });
   const body = await parseJson<{ id: string; deletedFiles: FileRecordInfo[] }>(res);
+  if (!res.ok || !body.success || body.data == null) {
+    throw new Error(body.msg || `HTTP ${res.status}`);
+  }
+  return body.data;
+}
+
+export async function fetchUpdateDownloadProxyConfig(): Promise<UpdateDownloadProxyConfig> {
+  const res = await fetchWithAuth("/api/admin/update-download-proxy");
+  const body = await parseJson<UpdateDownloadProxyConfig>(res);
+  if (!res.ok || !body.success || body.data == null) {
+    throw new Error(body.msg || `HTTP ${res.status}`);
+  }
+  return body.data;
+}
+
+export async function saveUpdateDownloadProxyConfig(
+  payload: SaveUpdateDownloadProxyPayload,
+): Promise<UpdateDownloadProxyConfig> {
+  const res = await fetchWithAuth("/api/admin/update-download-proxy", {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+  const body = await parseJson<UpdateDownloadProxyConfig>(res);
   if (!res.ok || !body.success || body.data == null) {
     throw new Error(body.msg || `HTTP ${res.status}`);
   }
