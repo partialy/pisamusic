@@ -6,10 +6,12 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
+import android.view.Surface
 import android.view.View
 import android.view.ViewGroup
 import androidx.core.content.ContextCompat
@@ -41,6 +43,7 @@ import cn.partialy.pm.ui.widget.MiniPlayerWaterTintMode
 import cn.partialy.pm.ui.widget.PlaybackButtonStateRenderer
 import cn.partialy.pm.ui.widget.PmFeatheredGlassView
 import cn.partialy.pm.ui.widget.PmFloatingBottomNavView
+import cn.partialy.pm.ui.widget.PmGlassLightController
 import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.utils.SongCoverUrl
 import coil.dispose
@@ -119,6 +122,12 @@ class HomeMiniPlayerBinder internal constructor(
     private var hostResumed: Boolean = false
     private var viewVisible: Boolean = mini.miniPlayerCard.isShown
     private var inCoverTransition: Boolean = false
+    private var liquidLightRegistered: Boolean = false
+    private val liquidLightListener = PmGlassLightController.Listener { lx, ly ->
+        if (isMiniLiquidGlassActive()) {
+            mini.miniPlayerGlassView.updateLiquidLightDirection(lx, ly)
+        }
+    }
 
     private var observedOwner: LifecycleOwner? = null
     private val hostLifecycleObserver = object : DefaultLifecycleObserver {
@@ -144,6 +153,7 @@ class HomeMiniPlayerBinder internal constructor(
         override fun onPause(owner: LifecycleOwner) {
             hostResumed = false
             floatingNavView?.setHostActive(false)
+            syncLiquidLightSensor()
             syncAnimationActive()
             playbackButtonStateRenderer.stopAnimationsAndResetCache()
             playPressFeedback.resetImmediate()
@@ -168,6 +178,7 @@ class HomeMiniPlayerBinder internal constructor(
         }
         mini.miniPlayerCard.onVisibilityAggregatedListener = { visible ->
             viewVisible = visible
+            syncLiquidLightSensor()
             syncAnimationActive()
             if (visible) {
                 reconcileCoverMotion()
@@ -297,6 +308,10 @@ class HomeMiniPlayerBinder internal constructor(
         queueSheetDialog = null
         mini.miniPlayerCard.onTouchDownListener = null
         mini.miniPlayerCard.onVisibilityAggregatedListener = null
+        if (liquidLightRegistered) {
+            liquidLightRegistered = false
+            PmGlassLightController.unregister(liquidLightListener)
+        }
         mini.miniPlayerGlassView.bindBackdropSource(null, null)
         mini.miniPlayerCover.dispose()
         mini.miniPlayerCollapseRing.cancelCountdown()
@@ -449,9 +464,40 @@ class HomeMiniPlayerBinder internal constructor(
         }
     }
 
+    private fun isMiniLiquidGlassActive(): Boolean =
+        appearanceConfig.backdropMode.isLiquidGlassEnabled &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+
+    private fun syncLiquidLightSensor() {
+        val shouldListen = hostResumed &&
+            viewVisible &&
+            isMiniLiquidGlassActive() &&
+            SettingsPrefs.isBottomNavLiquidSensorHighlightEnabled(activity)
+        if (shouldListen) {
+            if (!liquidLightRegistered) {
+                liquidLightRegistered = true
+                PmGlassLightController.register(
+                    context = activity,
+                    listener = liquidLightListener,
+                    displayRotationProvider = { mini.miniPlayerCard.display?.rotation ?: Surface.ROTATION_0 },
+                )
+            }
+        } else {
+            if (liquidLightRegistered) {
+                liquidLightRegistered = false
+                PmGlassLightController.unregister(liquidLightListener)
+            }
+            mini.miniPlayerGlassView.updateLiquidLightDirection(
+                PmGlassLightController.DEFAULT_X,
+                PmGlassLightController.DEFAULT_Y,
+            )
+        }
+    }
+
     private fun applyMiniPlayerAppearance() {
         appearanceConfig = SettingsPrefs.getMiniPlayerAppearanceConfig(activity)
         val mode = appearanceConfig.backdropMode
+        val liquidActive = isMiniLiquidGlassActive()
         val glass = mini.miniPlayerGlassView
         val water = mini.miniPlayerWaterView
         val card = mini.miniPlayerCard
@@ -461,6 +507,7 @@ class HomeMiniPlayerBinder internal constructor(
             card.cardElevation = 0f
             glass.featherEdge = PmFeatheredGlassView.FeatherEdge.NONE
             glass.edgeFeatherEnabled = false
+            glass.liquidGlassEnabled = liquidActive
             glass.frostedGlassEnabled = true
             val tintRes = if (mode.isWaterEnabled) {
                 R.color.mini_player_water_glass_surface
@@ -477,6 +524,7 @@ class HomeMiniPlayerBinder internal constructor(
             glass.bindBackdropSource(source, excludeBranch)
             glass.notifyBackdropChanged()
         } else {
+            glass.liquidGlassEnabled = false
             glass.bindBackdropSource(null, null)
             glass.glassProgress = 0f
             glass.visibility = View.GONE
@@ -505,13 +553,15 @@ class HomeMiniPlayerBinder internal constructor(
             syncWaterTargetPalette(animate = false)
         } else {
             water.applyConfig(appearanceConfig)
-            card.foreground = if (mode == MiniPlayerBackdropMode.GLASS) {
-                ContextCompat.getDrawable(activity, R.drawable.bg_mini_player_glass_stroke)
-            } else {
-                null
+            card.foreground = when {
+                liquidActive -> null
+                mode == MiniPlayerBackdropMode.GLASS || mode == MiniPlayerBackdropMode.LIQUID_GLASS ->
+                    ContextCompat.getDrawable(activity, R.drawable.bg_mini_player_glass_stroke)
+                else -> null
             }
             applyAccentPalette(MiniPlayerWaterPalette.DEFAULT_BRAND)
         }
+        syncLiquidLightSensor()
     }
 
     private fun syncWaterTargetPalette(animate: Boolean) {

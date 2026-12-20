@@ -103,4 +103,20 @@ class MiniPlayerWaterConfigTest {
         val guarded = MiniPlayerWaterPalette.ensurePlayButtonContrast(brightYellow)
         assertTrue(guarded != brightYellow)
     }
+
+    @Test
+    fun `liquid glass backdrop mode flags and json roundtrip work`() {
+        val liquid = MiniPlayerBackdropMode.LIQUID_GLASS
+        assertTrue(liquid.isGlassEnabled)
+        assertTrue(liquid.isLiquidGlassEnabled)
+        assertTrue(!liquid.isWaterEnabled)
+
+        val config = MiniPlayerAppearanceConfig(backdropMode = liquid)
+        val restored = MiniPlayerAppearanceConfig.fromJsonOrMigrate(
+            rawJson = config.toJsonString(),
+            hasLegacyGlassKey = true,
+            legacyGlassEnabled = false,
+        )
+        assertEquals(liquid, restored.backdropMode)
+    }
 }

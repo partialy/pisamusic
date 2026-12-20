@@ -35,7 +35,7 @@ internal object PmSettingActionRouter {
         ("appearance" to "layout_mode") to Entry("界面布局模式", "外观设置", destination = AppearanceSettingsActivity::class.java, itemId = "layout_mode"),
         ("appearance" to "splash_color_scheme") to Entry("启动页配色", "外观设置", destination = AppearanceSettingsActivity::class.java, itemId = "splash_color_scheme"),
         ("appearance" to "header_frosted_glass") to Entry("顶栏磨砂", "外观设置", destination = AppearanceSettingsActivity::class.java, itemId = "header_frosted_glass"),
-        ("appearance" to "bottom_nav_frosted_glass") to Entry("底栏磨砂", "外观设置", destination = AppearanceSettingsActivity::class.java, itemId = "bottom_nav_frosted_glass"),
+        ("appearance" to "bottom_nav_frosted_glass") to Entry("底栏效果", "外观设置", destination = AppearanceSettingsActivity::class.java, itemId = "bottom_nav_frosted_glass"),
         ("appearance" to "header_edge_feather") to Entry("边缘羽化", "外观设置", destination = AppearanceSettingsActivity::class.java, itemId = "header_edge_feather"),
         ("appearance" to "header_feather_height") to Entry("边缘羽化高度", "外观设置", destination = AppearanceSettingsActivity::class.java, itemId = "header_feather_height"),
 

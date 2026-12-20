@@ -12,12 +12,14 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.os.Build
 import android.os.SystemClock
 import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
+import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
@@ -95,7 +97,18 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
     private var longPressHapticEnabled: Boolean = true
     private var dragHapticEnabled: Boolean = true
     private var configuredOnce: Boolean = false
-    private var lastFrostedEnabled: Boolean? = null
+    private var lastEffect: SettingsPrefs.BottomNavEffect? = null
+    private var sensorHighlightEnabled: Boolean = true
+    private var lightSensorRegistered: Boolean = false
+
+    private val lightDirectionListener = PmGlassLightController.Listener { lx, ly ->
+        if (!isLiquidGlassActive()) return@Listener
+        singleGlassView.updateLiquidLightDirection(lx, ly)
+        dualNavGlassView.updateLiquidLightDirection(lx, ly)
+        dualOrbGlassView.updateLiquidLightDirection(lx, ly)
+        singleLiquidDroplet.updateLightDirection(lx, ly)
+        dualLiquidDroplet.updateLightDirection(lx, ly)
+    }
 
     private var selectedTab: Tab = Tab.HOME
     private var expandProgress: Float = 0f
@@ -134,7 +147,8 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
     // ===== Single Island Views =====
     private val singlePillCard: FrameLayout
     private val singleGlassView: PmFeatheredGlassView
-    private val singleIndicator: View
+    private val singleIndicator: PmBottomNavIndicator
+    private val singleLiquidDroplet: PmBottomNavLiquidDroplet
     private val singleRow: LinearLayout
     private val singleTabViews: Map<Tab, TabItemHolder>
     private val singleCenterSlot: FrameLayout
@@ -148,7 +162,8 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
     private val dualRow: LinearLayout
     private val dualNavCard: FrameLayout
     private val dualNavGlassView: PmFeatheredGlassView
-    private val dualIndicator: View
+    private val dualIndicator: PmBottomNavIndicator
+    private val dualLiquidDroplet: PmBottomNavLiquidDroplet
     private val dualTabRow: LinearLayout
     private val dualTabViews: Map<Tab, TabItemHolder>
     private val dualSpacer: View
@@ -167,6 +182,43 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
     private var dualIndicatorAnim: ValueAnimator? = null
     private var singleIndicatorInitialized = false
     private var dualIndicatorInitialized = false
+
+    private val singleDropletPhysics = PmLiquidDropletPhysics()
+    private val dualDropletPhysics = PmLiquidDropletPhysics()
+    private var singlePhysicsRunning = false
+    private var dualPhysicsRunning = false
+    private var singlePhysicsLastMs = 0L
+    private var dualPhysicsLastMs = 0L
+
+    private val singlePhysicsTick = object : Runnable {
+        override fun run() {
+            val now = SystemClock.uptimeMillis()
+            val dt = ((now - singlePhysicsLastMs).coerceIn(1L, 33L)) / 1000f
+            singlePhysicsLastMs = now
+            val keepGoing = singleDropletPhysics.step(dt)
+            singleLiquidDroplet.updateDropletState(singleDropletPhysics.snapshot())
+            if (keepGoing && isLiquidGlassActive() && singlePillCard.isVisible) {
+                postOnAnimation(this)
+            } else {
+                singlePhysicsRunning = false
+            }
+        }
+    }
+
+    private val dualPhysicsTick = object : Runnable {
+        override fun run() {
+            val now = SystemClock.uptimeMillis()
+            val dt = ((now - dualPhysicsLastMs).coerceIn(1L, 33L)) / 1000f
+            dualPhysicsLastMs = now
+            val keepGoing = dualDropletPhysics.step(dt)
+            dualLiquidDroplet.updateDropletState(dualDropletPhysics.snapshot())
+            if (keepGoing && isLiquidGlassActive() && dualRow.isVisible) {
+                postOnAnimation(this)
+            } else {
+                dualPhysicsRunning = false
+            }
+        }
+    }
 
     private val singleGestureController: TabStripGestureController
     private val dualGestureController: TabStripGestureController
@@ -192,7 +244,15 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
 
         // --- Build Single Island ---
         singleGlassView = createIslandGlassView()
-        singleIndicator = createIndicatorView()
+        singleIndicator = PmBottomNavIndicator(context)
+        singleLiquidDroplet = PmBottomNavLiquidDroplet(context).apply {
+            visibility = GONE
+        }
+        singleGlassView.onBackdropRecorded = {
+            if (isLiquidGlassActive() && singleLiquidDroplet.visibility == VISIBLE) {
+                singleLiquidDroplet.invalidate()
+            }
+        }
         singleRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -247,6 +307,7 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
             )
             addView(singleRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         }
+        singleLiquidDroplet.bindOverlayTargets(renderLayer = singlePillCard, targetCard = singlePillCard)
         singleGestureController = TabStripGestureController(
             isSingle = true,
             stripView = singleRow,
@@ -256,6 +317,7 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
         )
         singleRow.setOnTouchListener(singleGestureController)
         singleRow.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            updateSingleCoverObstacle()
             if (singleIndicatorAnim?.isRunning != true && !singleGestureController.isDragging) {
                 snapIndicatorToSelected(isSingle = true)
             }
@@ -263,7 +325,15 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
 
         // --- Build Dual Island ---
         dualNavGlassView = createIslandGlassView()
-        dualIndicator = createIndicatorView()
+        dualIndicator = PmBottomNavIndicator(context)
+        dualLiquidDroplet = PmBottomNavLiquidDroplet(context).apply {
+            visibility = GONE
+        }
+        dualNavGlassView.onBackdropRecorded = {
+            if (isLiquidGlassActive() && dualLiquidDroplet.visibility == VISIBLE) {
+                dualLiquidDroplet.invalidate()
+            }
+        }
         dualTabRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -363,9 +433,13 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
             visibility = GONE
         }
         rebuildDualRowOrder()
+        dualLiquidDroplet.bindOverlayTargets(renderLayer = dualRow, targetCard = dualNavCard)
 
         addView(singlePillCard, LayoutParams(LayoutParams.MATCH_PARENT, dp(60f), Gravity.BOTTOM))
         addView(dualRow, LayoutParams(LayoutParams.MATCH_PARENT, dp(58f), Gravity.BOTTOM))
+        // 液滴覆盖层以 0x0 加入并在 onLayout 铺满整个含留白画布，不撑大高度且彻底脱离卡片裁切
+        addView(singleLiquidDroplet, LayoutParams(0, 0))
+        addView(dualLiquidDroplet, LayoutParams(0, 0))
 
         applyTabVisualColors(highlightedTab = selectedTab, animate = false)
         applyAppearanceFromPrefs(forceNotifyBackdrop = false)
@@ -408,8 +482,10 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
         val posChanged = !configuredOnce || this.coverPosition != coverPosition
         val persistChanged = !configuredOnce || this.persistentMiniPlayer != persistentMiniPlayer
         val openModeChanged = !configuredOnce || this.coverOpenPlayerMode != coverOpenPlayerMode
-        val frostedNow = SettingsPrefs.isBottomNavFrostedGlassEnabled(context)
-        val frostedChanged = lastFrostedEnabled != frostedNow
+        val effect = SettingsPrefs.getBottomNavEffect(context)
+        val effectChanged = lastEffect != effect
+        val nextSensorEnabled = SettingsPrefs.isBottomNavLiquidSensorHighlightEnabled(context)
+        val sensorChanged = sensorHighlightEnabled != nextSensorEnabled
 
         configuredOnce = true
         currentStyle = style
@@ -419,12 +495,13 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
         this.tapHapticEnabled = tapHapticEnabled
         this.longPressHapticEnabled = longPressHapticEnabled
         this.dragHapticEnabled = dragHapticEnabled
+        this.sensorHighlightEnabled = nextSensorEnabled
         if (openModeChanged && coverOpenPlayerMode != SettingsPrefs.BottomNavCoverOpenPlayerMode.DoubleTap) {
             cancelPendingSingleTap()
             tapStateMachine.reset()
         }
 
-        if (!styleChanged && !posChanged && !persistChanged && !frostedChanged) {
+        if (!styleChanged && !posChanged && !persistChanged && !effectChanged && !sensorChanged) {
             return
         }
 
@@ -437,7 +514,7 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
         if (persistChanged || styleChanged) {
             syncDualAltContent()
         }
-        applyAppearanceFromPrefs(forceNotifyBackdrop = visibility == VISIBLE)
+        applyAppearanceFromPrefs(forceNotifyBackdrop = visibility == VISIBLE, effect = effect)
         setMiniPlayerExpandProgress(expandProgress)
         post {
             if (!singleGestureController.isDragging) snapIndicatorToSelected(isSingle = true)
@@ -454,6 +531,7 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
             badge.text = text
             badge.isVisible = text.isNotEmpty()
         }
+        invalidateActiveDroplet()
     }
 
     fun setSelectedTab(tab: Tab, animate: Boolean = true) {
@@ -464,15 +542,27 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
         }
         applyTabVisualColors(highlightedTab = selectedTab, animate = animate && changed)
         if (currentStyle == SettingsPrefs.BottomNavStyle.SingleIsland) {
-            if (animate && changed && singleIndicatorInitialized) {
+            if (isLiquidGlassActive()) {
+                if (animate && changed && singleIndicatorInitialized) {
+                    animateIndicatorToTab(isSingle = true, tab = selectedTab)
+                } else if (changed || !singlePhysicsRunning) {
+                    snapIndicatorToSelected(isSingle = true)
+                }
+            } else if (animate && changed && singleIndicatorInitialized) {
                 animateIndicatorToTab(isSingle = true, tab = selectedTab)
-            } else {
+            } else if (changed || !singleIndicator.isLiquidSettling || singleIndicatorAnim?.isRunning != true) {
                 snapIndicatorToSelected(isSingle = true)
             }
         } else if (currentStyle == SettingsPrefs.BottomNavStyle.DualIsland) {
-            if (animate && changed && dualIndicatorInitialized) {
+            if (isLiquidGlassActive()) {
+                if (animate && changed && dualIndicatorInitialized) {
+                    animateIndicatorToTab(isSingle = false, tab = selectedTab)
+                } else if (changed || !dualPhysicsRunning) {
+                    snapIndicatorToSelected(isSingle = false)
+                }
+            } else if (animate && changed && dualIndicatorInitialized) {
                 animateIndicatorToTab(isSingle = false, tab = selectedTab)
-            } else {
+            } else if (changed || !dualIndicator.isLiquidSettling || dualIndicatorAnim?.isRunning != true) {
                 snapIndicatorToSelected(isSingle = false)
             }
         }
@@ -488,6 +578,15 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
         if (singleCenterSlot.layoutParams.width != targetSlotWidth) {
             singleCenterSlot.updateLayoutParams<LinearLayout.LayoutParams> {
                 width = targetSlotWidth
+            }
+            if (isLiquidGlassActive()) {
+                post {
+                    updateSingleCoverObstacle()
+                    if (!singleGestureController.isDragging && !singlePhysicsRunning) {
+                        snapIndicatorToSelected(isSingle = true)
+                    }
+                    singleLiquidDroplet.invalidate()
+                }
             }
         }
         val coverAlpha = FloatingBottomNavMotionSpec.singleCenterCoverAlpha(p)
@@ -533,6 +632,7 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
             singleGestureController.cancel()
             dualGestureController.cancel()
         }
+        syncLightSensorRegistration()
         syncAnimationsActive()
     }
 
@@ -543,18 +643,107 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
         singleGlassView.bindBackdropSource(source, excludeBranch)
         dualNavGlassView.bindBackdropSource(source, excludeBranch)
         dualOrbGlassView.bindBackdropSource(source, excludeBranch)
+        singleLiquidDroplet.bindBackdropSource(source, excludeBranch)
+        dualLiquidDroplet.bindBackdropSource(source, excludeBranch)
     }
 
-    fun applyAppearanceFromPrefs(forceNotifyBackdrop: Boolean = true) {
+    private fun isLiquidGlassActive(): Boolean =
+        lastEffect == SettingsPrefs.BottomNavEffect.LiquidGlass &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+
+    private fun invalidateActiveDroplet() {
+        if (!isLiquidGlassActive()) return
+        if (singlePillCard.isVisible) singleLiquidDroplet.invalidate()
+        if (dualRow.isVisible) dualLiquidDroplet.invalidate()
+    }
+
+    private fun updateSingleCoverObstacle() {
+        if (singleCenterSlot.width > dp(4f) && expandProgress < 0.85f) {
+            singleDropletPhysics.setCoverObstacle(
+                left = singleCenterSlot.left.toFloat(),
+                right = singleCenterSlot.right.toFloat(),
+            )
+        } else {
+            singleDropletPhysics.setCoverObstacle(Float.NaN, Float.NaN)
+        }
+    }
+
+    private fun startDropletPhysicsLoop(isSingle: Boolean) {
+        if (isSingle) {
+            if (!singlePhysicsRunning) {
+                singlePhysicsRunning = true
+                singlePhysicsLastMs = SystemClock.uptimeMillis()
+                postOnAnimation(singlePhysicsTick)
+            }
+        } else {
+            if (!dualPhysicsRunning) {
+                dualPhysicsRunning = true
+                dualPhysicsLastMs = SystemClock.uptimeMillis()
+                postOnAnimation(dualPhysicsTick)
+            }
+        }
+    }
+
+    private fun stopDropletPhysicsLoops() {
+        removeCallbacks(singlePhysicsTick)
+        removeCallbacks(dualPhysicsTick)
+        singlePhysicsRunning = false
+        dualPhysicsRunning = false
+    }
+
+    private fun resetLightDirectionsToDefault() {
+        val dx = PmGlassLightController.DEFAULT_X
+        val dy = PmGlassLightController.DEFAULT_Y
+        singleGlassView.updateLiquidLightDirection(dx, dy)
+        dualNavGlassView.updateLiquidLightDirection(dx, dy)
+        dualOrbGlassView.updateLiquidLightDirection(dx, dy)
+        singleLiquidDroplet.updateLightDirection(dx, dy)
+        dualLiquidDroplet.updateLightDirection(dx, dy)
+    }
+
+    private fun syncLightSensorRegistration() {
+        val shouldListen = isAttachedToWindow &&
+            hostActive &&
+            visibility == VISIBLE &&
+            isLiquidGlassActive() &&
+            sensorHighlightEnabled
+        if (shouldListen) {
+            if (!lightSensorRegistered) {
+                lightSensorRegistered = true
+                PmGlassLightController.register(
+                    context = context,
+                    listener = lightDirectionListener,
+                    displayRotationProvider = { display?.rotation ?: android.view.Surface.ROTATION_0 },
+                )
+            }
+        } else {
+            if (lightSensorRegistered) {
+                lightSensorRegistered = false
+                PmGlassLightController.unregister(lightDirectionListener)
+            }
+            resetLightDirectionsToDefault()
+        }
+    }
+
+    private fun applyAppearanceFromPrefs(
+        forceNotifyBackdrop: Boolean,
+        effect: SettingsPrefs.BottomNavEffect = SettingsPrefs.getBottomNavEffect(context),
+    ) {
         refreshShadowPaints()
-        val frosted = SettingsPrefs.isBottomNavFrostedGlassEnabled(context)
-        lastFrostedEnabled = frosted
+        lastEffect = effect
+        val liquidActive = effect == SettingsPrefs.BottomNavEffect.LiquidGlass &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        val night = isNightTheme()
         val glassTint = ContextCompat.getColor(context, R.color.floating_nav_glass_surface)
         val solidBg = ContextCompat.getColor(context, R.color.floating_nav_solid_surface)
+        val fallbackBg = ContextCompat.getColor(context, R.color.pm_glass_fallback_surface)
+        singleLiquidDroplet.setFallbackBaseColor(fallbackBg)
+        dualLiquidDroplet.setFallbackBaseColor(fallbackBg)
         listOf(singleGlassView, dualNavGlassView, dualOrbGlassView).forEach { glass ->
             glass.featherEdge = PmFeatheredGlassView.FeatherEdge.NONE
             glass.edgeFeatherEnabled = false
-            glass.frostedGlassEnabled = frosted
+            glass.liquidGlassEnabled = liquidActive
+            glass.frostedGlassEnabled = effect != SettingsPrefs.BottomNavEffect.Classic
             glass.setSurfaceColors(glassTint, solidBg)
             glass.glassProgress = 1f
             glass.bindBackdropSource(backdropSource, backdropExclude)
@@ -562,6 +751,34 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
                 glass.notifyBackdropChanged()
             }
         }
+
+        if (liquidActive) {
+            singlePillCard.foreground = null
+            dualNavCard.foreground = null
+            dualOrbCard.foreground = null
+            singleIndicator.visibility = INVISIBLE
+            dualIndicator.visibility = INVISIBLE
+            singleLiquidDroplet.visibility = if (currentStyle == SettingsPrefs.BottomNavStyle.SingleIsland) VISIBLE else GONE
+            dualLiquidDroplet.visibility = if (currentStyle == SettingsPrefs.BottomNavStyle.DualIsland) VISIBLE else GONE
+            singleLiquidDroplet.setNightTheme(night)
+            dualLiquidDroplet.setNightTheme(night)
+            singleLiquidDroplet.bindBackdropSource(backdropSource, backdropExclude)
+            dualLiquidDroplet.bindBackdropSource(backdropSource, backdropExclude)
+            updateSingleCoverObstacle()
+            snapIndicatorToSelected(isSingle = true)
+            snapIndicatorToSelected(isSingle = false)
+        } else {
+            stopDropletPhysicsLoops()
+            singlePillCard.foreground = ContextCompat.getDrawable(context, R.drawable.bg_floating_nav_pill_stroke)
+            dualNavCard.foreground = ContextCompat.getDrawable(context, R.drawable.bg_floating_nav_pill_stroke)
+            dualOrbCard.foreground = ContextCompat.getDrawable(context, R.drawable.bg_floating_nav_orb_stroke)
+            singleLiquidDroplet.visibility = GONE
+            dualLiquidDroplet.visibility = GONE
+            singleIndicator.visibility = VISIBLE
+            dualIndicator.visibility = VISIBLE
+        }
+
+        syncLightSensorRegistration()
         invalidate()
     }
 
@@ -569,6 +786,8 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
         singleGlassView.samplingTranslationYOffset = offsetPx
         dualNavGlassView.samplingTranslationYOffset = offsetPx
         dualOrbGlassView.samplingTranslationYOffset = offsetPx
+        singleLiquidDroplet.samplingTranslationYOffset = offsetPx
+        dualLiquidDroplet.samplingTranslationYOffset = offsetPx
     }
 
     fun notifyBackdropChanged() {
@@ -580,6 +799,7 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
             dualNavGlassView.notifyBackdropChanged()
             dualOrbGlassView.notifyBackdropChanged()
         }
+        invalidateActiveDroplet()
     }
 
     fun updateCoverArtwork(data: Any?, keepPrevious: Boolean) {
@@ -641,9 +861,18 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
     }
 
     fun release() {
+        stopDropletPhysicsLoops()
+        if (lightSensorRegistered) {
+            lightSensorRegistered = false
+            PmGlassLightController.unregister(lightDirectionListener)
+        }
         cancelPendingSingleTap()
         singleGestureController.cancel()
         dualGestureController.cancel()
+        singleIndicator.resetLiquidDrag()
+        dualIndicator.resetLiquidDrag()
+        singleLiquidDroplet.release()
+        dualLiquidDroplet.release()
         singleIndicatorAnim?.cancel()
         singleIndicatorAnim = null
         dualIndicatorAnim?.cancel()
@@ -657,6 +886,20 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
         singleCoverImage.dispose()
         dualCoverImage.dispose()
         bindBackdropSource(null, null)
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        val fullW = (right - left).coerceAtLeast(0)
+        val fullH = (bottom - top).coerceAtLeast(0)
+        if (fullW > 0 && fullH > 0) {
+            val wSpec = MeasureSpec.makeMeasureSpec(fullW, MeasureSpec.EXACTLY)
+            val hSpec = MeasureSpec.makeMeasureSpec(fullH, MeasureSpec.EXACTLY)
+            singleLiquidDroplet.measure(wSpec, hSpec)
+            singleLiquidDroplet.layout(0, 0, fullW, fullH)
+            dualLiquidDroplet.measure(wSpec, hSpec)
+            dualLiquidDroplet.layout(0, 0, fullW, fullH)
+        }
     }
 
     override fun dispatchDraw(canvas: Canvas) {
@@ -678,10 +921,28 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         refreshShadowPaints()
+        val night = isNightTheme()
+        singleLiquidDroplet.setNightTheme(night)
+        dualLiquidDroplet.setNightTheme(night)
         invalidate()
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        syncLightSensorRegistration()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        syncLightSensorRegistration()
+    }
+
     override fun onDetachedFromWindow() {
+        stopDropletPhysicsLoops()
+        if (lightSensorRegistered) {
+            lightSensorRegistered = false
+            PmGlassLightController.unregister(lightDirectionListener)
+        }
         cancelPendingSingleTap()
         singleGestureController.cancel()
         dualGestureController.cancel()
@@ -792,6 +1053,9 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
             dualRow.addView(dualSpacer, spacerLp)
             dualRow.addView(dualOrbCard, orbLp)
         }
+        if (isLiquidGlassActive()) {
+            dualLiquidDroplet.invalidate()
+        }
     }
 
     private fun syncDualAltContent() {
@@ -856,6 +1120,7 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
                 }
             }
         }
+        invalidateActiveDroplet()
     }
 
     private fun snapIndicatorToSelected(isSingle: Boolean) {
@@ -865,6 +1130,12 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
         if (targetView.width <= 0) return
         val targetLeft = targetView.left.toFloat()
         val targetWidth = targetView.width
+        if (isLiquidGlassActive()) {
+            val physics = if (isSingle) singleDropletPhysics else dualDropletPhysics
+            val droplet = if (isSingle) singleLiquidDroplet else dualLiquidDroplet
+            physics.snapTo(targetLeft + targetWidth * 0.5f, targetWidth.toFloat())
+            droplet.updateDropletState(physics.snapshot())
+        }
         if (indicator.layoutParams.width != targetWidth) {
             indicator.updateLayoutParams { width = targetWidth }
         }
@@ -880,8 +1151,24 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
             snapIndicatorToSelected(isSingle)
             return
         }
+        if (isLiquidGlassActive()) {
+            val physics = if (isSingle) singleDropletPhysics else dualDropletPhysics
+            val droplet = if (isSingle) singleLiquidDroplet else dualLiquidDroplet
+            physics.onTapSwitchTo(
+                targetCenterX = targetView.left + targetView.width * 0.5f,
+                targetWidth = targetView.width.toFloat(),
+                animate = true,
+            )
+            droplet.updateDropletState(physics.snapshot())
+            startDropletPhysicsLoop(isSingle)
+            if (indicator.layoutParams.width != targetView.width) {
+                indicator.updateLayoutParams { width = targetView.width }
+            }
+            indicator.translationX = targetView.left.toFloat()
+            return
+        }
         val startX = indicator.translationX
-        val startW = indicator.width.takeIf { it > 0 } ?: targetView.width
+        val startW = indicator.layoutParams.width.takeIf { it > 0 } ?: targetView.width
         val endX = targetView.left.toFloat()
         val endW = targetView.width
 
@@ -908,7 +1195,7 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
     private inner class TabStripGestureController(
         private val isSingle: Boolean,
         private val stripView: LinearLayout,
-        private val indicator: View,
+        private val indicator: PmBottomNavIndicator,
         private val tabMap: Map<Tab, TabItemHolder>,
         private val excludedCenterSlot: View?,
     ) : OnTouchListener {
@@ -921,12 +1208,32 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
         private var downTab: Tab? = null
         private var hoveredTab: Tab? = null
         private var longPressTriggered = false
+        private var velocityTracker: VelocityTracker? = null
         private val orderedTabs: List<TabItemHolder> = tabMap.values.toList()
+
+        private fun dropletPhysics(): PmLiquidDropletPhysics =
+            if (isSingle) singleDropletPhysics else dualDropletPhysics
+
+        private fun recycleVelocityTracker() {
+            velocityTracker?.recycle()
+            velocityTracker = null
+        }
 
         private val longPressRunnable = Runnable {
             if (downTab == null || isDragging || longPressTriggered) return@Runnable
             longPressTriggered = true
             resetAllTabPressScales()
+            if (isLiquidGlassActive()) {
+                val target = tabMap[selectedTab]?.container
+                if (target != null && target.width > 0) {
+                    dropletPhysics().onReleaseTo(
+                        targetCenterX = target.left + target.width * 0.5f,
+                        targetWidth = target.width.toFloat(),
+                        animate = true,
+                    )
+                    startDropletPhysicsLoop(isSingle)
+                }
+            }
             if (longPressHapticEnabled) {
                 stripView.performHapticFeedback(
                     HapticFeedbackConstants.LONG_PRESS,
@@ -938,13 +1245,29 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
 
         fun cancel() {
             stripView.removeCallbacks(longPressRunnable)
+            recycleVelocityTracker()
             val wasDragging = isDragging
             isDragging = false
             longPressTriggered = false
             downTab = null
             hoveredTab = null
             resetAllTabPressScales()
-            animateIndicatorDragScale(active = false)
+            if (isLiquidGlassActive()) {
+                val target = tabMap[selectedTab]?.container
+                if (target != null && target.width > 0) {
+                    dropletPhysics().onReleaseTo(
+                        targetCenterX = target.left + target.width * 0.5f,
+                        targetWidth = target.width.toFloat(),
+                        animate = ValueAnimator.areAnimatorsEnabled(),
+                    )
+                    startDropletPhysicsLoop(isSingle)
+                }
+                if (wasDragging) {
+                    applyTabVisualColors(highlightedTab = selectedTab, animate = true)
+                }
+                return
+            }
+            if (!indicator.releaseLiquidDrag()) animateIndicatorDragScale(active = false)
             if (wasDragging) {
                 applyTabVisualColors(highlightedTab = selectedTab, animate = true)
                 animateIndicatorToTab(isSingle, selectedTab)
@@ -966,8 +1289,15 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
                     hoveredTab = hit.tab
                     isDragging = false
                     longPressTriggered = false
+                    recycleVelocityTracker()
+                    velocityTracker = VelocityTracker.obtain().also { it.addMovement(event) }
 
-                    animateTabPressScale(hit.container, pressed = true)
+                    if (isLiquidGlassActive() && hit.tab == selectedTab && ValueAnimator.areAnimatorsEnabled()) {
+                        dropletPhysics().onPressDown(atCurrentTab = true)
+                        startDropletPhysicsLoop(isSingle)
+                    } else {
+                        animateTabPressScale(hit.container, pressed = true)
+                    }
                     stripView.removeCallbacks(longPressRunnable)
                     stripView.postDelayed(longPressRunnable, TAB_LONG_PRESS_DURATION_MS)
                     return true
@@ -976,6 +1306,7 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
                 MotionEvent.ACTION_MOVE -> {
                     if (downTab == null) return false
                     if (longPressTriggered) return true
+                    velocityTracker?.addMovement(event)
 
                     val dx = event.x - downX
                     val dy = event.y - downY
@@ -988,7 +1319,18 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
                             stripView.parent?.requestDisallowInterceptTouchEvent(true)
                             if (isSingle) singleIndicatorAnim?.cancel() else dualIndicatorAnim?.cancel()
                             resetAllTabPressScales()
-                            animateIndicatorDragScale(active = true)
+                            if (isLiquidGlassActive() && ValueAnimator.areAnimatorsEnabled()) {
+                                val first = orderedTabs.first().container
+                                val last = orderedTabs.last().container
+                                val nearest = findNearestTabAtX(event.x)
+                                val pillW = (nearest?.container?.width ?: first.width).toFloat().coerceAtLeast(1f)
+                                val minCx = first.left + pillW * 0.5f
+                                val maxCx = (last.right - pillW * 0.5f).coerceAtLeast(minCx)
+                                dropletPhysics().onDragStart(event.x, pillW, minCx, maxCx)
+                                startDropletPhysicsLoop(isSingle)
+                            } else {
+                                animateIndicatorDragScale(active = true)
+                            }
                         }
                     }
 
@@ -1000,6 +1342,8 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
 
                 MotionEvent.ACTION_UP -> {
                     stripView.removeCallbacks(longPressRunnable)
+                    velocityTracker?.addMovement(event)
+                    recycleVelocityTracker()
                     val initialDown = downTab
                     val wasLongPressed = longPressTriggered
                     val wasDragging = isDragging
@@ -1008,11 +1352,13 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
                     longPressTriggered = false
                     isDragging = false
                     resetAllTabPressScales()
-                    animateIndicatorDragScale(active = false)
                     stripView.parent?.requestDisallowInterceptTouchEvent(false)
 
                     if (wasLongPressed || initialDown == null) {
                         hoveredTab = null
+                        if (!isLiquidGlassActive()) {
+                            if (!indicator.releaseLiquidDrag()) animateIndicatorDragScale(active = false)
+                        }
                         return true
                     }
 
@@ -1022,7 +1368,20 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
                         val changed = releaseTab != selectedTab
                         selectedTab = releaseTab
                         applyTabVisualColors(highlightedTab = releaseTab, animate = true)
-                        animateIndicatorToTab(isSingle, releaseTab)
+                        if (isLiquidGlassActive()) {
+                            val target = tabMap[releaseTab]?.container
+                            if (target != null && target.width > 0) {
+                                dropletPhysics().onReleaseTo(
+                                    targetCenterX = target.left + target.width * 0.5f,
+                                    targetWidth = target.width.toFloat(),
+                                    animate = ValueAnimator.areAnimatorsEnabled(),
+                                )
+                                startDropletPhysicsLoop(isSingle)
+                            }
+                        } else {
+                            if (!indicator.releaseLiquidDrag()) animateIndicatorDragScale(active = false)
+                            animateIndicatorToTab(isSingle, releaseTab)
+                        }
                         if (changed || releaseTab == Tab.SEARCH) {
                             onTabSelected?.invoke(releaseTab)
                         }
@@ -1030,6 +1389,19 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
                         hoveredTab = null
                         val insideVertical = event.y >= -dpF(24f) && event.y <= stripView.height + dpF(24f)
                         val releasedOnTab = findDirectTabAtX(event.x)?.tab
+                        if (isLiquidGlassActive() && initialDown == selectedTab) {
+                            val target = tabMap[selectedTab]?.container
+                            if (target != null && target.width > 0) {
+                                dropletPhysics().onReleaseTo(
+                                    targetCenterX = target.left + target.width * 0.5f,
+                                    targetWidth = target.width.toFloat(),
+                                    animate = ValueAnimator.areAnimatorsEnabled(),
+                                )
+                                startDropletPhysicsLoop(isSingle)
+                            }
+                        } else if (!isLiquidGlassActive()) {
+                            if (!indicator.releaseLiquidDrag()) animateIndicatorDragScale(active = false)
+                        }
                         if (insideVertical && (releasedOnTab == initialDown || abs(event.x - downX) <= touchSlopPx)) {
                             if (tapHapticEnabled) {
                                 stripView.performHapticFeedback(
@@ -1062,11 +1434,20 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
             val maxLeft = (last.right - pillW).coerceAtLeast(minLeft)
             val desiredLeft = (fingerX - pillW * 0.5f).coerceIn(minLeft, maxLeft)
 
-            val pillWInt = pillW.roundToInt()
-            if (indicator.layoutParams.width != pillWInt) {
-                indicator.updateLayoutParams { width = pillWInt }
+            if (isLiquidGlassActive()) {
+                velocityTracker?.computeCurrentVelocity(1000)
+                val vx = velocityTracker?.xVelocity ?: 0f
+                val minCx = first.left + pillW * 0.5f
+                val maxCx = (last.right - pillW * 0.5f).coerceAtLeast(minCx)
+                dropletPhysics().onDragMove(fingerX, vx, pillW, minCx, maxCx)
+                startDropletPhysicsLoop(isSingle)
+            } else {
+                val pillWInt = pillW.roundToInt()
+                if (indicator.layoutParams.width != pillWInt) {
+                    indicator.updateLayoutParams { width = pillWInt }
+                }
+                indicator.translationX = desiredLeft
             }
-            indicator.translationX = desiredLeft
 
             if (hoveredTab != nearest.tab) {
                 hoveredTab = nearest.tab
@@ -1261,13 +1642,6 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
             featherEdge = PmFeatheredGlassView.FeatherEdge.NONE
             edgeFeatherEnabled = false
             glassProgress = 1f
-        }
-
-    private fun createIndicatorView(): View =
-        View(context).apply {
-            setBackgroundResource(R.drawable.bg_floating_nav_indicator)
-            isClickable = false
-            isFocusable = false
         }
 
     private fun createPillCard(heightPx: Int, isCircle: Boolean): FrameLayout =

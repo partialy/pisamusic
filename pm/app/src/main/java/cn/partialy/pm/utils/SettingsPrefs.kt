@@ -30,6 +30,8 @@ object SettingsPrefs {
     private const val KEY_PLAYER_COVER_LINKAGE = "player_cover_linkage"
     private const val KEY_HEADER_FROSTED_GLASS = "header_frosted_glass_enabled"
     private const val KEY_BOTTOM_NAV_FROSTED_GLASS = "bottom_nav_frosted_glass_enabled"
+    private const val KEY_BOTTOM_NAV_EFFECT = "bottom_nav_effect"
+    private const val KEY_BOTTOM_NAV_LIQUID_SENSOR_HIGHLIGHT = "bottom_nav_liquid_sensor_highlight"
     private const val KEY_BOTTOM_NAV_CONFIG_VERSION = "bottom_nav_config_version"
     private const val KEY_BOTTOM_NAV_STYLE = "bottom_nav_style"
     private const val KEY_BOTTOM_NAV_COVER_POSITION = "bottom_nav_cover_position"
@@ -107,6 +109,12 @@ object SettingsPrefs {
             fun fromPrefValue(value: Int): BottomNavStyle =
                 values().firstOrNull { it.prefValue == value } ?: SingleIsland
         }
+    }
+
+    enum class BottomNavEffect(val prefValue: Int) {
+        Frosted(1),
+        LiquidGlass(2),
+        Classic(0),
     }
 
     enum class BottomNavCoverPosition(val prefValue: Int) {
@@ -397,11 +405,36 @@ object SettingsPrefs {
         prefs(context).edit().putBoolean(KEY_HEADER_FROSTED_GLASS, enabled).apply()
     }
 
-    fun isBottomNavFrostedGlassEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_BOTTOM_NAV_FROSTED_GLASS, true)
+    fun getBottomNavEffect(context: Context): BottomNavEffect {
+        val shared = prefs(context)
+        val value = shared.getInt(KEY_BOTTOM_NAV_EFFECT, -1)
+        return BottomNavEffect.entries.firstOrNull { it.prefValue == value }
+            ?: if (shared.getBoolean(KEY_BOTTOM_NAV_FROSTED_GLASS, true)) {
+                BottomNavEffect.Frosted
+            } else {
+                BottomNavEffect.Classic
+            }
+    }
 
-    fun setBottomNavFrostedGlassEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_BOTTOM_NAV_FROSTED_GLASS, enabled).apply()
+    fun setBottomNavEffect(context: Context, effect: BottomNavEffect) {
+        prefs(context).edit().putInt(KEY_BOTTOM_NAV_EFFECT, effect.prefValue).apply()
+    }
+
+    fun isBottomNavLiquidSensorHighlightEnabled(context: Context): Boolean =
+        isBottomNavLiquidSensorHighlightEnabled(prefs(context))
+
+    internal fun isBottomNavLiquidSensorHighlightEnabled(shared: android.content.SharedPreferences): Boolean =
+        shared.getBoolean(KEY_BOTTOM_NAV_LIQUID_SENSOR_HIGHLIGHT, true)
+
+    fun setBottomNavLiquidSensorHighlightEnabled(context: Context, enabled: Boolean) {
+        setBottomNavLiquidSensorHighlightEnabled(prefs(context), enabled)
+    }
+
+    internal fun setBottomNavLiquidSensorHighlightEnabled(
+        shared: android.content.SharedPreferences,
+        enabled: Boolean,
+    ) {
+        shared.edit().putBoolean(KEY_BOTTOM_NAV_LIQUID_SENSOR_HIGHLIGHT, enabled).apply()
     }
 
     /**

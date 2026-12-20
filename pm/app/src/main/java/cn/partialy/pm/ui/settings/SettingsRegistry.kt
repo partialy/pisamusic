@@ -91,10 +91,11 @@ internal object SettingsRegistry {
         item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "bottom_nav_style", R.string.settings_appearance_bottom_nav_style_title, aliases = "导航栏 底部导航 经典 单岛 双岛 悬浮 胶囊 封面位置 常驻 自动收起 打开播放界面 双击 长按 点击触感 长按触感 拖动触感 震动")
         item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "splash_color_scheme", R.string.settings_appearance_splash_color_scheme_title, aliases = "启动页 品牌 动效 配色")
         item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "header_frosted_glass", R.string.settings_appearance_frosted_glass_title, aliases = "毛玻璃 模糊 顶栏")
-        item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "bottom_nav_frosted_glass", R.string.settings_appearance_bottom_nav_frosted_glass_title, aliases = "底栏 底部导航 磨砂")
+        item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "bottom_nav_frosted_glass", R.string.settings_bottom_nav_effect_title, aliases = "底栏 底部导航 底栏磨砂 磨砂 液态玻璃 经典")
+        item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "bottom_nav_liquid_sensor_highlight", R.string.settings_bottom_nav_liquid_sensor_highlight_title, aliases = "液态玻璃 高光 重力 传感器 陀螺仪 反光")
         item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "header_edge_feather", R.string.settings_appearance_edge_feather_title, aliases = "渐隐 渐变")
         item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "header_feather_height", R.string.settings_appearance_feather_height_title, aliases = "羽化高度 程度")
-        item(PlayerSettingsActivity::class.java, R.string.settings_player_title, "mini_player_backdrop", R.string.settings_appearance_mini_player_backdrop_title)
+        item(PlayerSettingsActivity::class.java, R.string.settings_player_title, "mini_player_backdrop", R.string.settings_appearance_mini_player_backdrop_title, aliases = "毛玻璃 液态玻璃 气泡水 底盘 实底")
         if (cn.partialy.pm.utils.SettingsPrefs.getMiniPlayerAppearanceConfig(context).backdropMode.isWaterEnabled) item(PlayerSettingsActivity::class.java, R.string.settings_player_title, "mini_player_water_tint", R.string.settings_appearance_mini_player_tint_title)
         if (cn.partialy.pm.utils.SettingsPrefs.getMiniPlayerAppearanceConfig(context).backdropMode.isWaterEnabled) item(PlayerSettingsActivity::class.java, R.string.settings_player_title, "mini_player_water_advanced", R.string.settings_appearance_mini_player_water_advanced_title, aliases = "波纹 气泡 渲染 帧率")
         fun deep(page: Class<*>, category: Int, view: Int, title: Int, aliases: String = "") {
@@ -207,7 +208,7 @@ internal object SettingsRegistry {
             R.string.settings_group_files to setOf("file_naming_rule", "download_lyrics", "write_cover", "write_tags", "write_lyrics"))
         "appearance" -> listOf(
             R.string.settings_group_appearance to setOf("theme_mode", "layout_mode", "bottom_nav_style", "splash_color_scheme"),
-            R.string.settings_group_glass to setOf("header_frosted_glass", "bottom_nav_frosted_glass", "header_edge_feather", "header_feather_height"))
+            R.string.settings_group_glass to setOf("header_frosted_glass", "bottom_nav_frosted_glass", "bottom_nav_liquid_sensor_highlight", "header_edge_feather", "header_feather_height"))
         else -> emptyList()
     }
 }
