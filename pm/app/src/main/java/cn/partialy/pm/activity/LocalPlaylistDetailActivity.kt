@@ -78,7 +78,7 @@ class LocalPlaylistDetailActivity : BaseDownloadActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityPlaylistDetailBinding.inflate(layoutInflater)
         headerController = PlaylistDetailHeaderController(binding.playlistHeader)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
 
         playlistId = intent.getStringExtra(EXTRA_PLAYLIST_ID).orEmpty()
         if (playlistId.isBlank()) {
@@ -244,7 +244,7 @@ class LocalPlaylistDetailActivity : BaseDownloadActivity() {
             val intent = Intent(context, LocalPlaylistDetailActivity::class.java).apply {
                 putExtra(EXTRA_PLAYLIST_ID, playlistId)
             }
-            AppActivityTransitions.startMiniPlayerPage(context, intent)
+            AppActivityTransitions.startDrawerPage(context, intent)
         }
     }
 }

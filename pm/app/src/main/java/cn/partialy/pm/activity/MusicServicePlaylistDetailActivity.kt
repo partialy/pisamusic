@@ -57,7 +57,7 @@ class MusicServicePlaylistDetailActivity : BaseDownloadActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityPlaylistDetailBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
         source = MusicServiceSource.entries.firstOrNull { it.platform == intent.getStringExtra("source") }
             ?: run { finish(); return }
         val id = intent.getStringExtra("id").orEmpty()
@@ -178,7 +178,7 @@ class MusicServicePlaylistDetailActivity : BaseDownloadActivity() {
                 putExtra("cover", cover); putExtra("desc", desc); putExtra("count", count); putExtra("snapshotToken", snapshotToken)
                 putExtra("qqSessionKey", qqSessionKey)
             }
-            AppActivityTransitions.startMiniPlayerPage(context, intent)
+            AppActivityTransitions.startDrawerPage(context, intent)
         }
     }
 }

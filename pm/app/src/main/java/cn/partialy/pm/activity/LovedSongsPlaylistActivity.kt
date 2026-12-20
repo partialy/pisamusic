@@ -72,7 +72,7 @@ class LovedSongsPlaylistActivity : BaseDownloadActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityPlaylistDetailBinding.inflate(layoutInflater)
         headerController = PlaylistDetailHeaderController(binding.playlistHeader)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
 
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = false, lightNavigationBarIcons = true)
 
@@ -206,7 +206,7 @@ class LovedSongsPlaylistActivity : BaseDownloadActivity() {
 
     companion object {
         fun start(context: Context) {
-            AppActivityTransitions.startMiniPlayerPage(context, Intent(context, LovedSongsPlaylistActivity::class.java))
+            AppActivityTransitions.startDrawerPage(context, Intent(context, LovedSongsPlaylistActivity::class.java))
         }
     }
 }

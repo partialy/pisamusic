@@ -2,6 +2,12 @@
 
 入口见[模块规范](../AGENTS.md)。源码路径沿用模块相对路径或显式仓库路径。
 
+## 大屏横屏页面抽屉
+
+- 窗口 `sw ≥ 600dp`、`w ≥ 680dp` 且横屏时，四种歌单详情、全局搜索与「我的」五个资产入口使用透明 Activity 主题和右侧 `430dp` 抽屉。页面入口走 `AppActivityTransitions.startDrawerPage`，内容走 `BaseActivity.setDrawerContentView`，在 `PmActivityEmbedding` 中登记全窗口规则，首页保留全宽。通用导航根据目标的 `Theme.Pm.ActivityDrawer` 选择转场；其他窗口形态继续使用原全屏主题与转场。
+- `ui/adaptive/PmActivityDrawer.kt` 复用 `SideSheetSwipeContainer`，支持点遮罩、右滑及原页面返回按钮关闭，保留页面内可横滑控件的手势。通过 Insets 避让右侧系统区域。窗口切换使用静止动画，全屏遮罩原地从透明线性淡入到目标浓度，关闭时线性淡回透明，只有抽屉内容水平移动。打开和关闭时，遮罩淡入淡出与抽屉滑动各使用 300ms 线性动画。关闭系统过渡动画或 Animator 时，抽屉直接显示和关闭。
+- 全局搜索空关键词入口在抽屉入场完成后自动弹键盘，关闭抽屉时同步收起已聚焦输入框的键盘。全局搜索带关键词启动继续直接执行搜索。大屏验收覆盖遮罩关闭、右滑、搜索结果打开歌单及返回原抽屉，并对照竖屏的原全屏入口。
+
 ## 大屏布局
 
 - `ui/adaptive/PmAdaptiveMetrics.kt` 统一计算窗口断点、网格列数和侧边弹层尺寸。首页推荐、「我的」和云盘按可用宽度调整布局，设置主页支持双栏。Activity 分栏规则由 `ui/adaptive/PmActivityEmbedding.kt` 集中注册，业务弹层按窗口宽度复用 `ui/dialog/PmSideSheetDialog.kt`。

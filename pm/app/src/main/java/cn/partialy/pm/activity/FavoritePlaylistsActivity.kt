@@ -65,11 +65,11 @@ class FavoritePlaylistsActivity : BaseActivity() {
         layoutMode = SettingsPrefs.getLayoutMode(this)
         if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
             refreshedBinding = ActivityFavoritePlaylistsRefreshedBinding.inflate(layoutInflater).also {
-                setContentView(it.root)
+                setDrawerContentView(it.root, savedInstanceState)
             }
         } else {
             classicBinding = ActivityHomePlaylistListBinding.inflate(layoutInflater).also {
-                setContentView(it.root)
+                setDrawerContentView(it.root, savedInstanceState)
             }
         }
         super.onCreate(savedInstanceState)
@@ -432,11 +432,6 @@ class FavoritePlaylistsActivity : BaseActivity() {
         super.onDestroy()
     }
 
-    override fun finish() {
-        super.finish()
-        AppActivityTransitions.applyBack(this)
-    }
-
     private fun dp(v: Int): Int = (resources.displayMetrics.density * v).toInt()
 
     companion object {
@@ -445,12 +440,11 @@ class FavoritePlaylistsActivity : BaseActivity() {
 
         fun start(context: Context) {
             val intent = Intent(context, FavoritePlaylistsActivity::class.java)
-            if (SettingsPrefs.getLayoutMode(context) == SettingsPrefs.LayoutMode.Refreshed) {
-                AppActivityTransitions.startMiniPlayerPage(context, intent)
-            } else {
-                context.startActivity(intent)
-                AppActivityTransitions.applyForward(context)
-            }
+            AppActivityTransitions.startDrawerPage(
+                context,
+                intent,
+                useMiniPlayerTransition = SettingsPrefs.getLayoutMode(context) == SettingsPrefs.LayoutMode.Refreshed,
+            )
         }
     }
 }

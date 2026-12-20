@@ -175,18 +175,8 @@ object PmActivityEmbedding {
         }
 
         val mainSecondaries = listOf(
-            PlaylistDetailActivity::class.java,
-            WyPlaylistDetailActivity::class.java,
-            MusicServicePlaylistDetailActivity::class.java,
-            LocalPlaylistDetailActivity::class.java,
-            LovedSongsPlaylistActivity::class.java,
             ArtistProfileActivity::class.java,
             ArtistAlbumDetailActivity::class.java,
-            FavoriteArtistsActivity::class.java,
-            FavoritePlaylistsActivity::class.java,
-            SearchActivity::class.java,
-            LocalMusicActivity::class.java,
-            DownloadManagementActivity::class.java,
             CloudMusicSubmissionActivity::class.java,
             ListeningFootprintActivity::class.java,
             NotificationCenterActivity::class.java,
@@ -241,6 +231,16 @@ object PmActivityEmbedding {
         )
 
         val alwaysExpandActivities = listOf(
+            PlaylistDetailActivity::class.java,
+            WyPlaylistDetailActivity::class.java,
+            MusicServicePlaylistDetailActivity::class.java,
+            LocalPlaylistDetailActivity::class.java,
+            SearchActivity::class.java,
+            LovedSongsPlaylistActivity::class.java,
+            FavoriteArtistsActivity::class.java,
+            FavoritePlaylistsActivity::class.java,
+            LocalMusicActivity::class.java,
+            DownloadManagementActivity::class.java,
             PlayerActivity::class.java,
             SplashActivity::class.java,
             LoginActivity::class.java,

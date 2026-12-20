@@ -235,7 +235,7 @@ class LocalMusicActivity : BaseDownloadActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityLocalMusicBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
         if (savedInstanceState == null) {
             model.cloud = intent.getIntExtra(EXTRA_INITIAL_TAB, TAB_LOCAL) == TAB_CLOUD
         }
@@ -1553,7 +1553,8 @@ class LocalMusicActivity : BaseDownloadActivity() {
         private const val MAIN_DIM_ALPHA = 0.92f
 
         fun start(context: Context, initialTab: Int = TAB_LOCAL) {
-            AppActivityTransitions.startMiniPlayerPage(context, Intent(context, LocalMusicActivity::class.java).putExtra(EXTRA_INITIAL_TAB, initialTab))
+            val intent = Intent(context, LocalMusicActivity::class.java).putExtra(EXTRA_INITIAL_TAB, initialTab)
+            AppActivityTransitions.startDrawerPage(context, intent)
         }
     }
 }

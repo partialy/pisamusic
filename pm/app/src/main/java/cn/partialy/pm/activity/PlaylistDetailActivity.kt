@@ -95,7 +95,7 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityPlaylistDetailBinding.inflate(layoutInflater)
         headerController = PlaylistDetailHeaderController(binding.playlistHeader)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
         conversionCoordinator = OnlinePlaylistToLocalCoordinator(this, conversionViewModel)
 
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = false, lightNavigationBarIcons = true)
@@ -462,7 +462,7 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
                 putExtra(EXTRA_TRACK_COUNT, trackCount)
                 putExtra(EXTRA_PUBLIC_ONLY, publicOnly)
             }
-            AppActivityTransitions.startMiniPlayerPage(context, i)
+            AppActivityTransitions.startDrawerPage(context, i)
         }
     }
 }

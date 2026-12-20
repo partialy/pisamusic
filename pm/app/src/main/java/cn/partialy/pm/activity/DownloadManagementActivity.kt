@@ -151,7 +151,7 @@ class DownloadManagementActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityDownloadManagementBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
 
         if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_SHOW_COMPLETED, false)) {
             model.selectPage(1)
@@ -1034,18 +1034,13 @@ class DownloadManagementActivity : BaseActivity() {
         super.onDestroy()
     }
 
-    override fun finish() {
-        super.finish()
-        AppActivityTransitions.applyBack(this)
-    }
-
     private val Int.dp get() = (this * resources.displayMetrics.density + 0.5f).toInt()
 
     companion object {
         private const val EXTRA_SHOW_COMPLETED = "cn.partialy.pm.extra.SHOW_COMPLETED_DOWNLOADS"
 
         fun start(context: Context, showCompleted: Boolean = false) {
-            AppActivityTransitions.startMiniPlayerPage(
+            AppActivityTransitions.startDrawerPage(
                 context,
                 Intent(context, DownloadManagementActivity::class.java).putExtra(EXTRA_SHOW_COMPLETED, showCompleted),
             )

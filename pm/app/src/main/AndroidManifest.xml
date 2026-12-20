@@ -128,7 +128,7 @@
         <activity
             android:name=".activity.SearchActivity"
             android:label="@string/search"
-            android:theme="@style/Theme.Pm"
+            android:theme="@style/Theme.Pm.ActivityDrawer"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
@@ -302,24 +302,24 @@
         <activity
             android:name=".activity.PlaylistDetailActivity"
             android:exported="false"
-            android:theme="@style/Theme.Pm"
+            android:theme="@style/Theme.Pm.ActivityDrawer"
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".activity.MusicServicePlaylistDetailActivity"
             android:exported="false"
-            android:theme="@style/Theme.Pm"
+            android:theme="@style/Theme.Pm.ActivityDrawer"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".activity.WyPlaylistDetailActivity"
             android:exported="false"
-            android:theme="@style/Theme.Pm"
+            android:theme="@style/Theme.Pm.ActivityDrawer"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".activity.LovedSongsPlaylistActivity"
             android:exported="false"
-            android:theme="@style/Theme.Pm"
+            android:theme="@style/Theme.Pm.ActivityDrawer"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
@@ -343,7 +343,7 @@
         <activity
             android:name=".activity.FavoritePlaylistsActivity"
             android:exported="false"
-            android:theme="@style/Theme.Pm"
+            android:theme="@style/Theme.Pm.ActivityDrawer"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
@@ -355,7 +355,7 @@
         <activity
             android:name=".activity.LocalPlaylistDetailActivity"
             android:exported="false"
-            android:theme="@style/Theme.Pm"
+            android:theme="@style/Theme.Pm.ActivityDrawer"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
@@ -426,12 +426,13 @@
         <activity
             android:name=".activity.LocalMusicActivity"
             android:exported="false"
+            android:theme="@style/Theme.Pm.ActivityDrawer"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".activity.DownloadManagementActivity"
             android:exported="false"
-            android:theme="@style/Theme.Pm"
+            android:theme="@style/Theme.Pm.ActivityDrawer"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
@@ -532,7 +533,7 @@
         <activity android:name=".activity.AudioEffectModuleActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".activity.ArtistProfileActivity" android:exported="false" android:theme="@style/Theme.Pm" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".activity.ArtistAlbumDetailActivity" android:exported="false" android:theme="@style/Theme.Pm" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".activity.FavoriteArtistsActivity" android:exported="false" android:theme="@style/Theme.Pm" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".activity.FavoriteArtistsActivity" android:exported="false" android:theme="@style/Theme.Pm.ActivityDrawer" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".activity.ListeningFootprintActivity" android:exported="false" android:theme="@style/Theme.Pm" />
         <activity android:name=".activity.ArtistSongBatchActivity" android:exported="false" android:theme="@style/Theme.Pm" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".activity.ImConversationListActivity" android:exported="false" android:theme="@style/Theme.Pm" android:windowSoftInputMode="adjustResize" />

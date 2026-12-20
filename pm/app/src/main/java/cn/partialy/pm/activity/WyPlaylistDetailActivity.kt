@@ -103,7 +103,7 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityPlaylistDetailBinding.inflate(layoutInflater)
         headerController = PlaylistDetailHeaderController(binding.playlistHeader)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
         conversionCoordinator = OnlinePlaylistToLocalCoordinator(this, conversionViewModel)
 
         if (!parseIntentArgs()) return
@@ -479,7 +479,7 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
                 putExtra(EXTRA_STORAGE_TYPE, storageType.name)
                 putExtra(EXTRA_PUBLIC_ONLY, publicOnly)
             }
-            AppActivityTransitions.startMiniPlayerPage(context, i)
+            AppActivityTransitions.startDrawerPage(context, i)
         }
     }
 }
