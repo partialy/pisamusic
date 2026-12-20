@@ -34,6 +34,7 @@ import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.network.repository.SystemRepository
 import cn.partialy.pm.player.MusicController
 import cn.partialy.pm.player.history.QueueOriginMetadata
+import cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics
 import cn.partialy.pm.ui.dialog.ListenTogetherBottomSheet
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.dialog.PmSlotDialog
@@ -48,6 +49,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kotlin.math.roundToInt
 
 /**
  * 发现页 Tab 0：Admin 下发积木流（含公告、轮播、萤火 Top 3、听歌足迹、一起听、常用入口、热搜、新歌、FAQ）。
@@ -73,6 +75,7 @@ class DiscoverFeedSubFragment : Fragment(), DiscoverBlockCallbacks {
     private var listenTogetherSheet: ListenTogetherBottomSheet? = null
     private var topInsetPx: Int = 0
     private var bottomInsetPx: Int = 0
+    private var horizontalSafeInsets: Pair<Int, Int> = 0 to 0
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -128,6 +131,11 @@ class DiscoverFeedSubFragment : Fragment(), DiscoverBlockCallbacks {
 
     private fun observeHostInsets() {
         val host = parentFragment as? DiscoverTabHost ?: return
+        binding.root.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
+            if (_binding != null && (r - l != oldR - oldL || b - t != oldB - oldT)) {
+                applyRecyclerPadding()
+            }
+        }
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
@@ -142,16 +150,43 @@ class DiscoverFeedSubFragment : Fragment(), DiscoverBlockCallbacks {
                         applyRecyclerPadding()
                     }
                 }
+                launch {
+                    host.horizontalSafeInsetFlow.collectLatest { safeInsets ->
+                        horizontalSafeInsets = safeInsets
+                        applyRecyclerPadding()
+                    }
+                }
             }
         }
     }
 
     private fun applyRecyclerPadding() {
         val b = _binding ?: return
-        val density = resources.displayMetrics.density
+        val ctx = context ?: return
+        val dm = resources.displayMetrics
+        val density = dm.density
+        val rootW = b.root.width.takeIf { it > 0 } ?: dm.widthPixels
+        val rootH = b.root.height.takeIf { it > 0 } ?: dm.heightPixels
+        val useTabletWidePad = PmAdaptiveMetrics.shouldUseTabletWideHorizontalPadding(
+            containerWidthPx = rootW,
+            windowHeightPx = rootH,
+            isLandscape = PmAdaptiveMetrics.isLandscape(ctx),
+            density = density,
+        )
+        // 各积木卡片自身已含 16dp 左右 padding，平板横屏额外补齐 20dp 至首页 36dp 基线。
+        val extraSidePad = if (useTabletWidePad) {
+            ((PmAdaptiveMetrics.TABLET_WIDE_HORIZONTAL_PADDING_DP - 16) * density).roundToInt()
+        } else {
+            0
+        }
         val topPad = topInsetPx + (8 * density).toInt()
         val bottomPad = bottomInsetPx + (12 * density).toInt()
-        b.discoverRecycler.setPadding(0, topPad, 0, bottomPad)
+        b.discoverRecycler.setPadding(
+            horizontalSafeInsets.first + extraSidePad,
+            topPad,
+            horizontalSafeInsets.second + extraSidePad,
+            bottomPad,
+        )
         b.discoverSwipeRefresh.setProgressViewOffset(false, topPad, topPad + (48 * density).toInt())
     }
 

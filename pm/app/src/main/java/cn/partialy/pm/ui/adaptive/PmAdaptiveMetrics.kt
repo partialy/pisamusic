@@ -32,6 +32,7 @@ object PmAdaptiveMetrics {
     const val PLAYER_COMPACT_LANDSCAPE_HEIGHT_DP = 500f
     const val HOME_LANDSCAPE_FEATURE_SPLIT_MIN_WIDTH_DP = 540f
     const val HOME_TABLET_THREE_CARD_MIN_WIDTH_DP = 720f
+    const val TABLET_WIDE_HORIZONTAL_PADDING_DP = 36
     const val CLOUD_TWO_COLUMN_MIN_WIDTH_DP = 600f
     const val SETTINGS_CONTENT_MAX_WIDTH_DP = 720f
     const val SETTINGS_HOME_MAX_WIDTH_DP = 960f
@@ -364,6 +365,21 @@ object PmAdaptiveMetrics {
         val heightDp = windowHeightPx / density
         return widthDp >= HOME_TABLET_THREE_CARD_MIN_WIDTH_DP && heightDp >= 500f
     }
+
+    /**
+     * 平板横屏页面统一宽边距（36dp）判定：与 `layout-w720dp-h500dp-land` 断点及首页顶栏对齐。
+     */
+    fun shouldUseTabletWideHorizontalPadding(
+        containerWidthPx: Int,
+        windowHeightPx: Int,
+        isLandscape: Boolean,
+        density: Float,
+    ): Boolean = shouldUseHomeTabletThreeCardRow(
+        containerWidthPx = containerWidthPx,
+        windowHeightPx = windowHeightPx,
+        isLandscape = isLandscape,
+        density = density,
+    )
 
     /**
      * 平板横屏首页三卡同行尺寸计算：目标宽度比例 1.75 : 1 : 1，并贴合每日推荐 800:250 比例避免 Lottie 裁切。

@@ -68,6 +68,7 @@ class CloudMusicFragment : Fragment() {
     private var recentPlaybackState: SongListPlaybackState = SongListPlaybackState()
     private var latestState: CloudMusicUiState? = null
     private var twoColumnActive: Boolean? = null
+    private var horizontalSafeInsets: Pair<Int, Int> = 0 to 0
 
     private val submissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -137,16 +138,9 @@ class CloudMusicFragment : Fragment() {
                     }
                 }
                 launch {
-                    host.horizontalSafeInsetFlow.collectLatest { (safeLeft, safeRight) ->
-                        if (binding.cloudMusicScrollView.paddingLeft != safeLeft ||
-                            binding.cloudMusicScrollView.paddingRight != safeRight
-                        ) {
-                            binding.cloudMusicScrollView.updatePadding(
-                                left = safeLeft,
-                                right = safeRight,
-                            )
-                            syncResponsiveColumns()
-                        }
+                    host.horizontalSafeInsetFlow.collectLatest { safeInsets ->
+                        horizontalSafeInsets = safeInsets
+                        syncResponsiveColumns()
                     }
                 }
             }
@@ -157,8 +151,8 @@ class CloudMusicFragment : Fragment() {
     }
 
     private fun setupResponsiveColumns() {
-        binding.cloudMusicScrollView.addOnLayoutChangeListener { _, l, _, r, _, oldL, _, oldR, _ ->
-            if (_binding != null && (r - l != oldR - oldL)) {
+        binding.cloudMusicScrollView.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
+            if (_binding != null && (r - l != oldR - oldL || b - t != oldB - oldT)) {
                 syncResponsiveColumns()
             }
         }
@@ -170,11 +164,38 @@ class CloudMusicFragment : Fragment() {
         val ctx = context ?: return
         val dm = resources.displayMetrics
         val density = dm.density
-        val contentW = (b.cloudMusicScrollView.width - b.cloudMusicScrollView.paddingLeft - b.cloudMusicScrollView.paddingRight)
-            .takeIf { it > 0 } ?: dm.widthPixels
+        val rootW = b.root.width.takeIf { it > 0 } ?: dm.widthPixels
+        val rootH = b.root.height.takeIf { it > 0 } ?: dm.heightPixels
+        val isLandscape = PmAdaptiveMetrics.isLandscape(ctx)
+
+        val useTabletWidePad = PmAdaptiveMetrics.shouldUseTabletWideHorizontalPadding(
+            containerWidthPx = rootW,
+            windowHeightPx = rootH,
+            isLandscape = isLandscape,
+            density = density,
+        )
+        val baseItemMarginPx = resources.getDimensionPixelSize(R.dimen.pm_page_content_start)
+        val extraPadPx = if (useTabletWidePad) {
+            ((PmAdaptiveMetrics.TABLET_WIDE_HORIZONTAL_PADDING_DP * density).roundToInt() - baseItemMarginPx)
+                .coerceAtLeast(0)
+        } else {
+            0
+        }
+        val targetLeft = horizontalSafeInsets.first + extraPadPx
+        val targetRight = horizontalSafeInsets.second + extraPadPx
+        if (b.cloudMusicScrollView.paddingLeft != targetLeft ||
+            b.cloudMusicScrollView.paddingRight != targetRight
+        ) {
+            b.cloudMusicScrollView.updatePadding(
+                left = targetLeft,
+                right = targetRight,
+            )
+        }
+
+        val contentW = (rootW - targetLeft - targetRight).coerceAtLeast(1)
         val twoCol = PmAdaptiveMetrics.shouldUseCloudTwoColumn(
             containerWidthPx = contentW,
-            isLandscape = PmAdaptiveMetrics.isLandscape(ctx),
+            isLandscape = isLandscape,
             density = density,
         )
         if (twoColumnActive == twoCol) return
@@ -379,6 +400,7 @@ class CloudMusicFragment : Fragment() {
         recentPlaybackState = SongListPlaybackState()
         latestState = null
         twoColumnActive = null
+        horizontalSafeInsets = 0 to 0
         _binding = null
         super.onDestroyView()
     }

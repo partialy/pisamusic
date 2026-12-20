@@ -10,6 +10,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
+import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
@@ -22,6 +23,7 @@ import cn.partialy.pm.activity.MainActivity
 import cn.partialy.pm.activity.SearchActivity
 import cn.partialy.pm.databinding.FragmentDiscoverNativeBinding
 import cn.partialy.pm.network.auth.AccountSessionStore
+import cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics
 import cn.partialy.pm.ui.discover.qa.DiscoverFaqSubFragment
 import cn.partialy.pm.ui.discover.qa.DiscoverFaqViewModel
 import cn.partialy.pm.ui.drawer.SidebarMenuRepository
@@ -69,6 +71,9 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
 
     private val _bottomChromeInsetFlow = MutableStateFlow(0)
     override val bottomChromeInsetFlow: StateFlow<Int> = _bottomChromeInsetFlow.asStateFlow()
+
+    private val _horizontalSafeInsetFlow = MutableStateFlow(0 to 0)
+    override val horizontalSafeInsetFlow: StateFlow<Pair<Int, Int>> = _horizontalSafeInsetFlow.asStateFlow()
 
     private val accountChangedListener: () -> Unit = {
         viewLifecycleOwner.lifecycleScope.launch {
@@ -179,20 +184,54 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
 
     private fun setupInsets(root: View) {
         val baseHeaderHeightPx = resources.getDimensionPixelSize(R.dimen.home_header_bar_height)
+        root.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
+            if (_binding != null && (r - l != oldR - oldL || b - t != oldB - oldT)) {
+                applyHeaderHorizontalPadding()
+            }
+        }
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
-            statusBarTopPx = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
+            statusBarTopPx = bars.top
+            val safeLeft = maxOf(bars.left, cutout.left)
+            val safeRight = maxOf(bars.right, cutout.right)
             _binding?.let { b ->
                 if (b.statusBarSpacer.layoutParams.height != statusBarTopPx) {
                     b.statusBarSpacer.updateLayoutParams { height = statusBarTopPx }
                 }
                 topChromeHeightPx = statusBarTopPx + baseHeaderHeightPx
                 _topChromeInsetFlow.value = topChromeHeightPx
+                _horizontalSafeInsetFlow.value = safeLeft to safeRight
+                applyHeaderHorizontalPadding()
                 updateGlassBounds()
                 syncHeaderGlass(notifyBackdrop = true)
             }
             insets
         }
         ViewCompat.requestApplyInsets(root)
+    }
+
+    private fun applyHeaderHorizontalPadding() {
+        val b = _binding ?: return
+        val ctx = context ?: return
+        val dm = resources.displayMetrics
+        val density = dm.density
+        val rootW = b.root.width.takeIf { it > 0 } ?: dm.widthPixels
+        val rootH = b.root.height.takeIf { it > 0 } ?: dm.heightPixels
+        val useTabletWidePad = PmAdaptiveMetrics.shouldUseTabletWideHorizontalPadding(
+            containerWidthPx = rootW,
+            windowHeightPx = rootH,
+            isLandscape = PmAdaptiveMetrics.isLandscape(ctx),
+            density = density,
+        )
+        val (safeLeft, safeRight) = _horizontalSafeInsetFlow.value
+        val leftPad = if (useTabletWidePad) dp(PmAdaptiveMetrics.TABLET_WIDE_HORIZONTAL_PADDING_DP) else dp(18)
+        // 右侧 menuButton 自身含 9dp 内边距，平板横屏取 28dp 即可使视觉右缘对齐下方 36dp 基线。
+        val rightPad = if (useTabletWidePad) dp(PmAdaptiveMetrics.TABLET_WIDE_HORIZONTAL_PADDING_DP - 8) else dp(10)
+        b.headerBar.updatePadding(
+            left = leftPad + safeLeft,
+            right = rightPad + safeRight,
+        )
     }
 
     private fun setupHeaderActions() {

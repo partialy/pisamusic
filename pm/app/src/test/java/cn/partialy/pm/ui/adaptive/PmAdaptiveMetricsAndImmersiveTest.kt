@@ -373,4 +373,42 @@ class PmAdaptiveMetricsAndImmersiveTest {
         assertTrue(remainingForPair >= (352 * density).toInt())
         assertEquals(4, PmAdaptiveMetrics.computeMineTabletGallerySpanCount((648 * density).toInt(), density))
     }
+
+    @Test
+    fun tabletWideHorizontalPaddingMatchesHomeBreakpoint() {
+        val density = 2f
+        assertEquals(36, PmAdaptiveMetrics.TABLET_WIDE_HORIZONTAL_PADDING_DP)
+        assertTrue(
+            PmAdaptiveMetrics.shouldUseTabletWideHorizontalPadding(
+                containerWidthPx = (960 * density).toInt(),
+                windowHeightPx = (600 * density).toInt(),
+                isLandscape = true,
+                density = density,
+            ),
+        )
+        assertFalse(
+            PmAdaptiveMetrics.shouldUseTabletWideHorizontalPadding(
+                containerWidthPx = (800 * density).toInt(),
+                windowHeightPx = (390 * density).toInt(),
+                isLandscape = true,
+                density = density,
+            ),
+        )
+        assertFalse(
+            PmAdaptiveMetrics.shouldUseTabletWideHorizontalPadding(
+                containerWidthPx = (600 * density).toInt(),
+                windowHeightPx = (960 * density).toInt(),
+                isLandscape = false,
+                density = density,
+            ),
+        )
+        assertFalse(
+            PmAdaptiveMetrics.shouldUseTabletWideHorizontalPadding(
+                containerWidthPx = (420 * density).toInt(),
+                windowHeightPx = (600 * density).toInt(),
+                isLandscape = true,
+                density = density,
+            ),
+        )
+    }
 }

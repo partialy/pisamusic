@@ -30,6 +30,7 @@ import cn.partialy.pm.network.checkin.CheckinLogItemDto
 import cn.partialy.pm.network.checkin.CheckinRepository
 import cn.partialy.pm.network.checkin.CheckinRewardItemDto
 import cn.partialy.pm.network.checkin.CheckinStatusDto
+import cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics
 import cn.partialy.pm.ui.dialog.CheckinHistorySheet
 import cn.partialy.pm.ui.dialog.ExtraQuotaHistorySheet
 import cn.partialy.pm.download.quota.SongDownloadQuotaRepository
@@ -63,6 +64,7 @@ class DiscoverCheckinSubFragment : Fragment() {
 
     private var topInsetPx: Int = 0
     private var bottomInsetPx: Int = 0
+    private var horizontalSafeInsets: Pair<Int, Int> = 0 to 0
     private var selectedDayKey: String? = null
     private var lastRenderedState: DiscoverNativeUiState? = null
 
@@ -146,6 +148,11 @@ class DiscoverCheckinSubFragment : Fragment() {
 
     private fun observeHostInsets() {
         val host = parentFragment as? DiscoverTabHost ?: return
+        binding.root.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
+            if (_binding != null && (r - l != oldR - oldL || b - t != oldB - oldT)) {
+                applyScrollPadding()
+            }
+        }
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
@@ -160,15 +167,43 @@ class DiscoverCheckinSubFragment : Fragment() {
                         applyScrollPadding()
                     }
                 }
+                launch {
+                    host.horizontalSafeInsetFlow.collectLatest { safeInsets ->
+                        horizontalSafeInsets = safeInsets
+                        applyScrollPadding()
+                    }
+                }
             }
         }
     }
 
     private fun applyScrollPadding() {
         val b = _binding ?: return
+        val ctx = context ?: return
+        val dm = resources.displayMetrics
+        val density = dm.density
+        val rootW = b.root.width.takeIf { it > 0 } ?: dm.widthPixels
+        val rootH = b.root.height.takeIf { it > 0 } ?: dm.heightPixels
+        val useTabletWidePad = PmAdaptiveMetrics.shouldUseTabletWideHorizontalPadding(
+            containerWidthPx = rootW,
+            windowHeightPx = rootH,
+            isLandscape = PmAdaptiveMetrics.isLandscape(ctx),
+            density = density,
+        )
+        // 内容容器已含 16dp 左右 padding，平板横屏额外补齐 20dp 至首页 36dp 基线。
+        val extraSidePad = if (useTabletWidePad) {
+            dp(PmAdaptiveMetrics.TABLET_WIDE_HORIZONTAL_PADDING_DP - 16)
+        } else {
+            0
+        }
         val topPad = topInsetPx + dp(8)
         val bottomPad = bottomInsetPx + dp(18)
-        b.checkinScrollView.setPadding(0, topPad, 0, bottomPad)
+        b.checkinScrollView.setPadding(
+            horizontalSafeInsets.first + extraSidePad,
+            topPad,
+            horizontalSafeInsets.second + extraSidePad,
+            bottomPad,
+        )
         b.checkinSwipeRefresh.setProgressViewOffset(false, topPad, topPad + dp(48))
     }
 

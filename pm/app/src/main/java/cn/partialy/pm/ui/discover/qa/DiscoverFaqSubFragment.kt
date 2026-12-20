@@ -33,6 +33,7 @@ import cn.partialy.pm.databinding.FragmentDiscoverFaqBinding
 import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.network.qa.QaPublicListItemDto
 import cn.partialy.pm.network.qa.QaTimeFormatter
+import cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics
 import cn.partialy.pm.ui.discover.nativeui.DiscoverNativeFragment
 import cn.partialy.pm.ui.discover.nativeui.DiscoverSemanticPalette
 import cn.partialy.pm.ui.discover.nativeui.DiscoverTabHost
@@ -66,6 +67,7 @@ class DiscoverFaqSubFragment : Fragment() {
 
     private var topInsetPx: Int = 0
     private var bottomInsetPx: Int = 0
+    private var horizontalSafeInsets: Pair<Int, Int> = 0 to 0
     private var searchDebounceJob: Job? = null
     private var lastKnownLoggedIn: Boolean? = null
 
@@ -146,6 +148,11 @@ class DiscoverFaqSubFragment : Fragment() {
 
     private fun observeHostInsets() {
         val host = parentFragment as? DiscoverTabHost ?: return
+        binding.root.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
+            if (_binding != null && (r - l != oldR - oldL || b - t != oldB - oldT)) {
+                applyRecyclerPadding()
+            }
+        }
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
@@ -160,16 +167,43 @@ class DiscoverFaqSubFragment : Fragment() {
                         applyRecyclerPadding()
                     }
                 }
+                launch {
+                    host.horizontalSafeInsetFlow.collectLatest { safeInsets ->
+                        horizontalSafeInsets = safeInsets
+                        applyRecyclerPadding()
+                    }
+                }
             }
         }
     }
 
     private fun applyRecyclerPadding() {
         val b = _binding ?: return
-        val density = resources.displayMetrics.density
+        val ctx = context ?: return
+        val dm = resources.displayMetrics
+        val density = dm.density
+        val rootW = b.root.width.takeIf { it > 0 } ?: dm.widthPixels
+        val rootH = b.root.height.takeIf { it > 0 } ?: dm.heightPixels
+        val useTabletWidePad = PmAdaptiveMetrics.shouldUseTabletWideHorizontalPadding(
+            containerWidthPx = rootW,
+            windowHeightPx = rootH,
+            isLandscape = PmAdaptiveMetrics.isLandscape(ctx),
+            density = density,
+        )
+        // FAQ 条目自身已含 16dp 左右 padding，平板横屏额外补齐 20dp 至首页 36dp 基线。
+        val extraSidePad = if (useTabletWidePad) {
+            ((PmAdaptiveMetrics.TABLET_WIDE_HORIZONTAL_PADDING_DP - 16) * density).roundToInt()
+        } else {
+            0
+        }
         val topPad = topInsetPx + (8 * density).toInt()
         val bottomPad = bottomInsetPx + (16 * density).toInt()
-        b.faqRecycler.setPadding(0, topPad, 0, bottomPad)
+        b.faqRecycler.setPadding(
+            horizontalSafeInsets.first + extraSidePad,
+            topPad,
+            horizontalSafeInsets.second + extraSidePad,
+            bottomPad,
+        )
         b.faqSwipeRefresh.setProgressViewOffset(false, topPad, topPad + (48 * density).toInt())
     }
 
