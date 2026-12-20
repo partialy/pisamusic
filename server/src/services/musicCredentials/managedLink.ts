@@ -14,6 +14,7 @@ import { ensureKgCredentialDevice, isKgDeviceSource } from "./kgCredentialDevice
 import { resolveKgDfid, configuredKgDfid } from "../musicLinks/kgRegistration";
 import { nextSharedCredentialIndex } from "../musicLinks/cache";
 import { is20028Response, isKg20028Source, triggerAsync20028Disable } from "./kg20028Service";
+import { detectKgRuntimeInvalidReason, triggerAsyncKgRuntimeInvalidDisable } from "./kgRuntimeInvalidService";
 
 export type ManagedLinkOptions = {
   method?: "GET" | "POST";
@@ -52,7 +53,7 @@ function outcome(source: CredentialSource, reply: MusicLinkResponse, options?: M
   // 仅明确认证失败/限流/20028才切换，不把歌曲版权、会员或音质拒绝当作账号异常。
   const body = reply.body && typeof reply.body === "object" ? reply.body as Record<string, unknown> : {};
   if (isKg20028Source(source) && is20028Response(reply.body)) return "error_20028";
-  if (source === "kg-lite" && Number(body.error_code) === 20017) return "invalid";
+  if (detectKgRuntimeInvalidReason(source, reply.status, reply.body)) return "invalid";
   if (source === "wy" && Number(body.code) === 301) return "invalid";
   if (reply.status === 429) return "cooldown";
   if (reply.status !== 200 || body.success === false) return "failure";
@@ -153,6 +154,10 @@ export async function fetchManagedMusicLink(db: DbClient, source: CredentialSour
     } else if (result === "error_20028") {
       await store.recordAttempt(secret.row.id, secret.row.revision, "failure").catch(() => {});
       triggerAsync20028Disable(db, secret.row.id, source, reply.body);
+    } else if (result === "invalid" && isKg20028Source(source)) {
+      const invalidCode = detectKgRuntimeInvalidReason(source, reply.status, reply.body) ?? "error_20017";
+      await store.recordAttempt(secret.row.id, secret.row.revision, "invalid").catch(() => {});
+      triggerAsyncKgRuntimeInvalidDisable(db, secret.row.id, source, invalidCode, reply.status, reply.body);
     } else {
       await store.recordAttempt(secret.row.id, secret.row.revision, result).catch(() => {});
     }
