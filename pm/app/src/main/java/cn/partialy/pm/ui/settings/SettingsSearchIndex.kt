@@ -11,6 +11,7 @@ import cn.partialy.pm.network.config.MusicSourceRuntime
 
 object SettingsSearchIndex {
     const val EXTRA_ITEM = "settings_target_item"
+    internal const val EXTRA_ITEM_BLINK = "settings_target_item_blink"
     const val EXTRA_VIEW = "settings_target_view"
     data class Entry(val title: String, val path: String, val homeRow: Int? = null,
         val destination: Class<*>? = null, val itemId: String? = null, val targetView: Int? = null, val keywords: String = "", val dspPage: String? = null, val sheetTarget: Int? = null)

@@ -20,6 +20,7 @@ import cn.partialy.pm.ui.dialog.readMusicQualityAccessState
 import cn.partialy.pm.ui.dialog.showDownloadQualityPicker
 import cn.partialy.pm.player.SleepTimerManager
 import cn.partialy.pm.ui.settings.PlaybackSettingsControls
+import cn.partialy.pm.ui.settings.SettingsSearchIndex
 import cn.partialy.pm.ui.settings.SettingsTone
 import cn.partialy.pm.ui.settings.SubSettingsItem
 import cn.partialy.pm.ui.settings.SubSettingsSection
@@ -129,8 +130,13 @@ class PlaybackSettingsActivity : SubSettingsActivity() {
         private const val ITEM_PLAYBACK_QUALITY_WY = "playback_quality_wy"
         private const val ITEM_SLEEP_TIMER_CONFIG = "sleep_timer_config"
 
-        fun start(context: Context) {
-            context.startActivity(Intent(context, PlaybackSettingsActivity::class.java))
+        fun start(context: Context, highlightFailureHandling: Boolean = false) {
+            val target = Intent(context, PlaybackSettingsActivity::class.java)
+            if (highlightFailureHandling) {
+                target.putExtra(SettingsSearchIndex.EXTRA_ITEM, PlaybackSettingsControls.AUTO_SWITCH_LIST)
+                target.putExtra(SettingsSearchIndex.EXTRA_ITEM_BLINK, true)
+            }
+            context.startActivity(target)
             AppActivityTransitions.applyForward(context)
         }
     }

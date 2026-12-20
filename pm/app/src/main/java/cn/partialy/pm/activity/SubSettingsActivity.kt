@@ -177,7 +177,7 @@ abstract class SubSettingsActivity : BaseActivity() {
                 val delta = location[1] - listLocation[1] - binding.settingsList.paddingTop
                 if (delta > 0) binding.settingsList.scrollBy(0, delta)
                 pendingItem = null
-                pulse.show(row)
+                pulse.show(row, blink = intent.getBooleanExtra(SettingsSearchIndex.EXTRA_ITEM_BLINK, false))
             }
         }
         header?.refresh()

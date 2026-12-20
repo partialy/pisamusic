@@ -1237,7 +1237,8 @@
     <string name="cache_limit_auto_current">当前上限：自动（当前 %1$d MB）</string>
     <string name="cache_limit_custom_mb">自定义（MB）</string>
     <string name="cache_limit_auto_percent">自动（剩余空间的10%）</string>
-    <string name="network_local_mode_message">网络不佳，先听听本地音乐吧。</string>
+    <string name="playback_link_failed_message">获取链接失败。先听听其他歌曲吧，或前往设置选择播放失败后的操作。</string>
+    <string name="playback_link_failed_open_settings">打开设置</string>
     <string name="network_switched_list">网络不佳，已自动切换到%1$s歌曲。</string>
     <string name="network_list_local">本地</string>
     <string name="network_list_cached">已缓存</string>

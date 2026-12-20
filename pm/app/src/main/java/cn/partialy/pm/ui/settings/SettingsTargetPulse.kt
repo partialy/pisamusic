@@ -11,15 +11,16 @@ import cn.partialy.pm.R
 class SettingsTargetPulse {
     private var animator: ValueAnimator? = null
 
-    fun show(row: View) {
+    fun show(row: View, blink: Boolean = false) {
         cancel()
         if (row.width <= 0 || row.height <= 0) return
         val color = ContextCompat.getColor(row.context, R.color.search_brand)
         val marker = ColorDrawable(color)
         marker.setBounds(0, 0, row.width, row.height)
-        marker.alpha = 40
+        val alphaFrames = if (blink) intArrayOf(0, 60, 0, 60, 0) else intArrayOf(40, 40, 0)
+        marker.alpha = alphaFrames.first()
         row.overlay.add(marker)
-        animator = ValueAnimator.ofInt(40, 40, 0).apply {
+        animator = ValueAnimator.ofInt(*alphaFrames).apply {
             duration = 1600L
             addUpdateListener { marker.alpha = it.animatedValue as Int }
             doOnEnd { row.overlay.remove(marker) }
