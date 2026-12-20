@@ -157,7 +157,7 @@ class AccountProfileActivity : BaseActivity() {
         views = AccountProfileViews(
             refreshedView?.binding?.root ?: ActivityAccountProfileBinding.inflate(layoutInflater).root,
         )
-        setContentView(views.root)
+        setDrawerContentView(views.root, savedInstanceState)
         super.onCreate(savedInstanceState)
         draftOwnerId = savedInstanceState?.getString(STATE_DRAFT_OWNER)
         savedProfile = AccountProfileDraft.fromBundle(savedInstanceState?.getBundle(STATE_SAVED_PROFILE))
@@ -958,8 +958,7 @@ class AccountProfileActivity : BaseActivity() {
         private const val AVATAR_UPLOAD_TIMEOUT_MS = 90_000L
 
         fun start(context: Context) {
-            context.startActivity(Intent(context, AccountProfileActivity::class.java))
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(context, Intent(context, AccountProfileActivity::class.java), useMiniPlayerTransition = false)
         }
     }
 }

@@ -39,6 +39,7 @@ abstract class SubSettingsActivity : BaseActivity() {
         get() = ::layoutMode.isInitialized && layoutMode == SettingsPrefs.LayoutMode.Refreshed
 
     protected abstract val settingsPageTitle: CharSequence
+    protected open val openAsDrawer = false
 
     protected abstract fun createSettingsSections(): List<SubSettingsSection>
 
@@ -63,7 +64,7 @@ abstract class SubSettingsActivity : BaseActivity() {
             R.layout.activity_sub_settings_refreshed else R.layout.activity_sub_settings
         binding = Views(layoutInflater.inflate(layout, null) as ViewGroup)
         pendingItem = if (savedInstanceState == null) intent.getStringExtra(SettingsSearchIndex.EXTRA_ITEM) else null
-        setContentView(binding.root)
+        if (openAsDrawer) setDrawerContentView(binding.root, savedInstanceState) else setContentView(binding.root)
         super.onCreate(savedInstanceState)
 
         if (layoutMode == SettingsPrefs.LayoutMode.Classic) {

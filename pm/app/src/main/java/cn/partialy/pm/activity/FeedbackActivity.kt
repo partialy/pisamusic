@@ -164,7 +164,7 @@ class FeedbackActivity : BaseActivity() {
         layoutMode = SettingsPrefs.getLayoutMode(this)
         if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
             val rb = ActivityFeedbackRefreshedBinding.inflate(layoutInflater)
-            setContentView(rb.root)
+            setDrawerContentView(rb.root, savedInstanceState)
             super.onCreate(savedInstanceState)
             header = SettingsHeaderController(
                 activity = this,
@@ -189,7 +189,7 @@ class FeedbackActivity : BaseActivity() {
             views.attachLogsRow.setOnClickListener { views.attachLogsSwitch.toggle() }
         } else {
             val cb = ActivityFeedbackBinding.inflate(layoutInflater)
-            setContentView(cb.root)
+            setDrawerContentView(cb.root, savedInstanceState)
             super.onCreate(savedInstanceState)
             val isNight =
                 (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
@@ -287,16 +287,25 @@ class FeedbackActivity : BaseActivity() {
     private fun requestLogin() {
         pendingOpenHistoryAfterLogin = false
         PmMessage.info(this, getString(R.string.feedback_login_required_submit))
-        loginLauncher.launch(Intent(this, LoginActivity::class.java))
+        launchLogin()
     }
 
     private fun openHistory() {
         if (!isLoggedIn()) {
             pendingOpenHistoryAfterLogin = true
-            loginLauncher.launch(Intent(this, LoginActivity::class.java))
+            launchLogin()
             return
         }
         FeedbackHistoryActivity.start(this)
+    }
+
+    private fun launchLogin() {
+        val intent = LoginActivity.createIntent(this, preferDrawer = isInActivityDrawer)
+        if (isInActivityDrawer) {
+            AppActivityTransitions.launchDrawerPage(this, loginLauncher, intent)
+        } else {
+            loginLauncher.launch(intent)
+        }
     }
 
     private fun isLoggedIn(): Boolean = AccountSessionStore.read(this).loggedIn
@@ -755,20 +764,15 @@ class FeedbackActivity : BaseActivity() {
         private const val QUALITY_UNLOCK_TYPE = "account"
 
         fun start(context: Context) {
-            context.startActivity(Intent(context, FeedbackActivity::class.java))
-            AppActivityTransitions.applyForward(context)
+            val intent = Intent(context, FeedbackActivity::class.java)
+            AppActivityTransitions.startDrawerPage(context, intent, useMiniPlayerTransition = false)
         }
 
         fun startForQualityUnlock(context: Context) {
-            context.startActivity(
-                Intent(context, FeedbackActivity::class.java)
-                    .putExtra(EXTRA_INITIAL_TYPE, QUALITY_UNLOCK_TYPE)
-                    .putExtra(
-                        EXTRA_INITIAL_MESSAGE,
-                        context.getString(R.string.feedback_quality_unlock_hint),
-                    ),
-            )
-            AppActivityTransitions.applyForward(context)
+            val intent = Intent(context, FeedbackActivity::class.java)
+                .putExtra(EXTRA_INITIAL_TYPE, QUALITY_UNLOCK_TYPE)
+                .putExtra(EXTRA_INITIAL_MESSAGE, context.getString(R.string.feedback_quality_unlock_hint))
+            AppActivityTransitions.startDrawerPage(context, intent, useMiniPlayerTransition = false)
         }
     }
 }

@@ -122,7 +122,7 @@
             android:name=".activity.CloudMusicSubmissionActivity"
             android:exported="false"
             android:label="@string/cloud_music_submission_title"
-            android:theme="@style/Theme.Pm"
+            android:theme="@style/Theme.Pm.ActivityDrawer"
             android:windowSoftInputMode="adjustResize" />
         
         <activity
@@ -136,6 +136,22 @@
             android:windowSoftInputMode="adjustResize"
             android:label="@string/settings"
             android:theme="@style/Theme.Pm" />
+        <activity
+            android:name=".activity.SidebarSettingsActivity"
+            android:exported="false"
+            android:label="@string/settings"
+            android:theme="@style/Theme.Pm.ActivityDrawer"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".activity.SidebarLoginActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Pm.ActivityDrawer"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".activity.SidebarConversationsActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Pm.ActivityDrawer"
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".activity.PlaybackSettingsActivity"
@@ -167,7 +183,7 @@
             android:name=".activity.DownloadSettingsActivity"
             android:exported="false"
             android:label="下载设置"
-            android:theme="@style/Theme.Pm" />
+            android:theme="@style/Theme.Pm.ActivityDrawer" />
 
         <activity
             android:name=".activity.AppearanceSettingsActivity"
@@ -203,7 +219,7 @@
         <activity
             android:name=".activity.AccountProfileActivity"
             android:exported="false"
-            android:theme="@style/Theme.Pm"
+            android:theme="@style/Theme.Pm.ActivityDrawer"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
@@ -226,7 +242,7 @@
         <activity
             android:name=".activity.WebContentActivity"
             android:exported="false"
-            android:theme="@style/Theme.Pm"
+            android:theme="@style/Theme.Pm.ActivityDrawer"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
@@ -244,25 +260,25 @@
         <activity
             android:name=".activity.setting.SettingAnnouncementsActivity"
             android:exported="false"
-            android:theme="@style/Theme.Pm"
+            android:theme="@style/Theme.Pm.ActivityDrawer"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".notification.NotificationCenterActivity"
             android:exported="false"
-            android:theme="@style/Theme.Pm"
+            android:theme="@style/Theme.Pm.ActivityDrawer"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".activity.setting.SettingAboutActivity"
             android:exported="false"
-            android:theme="@style/Theme.Pm"
+            android:theme="@style/Theme.Pm.ActivityDrawer"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".activity.FeedbackActivity"
             android:exported="false"
-            android:theme="@style/Theme.Pm"
+            android:theme="@style/Theme.Pm.ActivityDrawer"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
@@ -273,7 +289,7 @@
         <activity
             android:name=".activity.DataManagementActivity"
             android:exported="false"
-            android:theme="@style/Theme.Pm" />
+            android:theme="@style/Theme.Pm.ActivityDrawer" />
 
         <activity
             android:name=".activity.CacheManagementActivity"
@@ -337,7 +353,7 @@
         <activity
             android:name=".activity.CloudMusicSearchActivity"
             android:exported="false"
-            android:theme="@style/Theme.Pm"
+            android:theme="@style/Theme.Pm.ActivityDrawer"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
@@ -397,19 +413,19 @@
         <activity
             android:name=".activity.CredentialContributionLoginActivity"
             android:exported="false"
-            android:theme="@style/Theme.Pm"
+            android:theme="@style/Theme.Pm.ActivityDrawer"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".activity.ConceptVipActivity"
             android:exported="false"
-            android:theme="@style/Theme.Pm"
+            android:theme="@style/Theme.Pm.ActivityDrawer"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".activity.ThirdPartyAccountsActivity"
             android:exported="false"
-            android:theme="@style/Theme.Pm"
+            android:theme="@style/Theme.Pm.ActivityDrawer"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
@@ -531,7 +547,7 @@
         <activity android:name=".activity.DiagnosticsSettingsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".activity.AudioEffectAdvancedActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".activity.AudioEffectModuleActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".activity.ArtistProfileActivity" android:exported="false" android:theme="@style/Theme.Pm" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".activity.ArtistProfileActivity" android:exported="false" android:theme="@style/Theme.Pm.ActivityDrawer" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".activity.ArtistAlbumDetailActivity" android:exported="false" android:theme="@style/Theme.Pm" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".activity.FavoriteArtistsActivity" android:exported="false" android:theme="@style/Theme.Pm.ActivityDrawer" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".activity.ListeningFootprintActivity" android:exported="false" android:theme="@style/Theme.Pm" />
@@ -539,7 +555,7 @@
         <activity android:name=".activity.ImConversationListActivity" android:exported="false" android:theme="@style/Theme.Pm" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".activity.ImArchivedConversationsActivity" android:exported="false" android:theme="@style/Theme.Pm" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".activity.ImChatActivity" android:exported="false" android:theme="@style/Theme.Pm" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".activity.LanLinkActivity" android:exported="false" android:theme="@style/Theme.Pm" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".activity.LanLinkActivity" android:exported="false" android:theme="@style/Theme.Pm.ActivityDrawer" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.imageeditor.PmImageEditorActivity" android:exported="false" android:theme="@style/Theme.Pm" />
 
         <provider

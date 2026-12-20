@@ -76,11 +76,11 @@ class DataManagementActivity : BaseActivity() {
         if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
             val rb = ActivityDataManagementRefreshedBinding.inflate(layoutInflater)
             refreshedBinding = rb
-            setContentView(rb.root)
+            setDrawerContentView(rb.root, savedInstanceState)
         } else {
             val cb = ActivityDataManagementBinding.inflate(layoutInflater)
             classicBinding = cb
-            setContentView(cb.root)
+            setDrawerContentView(cb.root, savedInstanceState)
         }
         super.onCreate(savedInstanceState)
 
@@ -476,13 +476,8 @@ class DataManagementActivity : BaseActivity() {
     companion object {
         fun start(context: Context) {
             val intent = Intent(context, DataManagementActivity::class.java)
-            context.startActivity(intent)
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(context, intent, useMiniPlayerTransition = false)
         }
     }
 
-    override fun finish() {
-        super.finish()
-        AppActivityTransitions.applyBack(this)
-    }
 }

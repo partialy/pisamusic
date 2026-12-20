@@ -65,31 +65,31 @@ internal object PmPageActionRouter {
             if (AccountSessionStore.read(ctx.activity).loggedIn) {
                 cn.partialy.pm.notification.NotificationCenterActivity.start(ctx.activity)
             } else {
-                LoginActivity.start(ctx.activity)
+                LoginActivity.start(ctx.activity, preferDrawer = ctx.preferDrawer)
             }
         },
         "contact_author" to { ctx, _ ->
             if (AccountSessionStore.read(ctx.activity).loggedIn) {
-                ImConversationListActivity.start(ctx.activity)
+                ImConversationListActivity.start(ctx.activity, preferDrawer = ctx.preferDrawer)
             } else {
-                LoginActivity.start(ctx.activity)
+                LoginActivity.start(ctx.activity, preferDrawer = ctx.preferDrawer)
             }
         },
         "profile" to { ctx, _ ->
             if (AccountSessionStore.read(ctx.activity).loggedIn) {
                 AccountProfileActivity.start(ctx.activity)
             } else {
-                LoginActivity.start(ctx.activity)
+                LoginActivity.start(ctx.activity, preferDrawer = ctx.preferDrawer)
             }
         },
         "edit_profile" to { ctx, _ ->
             if (AccountSessionStore.read(ctx.activity).loggedIn) {
                 AccountProfileActivity.start(ctx.activity)
             } else {
-                LoginActivity.start(ctx.activity)
+                LoginActivity.start(ctx.activity, preferDrawer = ctx.preferDrawer)
             }
         },
-        "login" to { ctx, _ -> LoginActivity.start(ctx.activity) },
+        "login" to { ctx, _ -> LoginActivity.start(ctx.activity, preferDrawer = ctx.preferDrawer) },
         "register" to { ctx, _ -> AccountAssistActivity.start(ctx.activity, AccountAssistActivity.MODE_REGISTER) },
         "reset_password" to { ctx, _ -> AccountAssistActivity.start(ctx.activity, AccountAssistActivity.MODE_RESET) },
         "feedback" to { ctx, _ -> FeedbackActivity.start(ctx.activity) },
@@ -191,12 +191,12 @@ internal object PmPageActionRouter {
             }
             launch(ctx.activity, DevDebugActivity::class.java)
         },
-        "settings" to { ctx, _ -> SettingsActivity.start(ctx.activity) },
+        "settings" to { ctx, _ -> SettingsActivity.start(ctx.activity, preferDrawer = ctx.preferDrawer) },
         "account_settings" to { ctx, _ ->
             if (AccountSessionStore.read(ctx.activity).loggedIn) {
                 AccountProfileActivity.start(ctx.activity)
             } else {
-                LoginActivity.start(ctx.activity)
+                LoginActivity.start(ctx.activity, preferDrawer = ctx.preferDrawer)
             }
         },
         "playback_settings" to { ctx, _ -> PlaybackSettingsActivity.start(ctx.activity) },
@@ -249,7 +249,6 @@ internal object PmPageActionRouter {
     }
 
     private fun launch(activity: Activity, page: Class<out Activity>) {
-        activity.startActivity(Intent(activity, page))
-        AppActivityTransitions.applyForward(activity)
+        AppActivityTransitions.startConfiguredPage(activity, Intent(activity, page))
     }
 }

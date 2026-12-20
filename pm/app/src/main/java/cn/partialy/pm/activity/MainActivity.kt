@@ -942,12 +942,12 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
                 if (AccountSessionStore.read(this).loggedIn) {
                     AccountProfileActivity.start(this)
                 } else {
-                    LoginActivity.start(this)
+                    LoginActivity.start(this, preferDrawer = true)
                 }
             }
         }
         inflated.drawerSettingsButton.setOnClickListener {
-            runDrawerAction { SettingsActivity.start(this) }
+            runDrawerAction { SettingsActivity.start(this, preferDrawer = true) }
         }
         inflated.drawerHeaderScanButton.setOnClickListener { startDrawerQrScan() }
         inflated.drawerScanButton.setOnClickListener { startDrawerQrScan() }
@@ -966,7 +966,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             runDrawerAction { CredentialContributionLoginActivity.start(this) }
         }
         inflated.drawerContactAuthorRow.setOnClickListener {
-            runDrawerAction { ImConversationListActivity.start(this) }
+            runDrawerAction { ImConversationListActivity.start(this, preferDrawer = true) }
         }
         inflated.drawerNotificationsRow.setOnClickListener {
             runDrawerAction { cn.partialy.pm.notification.NotificationCenterActivity.start(this) }

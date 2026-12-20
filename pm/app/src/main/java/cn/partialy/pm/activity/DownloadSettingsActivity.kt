@@ -45,6 +45,7 @@ import cn.partialy.pm.download.storage.*
 
 @AndroidEntryPoint
 class DownloadSettingsActivity : SubSettingsActivity() {
+    override val openAsDrawer = true
     override val settingsPageTitle: CharSequence by lazy { getString(R.string.settings_download_title) }
 
     private var directoryBusy = false
@@ -542,8 +543,8 @@ class DownloadSettingsActivity : SubSettingsActivity() {
         private const val ITEM_WRITE_LYRICS = "write_lyrics"
 
         fun start(context: Context) {
-            context.startActivity(Intent(context, DownloadSettingsActivity::class.java))
-            AppActivityTransitions.applyForward(context)
+            val intent = Intent(context, DownloadSettingsActivity::class.java)
+            AppActivityTransitions.startDrawerPage(context, intent, useMiniPlayerTransition = false)
         }
     }
 }

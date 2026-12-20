@@ -124,7 +124,7 @@ class NotificationCenterActivity : BaseActivity() {
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = !isDark, lightNavigationBarIcons = !isDark)
 
         binding = ActivityNotificationCenterBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
         onBackPressedDispatcher.addCallback(this, backCallback)
 
         setupInsets()
@@ -858,8 +858,8 @@ class NotificationCenterActivity : BaseActivity() {
         private const val VIEW_TYPE_FOOTER = 2
 
         fun start(activity: Activity) {
-            activity.startActivity(Intent(activity, NotificationCenterActivity::class.java))
-            AppActivityTransitions.applyForward(activity)
+            val intent = Intent(activity, NotificationCenterActivity::class.java)
+            AppActivityTransitions.startDrawerPage(activity, intent, useMiniPlayerTransition = false)
         }
     }
 }

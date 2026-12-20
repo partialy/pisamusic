@@ -49,7 +49,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
-class SettingsActivity : BaseActivity() {
+open class SettingsActivity : BaseActivity() {
+    protected open val openAsDrawer = false
     private lateinit var binding: SettingsHomeViews
     private lateinit var layoutMode: SettingsPrefs.LayoutMode
     private var header: SettingsHeaderController? = null
@@ -68,7 +69,7 @@ class SettingsActivity : BaseActivity() {
             R.layout.activity_settings_refreshed else R.layout.activity_settings
         binding = SettingsHomeViews(layoutInflater.inflate(layout, null) as ViewGroup)
         // 在调用 super.onCreate 之前设置 contentView，这样父类就能找到根视图
-        setContentView(binding.root)
+        if (openAsDrawer) setDrawerContentView(binding.root, savedInstanceState) else setContentView(binding.root)
         // 调用父类的 onCreate，它会添加悬浮按钮
         super.onCreate(savedInstanceState)
 
@@ -111,10 +112,7 @@ class SettingsActivity : BaseActivity() {
     }
 
     private fun openPage(page: Class<*>) {
-        startActivity(Intent(this, page))
-        if (!isSplitActive) {
-            AppActivityTransitions.applyForward(this)
-        }
+        AppActivityTransitions.startConfiguredPage(this, Intent(this, page), animate = !isSplitActive)
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
@@ -544,7 +542,11 @@ class SettingsActivity : BaseActivity() {
 
 
     companion object {
-        fun start(context: Context) {
+        fun start(context: Context, preferDrawer: Boolean = false) {
+            if (preferDrawer && AppActivityTransitions.canOpenDrawer(context)) {
+                AppActivityTransitions.startDrawerPage(context, Intent(context, SidebarSettingsActivity::class.java))
+                return
+            }
             val intent = Intent(context, SettingsActivity::class.java)
             context.startActivity(intent)
             // 设置启动动画
@@ -552,8 +554,4 @@ class SettingsActivity : BaseActivity() {
         }
     }
 
-    override fun finish() {
-        super.finish()
-        AppActivityTransitions.applyBack(this)
-    }
 } 

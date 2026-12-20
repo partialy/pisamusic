@@ -31,6 +31,7 @@ import cn.partialy.pm.activity.BluetoothLyricDevicesActivity
 import cn.partialy.pm.activity.BluetoothLyricSettingsActivity
 import cn.partialy.pm.activity.CacheManagementActivity
 import cn.partialy.pm.activity.CloudMusicSubmissionActivity
+import cn.partialy.pm.activity.CloudMusicSearchActivity
 import cn.partialy.pm.activity.ConceptVipActivity
 import cn.partialy.pm.activity.CredentialContributionLoginActivity
 import cn.partialy.pm.activity.CustomSourceActivity
@@ -73,6 +74,9 @@ import cn.partialy.pm.activity.SearchActivity
 import cn.partialy.pm.activity.ServiceInterceptActivity
 import cn.partialy.pm.activity.SettingsActivity
 import cn.partialy.pm.activity.ShareDetailActivity
+import cn.partialy.pm.activity.SidebarConversationsActivity
+import cn.partialy.pm.activity.SidebarLoginActivity
+import cn.partialy.pm.activity.SidebarSettingsActivity
 import cn.partialy.pm.activity.SongCommentsActivity
 import cn.partialy.pm.activity.SplashActivity
 import cn.partialy.pm.activity.StatusBarLyricSettingsActivity
@@ -175,17 +179,12 @@ object PmActivityEmbedding {
         }
 
         val mainSecondaries = listOf(
-            ArtistProfileActivity::class.java,
             ArtistAlbumDetailActivity::class.java,
-            CloudMusicSubmissionActivity::class.java,
             ListeningFootprintActivity::class.java,
-            NotificationCenterActivity::class.java,
             ShareDetailActivity::class.java,
             HomePlaylistExploreActivity::class.java,
             HomePlaylistListActivity::class.java,
             SongCommentsActivity::class.java,
-            LanLinkActivity::class.java,
-            WebContentActivity::class.java,
         )
 
         val settingsSecondaries = listOf(
@@ -199,12 +198,10 @@ object PmActivityEmbedding {
             BluetoothLyricSettingsActivity::class.java,
             BluetoothLyricDevicesActivity::class.java,
             LyricColorPresetsActivity::class.java,
-            DownloadSettingsActivity::class.java,
             AppearanceSettingsActivity::class.java,
             PlayerSettingsActivity::class.java,
             PlayerThemeActivity::class.java,
             DataSettingsActivity::class.java,
-            DataManagementActivity::class.java,
             FavoritesSyncSettingsActivity::class.java,
             CacheManagementActivity::class.java,
             PlaybackCacheSongsActivity::class.java,
@@ -214,12 +211,7 @@ object PmActivityEmbedding {
             CustomSourceActivity::class.java,
             AudioAnalysisActivity::class.java,
             PermissionSettingsActivity::class.java,
-            FeedbackActivity::class.java,
             FeedbackHistoryActivity::class.java,
-            SettingAnnouncementsActivity::class.java,
-            SettingAboutActivity::class.java,
-            AccountProfileActivity::class.java,
-            ThirdPartyAccountsActivity::class.java,
             DevDebugActivity::class.java,
             NfcCenterActivity::class.java,
             NfcWriteActivity::class.java,
@@ -241,6 +233,22 @@ object PmActivityEmbedding {
             FavoritePlaylistsActivity::class.java,
             LocalMusicActivity::class.java,
             DownloadManagementActivity::class.java,
+            ArtistProfileActivity::class.java,
+            CloudMusicSearchActivity::class.java,
+            CloudMusicSubmissionActivity::class.java,
+            AccountProfileActivity::class.java,
+            ThirdPartyAccountsActivity::class.java,
+            SidebarLoginActivity::class.java,
+            SidebarConversationsActivity::class.java,
+            SidebarSettingsActivity::class.java,
+            NotificationCenterActivity::class.java,
+            FeedbackActivity::class.java,
+            LanLinkActivity::class.java,
+            SettingAnnouncementsActivity::class.java,
+            SettingAboutActivity::class.java,
+            DownloadSettingsActivity::class.java,
+            DataManagementActivity::class.java,
+            WebContentActivity::class.java,
             PlayerActivity::class.java,
             SplashActivity::class.java,
             LoginActivity::class.java,

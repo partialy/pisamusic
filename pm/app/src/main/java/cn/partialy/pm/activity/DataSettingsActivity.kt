@@ -10,7 +10,9 @@ import dagger.hilt.android.AndroidEntryPoint
 class DataSettingsActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        startActivity(Intent(this, DataManagementActivity::class.java).putExtras(intent))
+        AppActivityTransitions.startDrawerPage(
+            this, Intent(this, DataManagementActivity::class.java).putExtras(intent), useMiniPlayerTransition = false,
+        )
         finish()
     }
 

@@ -223,23 +223,25 @@ class CloudMusicFragment : Fragment() {
         }
 
         cloudMusicSubmitCard.setOnClickListener {
-            submissionLauncher.launch(
+            AppActivityTransitions.launchDrawerPage(
+                requireActivity(),
+                submissionLauncher,
                 CloudMusicSubmissionActivity.createIntent(
                     requireContext(),
                     CloudMusicSubmissionSection.SUBMIT,
                 ),
             )
-            AppActivityTransitions.applyForward(requireActivity())
         }
 
         cloudMusicHistoryCard.setOnClickListener {
-            submissionLauncher.launch(
+            AppActivityTransitions.launchDrawerPage(
+                requireActivity(),
+                submissionLauncher,
                 CloudMusicSubmissionActivity.createIntent(
                     requireContext(),
                     CloudMusicSubmissionSection.HISTORY,
                 ),
             )
-            AppActivityTransitions.applyForward(requireActivity())
         }
 
         cloudMusicViewAllButton.setOnClickListener {
