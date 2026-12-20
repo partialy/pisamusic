@@ -12,10 +12,10 @@ import { randomUUID } from "node:crypto";
 import { getAppDb } from "../../db/appDb";
 import { readAppConfigWithDb } from "../../db/system/systemConfigStore";
 import type { DbClient, DbTransaction } from "../../db/core/types";
-import { addContributionValidationLog, forUpdate, readContribution } from "../../db/musicContributionStore";
+import { addContributionValidationLog, credentialCipherContext, forUpdate, readContribution } from "../../db/musicContributionStore";
 import { lockContributionUser, syncContributorCounts } from "../../db/musicContributorStore";
 import { MusicCredentialStore } from "../../db/musicCredentialStore";
-import { beijingDay, nextContributionPatrolAt, readContributionPolicy } from "../../db/system/credentialContributionPolicyStore";
+import { beijingDay, contributionDefaults, nextContributionPatrolAt, readContributionPolicy } from "../../db/system/credentialContributionPolicyStore";
 import { parseKg20028TestHashes, readCredentialSettings } from "../../db/system/musicCredentialSettingsStore";
 import { buildMusicLinkTarget, objectValue } from "../musicLinks/adapter";
 import { buildKgLiteLinkTarget, extractKgLiteMediaUrl } from "../musicLinks/kgLiteProtocol";
@@ -24,6 +24,7 @@ import { sendTemplatedNotification } from "../notificationService";
 import { pauseBoundRefreshTask, syncBoundRefreshTask } from "./credentialRefreshSchedule";
 import { ensureKgCredentialDevice } from "./kgCredentialDevice";
 import type { CredentialSource } from "./pool";
+import { decryptCredential } from "./secret";
 
 const HASH_PATTERN = /^[a-f0-9]{32}$/i;
 const APPEAL_COOLDOWN_MS = 15_000;
@@ -323,6 +324,140 @@ export function disableCredentialFor20028(
   },
 ) {
   return db.transaction(tx => disableCredentialFor20028InTx(tx, credentialId, options));
+}
+
+export class Restore20028Error extends Error {
+  constructor(
+    message: string,
+    public readonly status = 400,
+  ) {
+    super(message);
+  }
+}
+
+export async function restoreCredentialFor20028InTx(
+  tx: DbTransaction,
+  credentialId: string,
+  options: {
+    actor?: string;
+    reason?: string;
+    detail?: Record<string, unknown>;
+    recheckHour?: number;
+    now?: number;
+  } = {},
+): Promise<{ restored: boolean; alreadyNormal: boolean }> {
+  const now = options.now ?? Date.now();
+  const initial = await tx.queryOne<{
+    id: string;
+    source: CredentialSource;
+    submitted_by_user_id: string | null;
+  }>("SELECT id,source,submitted_by_user_id FROM music_source_credentials WHERE id=?", [credentialId]);
+  if (!initial) {
+    throw new Restore20028Error("账号不存在", 404);
+  }
+  if (!isKg20028Source(initial.source)) {
+    throw new Restore20028Error("仅酷狗（KG）和酷狗概念版（KL）支持此操作", 400);
+  }
+  const userId = initial.submitted_by_user_id;
+  if (userId) {
+    await lockContributionUser(tx, userId);
+  }
+  const current = await tx.queryOne<{
+    id: string;
+    source: CredentialSource;
+    name: string;
+    cookie_encrypted: string;
+    enabled: number;
+    revision: number;
+    last_error: string | null;
+    submitted_by_user_id: string | null;
+  }>(
+    "SELECT id,source,name,cookie_encrypted,enabled,revision,last_error,submitted_by_user_id FROM music_source_credentials WHERE id=?" + forUpdate(tx),
+    [credentialId],
+  );
+  if (!current) {
+    throw new Restore20028Error("账号不存在", 404);
+  }
+  if (!isKg20028Source(current.source)) {
+    throw new Restore20028Error("仅酷狗（KG）和酷狗概念版（KL）支持此操作", 400);
+  }
+
+  const contribState = userId ? await readContribution(tx, credentialId) : null;
+  if (userId && contribState) {
+    if (contribState.withdrawn_at != null) {
+      throw new Restore20028Error("该投稿已撤回，无法解除禁用", 409);
+    }
+    if (contribState.review_status !== "approved") {
+      throw new Restore20028Error("该投稿尚未审核通过，无法解除禁用", 409);
+    }
+  }
+
+  const has20028Error = current.last_error === "error_20028" || contribState?.check_status === "error_20028";
+  if (Number(current.enabled) === 1 && !has20028Error) {
+    return { restored: false, alreadyNormal: true };
+  }
+
+  const nextRevision = Number(current.revision) + 1;
+  const reason = options.reason || "管理员排查确认正常，已解除 20028 禁用";
+  const cookie = decryptCredential(current.cookie_encrypted, credentialCipherContext(current.source, credentialId));
+  await tx.execute(
+    "UPDATE music_source_credentials SET enabled=1,status='healthy',cooldown_until=NULL,last_error=NULL,revision=?,updated_at=? WHERE id=?",
+    [nextRevision, now, credentialId],
+  );
+  await syncBoundRefreshTask(
+    tx,
+    { id: current.id, name: current.name, source: current.source, enabled: 1, revision: nextRevision },
+    cookie,
+    { create: true },
+  );
+  await tx.execute(
+    "INSERT INTO music_source_credential_logs(id,credential_id,source,event,result,summary,created_at) VALUES(?,?,?,?,?,?,?)",
+    [randomUUID(), credentialId, current.source, "status", "success", reason.slice(0, 255), now],
+  );
+
+  if (userId) {
+    const recheckHour = options.recheckHour ?? contributionDefaults.recheckHour;
+    if (contribState) {
+      await tx.execute(
+        "UPDATE music_credential_contributions SET check_status='passed',next_check_at=?,checked_at=?,check_failures=0,manual_disabled=0,updated_at=? WHERE credential_id=?",
+        [nextContributionPatrolAt(now, recheckHour), now, now, credentialId],
+      );
+    }
+    await addContributionValidationLog(tx, {
+      credentialId,
+      userId,
+      source: current.source,
+      trigger: "admin_20028_restore",
+      result: "passed",
+      reason,
+      actor: options.actor,
+      detail: { ...(options.detail ?? {}), restored: true, cleared20028: true },
+      now,
+    });
+    await completeNotificationActionInTx(tx, {
+      userId,
+      actionKey: buildAppeal20028ActionKey(credentialId),
+      label: "已启用",
+      completedAt: now,
+    });
+    await syncContributorCounts(tx, userId, now, true);
+  }
+
+  return { restored: true, alreadyNormal: false };
+}
+
+export async function restoreCredentialFor20028(
+  db: DbClient,
+  credentialId: string,
+  options: {
+    actor?: string;
+    reason?: string;
+    detail?: Record<string, unknown>;
+    now?: number;
+  } = {},
+) {
+  const policy = await readContributionPolicy(db);
+  return db.transaction(tx => restoreCredentialFor20028InTx(tx, credentialId, { ...options, recheckHour: policy.recheckHour }));
 }
 
 /** 取链运行时命中 20028 后异步触发：幂等禁用并向投稿者发送站内通知（自建不发通知）。 */

@@ -150,6 +150,11 @@ export interface Disable20028Result {
   notified: boolean;
   credential: CredentialRow | null;
 }
+export interface Restore20028Result {
+  restored: boolean;
+  alreadyNormal: boolean;
+  credential: CredentialRow | null;
+}
 export const checkCredential20028 = (id: string, hash?: string, signal?: AbortSignal) =>
   request<Kg20028ProbeAttempt>("/" + encodeURIComponent(id) + "/check-20028", {
     method: "POST",
@@ -159,6 +164,12 @@ export const checkCredential20028 = (id: string, hash?: string, signal?: AbortSi
   });
 export const disableCredential20028 = (id: string, body?: { hash?: string; reason?: string }) =>
   request<Disable20028Result>("/" + encodeURIComponent(id) + "/disable-20028", {
+    method: "POST",
+    body: JSON.stringify(body ?? {}),
+    cache: "no-store",
+  });
+export const restoreCredential20028 = (id: string, body?: { hash?: string; reason?: string }) =>
+  request<Restore20028Result>("/" + encodeURIComponent(id) + "/restore-20028", {
     method: "POST",
     body: JSON.stringify(body ?? {}),
     cache: "no-store",

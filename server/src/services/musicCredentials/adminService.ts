@@ -5,7 +5,7 @@ import { readAppConfig } from "../../db/configStore";
 import { beijingDay } from "../../db/system/credentialContributionPolicyStore";
 import { MusicCredentialStore } from "../../db/musicCredentialStore";
 import { readCredentialSettings, validateCredentialSettings, writeCredentialSettings, parseKg20028TestHashes } from "../../db/system/musicCredentialSettingsStore";
-import { disableCredentialFor20028, isKg20028Source, probeCredential20028Single } from "./kg20028Service";
+import { Restore20028Error, disableCredentialFor20028, isKg20028Source, probeCredential20028Single, restoreCredentialFor20028 } from "./kg20028Service";
 import {
   contributionLoginSources, readGlobalContributionLoginMode, readLoginSettings,
   supportsClientContribution, supportsServerContribution, validateGlobalContributionLoginMode, writeGlobalContributionLoginMode,
@@ -243,6 +243,34 @@ export async function disableAdminCredential20028(id: string, body: unknown, act
     ...result,
     credential: await new MusicCredentialStore(db).read(id),
   };
+}
+
+export async function restoreAdminCredential20028(id: string, body: unknown, actor: string) {
+  const input = body && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : {};
+  const db = getAppDb();
+  const row = await new MusicCredentialStore(db).read(id);
+  if (!row) throw new CredentialAdminError("账号不存在", 404);
+  if (!isKg20028Source(row.source)) throw new CredentialAdminError("仅酷狗（KG）和酷狗概念版（KL）支持此操作", 400);
+  const reason = typeof input.reason === "string" && input.reason.trim()
+    ? input.reason.trim().slice(0, 200)
+    : "管理员排查确认正常，已解除 20028 禁用";
+  const hash = typeof input.hash === "string" && input.hash.trim() ? input.hash.trim().toUpperCase() : undefined;
+  try {
+    const result = await restoreCredentialFor20028(db, id, {
+      actor,
+      reason,
+      detail: hash ? { hash } : undefined,
+    });
+    return {
+      ...result,
+      credential: await new MusicCredentialStore(db).read(id),
+    };
+  } catch (error) {
+    if (error instanceof Restore20028Error) {
+      throw new CredentialAdminError(error.message, error.status);
+    }
+    throw error;
+  }
 }
 
 export async function getAdminCredentialDiagnostic(id: string) {
