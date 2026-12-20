@@ -1,6 +1,7 @@
 package cn.partialy.pm.ui.widget
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -82,6 +83,24 @@ class PmFeatheredGlassView @JvmOverloads constructor(
             invalidate()
         }
 
+    internal var liquidGlassEnabled: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            lastRecordedWidth = 0
+            notifyBackdropChanged()
+        }
+
+    internal var liquidCornerRadiusPx: Float = Float.MAX_VALUE
+        set(value) {
+            if (abs(field - value) < 0.5f) return
+            field = value
+            if (liquidGlassEnabled) {
+                liquidEffectDirty = true
+                notifyBackdropChanged()
+            }
+        }
+
     /** 是否开启衔接处边缘羽化（关闭后底缘平整收口） */
     var edgeFeatherEnabled: Boolean = true
         set(value) {
@@ -151,6 +170,13 @@ class PmFeatheredGlassView @JvmOverloads constructor(
     private var backdropExcludeView: View? = null
     private var blurNode: RenderNode? = null
     private var blurSupported: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    private var liquidGlassSupported: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    private var drawsLiquidGlass: Boolean = false
+    private var liquidLightDirX: Float = PmGlassLightController.DEFAULT_X
+    private var liquidLightDirY: Float = PmGlassLightController.DEFAULT_Y
+    private var liquidIsNight: Boolean = false
+    private var liquidEffectDirty: Boolean = false
+    internal var onBackdropRecorded: (() -> Unit)? = null
     private var blurDirty: Boolean = true
     private var isRecordingBackdrop: Boolean = false
     private var lastRecordedWidth: Int = 0
@@ -188,7 +214,7 @@ class PmFeatheredGlassView @JvmOverloads constructor(
 
     private val preDrawListener = ViewTreeObserver.OnPreDrawListener {
         val sourceDirty = isBackdropSourceDirty()
-        if (frostedGlassEnabled && (blurDirty || sourceDirty) && glassProgress > 0.001f && isShown && width > 0 && height > 0) {
+        if (frostedGlassEnabled && (blurDirty || liquidEffectDirty || sourceDirty) && glassProgress > 0.001f && isShown && width > 0 && height > 0) {
             if (blurSupported && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 recordBackdropIfNeeded()
             }
@@ -221,9 +247,9 @@ class PmFeatheredGlassView @JvmOverloads constructor(
         featherHeightDp = SettingsPrefs.getHeaderFeatherHeightDp(context)
     }
 
-    /** 从「外观设置」同步底栏磨砂开关、边缘羽化开关与 10–40dp 羽化程度。 */
+    /** 经典通栏在选择液态玻璃时使用磨砂，羽化继续由外观设置控制。 */
     fun applyBottomNavAppearanceFromPrefs() {
-        frostedGlassEnabled = SettingsPrefs.isBottomNavFrostedGlassEnabled(context)
+        frostedGlassEnabled = SettingsPrefs.getBottomNavEffect(context) != SettingsPrefs.BottomNavEffect.Classic
         edgeFeatherEnabled = SettingsPrefs.isHeaderEdgeFeatherEnabled(context)
         featherHeightDp = SettingsPrefs.getHeaderFeatherHeightDp(context)
     }
@@ -241,11 +267,24 @@ class PmFeatheredGlassView @JvmOverloads constructor(
     }
 
     fun setSurfaceColors(@ColorInt tintColor: Int, @ColorInt fallbackColor: Int) {
+        if (liquidGlassEnabled && glassTintColor != tintColor) {
+            lastRecordedWidth = 0
+            notifyBackdropChanged()
+        }
         glassTintColor = tintColor
         fallbackBaseColor = fallbackColor
         tintPaint.color = tintColor
         solidPaint.color = fallbackColor
         cachedFallbackKey = null
+        invalidate()
+    }
+
+    internal fun updateLiquidLightDirection(dx: Float, dy: Float) {
+        if (!liquidGlassEnabled || !drawsLiquidGlass) return
+        if (abs(liquidLightDirX - dx) < 0.005f && abs(liquidLightDirY - dy) < 0.005f) return
+        liquidLightDirX = dx
+        liquidLightDirY = dy
+        liquidEffectDirty = true
         invalidate()
     }
 
@@ -272,6 +311,7 @@ class PmFeatheredGlassView @JvmOverloads constructor(
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         blurDirty = true
+        if (liquidGlassEnabled) lastRecordedWidth = 0
         cachedFallbackKey = null
     }
 
@@ -335,21 +375,23 @@ class PmFeatheredGlassView @JvmOverloads constructor(
         val isNoneFeather = featherEdge == FeatherEdge.NONE
         val drawTop = if (isTopFeather) (height - totalH).coerceAtLeast(0f) else 0f
         val drawBottom = drawTop + totalH
+        val nodeScale = if (drawsLiquidGlass) 1f else DOWNSAMPLE_FACTOR
+        val nodeBleed = if (drawsLiquidGlass) LIQUID_BLEED_DP * density else blurRadiusPx
 
         val saveCount = canvas.saveLayerAlpha(0f, drawTop, w, drawBottom, layerAlpha)
         try {
-            // 1. 裁剪至有效显示高度并绘制实时模糊节点（含 blurBleed 余量，避免边缘采样缺失）
+            // 1. 裁剪至有效显示高度并绘制实时模糊/透镜节点（液态模式 1:1 分辨率，磨砂 2× 降采样）
             canvas.save()
             canvas.clipRect(0f, drawTop, w, drawBottom)
             if (isTopFeather || isNoneFeather) {
-                canvas.translate(0f, drawTop - blurRadiusPx)
+                canvas.translate(0f, drawTop - nodeBleed)
             }
-            canvas.scale(DOWNSAMPLE_FACTOR, DOWNSAMPLE_FACTOR)
+            canvas.scale(nodeScale, nodeScale)
             canvas.drawRenderNode(node)
             canvas.restore()
 
-            // 2. 叠加官网同款 75% 清透底色
-            canvas.drawRect(0f, drawTop, w, drawBottom, tintPaint)
+            // 磨砂在画布上叠加底色，液态玻璃由着色器着色后再绘制边缘高光。
+            if (!drawsLiquidGlass) canvas.drawRect(0f, drawTop, w, drawBottom, tintPaint)
 
             // 3. 边缘羽化开启时，在羽化区应用平滑 Alpha 遮罩
             if (featherPx > 0.5f && !isNoneFeather) {
@@ -472,11 +514,14 @@ class PmFeatheredGlassView @JvmOverloads constructor(
         val effectiveTotalH = resolveEffectiveTotalHeight(effectiveFeatherHeightPx)
         if (effectiveTotalH <= 0.5f) return
 
+        val useLiquid = shouldUseLiquidLens()
+        val sampleScale = if (useLiquid) 1f else DOWNSAMPLE_FACTOR
+        val bleedPx = if (useLiquid) LIQUID_BLEED_DP * density else blurRadiusPx
         val isTopFeather = featherEdge == FeatherEdge.TOP
         val isNoneFeather = featherEdge == FeatherEdge.NONE
         val drawTop = if (isTopFeather) (height - effectiveTotalH).coerceAtLeast(0f) else 0f
-        val bleedTop = if (isTopFeather || isNoneFeather) blurRadiusPx else 0f
-        val bleedBottom = if (!isTopFeather) blurRadiusPx else 0f
+        val bleedTop = if (isTopFeather || isNoneFeather) bleedPx else 0f
+        val bleedBottom = if (!isTopFeather) bleedPx else 0f
         val captureTopInSelf = drawTop - bleedTop
         val excludeBranch = backdropExcludeView
         val desiredCaptureH = effectiveTotalH + bleedTop + bleedBottom
@@ -485,15 +530,43 @@ class PmFeatheredGlassView @JvmOverloads constructor(
         } else {
             desiredCaptureH.coerceAtLeast(1f)
         }
-        val nodeW = ceil(width / DOWNSAMPLE_FACTOR).toInt().coerceAtLeast(1)
-        val nodeH = ceil(captureHeightPx / DOWNSAMPLE_FACTOR).toInt().coerceAtLeast(1)
+        val nodeW = ceil(width / sampleScale).toInt().coerceAtLeast(1)
+        val nodeH = ceil(captureHeightPx / sampleScale).toInt().coerceAtLeast(1)
+        val nightNow = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        val nightChanged = useLiquid && liquidIsNight != nightNow
+        if (nightChanged) {
+            liquidIsNight = nightNow
+        }
 
         val node = blurNode ?: RenderNode("PmFeatheredGlassBlur").also { blurNode = it }
-        if (nodeW != lastRecordedWidth || nodeH != lastRecordedHeight) {
+        if (nodeW != lastRecordedWidth || nodeH != lastRecordedHeight || liquidEffectDirty || nightChanged) {
             node.setPosition(0, 0, nodeW, nodeH)
-            val scaledRadius = (blurRadiusPx / DOWNSAMPLE_FACTOR).coerceAtLeast(1f)
+            val lens = if (useLiquid && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                try {
+                    PmBottomNavLens.create(
+                        width = width / sampleScale,
+                        height = effectiveTotalH / sampleScale,
+                        captureHeight = nodeH.toFloat(),
+                        top = bleedTop / sampleScale,
+                        density = density / sampleScale,
+                        isNight = nightNow,
+                        lightDirX = liquidLightDirX,
+                        lightDirY = liquidLightDirY,
+                        tint = glassTintColor,
+                        cornerRadiusPx = liquidCornerRadiusPx / sampleScale,
+                    )
+                } catch (_: IllegalArgumentException) {
+                    liquidGlassSupported = false
+                    null
+                }
+            } else {
+                null
+            }
+            drawsLiquidGlass = lens != null
+            liquidEffectDirty = false
+            val scaledRadius = (blurRadiusPx / sampleScale).coerceAtLeast(1f)
             node.setRenderEffect(
-                RenderEffect.createBlurEffect(scaledRadius, scaledRadius, Shader.TileMode.CLAMP),
+                lens ?: RenderEffect.createBlurEffect(scaledRadius, scaledRadius, Shader.TileMode.CLAMP),
             )
             lastRecordedWidth = nodeW
             lastRecordedHeight = nodeH
@@ -509,7 +582,7 @@ class PmFeatheredGlassView @JvmOverloads constructor(
         val recordingCanvas = node.beginRecording(nodeW, nodeH)
         try {
             recordingCanvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
-            recordingCanvas.scale(1f / DOWNSAMPLE_FACTOR, 1f / DOWNSAMPLE_FACTOR)
+            recordingCanvas.scale(1f / sampleScale, 1f / sampleScale)
             val translateY = dy - captureTopInSelf
             recordingCanvas.translate(dx, translateY)
             val clipLeft = -dx
@@ -538,7 +611,11 @@ class PmFeatheredGlassView @JvmOverloads constructor(
             node.endRecording()
             isRecordingBackdrop = false
         }
+        onBackdropRecorded?.invoke()
     }
+
+    private fun shouldUseLiquidLens(): Boolean =
+        liquidGlassEnabled && liquidGlassSupported && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 
     private fun resolveEffectiveTotalHeight(featherPx: Float): Float {
         val desired = if (activeSolidHeightPx > 0f) {
@@ -668,6 +745,8 @@ class PmFeatheredGlassView @JvmOverloads constructor(
             blurNode?.discardDisplayList()
         }
         blurNode = null
+        drawsLiquidGlass = false
+        liquidEffectDirty = false
         lastRecordedWidth = 0
         lastRecordedHeight = 0
     }
@@ -676,5 +755,6 @@ class PmFeatheredGlassView @JvmOverloads constructor(
         const val DEFAULT_BLUR_DP = 12f
         const val DEFAULT_FEATHER_DP = 16f
         private const val DOWNSAMPLE_FACTOR = 2f
+        private const val LIQUID_BLEED_DP = 4f
     }
 }

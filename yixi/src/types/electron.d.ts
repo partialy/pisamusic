@@ -279,6 +279,8 @@ type BootstrapConfig = {
       feedBaseUrl: string;
       checkOnStartup: boolean;
       startupDelayMs: number;
+      backupDownloadAvailable?: boolean;
+      backupFeedBaseUrl?: string;
     };
   };
 };
@@ -289,6 +291,8 @@ type StartupServiceState = {
   deviceId: string;
   accountBanMessage?: string;
 };
+
+type UpdaterDownloadRoute = "primary" | "backup";
 
 type UpdaterStatus =
   | "idle"
@@ -319,6 +323,8 @@ type UpdaterState = {
   error: string;
   manual: boolean;
   simulated?: boolean;
+  backupDownloadAvailable?: boolean;
+  downloadRoute?: UpdaterDownloadRoute | null;
 };
 
 type Announcement = import("./announcement").Announcement;
@@ -878,7 +884,7 @@ type ElectronIpcApi = {
   getUpdaterState: () => Promise<UpdaterState>;
   checkForUpdates: (options?: { manual?: boolean }) => Promise<UpdaterState>;
   simulateCheckForUpdates: () => Promise<UpdaterState>;
-  downloadUpdate: () => Promise<UpdaterState>;
+  downloadUpdate: (options?: { route?: UpdaterDownloadRoute }) => Promise<UpdaterState>;
   quitAndInstallUpdate: () => Promise<void>;
   onUpdaterState: (callback: (state: UpdaterState) => void) => () => void;
   onHideWindow: (cb: () => void) => () => void;
@@ -989,6 +995,7 @@ type ElectronIpcApi = {
     reason?: string;
   }) => Promise<import("./im").ImMuteInfo & { userId: string }>;
   unmuteImUser: (userId: string) => Promise<{ userId: string; removed: boolean }>;
+  getImUserDetail: (userId: string) => Promise<import("./im").ImUserDetailDto>;
   connectImSocket: () => Promise<{ ok: boolean; msg?: string }>;
   disconnectImSocket: () => Promise<boolean>;
   syncImSocket: (params?: { offset?: number; limit?: number }) => Promise<import("./im").ImSocketAck<import("./im").ImSyncAckData>>;

@@ -166,7 +166,7 @@
       >
         <button
           type="button"
-          class="quality-pill mp-glass-btn"
+          class="quality-pill mp-glass-pill"
           :disabled="!qualityOptions.length"
           :title="currentQualityOption?.label || '选择音质'"
         >
@@ -242,10 +242,10 @@
           @click="showSequence = true"
         >
           <n-icon :component="PlayListIcon" :size="20" />
-          <span v-if="playlist.length > 0" class="count-badge">
-            {{ playlist.length > 999 ? "999+" : playlist.length }}
-          </span>
         </button>
+        <span v-if="playlist.length > 0" class="count-badge">
+          {{ playlist.length > 999 ? "999+" : playlist.length }}
+        </span>
       </div>
     </div>
 
@@ -619,7 +619,7 @@ const toggleMuted = () => {
     background: transparent;
     width: 36px;
     height: 36px;
-    border-radius: var(--radius-control);
+    border-radius: 50%;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -660,9 +660,9 @@ const toggleMuted = () => {
     gap: 16px;
 
     .mode-btn {
-      width: 32px;
-      height: 32px;
-      border-radius: var(--radius-control);
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
       color: rgba(255, 255, 255, 0.65);
 
       &:hover {
@@ -841,6 +841,7 @@ const toggleMuted = () => {
       position: absolute;
       top: -3px;
       right: -4px;
+      z-index: 2;
       min-width: 16px;
       height: 16px;
       padding: 0 4px;

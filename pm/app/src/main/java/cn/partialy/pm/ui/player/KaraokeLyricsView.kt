@@ -29,6 +29,7 @@ import cn.partialy.pm.ui.player.lyricstyle.LyricEffectRenderFrame
 import cn.partialy.pm.ui.player.lyricstyle.LyricEffectRendererRegistry
 import cn.partialy.pm.ui.player.lyricstyle.LyricEffectStyleId
 import cn.partialy.pm.ui.player.lyricstyle.LyricFrameRateLimiter
+import cn.partialy.pm.ui.player.lyricstyle.LyricIdleFramePolicy
 import cn.partialy.pm.ui.player.lyricstyle.LyricV2ScrollController
 import cn.partialy.pm.ui.player.lyricstyle.RowDualLayout
 import cn.partialy.pm.ui.player.lyricstyle.SecondaryLyricCanvasDrawer
@@ -63,7 +64,22 @@ class KaraokeLyricsView @JvmOverloads constructor(
 
     private val choreographer: Choreographer = Choreographer.getInstance()
     private var frameScheduled = false
+    private var boundaryWakeDueUptimeMs = 0L
     private lateinit var frameCallback: Choreographer.FrameCallback
+    private val boundaryWakeRunnable = Runnable {
+        boundaryWakeDueUptimeMs = 0L
+        if (!renderingActive || !isShown || windowVisibility != VISIBLE || !isPlaying) return@Runnable
+        val nowUptimeMs = SystemClock.uptimeMillis()
+        positionMs = positionProvider?.invoke()
+            ?: (anchorPositionMs + (nowUptimeMs - anchorUptimeMs).coerceAtLeast(0L))
+        val lineChanged = syncCurrentLineIndex(positionMs)
+        val interludeChanged = refreshInterlude()
+        if (lineChanged || interludeChanged) {
+            updateCascadeTarget(animateInterludes)
+            invalidate()
+        }
+        updateFrameScheduling(forceReschedule = true)
+    }
 
     private var baseLines: List<LyricLine> = emptyList()
     private var lines: List<LyricLine> = emptyList()
@@ -135,30 +151,16 @@ class KaraokeLyricsView @JvmOverloads constructor(
             if (isPlaying && lines.isNotEmpty() && currentIndex in lines.indices) {
                 positionMs = positionProvider?.invoke()
                     ?: (anchorPositionMs + (nowUptimeMs - anchorUptimeMs).coerceAtLeast(0L))
-                var lineAdvanced = false
-                val activeOutro = outroSpec
-                val resolvedIndex = if (activeOutro != null && positionMs >= activeOutro.startTimeMs && lines.isNotEmpty()) {
-                    lines.lastIndex
-                } else {
-                    LyricParser.findCurrentLine(baseLines, positionMs)?.index ?: currentIndex
-                }
-                if (resolvedIndex in lines.indices && resolvedIndex != currentIndex) {
-                    currentIndex = resolvedIndex
-                    lineAdvanced = true
-                }
+                val lineAdvanced = syncCurrentLineIndex(positionMs)
                 val previousInterlude = activeInterlude
                 val interludeChanged = refreshInterlude()
                 if (interludeChanged && previousInterlude != null && positionMs >= previousInterlude.endMs) {
-                    val afterInterludeIndex = LyricParser.findCurrentLine(lines, positionMs)?.index ?: currentIndex
-                    if (afterInterludeIndex in lines.indices && afterInterludeIndex != currentIndex) {
-                        currentIndex = afterInterludeIndex
-                        lineAdvanced = true
-                    }
+                    syncCurrentLineIndex(positionMs)
                 }
                 if (lineAdvanced || interludeChanged) {
                     updateCascadeTarget(animateInterludes)
                 }
-                needNextFrame = true
+                needNextFrame = shouldRunContinuousFrame()
             }
 
             if (browseController.isBrowsing) {
@@ -188,6 +190,8 @@ class KaraokeLyricsView @JvmOverloads constructor(
             }
             if (needNextFrame) {
                 ensureFrameScheduled()
+            } else if (isPlaying) {
+                scheduleBoundaryWake(forceReschedule = false)
             }
         }
     }
@@ -227,9 +231,7 @@ class KaraokeLyricsView @JvmOverloads constructor(
             }
             invalidate()
         }
-        if (isPlaying || hasActiveScrollAnimation() || browseController.hasActiveAnimation) {
-            ensureFrameScheduled()
-        }
+        updateFrameScheduling(forceReschedule = true)
     }
 
     val browsedLineIndex: Int
@@ -350,12 +352,7 @@ class KaraokeLyricsView @JvmOverloads constructor(
             return
         }
 
-        val shouldAnimate = renderingActive && (
-            isPlaying ||
-                hasActiveScrollAnimation() ||
-                browseController.hasActiveAnimation
-            )
-
+        val shouldAnimate = shouldRunContinuousFrame()
         if (shouldAnimate) {
             if (!wasPlaying || effectChanged) {
                 frameLimiter.reset()
@@ -363,9 +360,17 @@ class KaraokeLyricsView @JvmOverloads constructor(
             if (!frameScheduled) {
                 lastFrameTimeNanos = 0L
             }
+            clearBoundaryWake()
             ensureFrameScheduled()
         } else {
-            cancelFrame()
+            removeChoreographerFrame()
+            if (renderingActive && isPlaying) {
+                scheduleBoundaryWake(
+                    forceReschedule = linesChanged || lineChanged || interludeChanged || jumped || !wasPlaying,
+                )
+            } else {
+                clearBoundaryWake()
+            }
         }
 
         // 播放中常规 100ms 校准不额外打断 Choreographer 限帧节奏，仅在关键状态变化或暂停时立即重绘。
@@ -916,6 +921,105 @@ class KaraokeLyricsView @JvmOverloads constructor(
         }
     }
 
+    private fun syncCurrentLineIndex(timeMs: Long): Boolean {
+        val activeOutro = outroSpec
+        val resolvedIndex = if (activeOutro != null && timeMs >= activeOutro.startTimeMs && lines.isNotEmpty()) {
+            lines.lastIndex
+        } else {
+            val cur = currentIndex
+            if (cur in baseLines.indices) {
+                val curStart = baseLines[cur].startTime
+                val nextStart = baseLines.getOrNull(cur + 1)?.startTime ?: Long.MAX_VALUE
+                if (timeMs >= curStart && timeMs < nextStart) {
+                    cur
+                } else {
+                    val afterNextStart = baseLines.getOrNull(cur + 2)?.startTime ?: Long.MAX_VALUE
+                    if (cur + 1 in baseLines.indices && timeMs >= nextStart && timeMs < afterNextStart) {
+                        cur + 1
+                    } else {
+                        LyricParser.findCurrentLine(baseLines, timeMs)?.index ?: cur
+                    }
+                }
+            } else {
+                LyricParser.findCurrentLine(baseLines, timeMs)?.index ?: cur
+            }
+        }
+        if (resolvedIndex in lines.indices && resolvedIndex != currentIndex) {
+            currentIndex = resolvedIndex
+            return true
+        }
+        return false
+    }
+
+    private fun shouldRunContinuousFrame(): Boolean {
+        if (!renderingActive || !isShown || windowVisibility != VISIBLE) return false
+        val currentLine = lines.getOrNull(currentIndex)
+        val lineEndMs = if (currentLine != null) layoutEngine.resolveLineEndTimeMs(lines, currentIndex) else 0L
+        val activeOutro = outroSpec
+        val isOutroActive = activeOutro != null && positionMs >= activeOutro.startTimeMs
+        return LyricIdleFramePolicy.shouldRunContinuousFrame(
+            isPlaying = isPlaying,
+            isBrowsing = browseController.isBrowsing,
+            hasScrollAnimation = hasActiveScrollAnimation() || browseController.hasActiveAnimation,
+            hasActiveInterlude = activeInterlude != null,
+            isOutroActive = isOutroActive,
+            styleId = effectConfig.styleId,
+            useWordTiming = useWordTiming,
+            currentLine = currentLine,
+            lineEndMs = lineEndMs,
+            positionMs = positionMs,
+        )
+    }
+
+    private fun updateFrameScheduling(forceReschedule: Boolean) {
+        if (shouldRunContinuousFrame()) {
+            clearBoundaryWake()
+            ensureFrameScheduled()
+        } else {
+            removeChoreographerFrame()
+            if (renderingActive && isPlaying) {
+                scheduleBoundaryWake(forceReschedule)
+            } else {
+                clearBoundaryWake()
+            }
+        }
+    }
+
+    private fun scheduleBoundaryWake(forceReschedule: Boolean) {
+        if (!renderingActive || !isShown || windowVisibility != VISIBLE || !isPlaying) {
+            clearBoundaryWake()
+            return
+        }
+        val nowUptimeMs = SystemClock.uptimeMillis()
+        val nextBoundary = LyricIdleFramePolicy.findNextWakeBoundaryMs(
+            lines = baseLines,
+            interludes = interludes,
+            outroStartMs = outroSpec?.startTimeMs,
+            currentLine = lines.getOrNull(currentIndex),
+            useWordTiming = useWordTiming,
+            nowMs = positionMs,
+        )
+        val waitMs = LyricIdleFramePolicy.computeWakeDelayMs(positionMs, nextBoundary)
+        val nextDue = nowUptimeMs + waitMs
+        if (LyricIdleFramePolicy.shouldKeepExistingWake(nowUptimeMs, boundaryWakeDueUptimeMs, nextDue, forceReschedule)) {
+            return
+        }
+        clearBoundaryWake()
+        boundaryWakeDueUptimeMs = nextDue
+        postDelayed(boundaryWakeRunnable, waitMs)
+    }
+
+    private fun clearBoundaryWake() {
+        removeCallbacks(boundaryWakeRunnable)
+        boundaryWakeDueUptimeMs = 0L
+    }
+
+    private fun removeChoreographerFrame() {
+        if (!frameScheduled) return
+        choreographer.removeFrameCallback(frameCallback)
+        frameScheduled = false
+    }
+
     private fun ensureFrameScheduled() {
         if (frameScheduled || !renderingActive || !isShown || windowVisibility != VISIBLE) return
         frameScheduled = true
@@ -923,9 +1027,8 @@ class KaraokeLyricsView @JvmOverloads constructor(
     }
 
     private fun cancelFrame() {
-        if (!frameScheduled) return
-        choreographer.removeFrameCallback(frameCallback)
-        frameScheduled = false
+        clearBoundaryWake()
+        removeChoreographerFrame()
     }
 
     private fun rowStride(): Float = layoutEngine.rowStride(

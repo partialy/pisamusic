@@ -307,14 +307,6 @@ export const SETTING_REGISTRY: readonly SettingEntry[] = [
     "visible": "refreshed"
   },
   {
-    "id": "refreshed-click-ripple",
-    "group": "appearance",
-    "title": "点击底栏玻璃互动",
-    "keywords": ["波纹", "水珠", "互动"],
-    "anchor": "refreshed-click-ripple",
-    "visible": "refreshed"
-  },
-  {
     "id": "refreshed-pause-freeze",
     "group": "appearance",
     "title": "暂停播放时冻结动效",
@@ -693,14 +685,6 @@ export const SETTING_REGISTRY: readonly SettingEntry[] = [
     "title": "主播放器动画速率",
     "keywords": ["主播放器", "速度", "速率", "动画"],
     "anchor": "player-theme-speed",
-    "scene": "player"
-  },
-  {
-    "id": "player-theme-ripple",
-    "group": "lyric",
-    "title": "点击与拖曳背景波纹",
-    "keywords": ["主播放器", "波纹", "涟漪", "互动"],
-    "anchor": "player-theme-ripple",
     "scene": "player"
   },
   {

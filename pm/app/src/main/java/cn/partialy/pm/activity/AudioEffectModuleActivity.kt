@@ -19,7 +19,6 @@ import cn.partialy.pm.ui.audioeffect.DspAdvancedTabsHost
 import cn.partialy.pm.ui.audioeffect.DspBasicTuningBinder
 import cn.partialy.pm.ui.audioeffect.DspPeqTuningBinder
 import cn.partialy.pm.ui.settings.SettingsHeaderController
-import cn.partialy.pm.utils.SettingsPrefs
 import com.google.android.material.appbar.MaterialToolbar
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -29,18 +28,16 @@ import javax.inject.Inject
 class AudioEffectModuleActivity : BaseActivity() {
     @Inject lateinit var manager: AudioEffectsManager
 
-    private lateinit var mode: SettingsPrefs.LayoutMode
     private lateinit var page: DspControlPage
     private var header: SettingsHeaderController? = null
     private var advancedTabsHost: DspAdvancedTabsHost? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        mode = SettingsPrefs.getLayoutMode(this)
         page = DspControlPage.entries.firstOrNull {
             it.name == intent.getStringExtra(EXTRA_PAGE) && it != DspControlPage.HOME
         } ?: DspControlPage.BASIC
 
-        if (mode == SettingsPrefs.LayoutMode.Refreshed && isAdvancedTabsPage(page)) {
+        if (isAdvancedTabsPage(page)) {
             val advBinding = ActivityAudioEffectAdvancedTabsRefreshedBinding.inflate(layoutInflater)
             setDrawerContentView(advBinding.root, savedInstanceState)
             super.onCreate(savedInstanceState)
@@ -53,12 +50,7 @@ class AudioEffectModuleActivity : BaseActivity() {
             return
         }
 
-        val layoutRes = if (mode == SettingsPrefs.LayoutMode.Refreshed) {
-            R.layout.activity_audio_effect_module_refreshed
-        } else {
-            R.layout.activity_audio_effect_module
-        }
-        val root = layoutInflater.inflate(layoutRes, null) as ViewGroup
+        val root = layoutInflater.inflate(R.layout.activity_audio_effect_module_refreshed, null) as ViewGroup
         setDrawerContentView(root, savedInstanceState)
         super.onCreate(savedInstanceState)
 
@@ -67,56 +59,42 @@ class AudioEffectModuleActivity : BaseActivity() {
             setNavigationOnClickListener { finish() }
         }
 
-        if (mode == SettingsPrefs.LayoutMode.Refreshed) {
-            val scroll = root.findViewById<NestedScrollView>(R.id.dspModuleScroll)
-            val content = root.findViewById<LinearLayout>(R.id.dspModuleContent)
-            header = SettingsHeaderController(this, root, scroll)
-            when (page) {
-                DspControlPage.BASIC -> {
-                    val binder = DspBasicTuningBinder(
-                        activity = this,
-                        manager = manager,
-                        parent = content,
-                        abButton = root.findViewById<cn.partialy.pm.ui.widget.PmSegmentedControl>(R.id.moduleAbButton),
-                    )
-                    lifecycleScope.launch {
-                        repeatOnLifecycle(Lifecycle.State.STARTED) {
-                            manager.stateV2.collect { binder.render(it) }
-                        }
-                    }
-                }
-                DspControlPage.PEQ -> {
-                    val binder = DspPeqTuningBinder(
-                        activity = this,
-                        manager = manager,
-                        parent = content,
-                        resetActionText = root.findViewById<TextView>(R.id.moduleActionText),
-                    )
-                    lifecycleScope.launch {
-                        repeatOnLifecycle(Lifecycle.State.STARTED) {
-                            manager.stateV2.collect { binder.render(it) }
-                        }
-                    }
-                }
-                else -> {
-                    val controls = DspAdvancedControls(this, manager, content, page)
-                    lifecycleScope.launch {
-                        repeatOnLifecycle(Lifecycle.State.STARTED) {
-                            manager.stateV2.collect { controls.render(it) }
-                        }
+        val scroll = root.findViewById<NestedScrollView>(R.id.dspModuleScroll)
+        val content = root.findViewById<LinearLayout>(R.id.dspModuleContent)
+        header = SettingsHeaderController(this, root, scroll)
+        when (page) {
+            DspControlPage.BASIC -> {
+                val binder = DspBasicTuningBinder(
+                    activity = this,
+                    manager = manager,
+                    parent = content,
+                    abButton = root.findViewById<cn.partialy.pm.ui.widget.PmSegmentedControl>(R.id.moduleAbButton),
+                )
+                lifecycleScope.launch {
+                    repeatOnLifecycle(Lifecycle.State.STARTED) {
+                        manager.stateV2.collect { binder.render(it) }
                     }
                 }
             }
-        } else {
-            val controls = DspAdvancedControls(
-                this,
-                manager,
-                root.findViewById<LinearLayout>(R.id.dspModuleContent),
-                page,
-            )
-            lifecycleScope.launch {
-                repeatOnLifecycle(Lifecycle.State.STARTED) {
-                    manager.stateV2.collect { controls.render(it) }
+            DspControlPage.PEQ -> {
+                val binder = DspPeqTuningBinder(
+                    activity = this,
+                    manager = manager,
+                    parent = content,
+                    resetActionText = root.findViewById<TextView>(R.id.moduleActionText),
+                )
+                lifecycleScope.launch {
+                    repeatOnLifecycle(Lifecycle.State.STARTED) {
+                        manager.stateV2.collect { binder.render(it) }
+                    }
+                }
+            }
+            else -> {
+                val controls = DspAdvancedControls(this, manager, content, page)
+                lifecycleScope.launch {
+                    repeatOnLifecycle(Lifecycle.State.STARTED) {
+                        manager.stateV2.collect { controls.render(it) }
+                    }
                 }
             }
         }
@@ -124,10 +102,6 @@ class AudioEffectModuleActivity : BaseActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (mode != SettingsPrefs.getLayoutMode(this)) {
-            recreate()
-            return
-        }
         header?.refresh()
         advancedTabsHost?.onResume()
     }

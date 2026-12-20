@@ -22,6 +22,7 @@ import {
   EditOutlined,
   PlusOutlined,
   ReloadOutlined,
+  ThunderboltOutlined,
   UnorderedListOutlined,
 } from "@ant-design/icons";
 import type { ReleasePlatform, UpdateHistoryItem } from "../../types/config";
@@ -52,6 +53,8 @@ type Props = {
   onRefresh: () => void;
   onExport: (format: "json" | "csv") => void;
   onOpenQueueModal: () => void;
+  onOpenProxyConfig: () => void;
+  proxyReady: boolean;
   onPublishNew: () => void;
   onEdit: (item: UpdateHistoryItem) => void;
   onDeletePackage: (item: UpdateHistoryItem) => void;
@@ -91,6 +94,8 @@ export default function UpdateTab({
   onRefresh,
   onExport,
   onOpenQueueModal,
+  onOpenProxyConfig,
+  proxyReady,
   onPublishNew,
   onEdit,
   onDeletePackage,
@@ -260,6 +265,9 @@ export default function UpdateTab({
           <Dropdown menu={{ items: [{ key: "json", label: "导出全部 JSON" }, { key: "csv", label: "导出全部 CSV" }], onClick: ({ key }) => onExport(key as "json" | "csv") }} disabled={exporting}>
             <Button icon={<DownloadOutlined />} loading={exporting}>导出记录 <DownOutlined /></Button>
           </Dropdown>
+          <Badge dot={proxyReady} status="success">
+            <Button icon={<ThunderboltOutlined />} onClick={onOpenProxyConfig}>加速代理配置</Button>
+          </Badge>
           <Badge count={publishQueueStats.active || publishQueueStats.failed} size="small">
             <Button icon={<UnorderedListOutlined />} onClick={onOpenQueueModal}>发布队列</Button>
           </Badge>

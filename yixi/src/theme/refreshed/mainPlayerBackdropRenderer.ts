@@ -101,7 +101,7 @@ export function renderMainPlayerBackdrop(
   tint: string,
   state: MainPlayerBackdropState
 ): void {
-  if (w < 2 || h < 2) return;
+  if (w < 2 || h < 2 || backdrop === "image") return;
 
   if (backdrop === "classic") {
     const base = ctx.createLinearGradient(0, 0, w, h);

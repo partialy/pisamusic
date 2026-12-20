@@ -14,6 +14,7 @@ import {
   ImError,
   type ImPeerProfile,
   type ImSettingsRecord,
+  type ImUserDetailDto,
 } from "./imTypes";
 
 const CONTEXT = "im-official-avatar";
@@ -176,6 +177,53 @@ export async function readImUserById(
     [userId],
   );
   return row ? mapImUserRow(row) : null;
+}
+
+export async function getImUserDetail(
+  targetUserId: string,
+  db: DbTransaction = getAppDb(),
+): Promise<ImUserDetailDto> {
+  const cleanId = targetUserId.trim();
+  if (!cleanId) {
+    throw new ImError("IM_INVALID_PARAM", "缺少目标用户 ID", 400);
+  }
+  const row = await db.queryOne<{
+    id: string;
+    username: string;
+    display_name: string | null;
+    phone: string | null;
+    email: string;
+    avatar: string;
+    avatar_key: string;
+    updated_at: number;
+  }>(
+    `SELECT id, username, display_name, phone, email, avatar, avatar_key, updated_at
+     FROM users WHERE id = ?`,
+    [cleanId],
+  );
+  if (!row) {
+    throw new ImError("IM_NOT_FOUND", "用户不存在", 404);
+  }
+  const rawEmail = String(row.email ?? "").trim();
+  const normalizedEmail = rawEmail.toLowerCase().endsWith("@phone.invalid") ? "" : rawEmail;
+  const normalizedPhone = row.phone?.trim() || null;
+  const username = String(row.username ?? "");
+  const displayName = row.display_name?.trim() || username || "用户";
+  const avatarUrl =
+    publicAccountAvatarUrl({
+      id: String(row.id),
+      avatar: String(row.avatar ?? ""),
+      avatarKey: String(row.avatar_key || "default"),
+      updatedAt: Number(row.updated_at) || 0,
+    }) || defaultAccountAvatarUrl();
+  return {
+    userId: String(row.id),
+    username,
+    displayName,
+    phone: normalizedPhone,
+    email: normalizedEmail,
+    avatarUrl,
+  };
 }
 
 export async function readImUsersByIds(

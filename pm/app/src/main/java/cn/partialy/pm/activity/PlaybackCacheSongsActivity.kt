@@ -33,7 +33,6 @@ import cn.partialy.pm.ui.widget.PmSegmentItem
 import cn.partialy.pm.ui.widget.PmSegmentStyle
 import cn.partialy.pm.ui.widget.SongSourceTagBinder
 import cn.partialy.pm.utils.AppStorageInspector
-import cn.partialy.pm.utils.SettingsPrefs
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -94,9 +93,8 @@ class PlaybackCacheSongsActivity : BaseActivity() {
 
     override fun onResume() {
         super.onResume()
-        val refreshed = SettingsPrefs.getLayoutMode(this) == SettingsPrefs.LayoutMode.Refreshed
-        binding.cacheBackdrop.isVisible = refreshed
-        binding.root.setBackgroundColor(ContextCompat.getColor(this, if(refreshed) R.color.pm_glass_fallback_surface else R.color.home_page_bg))
+        binding.cacheBackdrop.isVisible = true
+        binding.root.setBackgroundColor(ContextCompat.getColor(this, R.color.pm_glass_fallback_surface))
     }
 
     private fun reload(debounce: Boolean = false) {

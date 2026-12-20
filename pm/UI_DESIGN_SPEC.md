@@ -242,14 +242,13 @@
    - **API 31+（Android 12+）**：后向实时采样层（`RenderNode` + `RenderEffect.createBlurEffect(radiusPx, radiusPx, Shader.TileMode.CLAMP)`，`blurRadius ≈ 12dp`）叠加中性 `75%` 半透明底色（浅色 `#BFFFFFFF` / 深色 `#BF111318`），**向下多延伸当前配置的羽化高度（默认 `16dp`，支持 `10–40dp`）并通过 `LinearGradient` Alpha 遮罩（`#FF → #00`）羽化收尾**，不画硬底边与颗粒噪点；中途吸顶融合时由顶栏与吸顶块共享同一模糊区域，羽化仅落在最底缘。
    - **API 26–30 降级**：使用垂直渐变遮罩（顶部 `90%` 画布同色 → 顶栏下缘 `86%` → 向下延伸羽化高度渐隐至 `0%`），同样实现无硬边柔和过渡。
    - **禁止使用 `elevation` 强生硬黑线**分隔顶栏与二级栏。
-3. **外观设置四项强制联动（所有后续适配页面必接）**：
-   - 后续按本规范新建或改造的所有 Android 原生页面，均**必须**响应「设置 → 外观设置」（`AppearanceSettingsActivity` / `SettingsPrefs`）中的以下 4 个配置项，并在页面 `onResume()` 时热同步刷新（返回页面即时生效，无需重启 App）：
-     1. **布局模式**（`SettingsPrefs.getLayoutMode` / `SettingsPrefs.LayoutMode`，枚举：`Classic` 经典、`Refreshed` 焕新，默认 `Refreshed` 焕新）：所有既有页面的焕新改造均**必须保留原经典实现**、**新建独立焕新实现**（禁止在单一布局或类内用大量条件分支混写两套 UI），由宿主入口按当前 `LayoutMode` 动态路由并在 `onResume()` 检测变更后即时热切换（免重启）。经典版保持原有视觉与交互零回归，焕新版严格按本规范落地。
-     2. **顶栏磨砂**（`SettingsPrefs.isHeaderFrostedGlassEnabled`，默认开启）：仅作用于范式一顶栏；开启时呈现清透实时磨砂玻璃，**关闭时自动释放模糊资源并改为 `100%` 纯色画布底**（浅色 `#FBFBFD` / 深色 `#111318`）。
-     3. **底栏磨砂**（`SettingsPrefs.isBottomNavFrostedGlassEnabled`，默认开启）：仅作用于焕新布局模式下的主界面原生页面（首页 / 我的）底部 4-Tab 导航栏（`PmFeatheredGlassView(FeatherEdge.TOP)`）；开启时呈现官网同款清透实时磨砂玻璃，关闭时释放模糊资源并回退纯色画布底（仍响应「边缘羽化」向上渐隐）；「发现」WebView 与经典模式保留底栏纯色不穿透。
-     4. **悬浮播放器磨砂**（`SettingsPrefs.isMiniPlayerFrostedGlassEnabled`，默认开启）：作用于全站底部悬浮迷你播放器（`PmFeatheredGlassView(FeatherEdge.NONE)`）；开启时呈现无羽化实时清透磨砂胶囊（`1dp` 玻璃细描边、去底影），关闭时恢复原实底卡片与阴影。
-     5. **边缘羽化**（`SettingsPrefs.isHeaderEdgeFeatherEnabled`，默认开启）：同时作用于范式一顶栏下缘、范式二滚动列表顶部衔接处以及焕新底栏上缘；开启时呈现平滑羽化渐隐，**关闭时取消羽化延展、边缘平整收口**（磨砂关闭 + 羽化开启时仍保留纯色到透明的边缘羽化）。
-     6. **羽化程度**（`SettingsPrefs.getHeaderFeatherHeightDp`，范围 `10–40dp`，默认 `16dp`）：控制范式一顶栏底部与焕新底栏顶部羽化延展高度（`PmFeatheredGlassView.applyAppearanceFromPrefs()` / `applyBottomNavAppearanceFromPrefs()` 自动同步并据此重算高度）以及范式二列表顶部 `fadingEdgeLength`（`isHeaderEdgeFeatherEnabled` 为 `false` 时关闭 `verticalFadingEdge`）。
+3. **外观设置联动（所有后续适配页面必接）**：
+   - 后续按本规范新建或改造的所有 Android 原生页面，均**必须**响应「设置 → 外观设置」（`AppearanceSettingsActivity` / `SettingsPrefs`）中的以下配置项，并在页面 `onResume()` 时热同步刷新（返回页面即时生效，无需重启 App）；原「布局模式」双轨切换已于 2026-12-20 移除，全站统一使用焕新布局：
+     1. **顶栏磨砂**（`SettingsPrefs.isHeaderFrostedGlassEnabled`，默认开启）：仅作用于范式一顶栏；开启时呈现清透实时磨砂玻璃，**关闭时自动释放模糊资源并改为 `100%` 纯色画布底**（浅色 `#FBFBFD` / 深色 `#111318`）。
+     2. **底栏效果**（`SettingsPrefs.BottomNavEffect`，默认磨砂）：外观设置和导航栏设置共用该枚举。磨砂使用现有清透材质，液态玻璃在 Android 13 及以上为单岛和双岛增加边缘折射、细微色散和高光。经典通栏选择液态玻璃时使用磨砂并保留顶部羽化。经典效果使用不透明底色并释放模糊资源，通栏继续响应边缘羽化。
+     3. **悬浮播放器磨砂**（`SettingsPrefs.isMiniPlayerFrostedGlassEnabled`，默认开启）：作用于全站底部悬浮迷你播放器（`PmFeatheredGlassView(FeatherEdge.NONE)`）；开启时呈现无羽化实时清透磨砂胶囊（`1dp` 玻璃细描边、去底影），关闭时恢复原实底卡片与阴影。
+     4. **边缘羽化**（`SettingsPrefs.isHeaderEdgeFeatherEnabled`，默认开启）：同时作用于范式一顶栏下缘、范式二滚动列表顶部衔接处以及焕新底栏上缘；开启时呈现平滑羽化渐隐，**关闭时取消羽化延展、边缘平整收口**（磨砂关闭 + 羽化开启时仍保留纯色到透明的边缘羽化）。
+     5. **羽化程度**（`SettingsPrefs.getHeaderFeatherHeightDp`，范围 `10–40dp`，默认 `16dp`）：控制范式一顶栏底部与焕新底栏顶部羽化延展高度（`PmFeatheredGlassView.applyAppearanceFromPrefs()` / `applyBottomNavAppearanceFromPrefs()` 自动同步并据此重算高度）以及范式二列表顶部 `fadingEdgeLength`（`isHeaderEdgeFeatherEnabled` 为 `false` 时关闭 `verticalFadingEdge`）。
 4. **单层 16dp 渐变入口**：
    - 直接使用 `LinearLayout` / `ConstraintLayout` + XML `<shape>`（`gradient angle="315"` + `corners radius="16dp"` + `stroke width="1dp"`），**禁止外包 `CardView` 叠白底**，减少 GPU Overdraw。
 5. **高刷 Canvas 动画限帧**（播放页星球进度条、歌词动效等）：
@@ -306,7 +305,7 @@ Agent 开发同类型页面时，可直接打开对应原型对照代码细节�
 - [ ] **淡蓝白顶底**：顶部铺设通透淡蓝白氛围渐变，与画布自然融合无硬边。
 - [ ] **顶栏范式选型正确**：纯单行顶栏/中途吸顶页走范式一（悬浮清透磨砂 + 底部羽化渐隐）；含常驻筛选/分类/锚点/预览条页走范式二（顶部整体固定不磨砂 + 下方列表独立滚动）。
 - [ ] **滚动边界无硬线**：范式一顶部磨砂向下延伸羽化（默认 `16dp`，中途吸顶融合时中间零缝隙，羽化延续至最底缘）；范式二顶部不加底部分割线，列表滚离顶部（`> 4dp`）仅呈现顶部羽化渐隐。
-- [ ] **外观设置四项联动（Android 原生必接）**：既有页面改造已保留经典版并独立新建焕新版、按 `SettingsPrefs.getLayoutMode` 路由支持热切换；且已通过 `SettingsPrefs` / `PmFeatheredGlassView.applyAppearanceFromPrefs()` 完整支持「磨砂玻璃」开关、「边缘羽化」开关与 `10–40dp`「羽化程度」设置，并在 `onResume()` 热刷新生效。
+- [ ] **外观设置联动（Android 原生必接）**：已通过 `SettingsPrefs` / `PmFeatheredGlassView.applyAppearanceFromPrefs()` 完整支持「磨砂玻璃」开关、「边缘羽化」开关与 `10–40dp`「羽化程度」设置，并在 `onResume()` 热刷新生效。
 - [ ] **16px 单层入口**：功能入口统一 `16dp` 圆角与对应语义渐变，2/3 列横排卡内部采用「左图标 + 右上下文字（上粗下细次要色）」且**不加右下角虚化水印图标**（仅宽幅 Hero 卡按需保留）。
 - [ ] **顶栏布局对称**：主 Tab 页左标题/Tab + 右搜索与三条杠；二级页左返回与标题 + 右单操作。
 - [ ] **搜索双规范与图标高亮**：搜索框仅使用页内小框（`12dp` 圆角 `bg_pm_search_inline`）或顶部大框（`999dp` 药丸 `bg_search_pill`），必带左侧次要色图标与无底 `×`；页内可折叠搜索由 `PmSearchExpandController` 动画展开/收回，工具栏搜索图标仅高亮着色、不带背景底板。

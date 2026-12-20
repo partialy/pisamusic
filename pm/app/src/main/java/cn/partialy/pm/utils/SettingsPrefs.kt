@@ -32,6 +32,8 @@ object SettingsPrefs {
     private const val KEY_PLAYER_COVER_LINKAGE = "player_cover_linkage"
     private const val KEY_HEADER_FROSTED_GLASS = "header_frosted_glass_enabled"
     private const val KEY_BOTTOM_NAV_FROSTED_GLASS = "bottom_nav_frosted_glass_enabled"
+    private const val KEY_BOTTOM_NAV_EFFECT = "bottom_nav_effect"
+    private const val KEY_BOTTOM_NAV_LIQUID_SENSOR_HIGHLIGHT = "bottom_nav_liquid_sensor_highlight"
     private const val KEY_BOTTOM_NAV_CONFIG_VERSION = "bottom_nav_config_version"
     private const val KEY_BOTTOM_NAV_STYLE = "bottom_nav_style"
     private const val KEY_BOTTOM_NAV_COVER_POSITION = "bottom_nav_cover_position"
@@ -46,7 +48,6 @@ object SettingsPrefs {
     private const val KEY_MINI_PLAYER_APPEARANCE = "mini_player_appearance_config"
     private const val KEY_HEADER_EDGE_FEATHER = "header_edge_feather_enabled"
     private const val KEY_HEADER_FEATHER_HEIGHT_DP = "header_feather_height_dp"
-    private const val KEY_LAYOUT_MODE = "layout_mode"
     private const val KEY_SPLASH_COLOR_SCHEME = "splash_color_scheme"
     private const val KEY_PLAYBACK_QUALITY_KG = "playback_quality_kg"
     private const val KEY_PLAYBACK_QUALITY_KGL = "playback_quality_kg_lite"
@@ -83,18 +84,6 @@ object SettingsPrefs {
         Dark(2),
     }
 
-    enum class LayoutMode(val prefValue: Int) {
-        Classic(0),
-        Refreshed(1),
-
-        ;
-
-        companion object {
-            fun fromPrefValue(value: Int): LayoutMode =
-                values().firstOrNull { it.prefValue == value } ?: Refreshed
-        }
-    }
-
     enum class BottomNavStyle(val prefValue: Int) {
         Classic(0),
         SingleIsland(1),
@@ -109,6 +98,12 @@ object SettingsPrefs {
             fun fromPrefValue(value: Int): BottomNavStyle =
                 values().firstOrNull { it.prefValue == value } ?: SingleIsland
         }
+    }
+
+    enum class BottomNavEffect(val prefValue: Int) {
+        Frosted(1),
+        LiquidGlass(2),
+        Classic(0),
     }
 
     enum class BottomNavCoverPosition(val prefValue: Int) {
@@ -413,11 +408,36 @@ object SettingsPrefs {
         prefs(context).edit().putBoolean(KEY_HEADER_FROSTED_GLASS, enabled).apply()
     }
 
-    fun isBottomNavFrostedGlassEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_BOTTOM_NAV_FROSTED_GLASS, true)
+    fun getBottomNavEffect(context: Context): BottomNavEffect {
+        val shared = prefs(context)
+        val value = shared.getInt(KEY_BOTTOM_NAV_EFFECT, -1)
+        return BottomNavEffect.entries.firstOrNull { it.prefValue == value }
+            ?: if (shared.getBoolean(KEY_BOTTOM_NAV_FROSTED_GLASS, true)) {
+                BottomNavEffect.Frosted
+            } else {
+                BottomNavEffect.Classic
+            }
+    }
 
-    fun setBottomNavFrostedGlassEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_BOTTOM_NAV_FROSTED_GLASS, enabled).apply()
+    fun setBottomNavEffect(context: Context, effect: BottomNavEffect) {
+        prefs(context).edit().putInt(KEY_BOTTOM_NAV_EFFECT, effect.prefValue).apply()
+    }
+
+    fun isBottomNavLiquidSensorHighlightEnabled(context: Context): Boolean =
+        isBottomNavLiquidSensorHighlightEnabled(prefs(context))
+
+    internal fun isBottomNavLiquidSensorHighlightEnabled(shared: android.content.SharedPreferences): Boolean =
+        shared.getBoolean(KEY_BOTTOM_NAV_LIQUID_SENSOR_HIGHLIGHT, true)
+
+    fun setBottomNavLiquidSensorHighlightEnabled(context: Context, enabled: Boolean) {
+        setBottomNavLiquidSensorHighlightEnabled(prefs(context), enabled)
+    }
+
+    internal fun setBottomNavLiquidSensorHighlightEnabled(
+        shared: android.content.SharedPreferences,
+        enabled: Boolean,
+    ) {
+        shared.edit().putBoolean(KEY_BOTTOM_NAV_LIQUID_SENSOR_HIGHLIGHT, enabled).apply()
     }
 
     /**
@@ -571,15 +591,6 @@ object SettingsPrefs {
         prefs(context).edit()
             .putInt(KEY_HEADER_FEATHER_HEIGHT_DP, clampHeaderFeatherHeightDp(valueDp))
             .apply()
-    }
-
-    fun getLayoutMode(context: Context): LayoutMode {
-        val value = prefs(context).getInt(KEY_LAYOUT_MODE, LayoutMode.Refreshed.prefValue)
-        return LayoutMode.fromPrefValue(value)
-    }
-
-    fun setLayoutMode(context: Context, mode: LayoutMode) {
-        prefs(context).edit().putInt(KEY_LAYOUT_MODE, mode.prefValue).apply()
     }
 
     fun getSplashColorScheme(context: Context): SplashColorScheme {

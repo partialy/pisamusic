@@ -30,6 +30,9 @@ class ImSessionCoordinatorTest {
         override suspend fun getConfig(): Response<ImApiResponse<ImUserConfigDto>> =
             Response.success(ImApiResponse(success = true, code = 0, data = ImUserConfigDto(enabled = true)))
 
+        override suspend fun getUserDetail(userId: String): Response<ImApiResponse<ImUserDetailDto>> =
+            error("unused")
+
         override suspend fun ensureAuthorConversation(body: ImEnsureAuthorConversationRequest): Response<ImApiResponse<ImEnsureAuthorConversationData>> =
             error("unused")
 

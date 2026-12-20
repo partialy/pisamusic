@@ -270,8 +270,11 @@ internal object SecondaryLyricCanvasDrawer {
         }
 
         when (effectConfig.styleId) {
-            LyricEffectStyleId.DEFAULT, LyricEffectStyleId.ACCOMPANIST ->
-                drawV2SoftSweep(canvas, paint, segments, layout, palette, progress, density)
+            // 默认样式对齐 Yixi 方案 A：纯透明度整段绘制，零 saveLayer、零逐字重绘
+            LyricEffectStyleId.DEFAULT, LyricEffectStyleId.ACCOMPANIST -> {
+                val highlightColor = palette.highlightColors.firstOrNull() ?: palette.baseColor
+                drawStaticBase(canvas, paint, segments, layout, colorWithAlpha(highlightColor, 0.88f))
+            }
             LyricEffectStyleId.TYPEWRITER ->
                 drawTypewriter(canvas, paint, layout, effectConfig.typewriter, progress, elapsedMs, density, wordMode)
             LyricEffectStyleId.INK ->
@@ -772,6 +775,17 @@ internal object SecondaryLyricCanvasDrawer {
         }
     }
 
+    private var cachedLayoutSegments: List<WrappedSegment>? = null
+    private var cachedLayoutTextSizeBits = 0
+    private var cachedLayoutBold = false
+    private var cachedLayoutMaxTextWidth = 0
+    private var cachedLayoutViewWidth = 0
+    private var cachedLayoutPaddingLeft = 0
+    private var cachedLayoutPaddingRight = 0
+    private var cachedLayoutAlignment: LyricAlignment? = null
+    private var cachedLayoutTopBaselineBits = 0
+    private var cachedLayoutLineHeightBits = 0
+
     private fun obtainLayout(
         paint: TextPaint,
         layoutEngine: KaraokeLyricLayoutEngine,
@@ -784,20 +798,48 @@ internal object SecondaryLyricCanvasDrawer {
         paddingRight: Int,
         alignment: LyricAlignment,
     ): CachedSecondaryLayout {
+        val textSizeBits = paint.textSize.toRawBits()
+        val bold = paint.isFakeBoldText
+        val topBaselineBits = topBaseline.toRawBits()
+        val lineHeightBits = lineHeight.toRawBits()
+        val existing = cachedLayout
+        if (existing != null &&
+            cachedLayoutSegments === segments &&
+            cachedLayoutTextSizeBits == textSizeBits &&
+            cachedLayoutBold == bold &&
+            cachedLayoutMaxTextWidth == maxTextWidth &&
+            cachedLayoutViewWidth == viewWidth &&
+            cachedLayoutPaddingLeft == paddingLeft &&
+            cachedLayoutPaddingRight == paddingRight &&
+            cachedLayoutAlignment == alignment &&
+            cachedLayoutTopBaselineBits == topBaselineBits &&
+            cachedLayoutLineHeightBits == lineHeightBits
+        ) {
+            return existing
+        }
         val key = LayoutCacheKey(
             segments = segments,
-            textSizeBits = paint.textSize.toRawBits(),
-            bold = paint.isFakeBoldText,
+            textSizeBits = textSizeBits,
+            bold = bold,
             maxTextWidth = maxTextWidth,
             viewWidth = viewWidth,
             paddingLeft = paddingLeft,
             paddingRight = paddingRight,
             alignment = alignment,
-            topBaselineBits = topBaseline.toRawBits(),
-            lineHeightBits = lineHeight.toRawBits(),
+            topBaselineBits = topBaselineBits,
+            lineHeightBits = lineHeightBits,
         )
-        val existing = cachedLayout
         if (existing != null && cachedLayoutKey == key) return existing
+        cachedLayoutSegments = segments
+        cachedLayoutTextSizeBits = textSizeBits
+        cachedLayoutBold = bold
+        cachedLayoutMaxTextWidth = maxTextWidth
+        cachedLayoutViewWidth = viewWidth
+        cachedLayoutPaddingLeft = paddingLeft
+        cachedLayoutPaddingRight = paddingRight
+        cachedLayoutAlignment = alignment
+        cachedLayoutTopBaselineBits = topBaselineBits
+        cachedLayoutLineHeightBits = lineHeightBits
 
         val rowCount = segments.size
         val rowXs = FloatArray(rowCount)

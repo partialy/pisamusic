@@ -26,6 +26,11 @@ import {
   validateDesktopUpdateAsset,
   validateReleaseFile,
 } from "../../services/qiniuReleaseFiles";
+import {
+  UpdateDownloadProxyError,
+  getAdminUpdateDownloadProxyConfig,
+  saveAdminUpdateDownloadProxyConfig,
+} from "../../services/storage/updateDownloadProxyService";
 import { fail, ok } from "../../types/response";
 
 export const adminUpdatesRouter = Router();
@@ -232,6 +237,30 @@ function normalizeDesktopUpdateActivatePayload(
 }
 
 // Routes
+adminUpdatesRouter.get("/update-download-proxy", (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    return res.json(ok(getAdminUpdateDownloadProxyConfig()));
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "读取加速代理配置失败";
+    return res.status(500).json(fail(message, 500));
+  }
+});
+
+adminUpdatesRouter.put("/update-download-proxy", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    const saved = await saveAdminUpdateDownloadProxyConfig(req.body);
+    return res.json(ok(saved, "加速代理配置已保存"));
+  } catch (e) {
+    if (e instanceof UpdateDownloadProxyError) {
+      return res.status(e.status).json(fail(e.message, e.status));
+    }
+    const message = e instanceof Error ? e.message : "保存加速代理配置失败";
+    return res.status(500).json(fail(message, 500));
+  }
+});
+
 adminUpdatesRouter.get("/update-history", async (req, res) => {
   try {
     return res.json(ok(await getAdminUpdateHistoryPage(req.query as Record<string, unknown>)));

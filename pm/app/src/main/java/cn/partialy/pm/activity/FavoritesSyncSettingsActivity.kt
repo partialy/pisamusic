@@ -11,7 +11,6 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
-import cn.partialy.pm.databinding.ActivityFavoritesSyncSettingsBinding
 import cn.partialy.pm.databinding.ActivityFavoritesSyncSettingsRefreshedBinding
 import cn.partialy.pm.model.AccountUser
 import cn.partialy.pm.network.auth.AccountSessionStore
@@ -45,9 +44,7 @@ class FavoritesSyncSettingsActivity : BaseActivity() {
     @Inject lateinit var playlistCollectionManager: PlaylistCollectionManager
     @Inject lateinit var configManager: ConfigManager
 
-    private lateinit var layoutMode: SettingsPrefs.LayoutMode
     private var band: SettingsBandController? = null
-    private var classicBinding: ActivityFavoritesSyncSettingsBinding? = null
     private var refreshedBinding: ActivityFavoritesSyncSettingsRefreshedBinding? = null
     private var isSyncing = false
 
@@ -79,77 +76,33 @@ class FavoritesSyncSettingsActivity : BaseActivity() {
     private val accountChangeListener: () -> Unit = { runOnUiThread { if (!isDestroyed && ::views.isInitialized) { refreshDisplay(); refreshGrowth() } } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        layoutMode = SettingsPrefs.getLayoutMode(this)
-        if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
-            val rb = ActivityFavoritesSyncSettingsRefreshedBinding.inflate(layoutInflater)
-            refreshedBinding = rb
-            setDrawerContentView(rb.root, savedInstanceState)
-            views = SyncViews(
-                containerLoggedIn = rb.containerLoggedIn,
-                containerNotLoggedIn = rb.containerNotLoggedIn,
-                accountNickname = rb.accountNickname,
-                accountSubtitle = rb.accountSubtitle,
-                vipBadge = rb.vipBadge,
-                contributorBadge = rb.contributorBadge,
-                growthCard = rb.contributorGrowthCard,
-                avatarImageView = rb.avatarImageView,
-                overviewLovedCount = rb.overviewLovedCount,
-                overviewPlaylistCount = rb.overviewPlaylistCount,
-                overviewPendingOpsCount = rb.overviewPendingOpsCount,
-                overviewSyncVersion = rb.overviewSyncVersion,
-                btnImportUnassociated = rb.btnImportUnassociated,
-                importDivider = rb.importUnassociatedDivider,
-                btnSyncNow = rb.btnSyncNow,
-                btnGoLogin = rb.btnGoLogin,
-                lastSyncTimeText = rb.lastSyncTimeText,
-                syncStatusText = rb.syncStatusText,
-            )
-        } else {
-            val cb = ActivityFavoritesSyncSettingsBinding.inflate(layoutInflater)
-            classicBinding = cb
-            setDrawerContentView(cb.root, savedInstanceState)
-            views = SyncViews(
-                containerLoggedIn = cb.containerLoggedIn,
-                containerNotLoggedIn = cb.containerNotLoggedIn,
-                accountNickname = cb.accountNickname,
-                accountSubtitle = cb.accountSubtitle,
-                vipBadge = cb.vipBadge,
-                contributorBadge = cb.contributorBadge,
-                growthCard = cb.contributorGrowthCard,
-                avatarImageView = cb.avatarImageView,
-                overviewLovedCount = cb.overviewLovedCount,
-                overviewPlaylistCount = cb.overviewPlaylistCount,
-                overviewPendingOpsCount = cb.overviewPendingOpsCount,
-                overviewSyncVersion = cb.overviewSyncVersion,
-                btnImportUnassociated = cb.btnImportUnassociated,
-                importDivider = null,
-                btnSyncNow = cb.btnSyncNow,
-                btnGoLogin = cb.btnGoLogin,
-                lastSyncTimeText = cb.lastSyncTimeText,
-                syncStatusText = cb.syncStatusText,
-            )
-        }
+        val rb = ActivityFavoritesSyncSettingsRefreshedBinding.inflate(layoutInflater)
+        refreshedBinding = rb
+        setDrawerContentView(rb.root, savedInstanceState)
+        views = SyncViews(
+            containerLoggedIn = rb.containerLoggedIn,
+            containerNotLoggedIn = rb.containerNotLoggedIn,
+            accountNickname = rb.accountNickname,
+            accountSubtitle = rb.accountSubtitle,
+            vipBadge = rb.vipBadge,
+            contributorBadge = rb.contributorBadge,
+            growthCard = rb.contributorGrowthCard,
+            avatarImageView = rb.avatarImageView,
+            overviewLovedCount = rb.overviewLovedCount,
+            overviewPlaylistCount = rb.overviewPlaylistCount,
+            overviewPendingOpsCount = rb.overviewPendingOpsCount,
+            overviewSyncVersion = rb.overviewSyncVersion,
+            btnImportUnassociated = rb.btnImportUnassociated,
+            importDivider = rb.importUnassociatedDivider,
+            btnSyncNow = rb.btnSyncNow,
+            btnGoLogin = rb.btnGoLogin,
+            lastSyncTimeText = rb.lastSyncTimeText,
+            syncStatusText = rb.syncStatusText,
+        )
         super.onCreate(savedInstanceState)
 
-        refreshedBinding?.let { rb ->
-            band = SettingsBandController(this, rb.root, rb.scrollView, rb.statusBarSpacer)
-            rb.toolbar.setNavigationOnClickListener { finish() }
-        }
-
-        classicBinding?.let { cb ->
-            val isNight = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                Configuration.UI_MODE_NIGHT_YES
-            enableEdgeToEdgeSystemBars(lightStatusBarIcons = !isNight, lightNavigationBarIcons = !isNight)
-            cb.favoritesSyncRoot.applySystemBarsInsets { insets ->
-                val lp = cb.statusBarSpacer.layoutParams
-                lp.height = insets.top
-                cb.statusBarSpacer.layoutParams = lp
-                cb.scrollView.setPadding(0, 0, 0, insets.bottom)
-            }
-            setSupportActionBar(cb.toolbar)
-            supportActionBar?.setDisplayHomeAsUpEnabled(true)
-            cb.toolbar.setNavigationOnClickListener { finish() }
-        }
+        band = SettingsBandController(this, rb.root, rb.scrollView, rb.statusBarSpacer)
+        rb.toolbar.setNavigationOnClickListener { finish() }
 
         AccountSessionStore.onLibraryAccountChanged(accountChangeListener)
         views.btnSyncNow.setOnClickListener { syncNow() }
@@ -176,10 +129,6 @@ class FavoritesSyncSettingsActivity : BaseActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (layoutMode != SettingsPrefs.getLayoutMode(this)) {
-            recreate()
-            return
-        }
         band?.refresh()
         if (intent.hasExtra(cn.partialy.pm.ui.settings.SettingsSearchIndex.EXTRA_VIEW)) {
             val viewId = intent.getIntExtra(cn.partialy.pm.ui.settings.SettingsSearchIndex.EXTRA_VIEW, 0)
@@ -272,14 +221,6 @@ class FavoritesSyncSettingsActivity : BaseActivity() {
             views.overviewLovedCount.text = getString(R.string.data_count_songs_format, lovedCount)
             views.overviewPlaylistCount.text = getString(R.string.data_count_playlists_format, playlistCount)
             views.overviewPendingOpsCount.text = "$pendingOps 条"
-            if (refreshedBinding == null) {
-                views.overviewPendingOpsCount.setTextColor(
-                    ContextCompat.getColor(
-                        this@FavoritesSyncSettingsActivity,
-                        if (pendingOps > 0) R.color.orange_tag else R.color.primary,
-                    ),
-                )
-            }
             views.overviewSyncVersion.text = if (session.loggedIn && syncState.lastVersion > 0L) {
                 "v${syncState.lastVersion}"
             } else if (session.loggedIn) {

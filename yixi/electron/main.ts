@@ -71,6 +71,7 @@ import {
   initializeServiceDiscovery,
   refreshServiceDiscovery,
 } from "./system/serviceDiscovery";
+import { preloadDesktopMachineIdentity } from "./system/desktopMachineId";
 import {
   DesktopDeviceLockedError,
   SystemServiceBlockedError,
@@ -437,7 +438,8 @@ async function launchAppRuntime() {
     enterLocalMode("连接服务超时，已切换本地模式");
   }, STARTUP_TOTAL_TIMEOUT_MS);
 
-  // 先解析 SWR 缓存优先的网关快照，再立即并行创建隐藏主窗口与发起桌面聚合启动请求。
+  // 先解析 SWR 缓存优先的网关快照，同时预热硬件机器码采集，再并行创建隐藏主窗口与发起桌面聚合启动请求。
+  preloadDesktopMachineIdentity();
   await initializeServiceDiscovery();
   if (controller.signal.aborted || startupSettled) return;
 

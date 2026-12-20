@@ -28,6 +28,18 @@ class LyricEffectMathTest {
     }
 
     @Test
+    fun frameRateLimiterDoesNotOverrun120FpsOn144HzDisplay() {
+        val limiter = LyricFrameRateLimiter(120)
+        val step = 1000.0 / 144.0
+        var drawn = 0
+        for (i in 0 until 144) {
+            if (limiter.shouldDraw(i * step)) drawn++
+        }
+        assertTrue("expected drawn <= 120, actual=$drawn", drawn <= 120)
+        assertTrue("expected drawn >= 70, actual=$drawn", drawn >= 70)
+    }
+
+    @Test
     fun oceanWaveHeightPeaksAtCenterAndHalvesAtImmediateNeighbors() {
         assertEquals(1.0f, OceanWaveLyricRenderer.waveHeight(0f), 0.0001f)
         assertEquals(0.5f, OceanWaveLyricRenderer.waveHeight(-1f), 0.0001f)

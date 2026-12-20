@@ -4,8 +4,10 @@ import {
   Avatar,
   Button,
   Checkbox,
+  Descriptions,
   Empty,
   Input,
+  Modal,
   Space,
   Spin,
   Tag,
@@ -14,20 +16,25 @@ import {
 } from "antd";
 import {
   ArrowDownOutlined,
+  CopyOutlined,
   LeftOutlined,
   PaperClipOutlined,
   PictureOutlined,
   SendOutlined,
   StopOutlined,
+  UserOutlined,
 } from "@ant-design/icons";
-import { deleteAdminImUserMute } from "../../api/im";
+import { deleteAdminImUserMute, fetchAdminImUserDetail } from "../../api/im";
 import type {
   AdminImConfig,
   ImConversation,
   ImMessage,
   ImMessageModerationAction,
   ImMuteInfo,
+  ImUserDetail,
 } from "../../types/im";
+import { MODAL_WIDTH } from "../../constants/theme";
+import { ModalTitle } from "../ui/ModalTitle";
 import { formatTimestamp } from "../../utils/date";
 import { formatFileSize } from "../../utils/imAttachment";
 import ImMessageBubble from "./ImMessageBubble";
@@ -80,6 +87,11 @@ export default function ImChatPanel({
   const [unmuting, setUnmuting] = useState(false);
   const [sendOriginal, setSendOriginal] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState("");
+  const [detailData, setDetailData] = useState<ImUserDetail | null>(null);
+  const detailAbortRef = useRef<AbortController | null>(null);
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
@@ -98,7 +110,51 @@ export default function ImChatPanel({
   useEffect(() => {
     setDraft("");
     prevScrollHeightRef.current = null;
+    detailAbortRef.current?.abort();
+    setDetailOpen(false);
+    setDetailData(null);
+    setDetailError("");
   }, [conversation?.id]);
+
+  useEffect(() => {
+    return () => detailAbortRef.current?.abort();
+  }, []);
+
+  const loadUserDetail = async (userId: string) => {
+    detailAbortRef.current?.abort();
+    const controller = new AbortController();
+    detailAbortRef.current = controller;
+    setDetailLoading(true);
+    setDetailError("");
+    try {
+      const data = await fetchAdminImUserDetail(userId, controller.signal);
+      if (!controller.signal.aborted) {
+        setDetailData(data);
+      }
+    } catch (err) {
+      if (!controller.signal.aborted) {
+        setDetailError(err instanceof Error ? err.message : "获取用户详情失败");
+      }
+    } finally {
+      if (detailAbortRef.current === controller) detailAbortRef.current = null;
+      if (!controller.signal.aborted) setDetailLoading(false);
+    }
+  };
+
+  const handleOpenDetail = () => {
+    if (!conversation?.peerProfile.userId) return;
+    setDetailOpen(true);
+    void loadUserDetail(conversation.peerProfile.userId);
+  };
+
+  const handleCopyField = async (label: string, value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      antdMessage.success(`已复制${label}`);
+    } catch {
+      antdMessage.error("复制失败");
+    }
+  };
 
   // 向上加载历史时保持滚动锚点；切换会话或底部收到新消息时滚到底
   useLayoutEffect(() => {
@@ -282,6 +338,9 @@ export default function ImChatPanel({
         </div>
 
         <Space size={8}>
+          <Button size="small" icon={<UserOutlined />} onClick={handleOpenDetail}>
+            用户详情
+          </Button>
           <Button size="small" icon={<StopOutlined />} danger={Boolean(mute)} onClick={onOpenMute}>
             {mute ? "编辑禁言" : "禁言设置"}
           </Button>
@@ -462,6 +521,72 @@ export default function ImChatPanel({
           </Space>
         </div>
       </div>
+
+      <Modal
+        open={detailOpen}
+        centered
+        width={MODAL_WIDTH.sm}
+        title={<ModalTitle icon={<UserOutlined />} title="用户详情" />}
+        onCancel={() => setDetailOpen(false)}
+        footer={
+          <Button onClick={() => setDetailOpen(false)}>关闭</Button>
+        }
+      >
+        {detailLoading && !detailData ? (
+          <div className="flex justify-center py-8">
+            <Spin />
+          </div>
+        ) : detailError && !detailData ? (
+          <Alert
+            type="error"
+            showIcon
+            message={detailError}
+            action={
+              <Button
+                size="small"
+                onClick={() => {
+                  if (conversation?.peerProfile.userId) {
+                    void loadUserDetail(conversation.peerProfile.userId);
+                  }
+                }}
+              >
+                重试
+              </Button>
+            }
+          />
+        ) : (
+          <Descriptions size="small" bordered column={1} labelStyle={{ width: 96 }}>
+            {[
+              { label: "用户名", value: detailData?.username || "" },
+              { label: "手机号", value: detailData?.phone || "" },
+              { label: "邮箱", value: detailData?.email || "" },
+              { label: "用户 ID", value: detailData?.userId || conversation.peerProfile.userId, mono: true },
+            ].map((row) => (
+              <Descriptions.Item key={row.label} label={row.label}>
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className={`min-w-0 break-all ${row.mono ? "font-mono text-xs" : ""} ${
+                      row.value ? "pisa-text-primary" : "pisa-text-tertiary"
+                    }`}
+                  >
+                    {row.value || "未绑定"}
+                  </span>
+                  {row.value ? (
+                    <Tooltip title={`复制${row.label}`}>
+                      <Button
+                        type="text"
+                        size="small"
+                        icon={<CopyOutlined />}
+                        onClick={() => void handleCopyField(row.label, row.value)}
+                      />
+                    </Tooltip>
+                  ) : null}
+                </div>
+              </Descriptions.Item>
+            ))}
+          </Descriptions>
+        )}
+      </Modal>
     </div>
   );
 }

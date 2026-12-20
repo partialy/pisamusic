@@ -10,6 +10,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.AppActivityTransitions
+import cn.partialy.pm.activity.PlaybackSettingsActivity
 import cn.partialy.pm.activity.ServiceInterceptActivity
 import cn.partialy.pm.listen.ListenTogetherManager
 import cn.partialy.pm.model.AndroidStartupRequest
@@ -235,9 +236,10 @@ open class BaseActivity : AppCompatActivity() {
     private fun showNetworkPoorPausedDialog() {
         PmMinimalDialog.show(
             context = this,
-            message = getString(R.string.network_local_mode_message),
-            confirmText = getString(R.string.dialog_i_know),
-            singleButton = true,
+            message = getString(R.string.playback_link_failed_message),
+            cancelText = getString(R.string.dialog_i_know),
+            confirmText = getString(R.string.playback_link_failed_open_settings),
+            onConfirm = { PlaybackSettingsActivity.start(this, highlightFailureHandling = true) },
         )
     }
 

@@ -44,7 +44,6 @@ import javax.inject.Inject
 class NfcWriteActivity : BaseActivity() {
     @Inject lateinit var verifier: NfcTargetVerifier
     private val adapter by lazy { NfcAdapter.getDefaultAdapter(this) }
-    private lateinit var layoutMode: SettingsPrefs.LayoutMode
     private var header: SettingsHeaderController? = null
     private lateinit var status: TextView
     private lateinit var preview: TextView
@@ -84,13 +83,7 @@ class NfcWriteActivity : BaseActivity() {
     private var currentTone = VisualTone.BRAND
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        layoutMode = SettingsPrefs.getLayoutMode(this)
-        val refreshed = layoutMode == SettingsPrefs.LayoutMode.Refreshed
-        val contentView = layoutInflater.inflate(
-            if (refreshed) R.layout.activity_nfc_write_refreshed else R.layout.activity_nfc_write,
-            null,
-        )
-        setDrawerContentView(contentView, savedInstanceState)
+        setDrawerContentView(R.layout.activity_nfc_write_refreshed, savedInstanceState)
         super.onCreate(savedInstanceState)
 
         read = intent.getBooleanExtra("read", false)
@@ -102,47 +95,42 @@ class NfcWriteActivity : BaseActivity() {
         }
 
         val pageTitle = if (read) "读取 NFC 标签" else "写入 NFC 音乐贴纸"
-        if (refreshed) {
-            val root = findViewById<ViewGroup>(R.id.nfcWriteRoot)
-            val scroll = findViewById<View>(R.id.nfcWriteScroll)
-            val dock = findViewById<View>(R.id.nfcBottomDock)
-            val baseDockBottom = dock.paddingBottom
-            findViewById<MaterialToolbar>(R.id.toolbar).apply {
-                title = pageTitle
-                setNavigationOnClickListener { finish() }
-            }
-            var lastTop = 0
-            var lastBottom = 0
-            fun syncScrollPadding() {
-                val dockHeight = dock.height.takeIf { it > 0 } ?: (128 * resources.displayMetrics.density).toInt()
-                scroll.updatePadding(top = lastTop, bottom = dockHeight + lastBottom)
-            }
-            dock.doOnLayout { syncScrollPadding() }
-            header = SettingsHeaderController(
-                activity = this,
-                root = root,
-                scroll = scroll,
-                applyContentInsets = { topPx, bottomPx ->
-                    lastTop = topPx
-                    lastBottom = bottomPx
-                    dock.updatePadding(bottom = baseDockBottom + bottomPx)
-                    syncScrollPadding()
-                },
-            )
-            verifySpacer = findViewById(R.id.nfcVerifySpacer)
-            statusPill = findViewById(R.id.nfcStatusPill)
-            emblemBg = findViewById(R.id.nfcEmblemBg)
-            verifyBadge = findViewById(R.id.nfcVerifyBadge)
-            stageHint = findViewById(R.id.nfcStageHint)
-            targetCard = findViewById(R.id.nfcTargetCard)
-            targetKind = findViewById(R.id.nfcTargetKind)
-            pulseInner = findViewById(R.id.nfcPulseInner)
-            pulseOuter = findViewById(R.id.nfcPulseOuter)
-            bindRefreshedTargetStyle()
-        } else {
-            findViewById<TextView>(R.id.nfcTitle).text = pageTitle
-            findViewById<View>(R.id.nfcBack).setOnClickListener { finish() }
+        val root = findViewById<ViewGroup>(R.id.nfcWriteRoot)
+        val scroll = findViewById<View>(R.id.nfcWriteScroll)
+        val dock = findViewById<View>(R.id.nfcBottomDock)
+        val baseDockBottom = dock.paddingBottom
+        findViewById<MaterialToolbar>(R.id.toolbar).apply {
+            title = pageTitle
+            setNavigationOnClickListener { finish() }
         }
+        var lastTop = 0
+        var lastBottom = 0
+        fun syncScrollPadding() {
+            val dockHeight = dock.height.takeIf { it > 0 } ?: (128 * resources.displayMetrics.density).toInt()
+            scroll.updatePadding(top = lastTop, bottom = dockHeight + lastBottom)
+        }
+        dock.doOnLayout { syncScrollPadding() }
+        header = SettingsHeaderController(
+            activity = this,
+            root = root,
+            scroll = scroll,
+            applyContentInsets = { topPx, bottomPx ->
+                lastTop = topPx
+                lastBottom = bottomPx
+                dock.updatePadding(bottom = baseDockBottom + bottomPx)
+                syncScrollPadding()
+            },
+        )
+        verifySpacer = findViewById(R.id.nfcVerifySpacer)
+        statusPill = findViewById(R.id.nfcStatusPill)
+        emblemBg = findViewById(R.id.nfcEmblemBg)
+        verifyBadge = findViewById(R.id.nfcVerifyBadge)
+        stageHint = findViewById(R.id.nfcStageHint)
+        targetCard = findViewById(R.id.nfcTargetCard)
+        targetKind = findViewById(R.id.nfcTargetKind)
+        pulseInner = findViewById(R.id.nfcPulseInner)
+        pulseOuter = findViewById(R.id.nfcPulseOuter)
+        bindRefreshedTargetStyle()
 
         preview = findViewById(R.id.nfcPreview)
         status = findViewById(R.id.nfcStatus)
@@ -229,7 +217,6 @@ class NfcWriteActivity : BaseActivity() {
     }
 
     private fun applyVisualTone(tone: VisualTone) {
-        if (layoutMode != SettingsPrefs.LayoutMode.Refreshed) return
         when (tone) {
             VisualTone.BRAND -> {
                 emblemBg?.setBackgroundResource(R.drawable.bg_mine_icon_sky)
@@ -266,7 +253,6 @@ class NfcWriteActivity : BaseActivity() {
     }
 
     private fun updatePulseAnimation(active: Boolean) {
-        if (layoutMode != SettingsPrefs.LayoutMode.Refreshed) return
         val inner = pulseInner ?: return
         val outer = pulseOuter ?: return
         if (!active || !ValueAnimator.areAnimatorsEnabled()) {
@@ -489,10 +475,6 @@ class NfcWriteActivity : BaseActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (::layoutMode.isInitialized && layoutMode != SettingsPrefs.getLayoutMode(this)) {
-            recreate()
-            return
-        }
         resumed = true
         header?.refresh()
         if (::status.isInitialized && adapter?.isEnabled == false) {

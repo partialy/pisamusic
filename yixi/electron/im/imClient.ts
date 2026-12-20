@@ -14,6 +14,7 @@ import type {
   ImSendMessageResultDto,
   ImUnreadSummaryDto,
   ImUserConfigDto,
+  ImUserDetailDto,
 } from "../../src/types/im";
 import type { StorageUploadTicket } from "../../src/types/storageUpload";
 import {
@@ -246,6 +247,22 @@ export async function unmuteImUser(userId: string): Promise<{ userId: string; re
     },
   );
   return unwrapResponse(res);
+}
+
+export async function getImUserDetail(userId: string): Promise<ImUserDetailDto> {
+  const { token } = requireImToken();
+  const res = await requestSystem<ImUserDetailDto>(
+    `/api/im/users/${encodeURIComponent(userId)}/detail`,
+    {
+      method: "GET",
+      token,
+    },
+  );
+  const data = unwrapResponse(res);
+  return {
+    ...data,
+    avatarUrl: data.avatarUrl ? resolveSystemAssetUrl(data.avatarUrl) : "",
+  };
 }
 
 export async function createImAttachmentToken(params: {

@@ -57,8 +57,25 @@
             模拟检查更新
           </n-button>
           <n-button v-if="canViewNotes" round secondary @click="openUpdateDialog">更新日志</n-button>
-          <n-button v-if="canDownload" round type="primary" :loading="updateDownloadPending" @click="downloadUpdate">
+          <n-button
+            v-if="canDownload"
+            round
+            type="primary"
+            :loading="updateDownloadPending && updateDownloadRoute !== 'backup'"
+            :disabled="updateDownloadPending"
+            @click="downloadUpdate"
+          >
             下载更新
+          </n-button>
+          <n-button
+            v-if="canBackupDownload"
+            round
+            class="update-emerald-pill-button"
+            :loading="updateDownloadPending && updateDownloadRoute === 'backup'"
+            :disabled="updateDownloadPending && updateDownloadRoute === 'backup'"
+            @click="downloadUpdateWithBackup"
+          >
+            加速下载
           </n-button>
           <n-button v-if="canInstall" round type="primary" @click="installUpdate">重启安装</n-button>
         </div>
@@ -215,6 +232,21 @@
           </span>
           <h2>{{ updateDialogTitle }}</h2>
         </div>
+        <div v-if="updateDialogBackupAvailable" class="update-backup-row">
+          <p class="update-backup-desc">
+            主线路采用海外存储节点，部分用户可能下载较慢。若更新较慢，点击右侧“加速下载”按钮。
+          </p>
+          <n-button
+            size="small"
+            round
+            class="update-emerald-pill-button update-backup-btn"
+            :loading="updateDownloadPending && updateDownloadRoute === 'backup'"
+            :disabled="Boolean(updateDialogState?.simulated) || (updateDownloadPending && updateDownloadRoute === 'backup')"
+            @click="updateWithBackup"
+          >
+            加速下载
+          </n-button>
+        </div>
         <div class="update-dialog-notes">
           <strong>更新日志：</strong>
           <div>{{ updateReleaseNotes }}</div>
@@ -223,8 +255,8 @@
           <n-button
             class="update-primary-button"
             type="primary"
-            :loading="updateDownloadPending"
-            :disabled="Boolean(updateDialogState?.simulated)"
+            :loading="updateDownloadPending && updateDownloadRoute !== 'backup'"
+            :disabled="Boolean(updateDialogState?.simulated) || updateDownloadPending"
             @click="updateImmediately"
           >
             <template #icon>
@@ -276,7 +308,12 @@ import { useFeedbackHistoryDialog } from "@/composables/useFeedbackHistoryDialog
 import { useFeedbackLoginGate } from "@/composables/useFeedbackLoginGate";
 import { useImStore } from "@/store";
 import { normalizeReleaseNotes, normalizeVersionLabel } from "@/utils/updaterNotes";
-import { requestUpdateDownload, updateDownloadPending } from "@/utils/updaterDownload";
+import {
+  requestBackupUpdateDownload,
+  requestUpdateDownload,
+  updateDownloadPending,
+  updateDownloadRoute,
+} from "@/utils/updaterDownload";
 
 defineOptions({ name: "AboutSetting" });
 const imStore = useImStore();
@@ -342,7 +379,24 @@ const updateModalMaskStyle = {
 };
 
 const checking = computed(() => state.value?.status === "checking");
-const canDownload = computed(() => state.value?.status === "available" && !state.value?.simulated);
+const canDownload = computed(() => {
+  const current = state.value;
+  if (!current || current.simulated) return false;
+  return current.status === "available" || (current.status === "error" && Boolean(current.updateInfo));
+});
+const canBackupDownload = computed(() => {
+  const current = state.value;
+  if (!current || current.simulated || !current.backupDownloadAvailable) return false;
+  if (current.status === "available") return true;
+  if (current.status === "error" && Boolean(current.updateInfo)) return true;
+  if (current.status === "downloading" && current.downloadRoute !== "backup") return true;
+  return false;
+});
+const updateDialogBackupAvailable = computed(() => {
+  const target = updateDialogState.value ?? state.value;
+  if (!target?.backupDownloadAvailable) return false;
+  return target.status === "available" || target.status === "downloading" || target.status === "error";
+});
 const canInstall = computed(() => state.value?.status === "downloaded");
 const canViewNotes = computed(() => {
   const status = state.value?.status;
@@ -352,7 +406,7 @@ const updateStatusLabel = computed(() => {
   const status = state.value?.status;
   if (status === "checking") return "检查中";
   if (status === "available") return "有新版本";
-  if (status === "downloading") return "下载中";
+  if (status === "downloading") return state.value?.downloadRoute === "backup" ? "加速下载中" : "下载中";
   if (status === "downloaded") return "待安装";
   if (status === "not-available") return "已是最新";
   if (status === "error") return "检查失败";
@@ -381,7 +435,12 @@ const updateText = computed(() => {
       ? `模拟发现新版本 ${version}。`
       : `发现新版本 ${version}，确认后可开始下载。`;
   }
-  if (current.status === "downloading") return `正在下载更新 ${Math.round(current.progress?.percent ?? 0)}%。`;
+  if (current.status === "downloading") {
+    const percent = Math.round(current.progress?.percent ?? 0);
+    return current.downloadRoute === "backup"
+      ? `正在加速下载更新 ${percent}%。`
+      : `正在下载更新 ${percent}%。`;
+  }
   if (current.status === "downloaded") return "更新已下载完成，可以重启安装。";
   if (current.status === "not-available") return "当前已经是最新版本。";
   if (current.status === "error") return current.error || "检查更新失败。";
@@ -492,13 +551,33 @@ async function simulateCheckUpdate() {
 }
 
 async function downloadUpdate() {
-  const next = await requestUpdateDownload();
+  const next = await requestUpdateDownload({ route: "primary" });
+  if (next) state.value = next;
+}
+
+async function downloadUpdateWithBackup() {
+  const next = await requestBackupUpdateDownload({
+    onFinished: (resolved) => {
+      if (resolved) state.value = resolved;
+    },
+  });
   if (next) state.value = next;
 }
 
 async function updateImmediately() {
   updateDialogVisible.value = false;
   await downloadUpdate();
+}
+
+async function updateWithBackup() {
+  await requestBackupUpdateDownload({
+    onStart: () => {
+      updateDialogVisible.value = false;
+    },
+    onFinished: (resolved) => {
+      if (resolved) state.value = resolved;
+    },
+  });
 }
 
 async function openOfficialDownload() {
@@ -897,6 +976,54 @@ onBeforeUnmount(() => {
     height: 100%;
     display: block;
     object-fit: cover;
+  }
+}
+
+.update-backup-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.update-backup-desc {
+  margin: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.update-backup-btn {
+  flex-shrink: 0;
+  height: 32px !important;
+  padding: 0 12px !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+}
+
+.update-emerald-pill-button {
+  --n-color: transparent !important;
+  --n-color-hover: transparent !important;
+  --n-color-pressed: transparent !important;
+  --n-color-focus: transparent !important;
+  --n-text-color: #ffffff !important;
+  --n-text-color-hover: #ffffff !important;
+  --n-text-color-pressed: #ffffff !important;
+  --n-text-color-focus: #ffffff !important;
+  --n-border: none !important;
+  --n-border-hover: none !important;
+  --n-border-pressed: none !important;
+  --n-border-focus: none !important;
+  background: linear-gradient(135deg, #34d399 0%, #059669 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 6px 14px rgba(16, 185, 129, 0.25);
+
+  &:hover:not(:disabled) {
+    filter: brightness(1.04);
   }
 }
 

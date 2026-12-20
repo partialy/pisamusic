@@ -67,7 +67,8 @@ export class FrameRateLimiter {
       return true;
     }
 
-    if (elapsed + FRAME_JITTER_TOLERANCE_MS < this.minIntervalMs) {
+    const toleranceMs = Math.min(FRAME_JITTER_TOLERANCE_MS, this.minIntervalMs * 0.08);
+    if (elapsed + toleranceMs < this.minIntervalMs) {
       return false;
     }
 

@@ -52,7 +52,9 @@ let cssH = 0;
 let resizeObserver: ResizeObserver | null = null;
 let unsubscribe: (() => void) | null = null;
 let lastSeekEmitTs = 0;
-let dirty = true;
+let immediateDirty = true;
+let timeDirty = true;
+let lastDrawnPct = -1;
 
 function resizeCanvas(): void {
   const el = canvasRef.value;
@@ -67,13 +69,19 @@ function resizeCanvas(): void {
   el.height = Math.round(cssH * dpr);
   ctx = el.getContext("2d");
   ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
-  dirty = true;
+  immediateDirty = true;
+  lastDrawnPct = -1;
 }
 
 watch(
+  () => [displayTime.value, props.duration],
+  () => {
+    timeDirty = true;
+  }
+);
+
+watch(
   () => [
-    displayTime.value,
-    props.duration,
     hovering.value,
     dragging.value,
     themeStore.refreshed.progressStyle,
@@ -81,7 +89,8 @@ watch(
     themeStore.refreshed.tint,
   ],
   () => {
-    dirty = true;
+    immediateDirty = true;
+    lastDrawnPct = -1;
   }
 );
 
@@ -96,7 +105,8 @@ watch(
   () => commonStore.showPlayer,
   (open) => {
     if (!open) {
-      dirty = true;
+      immediateDirty = true;
+      lastDrawnPct = -1;
       void nextTick(() => resizeCanvas());
     }
   }
@@ -157,15 +167,30 @@ onMounted(() => {
     if (!ctx || cssW < 2 || cssH < 2) return;
     const hasTransient =
       sharedWeatherPhysics.sillSplashes.length > 0 || sharedWeatherPhysics.snowPuffs.length > 0;
-    if (!activeMotion && !dirty && !hasTransient) return;
+    if (!activeMotion && !immediateDirty && !timeDirty && !hasTransient) return;
     const cfg = themeStore.refreshed;
     const schedulerFps = Math.max(cfg.targetFps, cfg.backdropFps, cfg.barFxFps);
-    if (!dragging.value && !dirty && cfg.barFxFps < schedulerFps && !progressPacer.shouldDraw(now)) {
+    if (
+      !dragging.value &&
+      !immediateDirty &&
+      cfg.barFxFps < schedulerFps &&
+      !progressPacer.shouldDraw(now)
+    ) {
       return;
     }
-    dirty = false;
     const dur = props.duration > 0 ? props.duration : 1;
     const pct = displayTime.value / dur;
+    if (!immediateDirty && !dragging.value && cfg.progressStyle === "classic" && !hasTransient) {
+      const hasSnowVisual =
+        cfg.weatherEffect === "snow" && sharedWeatherPhysics.averageSnowProgress > 0.002;
+      if (!hasSnowVisual && Math.abs(pct - lastDrawnPct) * cssW < 0.35) {
+        timeDirty = false;
+        return;
+      }
+    }
+    immediateDirty = false;
+    timeDirty = false;
+    lastDrawnPct = pct;
     renderPerfMonitor.measure("bar-progress", "底栏主题进度条", "mini-bar", () => {
       renderRefreshedBarProgress({
         ctx: ctx!,

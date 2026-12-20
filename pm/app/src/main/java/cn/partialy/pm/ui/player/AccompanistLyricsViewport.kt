@@ -189,6 +189,7 @@ internal fun AccompanistLyricsViewport(
                                 currentPosition = { readPosition() },
                                 secondaryText = secondaryTexts.getOrNull(index),
                                 focused = active,
+                                passed = index < firstActive,
                             )
                         }
                     }
@@ -226,8 +227,12 @@ private fun AccompanistFocusRow(
         scaleY = scale
         transformOrigin = TransformOrigin(horizontalPivot, 1f)
         this.blendMode = blendMode
-        compositingStrategy = CompositingStrategy.Offscreen
         val radius = blurRadius()
+        compositingStrategy = if (radius > 0f || blendMode != BlendMode.SrcOver) {
+            CompositingStrategy.Offscreen
+        } else {
+            CompositingStrategy.Auto
+        }
         renderEffect = if (radius > 0f) BlurEffect(radius, radius, TileMode.Clamp) else null
     }.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick)) {
         content()

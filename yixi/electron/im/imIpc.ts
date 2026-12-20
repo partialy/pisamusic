@@ -4,6 +4,7 @@ import {
   ensureAuthorConversation,
   getImConfig,
   getImUnreadSummary,
+  getImUserDetail,
   listImConversations,
   listImMessages,
   markImConversationReadHttp,
@@ -126,6 +127,8 @@ export function setupImIpc(getWindow: () => BrowserWindow | null): void {
   );
 
   ipcMain.handle("im:unmute-user", (_event, userId: string) => unmuteImUser(userId));
+
+  ipcMain.handle("im:get-user-detail", (_event, userId: string) => getImUserDetail(userId));
 
   ipcMain.handle("im:connect-socket", () => connectImSocket());
 

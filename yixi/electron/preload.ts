@@ -91,7 +91,8 @@ const updaterIpc = {
   checkForUpdates: (options?: { manual?: boolean }) =>
     ipcRenderer.invoke("updater:check", cloneIpcPayload(options ?? {})),
   simulateCheckForUpdates: () => ipcRenderer.invoke("updater:simulate-check"),
-  downloadUpdate: () => ipcRenderer.invoke("updater:download"),
+  downloadUpdate: (options?: { route?: "primary" | "backup" }) =>
+    ipcRenderer.invoke("updater:download", cloneIpcPayload(options ?? {})),
   quitAndInstallUpdate: () => ipcRenderer.invoke("updater:quit-and-install"),
   onUpdaterState: (callback: (state: any) => void) => on("updater:state", callback),
 };
@@ -915,6 +916,7 @@ const imIpc = {
   muteImUser: (params: { userId: string; mutedUntil?: number | null; reason?: string }) =>
     ipcRenderer.invoke("im:mute-user", cloneIpcPayload(params)),
   unmuteImUser: (userId: string) => ipcRenderer.invoke("im:unmute-user", userId),
+  getImUserDetail: (userId: string) => ipcRenderer.invoke("im:get-user-detail", userId),
   connectImSocket: () => ipcRenderer.invoke("im:connect-socket"),
   disconnectImSocket: () => ipcRenderer.invoke("im:disconnect-socket"),
   syncImSocket: (params?: { offset?: number; limit?: number }) =>

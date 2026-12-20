@@ -89,9 +89,12 @@
 | 新版下载批次预检 | `POST` | `/api/song-downloads/v2/prepare` | 设备凭证、可选 User Token (加密) | [下载计次](./music/playbackProxy.md#新版下载计次) |
 | 检查 Android 更新 (兼容旧版) | `GET` | `/api/config/check-update` | 无 (明文) | [./config/checkUpdate.md](./config/checkUpdate.md) |
 | 获取双端最新发布信息 | `GET` | `/api/config/releases` | 无 (明文) | [./config/getReleases.md](./config/getReleases.md) |
+| 获取当前版本加速代理直链 | `GET` | `/api/config/releases/backup-download` | 无 (明文) | [./admin/updateDownloadProxy.md](./admin/updateDownloadProxy.md) |
 | 获取 PC 自动更新配置文件 | `GET` | `/api/config/desktop-updates/:platform/:arch/latest.yml` | 无 (明文重定向) | [./config/getDesktopUpdateLatestYml.md](./config/getDesktopUpdateLatestYml.md) |
 | 下载 PC 自动更新资源文件 | `GET` | `/api/config/desktop-updates/:platform/:arch/:fileName` | 无 (明文重定向) | [./config/getDesktopUpdateAsset.md](./config/getDesktopUpdateAsset.md) |
+| PC 自动更新加速代理源 | `GET` | `/api/config/desktop-updates/backup/:platform/:arch/*` | 无 (明文重定向) | [./admin/updateDownloadProxy.md](./admin/updateDownloadProxy.md) |
 | 安装包签名下载入口 | `GET` | `/api/config/release-files/:id/download` | 无 (明文重定向) | [./config/downloadReleaseFile.md](./config/downloadReleaseFile.md) |
+| 获取安装包加速代理直链 | `GET` | `/api/config/release-files/:id/backup-url` | 无 (明文) | [./admin/updateDownloadProxy.md](./admin/updateDownloadProxy.md) |
 | 官网安装包下载重定向与统计 | `GET` | `/api/config/download/:platform` | 无 (明文重定向) | [./config/downloadPlatformRelease.md](./config/downloadPlatformRelease.md) |
 | 获取发现页配置 | `GET` | `/api/config/discover` | 无 (明文) | [./config/getDiscover.md](./config/getDiscover.md) |
 | 获取当前身份用户权限与音源投影 | `GET` | `/api/config/user-permissions` | 可选 User Token (加密) | [./config/getUserPermissions.md](./config/getUserPermissions.md) |
@@ -289,6 +292,7 @@
 ### 13.3 版本发布与文件管理
 | 接口名称 | Method | 请求路径 | 接口文档链接 |
 | :--- | :--- | :--- | :--- |
+| 读取/保存版本下载加速代理配置 | `GET/PUT` | `/api/admin/update-download-proxy` | [./admin/updateDownloadProxy.md](./admin/updateDownloadProxy.md) |
 | 读取后台发布更新历史（分页） | `GET` | `/api/admin/update-history` | [./admin/getUpdateHistory.md](./admin/getUpdateHistory.md) |
 | 导出全部发行历史记录 (JSON/CSV) | `GET` | `/api/admin/update-history/export` | [./admin/exportUpdateHistory.md](./admin/exportUpdateHistory.md) |
 | 发布新版本 (Android/PC) | `POST` | `/api/admin/publish-update` | [./admin/publishUpdate.md](./admin/publishUpdate.md) |

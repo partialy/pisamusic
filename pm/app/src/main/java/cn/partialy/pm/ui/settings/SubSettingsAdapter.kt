@@ -9,7 +9,6 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.annotation.ColorInt
 import androidx.annotation.ColorRes
 import androidx.core.content.ContextCompat
 import androidx.core.widget.ImageViewCompat
@@ -17,13 +16,9 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
-import cn.partialy.pm.databinding.ItemSubSettingsOptionBinding
 import cn.partialy.pm.databinding.ItemSubSettingsOptionRefreshedBinding
-import cn.partialy.pm.databinding.ItemSubSettingsSectionBinding
 import cn.partialy.pm.databinding.ItemSubSettingsSectionRefreshedBinding
-import cn.partialy.pm.databinding.ItemSubSettingsStepperBinding
 import cn.partialy.pm.databinding.ItemSubSettingsStepperRefreshedBinding
-import cn.partialy.pm.databinding.ItemSubSettingsSwitchBinding
 import cn.partialy.pm.databinding.ItemSubSettingsSwitchRefreshedBinding
 import cn.partialy.pm.ui.player.LyricSettingsStepper
 import cn.partialy.pm.ui.widget.SongSourceTagBinder
@@ -32,7 +27,6 @@ import kotlin.math.roundToInt
 class SubSettingsAdapter(
     private val onItemClick: (SubSettingsItem) -> Unit,
     private val onSwitchChanged: (SubSettingsItem.Switch, Boolean) -> Unit,
-    private val refreshed: Boolean = false,
     private val onStepperChanged: (SubSettingsItem.Stepper, Int) -> Unit = { _, _ -> },
 ) : ListAdapter<SubSettingsSection, SubSettingsAdapter.SectionViewHolder>(DIFF_CALLBACK) {
 
@@ -46,11 +40,7 @@ class SubSettingsAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): SectionViewHolder {
         val inflater = LayoutInflater.from(parent.context)
-        return if (refreshed) {
-            RefreshedSectionViewHolder(ItemSubSettingsSectionRefreshedBinding.inflate(inflater, parent, false))
-        } else {
-            ClassicSectionViewHolder(ItemSubSettingsSectionBinding.inflate(inflater, parent, false))
-        }
+        return SectionViewHolder(ItemSubSettingsSectionRefreshedBinding.inflate(inflater, parent, false))
     }
 
     override fun onBindViewHolder(holder: SectionViewHolder, position: Int) {
@@ -76,7 +66,10 @@ class SubSettingsAdapter(
         attachedSteppers.clear()
     }
 
-    abstract inner class SectionViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+    /** 焕新模式（方案 A 无框直铺）：极净画布 + 语义竖标分组头 + 32dp 柔雾语义图标 + 缩进细分隔线。 */
+    inner class SectionViewHolder(
+        private val binding: ItemSubSettingsSectionRefreshedBinding,
+    ) : RecyclerView.ViewHolder(binding.root) {
         private val holderSteppers = mutableListOf<LyricSettingsStepper>()
 
         internal fun registerStepper(stepper: LyricSettingsStepper) {
@@ -92,129 +85,12 @@ class SubSettingsAdapter(
             holderSteppers.clear()
         }
 
-        abstract fun bind(section: SubSettingsSection)
-
-        protected fun bindOptionalText(view: TextView, value: CharSequence?) {
+        private fun bindOptionalText(view: TextView, value: CharSequence?) {
             view.text = value ?: ""
             view.visibility = if (value.isNullOrEmpty()) View.GONE else View.VISIBLE
         }
-    }
 
-    /** 经典模式：保持原有卡片分组与视觉零回归。 */
-    private inner class ClassicSectionViewHolder(
-        private val binding: ItemSubSettingsSectionBinding,
-    ) : SectionViewHolder(binding.root) {
-
-        override fun bind(section: SubSettingsSection) {
-            releaseSteppers()
-            binding.sectionTitle.apply {
-                text = section.title
-                visibility = if (section.title.isNullOrEmpty()) View.GONE else View.VISIBLE
-            }
-            binding.sectionItems.removeAllViews()
-            section.items.forEachIndexed { index, item ->
-                if (index > 0) binding.sectionItems.addView(createClassicDivider(binding.sectionItems))
-                val view = createClassicItemView(binding.sectionItems, item)
-                view.tag = item.id
-                binding.sectionItems.addView(view)
-            }
-        }
-
-        private fun createClassicItemView(parent: ViewGroup, item: SubSettingsItem): View = when (item) {
-            is SubSettingsItem.Option -> createClassicTextRow(parent, item, item.value ?: item.pathCode, showChevron = true, clickable = true)
-            is SubSettingsItem.Navigation -> createClassicTextRow(parent, item, item.value, showChevron = true, clickable = true)
-            is SubSettingsItem.Info -> createClassicTextRow(parent, item, item.value ?: item.pathCode, showChevron = false, clickable = false)
-            is SubSettingsItem.Switch -> createClassicSwitchView(parent, item)
-            is SubSettingsItem.Stepper -> createClassicStepperView(parent, item)
-        }
-
-        private fun createClassicTextRow(
-            parent: ViewGroup,
-            item: SubSettingsItem,
-            value: CharSequence?,
-            showChevron: Boolean,
-            clickable: Boolean,
-        ): View {
-            val row = ItemSubSettingsOptionBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-            row.titleTextView.text = item.title
-            val sourceTag = (item as? SubSettingsItem.Option)?.sourceTag
-            if (sourceTag != null) {
-                SongSourceTagBinder.bind(row.sourceTagView, sourceTag)
-            } else {
-                SongSourceTagBinder.hide(row.sourceTagView)
-            }
-            bindOptionalText(row.summaryTextView, item.summary)
-            bindOptionalText(row.valueTextView, value)
-            row.chevronImageView.visibility = if (showChevron) View.VISIBLE else View.GONE
-            row.root.isEnabled = item.enabled
-            row.root.isClickable = clickable && item.enabled
-            row.root.isFocusable = clickable && item.enabled
-            row.root.alpha = if (item.enabled) 1f else DISABLED_ALPHA
-            row.root.setOnClickListener(
-                if (clickable) View.OnClickListener { if (item.enabled) onItemClick(item) } else null,
-            )
-            return row.root
-        }
-
-        private fun createClassicSwitchView(parent: ViewGroup, item: SubSettingsItem.Switch): View {
-            val row = ItemSubSettingsSwitchBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-            if (item.showClassicIcon && item.iconRes != 0) {
-                row.classicIcon.setImageResource(item.iconRes)
-                row.classicIcon.visibility = View.VISIBLE
-            }
-            row.titleTextView.text = item.title
-            bindOptionalText(row.summaryTextView, item.summary)
-            row.switchView.isChecked = item.checked
-            row.switchView.isEnabled = item.enabled
-            row.root.isEnabled = item.enabled
-            row.root.alpha = if (item.enabled) 1f else DISABLED_ALPHA
-            row.root.setOnClickListener { if (item.enabled) row.switchView.toggle() }
-            row.switchView.setOnCheckedChangeListener { _, checked ->
-                if (item.enabled && checked != item.checked) {
-                    if (item.systemManaged) row.switchView.isChecked = item.checked
-                    onSwitchChanged(item, checked)
-                }
-            }
-            return row.root
-        }
-
-        private fun createClassicStepperView(parent: ViewGroup, item: SubSettingsItem.Stepper): View {
-            val row = ItemSubSettingsStepperBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-            row.titleTextView.text = item.title
-            bindOptionalText(row.summaryTextView, item.summary)
-            row.stepperInput.contentDescription = item.inputContentDescription ?: item.title
-            row.root.isEnabled = item.enabled
-            row.root.alpha = if (item.enabled) 1f else DISABLED_ALPHA
-            val stepper = LyricSettingsStepper(
-                input = row.stepperInput,
-                minus = row.stepperMinus,
-                plus = row.stepperPlus,
-                range = item.range,
-                initialValue = item.value,
-                onApply = { applied -> onStepperChanged(item, applied) },
-            )
-            stepper.setEnabled(item.enabled)
-            registerStepper(stepper)
-            return row.root
-        }
-
-        private fun createClassicDivider(parent: ViewGroup): View = View(parent.context).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                parent.resources.getDimensionPixelSize(R.dimen.sub_settings_divider_height),
-            ).apply {
-                marginStart = parent.resources.getDimensionPixelSize(R.dimen.sub_settings_row_horizontal_padding)
-            }
-            setBackgroundResource(R.color.settings_card_inset_divider)
-        }
-    }
-
-    /** 焕新模式（方案 A 无框直铺）：极净画布 + 语义竖标分组头 + 32dp 柔雾语义图标 + 缩进细分隔线。 */
-    private inner class RefreshedSectionViewHolder(
-        private val binding: ItemSubSettingsSectionRefreshedBinding,
-    ) : SectionViewHolder(binding.root) {
-
-        override fun bind(section: SubSettingsSection) {
+        fun bind(section: SubSettingsSection) {
             releaseSteppers()
             val hasHeader = !section.title.isNullOrEmpty()
             binding.sectionHeaderRow.visibility = if (hasHeader) View.VISIBLE else View.GONE

@@ -20,6 +20,7 @@ import {
   type ImMessagesPage,
   type ImMuteInfo,
   type ImUnreadSummary,
+  type ImUserDetail,
   type UpdateAdminImConfigPayload,
 } from "../types/im";
 
@@ -240,4 +241,8 @@ export function deleteAdminImUserMute(userId: string): Promise<{ userId: string;
   return imRequest<{ userId: string; removed: boolean }>(`/mutes/${encodeURIComponent(userId)}`, {
     method: "DELETE",
   });
+}
+
+export function fetchAdminImUserDetail(userId: string, signal?: AbortSignal): Promise<ImUserDetail> {
+  return imRequest<ImUserDetail>(`/users/${encodeURIComponent(userId)}/detail`, { signal });
 }

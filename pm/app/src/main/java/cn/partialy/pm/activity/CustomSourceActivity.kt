@@ -53,7 +53,6 @@ class CustomSourceActivity : BaseActivity() {
 
     private val viewModel: CustomSourceViewModel by viewModels()
 
-    private lateinit var layoutMode: SettingsPrefs.LayoutMode
     private var headerController: SettingsHeaderController? = null
     private lateinit var headerAdapter: CustomSourceHeaderAdapter
     private lateinit var listAdapter: CustomSourceListAdapter
@@ -90,21 +89,11 @@ class CustomSourceActivity : BaseActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        layoutMode = SettingsPrefs.getLayoutMode(this)
-        val refreshed = layoutMode == SettingsPrefs.LayoutMode.Refreshed
-        val root = layoutInflater.inflate(
-            if (refreshed) R.layout.activity_custom_source_refreshed else R.layout.activity_custom_source,
-            null,
-        ) as ViewGroup
+        val root = layoutInflater.inflate(R.layout.activity_custom_source_refreshed, null) as ViewGroup
         setDrawerContentView(root, savedInstanceState)
         super.onCreate(savedInstanceState)
 
         val toolbar = root.findViewById<MaterialToolbar>(R.id.toolbar)
-        if (!refreshed) {
-            setSupportActionBar(toolbar)
-            supportActionBar?.setDisplayHomeAsUpEnabled(true)
-            supportActionBar?.setDisplayShowTitleEnabled(true)
-        }
         toolbar.setTitle(R.string.custom_source_title)
         toolbar.setNavigationOnClickListener { finish() }
         attachIntroButton(toolbar)
@@ -142,9 +131,7 @@ class CustomSourceActivity : BaseActivity() {
             onCommitOrder = viewModel::reorder,
         )
 
-        if (refreshed) {
-            headerController = SettingsHeaderController(this, root, recycler, protectIme = true)
-        }
+        headerController = SettingsHeaderController(this, root, recycler, protectIme = true)
 
         collectState()
         collectEvents()
@@ -152,10 +139,6 @@ class CustomSourceActivity : BaseActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (::layoutMode.isInitialized && layoutMode != SettingsPrefs.getLayoutMode(this)) {
-            recreate()
-            return
-        }
         headerController?.refresh()
     }
 

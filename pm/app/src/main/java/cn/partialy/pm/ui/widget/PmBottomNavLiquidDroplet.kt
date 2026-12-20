@@ -1,0 +1,444 @@
+package cn.partialy.pm.ui.widget
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.PorterDuff
+import android.graphics.RenderEffect
+import android.graphics.RenderNode
+import android.graphics.RuntimeShader
+import android.os.Build
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import androidx.annotation.ColorInt
+import androidx.annotation.RequiresApi
+import androidx.core.content.ContextCompat
+import cn.partialy.pm.R
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
+
+/**
+ * 挂载于 [PmFloatingBottomNavView] 顶层的 1:1 AGSL 真折射液态玻璃滴覆盖层（API 33+）。
+ * - 脱离卡片 clipToOutline 约束，按压 / 拖动 / 点击切换时可自由溢出底栏上下左右边缘；
+ * - 静止态仅录制目标底栏（轻灰微凸玻璃胶囊，文字锐利）；
+ * - 溢出/交互态按局部包围盒先录制外部 backdropSource（排除自身分支），再叠画目标底栏，
+ *   使水滴溢出部分真实折射底栏外文字、封面与胶囊弧边，呈现 iOS 26 果冻水晶水滴感；
+ * - 全区域透传触摸事件，不拦截底层 Tab 手势。
+ */
+internal class PmBottomNavLiquidDroplet(context: Context) : View(context) {
+
+    private val density = resources.displayMetrics.density
+    private var renderLayerView: View? = null
+    private var cardView: View? = null
+    private var backdropSourceView: View? = null
+    private var backdropExcludeView: View? = null
+    @ColorInt
+    private var fallbackBaseColor: Int = ContextCompat.getColor(context, R.color.pm_glass_fallback_surface)
+
+    /** 父容器动画平移期间的额外 Y 偏移补偿，确保按静止落位采样。 */
+    var samplingTranslationYOffset: Float = 0f
+
+    private var isNight: Boolean = false
+    private var lightDirX: Float = PmGlassLightController.DEFAULT_X
+    private var lightDirY: Float = PmGlassLightController.DEFAULT_Y
+    private var shaderSupported: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    private var isRecording: Boolean = false
+
+    private val sourceLocation = IntArray(2)
+    private val selfLocation = IntArray(2)
+
+    private var state = PmLiquidDropletPhysics.DropletFrameState(
+        centerX = 0f,
+        width = 0f,
+        scaleX = 1f,
+        scaleY = 1f,
+        lensIntensity = 0f,
+        opacity = 1f,
+        refractGain = 1f,
+        lean = 0f,
+    )
+
+    private var api33Node: RenderNode? = null
+    private var api33Shader: RuntimeShader? = null
+
+    init {
+        isClickable = false
+        isFocusable = false
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    fun bindOverlayTargets(renderLayer: View?, targetCard: View?) {
+        if (renderLayerView === renderLayer && cardView === targetCard) return
+        renderLayerView = renderLayer
+        cardView = targetCard
+        invalidate()
+    }
+
+    fun bindBackdropSource(source: View?, excludeBranch: View?) {
+        if (backdropSourceView === source && backdropExcludeView === excludeBranch) return
+        backdropSourceView = source
+        backdropExcludeView = excludeBranch
+        invalidate()
+    }
+
+    fun setFallbackBaseColor(@ColorInt color: Int) {
+        if (fallbackBaseColor == color) return
+        fallbackBaseColor = color
+        if (visibility == VISIBLE) {
+            invalidate()
+        }
+    }
+
+    fun updateDropletState(next: PmLiquidDropletPhysics.DropletFrameState) {
+        state = next
+        if (visibility == VISIBLE) {
+            invalidate()
+        }
+    }
+
+    fun updateLightDirection(dx: Float, dy: Float) {
+        if (abs(lightDirX - dx) < 0.005f && abs(lightDirY - dy) < 0.005f) return
+        lightDirX = dx
+        lightDirY = dy
+        if (visibility == VISIBLE) {
+            invalidate()
+        }
+    }
+
+    fun setNightTheme(night: Boolean) {
+        if (isNight == night) return
+        isNight = night
+        if (visibility == VISIBLE) {
+            invalidate()
+        }
+    }
+
+    fun release() {
+        renderLayerView = null
+        cardView = null
+        backdropSourceView = null
+        backdropExcludeView = null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            api33Node?.discardDisplayList()
+        }
+        api33Node = null
+        api33Shader = null
+    }
+
+    override fun onTouchEvent(event: MotionEvent?): Boolean = false
+
+    override fun onDetachedFromWindow() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            api33Node?.discardDisplayList()
+        }
+        api33Node = null
+        api33Shader = null
+        super.onDetachedFromWindow()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        if (!shaderSupported || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (!canvas.isHardwareAccelerated || isRecording) return
+        val renderLayer = renderLayerView ?: return
+        val targetCard = cardView ?: return
+        if (width <= 0 || height <= 0 || targetCard.width <= 0 || targetCard.height <= 0) return
+        if (state.width <= 1f || state.opacity <= 0.01f) return
+        drawDropletApi33(canvas, renderLayer, targetCard)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private fun drawDropletApi33(canvas: Canvas, renderLayer: View, targetCard: View) {
+        val node = api33Node ?: RenderNode("PmBottomNavLiquidDroplet").also { api33Node = it }
+        val shader = api33Shader ?: try {
+            RuntimeShader(DROPLET_SHADER_SRC).also { api33Shader = it }
+        } catch (_: IllegalArgumentException) {
+            shaderSupported = false
+            return
+        }
+
+        val w = width
+        val h = height
+        node.setPosition(0, 0, w, h)
+
+        // 计算 targetCard 相对本 overlay 父容器（PmFloatingBottomNavView）的实时偏移
+        val overlayParent = parent
+        var cardOffsetX = 0f
+        var cardOffsetY = 0f
+        var cursor: View? = targetCard
+        while (cursor != null && cursor !== overlayParent) {
+            cardOffsetX += cursor.left + cursor.translationX
+            cardOffsetY += cursor.top + cursor.translationY
+            cursor = cursor.parent as? View
+        }
+
+        val dropletCenterX = cardOffsetX + state.centerX
+        val dropletCenterY = cardOffsetY + targetCard.height * 0.5f
+        val baseHalfH = (targetCard.height * 0.5f - 4.0f * density).coerceAtLeast(1f)
+        val maxHalfH = minOf(dropletCenterY - 1f, h - dropletCenterY - 1f).coerceAtLeast(baseHalfH)
+        val halfW = (state.width * state.scaleX * 0.5f).coerceAtLeast(1f)
+        val halfH = (baseHalfH * state.scaleY).coerceIn(1f, maxHalfH)
+
+        val lightLen = sqrt(lightDirX * lightDirX + lightDirY * lightDirY)
+        val lx = if (lightLen > 1e-4f) lightDirX / lightLen else PmGlassLightController.DEFAULT_X
+        val ly = if (lightLen > 1e-4f) lightDirY / lightLen else PmGlassLightController.DEFAULT_Y
+
+        val clipPad = 16f * density
+        val recClipL = (dropletCenterX - halfW - clipPad).coerceIn(0f, w.toFloat())
+        val recClipT = (dropletCenterY - halfH - clipPad).coerceIn(0f, h.toFloat())
+        val recClipR = (dropletCenterX + halfW + clipPad).coerceIn(recClipL, w.toFloat())
+        val recClipB = (dropletCenterY + halfH + clipPad).coerceIn(recClipT, h.toFloat())
+
+        val source = backdropSourceView
+        val shouldCaptureExternal = state.lensIntensity > 0.01f &&
+            source != null &&
+            source.isLaidOut &&
+            renderLayer.visibility == VISIBLE
+
+        isRecording = true
+        val recCanvas = node.beginRecording(w, h)
+        try {
+            recCanvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+            if (shouldCaptureExternal && source != null) {
+                source.getLocationInWindow(sourceLocation)
+                getLocationInWindow(selfLocation)
+                val dx = sourceLocation[0] - (selfLocation[0] - translationX)
+                val dy = sourceLocation[1] - (selfLocation[1] - translationY - samplingTranslationYOffset)
+                val extSave = recCanvas.save()
+                recCanvas.clipRect(recClipL, recClipT, recClipR, recClipB)
+                recCanvas.translate(dx, dy)
+                val clipLeft = -dx + recClipL
+                val clipTop = -dy + recClipT
+                val clipRight = -dx + recClipR
+                val clipBottom = -dy + recClipB
+                val exclude = backdropExcludeView
+                if (exclude != null && source is ViewGroup) {
+                    drawExcludedBackdrop(recCanvas, source, exclude, clipLeft, clipTop, clipRight, clipBottom)
+                } else {
+                    recCanvas.drawColor(fallbackBaseColor)
+                    source.draw(recCanvas)
+                }
+                recCanvas.restoreToCount(extSave)
+            }
+
+            if (renderLayer.visibility == VISIBLE && renderLayer.alpha > 0.001f) {
+                val layerSave = recCanvas.save()
+                recCanvas.translate(
+                    renderLayer.left + renderLayer.translationX,
+                    renderLayer.top + renderLayer.translationY,
+                )
+                if (!renderLayer.matrix.isIdentity) {
+                    recCanvas.concat(renderLayer.matrix)
+                }
+                renderLayer.draw(recCanvas)
+                recCanvas.restoreToCount(layerSave)
+            }
+        } catch (_: Throwable) {
+            shaderSupported = false
+            return
+        } finally {
+            node.endRecording()
+            isRecording = false
+        }
+
+        try {
+            shader.setFloatUniform("viewSize", w.toFloat(), h.toFloat())
+            shader.setFloatUniform("dropletCenter", dropletCenterX, dropletCenterY)
+            shader.setFloatUniform("dropletHalfSize", halfW, halfH)
+            shader.setFloatUniform("density", density.coerceAtLeast(0.5f))
+            shader.setFloatUniform("lensIntensity", state.lensIntensity.coerceIn(0f, 1f))
+            shader.setFloatUniform("refractGain", state.refractGain.coerceIn(0f, 1f))
+            shader.setFloatUniform("opacity", state.opacity.coerceIn(0f, 1f))
+            shader.setFloatUniform("isNight", if (isNight) 1f else 0f)
+            shader.setFloatUniform("lightDir", lx, ly)
+            node.setRenderEffect(RenderEffect.createRuntimeShaderEffect(shader, "backdrop"))
+            canvas.drawRenderNode(node)
+        } catch (_: IllegalArgumentException) {
+            shaderSupported = false
+        }
+    }
+
+    private fun drawExcludedBackdrop(
+        canvas: Canvas,
+        source: ViewGroup,
+        excludeBranch: View,
+        clipLeft: Float,
+        clipTop: Float,
+        clipRight: Float,
+        clipBottom: Float,
+    ) {
+        canvas.drawColor(fallbackBaseColor)
+        source.background?.let { bg ->
+            bg.setBounds(0, 0, source.width, source.height)
+            bg.draw(canvas)
+        }
+        val sx = source.scrollX.toFloat()
+        val sy = source.scrollY.toFloat()
+        for (i in 0 until source.childCount) {
+            val child = source.getChildAt(i)
+            if (child === excludeBranch) break
+            if (child.visibility != VISIBLE || child.alpha <= 0.001f) continue
+            val tx = child.left - sx
+            val ty = child.top - sy
+            if (tx + child.width < clipLeft || tx > clipRight || ty + child.height < clipTop || ty > clipBottom) {
+                continue
+            }
+            val saveCount = canvas.save()
+            canvas.translate(tx, ty)
+            if (!child.matrix.isIdentity) {
+                canvas.concat(child.matrix)
+            }
+            val childAlpha = (child.alpha * 255f).roundToInt().coerceIn(0, 255)
+            val layerSave = if (childAlpha < 255) {
+                canvas.saveLayerAlpha(0f, 0f, child.width.toFloat(), child.height.toFloat(), childAlpha)
+            } else {
+                -1
+            }
+            child.draw(canvas)
+            if (layerSave != -1) {
+                canvas.restoreToCount(layerSave)
+            }
+            canvas.restoreToCount(saveCount)
+        }
+    }
+
+    companion object {
+        private const val DROPLET_SHADER_SRC = """
+            uniform shader backdrop;
+            uniform float2 viewSize;
+            uniform float2 dropletCenter;
+            uniform float2 dropletHalfSize;
+            uniform float density;
+            uniform float lensIntensity;
+            uniform float refractGain;
+            uniform float opacity;
+            uniform float isNight;
+            uniform float2 lightDir;
+
+            float sdRoundedBox(float2 p, float2 b, float r) {
+                float2 q = abs(p) - b + float2(r);
+                return length(max(q, float2(0.0))) + min(max(q.x, q.y), 0.0) - r;
+            }
+
+            half4 sampleSafe(float2 pos) {
+                return backdrop.eval(clamp(pos, float2(0.5), viewSize - float2(0.5)));
+            }
+
+            half4 main(float2 coord) {
+                float2 p = coord - dropletCenter;
+                float pad = 12.0 * density;
+                if (abs(p.x) > dropletHalfSize.x + pad || abs(p.y) > dropletHalfSize.y + pad) {
+                    return half4(0.0);
+                }
+
+                float radius = min(dropletHalfSize.x, dropletHalfSize.y);
+                float d = sdRoundedBox(p, dropletHalfSize, radius);
+                float cov = clamp(0.5 - d / 1.5, 0.0, 1.0);
+
+                // 外侧悬浮果冻阴影（仅交互膨大态显现）
+                float shadowAlpha = 0.0;
+                if (d > -0.5 && lensIntensity > 0.01) {
+                    float sdShadow = sdRoundedBox(p - float2(0.0, 2.5 * density), dropletHalfSize, radius);
+                    float sStrength = (isNight > 0.5) ? 0.34 : 0.14;
+                    shadowAlpha = (1.0 - smoothstep(0.0, 7.5 * density, max(sdShadow, 0.0)))
+                        * (1.0 - cov) * lensIntensity * opacity * sStrength;
+                }
+                if (cov <= 0.002) {
+                    return (shadowAlpha > 0.002)
+                        ? half4(0.0, 0.0, 0.0, half(shadowAlpha))
+                        : half4(0.0);
+                }
+
+                float2 n = float2(
+                    sdRoundedBox(p + float2(1.0, 0.0), dropletHalfSize, radius) -
+                        sdRoundedBox(p - float2(1.0, 0.0), dropletHalfSize, radius),
+                    sdRoundedBox(p + float2(0.0, 1.0), dropletHalfSize, radius) -
+                        sdRoundedBox(p - float2(0.0, 1.0), dropletHalfSize, radius)
+                );
+                float nLen = length(n);
+                n = (nLen > 0.0001) ? (n / nLen) : float2(0.0, -1.0);
+
+                // 静止态仅最外 4.5dp 极轻折射、内部平坦保证文字锐利；
+                // 交互态扩至 17.5dp 逆幂厚透镜 + 21dp 强折射压缩环 + 6.5% 凸透镜微放大。
+                float bevel = mix(4.5, 17.5, lensIntensity) * density;
+                float refractPx = mix(1.6, 21.0, lensIntensity) * density * refractGain;
+                float t = clamp(-d / max(bevel, 1.0), 0.0, 1.0);
+                float gB = pow(5.0, -2.0);
+                float slope = (pow(1.0 + 4.0 * t, -2.0) - gB) / max(1.0 - gB, 0.0001);
+
+                float2 magnifyOffset = p * (-0.065 * lensIntensity * refractGain);
+                float2 edgeOffset = -n * (slope * refractPx);
+                float2 offset = edgeOffset + magnifyOffset;
+
+                float dispersion = mix(0.01, 0.22, lensIntensity) * refractGain;
+                float2 cR = coord + offset * (1.0 - dispersion * slope);
+                float2 cG = coord + offset;
+                float2 cB = coord + offset * (1.0 + dispersion * slope);
+
+                float3 col;
+                if (lensIntensity > 0.05 && slope > 0.03) {
+                    float2 sm = n * (0.9 * density * slope * lensIntensity);
+                    col = float3(
+                        (float(sampleSafe(cR).r) + float(sampleSafe(cR - sm).r)) * 0.5,
+                        (float(sampleSafe(cG).g) + float(sampleSafe(cG - sm).g)) * 0.5,
+                        (float(sampleSafe(cB).b) + float(sampleSafe(cB - sm).b)) * 0.5
+                    );
+                } else {
+                    col = float3(
+                        float(sampleSafe(cR).r),
+                        float(sampleSafe(cG).g),
+                        float(sampleSafe(cB).b)
+                    );
+                }
+
+                // 交互态轻微 Vibrancy 提饱和，让折进边缘的彩色图标更通透鲜活
+                if (lensIntensity > 0.05) {
+                    float lumV = dot(col, float3(0.2126, 0.7152, 0.0722));
+                    float satNow = max(col.r, max(col.g, col.b)) - min(col.r, min(col.g, col.b));
+                    float room = 1.0 - smoothstep(0.20, 0.85, satNow);
+                    float hl = 1.0 - smoothstep(0.76, 0.98, lumV);
+                    float satAmount = 1.0 + (0.18 * lensIntensity) * mix(0.30, 1.0, room * hl);
+                    col = clamp(mix(float3(lumV), col, satAmount), float3(0.0), float3(1.0));
+                }
+
+                // 静止态浅灰玻璃胶囊 → 交互态极透水晶（还原 iOS 26 对比观感）
+                if (isNight < 0.5) {
+                    float tintAlpha = mix(0.24, 0.025, lensIntensity);
+                    float3 tintColor = mix(float3(0.80, 0.82, 0.86), float3(1.0), lensIntensity);
+                    col = mix(col, tintColor, tintAlpha);
+                } else {
+                    float tintAlpha = mix(0.18, 0.04, lensIntensity);
+                    col = mix(col, float3(0.95, 0.97, 1.0), tintAlpha);
+                }
+
+                // 对角双瓣高光 + 厚水晶内壁折射白环
+                float facing = dot(n, -lightDir);
+                float lobeF = pow(max(facing, 0.0), 4.0);
+                float lobeB = pow(max(-facing, 0.0), 4.0);
+                float hairWidth = max(1.2 * density, 1.0);
+                float hair = clamp(1.0 - abs(d + hairWidth * 0.5) / hairWidth, 0.0, 1.0);
+                float specScale = mix(0.42, 1.05, lensIntensity);
+                float glowBand = max(5.0 * density, 1.0);
+                float glow = clamp((-d - 0.8 * density) / max(1.2 * density, 1.0), 0.0, 1.0)
+                    * pow(clamp(1.0 - (-d - 1.8 * density) / glowBand, 0.0, 1.0), 1.5);
+                float innerRing = clamp(1.0 - abs(d + 3.6 * density) / max(2.0 * density, 1.0), 0.0, 1.0)
+                    * (0.14 + 0.14 * (lobeF + lobeB)) * lensIntensity;
+                float spec = (hair * 0.72 * (lobeF + lobeB) + glow * 0.16 * lobeF) * specScale + innerRing;
+
+                // 亮白底外缘细轮廓补偿
+                float lum = dot(col, float3(0.2126, 0.7152, 0.0722));
+                float bright = smoothstep(0.76, 0.96, lum);
+                float contour = clamp(1.0 - abs(d + 0.55 * density) / max(1.0 * density, 1.0), 0.0, 1.0);
+                float contourDark = contour * bright * mix(0.11, 0.12, lensIntensity) * (1.0 - 0.42 * lobeF);
+                col = col * (1.0 - contourDark) + float3(spec * mix(1.0, 0.72, bright));
+                col = clamp(col, float3(0.0), float3(1.0));
+
+                float glassAlpha = cov * opacity;
+                float outAlpha = glassAlpha + shadowAlpha;
+                float3 premulRgb = col * glassAlpha;
+                return half4(half3(premulRgb), half(outAlpha));
+            }
+        """
+    }
+}

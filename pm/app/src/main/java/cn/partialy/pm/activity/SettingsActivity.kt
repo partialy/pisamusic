@@ -43,7 +43,6 @@ import cn.partialy.pm.ui.settings.SettingsHomeViews
 import cn.partialy.pm.ui.settings.SettingsRegistry
 import cn.partialy.pm.ui.dialog.AppShareBottomSheet
 import cn.partialy.pm.utils.ServerDevicePrefs
-import cn.partialy.pm.utils.SettingsPrefs
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -52,7 +51,6 @@ import kotlinx.coroutines.launch
 open class SettingsActivity : BaseActivity() {
     protected open val openAsDrawer = false
     private lateinit var binding: SettingsHomeViews
-    private lateinit var layoutMode: SettingsPrefs.LayoutMode
     private var header: SettingsHeaderController? = null
     private var searchInput: EditText? = null
     private var pendingSearch: String = ""
@@ -64,22 +62,13 @@ open class SettingsActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // 先创建绑定
-        layoutMode = SettingsPrefs.getLayoutMode(this)
-        val layout = if (layoutMode == SettingsPrefs.LayoutMode.Refreshed)
-            R.layout.activity_settings_refreshed else R.layout.activity_settings
-        binding = SettingsHomeViews(layoutInflater.inflate(layout, null) as ViewGroup)
+        binding = SettingsHomeViews(layoutInflater.inflate(R.layout.activity_settings_refreshed, null) as ViewGroup)
         // 在调用 super.onCreate 之前设置 contentView，这样父类就能找到根视图
         if (openAsDrawer) setDrawerContentView(binding.root, savedInstanceState) else setContentView(binding.root)
         // 调用父类的 onCreate，它会添加悬浮按钮
         super.onCreate(savedInstanceState)
 
-        if (layoutMode == SettingsPrefs.LayoutMode.Classic) {
-            setSupportActionBar(binding.toolbar)
-            supportActionBar?.setDisplayHomeAsUpEnabled(true)
-            supportActionBar?.setDisplayShowTitleEnabled(true)
-        } else {
-            binding.toolbar.setTitle(R.string.settings)
-        }
+        binding.toolbar.setTitle(R.string.settings)
 
         binding.toolbar.setNavigationOnClickListener {
             finish()
@@ -120,16 +109,9 @@ open class SettingsActivity : BaseActivity() {
     private fun buildHomeRows(twoColumn: Boolean) {
         val container = findViewById<LinearLayout>(R.id.settingsDynamicGroups)
         container.removeAllViews()
-        val classic = layoutMode == SettingsPrefs.LayoutMode.Classic
-        val grouped = SettingsRegistry.visibleHome().groupBy { it.group }
-
-        fun addGroupBlock(
-            parent: LinearLayout,
-            group: Int,
-            entries: List<SettingsRegistry.HomeEntry>,
-            layeredSurface: Boolean,
-        ) {
-            parent.addView(TextView(this).apply {
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+        SettingsRegistry.visibleHome().groupBy { it.group }.forEach { (group, entries) ->
+            container.addView(TextView(this).apply {
                 text = getString(group)
                 textSize = 12f
                 setTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.colorOnBgSecond))
@@ -140,33 +122,12 @@ open class SettingsActivity : BaseActivity() {
                 }
             }, LinearLayout.LayoutParams(-1, -2))
             val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            if (classic) {
-                val card = com.google.android.material.card.MaterialCardView(this).apply {
-                    radius = dp(12).toFloat()
-                    cardElevation = 0f
-                    setCardBackgroundColor(ContextCompat.getColor(this@SettingsActivity, R.color.home_mini_player_bg))
-                    strokeColor = ContextCompat.getColor(this@SettingsActivity, R.color.settings_card_inset_divider)
-                    strokeWidth = dp(1)
-                }
-                card.addView(rows, ViewGroup.LayoutParams(-1, -2))
-                parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
-            } else if (layeredSurface) {
-                rows.setBackgroundResource(R.drawable.bg_settings_pane_surface)
-                rows.clipToOutline = true
-                rows.setPadding(0, dp(4), 0, dp(4))
-                parent.addView(rows, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
-            } else {
-                parent.addView(rows, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
-            }
+            container.addView(rows, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
             entries.forEachIndexed { i, entry ->
                 if (i > 0) rows.addView(View(this).apply {
                     setBackgroundColor(ContextCompat.getColor(this@SettingsActivity, R.color.settings_card_inset_divider))
                 }, LinearLayout.LayoutParams(-1, dp(1)).apply { marginStart = dp(54); marginEnd = dp(18) })
-                val row = layoutInflater.inflate(
-                    if (classic) R.layout.item_settings_row else R.layout.item_settings_flat_row,
-                    rows,
-                    false,
-                )
+                val row = layoutInflater.inflate(R.layout.item_settings_flat_row, rows, false)
                 row.id = entry.row
                 rows.addView(row)
             }
@@ -208,10 +169,8 @@ open class SettingsActivity : BaseActivity() {
         buildHomeRows(twoColumn)
         SettingsRegistry.visibleHome().forEach { entry ->
             val row = findViewById<View>(entry.row)
-            bindNavRow(row, entry.iconFor(layoutMode), getString(entry.title), null)
-            if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
-                row.findViewById<ImageView>(R.id.iconImageView).setColorFilter(ContextCompat.getColor(this, entry.tint))
-            }
+            bindNavRow(row, entry.icon, getString(entry.title), null)
+            row.findViewById<ImageView>(R.id.iconImageView).setColorFilter(ContextCompat.getColor(this, entry.tint))
             row.setOnClickListener {
                 if (entry.row != R.id.checkUpdateEntry && entry.row != R.id.appShareEntry) {
                     selectedRowId = entry.row
@@ -245,10 +204,6 @@ open class SettingsActivity : BaseActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (layoutMode != SettingsPrefs.getLayoutMode(this)) {
-            recreate()
-            return
-        }
         bindDeviceIdLabel()
         header?.refresh()
         bindAccount()
@@ -270,25 +225,7 @@ open class SettingsActivity : BaseActivity() {
 
     private fun bindRefreshed() {
         val scroll = findViewById<NestedScrollView>(R.id.settingsScroll)
-        if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
-            header = SettingsHeaderController(
-                activity = this,
-                root = binding.root,
-                scroll = scroll,
-                protectIme = true,
-                contentMaxWidthDp = PmAdaptiveMetrics.SETTINGS_HOME_MAX_WIDTH_DP,
-            )
-            scroll.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
-                val usableW = v.width - v.paddingLeft - v.paddingRight
-                if (usableW > 0 && usableW != lastMeasuredContentWidthPx) {
-                    lastMeasuredContentWidthPx = usableW
-                    syncResponsiveHomeLayout(force = false)
-                }
-            }
-            syncResponsiveHomeLayout(force = true)
-        } else {
-            bindSettingsItems(twoColumn = false)
-        }
+        header = SettingsHeaderController(this, binding.root, scroll, protectIme = true)
         val inlineSearch = IncludePmInlineSearchBinding.bind(findViewById(R.id.inlineSearch))
         searchInput = inlineSearch.searchInput.apply {
             setHint(R.string.settings_search_hint)

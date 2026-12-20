@@ -6,11 +6,15 @@ import {
   getBootstrap,
   getDesktopReleaseFromStartupSnapshot,
   getStartupServiceState,
+  refreshBootstrap,
   requestSystem,
 } from "../system/systemClient";
 import type { BootstrapConfig } from "../system/types";
 import { logger } from "../utils/logger";
-import { resolveUpdaterFeedCandidates } from "./updaterConfig";
+import {
+  resolveBackupUpdaterFeedCandidates,
+  resolveUpdaterFeedCandidates,
+} from "./updaterConfig";
 
 const { autoUpdater } = updaterPkg;
 
@@ -21,6 +25,7 @@ type DesktopReleaseInfo = {
   updateTime?: string;
   downloadUrl?: string;
   officialUrl?: string;
+  backupDownloadAvailable?: boolean;
 };
 
 type UpdateHistoryEntry = {
@@ -30,6 +35,8 @@ type UpdateHistoryEntry = {
   forceUpdate?: boolean;
   updateTime?: string;
 };
+
+export type UpdaterDownloadRoute = "primary" | "backup";
 
 export type UpdaterStatus =
   | "idle"
@@ -50,17 +57,37 @@ export type UpdaterState = {
   error: string;
   manual: boolean;
   simulated?: boolean;
+  backupDownloadAvailable: boolean;
+  downloadRoute: UpdaterDownloadRoute | null;
 };
 
 type CheckOptions = {
   manual?: boolean;
 };
 
+type DownloadOptions = {
+  route?: UpdaterDownloadRoute;
+};
+
+type UpdaterCancellationToken = NonNullable<
+  Awaited<ReturnType<typeof autoUpdater.checkForUpdates>>
+>["cancellationToken"];
+
 let registered = false;
 let startupTimer: NodeJS.Timeout | null = null;
 let checkingFallbackFeeds = false;
+let switchingDownloadRoute = false;
 let updateCheckInFlight: Promise<void> | null = null;
 let pendingAvailableTask: Promise<void> | null = null;
+let lastCheckCancellationToken: UpdaterCancellationToken | null = null;
+let lastCheckFeedUrl = "";
+let activeCancellationToken: UpdaterCancellationToken | null = null;
+let activeDownloadPromise: Promise<unknown> | null = null;
+let downloadGeneration = 0;
+let cachedPrimaryFeeds: string[] = [];
+let cachedBackupFeeds: string[] = [];
+let cachedBackupAvailable = false;
+
 let currentState: UpdaterState = {
   status: "idle",
   feedUrl: "",
@@ -70,10 +97,31 @@ let currentState: UpdaterState = {
   error: "",
   manual: false,
   simulated: false,
+  backupDownloadAvailable: false,
+  downloadRoute: null,
 };
 
 function canUseUpdater() {
   return app.isPackaged && process.platform === "win32" && process.arch === "x64";
+}
+
+function createInitialProgress(): ProgressInfo {
+  return {
+    total: 0,
+    delta: 0,
+    transferred: 0,
+    percent: 0,
+    bytesPerSecond: 0,
+  };
+}
+
+function isCancellationError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const err = error as { name?: string; message?: string };
+  return (
+    err.name === "CancellationError" ||
+    String(err.message ?? "").trim().toLowerCase() === "cancelled"
+  );
 }
 
 function emitState(getMainWindow: () => BrowserWindow | null) {
@@ -108,12 +156,23 @@ function resolveDesktopUpdaterConfig(bootstrap: BootstrapConfig | null) {
   return {
     enabled: desktop?.enabled ?? true,
     bootstrapFeedBaseUrl: desktop?.feedBaseUrl ?? "",
+    backupDownloadAvailable: Boolean(desktop?.backupDownloadAvailable),
+    backupFeedBaseUrl: desktop?.backupFeedBaseUrl ?? "",
     checkOnStartup: desktop?.checkOnStartup ?? true,
-    startupDelayMs: Number.isFinite(Number(desktop?.startupDelayMs)) ? Math.max(0, Number(desktop?.startupDelayMs)) : 15000,
+    startupDelayMs: Number.isFinite(Number(desktop?.startupDelayMs))
+      ? Math.max(0, Number(desktop?.startupDelayMs))
+      : 15000,
   };
 }
 
-async function getUpdaterBootstrap() {
+async function getUpdaterBootstrap(forceRefresh = false) {
+  if (forceRefresh) {
+    try {
+      return await refreshBootstrap();
+    } catch {
+      // 刷新失败时回退本地缓存配置。
+    }
+  }
   try {
     return await getBootstrap();
   } catch {
@@ -121,11 +180,15 @@ async function getUpdaterBootstrap() {
   }
 }
 
-async function getDesktopReleaseInfo(): Promise<DesktopReleaseInfo | null> {
-  const cachedRelease = getDesktopReleaseFromStartupSnapshot();
-  if (cachedRelease) return cachedRelease;
+async function getDesktopReleaseInfo(forceRefresh = false): Promise<DesktopReleaseInfo | null> {
+  if (!forceRefresh) {
+    const cachedRelease = getDesktopReleaseFromStartupSnapshot();
+    if (cachedRelease) return cachedRelease;
+  }
   try {
-    const response = await requestSystem<Record<string, DesktopReleaseInfo>>("/api/config/releases", { encrypted: false });
+    const response = await requestSystem<Record<string, DesktopReleaseInfo>>("/api/config/releases", {
+      encrypted: false,
+    });
     if (!response.success || !response.data?.desktop) return null;
     return response.data.desktop;
   } catch {
@@ -164,12 +227,15 @@ async function getDesktopHistoryReleaseByVersion(version: string): Promise<Updat
   }
 }
 
-async function resolveDesktopReleaseMetadata(info: UpdateInfo): Promise<{
+async function resolveDesktopReleaseMetadata(
+  info: UpdateInfo,
+  forceRefresh = false,
+): Promise<{
   releaseNotes: string;
   forceUpdate: boolean;
   releaseDate?: string;
 }> {
-  const release = await getDesktopReleaseInfo();
+  const release = await getDesktopReleaseInfo(forceRefresh);
   const targetVer = normalizeVersionKey(info.version);
   const releaseVer = normalizeVersionKey(release?.latestVersion);
 
@@ -212,27 +278,46 @@ function buildUpdateInfoWithNotes(
   } as UpdateInfo;
 }
 
+function applyFeedUrl(feedUrl: string) {
+  const managedFeed = new URL(feedUrl).pathname.startsWith("/api/config/desktop-updates/");
+  autoUpdater.setFeedURL({
+    provider: "generic",
+    url: feedUrl,
+    ...(managedFeed ? { useMultipleRangeRequest: false } : {}),
+  });
+}
+
 async function prepareFeeds(getMainWindow: () => BrowserWindow | null, manual: boolean) {
   if (!canUseUpdater()) {
     setState(getMainWindow, {
       status: "disabled",
       manual,
       error: app.isPackaged ? "当前平台暂不支持自动更新" : "开发模式不检查自动更新",
+      backupDownloadAvailable: false,
+      downloadRoute: null,
     });
     return false;
   }
-  const config = resolveDesktopUpdaterConfig(await getUpdaterBootstrap());
+  const config = resolveDesktopUpdaterConfig(await getUpdaterBootstrap(manual));
   if (!config.enabled) {
     setState(getMainWindow, {
       status: "disabled",
       manual,
       feedUrl: config.bootstrapFeedBaseUrl.trim(),
       error: "自动更新已关闭",
+      backupDownloadAvailable: false,
+      downloadRoute: null,
     });
     return null;
   }
   const discoveryFeeds = getServiceDiscoverySnapshot().updateFeedBaseUrls;
   const feeds = resolveUpdaterFeedCandidates(config.bootstrapFeedBaseUrl, discoveryFeeds);
+  const backupFeeds = config.backupDownloadAvailable
+    ? resolveBackupUpdaterFeedCandidates(config.backupFeedBaseUrl, feeds)
+    : [];
+  cachedPrimaryFeeds = feeds;
+  cachedBackupFeeds = backupFeeds;
+  cachedBackupAvailable = config.backupDownloadAvailable && backupFeeds.length > 0;
   return feeds;
 }
 
@@ -246,10 +331,17 @@ async function checkForUpdatesWithFallback(
   try {
     for (const feedUrl of feeds) {
       try {
-        const managedFeed = new URL(feedUrl).pathname.startsWith("/api/config/desktop-updates/");
-        autoUpdater.setFeedURL({ provider: "generic", url: feedUrl, ...(managedFeed ? { useMultipleRangeRequest: false } : {}) });
-        setState(getMainWindow, { feedUrl, manual, error: "" });
-        await autoUpdater.checkForUpdates();
+        applyFeedUrl(feedUrl);
+        setState(getMainWindow, {
+          feedUrl,
+          manual,
+          error: "",
+          backupDownloadAvailable: cachedBackupAvailable,
+          downloadRoute: null,
+        });
+        const result = await autoUpdater.checkForUpdates();
+        lastCheckCancellationToken = result?.cancellationToken ?? null;
+        lastCheckFeedUrl = feedUrl;
         return;
       } catch (error) {
         lastError = error;
@@ -262,6 +354,42 @@ async function checkForUpdatesWithFallback(
   }
 }
 
+async function prepareRouteForDownload(
+  feeds: string[],
+  generation: number,
+): Promise<{ feedUrl: string; cancellationToken: UpdaterCancellationToken | null }> {
+  let lastError: unknown = new Error("没有可用的更新下载地址");
+  switchingDownloadRoute = true;
+  try {
+    for (const feedUrl of feeds) {
+      if (generation !== downloadGeneration) {
+        return { feedUrl, cancellationToken: null };
+      }
+      try {
+        applyFeedUrl(feedUrl);
+        const result = await autoUpdater.checkForUpdates();
+        if (generation !== downloadGeneration) {
+          return { feedUrl, cancellationToken: null };
+        }
+        if (!result?.isUpdateAvailable) {
+          throw new Error("未检测到可下载的新版本");
+        }
+        lastCheckFeedUrl = feedUrl;
+        return {
+          feedUrl,
+          cancellationToken: result.cancellationToken ?? null,
+        };
+      } catch (error) {
+        lastError = error;
+        logger.warn(`切换更新下载源失败，准备尝试下一个：${feedUrl}`);
+      }
+    }
+    throw lastError;
+  } finally {
+    switchingDownloadRoute = false;
+  }
+}
+
 async function runUpdateCheck(getMainWindow: () => BrowserWindow | null, manual: boolean) {
   try {
     const feeds = await prepareFeeds(getMainWindow, manual);
@@ -271,7 +399,13 @@ async function runUpdateCheck(getMainWindow: () => BrowserWindow | null, manual:
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     logger.warn(`自动检查更新失败：${message}`);
-    setState(getMainWindow, { status: "error", error: message, progress: null, manual });
+    setState(getMainWindow, {
+      status: "error",
+      error: message,
+      progress: null,
+      manual,
+      downloadRoute: null,
+    });
   }
 }
 
@@ -290,6 +424,122 @@ function requestUpdateCheck(getMainWindow: () => BrowserWindow | null, manual: b
   return task;
 }
 
+async function startRouteDownload(
+  getMainWindow: () => BrowserWindow | null,
+  route: UpdaterDownloadRoute,
+): Promise<UpdaterState> {
+  if (currentState.simulated) return currentState;
+
+  const canStartFresh =
+    currentState.status === "available" ||
+    (currentState.status === "error" && Boolean(currentState.updateInfo));
+  const canSwitchToBackup =
+    route === "backup" &&
+    currentState.status === "downloading" &&
+    currentState.downloadRoute === "primary";
+
+  if (!canStartFresh && !canSwitchToBackup) {
+    return currentState;
+  }
+
+  if (route === "backup" && (!cachedBackupAvailable || cachedBackupFeeds.length === 0)) {
+    const message = "加速代理未开启或暂不可用";
+    setState(getMainWindow, {
+      status: "error",
+      error: message,
+      progress: null,
+      downloadRoute: null,
+    });
+    return currentState;
+  }
+
+  const generation = ++downloadGeneration;
+
+  // 立即切换至 downloading (0%)，消除点击后等待首个 progress 事件的 2~3 秒空白感
+  setState(getMainWindow, {
+    status: "downloading",
+    downloadRoute: route,
+    progress: createInitialProgress(),
+    error: "",
+    simulated: false,
+  });
+
+  if (activeDownloadPromise) {
+    switchingDownloadRoute = true;
+    try {
+      activeCancellationToken?.cancel();
+      await activeDownloadPromise.catch(() => undefined);
+    } finally {
+      activeCancellationToken = null;
+      activeDownloadPromise = null;
+      switchingDownloadRoute = false;
+    }
+    if (generation !== downloadGeneration) {
+      return currentState;
+    }
+  }
+
+  let token: UpdaterCancellationToken | null = null;
+  const needPrepareFeed =
+    route === "backup" ||
+    !lastCheckCancellationToken ||
+    !cachedPrimaryFeeds.includes(lastCheckFeedUrl);
+
+  try {
+    if (needPrepareFeed) {
+      const targetFeeds = route === "backup" ? cachedBackupFeeds : cachedPrimaryFeeds;
+      if (targetFeeds.length === 0) {
+        throw new Error(route === "backup" ? "没有可用的加速更新地址" : "没有可用的自动更新地址");
+      }
+      const prepared = await prepareRouteForDownload(targetFeeds, generation);
+      if (generation !== downloadGeneration) {
+        return currentState;
+      }
+      token = prepared.cancellationToken;
+      setState(getMainWindow, {
+        status: "downloading",
+        feedUrl: prepared.feedUrl,
+        downloadRoute: route,
+        progress: currentState.progress ?? createInitialProgress(),
+        error: "",
+      });
+    } else {
+      token = lastCheckCancellationToken;
+      lastCheckCancellationToken = null;
+    }
+
+    if (generation !== downloadGeneration) {
+      return currentState;
+    }
+
+    activeCancellationToken = token;
+    const downloadTask = token ? autoUpdater.downloadUpdate(token) : autoUpdater.downloadUpdate();
+    activeDownloadPromise = downloadTask;
+    try {
+      await downloadTask;
+    } finally {
+      if (activeDownloadPromise === downloadTask) {
+        activeDownloadPromise = null;
+        activeCancellationToken = null;
+      }
+    }
+    return currentState;
+  } catch (error) {
+    if (generation !== downloadGeneration || isCancellationError(error)) {
+      return currentState;
+    }
+    const message = error instanceof Error ? error.message : String(error);
+    logger.warn(`更新下载失败（route=${route}）：${message}`);
+    setState(getMainWindow, {
+      status: "error",
+      error: message,
+      progress: null,
+      downloadRoute: null,
+    });
+    return currentState;
+  }
+}
+
 export function setupUpdaterIpc(getMainWindow: () => BrowserWindow | null) {
   if (registered) return;
   registered = true;
@@ -297,10 +547,19 @@ export function setupUpdaterIpc(getMainWindow: () => BrowserWindow | null) {
   autoUpdater.autoInstallOnAppQuit = false;
 
   autoUpdater.on("checking-for-update", () => {
-    setState(getMainWindow, { status: "checking", progress: null, error: "", simulated: false });
+    if (switchingDownloadRoute) return;
+    setState(getMainWindow, {
+      status: "checking",
+      progress: null,
+      error: "",
+      simulated: false,
+      downloadRoute: null,
+    });
   });
   autoUpdater.on("update-available", (info) => {
-    const task = resolveDesktopReleaseMetadata(info)
+    if (switchingDownloadRoute) return;
+    const isManual = currentState.manual;
+    const task = resolveDesktopReleaseMetadata(info, isManual)
       .then((meta) => {
         setState(getMainWindow, {
           status: "available",
@@ -309,6 +568,8 @@ export function setupUpdaterIpc(getMainWindow: () => BrowserWindow | null) {
           forceUpdate: meta.forceUpdate,
           error: "",
           simulated: false,
+          backupDownloadAvailable: cachedBackupAvailable,
+          downloadRoute: null,
         });
       })
       .catch(() => {
@@ -319,6 +580,8 @@ export function setupUpdaterIpc(getMainWindow: () => BrowserWindow | null) {
           forceUpdate: false,
           error: "",
           simulated: false,
+          backupDownloadAvailable: cachedBackupAvailable,
+          downloadRoute: null,
         });
       })
       .finally(() => {
@@ -327,13 +590,36 @@ export function setupUpdaterIpc(getMainWindow: () => BrowserWindow | null) {
     pendingAvailableTask = task;
   });
   autoUpdater.on("update-not-available", (info) => {
-    setState(getMainWindow, { status: "not-available", updateInfo: info, progress: null, forceUpdate: false, error: "", simulated: false });
+    if (switchingDownloadRoute) return;
+    setState(getMainWindow, {
+      status: "not-available",
+      updateInfo: info,
+      progress: null,
+      forceUpdate: false,
+      error: "",
+      simulated: false,
+      backupDownloadAvailable: false,
+      downloadRoute: null,
+    });
   });
   autoUpdater.on("download-progress", (progress) => {
-    setState(getMainWindow, { status: "downloading", progress, error: "", simulated: false });
+    if (switchingDownloadRoute) return;
+    const prevPercent = currentState.status === "downloading" ? (currentState.progress?.percent ?? 0) : 0;
+    const normalizedProgress: ProgressInfo = {
+      ...progress,
+      percent: Math.min(100, Math.max(prevPercent, Number.isFinite(progress.percent) ? progress.percent : 0)),
+    };
+    setState(getMainWindow, {
+      status: "downloading",
+      progress: normalizedProgress,
+      error: "",
+      simulated: false,
+      downloadRoute: currentState.downloadRoute ?? "primary",
+    });
   });
   autoUpdater.on("update-downloaded", (info) => {
-    const preservedNotes = extractRawReleaseNotes(info.releaseNotes) ||
+    const preservedNotes =
+      extractRawReleaseNotes(info.releaseNotes) ||
       extractRawReleaseNotes(currentState.updateInfo?.releaseNotes);
     setState(getMainWindow, {
       status: "downloaded",
@@ -346,8 +632,13 @@ export function setupUpdaterIpc(getMainWindow: () => BrowserWindow | null) {
   autoUpdater.on("error", (error) => {
     const message = error instanceof Error ? error.message : String(error);
     logger.warn(`自动更新失败：${message}`);
-    if (checkingFallbackFeeds) return;
-    setState(getMainWindow, { status: "error", error: message, progress: null });
+    if (checkingFallbackFeeds || switchingDownloadRoute || isCancellationError(error)) return;
+    setState(getMainWindow, {
+      status: "error",
+      error: message,
+      progress: null,
+      downloadRoute: null,
+    });
   });
 
   ipcMain.handle("updater:get-state", () => currentState);
@@ -363,6 +654,8 @@ export function setupUpdaterIpc(getMainWindow: () => BrowserWindow | null) {
         manual: true,
         error: "模拟检查更新仅支持开发环境",
         simulated: false,
+        backupDownloadAvailable: false,
+        downloadRoute: null,
       });
       return currentState;
     }
@@ -373,8 +666,15 @@ export function setupUpdaterIpc(getMainWindow: () => BrowserWindow | null) {
       progress: null,
       error: "",
       simulated: true,
+      backupDownloadAvailable: false,
+      downloadRoute: null,
     });
-    const release = await getDesktopReleaseInfo();
+    const [bootstrap, release] = await Promise.all([
+      getUpdaterBootstrap(true),
+      getDesktopReleaseInfo(true),
+    ]);
+    const config = resolveDesktopUpdaterConfig(bootstrap);
+    const backupAvailable = Boolean(config.backupDownloadAvailable || release?.backupDownloadAvailable);
     setState(getMainWindow, {
       status: "available",
       updateInfo: createSimulatedUpdateInfo(release),
@@ -383,13 +683,14 @@ export function setupUpdaterIpc(getMainWindow: () => BrowserWindow | null) {
       error: "",
       manual: true,
       simulated: true,
+      backupDownloadAvailable: backupAvailable,
+      downloadRoute: null,
     });
     return currentState;
   });
-  ipcMain.handle("updater:download", async () => {
-    if (currentState.status !== "available" || currentState.simulated) return currentState;
-    await autoUpdater.downloadUpdate();
-    return currentState;
+  ipcMain.handle("updater:download", async (_event, options?: DownloadOptions) => {
+    const route: UpdaterDownloadRoute = options?.route === "backup" ? "backup" : "primary";
+    return await startRouteDownload(getMainWindow, route);
   });
   ipcMain.handle("updater:quit-and-install", () => {
     autoUpdater.quitAndInstall(false, true);

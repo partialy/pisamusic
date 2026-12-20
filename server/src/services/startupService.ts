@@ -36,6 +36,11 @@ import { resolveUserPermissions, type PublicUserPermissions } from "../db/userPe
 import { applyUserPermissionsToBootstrap } from "./userPermissionService";
 import { buildStartupImSummary, type StartupImSummary } from "./im/imUnreadService";
 import { buildStartupNotificationSummary, type StartupNotificationSummary } from "./notificationService";
+import {
+  decorateAppUpdateWithBackupProxy,
+  decorateDesktopUpdaterConfigWithBackupProxy,
+  decorateReleaseForBackupCheck,
+} from "./storage/updateDownloadProxyService";
 
 export class StartupServiceBlockedError extends Error {
   readonly code = -233;
@@ -227,10 +232,10 @@ export async function executeAndroidStartup(
     readPublicSidebarMenu(input.absolutizeUrl, schemaVersion),
   ]);
 
-  const update: AppUpdate = {
-    ...common.cfg.update,
-    downloadUrl: input.absolutizeUrl(common.cfg.update.downloadUrl),
-  };
+  const update: AppUpdate = await decorateAppUpdateWithBackupProxy(
+    common.cfg.update,
+    input.absolutizeUrl,
+  );
 
   return {
     bootstrap: common.bootstrap,
@@ -267,14 +272,26 @@ export async function executeDesktopStartup(
   ]);
 
   const desktopRelease = common.cfg.releases.desktop;
-  const update: ReleaseInfo = {
-    ...desktopRelease,
-    downloadUrl: input.absolutizeUrl(desktopRelease.downloadUrl),
-  };
+  const [update, decoratedDesktopUpdater] = await Promise.all([
+    decorateReleaseForBackupCheck(desktopRelease, input.absolutizeUrl),
+    decorateDesktopUpdaterConfigWithBackupProxy(
+      common.bootstrap.updater?.desktop,
+      input.absolutizeUrl,
+    ),
+  ]);
+  const bootstrap: BootstrapConfig = decoratedDesktopUpdater
+    ? {
+        ...common.bootstrap,
+        updater: {
+          ...common.bootstrap.updater,
+          desktop: decoratedDesktopUpdater,
+        },
+      }
+    : common.bootstrap;
 
   return {
     serverTime: Date.now(),
-    bootstrap: common.bootstrap,
+    bootstrap,
     update,
     agreement: common.agreement,
     device: common.device,

@@ -91,7 +91,6 @@ internal class MainBottomChromeController(
     fun sync(isDiscoverActive: Boolean) {
         val context = binding.root.context
         SettingsPrefs.ensureBottomNavConfigMigrated(context)
-        val isRefreshed = SettingsPrefs.getLayoutMode(context) == SettingsPrefs.LayoutMode.Refreshed
         val style = SettingsPrefs.getBottomNavStyle(context)
         val coverPos = SettingsPrefs.getBottomNavCoverPosition(context)
         val persistent = SettingsPrefs.isFloatingNavMiniPlayerPersistent(context)
@@ -112,9 +111,7 @@ internal class MainBottomChromeController(
             onStructureChanged()
         }
 
-        val contentUnderBottom = isRefreshed || style.isFloating
-        updateBottomConstraintIfChanged(binding.mainContentBackdrop, contentUnderBottom)
-        updateBottomConstraintIfChanged(binding.viewPager, style.isFloating)
+        updateBottomConstraintIfChanged(binding.mainContentBackdrop, true)
 
         if (style.isFloating) {
             applyFloatingChrome(
@@ -129,10 +126,10 @@ internal class MainBottomChromeController(
                 persistentChanged = persistentChanged,
             )
         } else {
-            applyClassicChrome(isRefreshed, styleChanged)
+            applyClassicChrome(styleChanged)
         }
 
-        publishBottomContentInset(isRefreshed)
+        publishBottomContentInset()
     }
 
     fun setSelectedTab(tab: PmFloatingBottomNavView.Tab, animate: Boolean = true) {
@@ -270,7 +267,7 @@ internal class MainBottomChromeController(
         }
     }
 
-    private fun applyClassicChrome(isRefreshed: Boolean, styleChanged: Boolean) {
+    private fun applyClassicChrome(styleChanged: Boolean) {
         expandAnimator?.cancel()
         expandAnimator = null
         cancelAutoCollapseCountdown()
@@ -303,23 +300,16 @@ internal class MainBottomChromeController(
             binding.homeMiniPlayer.miniPlayerGlassView.samplingTranslationYOffset = 0f
         }
 
-        if (isRefreshed) {
-            binding.navigationBar.setBackgroundColor(Color.TRANSPARENT)
-            binding.bottomNavGlassView.applyBottomNavAppearanceFromPrefs()
-            binding.bottomNavGlassView.glassProgress = 1f
-            binding.bottomNavGlassView.bindBackdropSource(binding.mainContentBackdrop)
-            if (binding.bottomNavGlassView.visibility == View.GONE) {
-                binding.bottomNavGlassView.visibility = View.VISIBLE
-            }
-            updateBottomNavGlassBounds()
-            if (!transitionActive) {
-                binding.bottomNavGlassView.notifyBackdropChanged()
-            }
-        } else {
-            binding.navigationBar.setBackgroundResource(R.color.home_header_bg)
-            binding.bottomNavGlassView.visibility = View.GONE
-            binding.bottomNavGlassView.glassProgress = 0f
-            binding.bottomNavGlassView.bindBackdropSource(null)
+        binding.navigationBar.setBackgroundColor(Color.TRANSPARENT)
+        binding.bottomNavGlassView.applyBottomNavAppearanceFromPrefs()
+        binding.bottomNavGlassView.glassProgress = 1f
+        binding.bottomNavGlassView.bindBackdropSource(binding.mainContentBackdrop)
+        if (binding.bottomNavGlassView.visibility == View.GONE) {
+            binding.bottomNavGlassView.visibility = View.VISIBLE
+        }
+        updateBottomNavGlassBounds()
+        if (!transitionActive) {
+            binding.bottomNavGlassView.notifyBackdropChanged()
         }
     }
 
@@ -515,9 +505,7 @@ internal class MainBottomChromeController(
         binding.floatingNavView.cancelOrbCollapseCountdown()
     }
 
-    private fun publishBottomContentInset(
-        isRefreshed: Boolean = SettingsPrefs.getLayoutMode(binding.root.context) == SettingsPrefs.LayoutMode.Refreshed,
-    ) {
+    private fun publishBottomContentInset() {
         if (activeStyle.isFloating) {
             val floatingHeight = binding.floatingNavView.visualIslandHeightPx()
             val baseHeight = floatingHeight + dp(10) + latestNavBarInsetBottomPx
@@ -527,10 +515,6 @@ internal class MainBottomChromeController(
                 dp(16)
             }
             _bottomContentInsetFlow.value = baseHeight + extra
-            return
-        }
-        if (!isRefreshed) {
-            _bottomContentInsetFlow.value = 0
             return
         }
         val navHeight = binding.navigationBar.height.takeIf { it > 0 }

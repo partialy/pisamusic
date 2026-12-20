@@ -99,7 +99,7 @@ class ThemeConfigRepositoryTest {
     }
 
     @Test
-    fun playerThemeModeIsCompletelyIndependentOfGlobalLayoutMode2x2() {
+    fun playerThemeModeSwitchesAndResolvesIndependently() {
         val storage = FakeStorage()
         val store = ThemeConfigStore(
             configStore = AppConfigStore(storage),
@@ -107,19 +107,10 @@ class ThemeConfigRepositoryTest {
             registry = createRegistry(),
         )
 
-        val combinations = listOf(
-            SettingsPrefs.LayoutMode.Classic to PlayerThemeMode.CLASSIC,
-            SettingsPrefs.LayoutMode.Classic to PlayerThemeMode.REFRESHED,
-            SettingsPrefs.LayoutMode.Refreshed to PlayerThemeMode.CLASSIC,
-            SettingsPrefs.LayoutMode.Refreshed to PlayerThemeMode.REFRESHED,
-        )
-
-        for ((globalLayout, playerMode) in combinations) {
+        for (playerMode in listOf(PlayerThemeMode.CLASSIC, PlayerThemeMode.REFRESHED, PlayerThemeMode.CLASSIC, PlayerThemeMode.REFRESHED)) {
             store.setMode(playerMode)
             val resolved = store.resolvePlan(userCoverLinkageEnabled = true)
             assertEquals(playerMode, resolved.mode)
-            // 全局布局模式枚举与播放页模式彼此独立，互不覆盖
-            assertTrue(globalLayout in setOf(SettingsPrefs.LayoutMode.Classic, SettingsPrefs.LayoutMode.Refreshed))
         }
     }
 

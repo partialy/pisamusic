@@ -2,7 +2,7 @@
   <div class="feedback-unread-entry">
     <n-tooltip trigger="hover" placement="bottom">
       <template #trigger>
-        <n-button secondary circle class="feedback-unread-btn" @click="handleClick">
+        <n-button secondary circle class="feedback-unread-btn refreshed-glass-btn" @click="handleClick">
           <template #icon>
             <span class="icon-wrap">
               <n-icon :component="MessageSquareText" class="icon" />

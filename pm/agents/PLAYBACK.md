@@ -69,6 +69,7 @@
 - `pm_local_music.db` V30 新增 `library_sort_preferences`、`library_sort_items`、`library_sort_bootstrap`。排序与原始顺序独立；本机曲库用 recordId，分组区分 groupKey，未登录与本机曲库不入 outbox。账号歌单/收藏经 `LibrarySortStore` 同事务保存排序和 outbox，`SyncManager` 按服务端能力独立发送，升级按账号完整对账；大列表用 `sync/LibrarySortUpload.kt` 分块，超时重试保留 opId。真实路径和 LOCAL 收藏位置不上传，不重排正在播放的队列。
 - 播放页 3D 音效入口进入 `AudioEffectsActivity`；音效配置集中在 `audioeffect/` 模块，本地通过 SharedPreferences + kotlinx.serialization 保存，不同步到服务端。`AudioEffectsManager` 绑定 ExoPlayer `audioSessionId` 后使用系统 `DynamicsProcessing` / `Equalizer`、`BassBoost` 生效；宽声场由 Media3 `StereoWidenerAudioProcessor` 在 `DefaultAudioSink` 前做双声道 PCM Mid/Side 处理，处理器旁路时不能直接把同一个 `ByteBuffer` 作为源和目标复制。新增音效能力优先扩展该模块，不要把 AudioEffect 生命周期放进 Activity。
 - 普通在线歌曲播放失败继续沿用“播放失败处理”（暂停或切换本地 / 已缓存 / 已下载列表）；播放行为分组新增默认开启的“无源自动下一曲”。仅在换源解析终态 NoAvailableSourceException 且原音源实际取链失败时保留原 Message 并自动下一曲；插播优先，遵循顺序/随机队列，单曲循环也跳过无源项，一轮失败曲目不重复尝试。用户手动操作或实际播放后重置；关闭开关、一起听、暂停恢复、过期请求、账号及配额终态错误不自动跳转。prefer 模式在原有 15 秒总预算内预留原源取链时间。
+- `BaseActivity` 的取链失败暂停弹窗提供「知道了」和「打开设置」。打开设置后复用 `SubSettingsActivity` 的设置项定位与 `SettingsTargetPulse`，滚动并闪烁高亮「播放失败处理」。
 - 在线播放缓存只通过 `player/cache/PlaybackMediaCache` 门面访问：队列项先在 IO 登记 descriptor / catalog，再一次性交付 `pmcache://media/<cacheKey>` 逻辑 URI；Main 不得按歌曲写物理缓存目录或 prepare 占位 URI。缓存身份固定为规范化 `source + songId + qualityKey`，每个在线 `MediaItem` 绑定构造时冻结的实际音质，目录同步从当前 player item 校验，不得用之后变化的全局音质偏好推断。
 - Cloud 音质固定为唯一的“默认”档（`cloud:default`），不参与 KG / WY / KW VIP 音质策略；是否可播放只看歌曲 `playable` 与 server 实时响应。Cloud 必须旁路 `PlaybackMediaCache`，每次播放、切歌和下载临近使用时重新取 URL，避免持久缓存或旧签名绕过后台禁用状态。
 - 真实播放 URL 只存在进程内 TTL 注册表，不写入目录或持久化；LOCAL 的 `content://` / file URI 必须旁路播放缓存。仅已知总长、从字节 0 开始连续完整覆盖的 `READY` 项可进入已缓存回退，未知总长、缺口或部分字节一律排除。
@@ -157,7 +158,7 @@
 ## NFC 音乐贴纸 V1（2026-12-08）
 - 独立协议 pm://action/nfc/play_song、play_playlist、play_favorites，支持 KG/WY/QQ/KW 在线音源、本机收藏及 KL 单曲。KW 单曲必须含 songname，只走 W（KwRepository）第一页 20 条精确 RID。标签保存稳定标识。
 - NFC 中心单曲/歌单选择复用 SearchActivity；搜索结果和详情更多菜单通过统一 Launcher 回到已有 NFC 中心或创建中心，再进入写入页，不维护专用搜索页面。
-- nfc/protocol、nfc/playback、nfc/hardware、nfc/ui 负责协议校验、解析、写入校验与 NDEF/AAR 读写；单曲校验强制回源，不取播放链接、不扣次数；未校验时写入前自动校验。读写页前台拦截标签、覆盖确认校验同一标签、写后回读，格式化后可能需要重新贴近验证。`NfcCenterActivity` 焕新模式挂载单层顶部硬件状态卡（`view_nfc_center_header_refreshed.xml`，复用 `ic_nfc_24`），`NfcWriteActivity` 按 `SettingsPrefs.LayoutMode` 双轨路由（经典布局与 `activity_nfc_write_refreshed.xml` 焕新布局，支持 `onResume` 热切换）。
+- nfc/protocol、nfc/playback、nfc/hardware、nfc/ui 负责协议校验、解析、写入校验与 NDEF/AAR 读写；单曲校验强制回源，不取播放链接、不扣次数；未校验时写入前自动校验。读写页前台拦截标签、覆盖确认校验同一标签、写后回读，格式化后可能需要重新贴近验证。`NfcCenterActivity` 挂载单层顶部硬件状态卡（`view_nfc_center_header_refreshed.xml`，复用 `ic_nfc_24`），`NfcWriteActivity` 统一使用焕新布局 `activity_nfc_write_refreshed.xml`。
 - NfcEntryActivity 仅处理 NDEF_DISCOVERED；MainStartupCoordinator 通过启动强制检查后消费待执行动作；NfcActionCoordinator 去重、取消旧动作、校验账号代次及一起听状态；MusicController 使用现有播放路径和队列提交边界，成功进入 PlayerActivity。冷/热启动、实体标签兼容性与四音源真机实际播放待验收。
 
 ### 本地词图（V1）
@@ -231,6 +232,7 @@
   - `MusicApiRoutePolicy` 扩展 `MusicApiRouteDecision`，分离音源身份与 `protocolSource`：KL 评论/歌词/热词/联想词复用 `kg` 协议，KL 搜索与下载音质保持 `kg-lite` 独立协议与缓存命名空间；`MusicSourceRuntime` 解耦 `KGL` 的 `SEARCH`/`LYRICS`/`QUALITY` 与 `kgLiteServiceBaseUrl` 强绑定。
   - `network/nativeapi/qq/` 新增 `QqNativeCrypto`（含 `zzc` 签名与 QRC 自定义 3DES-ECB + Zlib 解密）、`QqDeviceSessionStore` 与 `QqNativeClient`，接入 QQ 搜索、详情、评论/楼中楼、逐字 QRC 歌词与下载音质直连，并接入 KL 官方搜索直连；`SongCommentsActivity` 开放 `KGL` 评论入口。
   - `LyricRepository` 与 `DownloadLyricResolver` 统一播放/下载/手动匹配歌词入口；`SongDownloadQualityRepository` 对 `KG`/`KGL`/`WY`/`QQ` 接入官方动态音质查询直连（`downloadCatalogForDynamicQuery`），其中 KG/KL 调用 `/v2/get_res_privilege/lite` 显式携带 12 档 `qualities` 数组（含 `viper_atmos`、`viper_clear`、`viper_tape`、`viper_hifi`、`dolby`、`multichannel`、`acappella`、`super`），公共缓存命名空间使用 `native-v2|quality-info`；`KGL` 播放 4 态权益查询仍走 Server。
+  - QQ 歌词由 `QQLyricParser` 将 XML 的 `LyricContent` 属性内的字面换行转为字符引用，再用 Android XML 解析器读取，保留原词、译词与音译的行边界。`QQLyricXmlTest` 覆盖播放解析与手动匹配候选校验。
   - `LocalMediaSourceResolver`、`LocalMediaMatcher` 与 `LocalMediaMatchConfirmSheet` 接入 QQ 本地批量词图匹配（仅 KG/WY/QQ，KL 不加入），并修复 `LocalMediaMatcher.rank` 过滤掉 WY 的问题及跨源去重键前缀。
 
 ## 原生歌曲评论交互 V1
@@ -242,3 +244,11 @@
 - `SongCommentsActivity` 在 Debug 和 Release 均显示底部输入栏，登录个人账号后支持发表评论、回复及删除本人评论。写入协调层校验账号世代和目标证据，提交中互斥，结果未知要求用户核对后解锁；不因刷新失败重复发送。点赞数仅展示。KG 设备字段兼容 mid/KUGOU_API_MID/kg_mid 与 dfid/kg_dfid，字段冲突时拒绝写入。
 - 评论登录复用侧栏「导入歌单」进入的个人三方账号：KG/WY 使用 MusicCookieManager，QQ 使用 QqMusicSessionStore，KL 使用本机 ConceptVipAccountStore；禁止公共凭据。未登录允许匿名阅读，点击评论输入栏或回复入口会引导进入三方账号页。返回后重新加载评论；已知过期的同世代会话不可用于评论写入。
 - 侧栏「导入歌单」右侧固定 K / Y / L / Q 四个登录状态标签，复用 SongSourceTagBinder 的 accountStatus 模式（不受音源试用标签影响）。本地已保存且未明确过期的三方会话点亮；KL 以独立个人账号存储非空为准；侧栏打开、回前台与三方状态变化刷新。三方账号页新增 KL 管理入口，不改歌单导入支持范围。
+
+## 歌词渲染与帧调度性能优化（2026-12-20）
+
+- `DefaultLyricLineRenderer` 改为单 Pass 双色 `LinearGradient` Shader（消除 `canvas.saveLayer` 与 `DST_IN` 双遍绘制），补充未唱/已落位整段单次 `drawText` 快路径与长词强调（≥1s 轻微放大、≥1.2s 柔和辉光）；`SecondaryLyricCanvasDrawer` 默认样式（`DEFAULT`、`ACCOMPANIST`）改为纯透明度整段绘制（零 `saveLayer`），缓存改为先做原始字段比对消除每帧 Key 分配。
+- `KaraokeLyricLayoutEngine` 多行排版统一采用 `paint.getTextWidths` $O(N)$ 前缀和测宽，并对 `buildCurrentLineEffectLayout` 增加原始字段快路径；`LyricFrameRateLimiter` 抖动容差改为自适应 `min(1.2, interval * 0.08)`，防止 144Hz 屏幕下 120 FPS 目标误放行。
+- `LyricIdleFramePolicy` 统一托管空闲停帧与防饿死边界唤醒（`shouldKeepExistingWake` 避免 160ms 周期 `bind()` 反复重置定时器漏切 `0:01` 首句）；`KaraokeLyricsView` 在 LRC 逐行与逐字句间空档停掉 `Choreographer` 并按边界唤醒，且快路径推进当前行索引。
+- `CompactLyricsView` 增加主行/词宽、副行与下一句截断文本测量缓存，接入限帧器与静止停帧/防饿死边界唤醒，并将超长行 `saveLayer` 垂直区域收缩至单行高度。
+- `Accompanist-Lyric`（Compose 版）：`AccompanistAlignedLine` 仅聚焦行读取每帧 `currentPosition()`，副歌词改为纯透明 `BasicText` 柔和过渡；`AccompanistLyricsViewport` 仅在模糊或非 `SrcOver` 混合时开启 `CompositingStrategy.Offscreen`；`AccompanistLyricsHost` 在纯 LRC 逐行模式改为行边界 `delay` 唤醒，停止 120Hz `withFrameNanos` 空转。

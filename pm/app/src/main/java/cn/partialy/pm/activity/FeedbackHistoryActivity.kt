@@ -17,7 +17,6 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
-import cn.partialy.pm.databinding.ActivityFeedbackHistoryBinding
 import cn.partialy.pm.databinding.ActivityFeedbackHistoryRefreshedBinding
 import cn.partialy.pm.feedback.FeedbackFormatters
 import cn.partialy.pm.feedback.FeedbackFormRepository
@@ -44,7 +43,6 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class FeedbackHistoryActivity : BaseActivity() {
 
-    private lateinit var layoutMode: SettingsPrefs.LayoutMode
     private lateinit var rootView: View
     private lateinit var statusBarSpacer: View
     private lateinit var backButton: ImageButton
@@ -87,38 +85,22 @@ class FeedbackHistoryActivity : BaseActivity() {
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        layoutMode = SettingsPrefs.getLayoutMode(this)
-        if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
-            val rb = ActivityFeedbackHistoryRefreshedBinding.inflate(layoutInflater)
-            setDrawerContentView(rb.root, savedInstanceState)
-            rootView = rb.feedbackHistoryRoot
-            statusBarSpacer = rb.feedbackHistoryStatusBarSpacer
-            backButton = rb.feedbackHistoryBackButton
-            retryButton = rb.feedbackHistoryRetryButton
-            recyclerView = rb.feedbackHistoryRecyclerView
-            fadingRecyclerView = rb.feedbackHistoryRecyclerView
-            statusSegment = rb.feedbackStatusSegment
-            countTextView = rb.feedbackHistoryCountText
-            emptyTitleView = rb.feedbackHistoryEmptyTitle
-            loadingContainer = rb.feedbackHistoryLoadingContainer
-            emptyContainer = rb.feedbackHistoryEmptyContainer
-            errorContainer = rb.feedbackHistoryErrorContainer
-            errorText = rb.feedbackHistoryErrorText
-            failureIllustration = rb.feedbackHistoryFailureIllustration
-        } else {
-            val cb = ActivityFeedbackHistoryBinding.inflate(layoutInflater)
-            setDrawerContentView(cb.root, savedInstanceState)
-            rootView = cb.feedbackHistoryRoot
-            statusBarSpacer = cb.feedbackHistoryStatusBarSpacer
-            backButton = cb.feedbackHistoryBackButton
-            retryButton = cb.feedbackHistoryRetryButton
-            recyclerView = cb.feedbackHistoryRecyclerView
-            loadingContainer = cb.feedbackHistoryLoadingContainer
-            emptyContainer = cb.feedbackHistoryEmptyContainer
-            errorContainer = cb.feedbackHistoryErrorContainer
-            errorText = cb.feedbackHistoryErrorText
-            failureIllustration = cb.feedbackHistoryFailureIllustration
-        }
+        val rb = ActivityFeedbackHistoryRefreshedBinding.inflate(layoutInflater)
+        setDrawerContentView(rb.root, savedInstanceState)
+        rootView = rb.feedbackHistoryRoot
+        statusBarSpacer = rb.feedbackHistoryStatusBarSpacer
+        backButton = rb.feedbackHistoryBackButton
+        retryButton = rb.feedbackHistoryRetryButton
+        recyclerView = rb.feedbackHistoryRecyclerView
+        fadingRecyclerView = rb.feedbackHistoryRecyclerView
+        statusSegment = rb.feedbackStatusSegment
+        countTextView = rb.feedbackHistoryCountText
+        emptyTitleView = rb.feedbackHistoryEmptyTitle
+        loadingContainer = rb.feedbackHistoryLoadingContainer
+        emptyContainer = rb.feedbackHistoryEmptyContainer
+        errorContainer = rb.feedbackHistoryErrorContainer
+        errorText = rb.feedbackHistoryErrorText
+        failureIllustration = rb.feedbackHistoryFailureIllustration
         super.onCreate(savedInstanceState)
 
         val isNight =
@@ -179,10 +161,6 @@ class FeedbackHistoryActivity : BaseActivity() {
         super.onResume()
         if (historyGeneration >= 0 && historyGeneration != repository.accountGeneration()) {
             finish()
-            return
-        }
-        if (::layoutMode.isInitialized && layoutMode != SettingsPrefs.getLayoutMode(this)) {
-            recreate()
             return
         }
         fadingRecyclerView?.applyAppearanceFromPrefs()
@@ -252,7 +230,6 @@ class FeedbackHistoryActivity : BaseActivity() {
                     }
                 }
             },
-            refreshed = layoutMode == SettingsPrefs.LayoutMode.Refreshed,
         )
         val layoutManager = LinearLayoutManager(this)
         recyclerView.layoutManager = layoutManager
@@ -274,7 +251,7 @@ class FeedbackHistoryActivity : BaseActivity() {
     }
 
     private fun filteredItems(): List<FeedbackHistoryItemDto> {
-        if (layoutMode != SettingsPrefs.LayoutMode.Refreshed || selectedStatusFilter == FILTER_ALL) {
+        if (selectedStatusFilter == FILTER_ALL) {
             return items
         }
         return when (selectedStatusFilter) {

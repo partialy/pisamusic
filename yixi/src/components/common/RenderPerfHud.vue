@@ -184,14 +184,16 @@ const activeSvgFilterHint = computed(() => {
   if (showPlayer.value && themeStore.isMainPlayerRefreshed) {
     const mat = themeStore.mainPlayerTheme.buttonMaterial;
     if (mat === "frozen") return "CSS 冰晶毛玻璃 (零SVG滤镜)";
-    if (mat === "liquid") return "主控键液态折射 (轻量)";
+    if (mat === "liquid") return "液态玻璃透镜 (主控/悬停折射)";
     if (mat === "frosted") return "CSS 磨砂模糊 (backdrop-filter)";
     return "无 SVG 滤镜";
   }
   if (themeStore.isRefreshedMode) {
-    const surf = themeStore.refreshed.barSurface;
-    if (surf === "liquid" || themeStore.refreshed.barButtonMaterial === "liquid") {
-      return "SVG 折射滤镜 (底栏)";
+    if (themeStore.refreshed.barButtonMaterial === "liquid") {
+      return "液态玻璃透镜 (主控/悬停折射)";
+    }
+    if (themeStore.refreshed.barSurface === "liquid") {
+      return "CSS 高透液态玻璃 (底栏)";
     }
     return "CSS 毛玻璃 (底栏)";
   }

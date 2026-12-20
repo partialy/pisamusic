@@ -1,4 +1,4 @@
-import { getSnowCrystalSprites } from "./sprites";
+import { getSnowCrystalAtlas, quantizeHexRotationStep } from "./sprites";
 import type { RefreshedWeatherEffect } from "./types";
 
 export const WEATHER_FIELD_BINS = 180;
@@ -92,13 +92,6 @@ export interface SnowPuff {
   maxAge: number;
 }
 
-interface BarRipple {
-  x: number;
-  y: number;
-  age: number;
-  maxAge: number;
-}
-
 interface FrostBranch {
   x1: number;
   y1: number;
@@ -139,7 +132,6 @@ export class RefreshedWeatherPhysicsEngine {
   private hangingBeads: HangingBead[] = [];
   private seepRivulets: SeepRivulet[] = [];
   private staticGlassBeads: StaticGlassBead[] = [];
-  private barRipples: BarRipple[] = [];
   private frostFerns: FrostFern[] = [];
   private frostCacheCanvas: HTMLCanvasElement | null = null;
   private frostCacheCtx: CanvasRenderingContext2D | null = null;
@@ -149,6 +141,17 @@ export class RefreshedWeatherPhysicsEngine {
   private frostCacheSum = -1;
   private frostCacheDirty = true;
   private frostLastBakeTime = -1;
+  private rainStaticCacheCanvas: HTMLCanvasElement | null = null;
+  private rainStaticCacheW = 0;
+  private rainStaticCacheH = 0;
+  private rainStaticCacheDpr = 0;
+  private rainStaticDirty = true;
+  private hangingBeadSprite: HTMLCanvasElement | null = null;
+  private rivuletDropSprite: HTMLCanvasElement | null = null;
+  private barBubbleSprite: HTMLCanvasElement | null = null;
+  private rivuletTrailGrad: CanvasGradient | null = null;
+  private rivuletTrailGradH = 0;
+  private rivuletTrailGradCtx: CanvasRenderingContext2D | null = null;
   private rand: () => number;
 
   constructor(rng: () => number = Math.random) {
@@ -175,10 +178,6 @@ export class RefreshedWeatherPhysicsEngine {
 
   get hangingBeadCount(): number {
     return this.hangingBeads.length;
-  }
-
-  get hasActiveRipples(): boolean {
-    return this.barRipples.length > 0;
   }
 
   get averageSnowProgress(): number {
@@ -246,33 +245,6 @@ export class RefreshedWeatherPhysicsEngine {
     }
   }
 
-  triggerGlassInteraction(xPx: number, yPx: number, barWidth: number): void {
-    const xn = Math.max(0.01, Math.min(0.99, xPx / Math.max(1, barWidth)));
-    this.barRipples.push({ x: xPx, y: yPx, age: 0, maxAge: 1.0 });
-    if (this.currentEffect === "rain") {
-      this.spawnSeepRivulet(
-        Math.max(0.02, Math.min(0.98, xn + (this.rand() - 0.5) * 0.04)),
-        2.7 + this.rand() * 1.5
-      );
-      this.spawnSeepRivulet(
-        Math.max(0.02, Math.min(0.98, xn + (this.rand() - 0.5) * 0.09)),
-        2.0 + this.rand() * 1.2
-      );
-    } else if (this.currentEffect === "snow") {
-      const centerBin = Math.floor(xn * WEATHER_FIELD_BINS);
-      for (let k = -4; k <= 4; k++) {
-        const b = centerBin + k;
-        if (b >= 0 && b < WEATHER_FIELD_BINS) {
-          this.frostDepth[b] = Math.max(
-            0,
-            this.frostDepth[b] - (1 - Math.abs(k) / 5) * 14
-          );
-        }
-      }
-      this.frostCacheDirty = true;
-    }
-  }
-
   brushSnowAt(xNorm: number): void {
     if (this.currentEffect !== "snow") return;
     const center = Math.floor(Math.max(0, Math.min(0.999, xNorm)) * WEATHER_FIELD_BINS);
@@ -313,12 +285,6 @@ export class RefreshedWeatherPhysicsEngine {
       this.stepStardust(dt, upperWeatherEnabled);
     }
 
-    for (let i = this.barRipples.length - 1; i >= 0; i--) {
-      this.barRipples[i].age += dt;
-      if (this.barRipples[i].age >= this.barRipples[i].maxAge) {
-        this.barRipples.splice(i, 1);
-      }
-    }
     for (let i = this.sillSplashes.length - 1; i >= 0; i--) {
       this.sillSplashes[i].age += dt;
       if (this.sillSplashes[i].age >= this.sillSplashes[i].maxAge) {
@@ -419,7 +385,7 @@ export class RefreshedWeatherPhysicsEngine {
         minDepth = tier.maxDepth;
       }
     } else if (this.currentEffect === "snow") {
-      const sprites = getSnowCrystalSprites();
+      const atlas = getSnowCrystalAtlas();
       // 远中景雪粒按 3 档透明度合批 fill()，大幅降低每帧 Canvas 调用数
       const dotBuckets: Array<{ min: number; max: number; fill: string }> = [
         { min: -0.01, max: 0.25, fill: "rgba(238, 248, 255, 0.30)" },
@@ -439,47 +405,99 @@ export class RefreshedWeatherPhysicsEngine {
         }
         ctx.fill();
       }
-      // 前景六角雪晶使用离屏贴图绘制
-      if (sprites.length > 0) {
+      // 前景六角雪晶：单张 Sprite Atlas (ImageBitmap) 绘制，单纹理绑定零旋转
+      if (atlas) {
+        const src = atlas.source;
+        const cs = atlas.cellSize;
+        const variants = atlas.variants;
+        ctx.globalAlpha = 0.62;
         for (const p of this.upperSnow) {
-          if (p.depth <= 0.7) continue;
-          const px = p.x * w;
-          const py = p.y * h;
-          const alpha = 0.72 * (0.35 + p.depth * 0.65);
-          ctx.save();
-          ctx.globalAlpha = alpha;
-          ctx.translate(px, py);
-          ctx.rotate(p.rot);
+          if (p.depth <= 0.7 || p.depth > 0.85) continue;
+          const half = p.size * 0.5;
+          const step = quantizeHexRotationStep(p.rot);
           ctx.drawImage(
-            sprites[p.sprite % sprites.length],
-            -p.size * 0.5,
-            -p.size * 0.5,
+            src,
+            step * cs,
+            (p.sprite % variants) * cs,
+            cs,
+            cs,
+            p.x * w - half,
+            p.y * h - half,
             p.size,
             p.size
           );
-          ctx.restore();
         }
+        ctx.globalAlpha = 0.72;
+        for (const p of this.upperSnow) {
+          if (p.depth <= 0.85) continue;
+          const half = p.size * 0.5;
+          const step = quantizeHexRotationStep(p.rot);
+          ctx.drawImage(
+            src,
+            step * cs,
+            (p.sprite % variants) * cs,
+            cs,
+            cs,
+            p.x * w - half,
+            p.y * h - half,
+            p.size,
+            p.size
+          );
+        }
+        ctx.globalAlpha = 1;
       }
     } else if (this.currentEffect === "bubbles") {
-      for (const p of this.upperAmbient) {
-        const a = 0.25 + p.depth * 0.35;
-        ctx.strokeStyle = `rgba(165, 243, 252, ${a})`;
-        ctx.lineWidth = 0.9;
-        ctx.beginPath();
-        ctx.arc(p.x * w, p.y * h, p.r, 0, Math.PI * 2);
-        ctx.stroke();
+      ctx.strokeStyle = "#a5f3fc";
+      ctx.lineWidth = 0.9;
+      for (let tier = 0; tier < 2; tier++) {
+        let started = false;
+        for (const p of this.upperAmbient) {
+          const isFront = p.depth > 0.5;
+          if ((tier === 1) !== isFront) continue;
+          if (!started) {
+            ctx.beginPath();
+            started = true;
+          }
+          const px = p.x * w;
+          const py = p.y * h;
+          ctx.moveTo(px + p.r, py);
+          ctx.arc(px, py, p.r, 0, Math.PI * 2);
+        }
+        if (started) {
+          ctx.globalAlpha = tier === 1 ? 0.54 : 0.36;
+          ctx.stroke();
+        }
       }
+      ctx.globalAlpha = 1;
     } else if (this.currentEffect === "stardust") {
-      for (const p of this.upperAmbient) {
-        const tw = 0.25 + 0.65 * (0.5 + 0.5 * Math.sin(simTime * 2.5 + p.phase));
-        ctx.fillStyle =
-          p.depth > 0.6
-            ? `rgba(253, 230, 138, ${tw * 0.55})`
-            : `rgba(196, 181, 253, ${tw * 0.5})`;
-        ctx.beginPath();
-        ctx.arc(p.x * w, p.y * h, p.r, 0, Math.PI * 2);
-        ctx.fill();
+      const hues = ["#c4b5fd", "#fde68a"];
+      const alphas = [0.22, 0.45];
+      for (let hIdx = 0; hIdx < 2; hIdx++) {
+        ctx.fillStyle = hues[hIdx];
+        for (let aIdx = 0; aIdx < 2; aIdx++) {
+          let started = false;
+          for (const p of this.upperAmbient) {
+            const pHue = p.depth > 0.6 ? 1 : 0;
+            if (pHue !== hIdx) continue;
+            const tw = 0.25 + 0.65 * (0.5 + 0.5 * Math.sin(simTime * 2.5 + p.phase));
+            const pAlpha = tw < 0.55 ? 0 : 1;
+            if (pAlpha !== aIdx) continue;
+            if (!started) {
+              ctx.beginPath();
+              started = true;
+            }
+            const px = p.x * w;
+            const py = p.y * h;
+            ctx.moveTo(px + p.r, py);
+            ctx.arc(px, py, p.r, 0, Math.PI * 2);
+          }
+          if (started) {
+            ctx.globalAlpha = alphas[aIdx];
+            ctx.fill();
+          }
+        }
       }
+      ctx.globalAlpha = 1;
     }
   }
 
@@ -498,153 +516,282 @@ export class RefreshedWeatherPhysicsEngine {
     } else if (this.currentEffect === "snow") {
       this.renderFrozenGlass(ctx, w, h, simTime);
     } else if (this.currentEffect === "bubbles") {
+      const sprite = this.ensureBarBubbleSprite();
       for (const p of this.barAmbient) {
         const px = p.x * w;
         const py = p.y * h;
         const a = 0.64 * (0.35 + p.depth * 0.65);
-        const g = ctx.createRadialGradient(px - p.r * 0.3, py - p.r * 0.3, 0.3, px, py, p.r);
-        g.addColorStop(0, `rgba(255, 255, 255, ${a * 1.1})`);
-        g.addColorStop(0.65, `rgba(56, 217, 245, ${a * 0.16})`);
-        g.addColorStop(1, `rgba(165, 243, 252, ${a * 0.82})`);
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(px, py, p.r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = `rgba(216, 250, 255, ${a * 0.62})`;
-        ctx.lineWidth = 0.75;
-        ctx.stroke();
-      }
-    } else if (this.currentEffect === "stardust") {
-      for (const p of this.barAmbient) {
-        const tw = 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(simTime * 3 + p.phase));
-        ctx.fillStyle =
-          p.depth > 0.6
-            ? `rgba(245, 158, 11, ${0.65 * tw})`
-            : `rgba(167, 139, 250, ${0.65 * tw})`;
-        ctx.beginPath();
-        ctx.arc(p.x * w, p.y * h, p.r, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
-    for (const rp of this.barRipples) {
-      const pr = rp.age / rp.maxAge;
-      const e = 1 - Math.pow(1 - pr, 3);
-      ctx.save();
-      ctx.strokeStyle = tint;
-      ctx.globalAlpha = (1 - pr) * 0.7;
-      ctx.lineWidth = 1.9 * (1 - pr * 0.5);
-      ctx.beginPath();
-      ctx.arc(rp.x, rp.y, 5 + e * 68, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.globalAlpha = (1 - pr) * 0.34;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(rp.x, rp.y, 2 + e * 42, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
-  }
-
-  private renderRainGlass(ctx: CanvasRenderingContext2D, w: number, h: number): void {
-    const mist = ctx.createLinearGradient(0, 0, 0, 26);
-    mist.addColorStop(0, "rgba(186, 230, 255, 0.22)");
-    mist.addColorStop(0.55, "rgba(125, 211, 252, 0.06)");
-    mist.addColorStop(1, "rgba(125, 211, 252, 0)");
-    ctx.fillStyle = mist;
-    ctx.fillRect(0, 0, w, 26);
-
-    for (const b of this.staticGlassBeads) {
-      const bx = b.x * w;
-      const by = b.y * h;
-      const g = ctx.createRadialGradient(bx - b.r * 0.3, by - b.r * 0.3, 0.2, bx, by, b.r);
-      g.addColorStop(0, `rgba(255, 255, 255, ${b.alpha * 0.95})`);
-      g.addColorStop(0.55, `rgba(186, 230, 255, ${b.alpha * 0.14})`);
-      g.addColorStop(1, `rgba(186, 235, 255, ${b.alpha * 0.55})`);
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(bx, by, b.r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    for (const hb of this.hangingBeads) {
-      const hx = hb.x * w;
-      const hy = Math.min(4.5, hb.r * 0.72);
-      const hg = ctx.createRadialGradient(hx - hb.r * 0.28, hy - hb.r * 0.25, 0.3, hx, hy, hb.r);
-      hg.addColorStop(0, "rgba(255, 255, 255, 0.92)");
-      hg.addColorStop(0.55, "rgba(125, 211, 252, 0.24)");
-      hg.addColorStop(1, "rgba(205, 244, 255, 0.78)");
-      ctx.fillStyle = hg;
-      ctx.beginPath();
-      ctx.ellipse(hx, hy, hb.r * 1.15, hb.r * 0.92, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    for (const rv of this.seepRivulets) {
-      if (rv.trail.length > 1) {
-        ctx.save();
-        ctx.lineCap = "round";
-        ctx.lineJoin = "round";
-        ctx.strokeStyle = "rgba(0, 12, 28, 0.34)";
-        ctx.lineWidth = rv.r * 0.78;
-        ctx.beginPath();
-        rv.trail.forEach((pt, idx) =>
-          idx === 0 ? ctx.moveTo(pt.x * w + 0.9, pt.y * h) : ctx.lineTo(pt.x * w + 0.9, pt.y * h)
-        );
-        if (!rv.done) ctx.lineTo(rv.x * w + 0.9, rv.y * h);
-        ctx.stroke();
-
-        const endY = (rv.done ? rv.trail[rv.trail.length - 1].y : rv.y) * h;
-        const trGrad = ctx.createLinearGradient(0, rv.trail[0].y * h, 0, endY);
-        trGrad.addColorStop(0, "rgba(210, 242, 255, 0.06)");
-        trGrad.addColorStop(0.5, "rgba(196, 240, 255, 0.42)");
-        trGrad.addColorStop(1, "rgba(245, 252, 255, 0.68)");
-        ctx.strokeStyle = trGrad;
-        ctx.lineWidth = Math.max(0.85, rv.r * 0.42);
-        ctx.beginPath();
-        rv.trail.forEach((pt, idx) =>
-          idx === 0 ? ctx.moveTo(pt.x * w, pt.y * h) : ctx.lineTo(pt.x * w, pt.y * h)
-        );
-        if (!rv.done) ctx.lineTo(rv.x * w, rv.y * h);
-        ctx.stroke();
-        ctx.restore();
-
-        for (let j = 0; j < rv.trail.length; j += 2) {
-          const pt = rv.trail[j];
-          ctx.fillStyle = `rgba(225, 246, 255, ${pt.a * 0.55})`;
+        if (sprite) {
+          ctx.globalAlpha = a;
+          const d = p.r * 2.25;
+          ctx.drawImage(sprite, px - d * 0.5, py - d * 0.5, d, d);
+        } else {
+          ctx.fillStyle = `rgba(165, 243, 252, ${a * 0.5})`;
           ctx.beginPath();
-          ctx.arc(pt.x * w, pt.y * h, Math.max(0.7, pt.r * 0.55), 0, Math.PI * 2);
+          ctx.arc(px, py, p.r, 0, Math.PI * 2);
           ctx.fill();
         }
       }
+      ctx.globalAlpha = 1;
+    } else if (this.currentEffect === "stardust") {
+      const hues = ["#a78bfa", "#f59e0b"];
+      const alphas = [0.28, 0.56];
+      for (let hIdx = 0; hIdx < 2; hIdx++) {
+        ctx.fillStyle = hues[hIdx];
+        for (let aIdx = 0; aIdx < 2; aIdx++) {
+          let started = false;
+          for (const p of this.barAmbient) {
+            const pHue = p.depth > 0.6 ? 1 : 0;
+            if (pHue !== hIdx) continue;
+            const tw = 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(simTime * 3 + p.phase));
+            const pAlpha = tw < 0.6 ? 0 : 1;
+            if (pAlpha !== aIdx) continue;
+            if (!started) {
+              ctx.beginPath();
+              started = true;
+            }
+            const px = p.x * w;
+            const py = p.y * h;
+            ctx.moveTo(px + p.r, py);
+            ctx.arc(px, py, p.r, 0, Math.PI * 2);
+          }
+          if (started) {
+            ctx.globalAlpha = alphas[aIdx];
+            ctx.fill();
+          }
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
 
-      if (!rv.done) {
+  private ensureRainStaticCache(w: number, h: number): HTMLCanvasElement | null {
+    if (typeof document === "undefined") return null;
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const pw = Math.max(2, Math.round(w * dpr));
+    const ph = Math.max(2, Math.round(h * dpr));
+    if (!this.rainStaticCacheCanvas) {
+      this.rainStaticCacheCanvas = document.createElement("canvas");
+      this.rainStaticDirty = true;
+    }
+    if (
+      this.rainStaticCacheCanvas.width !== pw ||
+      this.rainStaticCacheCanvas.height !== ph ||
+      this.rainStaticCacheDpr !== dpr
+    ) {
+      this.rainStaticCacheCanvas.width = pw;
+      this.rainStaticCacheCanvas.height = ph;
+      this.rainStaticCacheW = w;
+      this.rainStaticCacheH = h;
+      this.rainStaticCacheDpr = dpr;
+      this.rainStaticDirty = true;
+    }
+    if (this.rainStaticDirty) {
+      const cctx = this.rainStaticCacheCanvas.getContext("2d");
+      if (cctx) {
+        cctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        cctx.clearRect(0, 0, w, h);
+        const mist = cctx.createLinearGradient(0, 0, 0, 26);
+        mist.addColorStop(0, "rgba(186, 230, 255, 0.22)");
+        mist.addColorStop(0.55, "rgba(125, 211, 252, 0.06)");
+        mist.addColorStop(1, "rgba(125, 211, 252, 0)");
+        cctx.fillStyle = mist;
+        cctx.fillRect(0, 0, w, 26);
+
+        for (const b of this.staticGlassBeads) {
+          const bx = b.x * w;
+          const by = b.y * h;
+          const g = cctx.createRadialGradient(bx - b.r * 0.3, by - b.r * 0.3, 0.2, bx, by, b.r);
+          g.addColorStop(0, `rgba(255, 255, 255, ${b.alpha * 0.95})`);
+          g.addColorStop(0.55, `rgba(186, 230, 255, ${b.alpha * 0.14})`);
+          g.addColorStop(1, `rgba(186, 235, 255, ${b.alpha * 0.55})`);
+          cctx.fillStyle = g;
+          cctx.beginPath();
+          cctx.arc(bx, by, b.r, 0, Math.PI * 2);
+          cctx.fill();
+        }
+      }
+      this.rainStaticDirty = false;
+    }
+    return this.rainStaticCacheCanvas;
+  }
+
+  private ensureHangingBeadSprite(): HTMLCanvasElement | null {
+    if (this.hangingBeadSprite) return this.hangingBeadSprite;
+    if (typeof document === "undefined") return null;
+    const size = 64;
+    const c = document.createElement("canvas");
+    c.width = size;
+    c.height = size;
+    const sctx = c.getContext("2d");
+    if (!sctx) return null;
+    const cx = size * 0.5;
+    const cy = size * 0.5;
+    const r = size * 0.44;
+    const hg = sctx.createRadialGradient(cx - r * 0.28, cy - r * 0.25, 1.5, cx, cy, r);
+    hg.addColorStop(0, "rgba(255, 255, 255, 0.92)");
+    hg.addColorStop(0.55, "rgba(125, 211, 252, 0.24)");
+    hg.addColorStop(1, "rgba(205, 244, 255, 0.78)");
+    sctx.fillStyle = hg;
+    sctx.beginPath();
+    sctx.ellipse(cx, cy, r * 1.08, r * 0.88, 0, 0, Math.PI * 2);
+    sctx.fill();
+    this.hangingBeadSprite = c;
+    return c;
+  }
+
+  private ensureRivuletDropSprite(): HTMLCanvasElement | null {
+    if (this.rivuletDropSprite) return this.rivuletDropSprite;
+    if (typeof document === "undefined") return null;
+    const size = 64;
+    const c = document.createElement("canvas");
+    c.width = size;
+    c.height = size;
+    const sctx = c.getContext("2d");
+    if (!sctx) return null;
+    const cx = size * 0.5;
+    const cy = size * 0.5;
+    const r = size * 0.40;
+    sctx.fillStyle = "rgba(0, 10, 24, 0.28)";
+    sctx.beginPath();
+    sctx.ellipse(cx + 2, cy + 3.5, r * 0.88, r * 1.08, 0, 0, Math.PI * 2);
+    sctx.fill();
+
+    const dg = sctx.createRadialGradient(cx - r * 0.28, cy - r * 0.3, 1.5, cx, cy, r * 1.06);
+    dg.addColorStop(0, "rgba(255, 255, 255, 0.94)");
+    dg.addColorStop(0.38, "rgba(186, 236, 255, 0.2)");
+    dg.addColorStop(0.78, "rgba(56, 189, 248, 0.26)");
+    dg.addColorStop(1, "rgba(230, 249, 255, 0.88)");
+    sctx.fillStyle = dg;
+    sctx.beginPath();
+    sctx.ellipse(cx, cy, r * 0.88, r * 1.08, 0, 0, Math.PI * 2);
+    sctx.fill();
+
+    sctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
+    sctx.lineWidth = 2.6;
+    sctx.beginPath();
+    sctx.arc(cx, cy + r * 0.14, r * 0.62, 0.35, Math.PI - 0.35);
+    sctx.stroke();
+    this.rivuletDropSprite = c;
+    return c;
+  }
+
+  private ensureBarBubbleSprite(): HTMLCanvasElement | null {
+    if (this.barBubbleSprite) return this.barBubbleSprite;
+    if (typeof document === "undefined") return null;
+    const size = 64;
+    const c = document.createElement("canvas");
+    c.width = size;
+    c.height = size;
+    const sctx = c.getContext("2d");
+    if (!sctx) return null;
+    const cx = size * 0.5;
+    const cy = size * 0.5;
+    const r = size * 0.44;
+    const g = sctx.createRadialGradient(cx - r * 0.3, cy - r * 0.3, 1.5, cx, cy, r);
+    g.addColorStop(0, "rgba(255, 255, 255, 1)");
+    g.addColorStop(0.65, "rgba(56, 217, 245, 0.16)");
+    g.addColorStop(1, "rgba(165, 243, 252, 0.82)");
+    sctx.fillStyle = g;
+    sctx.beginPath();
+    sctx.arc(cx, cy, r, 0, Math.PI * 2);
+    sctx.fill();
+    sctx.strokeStyle = "rgba(216, 250, 255, 0.62)";
+    sctx.lineWidth = 2.2;
+    sctx.stroke();
+    this.barBubbleSprite = c;
+    return c;
+  }
+
+  private renderRainGlass(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+    // 1. 静态顶部水雾 + 64 颗静止水珠离屏烘焙（每帧仅 1 次 drawImage）
+    const staticLayer = this.ensureRainStaticCache(w, h);
+    if (staticLayer) {
+      ctx.drawImage(staticLayer, 0, 0, w, h);
+    }
+
+    // 2. 顶部挂珠：复用预烘焙精灵图（零渐变创建）
+    const hangSprite = this.ensureHangingBeadSprite();
+    if (hangSprite && this.hangingBeads.length > 0) {
+      for (const hb of this.hangingBeads) {
+        const hx = hb.x * w;
+        const hy = Math.min(4.5, hb.r * 0.72);
+        const dw = hb.r * 2.35;
+        const dh = hb.r * 2.05;
+        ctx.drawImage(hangSprite, hx - dw * 0.5, hy - dh * 0.5, dw, dh);
+      }
+    }
+
+    if (this.seepRivulets.length === 0) return;
+
+    // 3. 纵向水痕渐变缓存（仅在 ctx 或高度变化时创建）
+    if (!this.rivuletTrailGrad || this.rivuletTrailGradH !== h || this.rivuletTrailGradCtx !== ctx) {
+      const grad = ctx.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, "rgba(210, 242, 255, 0.06)");
+      grad.addColorStop(0.5, "rgba(196, 240, 255, 0.42)");
+      grad.addColorStop(1, "rgba(245, 252, 255, 0.68)");
+      this.rivuletTrailGrad = grad;
+      this.rivuletTrailGradH = h;
+      this.rivuletTrailGradCtx = ctx;
+    }
+
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    // 阴影轨 + 高光轨绘制，同时把所有残留微水珠合批到单个 path 一次 fill
+    const microBeads: Array<{ x: number; y: number; r: number }> = [];
+    for (const rv of this.seepRivulets) {
+      if (rv.trail.length <= 1) continue;
+      ctx.strokeStyle = "rgba(0, 12, 28, 0.34)";
+      ctx.lineWidth = rv.r * 0.78;
+      ctx.beginPath();
+      for (let idx = 0; idx < rv.trail.length; idx++) {
+        const pt = rv.trail[idx];
+        if (idx === 0) ctx.moveTo(pt.x * w + 0.9, pt.y * h);
+        else ctx.lineTo(pt.x * w + 0.9, pt.y * h);
+      }
+      if (!rv.done) ctx.lineTo(rv.x * w + 0.9, rv.y * h);
+      ctx.stroke();
+
+      ctx.strokeStyle = this.rivuletTrailGrad;
+      ctx.lineWidth = Math.max(0.85, rv.r * 0.42);
+      ctx.beginPath();
+      for (let idx = 0; idx < rv.trail.length; idx++) {
+        const pt = rv.trail[idx];
+        if (idx === 0) ctx.moveTo(pt.x * w, pt.y * h);
+        else ctx.lineTo(pt.x * w, pt.y * h);
+      }
+      if (!rv.done) ctx.lineTo(rv.x * w, rv.y * h);
+      ctx.stroke();
+
+      for (let j = 0; j < rv.trail.length; j += 2) {
+        const pt = rv.trail[j];
+        microBeads.push({ x: pt.x * w, y: pt.y * h, r: Math.max(0.7, pt.r * 0.55) });
+      }
+    }
+
+    if (microBeads.length > 0) {
+      ctx.fillStyle = "rgba(225, 246, 255, 0.38)";
+      ctx.beginPath();
+      for (let i = 0; i < microBeads.length; i++) {
+        const mb = microBeads[i];
+        ctx.moveTo(mb.x + mb.r, mb.y);
+        ctx.arc(mb.x, mb.y, mb.r, 0, Math.PI * 2);
+      }
+      ctx.fill();
+    }
+
+    // 4. 下滑水珠头部：复用预烘焙精灵图
+    const dropSprite = this.ensureRivuletDropSprite();
+    if (dropSprite) {
+      for (const rv of this.seepRivulets) {
+        if (rv.done) continue;
         const dx = rv.x * w;
         const dy = rv.y * h;
-        const rx = rv.r * 0.88;
-        const ry = rv.r * (rv.stuck ? 1.08 : 1.32);
-        ctx.save();
-        ctx.fillStyle = "rgba(0, 10, 24, 0.28)";
-        ctx.beginPath();
-        ctx.ellipse(dx + 0.8, dy + 1.4, rx, ry, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        const dg = ctx.createRadialGradient(dx - rx * 0.3, dy - ry * 0.32, 0.2, dx, dy, ry);
-        dg.addColorStop(0, "rgba(255, 255, 255, 0.94)");
-        dg.addColorStop(0.38, "rgba(186, 236, 255, 0.2)");
-        dg.addColorStop(0.78, "rgba(56, 189, 248, 0.26)");
-        dg.addColorStop(1, "rgba(230, 249, 255, 0.88)");
-        ctx.fillStyle = dg;
-        ctx.beginPath();
-        ctx.ellipse(dx, dy, rx, ry, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
-        ctx.lineWidth = 1.1;
-        ctx.beginPath();
-        ctx.arc(dx, dy + ry * 0.14, rx * 0.72, 0.35, Math.PI - 0.35);
-        ctx.stroke();
-        ctx.restore();
+        const scale = rv.stuck ? 1.0 : 1.15;
+        const dw = rv.r * 2.5;
+        const dh = rv.r * 2.6 * scale;
+        ctx.drawImage(dropSprite, dx - dw * 0.5, dy - dh * 0.5, dw, dh);
       }
     }
   }
@@ -969,6 +1116,7 @@ export class RefreshedWeatherPhysicsEngine {
         alpha: 0.28 + this.rand() * 0.42,
       });
     }
+    this.rainStaticDirty = true;
   }
 
   private buildFrostFerns(): void {

@@ -1,7 +1,7 @@
 package cn.partialy.pm.ui.player.theme.model
 
 /**
- * 播放器外观模式（与全局 SettingsPrefs.LayoutMode 完全独立，支持 2x2 自由组合）。
+ * 播放器外观模式（与全局界面布局完全独立，按播放页主题配置独立生效）。
  */
 enum class PlayerThemeMode(val id: String) {
     CLASSIC("classic"),

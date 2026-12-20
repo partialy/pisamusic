@@ -479,7 +479,6 @@ internal class PlayerControlsController(
                 }
             },
         )
-        val layoutMode = SettingsPrefs.getLayoutMode(activity)
         val playbackSettings = SettingsRegistry.playbackHome
         val lower = listOf(
             PlayerActionGrid.Item(
@@ -504,9 +503,9 @@ internal class PlayerControlsController(
                 R.string.player_lyric_parser,
             ) { onOpenLyricParser(song) },
             PlayerActionGrid.Item(
-                playbackSettings.iconFor(layoutMode),
+                playbackSettings.icon,
                 playbackSettings.title,
-                tintIcon = layoutMode == SettingsPrefs.LayoutMode.Refreshed,
+                tintIcon = true,
             ) { openPlaybackSettings() },
             PlayerActionGrid.Item(
                 R.drawable.ic_sider_feedback_24,

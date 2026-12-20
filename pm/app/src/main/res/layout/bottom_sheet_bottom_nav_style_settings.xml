@@ -66,6 +66,84 @@
                         android:layout_height="32dp" />
                 </LinearLayout>
 
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/comment_border_hairline" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:minHeight="54dp"
+                    android:orientation="horizontal"
+                    android:paddingVertical="10dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="12dp"
+                        android:layout_weight="1"
+                        android:text="@string/settings_bottom_nav_effect_title"
+                        android:textColor="@color/search_text_primary"
+                        android:textSize="15sp" />
+
+                    <cn.partialy.pm.ui.widget.PmSegmentedControl
+                        android:id="@+id/effectSegment"
+                        android:layout_width="192dp"
+                        android:layout_height="32dp" />
+                </LinearLayout>
+
+                <View
+                    android:id="@+id/liquidSensorHighlightDivider"
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/comment_border_hairline"
+                    android:visibility="gone" />
+
+                <LinearLayout
+                    android:id="@+id/liquidSensorHighlightRow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:minHeight="56dp"
+                    android:orientation="horizontal"
+                    android:paddingVertical="11dp"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="12dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/settings_bottom_nav_liquid_sensor_highlight_title"
+                            android:textColor="@color/search_text_primary"
+                            android:textSize="15sp" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:lineSpacingMultiplier="1.2"
+                            android:text="@string/settings_bottom_nav_liquid_sensor_highlight_summary"
+                            android:textColor="@color/search_text_secondary"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <cn.partialy.pm.ui.widget.PmSwitch
+                        android:id="@+id/liquidSensorHighlightSwitch"
+                        style="@style/Widget.Pm.SettingsSwitch"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+
                 <!-- 双岛专属：封面位置 -->
                 <View
                     android:id="@+id/coverPositionDivider"

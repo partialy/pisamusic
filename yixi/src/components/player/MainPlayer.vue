@@ -6,10 +6,9 @@
             'mp-themed-root': themeStore.isMainPlayerRefreshed,
         }"
         :data-mp-btn-mat="themeStore.isMainPlayerRefreshed ? themeStore.mainPlayerTheme.buttonMaterial : undefined"
+        :data-mp-cover-mat="themeStore.isMainPlayerRefreshed ? themeStore.mainPlayerTheme.coverFrameStyle : undefined"
         @pointermove="handleStagePointerMove"
         @pointerleave="handleStagePointerLeave"
-        @pointerdown="handleStagePointerDown"
-        @pointerup="handleStagePointerUp"
     >
         <MainPlayerThemeStage
             v-if="themeStore.isMainPlayerRefreshed"
@@ -152,7 +151,7 @@
                     <!-- 同时支持音译和翻译：上下分半药丸二选一 -->
                     <div
                         v-if="lyricStore.hasTranslation && lyricStore.hasRomanization"
-                        class="lyric-secondary-pill"
+                        class="lyric-secondary-pill mp-glass-pill"
                         :class="{ 'is-off': lyricStore.effectiveSecondaryLyricMode === 'off' }"
                     >
                         <button
@@ -179,7 +178,7 @@
                     <button
                         v-else
                         type="button"
-                        class="lyric-side-btn lyric-secondary-btn"
+                        class="lyric-side-btn lyric-secondary-btn mp-glass-btn"
                         :class="{
                             'is-active': lyricStore.effectiveSecondaryLyricMode !== 'off',
                             'is-off': lyricStore.effectiveSecondaryLyricMode === 'off',
@@ -191,7 +190,7 @@
                     </button>
                 </template>
                 <div
-                    class="lyric-side-btn lyric-setting-entry-btn"
+                    class="lyric-side-btn lyric-setting-entry-btn mp-glass-btn"
                     title="歌词设置"
                     @click="showLyricSettingModal = true"
                 >
@@ -202,7 +201,7 @@
                 <button
                     v-if="currentSong"
                     type="button"
-                    class="lyric-side-btn"
+                    class="lyric-side-btn mp-glass-btn"
                     :class="{ 'is-active': lyricStore.playbackLyricParser !== 'default' }"
                     title="解析器"
                     aria-label="解析器"
@@ -213,7 +212,7 @@
                 <button
                     v-if="showLyric && canMatchLyric"
                     type="button"
-                    class="lyric-side-btn"
+                    class="lyric-side-btn mp-glass-btn"
                     :class="{ 'is-active': lyricStore.onlineLyricMatchSource !== null }"
                     title="匹配歌词"
                     aria-label="匹配歌词"
@@ -277,6 +276,7 @@ import electronAPI from '@/utils/electron';
 import { useSongCoverUrl } from '@/composables/useSongCoverUrl';
 import PlayerBackground from './PlayerBackground.vue';
 import MainPlayerThemeStage from './MainPlayerThemeStage.vue';
+import { computeGlassLightAngleDeg } from '@/theme/refreshed/liquidGlassLens';
 import MainPlayerRainySeaForeground from './MainPlayerRainySeaForeground.vue';
 import LyricSettingModal from './LyricSettingModal.vue';
 import LyricParserModal from './LyricParserModal.vue';
@@ -304,53 +304,23 @@ const showRainySeaForeground = computed(
         themeStore.mainPlayerTheme.backdrop === 'rainy-sea' &&
         themeStore.mainPlayerTheme.rainySeaForegroundRain
 );
-let stageDragging = false;
-let lastStageDragRipple = 0;
-
-function isInteractivePlayerTarget(target: EventTarget | null): boolean {
-    const el = target as HTMLElement | null;
-    if (!el || typeof el.closest !== 'function') return false;
-    return Boolean(
-        el.closest(
-            'button, a, input, select, .header-bar, .control-panel, .lyric-side-actions, .player-comments, .glass-cover-card, .info-content, .player-lyric, .n-modal, .n-drawer, .n-popover'
-        )
-    );
-}
-
 function handleStagePointerMove(e: PointerEvent) {
-    const btn = (e.target as HTMLElement | null)?.closest?.('.mp-glass-btn') as HTMLElement | null;
+    const btn = (e.target as HTMLElement | null)?.closest?.('.mp-glass-btn, .mp-glass-pill, .glass-cover-card') as HTMLElement | null;
     if (btn) {
         const r = btn.getBoundingClientRect();
         const mx = ((e.clientX - r.left) / Math.max(1, r.width)) * 100;
         const my = ((e.clientY - r.top) / Math.max(1, r.height)) * 100;
+        const angle = computeGlassLightAngleDeg(e.clientX, e.clientY, r);
         btn.style.setProperty('--mx', `${mx.toFixed(1)}%`);
         btn.style.setProperty('--my', `${my.toFixed(1)}%`);
+        btn.style.setProperty('--glass-light-angle', `${angle}deg`);
     }
     if (!themeStore.isMainPlayerRefreshed || !themeStageRef.value) return;
     themeStageRef.value.handlePointerMove(e.clientX, e.clientY, window.innerWidth);
-    if (stageDragging) {
-        const now = performance.now();
-        if (now - lastStageDragRipple > 80) {
-            lastStageDragRipple = now;
-            themeStageRef.value.triggerRipple(e.clientX, e.clientY, true);
-        }
-    }
 }
 
 function handleStagePointerLeave() {
-    stageDragging = false;
     themeStageRef.value?.handlePointerLeave();
-}
-
-function handleStagePointerDown(e: PointerEvent) {
-    if (!themeStore.isMainPlayerRefreshed || !themeStageRef.value) return;
-    if (isInteractivePlayerTarget(e.target)) return;
-    stageDragging = true;
-    themeStageRef.value.triggerRipple(e.clientX, e.clientY, false);
-}
-
-function handleStagePointerUp() {
-    stageDragging = false;
 }
 
 const canViewCurrentArtist = computed(() => canOpenArtistForSong(currentSong.value))
@@ -764,7 +734,7 @@ onBeforeUnmount(() => {
         right: 24px;
         top: 50%;
         transform: translateY(-50%);
-        z-index: 102;
+        z-index: 101;
         display: flex;
         flex-direction: column;
         align-items: center;

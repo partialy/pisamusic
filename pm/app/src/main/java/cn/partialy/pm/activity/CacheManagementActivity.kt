@@ -16,9 +16,7 @@ import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.ReleaseFeatures
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
-import cn.partialy.pm.databinding.ActivityCacheManagementBinding
 import cn.partialy.pm.databinding.ActivityCacheManagementRefreshedBinding
-import cn.partialy.pm.databinding.IncludeCacheCategoryCardBinding
 import cn.partialy.pm.databinding.IncludeCacheCategoryFlatBinding
 import cn.partialy.pm.download.task.DeleteDownloadTasksUseCase
 import cn.partialy.pm.download.task.DownloadTaskRepository
@@ -61,9 +59,7 @@ class CacheManagementActivity : BaseActivity() {
     private var lastRuntimeCleanableBytes: Long = 0L
     private var hasRenderedRing = false
 
-    private lateinit var layoutMode: SettingsPrefs.LayoutMode
     private var band: SettingsBandController? = null
-    private var classicBinding: ActivityCacheManagementBinding? = null
     private var refreshedBinding: ActivityCacheManagementRefreshedBinding? = null
 
     private lateinit var songRow: CategoryRowViews
@@ -83,15 +79,6 @@ class CacheManagementActivity : BaseActivity() {
         val iconView: ImageView? = null,
     ) {
         companion object {
-            fun fromCard(b: IncludeCacheCategoryCardBinding) = CategoryRowViews(
-                title = b.categoryTitle,
-                size = b.categorySizeText,
-                extra = b.categoryExtraText,
-                desc = b.categoryDescText,
-                btnClean = b.btnClean,
-                btnManage = b.btnManage,
-            )
-
             fun fromFlat(b: IncludeCacheCategoryFlatBinding) = CategoryRowViews(
                 title = b.categoryTitle,
                 size = b.categorySizeText,
@@ -106,66 +93,32 @@ class CacheManagementActivity : BaseActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        layoutMode = SettingsPrefs.getLayoutMode(this)
-        if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
-            val rb = ActivityCacheManagementRefreshedBinding.inflate(layoutInflater)
-            refreshedBinding = rb
-            setDrawerContentView(rb.root, savedInstanceState)
-            songRow = CategoryRowViews.fromFlat(rb.cardSongCache)
-            lyricRow = CategoryRowViews.fromFlat(rb.cardLyricCache)
-            localMediaRow = CategoryRowViews.fromFlat(rb.cardLocalMedia)
-            requestRow = CategoryRowViews.fromFlat(rb.cardRequestCache)
-            downloadedRow = CategoryRowViews.fromFlat(rb.cardDownloaded)
-        } else {
-            val cb = ActivityCacheManagementBinding.inflate(layoutInflater)
-            classicBinding = cb
-            setDrawerContentView(cb.root, savedInstanceState)
-            songRow = CategoryRowViews.fromCard(cb.cardSongCache)
-            lyricRow = CategoryRowViews.fromCard(cb.cardLyricCache)
-            localMediaRow = CategoryRowViews.fromCard(cb.cardLocalMedia)
-            requestRow = CategoryRowViews.fromCard(cb.cardRequestCache)
-            downloadedRow = CategoryRowViews.fromCard(cb.cardDownloaded)
-        }
+        val rb = ActivityCacheManagementRefreshedBinding.inflate(layoutInflater)
+        refreshedBinding = rb
+        setDrawerContentView(rb.root, savedInstanceState)
+        songRow = CategoryRowViews.fromFlat(rb.cardSongCache)
+        lyricRow = CategoryRowViews.fromFlat(rb.cardLyricCache)
+        localMediaRow = CategoryRowViews.fromFlat(rb.cardLocalMedia)
+        requestRow = CategoryRowViews.fromFlat(rb.cardRequestCache)
+        downloadedRow = CategoryRowViews.fromFlat(rb.cardDownloaded)
         super.onCreate(savedInstanceState)
 
-        refreshedBinding?.let { rb ->
-            band = SettingsBandController(this, rb.root, rb.cacheScrollView, rb.cacheStatusBarSpacer)
-            rb.toolbar.setTitle(R.string.settings_storage_title)
-            rb.toolbar.setNavigationOnClickListener { finish() }
-            rb.btnCleanAll.setOnClickListener { confirmCleanAllRuntimeCaches() }
+        band = SettingsBandController(this, rb.root, rb.cacheScrollView, rb.cacheStatusBarSpacer)
+        rb.toolbar.setTitle(R.string.settings_storage_title)
+        rb.toolbar.setNavigationOnClickListener { finish() }
+        rb.btnCleanAll.setOnClickListener { confirmCleanAllRuntimeCaches() }
 
-            bindRowIcon(songRow, R.drawable.ic_audio_quality_24, SettingsTone.SKY)
-            bindRowIcon(lyricRow, R.drawable.ic_lyric_setting, SettingsTone.VIOLET)
-            bindRowIcon(requestRow, R.drawable.ic_lighting_24, SettingsTone.AMBER)
-            bindRowIcon(localMediaRow, R.drawable.ic_image_24, SettingsTone.ROSE)
-            bindRowIcon(downloadedRow, R.drawable.ic_download_24, SettingsTone.EMERALD)
+        bindRowIcon(songRow, R.drawable.ic_audio_quality_24, SettingsTone.SKY)
+        bindRowIcon(lyricRow, R.drawable.ic_lyric_setting, SettingsTone.VIOLET)
+        bindRowIcon(requestRow, R.drawable.ic_lighting_24, SettingsTone.AMBER)
+        bindRowIcon(localMediaRow, R.drawable.ic_image_24, SettingsTone.ROSE)
+        bindRowIcon(downloadedRow, R.drawable.ic_download_24, SettingsTone.EMERALD)
 
-            rb.legendSongRow.setOnClickListener { band?.locate(R.id.cardSongCache) }
-            rb.legendDownloadedRow.setOnClickListener { band?.locate(R.id.cardDownloaded) }
-            rb.legendRequestRow.setOnClickListener { band?.locate(R.id.cardRequestCache) }
-            rb.legendLyricRow.setOnClickListener { band?.locate(R.id.cardLyricCache) }
-            rb.legendLocalMediaRow.setOnClickListener { band?.locate(R.id.cardLocalMedia) }
-        }
-
-        classicBinding?.let { cb ->
-            val isNight =
-                (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                    Configuration.UI_MODE_NIGHT_YES
-            enableEdgeToEdgeSystemBars(
-                lightStatusBarIcons = !isNight,
-                lightNavigationBarIcons = !isNight,
-            )
-            cb.cacheManagementRoot.applySystemBarsInsets { insets ->
-                val lp = cb.cacheStatusBarSpacer.layoutParams
-                lp.height = insets.top
-                cb.cacheStatusBarSpacer.layoutParams = lp
-                cb.cacheScrollView.setPadding(0, 0, 0, insets.bottom)
-            }
-            setSupportActionBar(cb.toolbar)
-            supportActionBar?.setDisplayHomeAsUpEnabled(true)
-            cb.toolbar.setTitle(R.string.settings_storage_title)
-            cb.toolbar.setNavigationOnClickListener { finish() }
-        }
+        rb.legendSongRow.setOnClickListener { band?.locate(R.id.cardSongCache) }
+        rb.legendDownloadedRow.setOnClickListener { band?.locate(R.id.cardDownloaded) }
+        rb.legendRequestRow.setOnClickListener { band?.locate(R.id.cardRequestCache) }
+        rb.legendLyricRow.setOnClickListener { band?.locate(R.id.cardLyricCache) }
+        rb.legendLocalMediaRow.setOnClickListener { band?.locate(R.id.cardLocalMedia) }
 
         setupCategoryRows()
     }
@@ -302,10 +255,6 @@ class CacheManagementActivity : BaseActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (layoutMode != SettingsPrefs.getLayoutMode(this)) {
-            recreate()
-            return
-        }
         band?.refresh()
         if (intent.hasExtra(cn.partialy.pm.ui.settings.SettingsSearchIndex.EXTRA_VIEW)) {
             val viewId = intent.getIntExtra(cn.partialy.pm.ui.settings.SettingsSearchIndex.EXTRA_VIEW, 0)
@@ -433,40 +382,6 @@ class CacheManagementActivity : BaseActivity() {
             rb.legendLyricSize.text = AppStorageInspector.formatSize(b.lyricCacheBytes)
             rb.legendLocalMediaSize.text = AppStorageInspector.formatSize(b.localMediaBytes)
             rb.legendLocalMediaRow.visibility = if (b.localMediaBytes > 0L) View.VISIBLE else View.GONE
-        }
-
-        classicBinding?.let { cb ->
-            cb.usageTotalText.text = AppStorageInspector.formatSize(b.appUsageBytes)
-            cb.phoneTotalStorageText.text = getString(
-                R.string.cache_phone_total_capacity,
-                AppStorageInspector.formatSize(total),
-            )
-            val appSharePct = percentOf(b.appUsageBytes, total)
-            cb.usagePercentText.text = getString(R.string.cache_percent_line, appSharePct)
-
-            val app = b.appUsageBytes.toFloat()
-            val otherUsed = (b.phone.usedBytes - b.appUsageBytes).coerceAtLeast(0L).toFloat()
-            val free = b.phone.availableBytes.toFloat()
-            val sum = app + otherUsed + free
-            if (sum <= 0f) {
-                setBarWeight(cb.usageBarApp, 1f)
-                setBarWeight(cb.usageBarPhoneUsed, 1f)
-                setBarWeight(cb.usageBarFree, 1f)
-            } else {
-                fun w(v: Float, nonZero: Boolean) =
-                    (v / sum * 1000f).coerceAtLeast(if (nonZero) 1.5f else 0f)
-                setBarWeight(cb.usageBarApp, w(app, app > 0f))
-                setBarWeight(cb.usageBarPhoneUsed, w(otherUsed, otherUsed > 0f))
-                setBarWeight(cb.usageBarFree, w(free, free > 0f))
-            }
-            cb.usageBar.requestLayout()
-
-            val otherUsedBytes = (b.phone.usedBytes - b.appUsageBytes).coerceAtLeast(0L)
-            cb.legendAppText.text = getString(R.string.cache_legend_app, appSharePct)
-            cb.legendPhoneUsedText.text =
-                getString(R.string.cache_legend_phone_used, percentOf(otherUsedBytes, total))
-            cb.legendFreeText.text =
-                getString(R.string.cache_legend_free, percentOf(b.phone.availableBytes, total))
         }
 
         songRow.size.text = AppStorageInspector.formatSize(b.songCacheBytes)

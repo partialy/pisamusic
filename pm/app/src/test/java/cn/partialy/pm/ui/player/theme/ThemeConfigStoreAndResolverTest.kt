@@ -167,10 +167,8 @@ class ThemeConfigStoreAndResolverTest {
             idGenerator = { "abc123" },
         )
 
-        // 验证 2x2 独立组合枚举：全局 LayoutMode 与 PlayerThemeMode 完全正交
-        val globalModes = SettingsPrefs.LayoutMode.entries
-        val playerModes = PlayerThemeMode.entries
-        assertEquals(4, globalModes.size * playerModes.size)
+        // 验证播放器主题模式支持独立切换与自定义主题保留
+        assertEquals(2, PlayerThemeMode.entries.size)
 
         val custom = store.createCustomTheme(
             name = "雪夜黑胶",

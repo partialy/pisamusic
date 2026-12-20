@@ -1,4 +1,10 @@
-import {desktopIdentityFields,signDesktopIdentityChallenge} from "./deviceInstanceIdentity";
+import {
+  desktopIdentityFields,
+  readPersistedDesktopClientId,
+  savePersistedDesktopClientId,
+  signDesktopIdentityChallenge,
+} from "./deviceInstanceIdentity";
+import { getDesktopMachineIdentity } from "./desktopMachineId";
 import { pushWithSortParts } from "../sync/librarySortUpload";
 import { beginDiagnostic, captureSearchHttp, isSearchDiagnosticRequest } from "../clientLogs/capture";
 import { diagnosticErrorDetails, isExplicitSearchFailure } from "../clientLogs/searchDetails";
@@ -322,7 +328,7 @@ export async function executeDesktopStartup(options: { signal?: AbortSignal; req
   const agreementVersion = readLocalAgreementVersion();
   const feedbackRevision = feedbackReadRevision;
 
-  const deviceReport=buildDesktopDeviceReport();
+  const deviceReport=await buildDesktopDeviceReport();
   const requestStartup=(device:DesktopDeviceReportRequest)=>requestSystem<DesktopStartupResult>("/api/config/desktop-startup", {
     method: "POST",
     token: session.loggedIn && session.token ? session.token : null,
@@ -860,7 +866,7 @@ async function normalizeFeedbackImages(
 }
 
 async function reportDesktopDevice() {
-  const body=buildDesktopDeviceReport();
+  const body=await buildDesktopDeviceReport();
   const session=getAccountSession();
   const send=(data:DesktopDeviceReportRequest)=>requestSystem<DesktopDeviceReportResult>("/api/device/desktop/report",{method:"POST",body:data,token:session.loggedIn?session.token:null});
   let result=unwrapResponse(await send(body));
@@ -1702,7 +1708,7 @@ function toErrorMessage(error: unknown) {
   return error instanceof Error ? error.message : String(error);
 }
 
-function buildDesktopDeviceReport(): DesktopDeviceReportRequest {
+async function buildDesktopDeviceReport(): Promise<DesktopDeviceReportRequest> {
   let totalStorageMB: number | undefined;
   try {
     const stat = fs.statfsSync(app.getPath("userData"));
@@ -1710,8 +1716,11 @@ function buildDesktopDeviceReport(): DesktopDeviceReportRequest {
   } catch {
     totalStorageMB = undefined;
   }
+  const machine = await getDesktopMachineIdentity();
   return {
     clientId: getDesktopDeviceClientId(),
+    ...(machine.hardwareId ? { hardwareId: machine.hardwareId } : {}),
+    ...(machine.osMachineId ? { osMachineId: machine.osMachineId } : {}),
     ...desktopIdentityFields(),
     deviceName: os.hostname() || `${process.platform}-${process.arch}`,
     hostname: os.hostname() || "",
@@ -1733,9 +1742,19 @@ function buildDesktopDeviceReport(): DesktopDeviceReportRequest {
 export function getDesktopDeviceClientId() {
   const key = "desktop-device-client-id";
   const existing = getAppDatabase().getSetting<string>(key)?.value;
-  if (typeof existing === "string" && existing.trim()) return existing.trim();
+  if (typeof existing === "string" && existing.trim()) {
+    const normalized = existing.trim();
+    savePersistedDesktopClientId(normalized);
+    return normalized;
+  }
+  const persisted = readPersistedDesktopClientId();
+  if (persisted) {
+    getAppDatabase().setSetting(key, persisted, 1);
+    return persisted;
+  }
   const id = randomUUID();
   getAppDatabase().setSetting(key, id, 1);
+  savePersistedDesktopClientId(id);
   return id;
 }
 

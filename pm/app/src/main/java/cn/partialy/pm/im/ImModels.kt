@@ -576,6 +576,15 @@ data class ImMuteUpdatedEvent(
     val mute: ImMuteInfo? = null,
 )
 
+data class ImUserDetailDto(
+    val userId: String = "",
+    val username: String = "",
+    val displayName: String = "",
+    val phone: String? = null,
+    val email: String = "",
+    val avatarUrl: String = "",
+)
+
 data class ImSocketAck<T>(
     val success: Boolean,
     val code: Int,

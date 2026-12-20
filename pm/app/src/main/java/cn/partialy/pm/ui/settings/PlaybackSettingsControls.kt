@@ -23,7 +23,6 @@ internal class PlaybackSettingsControls(
             checked = SettingsPrefs.isPlayerKeepScreenOnEnabled(context),
             iconRes = R.drawable.ic_lighting_24,
             iconTone = SettingsTone.AMBER,
-            showClassicIcon = true,
         ),
         SubSettingsItem.Switch(
             id = LANDSCAPE_AUTO_IMMERSIVE,

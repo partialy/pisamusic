@@ -36,6 +36,9 @@ export type AppUpdate = {
   downloadUrl: string;
   officialUrl: string;
   updateContent: string;
+  backupDownloadAvailable?: boolean;
+  backupDownloadUrl?: string;
+  backupDownloadResolveUrl?: string;
 };
 
 export type ReleasePlatform = "android" | "desktop";
@@ -58,6 +61,8 @@ export type DesktopUpdaterConfig = {
   feedBaseUrl: string;
   checkOnStartup: boolean;
   startupDelayMs: number;
+  backupDownloadAvailable?: boolean;
+  backupFeedBaseUrl?: string;
 };
 
 export type AvailabilityConfig = {

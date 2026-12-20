@@ -13,7 +13,10 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import java.lang.ref.WeakReference
 
-internal class PmNotificationBannerHost(private val activity: ComponentActivity) {
+internal class PmNotificationBannerHost(
+    private val activity: ComponentActivity,
+    private val contentRootProvider: () -> FrameLayout? = { activity.findViewById(android.R.id.content) },
+) {
     private class Entry(var spec: BannerSpec, var click: (() -> Unit)?, var dismissed: ((BannerDismissReason) -> Unit)?) {
         var remaining = spec.durationMs
         var closed = false
@@ -112,7 +115,7 @@ internal class PmNotificationBannerHost(private val activity: ComponentActivity)
     private fun attach() {
         val entry = current ?: return
         if (!resumed || destroyed || view != null || entry.closed) return
-        val source = activity.findViewById<FrameLayout>(android.R.id.content) ?: return
+        val source = contentRootProvider() ?: return
         val overlay = FrameLayout(activity).apply {
             clipChildren = false
             clipToPadding = false

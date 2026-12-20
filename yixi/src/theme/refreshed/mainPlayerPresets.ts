@@ -92,7 +92,6 @@ export function createDefaultMainPlayerThemeSetting(): MainPlayerThemeSetting {
     progressFps: 60,
     density: 85,
     speed: 100,
-    clickRipple: true,
     mouseField: true,
     pauseFreeze: true,
     rainySeaLightningEnabled: true,
@@ -100,6 +99,7 @@ export function createDefaultMainPlayerThemeSetting(): MainPlayerThemeSetting {
     rainySeaWindAngleDeg: 10,
     rainySeaDropScale: 1.0,
     rainySeaForegroundRain: true,
+    coverFrameStyle: "frosted",
     customPresets: [],
   };
 }

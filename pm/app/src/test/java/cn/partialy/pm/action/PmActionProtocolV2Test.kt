@@ -17,7 +17,7 @@ class PmActionProtocolV2Test {
         assertTrue(PmActionProtocol.supports(validHomeTab, "android"))
         assertTrue(PmActionProtocol.supports(validHomeTab, "desktop"))
 
-        val validSetting = PmActionProtocol.parse("pm://action/open_setting?section=appearance&item=layout_mode")
+        val validSetting = PmActionProtocol.parse("pm://action/open_setting?section=appearance&item=splash_color_scheme")
         assertEquals("open_setting", validSetting.operation)
         assertTrue(PmActionProtocol.supports(validSetting, "android"))
         assertFalse(PmActionProtocol.supports(validSetting, "desktop"))
@@ -32,7 +32,7 @@ class PmActionProtocolV2Test {
             PmActionProtocol.parse("pm://action/open_page?page=download_settings&tab=faq")
         }
         assertThrows(PmActionException::class.java) {
-            PmActionProtocol.parse("pm://action/open_setting?section=download&item=layout_mode")
+            PmActionProtocol.parse("pm://action/open_setting?section=download&item=splash_color_scheme")
         }
         assertThrows(PmActionException::class.java) {
             PmActionProtocol.parse("pm://action/open_faq?id=bad/id")
@@ -70,7 +70,7 @@ class PmActionProtocolV2Test {
         assertTrue(PmSettingActionRouter.supports("playback", "keep_screen_on"))
         assertTrue(PmSettingActionRouter.supports("download", "folder_access"))
         assertTrue(PmSettingActionRouter.supports("download", "write_lyrics"))
-        assertTrue(PmSettingActionRouter.supports("appearance", "layout_mode"))
+        assertTrue(PmSettingActionRouter.supports("appearance", "splash_color_scheme"))
         assertTrue(PmSettingActionRouter.supports("appearance", "header_feather_height"))
         assertTrue(PmSettingActionRouter.supports("diagnostics", "custom_source"))
         assertTrue(PmSettingActionRouter.supports("diagnostics", "nfc_center"))
@@ -80,7 +80,7 @@ class PmActionProtocolV2Test {
         assertEquals("kg-lite", searchKgLite.params["source"])
         assertTrue(PmActionProtocol.supports(searchKgLite, "android"))
         assertTrue(PmActionProtocol.supports(searchKgLite, "desktop"))
-        assertFalse(PmSettingActionRouter.supports("download", "layout_mode"))
+        assertFalse(PmSettingActionRouter.supports("download", "splash_color_scheme"))
         assertFalse(PmSettingActionRouter.supports("appearance", "perf_panel"))
     }
 

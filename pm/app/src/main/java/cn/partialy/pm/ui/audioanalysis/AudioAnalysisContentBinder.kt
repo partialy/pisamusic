@@ -22,7 +22,6 @@ import cn.partialy.pm.ui.audioeffect.DspSliderRowView
 import cn.partialy.pm.ui.dialog.SettingsOption
 import cn.partialy.pm.ui.dialog.showSettingsOptionPicker
 import cn.partialy.pm.ui.settings.SettingsTone
-import cn.partialy.pm.utils.SettingsPrefs
 import java.util.Locale
 import kotlinx.coroutines.launch
 import kotlin.math.exp
@@ -31,12 +30,10 @@ import kotlin.math.roundToInt
 internal class AudioAnalysisContentBinder(
     private val activity: AudioAnalysisActivity,
     private val parent: LinearLayout,
-    mode: SettingsPrefs.LayoutMode,
     private val manager: AudioAnalysisManager,
     private val controller: MusicController,
     restoredSpectrumMode: String?,
 ) {
-    private val refreshed = mode == SettingsPrefs.LayoutMode.Refreshed
     private val density = activity.resources.displayMetrics.density
     private val unavailable = activity.getString(R.string.audio_analysis_unavailable)
     private val wave = AudioAnalysisPlotView(activity, AudioAnalysisPlotView.Kind.WAVEFORM)
@@ -153,23 +150,19 @@ internal class AudioAnalysisContentBinder(
     }
 
     private fun section(title: Int,tone: SettingsTone): LinearLayout {
-        val root=activity.layoutInflater.inflate(if(refreshed) R.layout.item_sub_settings_section_refreshed
-            else R.layout.item_sub_settings_section,parent,false)
+        val root=activity.layoutInflater.inflate(R.layout.item_sub_settings_section_refreshed,parent,false)
         val header=root.findViewById<TextView>(R.id.sectionTitle)
         header.text=if(title==0) "" else activity.getString(title)
         header.visibility=if(title==0) View.GONE else View.VISIBLE
-        if(refreshed) {
-            root.findViewById<View>(R.id.sectionHeaderRow).visibility=header.visibility
-            root.findViewById<View>(R.id.sectionBar).setBackgroundResource(tone.sectionBarDrawableRes)
-        }
+        root.findViewById<View>(R.id.sectionHeaderRow).visibility=header.visibility
+        root.findViewById<View>(R.id.sectionBar).setBackgroundResource(tone.sectionBarDrawableRes)
         parent.addView(root)
         return root.findViewById(R.id.sectionItems)
     }
 
     private fun row(parent: LinearLayout,key: String,title: Int,value: String=unavailable,
                     titleText: String?=null,action: (() -> Unit)?=null) {
-        val view=activity.layoutInflater.inflate(if(refreshed) R.layout.item_sub_settings_option_refreshed
-            else R.layout.item_sub_settings_option,parent,false)
+        val view=activity.layoutInflater.inflate(R.layout.item_sub_settings_option_refreshed,parent,false)
         view.findViewById<TextView>(R.id.titleTextView).text=titleText ?: activity.getString(title)
         view.findViewById<TextView>(R.id.summaryTextView).visibility=View.GONE
         view.findViewById<View>(R.id.sourceTagView).visibility=View.GONE

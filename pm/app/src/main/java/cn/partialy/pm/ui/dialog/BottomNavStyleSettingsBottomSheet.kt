@@ -1,6 +1,7 @@
 package cn.partialy.pm.ui.dialog
 
 import android.app.Activity
+import android.os.Build
 import android.transition.AutoTransition
 import android.transition.TransitionManager
 import android.view.LayoutInflater
@@ -8,6 +9,7 @@ import androidx.core.view.isVisible
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.BottomSheetBottomNavStyleSettingsBinding
 import cn.partialy.pm.ui.message.PmMessage
+import cn.partialy.pm.ui.settings.labelRes
 import cn.partialy.pm.ui.widget.PmSegmentItem
 import cn.partialy.pm.ui.widget.PmSegmentStyle
 import cn.partialy.pm.utils.SettingsPrefs
@@ -41,6 +43,7 @@ internal object BottomNavStyleSettingsBottomSheet {
         val binding = BottomSheetBottomNavStyleSettingsBinding.inflate(LayoutInflater.from(activity))
 
         var currentStyle = SettingsPrefs.getBottomNavStyle(activity)
+        var currentEffect = SettingsPrefs.getBottomNavEffect(activity)
         var currentPersistent = SettingsPrefs.isFloatingNavMiniPlayerPersistent(activity)
         var currentOpenMode = SettingsPrefs.getBottomNavCoverOpenPlayerMode(activity)
 
@@ -69,6 +72,20 @@ internal object BottomNavStyleSettingsBottomSheet {
             binding.openPlayerModeBlocker.isVisible = currentPersistent
         }
 
+        fun renderLiquidSensorVisibility(animateLayout: Boolean) {
+            if (animateLayout) {
+                TransitionManager.beginDelayedTransition(
+                    binding.styleSheetContent,
+                    AutoTransition().apply { duration = 220L },
+                )
+            }
+            val showSensor = currentStyle.isFloating &&
+                currentEffect == SettingsPrefs.BottomNavEffect.LiquidGlass &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+            binding.liquidSensorHighlightDivider.isVisible = showSensor
+            binding.liquidSensorHighlightRow.isVisible = showSensor
+        }
+
         fun renderStyleDependentUi(style: SettingsPrefs.BottomNavStyle, animateLayout: Boolean) {
             if (animateLayout) {
                 TransitionManager.beginDelayedTransition(
@@ -81,6 +98,7 @@ internal object BottomNavStyleSettingsBottomSheet {
             binding.coverPositionRow.isVisible = isDual
             binding.coverPositionDivider.isVisible = isDual
             binding.floatingOptionsContainer.isVisible = isFloating
+            renderLiquidSensorVisibility(animateLayout = false)
             renderOpenPlayerModeState()
         }
 
@@ -108,6 +126,34 @@ internal object BottomNavStyleSettingsBottomSheet {
                 renderStyleDependentUi(next, animateLayout = true)
                 onChanged()
             }
+        }
+
+        val effects = SettingsPrefs.BottomNavEffect.entries
+        binding.effectSegment.setStyle(PmSegmentStyle.Standard)
+        binding.effectSegment.submitItems(
+            value = effects.map { PmSegmentItem(it.name, activity.getString(it.labelRes)) },
+            selectedId = currentEffect.name,
+            animate = false,
+        )
+        binding.effectSegment.onItemSelected = { item ->
+            val nextEffect = effects.first { it.name == item.id }
+            currentEffect = nextEffect
+            SettingsPrefs.setBottomNavEffect(activity, nextEffect)
+            binding.effectSegment.setSelectedId(item.id, animate = true)
+            renderLiquidSensorVisibility(animateLayout = true)
+            onChanged()
+        }
+
+        binding.liquidSensorHighlightSwitch.isChecked =
+            SettingsPrefs.isBottomNavLiquidSensorHighlightEnabled(activity)
+        binding.liquidSensorHighlightSwitch.setOnCheckedChangeListener { _, isChecked ->
+            if (SettingsPrefs.isBottomNavLiquidSensorHighlightEnabled(activity) != isChecked) {
+                SettingsPrefs.setBottomNavLiquidSensorHighlightEnabled(activity, isChecked)
+                onChanged()
+            }
+        }
+        binding.liquidSensorHighlightRow.setOnClickListener {
+            binding.liquidSensorHighlightSwitch.toggle()
         }
 
         // 2. 封面位置分段器（左侧 / 右侧，仅双岛显示）
