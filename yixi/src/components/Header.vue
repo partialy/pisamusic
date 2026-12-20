@@ -63,7 +63,7 @@
       </div>
     </div>
     <!-- 右侧内容 -->
-    <div class="right">
+    <div class="right" @pointermove="handleHeaderGlassPointerMove">
       <n-dropdown
         v-if="isLogin"
         :options="dropDownOptions"
@@ -72,7 +72,7 @@
         @update:show="handleUserMenuVisible"
         show-arrow
       >
-        <div class="user">
+        <div class="user refreshed-glass-pill">
           <n-avatar :src="avatar" round :size="34" class="avatar" />
           <span class="username" :title="displayName || '-'">
             {{ displayName || "-" }}
@@ -112,7 +112,7 @@
                 secondary
                 circle
                 :aria-label="quickSettingTooltipText"
-                class="quick-setting-btn"
+                class="quick-setting-btn refreshed-glass-btn"
                 :class="{
                   'has-active-timer':
                     quickSettingUnreadCount === 0 && (sleepTimerStore.isActive || lanLinkStore.isActive),
@@ -137,7 +137,7 @@
             secondary
             circle
             aria-label="设置"
-            class="setting-btn"
+            class="setting-btn refreshed-glass-btn"
             @click="openSettingsDialog()"
           >
             <template #icon>
@@ -184,6 +184,7 @@ import FeedbackUnreadEntry from "./feedback/FeedbackUnreadEntry.vue";
 import PlaylistLinkImportDialog from "./playList/PlaylistLinkImportDialog.vue";
 import ThemeModeSegmented from "./setting/basic/ThemeModeSegmented.vue";
 import { useActionDialogs } from "@/action/actionDialogs";
+import { computeGlassLightAngleDeg } from "@/theme/refreshed/liquidGlassLens";
 import { useSettingsDialog } from "@/composables/useSettingsDialog";
 import type { ThemeMode } from "@/store/theme";
 import AppShareDialog from "./common/AppShareDialog.vue";
@@ -328,6 +329,23 @@ const {
 function handleActionTheme(value: ThemeMode) {
   void themeStore.setMode(value);
   themeVisible.value = false;
+}
+
+function handleHeaderGlassPointerMove(event: PointerEvent) {
+  if (!themeStore.isRefreshedMode || themeStore.refreshed.barButtonMaterial !== "liquid") {
+    return;
+  }
+  const targetBtn = (event.target as HTMLElement | null)?.closest?.(
+    ".refreshed-glass-btn, .refreshed-glass-pill"
+  ) as HTMLElement | null;
+  if (!targetBtn) return;
+  const rect = targetBtn.getBoundingClientRect();
+  const mx = ((event.clientX - rect.left) / Math.max(1, rect.width)) * 100;
+  const my = ((event.clientY - rect.top) / Math.max(1, rect.height)) * 100;
+  const angle = computeGlassLightAngleDeg(event.clientX, event.clientY, rect);
+  targetBtn.style.setProperty("--mx", `${mx.toFixed(1)}%`);
+  targetBtn.style.setProperty("--my", `${my.toFixed(1)}%`);
+  targetBtn.style.setProperty("--glass-light-angle", `${angle}deg`);
 }
 const { appShareVisible, openAppShare } = useAppShareDialog();
 const { feedbackVisible, feedbackInitialType } = useFeedbackDialog();

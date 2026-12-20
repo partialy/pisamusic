@@ -14,7 +14,7 @@
               <n-button
                 secondary
                 circle
-                class="grid-menu-btn"
+                class="grid-menu-btn refreshed-glass-btn"
                 aria-label="快捷入口"
               >
                 <template #icon>

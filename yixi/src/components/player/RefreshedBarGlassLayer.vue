@@ -41,14 +41,6 @@ function resizeCanvas(): void {
   dirty = true;
 }
 
-function triggerClickInteraction(xPx: number, yPx: number, barWidth: number): void {
-  if (!themeStore.refreshed.barClickRipple) return;
-  sharedWeatherPhysics.triggerGlassInteraction(xPx, yPx, barWidth);
-  dirty = true;
-}
-
-defineExpose({ triggerClickInteraction });
-
 watch(
   () => [
     themeStore.refreshed.weatherEffect,
@@ -87,8 +79,7 @@ onMounted(() => {
 
   unsubscribe = refreshedFrameScheduler.subscribe(({ now, simTime, activeMotion }) => {
     if (!ctx || cssW < 2 || cssH < 2) return;
-    const hasRipples = sharedWeatherPhysics.hasActiveRipples;
-    if (!activeMotion && !dirty && !hasRipples) return;
+    if (!activeMotion && !dirty) return;
     const cfg = themeStore.refreshed;
     const schedulerFps = Math.max(cfg.targetFps, cfg.backdropFps, cfg.barFxFps);
     if (!dirty && cfg.barFxFps < schedulerFps && !glassPacer.shouldDraw(now)) {
@@ -153,6 +144,15 @@ onBeforeUnmount(() => {
   background:
     radial-gradient(ellipse 46% 140% at 32% 0%, rgba(167, 139, 250, 0.2), transparent 72%),
     radial-gradient(ellipse 44% 140% at 74% 100%, rgba(251, 191, 36, 0.15), transparent 74%);
+}
+
+.refreshed-bar-ambient.ambient-image {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.1) 0%,
+    rgba(255, 255, 255, 0.02) 40%,
+    transparent 100%
+  );
 }
 
 .refreshed-bar-noise-layer {
