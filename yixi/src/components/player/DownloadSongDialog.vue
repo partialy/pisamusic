@@ -19,8 +19,7 @@
           :options="qualityOptions"
           placement="bottom"
           :z-index="3500"
-          @login-required="openAccountLogin"
-          @unlock-required="openUnlockFeedback">
+          @login-required="openAccountLogin">
           <div class="quality-selector-box">
             <span class="selected-quality-label">{{ selectedQualityOption?.label || "选择音质" }}</span>
             <n-icon :component="ChevronDown" class="chevron-icon" />
@@ -78,7 +77,6 @@ import electronAPI from "@/utils/electron";
 import { queryDownloadQualityOptions } from "@/musicQuality/songDownloadQualities";
 import type { QualityAccessOption } from "@/musicQuality/musicQualityPolicy";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
-import { useQualityUnlockFeedback } from "@/composables/useQualityUnlockFeedback";
 import MusicQualityPicker from "./MusicQualityPicker.vue";
 
 const player = useAudioStore();
@@ -86,7 +84,6 @@ const userStore = useUserStore();
 const runtimeConfig = useRuntimeConfigStore();
 const settingStore = useSettingStore();
 const { openAccountLogin } = useAccountLoginDialog();
-const { openQualityUnlockFeedback } = useQualityUnlockFeedback();
 const show = ref(false);
 const submitting = ref(false);
 const quotaModalShow = ref(false);
@@ -179,11 +176,6 @@ function closeDialog() {
   if (submitting.value) return;
   generation++;
   show.value = false;
-}
-
-function openUnlockFeedback() {
-  closeDialog();
-  void openQualityUnlockFeedback();
 }
 
 async function chooseDirectory() {

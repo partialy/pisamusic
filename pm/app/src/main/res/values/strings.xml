@@ -8,7 +8,6 @@
     <string name="feedback_type_bug">异常/报错</string>
     <string name="feedback_type_suggestion">功能建议</string>
     <string name="feedback_type_account">账号相关</string>
-    <string name="feedback_quality_unlock_hint">请输入需求并提交，等待作者审核</string>
     <string name="feedback_type_other">其他问题</string>
     <string name="feedback_section_desc">问题描述</string>
     <string name="feedback_desc_hint">详细问题描述</string>
@@ -18,6 +17,10 @@
     <string name="feedback_contact_optional_hint">(选填)</string>
     <string name="feedback_contact_hint">请输入手机号或邮箱</string>
     <string name="feedback_submit">提交反馈</string>
+    <string name="feedback_realtime_guide_title">反馈建议</string>
+    <string name="feedback_realtime_guide_message">现已上线「联系作者」实时反馈功能，沟通更高效。表单反馈仅作为兜底方式保留，建议优先前往实时反馈。</string>
+    <string name="feedback_realtime_guide_dont_show">不再提示</string>
+    <string name="feedback_realtime_guide_go_now">立即前往</string>
     <string name="feedback_required_mark">*</string>
     <string name="feedback_counter_format">%1$d / 500</string>
     <string name="feedback_desc_required">请填写问题描述</string>
@@ -1156,7 +1159,6 @@
     <string name="settings_playback_title">播放设置</string>
     <string name="settings_default_playback_quality">默认播放音质</string>
     <string name="settings_playback_quality_picker_title">默认播放音质（%1$s）</string>
-    <string name="settings_quality_restricted_value">%1$s（%2$s）</string>
     <string name="download_default_quality_restricted_fallback">默认下载音质当前账号不可用，请重新选择</string>
     <string name="settings_playback_switch">播放失败处理</string>
     <string name="settings_playback_keep_screen_on">屏幕常亮</string>
@@ -1431,8 +1433,7 @@
     <string name="download_file_exists">文件已存在: %1$s</string>
     <string name="source_tag_kg">K</string>
     <string name="source_tag_kgl">KL</string>
-    <string name="kgl_quality_state_locked">需授权</string>
-    <string name="kgl_quality_state_missing">无此音质</string>
+    <string name="kgl_quality_empty">暂无可用音质</string>
     <string name="kgl_quality_state_unknown">状态未知</string>
     <string name="kgl_quality_query_fallback_hint">音质权限获取失败，已展示默认目录（状态未知）</string>
     <string name="kgl_quality_loading">正在查询音质权限…</string>
@@ -1487,8 +1488,6 @@
     <string name="download_empty_response">下载失败：响应为空</string>
     <string name="download_metadata_write_failed">下载完成，但写入元数据失败: %1$s</string>
     <string name="download_error_detail">下载失败：%1$s</string>
-    <string name="quality_badge_login_required">需登录</string>
-    <string name="quality_badge_unlock_required">联系作者解锁</string>
     <string name="quality_kg_128">128 kbps MP3</string>
     <string name="quality_kg_320">320 kbps MP3</string>
     <string name="quality_kg_flac">FLAC</string>

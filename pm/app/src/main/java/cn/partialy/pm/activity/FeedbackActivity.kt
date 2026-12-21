@@ -30,9 +30,13 @@ import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityFeedbackRefreshedBinding
 import cn.partialy.pm.databinding.IncludeFeedbackTypePickerBinding
 import cn.partialy.pm.feedback.FeedbackFormRepository
+import cn.partialy.pm.feedback.FeedbackRealtimeGuidePolicy
+import cn.partialy.pm.im.ImSessionCoordinator
 import cn.partialy.pm.logging.network.diagnostic
 import cn.partialy.pm.logging.upload.LogUploadRepository
 import cn.partialy.pm.model.FeedbackFormConfigDto
+import cn.partialy.pm.network.config.ConfigManager
+import cn.partialy.pm.ui.dialog.PmSlotDialog
 import cn.partialy.pm.ui.imageeditor.PmImageEditorContract
 import cn.partialy.pm.ui.imageeditor.PmImageEditorRequest
 import cn.partialy.pm.ui.imageupload.ImageUploadController
@@ -95,6 +99,12 @@ class FeedbackActivity : BaseActivity() {
     @Inject
     lateinit var logUploadRepository: LogUploadRepository
 
+    @Inject
+    lateinit var configManager: ConfigManager
+
+    @Inject
+    lateinit var imSessionCoordinator: ImSessionCoordinator
+
     // 反馈提交只复用系统加密头和响应解密，账号凭证由下方显式附加。
     private val httpClient by lazy {
         OkHttpClient.Builder()
@@ -118,6 +128,8 @@ class FeedbackActivity : BaseActivity() {
     private var submitting: Boolean = false
     private var config: FeedbackFormConfigDto = FeedbackFormRepository.DEFAULT_CONFIG
     private var pendingOpenHistoryAfterLogin: Boolean = false
+    private var realtimeGuideDialog: android.app.Dialog? = null
+    private var realtimeGuideHandled: Boolean = false
 
     private val imageEditorLauncher = registerForActivityResult(PmImageEditorContract()) { result ->
         if (result == null || !isImageOwnerCurrent()) return@registerForActivityResult
@@ -155,7 +167,10 @@ class FeedbackActivity : BaseActivity() {
             if (pendingOpenHistoryAfterLogin) {
                 pendingOpenHistoryAfterLogin = false
                 FeedbackHistoryActivity.start(this)
+                return@registerForActivityResult
             }
+            refreshConfigAsync()
+            maybeShowRealtimeGuideAsync()
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -202,22 +217,20 @@ class FeedbackActivity : BaseActivity() {
         }
 
         config = formRepository.current()
-        selectedType = savedInstanceState?.getString(STATE_FEEDBACK_TYPE)
-            ?: intent.getStringExtra(EXTRA_INITIAL_TYPE).orEmpty()
+        selectedType = savedInstanceState?.getString(STATE_FEEDBACK_TYPE).orEmpty()
         imageOwnerId = savedInstanceState?.getString(STATE_IMAGE_OWNER)
         imageOwnerGeneration = savedInstanceState?.getLong(STATE_IMAGE_GENERATION) ?: 0L
         replacingImages = savedInstanceState?.getBoolean(STATE_REPLACING_IMAGES) ?: false
+        realtimeGuideHandled = savedInstanceState?.getBoolean(STATE_REALTIME_GUIDE_HANDLED) ?: false
         savedInstanceState?.getStringArrayList(STATE_PICKED_IMAGES)?.mapTo(pickedImages, Uri::parse)
         applyConfig(config)
         renderImagePreviews()
 
         views.submitButton.setOnClickListener { onSubmitClicked() }
-        intent.getStringExtra(EXTRA_INITIAL_MESSAGE)
-            ?.takeIf { it.isNotBlank() }
-            ?.let { message -> lifecycleScope.launch { lifecycle.withResumed { PmMessage.info(this@FeedbackActivity, message) } } }
 
         if (isLoggedIn()) {
             refreshConfigAsync()
+            maybeShowRealtimeGuideAsync()
         } else {
             requestLogin()
         }
@@ -235,13 +248,88 @@ class FeedbackActivity : BaseActivity() {
         outState.putString(STATE_IMAGE_OWNER, imageOwnerId)
         outState.putLong(STATE_IMAGE_GENERATION, imageOwnerGeneration)
         outState.putBoolean(STATE_REPLACING_IMAGES, replacingImages)
+        outState.putBoolean(STATE_REALTIME_GUIDE_HANDLED, realtimeGuideHandled)
         outState.putStringArrayList(STATE_PICKED_IMAGES, ArrayList(pickedImages.map(Uri::toString)))
     }
 
     override fun onDestroy() {
+        realtimeGuideDialog?.dismiss()
+        realtimeGuideDialog = null
         typePopup?.dismissImmediate()
         header?.release()
         super.onDestroy()
+    }
+
+    private fun maybeShowRealtimeGuideAsync() {
+        if (realtimeGuideHandled || configManager.isLocalMode() || SettingsPrefs.isFeedbackRealtimeGuideDismissed(this)) {
+            return
+        }
+        lifecycleScope.launch {
+            var snap = imSessionCoordinator.unreadState.value
+            if (!snap.available) {
+                withContext(Dispatchers.IO) { runCatching { imSessionCoordinator.refreshConfig() } }
+                snap = imSessionCoordinator.unreadState.value
+            }
+            val shouldShow = FeedbackRealtimeGuidePolicy.shouldShow(
+                loggedIn = isLoggedIn(),
+                isLocalMode = configManager.isLocalMode(),
+                dismissedPermanently = SettingsPrefs.isFeedbackRealtimeGuideDismissed(this@FeedbackActivity),
+                shownInSession = realtimeGuideHandled,
+                imEnabled = snap.enabled,
+                hasValidAuthor = snap.hasValidAuthor,
+                isAuthorRole = snap.isAuthorRole,
+            )
+            if (!shouldShow) return@launch
+            lifecycle.withResumed {
+                showRealtimeGuideDialog()
+            }
+        }
+    }
+
+    private fun showRealtimeGuideDialog() {
+        if (realtimeGuideHandled || isFinishing || isDestroyed) return
+        if (SettingsPrefs.isFeedbackRealtimeGuideDismissed(this)) return
+        realtimeGuideHandled = true
+        val content = layoutInflater.inflate(R.layout.dialog_feedback_realtime_guide, null, false)
+        val dontShowCheckBox =
+            content.findViewById<com.google.android.material.checkbox.MaterialCheckBox>(
+                R.id.feedbackGuideDontShowCheckBox,
+            )
+        dontShowCheckBox.isChecked = false
+        val persistDontShowIfChecked = {
+            if (dontShowCheckBox.isChecked) {
+                SettingsPrefs.setFeedbackRealtimeGuideDismissed(this, true)
+            }
+        }
+        val dialog = PmSlotDialog.Builder(this)
+            .setHeaderLayout(R.layout.dialog_pm_title_header) { view, _ ->
+                view.findViewById<android.widget.TextView>(R.id.dialogTitleText)
+                    .setText(R.string.feedback_realtime_guide_title)
+            }
+            .setContentView(content)
+            .setCancelable(true)
+            .setCancelButton(getString(R.string.cancel)) {
+                persistDontShowIfChecked()
+            }
+            .setConfirmButton(getString(R.string.feedback_realtime_guide_go_now)) {
+                persistDontShowIfChecked()
+                ImConversationListActivity.start(
+                    context = this,
+                    preferDrawer = isInActivityDrawer,
+                    autoOpenAuthorChat = true,
+                )
+                finish()
+            }
+            .show()
+        dialog.setOnCancelListener {
+            persistDontShowIfChecked()
+        }
+        dialog.setOnDismissListener {
+            if (realtimeGuideDialog === dialog) {
+                realtimeGuideDialog = null
+            }
+        }
+        realtimeGuideDialog = dialog
     }
 
     /** 记录页与提交都要求登录，未登录先跳登录，取消则返回上一页 */
@@ -715,24 +803,15 @@ class FeedbackActivity : BaseActivity() {
     companion object {
         private const val MAX_PICK_IMAGES = 10
         private const val REMARK_MAX_LENGTH = 500
-        private const val EXTRA_INITIAL_TYPE = "feedback_initial_type"
-        private const val EXTRA_INITIAL_MESSAGE = "feedback_initial_message"
         private const val STATE_FEEDBACK_TYPE = "feedback.type"
         private const val STATE_PICKED_IMAGES = "feedback.images"
         private const val STATE_IMAGE_OWNER = "feedback.imagesOwner"
         private const val STATE_IMAGE_GENERATION = "feedback.imagesGeneration"
         private const val STATE_REPLACING_IMAGES = "feedback.replacingImages"
-        private const val QUALITY_UNLOCK_TYPE = "account"
+        private const val STATE_REALTIME_GUIDE_HANDLED = "feedback.realtimeGuideHandled"
 
         fun start(context: Context) {
             val intent = Intent(context, FeedbackActivity::class.java)
-            AppActivityTransitions.startDrawerPage(context, intent, useMiniPlayerTransition = false)
-        }
-
-        fun startForQualityUnlock(context: Context) {
-            val intent = Intent(context, FeedbackActivity::class.java)
-                .putExtra(EXTRA_INITIAL_TYPE, QUALITY_UNLOCK_TYPE)
-                .putExtra(EXTRA_INITIAL_MESSAGE, context.getString(R.string.feedback_quality_unlock_hint))
             AppActivityTransitions.startDrawerPage(context, intent, useMiniPlayerTransition = false)
         }
     }

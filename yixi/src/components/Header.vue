@@ -163,6 +163,11 @@
       <ThemeModeSegmented :model-value="themeStore.mode" @update:model-value="handleActionTheme" />
     </n-modal>
     <AppShareDialog v-model:show="appShareVisible" />
+    <FeedbackRealtimeGuideModal
+      :show="feedbackGuideVisible"
+      @cancel="cancelFeedbackGuide"
+      @confirm="confirmFeedbackGuideGoNow"
+    />
     <AboutFeedbackDialog
       v-model:show="feedbackVisible"
       :app-version="appVersion"
@@ -188,6 +193,7 @@ import { computeGlassLightAngleDeg } from "@/theme/refreshed/liquidGlassLens";
 import { useSettingsDialog } from "@/composables/useSettingsDialog";
 import type { ThemeMode } from "@/store/theme";
 import AppShareDialog from "./common/AppShareDialog.vue";
+import FeedbackRealtimeGuideModal from "./about/FeedbackRealtimeGuideModal.vue";
 import AboutFeedbackDialog from "./about/AboutFeedbackDialog.vue";
 import { useAppShareDialog } from "@/composables/useAppShareDialog";
 import { useFeedbackDialog } from "@/composables/useFeedbackDialog";
@@ -348,7 +354,13 @@ function handleHeaderGlassPointerMove(event: PointerEvent) {
   targetBtn.style.setProperty("--glass-light-angle", `${angle}deg`);
 }
 const { appShareVisible, openAppShare } = useAppShareDialog();
-const { feedbackVisible, feedbackInitialType } = useFeedbackDialog();
+const {
+  feedbackVisible,
+  feedbackGuideVisible,
+  feedbackInitialType,
+  confirmFeedbackGuideGoNow,
+  cancelFeedbackGuide,
+} = useFeedbackDialog();
 const appVersion = ref("");
 const searchText = ref("");
 const keywords = ref("");

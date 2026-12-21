@@ -18,8 +18,8 @@ data class KgLiteQualityPanelModel(
 /**
  * 将按需查询返回的酷狗概念版音质四态 DTO 映射到播放音质选项列表：
  * - available：可选播放；
- * - locked：禁用并标注“需授权”；
- * - missing：禁用并标注“无此音质”；
+ * - locked：保留可点尝试，不展示角标；
+ * - missing：直接过滤隐藏，不展示；
  * - unknown：保留可点尝试（由服务端取链最终裁决）并标注“状态未知”；
  * 接口失败时回落静态目录并统一标为 unknown。
  */
@@ -45,19 +45,20 @@ object KgLiteQualityPanelMapper {
         val byKey = payload.qualities.associateBy { it.key.trim().lowercase() }
         val byValue = payload.qualities.associateBy { it.value.trim().lowercase() }
 
-        val rows = baseOptions.map { base ->
+        val rows = baseOptions.mapNotNull { base ->
             val key = base.choice.toPlaybackQualityKey().lowercase()
             val value = (base.choice as? DownloadQualityChoice.KugouLite)?.quality?.lowercase().orEmpty()
             val dto: KgLiteQualityItemDto? = byKey[key] ?: byValue[value]
             val state = dto?.parsedState() ?: KgLiteQualityState.UNKNOWN
 
+            if (state == KgLiteQualityState.MISSING) {
+                return@mapNotNull null
+            }
+
             if (!base.enabled) {
-                // 本地访问策略已锁定的档位（如仅下载）仍以缺失优先提示，其余保留原锁定态。
-                val mappedState = if (state == KgLiteQualityState.MISSING) KgLiteQualityState.MISSING else KgLiteQualityState.LOCKED
-                val badgeRes = if (mappedState == KgLiteQualityState.MISSING) R.string.kgl_quality_state_missing else base.badgeRes
-                return@map KgLiteQualityPanelRow(
-                    option = base.copy(enabled = false, badgeRes = badgeRes, badgeText = null),
-                    state = mappedState,
+                return@mapNotNull KgLiteQualityPanelRow(
+                    option = base.copy(enabled = false, badgeRes = base.badgeRes, badgeText = null),
+                    state = KgLiteQualityState.LOCKED,
                 )
             }
 
@@ -67,17 +68,14 @@ object KgLiteQualityPanelMapper {
                     state = KgLiteQualityState.AVAILABLE,
                 )
                 KgLiteQualityState.LOCKED -> KgLiteQualityPanelRow(
-                    option = base.copy(enabled = false, badgeRes = R.string.kgl_quality_state_locked, badgeText = null),
+                    option = base.copy(enabled = true, badgeRes = null, badgeText = null),
                     state = KgLiteQualityState.LOCKED,
-                )
-                KgLiteQualityState.MISSING -> KgLiteQualityPanelRow(
-                    option = base.copy(enabled = false, badgeRes = R.string.kgl_quality_state_missing, badgeText = null),
-                    state = KgLiteQualityState.MISSING,
                 )
                 KgLiteQualityState.UNKNOWN -> KgLiteQualityPanelRow(
                     option = base.copy(enabled = true, badgeRes = R.string.kgl_quality_state_unknown, badgeText = null),
                     state = KgLiteQualityState.UNKNOWN,
                 )
+                KgLiteQualityState.MISSING -> null
             }
         }
         return KgLiteQualityPanelModel(rows = rows, fallbackUnknown = false)

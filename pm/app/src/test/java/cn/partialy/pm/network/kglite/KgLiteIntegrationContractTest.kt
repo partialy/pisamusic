@@ -437,21 +437,18 @@ class KgLiteIntegrationContractTest {
         )
         val mapped = KgLiteQualityPanelMapper.build(base, payload, queryFailed = false)
         assertFalse(mapped.fallbackUnknown)
+        assertEquals(3, mapped.rows.size)
         assertEquals(KgLiteQualityState.AVAILABLE, mapped.rows[0].state)
         assertTrue(mapped.rows[0].option.enabled)
         assertNull(mapped.rows[0].option.badgeRes)
 
         assertEquals(KgLiteQualityState.LOCKED, mapped.rows[1].state)
-        assertFalse(mapped.rows[1].option.enabled)
-        assertEquals(R.string.kgl_quality_state_locked, mapped.rows[1].option.badgeRes)
+        assertTrue(mapped.rows[1].option.enabled)
+        assertNull(mapped.rows[1].option.badgeRes)
 
-        assertEquals(KgLiteQualityState.MISSING, mapped.rows[2].state)
-        assertFalse(mapped.rows[2].option.enabled)
-        assertEquals(R.string.kgl_quality_state_missing, mapped.rows[2].option.badgeRes)
-
-        assertEquals(KgLiteQualityState.UNKNOWN, mapped.rows[3].state)
-        assertTrue(mapped.rows[3].option.enabled)
-        assertEquals(R.string.kgl_quality_state_unknown, mapped.rows[3].option.badgeRes)
+        assertEquals(KgLiteQualityState.UNKNOWN, mapped.rows[2].state)
+        assertTrue(mapped.rows[2].option.enabled)
+        assertEquals(R.string.kgl_quality_state_unknown, mapped.rows[2].option.badgeRes)
 
         val fallback = KgLiteQualityPanelMapper.build(base, null, queryFailed = true)
         assertTrue(fallback.fallbackUnknown)

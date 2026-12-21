@@ -987,37 +987,11 @@
             </LinearLayout>
 
             <!-- 封面画廊 / 紧凑双列切换分段胶囊 -->
-            <LinearLayout
+            <cn.partialy.pm.ui.widget.PmSegmentedControl
+                android:id="@+id/mineTabletViewModeSegment"
                 android:layout_width="wrap_content"
                 android:layout_height="34dp"
-                android:layout_marginStart="8dp"
-                android:background="@drawable/bg_mine_tablet_seg_track"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:padding="3dp">
-
-                <ImageButton
-                    android:id="@+id/mineTabletViewGridButton"
-                    android:layout_width="30dp"
-                    android:layout_height="28dp"
-                    android:background="@drawable/bg_mine_tablet_seg_active"
-                    android:contentDescription="@string/mine_tablet_view_grid_cd"
-                    android:padding="6dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_view_grid_24"
-                    app:tint="@color/mine_refreshed_brand" />
-
-                <ImageButton
-                    android:id="@+id/mineTabletViewListButton"
-                    android:layout_width="30dp"
-                    android:layout_height="28dp"
-                    android:background="@android:color/transparent"
-                    android:contentDescription="@string/mine_tablet_view_list_cd"
-                    android:padding="6dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_view_list_24"
-                    app:tint="@color/mine_refreshed_text_tertiary" />
-            </LinearLayout>
+                android:layout_marginStart="8dp" />
 
             <!-- 管理幽灵胶囊按钮 -->
             <LinearLayout

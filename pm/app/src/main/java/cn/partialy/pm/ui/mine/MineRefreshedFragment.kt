@@ -74,6 +74,8 @@ import cn.partialy.pm.ui.home.drawerSwipeContains
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.widget.PmAnimatedTextTabs
 import cn.partialy.pm.ui.widget.PmSearchExpandController
+import cn.partialy.pm.ui.widget.PmSegmentItem
+import cn.partialy.pm.ui.widget.PmSegmentStyle
 import cn.partialy.pm.utils.LocalSongStore
 import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.utils.loveUtil.LoveManager
@@ -569,14 +571,37 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         binding.plSearchToggleButton?.setOnClickListener {
             setSearchOpen(!searchOpen, animate = true)
         }
-        binding.mineTabletViewGridButton?.setOnClickListener {
-            updateTabletGridMode(true)
-        }
-        binding.mineTabletViewListButton?.setOnClickListener {
-            updateTabletGridMode(false)
-        }
-        if (isTabletLayout) {
-            renderTabletViewModeButtons(_isGridViewModeFlow.value)
+        binding.mineTabletViewModeSegment?.apply {
+            setStyle(
+                PmSegmentStyle(
+                    heightDp = 34f,
+                    insetDp = 3f,
+                    spacingDp = 2f,
+                    labelPaddingDp = 8f,
+                    iconSizeDp = 16f,
+                    selectedTextColorRes = R.color.mine_refreshed_brand,
+                    normalTextColorRes = R.color.mine_refreshed_text_tertiary,
+                ),
+            )
+            submitItems(
+                listOf(
+                    PmSegmentItem(
+                        id = VIEW_MODE_GRID,
+                        iconRes = R.drawable.ic_view_grid_24,
+                        contentDescription = getString(R.string.mine_tablet_view_grid_cd),
+                    ),
+                    PmSegmentItem(
+                        id = VIEW_MODE_LIST,
+                        iconRes = R.drawable.ic_view_list_24,
+                        contentDescription = getString(R.string.mine_tablet_view_list_cd),
+                    ),
+                ),
+                selectedId = if (_isGridViewModeFlow.value) VIEW_MODE_GRID else VIEW_MODE_LIST,
+                animate = false,
+            )
+            onItemSelected = { item ->
+                updateTabletGridMode(item.id == VIEW_MODE_GRID)
+            }
         }
         binding.plManageButton.setOnClickListener {
             if (currentTabIndex == 0) {
@@ -612,23 +637,10 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         if (_isGridViewModeFlow.value == isGrid) return
         _isGridViewModeFlow.value = isGrid
         context?.let { SettingsPrefs.setMineTabletPlaylistGridMode(it, isGrid) }
-        renderTabletViewModeButtons(isGrid)
-    }
-
-    private fun renderTabletViewModeButtons(isGrid: Boolean) {
-        val b = _binding ?: return
-        val ctx = context ?: return
-        val activeTint = ContextCompat.getColor(ctx, R.color.mine_refreshed_brand)
-        val inactiveTint = ContextCompat.getColor(ctx, R.color.mine_refreshed_text_tertiary)
-
-        b.mineTabletViewGridButton?.apply {
-            if (isGrid) setBackgroundResource(R.drawable.bg_mine_tablet_seg_active) else background = null
-            setColorFilter(if (isGrid) activeTint else inactiveTint)
-        }
-        b.mineTabletViewListButton?.apply {
-            if (!isGrid) setBackgroundResource(R.drawable.bg_mine_tablet_seg_active) else background = null
-            setColorFilter(if (!isGrid) activeTint else inactiveTint)
-        }
+        _binding?.mineTabletViewModeSegment?.setSelectedId(
+            if (isGrid) VIEW_MODE_GRID else VIEW_MODE_LIST,
+            animate = true,
+        )
     }
 
     private fun setupAppBarAndPager() {
@@ -1271,5 +1283,7 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         private const val STATE_SEARCH_OPEN = "mine_refreshed.search_open"
         private const val STATE_SEARCH_QUERY = "mine_refreshed.search_query"
         private const val STATE_SELECTED_SOURCE = "mine_refreshed.selected_source"
+        private const val VIEW_MODE_GRID = "grid"
+        private const val VIEW_MODE_LIST = "list"
     }
 }

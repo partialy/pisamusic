@@ -26,8 +26,7 @@ export type MusicQualityOption = {
 export type QualityAccessOption = MusicQualityOption & {
   enabled: boolean;
   loginRequired: boolean;
-  unlockRequired: boolean;
-  badge?: "需登录" | "解锁" | "仅下载" | "需授权" | "无此音质" | "状态未知";
+  badge?: "需登录" | "仅下载" | "状态未知";
   kgLiteState?: import("../types/kgLite").KgLiteQualityState;
 };
 
@@ -292,13 +291,6 @@ export function isPlaybackLowestRouteEnabled(bootstrap?: BootstrapConfigLike | n
   return bootstrap?.playbackQuality?.lowestQualityRouteEnabled === true;
 }
 
-export function isPlaybackQualityUnlocked(
-  _access: QualityAccessLevel,
-  _bootstrap?: BootstrapConfigLike | null,
-): boolean {
-  return true;
-}
-
 export function getLowestPlaybackOption(
   source: QualitySource,
   bootstrap?: BootstrapConfigLike | null,
@@ -324,14 +316,9 @@ export function getVisibleQualityOptions(
   bootstrap?: BootstrapConfigLike | null,
   forDownload = false,
 ): QualityAccessOption[] {
-  const unlocked = forDownload || source === "cloud" || isPlaybackQualityUnlocked(access, bootstrap);
-  const allowed = unlocked ? null : new Set(getAllowedPlaybackOptions(source, access, bootstrap).map(opt => opt.key));
   return resolveCatalogForSource(source, bootstrap, forDownload)
     .filter(opt => forDownload || access === "vip" || source !== "soda" || opt.quality !== "preview")
-    .map(opt => {
-      const enabled = unlocked || allowed!.has(opt.key);
-      return { ...opt, enabled, loginRequired: false, unlockRequired: false, ...(!enabled ? { badge: "仅下载" as const } : {}) };
-    });
+    .map(opt => ({ ...opt, enabled: true, loginRequired: false }));
 }
 
 export function isSelectablePlaybackQualityKey(
@@ -341,10 +328,7 @@ export function isSelectablePlaybackQualityKey(
   bootstrap?: BootstrapConfigLike | null,
 ): boolean {
   if (!qualityKey) return false;
-  if (source === "cloud" || isPlaybackQualityUnlocked(access, bootstrap)) {
-    return getVisibleQualityOptions(source, access, bootstrap, false).some(opt => opt.key === qualityKey);
-  }
-  return getAllowedPlaybackOptions(source, access, bootstrap).some(opt => opt.key === qualityKey);
+  return getVisibleQualityOptions(source, access, bootstrap, false).some(opt => opt.key === qualityKey);
 }
 
 export function isKnownQualityKey(
