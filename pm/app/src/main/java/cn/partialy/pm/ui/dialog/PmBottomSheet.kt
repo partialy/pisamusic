@@ -112,12 +112,14 @@ object PmBottomSheet {
         imeConfig: PmSheetImeConfig? = null,
         dragHandle: View? = null,
         wrapSideSheetInScrollView: Boolean = false,
+        transparentSideSheetSurface: Boolean = false,
     ): Dialog = if (PmAdaptiveMetrics.isLandscape(context)) {
         PmSideSheetDialog(
             context = context,
             cancelableOutside = cancelable,
             swipeDismissEnabled = draggable,
             wrapInScrollView = wrapSideSheetInScrollView,
+            transparentSurface = transparentSideSheetSurface,
         )
     } else {
         createDialog(

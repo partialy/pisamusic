@@ -21,6 +21,7 @@ import cn.partialy.pm.R
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.ui.comment.dp
 import cn.partialy.pm.ui.dialog.PmBottomSheet
+import cn.partialy.pm.ui.dialog.PmSideSheetDialog
 import cn.partialy.pm.ui.dialog.SongInfoHeaderBinder
 import cn.partialy.pm.ui.player.PlayerActionGrid
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -38,7 +39,11 @@ internal object PlayerAppleActionSheet {
         sections: List<List<PlayerActionGrid.Item>>,
         onDismissed: (() -> Unit)? = null,
     ): Dialog {
-        val dialog = PmBottomSheet.createAdaptiveDialog(activity)
+        val dialog = PmBottomSheet.createAdaptiveDialog(
+            activity,
+            transparentSideSheetSurface = true,
+        )
+        val isSideSheet = dialog is PmSideSheetDialog
         val outer = FrameLayout(activity).apply {
             setPadding(context.dp(12), context.dp(8), context.dp(12), context.dp(12))
             setBackgroundColor(Color.TRANSPARENT)
@@ -52,6 +57,7 @@ internal object PlayerAppleActionSheet {
 
         val handle = View(activity).apply {
             setBackgroundResource(R.drawable.bg_apple_grabber)
+            visibility = if (isSideSheet) View.GONE else View.VISIBLE
             layoutParams = LinearLayout.LayoutParams(context.dp(38), context.dp(4)).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
                 bottomMargin = context.dp(12)
@@ -164,6 +170,7 @@ internal object PlayerAppleActionSheet {
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
+                if (isSideSheet) Gravity.CENTER_VERTICAL else Gravity.NO_GRAVITY,
             ),
         )
 
@@ -175,13 +182,13 @@ internal object PlayerAppleActionSheet {
                 dialog.window?.setDimAmount(0.56f)
                 dialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
                     ?.setBackgroundColor(Color.TRANSPARENT)
+                ViewCompat.setOnApplyWindowInsetsListener(outer) { v, insets ->
+                    val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+                    v.updatePadding(bottom = v.context.dp(12) + bars.bottom)
+                    insets
+                }
+                outer.requestApplyInsets()
             }
-            ViewCompat.setOnApplyWindowInsetsListener(outer) { v, insets ->
-                val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-                v.updatePadding(bottom = v.context.dp(12) + bars.bottom)
-                insets
-            }
-            outer.requestApplyInsets()
         }
         dialog.setOnDismissListener {
             val selected = pendingAction

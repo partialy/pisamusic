@@ -329,6 +329,7 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         playbackButtonStateRenderer = PlaybackButtonStateRenderer(binding.playPauseButton)
         setupInteractions()
         setupResponsiveAlignmentObservers()
+        applyPhoneLandscapeLayoutOverrides()
         applyInsets()
         val shouldAnimateCoverEntrance = savedInstanceState == null &&
             ValueAnimator.areAnimatorsEnabled() &&
@@ -766,6 +767,39 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         val expandedLyricsTx: Float,
     )
 
+    private fun isPhoneLandscape(): Boolean =
+        isLandscapeLayout && !PmAdaptiveMetrics.isTablet(host.hostActivity)
+
+    /** 手机横屏空间紧凑：隐藏顶部把手与左侧「一起听 / 闹钟」，让左侧封面与 5 键播控拥有完整纵向高度。 */
+    private fun applyPhoneLandscapeLayoutOverrides() {
+        if (!isPhoneLandscape()) return
+        val density = resources.displayMetrics.density
+        binding.topGrabberContainer.visibility = View.GONE
+        binding.landscapeLeftUtilityGroup?.visibility = View.GONE
+
+        binding.landscapeMainContainer?.updateLayoutParams<androidx.constraintlayout.widget.ConstraintLayout.LayoutParams> {
+            bottomToTop = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.UNSET
+            bottomToBottom = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
+        }
+        binding.coverSongInfoRow.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+            bottomMargin = (4f * density).roundToInt()
+        }
+        binding.transportRow.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+            height = (44f * density).roundToInt()
+            topMargin = (4f * density).roundToInt()
+        }
+        binding.volumeRow.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+            height = (24f * density).roundToInt()
+            topMargin = (4f * density).roundToInt()
+        }
+        binding.landscapeLyricsColumn?.setPadding(
+            0,
+            (4f * density).roundToInt(),
+            0,
+            (44f * density).roundToInt(),
+        )
+    }
+
     private fun computeLandscapeMetrics(): LandscapeMetrics? {
         val container = binding.landscapeMainContainer ?: return null
         val usableW = container.width - container.paddingLeft - container.paddingRight
@@ -773,22 +807,27 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         if (usableW <= 0 || usableH <= 0) return null
 
         val density = resources.displayMetrics.density
+        val phoneLandscape = isPhoneLandscape()
         val isCompactHeight = usableH < (420f * density).roundToInt()
-        val coverToControlsGapPx = if (isCompactHeight) {
-            (10f * density).roundToInt()
-        } else {
-            (usableH * 0.036f).roundToInt().coerceIn((16f * density).roundToInt(), (26f * density).roundToInt())
+        val coverToControlsGapPx = when {
+            phoneLandscape -> (8f * density).roundToInt()
+            isCompactHeight -> (10f * density).roundToInt()
+            else -> (usableH * 0.036f).roundToInt().coerceIn((16f * density).roundToInt(), (26f * density).roundToInt())
         }
         val bottomPanelH = binding.bottomControlsPanel.height
             .takeIf { it > 0 }
-            ?: (184f * density).roundToInt()
-        val verticalBreathingPx = ((if (isCompactHeight) 4f else 8f) * density).roundToInt()
+            ?: ((if (phoneLandscape) 156f else 184f) * density).roundToInt()
+        val verticalBreathingPx = ((if (phoneLandscape || isCompactHeight) 4f else 8f) * density).roundToInt()
         val availCoverH = (usableH - bottomPanelH - coverToControlsGapPx - verticalBreathingPx)
-            .coerceAtLeast((136f * density).roundToInt())
-        val maxCoverByW = minOf((usableW * 0.44f).roundToInt(), (480f * density).roundToInt())
-            .coerceAtLeast((180f * density).roundToInt())
+            .coerceAtLeast(((if (phoneLandscape) 96f else 136f) * density).roundToInt())
+        val maxCoverByW = minOf((usableW * (if (phoneLandscape) 0.42f else 0.44f)).roundToInt(), (480f * density).roundToInt())
+            .coerceAtLeast(((if (phoneLandscape) 140f else 180f) * density).roundToInt())
         val coverSizePx = minOf(maxCoverByW, availCoverH)
-        val leftColumnWidthPx = maxOf(coverSizePx, minOf(maxCoverByW, (256f * density).roundToInt()))
+        val leftColumnWidthPx = if (phoneLandscape) {
+            maxOf(coverSizePx, minOf((usableW * 0.42f).roundToInt(), (268f * density).roundToInt()))
+        } else {
+            maxOf(coverSizePx, minOf(maxCoverByW, (256f * density).roundToInt()))
+        }
         val gapPx = (usableW * 0.072f).roundToInt().coerceIn((32f * density).roundToInt(), (78f * density).roundToInt())
         val rawLyricsW = (usableW - leftColumnWidthPx - gapPx).coerceAtLeast((220f * density).roundToInt())
 
@@ -1621,9 +1660,16 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         }
     }
 
-    override fun onHostBackPressed(): Boolean =
-        (::pullDismissController.isInitialized && pullDismissController.isClosing) ||
-            (::queueController.isInitialized && queueController.handleBackPressed())
+    override fun onHostBackPressed(): Boolean {
+        if (::pullDismissController.isInitialized && pullDismissController.isClosing) return true
+        if (::queueController.isInitialized && queueController.handleBackPressed()) return true
+        // 手机横屏按返回键回归竖屏；大屏横屏与竖屏仍收起整个播放界面
+        if (isPhoneLandscape()) {
+            host.requestToggleScreenOrientation()
+            return true
+        }
+        return false
+    }
 
     override fun onDestroyView() {
         cancelPureLyricsTimer()
@@ -2120,10 +2166,12 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
             if (isLandscapeLayout) {
                 val baseSide = (resources.displayMetrics.widthPixels * 0.064f).roundToInt()
                     .coerceIn((28f * density).roundToInt(), (80f * density).roundToInt())
+                val phoneLandscape = isPhoneLandscape()
                 binding.landscapeMainContainer?.updatePadding(
                     left = baseSide + leftSafe,
-                    top = (4f * density).roundToInt(),
+                    top = if (phoneLandscape) topBarInsetPx + (6f * density).roundToInt() else (4f * density).roundToInt(),
                     right = baseSide + rightSafe,
+                    bottom = if (phoneLandscape) navBottomInsetPx + (6f * density).roundToInt() else 0,
                 )
                 binding.bottomUtilityRow.updatePadding(
                     left = baseSide + leftSafe,

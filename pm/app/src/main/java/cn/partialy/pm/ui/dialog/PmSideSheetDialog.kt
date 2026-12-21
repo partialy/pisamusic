@@ -42,6 +42,7 @@ class PmSideSheetDialog(
     private val cancelableOutside: Boolean = true,
     private val swipeDismissEnabled: Boolean = cancelableOutside,
     private val wrapInScrollView: Boolean = false,
+    private val transparentSurface: Boolean = false,
 ) : AppCompatDialog(context, R.style.ThemeOverlay_Pm_BottomSheetDialog) {
 
     private val interpolator = PathInterpolator(0.22f, 1f, 0.36f, 1f)
@@ -202,11 +203,17 @@ class PmSideSheetDialog(
                     .start()
             },
         ).apply {
-            setBackgroundResource(R.drawable.bg_side_sheet)
-            elevation = 16f * density
+            if (transparentSurface) {
+                background = null
+                elevation = 0f
+                clipToOutline = false
+            } else {
+                setBackgroundResource(R.drawable.bg_side_sheet)
+                elevation = 16f * density
+                clipToOutline = true
+            }
             isClickable = true
             isFocusable = true
-            clipToOutline = true
         }
         rootFrame.addView(
             sheetHost,
@@ -217,7 +224,7 @@ class PmSideSheetDialog(
             ),
         )
 
-        val baseTopPad = (12f * density).roundToInt()
+        val baseTopPad = if (transparentSurface) 0 else (12f * density).roundToInt()
         ViewCompat.setOnApplyWindowInsetsListener(rootFrame) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
