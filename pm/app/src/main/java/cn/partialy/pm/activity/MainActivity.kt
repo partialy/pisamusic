@@ -18,6 +18,7 @@ import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
@@ -99,6 +100,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
 
     private lateinit var binding: ActivityMainBinding
     private lateinit var bottomChromeController: MainBottomChromeController
+    private lateinit var topLevelPageTransition: cn.partialy.pm.ui.home.TopLevelPageTransitionController
 
     override val bottomContentInsetFlow: StateFlow<Int>
         get() = bottomChromeController.bottomContentInsetFlow
@@ -193,7 +195,16 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         ).apply {
             attach()
         }
-        applyTopLevelContainerVisibility(currentTopLevelDestination)
+        topLevelPageTransition = cn.partialy.pm.ui.home.TopLevelPageTransitionController(
+            containers = mapOf(
+                MainTopLevelDestination.HOME to binding.homeRefreshedContainer,
+                MainTopLevelDestination.DISCOVER to binding.discoverContainer,
+                MainTopLevelDestination.MINE to binding.mineContainer,
+            ),
+            hostContainer = binding.mainContentBackdrop,
+            onFrameChanged = { bottomChromeController.notifyBottomChromeBackdropChanged() },
+        )
+        applyTopLevelContainerVisibility(currentTopLevelDestination, animate = false)
         super.onCreate(savedInstanceState)
 
         // Hilt 字段注入（如 nfcCoordinator）在 super.onCreate 中完成，须在其后读取
@@ -415,7 +426,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
                 .replace(R.id.homeRefreshedContainer, HomeRefreshedFragment())
                 .commitNowAllowingStateLoss()
         }
-        applyTopLevelContainerVisibility(currentTopLevelDestination)
+        topLevelPageTransition.syncIfIdle(currentTopLevelDestination)
     }
 
     private fun syncHomeLayoutModeIfNeeded() {
@@ -433,46 +444,48 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
     private fun setupBottomNavigationBar() {
         attachClassicBottomNavTab(binding.navHomeContainer) {
             if (miniPlayerPage?.prepareNavigation() == false) return@attachClassicBottomNavTab
-            showHomeContent()
-            selectHomeTab(0, true)
+            val alreadyHome = currentTopLevelDestination == MainTopLevelDestination.HOME
+            showHomeContent(animate = true)
+            selectHomeTab(0, smoothScroll = alreadyHome)
         }
         attachClassicBottomNavTab(binding.navSearchContainer) {
             if (miniPlayerPage?.prepareNavigation() == false) return@attachClassicBottomNavTab
-            showHomeContent()
+            showHomeContent(animate = false)
             selectBottomNavigation(R.id.navSearchContainer)
             SearchActivity.start(this)
         }
         attachClassicBottomNavTab(binding.navNoteContainer) {
             if (miniPlayerPage?.prepareNavigation() == false) return@attachClassicBottomNavTab
-            showDiscoverContent()
+            showDiscoverContent(animate = true)
         }
         attachClassicBottomNavTab(binding.navMineContainer) {
             if (miniPlayerPage?.prepareNavigation() == false) return@attachClassicBottomNavTab
-            showMineContent()
+            showMineContent(animate = true)
         }
         binding.floatingNavView.onTabSelected = { tab ->
             when (tab) {
                 cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab.HOME -> {
                     if (miniPlayerPage?.prepareNavigation() != false) {
-                        showHomeContent()
-                        selectHomeTab(0, true)
+                        val alreadyHome = currentTopLevelDestination == MainTopLevelDestination.HOME
+                        showHomeContent(animate = true)
+                        selectHomeTab(0, smoothScroll = alreadyHome)
                     }
                 }
                 cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab.SEARCH -> {
                     if (miniPlayerPage?.prepareNavigation() != false) {
-                        showHomeContent()
+                        showHomeContent(animate = false)
                         selectBottomNavigation(R.id.navSearchContainer)
                         SearchActivity.start(this)
                     }
                 }
                 cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab.DISCOVER -> {
                     if (miniPlayerPage?.prepareNavigation() != false) {
-                        showDiscoverContent()
+                        showDiscoverContent(animate = true)
                     }
                 }
                 cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab.MINE -> {
                     if (miniPlayerPage?.prepareNavigation() != false) {
-                        showMineContent()
+                        showMineContent(animate = true)
                     }
                 }
             }
@@ -494,9 +507,9 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             openBottomNavStyleSettings()
         }
         when (currentTopLevelDestination) {
-            MainTopLevelDestination.HOME -> showHomeContent()
-            MainTopLevelDestination.DISCOVER -> showDiscoverContent()
-            MainTopLevelDestination.MINE -> showMineContent()
+            MainTopLevelDestination.HOME -> showHomeContent(animate = false)
+            MainTopLevelDestination.DISCOVER -> showDiscoverContent(animate = false)
+            MainTopLevelDestination.MINE -> showMineContent(animate = false)
         }
     }
 
@@ -600,15 +613,17 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         )
     }
 
-    private fun showHomeContent() {
+    private fun showHomeContent(animate: Boolean = true) {
+        val changed = currentTopLevelDestination != MainTopLevelDestination.HOME
+        if (changed) cn.partialy.pm.ui.insets.PmImeActions.hide(this, clearFocus = true)
         currentTopLevelDestination = MainTopLevelDestination.HOME
         selectBottomNavigation(R.id.navHomeContainer)
         applyHomeTabSystemBarAppearance()
-        applyTopLevelContainerVisibility(currentTopLevelDestination)
+        applyTopLevelContainerVisibility(currentTopLevelDestination, animate = animate)
     }
 
     internal fun closeDiscoverContent() {
-        if (isDiscoverContentActive()) showHomeContent()
+        if (isDiscoverContentActive()) showHomeContent(animate = true)
     }
 
     /**
@@ -624,12 +639,14 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         controller.isAppearanceLightNavigationBars = !isNight
     }
 
-    private fun showMineContent(): MinePageHost? {
+    private fun showMineContent(animate: Boolean = true): MinePageHost? {
+        val changed = currentTopLevelDestination != MainTopLevelDestination.MINE
+        if (changed) cn.partialy.pm.ui.insets.PmImeActions.hide(this, clearFocus = true)
         currentTopLevelDestination = MainTopLevelDestination.MINE
         selectBottomNavigation(R.id.navMineContainer)
-        applyTopLevelContainerVisibility(currentTopLevelDestination)
 
         val mineHost = ensureMineFragmentForCurrentLayoutMode()
+        applyTopLevelContainerVisibility(currentTopLevelDestination, animate = animate)
         mineHost?.refreshProfileBackground()
         mineHost?.refreshAccountHeader()
         mineHost?.restoreSystemBarStyleForCurrentHeader()
@@ -647,10 +664,11 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         return supportFragmentManager.findFragmentById(R.id.mineContainer) as? MinePageHost
     }
 
-    private fun showDiscoverContent(): DiscoverNativeFragment? {
+    private fun showDiscoverContent(animate: Boolean = true): DiscoverNativeFragment? {
+        val changed = currentTopLevelDestination != MainTopLevelDestination.DISCOVER
+        if (changed) cn.partialy.pm.ui.insets.PmImeActions.hide(this, clearFocus = true)
         currentTopLevelDestination = MainTopLevelDestination.DISCOVER
         selectBottomNavigation(R.id.navNoteContainer)
-        applyTopLevelContainerVisibility(currentTopLevelDestination)
 
         var discoverFragment =
             supportFragmentManager.findFragmentById(R.id.discoverContainer) as? DiscoverNativeFragment
@@ -661,17 +679,16 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             discoverFragment =
                 supportFragmentManager.findFragmentById(R.id.discoverContainer) as? DiscoverNativeFragment
         }
+        applyTopLevelContainerVisibility(currentTopLevelDestination, animate = animate)
         discoverFragment?.applyAppearanceSettings()
         return discoverFragment
     }
 
-    private fun applyTopLevelContainerVisibility(destination: MainTopLevelDestination) {
-        val homeVisible = destination == MainTopLevelDestination.HOME
-        binding.homeRefreshedContainer.visibility = if (homeVisible) View.VISIBLE else View.GONE
-        binding.mineContainer.visibility =
-            if (destination == MainTopLevelDestination.MINE) View.VISIBLE else View.GONE
-        binding.discoverContainer.visibility =
-            if (destination == MainTopLevelDestination.DISCOVER) View.VISIBLE else View.GONE
+    private fun applyTopLevelContainerVisibility(
+        destination: MainTopLevelDestination,
+        animate: Boolean = false,
+    ) {
+        topLevelPageTransition.show(destination, animate = animate)
         bottomChromeController.sync(isDiscoverActive = destination == MainTopLevelDestination.DISCOVER)
     }
 
@@ -777,6 +794,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
 
     override fun onDestroy() {
         permissionGuide.release()
+        topLevelPageTransition.release()
         bottomChromeController.release()
         drawerDynamicMenusController?.destroy()
         drawerDynamicMenusController = null
@@ -824,12 +842,12 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
                 if (AccountSessionStore.read(this).loggedIn) {
                     AccountProfileActivity.start(this)
                 } else {
-                    LoginActivity.start(this)
+                    LoginActivity.start(this, preferDrawer = true)
                 }
             }
         }
         inflated.drawerSettingsButton.setOnClickListener {
-            runDrawerAction { SettingsActivity.start(this) }
+            runDrawerAction { SettingsActivity.start(this, preferDrawer = true) }
         }
         inflated.drawerHeaderScanButton.setOnClickListener { startDrawerQrScan() }
         inflated.drawerScanButton.setOnClickListener { startDrawerQrScan() }
@@ -848,7 +866,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             runDrawerAction { CredentialContributionLoginActivity.start(this) }
         }
         inflated.drawerContactAuthorRow.setOnClickListener {
-            runDrawerAction { ImConversationListActivity.start(this) }
+            runDrawerAction { ImConversationListActivity.start(this, preferDrawer = true) }
         }
         inflated.drawerNotificationsRow.setOnClickListener {
             runDrawerAction { cn.partialy.pm.notification.NotificationCenterActivity.start(this) }
@@ -1134,13 +1152,16 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
 
     private fun applyInsets() {
         binding.root.applySystemBarsInsets { insets ->
+            val cutout = ViewCompat.getRootWindowInsets(binding.root)
+                ?.getInsets(WindowInsetsCompat.Type.displayCutout())
+            val safeRight = maxOf(insets.right, cutout?.right ?: 0)
             binding.root.statusBarInsetTop = insets.top
             binding.navigationBar.updatePadding(bottom = baseBottomNavPadding + insets.bottom)
             bottomChromeController.updateSystemNavBarInsetBottom(insets.bottom)
             bottomChromeController.sync(isDiscoverActive = isDiscoverContentActive())
             binding.mainDrawerPanel.updatePadding(
                 top = insets.top,
-                right = insets.right,
+                right = safeRight,
                 bottom = insets.bottom,
             )
         }

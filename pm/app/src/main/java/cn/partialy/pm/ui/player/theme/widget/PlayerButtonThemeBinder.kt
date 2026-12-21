@@ -132,6 +132,7 @@ internal class PlayerButtonThemeBinder(
 
     private val buttons: List<ButtonBinding> = listOf(
         ButtonBinding(ThemeIds.SLOT_COLLAPSE, binding.collapseButton, PlayerButtonGroup.HEADER, R.drawable.ic_chevron_down_24, seed = 1),
+        ButtonBinding(ThemeIds.SLOT_ROTATE, binding.rotateButton, PlayerButtonGroup.HEADER, R.drawable.ic_rotate_screen_24, seed = 14),
         ButtonBinding(ThemeIds.SLOT_SHARE, binding.shareButton, PlayerButtonGroup.HEADER, R.drawable.ic_share_24, seed = 2),
         ButtonBinding(ThemeIds.SLOT_LOVE, binding.loveButton, PlayerButtonGroup.ACTION, R.drawable.ic_love_24, seed = 3),
         ButtonBinding(ThemeIds.SLOT_EQ, binding.audioEffectsButton, PlayerButtonGroup.ACTION, R.drawable.ic_equalizer_24, seed = 4),
@@ -279,14 +280,8 @@ internal class PlayerButtonThemeBinder(
                 }
             }
             entry.slot == ThemeIds.SLOT_COLLAPSE -> {
-                // 规范要求：播放页左上角返回键始终无点击涟漪
+                // 规范要求：播放页按钮无点击涟漪，统一按压缩放反馈
                 entry.button.background = null
-            }
-            appliedShell != ButtonShellStyle.NONE -> {
-                entry.button.background = null
-            }
-            borderlessRippleResId != 0 -> {
-                entry.button.setBackgroundResource(borderlessRippleResId)
             }
             else -> {
                 entry.button.background = null

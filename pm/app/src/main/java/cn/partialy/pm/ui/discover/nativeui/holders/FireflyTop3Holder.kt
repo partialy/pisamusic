@@ -37,9 +37,12 @@ internal class FireflyTop3Holder(
     private val onLoginClick: () -> Unit,
 ) : RecyclerView.ViewHolder(binding.root) {
 
-    fun bind(item: DiscoverBlockItem.FireflyTop3) {
+    fun bind(item: DiscoverBlockItem.FireflyTop3, tabletWideMode: Boolean = false, paired: Boolean = false) {
         val ctx = binding.root.context
         val density = ctx.resources.displayMetrics.density
+        val sidePad = if (tabletWideMode) 0 else (16 * density).toInt()
+        binding.root.setPadding(sidePad, 0, sidePad, (14 * density).toInt())
+        binding.fireflyCardRoot.minimumHeight = if (tabletWideMode && paired) (296 * density).toInt() else 0
         val amber = DiscoverSemanticPalette.tone(ctx, "amber")
         val fireflySoft = ContextCompat.getColor(ctx, R.color.firefly_soft)
         val fireflyStroke = ContextCompat.getColor(ctx, R.color.firefly_stroke)

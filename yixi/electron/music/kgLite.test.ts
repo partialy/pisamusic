@@ -304,8 +304,8 @@ describe("kg-lite quality catalog, 4-state panel mapper and on-demand fetch", ()
     expect(mapped.fallbackUnknown).toBe(false);
     const byKey = new Map(mapped.options.map((o) => [o.key, o]));
     expect(byKey.get("kg-lite:128")).toMatchObject({ enabled: true, badge: undefined, kgLiteState: "available" });
-    expect(byKey.get("kg-lite:320")).toMatchObject({ enabled: false, badge: "需授权", loginRequired: false, unlockRequired: false, kgLiteState: "locked" });
-    expect(byKey.get("kg-lite:flac")).toMatchObject({ enabled: false, badge: "无此音质", kgLiteState: "missing" });
+    expect(byKey.get("kg-lite:320")).toMatchObject({ enabled: true, badge: undefined, loginRequired: false, kgLiteState: "locked" });
+    expect(byKey.has("kg-lite:flac")).toBe(false);
     expect(byKey.get("kg-lite:high")).toMatchObject({ enabled: true, badge: "状态未知", kgLiteState: "unknown" });
     expect(byKey.get("kg-lite:viper_atmos")).toMatchObject({ enabled: true, badge: "状态未知", kgLiteState: "unknown" });
 

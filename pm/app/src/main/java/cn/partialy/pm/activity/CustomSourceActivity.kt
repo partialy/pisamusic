@@ -90,7 +90,7 @@ class CustomSourceActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val root = layoutInflater.inflate(R.layout.activity_custom_source_refreshed, null) as ViewGroup
-        setContentView(root)
+        setDrawerContentView(root, savedInstanceState)
         super.onCreate(savedInstanceState)
 
         val toolbar = root.findViewById<MaterialToolbar>(R.id.toolbar)

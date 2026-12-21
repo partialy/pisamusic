@@ -15,13 +15,13 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
 import androidx.core.widget.ImageViewCompat
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
+import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.conceptvip.ConceptVipService
 import cn.partialy.pm.conceptvip.account.ConceptVipAccountView
 import cn.partialy.pm.conceptvip.api.ConceptVipResponse
@@ -64,11 +64,11 @@ import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import javax.inject.Inject
 
 /** KLAUTO 本地账号管理、官方领取、实时日志、月历与自动定时设置页面。 */
 @AndroidEntryPoint
-class ConceptVipActivity : AppCompatActivity() {
+class ConceptVipActivity : BaseActivity() {
+    override val defaultActivityTransitionEnabled = false
 
     private lateinit var binding: ActivityConceptVipBinding
     private lateinit var service: ConceptVipService
@@ -99,7 +99,7 @@ class ConceptVipActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityConceptVipBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
         service = ConceptVipService(this, personal)
         if (!personal) logArchive = ConceptVipLogArchive(this)
 
@@ -835,8 +835,8 @@ class ConceptVipActivity : AppCompatActivity() {
 
     companion object {
         fun start(context: android.content.Context) {
-            context.startActivity(android.content.Intent(context, ConceptVipActivity::class.java))
-            AppActivityTransitions.applyForward(context)
+            val intent = android.content.Intent(context, ConceptVipActivity::class.java)
+            AppActivityTransitions.startDrawerPage(context, intent, useMiniPlayerTransition = false)
         }
     }
 }

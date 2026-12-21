@@ -62,7 +62,7 @@ class AccountAssistActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         binding = ActivityAccountAssistBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
         super.onCreate(savedInstanceState)
 
         setupSystemBars()
@@ -339,11 +339,11 @@ class AccountAssistActivity : BaseActivity() {
         private const val EXTRA_MODE = "cn.partialy.pm.extra.ACCOUNT_ASSIST_MODE"
 
         fun start(context: Context, mode: String) {
-            context.startActivity(
+            AppActivityTransitions.startDrawerPage(
+                context,
                 Intent(context, AccountAssistActivity::class.java)
                     .putExtra(EXTRA_MODE, if (mode == MODE_RESET) MODE_RESET else MODE_REGISTER),
             )
-            AppActivityTransitions.applyForward(context)
         }
     }
 }

@@ -986,7 +986,23 @@ const lanLinkIpc = {
   onLanLinkClientAudioFrame: (callback: (frame: any) => void) => on("lan-link:client-audio-frame", callback),
 };
 
+const lyricFontIpc = {
+  lyricFontGetState: () => ipcRenderer.invoke("lyric-font:get-state"),
+  lyricFontRefreshCatalog: () => ipcRenderer.invoke("lyric-font:refresh-catalog"),
+  lyricFontDownload: (item: import("../src/types/lyricFont").RemoteLyricFontItem) =>
+    ipcRenderer.invoke("lyric-font:download", item),
+  lyricFontImportLocal: () => ipcRenderer.invoke("lyric-font:import-local"),
+  lyricFontSelect: (fontId: string) => ipcRenderer.invoke("lyric-font:select", fontId),
+  lyricFontDelete: (fontId: string) => ipcRenderer.invoke("lyric-font:delete", fontId),
+  lyricFontReadActiveBinary: () => ipcRenderer.invoke("lyric-font:read-active-binary"),
+  onLyricFontChanged: (callback: (snapshot: import("../src/types/lyricFont").LyricFontStateSnapshot) => void) =>
+    on("lyric-font:changed", callback),
+  onLyricFontDownloadProgress: (callback: (payload: { fontId: string; progress: number }) => void) =>
+    on("lyric-font:download-progress", callback),
+};
+
 contextBridge.exposeInMainWorld("electronAPI", {
+  ...lyricFontIpc,
   ...customSourceIpc,
   ...windowIpc,
   ...startupIpc,

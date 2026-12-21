@@ -106,8 +106,7 @@
         placement="top"
         @update:show="handleQualityPickerShow"
         @update:model-value="handleSwitchQuality"
-        @login-required="openAccountLogin"
-        @unlock-required="openQualityUnlockFeedback">
+        @login-required="openAccountLogin">
         <n-button
           quaternary
           class="quality-pill refreshed-glass-pill"
@@ -195,7 +194,7 @@ import {
   NPopover,
 } from "naive-ui";
 import { storeToRefs } from "pinia";
-import { useAudioStore, useLyricStore, useRuntimeConfigStore, useUserStore } from "@/store";
+import { useAudioStore, useLyricFontStore, useLyricStore, useRuntimeConfigStore, useUserStore } from "@/store";
 import { PlayControlBtn, PlaySequence, VolumePanel } from ".";
 import { debounce, defaultSongCover, formatDuration } from '@/utils/common';
 import { EMPTY_LYRIC_TEXT, getLyricLineText } from "@/utils/lyricLine";
@@ -224,7 +223,6 @@ import PlayerMoreActionsPicker from "./PlayerMoreActionsPicker.vue";
 import DownloadSongDialog from "./DownloadSongDialog.vue";
 import { useSongDownload } from "@/composables/useSongDownload";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
-import { useQualityUnlockFeedback } from "@/composables/useQualityUnlockFeedback";
 import { useKgLiteQualityPanel } from "@/composables/useKgLiteQualityPanel";
 import { useSongCoverUrl } from "@/composables/useSongCoverUrl";
 import PlayerBarKaraokeLyric from "./PlayerBarKaraokeLyric.vue";
@@ -244,7 +242,6 @@ const themeStore = useThemeStore();
 const userStore = useUserStore();
 const runtimeConfig = useRuntimeConfigStore();
 const { openAccountLogin } = useAccountLoginDialog();
-const { openQualityUnlockFeedback } = useQualityUnlockFeedback();
 const playbackCommands = usePlaybackCommands();
 const lyric = useLyricStore();
 const desktopLyric = useDesktopLyricStore();
@@ -295,6 +292,7 @@ const currentQualityOption = computed(() => {
 const { coverUrl: imgSrc } = useSongCoverUrl(currentSong);
 
 const barLyric = usePlayerBarLyricStore();
+const lyricFontStore = useLyricFontStore();
 const { setting: barSetting } = storeToRefs(barLyric);
 const preferBarWord = computed(() => barSetting.value.sourceMode === "follow" ? lyric.setting.useKRC : barSetting.value.sourceMode === "word");
 const barLines = computed(() => preferBarWord.value && lyric.wordLyrics.length ? lyric.wordLyrics : lyric.lineLyrics.length ? lyric.lineLyrics : lyric.wordLyrics);
@@ -308,7 +306,9 @@ const barTextColor = computed(() => barSetting.value.followTheme ? "var(--text-s
 const barHighlightColor = computed(() => barSetting.value.followTheme ? "var(--text-accent)" : barSetting.value.highlightColor);
 const barLyricStyle = computed(() => ({
   fontSize: `${barSetting.value.fontSize}px`,
-  fontFamily: barSetting.value.fontFamily === "follow" ? "inherit" : barSetting.value.fontFamily,
+  fontFamily:
+    lyricFontStore.activeFontFamily ||
+    (barSetting.value.fontFamily === "follow" ? "inherit" : barSetting.value.fontFamily),
   fontWeight: barSetting.value.bold ? "bold" : "normal",
   opacity: barSetting.value.opacity,
   color: barTextColor.value,

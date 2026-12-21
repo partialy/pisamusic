@@ -4,10 +4,14 @@ import android.os.Build
 import androidx.compose.animation.core.EaseInOut
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -68,6 +72,7 @@ internal fun AccompanistLyricsViewport(
     textStyle: TextStyle,
     currentPosition: () -> Int,
     onSeek: (Int) -> Unit,
+    suppressTap: () -> Boolean = { false },
 ) {
     val readPosition by rememberUpdatedState(currentPosition)
     val focus by remember(lyrics) {
@@ -172,6 +177,7 @@ internal fun AccompanistLyricsViewport(
                         AccompanistFocusRow(
                             focused = active,
                             alignment = config.alignment,
+                            suppressTap = suppressTap,
                             onClick = {
                                 browsing = false
                                 onSeek(line.start)
@@ -205,36 +211,64 @@ private data class AccompanistFocus(val index: Int, val active: List<Int>, val i
 private fun AccompanistFocusRow(
     focused: Boolean,
     alignment: AccompanistLyricAlignment,
+    suppressTap: () -> Boolean,
     onClick: () -> Unit,
     blurRadius: () -> Float,
     blendMode: BlendMode,
     content: @Composable () -> Unit,
 ) {
-    val alpha by animateFloatAsState(if (focused) 1f else 0.4f, label = "lyric opacity")
-    val scale by animateFloatAsState(
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val showPressed = pressed && !suppressTap()
+    val alpha by animateFloatAsState(if (focused || showPressed) 1f else 0.4f, label = "lyric opacity")
+    val focusScale by animateFloatAsState(
         targetValue = if (focused) 1f else 0.98f,
         animationSpec = if (focused) tween(600, easing = LinearOutSlowInEasing) else tween(300, easing = EaseInOut),
         label = "lyric scale",
+    )
+    val pressScale by animateFloatAsState(
+        targetValue = if (showPressed) 0.955f else 1f,
+        animationSpec = if (showPressed) tween(100) else spring(dampingRatio = 0.62f, stiffness = 460f),
+        label = "lyric press scale",
+    )
+    val pressBgAlpha by animateFloatAsState(
+        targetValue = if (showPressed) 0.18f else 0f,
+        animationSpec = tween(if (showPressed) 100 else 220),
+        label = "lyric press bg",
     )
     val horizontalPivot = when (alignment) {
         AccompanistLyricAlignment.LEFT -> 0f
         AccompanistLyricAlignment.CENTER -> 0.5f
         AccompanistLyricAlignment.RIGHT -> 1f
     }
-    Box(Modifier.fillMaxWidth().graphicsLayer {
-        this.alpha = alpha
-        scaleX = scale
-        scaleY = scale
-        transformOrigin = TransformOrigin(horizontalPivot, 1f)
-        this.blendMode = blendMode
-        val radius = blurRadius()
-        compositingStrategy = if (radius > 0f || blendMode != BlendMode.SrcOver) {
-            CompositingStrategy.Offscreen
-        } else {
-            CompositingStrategy.Auto
-        }
-        renderEffect = if (radius > 0f) BlurEffect(radius, radius, TileMode.Clamp) else null
-    }.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick)) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                this.alpha = alpha
+                scaleX = focusScale * pressScale
+                scaleY = focusScale * pressScale
+                transformOrigin = TransformOrigin(horizontalPivot, 0.5f)
+                this.blendMode = blendMode
+                val radius = if (showPressed) 0f else blurRadius()
+                compositingStrategy = if (radius > 0f || blendMode != BlendMode.SrcOver) {
+                    CompositingStrategy.Offscreen
+                } else {
+                    CompositingStrategy.Auto
+                }
+                renderEffect = if (radius > 0f) BlurEffect(radius, radius, TileMode.Clamp) else null
+            }
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = pressBgAlpha))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = {
+                    if (!suppressTap()) onClick()
+                },
+            )
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+    ) {
         content()
     }
 }

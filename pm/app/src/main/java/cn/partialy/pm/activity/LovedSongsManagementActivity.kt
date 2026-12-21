@@ -68,7 +68,7 @@ class LovedSongsManagementActivity : BaseDownloadActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = LayoutPmBatchSelectionBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
 
         selectedKeys.addAll(
             savedInstanceState?.getStringArrayList(SAVED_SELECTION)
@@ -384,8 +384,7 @@ class LovedSongsManagementActivity : BaseDownloadActivity() {
             val intent = Intent(context, LovedSongsManagementActivity::class.java).apply {
                 putExtra(EXTRA_INITIAL_SELECTED, initialSelectedKey)
             }
-            context.startActivity(intent)
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(context, intent)
         }
     }
 }

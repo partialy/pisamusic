@@ -62,6 +62,7 @@ class App : Application(), coil.ImageLoaderFactory {
         // Application.onCreate 本身为空；主进程仍正常调用 Hilt 生成的 super。
         if (android.os.Process.isIsolated()) return
         super.onCreate()
+        cn.partialy.pm.ui.adaptive.PmActivityEmbedding.initialize(this)
         TagOptionSingleton.getInstance().isAndroid = true
         MusicSourceRuntime.bind(configManager::getRuntimeBootstrapState, configManager::isLocalMode)
         serviceDiscoveryManager.prepareCachedOriginSync()

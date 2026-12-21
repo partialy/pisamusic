@@ -18,7 +18,6 @@ internal object SettingsNavigator {
         entry.targetView?.let { target.putExtra(SettingsSearchIndex.EXTRA_VIEW, it) }
         entry.dspPage?.let { target.putExtra(AudioEffectModuleActivity.EXTRA_PAGE, it) }
         entry.sheetTarget?.let { target.putExtra(PlayerSettingsActivity.EXTRA_SHEET_TARGET, it) }
-        activity.startActivity(target)
-        AppActivityTransitions.applyForward(activity)
+        AppActivityTransitions.startConfiguredPage(activity, target)
     }
 }

@@ -7,12 +7,17 @@ import android.graphics.Outline
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.util.Log
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.widget.LinearLayout
+import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
+import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
@@ -34,6 +39,7 @@ import cn.partialy.pm.network.config.ConfigManager
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.player.MusicController
+import cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics
 import cn.partialy.pm.ui.base.BaseSongFragment
 import cn.partialy.pm.ui.dialog.SongMoreMenu
 import cn.partialy.pm.ui.dialog.SongMoreMenuDependencies
@@ -99,6 +105,7 @@ class RecommendedSongsRefreshedFragment : BaseSongFragment(), HomeRefreshedAppea
     private var boundDateKey: String? = null
     private var boundIsNight: Boolean? = null
     private var boundLottieRes: Int = 0
+    private var lastResponsiveKey: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -153,6 +160,7 @@ class RecommendedSongsRefreshedFragment : BaseSongFragment(), HomeRefreshedAppea
         binding.dailyDateGlassView.bindBackdropSource(null)
         topCardAdapters.clear()
         topCardsRequested = false
+        lastResponsiveKey = null
         super.onDestroyView()
         _binding = null
     }
@@ -328,10 +336,29 @@ class RecommendedSongsRefreshedFragment : BaseSongFragment(), HomeRefreshedAppea
                             )
                         }
                     }
+                    launch {
+                        host.horizontalSafeInsetFlow.collectLatest { (safeLeft, safeRight) ->
+                            if (binding.recommendScrollView.paddingLeft != safeLeft ||
+                                binding.recommendScrollView.paddingRight != safeRight
+                            ) {
+                                binding.recommendScrollView.updatePadding(
+                                    left = safeLeft,
+                                    right = safeRight,
+                                )
+                                syncResponsiveLayout(force = true)
+                            }
+                        }
+                    }
                 }
             }
         } else {
             applyTopInset(resources.getDimensionPixelSize(R.dimen.home_header_bar_height))
+        }
+
+        binding.recommendScrollView.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
+            if (_binding != null && (r - l != oldR - oldL || b - t != oldB - oldT)) {
+                syncResponsiveLayout(force = false)
+            }
         }
 
         binding.recommendScrollView.setOnScrollChangeListener { _, _, scrollY, _, _ ->
@@ -379,20 +406,30 @@ class RecommendedSongsRefreshedFragment : BaseSongFragment(), HomeRefreshedAppea
         dailySongAdapter = createDailySongAdapter()
         adapter = dailySongAdapter
 
+        val dm = resources.displayMetrics
+        val isLandscape = PmAdaptiveMetrics.isLandscape(requireContext())
+        val initialPlaylistSpan = PmAdaptiveMetrics.computeHomeRecommendPlaylistSpanCount(
+            windowHeightPx = dm.heightPixels,
+            isLandscape = isLandscape,
+            density = dm.density,
+        )
+        val initialSongSpan = PmAdaptiveMetrics.computeHomeSongGridSpanCount(isLandscape)
+
         binding.homePlaylistRecyclerView.apply {
-            layoutManager = GridLayoutManager(context, 2, RecyclerView.HORIZONTAL, false)
+            layoutManager = GridLayoutManager(context, initialPlaylistSpan, RecyclerView.HORIZONTAL, false)
             adapter = playlistAdapter
         }
         binding.homeDailySongsRecyclerView.apply {
-            layoutManager = GridLayoutManager(context, 6, RecyclerView.HORIZONTAL, false)
+            layoutManager = GridLayoutManager(context, initialSongSpan, RecyclerView.HORIZONTAL, false)
             adapter = dailySongAdapter
         }
         playlistAdapter.showSkeleton()
         dailySongAdapter.showSkeleton()
-        bindTopCardRecyclerView(3, binding.homeTopCardRecyclerView3)
-        bindTopCardRecyclerView(4, binding.homeTopCardRecyclerView4)
-        bindTopCardRecyclerView(5, binding.homeTopCardRecyclerView5)
-        bindTopCardRecyclerView(6, binding.homeTopCardRecyclerView6)
+        bindTopCardRecyclerView(3, binding.homeTopCardRecyclerView3, initialSongSpan)
+        bindTopCardRecyclerView(4, binding.homeTopCardRecyclerView4, initialSongSpan)
+        bindTopCardRecyclerView(5, binding.homeTopCardRecyclerView5, initialSongSpan)
+        bindTopCardRecyclerView(6, binding.homeTopCardRecyclerView6, initialSongSpan)
+        syncResponsiveLayout(force = true)
 
         viewLifecycleOwner.observeSongListPlaybackState(
             musicController = musicController,
@@ -413,6 +450,7 @@ class RecommendedSongsRefreshedFragment : BaseSongFragment(), HomeRefreshedAppea
                 binding.dailyCardContainer.isVisible = daily
                 binding.cardRadarPlaylist.isVisible = radar
                 binding.btnMorePlaylists.isVisible = radar
+                syncResponsiveLayout(force = true)
             }
         }
     }
@@ -537,11 +575,301 @@ class RecommendedSongsRefreshedFragment : BaseSongFragment(), HomeRefreshedAppea
         )
     }
 
-    private fun bindTopCardRecyclerView(cardId: Int, recyclerView: RecyclerView) {
+    private fun bindTopCardRecyclerView(cardId: Int, recyclerView: RecyclerView, initialSpan: Int) {
         val adapter = createDailySongAdapter()
         topCardAdapters[cardId] = adapter
-        recyclerView.layoutManager = GridLayoutManager(requireContext(), 6, RecyclerView.HORIZONTAL, false)
+        recyclerView.layoutManager = GridLayoutManager(requireContext(), initialSpan, RecyclerView.HORIZONTAL, false)
         recyclerView.adapter = adapter
+    }
+
+    /**
+     * 焕新首页响应式布局同步（兼容手机横屏、平板横屏与 P1 平行双栏窄栏动态切换）：
+     * - 顶部 1+2 焦点区：横屏宽容器（>= 540dp）改为左每日推荐大卡 + 右上下堆叠双卡；窄栏或竖屏维持竖向 1+2
+     * - 推荐歌单：平板横屏与竖屏保持 2 行，仅手机横屏（heightDp < 500）改为 1 行
+     * - 今日歌曲与榜单区块：横屏统一降为 3 行横滑，并在容器宽度变化时同步更新卡片宽度
+     */
+    private fun syncResponsiveLayout(force: Boolean) {
+        val b = _binding ?: return
+        val ctx = context ?: return
+        val dm = resources.displayMetrics
+        val density = dm.density
+        val isLandscape = PmAdaptiveMetrics.isLandscape(ctx)
+        val isTablet = PmAdaptiveMetrics.isTablet(ctx)
+        val scrollW = (b.recommendScrollView.width - b.recommendScrollView.paddingLeft - b.recommendScrollView.paddingRight)
+            .takeIf { it > 0 } ?: dm.widthPixels
+        val rootH = b.root.height.takeIf { it > 0 } ?: dm.heightPixels
+        val compactHeight = PmAdaptiveMetrics.isCompactLandscapeHeight(rootH, density)
+        val dailyVisible = b.dailyCardContainer.isVisible
+        val radarVisible = b.cardRadarPlaylist.isVisible
+
+        val key = "$isLandscape|$isTablet|$scrollW|$rootH|$dailyVisible|$radarVisible"
+        if (!force && lastResponsiveKey == key) return
+        lastResponsiveKey = key
+
+        val dpInt = { value: Int -> (value * density).roundToInt() }
+
+        // 0. 页面左右安全内容边距（平板横屏对齐顶栏 36dp，手机端保持 16dp）
+        val useTabletThreeCardRow = PmAdaptiveMetrics.shouldUseHomeTabletThreeCardRow(
+            containerWidthPx = scrollW,
+            windowHeightPx = rootH,
+            isLandscape = isLandscape,
+            density = density,
+        )
+        val sidePad = if (useTabletThreeCardRow) dpInt(36) else dpInt(16)
+        b.featureArrayContainer.updatePadding(left = sidePad, right = sidePad)
+        b.playlistsSectionHeader.updatePadding(
+            left = sidePad,
+            right = if (useTabletThreeCardRow) dpInt(32) else dpInt(10),
+        )
+        b.dailySongsSectionHeader.updatePadding(
+            left = sidePad,
+            right = if (useTabletThreeCardRow) dpInt(36) else dpInt(14),
+        )
+        listOf(b.topCardTitle3, b.topCardTitle4, b.topCardTitle5, b.topCardTitle6).forEach { title ->
+            title.updatePadding(left = sidePad, right = sidePad)
+        }
+        b.homePlaylistRecyclerView.updatePadding(
+            left = sidePad,
+            right = if (useTabletThreeCardRow) dpInt(28) else dpInt(8),
+        )
+        val songListStartPad = if (useTabletThreeCardRow) dpInt(24) else dpInt(4)
+        val songListEndPad = if (useTabletThreeCardRow) dpInt(28) else dpInt(8)
+        listOf(
+            b.homeDailySongsRecyclerView,
+            b.homeTopCardRecyclerView3,
+            b.homeTopCardRecyclerView4,
+            b.homeTopCardRecyclerView5,
+            b.homeTopCardRecyclerView6,
+        ).forEach { rv ->
+            rv.updatePadding(left = songListStartPad, right = songListEndPad)
+        }
+
+        // 1. 顶部 1+2 焦点区
+        val useFeatureSplit = dailyVisible && PmAdaptiveMetrics.shouldUseHomeLandscapeFeatureSplit(
+            containerWidthPx = scrollW,
+            isLandscape = isLandscape,
+            density = density,
+        )
+        if (dailyVisible && useTabletThreeCardRow) {
+            val contentW = (scrollW - b.featureArrayContainer.paddingLeft - b.featureArrayContainer.paddingRight)
+                .coerceAtLeast(1)
+            val gapPx = dpInt(14)
+            val metrics = PmAdaptiveMetrics.computeHomeTabletThreeCardMetrics(
+                contentWidthPx = contentW,
+                density = density,
+                gapPx = gapPx,
+            )
+            b.featureArrayContainer.orientation = LinearLayout.HORIZONTAL
+            b.dailyCardContainer.layoutParams = LinearLayout.LayoutParams(metrics.dailyCardWidthPx, metrics.rowHeightPx)
+            b.dailyRecommendCard.updateLayoutParams<ConstraintLayout.LayoutParams> {
+                bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
+                dimensionRatio = null
+            }
+            b.subFeatureRow.orientation = LinearLayout.HORIZONTAL
+            b.subFeatureRow.layoutParams = LinearLayout.LayoutParams(0, metrics.rowHeightPx, 1f).apply {
+                marginStart = gapPx
+                topMargin = 0
+            }
+            b.cardCloudSpace.layoutParams = LinearLayout.LayoutParams(
+                0,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                1f,
+            )
+            b.cardRadarPlaylist.layoutParams = LinearLayout.LayoutParams(
+                0,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                1f,
+            ).apply {
+                marginStart = gapPx
+                topMargin = 0
+            }
+            applySubFeatureCardLayout(stackedTall = true, density = density)
+        } else if (useFeatureSplit) {
+            val contentW = (scrollW - b.featureArrayContainer.paddingLeft - b.featureArrayContainer.paddingRight)
+                .coerceAtLeast(1)
+            val gapPx = dpInt(10)
+            val metrics = PmAdaptiveMetrics.computeHomeFeatureSplitMetrics(
+                contentWidthPx = contentW,
+                density = density,
+                gapPx = gapPx,
+                isCompactHeight = compactHeight,
+            )
+            b.featureArrayContainer.orientation = LinearLayout.HORIZONTAL
+            b.dailyCardContainer.layoutParams = LinearLayout.LayoutParams(metrics.dailyCardWidthPx, metrics.rowHeightPx)
+            b.dailyRecommendCard.updateLayoutParams<ConstraintLayout.LayoutParams> {
+                bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
+                dimensionRatio = null
+            }
+            b.subFeatureRow.orientation = LinearLayout.VERTICAL
+            b.subFeatureRow.layoutParams = LinearLayout.LayoutParams(0, metrics.rowHeightPx, 1f).apply {
+                marginStart = gapPx
+                topMargin = 0
+            }
+            b.cardCloudSpace.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                0,
+                1f,
+            )
+            b.cardRadarPlaylist.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                0,
+                1f,
+            ).apply {
+                marginStart = 0
+                topMargin = dpInt(8)
+            }
+            applySubFeatureCardLayout(stackedTall = false, density = density)
+        } else {
+            b.featureArrayContainer.orientation = LinearLayout.VERTICAL
+            b.dailyCardContainer.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
+            b.dailyRecommendCard.updateLayoutParams<ConstraintLayout.LayoutParams> {
+                bottomToBottom = ConstraintLayout.LayoutParams.UNSET
+                dimensionRatio = "800:250"
+            }
+            b.subFeatureRow.orientation = LinearLayout.HORIZONTAL
+            b.subFeatureRow.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                marginStart = 0
+                topMargin = if (dailyVisible) dpInt(9) else 0
+            }
+            val cardH = dpInt(64)
+            b.cardCloudSpace.layoutParams = LinearLayout.LayoutParams(0, cardH, 1f)
+            b.cardRadarPlaylist.layoutParams = LinearLayout.LayoutParams(0, cardH, 1f).apply {
+                topMargin = 0
+                marginStart = dpInt(9)
+            }
+            applySubFeatureCardLayout(stackedTall = false, density = density)
+        }
+
+        // 2. 今日推荐歌单（平板横屏/平行分栏保持 2 行，仅手机横屏改为 1 行；横屏或平板按卡宽计算 1:1 封面行高避免上下压扁）
+        val playlistSpan = PmAdaptiveMetrics.computeHomeRecommendPlaylistSpanCount(
+            windowHeightPx = rootH,
+            isLandscape = isLandscape,
+            density = density,
+        )
+        val playlistHeight = if (isLandscape || isTablet) {
+            val cardWidthPx = PmAdaptiveMetrics.computeHomeRecommendPlaylistCardWidthPx(
+                containerWidthPx = scrollW,
+                isLandscape = isLandscape,
+                isTablet = isTablet,
+                density = density,
+            )
+            PmAdaptiveMetrics.computeHomeRecommendPlaylistStripHeightPx(
+                cardWidthPx = cardWidthPx,
+                spanCount = playlistSpan,
+                density = density,
+            )
+        } else {
+            resources.getDimensionPixelSize(R.dimen.home_recommend_playlist_rv_height)
+        }
+        (b.homePlaylistRecyclerView.layoutManager as? GridLayoutManager)?.let { lm ->
+            if (lm.spanCount != playlistSpan) {
+                lm.spanCount = playlistSpan
+                b.homePlaylistRecyclerView.recycledViewPool.clear()
+            }
+        }
+        if (b.homePlaylistRecyclerView.layoutParams.height != playlistHeight) {
+            b.homePlaylistRecyclerView.updateLayoutParams { height = playlistHeight }
+        }
+        if (::playlistAdapter.isInitialized) {
+            playlistAdapter.updateContainerWidth(scrollW)
+        }
+
+        // 3. 今日歌曲推荐 + TopCard 3..6（横屏统一降为 3 行，并同步卡片宽度）
+        val songSpan = PmAdaptiveMetrics.computeHomeSongGridSpanCount(isLandscape)
+        val songStripHeight = if (songSpan == 3) {
+            resources.getDimensionPixelSize(R.dimen.home_daily_song_row_height) * 3
+        } else {
+            resources.getDimensionPixelSize(R.dimen.home_daily_songs_rv_height)
+        }
+        val songStrips = listOf(
+            b.homeDailySongsRecyclerView to (if (::dailySongAdapter.isInitialized) dailySongAdapter else null),
+            b.homeTopCardRecyclerView3 to topCardAdapters[3],
+            b.homeTopCardRecyclerView4 to topCardAdapters[4],
+            b.homeTopCardRecyclerView5 to topCardAdapters[5],
+            b.homeTopCardRecyclerView6 to topCardAdapters[6],
+        )
+        songStrips.forEach { (rv, songAdapter) ->
+            (rv.layoutManager as? GridLayoutManager)?.let { lm ->
+                if (lm.spanCount != songSpan) {
+                    lm.spanCount = songSpan
+                    rv.recycledViewPool.clear()
+                }
+            }
+            if (rv.layoutParams.height != songStripHeight) {
+                rv.updateLayoutParams { height = songStripHeight }
+            }
+            songAdapter?.updateContainerWidth(scrollW)
+        }
+    }
+
+    private fun applySubFeatureCardLayout(stackedTall: Boolean, density: Float) {
+        val b = _binding ?: return
+        val dpInt = { v: Int -> (v * density).roundToInt() }
+        val pairs = listOf(
+            arrayOf(b.cloudSpaceContent, b.cloudSpaceIconBox, b.cloudSpaceIcon, b.cloudSpaceTextBox, b.cloudSpaceTitle, b.cloudSpaceDesc),
+            arrayOf(b.radarPlaylistContent, b.radarPlaylistIconBox, b.radarPlaylistIcon, b.radarPlaylistTextBox, b.radarPlaylistTitle, b.radarPlaylistDesc),
+        )
+        pairs.forEach { views ->
+            val content = views[0] as LinearLayout
+            val iconBox = views[1] as View
+            val icon = views[2] as View
+            val textBox = views[3] as LinearLayout
+            val title = views[4] as android.widget.TextView
+            val desc = views[5] as android.widget.TextView
+            if (stackedTall) {
+                content.orientation = LinearLayout.VERTICAL
+                content.gravity = Gravity.TOP or Gravity.START
+                content.setPadding(dpInt(20), dpInt(18), dpInt(20), dpInt(18))
+                iconBox.updateLayoutParams {
+                    width = dpInt(40)
+                    height = dpInt(40)
+                }
+                icon.updateLayoutParams {
+                    width = dpInt(20)
+                    height = dpInt(20)
+                }
+                textBox.layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    0,
+                    1f,
+                ).apply {
+                    marginStart = 0
+                }
+                textBox.gravity = Gravity.BOTTOM
+                title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16.5f)
+                desc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                desc.updateLayoutParams<LinearLayout.LayoutParams> { topMargin = dpInt(4) }
+            } else {
+                content.orientation = LinearLayout.HORIZONTAL
+                content.gravity = Gravity.CENTER_VERTICAL
+                content.setPaddingRelative(dpInt(11), 0, dpInt(10), 0)
+                iconBox.updateLayoutParams {
+                    width = dpInt(34)
+                    height = dpInt(34)
+                }
+                icon.updateLayoutParams {
+                    width = dpInt(18)
+                    height = dpInt(18)
+                }
+                textBox.layoutParams = LinearLayout.LayoutParams(
+                    0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    1f,
+                ).apply {
+                    marginStart = dpInt(9)
+                }
+                textBox.gravity = Gravity.NO_GRAVITY
+                title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+                desc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                desc.updateLayoutParams<LinearLayout.LayoutParams> { topMargin = dpInt(2) }
+            }
+        }
     }
 
     private fun renderTopCardSection(state: TopCardSectionState) {

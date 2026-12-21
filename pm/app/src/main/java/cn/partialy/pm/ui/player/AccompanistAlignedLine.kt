@@ -51,22 +51,24 @@ internal fun AccompanistAlignedLine(
     passed: Boolean = false,
 ) {
     val hasSecondary = !secondaryText.isNullOrBlank()
+    val verticalPad = (textStyle.fontSize.value * 0.42f).coerceAtLeast(14f).dp
+    val karaokeVerticalPad = (textStyle.fontSize.value * 0.34f).coerceAtLeast(11f).dp
     Column(Modifier.fillMaxWidth()) {
         when (line) {
             is SyncedLine -> BasicText(
                 text = line.content,
-                style = textStyle.copy(color = color, lineHeight = 1.2.em, textAlign = alignment.toTextAlign()),
+                style = textStyle.copy(color = color, lineHeight = 1.24.em, textAlign = alignment.toTextAlign()),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
-                    .padding(top = 12.dp, bottom = if (hasSecondary) 0.dp else 12.dp),
+                    .padding(top = verticalPad, bottom = if (hasSecondary) 0.dp else verticalPad),
             )
 
             is KaraokeLine -> BoxWithConstraints(
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
-                    .padding(top = 8.dp, bottom = if (hasSecondary) 0.dp else 8.dp),
+                    .padding(top = karaokeVerticalPad, bottom = if (hasSecondary) 0.dp else karaokeVerticalPad),
             ) {
                 val width = constraints.maxWidth.toFloat()
                 if (width <= 0f) return@BoxWithConstraints

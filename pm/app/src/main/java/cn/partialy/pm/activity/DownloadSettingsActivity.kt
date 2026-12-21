@@ -23,7 +23,6 @@ import cn.partialy.pm.model.toPlaybackQualityKey
 import cn.partialy.pm.ui.dialog.DefaultDownloadQualitySelection
 import cn.partialy.pm.ui.dialog.SettingsOption
 import cn.partialy.pm.ui.dialog.formatQualityOptionLabel
-import cn.partialy.pm.ui.dialog.openQualityRestrictionAction
 import cn.partialy.pm.ui.dialog.qualitySourceDisplayName
 import cn.partialy.pm.ui.dialog.readMusicQualityAccessState
 import cn.partialy.pm.ui.dialog.showDefaultDownloadQualityPicker
@@ -45,6 +44,7 @@ import cn.partialy.pm.download.storage.*
 
 @AndroidEntryPoint
 class DownloadSettingsActivity : SubSettingsActivity() {
+    override val openAsDrawer = true
     override val settingsPageTitle: CharSequence by lazy { getString(R.string.settings_download_title) }
 
     private var directoryBusy = false
@@ -210,16 +210,10 @@ class DownloadSettingsActivity : SubSettingsActivity() {
             savedKey = SettingsPrefs.getDownloadQualityKey(this, type),
             access = access,
         )) {
-            DownloadQualityResolution.AskEveryTime -> getString(R.string.settings_download_quality_ask)
+            DownloadQualityResolution.AskEveryTime,
+            is DownloadQualityResolution.Restricted,
+            -> getString(R.string.settings_download_quality_ask)
             is DownloadQualityResolution.Allowed -> formatQualityOptionLabel(this, type, resolution.choice)
-            is DownloadQualityResolution.Restricted -> {
-                val label = formatQualityOptionLabel(this, type, resolution.choice)
-                val badge = getString(
-                    if (access.loggedIn) R.string.quality_badge_unlock_required
-                    else R.string.quality_badge_login_required,
-                )
-                getString(R.string.settings_quality_restricted_value, label, badge)
-            }
         }
     }
 
@@ -248,7 +242,6 @@ class DownloadSettingsActivity : SubSettingsActivity() {
                 askLabel = getString(R.string.settings_download_quality_ask),
                 options = options,
                 selectedQualityKey = selectedKey,
-                onRestrictedOptionClick = { openQualityRestrictionAction(access) },
             ) ?: return@launch
 
             when (picked) {
@@ -542,8 +535,8 @@ class DownloadSettingsActivity : SubSettingsActivity() {
         private const val ITEM_WRITE_LYRICS = "write_lyrics"
 
         fun start(context: Context) {
-            context.startActivity(Intent(context, DownloadSettingsActivity::class.java))
-            AppActivityTransitions.applyForward(context)
+            val intent = Intent(context, DownloadSettingsActivity::class.java)
+            AppActivityTransitions.startDrawerPage(context, intent, useMiniPlayerTransition = false)
         }
     }
 }

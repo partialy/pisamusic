@@ -24,9 +24,11 @@ internal class ServiceGridHolder(
     private val onEntryClick: (DiscoverServiceEntryDto) -> Unit,
 ) : RecyclerView.ViewHolder(binding.root) {
 
-    fun bind(item: DiscoverBlockItem.ServiceGrid) {
+    fun bind(item: DiscoverBlockItem.ServiceGrid, tabletWideMode: Boolean = false) {
         val ctx = binding.root.context
         val density = ctx.resources.displayMetrics.density
+        val sidePad = if (tabletWideMode) 0 else (16 * density).toInt()
+        binding.root.setPadding(sidePad, 0, sidePad, (14 * density).toInt())
         binding.serviceSectionBar.background = DiscoverSemanticPalette.pillBackground(
             ContextCompat.getColor(ctx, R.color.discover_sky_accent),
         )
@@ -34,19 +36,24 @@ internal class ServiceGridHolder(
         val grid = binding.serviceGridContainer
         grid.removeAllViews()
         val entries = item.entries.take(4)
-        grid.columnCount = 2
+        val cols = if (tabletWideMode && entries.size >= 3) entries.size.coerceAtMost(4) else 2
+        grid.columnCount = cols
 
-        val gapPx = (10 * density).toInt()
+        val gapPx = ((if (tabletWideMode) 12 else 10) * density).toInt()
+        val halfGap = gapPx / 2
         entries.forEachIndexed { index, entry ->
+            val col = index % cols
+            val row = index / cols
             val card = buildServiceCard(ctx, density, entry)
             val lp = GridLayout.LayoutParams(
-                GridLayout.spec(index / 2),
-                GridLayout.spec(index % 2, 1f),
+                GridLayout.spec(row),
+                GridLayout.spec(col, 1f),
             ).apply {
                 width = 0
                 height = ViewGroup.LayoutParams.WRAP_CONTENT
-                if (index % 2 == 0) rightMargin = gapPx / 2 else leftMargin = gapPx / 2
-                if (index >= 2) topMargin = gapPx
+                leftMargin = if (col == 0) 0 else halfGap
+                rightMargin = if (col == cols - 1) 0 else halfGap
+                topMargin = if (row > 0) gapPx else 0
             }
             card.layoutParams = lp
             grid.addView(card)

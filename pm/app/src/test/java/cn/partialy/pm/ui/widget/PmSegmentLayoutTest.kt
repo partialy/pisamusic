@@ -29,4 +29,26 @@ class PmSegmentLayoutTest {
         assertFalse(sameSegmentLayout(items, listOf(items[0], colored)))
         assertTrue(sameSegmentLayout(listOf(items[0], colored), listOf(items[0], colored.copy(label = "新标签"))))
     }
+
+    @Test fun iconChangesRebuildLayoutAndContentDescriptionReusesLayout() {
+        val iconItems = listOf(
+            PmSegmentItem(id = "grid", iconRes = 101, contentDescription = "画廊视图"),
+            PmSegmentItem(id = "list", iconRes = 102, contentDescription = "列表视图"),
+        )
+        assertTrue(sameSegmentLayout(
+            iconItems,
+            listOf(
+                iconItems[0].copy(contentDescription = "封面画廊"),
+                iconItems[1].copy(enabled = false),
+            ),
+        ))
+        assertFalse(sameSegmentLayout(
+            iconItems,
+            listOf(iconItems[0].copy(iconRes = 103), iconItems[1]),
+        ))
+        assertFalse(sameSegmentLayout(
+            iconItems,
+            listOf(iconItems[0].copy(iconRes = null, label = "画廊"), iconItems[1]),
+        ))
+    }
 }

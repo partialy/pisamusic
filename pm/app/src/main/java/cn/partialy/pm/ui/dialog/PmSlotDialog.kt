@@ -44,8 +44,24 @@ class PmSlotDialog private constructor(
         }
         dialog.setCancelable(config.cancelable)
         dialog.show()
+        applyLargeScreenMaxWidth(dialog)
         PmMessage.register(dialog)
         return dialog
+    }
+
+    /**
+     * 大屏横屏下通用对话框内容偏宽，统一收敛到 480dp。
+     * 手机端（含手机横屏）pm_activity_drawer 为 false，完全保持原 WRAP_CONTENT 行为。
+     */
+    private fun applyLargeScreenMaxWidth(dialog: Dialog) {
+        if (!context.resources.getBoolean(R.bool.pm_activity_drawer)) return
+        val maxWidthPx = (DIALOG_MAX_WIDTH_DP * context.resources.displayMetrics.density).roundToInt()
+        dialog.window?.decorView?.post {
+            val window = dialog.window ?: return@post
+            val currentWidth = window.decorView.width
+            if (currentWidth <= 0 || currentWidth <= maxWidthPx) return@post
+            window.attributes = window.attributes.apply { width = maxWidthPx }
+        }
     }
 
     private fun bindContent(binding: DialogPmSlotBinding, dialog: Dialog) {
@@ -320,6 +336,8 @@ class PmSlotDialog private constructor(
     }
 
     companion object {
+        private const val DIALOG_MAX_WIDTH_DP = 480f
+
         fun show(
             context: Context,
             @LayoutRes contentLayoutRes: Int,

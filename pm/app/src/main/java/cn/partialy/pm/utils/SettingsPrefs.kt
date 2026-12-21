@@ -25,9 +25,14 @@ object SettingsPrefs {
     private const val KEY_AUTO_SWITCH_LIST_MODE = "auto_switch_list_mode"
     private const val KEY_AUTO_NEXT_NO_SOURCE = "auto_next_no_source"
     private const val KEY_PLAYER_KEEP_SCREEN_ON = "player_keep_screen_on"
+    private const val KEY_PLAYER_LANDSCAPE_AUTO_IMMERSIVE = "player_landscape_auto_immersive"
+    private const val KEY_PLAYER_LANDSCAPE_IMMERSIVE_CONTROLS = "player_landscape_immersive_controls"
     private const val KEY_AUDIO_COEXISTENCE_MODE = "audio_coexistence_mode"
     private const val KEY_DYNAMIC_LYRIC_BACKGROUND = "dynamic_lyric_background"
     private const val KEY_PLAYER_COVER_LINKAGE = "player_cover_linkage"
+    private const val KEY_PLAYER_INTERFACE_STYLE = "player_interface_style"
+    private const val KEY_APPLE_MUSIC_LYRICS_EXPANDED = "apple_music_lyrics_expanded"
+    private const val KEY_APPLE_MUSIC_REMAINING_TIME_MODE = "apple_music_remaining_time_mode"
     private const val KEY_HEADER_FROSTED_GLASS = "header_frosted_glass_enabled"
     private const val KEY_BOTTOM_NAV_FROSTED_GLASS = "bottom_nav_frosted_glass_enabled"
     private const val KEY_BOTTOM_NAV_EFFECT = "bottom_nav_effect"
@@ -54,6 +59,7 @@ object SettingsPrefs {
     private const val KEY_PLAYBACK_QUALITY_CLOUD = "playback_quality_cloud"
     private const val KEY_DOWNLOAD_QUALITY_KG = "download_quality_kg"
     private const val KEY_DOWNLOAD_QUALITY_WY = "download_quality_wy"
+    private const val KEY_FEEDBACK_REALTIME_GUIDE_DISMISSED = "feedback_realtime_guide_dismissed"
 
     private const val DEFAULT_AUDIO_CACHE_MAX_MB = 2048L
     private const val MIN_AUDIO_CACHE_MAX_MB = 100L
@@ -80,6 +86,21 @@ object SettingsPrefs {
         System(0),
         Light(1),
         Dark(2),
+    }
+
+    enum class PlayerInterfaceStyle(val prefValue: Int, val key: String) {
+        Classic(0, "classic"),
+        AppleMusic(1, "apple_music"),
+
+        ;
+
+        companion object {
+            fun fromPrefValue(value: Int): PlayerInterfaceStyle =
+                values().firstOrNull { it.prefValue == value } ?: Classic
+
+            fun fromKey(key: String?): PlayerInterfaceStyle =
+                values().firstOrNull { it.key == key } ?: Classic
+        }
     }
 
     enum class BottomNavStyle(val prefValue: Int) {
@@ -351,6 +372,20 @@ object SettingsPrefs {
 
     fun setPlayerKeepScreenOnEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_PLAYER_KEEP_SCREEN_ON, enabled).apply()
+    }
+
+    fun isPlayerLandscapeAutoImmersiveEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_PLAYER_LANDSCAPE_AUTO_IMMERSIVE, true)
+
+    fun setPlayerLandscapeAutoImmersiveEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_PLAYER_LANDSCAPE_AUTO_IMMERSIVE, enabled).apply()
+    }
+
+    fun isPlayerLandscapeImmersiveControlsEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_PLAYER_LANDSCAPE_IMMERSIVE_CONTROLS, true)
+
+    fun setPlayerLandscapeImmersiveControlsEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_PLAYER_LANDSCAPE_IMMERSIVE_CONTROLS, enabled).apply()
     }
 
     fun getAudioCoexistenceMode(context: Context): AudioCoexistenceMode {
@@ -638,4 +673,44 @@ object SettingsPrefs {
     fun getAudioCacheMaxMbLimit(): Long = MAX_AUDIO_CACHE_MAX_MB
 
     fun getAudioCacheDefaultMb(): Long = DEFAULT_AUDIO_CACHE_MAX_MB
+
+    fun isMineTabletPlaylistGridMode(context: Context): Boolean =
+        prefs(context).getBoolean("mine_tablet_playlist_grid_mode", true)
+
+    fun setMineTabletPlaylistGridMode(context: Context, isGrid: Boolean) {
+        prefs(context).edit().putBoolean("mine_tablet_playlist_grid_mode", isGrid).apply()
+    }
+
+    fun getPlayerInterfaceStyle(context: Context): PlayerInterfaceStyle =
+        PlayerInterfaceStyle.fromPrefValue(
+            prefs(context).getInt(KEY_PLAYER_INTERFACE_STYLE, PlayerInterfaceStyle.Classic.prefValue),
+        )
+
+    fun setPlayerInterfaceStyle(context: Context, style: PlayerInterfaceStyle) {
+        prefs(context).edit().putInt(KEY_PLAYER_INTERFACE_STYLE, style.prefValue).apply()
+    }
+
+    fun isAppleMusicPlayerEnabled(context: Context): Boolean =
+        getPlayerInterfaceStyle(context) == PlayerInterfaceStyle.AppleMusic
+
+    fun isAppleMusicLyricsExpanded(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_APPLE_MUSIC_LYRICS_EXPANDED, false)
+
+    fun setAppleMusicLyricsExpanded(context: Context, expanded: Boolean) {
+        prefs(context).edit().putBoolean(KEY_APPLE_MUSIC_LYRICS_EXPANDED, expanded).apply()
+    }
+
+    fun isAppleMusicRemainingTimeMode(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_APPLE_MUSIC_REMAINING_TIME_MODE, true)
+
+    fun setAppleMusicRemainingTimeMode(context: Context, remaining: Boolean) {
+        prefs(context).edit().putBoolean(KEY_APPLE_MUSIC_REMAINING_TIME_MODE, remaining).apply()
+    }
+
+    fun isFeedbackRealtimeGuideDismissed(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_FEEDBACK_REALTIME_GUIDE_DISMISSED, false)
+
+    fun setFeedbackRealtimeGuideDismissed(context: Context, dismissed: Boolean) {
+        prefs(context).edit().putBoolean(KEY_FEEDBACK_REALTIME_GUIDE_DISMISSED, dismissed).apply()
+    }
 }

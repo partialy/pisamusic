@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/faqRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical">
+
+    <!-- 顶部单行工具栏：左搜索胶囊 + 右「我要提问」「我的提问」 -->
+    <LinearLayout
+        android:id="@+id/faqTabletToolbar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="12dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:id="@+id/faqTabletSearchBox"
+            android:layout_width="0dp"
+            android:layout_height="38dp"
+            android:layout_marginEnd="10dp"
+            android:layout_weight="1"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="14dp"
+            android:paddingEnd="8dp">
+
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:layout_marginEnd="8dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_search_24"
+                app:tint="@color/mine_refreshed_text_tertiary" />
+
+            <EditText
+                android:id="@+id/faqTabletSearchInput"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@null"
+                android:hint="搜索公开问答关键词..."
+                android:imeOptions="actionSearch"
+                android:inputType="text"
+                android:maxLines="1"
+                android:singleLine="true"
+                android:textColor="@color/mine_refreshed_text_primary"
+                android:textColorHint="@color/mine_refreshed_text_tertiary"
+                android:textSize="13.5sp" />
+
+            <ImageButton
+                android:id="@+id/faqTabletSearchClear"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:background="@null"
+                android:contentDescription="清空"
+                android:padding="4dp"
+                android:src="@drawable/ic_close_24dp"
+                android:visibility="gone"
+                app:tint="@color/mine_refreshed_text_secondary" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/faqTabletAskBtn"
+            android:layout_width="wrap_content"
+            android:layout_height="38dp"
+            android:layout_marginEnd="10dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:paddingHorizontal="15dp">
+
+            <ImageView
+                android:layout_width="15dp"
+                android:layout_height="15dp"
+                android:layout_marginEnd="6dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_add_24"
+                app:tint="@color/mine_refreshed_brand" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:text="我要提问"
+                android:textColor="@color/mine_refreshed_brand"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/faqTabletMineBtn"
+            android:layout_width="wrap_content"
+            android:layout_height="38dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:paddingHorizontal="15dp">
+
+            <ImageView
+                android:layout_width="15dp"
+                android:layout_height="15dp"
+                android:layout_marginEnd="6dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_sider_feedback_24"
+                app:tint="@color/mine_refreshed_text_primary" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:text="我的提问"
+                android:textColor="@color/mine_refreshed_text_primary"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <View
+                android:id="@+id/faqTabletMineDot"
+                android:layout_width="6dp"
+                android:layout_height="6dp"
+                android:layout_marginStart="6dp"
+                android:visibility="gone" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- 3A Master-Detail 左右分栏（40% 列表 : 60% 常驻详情与评论区） -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:baselineAligned="false"
+        android:orientation="horizontal">
+
+        <cn.partialy.pm.ui.widget.PmBrandSwipeRefreshLayout
+            android:id="@+id/faqSwipeRefresh"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginEnd="16dp"
+            android:layout_weight="0.40">
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/faqRecycler"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:overScrollMode="never" />
+        </cn.partialy.pm.ui.widget.PmBrandSwipeRefreshLayout>
+
+        <FrameLayout
+            android:id="@+id/faqDetailPaneContainer"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="0.60" />
+    </LinearLayout>
+</LinearLayout>

@@ -22,6 +22,7 @@ import androidx.annotation.ColorRes
 import androidx.annotation.DrawableRes
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
+import androidx.core.graphics.drawable.DrawableCompat
 import androidx.interpolator.view.animation.FastOutSlowInInterpolator
 import cn.partialy.pm.R
 import kotlin.math.abs
@@ -44,15 +45,19 @@ data class PmSegmentTagStyle(
 
 data class PmSegmentItem(
     val id: String,
-    val label: String,
+    val label: String = "",
     val enabled: Boolean = true,
     val tagStyle: PmSegmentTagStyle? = null,
+    @param:DrawableRes val iconRes: Int? = null,
+    val contentDescription: String? = null,
 )
 
 /** Label and enabled changes must not rebuild or interrupt the shared selection indicator. */
 internal fun sameSegmentLayout(previous: List<PmSegmentItem>, next: List<PmSegmentItem>): Boolean =
     previous.size == next.size && previous.indices.all { i ->
-        previous[i].id == next[i].id && previous[i].tagStyle == next[i].tagStyle
+        previous[i].id == next[i].id &&
+            previous[i].tagStyle == next[i].tagStyle &&
+            previous[i].iconRes == next[i].iconRes
     }
 
 /** 互斥分段控件样式；尺寸、颜色及描边均可按页面语义配置。 */
@@ -68,6 +73,7 @@ data class PmSegmentStyle(
     @param:ColorRes val selectedTextColorRes: Int = R.color.search_text_primary,
     @param:ColorRes val normalTextColorRes: Int = R.color.search_text_secondary,
     val durationMs: Long = 240L,
+    val iconSizeDp: Float = 16f,
 ) {
     companion object {
         val Compact = PmSegmentStyle()
@@ -122,7 +128,7 @@ class PmSegmentedControl @JvmOverloads constructor(
 
     fun setStyle(value: PmSegmentStyle) {
         require(value.heightDp > 2 * value.insetDp && value.insetDp >= 0 && value.spacingDp >= 0 &&
-            value.labelPaddingDp >= 0 && value.textSizeSp > 0 && value.durationMs >= 0)
+            value.labelPaddingDp >= 0 && value.textSizeSp > 0 && value.durationMs >= 0 && value.iconSizeDp > 0)
         if (style == value) return
         style = value
         stopMotion()
@@ -134,7 +140,11 @@ class PmSegmentedControl @JvmOverloads constructor(
         require(value.map { it.id }.distinct().size == value.size) { "Segment IDs must be unique" }
         if (sameSegmentLayout(items, value)) {
             items = value.toList()
-            labels.forEachIndexed { i, label -> if (label.text.toString() != items[i].label) label.text = items[i].label }
+            labels.forEachIndexed { i, label ->
+                if (label.text.toString() != items[i].label) label.text = items[i].label
+                val cd = items[i].contentDescription ?: items[i].label.takeIf { it.isNotEmpty() }
+                if (label.contentDescription != cd) label.contentDescription = cd
+            }
             updateEnabledStates()
             setSelectedId(selectedId, animate)
             render(weights)
@@ -217,6 +227,7 @@ class PmSegmentedControl @JvmOverloads constructor(
         items.forEachIndexed { i, item ->
             val label = SegmentLabel(context).apply {
                 text = item.label
+                contentDescription = item.contentDescription ?: item.label.takeIf { it.isNotEmpty() }
                 gravity = Gravity.CENTER
                 includeFontPadding = false
                 maxLines = 1
@@ -226,6 +237,8 @@ class PmSegmentedControl @JvmOverloads constructor(
                 setPaddingRelative(pad, 0, pad, 0)
                 tagBackground = item.tagStyle?.background(context)
                 tagTextColor = item.tagStyle?.let { ContextCompat.getColor(context, it.textColorRes) }
+                val icon = item.iconRes?.let { ContextCompat.getDrawable(context, it)?.let(DrawableCompat::wrap)?.mutate() }
+                bindIcon(icon, dp(style.iconSizeDp), dp(4f))
                 setOnClickListener {
                     val current = items.getOrNull(i) ?: return@setOnClickListener
                     if (current.enabled && isEnabled && this@PmSegmentedControl.isEnabled && selectedId != current.id) {
@@ -257,13 +270,7 @@ class PmSegmentedControl @JvmOverloads constructor(
     // bold/normal text widths so long lists never collapse into zero-width weighted labels.
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val widthSpec = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED && labels.isNotEmpty()) {
-            val widths = labels.map { label ->
-                val paint = TextPaint(label.paint).apply { typeface = Typeface.DEFAULT_BOLD }
-                val bold = paint.measureText(label.text.toString())
-                paint.typeface = Typeface.DEFAULT
-                ceil(maxOf(bold, paint.measureText(label.text.toString()))).toInt() +
-                    label.compoundPaddingLeft + label.compoundPaddingRight
-            }
+            val widths = labels.map { it.measureNaturalWidth() }
             val content = if (style.equalWidth) widths.maxOrNull()!! * widths.size else widths.sum()
             val natural = paddingLeft + paddingRight + content + dp(style.spacingDp) * (labels.size - 1)
             MeasureSpec.makeMeasureSpec(maxOf(suggestedMinimumWidth, natural), MeasureSpec.EXACTLY)
@@ -290,8 +297,10 @@ class PmSegmentedControl @JvmOverloads constructor(
     private fun render(value: FloatArray) {
         weights = value
         labels.forEachIndexed { i, label ->
-            label.setTextColor(label.tagTextColor
-                ?: ColorUtils.blendARGB(normalColor, selectedColor, value[i].coerceIn(0f, 1f)))
+            val color = label.tagTextColor
+                ?: ColorUtils.blendARGB(normalColor, selectedColor, value[i].coerceIn(0f, 1f))
+            label.setTextColor(color)
+            label.setIconTintColor(color)
             label.alpha = if (isEnabled && items[i].enabled) 1f else 0.45f
         }
         invalidate()
@@ -528,10 +537,55 @@ class PmSegmentedControl @JvmOverloads constructor(
 
     private fun dp(value: Float) = (value * resources.displayMetrics.density).roundToInt()
 
-    /** 两种字重都预留空间，切换时胶囊宽度及相邻布局不跳动。 */
+    /** 两种字重及图标模式均预留稳定空间，切换时胶囊宽度及相邻布局不跳动。 */
     private class SegmentLabel(context: Context) : TextView(context) {
         var tagBackground: Drawable? = null
         var tagTextColor: Int? = null
+        private var centeredIcon: Drawable? = null
+        private var compoundIcon: Drawable? = null
+        private var iconSizePx: Int = 0
+        private var lastIconTint: Int? = null
+
+        fun bindIcon(icon: Drawable?, sizePx: Int, gapPx: Int) {
+            iconSizePx = sizePx
+            lastIconTint = null
+            if (icon == null) {
+                centeredIcon = null
+                compoundIcon = null
+                setCompoundDrawablesRelative(null, null, null, null)
+                return
+            }
+            if (text.isNullOrEmpty()) {
+                centeredIcon = icon
+                compoundIcon = null
+                setCompoundDrawablesRelative(null, null, null, null)
+            } else {
+                centeredIcon = null
+                compoundIcon = icon
+                icon.setBounds(0, 0, sizePx, sizePx)
+                compoundDrawablePadding = gapPx
+                setCompoundDrawablesRelative(icon, null, null, null)
+            }
+        }
+
+        fun setIconTintColor(color: Int) {
+            val icon = centeredIcon ?: compoundIcon ?: return
+            if (lastIconTint == color) return
+            lastIconTint = color
+            DrawableCompat.setTint(icon, color)
+            invalidate()
+        }
+
+        fun measureNaturalWidth(): Int {
+            if (centeredIcon != null && text.isNullOrEmpty()) {
+                return iconSizePx + compoundPaddingLeft + compoundPaddingRight
+            }
+            val measurePaint = TextPaint(paint).apply { typeface = Typeface.DEFAULT_BOLD }
+            val bold = measurePaint.measureText(text.toString())
+            measurePaint.typeface = Typeface.DEFAULT
+            val normal = measurePaint.measureText(text.toString())
+            return ceil(maxOf(bold, normal)).toInt() + compoundPaddingLeft + compoundPaddingRight
+        }
 
         override fun onDraw(canvas: Canvas) {
             tagBackground?.let { tag ->
@@ -548,17 +602,19 @@ class PmSegmentedControl @JvmOverloads constructor(
                 )
                 tag.draw(canvas)
             }
+            centeredIcon?.let { icon ->
+                val left = ((width - iconSizePx) / 2f).roundToInt()
+                val top = ((height - iconSizePx) / 2f).roundToInt()
+                icon.setBounds(left, top, left + iconSizePx, top + iconSizePx)
+                icon.draw(canvas)
+                return
+            }
             super.onDraw(canvas)
         }
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.EXACTLY) {
-                val measurePaint = TextPaint(paint).apply { typeface = Typeface.DEFAULT_BOLD }
-                val bold = measurePaint.measureText(text.toString())
-                measurePaint.typeface = Typeface.DEFAULT
-                val normal = measurePaint.measureText(text.toString())
-                val needed = ceil(maxOf(bold, normal)).toInt() + compoundPaddingLeft + compoundPaddingRight
-                val width = resolveSize(needed, widthMeasureSpec)
+                val width = resolveSize(measureNaturalWidth(), widthMeasureSpec)
                 super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), heightMeasureSpec)
             } else {
                 super.onMeasure(widthMeasureSpec, heightMeasureSpec)

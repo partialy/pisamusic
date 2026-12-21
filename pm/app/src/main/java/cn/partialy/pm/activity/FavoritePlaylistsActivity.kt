@@ -13,7 +13,6 @@ import androidx.core.view.updatePadding
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityFavoritePlaylistsRefreshedBinding
@@ -32,7 +31,6 @@ import cn.partialy.pm.ui.widget.PmSegmentItem
 import cn.partialy.pm.ui.widget.PmSegmentStyle
 import cn.partialy.pm.ui.widget.PmSegmentTagStyle
 import cn.partialy.pm.ui.widget.PmStateKind
-import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.collectLatest
@@ -58,7 +56,7 @@ class FavoritePlaylistsActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         refreshedBinding = ActivityFavoritePlaylistsRefreshedBinding.inflate(layoutInflater).also {
-            setContentView(it.root)
+            setDrawerContentView(it.root, savedInstanceState)
         }
         super.onCreate(savedInstanceState)
 
@@ -159,8 +157,15 @@ class FavoritePlaylistsActivity : BaseActivity() {
         )
         refreshedAdapter = adapter
         binding.playlistRecyclerView.apply {
-            layoutManager = GridLayoutManager(this@FavoritePlaylistsActivity, 3)
+            val gridLm = GridLayoutManager(this@FavoritePlaylistsActivity, 3)
+            layoutManager = gridLm
             this.adapter = adapter
+            cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics.attachAdaptiveGrid(
+                recyclerView = this,
+                layoutManager = gridLm,
+                portraitSpan = 3,
+                minCardWidthDp = 152,
+            )
             itemAnimator = null
             applyAppearanceFromPrefs()
         }
@@ -342,11 +347,6 @@ class FavoritePlaylistsActivity : BaseActivity() {
         super.onDestroy()
     }
 
-    override fun finish() {
-        super.finish()
-        AppActivityTransitions.applyBack(this)
-    }
-
     private fun dp(v: Int): Int = (resources.displayMetrics.density * v).toInt()
 
     companion object {
@@ -355,7 +355,11 @@ class FavoritePlaylistsActivity : BaseActivity() {
 
         fun start(context: Context) {
             val intent = Intent(context, FavoritePlaylistsActivity::class.java)
-            AppActivityTransitions.startMiniPlayerPage(context, intent)
+            AppActivityTransitions.startDrawerPage(
+                context,
+                intent,
+                useMiniPlayerTransition = true,
+            )
         }
     }
 }

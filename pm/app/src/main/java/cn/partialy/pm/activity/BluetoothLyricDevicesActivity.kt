@@ -127,7 +127,8 @@ class BluetoothLyricDevicesActivity : SubSettingsActivity() {
 
     override fun onSettingsItemClick(item: SubSettingsItem) {
         if (item.id == "permission" && Build.VERSION.SDK_INT >= 31) permission.launch(Manifest.permission.BLUETOOTH_CONNECT)
-        if (item.id.startsWith("profile:")) startActivity(
+        if (item.id.startsWith("profile:")) AppActivityTransitions.startDrawerPage(
+            this,
             Intent(this, BluetoothLyricSettingsActivity::class.java)
                 .putExtra(BluetoothLyricSettingsActivity.EXTRA_DEVICE_ADDRESS, item.id.removePrefix("profile:")),
         )
@@ -140,8 +141,10 @@ class BluetoothLyricDevicesActivity : SubSettingsActivity() {
 
     companion object {
         fun start(context: android.content.Context) {
-            context.startActivity(Intent(context, BluetoothLyricDevicesActivity::class.java))
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(
+                context,
+                Intent(context, BluetoothLyricDevicesActivity::class.java),
+            )
         }
     }
 }

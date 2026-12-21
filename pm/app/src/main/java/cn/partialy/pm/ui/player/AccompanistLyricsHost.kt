@@ -2,6 +2,7 @@ package cn.partialy.pm.ui.player
 
 import android.view.View
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -16,6 +17,7 @@ import androidx.compose.ui.unit.sp
 import cn.partialy.pm.lyric.LyricLine
 import cn.partialy.pm.lyric.LyricParser
 import cn.partialy.pm.lyric.SecondaryLyricMode
+import cn.partialy.pm.ui.player.font.LyricFontManager
 import cn.partialy.pm.ui.player.lyricstyle.AccompanistLyricConfig
 import com.mocharealm.accompanist.lyrics.core.model.SyncedLyrics
 import com.mocharealm.accompanist.lyrics.core.model.karaoke.KaraokeAlignment
@@ -39,6 +41,7 @@ internal class AccompanistLyricsHost(private val view: ComposeView, private val 
 
     var readPositionMs: (() -> Long)? = null
     var onSeek: ((Long) -> Unit)? = null
+    var suppressLineTap: (() -> Boolean)? = null
 
     fun bind(
         lines: List<LyricLine>?,
@@ -124,9 +127,11 @@ internal class AccompanistLyricsHost(private val view: ComposeView, private val 
                 }
                 key(lyrics) {
                     val config = styleConfig
+                    val activeFont by LyricFontManager.getInstance(view.context).activeTypeface.collectAsState()
                     val textStyle = TextStyle(
                         fontSize = (config.fontSizeSp * if (preview) 24f / 34f else 1f).sp,
                         fontWeight = if (config.bold) FontWeight.Bold else FontWeight.Normal,
+                        fontFamily = activeFont.composeFontFamily,
                         textMotion = TextMotion.Animated,
                     )
                     AccompanistLyricsViewport(
@@ -136,6 +141,7 @@ internal class AccompanistLyricsHost(private val view: ComposeView, private val 
                         textStyle = textStyle,
                         currentPosition = { positionMs },
                         onSeek = { onSeek?.invoke(it.toLong()) },
+                        suppressTap = { suppressLineTap?.invoke() == true },
                     )
                 }
             }

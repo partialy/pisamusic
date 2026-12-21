@@ -27,7 +27,6 @@ import cn.partialy.pm.network.repository.KgRepository
 import cn.partialy.pm.network.wy.WyRepository
 import cn.partialy.pm.network.kw.KwRepository
 import cn.partialy.pm.network.cloudmusic.CloudMusicRepository
-import cn.partialy.pm.ui.dialog.openQualityRestrictionAction
 import cn.partialy.pm.ui.dialog.readMusicQualityAccessState
 import cn.partialy.pm.ui.dialog.showDownloadQualityConfirmDialog
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
@@ -403,7 +402,6 @@ abstract class BaseDownloadActivity : BaseActivity() {
             songSubtitle = subtitle,
             options = options,
             song = anchorSong,
-            onRestrictedOptionClick = { openQualityRestrictionAction(access) },
         )?.choice
     }
 }

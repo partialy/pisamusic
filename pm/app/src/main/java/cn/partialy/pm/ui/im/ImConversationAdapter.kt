@@ -22,6 +22,7 @@ sealed class ImConversationListItem {
     data class Conversation(
         val dto: ImConversationDto,
         val isAuthorViewer: Boolean,
+        val selected: Boolean = false,
     ) : ImConversationListItem() {
         override val stableId: String = "conv:${dto.stableKey}"
     }
@@ -61,7 +62,12 @@ class ImConversationAdapter(
         when (val item = getItem(position)) {
             is ImConversationListItem.Conversation -> {
                 val isLastConv = position == itemCount - 1 || getItem(position + 1) is ImConversationListItem.ArchiveEntry
-                (holder as ConversationViewHolder).bind(item.dto, item.isAuthorViewer, showDivider = !isLastConv)
+                (holder as ConversationViewHolder).bind(
+                    conv = item.dto,
+                    isAuthorViewer = item.isAuthorViewer,
+                    selected = item.selected,
+                    showDivider = !isLastConv,
+                )
             }
             is ImConversationListItem.ArchiveEntry -> {
                 (holder as ArchiveEntryViewHolder).bind(item.archivedUnreadCount)
@@ -74,14 +80,17 @@ class ImConversationAdapter(
         private val onClick: (ImConversationDto) -> Unit,
     ) : RecyclerView.ViewHolder(binding.root) {
 
-        fun bind(conv: ImConversationDto, isAuthorViewer: Boolean, showDivider: Boolean) {
+        fun bind(conv: ImConversationDto, isAuthorViewer: Boolean, selected: Boolean, showDivider: Boolean) {
             val ctx: Context = binding.root.context
             val peer = conv.safePeerProfile
             val isPinnedOfficial = !isAuthorViewer && conv.isPinned && !conv.archived && peer.isOfficial
 
             binding.conversationRowRoot.setBackgroundColor(
-                if (isPinnedOfficial) ContextCompat.getColor(ctx, R.color.im_pinned_row_bg)
-                else Color.TRANSPARENT,
+                when {
+                    selected -> ContextCompat.getColor(ctx, R.color.mine_refreshed_brand_soft)
+                    isPinnedOfficial -> ContextCompat.getColor(ctx, R.color.im_pinned_row_bg)
+                    else -> Color.TRANSPARENT
+                },
             )
 
             binding.convName.text = peer.displayName.ifBlank {

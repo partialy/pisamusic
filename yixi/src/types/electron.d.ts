@@ -1651,6 +1651,25 @@ type ElectronIpcApi = {
     credentialId: string,
     notificationId?: string,
   ) => Promise<import("./notification").Appeal20028Response>;
+  lyricFontGetState: () => Promise<import("./lyricFont").LyricFontStateSnapshot>;
+  lyricFontRefreshCatalog: () => Promise<import("./lyricFont").LyricFontStateSnapshot>;
+  lyricFontDownload: (
+    item: import("./lyricFont").RemoteLyricFontItem,
+  ) => Promise<import("./lyricFont").LyricFontStateSnapshot>;
+  lyricFontImportLocal: () => Promise<{
+    canceled: boolean;
+    record?: import("./lyricFont").InstalledLyricFontRecord;
+    state: import("./lyricFont").LyricFontStateSnapshot;
+  }>;
+  lyricFontSelect: (fontId: string) => Promise<import("./lyricFont").LyricFontStateSnapshot>;
+  lyricFontDelete: (fontId: string) => Promise<import("./lyricFont").LyricFontStateSnapshot>;
+  lyricFontReadActiveBinary: () => Promise<import("./lyricFont").ActiveLyricFontBinaryPayload>;
+  onLyricFontChanged: (
+    callback: (snapshot: import("./lyricFont").LyricFontStateSnapshot) => void,
+  ) => () => void;
+  onLyricFontDownloadProgress: (
+    callback: (payload: { fontId: string; progress: number }) => void,
+  ) => () => void;
 };
 
 declare global {

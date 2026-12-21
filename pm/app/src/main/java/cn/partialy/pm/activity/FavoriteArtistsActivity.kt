@@ -46,7 +46,7 @@ internal class FavoriteArtistsActivity : BaseDownloadActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityFavoriteArtistsBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
 
         val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = !dark, lightNavigationBarIcons = !dark)
@@ -173,6 +173,10 @@ internal class FavoriteArtistsActivity : BaseDownloadActivity() {
 
     companion object {
         fun start(context: Context) =
-            AppActivityTransitions.startMiniPlayerPage(context, Intent(context, FavoriteArtistsActivity::class.java))
+            AppActivityTransitions.startDrawerPage(
+                context,
+                Intent(context, FavoriteArtistsActivity::class.java),
+                useMiniPlayerTransition = true,
+            )
     }
 }

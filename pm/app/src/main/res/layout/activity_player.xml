@@ -71,6 +71,10 @@
                 android:src="@drawable/ic_chevron_down_24"
                 app:tint="@android:color/white" />
 
+            <Space
+                android:layout_width="48dp"
+                android:layout_height="0dp" />
+
             <cn.partialy.pm.ui.player.PlayerPageIndicatorView
                 android:id="@+id/pageIndicator"
                 android:layout_width="0dp"
@@ -79,10 +83,20 @@
                 android:importantForAccessibility="yes" />
 
             <cn.partialy.pm.ui.player.theme.widget.ThemePlayerButton
+                android:id="@+id/rotateButton"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="@android:color/transparent"
+                android:contentDescription="@string/player_rotate_screen"
+                android:padding="12dp"
+                android:src="@drawable/ic_rotate_screen_24"
+                app:tint="@android:color/white" />
+
+            <cn.partialy.pm.ui.player.theme.widget.ThemePlayerButton
                 android:id="@+id/shareButton"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
+                android:background="@android:color/transparent"
                 android:contentDescription="@string/song_more_share"
                 android:padding="12dp"
                 android:src="@drawable/ic_share_24"
@@ -249,7 +263,7 @@
                     android:id="@+id/loveButton"
                     android:layout_width="48dp"
                     android:layout_height="48dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:background="@android:color/transparent"
                     android:contentDescription="@string/like"
                     android:padding="12dp"
                     android:src="@drawable/ic_love_24"
@@ -260,7 +274,7 @@
                     android:layout_width="48dp"
                     android:layout_height="48dp"
                     android:layout_marginStart="8dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:background="@android:color/transparent"
                     android:contentDescription="@string/audio_effects_button_cd"
                     android:padding="12dp"
                     android:src="@drawable/ic_equalizer_24"
@@ -271,7 +285,7 @@
                     android:layout_width="48dp"
                     android:layout_height="48dp"
                     android:layout_marginStart="8dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:background="@android:color/transparent"
                     android:contentDescription="@string/playback_quality"
                     android:padding="12dp"
                     android:src="@drawable/ic_audio_quality_24"
@@ -282,7 +296,7 @@
                     android:layout_width="48dp"
                     android:layout_height="48dp"
                     android:layout_marginStart="8dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:background="@android:color/transparent"
                     android:contentDescription="@string/view_song_comments"
                     android:padding="12dp"
                     android:src="@drawable/ic_sider_feedback_24"
@@ -293,7 +307,7 @@
                     android:layout_width="48dp"
                     android:layout_height="48dp"
                     android:layout_marginStart="8dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:background="@android:color/transparent"
                     android:contentDescription="@string/listen_together_title"
                     android:padding="12dp"
                     android:src="@drawable/ic_listen_together_24"
@@ -304,7 +318,7 @@
                     android:layout_width="48dp"
                     android:layout_height="48dp"
                     android:layout_marginStart="8dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:background="@android:color/transparent"
                     android:contentDescription="@string/player_more_actions"
                     android:padding="12dp"
                     android:src="@drawable/ic_more_24"
@@ -407,7 +421,7 @@
                 android:layout_width="0dp"
                 android:layout_height="48dp"
                 android:layout_weight="1"
-                android:background="?attr/selectableItemBackgroundBorderless"
+                android:background="@android:color/transparent"
                 android:contentDescription="@string/refresh"
                 android:padding="12dp"
                 android:src="@drawable/ic_repeat_24"
@@ -418,7 +432,7 @@
                 android:layout_width="0dp"
                 android:layout_height="48dp"
                 android:layout_weight="1"
-                android:background="?attr/selectableItemBackgroundBorderless"
+                android:background="@android:color/transparent"
                 android:contentDescription="@string/song_name"
                 android:padding="12dp"
                 android:src="@drawable/ic_prev_new_24"
@@ -439,7 +453,7 @@
                 android:layout_width="0dp"
                 android:layout_height="48dp"
                 android:layout_weight="1"
-                android:background="?attr/selectableItemBackgroundBorderless"
+                android:background="@android:color/transparent"
                 android:contentDescription="@string/song_name"
                 android:padding="12dp"
                 android:src="@drawable/ic_next_new_24"
@@ -450,7 +464,7 @@
                 android:layout_width="0dp"
                 android:layout_height="48dp"
                 android:layout_weight="1"
-                android:background="?attr/selectableItemBackgroundBorderless"
+                android:background="@android:color/transparent"
                 android:contentDescription="@string/currentPlayList"
                 android:padding="12dp"
                 android:src="@drawable/ic_play_queue_24"

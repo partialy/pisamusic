@@ -72,7 +72,6 @@ export async function queryDownloadQualityOptions(songs: Song[], base: QualityAc
         ...parsed,
         enabled: true,
         loginRequired: false,
-        unlockRequired: false,
       });
     }
   }

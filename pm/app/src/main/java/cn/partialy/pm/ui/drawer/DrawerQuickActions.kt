@@ -27,7 +27,7 @@ class DrawerQuickActions(
         drawerBinding.drawerConceptVipRow.setOnClickListener {
             if (!destroyed && !activity.isFinishing && !activity.isDestroyed) {
                 closeDrawerImmediately()
-                activity.startActivity(android.content.Intent(activity, cn.partialy.pm.activity.ConceptVipActivity::class.java))
+                cn.partialy.pm.activity.ConceptVipActivity.start(activity)
             }
         }
         drawerBinding.drawerThemeRow.setOnClickListener {

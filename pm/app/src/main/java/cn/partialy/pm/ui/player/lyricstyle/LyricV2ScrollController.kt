@@ -13,11 +13,11 @@ import kotlin.math.roundToInt
  */
 internal data class LyricV2ScrollChainConfig(
     val stiffness: Float = 100f,
-    val damping: Float = 12f,
+    val damping: Float = 13.5f,
     val coupling: Float = 0.65f,
     val distanceFalloff: Float = 0.25f,
     val minResponse: Float = 0.35f,
-    val scrollDurationMs: Int = 650,
+    val scrollDurationMs: Int = 700,
     val upwardDamping: Float = 14f,
     val upwardDirectFollow: Float = 0.72f,
     val upwardFollowDecay: Float = 0.14f,

@@ -31,5 +31,7 @@
     <dimen name="main_drawer_content_inset">56dp</dimen>
     <dimen name="main_drawer_header_actions_width">96dp</dimen>
     <dimen name="main_drawer_footer_action_width">64dp</dimen>
+    <!-- 竖屏（含平板竖屏）不限制底栏宽度；横屏在 values-land 中收敛至 480dp 居中 -->
+    <dimen name="pm_bottom_chrome_max_width">2000dp</dimen>
 
 </resources>

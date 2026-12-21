@@ -59,7 +59,7 @@ class SettingAboutActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         binding = ActivitySettingAboutNativeBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
         super.onCreate(savedInstanceState)
 
         header = SettingsHeaderController(this, binding.root, binding.aboutScrollView)

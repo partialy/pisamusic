@@ -71,7 +71,7 @@ class DataManagementActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         val rb = ActivityDataManagementRefreshedBinding.inflate(layoutInflater)
         refreshedBinding = rb
-        setContentView(rb.root)
+        setDrawerContentView(rb.root, savedInstanceState)
         super.onCreate(savedInstanceState)
 
         band = SettingsBandController(this, rb.root, rb.scrollView, rb.statusBarSpacer)
@@ -428,13 +428,8 @@ class DataManagementActivity : BaseActivity() {
     companion object {
         fun start(context: Context) {
             val intent = Intent(context, DataManagementActivity::class.java)
-            context.startActivity(intent)
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(context, intent, useMiniPlayerTransition = false)
         }
     }
 
-    override fun finish() {
-        super.finish()
-        AppActivityTransitions.applyBack(this)
-    }
 }

@@ -17,6 +17,7 @@ import cn.partialy.pm.R
 import cn.partialy.pm.databinding.ActivityPlaylistDetailBinding
 import cn.partialy.pm.ui.collapsing.CollapsingHeaderPolicy
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
+import cn.partialy.pm.ui.search.HostSearchOverlayController
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredHorizontalAlign
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredPopupHandle
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredSelect
@@ -32,10 +33,13 @@ class PlaylistDetailInteractionController private constructor(
     private val onToggleCollect: () -> Unit,
     private val onSearchRequested: (() -> Unit)? = null,
     private val onBatchRequested: (() -> Unit)? = null,
+    private val searchOverlay: HostSearchOverlayController? = null,
 ) {
     private var currentQuery: String = headerController.state.searchQuery
     private var sortPopup: PmAnchoredPopupHandle? = null
     private var isPlayAllBarPinned = false
+    private var lastVerticalOffset = 0
+    private var searchOverlayVisible = false
     private val insetsController = WindowInsetsControllerCompat(activity.window, binding.root)
     private val isDarkMode =
         (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
@@ -109,7 +113,17 @@ class PlaylistDetailInteractionController private constructor(
         binding.playlistAppBar.addOnOffsetChangedListener(appBarOffsetListener)
     }
 
+    fun setSearchOverlayVisible(visible: Boolean) {
+        searchOverlayVisible = visible
+        if (visible) {
+            insetsController.isAppearanceLightStatusBars = !isDarkMode
+        } else {
+            applyChromeState(lastVerticalOffset)
+        }
+    }
+
     fun closeSearchIfOpen(): Boolean {
+        if (searchOverlay?.close() == true) return true
         if (!headerController.state.searchExpanded) return false
         currentQuery = ""
         contentAdapter.setSearchQuery("")
@@ -188,10 +202,15 @@ class PlaylistDetailInteractionController private constructor(
             binding.recyclerView.updatePadding(
                 bottom = miniHeightPx + miniBottomBase + insets.bottom,
             )
+            searchOverlay?.applyInsets(
+                topPx = insets.top,
+                bottomPaddingPx = miniHeightPx + miniBottomBase + insets.bottom,
+            )
         }
     }
 
     private fun applyChromeState(verticalOffset: Int) {
+        lastVerticalOffset = verticalOffset
         val chrome = CollapsingHeaderPolicy.resolveChrome(
             verticalOffset = verticalOffset,
             triggerPx = triggerPx,
@@ -206,7 +225,9 @@ class PlaylistDetailInteractionController private constructor(
         applySearchButtonTint()
         binding.shareButton.setColorFilter(iconColor)
         binding.moreButton.setColorFilter(iconColor)
-        insetsController.isAppearanceLightStatusBars = !isDarkMode && chrome.useSurfaceIcons
+        if (!searchOverlayVisible) {
+            insetsController.isAppearanceLightStatusBars = !isDarkMode && chrome.useSurfaceIcons
+        }
     }
 
     private fun applySearchButtonTint() {
@@ -267,6 +288,7 @@ class PlaylistDetailInteractionController private constructor(
             onToggleCollect: () -> Unit,
             onSearchRequested: (() -> Unit)? = null,
             onBatchRequested: (() -> Unit)? = null,
+            searchOverlay: HostSearchOverlayController? = null,
         ): PlaylistDetailInteractionController = PlaylistDetailInteractionController(
             activity = activity,
             binding = binding,
@@ -276,6 +298,7 @@ class PlaylistDetailInteractionController private constructor(
             onToggleCollect = onToggleCollect,
             onSearchRequested = onSearchRequested,
             onBatchRequested = onBatchRequested,
+            searchOverlay = searchOverlay,
         )
     }
 }

@@ -149,7 +149,7 @@ class ThemePlayerButton @JvmOverloads constructor(
     override fun setPressed(pressed: Boolean) {
         val changed = isPressed != pressed
         super.setPressed(pressed)
-        if (!changed || shellStyle == ButtonShellStyle.NONE) return
+        if (!changed) return
         animatePressScale(pressed)
     }
 

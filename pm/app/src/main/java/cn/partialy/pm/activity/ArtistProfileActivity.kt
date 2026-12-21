@@ -114,7 +114,7 @@ internal class ArtistProfileActivity : BaseDownloadActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityArtistProfileBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
 
         val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = !dark, lightNavigationBarIcons = !dark)
@@ -287,7 +287,7 @@ internal class ArtistProfileActivity : BaseDownloadActivity() {
         val albumGridManager = GridLayoutManager(this, 2).apply {
             spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
                 override fun getSpanSize(position: Int): Int =
-                    if (position >= albumsAdapter.itemCount) 2 else 1
+                    if (position >= albumsAdapter.itemCount) spanCount else 1
             }
         }
         albumsPage.pageRecycler.apply {
@@ -295,6 +295,12 @@ internal class ArtistProfileActivity : BaseDownloadActivity() {
             adapter = ConcatAdapter(albumsAdapter, albumsFooterAdapter)
             itemAnimator = null
             updatePadding(left = dp(10), right = dp(10))
+            cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics.attachAdaptiveGrid(
+                recyclerView = this,
+                layoutManager = albumGridManager,
+                portraitSpan = 2,
+                minCardWidthDp = 172,
+            )
             addOnScrollListener(createPageScrollListener(ArtistTab.ALBUMS))
         }
         albumsPage.pageRefresh.setOnRefreshListener { viewModel.refresh(ArtistTab.ALBUMS) }
@@ -846,7 +852,11 @@ internal class ArtistProfileActivity : BaseDownloadActivity() {
 
         fun start(context: Context, ref: ArtistRef) {
             val extras = Bundle().apply { putRef(this, ref) }
-            AppActivityTransitions.startMiniPlayerPage(context, Intent(context, ArtistProfileActivity::class.java).putExtras(extras))
+            AppActivityTransitions.startDrawerPage(
+                context,
+                Intent(context, ArtistProfileActivity::class.java).putExtras(extras),
+                useMiniPlayerTransition = true,
+            )
         }
     }
 }

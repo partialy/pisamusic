@@ -47,7 +47,7 @@ class CredentialContributionLoginActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         binding = ActivityCredentialContributionLoginBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
         super.onCreate(savedInstanceState)
         val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = !night, lightNavigationBarIcons = !night)
@@ -188,8 +188,7 @@ class CredentialContributionLoginActivity : BaseActivity() {
         const val TAB_REWARDS = 2
         private const val EXTRA_TAB = "firefly_tab"
         fun start(context: Context, tab: Int = TAB_LEADERBOARD) {
-            context.startActivity(Intent(context, CredentialContributionLoginActivity::class.java).putExtra(EXTRA_TAB, tab))
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(context, Intent(context, CredentialContributionLoginActivity::class.java).putExtra(EXTRA_TAB, tab), useMiniPlayerTransition = false)
         }
     }
 }

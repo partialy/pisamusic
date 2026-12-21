@@ -7,8 +7,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import cn.partialy.pm.R
-import cn.partialy.pm.activity.FeedbackActivity
-import cn.partialy.pm.activity.LoginActivity
 import cn.partialy.pm.databinding.LayoutBottomRadiusOptionsSheetBinding
 import cn.partialy.pm.databinding.LayoutDownloadQualityBottomSheetBinding
 import cn.partialy.pm.model.DownloadQualityChoice
@@ -22,13 +20,12 @@ import cn.partialy.pm.model.SongType
 import cn.partialy.pm.model.playbackOptionsForSongType
 import cn.partialy.pm.model.playbackQualityChoiceFromKey
 import cn.partialy.pm.model.toPlaybackQualityKey
-import cn.partialy.pm.network.api.KgLiteQualityState
 import cn.partialy.pm.network.api.KgLiteSongQualitiesPayload
 import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.widget.PmLoadingAnimationView
 import cn.partialy.pm.utils.SettingsPrefs
-import com.google.android.material.bottomsheet.BottomSheetDialog
+import android.app.Dialog
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,11 +43,6 @@ sealed interface DefaultDownloadQualitySelection {
 internal fun Context.readMusicQualityAccessState(): MusicQualityAccessState {
     val session = AccountSessionStore.read(this)
     return MusicQualityAccessState(session.loggedIn, session.vipActive)
-}
-
-internal fun Context.openQualityRestrictionAction(access: MusicQualityAccessState) {
-    if (access.loggedIn) FeedbackActivity.startForQualityUnlock(this)
-    else LoginActivity.start(this)
 }
 
 internal fun effectivePlaybackQualityChoice(
@@ -88,9 +80,9 @@ internal fun qualitySourceDisplayName(context: Context, type: SongType): String 
 }
 
 /**
- * 酷狗概念版按需音质权限选择 Sheet：
+ * 酷狗概念版按需音质选择 Sheet：
  * - 打开时才请求 `GET /api/music/v2/kg-lite/song/qualities`，不预取；
- * - 渲染 available / locked / missing / unknown 四态；
+ * - available / locked 均保留可点且不标角标，missing 直接隐藏，unknown 标“状态未知”；
  * - 请求失败回落静态目录并提示未知；
  * - 切歌或关闭弹窗后取消协程并丢弃旧响应。
  */
@@ -100,12 +92,10 @@ suspend fun showKgLitePlaybackQualityPicker(
     selectedQualityKey: String?,
     isStillCurrentSong: () -> Boolean,
     loadQualities: suspend () -> Result<KgLiteSongQualitiesPayload>,
-    onLockedOptionClick: ((DownloadQualityOption) -> Unit)? = null,
-    onMissingOptionClick: ((DownloadQualityOption) -> Unit)? = null,
 ): DownloadQualityOption? {
     if (baseOptions.isEmpty()) return null
     return suspendCancellableCoroutine { cont ->
-        val dialog = PmBottomSheet.createDialog(context)
+        val dialog = PmBottomSheet.createAdaptiveDialog(context)
         val binding = LayoutBottomRadiusOptionsSheetBinding.inflate(dialog.layoutInflater)
         binding.bottomRadiusOptionsSheetTitle.text = context.getString(R.string.playback_quality)
 
@@ -158,7 +148,18 @@ suspend fun showKgLitePlaybackQualityPicker(
                 binding.bottomRadiusOptionsSheetContainer.addView(hintView)
             }
             val options = model.rows.map { it.option }
-            val states = model.rows.map { it.state }
+            if (options.isEmpty()) {
+                val emptyView = TextView(context).apply {
+                    text = context.getString(R.string.kgl_quality_empty)
+                    setTextColor(ContextCompat.getColor(context, R.color.search_text_secondary))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                    gravity = Gravity.CENTER
+                    val padV = (24 * density).toInt()
+                    setPadding(0, padV, 0, padV)
+                }
+                binding.bottomRadiusOptionsSheetContainer.addView(emptyView)
+                return
+            }
             val initialIndex = options.indexOfFirst {
                 it.choice.toPlaybackQualityKey() == selectedQualityKey && it.enabled
             }
@@ -178,33 +179,13 @@ suspend fun showKgLitePlaybackQualityPicker(
                     if (cont.isActive) cont.resume(picked)
                     dialog.dismiss()
                 },
-                onDisabledOptionClick = { option ->
-                    val rowIndex = options.indexOf(option)
-                    when (states.getOrNull(rowIndex)) {
-                        KgLiteQualityState.MISSING -> {
-                            if (onMissingOptionClick != null) {
-                                onMissingOptionClick(option)
-                            } else if (context is android.app.Activity) {
-                                PmMessage.warning(context, R.string.kgl_quality_state_missing, dialog = dialog)
-                            }
-                        }
-                        else -> {
-                            if (onLockedOptionClick != null) {
-                                dialog.dismiss()
-                                onLockedOptionClick(option)
-                            } else if (context is android.app.Activity) {
-                                PmMessage.warning(context, R.string.kgl_quality_state_locked, dialog = dialog)
-                            }
-                        }
-                    }
-                },
             )
         }
 
         dialog.setContentView(binding.root)
-        PmBottomSheet.applyNavigationBarInsetPadding(binding.root)
+        PmBottomSheet.applyAdaptiveNavigationBarInsetPadding(dialog, binding.root)
         dialog.setOnShowListener {
-            PmBottomSheet.configureExpanded(dialog, maxHeightFraction = 0.78f)
+            PmBottomSheet.configureAdaptiveExpanded(dialog, maxHeightFraction = 0.78f)
         }
         dialog.setOnDismissListener {
             dismissed = true
@@ -241,7 +222,6 @@ suspend fun showDefaultDownloadQualityPicker(
     askLabel: String,
     options: List<DownloadQualityOption>,
     selectedQualityKey: String? = null,
-    onRestrictedOptionClick: ((DownloadQualityOption) -> Unit)? = null,
 ): DefaultDownloadQualitySelection? {
     val sheetOptions = buildList {
         add(SettingsOption(id = MusicQualityAccessPolicy.DOWNLOAD_QUALITY_ASK, label = askLabel))
@@ -265,7 +245,7 @@ suspend fun showDefaultDownloadQualityPicker(
     return showBottomQualitySheet(
         context = context,
         title = title,
-        bindSelection = { dialog, container, onOptionClick ->
+        bindSelection = { _, container, onOptionClick ->
             OptionPickerRows.bindOptions(
                 context = context,
                 container = container,
@@ -273,15 +253,6 @@ suspend fun showDefaultDownloadQualityPicker(
                 selectedIndex = initialIndex,
                 allowNoSelection = false,
                 onOptionClick = onOptionClick,
-                onDisabledOptionClick = onRestrictedOptionClick?.let { action ->
-                    { picked ->
-                        val optionIndex = sheetOptions.indexOf(picked) - 1
-                        options.getOrNull(optionIndex)?.let { option ->
-                            dialog.dismiss()
-                            action(option)
-                        }
-                    }
-                },
             )
         },
         resolveConfirmed = { selectedIndex ->
@@ -305,7 +276,6 @@ suspend fun showDownloadQualityPicker(
     confirmText: CharSequence? = null,
     selectedQualityKey: String? = null,
     song: SongInfo? = null,
-    onRestrictedOptionClick: ((DownloadQualityOption) -> Unit)? = null,
 ): DownloadQualityOption? {
     if (options.isEmpty()) return null
     val initialIndex = options.indexOfFirst {
@@ -314,7 +284,7 @@ suspend fun showDownloadQualityPicker(
     return showBottomQualitySheet(
         context = context,
         title = title ?: context.getString(R.string.playback_quality),
-        bindSelection = { dialog, container, onOptionClick ->
+        bindSelection = { _, container, onOptionClick ->
             OptionPickerRows.bindQualityOptions(
                 context = context,
                 container = container,
@@ -322,12 +292,6 @@ suspend fun showDownloadQualityPicker(
                 selectedIndex = initialIndex,
                 allowNoSelection = initialIndex !in options.indices,
                 onOptionClick = onOptionClick,
-                onDisabledOptionClick = onRestrictedOptionClick?.let { action ->
-                    { option ->
-                        dialog.dismiss()
-                        action(option)
-                    }
-                },
             )
         },
         resolveConfirmed = { selectedIndex ->
@@ -339,10 +303,10 @@ suspend fun showDownloadQualityPicker(
 private suspend fun <T> showBottomQualitySheet(
     context: Context,
     title: CharSequence,
-    bindSelection: (BottomSheetDialog, LinearLayout, (Int, Boolean) -> Unit) -> OptionPickerRows,
+    bindSelection: (Dialog, LinearLayout, (Int, Boolean) -> Unit) -> OptionPickerRows,
     resolveConfirmed: (Int) -> T?,
 ): T? = suspendCancellableCoroutine { cont ->
-    val dialog = PmBottomSheet.createDialog(context)
+    val dialog = PmBottomSheet.createAdaptiveDialog(context)
     val binding = LayoutBottomRadiusOptionsSheetBinding.inflate(dialog.layoutInflater)
     binding.bottomRadiusOptionsSheetTitle.text = title
     var confirmed = false
@@ -358,9 +322,9 @@ private suspend fun <T> showBottomQualitySheet(
     }
 
     dialog.setContentView(binding.root)
-    PmBottomSheet.applyNavigationBarInsetPadding(binding.root)
+    PmBottomSheet.applyAdaptiveNavigationBarInsetPadding(dialog, binding.root)
     dialog.setOnShowListener {
-        PmBottomSheet.configureExpanded(dialog, maxHeightFraction = 0.78f)
+        PmBottomSheet.configureAdaptiveExpanded(dialog, maxHeightFraction = 0.78f)
     }
     dialog.setOnDismissListener {
         if (cont.isActive && !confirmed) cont.resume(null)
@@ -376,7 +340,6 @@ suspend fun showDownloadQualityConfirmDialog(
     options: List<DownloadQualityOption>,
     selectedQualityKey: String? = null,
     song: SongInfo? = null,
-    onRestrictedOptionClick: ((DownloadQualityOption) -> Unit)? = null,
 ): DownloadQualityOption? {
     if (options.isEmpty()) return null
     return suspendCancellableCoroutine { cont ->
@@ -392,7 +355,6 @@ suspend fun showDownloadQualityConfirmDialog(
         val initialIndex = options.indexOfFirst {
             it.choice.toPlaybackQualityKey() == selectedQualityKey
         }
-        val restrictedAction = onRestrictedOptionClick
         val selection = OptionPickerRows.bindQualityOptions(
             context = context,
             container = binding.downloadQualityOptionsContainer,
@@ -400,12 +362,6 @@ suspend fun showDownloadQualityConfirmDialog(
             selectedIndex = initialIndex,
             allowNoSelection = false,
             onOptionClick = null,
-            onDisabledOptionClick = if (restrictedAction == null) null else {
-                { option ->
-                    dialog.dismiss()
-                    restrictedAction(option)
-                }
-            },
         )
 
         var confirmed = false
@@ -422,9 +378,9 @@ suspend fun showDownloadQualityConfirmDialog(
         }
 
         dialog.setContentView(binding.root)
-        PmBottomSheet.applyNavigationBarInsetPadding(binding.root)
+        PmBottomSheet.applyAdaptiveNavigationBarInsetPadding(dialog, binding.root)
         dialog.setOnShowListener {
-            PmBottomSheet.configureExpanded(dialog, maxHeightFraction = 0.78f)
+            PmBottomSheet.configureAdaptiveExpanded(dialog, maxHeightFraction = 0.78f)
         }
         dialog.setOnDismissListener {
             if (cont.isActive && !confirmed) cont.resume(null)

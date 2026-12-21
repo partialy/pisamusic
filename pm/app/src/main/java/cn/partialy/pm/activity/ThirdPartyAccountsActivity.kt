@@ -87,7 +87,7 @@ class ThirdPartyAccountsActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         binding = ActivityThirdPartyAccountsBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
         super.onCreate(savedInstanceState)
         recreated = savedInstanceState != null
         val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
@@ -312,14 +312,24 @@ class ThirdPartyAccountsActivity : BaseActivity() {
         val webFallback: (() -> Unit)? = when (type) {
             SongType.WY -> {
                 {
-                    login.launch(WyWebPlaylistLoginActivity.loginIntent(this))
-                    PlaylistLoginNavTransitions.applyOpenFromCaller(this)
+                    val intent = WyWebPlaylistLoginActivity.loginIntent(this)
+                    if (AppActivityTransitions.canOpenDrawer(this)) {
+                        AppActivityTransitions.launchDrawerPage(this, login, intent)
+                    } else {
+                        login.launch(intent)
+                        PlaylistLoginNavTransitions.applyOpenFromCaller(this)
+                    }
                 }
             }
             SongType.QQ -> {
                 {
-                    login.launch(WyWebPlaylistLoginActivity.loginIntent(this, WebMusicLoginSource.QQ))
-                    PlaylistLoginNavTransitions.applyOpenFromCaller(this)
+                    val intent = WyWebPlaylistLoginActivity.loginIntent(this, WebMusicLoginSource.QQ)
+                    if (AppActivityTransitions.canOpenDrawer(this)) {
+                        AppActivityTransitions.launchDrawerPage(this, login, intent)
+                    } else {
+                        login.launch(intent)
+                        PlaylistLoginNavTransitions.applyOpenFromCaller(this)
+                    }
                 }
             }
             else -> null
@@ -493,10 +503,10 @@ class ThirdPartyAccountsActivity : BaseActivity() {
         private const val EXTRA_LOGIN_SOURCE = "third_party_login_source"
 
         fun start(context: Context, loginSource: SongType? = null) {
-            context.startActivity(Intent(context, ThirdPartyAccountsActivity::class.java).apply {
+            val intent = Intent(context, ThirdPartyAccountsActivity::class.java).apply {
                 loginSource?.let { putExtra(EXTRA_LOGIN_SOURCE, it.name) }
-            })
-            AppActivityTransitions.applyForward(context)
+            }
+            AppActivityTransitions.startDrawerPage(context, intent, useMiniPlayerTransition = false)
         }
     }
 }

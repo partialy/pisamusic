@@ -145,6 +145,45 @@
                         android:minHeight="48dp" />
                 </LinearLayout>
                 <LinearLayout
+                    android:id="@+id/lyricSettingsFontRow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/lyric_font_title"
+                        android:textAppearance="@style/TextAppearance.Material3.BodyLarge"
+                        android:textSize="15sp"
+                        android:textColor="?attr/colorOnSurface" />
+                    <TextView
+                        android:id="@+id/lyricSettingsFontValue"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:textAppearance="@style/TextAppearance.Material3.BodyMedium"
+                        android:textColor="@color/settings_row_value_faded_primary"
+                        android:textSize="14sp"
+                        tools:text="系统默认" />
+                    <androidx.appcompat.widget.AppCompatImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:layout_marginStart="4dp"
+                        android:contentDescription="@null"
+                        android:importantForAccessibility="no"
+                        app:srcCompat="@drawable/ic_chevron_right_24"
+                        app:tint="@color/colorOnBgSecond"
+                        app:tintMode="src_in" />
+                </LinearLayout>
+                <LinearLayout
                     android:id="@+id/lyricSettingsStyleRow"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -457,6 +496,16 @@
                     android:textSize="15sp"
                     android:textColor="?attr/colorOnSurface" />
                 <cn.partialy.pm.ui.widget.PmSwitch
+                    android:id="@+id/lyricSettingsAllBoldSwitch"
+                    style="@style/Widget.Pm.SettingsSwitch"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:text="@string/lyric_settings_all_bold"
+                    android:textAppearance="@style/TextAppearance.Material3.BodyLarge"
+                    android:textSize="15sp"
+                    android:textColor="?attr/colorOnSurface" />
+                <cn.partialy.pm.ui.widget.PmSwitch
                     android:id="@+id/lyricSettingsCurrentEnlargedSwitch"
                     style="@style/Widget.Pm.SettingsSwitch"
                     android:layout_width="match_parent"
@@ -580,6 +629,54 @@
                     android:max="100"
                     tools:progress="85"
                     android:contentDescription="@string/lyric_settings_inactive_opacity" />
+                <cn.partialy.pm.ui.widget.PmSwitch
+                    android:id="@+id/lyricSettingsInactiveBlurSwitch"
+                    style="@style/Widget.Pm.SettingsSwitch"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:minHeight="48dp"
+                    android:text="@string/lyric_settings_inactive_blur"
+                    android:textAppearance="@style/TextAppearance.Material3.BodyLarge"
+                    android:textSize="15sp"
+                    android:textColor="?attr/colorOnSurface" />
+                <LinearLayout
+                    android:id="@+id/lyricSettingsBlurStrengthContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:orientation="vertical">
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="@string/lyric_settings_inactive_blur_strength"
+                            android:textAppearance="@style/TextAppearance.Material3.LabelLarge"
+                            android:textColor="?attr/colorOnSurfaceVariant" />
+                        <TextView
+                            android:id="@+id/lyricSettingsBlurStrengthValueText"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textAppearance="@style/TextAppearance.Material3.BodyMedium"
+                            android:textColor="?attr/colorPrimary"
+                            android:textStyle="bold"
+                            tools:text="3" />
+                    </LinearLayout>
+                    <SeekBar
+                        android:id="@+id/lyricSettingsBlurStrengthSlider"
+                        style="@style/Widget.Pm.LyricSettings.SeekBar"
+                        android:layout_width="match_parent"
+                        android:layout_height="32dp"
+                        android:layout_marginTop="8dp"
+                        android:max="5"
+                        tools:progress="2"
+                        android:contentDescription="@string/lyric_settings_inactive_blur_strength" />
+                </LinearLayout>
             </LinearLayout>
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>

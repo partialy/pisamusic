@@ -4,6 +4,7 @@ import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
@@ -28,7 +29,8 @@ class HomePlaylistGridAdapter(
             val horizontalPadding = parent.resources.getDimensionPixelSize(R.dimen.pm_page_content_start) * 2
             screenW - horizontalPadding
         }
-        val itemW = max(1, availableWidth / 3)
+        val spanCount = ((parent as? RecyclerView)?.layoutManager as? GridLayoutManager)?.spanCount?.coerceAtLeast(1) ?: 3
+        val itemW = max(1, availableWidth / spanCount)
         val coverSize = max(1, itemW - binding.root.paddingStart - binding.root.paddingEnd)
         binding.root.layoutParams = RecyclerView.LayoutParams(itemW, RecyclerView.LayoutParams.WRAP_CONTENT)
         // 纵向网格卡片高度为 WRAP_CONTENT，必须固定封面为正方形高度，避免被占位图或大图固有高度撑高整行。

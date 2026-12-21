@@ -13,15 +13,35 @@ import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.databinding.ItemHomeRecommendPlaylistBinding
 import cn.partialy.pm.model.HomeRecommendPlaylist
 import cn.partialy.pm.model.toCanonicalSource
+import cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics
 import cn.partialy.pm.utils.SongCoverUrl
 import coil.load
-import kotlin.math.max
 
 class HomeRecommendPlaylistAdapter(
     private val onItemClick: (HomeRecommendPlaylist) -> Unit,
 ) : ListAdapter<HomeRecommendPlaylist, HomeRecommendPlaylistAdapter.Vh>(Diff) {
     private var showSkeleton = false
     private val skeletonCount = 6
+    private var containerWidthPx = 0
+
+    fun updateContainerWidth(widthPx: Int) {
+        if (widthPx <= 0 || containerWidthPx == widthPx) return
+        containerWidthPx = widthPx
+        notifyDataSetChanged()
+    }
+
+    private fun resolveItemWidthPx(view: View): Int {
+        val containerW = containerWidthPx.takeIf { it > 0 }
+            ?: (view.parent as? View)?.measuredWidth?.takeIf { it > 0 }
+            ?: view.measuredWidth.takeIf { it > 0 }
+            ?: view.resources.displayMetrics.widthPixels
+        return PmAdaptiveMetrics.computeHomeRecommendPlaylistCardWidthPx(
+            containerWidthPx = containerW,
+            isLandscape = PmAdaptiveMetrics.isLandscape(view.context),
+            isTablet = PmAdaptiveMetrics.isTablet(view.context),
+            density = view.resources.displayMetrics.density,
+        )
+    }
 
     fun showSkeleton() {
         if (showSkeleton) return
@@ -37,13 +57,21 @@ class HomeRecommendPlaylistAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Vh {
         val binding = ItemHomeRecommendPlaylistBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-        val screenW = parent.resources.displayMetrics.widthPixels
-        val itemW = max(1, (screenW * 0.3f).toInt())
+        if (containerWidthPx <= 0 && parent.measuredWidth > 0) {
+            containerWidthPx = parent.measuredWidth
+        }
+        val itemW = resolveItemWidthPx(parent)
         binding.root.layoutParams = RecyclerView.LayoutParams(itemW, RecyclerView.LayoutParams.MATCH_PARENT)
         return Vh(binding, onItemClick)
     }
 
     override fun onBindViewHolder(holder: Vh, position: Int) {
+        val targetW = resolveItemWidthPx(holder.itemView)
+        val lp = holder.itemView.layoutParams
+        if (lp != null && lp.width != targetW) {
+            lp.width = targetW
+            holder.itemView.layoutParams = lp
+        }
         if (showSkeleton) {
             holder.bindSkeleton()
         } else {

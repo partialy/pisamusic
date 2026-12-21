@@ -33,6 +33,7 @@ import cn.partialy.pm.ui.playlistdetail.PlaylistDetailContentAdapter
 import cn.partialy.pm.ui.playlistdetail.PlaylistDetailHeaderController
 import cn.partialy.pm.ui.playlistdetail.PlaylistDetailInteractionController
 import cn.partialy.pm.ui.playlistdetail.PlaylistHeaderArtwork
+import cn.partialy.pm.ui.search.HostSearchOverlayController
 import cn.partialy.pm.ui.widget.observeSongListPlaybackState
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
 import dagger.hilt.android.AndroidEntryPoint
@@ -54,6 +55,7 @@ class LovedSongsPlaylistActivity : BaseDownloadActivity() {
     private lateinit var contentAdapter: PlaylistDetailContentAdapter
     private val batchLongPressGuard = cn.partialy.pm.ui.playlistdetail.BatchLongPressGuard()
     private lateinit var interactionController: PlaylistDetailInteractionController
+    private lateinit var searchOverlay: HostSearchOverlayController
 
     private fun createContentAdapter() = PlaylistDetailContentAdapter(
         onSongClick = ::playFromSong,
@@ -72,7 +74,7 @@ class LovedSongsPlaylistActivity : BaseDownloadActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityPlaylistDetailBinding.inflate(layoutInflater)
         headerController = PlaylistDetailHeaderController(binding.playlistHeader)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
 
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = false, lightNavigationBarIcons = true)
 
@@ -121,6 +123,22 @@ class LovedSongsPlaylistActivity : BaseDownloadActivity() {
         val playAll: () -> Unit = {
             contentAdapter.currentSongs.takeIf { it.isNotEmpty() }?.let(musicController::setPlayList)
         }
+        searchOverlay = HostSearchOverlayController.forSongs(
+            activity = this,
+            binding = binding.searchOverlay,
+            musicController = musicController,
+            underlyingViews = listOf(binding.playlistAppBar, binding.recyclerView, binding.headerBar),
+            isSongLiked = { loveManager.isSongInLoveList(it) },
+            onSongClick = ::playFromSong,
+            onPlayAll = { playAll() },
+            onLoveClick = { loveManager.toggleLikeStatus(it) },
+            onMoreClick = ::openSongMoreMenu,
+            onVisibilityChanged = { visible ->
+                if (::interactionController.isInitialized) {
+                    interactionController.setSearchOverlayVisible(visible)
+                }
+            },
+        )
         interactionController = PlaylistDetailInteractionController.attach(
             activity = this,
             binding = binding,
@@ -128,8 +146,15 @@ class LovedSongsPlaylistActivity : BaseDownloadActivity() {
             contentAdapter = contentAdapter,
             onPlayAll = playAll,
             onToggleCollect = {},
-            onSearchRequested = { LovedSongsSearchActivity.start(this) },
+            onSearchRequested = {
+                searchOverlay.open(
+                    hint = getString(R.string.loved_songs_search_hint),
+                    songs = contentAdapter.currentSongs,
+                    emptyMessageRes = R.string.loved_songs_empty_hint,
+                )
+            },
             onBatchRequested = { LovedSongsManagementActivity.start(this) },
+            searchOverlay = searchOverlay,
         )
 
         binding.stickyPlayAllBar.sortPlaylistButton.setOnClickListener { anchor ->
@@ -161,6 +186,7 @@ class LovedSongsPlaylistActivity : BaseDownloadActivity() {
                         trackCountText = getString(R.string.playlist_track_count_compact, songs.size),
                     )
                     contentAdapter.setStaticSongs(songs, R.string.loved_songs_empty_hint)
+                    searchOverlay.updateSongs(songs, R.string.loved_songs_empty_hint)
                 }
             }
         }
@@ -197,6 +223,7 @@ class LovedSongsPlaylistActivity : BaseDownloadActivity() {
 
     override fun onDestroy() {
         sorting.dismiss()
+        if (::searchOverlay.isInitialized) searchOverlay.dispose()
         if (::interactionController.isInitialized) interactionController.dispose()
         if (::headerController.isInitialized) headerController.dispose()
         miniPlayerBinder?.onDestroy()
@@ -206,7 +233,11 @@ class LovedSongsPlaylistActivity : BaseDownloadActivity() {
 
     companion object {
         fun start(context: Context) {
-            AppActivityTransitions.startMiniPlayerPage(context, Intent(context, LovedSongsPlaylistActivity::class.java))
+            AppActivityTransitions.startDrawerPage(
+                context,
+                Intent(context, LovedSongsPlaylistActivity::class.java),
+                useMiniPlayerTransition = true,
+            )
         }
     }
 }

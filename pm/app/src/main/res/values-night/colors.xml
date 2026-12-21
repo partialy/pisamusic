@@ -376,6 +376,7 @@
 
     <!-- 「我的」页面焕新版（对齐 UI_DESIGN_SPEC.md 秩序多彩与羽化磨砂 · 深色） -->
     <color name="mine_refreshed_canvas_bg">#111318</color>
+    <color name="mine_refreshed_canvas_elevated">#1A1D24</color>
     <color name="mine_refreshed_surface_muted">#1E222B</color>
     <color name="mine_refreshed_hairline">#12FFFFFF</color>
     <color name="mine_refreshed_text_primary">#F4F6FB</color>
@@ -383,6 +384,7 @@
     <color name="mine_refreshed_text_tertiary">#6A7282</color>
     <color name="mine_refreshed_brand">#38BDF8</color>
     <color name="mine_refreshed_brand_soft">#2938BDF8</color>
+    <color name="mine_refreshed_brand_dashed">#6638BDF8</color>
     <color name="mine_refreshed_card_ripple">#1AFFFFFF</color>
     <color name="mine_refreshed_search_bg_stuck">#17FFFFFF</color>
     <color name="mine_refreshed_search_stroke_stuck">#24FFFFFF</color>

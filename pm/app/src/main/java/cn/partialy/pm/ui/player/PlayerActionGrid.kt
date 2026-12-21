@@ -1,5 +1,6 @@
 package cn.partialy.pm.ui.player
 
+import android.app.Dialog
 import android.content.res.ColorStateList
 import android.util.TypedValue
 import android.view.Gravity
@@ -13,10 +14,10 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import cn.partialy.pm.R
 import cn.partialy.pm.model.SongInfo
+import cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics
 import cn.partialy.pm.ui.comment.dp
 import cn.partialy.pm.ui.dialog.PmBottomSheet
 import cn.partialy.pm.ui.dialog.SongInfoHeaderBinder
-import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.divider.MaterialDivider
 
@@ -30,8 +31,10 @@ object PlayerActionGrid {
         val onClick: () -> Unit,
     )
 
-    fun show(activity: FragmentActivity, song: SongInfo, sections: List<List<Item>>): BottomSheetDialog {
-        val dialog = PmBottomSheet.createDialog(activity)
+    fun show(activity: FragmentActivity, song: SongInfo, sections: List<List<Item>>): Dialog {
+        val isLandscape = PmAdaptiveMetrics.isLandscape(activity)
+        val columns = if (isLandscape) 3 else 4
+        val dialog = PmBottomSheet.createAdaptiveDialog(activity)
         val root = activity.layoutInflater.inflate(R.layout.layout_action_menu_bottom_sheet, null)
         SongInfoHeaderBinder.bind(root, song)
         val container = root.findViewById<LinearLayout>(R.id.actionMenuItemsContainer)
@@ -48,7 +51,7 @@ object PlayerActionGrid {
         var action: (() -> Unit)? = null
         sections.forEachIndexed { index, items ->
             if (index > 0) groups.addView(MaterialDivider(activity))
-            items.chunked(4).forEach { cells ->
+            items.chunked(columns).forEach { cells ->
                 val row = LinearLayout(activity)
                 cells.forEach { item ->
                     val cell = TextView(activity).apply {
@@ -67,13 +70,13 @@ object PlayerActionGrid {
                                 if (item.emphasis) ContextCompat.getColor(activity, R.color.red) else normalColor,
                             )
                         }
-                        val surface = TypedValue()
-                        if (context.theme.resolveAttribute(android.R.attr.selectableItemBackground, surface, true)) {
-                            setBackgroundResource(surface.resourceId)
-                        }
-                        if (item.enabled) setOnClickListener {
-                            action = item.onClick
-                            dialog.dismiss()
+                        background = null
+                        if (item.enabled) {
+                            PlayerPressScale.attach(this, pressedScale = 0.92f)
+                            setOnClickListener {
+                                action = item.onClick
+                                dialog.dismiss()
+                            }
                         }
                         isEnabled = item.enabled
                         isFocusable = item.enabled
@@ -81,14 +84,14 @@ object PlayerActionGrid {
                     }
                     row.addView(cell, LinearLayout.LayoutParams(0, -2, 1f))
                 }
-                repeat(4 - cells.size) { row.addView(Space(activity), LinearLayout.LayoutParams(0, 0, 1f)) }
+                repeat(columns - cells.size) { row.addView(Space(activity), LinearLayout.LayoutParams(0, 0, 1f)) }
                 groups.addView(row)
             }
         }
         dialog.setContentView(root)
-        PmBottomSheet.applyNavigationBarInsetPadding(root)
+        PmBottomSheet.applyAdaptiveNavigationBarInsetPadding(dialog, root)
         dialog.setOnShowListener {
-            PmBottomSheet.configureExpanded(dialog)
+            PmBottomSheet.configureAdaptiveExpanded(dialog)
             root.requestApplyInsets()
         }
         dialog.setOnDismissListener {

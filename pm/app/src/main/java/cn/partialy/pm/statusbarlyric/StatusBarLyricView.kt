@@ -14,6 +14,8 @@ import android.view.View
 import cn.partialy.pm.ui.player.LyricAlignment
 import cn.partialy.pm.ui.player.LyricDisplayStyle
 import cn.partialy.pm.ui.player.LyricPreviewSamples
+import cn.partialy.pm.ui.player.font.ActiveLyricTypeface
+import cn.partialy.pm.ui.player.font.LyricFontManager
 import cn.partialy.pm.ui.player.lyricstyle.*
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -33,6 +35,8 @@ class StatusBarLyricView @JvmOverloads constructor(
     private val scheduler = StatusBarLyricFrameScheduler(this)
     private var prefs = StatusBarLyricPrefs.DEFAULT
     private var effects = StatusBarLyricEffectConfigRepository.DEFAULT
+    private var activeFont: ActiveLyricTypeface = LyricFontManager.getInstance(context).currentActiveTypeface()
+    private var appliedFontVersion = -1L
     private var geometry: StatusBarLyricMetrics? = null
     private var geometryHeight = -1
     private var densityDpi = 0
@@ -68,13 +72,18 @@ class StatusBarLyricView @JvmOverloads constructor(
         val animate = ValueAnimator.areAnimatorsEnabled()
         val dm = resources.displayMetrics
         val scale = resources.configuration.fontScale
+        val latestFont = LyricFontManager.getInstance(context).currentActiveTypeface()
+        val fontChanged = appliedFontVersion != latestFont.version
         val changed = prefs != config || effects != effectConfig || systemAnimations != animate ||
-            geometryHeight != screenHeight || densityDpi != dm.densityDpi || fontScale != scale
+            geometryHeight != screenHeight || densityDpi != dm.densityDpi || fontScale != scale || fontChanged
         provider = source
         if (!changed) geometry?.let { return it }
         geometryHeight = screenHeight
         densityDpi = dm.densityDpi
         fontScale = scale
+        activeFont = latestFont
+        appliedFontVersion = latestFont.version
+        if (fontChanged) engine.clearCache()
         if (changed) clearLines()
         prefs = config
         effects = effectConfig
@@ -84,6 +93,7 @@ class StatusBarLyricView @JvmOverloads constructor(
         displayStyle = LyricDisplayStyle.DEFAULT.copy(textSizeSp = StatusBarLyricPrefs.fontSizeSp(prefs.fontSizeLevel),
             normalColorArgb = resolved.unsung, currentColorArgb = resolved.sung,
             currentLineEnlarged = false, wordScaleEnabled = false, alignment = LyricAlignment.START)
+        activeFont.applyToPaint(paint, wantBold = true)
         paint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,
             StatusBarLyricPrefs.fontSizeSp(config.fontSizeLevel), resources.displayMetrics)
         val density = resources.displayMetrics.density

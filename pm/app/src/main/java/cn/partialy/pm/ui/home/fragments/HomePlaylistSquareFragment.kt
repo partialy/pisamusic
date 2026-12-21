@@ -23,6 +23,7 @@ import cn.partialy.pm.activity.MainActivity
 import cn.partialy.pm.activity.PlaylistDetailActivity
 import cn.partialy.pm.databinding.FragmentHomePlaylistSquareBinding
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics
 import cn.partialy.pm.ui.home.adapters.HomePlaylistGridAdapter
 import cn.partialy.pm.ui.home.refreshed.HomeRefreshedAppearanceObserver
 import cn.partialy.pm.ui.home.refreshed.HomeRefreshedTabHost
@@ -50,6 +51,7 @@ class HomePlaylistSquareFragment : Fragment(), HomeRefreshedAppearanceObserver {
     private lateinit var adapter: HomePlaylistGridAdapter
     private var sourcePopup: PmAnchoredPopupHandle? = null
     private var categoryPopup: PmAnchoredPopupHandle? = null
+    private var horizontalSafeInsets: Pair<Int, Int> = 0 to 0
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -97,6 +99,12 @@ class HomePlaylistSquareFragment : Fragment(), HomeRefreshedAppearanceObserver {
         binding.root.setBackgroundColor(Color.TRANSPARENT)
         binding.playlistRecyclerView.updatePadding(bottom = fallbackBottomPadPx)
         binding.playlistRecyclerView.applyAppearanceFromPrefs()
+        binding.root.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
+            if (_binding != null && (r - l != oldR - oldL || b - t != oldB - oldT)) {
+                applyRefreshedHorizontalPadding()
+            }
+        }
+        applyRefreshedHorizontalPadding()
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
@@ -111,6 +119,51 @@ class HomePlaylistSquareFragment : Fragment(), HomeRefreshedAppearanceObserver {
                         )
                     }
                 }
+                launch {
+                    host.horizontalSafeInsetFlow.collectLatest { safeInsets ->
+                        horizontalSafeInsets = safeInsets
+                        applyRefreshedHorizontalPadding()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun applyRefreshedHorizontalPadding() {
+        val b = _binding ?: return
+        val ctx = context ?: return
+        if (parentFragment !is HomeRefreshedTabHost) return
+        val dm = resources.displayMetrics
+        val density = dm.density
+        val rootW = b.root.width.takeIf { it > 0 } ?: dm.widthPixels
+        val rootH = b.root.height.takeIf { it > 0 } ?: dm.heightPixels
+        val useTabletWidePad = PmAdaptiveMetrics.shouldUseTabletWideHorizontalPadding(
+            containerWidthPx = rootW,
+            windowHeightPx = rootH,
+            isLandscape = PmAdaptiveMetrics.isLandscape(ctx),
+            density = density,
+        )
+        val dpInt = { v: Int -> (v * density).roundToInt() }
+        val baseListHPx = resources.getDimensionPixelSize(R.dimen.pm_page_content_start)
+        val (safeLeft, safeRight) = horizontalSafeInsets
+        val filterPad = if (useTabletWidePad) dpInt(PmAdaptiveMetrics.TABLET_WIDE_HORIZONTAL_PADDING_DP) else dpInt(16)
+        b.refreshedFilterBar.updatePadding(
+            left = filterPad + safeLeft,
+            right = filterPad + safeRight,
+        )
+        // 卡片自带 paddingEnd=8dp，平板横屏右侧收紧为 28dp 即可与顶部 36dp 视觉对齐。
+        val listLeft = (if (useTabletWidePad) dpInt(PmAdaptiveMetrics.TABLET_WIDE_HORIZONTAL_PADDING_DP) else baseListHPx) + safeLeft
+        val listRight = (if (useTabletWidePad) dpInt(PmAdaptiveMetrics.TABLET_WIDE_HORIZONTAL_PADDING_DP - 8) else baseListHPx) + safeRight
+        if (b.playlistRecyclerView.paddingLeft != listLeft ||
+            b.playlistRecyclerView.paddingRight != listRight
+        ) {
+            b.playlistRecyclerView.updatePadding(
+                left = listLeft,
+                right = listRight,
+            )
+            b.playlistRecyclerView.recycledViewPool.clear()
+            if (::adapter.isInitialized && adapter.itemCount > 0) {
+                adapter.notifyDataSetChanged()
             }
         }
     }
@@ -142,8 +195,15 @@ class HomePlaylistSquareFragment : Fragment(), HomeRefreshedAppearanceObserver {
             )
         }
         binding.playlistRecyclerView.apply {
-            layoutManager = GridLayoutManager(context, 3)
+            val gridLm = GridLayoutManager(context, 3)
+            layoutManager = gridLm
             adapter = this@HomePlaylistSquareFragment.adapter
+            cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics.attachAdaptiveGrid(
+                recyclerView = this,
+                layoutManager = gridLm,
+                portraitSpan = 3,
+                minCardWidthDp = 152,
+            )
             addOnScrollListener(object : RecyclerView.OnScrollListener() {
                 override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                     super.onScrolled(recyclerView, dx, dy)
@@ -314,6 +374,7 @@ class HomePlaylistSquareFragment : Fragment(), HomeRefreshedAppearanceObserver {
         sourcePopup = null
         categoryPopup?.dismissImmediate()
         categoryPopup = null
+        horizontalSafeInsets = 0 to 0
         super.onDestroyView()
         _binding = null
     }

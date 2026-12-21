@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.view.View
 import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.LifecycleCoroutineScope
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.util.UnstableApi
 import cn.partialy.pm.R
@@ -32,6 +33,7 @@ import cn.partialy.pm.player.songIdentityKey
 import cn.partialy.pm.ui.dialog.GuestPlaybackQuotaDialog
 import cn.partialy.pm.ui.dialog.ShareBottomSheet
 import cn.partialy.pm.ui.dialog.SleepTimerBottomSheet
+import cn.partialy.pm.ui.player.PlayerPressScale
 import cn.partialy.pm.ui.dialog.SongMoreMenu
 import cn.partialy.pm.ui.dialog.displayPlaybackQualityChoice
 import cn.partialy.pm.ui.dialog.readMusicQualityAccessState
@@ -51,7 +53,7 @@ import cn.partialy.pm.utils.LyricDisplayPrefs
 import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.utils.loveUtil.LoveManager
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
-import com.google.android.material.bottomsheet.BottomSheetDialog
+import android.app.Dialog
 import kotlinx.coroutines.launch
 
 /**
@@ -68,25 +70,29 @@ internal class PlayerControlsController(
     private val playlistCollectionManager: PlaylistCollectionManager,
     private val kgLiteRepository: cn.partialy.pm.network.repository.KgLiteRepository,
     private val onClosePlayer: () -> Unit,
+    private val onToggleOrientation: () -> Unit = {},
     private val onOpenListenTogether: () -> Unit,
     private val onOpenQueue: () -> Unit,
     private val onDownloadSong: (SongInfo) -> Unit,
     private val onLyricSettingsChanged: () -> Unit,
     private val onKeepScreenOnChanged: () -> Unit,
+    private val onLandscapeImmersiveSettingsChanged: () -> Unit = {},
+    private val onPlayerInterfaceStyleChanged: () -> Unit = {},
     private val onOpenLyricParser: (SongInfo) -> Unit,
     private val hasLyricMatch: (SongInfo) -> Boolean,
     private val onOpenLyricMatch: (SongInfo) -> Unit,
     private val onRemoveLyricMatch: (SongInfo) -> Unit,
     private val onButtonTap: (slot: String, centerX: Float, centerY: Float) -> Unit = { _, _, _ -> },
+    private val scope: LifecycleCoroutineScope = activity.lifecycleScope,
 ) {
     private lateinit var playbackButtonStateRenderer: PlaybackButtonStateRenderer
     private lateinit var buttonThemeBinder: PlayerButtonThemeBinder
     private val progressController = PlayerProgressController(
         binding, musicController.playbackClockSnapshot, listenTogetherManager::requestSeek,
     )
-    private var playerActionsDialog: BottomSheetDialog? = null
-    private var playbackSettingsDialog: BottomSheetDialog? = null
-    private var playbackTuningDialog: BottomSheetDialog? = null
+    private var playerActionsDialog: Dialog? = null
+    private var playbackSettingsDialog: Dialog? = null
+    private var playbackTuningDialog: Dialog? = null
 
     @OptIn(UnstableApi::class)
     fun setup() {
@@ -99,12 +105,14 @@ internal class PlayerControlsController(
         )
 
         binding.collapseButton.setOnClickListener { onClosePlayer() }
+        binding.rotateButton.setOnClickListener { onToggleOrientation() }
 
         binding.shareButton.setOnClickListener {
             musicController.currentSong.value?.takeIf { MusicSourceRuntime.canShareSong(it.type, it.id) }
                 ?.let { ShareBottomSheet.showSong(activity, it) }
         }
         binding.listenTogetherChip.setOnClickListener { onOpenListenTogether() }
+        PlayerPressScale.attach(binding.listenTogetherChip, pressedScale = 0.92f)
         binding.listenTogetherButton.setOnClickListener { onOpenListenTogether() }
         binding.playerActionsButton.setOnClickListener { openPlayerActions() }
 
@@ -160,7 +168,7 @@ internal class PlayerControlsController(
 
         updatePlayModeIcon()
 
-        activity.lifecycleScope.launch {
+        scope.launch {
             musicController.playbackTuningState.collect { state ->
                 val adjustment = state.activeAdjustment()
                 val label = adjustment?.let { (speed, pitch) ->
@@ -179,17 +187,17 @@ internal class PlayerControlsController(
                 binding.playbackTuningLabel.visibility = if (label == null) View.INVISIBLE else View.VISIBLE
             }
         }
-        activity.lifecycleScope.launch {
+        scope.launch {
             audioEffectsManager.state.collect { state ->
                 updateAudioEffectsButtonColor(state.enabled)
             }
         }
-        activity.lifecycleScope.launch {
+        scope.launch {
             loveManager.loveListFlow.collect {
                 musicController.currentSong.value?.let { syncLoveButton(it) }
             }
         }
-        activity.lifecycleScope.launch {
+        scope.launch {
             listenTogetherManager.state.collect { state ->
                 if (::buttonThemeBinder.isInitialized) {
                     buttonThemeBinder.updateListenTogetherState(state.room != null)
@@ -241,6 +249,11 @@ internal class PlayerControlsController(
         }
     }
 
+    fun hasOpenDialogs(): Boolean =
+        playerActionsDialog?.isShowing == true ||
+            playbackSettingsDialog?.isShowing == true ||
+            playbackTuningDialog?.isShowing == true
+
     fun dismissDialogs() {
         playerActionsDialog?.dismiss()
         playerActionsDialog = null
@@ -259,7 +272,13 @@ internal class PlayerControlsController(
 
     private fun openPlaybackSettings() {
         if (activity.isFinishing || activity.isDestroyed || playbackSettingsDialog?.isShowing == true) return
-        playbackSettingsDialog = PlaybackSettingsSheet.show(activity, musicController, onKeepScreenOnChanged) {
+        playbackSettingsDialog = PlaybackSettingsSheet.show(
+            activity = activity,
+            musicController = musicController,
+            onKeepScreenOnChanged = onKeepScreenOnChanged,
+            onLandscapeImmersiveSettingsChanged = onLandscapeImmersiveSettingsChanged,
+            onPlayerInterfaceStyleChanged = onPlayerInterfaceStyleChanged,
+        ) {
             playbackSettingsDialog = null
         }
     }

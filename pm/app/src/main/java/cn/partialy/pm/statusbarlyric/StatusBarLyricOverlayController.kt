@@ -26,6 +26,8 @@ import cn.partialy.pm.lyric.LocalLyricMatchRepository
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.player.MusicController
 import cn.partialy.pm.ui.player.LyricPreviewSamples
+import cn.partialy.pm.ui.player.font.ActiveLyricTypeface
+import cn.partialy.pm.ui.player.font.LyricFontManager
 import cn.partialy.pm.ui.player.lyricstyle.KaraokeInterlude
 import cn.partialy.pm.ui.player.lyricstyle.LyricEffectConfig
 import cn.partialy.pm.utils.LyricDisplayPrefs
@@ -84,6 +86,9 @@ class StatusBarLyricOverlayController @Inject constructor(
         effects = it
         scheduleConfigRender()
     }
+    private val fontListener: (ActiveLyricTypeface) -> Unit = {
+        scheduleConfigRender()
+    }
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             resumeGeneration++
@@ -133,6 +138,7 @@ class StatusBarLyricOverlayController @Inject constructor(
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         StatusBarLyricPrefs.prefs(context).registerOnSharedPreferenceChangeListener(prefListener)
         StatusBarLyricEffectConfigRepository.addListener(effectListener)
+        LyricFontManager.getInstance(context).addListener(fontListener)
         screenReceiverRegistered = runCatching {
             ContextCompat.registerReceiver(context, screenReceiver, IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_OFF)
@@ -149,6 +155,7 @@ class StatusBarLyricOverlayController @Inject constructor(
         if (serviceActive || settingsPreviewActive) return false
         StatusBarLyricPrefs.prefs(context).unregisterOnSharedPreferenceChangeListener(prefListener)
         StatusBarLyricEffectConfigRepository.removeListener(effectListener)
+        LyricFontManager.getInstance(context).removeListener(fontListener)
         main.removeCallbacks(renderConfig)
         if (screenReceiverRegistered) {
             runCatching { context.unregisterReceiver(screenReceiver) }

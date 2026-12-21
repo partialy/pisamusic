@@ -58,7 +58,7 @@ class CloudMusicSearchActivity : BaseDownloadActivity() {
         super.onCreate(savedInstanceState)
         shouldRequestInitialFocus = savedInstanceState == null
         binding = ActivityLovedSongsSearchBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState, onDrawerEntered = ::requestInitialSearchFocus)
 
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = true, lightNavigationBarIcons = true)
         applyInsets()
@@ -79,6 +79,10 @@ class CloudMusicSearchActivity : BaseDownloadActivity() {
 
     override fun onEnterAnimationComplete() {
         super.onEnterAnimationComplete()
+        if (!isInActivityDrawer) requestInitialSearchFocus()
+    }
+
+    private fun requestInitialSearchFocus() {
         if (!shouldRequestInitialFocus) return
         shouldRequestInitialFocus = false
         binding.searchInput.post {
@@ -261,7 +265,11 @@ class CloudMusicSearchActivity : BaseDownloadActivity() {
         private const val LOAD_MORE_THRESHOLD = 5
 
         fun start(context: Context) {
-            AppActivityTransitions.startMiniPlayerPage(context, Intent(context, CloudMusicSearchActivity::class.java))
+            AppActivityTransitions.startDrawerPage(
+                context,
+                Intent(context, CloudMusicSearchActivity::class.java),
+                useMiniPlayerTransition = true,
+            )
         }
     }
 }

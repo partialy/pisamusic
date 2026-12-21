@@ -5,19 +5,24 @@ import android.graphics.Color
 import cn.partialy.pm.lyric.SecondaryLyricMode
 import cn.partialy.pm.ui.player.LyricAlignment
 import cn.partialy.pm.ui.player.LyricDisplayStyle
+import cn.partialy.pm.ui.player.LyricSettingsScope
 
 object LyricDisplayPrefs {
     private const val PREFS_NAME = "lyric_display"
+    private const val PREFS_NAME_APPLE_MUSIC = "lyric_display_apple_music"
     private const val KEY_TEXT_SIZE_SP = "text_size_sp"
     private const val KEY_NORMAL_COLOR_RGB = "normal_color_rgb"
     private const val KEY_CURRENT_COLOR_ARGB = "current_color_argb"
     private const val KEY_CURRENT_BOLD = "current_bold"
+    private const val KEY_ALL_LINES_BOLD = "all_lines_bold"
     private const val KEY_CURRENT_ENLARGED = "current_enlarged"
     private const val KEY_CURRENT_ENLARGED_DX = "current_enlarged_dx"
     private const val KEY_WORD_SCALE_ENABLED = "word_scale_enabled"
     private const val KEY_COVER_LYRIC_PARTICLE_ENABLED = "cover_lyric_particle_enabled"
     private const val KEY_OUTRO_EFFECT_ENABLED = "lyric_outro_effect_enabled"
     private const val KEY_INACTIVE_OPACITY_PERCENT = "inactive_opacity_percent"
+    private const val KEY_INACTIVE_BLUR_ENABLED = "inactive_blur_enabled"
+    private const val KEY_INACTIVE_BLUR_STRENGTH = "inactive_blur_strength"
     private const val KEY_ALIGNMENT = "alignment"
     private const val KEY_USE_WORD_LYRIC = "use_word_lyric"
     private const val KEY_SECONDARY_LYRIC_MODE = "secondary_lyric_mode"
@@ -42,19 +47,28 @@ object LyricDisplayPrefs {
         Color.parseColor("#B2DFDB"),
     )
 
-    private fun prefs(context: Context) =
-        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private fun prefs(context: Context, scope: LyricSettingsScope = LyricSettingsScope.CLASSIC) =
+        context.applicationContext.getSharedPreferences(
+            when (scope) {
+                LyricSettingsScope.CLASSIC -> PREFS_NAME
+                LyricSettingsScope.APPLE_MUSIC -> PREFS_NAME_APPLE_MUSIC
+            },
+            Context.MODE_PRIVATE,
+        )
 
     const val PRESET_ROW_SIZE = 6
     const val PRESET_MAX_ROWS = 2
     const val PRESET_MAX_COUNT = PRESET_ROW_SIZE * PRESET_MAX_ROWS
 
-    fun readStyle(context: Context): LyricDisplayStyle {
-        val p = prefs(context)
-        val def = LyricDisplayStyle.DEFAULT
+    fun readStyle(
+        context: Context,
+        scope: LyricSettingsScope = LyricSettingsScope.CLASSIC,
+    ): LyricDisplayStyle {
+        val p = prefs(context, scope)
+        val def = LyricDisplayStyle.defaultFor(scope)
         val normalRgb = p.getInt(KEY_NORMAL_COLOR_RGB, def.normalColorArgb)
         return LyricDisplayStyle(
-            textSizeSp = p.getFloat(KEY_TEXT_SIZE_SP, def.textSizeSp),
+            textSizeSp = p.getFloat(KEY_TEXT_SIZE_SP, def.textSizeSp).coerceIn(12f, MAX_TEXT_SIZE_SP),
             normalColorArgb = Color.rgb(Color.red(normalRgb), Color.green(normalRgb), Color.blue(normalRgb)),
             currentColorArgb = p.getInt(KEY_CURRENT_COLOR_ARGB, def.currentColorArgb),
             currentLineBold = p.getBoolean(KEY_CURRENT_BOLD, def.currentLineBold),
@@ -63,51 +77,93 @@ object LyricDisplayPrefs {
             wordScaleEnabled = p.getBoolean(KEY_WORD_SCALE_ENABLED, def.wordScaleEnabled),
             inactiveOpacityPercent = p.getInt(KEY_INACTIVE_OPACITY_PERCENT, def.inactiveOpacityPercent),
             alignment = LyricAlignment.fromPref(p.getInt(KEY_ALIGNMENT, def.alignment.prefValue)),
+            allLinesBold = p.getBoolean(KEY_ALL_LINES_BOLD, def.allLinesBold),
+            inactiveLineBlurEnabled = p.getBoolean(KEY_INACTIVE_BLUR_ENABLED, def.inactiveLineBlurEnabled),
+            inactiveLineBlurStrength = p.getInt(KEY_INACTIVE_BLUR_STRENGTH, def.inactiveLineBlurStrength)
+                .coerceIn(LyricDisplayStyle.MIN_BLUR_STRENGTH, LyricDisplayStyle.MAX_BLUR_STRENGTH),
         )
     }
 
-    fun writeStyle(context: Context, style: LyricDisplayStyle) {
+    fun writeStyle(
+        context: Context,
+        style: LyricDisplayStyle,
+        scope: LyricSettingsScope = LyricSettingsScope.CLASSIC,
+    ) {
         val c = style.normalColorArgb
-        prefs(context).edit().apply {
-            putFloat(KEY_TEXT_SIZE_SP, style.textSizeSp)
+        prefs(context, scope).edit().apply {
+            putFloat(KEY_TEXT_SIZE_SP, style.textSizeSp.coerceIn(12f, MAX_TEXT_SIZE_SP))
             putInt(KEY_NORMAL_COLOR_RGB, Color.rgb(Color.red(c), Color.green(c), Color.blue(c)))
             putInt(KEY_CURRENT_COLOR_ARGB, style.currentColorArgb)
             putBoolean(KEY_CURRENT_BOLD, style.currentLineBold)
+            putBoolean(KEY_ALL_LINES_BOLD, style.allLinesBold)
             putBoolean(KEY_CURRENT_ENLARGED, style.currentLineEnlarged)
             putInt(KEY_CURRENT_ENLARGED_DX, style.currentLineEnlargedDxSp.coerceIn(2, 8))
             putBoolean(KEY_WORD_SCALE_ENABLED, style.wordScaleEnabled)
             putInt(KEY_INACTIVE_OPACITY_PERCENT, style.inactiveOpacityPercent.coerceIn(0, 100))
+            putBoolean(KEY_INACTIVE_BLUR_ENABLED, style.inactiveLineBlurEnabled)
+            putInt(
+                KEY_INACTIVE_BLUR_STRENGTH,
+                style.inactiveLineBlurStrength.coerceIn(
+                    LyricDisplayStyle.MIN_BLUR_STRENGTH,
+                    LyricDisplayStyle.MAX_BLUR_STRENGTH,
+                ),
+            )
             putInt(KEY_ALIGNMENT, style.alignment.prefValue)
             apply()
         }
     }
 
-    fun isUseWordLyricEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_USE_WORD_LYRIC, true)
+    fun isUseWordLyricEnabled(
+        context: Context,
+        scope: LyricSettingsScope = LyricSettingsScope.CLASSIC,
+    ): Boolean = prefs(context, scope).getBoolean(KEY_USE_WORD_LYRIC, true)
 
-    fun setUseWordLyricEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_USE_WORD_LYRIC, enabled).apply()
+    fun setUseWordLyricEnabled(
+        context: Context,
+        enabled: Boolean,
+        scope: LyricSettingsScope = LyricSettingsScope.CLASSIC,
+    ) {
+        prefs(context, scope).edit().putBoolean(KEY_USE_WORD_LYRIC, enabled).apply()
     }
 
-    fun isCoverLyricParticleEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_COVER_LYRIC_PARTICLE_ENABLED, true)
+    fun isCoverLyricParticleEnabled(
+        context: Context,
+        scope: LyricSettingsScope = LyricSettingsScope.CLASSIC,
+    ): Boolean = prefs(context, scope).getBoolean(KEY_COVER_LYRIC_PARTICLE_ENABLED, true)
 
-    fun setCoverLyricParticleEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_COVER_LYRIC_PARTICLE_ENABLED, enabled).apply()
+    fun setCoverLyricParticleEnabled(
+        context: Context,
+        enabled: Boolean,
+        scope: LyricSettingsScope = LyricSettingsScope.CLASSIC,
+    ) {
+        prefs(context, scope).edit().putBoolean(KEY_COVER_LYRIC_PARTICLE_ENABLED, enabled).apply()
     }
 
-    fun isOutroEffectEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_OUTRO_EFFECT_ENABLED, true)
+    fun isOutroEffectEnabled(
+        context: Context,
+        scope: LyricSettingsScope = LyricSettingsScope.CLASSIC,
+    ): Boolean = prefs(context, scope).getBoolean(KEY_OUTRO_EFFECT_ENABLED, true)
 
-    fun setOutroEffectEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_OUTRO_EFFECT_ENABLED, enabled).apply()
+    fun setOutroEffectEnabled(
+        context: Context,
+        enabled: Boolean,
+        scope: LyricSettingsScope = LyricSettingsScope.CLASSIC,
+    ) {
+        prefs(context, scope).edit().putBoolean(KEY_OUTRO_EFFECT_ENABLED, enabled).apply()
     }
 
-    fun getSecondaryLyricMode(context: Context): SecondaryLyricMode =
-        SecondaryLyricMode.fromPref(prefs(context).getString(KEY_SECONDARY_LYRIC_MODE, null))
+    fun getSecondaryLyricMode(
+        context: Context,
+        scope: LyricSettingsScope = LyricSettingsScope.CLASSIC,
+    ): SecondaryLyricMode =
+        SecondaryLyricMode.fromPref(prefs(context, scope).getString(KEY_SECONDARY_LYRIC_MODE, null))
 
-    fun setSecondaryLyricMode(context: Context, mode: SecondaryLyricMode) {
-        prefs(context).edit().putString(KEY_SECONDARY_LYRIC_MODE, mode.prefValue).apply()
+    fun setSecondaryLyricMode(
+        context: Context,
+        mode: SecondaryLyricMode,
+        scope: LyricSettingsScope = LyricSettingsScope.CLASSIC,
+    ) {
+        prefs(context, scope).edit().putString(KEY_SECONDARY_LYRIC_MODE, mode.prefValue).apply()
     }
 
     fun getNormalColorRgbPresets(context: Context): List<Int> {
@@ -279,8 +335,11 @@ object LyricDisplayPrefs {
     /**
      * 预设列表变更后调用：若当前歌词样式里的颜色已不在预设中，则回退到列表首项，避免无选中态。
      */
-    fun ensureStyleColorsMatchPresets(context: Context) {
-        val style = readStyle(context)
+    fun ensureStyleColorsMatchPresets(
+        context: Context,
+        scope: LyricSettingsScope = LyricSettingsScope.CLASSIC,
+    ) {
+        val style = readStyle(context, scope)
         val normals = getNormalColorRgbPresets(context)
         val currents = getCurrentColorArgbPresets(context)
         val normalRgb = Color.rgb(
@@ -305,13 +364,20 @@ object LyricDisplayPrefs {
                     normalColorArgb = resolvedNormal,
                     currentColorArgb = resolvedCurrent,
                 ),
+                scope,
             )
         }
     }
 
-    fun addTextSizeSp(context: Context, delta: Float) {
-        val s = readStyle(context)
-        val v = (s.textSizeSp + delta).coerceIn(12f, 30f)
-        writeStyle(context, s.copy(textSizeSp = v))
+    const val MAX_TEXT_SIZE_SP = 70f
+
+    fun addTextSizeSp(
+        context: Context,
+        delta: Float,
+        scope: LyricSettingsScope = LyricSettingsScope.CLASSIC,
+    ) {
+        val s = readStyle(context, scope)
+        val v = (s.textSizeSp + delta).coerceIn(12f, MAX_TEXT_SIZE_SP)
+        writeStyle(context, s.copy(textSizeSp = v), scope)
     }
 }

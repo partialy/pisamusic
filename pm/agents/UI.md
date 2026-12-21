@@ -2,10 +2,28 @@
 
 入口见[模块规范](../AGENTS.md)。源码路径沿用模块相对路径或显式仓库路径。
 
+## 大屏横屏页面抽屉
+
+- 窗口 `sw ≥ 600dp`、`w ≥ 680dp` 且横屏时，全站常规二级页面（含四种歌单详情、三方红心收藏详情、歌手主页与专辑详情、全局/云盘搜索、云盘投稿、歌单分类探索与列表、歌曲评论、听歌足迹、分享详情、本地音乐/扫描/编辑/词图匹配、全部批量管理与编辑页、三方账号/导入/网页登录、登录与账号辅助、设置主页与全部二级设置页、侧栏功能入口及带顶栏的内嵌网页，共 78 个）统一使用透明 Activity 主题（`Theme.Pm.ActivityDrawer`）与右侧 `430dp` 抽屉。页面入口走 `AppActivityTransitions.startDrawerPage` / `launchDrawerPage` / `startConfiguredPage`，内容走 `BaseActivity.setDrawerContentView`，在 `PmActivityEmbedding` 中登记 `alwaysExpand`，主画布保留全宽；手机端与平板竖屏由 `pm_activity_drawer=false` 回退原全屏主题与转场。
+- 「联系作者 / 消息」（`ImConversationListActivity`）大屏横屏采用微信式单 Activity 一体左右双栏（`layout-w720dp-h500dp-land/activity_im_conversations.xml`，左 `36%` 会话列表 + `1dp` 分割线 + 右 `64%` 内嵌 `ui/im/ImChatFragment.kt` 与空态占位，不依赖系统 Activity Embedding 分屏，彻底消除多窗口闪屏与占位竞态）：左栏支持选中态高亮、作者端搜索与内联切换「历史归档会话」，普通用户首屏自动在右栏展开官方聊天；从顶部横幅或系统通知直达 `ImChatActivity` 时以右侧 `430dp` 抽屉壳托管同一份 `ImChatFragment`（手机/竖屏全屏托管）。`PmActivityEmbedding` 全站统一登记 `alwaysExpand`。启动页、主宿主、横屏播放器、扫码、图片编辑器、全屏内嵌网页、服务拦截与 NFC 中转保持全屏或系统原生行为。
+- `SubSettingsActivity`、`SettingsActivity`、`LoginActivity` 默认 `openAsDrawer=true`，其余直接继承 `BaseActivity` 的抽屉页在 `onCreate` 调 `setDrawerContentView`，子类自定义关闭转场覆写 `applyFinishTransition()` 而不覆写 `finish()`，避免打断 `PmActivityDrawer` 300ms 退场动画。
+- `ui/adaptive/PmActivityDrawer.kt` 复用 `SideSheetSwipeContainer`，支持点遮罩、右滑及原页面返回按钮关闭，保留页面内可横滑控件的手势。通过 Insets 避让右侧系统区域。窗口切换使用静止动画，全屏遮罩原地从透明线性淡入到目标浓度，关闭时线性淡回透明，只有抽屉内容水平移动。打开和关闭时，遮罩淡入淡出与抽屉滑动各使用 300ms 线性动画。关闭系统过渡动画或 Animator 时，抽屉直接显示和关闭。
+- 歌单/收藏页内搜索统一复用 `ui/search/HostSearchOverlayController` + `layout_host_search_overlay.xml`，在 `PlaylistDetailActivity`、`WyPlaylistDetailActivity`、`MusicServicePlaylistDetailActivity`、`LocalPlaylistDetailActivity`、`LovedSongsPlaylistActivity`、`ThirdPartyFavoritesActivity` 6 个宿主内以覆盖层方式呈现（`elevation=10dp` 位于顶栏之上、`miniPlayerHost` `elevation=12dp` 之下，直接复用宿主迷你播放器），支持 320ms 进入 / 280ms 退出 `PathInterpolator(0.22f, 1f, 0.36f, 1f)` 纵深视差过渡、状态栏图标色自动切换还原与返回键优先收起。`LocalMusicActivity` 本地 ↔ 云盘主 Tab 切换采用 300ms 双向错层滑入淡出与二级 Tab/工具条 260ms 柔和入场。`FavoritePlaylistsActivity` 清理残留经典模式分支，保留焕新页内内联搜索与来源筛选。
+- 全局搜索空关键词入口与云盘搜索在抽屉入场完成后自动弹键盘，关闭抽屉时同步收起已聚焦输入框的键盘。全局搜索带关键词启动继续直接执行搜索。云盘投稿和投稿记录继续使用同一个 ActivityResultLauncher 接收结果，提交变更后刷新云盘列表。大屏验收覆盖遮罩关闭、右滑、搜索结果打开歌单及返回原抽屉，并对照竖屏的原全屏入口。
+
+## 大屏布局
+
+- `ui/adaptive/PmAdaptiveMetrics.kt` 统一计算窗口断点、网格列数和侧边弹层尺寸。首页推荐、「我的」和云盘按可用宽度调整布局，设置主页支持双栏。Activity 分栏规则由 `ui/adaptive/PmActivityEmbedding.kt` 集中注册，业务弹层按窗口宽度复用 `ui/dialog/PmSideSheetDialog.kt`。
+- 平板横屏（`layout-w720dp-h500dp-land/fragment_mine_refreshed.xml`）「我的」页面采用纯氛围无头图设计，顶栏左侧静止显示「我的」并在滚过名片区后 200ms 交叉淡变为迷你头像与昵称，右侧提供直跳 `SearchActivity` 的搜索胶囊、通知与侧栏入口；统计区居中展示收藏曲目（仅本 App）、自建与收藏歌单、本地与已下载三项；下方歌单区支持 4–6 列 1:1 封面画廊（`computeMineTabletGallerySpanCount`）与紧凑双列切换，并由 `SettingsPrefs.isMineTabletPlaylistGridMode` 持久化。
+- 平板横屏（`layout-w720dp-h500dp-land/fragment_home_refreshed.xml`）首页采用 `56dp` 顶栏与 `36dp` 左右内容边距：左侧为「首页」标题 + `ui/widget/PmGlassSegmentedTabs.kt`（复用底部悬浮岛原生液态玻璃引擎：API 33+ 且开启「液态玻璃」时接入 `PmFeatheredGlassView.liquidGlassEnabled` AGSL 透镜、`PmBottomNavLiquidDroplet` 溢出折射水滴、`PmLiquidDropletPhysics` 6 通道解析弹簧物理与 `PmGlassLightController` 重力感应动态高光，支持 3 态外观自动切换、精准 `wrap_content` 测量、点击水滴滑行、手指按压左右拨动及 `ViewPager2` 手势滚动速度驱动联动，并支持 `setTabBadgeVisible` 槽位右上角红点；「毛玻璃」/「经典」模式或低版本回退标准指示器；`推荐 / 云盘 / 歌单广场`），右侧为搜索胶囊、站内通知（含未读数）与侧栏入口（含红点/气泡）；推荐页焦点区在宽屏横屏（`w ≥ 720dp` 且 `h ≥ 500dp`）下改为「每日推荐 Lottie 大卡 + 音乐空间 + 雷达歌单」三卡同行左右并排（副卡为左上图标 + 左下标题/副标题）。云盘、歌单广场与发现页通过 `PmAdaptiveMetrics.shouldUseTabletWideHorizontalPadding` 统一在平板横屏下对齐 `36dp + 系统横向安全区` 左右边距基线。
+- 平板横屏发现页（`layout-w720dp-h500dp-land/fragment_discover_{native,checkin,faq}.xml`）完整镜像首页 `56dp` 顶栏、`36dp` 边距与 `PmGlassSegmentedTabs`（`发现 / 签到 / FAQ`，签到未签红点实时同步至索引 `1`）；Tab 0 发现流由 `ui/discover/nativeui/DiscoverAdaptivePlanner.kt` 驱动 1A 高度亲和智能配对 Bento（按 `Banner + 一起听`（`172dp` 等高、轮播指示点内嵌卡片底部）、`萤火 TOP3 + 听歌足迹`（`296dp` 等高）、`热搜 + 常见问题` 三组亲和配对同排 `1+1`，搭档被 Admin 关闭时孤卡自动回退全宽；公告、服务 `1×4`、跨源新歌 `3` 列纵向网格占满 2 列）；Tab 1 签到采用 `0.92 : 1.08` 左右双栏（左 7 天连签 Hero + 双直达卡 + 规则，右 `20dp` 圆角当月日历卡片，流水弹窗继承 `560dp` 居中限宽）；Tab 2 FAQ 抽离 `ui/discover/qa/QaDetailPanelController.kt` 由手机弹窗与平板右栏共用，采用顶部单行工具栏 + `40% : 60%` Master-Detail 左右分栏（左列表选中高亮，右栏常驻 PmDoc 正文、楼中楼评论与底部 `@回复` 输入栏并适配软键盘 Insets）。
+- 通用对话框 `ui/dialog/PmSlotDialog.kt` 在大屏横屏下把窗口宽度收敛到 `480dp`（链接导入等弹窗适用）；手机端依据 `R.bool.pm_activity_drawer` 保持原 `WRAP_CONTENT` 行为。
+- 横屏播放器使用 `res/layout-land/`，由 `ui/player/controller/PlayerLandscapeImmersiveController.kt` 管理自动沉浸、空白处点击切换和精简播控。沉浸切换期间保持封面和歌词区域尺寸。
+
 ## 导航栏焕新 V2 与通用聚焦式功能引导 PmFeatureGuide V1（2026-12-15）
 
 - **通用聚焦式功能引导（强制复用）**：位于 `pm/app/src/main/java/cn/partialy/pm/ui/guide/`（`PmFeatureGuide`、`PmFeatureGuideOverlay`、`FeatureGuideSpec`、`FeatureGuideMaskView`、`FeatureGuidePositioner`、`FeatureGuidePrefs`、`FeatureGuideCoordinator`、`FeatureGuideMotion`）。后续所有新功能聚焦式遮罩引导统一复用 `PmFeatureGuide.show()` / `complete()`，禁止在业务页面自行实现遮罩或截屏高亮。组件挂载于 Activity 根级 `decorView`，原生 Canvas + `EVEN_ODD` 真实 View 镂空（多目标 `Path.Op.UNION` 合并防重叠反色），支持 `BlockAll` / `PassThroughTarget` 真实手势透传、上/下/左/右/自动定位与指向箭头、Insets 安全区、昼夜主题及独立 `pm_feature_guides` 持久化（仅用户确认/关闭/返回/业务完成记录，切后台/销毁不误标）。Debug 页 `DevDebugActivity` 提供单目标透传预览、多目标拦截预览与引导记录重置入口。
-- **导航栏焕新 V2**：`PmFloatingBottomNavView` + `MainBottomChromeController` + `BottomNavStyleSettingsBottomSheet` + `BottomNavFeatureGuide`。配置版本号 `bottom_nav_config_version = 2` 执行一次性迁移（老版本首次升级与全新安装均只迁移一次为：单岛、迷你播放器非常驻、封面长按打开播放界面、点击/长按/拖动触感全开；迁移完成后用户主动切回经典或改任意项均不再被重置）。经典/单岛/双岛底栏全部支持 300ms 长按呼出「导航栏设置」Sheet；设置内所有分段器采用「左标题 + 右分段器」布局，常驻开启时「打开播放界面」置灰且点击提示无需设置。底栏首次焕新引导（`bottom_nav_refresh_v2`）在 `MainStartupCoordinator.onStartupFinished` 且无启动弹窗/权限请求/跳转动作/侧栏遮挡时以 `PassThroughTarget` 展示，长按打开设置时调用 `BottomNavFeatureGuide.complete()` 永久收口。
+- **导航栏焕新 V2**：`PmFloatingBottomNavView` + `MainBottomChromeController` + `TopLevelPageTransitionController` + `BottomNavStyleSettingsBottomSheet` + `BottomNavFeatureGuide`。配置版本号 `bottom_nav_config_version = 2` 执行一次性迁移（老版本首次升级与全新安装均只迁移一次为：单岛、迷你播放器非常驻、封面长按打开播放界面、点击/长按/拖动触感全开；迁移完成后用户主动切回经典或改任意项均不再被重置）。经典/单岛/双岛底栏全部支持 300ms 长按呼出「导航栏设置」Sheet；点击底栏切换「首页 / 发现 / 我的」时由 `TopLevelPageTransitionController` 驱动与首页顶栏分段器同款的 `320ms` `MAC_DOCK_EASE` 横向推入/推出整页过渡（支持首次挂载 `OneShotPreDrawListener` 防掉帧、中途折返按剩余距离无缝接力及每帧同步重采底部液态玻璃/磨砂，且非液态玻璃悬浮岛指示器对齐点击果冻缩放脉冲）；设置内所有分段器采用「左标题 + 右分段器」布局，常驻开启时「打开播放界面」置灰且点击提示无需设置。底栏首次焕新引导（`bottom_nav_refresh_v2`）在 `MainStartupCoordinator.onStartupFinished` 且无启动弹窗/权限请求/跳转动作/侧栏遮挡时以 `PassThroughTarget` 展示，长按打开设置时调用 `BottomNavFeatureGuide.complete()` 永久收口。
 
 ## 底栏效果
 
@@ -76,8 +94,8 @@
 ## 通用 UI 组件补充
 
 - 搜索结果页通过固定双页 ViewPager2 和 `PmAnimatedTextTabs` 切换单曲与歌单。首次滑入歌单页时按当前关键词、音源发起搜索，切回时保留各页结果和滚动位置。新查询或音源变更时重置对应结果。
-- 居中确认类弹窗优先使用 `cn.partialy.pm.ui.dialog.PmMinimalDialog`；它是 280dp 简约卡片样式，支持单/双按钮、隐藏标题、确认按钮文字颜色和深浅色资源自动适配。
-- 需要居中承载自定义表单、列表、封面选择等内容时，使用 `cn.partialy.pm.ui.dialog.PmSlotDialog`；它复用 `PmMinimalDialog` 的 280dp 卡片、深浅色资源、入退场动画和底部 T 形按钮区。默认 `content slot` 可滚动；需要固定歌曲信息、封面头部等场景时使用 `header slot + content slot + 底部按钮` 三段式，只让中间选项或表单内容滚动。
+- 居中确认类弹窗优先使用 `cn.partialy.pm.ui.dialog.PmMinimalDialog`，支持单/双按钮、隐藏标题、确认按钮文字颜色和深浅色资源自动适配。平板与展开大屏默认按窗口测量宽度显示，最大 `384dp`，显式指定 `widthDp` 时优先使用指定值。手机沿用原测量方式。
+- 需要居中承载自定义表单、列表、封面选择等内容时，使用 `cn.partialy.pm.ui.dialog.PmSlotDialog`；它复用 `PmMinimalDialog` 的卡片样式、深浅色资源、入退场动画和底部 T 形按钮区。默认 `content slot` 可滚动；需要固定歌曲信息、封面头部等场景时使用 `header slot + content slot + 底部按钮` 三段式，只让中间选项或表单内容滚动。
 - 一起听房间二维码使用 `ListenTogetherQrDialog`，内容承载在 `PmSlotDialog` 中，二维码编码官网加入链接并提供房间号复制。
 - 带头像/封面信息头部、左侧图标和右侧文案的操作菜单使用 `cn.partialy.pm.ui.dialog.ActionMenuBottomSheet`；菜单动作在 Sheet 关闭后执行，歌曲更多菜单和一起听成员管理菜单复用该容器。
 - 已移除旧 `ModernDialog` 及其废弃布局，居中确认弹窗统一使用 `PmMinimalDialog` / `PmSlotDialog`，底部弹窗统一使用 `PmBottomSheet`。

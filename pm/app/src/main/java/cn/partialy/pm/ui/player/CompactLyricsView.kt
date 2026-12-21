@@ -19,6 +19,8 @@ import cn.partialy.pm.lyric.LyricContent
 import cn.partialy.pm.lyric.LyricLine
 import cn.partialy.pm.lyric.LyricParser
 import cn.partialy.pm.lyric.SecondaryLyricMode
+import cn.partialy.pm.ui.player.font.ActiveLyricTypeface
+import cn.partialy.pm.ui.player.font.LyricFontManager
 import cn.partialy.pm.ui.player.lyricstyle.LyricFrameRateLimiter
 import cn.partialy.pm.ui.player.lyricstyle.LyricIdleFramePolicy
 import cn.partialy.pm.ui.player.lyricstyle.SecondaryLyricCanvasDrawer
@@ -44,6 +46,14 @@ class CompactLyricsView @JvmOverloads constructor(
     var positionProvider: (() -> Long)? = null
 
     private val paint = TextPaint(Paint.ANTI_ALIAS_FLAG)
+    private var activeFont: ActiveLyricTypeface = LyricFontManager.getInstance(context).currentActiveTypeface()
+    private val fontListener: (ActiveLyricTypeface) -> Unit = { font ->
+        if (activeFont.version != font.version || activeFont.fontId != font.fontId) {
+            activeFont = font
+            clearMeasureCache()
+            invalidate()
+        }
+    }
     private val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
     }
@@ -134,7 +144,7 @@ class CompactLyricsView @JvmOverloads constructor(
             return cachedPrimaryTextWidth
         }
         paint.textSize = textSize
-        paint.isFakeBoldText = bold
+        activeFont.applyToPaint(paint, bold)
         val total = paint.measureText(line.lineText)
         val wordCount = line.words.size
         if (cachedWordWidths.size < wordCount) {
@@ -156,7 +166,7 @@ class CompactLyricsView @JvmOverloads constructor(
             return cachedSubWidth
         }
         paint.textSize = textSize
-        paint.isFakeBoldText = bold
+        activeFont.applyToPaint(paint, bold)
         val w = paint.measureText(text)
         cachedSubText = text
         cachedSubSizeBits = sizeBits
@@ -172,7 +182,7 @@ class CompactLyricsView @JvmOverloads constructor(
             return cachedNextEllipsized to cachedNextWidth
         }
         paint.textSize = textSize
-        paint.isFakeBoldText = false
+        activeFont.applyToPaint(paint, false)
         val ellipsized = TextUtils.ellipsize(
             text,
             paint,
@@ -408,10 +418,18 @@ class CompactLyricsView @JvmOverloads constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        val fontManager = LyricFontManager.getInstance(context)
+        val latest = fontManager.currentActiveTypeface()
+        if (activeFont.version != latest.version || activeFont.fontId != latest.fontId) {
+            activeFont = latest
+            clearMeasureCache()
+        }
+        fontManager.addListener(fontListener)
         scheduleFrame()
     }
 
         override fun onDetachedFromWindow() {
+        LyricFontManager.getInstance(context).removeListener(fontListener)
         removeFrame()
         clearTransitionAndParticles()
         clearMeasureCache()
@@ -514,7 +532,7 @@ class CompactLyricsView @JvmOverloads constructor(
         val metrics = computeRowMetrics(primarySize, secondarySize)
 
         paint.textSize = primarySize
-        paint.isFakeBoldText = style.currentLineBold
+        activeFont.applyToPaint(paint, style.currentLineBold)
         val mainText = prevLine.lineText
         val mainW = paint.measureText(mainText)
         val mainOverflow = (mainW - available).coerceAtLeast(0f)
@@ -538,7 +556,7 @@ class CompactLyricsView @JvmOverloads constructor(
         var subX = 0f
         if (prevSecondary != null) {
             paint.textSize = secondarySize
-            paint.isFakeBoldText = style.currentLineBold
+            activeFont.applyToPaint(paint, style.currentLineBold)
             val subW = paint.measureText(prevSecondary)
             val subOverflow = (subW - available).coerceAtLeast(0f)
             val progress = SecondaryLyricCanvasDrawer.computeMainLineProgress(
@@ -565,7 +583,7 @@ class CompactLyricsView @JvmOverloads constructor(
 
         if (particleDisperseEnabled) {
             paint.textSize = primarySize
-            paint.isFakeBoldText = style.currentLineBold
+            activeFont.applyToPaint(paint, style.currentLineBold)
             particleEngine.triggerDisperse(
                 text = mainText,
                 paint = paint,
@@ -587,11 +605,11 @@ class CompactLyricsView @JvmOverloads constructor(
         val primarySize = currentSize()
         val secondarySize = secondaryLineSize(primarySize)
         paint.textSize = primarySize
-        paint.isFakeBoldText = style.currentLineBold
+        activeFont.applyToPaint(paint, style.currentLineBold)
         val primaryH = paint.fontMetrics.run { descent - ascent }
 
         paint.textSize = secondarySize
-        paint.isFakeBoldText = false
+        activeFont.applyToPaint(paint, false)
         val secondaryH = paint.fontMetrics.run { descent - ascent }
 
         val topHeadroom = dp(14f)
@@ -726,7 +744,7 @@ class CompactLyricsView @JvmOverloads constructor(
 
         if (oldMainAlpha > 0.01f) {
             paint.textSize = primarySize
-            paint.isFakeBoldText = style.currentLineBold
+            activeFont.applyToPaint(paint, style.currentLineBold)
             val baseline = metrics.row1CenterY + oldMainShiftY - (paint.ascent() + paint.descent()) / 2f
             val layer = canvas.saveLayer(
                 paddingLeft.toFloat(),
@@ -759,7 +777,7 @@ class CompactLyricsView @JvmOverloads constructor(
             val subAlpha = (1f - transitionElapsedMs / subFadeDuration).coerceIn(0f, 1f)
             if (subAlpha > 0.01f) {
                 paint.textSize = secondarySize
-                paint.isFakeBoldText = style.currentLineBold
+                activeFont.applyToPaint(paint, style.currentLineBold)
                 val subShiftY = -4f * density * (1f - subAlpha)
                 val subBaseline = metrics.row2CenterY + subShiftY - (paint.ascent() + paint.descent()) / 2f
                 canvas.save()
@@ -784,9 +802,10 @@ class CompactLyricsView @JvmOverloads constructor(
     ) {
         if (alphaFactor <= 0.01f) return
         paint.textSize = textSize
-        paint.isFakeBoldText = style.currentLineBold && emphasis >= 0.5f
+        val wantPrimaryBold = style.currentLineBold && emphasis >= 0.5f
+        activeFont.applyToPaint(paint, wantPrimaryBold)
         val text = line.lineText
-        val textWidth = ensurePrimaryMetrics(line, textSize, paint.isFakeBoldText)
+        val textWidth = ensurePrimaryMetrics(line, textSize, wantPrimaryBold)
         val overflow = (textWidth - available).coerceAtLeast(0f)
         val origin = if (overflow > 0f) paddingLeft.toFloat() else paddingLeft + (available - textWidth) / 2f
         val offset = if (overflow > 0f && animate && ValueAnimator.areAnimatorsEnabled()) {
@@ -871,8 +890,9 @@ class CompactLyricsView @JvmOverloads constructor(
             wordMode = useWordTiming && line.hasWordTiming,
         )
         paint.textSize = textSize
-        paint.isFakeBoldText = style.currentLineBold
-        val subWidth = ensureSubMetrics(secondaryText, textSize, paint.isFakeBoldText)
+        val wantSubBold = style.currentLineBold
+        activeFont.applyToPaint(paint, wantSubBold)
+        val subWidth = ensureSubMetrics(secondaryText, textSize, wantSubBold)
         val subOverflow = (subWidth - available).coerceAtLeast(0f)
         val subX = if (subOverflow <= 0f) {
             paddingLeft + (available - subWidth) / 2f
@@ -930,7 +950,7 @@ class CompactLyricsView @JvmOverloads constructor(
     ) {
         val (ellipsized, textW) = ensureNextPreviewMetrics(nextLine.lineText, available, textSize)
         paint.textSize = textSize
-        paint.isFakeBoldText = false
+        activeFont.applyToPaint(paint, false)
         val x = paddingLeft + (available - textW) / 2f
         val baseline = centerY - (paint.ascent() + paint.descent()) / 2f
         canvas.save()
@@ -996,11 +1016,11 @@ class CompactLyricsView @JvmOverloads constructor(
 
     private fun computeRowMetrics(primarySize: Float, secondarySize: Float): RowMetrics {
         paint.textSize = primarySize
-        paint.isFakeBoldText = style.currentLineBold
+        activeFont.applyToPaint(paint, style.currentLineBold)
         val primaryH = paint.fontMetrics.run { descent - ascent }
 
         paint.textSize = secondarySize
-        paint.isFakeBoldText = false
+        activeFont.applyToPaint(paint, false)
         val secondaryH = paint.fontMetrics.run { descent - ascent }
 
         val topHeadroom = dp(14f)

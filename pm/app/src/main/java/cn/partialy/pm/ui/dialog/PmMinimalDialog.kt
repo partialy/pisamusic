@@ -14,10 +14,12 @@ import android.widget.LinearLayout
 import android.view.ViewGroup
 import androidx.annotation.ColorInt
 import androidx.core.content.ContextCompat
+import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.DialogPmMinimalBinding
+import cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics
 import kotlin.math.roundToInt
 
 class PmMinimalDialog private constructor(
@@ -38,11 +40,23 @@ class PmMinimalDialog private constructor(
         dialog.setCancelable(config.cancelable)
         dialog.show()
         PmMessage.register(dialog)
-        dialog.window?.setLayout(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-        )
+        dialog.window?.let(::applyWindowWidth)
         return dialog
+    }
+
+    private fun applyWindowWidth(window: Window) {
+        val isTablet = PmAdaptiveMetrics.isTablet(context)
+        val wrapContent = WindowManager.LayoutParams.WRAP_CONTENT
+        val width = if (isTablet) config.widthDp?.dp() else null
+        window.setLayout(width ?: wrapContent, wrapContent)
+        if (!isTablet || width != null) return
+
+        val maxWidth = TABLET_MAX_WIDTH_DP.dp()
+        window.decorView.doOnLayout { decor ->
+            if (decor.width > maxWidth) {
+                window.setLayout(maxWidth, wrapContent)
+            }
+        }
     }
 
     private fun bindContent(binding: DialogPmMinimalBinding, dialog: Dialog) {
@@ -202,6 +216,8 @@ class PmMinimalDialog private constructor(
     }
 
     companion object {
+        private const val TABLET_MAX_WIDTH_DP = 384
+
         fun show(
             context: Context,
             title: String? = null,

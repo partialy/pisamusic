@@ -28,7 +28,7 @@ class AudioAnalysisActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val root = layoutInflater.inflate(R.layout.activity_audio_effect_module_refreshed, null) as ViewGroup
-        setContentView(root)
+        setDrawerContentView(root, savedInstanceState)
         super.onCreate(savedInstanceState)
         root.findViewById<MaterialToolbar>(R.id.toolbar).apply {
             setTitle(R.string.audio_analysis_title)
@@ -93,8 +93,10 @@ class AudioAnalysisActivity : BaseActivity() {
 
     companion object {
         fun start(context: android.content.Context) {
-            context.startActivity(android.content.Intent(context, AudioAnalysisActivity::class.java))
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(
+                context,
+                android.content.Intent(context, AudioAnalysisActivity::class.java),
+            )
         }
     }
 }

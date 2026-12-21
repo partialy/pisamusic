@@ -78,9 +78,16 @@ internal class RefreshedStorePaneController(
     private val adapter = StoreGridAdapter()
 
     init {
-        recyclerView.layoutManager = GridLayoutManager(context, 3)
+        val gridLm = GridLayoutManager(context, 3)
+        recyclerView.layoutManager = gridLm
         recyclerView.adapter = adapter
         recyclerView.itemAnimator = null
+        cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics.attachAdaptiveGrid(
+            recyclerView = recyclerView,
+            layoutManager = gridLm,
+            portraitSpan = 3,
+            minCardWidthDp = 136,
+        )
         renderCategories()
     }
 

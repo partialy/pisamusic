@@ -1,7 +1,9 @@
 package cn.partialy.pm.activity.base
 
+import android.os.Build
 import android.os.Bundle
 import android.view.View
+import android.widget.EditText
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -16,12 +18,15 @@ import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.network.config.ConfigManager
 import cn.partialy.pm.player.MusicController
 import cn.partialy.pm.player.PlaybackUiEvent
+import cn.partialy.pm.ui.adaptive.PmActivityDrawer
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.home.MainStartupCoordinator.Companion.isCurrentlyLocked
 import cn.partialy.pm.ui.home.MainStartupCoordinator.Companion.isServiceUnavailable
 import cn.partialy.pm.ui.home.MainStartupCoordinator.Companion.lockedMessage
 import cn.partialy.pm.ui.home.MiniPlayerPageTransition
 import cn.partialy.pm.ui.home.StartupAgreementPrefs
+import cn.partialy.pm.ui.insets.PmImeActions
+import cn.partialy.pm.ui.player.PlayerBehindScaleCoordinator
 import cn.partialy.pm.util.DeviceInfoCollector
 import cn.partialy.pm.utils.ServerDevicePrefs
 import cn.partialy.pm.utils.SettingsPrefs
@@ -56,6 +61,9 @@ open class BaseActivity : AppCompatActivity() {
         private set
     private var miniPlayerPageId: String? = null
     private var restoredActivity = false
+    private var activityDrawer: PmActivityDrawer? = null
+    protected val isInActivityDrawer: Boolean
+        get() = activityDrawer != null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,6 +71,30 @@ open class BaseActivity : AppCompatActivity() {
         miniPlayerPageId = savedInstanceState?.getString(STATE_MINI_PLAYER_PAGE)
         observePlaybackUiEvents()
         observePlaybackSourceLoading()
+    }
+
+    protected fun setDrawerContentView(
+        view: View,
+        savedInstanceState: Bundle?,
+        onDrawerEntered: (() -> Unit)? = null,
+    ) {
+        if (!resources.getBoolean(R.bool.pm_activity_drawer)) {
+            setContentView(view)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val still = R.anim.pm_drawer_window_still
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, still, still)
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, still, still)
+        }
+        val shell = PmActivityDrawer(
+            context = this,
+            content = view,
+            onDismissRequested = { onBackPressedDispatcher.onBackPressed() },
+        )
+        activityDrawer = shell
+        setContentView(shell)
+        shell.enter(animate = savedInstanceState == null, onEntered = onDrawerEntered)
     }
 
     internal fun bindMiniPlayerPage(
@@ -94,6 +126,7 @@ open class BaseActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        PlayerBehindScaleCoordinator.onHostActivityResumed(this)
         revalidateRestoredRuntimeIfNeeded()
     }
 
@@ -113,6 +146,8 @@ open class BaseActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        activityDrawer?.cancelAnimations()
+        activityDrawer = null
         miniPlayerPage?.release()
         miniPlayerPage = null
         super.onDestroy()
@@ -228,12 +263,24 @@ open class BaseActivity : AppCompatActivity() {
     protected open val defaultActivityTransitionEnabled: Boolean = true
 
     override fun finish() {
+        val shell = activityDrawer
+        if (shell != null) {
+            if (isFinishing || isDestroyed) return
+            (currentFocus as? EditText)?.let { PmImeActions.hide(it) }
+            shell.close(::finishWithTransition)
+            return
+        }
         if (miniPlayerPage?.finish(::finishWithTransition) != true) finishWithTransition()
     }
 
+    @Suppress("DEPRECATION")
     private fun finishWithTransition() {
         super.finish()
-        applyFinishTransition()
+        if (isInActivityDrawer) {
+            overridePendingTransition(R.anim.pm_drawer_window_still, R.anim.pm_drawer_window_still)
+        } else {
+            applyFinishTransition()
+        }
     }
 
     protected open fun applyFinishTransition() {

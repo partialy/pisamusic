@@ -39,7 +39,7 @@ object SleepTimerBottomSheet {
         sleepTimerManager: SleepTimerManager,
         onDismiss: (() -> Unit)? = null,
     ) {
-        val dialog = PmBottomSheet.createDialog(activity)
+        val dialog = PmBottomSheet.createAdaptiveDialog(activity)
         val binding = BottomSheetSleepTimerBinding.inflate(dialog.layoutInflater)
         var updatingInputs = false
         val presetButtons = mutableListOf<Pair<Int, PresetButton>>()
@@ -230,7 +230,7 @@ object SleepTimerBottomSheet {
         }
 
         dialog.setContentView(binding.root)
-        PmBottomSheet.bindIme(
+        PmBottomSheet.bindAdaptiveIme(
             dialog = dialog,
             contentRoot = binding.root,
             mode = PmImeWindowMode.SHEET_INTERNAL_COMPRESS,
@@ -238,7 +238,7 @@ object SleepTimerBottomSheet {
             alwaysHiddenOnShow = true,
         )
         dialog.setOnShowListener {
-            PmBottomSheet.configureExpanded(dialog, maxHeightFraction = 0.82f)
+            PmBottomSheet.configureAdaptiveExpanded(dialog, maxHeightFraction = 0.82f)
         }
         dialog.setOnDismissListener {
             observationJob.cancel()

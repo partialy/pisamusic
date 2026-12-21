@@ -71,7 +71,7 @@ class LocalPlaylistSongManagementActivity : BaseDownloadActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = LayoutPmBatchSelectionBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
 
         playlistId = intent.getStringExtra(EXTRA_PLAYLIST_ID).orEmpty()
         if (playlistId.isBlank()) {
@@ -416,8 +416,7 @@ class LocalPlaylistSongManagementActivity : BaseDownloadActivity() {
                 putExtra(EXTRA_PLAYLIST_TITLE, title)
                 putExtra(EXTRA_INITIAL_SELECTED, initialSelectedKey)
             }
-            context.startActivity(intent)
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(context, intent)
         }
     }
 }

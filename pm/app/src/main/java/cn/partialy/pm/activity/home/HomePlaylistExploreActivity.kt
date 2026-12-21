@@ -69,7 +69,7 @@ class HomePlaylistExploreActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityHomePlaylistExploreBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
 
         val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
@@ -496,11 +496,6 @@ class HomePlaylistExploreActivity : BaseActivity() {
         PlaylistCategoryTone.AMBER -> R.color.playlist_cat_dot_amber
     }
 
-    override fun finish() {
-        super.finish()
-        AppActivityTransitions.applyBack(this)
-    }
-
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).roundToInt()
 
     private fun dpFloat(value: Float): Int = (value * resources.displayMetrics.density).roundToInt().coerceAtLeast(1)
@@ -511,8 +506,7 @@ class HomePlaylistExploreActivity : BaseActivity() {
 
         fun start(context: Context) {
             val intent = Intent(context, HomePlaylistExploreActivity::class.java)
-            context.startActivity(intent)
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(context, intent)
         }
     }
 }

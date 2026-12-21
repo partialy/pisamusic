@@ -281,6 +281,7 @@ object ThemeIds {
 
     // 按钮语义槽位名（与 theme.json iconAssets 对齐）
     const val SLOT_COLLAPSE = "collapse"
+    const val SLOT_ROTATE = "rotate"
     const val SLOT_SHARE = "share"
     const val SLOT_LOVE = "love"
     const val SLOT_LOVE_ACTIVE = "loveActive"

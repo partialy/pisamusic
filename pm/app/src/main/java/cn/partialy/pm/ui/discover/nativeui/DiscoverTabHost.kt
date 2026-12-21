@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 internal interface DiscoverTabHost {
     val topChromeInsetFlow: StateFlow<Int>
     val bottomChromeInsetFlow: StateFlow<Int>
+    val horizontalSafeInsetFlow: StateFlow<Pair<Int, Int>>
 
     fun onTabScrolled(tabIndex: Int, scrollYPx: Int)
 

@@ -61,7 +61,7 @@ internal class ArtistSongBatchActivity : BaseDownloadActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = LayoutPmBatchSelectionBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
 
         val token = savedInstanceState?.getString(TOKEN) ?: intent.getStringExtra(TOKEN)
         sourceSongs = OnlinePlaylistBatchSessionStore.get(token)
@@ -355,14 +355,14 @@ internal class ArtistSongBatchActivity : BaseDownloadActivity() {
             initialSelectedKey: String? = null,
         ) {
             if (songs.isEmpty()) return
-            context.startActivity(
+            AppActivityTransitions.startDrawerPage(
+                context,
                 Intent(context, ArtistSongBatchActivity::class.java).apply {
                     putExtra(TITLE, title)
                     putExtra(TOKEN, OnlinePlaylistBatchSessionStore.put(songs))
                     putExtra(INITIAL_SELECTED, initialSelectedKey)
                 },
             )
-            AppActivityTransitions.applyForward(context)
         }
     }
 }

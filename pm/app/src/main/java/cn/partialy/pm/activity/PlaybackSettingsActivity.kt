@@ -14,7 +14,6 @@ import cn.partialy.pm.ui.dialog.SleepTimerPresetSettingsBottomSheet
 import cn.partialy.pm.ui.dialog.displayPlaybackQualityChoice
 import cn.partialy.pm.ui.dialog.effectivePlaybackQualityChoice
 import cn.partialy.pm.ui.dialog.formatQualityOptionLabel
-import cn.partialy.pm.ui.dialog.openQualityRestrictionAction
 import cn.partialy.pm.ui.dialog.qualitySourceDisplayName
 import cn.partialy.pm.ui.dialog.readMusicQualityAccessState
 import cn.partialy.pm.ui.dialog.showDownloadQualityPicker
@@ -136,8 +135,6 @@ class PlaybackSettingsActivity : SubSettingsActivity() {
                 target.putExtra(SettingsSearchIndex.EXTRA_ITEM, PlaybackSettingsControls.AUTO_SWITCH_LIST)
                 target.putExtra(SettingsSearchIndex.EXTRA_ITEM_BLINK, true)
             }
-            context.startActivity(target)
-            AppActivityTransitions.applyForward(context)
-        }
+            AppActivityTransitions.startDrawerPage(context, target)        }
     }
 }

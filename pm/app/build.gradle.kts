@@ -20,8 +20,8 @@ android {
         applicationId = "cn.partialy.pm"
         minSdk = 29
         targetSdk = 35
-        versionCode = 551
-        versionName = "3.5.1"
+        versionCode = 560
+        versionName = "3.6.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -114,6 +114,8 @@ dependencies {
 
     // Fragment KTX
     implementation(libs.androidx.fragment.ktx)
+    // 大屏分栏与窗口指标
+    implementation(libs.androidx.window)
 
     // 图片加载
     implementation(libs.coil)

@@ -162,7 +162,6 @@
         @update:show="handleQualityPickerShow"
         @update:model-value="handleSwitchQuality"
         @login-required="openAccountLogin"
-        @unlock-required="openQualityUnlockFeedback"
       >
         <button
           type="button"
@@ -312,7 +311,6 @@ import PlayModePicker from "./PlayModePicker.vue";
 import PlayerMoreActionsPicker from "./PlayerMoreActionsPicker.vue";
 import { useSongDownload } from "@/composables/useSongDownload";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
-import { useQualityUnlockFeedback } from "@/composables/useQualityUnlockFeedback";
 import { useKgLiteQualityPanel } from "@/composables/useKgLiteQualityPanel";
 import { usePlaybackCommands } from "@/listenTogether/playbackCommands";
 import ListenTogetherEntry from "@/components/listenTogether/ListenTogetherEntry.vue";
@@ -348,7 +346,6 @@ const themeStore = useThemeStore();
 const playbackCommands = usePlaybackCommands();
 
 const { openAccountLogin } = useAccountLoginDialog();
-const { openQualityUnlockFeedback } = useQualityUnlockFeedback();
 const desktopLyric = useDesktopLyricStore();
 
 const commonStore = useCommonStore();

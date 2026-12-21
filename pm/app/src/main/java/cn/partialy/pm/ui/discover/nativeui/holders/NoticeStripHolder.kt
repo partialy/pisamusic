@@ -21,10 +21,12 @@ internal class NoticeStripHolder(
     private val onNoticeClick: (DiscoverNoticeDto) -> Unit,
 ) : RecyclerView.ViewHolder(binding.root) {
 
-    fun bind(item: DiscoverBlockItem.NoticeStrip) {
+    fun bind(item: DiscoverBlockItem.NoticeStrip, tabletWideMode: Boolean = false) {
         val ctx = binding.root.context
         val density = ctx.resources.displayMetrics.density
+        val sidePad = if (tabletWideMode) 0 else (16 * density).toInt()
         val container = binding.noticeListContainer
+        container.setPadding(sidePad, 0, sidePad, (10 * density).toInt())
         container.removeAllViews()
 
         item.notices.take(2).forEachIndexed { index, notice ->

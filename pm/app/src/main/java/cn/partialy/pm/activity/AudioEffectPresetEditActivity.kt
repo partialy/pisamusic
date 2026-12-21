@@ -34,7 +34,7 @@ class AudioEffectPresetEditActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         binding = ActivityAudioEffectPresetEditBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
         super.onCreate(savedInstanceState)
 
         setSupportActionBar(binding.toolbar)
@@ -201,8 +201,10 @@ class AudioEffectPresetEditActivity : BaseActivity() {
 
     companion object {
         fun start(context: Context) {
-            context.startActivity(Intent(context, AudioEffectPresetEditActivity::class.java))
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(
+                context,
+                Intent(context, AudioEffectPresetEditActivity::class.java),
+            )
         }
     }
 }

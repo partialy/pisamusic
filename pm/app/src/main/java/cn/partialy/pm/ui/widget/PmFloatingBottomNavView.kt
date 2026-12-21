@@ -318,7 +318,10 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
         singleRow.setOnTouchListener(singleGestureController)
         singleRow.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             updateSingleCoverObstacle()
-            if (singleIndicatorAnim?.isRunning != true && !singleGestureController.isDragging) {
+            if (singleIndicatorAnim?.isRunning != true &&
+                !singlePhysicsRunning &&
+                !singleGestureController.isDragging
+            ) {
                 snapIndicatorToSelected(isSingle = true)
             }
         }
@@ -373,7 +376,10 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
         )
         dualTabRow.setOnTouchListener(dualGestureController)
         dualTabRow.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            if (dualIndicatorAnim?.isRunning != true && !dualGestureController.isDragging) {
+            if (dualIndicatorAnim?.isRunning != true &&
+                !dualPhysicsRunning &&
+                !dualGestureController.isDragging
+            ) {
                 snapIndicatorToSelected(isSingle = false)
             }
         }
@@ -517,8 +523,12 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
         applyAppearanceFromPrefs(forceNotifyBackdrop = visibility == VISIBLE, effect = effect)
         setMiniPlayerExpandProgress(expandProgress)
         post {
-            if (!singleGestureController.isDragging) snapIndicatorToSelected(isSingle = true)
-            if (!dualGestureController.isDragging) snapIndicatorToSelected(isSingle = false)
+            if (!singleGestureController.isDragging && !singlePhysicsRunning && singleIndicatorAnim?.isRunning != true) {
+                snapIndicatorToSelected(isSingle = true)
+            }
+            if (!dualGestureController.isDragging && !dualPhysicsRunning && dualIndicatorAnim?.isRunning != true) {
+                snapIndicatorToSelected(isSingle = false)
+            }
             invalidate()
         }
         syncAnimationsActive()
@@ -550,7 +560,7 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
                 }
             } else if (animate && changed && singleIndicatorInitialized) {
                 animateIndicatorToTab(isSingle = true, tab = selectedTab)
-            } else if (changed || !singleIndicator.isLiquidSettling || singleIndicatorAnim?.isRunning != true) {
+            } else if (changed || singleIndicatorAnim?.isRunning != true) {
                 snapIndicatorToSelected(isSingle = true)
             }
         } else if (currentStyle == SettingsPrefs.BottomNavStyle.DualIsland) {
@@ -562,7 +572,7 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
                 }
             } else if (animate && changed && dualIndicatorInitialized) {
                 animateIndicatorToTab(isSingle = false, tab = selectedTab)
-            } else if (changed || !dualIndicator.isLiquidSettling || dualIndicatorAnim?.isRunning != true) {
+            } else if (changed || dualIndicatorAnim?.isRunning != true) {
                 snapIndicatorToSelected(isSingle = false)
             }
         }
@@ -1178,12 +1188,35 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
             interpolator = MAC_DOCK_EASE
             addUpdateListener { va ->
                 val f = va.animatedValue as Float
+                val rawFraction = va.animatedFraction
                 indicator.translationX = startX + (endX - startX) * f
                 val w = (startW + (endW - startW) * f).roundToInt().coerceAtLeast(1)
                 if (indicator.layoutParams.width != w) {
                     indicator.updateLayoutParams { width = w }
                 }
+                indicator.pivotX = w * 0.5f
+                if (indicator.height > 0) indicator.pivotY = indicator.height * 0.5f
+                val pulse = sin(rawFraction * PI).toFloat()
+                indicator.scaleX = 1f + 0.07f * pulse
+                indicator.scaleY = 1f + 0.08f * pulse
             }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                private var cancelled = false
+
+                override fun onAnimationCancel(animation: android.animation.Animator) {
+                    cancelled = true
+                }
+
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    if (isSingle && singleIndicatorAnim === animation) singleIndicatorAnim = null
+                    if (!isSingle && dualIndicatorAnim === animation) dualIndicatorAnim = null
+                    val dragging = if (isSingle) singleGestureController.isDragging else dualGestureController.isDragging
+                    if (!cancelled && !dragging) {
+                        indicator.scaleX = 1f
+                        indicator.scaleY = 1f
+                    }
+                }
+            })
             start()
         }
         if (isSingle) singleIndicatorAnim = anim else dualIndicatorAnim = anim

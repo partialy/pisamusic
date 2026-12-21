@@ -102,8 +102,10 @@ class PermissionSettingsActivity : SubSettingsActivity() {
 
     companion object {
         fun start(context: Context) {
-            context.startActivity(Intent(context, PermissionSettingsActivity::class.java))
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(
+                context,
+                Intent(context, PermissionSettingsActivity::class.java),
+            )
         }
     }
 }
