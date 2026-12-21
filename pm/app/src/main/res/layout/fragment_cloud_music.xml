@@ -18,9 +18,17 @@
         android:paddingBottom="96dp">
 
         <LinearLayout
+            android:id="@+id/cloudMusicContentColumns"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical">
+
+            <!-- 主栏（横屏宽屏时居左）：Hero 统计卡 + 功能专区 -->
+            <LinearLayout
+                android:id="@+id/cloudMusicPrimaryColumn"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
 
             <!-- 1. 顶部 Hero 卡片：标题：共享音乐空间，3个指标：歌曲总数、我的贡献、最近更新 -->
             <LinearLayout
@@ -352,9 +360,18 @@
                         android:textSize="11sp" />
                 </LinearLayout>
             </LinearLayout>
+            </LinearLayout>
+
+            <!-- 右栏（横屏宽屏时居右）：最近更新歌曲 -->
+            <LinearLayout
+                android:id="@+id/cloudMusicRecentColumn"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
 
             <!-- 3. 最近更新：参考首页今日歌曲推荐，直接置于大背景上，不带背景框 -->
             <LinearLayout
+                android:id="@+id/cloudMusicRecentHeader"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="@dimen/pm_page_content_start"
@@ -444,6 +461,7 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical" />
 
+            </LinearLayout>
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 

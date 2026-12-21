@@ -21,10 +21,25 @@ internal class FaqQuickHolder(
     private val onOpenFaqClick: (String) -> Unit,
 ) : RecyclerView.ViewHolder(binding.root) {
 
-    fun bind(item: DiscoverBlockItem.FaqQuick) {
+    fun bind(item: DiscoverBlockItem.FaqQuick, tabletWideMode: Boolean = false, paired: Boolean = false) {
         val ctx = binding.root.context
         val density = ctx.resources.displayMetrics.density
         val amber = DiscoverSemanticPalette.tone(ctx, "amber")
+        if (tabletWideMode) {
+            val pad = (15 * density).toInt()
+            binding.root.setPadding(pad, pad, pad, pad)
+            binding.root.background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 18f * density
+                setColor(ContextCompat.getColor(ctx, R.color.pm_sheet_surface))
+                setStroke((1f * density).toInt().coerceAtLeast(1), ContextCompat.getColor(ctx, R.color.mine_refreshed_hairline))
+            }
+            binding.root.minimumHeight = if (paired) (212 * density).toInt() else 0
+        } else {
+            val sidePad = (16 * density).toInt()
+            binding.root.setPadding(sidePad, 0, sidePad, (18 * density).toInt())
+            binding.root.background = null
+            binding.root.minimumHeight = 0
+        }
         binding.faqSectionBar.background = DiscoverSemanticPalette.pillBackground(amber.accent)
 
         binding.faqViewAll.isVisible = true

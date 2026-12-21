@@ -2,9 +2,14 @@ package cn.partialy.pm.ui.player
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RenderEffect
+import android.graphics.RenderNode
+import android.graphics.Shader
+import android.os.Build
 import android.os.SystemClock
 import android.text.TextPaint
 import android.util.AttributeSet
@@ -52,6 +57,14 @@ class KaraokeLyricsView @JvmOverloads constructor(
     var onBrowseLineChanged: ((Int) -> Unit)? = null
     var onBrowseEnded: (() -> Unit)? = null
     var positionProvider: (() -> Long)? = null
+    var rowGapMultiplier: Float = 1.0f
+        set(value) {
+            val safe = value.coerceIn(0.6f, 2.5f)
+            if (field == safe) return
+            field = safe
+            layoutEngine.clearCache()
+            invalidate()
+        }
 
     private val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.LEFT
@@ -119,6 +132,9 @@ class KaraokeLyricsView @JvmOverloads constructor(
     private val v2Scroll = LyricV2ScrollController()
     private var lastFrameTimeNanos: Long = 0L
     private var wasBrowsing: Boolean = false
+    private var browseBlurFactor: Float = 1f
+    private val blurNodePool = ArrayList<Any>(12)
+    private var blurNodePoolCursor = 0
 
     private val browseController = KaraokeBrowseController(
         context = context,
@@ -184,6 +200,24 @@ class KaraokeLyricsView @JvmOverloads constructor(
                 }
             }
             wasBrowsing = browseController.isBrowsing
+
+            if (style.inactiveLineBlurEnabled) {
+                val targetBlurFactor = if (browseController.isBrowsing && !browseController.isAutoReturning) 0f else 1f
+                if (abs(browseBlurFactor - targetBlurFactor) > 0.005f) {
+                    val step = (dtMs / 200f).coerceAtMost(1f)
+                    browseBlurFactor = if (browseBlurFactor < targetBlurFactor) {
+                        (browseBlurFactor + step).coerceAtMost(targetBlurFactor)
+                    } else {
+                        (browseBlurFactor - step).coerceAtLeast(targetBlurFactor)
+                    }
+                    needNextFrame = true
+                    stateFinishedThisFrame = true
+                } else {
+                    browseBlurFactor = targetBlurFactor
+                }
+            } else {
+                browseBlurFactor = 1f
+            }
 
             if (stateFinishedThisFrame || (needNextFrame && frameLimiter.shouldDrawNanos(frameTimeNanos))) {
                 invalidate()
@@ -417,7 +451,12 @@ class KaraokeLyricsView @JvmOverloads constructor(
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (lines.isEmpty()) return super.onTouchEvent(event)
-        return browseController.onTouchEvent(event) || super.onTouchEvent(event)
+        val wasBrowsingBefore = browseController.isBrowsing
+        val handled = browseController.onTouchEvent(event) || super.onTouchEvent(event)
+        if (style.inactiveLineBlurEnabled && browseController.isBrowsing != wasBrowsingBefore) {
+            ensureFrameScheduled()
+        }
+        return handled
     }
 
     override fun performClick(): Boolean {
@@ -455,10 +494,22 @@ class KaraokeLyricsView @JvmOverloads constructor(
         layoutEngine.clearCache()
         SecondaryLyricCanvasDrawer.clearCache()
         renderers.releaseAll()
+        releaseBlurNodes()
+    }
+
+    private fun releaseBlurNodes() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            for (i in 0 until blurNodePool.size) {
+                (blurNodePool[i] as? RenderNode)?.discardDisplayList()
+            }
+        }
+        blurNodePool.clear()
+        blurNodePoolCursor = 0
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        blurNodePoolCursor = 0
         val visualRows = visualTimeline.rows
         if (lines.isEmpty() || visualRows.isEmpty() || currentIndex !in lines.indices) return
         val maxTextWidth = currentMaxTextWidth()
@@ -513,11 +564,13 @@ class KaraokeLyricsView @JvmOverloads constructor(
             val vIdx = first + i
             when (val row = visualRows[vIdx]) {
                 is KaraokeVisualRow.Lyric -> {
+                    val isRowSelected = vIdx == selectedVisualIndex
+                    paint.isFakeBoldText = style.allLinesBold || (isRowSelected && style.currentLineBold)
                     rowExpandsBuf[i] = 1f
                     rowHeightsBuf[i] = layoutEngine.rowVisualHeight(
                         paint = paint,
                         line = row.line,
-                        isSelected = vIdx == selectedVisualIndex,
+                        isSelected = isRowSelected,
                         currentTextSize = currentTextSize,
                         normalTextSize = normalTextSize,
                         maxTextWidth = maxTextWidth,
@@ -606,7 +659,7 @@ class KaraokeLyricsView @JvmOverloads constructor(
             }
 
             paint.textSize = if (isSelected) currentTextSize else normalTextSize
-            paint.isFakeBoldText = isSelected && style.currentLineBold
+            paint.isFakeBoldText = style.allLinesBold || (isSelected && style.currentLineBold)
             paint.shader = null
             paint.clearShadowLayer()
 
@@ -632,7 +685,7 @@ class KaraokeLyricsView @JvmOverloads constructor(
                 val mainCenterBaseline = baseline + activeBlock.mainCenterShiftY
 
                 paint.textSize = currentTextSize
-                paint.isFakeBoldText = style.currentLineBold
+                paint.isFakeBoldText = style.allLinesBold || style.currentLineBold
                 val layout = layoutEngine.buildCurrentLineEffectLayout(
                     paint = paint,
                     line = line,
@@ -680,7 +733,7 @@ class KaraokeLyricsView @JvmOverloads constructor(
                 val activeOutro = outroSpec
                 if (activeOutro != null && index == lines.lastIndex) {
                     paint.textSize = currentTextSize
-                    paint.isFakeBoldText = style.currentLineBold
+                    paint.isFakeBoldText = style.allLinesBold || style.currentLineBold
                     outroEngine.draw(
                         canvas = canvas,
                         basePaint = paint,
@@ -722,6 +775,8 @@ class KaraokeLyricsView @JvmOverloads constructor(
                     baseline = baseline,
                     maxTextWidth = maxTextWidth,
                     emphasis = emphasis,
+                    lineDistance = abs(index - currentIndex),
+                    isBrowsingMode = isBrowsingMode,
                     currentTextSize = currentTextSize,
                     normalTextSize = normalTextSize,
                     pivotX = pivotX,
@@ -800,7 +855,7 @@ class KaraokeLyricsView @JvmOverloads constructor(
     ) {
         if (block.secondarySegments.isEmpty()) return
         paint.textSize = block.secondaryTextSizePx
-        paint.isFakeBoldText = style.currentLineBold
+        paint.isFakeBoldText = style.allLinesBold || style.currentLineBold
         val progress = if (showProgress) {
             SecondaryLyricCanvasDrawer.computeMainLineProgress(
                 line = line,
@@ -841,6 +896,8 @@ class KaraokeLyricsView @JvmOverloads constructor(
         baseline: Float,
         maxTextWidth: Int,
         emphasis: Float,
+        lineDistance: Int,
+        isBrowsingMode: Boolean,
         currentTextSize: Float,
         normalTextSize: Float,
         pivotX: Float,
@@ -866,6 +923,73 @@ class KaraokeLyricsView @JvmOverloads constructor(
         } else {
             normalColor
         }
+        val blurRadiusPx = computeInactiveBlurRadiusPx(
+            lineDistance = lineDistance,
+            emphasis = clampedEmphasis,
+            isBrowsingMode = isBrowsingMode,
+            density = density,
+        )
+        val useHardwareBlur = blurRadiusPx > 0.4f &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            canvas.isHardwareAccelerated &&
+            width > 0 && height > 0
+
+        if (useHardwareBlur) {
+            val node = acquireBlurRenderNode()
+            node.setPosition(0, 0, width, height)
+            node.setRenderEffect(RenderEffect.createBlurEffect(blurRadiusPx, blurRadiusPx, Shader.TileMode.DECAL))
+            val recCanvas = node.beginRecording(width, height)
+            try {
+                drawNormalLineContent(
+                    canvas = recCanvas,
+                    block = block,
+                    baseline = baseline,
+                    maxTextWidth = maxTextWidth,
+                    emphasis = emphasis,
+                    clampedEmphasis = clampedEmphasis,
+                    normalColor = normalColor,
+                    lineColor = lineColor,
+                    currentTextSize = currentTextSize,
+                    normalTextSize = normalTextSize,
+                    pivotX = pivotX,
+                    softwareBlurRadiusPx = 0f,
+                )
+            } finally {
+                node.endRecording()
+            }
+            canvas.drawRenderNode(node)
+        } else {
+            drawNormalLineContent(
+                canvas = canvas,
+                block = block,
+                baseline = baseline,
+                maxTextWidth = maxTextWidth,
+                emphasis = emphasis,
+                clampedEmphasis = clampedEmphasis,
+                normalColor = normalColor,
+                lineColor = lineColor,
+                currentTextSize = currentTextSize,
+                normalTextSize = normalTextSize,
+                pivotX = pivotX,
+                softwareBlurRadiusPx = if (blurRadiusPx > 0.4f) blurRadiusPx else 0f,
+            )
+        }
+    }
+
+    private fun drawNormalLineContent(
+        canvas: Canvas,
+        block: RowDualLayout,
+        baseline: Float,
+        maxTextWidth: Int,
+        emphasis: Float,
+        clampedEmphasis: Float,
+        normalColor: Int,
+        lineColor: Int,
+        currentTextSize: Float,
+        normalTextSize: Float,
+        pivotX: Float,
+        softwareBlurRadiusPx: Float,
+    ) {
         val maxScale = if (normalTextSize > 0f) currentTextSize / normalTextSize else 1f
         val scale = 1f + (maxScale - 1f) * emphasis.coerceAtLeast(0f)
         val needScale = abs(scale - 1f) > 0.002f
@@ -876,9 +1000,14 @@ class KaraokeLyricsView @JvmOverloads constructor(
 
         val scaleRatio = if (currentTextSize > 0f) normalTextSize / currentTextSize else 1f
         paint.textSize = normalTextSize
-        paint.isFakeBoldText = style.currentLineBold && clampedEmphasis >= 0.5f
+        paint.isFakeBoldText = style.allLinesBold || (style.currentLineBold && clampedEmphasis >= 0.5f)
         paint.shader = null
         paint.clearShadowLayer()
+        paint.maskFilter = if (softwareBlurRadiusPx > 0.4f) {
+            BlurMaskFilter(softwareBlurRadiusPx, BlurMaskFilter.Blur.NORMAL)
+        } else {
+            null
+        }
         paint.color = lineColor
         layoutEngine.drawWrappedSegmentsCentered(
             paint = paint,
@@ -900,6 +1029,7 @@ class KaraokeLyricsView @JvmOverloads constructor(
 
         if (block.secondarySegments.isNotEmpty()) {
             paint.textSize = block.secondaryTextSizePx
+            paint.isFakeBoldText = style.allLinesBold
             paint.color = normalColor
             block.secondarySegments.forEachIndexed { subIndex, segment ->
                 val subBaseline = baseline + block.secondaryTopShiftY + subIndex * block.secondaryLineHeightPx
@@ -915,10 +1045,47 @@ class KaraokeLyricsView @JvmOverloads constructor(
                 canvas.drawText(segment.text, x, subBaseline, paint)
             }
         }
+        paint.maskFilter = null
 
         if (needScale) {
             canvas.restore()
         }
+    }
+
+    private fun computeInactiveBlurRadiusPx(
+        lineDistance: Int,
+        emphasis: Float,
+        isBrowsingMode: Boolean,
+        density: Float,
+    ): Float {
+        if (!style.inactiveLineBlurEnabled || lineDistance <= 0) return 0f
+        val browseMult = if (!ValueAnimator.areAnimatorsEnabled()) {
+            if (isBrowsingMode) 0f else 1f
+        } else {
+            browseBlurFactor
+        }
+        val effectiveFactor = (1f - emphasis).coerceIn(0f, 1f) * browseMult
+        if (effectiveFactor <= 0.02f) return 0f
+        val strength = style.inactiveLineBlurStrength
+            .coerceIn(LyricDisplayStyle.MIN_BLUR_STRENGTH, LyricDisplayStyle.MAX_BLUR_STRENGTH)
+        val baseDp = 0.7f + (strength - 1) * 0.45f
+        val distFactor = when (lineDistance) {
+            1 -> 0.85f
+            2 -> 1.55f
+            else -> 2.25f
+        }
+        return (baseDp * distFactor * effectiveFactor * density).coerceAtMost(24f * density)
+    }
+
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
+    private fun acquireBlurRenderNode(): RenderNode {
+        val idx = blurNodePoolCursor++
+        if (idx < blurNodePool.size) {
+            return blurNodePool[idx] as RenderNode
+        }
+        val node = RenderNode("lyric_blur_$idx")
+        blurNodePool.add(node)
+        return node
     }
 
     private fun syncCurrentLineIndex(timeMs: Long): Boolean {
@@ -1076,10 +1243,10 @@ class KaraokeLyricsView @JvmOverloads constructor(
 
     private fun currentMaxTextWidth(): Int = (width - paddingLeft - paddingRight).coerceAtLeast(0)
 
-    private fun wrappedLineGap() = dp(8f)
+    private fun wrappedLineGap() = max(dp(8f), normalTextSizePx() * 0.22f)
 
-    // 行间距适度加大，让级联弹簧的单行位移与错峰波浪更明显
-    private fun lyricRowGap() = dp(24f)
+    // 行间距随字号等比放大并支持 Apple Music 宽松行距倍率，大字号下依然舒展不拥挤
+    private fun lyricRowGap() = max(dp(28f), normalTextSizePx() * 0.92f) * rowGapMultiplier
 
     private fun dp(value: Float) = value * resources.displayMetrics.density
 

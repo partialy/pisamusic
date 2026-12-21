@@ -39,7 +39,8 @@ import cn.partialy.pm.utils.ServerDevicePrefs
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
-class SettingsActivity : BaseActivity() {
+open class SettingsActivity : BaseActivity() {
+    protected open val openAsDrawer: Boolean = false
     private lateinit var binding: SettingsHomeViews
     private var header: SettingsHeaderController? = null
     private var searchInput: EditText? = null
@@ -50,7 +51,11 @@ class SettingsActivity : BaseActivity() {
         // 先创建绑定
         binding = SettingsHomeViews(layoutInflater.inflate(R.layout.activity_settings_refreshed, null) as ViewGroup)
         // 在调用 super.onCreate 之前设置 contentView，这样父类就能找到根视图
-        setContentView(binding.root)
+        if (openAsDrawer) {
+            setDrawerContentView(binding.root, savedInstanceState)
+        } else {
+            setContentView(binding.root)
+        }
         // 调用父类的 onCreate，它会添加悬浮按钮
         super.onCreate(savedInstanceState)
 
@@ -85,8 +90,7 @@ class SettingsActivity : BaseActivity() {
     }
 
     private fun openPage(page: Class<*>) {
-        startActivity(Intent(this, page))
-        AppActivityTransitions.applyForward(this)
+        AppActivityTransitions.startConfiguredPage(this, Intent(this, page))
     }
 
     private fun buildHomeRows() {
@@ -286,16 +290,26 @@ class SettingsActivity : BaseActivity() {
 
 
     companion object {
-        fun start(context: Context) {
-            val intent = Intent(context, SettingsActivity::class.java)
-            context.startActivity(intent)
-            // 设置启动动画
-            AppActivityTransitions.applyForward(context)
+        fun start(context: Context, preferDrawer: Boolean = false) {
+            val target = if (preferDrawer && AppActivityTransitions.canOpenDrawer(context)) {
+                SidebarSettingsActivity::class.java
+            } else {
+                SettingsActivity::class.java
+            }
+            val intent = Intent(context, target)
+            if (target == SidebarSettingsActivity::class.java) {
+                AppActivityTransitions.startDrawerPage(context, intent)
+            } else {
+                context.startActivity(intent)
+                AppActivityTransitions.applyForward(context)
+            }
         }
     }
 
     override fun finish() {
         super.finish()
-        AppActivityTransitions.applyBack(this)
+        if (!openAsDrawer) {
+            AppActivityTransitions.applyBack(this)
+        }
     }
 } 

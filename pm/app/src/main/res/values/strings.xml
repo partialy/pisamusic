@@ -114,6 +114,7 @@
     <string name="dialog_i_know">我知道了</string>
     <string name="direct_message_title">提示</string>
     <string name="cancel">取消</string>
+    <string name="pm_activity_drawer_close">关闭当前页面</string>
     <string name="nav_header_subtitle">v2.1.0</string>
     <string name="settings">设置</string>
     <string name="title_library">音乐库</string>
@@ -405,6 +406,7 @@
     <string name="mine_playlist_wy_detail_coming">网易云歌单详情即将支持</string>
     <string name="home_tab_recommend">推荐</string>
     <string name="home_tab_favorite">云盘</string>
+    <string name="home_tab_playlist_square">歌单广场</string>
     <string name="cloud_music_hero_title">共享音乐空间</string>
     <string name="cloud_music_hero_subtitle">宝藏歌曲&amp;珍藏歌曲共享</string>
     <string name="cloud_music_stat_total">歌曲总数</string>
@@ -671,6 +673,18 @@
     <string name="mine_background_timeout">背景更新超时，请稍后重试</string>
     <string name="mine_refreshed_tab_local">本地歌单</string>
     <string name="mine_refreshed_tab_collected">收藏歌单</string>
+    <string name="mine_tablet_title">我的</string>
+    <string name="mine_tablet_search_hint">搜索歌曲、歌手或歌单</string>
+    <string name="mine_tablet_filter_hint">筛选歌单…</string>
+    <string name="mine_tablet_stat_favorites">收藏曲目</string>
+    <string name="mine_tablet_stat_playlists">自建与收藏歌单</string>
+    <string name="mine_tablet_stat_local_downloads">本地与已下载</string>
+    <string name="mine_tablet_action_manage">管理</string>
+    <string name="mine_tablet_action_create">新建歌单</string>
+    <string name="mine_tablet_action_import">导入歌单</string>
+    <string name="mine_tablet_view_grid_cd">封面画廊视图</string>
+    <string name="mine_tablet_view_list_cd">紧凑双列视图</string>
+    <string name="mine_tablet_create_custom_sub">自定义歌单</string>
     <string name="mine_refreshed_count_songs">%1$d 首</string>
     <string name="mine_refreshed_count_playlists">%1$d 个</string>
     <string name="mine_refreshed_fav_recent">最近喜欢 · %1$s</string>
@@ -1147,6 +1161,11 @@
     <string name="settings_playback_switch">播放失败处理</string>
     <string name="settings_playback_keep_screen_on">屏幕常亮</string>
     <string name="settings_playback_keep_screen_on_summary">全屏播放器在前台时保持屏幕常亮</string>
+    <string name="settings_playback_landscape_auto_immersive">横屏自动沉浸式</string>
+    <string name="settings_playback_landscape_auto_immersive_summary">横屏播放无操作 5 秒后自动隐藏控件，关闭时可轻触空白处隐藏</string>
+    <string name="settings_playback_landscape_immersive_controls">沉浸式显示播控</string>
+    <string name="settings_playback_landscape_immersive_controls_summary">横屏进入沉浸式后在封面下方显示进度条与上一曲/播放/下一曲</string>
+    <string name="player_rotate_screen">切换横竖屏</string>
     <string name="settings_auto_next_no_source">无源自动下一曲</string>
     <string name="settings_auto_next_no_source_summary">无可用音源时自动跳过</string>
     <string name="settings_audio_coexistence">与其他应用同时播放</string>
@@ -2013,4 +2032,22 @@
     <string name="pm_image_editor_original">原图</string>
     <string name="pm_image_editor_load_failed">无法读取该图片</string>
     <string name="pm_image_editor_export_failed">导出编辑图片失败</string>
+
+    <!-- 播放界面样式与类 Apple Music 播放页 -->
+    <string name="settings_player_interface_style_title">播放界面样式</string>
+    <string name="settings_player_interface_style_classic">经典</string>
+    <string name="settings_player_interface_style_classic_summary">支持经典与焕新主题、封面联动及横屏沉浸式</string>
+    <string name="settings_player_interface_style_apple_music">类 Apple Music</string>
+    <string name="settings_player_interface_style_apple_music_summary">流光封面底盘、左对齐大字歌词、纯歌词模式与半透明卡片菜单</string>
+    <string name="settings_player_apple_music_bg_locked_value">已锁定流光封面</string>
+    <string name="settings_player_apple_music_bg_locked_summary">类 Apple Music 样式锁定流光封面底盘，点击调整背景参数</string>
+    <string name="settings_player_cover_linkage_apple_music_disabled">类 Apple Music 样式下已关闭封面联动</string>
+    <string name="player_apple_music_flow_bg_action">流光背景</string>
+    <string name="player_apple_music_toggle_lyrics">歌词显示</string>
+    <string name="player_apple_music_volume_cd">音量调节</string>
+    <string name="player_apple_music_time_remaining_toggle_cd">切换剩余时间或总时长</string>
+    <string name="player_apple_music_quality_default">标准</string>
+    <string name="lyric_settings_all_bold">全部歌词加粗</string>
+    <string name="lyric_settings_inactive_blur">非当前行模糊</string>
+    <string name="lyric_settings_inactive_blur_strength">模糊强度</string>
 </resources>

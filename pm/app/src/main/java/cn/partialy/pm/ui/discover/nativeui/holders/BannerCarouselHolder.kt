@@ -64,12 +64,32 @@ internal class BannerCarouselHolder(
         })
     }
 
-    fun bind(item: DiscoverBlockItem.AdminBanner) {
+    fun bind(item: DiscoverBlockItem.AdminBanner, tabletWideMode: Boolean = false) {
+        val ctx = binding.root.context
+        val density = ctx.resources.displayMetrics.density
+        val sidePad = if (tabletWideMode) 0 else (16 * density).toInt()
+        binding.bannerPager.setPadding(sidePad, 0, sidePad, 0)
+        // 平板宽屏调高至 172dp 并将指示点内嵌至卡片内底部，与同排「一起听」卡片像素级齐平。
+        val targetH = ((if (tabletWideMode) 172 else 128) * density).toInt()
+        val pagerBottomMargin = if (tabletWideMode) 0 else (13 * density).toInt()
+        val pagerLp = binding.bannerPager.layoutParams as? ViewGroup.MarginLayoutParams
+        if (pagerLp != null && (pagerLp.height != targetH || pagerLp.bottomMargin != pagerBottomMargin)) {
+            pagerLp.height = targetH
+            pagerLp.bottomMargin = pagerBottomMargin
+            binding.bannerPager.layoutParams = pagerLp
+        }
+        val dotsBottomMargin = if (tabletWideMode) (12 * density).toInt() else 0
+        val dotsLp = binding.bannerDotsContainer.layoutParams as? ViewGroup.MarginLayoutParams
+        if (dotsLp != null && dotsLp.bottomMargin != dotsBottomMargin) {
+            dotsLp.bottomMargin = dotsBottomMargin
+            binding.bannerDotsContainer.layoutParams = dotsLp
+        }
+
         val slides = item.banner.items
         slideCount = slides.size
         autoPlayEnabled = item.banner.autoPlay && slides.size > 1
         autoIntervalMs = item.banner.intervalMs.coerceIn(2000, 15000).toLong()
-        binding.bannerPager.adapter = SlideAdapter(slides, onBannerClick)
+        binding.bannerPager.adapter = SlideAdapter(slides, tabletWideMode, onBannerClick)
         buildDots(slides.size, binding.bannerPager.currentItem.coerceIn(0, (slides.size - 1).coerceAtLeast(0)))
         restartAutoPlayIfNeeded()
     }
@@ -134,6 +154,7 @@ internal class BannerCarouselHolder(
 
     private class SlideAdapter(
         private val items: List<DiscoverBannerItemDto>,
+        private val tabletWideMode: Boolean,
         private val onClick: (PmActionBinding?) -> Unit,
     ) : RecyclerView.Adapter<SlideAdapter.SlideHolder>() {
 
@@ -141,6 +162,23 @@ internal class BannerCarouselHolder(
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): SlideHolder {
             val vb = ItemDiscoverBannerSlideBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+            val density = parent.resources.displayMetrics.density
+            val lp = vb.bannerSlideCard.layoutParams as? ViewGroup.MarginLayoutParams
+            if (lp != null) {
+                val margin = if (tabletWideMode) 0 else (4 * density).toInt()
+                lp.marginStart = margin
+                lp.marginEnd = margin
+                vb.bannerSlideCard.layoutParams = lp
+            }
+            if (tabletWideMode) {
+                vb.bannerTitle.textSize = 18f
+                vb.bannerSubtitle.textSize = 12.5f
+                val thumbSize = (76 * density).toInt()
+                vb.bannerThumb.layoutParams = vb.bannerThumb.layoutParams.apply {
+                    width = thumbSize
+                    height = thumbSize
+                }
+            }
             return SlideHolder(vb)
         }
 

@@ -33,23 +33,32 @@ object NfcUiLauncher {
             openWriter(context, action, title, subtitle)
             return
         }
-        context.startActivity(Intent(context, NfcCenterActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            putExtra(EXTRA_TARGET_URI, uri)
-            putExtra(EXTRA_TARGET_TITLE, title)
-            putExtra(EXTRA_TARGET_SUBTITLE, subtitle)
-        })
+        cn.partialy.pm.activity.AppActivityTransitions.startDrawerPage(
+            context,
+            Intent(context, NfcCenterActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra(EXTRA_TARGET_URI, uri)
+                putExtra(EXTRA_TARGET_TITLE, title)
+                putExtra(EXTRA_TARGET_SUBTITLE, subtitle)
+            },
+        )
     }
 
     internal fun openWriter(context: Context, action: NfcAction, title: String, subtitle: String = "") {
-        context.startActivity(Intent(context, NfcWriteActivity::class.java).apply {
-            putExtra("uri", NfcActionProtocol.build(action))
-            putExtra("title", title)
-            putExtra("subtitle", subtitle)
-        })
+        cn.partialy.pm.activity.AppActivityTransitions.startDrawerPage(
+            context,
+            Intent(context, NfcWriteActivity::class.java).apply {
+                putExtra("uri", NfcActionProtocol.build(action))
+                putExtra("title", title)
+                putExtra("subtitle", subtitle)
+            },
+        )
     }
 
     fun read(context: Context) {
-        context.startActivity(Intent(context, NfcWriteActivity::class.java).putExtra("read", true))
+        cn.partialy.pm.activity.AppActivityTransitions.startDrawerPage(
+            context,
+            Intent(context, NfcWriteActivity::class.java).putExtra("read", true),
+        )
     }
 }

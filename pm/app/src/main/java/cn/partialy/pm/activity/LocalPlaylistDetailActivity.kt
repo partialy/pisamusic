@@ -35,6 +35,7 @@ import cn.partialy.pm.ui.playlistdetail.PlaylistDetailContentAdapter
 import cn.partialy.pm.ui.playlistdetail.PlaylistDetailHeaderController
 import cn.partialy.pm.ui.playlistdetail.PlaylistDetailInteractionController
 import cn.partialy.pm.ui.playlistdetail.PlaylistHeaderArtwork
+import cn.partialy.pm.ui.search.HostSearchOverlayController
 import cn.partialy.pm.ui.widget.observeSongListPlaybackState
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
 import dagger.hilt.android.AndroidEntryPoint
@@ -57,6 +58,7 @@ class LocalPlaylistDetailActivity : BaseDownloadActivity() {
     private lateinit var contentAdapter: PlaylistDetailContentAdapter
     private val batchLongPressGuard = cn.partialy.pm.ui.playlistdetail.BatchLongPressGuard()
     private lateinit var interactionController: PlaylistDetailInteractionController
+    private lateinit var searchOverlay: HostSearchOverlayController
 
     private fun createContentAdapter() = PlaylistDetailContentAdapter(
         onSongClick = ::playFromSong,
@@ -64,6 +66,7 @@ class LocalPlaylistDetailActivity : BaseDownloadActivity() {
         onLoveClick = { song ->
             loveManager.toggleLikeStatus(song)
             contentAdapter.notifySongChanged(song)
+            if (::searchOverlay.isInitialized) searchOverlay.notifySongChanged(song)
         },
         onMoreClick = ::openSongMoreMenu,
         onSongLongClick = { song ->
@@ -78,7 +81,7 @@ class LocalPlaylistDetailActivity : BaseDownloadActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityPlaylistDetailBinding.inflate(layoutInflater)
         headerController = PlaylistDetailHeaderController(binding.playlistHeader)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
 
         playlistId = intent.getStringExtra(EXTRA_PLAYLIST_ID).orEmpty()
         if (playlistId.isBlank()) {
@@ -138,6 +141,26 @@ class LocalPlaylistDetailActivity : BaseDownloadActivity() {
         val playAll: () -> Unit = {
             contentAdapter.currentSongs.takeIf { it.isNotEmpty() }?.let { musicController.setPlayListLazy(it, origin = QueueOriginMetadata("local_playlist:$playlistId", headerController.state.title)) }
         }
+        searchOverlay = HostSearchOverlayController.forSongs(
+            activity = this,
+            binding = binding.searchOverlay,
+            musicController = musicController,
+            underlyingViews = listOf(binding.playlistAppBar, binding.recyclerView, binding.headerBar),
+            isSongLiked = { loveManager.isSongInLoveList(it) },
+            onSongClick = ::playFromSong,
+            onPlayAll = { playAll() },
+            onLoveClick = { song ->
+                loveManager.toggleLikeStatus(song)
+                contentAdapter.notifySongChanged(song)
+                searchOverlay.notifySongChanged(song)
+            },
+            onMoreClick = ::openSongMoreMenu,
+            onVisibilityChanged = { visible ->
+                if (::interactionController.isInitialized) {
+                    interactionController.setSearchOverlayVisible(visible)
+                }
+            },
+        )
         interactionController = PlaylistDetailInteractionController.attach(
             activity = this,
             binding = binding,
@@ -146,12 +169,13 @@ class LocalPlaylistDetailActivity : BaseDownloadActivity() {
             onPlayAll = playAll,
             onToggleCollect = {},
             onSearchRequested = {
-                val songs = contentAdapter.currentSongs
-                PlaylistSongsSearchActivity.start(
-                    context = this,
-                    songs = songs,
-                    title = headerController.state.title,
-                )
+                val playlistTitle = headerController.state.title
+                val hint = if (playlistTitle.isNotBlank()) {
+                    getString(R.string.playlist_search_hint_with_title, playlistTitle)
+                } else {
+                    getString(R.string.loved_songs_search_hint)
+                }
+                searchOverlay.open(hint, contentAdapter.currentSongs, R.string.playlist_detail_search_empty)
             },
             onBatchRequested = {
                 LocalPlaylistSongManagementActivity.start(
@@ -160,6 +184,7 @@ class LocalPlaylistDetailActivity : BaseDownloadActivity() {
                     title = headerController.state.title,
                 )
             },
+            searchOverlay = searchOverlay,
         )
 
         binding.stickyPlayAllBar.sortPlaylistButton.setOnClickListener { anchor ->
@@ -194,12 +219,16 @@ class LocalPlaylistDetailActivity : BaseDownloadActivity() {
                         trackCountText = getString(R.string.playlist_track_count_compact, songs.size),
                     )
                     contentAdapter.setStaticSongs(songs, R.string.local_playlist_empty_hint)
+                    searchOverlay.updateSongs(songs, R.string.local_playlist_empty_hint)
                 }
             }
         }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                loveManager.loveListFlow.collect { contentAdapter.notifyDataSetChanged() }
+                loveManager.loveListFlow.collect {
+                    contentAdapter.notifyDataSetChanged()
+                    searchOverlay.notifyDataSetChanged()
+                }
             }
         }
     }
@@ -229,6 +258,7 @@ class LocalPlaylistDetailActivity : BaseDownloadActivity() {
 
     override fun onDestroy() {
         sorting.dismiss()
+        if (::searchOverlay.isInitialized) searchOverlay.dispose()
         if (::interactionController.isInitialized) interactionController.dispose()
         if (::headerController.isInitialized) headerController.dispose()
         miniPlayerBinder?.onDestroy()
@@ -244,7 +274,7 @@ class LocalPlaylistDetailActivity : BaseDownloadActivity() {
             val intent = Intent(context, LocalPlaylistDetailActivity::class.java).apply {
                 putExtra(EXTRA_PLAYLIST_ID, playlistId)
             }
-            AppActivityTransitions.startMiniPlayerPage(context, intent)
+            AppActivityTransitions.startDrawerPage(context, intent, useMiniPlayerTransition = true)
         }
     }
 }

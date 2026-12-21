@@ -30,6 +30,7 @@ import cn.partialy.pm.network.checkin.CheckinLogItemDto
 import cn.partialy.pm.network.checkin.CheckinRepository
 import cn.partialy.pm.network.checkin.CheckinRewardItemDto
 import cn.partialy.pm.network.checkin.CheckinStatusDto
+import cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics
 import cn.partialy.pm.ui.dialog.CheckinHistorySheet
 import cn.partialy.pm.ui.dialog.ExtraQuotaHistorySheet
 import cn.partialy.pm.download.quota.SongDownloadQuotaRepository
@@ -63,6 +64,7 @@ class DiscoverCheckinSubFragment : Fragment() {
 
     private var topInsetPx: Int = 0
     private var bottomInsetPx: Int = 0
+    private var horizontalSafeInsets: Pair<Int, Int> = 0 to 0
     private var selectedDayKey: String? = null
     private var lastRenderedState: DiscoverNativeUiState? = null
 
@@ -109,6 +111,11 @@ class DiscoverCheckinSubFragment : Fragment() {
         binding.checkinQuotaIconWrap.background = DiscoverSemanticPalette.iconBackground(ctx, "sky", 10f)
         binding.checkinHistoryTile.background = DiscoverSemanticPalette.cardBackground(ctx, "emerald", 16f)
         binding.checkinHistoryIconWrap.background = DiscoverSemanticPalette.iconBackground(ctx, "emerald", 10f)
+        binding.calendarPanelCard?.background = GradientDrawable().apply {
+            cornerRadius = dp(20).toFloat()
+            setColor(ContextCompat.getColor(ctx, R.color.pm_sheet_surface))
+            setStroke(dp(1).coerceAtLeast(1), ContextCompat.getColor(ctx, R.color.mine_refreshed_hairline))
+        }
 
         val weekdays = listOf("日", "一", "二", "三", "四", "五", "六")
         val tertiary = ContextCompat.getColor(ctx, R.color.mine_refreshed_text_tertiary)
@@ -146,6 +153,11 @@ class DiscoverCheckinSubFragment : Fragment() {
 
     private fun observeHostInsets() {
         val host = parentFragment as? DiscoverTabHost ?: return
+        binding.root.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
+            if (_binding != null && (r - l != oldR - oldL || b - t != oldB - oldT)) {
+                applyScrollPadding()
+            }
+        }
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
@@ -160,15 +172,44 @@ class DiscoverCheckinSubFragment : Fragment() {
                         applyScrollPadding()
                     }
                 }
+                launch {
+                    host.horizontalSafeInsetFlow.collectLatest { safeInsets ->
+                        horizontalSafeInsets = safeInsets
+                        applyScrollPadding()
+                    }
+                }
             }
         }
     }
 
     private fun applyScrollPadding() {
         val b = _binding ?: return
+        val ctx = context ?: return
+        val dm = resources.displayMetrics
+        val density = dm.density
+        val rootW = b.root.width.takeIf { it > 0 } ?: dm.widthPixels
+        val rootH = b.root.height.takeIf { it > 0 } ?: dm.heightPixels
+        val useTabletWidePad = PmAdaptiveMetrics.shouldUseTabletWideHorizontalPadding(
+            containerWidthPx = rootW,
+            windowHeightPx = rootH,
+            isLandscape = PmAdaptiveMetrics.isLandscape(ctx),
+            density = density,
+        )
+        val isTabletTwoPane = b.calendarPanelCard != null
+        // 手机布局内容容器已含 16dp 左右 padding，平板双栏布局无内置左右 padding，统一对齐 36dp 基线。
+        val extraSidePad = when {
+            isTabletTwoPane -> dp(PmAdaptiveMetrics.TABLET_WIDE_HORIZONTAL_PADDING_DP)
+            useTabletWidePad -> dp(PmAdaptiveMetrics.TABLET_WIDE_HORIZONTAL_PADDING_DP - 16)
+            else -> 0
+        }
         val topPad = topInsetPx + dp(8)
         val bottomPad = bottomInsetPx + dp(18)
-        b.checkinScrollView.setPadding(0, topPad, 0, bottomPad)
+        b.checkinScrollView.setPadding(
+            horizontalSafeInsets.first + extraSidePad,
+            topPad,
+            horizontalSafeInsets.second + extraSidePad,
+            bottomPad,
+        )
         b.checkinSwipeRefresh.setProgressViewOffset(false, topPad, topPad + dp(48))
     }
 

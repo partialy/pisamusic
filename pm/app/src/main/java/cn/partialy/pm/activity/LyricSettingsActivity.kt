@@ -4,6 +4,7 @@ import android.content.Intent
 import cn.partialy.pm.R
 import cn.partialy.pm.bluetoothlyric.BluetoothLyricPrefs
 import cn.partialy.pm.statusbarlyric.StatusBarLyricPrefs
+import cn.partialy.pm.ui.player.LyricSettingsScope
 import cn.partialy.pm.ui.player.LyricSettingsSheet
 import cn.partialy.pm.ui.player.lyricstyle.LyricEffectConfigRepository
 import cn.partialy.pm.ui.player.lyricstyle.LyricStyleParamsMeta
@@ -11,6 +12,7 @@ import cn.partialy.pm.ui.settings.SettingsTone
 import cn.partialy.pm.ui.settings.SubSettingsItem
 import cn.partialy.pm.ui.settings.SubSettingsSection
 import cn.partialy.pm.utils.LyricDisplayPrefs
+import cn.partialy.pm.utils.SettingsPrefs
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -23,8 +25,14 @@ class LyricSettingsActivity : SubSettingsActivity() {
     override val settingsPageTitle: CharSequence get() = getString(R.string.settings_lyrics_center)
 
     override fun createSettingsSections(): List<SubSettingsSection> {
-        val effectConfig = LyricEffectConfigRepository.read(this)
+        val activeScope = activeLyricScope()
+        val effectConfig = LyricEffectConfigRepository.read(this, activeScope)
         val styleLabel = LyricStyleParamsMeta.styleLabel(this, effectConfig.styleId)
+        val styleSummary = if (activeScope == LyricSettingsScope.APPLE_MUSIC) {
+            "当前作用于类 Apple Music 播放页（与经典播放页独立保存）"
+        } else {
+            "逐字歌词特效、副歌词翻译、字号与对齐方式"
+        }
 
         val normalPresets = LyricDisplayPrefs.getNormalColorRgbPresets(this)
         val currentPresets = LyricDisplayPrefs.getCurrentColorArgbPresets(this)
@@ -49,7 +57,7 @@ class LyricSettingsActivity : SubSettingsActivity() {
                     SubSettingsItem.Navigation(
                         id = "style",
                         title = "歌词样式",
-                        summary = "逐字歌词特效、副歌词翻译、字号与对齐方式",
+                        summary = styleSummary,
                         value = styleLabel,
                         accentValue = true,
                         iconRes = R.drawable.ic_lyric_setting,
@@ -96,17 +104,26 @@ class LyricSettingsActivity : SubSettingsActivity() {
 
     override fun onSettingsItemClick(item: SubSettingsItem) {
         when (item.id) {
-            "style" -> LyricSettingsSheet.show(this) { refreshSettings() }
+            "style" -> LyricSettingsSheet.show(this, scope = activeLyricScope()) { refreshSettings() }
             "status_bar" -> StatusBarLyricSettingsActivity.start(this)
             "bluetooth" -> BluetoothLyricSettingsActivity.start(this)
             "colors" -> LyricColorPresetsActivity.start(this)
         }
     }
 
+    private fun activeLyricScope(): LyricSettingsScope =
+        if (SettingsPrefs.isAppleMusicPlayerEnabled(this)) {
+            LyricSettingsScope.APPLE_MUSIC
+        } else {
+            LyricSettingsScope.CLASSIC
+        }
+
     companion object {
         fun start(context: android.content.Context) {
-            context.startActivity(Intent(context, LyricSettingsActivity::class.java))
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(
+                context,
+                Intent(context, LyricSettingsActivity::class.java),
+            )
         }
     }
 }

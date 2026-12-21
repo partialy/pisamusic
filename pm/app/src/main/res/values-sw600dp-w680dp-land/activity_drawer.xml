@@ -1,0 +1,16 @@
+<resources>
+    <bool name="pm_activity_drawer">true</bool>
+    <style name="Theme.Pm.ActivityDrawer" parent="Theme.Pm">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@style/Animation.Pm.PlaylistDrawer</item>
+    </style>
+    <style name="Animation.Pm.PlaylistDrawer" parent="">
+        <item name="android:activityOpenEnterAnimation">@anim/pm_drawer_window_still</item>
+        <item name="android:activityOpenExitAnimation">@anim/pm_drawer_window_still</item>
+        <item name="android:activityCloseEnterAnimation">@anim/pm_drawer_window_still</item>
+        <item name="android:activityCloseExitAnimation">@anim/pm_drawer_window_still</item>
+    </style>
+</resources>

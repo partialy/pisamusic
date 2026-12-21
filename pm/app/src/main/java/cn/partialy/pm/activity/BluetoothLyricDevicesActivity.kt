@@ -140,8 +140,10 @@ class BluetoothLyricDevicesActivity : SubSettingsActivity() {
 
     companion object {
         fun start(context: android.content.Context) {
-            context.startActivity(Intent(context, BluetoothLyricDevicesActivity::class.java))
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(
+                context,
+                Intent(context, BluetoothLyricDevicesActivity::class.java),
+            )
         }
     }
 }

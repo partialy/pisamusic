@@ -40,7 +40,7 @@ class SettingAnnouncementsActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         binding = ActivitySettingAnnouncementsNativeBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
         super.onCreate(savedInstanceState)
 
         header = SettingsHeaderController(this, binding.root, binding.announcementsRecyclerView)

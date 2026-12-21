@@ -93,7 +93,7 @@ class LanLinkActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityLanLinkBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
         hostCoverRequest = SongCoverRequestBinder(binding.hostTrackCover) {}
 
         LanLinkManager.init(this)
@@ -800,12 +800,10 @@ class LanLinkActivity : BaseActivity() {
         private const val EXTRA_QR_URI = "cn.partialy.pm.extra.LAN_LINK_QR_URI"
 
         fun start(context: Context, qrUri: String? = null) {
-            context.startActivity(
-                Intent(context, LanLinkActivity::class.java).apply {
-                    if (!qrUri.isNullOrBlank()) putExtra(EXTRA_QR_URI, qrUri)
-                },
-            )
-            AppActivityTransitions.applyForward(context)
+            val intent = Intent(context, LanLinkActivity::class.java).apply {
+                if (!qrUri.isNullOrBlank()) putExtra(EXTRA_QR_URI, qrUri)
+            }
+            AppActivityTransitions.startDrawerPage(context, intent, useMiniPlayerTransition = false)
         }
     }
 }

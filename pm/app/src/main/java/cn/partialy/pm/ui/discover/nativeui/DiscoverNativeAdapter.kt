@@ -61,6 +61,31 @@ internal class DiscoverNativeAdapter(
 
     private var playbackState: SongListPlaybackState = SongListPlaybackState()
     private var activeNewSongsHolder: NewSongsHolder? = null
+    private var tabletWideMode: Boolean = false
+    private var rawBlocks: List<DiscoverBlockItem> = emptyList()
+    private var placementById: Map<String, DiscoverAdaptivePlanner.BlockPlacement> = emptyMap()
+
+    fun setTabletWideMode(enabled: Boolean) {
+        if (tabletWideMode == enabled) return
+        tabletWideMode = enabled
+        val plan = DiscoverAdaptivePlanner.plan(rawBlocks, tabletWideMode)
+        placementById = plan.items.indices.associate { idx -> plan.items[idx].stableId to plan.placements[idx] }
+        submitList(plan.items) {
+            notifyDataSetChanged()
+        }
+    }
+
+    fun submitBlocks(blocks: List<DiscoverBlockItem>) {
+        rawBlocks = blocks
+        val plan = DiscoverAdaptivePlanner.plan(blocks, tabletWideMode)
+        placementById = plan.items.indices.associate { idx -> plan.items[idx].stableId to plan.placements[idx] }
+        submitList(plan.items)
+    }
+
+    fun placementAt(position: Int): DiscoverAdaptivePlanner.BlockPlacement {
+        val item = currentList.getOrNull(position) ?: return FULL_WIDTH_PLACEMENT
+        return placementById[item.stableId] ?: FULL_WIDTH_PLACEMENT
+    }
 
     override fun getItemViewType(position: Int): Int = when (getItem(position)) {
         is DiscoverBlockItem.NoticeStrip -> TYPE_NOTICES
@@ -132,20 +157,22 @@ internal class DiscoverNativeAdapter(
     }
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+        val placement = placementAt(position)
+        val paired = tabletWideMode && placement.isPaired
         when (val item = getItem(position)) {
-            is DiscoverBlockItem.NoticeStrip -> (holder as NoticeStripHolder).bind(item)
-            is DiscoverBlockItem.AdminBanner -> (holder as BannerCarouselHolder).bind(item)
-            is DiscoverBlockItem.FireflyTop3 -> (holder as FireflyTop3Holder).bind(item)
-            is DiscoverBlockItem.ListeningDigest -> (holder as ListeningDigestHolder).bind(item)
-            is DiscoverBlockItem.ListenTogether -> (holder as ListenTogetherHolder).bind()
-            is DiscoverBlockItem.ServiceGrid -> (holder as ServiceGridHolder).bind(item)
-            is DiscoverBlockItem.HotKeywords -> (holder as HotKeywordsHolder).bind(item)
+            is DiscoverBlockItem.NoticeStrip -> (holder as NoticeStripHolder).bind(item, tabletWideMode)
+            is DiscoverBlockItem.AdminBanner -> (holder as BannerCarouselHolder).bind(item, tabletWideMode)
+            is DiscoverBlockItem.FireflyTop3 -> (holder as FireflyTop3Holder).bind(item, tabletWideMode, paired)
+            is DiscoverBlockItem.ListeningDigest -> (holder as ListeningDigestHolder).bind(item, tabletWideMode, paired)
+            is DiscoverBlockItem.ListenTogether -> (holder as ListenTogetherHolder).bind(tabletWideMode, paired)
+            is DiscoverBlockItem.ServiceGrid -> (holder as ServiceGridHolder).bind(item, tabletWideMode)
+            is DiscoverBlockItem.HotKeywords -> (holder as HotKeywordsHolder).bind(item, tabletWideMode, paired)
             is DiscoverBlockItem.NewSongs -> {
                 val newSongsHolder = holder as NewSongsHolder
                 activeNewSongsHolder = newSongsHolder
-                newSongsHolder.bind(item, playbackState)
+                newSongsHolder.bind(item, playbackState, tabletWideMode)
             }
-            is DiscoverBlockItem.FaqQuick -> (holder as FaqQuickHolder).bind(item)
+            is DiscoverBlockItem.FaqQuick -> (holder as FaqQuickHolder).bind(item, tabletWideMode, paired)
         }
     }
 
@@ -170,6 +197,11 @@ internal class DiscoverNativeAdapter(
     }
 
     private companion object {
+        val FULL_WIDTH_PLACEMENT = DiscoverAdaptivePlanner.BlockPlacement(
+            spanSize = 2,
+            columnIndex = 0,
+            isPaired = false,
+        )
         const val TYPE_NOTICES = 2
         const val TYPE_BANNER = 3
         const val TYPE_LISTENING = 4

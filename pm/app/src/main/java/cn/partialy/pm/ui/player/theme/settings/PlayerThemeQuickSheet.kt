@@ -1,5 +1,6 @@
 package cn.partialy.pm.ui.player.theme.settings
 
+import android.app.Dialog
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -9,13 +10,12 @@ import cn.partialy.pm.databinding.SheetPlayerThemeQuickBinding
 import cn.partialy.pm.ui.dialog.PmBottomSheet
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.player.theme.data.ThemeConfigRepository
-import com.google.android.material.bottomsheet.BottomSheetDialog
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 
 internal object PlayerThemeQuickSheet {
-    fun show(activity: FragmentActivity, onClosed: () -> Unit, onMore: () -> Unit): BottomSheetDialog {
-        val dialog = PmBottomSheet.createDialog(activity)
+    fun show(activity: FragmentActivity, onClosed: () -> Unit, onMore: () -> Unit): Dialog {
+        val dialog = PmBottomSheet.createAdaptiveDialog(activity)
         val binding = SheetPlayerThemeQuickBinding.inflate(activity.layoutInflater)
         val registry = ThemeConfigRepository.registry(activity)
         var navigate = false
@@ -47,8 +47,8 @@ internal object PlayerThemeQuickSheet {
             }
         }
         dialog.setContentView(binding.root)
-        PmBottomSheet.applyNavigationBarInsetPadding(binding.root)
-        dialog.setOnShowListener { PmBottomSheet.configureExpanded(dialog, maxHeightFraction = 0.85f) }
+        PmBottomSheet.applyAdaptiveNavigationBarInsetPadding(dialog, binding.root)
+        dialog.setOnShowListener { PmBottomSheet.configureAdaptiveExpanded(dialog, maxHeightFraction = 0.85f) }
         val job = activity.lifecycleScope.launch {
             ThemeConfigRepository.profileFlow(activity).collect { profile ->
                 if (!closed) adapter.submitList(QuickThemeItemFactory.create(activity, profile, registry))

@@ -98,7 +98,7 @@ class LogCenterActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         val rb = ActivityLogCenterRefreshedBinding.inflate(layoutInflater)
         refreshedBinding = rb
-        setContentView(rb.root)
+        setDrawerContentView(rb.root, savedInstanceState)
         super.onCreate(savedInstanceState)
 
         setupChrome()
@@ -373,8 +373,10 @@ class LogCenterActivity : BaseActivity() {
 
     companion object {
         fun start(context: Context) {
-            context.startActivity(Intent(context, LogCenterActivity::class.java))
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(
+                context,
+                Intent(context, LogCenterActivity::class.java),
+            )
         }
     }
 }

@@ -24,6 +24,7 @@ internal class PlayerPagesController(
     private val onOpenThemeQuickSheet: () -> Unit,
 ) {
     private val context = host.root.context
+    val isLandscapeSplit: Boolean = host.landscapeCoverHost != null && host.landscapeLyricsHost != null
     val cover = PlayerPageCoverBinding.inflate(LayoutInflater.from(context))
     val lyrics = PlayerPageLyricsBinding.inflate(LayoutInflater.from(context))
     val accompanistLyrics = AccompanistLyricsHost(lyrics.accompanistLyrics)
@@ -42,17 +43,42 @@ internal class PlayerPagesController(
     }
 
     init {
-        host.playerPager.adapter = PlayerPagesAdapter(listOf(cover.root, lyrics.root))
-        host.playerPager.offscreenPageLimit = 1
-        host.playerPager.setCurrentItem((restoredPage ?: 0).coerceIn(0, 1), false)
-        host.pageIndicator.page = host.playerPager.currentItem
-        host.playerPager.registerOnPageChangeCallback(pageCallback)
-        cover.compactLyrics.setOnClickListener { host.playerPager.setCurrentItem(1, true) }
+        if (isLandscapeSplit) {
+            host.playerPager.visibility = View.GONE
+            host.pageIndicator.visibility = View.GONE
+            host.landscapeCoverHost?.apply {
+                removeAllViews()
+                addView(
+                    cover.root,
+                    ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    ),
+                )
+            }
+            host.landscapeLyricsHost?.apply {
+                removeAllViews()
+                addView(
+                    lyrics.root,
+                    ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    ),
+                )
+            }
+        } else {
+            host.playerPager.adapter = PlayerPagesAdapter(listOf(cover.root, lyrics.root))
+            host.playerPager.offscreenPageLimit = 1
+            host.playerPager.setCurrentItem((restoredPage ?: 0).coerceIn(0, 1), false)
+            host.pageIndicator.page = host.playerPager.currentItem
+            host.playerPager.registerOnPageChangeCallback(pageCallback)
+            cover.compactLyrics.setOnClickListener { host.playerPager.setCurrentItem(1, true) }
+        }
         cover.coverImage.setImageResource(R.drawable.default_music_cover)
         coverStageController.onArtworkChanged(cover.coverImage.drawable)
     }
 
-    val currentPage: Int get() = host.playerPager.currentItem
+    val currentPage: Int get() = if (isLandscapeSplit) 0 else host.playerPager.currentItem
 
     fun applyThemePlan(plan: ResolvedThemePlan) {
         coverStageController.applyPlan(plan)
@@ -130,6 +156,11 @@ internal class PlayerPagesController(
     }
 
     fun setTogetherActive(active: Boolean) {
+        if (isLandscapeSplit) {
+            lyrics.headerSongInfo.visibility = View.GONE
+            cover.coverSongInfo.visibility = View.VISIBLE
+            return
+        }
         // INVISIBLE 保留标题槽高度，避免入退房间时歌词中线跳变；胶囊仍在原容器原坐标。
         lyrics.headerSongInfo.visibility = if (active) View.INVISIBLE else View.VISIBLE
         cover.coverSongInfo.visibility = if (active) View.INVISIBLE else View.VISIBLE
@@ -146,10 +177,10 @@ internal class PlayerPagesController(
     }
 
     private fun updateDiscVisibility() {
-        val coverActive = started && currentPage == 0
+        val coverActive = started && (isLandscapeSplit || currentPage == 0)
         coverStageController.setActive(coverActive)
-        cover.compactLyrics.setRenderingActive(coverActive)
-        val lyricsActive = started && currentPage == 1
+        cover.compactLyrics.setRenderingActive(started && !isLandscapeSplit && currentPage == 0)
+        val lyricsActive = started && (isLandscapeSplit || currentPage == 1)
         lyrics.karaokeLyricsView.setRenderingActive(lyricsActive)
         accompanistLyrics.setRenderingActive(lyricsActive)
     }
@@ -159,7 +190,12 @@ internal class PlayerPagesController(
         accompanistLyrics.release()
         coverRequest.dispose()
         coverStageController.release()
-        host.playerPager.unregisterOnPageChangeCallback(pageCallback)
-        host.playerPager.adapter = null
+        if (isLandscapeSplit) {
+            host.landscapeCoverHost?.removeAllViews()
+            host.landscapeLyricsHost?.removeAllViews()
+        } else {
+            host.playerPager.unregisterOnPageChangeCallback(pageCallback)
+            host.playerPager.adapter = null
+        }
     }
 }

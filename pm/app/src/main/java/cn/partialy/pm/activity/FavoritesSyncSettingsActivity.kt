@@ -78,7 +78,7 @@ class FavoritesSyncSettingsActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         val rb = ActivityFavoritesSyncSettingsRefreshedBinding.inflate(layoutInflater)
         refreshedBinding = rb
-        setContentView(rb.root)
+        setDrawerContentView(rb.root, savedInstanceState)
         views = SyncViews(
             containerLoggedIn = rb.containerLoggedIn,
             containerNotLoggedIn = rb.containerNotLoggedIn,
@@ -301,14 +301,10 @@ class FavoritesSyncSettingsActivity : BaseActivity() {
 
     companion object {
         fun start(context: Context) {
-            val intent = Intent(context, FavoritesSyncSettingsActivity::class.java)
-            context.startActivity(intent)
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(
+                context,
+                Intent(context, FavoritesSyncSettingsActivity::class.java),
+            )
         }
-    }
-
-    override fun finish() {
-        super.finish()
-        AppActivityTransitions.applyBack(this)
     }
 }

@@ -1,5 +1,6 @@
 package cn.partialy.pm.ui.player
 
+import android.app.Dialog
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.widget.SeekBar
@@ -12,15 +13,14 @@ import cn.partialy.pm.player.MusicController
 import cn.partialy.pm.player.tuning.TuningBlockReason
 import cn.partialy.pm.ui.dialog.PmBottomSheet
 import cn.partialy.pm.ui.message.PmMessage
-import com.google.android.material.bottomsheet.BottomSheetDialog
 import kotlinx.coroutines.launch
 
 internal object PlaybackTuningSheet {
-    fun show(activity: ComponentActivity, music: MusicController, onDismiss: () -> Unit): BottomSheetDialog {
+    fun show(activity: ComponentActivity, music: MusicController, onDismiss: () -> Unit): Dialog {
         val binding = BottomSheetPlaybackTuningBinding.inflate(activity.layoutInflater)
-        val dialog = PmBottomSheet.createDialog(activity)
+        val dialog = PmBottomSheet.createAdaptiveDialog(activity)
         dialog.setContentView(binding.root)
-        PmBottomSheet.applyNavigationBarInsetPadding(binding.root)
+        PmBottomSheet.applyAdaptiveNavigationBarInsetPadding(dialog, binding.root)
         var rendering = false
         var pitchTracking = false
         var pitchCancelled = false
@@ -120,7 +120,7 @@ internal object PlaybackTuningSheet {
         }
         render()
         dialog.show()
-        PmBottomSheet.configureExpanded(dialog, maxHeightFraction = .9f)
+        PmBottomSheet.configureAdaptiveExpanded(dialog, maxHeightFraction = .9f)
         PmMessage.register(dialog)
         val job = activity.lifecycleScope.launch { music.playbackTuningState.collect { render() } }
         dialog.setOnDismissListener {

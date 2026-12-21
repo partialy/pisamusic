@@ -28,7 +28,7 @@ import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.widget.PmLoadingAnimationView
 import cn.partialy.pm.utils.SettingsPrefs
-import com.google.android.material.bottomsheet.BottomSheetDialog
+import android.app.Dialog
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -105,7 +105,7 @@ suspend fun showKgLitePlaybackQualityPicker(
 ): DownloadQualityOption? {
     if (baseOptions.isEmpty()) return null
     return suspendCancellableCoroutine { cont ->
-        val dialog = PmBottomSheet.createDialog(context)
+        val dialog = PmBottomSheet.createAdaptiveDialog(context)
         val binding = LayoutBottomRadiusOptionsSheetBinding.inflate(dialog.layoutInflater)
         binding.bottomRadiusOptionsSheetTitle.text = context.getString(R.string.playback_quality)
 
@@ -202,9 +202,9 @@ suspend fun showKgLitePlaybackQualityPicker(
         }
 
         dialog.setContentView(binding.root)
-        PmBottomSheet.applyNavigationBarInsetPadding(binding.root)
+        PmBottomSheet.applyAdaptiveNavigationBarInsetPadding(dialog, binding.root)
         dialog.setOnShowListener {
-            PmBottomSheet.configureExpanded(dialog, maxHeightFraction = 0.78f)
+            PmBottomSheet.configureAdaptiveExpanded(dialog, maxHeightFraction = 0.78f)
         }
         dialog.setOnDismissListener {
             dismissed = true
@@ -339,10 +339,10 @@ suspend fun showDownloadQualityPicker(
 private suspend fun <T> showBottomQualitySheet(
     context: Context,
     title: CharSequence,
-    bindSelection: (BottomSheetDialog, LinearLayout, (Int, Boolean) -> Unit) -> OptionPickerRows,
+    bindSelection: (Dialog, LinearLayout, (Int, Boolean) -> Unit) -> OptionPickerRows,
     resolveConfirmed: (Int) -> T?,
 ): T? = suspendCancellableCoroutine { cont ->
-    val dialog = PmBottomSheet.createDialog(context)
+    val dialog = PmBottomSheet.createAdaptiveDialog(context)
     val binding = LayoutBottomRadiusOptionsSheetBinding.inflate(dialog.layoutInflater)
     binding.bottomRadiusOptionsSheetTitle.text = title
     var confirmed = false
@@ -358,9 +358,9 @@ private suspend fun <T> showBottomQualitySheet(
     }
 
     dialog.setContentView(binding.root)
-    PmBottomSheet.applyNavigationBarInsetPadding(binding.root)
+    PmBottomSheet.applyAdaptiveNavigationBarInsetPadding(dialog, binding.root)
     dialog.setOnShowListener {
-        PmBottomSheet.configureExpanded(dialog, maxHeightFraction = 0.78f)
+        PmBottomSheet.configureAdaptiveExpanded(dialog, maxHeightFraction = 0.78f)
     }
     dialog.setOnDismissListener {
         if (cont.isActive && !confirmed) cont.resume(null)
@@ -422,9 +422,9 @@ suspend fun showDownloadQualityConfirmDialog(
         }
 
         dialog.setContentView(binding.root)
-        PmBottomSheet.applyNavigationBarInsetPadding(binding.root)
+        PmBottomSheet.applyAdaptiveNavigationBarInsetPadding(dialog, binding.root)
         dialog.setOnShowListener {
-            PmBottomSheet.configureExpanded(dialog, maxHeightFraction = 0.78f)
+            PmBottomSheet.configureAdaptiveExpanded(dialog, maxHeightFraction = 0.78f)
         }
         dialog.setOnDismissListener {
             if (cont.isActive && !confirmed) cont.resume(null)

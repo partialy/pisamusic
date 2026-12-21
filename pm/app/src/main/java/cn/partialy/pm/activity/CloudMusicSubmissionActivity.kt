@@ -73,7 +73,7 @@ class CloudMusicSubmissionActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         binding = ActivityCloudMusicSubmissionBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
         super.onCreate(savedInstanceState)
         editorBinding = IncludeCloudMusicSubmissionEditorBinding.bind(
             binding.root.findViewById<View>(R.id.cloudMusicSubmissionEditorRoot),
@@ -616,8 +616,11 @@ class CloudMusicSubmissionActivity : BaseActivity() {
             context: Context,
             initialSection: CloudMusicSubmissionSection = CloudMusicSubmissionSection.SUBMIT,
         ) {
-            context.startActivity(createIntent(context, initialSection))
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(
+                context,
+                createIntent(context, initialSection),
+                useMiniPlayerTransition = false,
+            )
         }
     }
 }

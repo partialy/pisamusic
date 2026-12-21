@@ -42,7 +42,8 @@ import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 
 @AndroidEntryPoint
-class LoginActivity : BaseActivity() {
+open class LoginActivity : BaseActivity() {
+    protected open val openAsDrawer = false
     private lateinit var binding: ActivityLoginBinding
     private var loginMode: LoginMode = LoginMode.PASSWORD
     private var codeCountDownTimer: CountDownTimer? = null
@@ -64,7 +65,7 @@ class LoginActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         binding = ActivityLoginBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        if (openAsDrawer) setDrawerContentView(binding.root, savedInstanceState) else setContentView(binding.root)
         super.onCreate(savedInstanceState)
 
         setupSystemBars()
@@ -401,9 +402,17 @@ class LoginActivity : BaseActivity() {
 
     companion object {
 
-        fun start(context: Context) {
-            context.startActivity(Intent(context, LoginActivity::class.java))
-            AppActivityTransitions.applyForward(context)
+        fun start(context: Context, preferDrawer: Boolean = false) {
+            AppActivityTransitions.startConfiguredPage(context, createIntent(context, preferDrawer))
+        }
+
+        internal fun createIntent(context: Context, preferDrawer: Boolean): Intent {
+            val page = if (preferDrawer && AppActivityTransitions.canOpenDrawer(context)) {
+                SidebarLoginActivity::class.java
+            } else {
+                LoginActivity::class.java
+            }
+            return Intent(context, page)
         }
     }
 }

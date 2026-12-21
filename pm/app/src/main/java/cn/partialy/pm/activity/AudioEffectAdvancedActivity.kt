@@ -52,8 +52,10 @@ class AudioEffectAdvancedActivity : SubSettingsActivity() {
 
     companion object {
         fun start(context: Context) {
-            context.startActivity(Intent(context, AudioEffectAdvancedActivity::class.java))
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(
+                context,
+                Intent(context, AudioEffectAdvancedActivity::class.java),
+            )
         }
     }
 }

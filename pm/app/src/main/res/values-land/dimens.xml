@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 横屏大屏下悬浮底栏与迷你播放器收敛至 480dp 居中 -->
+    <dimen name="pm_bottom_chrome_max_width">480dp</dimen>
+</resources>

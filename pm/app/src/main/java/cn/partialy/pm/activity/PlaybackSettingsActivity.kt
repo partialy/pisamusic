@@ -136,8 +136,6 @@ class PlaybackSettingsActivity : SubSettingsActivity() {
                 target.putExtra(SettingsSearchIndex.EXTRA_ITEM, PlaybackSettingsControls.AUTO_SWITCH_LIST)
                 target.putExtra(SettingsSearchIndex.EXTRA_ITEM_BLINK, true)
             }
-            context.startActivity(target)
-            AppActivityTransitions.applyForward(context)
-        }
+            AppActivityTransitions.startDrawerPage(context, target)        }
     }
 }

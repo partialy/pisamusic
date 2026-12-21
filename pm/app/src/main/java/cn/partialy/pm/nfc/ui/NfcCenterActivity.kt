@@ -198,8 +198,10 @@ class NfcCenterActivity : SubSettingsActivity() {
                 "需要手机本身支持 NFC 功能，并准备常见的空白 NFC 贴纸或卡片即可使用。"
 
         fun start(context: android.content.Context) {
-            context.startActivity(Intent(context, NfcCenterActivity::class.java))
-            cn.partialy.pm.activity.AppActivityTransitions.applyForward(context)
+            cn.partialy.pm.activity.AppActivityTransitions.startDrawerPage(
+                context,
+                Intent(context, NfcCenterActivity::class.java),
+            )
         }
     }
 }

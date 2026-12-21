@@ -114,6 +114,8 @@ dependencies {
 
     // Fragment KTX
     implementation(libs.androidx.fragment.ktx)
+    // 大屏分栏与窗口指标
+    implementation(libs.androidx.window)
 
     // 图片加载
     implementation(libs.coil)

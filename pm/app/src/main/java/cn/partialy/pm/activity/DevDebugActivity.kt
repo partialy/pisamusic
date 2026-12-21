@@ -60,7 +60,7 @@ class DevDebugActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         binding = DebugViews(layoutInflater.inflate(R.layout.activity_dev_debug_refreshed, null) as ViewGroup)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
         super.onCreate(savedInstanceState)
 
         header = SettingsHeaderController(this, binding.root, binding.root.findViewById(R.id.scrollView), protectIme = true)

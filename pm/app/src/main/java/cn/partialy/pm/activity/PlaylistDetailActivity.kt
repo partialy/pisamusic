@@ -36,6 +36,7 @@ import cn.partialy.pm.ui.playlistdetail.OnlinePlaylistToLocalCoordinator
 import cn.partialy.pm.ui.playlistdetail.OnlinePlaylistToLocalViewModel
 import cn.partialy.pm.ui.playlistdetail.missingPlayableSongs
 import cn.partialy.pm.ui.playlistdetail.resolveDynamicBatchSize
+import cn.partialy.pm.ui.search.HostSearchOverlayController
 import cn.partialy.pm.ui.widget.observeSongListPlaybackState
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
 import dagger.hilt.android.AndroidEntryPoint
@@ -72,6 +73,7 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
     private lateinit var contentAdapter: PlaylistDetailContentAdapter
     private val batchLongPressGuard = cn.partialy.pm.ui.playlistdetail.BatchLongPressGuard()
     private lateinit var interactionController: PlaylistDetailInteractionController
+    private lateinit var searchOverlay: HostSearchOverlayController
 
     private fun createContentAdapter() = PlaylistDetailContentAdapter(
         onSongClick = ::playPlaylistFromSong,
@@ -79,6 +81,7 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
         onLoveClick = { song ->
             loveManager.toggleLikeStatus(song)
             contentAdapter.notifySongChanged(song)
+            if (::searchOverlay.isInitialized) searchOverlay.notifySongChanged(song)
         },
         onMoreClick = ::openSongMoreMenu,
         onSongLongClick = { song ->
@@ -95,7 +98,7 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityPlaylistDetailBinding.inflate(layoutInflater)
         headerController = PlaylistDetailHeaderController(binding.playlistHeader)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
         conversionCoordinator = OnlinePlaylistToLocalCoordinator(this, conversionViewModel)
 
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = false, lightNavigationBarIcons = true)
@@ -170,6 +173,26 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
                 enrichCurrentPlaylistQueueIfActive()
             }
         }
+        searchOverlay = HostSearchOverlayController.forSongs(
+            activity = this,
+            binding = binding.searchOverlay,
+            musicController = musicController,
+            underlyingViews = listOf(binding.playlistAppBar, binding.recyclerView, binding.headerBar),
+            isSongLiked = { loveManager.isSongInLoveList(it) },
+            onSongClick = ::playPlaylistFromSong,
+            onPlayAll = { playAll() },
+            onLoveClick = { song ->
+                loveManager.toggleLikeStatus(song)
+                contentAdapter.notifySongChanged(song)
+                searchOverlay.notifySongChanged(song)
+            },
+            onMoreClick = ::openSongMoreMenu,
+            onVisibilityChanged = { visible ->
+                if (::interactionController.isInitialized) {
+                    interactionController.setSearchOverlayVisible(visible)
+                }
+            },
+        )
         interactionController = PlaylistDetailInteractionController.attach(
             activity = this,
             binding = binding,
@@ -183,14 +206,15 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
                     publicOnly = intent.getBooleanExtra(EXTRA_PUBLIC_ONLY, false))
             },
             onSearchRequested = {
-                val songs = contentAdapter.currentSongs
-                PlaylistSongsSearchActivity.start(
-                    context = this,
-                    songs = songs,
-                    title = headerController.state.title,
-                    sourceId = pagingPlaylistId,
-                )
+                val playlistTitle = headerController.state.title
+                val hint = if (playlistTitle.isNotBlank()) {
+                    getString(R.string.playlist_search_hint_with_title, playlistTitle)
+                } else {
+                    getString(R.string.loved_songs_search_hint)
+                }
+                searchOverlay.open(hint, contentAdapter.currentSongs, R.string.playlist_detail_search_empty)
             },
+            searchOverlay = searchOverlay,
         )
 
         miniPlayerBinder = HomeMiniPlayerBinder(this, binding.homeMiniPlayer, musicController).apply {
@@ -201,6 +225,7 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
         lifecycleScope.launch {
             loveManager.loveListFlow.collect {
                 contentAdapter.notifyDataSetChanged()
+                searchOverlay.notifyDataSetChanged()
             }
         }
         lifecycleScope.launch {
@@ -219,6 +244,7 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
             }
             if (cachedSongs.isNotEmpty()) {
                 contentAdapter.setStaticSongs(cachedSongs, R.string.no_data)
+                searchOverlay.updateSongs(contentAdapter.currentSongs, R.string.playlist_detail_search_empty)
                 playlistApiTotalCount = cachedSongs.size
                 headerController.updateHeader(
                     trackCountText = getString(R.string.playlist_track_count_compact, cachedSongs.size),
@@ -279,6 +305,7 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
         allTracksLoadJob = null
         miniPlayerBinder?.onDestroy()
         miniPlayerBinder = null
+        if (::searchOverlay.isInitialized) searchOverlay.dispose()
         if (::interactionController.isInitialized) interactionController.dispose()
         if (::headerController.isInitialized) headerController.dispose()
         super.onDestroy()
@@ -376,6 +403,7 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
                 apiPage = 1,
                 apiPageSize = FIRST_PAGE_SIZE,
             )
+            searchOverlay.updateSongs(contentAdapter.currentSongs, R.string.playlist_detail_search_empty)
             if (raw.size >= FIRST_PAGE_SIZE) {
                 loadAllRemainingTracks(playlistId, raw.size, total, raw.map { it.pageKey() }, forceRefresh)
             } else {
@@ -417,6 +445,7 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
                     if (!seen.add(raw.map { it.pageKey() })) { failed = true; break }
                     val songs = raw.mapNotNull { it.toSongInfoOrNull() }
                     contentAdapter.appendFromApi(songs, totalCount, page, pageSize)
+                    searchOverlay.updateSongs(contentAdapter.currentSongs, R.string.playlist_detail_search_empty)
                     enrichCurrentPlaylistQueueIfActive()
                     offset += raw.size
                     if (raw.size < pageSize) break
@@ -462,7 +491,7 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
                 putExtra(EXTRA_TRACK_COUNT, trackCount)
                 putExtra(EXTRA_PUBLIC_ONLY, publicOnly)
             }
-            AppActivityTransitions.startMiniPlayerPage(context, i)
+            AppActivityTransitions.startDrawerPage(context, i, useMiniPlayerTransition = true)
         }
     }
 }

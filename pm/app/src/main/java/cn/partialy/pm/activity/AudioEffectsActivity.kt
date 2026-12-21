@@ -50,7 +50,7 @@ class AudioEffectsActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         val rb = ActivityAudioEffectsRefreshedBinding.inflate(layoutInflater)
         refreshedBinding = rb
-        setContentView(rb.root)
+        setDrawerContentView(rb.root, savedInstanceState)
         super.onCreate(savedInstanceState)
         setupRefreshed(rb)
     }
@@ -364,8 +364,10 @@ class AudioEffectsActivity : BaseActivity() {
 
     companion object {
         fun start(context: Context) {
-            context.startActivity(Intent(context, AudioEffectsActivity::class.java))
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(
+                context,
+                Intent(context, AudioEffectsActivity::class.java),
+            )
         }
     }
 }

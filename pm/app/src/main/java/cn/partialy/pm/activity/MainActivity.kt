@@ -18,6 +18,7 @@ import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
@@ -824,12 +825,12 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
                 if (AccountSessionStore.read(this).loggedIn) {
                     AccountProfileActivity.start(this)
                 } else {
-                    LoginActivity.start(this)
+                    LoginActivity.start(this, preferDrawer = true)
                 }
             }
         }
         inflated.drawerSettingsButton.setOnClickListener {
-            runDrawerAction { SettingsActivity.start(this) }
+            runDrawerAction { SettingsActivity.start(this, preferDrawer = true) }
         }
         inflated.drawerHeaderScanButton.setOnClickListener { startDrawerQrScan() }
         inflated.drawerScanButton.setOnClickListener { startDrawerQrScan() }
@@ -848,7 +849,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             runDrawerAction { CredentialContributionLoginActivity.start(this) }
         }
         inflated.drawerContactAuthorRow.setOnClickListener {
-            runDrawerAction { ImConversationListActivity.start(this) }
+            runDrawerAction { ImConversationListActivity.start(this, preferDrawer = true) }
         }
         inflated.drawerNotificationsRow.setOnClickListener {
             runDrawerAction { cn.partialy.pm.notification.NotificationCenterActivity.start(this) }
@@ -1134,13 +1135,16 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
 
     private fun applyInsets() {
         binding.root.applySystemBarsInsets { insets ->
+            val cutout = ViewCompat.getRootWindowInsets(binding.root)
+                ?.getInsets(WindowInsetsCompat.Type.displayCutout())
+            val safeRight = maxOf(insets.right, cutout?.right ?: 0)
             binding.root.statusBarInsetTop = insets.top
             binding.navigationBar.updatePadding(bottom = baseBottomNavPadding + insets.bottom)
             bottomChromeController.updateSystemNavBarInsetBottom(insets.bottom)
             bottomChromeController.sync(isDiscoverActive = isDiscoverContentActive())
             binding.mainDrawerPanel.updatePadding(
                 top = insets.top,
-                right = insets.right,
+                right = safeRight,
                 bottom = insets.bottom,
             )
         }

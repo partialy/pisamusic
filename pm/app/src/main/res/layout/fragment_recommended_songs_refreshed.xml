@@ -228,6 +228,7 @@
                             android:focusable="true">
 
                             <LinearLayout
+                                android:id="@+id/cloudSpaceContent"
                                 android:layout_width="match_parent"
                                 android:layout_height="match_parent"
                                 android:gravity="center_vertical"
@@ -236,11 +237,13 @@
                                 android:paddingEnd="10dp">
 
                                 <FrameLayout
+                                    android:id="@+id/cloudSpaceIconBox"
                                     android:layout_width="34dp"
                                     android:layout_height="34dp"
                                     android:background="@drawable/bg_home_icon_sky_11">
 
                                     <ImageView
+                                        android:id="@+id/cloudSpaceIcon"
                                         android:layout_width="18dp"
                                         android:layout_height="18dp"
                                         android:layout_gravity="center"
@@ -250,6 +253,7 @@
                                 </FrameLayout>
 
                                 <LinearLayout
+                                    android:id="@+id/cloudSpaceTextBox"
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_marginStart="9dp"
@@ -257,6 +261,7 @@
                                     android:orientation="vertical">
 
                                     <TextView
+                                        android:id="@+id/cloudSpaceTitle"
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
                                         android:ellipsize="end"
@@ -268,6 +273,7 @@
                                         android:textStyle="bold" />
 
                                     <TextView
+                                        android:id="@+id/cloudSpaceDesc"
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="2dp"
@@ -293,6 +299,7 @@
                             android:focusable="true">
 
                             <LinearLayout
+                                android:id="@+id/radarPlaylistContent"
                                 android:layout_width="match_parent"
                                 android:layout_height="match_parent"
                                 android:gravity="center_vertical"
@@ -301,11 +308,13 @@
                                 android:paddingEnd="10dp">
 
                                 <FrameLayout
+                                    android:id="@+id/radarPlaylistIconBox"
                                     android:layout_width="34dp"
                                     android:layout_height="34dp"
                                     android:background="@drawable/bg_home_icon_violet">
 
                                     <ImageView
+                                        android:id="@+id/radarPlaylistIcon"
                                         android:layout_width="18dp"
                                         android:layout_height="18dp"
                                         android:layout_gravity="center"
@@ -315,6 +324,7 @@
                                 </FrameLayout>
 
                                 <LinearLayout
+                                    android:id="@+id/radarPlaylistTextBox"
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_marginStart="9dp"
@@ -322,6 +332,7 @@
                                     android:orientation="vertical">
 
                                     <TextView
+                                        android:id="@+id/radarPlaylistTitle"
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
                                         android:ellipsize="end"
@@ -333,6 +344,7 @@
                                         android:textStyle="bold" />
 
                                     <TextView
+                                        android:id="@+id/radarPlaylistDesc"
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="2dp"
@@ -350,6 +362,7 @@
 
                 <!-- 今日推荐歌单（2 行横滑网格） -->
                 <LinearLayout
+                    android:id="@+id/playlistsSectionHeader"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center_vertical"

@@ -60,7 +60,7 @@ class DiagnosticsSettingsActivity : BaseActivity() {
         pendingDiagnosticsLimit = savedInstanceState?.getInt("diagnostics_limit", -1)?.takeIf { it > 0 }
         val rb = ActivityDiagnosticsSettingsRefreshedBinding.inflate(layoutInflater)
         refreshedBinding = rb
-        setContentView(rb.root)
+        setDrawerContentView(rb.root, savedInstanceState)
         super.onCreate(savedInstanceState)
 
         band = SettingsBandController(this, rb.root, rb.scrollView, rb.statusBarSpacer)
@@ -270,14 +270,10 @@ class DiagnosticsSettingsActivity : BaseActivity() {
 
     companion object {
         fun start(context: Context) {
-            val intent = Intent(context, DiagnosticsSettingsActivity::class.java)
-            context.startActivity(intent)
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(
+                context,
+                Intent(context, DiagnosticsSettingsActivity::class.java),
+            )
         }
-    }
-
-    override fun finish() {
-        super.finish()
-        AppActivityTransitions.applyBack(this)
     }
 }

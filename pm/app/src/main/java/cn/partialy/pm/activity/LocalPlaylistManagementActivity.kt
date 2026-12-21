@@ -54,7 +54,7 @@ class LocalPlaylistManagementActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = LayoutPmBatchSelectionBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
 
         batchController = PmBatchSelectionController(
             binding = binding,
@@ -258,8 +258,10 @@ class LocalPlaylistManagementActivity : BaseActivity() {
         private const val STATE_QUERY = "local_playlist_query"
 
         fun start(context: Context) {
-            context.startActivity(Intent(context, LocalPlaylistManagementActivity::class.java))
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(
+                context,
+                Intent(context, LocalPlaylistManagementActivity::class.java),
+            )
         }
     }
 }

@@ -130,10 +130,12 @@ class LocalMusicActivity : BaseDownloadActivity() {
     private var lastAllRows: List<LocalSongRow>? = null
     private var lastGroupLibrary: cn.partialy.pm.ui.local.viewModels.LocalMusicLibrary? = null
     private var lastRefreshing: Set<String> = emptySet()
+    private var statusBarTop = 0
     private var navigationBarBottom = 0
 
     // 二级子页滑入/滑出状态（同 Activity 内双层过渡）
     private var detailAnimator: ValueAnimator? = null
+    private var primarySwitchAnimator: ValueAnimator? = null
     private var detailLayerShown = false
     private var closingDetail = false
     private var activeOverlay: OverlayPage = OverlayPage.NONE
@@ -235,7 +237,7 @@ class LocalMusicActivity : BaseDownloadActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityLocalMusicBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
         if (savedInstanceState == null) {
             model.cloud = intent.getIntExtra(EXTRA_INITIAL_TAB, TAB_LOCAL) == TAB_CLOUD
         }
@@ -262,7 +264,7 @@ class LocalMusicActivity : BaseDownloadActivity() {
         binding.localMusicRoot.applySystemBarsInsets(protectIme = true) { insets ->
             binding.localMusicStatusBarSpacer.updateLayoutParams { height = insets.top }
             binding.detailStatusBarSpacer.updateLayoutParams { height = insets.top }
-            uploadQueueController.applyInsets(insets.top, insets.bottom)
+            statusBarTop = insets.top
             cloudBatchController.applyInsets(insets.top, insets.bottom)
             navigationBarBottom = insets.bottom
             applyMiniPlayerInsets()
@@ -530,16 +532,11 @@ class LocalMusicActivity : BaseDownloadActivity() {
 
         // 主层状态（始终保持渲染完整，供子页滑出时无缝透出）
         val primaryChanged = primarySelection != null && primarySelection != if (model.cloud) 1 else 0
-        localPager.isVisible = !model.cloud
-        cloudPager.isVisible = model.cloud
-        cloudModel.onPlatformVisible(if (model.cloud) currentCloudPlatform() else null)
-        if (primaryChanged && !detail) {
-            val incoming = if (model.cloud) cloudPager else localPager
-            incoming.animate().cancel()
-            incoming.alpha = 0.65f
-            incoming.translationX = dp(if (model.cloud) 12 else -12).toFloat()
-            incoming.animate().alpha(1f).translationX(0f).setDuration(200L).start()
+        if (!primaryChanged && primarySwitchAnimator == null) {
+            localPager.isVisible = !model.cloud
+            cloudPager.isVisible = model.cloud
         }
+        cloudModel.onPlatformVisible(if (model.cloud) currentCloudPlatform() else null)
         syncingPager = true
         try {
             if (localPager.currentItem != model.localTab.ordinal) localPager.setCurrentItem(model.localTab.ordinal, false)
@@ -549,6 +546,9 @@ class LocalMusicActivity : BaseDownloadActivity() {
         }
         renderTabs()
         localTools.isVisible = !model.cloud && model.localTab == LocalMusicTab.ALL
+        if (primaryChanged && !detail) {
+            animatePrimaryTabSwitch(model.cloud)
+        }
         search.isEnabled = !model.cloud
         localSort.isEnabled = !model.cloud
         listOf(search, localSort, localBatch).forEach { it.alpha = if (it.isEnabled) 1f else 0.42f }
@@ -592,7 +592,7 @@ class LocalMusicActivity : BaseDownloadActivity() {
             detailSearchClearButton.isVisible = detailSearchOpen && model.search.isNotEmpty()
         }
 
-        val showMiniPlayer = activeOverlay == OverlayPage.NONE
+        val showMiniPlayer = activeOverlay != OverlayPage.CLOUD_BATCH
         if (miniPlayerHost.isVisible != showMiniPlayer) {
             miniPlayerHost.isVisible = showMiniPlayer
             applyMiniPlayerInsets()
@@ -609,6 +609,92 @@ class LocalMusicActivity : BaseDownloadActivity() {
         localSongs.updatePadding(bottom = if (miniPlayerHost.isVisible) listBottom else navigationBarBottom + dp(12))
         localPages.forEach { it.localSongs.updatePadding(bottom = listBottom) }
         cloudControllers.forEach { it.applyBottomPadding(listBottom) }
+        uploadQueueController.applyInsets(statusBarTop, listBottom)
+    }
+
+    private fun animatePrimaryTabSwitch(toCloud: Boolean) = with(binding) {
+        primarySwitchAnimator?.removeAllListeners()
+        primarySwitchAnimator?.cancel()
+        primarySwitchAnimator = null
+
+        val incoming = if (toCloud) cloudPager else localPager
+        val outgoing = if (toCloud) localPager else cloudPager
+        subTabs.animate().cancel()
+        localTools.animate().cancel()
+
+        if (AnchoredMenuMotion.isReduceMotionEnabled(this@LocalMusicActivity)) {
+            incoming.visibility = View.VISIBLE
+            outgoing.visibility = View.GONE
+            incoming.alpha = 1f
+            incoming.translationX = 0f
+            outgoing.alpha = 1f
+            outgoing.translationX = 0f
+            subTabs.alpha = 1f
+            subTabs.translationX = 0f
+            localTools.alpha = 1f
+            localTools.translationX = 0f
+            return@with
+        }
+
+        val dir = if (toCloud) 1f else -1f
+        val inOffset = dp(26).toFloat() * dir
+        val outOffset = -dp(20).toFloat() * dir
+
+        incoming.visibility = View.VISIBLE
+        outgoing.visibility = View.VISIBLE
+        incoming.alpha = 0f
+        incoming.translationX = inOffset
+        outgoing.alpha = 1f
+        outgoing.translationX = 0f
+
+        primarySwitchAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = PRIMARY_SWITCH_DURATION_MS
+            interpolator = subpageInterpolator
+            addUpdateListener { anim ->
+                val f = anim.animatedValue as Float
+                outgoing.translationX = outOffset * f
+                outgoing.alpha = (1f - f * 1.35f).coerceIn(0f, 1f)
+                incoming.translationX = inOffset * (1f - f)
+                incoming.alpha = ((f - 0.10f) / 0.90f).coerceIn(0f, 1f)
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                private var cancelled = false
+                override fun onAnimationCancel(animation: Animator) {
+                    cancelled = true
+                }
+                override fun onAnimationEnd(animation: Animator) {
+                    primarySwitchAnimator = null
+                    if (!cancelled) {
+                        outgoing.visibility = View.GONE
+                        outgoing.alpha = 1f
+                        outgoing.translationX = 0f
+                        incoming.alpha = 1f
+                        incoming.translationX = 0f
+                    }
+                }
+            })
+            start()
+        }
+
+        subTabs.alpha = 0f
+        subTabs.translationX = dp(12).toFloat() * dir
+        subTabs.animate()
+            .alpha(1f)
+            .translationX(0f)
+            .setDuration(PRIMARY_SUBTAB_DURATION_MS)
+            .setInterpolator(subpageInterpolator)
+            .start()
+
+        if (!toCloud && localTools.isVisible) {
+            localTools.alpha = 0f
+            localTools.translationX = -dp(10).toFloat()
+            localTools.animate()
+                .alpha(1f)
+                .translationX(0f)
+                .setDuration(PRIMARY_SUBTAB_DURATION_MS)
+                .setInterpolator(subpageInterpolator)
+                .start()
+        }
     }
 
     private fun renderTabs() = with(binding) {
@@ -1323,8 +1409,11 @@ class LocalMusicActivity : BaseDownloadActivity() {
             binding.cloudBatchLayer.root.translationX = 0f
         }
         activeOverlay = page
-        binding.miniPlayerHost.isVisible = false
-        applyMiniPlayerInsets()
+        val showMiniPlayer = page != OverlayPage.CLOUD_BATCH
+        if (binding.miniPlayerHost.isVisible != showMiniPlayer) {
+            binding.miniPlayerHost.isVisible = showMiniPlayer
+            applyMiniPlayerInsets()
+        }
         animateOverlayTransition(target, show = true)
     }
 
@@ -1347,8 +1436,10 @@ class LocalMusicActivity : BaseDownloadActivity() {
         }
         animateOverlayTransition(target, show = false) {
             activeOverlay = OverlayPage.NONE
-            binding.miniPlayerHost.isVisible = true
-            applyMiniPlayerInsets()
+            if (!binding.miniPlayerHost.isVisible) {
+                binding.miniPlayerHost.isVisible = true
+                applyMiniPlayerInsets()
+            }
             onClosed?.invoke()
         }
     }
@@ -1525,6 +1616,11 @@ class LocalMusicActivity : BaseDownloadActivity() {
         detailAnimator?.removeAllListeners()
         detailAnimator?.cancel()
         detailAnimator = null
+        primarySwitchAnimator?.removeAllListeners()
+        primarySwitchAnimator?.cancel()
+        primarySwitchAnimator = null
+        binding.subTabs.animate().cancel()
+        binding.localTools.animate().cancel()
         popup?.dismissImmediate()
         miniPlayer?.onDestroy()
         cloudControllers.forEach { it.dispose() }
@@ -1549,11 +1645,14 @@ class LocalMusicActivity : BaseDownloadActivity() {
         const val TAB_CLOUD = 2
         private const val DETAIL_ENTER_DURATION_MS = 280L
         private const val DETAIL_EXIT_DURATION_MS = 240L
+        private const val PRIMARY_SWITCH_DURATION_MS = 300L
+        private const val PRIMARY_SUBTAB_DURATION_MS = 260L
         private const val MAIN_PARALLAX_RATIO = 0.22f
         private const val MAIN_DIM_ALPHA = 0.92f
 
         fun start(context: Context, initialTab: Int = TAB_LOCAL) {
-            AppActivityTransitions.startMiniPlayerPage(context, Intent(context, LocalMusicActivity::class.java).putExtra(EXTRA_INITIAL_TAB, initialTab))
+            val intent = Intent(context, LocalMusicActivity::class.java).putExtra(EXTRA_INITIAL_TAB, initialTab)
+            AppActivityTransitions.startDrawerPage(context, intent, useMiniPlayerTransition = true)
         }
     }
 }

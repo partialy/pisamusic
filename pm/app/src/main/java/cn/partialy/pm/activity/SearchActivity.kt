@@ -152,7 +152,7 @@ class SearchActivity : BaseDownloadActivity() {
         val actionKeyword = intent.getStringExtra(EXTRA_ACTION_KEYWORD)?.takeIf { it.isNotBlank() }
         shouldRequestInitialSearchFocus = savedInstanceState == null && actionKeyword == null
         binding = ActivitySearchBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState, onDrawerEntered = ::requestInitialSearchFocus)
 
         val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
@@ -213,6 +213,10 @@ class SearchActivity : BaseDownloadActivity() {
 
     override fun onEnterAnimationComplete() {
         super.onEnterAnimationComplete()
+        if (!isInActivityDrawer) requestInitialSearchFocus()
+    }
+
+    private fun requestInitialSearchFocus() {
         if (!shouldRequestInitialSearchFocus) return
 
         shouldRequestInitialSearchFocus = false
@@ -1148,7 +1152,12 @@ class SearchActivity : BaseDownloadActivity() {
                 if (source != null) putExtra(EXTRA_ACTION_SOURCE, source)
                 if (preferPlaylist) putExtra(EXTRA_PREFER_PLAYLIST, true)
             }
-            AppActivityTransitions.startMiniPlayerPage(context, intent, R.anim.slide_down_from_top)
+            AppActivityTransitions.startDrawerPage(
+                context,
+                intent,
+                enterAnimation = R.anim.slide_down_from_top,
+                useMiniPlayerTransition = true,
+            )
         }
     }
 

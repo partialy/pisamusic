@@ -9,17 +9,18 @@
             android:layout_height="match_parent" android:clipToPadding="false" android:fillViewport="true">
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:orientation="vertical" android:focusableInTouchMode="true" android:paddingTop="4dp" android:paddingBottom="24dp">
-            <include
-                android:id="@+id/inlineSearch"
-                layout="@layout/include_pm_inline_search"
+            <LinearLayout
+                android:id="@+id/settingsTopBar"
                 android:layout_width="match_parent"
-                android:layout_height="38dp"
-                android:layout_marginHorizontal="16dp"
-                android:layout_marginBottom="12dp" />
-            <LinearLayout android:id="@+id/settingsSearchResults" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone"/>
-            <LinearLayout android:id="@+id/settingsHomeGroups" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:orientation="vertical">
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+                <include
+                    android:id="@+id/inlineSearch"
+                    layout="@layout/include_pm_inline_search"
+                    android:layout_width="match_parent"
+                    android:layout_height="38dp"
+                    android:layout_marginHorizontal="16dp"
+                    android:layout_marginBottom="12dp" />
                 <LinearLayout android:id="@+id/settingsAccountRow" android:layout_width="match_parent"
                     android:layout_height="wrap_content" android:minHeight="78dp" android:gravity="center_vertical"
                     android:paddingHorizontal="18dp" android:paddingVertical="15dp" android:orientation="horizontal"
@@ -37,7 +38,12 @@
                     <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right_24"
                         app:tint="@color/colorOnBgSecond" android:contentDescription="@null"/>
                 </LinearLayout>
-<LinearLayout android:id="@+id/settingsDynamicGroups" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/settingsSearchResults" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone"/>
+            <LinearLayout android:id="@+id/settingsHomeGroups" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:orientation="vertical">
+                <LinearLayout android:id="@+id/settingsDynamicGroups" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
             <TextView
                 android:id="@+id/deviceIdLabelTextView"
                 android:layout_width="match_parent"

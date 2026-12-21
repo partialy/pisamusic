@@ -33,14 +33,15 @@ class LabsSettingsActivity : SubSettingsActivity() {
             "nfc" -> NfcCenterActivity::class.java
             else -> return
         }
-        startActivity(Intent(this, target))
-        AppActivityTransitions.applyForward(this)
+        AppActivityTransitions.startConfiguredPage(this, Intent(this, target))
     }
 
     companion object {
         fun start(context: android.content.Context) {
-            context.startActivity(Intent(context, LabsSettingsActivity::class.java))
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(
+                context,
+                Intent(context, LabsSettingsActivity::class.java),
+            )
         }
     }
 }

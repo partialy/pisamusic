@@ -52,7 +52,8 @@ import kotlin.math.ceil
  * - 成功打开列表后消除本次侧栏入口气泡，保留列表内各会话真实未读数。
  */
 @AndroidEntryPoint
-class ImConversationListActivity : BaseActivity() {
+open class ImConversationListActivity : BaseActivity() {
+    protected open val openAsDrawer = false
 
     @Inject
     lateinit var imSessionCoordinator: ImSessionCoordinator
@@ -89,7 +90,7 @@ class ImConversationListActivity : BaseActivity() {
         }
 
         binding = ActivityImConversationsBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        if (openAsDrawer) setDrawerContentView(binding.root, savedInstanceState) else setContentView(binding.root)
 
         val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = !dark, lightNavigationBarIcons = !dark)
@@ -587,7 +588,11 @@ class ImConversationListActivity : BaseActivity() {
     companion object {
         private const val PAGE_LIMIT = 30
 
-        fun start(context: Context) {
+        fun start(context: Context, preferDrawer: Boolean = false) {
+            if (preferDrawer && AppActivityTransitions.canOpenDrawer(context)) {
+                AppActivityTransitions.startDrawerPage(context, Intent(context, SidebarConversationsActivity::class.java))
+                return
+            }
             context.startActivity(Intent(context, ImConversationListActivity::class.java))
         }
     }

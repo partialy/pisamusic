@@ -250,7 +250,7 @@ class DrawerDynamicMenusController(
     private fun executeAction(item: SidebarMenuItemDto) {
         val result = runCatching {
             val uri = item.action?.select("android") ?: error("Missing action")
-            PmActionDispatcher.execute(uri, PmActionDispatcher.Context(activity, openScan, openDiscover))
+            PmActionDispatcher.execute(uri, PmActionDispatcher.Context(activity, openScan, openDiscover, preferDrawer = true))
         }.getOrNull()
         if (result?.success != true) PmMessage.error(activity, R.string.common_operation_failed)
     }

@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_mine_refreshed_row_ripple"
+    android:clickable="true"
+    android:focusable="true"
+    android:orientation="vertical"
+    android:paddingHorizontal="7dp"
+    android:paddingTop="4dp"
+    android:paddingBottom="14dp">
+
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <com.google.android.material.imageview.ShapeableImageView
+            android:id="@+id/coverImageView"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:contentDescription="@null"
+            android:scaleType="centerCrop"
+            app:layout_constraintDimensionRatio="1:1"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:shapeAppearanceOverlay="@style/ShapeAppearance.Pm.Corner14"
+            tools:src="@drawable/default_playlist_cover" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="56dp"
+            android:background="@drawable/bg_favorite_playlist_cover_shade"
+            app:layout_constraintBottom_toBottomOf="@id/coverImageView"
+            app:layout_constraintEnd_toEndOf="@id/coverImageView"
+            app:layout_constraintStart_toStartOf="@id/coverImageView" />
+
+        <TextView
+            android:id="@+id/sourceBadgeTextView"
+            android:layout_width="wrap_content"
+            android:layout_height="20dp"
+            android:layout_marginStart="8dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_mine_refreshed_source_badge"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:paddingHorizontal="6dp"
+            android:textColor="@android:color/white"
+            android:textSize="10sp"
+            android:textStyle="bold"
+            android:visibility="gone"
+            app:layout_constraintStart_toStartOf="@id/coverImageView"
+            app:layout_constraintTop_toTopOf="@id/coverImageView"
+            tools:text="WY"
+            tools:visibility="visible" />
+
+        <TextView
+            android:id="@+id/countOverlayTextView"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:layout_marginBottom="9dp"
+            android:includeFontPadding="false"
+            android:shadowColor="#80000000"
+            android:shadowDx="0"
+            android:shadowDy="1"
+            android:shadowRadius="3"
+            android:textColor="#F0FFFFFF"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            app:layout_constraintBottom_toBottomOf="@id/coverImageView"
+            app:layout_constraintStart_toStartOf="@id/coverImageView"
+            tools:text="38 首" />
+
+        <ImageButton
+            android:id="@+id/moreButton"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:layout_marginEnd="7dp"
+            android:layout_marginBottom="7dp"
+            android:background="@drawable/bg_mine_tablet_gallery_more_btn"
+            android:contentDescription="@string/more"
+            android:padding="6dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_more_24"
+            app:layout_constraintBottom_toBottomOf="@id/coverImageView"
+            app:layout_constraintEnd_toEndOf="@id/coverImageView"
+            app:tint="@android:color/white" />
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <TextView
+        android:id="@+id/titleTextView"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:ellipsize="end"
+        android:lineSpacingExtra="2dp"
+        android:maxLines="2"
+        android:textColor="@color/mine_refreshed_text_primary"
+        android:textSize="13.5sp"
+        android:textStyle="bold"
+        tools:text="深夜公路与吉他独奏" />
+
+    <TextView
+        android:id="@+id/metaTextView"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textColor="@color/mine_refreshed_text_secondary"
+        android:textSize="11.5sp"
+        tools:text="适合晚上一个人戴耳机循环" />
+
+</LinearLayout>

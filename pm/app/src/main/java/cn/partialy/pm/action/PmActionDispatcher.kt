@@ -32,6 +32,7 @@ object PmActionDispatcher {
         val onOverlayDismiss: (() -> Unit)? = null,
         val notificationId: String? = null,
         val onActionStateChanged: ((PmActionUiState) -> Unit)? = null,
+        val preferDrawer: Boolean = false,
     )
     private val handlers: Map<String, (Context, Map<String, String>) -> Unit> = mapOf(
         "open_page" to { ctx, p -> PmPageActionRouter.execute(ctx, p) },
@@ -64,7 +65,7 @@ object PmActionDispatcher {
                 else -> PmMessage.info(ctx.activity, text)
             }
         },
-        "open_login" to { ctx, _ -> LoginActivity.start(ctx.activity) },
+        "open_login" to { ctx, _ -> LoginActivity.start(ctx.activity, preferDrawer = ctx.preferDrawer) },
         "share_app" to { ctx, _ -> AppShareBottomSheet.show(ctx.activity as? FragmentActivity ?: unsupported(), ctx.onOverlayDismiss) },
         "check_update" to { ctx, _ -> ManualUpdateChecker.check(ctx.activity as? AppCompatActivity ?: unsupported()) },
         "scan" to { ctx, _ -> (ctx.openScan ?: unsupported()).invoke() },

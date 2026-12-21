@@ -35,6 +35,7 @@ import cn.partialy.pm.ui.playlistdetail.PlaylistDetailContentAdapter
 import cn.partialy.pm.ui.playlistdetail.PlaylistDetailHeaderController
 import cn.partialy.pm.ui.playlistdetail.PlaylistDetailInteractionController
 import cn.partialy.pm.ui.playlistdetail.PlaylistHeaderArtwork
+import cn.partialy.pm.ui.search.HostSearchOverlayController
 import cn.partialy.pm.ui.widget.observeSongListPlaybackState
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
 import dagger.hilt.android.AndroidEntryPoint
@@ -53,6 +54,7 @@ class ThirdPartyFavoritesActivity : BaseDownloadActivity() {
     private lateinit var headerController: PlaylistDetailHeaderController
     private lateinit var contentAdapter: PlaylistDetailContentAdapter
     private lateinit var interactionController: PlaylistDetailInteractionController
+    private lateinit var searchOverlay: HostSearchOverlayController
     private var miniPlayerBinder: HomeMiniPlayerBinder? = null
     private val batchLongPressGuard = BatchLongPressGuard()
 
@@ -66,6 +68,7 @@ class ThirdPartyFavoritesActivity : BaseDownloadActivity() {
         onLoveClick = { song ->
             loveManager.toggleLikeStatus(song)
             contentAdapter.notifySongChanged(song)
+            if (::searchOverlay.isInitialized) searchOverlay.notifySongChanged(song)
         },
         onMoreClick = ::openSongMoreMenu,
         onSongLongClick = { song ->
@@ -83,7 +86,7 @@ class ThirdPartyFavoritesActivity : BaseDownloadActivity() {
 
         binding = ActivityPlaylistDetailBinding.inflate(layoutInflater)
         headerController = PlaylistDetailHeaderController(binding.playlistHeader)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
 
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = false, lightNavigationBarIcons = true)
 
@@ -140,6 +143,26 @@ class ThirdPartyFavoritesActivity : BaseDownloadActivity() {
                 )
             }
         }
+        searchOverlay = HostSearchOverlayController.forSongs(
+            activity = this,
+            binding = binding.searchOverlay,
+            musicController = musicController,
+            underlyingViews = listOf(binding.playlistAppBar, binding.recyclerView, binding.headerBar),
+            isSongLiked = { loveManager.isSongInLoveList(it) },
+            onSongClick = ::playFromSong,
+            onPlayAll = { playAll() },
+            onLoveClick = { song ->
+                loveManager.toggleLikeStatus(song)
+                contentAdapter.notifySongChanged(song)
+                searchOverlay.notifySongChanged(song)
+            },
+            onMoreClick = ::openSongMoreMenu,
+            onVisibilityChanged = { visible ->
+                if (::interactionController.isInitialized) {
+                    interactionController.setSearchOverlayVisible(visible)
+                }
+            },
+        )
         interactionController = PlaylistDetailInteractionController.attach(
             activity = this,
             binding = binding,
@@ -147,8 +170,15 @@ class ThirdPartyFavoritesActivity : BaseDownloadActivity() {
             contentAdapter = contentAdapter,
             onPlayAll = playAll,
             onToggleCollect = {},
-            onSearchRequested = null,
+            onSearchRequested = {
+                searchOverlay.open(
+                    hint = getString(R.string.playlist_search_hint_with_title, title),
+                    songs = contentAdapter.currentSongs,
+                    emptyMessageRes = R.string.loved_songs_empty_hint,
+                )
+            },
             onBatchRequested = { openBatchSelection(initialSelectedKey = null) },
+            searchOverlay = searchOverlay,
         )
 
         miniPlayerBinder = HomeMiniPlayerBinder(this, binding.homeMiniPlayer, musicController).apply {
@@ -172,6 +202,7 @@ class ThirdPartyFavoritesActivity : BaseDownloadActivity() {
                 launch {
                     loveManager.loveListFlow.collect {
                         contentAdapter.notifyDataSetChanged()
+                        searchOverlay.notifyDataSetChanged()
                     }
                 }
             }
@@ -197,6 +228,7 @@ class ThirdPartyFavoritesActivity : BaseDownloadActivity() {
             contentAdapter.showInitialLoading()
         } else if (snapshot.hasSynced) {
             contentAdapter.setStaticSongs(snapshot.songs, R.string.loved_songs_empty_hint)
+            searchOverlay.updateSongs(snapshot.songs, R.string.loved_songs_empty_hint)
         }
     }
 
@@ -336,6 +368,7 @@ class ThirdPartyFavoritesActivity : BaseDownloadActivity() {
     override fun onDestroy() {
         manualLoadingHandle?.dismiss()
         manualLoadingHandle = null
+        if (::searchOverlay.isInitialized) searchOverlay.dispose()
         if (::interactionController.isInitialized) interactionController.dispose()
         if (::headerController.isInitialized) headerController.dispose()
         miniPlayerBinder?.onDestroy()
@@ -347,11 +380,12 @@ class ThirdPartyFavoritesActivity : BaseDownloadActivity() {
         private const val EXTRA_SOURCE = "third_party_fav_source"
 
         fun start(context: Context, source: ThirdPartyFavoriteSource) {
-            AppActivityTransitions.startMiniPlayerPage(
+            AppActivityTransitions.startDrawerPage(
                 context,
                 Intent(context, ThirdPartyFavoritesActivity::class.java).apply {
                     putExtra(EXTRA_SOURCE, source.wire)
                 },
+                useMiniPlayerTransition = true,
             )
         }
     }

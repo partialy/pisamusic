@@ -44,6 +44,11 @@
     <color name="settings_refreshed_lyric_stage_stroke">#1AFFFFFF</color>
     <color name="settings_refreshed_live_dot">#10B981</color>
 
+    <!-- 宽屏双栏轻量分层底板与分屏选中态（浅色） -->
+    <color name="settings_pane_surface_bg">#B8FFFFFF</color>
+    <color name="settings_pane_surface_stroke">#120F172A</color>
+    <color name="settings_row_selected_bg">#160077FF</color>
+
     <!-- 颜色预览代表色 -->
     <color name="settings_splash_swatch_sky">#0077FF</color>
     <color name="settings_splash_swatch_violet">#7C3AED</color>

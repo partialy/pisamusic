@@ -1,0 +1,4 @@
+<resources>
+    <bool name="pm_activity_drawer">false</bool>
+    <style name="Theme.Pm.ActivityDrawer" parent="Theme.Pm" />
+</resources>

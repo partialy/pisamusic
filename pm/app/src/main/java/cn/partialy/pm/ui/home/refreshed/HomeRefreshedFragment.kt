@@ -10,16 +10,23 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
+import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.viewpager2.widget.ViewPager2
 import cn.partialy.pm.R
+import cn.partialy.pm.activity.LoginActivity
 import cn.partialy.pm.activity.MainActivity
 import cn.partialy.pm.databinding.FragmentHomeRefreshedBinding
+import cn.partialy.pm.network.auth.AccountSessionStore
+import cn.partialy.pm.network.config.ConfigManager
+import cn.partialy.pm.notification.NotificationCenterActivity
+import cn.partialy.pm.notification.NotificationUnreadStore
 import cn.partialy.pm.ui.drawer.SidebarMenuRepository
 import cn.partialy.pm.ui.home.MainBottomChromeHost
+import cn.partialy.pm.ui.im.ImFormatters
 import cn.partialy.pm.ui.search.SearchHeaderScrollPolicy
 import cn.partialy.pm.ui.widget.PmAnimatedTextTabs
 import dagger.hilt.android.AndroidEntryPoint
@@ -43,8 +50,13 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
     @Inject
     lateinit var sidebarMenuRepository: SidebarMenuRepository
 
+    @Inject
+    lateinit var configManager: ConfigManager
+
     private var _binding: FragmentHomeRefreshedBinding? = null
     private val binding get() = _binding!!
+    private val isTabletLayout: Boolean
+        get() = _binding?.homeTabletSegmentedTabs != null
 
     private var animatedTabs: PmAnimatedTextTabs? = null
     private var pageChangeCallback: ViewPager2.OnPageChangeCallback? = null
@@ -53,6 +65,7 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
     private var topChromeHeightPx = 0
     private var currentTabIndex = 0
     private var pendingTabIndex: Int? = null
+    private var pagerUserDragging = false
     private val tabScrollOffsets = IntArray(3)
 
     private val _topChromeInsetFlow = MutableStateFlow(0)
@@ -60,6 +73,9 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
 
     private val _bottomChromeInsetFlow = MutableStateFlow(0)
     override val bottomChromeInsetFlow: StateFlow<Int> = _bottomChromeInsetFlow.asStateFlow()
+
+    private val _horizontalSafeInsetFlow = MutableStateFlow(0 to 0)
+    override val horizontalSafeInsetFlow: StateFlow<Pair<Int, Int>> = _horizontalSafeInsetFlow.asStateFlow()
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -74,7 +90,11 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
         super.onViewCreated(view, savedInstanceState)
         currentTabIndex = pendingTabIndex ?: savedInstanceState?.getInt(STATE_TAB_INDEX, 0)?.coerceIn(0, 2) ?: 0
         pendingTabIndex = null
-        topChromeHeightPx = resources.getDimensionPixelSize(R.dimen.home_header_bar_height)
+        topChromeHeightPx = if (isTabletLayout) {
+            dp(56)
+        } else {
+            resources.getDimensionPixelSize(R.dimen.home_header_bar_height)
+        }
         _topChromeInsetFlow.value = topChromeHeightPx
 
         binding.headerGlassView.applyAppearanceFromPrefs()
@@ -84,12 +104,20 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
         setupHeaderActions()
         setupTabsAndPager()
         observeSidebarRedDot()
+        observeNotificationBadge()
         observeBottomInset()
+        renderNotificationEntry()
     }
 
     override fun onResume() {
         super.onResume()
+        _binding?.homeTabletSegmentedTabs?.setHostActive(true)
         applyHeaderAppearanceSettings()
+    }
+
+    override fun onPause() {
+        _binding?.homeTabletSegmentedTabs?.setHostActive(false)
+        super.onPause()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -102,6 +130,7 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
         pageChangeCallback = null
         animatedTabs?.dispose()
         animatedTabs = null
+        binding.homeTabletSegmentedTabs?.release()
         binding.headerGlassView.bindBackdropSource(null)
         binding.homeRefreshedViewPager.adapter = null
         ViewCompat.setOnApplyWindowInsetsListener(binding.root, null)
@@ -132,8 +161,10 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
     fun applyHeaderAppearanceSettings() {
         val b = _binding ?: return
         b.headerGlassView.applyAppearanceFromPrefs()
+        b.homeTabletSegmentedTabs?.applyAppearanceFromPrefs()
         updateGlassBounds()
         syncHeaderGlass(notifyBackdrop = true)
+        renderNotificationEntry()
         childFragmentManager.fragments.forEach { child ->
             if (child is HomeRefreshedAppearanceObserver && child.isAdded) {
                 child.onHostAppearanceSettingsChanged()
@@ -156,12 +187,27 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
     }
 
     private fun setupInsets(root: View) {
-        val baseHeaderHeightPx = resources.getDimensionPixelSize(R.dimen.home_header_bar_height)
+        val baseHeaderHeightPx = if (isTabletLayout) {
+            dp(56)
+        } else {
+            resources.getDimensionPixelSize(R.dimen.home_header_bar_height)
+        }
+        val baseHeaderStartPx = if (isTabletLayout) dp(36) else dp(18)
+        val baseHeaderEndPx = if (isTabletLayout) dp(36) else dp(10)
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
-            statusBarTopPx = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
+            statusBarTopPx = bars.top
+            val safeLeft = maxOf(bars.left, cutout.left)
+            val safeRight = maxOf(bars.right, cutout.right)
             binding.statusBarSpacer.updateLayoutParams { height = statusBarTopPx }
+            binding.headerBar.updatePadding(
+                left = baseHeaderStartPx + safeLeft,
+                right = baseHeaderEndPx + safeRight,
+            )
             topChromeHeightPx = statusBarTopPx + baseHeaderHeightPx
             _topChromeInsetFlow.value = topChromeHeightPx
+            _horizontalSafeInsetFlow.value = safeLeft to safeRight
             updateGlassBounds()
             syncHeaderGlass(notifyBackdrop = true)
             insets
@@ -170,8 +216,14 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
     }
 
     private fun setupHeaderActions() {
-        binding.searchButton.setOnClickListener {
+        binding.searchButton?.setOnClickListener {
             (activity as? MainActivity)?.openSearchFromHome()
+        }
+        binding.homeTabletSearchPill?.setOnClickListener {
+            (activity as? MainActivity)?.openSearchFromHome()
+        }
+        binding.homeNotificationButton?.setOnClickListener {
+            openNotificationEntry()
         }
         binding.menuButton.setOnClickListener {
             (activity as? MainActivity)?.openMainDrawer()
@@ -180,28 +232,52 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
 
     private fun setupTabsAndPager() {
         val ctx = requireContext()
-        val indicator = (ContextCompat.getDrawable(ctx, R.drawable.bg_search_tab_indicator)?.mutate()
-            as? GradientDrawable) ?: GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            setColor(ContextCompat.getColor(ctx, R.color.mine_refreshed_brand))
-        }
-        animatedTabs = PmAnimatedTextTabs(
-            strip = binding.homeTabStrip,
-            items = listOf(binding.tabRecommendContainer, binding.tabCloudContainer, binding.tabSquareContainer),
-            labels = listOf(binding.tabRecommendLabel, binding.tabCloudLabel, binding.tabSquareLabel),
-            selectedColor = ContextCompat.getColor(ctx, R.color.mine_refreshed_text_primary),
-            normalColor = ContextCompat.getColor(ctx, R.color.mine_refreshed_text_tertiary),
-            normalScale = 16f / 20f,
-            indicatorWidth = dp(20),
-            indicatorHeight = dp(3),
-            indicatorBottom = dp(5),
-            indicator = indicator,
-            updateWeight = true,
-        )
+        val tabletSegment = binding.homeTabletSegmentedTabs
+        if (tabletSegment != null) {
+            tabletSegment.setTabs(
+                titles = listOf(
+                    getString(R.string.home_tab_recommend),
+                    getString(R.string.home_tab_favorite),
+                    getString(R.string.home_tab_playlist_square),
+                ),
+                selectedIndex = currentTabIndex,
+            )
+            tabletSegment.bindBackdropSource(binding.backdropContainer)
+            tabletSegment.applyAppearanceFromPrefs()
+            tabletSegment.onTabSelected = { idx ->
+                selectTab(idx, true)
+            }
+        } else {
+            val strip = binding.homeTabStrip ?: return
+            val tabRec = binding.tabRecommendContainer ?: return
+            val tabCloud = binding.tabCloudContainer ?: return
+            val tabSquare = binding.tabSquareContainer ?: return
+            val labelRec = binding.tabRecommendLabel ?: return
+            val labelCloud = binding.tabCloudLabel ?: return
+            val labelSquare = binding.tabSquareLabel ?: return
 
-        binding.tabRecommendContainer.setOnClickListener { selectTab(0, true) }
-        binding.tabCloudContainer.setOnClickListener { selectTab(1, true) }
-        binding.tabSquareContainer.setOnClickListener { selectTab(2, true) }
+            val indicator = (ContextCompat.getDrawable(ctx, R.drawable.bg_search_tab_indicator)?.mutate()
+                as? GradientDrawable) ?: GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                setColor(ContextCompat.getColor(ctx, R.color.mine_refreshed_brand))
+            }
+            animatedTabs = PmAnimatedTextTabs(
+                strip = strip,
+                items = listOf(tabRec, tabCloud, tabSquare),
+                labels = listOf(labelRec, labelCloud, labelSquare),
+                selectedColor = ContextCompat.getColor(ctx, R.color.mine_refreshed_text_primary),
+                normalColor = ContextCompat.getColor(ctx, R.color.mine_refreshed_text_tertiary),
+                normalScale = 16f / 20f,
+                indicatorWidth = dp(20),
+                indicatorHeight = dp(3),
+                indicatorBottom = dp(5),
+                indicator = indicator,
+                updateWeight = true,
+            )
+            tabRec.setOnClickListener { selectTab(0, true) }
+            tabCloud.setOnClickListener { selectTab(1, true) }
+            tabSquare.setOnClickListener { selectTab(2, true) }
+        }
 
         val pagerAdapter = HomeRefreshedFragmentStateAdapter(this)
         binding.homeRefreshedViewPager.adapter = pagerAdapter
@@ -210,22 +286,91 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
         animatedTabs?.setProgress(currentTabIndex.toFloat())
 
         pageChangeCallback = object : ViewPager2.OnPageChangeCallback() {
+            override fun onPageScrollStateChanged(state: Int) {
+                when (state) {
+                    ViewPager2.SCROLL_STATE_DRAGGING -> {
+                        pagerUserDragging = true
+                        _binding?.homeTabletSegmentedTabs?.setPagerScrollActive(true)
+                    }
+                    ViewPager2.SCROLL_STATE_IDLE -> {
+                        if (pagerUserDragging) {
+                            pagerUserDragging = false
+                            _binding?.homeTabletSegmentedTabs?.finishPagerScroll(currentTabIndex)
+                        }
+                    }
+                }
+            }
+
             override fun onPageScrolled(
                 position: Int,
                 positionOffset: Float,
                 positionOffsetPixels: Int,
             ) {
                 animatedTabs?.setProgress(position + positionOffset)
+                if (pagerUserDragging) {
+                    _binding?.homeTabletSegmentedTabs?.setPagerScrollProgress(position + positionOffset)
+                }
             }
 
             override fun onPageSelected(position: Int) {
                 currentTabIndex = position
                 animatedTabs?.animateTo(position)
+                if (!pagerUserDragging) {
+                    _binding?.homeTabletSegmentedTabs?.setSelectedIndex(position, animate = true)
+                }
                 syncHeaderGlass(notifyBackdrop = true)
             }
         }.also(binding.homeRefreshedViewPager::registerOnPageChangeCallback)
 
         syncHeaderGlass(notifyBackdrop = false)
+    }
+
+    private fun observeNotificationBadge() {
+        if (!isTabletLayout) return
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    NotificationUnreadStore.unreadCount.collect {
+                        renderNotificationEntry()
+                    }
+                }
+                launch {
+                    sidebarMenuRepository.state.collect {
+                        renderNotificationEntry()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun openNotificationEntry() {
+        val hostActivity = activity ?: return
+        if (configManager.isLocalMode() || sidebarMenuRepository.state.value.isLocalMode) return
+        if (AccountSessionStore.read(hostActivity).loggedIn) {
+            NotificationCenterActivity.start(hostActivity)
+        } else {
+            LoginActivity.start(hostActivity)
+        }
+    }
+
+    private fun renderNotificationEntry() {
+        val b = _binding ?: return
+        val container = b.homeNotificationContainer ?: return
+        val badge = b.homeNotificationBadge ?: return
+        val localMode = configManager.isLocalMode() || sidebarMenuRepository.state.value.isLocalMode
+        container.isVisible = !localMode
+        if (localMode) {
+            badge.isVisible = false
+            return
+        }
+        val loggedIn = AccountSessionStore.read(requireContext()).loggedIn
+        val badgeText = if (loggedIn) {
+            ImFormatters.formatBadgeCount(NotificationUnreadStore.count)
+        } else {
+            ""
+        }
+        badge.text = badgeText
+        badge.isVisible = badgeText.isNotEmpty()
     }
 
     private fun observeSidebarRedDot() {
@@ -256,6 +401,7 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
         if (currentTabIndex == TAB_SQUARE) {
             // 范式二：歌单页顶栏固定透明，永不触发磨砂
             b.headerGlassView.glassProgress = 0f
+            b.homeTabletSegmentedTabs?.notifyBackdropChanged()
             return
         }
         val state = SearchHeaderScrollPolicy.resolveParadigmOne(
@@ -266,6 +412,9 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
         b.headerGlassView.glassProgress = state.glassProgress
         if (notifyBackdrop && state.glassProgress > 0.001f) {
             b.headerGlassView.notifyBackdropChanged()
+        }
+        if (notifyBackdrop) {
+            b.homeTabletSegmentedTabs?.notifyBackdropChanged()
         }
     }
 

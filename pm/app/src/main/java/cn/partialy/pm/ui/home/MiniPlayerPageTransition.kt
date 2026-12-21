@@ -10,6 +10,7 @@ import androidx.core.animation.doOnEnd
 import androidx.core.view.OneShotPreDrawListener
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
+import cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics
 import cn.partialy.pm.ui.widget.PmFeatheredGlassView
 import cn.partialy.pm.ui.widget.PmFloatingBottomNavView
 import java.lang.ref.WeakReference
@@ -71,9 +72,12 @@ internal class MiniPlayerPageTransition(
         }
     }
 
+    private val disabledOnTablet: Boolean
+        get() = PmAdaptiveMetrics.shouldDisablePageChromeTransition(PmAdaptiveMetrics.isTablet(activity))
+
     init {
         hosts[pageId] = WeakReference(this)
-        if (!restored && activity.intent.getBooleanExtra(EXTRA_ANIMATE_ENTRY, false) &&
+        if (!disabledOnTablet && !restored && activity.intent.getBooleanExtra(EXTRA_ANIMATE_ENTRY, false) &&
             previousHost() != null && ValueAnimator.areAnimatorsEnabled()
         ) {
             prepareEntry()
@@ -87,6 +91,11 @@ internal class MiniPlayerPageTransition(
     fun prepareNavigation(): Boolean = phase.prepareNavigation(resumed, ::reset)
 
     fun start(intent: Intent, launch: () -> Unit) {
+        if (disabledOnTablet) {
+            reset()
+            launch()
+            return
+        }
         if (!prepareNavigation()) return
         if (!canExit()) {
             launch()
@@ -102,6 +111,10 @@ internal class MiniPlayerPageTransition(
     }
 
     fun finish(close: () -> Unit): Boolean {
+        if (disabledOnTablet) {
+            reset()
+            return false
+        }
         if (!prepareNavigation()) return true
         val previous = previousHost() ?: return false
         if (!canExit() || !ValueAnimator.areAnimatorsEnabled()) return false
@@ -123,6 +136,11 @@ internal class MiniPlayerPageTransition(
 
     fun onResumed() {
         resumed = true
+        if (disabledOnTablet) {
+            reset()
+            restoreIdleCompanions()
+            return
+        }
         if (phase == Phase.EXITING || phase == Phase.EXITED) reset()
         if (phase == Phase.IDLE) restoreIdleCompanions()
         if (phase != Phase.WAITING) return

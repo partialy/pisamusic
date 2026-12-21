@@ -1,6 +1,7 @@
 package cn.partialy.pm.ui.dialog
 
 import android.app.Activity
+import android.app.Dialog
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
@@ -24,6 +25,7 @@ import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
 import cn.partialy.pm.R
+import cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics
 import cn.partialy.pm.ui.insets.PmImeAnimationController
 import cn.partialy.pm.ui.insets.PmImeBindingHandle
 import cn.partialy.pm.ui.insets.PmImeInsetsPolicy
@@ -93,10 +95,80 @@ object PmBottomSheet {
             isHideable = cancelable
             isDraggable = draggable && dragHandle == null
             state = BottomSheetBehavior.STATE_EXPANDED
+            applyAdaptiveSheetMaxWidth(context, this)
         }
         if (imeConfig != null) {
             configureDialogWindowForIme(this, imeConfig.alwaysHiddenOnShow)
         }
+    }
+
+    /**
+     * 横屏自适应弹窗入口：竖屏沿用原 [BottomSheetDialog]，横屏切换为右侧全高 [PmSideSheetDialog]。
+     */
+    fun createAdaptiveDialog(
+        context: Context,
+        cancelable: Boolean = true,
+        draggable: Boolean = cancelable,
+        imeConfig: PmSheetImeConfig? = null,
+        dragHandle: View? = null,
+        wrapSideSheetInScrollView: Boolean = false,
+    ): Dialog = if (PmAdaptiveMetrics.isLandscape(context)) {
+        PmSideSheetDialog(
+            context = context,
+            cancelableOutside = cancelable,
+            swipeDismissEnabled = draggable,
+            wrapInScrollView = wrapSideSheetInScrollView,
+        )
+    } else {
+        createDialog(
+            context = context,
+            cancelable = cancelable,
+            draggable = draggable,
+            imeConfig = imeConfig,
+            dragHandle = dragHandle,
+        )
+    }
+
+    fun applyAdaptiveNavigationBarInsetPadding(dialog: Dialog, target: View) {
+        if (dialog is BottomSheetDialog) {
+            applyNavigationBarInsetPadding(target)
+        }
+    }
+
+    fun configureAdaptiveExpanded(
+        dialog: Dialog,
+        maxHeightFraction: Float? = null,
+        fixedHeightFraction: Float? = null,
+    ) {
+        if (dialog is BottomSheetDialog) {
+            configureExpanded(
+                dialog = dialog,
+                maxHeightFraction = maxHeightFraction,
+                fixedHeightFraction = fixedHeightFraction,
+            )
+        }
+    }
+
+    fun bindAdaptiveIme(
+        dialog: Dialog,
+        contentRoot: View,
+        mode: PmImeWindowMode,
+        maxHeightFraction: Float? = null,
+        fixedHeightFraction: Float? = null,
+        alwaysHiddenOnShow: Boolean = true,
+        onImeStateChanged: ((cn.partialy.pm.ui.insets.PmImeState) -> Unit)? = null,
+    ): PmImeBindingHandle? = if (dialog is BottomSheetDialog) {
+        bindIme(
+            dialog = dialog,
+            contentRoot = contentRoot,
+            mode = mode,
+            maxHeightFraction = maxHeightFraction,
+            fixedHeightFraction = fixedHeightFraction,
+            alwaysHiddenOnShow = alwaysHiddenOnShow,
+            onImeStateChanged = onImeStateChanged,
+        )
+    } else {
+        null
     }
 
     /**
@@ -337,6 +409,7 @@ object PmBottomSheet {
         }
         BottomSheetBehavior.from(bottomSheet).apply {
             skipCollapsed = true
+            applyAdaptiveSheetMaxWidth(bottomSheet.context, this)
             if (effectiveMaxHeight != null && maxHeight != effectiveMaxHeight) {
                 maxHeight = effectiveMaxHeight
                 layoutChanged = true
@@ -350,6 +423,21 @@ object PmBottomSheet {
         }
         if (layoutChanged) {
             bottomSheet.requestLayout()
+        }
+    }
+
+    private fun applyAdaptiveSheetMaxWidth(
+        context: Context,
+        behavior: BottomSheetBehavior<*>,
+    ) {
+        val dm = context.resources.displayMetrics
+        val desiredMaxWidth = PmAdaptiveMetrics.computeBottomSheetMaxWidthPx(
+            windowWidthPx = dm.widthPixels,
+            windowHeightPx = dm.heightPixels,
+            density = dm.density,
+        )
+        if (behavior.maxWidth != desiredMaxWidth) {
+            behavior.maxWidth = desiredMaxWidth
         }
     }
 

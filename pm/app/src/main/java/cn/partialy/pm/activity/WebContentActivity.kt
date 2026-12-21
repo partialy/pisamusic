@@ -70,7 +70,7 @@ class WebContentActivity : BaseActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         binding = ActivityWebContentBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
         super.onCreate(savedInstanceState)
 
         val isNight = currentIsDarkMode()
@@ -290,19 +290,15 @@ class WebContentActivity : BaseActivity() {
          * @param url 仅支持 `http` / `https`
          */
         fun start(context: Context, url: String) {
-            context.startActivity(
-                Intent(context, WebContentActivity::class.java).putExtra(EXTRA_URL, url),
-            )
-            AppActivityTransitions.applyForward(context)
+            val intent = Intent(context, WebContentActivity::class.java).putExtra(EXTRA_URL, url)
+            AppActivityTransitions.startDrawerPage(context, intent, useMiniPlayerTransition = false)
         }
 
         fun start(context: Context, url: String, title: String) {
-            context.startActivity(
-                Intent(context, WebContentActivity::class.java)
-                    .putExtra(EXTRA_URL, url)
-                    .putExtra(EXTRA_TITLE, title),
-            )
-            AppActivityTransitions.applyForward(context)
+            val intent = Intent(context, WebContentActivity::class.java)
+                .putExtra(EXTRA_URL, url)
+                .putExtra(EXTRA_TITLE, title)
+            AppActivityTransitions.startDrawerPage(context, intent, useMiniPlayerTransition = false)
         }
 
         private fun urlToHttpUri(raw: String): Uri? {
