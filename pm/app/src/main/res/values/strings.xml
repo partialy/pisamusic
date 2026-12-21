@@ -2037,10 +2037,10 @@
     <string name="settings_player_interface_style_classic">经典</string>
     <string name="settings_player_interface_style_classic_summary">支持经典与焕新主题、封面联动及横屏沉浸式</string>
     <string name="settings_player_interface_style_apple_music">类 Apple Music</string>
-    <string name="settings_player_interface_style_apple_music_summary">流光封面底盘、左对齐大字歌词、纯歌词模式与半透明卡片菜单</string>
-    <string name="settings_player_apple_music_bg_locked_value">已锁定流光封面</string>
-    <string name="settings_player_apple_music_bg_locked_summary">类 Apple Music 样式锁定流光封面底盘，点击调整背景参数</string>
-    <string name="settings_player_cover_linkage_apple_music_disabled">类 Apple Music 样式下已关闭封面联动</string>
+    <string name="settings_player_interface_style_apple_music_summary">流光背景、大字歌词与纯歌词模式</string>
+    <string name="settings_player_apple_music_bg_locked_value">已锁定</string>
+    <string name="settings_player_apple_music_bg_locked_summary">点击调整背景参数</string>
+    <string name="settings_player_cover_linkage_apple_music_disabled">当前样式暂不支持</string>
     <string name="player_apple_music_flow_bg_action">流光背景</string>
     <string name="player_apple_music_toggle_lyrics">歌词显示</string>
     <string name="player_apple_music_volume_cd">音量调节</string>
@@ -2054,7 +2054,7 @@
     <string name="lyric_font_title">歌词字体</string>
     <string name="lyric_font_system_default">系统默认</string>
     <string name="lyric_font_system_default_desc">跟随系统默认字体渲染所有歌词</string>
-    <string name="lyric_font_import_local">导入本地字体</string>
+    <string name="lyric_font_import_local">本地导入</string>
     <string name="lyric_font_refresh">刷新列表</string>
     <string name="lyric_font_section_local">已导入 / 系统</string>
     <string name="lyric_font_section_online">在线字体库</string>
