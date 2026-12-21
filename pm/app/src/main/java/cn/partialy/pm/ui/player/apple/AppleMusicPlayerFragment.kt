@@ -25,6 +25,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.view.animation.OvershootInterpolator
 import android.view.animation.PathInterpolator
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -125,12 +126,15 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
     private lateinit var accompanistHost: AccompanistLyricsHost
     private lateinit var coverRequestBinder: SongCoverRequestBinder
     private lateinit var playbackButtonStateRenderer: PlaybackButtonStateRenderer
+    private lateinit var pullDismissController: ApplePullDismissController
 
     private val handler = Handler(Looper.getMainLooper())
     private val choreographer = Choreographer.getInstance()
     private val smoothInterpolator = PathInterpolator(0.22f, 1f, 0.36f, 1f)
+    private val pureLyricsInterpolator = PathInterpolator(0.28f, 0.08f, 0.28f, 1.0f)
     private val silkyInterpolator = PathInterpolator(0.33f, 0.05f, 0.35f, 1f)
     private val coverSpringInterpolator = PathInterpolator(0.2f, 0.9f, 0.25f, 1.04f)
+    private val coverEntranceInterpolator = OvershootInterpolator(1.55f)
 
     private var isLandscapeLayout = false
     private var lyricsExpanded = false
@@ -151,12 +155,14 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
     private var lastAlignedPortraitWidthPx = 0
     private var lastLandscapeContainerWidthPx = 0
     private var lastLandscapeContainerHeightPx = 0
-    private var lyricsBottomPaddingAnimator: ValueAnimator? = null
+    private var pureLyricsAnimator: ValueAnimator? = null
+    private var pureLyricsProgress: Float = 0f
     private var coverElevationAnimator: ValueAnimator? = null
+    private var pendingEntranceCoverAnimation = false
+    private var coverEntranceAnimator: ValueAnimator? = null
     private var portraitTransitionAnimator: ValueAnimator? = null
     private var portraitTransitionProgress: Float = 0f
     private var portraitTransitionRunning = false
-    private var portraitGhostCover: ImageView? = null
     private var portraitTransitionApplier: ((Float) -> Unit)? = null
     private var portraitTransitionGeneration = 0
 
@@ -175,9 +181,6 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
     private var tapTracking = false
     private var tapMoved = false
     private var touchSlopPx = 24f
-
-    // 顶部抓手下滑关闭手势追踪
-    private var grabberDownY = 0f
 
     private val pureLyricsAutoRunnable = Runnable {
         if (canEnterPureLyricsMode()) {
@@ -233,10 +236,12 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
             setConfig(SettingsPrefs.getPlayerFlowBackgroundConfig(activity))
         }
 
-        // 2. 封面加载器（同步竖屏歌词态顶部小封面）
+        // 2. 封面加载器（同步竖屏歌词态顶部小封面，克隆独立 Drawable 外壳共享同一 Bitmap，避免 Callback 互抢导致闪烁）
         coverRequestBinder = SongCoverRequestBinder(binding.coverImageView) { drawable ->
             if (_binding != null) {
-                binding.lyricsSmallCover?.setImageDrawable(drawable)
+                binding.lyricsSmallCover?.setImageDrawable(
+                    drawable?.constantState?.newDrawable(resources)?.mutate() ?: drawable,
+                )
             }
         }
 
@@ -308,14 +313,38 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
             scope = viewScope,
         ).apply { startObserving() }
 
-        // 6. 播控与交互接线
+        // 6. 整页下拉跟手收起控制器（竖屏 + 大屏横屏生效；手机横屏保持原旋转逻辑）
+        pullDismissController = ApplePullDismissController(
+            cardView = binding.applePlayerRoot,
+            backdropView = binding.pullDismissBackdrop,
+            isEnabled = { !isLandscapeLayout || PmAdaptiveMetrics.isTablet(activity) },
+            canStartAt = ::canStartPullDismissAt,
+            onDragStateChanged = { dragging ->
+                if (dragging) cancelPureLyricsTimer() else schedulePureLyricsTimerIfEligible()
+            },
+            onDismissCompleted = { host.finishPlayerImmediately() },
+        )
+
+        // 7. 播控与交互接线
         playbackButtonStateRenderer = PlaybackButtonStateRenderer(binding.playPauseButton)
         setupInteractions()
         setupResponsiveAlignmentObservers()
         applyInsets()
+        val shouldAnimateCoverEntrance = savedInstanceState == null &&
+            ValueAnimator.areAnimatorsEnabled() &&
+            musicController.isPlaying.value &&
+            (isLandscapeLayout || !lyricsExpanded)
+        if (shouldAnimateCoverEntrance) {
+            pendingEntranceCoverAnimation = true
+            coverPlayingApplied = true
+            binding.coverCard.scaleX = COVER_ENTRANCE_START_SCALE
+            binding.coverCard.scaleY = COVER_ENTRANCE_START_SCALE
+            binding.coverCard.cardElevation = 6f * resources.displayMetrics.density
+        }
         applyLyricsExpandedState(expanded = lyricsExpanded, animated = false)
         syncVolumeSliderFromSystem()
         observeState()
+        scheduleEntranceCoverAnimationIfNeeded()
 
         listenTogetherController.consumePendingJoin(activity.intent, PlayerActivity.EXTRA_LISTEN_TOGETHER_ROOM_ID)
     }
@@ -325,24 +354,11 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         val musicController = host.hostMusicController
         val listenTogetherManager = host.hostListenTogetherManager
 
-        binding.topGrabberContainer.setOnClickListener { host.requestClosePlayer() }
-        binding.topGrabberContainer.setOnTouchListener { v, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    grabberDownY = event.rawY
-                    false
-                }
-                MotionEvent.ACTION_UP -> {
-                    val dy = event.rawY - grabberDownY
-                    if (dy > 36f * resources.displayMetrics.density) {
-                        host.requestClosePlayer()
-                        true
-                    } else {
-                        v.performClick()
-                        true
-                    }
-                }
-                else -> false
+        binding.topGrabberContainer.setOnClickListener {
+            if (pullDismissController.isInteractiveEnabled()) {
+                pullDismissController.triggerDismiss()
+            } else {
+                host.requestClosePlayer()
             }
         }
 
@@ -448,8 +464,8 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         binding.bottomControlsPanel.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
             if (v.height > 0 && v.height != bottomPanelMeasuredHeightPx) {
                 bottomPanelMeasuredHeightPx = v.height
-                if (!isLandscapeLayout && lyricsExpanded && !isPureLyricsMode) {
-                    binding.lyricsViewportContainer.updatePadding(bottom = bottomPanelMeasuredHeightPx)
+                if (!isLandscapeLayout && lyricsExpanded) {
+                    applyPureLyricsProgress(pureLyricsProgress)
                 } else if (isLandscapeLayout) {
                     applyLandscapeGeometry(expanded = lyricsExpanded, animated = false)
                 }
@@ -707,7 +723,7 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
     }
 
     private fun applyPortraitAlignedGeometry() {
-        if (_binding == null || isLandscapeLayout) return
+        if (_binding == null || isLandscapeLayout || portraitTransitionRunning) return
         val rootW = binding.contentLayout.width
         val rootH = binding.contentLayout.height
         if (rootW <= 0 || rootH <= 0) return
@@ -865,7 +881,7 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
             } else {
                 lyricsCol.alpha = 0f
                 lyricsCol.translationX = hiddenLyricsTx
-                lyricsCol.visibility = View.GONE
+                lyricsCol.visibility = View.INVISIBLE
             }
             return
         }
@@ -903,11 +919,63 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
                 .setInterpolator(silkyInterpolator)
                 .withEndAction {
                     if (_binding != null && !lyricsExpanded) {
-                        lyricsCol.visibility = View.GONE
+                        lyricsCol.visibility = View.INVISIBLE
                     }
                 }
                 .start()
         }
+    }
+
+    private fun scheduleEntranceCoverAnimationIfNeeded() {
+        if (!pendingEntranceCoverAnimation || _binding == null) return
+        binding.coverCard.doOnPreDraw {
+            val b = _binding ?: return@doOnPreDraw
+            if (!pendingEntranceCoverAnimation || !host.hostMusicController.isPlaying.value || portraitTransitionRunning) {
+                return@doOnPreDraw
+            }
+            val card = b.coverCard
+            if (card.width > 0 && card.height > 0) {
+                card.pivotX = card.width * 0.5f
+                card.pivotY = card.height * 0.5f
+            }
+            val density = resources.displayMetrics.density
+            val startElevation = 6f * density
+            val targetElevation = 18f * density
+            coverEntranceAnimator?.cancel()
+            var cancelled = false
+            coverEntranceAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+                startDelay = COVER_ENTRANCE_DELAY_MS
+                duration = COVER_ENTRANCE_DURATION_MS
+                interpolator = coverEntranceInterpolator
+                addUpdateListener {
+                    val cur = _binding ?: return@addUpdateListener
+                    val v = it.animatedValue as Float
+                    val scale = COVER_ENTRANCE_START_SCALE + (1f - COVER_ENTRANCE_START_SCALE) * v
+                    cur.coverCard.scaleX = scale
+                    cur.coverCard.scaleY = scale
+                    cur.coverCard.cardElevation = lerp(startElevation, targetElevation, v.coerceIn(0f, 1f))
+                }
+                addListener(object : AnimatorListenerAdapter() {
+                    override fun onAnimationCancel(animation: Animator) {
+                        cancelled = true
+                    }
+
+                    override fun onAnimationEnd(animation: Animator) {
+                        coverEntranceAnimator = null
+                        if (!cancelled) {
+                            pendingEntranceCoverAnimation = false
+                        }
+                    }
+                })
+                start()
+            }
+        }
+    }
+
+    private fun cancelEntranceCoverAnimation() {
+        pendingEntranceCoverAnimation = false
+        coverEntranceAnimator?.cancel()
+        coverEntranceAnimator = null
     }
 
     private fun applyCoverPlaybackScale(isPlaying: Boolean, animated: Boolean) {
@@ -915,7 +983,12 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
             coverPlayingApplied = isPlaying
             return
         }
+        if (pendingEntranceCoverAnimation && isPlaying && !animated) {
+            coverPlayingApplied = true
+            return
+        }
         if (coverPlayingApplied == isPlaying && animated) return
+        cancelEntranceCoverAnimation()
         coverPlayingApplied = isPlaying
         val targetScale = if (isPlaying) 1.0f else COVER_PAUSED_SCALE
         val targetElevation = (if (isPlaying) 18f else 6f) * resources.displayMetrics.density
@@ -979,6 +1052,9 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         applyPortraitLyricsTransition(expanded = expanded, animated = animated)
     }
 
+    private fun pureLyricsBottomPadPx(): Int =
+        navBottomInsetPx + (16f * resources.displayMetrics.density).roundToInt()
+
     private fun applyPortraitLyricsTransition(expanded: Boolean, animated: Boolean) {
         val coverStage = binding.coverModeStage ?: return
         val lyricsStage = binding.lyricsModeStage ?: return
@@ -993,14 +1069,9 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
 
         if (!expanded) {
             cancelPureLyricsTimer()
-            if (isPureLyricsMode) {
+            if (isPureLyricsMode || pureLyricsProgress > 0.001f) {
                 setPureLyricsMode(false, animated = false)
             }
-        }
-
-        val panelH = bottomPanelMeasuredHeightPx.takeIf { it > 0 } ?: binding.bottomControlsPanel.height
-        if (expanded && panelH > 0) {
-            lyricsViewport.updatePadding(bottom = panelH)
         }
 
         val canAnimate = animated && ValueAnimator.areAnimatorsEnabled()
@@ -1012,7 +1083,6 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
             portraitTransitionAnimator = null
             portraitTransitionApplier = null
             portraitTransitionRunning = false
-            removePortraitGhostCover()
             portraitTransitionProgress = endProgress
             resetPortraitCoverFlightTransforms()
             coverCard.visibility = View.VISIBLE
@@ -1024,22 +1094,23 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
             if (expanded) {
                 lyricsStage.visibility = View.VISIBLE
                 lyricsStage.alpha = 1f
-                coverStage.visibility = View.GONE
+                coverStage.visibility = View.INVISIBLE
                 coverStage.alpha = 1f
+                applyPureLyricsProgress(if (isPureLyricsMode) 1f else 0f)
                 schedulePureLyricsTimerIfEligible()
             } else {
                 coverStage.visibility = View.VISIBLE
                 coverStage.alpha = 1f
-                lyricsStage.visibility = View.GONE
+                lyricsStage.visibility = View.INVISIBLE
                 lyricsStage.alpha = 1f
                 applyCoverPlaybackScale(isPlaying = host.hostMusicController.isPlaying.value, animated = false)
             }
             return
         }
 
-        // 若正在飞行途中被反向打断，直接沿用当前 ghost 与坐标系反向平滑过渡，零闪跳
+        // 若正在飞行途中被反向打断，直接沿用当前坐标系反向平滑过渡，零闪跳
         val existingApplier = portraitTransitionApplier
-        if (portraitTransitionRunning && portraitGhostCover != null && existingApplier != null) {
+        if (portraitTransitionRunning && existingApplier != null) {
             portraitTransitionAnimator?.cancel()
             startPortraitFlightAnimator(
                 startProgress = portraitTransitionProgress,
@@ -1053,34 +1124,18 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         portraitTransitionAnimator?.cancel()
         portraitTransitionAnimator = null
         portraitTransitionApplier = null
-        removePortraitGhostCover()
 
         coverStage.animate().cancel()
         lyricsStage.animate().cancel()
         coverCard.animate().cancel()
         coverElevationAnimator?.cancel()
+        cancelEntranceCoverAnimation()
 
-        // 保持双舞台参与一次完整布局，避免 GONE 视图残留过期/零坐标；飞行前先隐藏待接管元素防单帧闪烁
-        coverStage.visibility = View.VISIBLE
-        coverStage.alpha = 1f
-        coverStage.clipChildren = false
-        coverStage.clipToPadding = false
-        binding.coverSongInfoRow.clipChildren = false
-        binding.coverSongInfoRow.clipToPadding = false
-        lyricsStage.visibility = View.VISIBLE
-        lyricsStage.alpha = 1f
-
-        if (expanded) {
-            lyricsHeader.visibility = View.INVISIBLE
-            lyricsViewport.alpha = 0f
-        } else {
-            coverCard.visibility = View.INVISIBLE
-            binding.coverSongInfoRow.visibility = View.INVISIBLE
-        }
-
-        binding.contentLayout.doOnPreDraw {
-            if (_binding == null || token != portraitTransitionGeneration) return@doOnPreDraw
-            applyPortraitAlignedGeometry()
+        // 双舞台常驻 INVISIBLE/VISIBLE，避免 GONE 造成过期/零坐标；已有有效尺寸时同帧同步起飞，杜绝首帧闪烁
+        val bigCoverNow = measureUnscaledBoundsInContent(coverCard)
+        val smallCoverNow = measureUnscaledBoundsInContent(smallCover)
+        val startFlight: () -> Unit = startFlight@{
+            if (_binding == null || token != portraitTransitionGeneration) return@startFlight
 
             val bigCoverRect = measureUnscaledBoundsInContent(coverCard)
             val smallCoverRect = measureUnscaledBoundsInContent(smallCover)
@@ -1093,7 +1148,7 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
                 bigTextRect.width() <= 0f || smallTextRect.width() <= 0f
             ) {
                 applyPortraitLyricsTransition(expanded = lyricsExpanded, animated = false)
-                return@doOnPreDraw
+                return@startFlight
             }
 
             val density = resources.displayMetrics.density
@@ -1105,56 +1160,38 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
             val coverStartRadius = 14f * density
             val coverEndRadius = (12f * density) / coverEndScale
             val coverStartElevation = (if (isPlaying) 18f else 6f) * density
-            val coverEndElevation = 2f * density
-            var currentCornerPx = coverStartRadius
+            val coverEndElevation = 0f
 
-            // 复用封面联动同款顶层幽灵封面与动态圆角裁剪算法
-            val ghost = ImageView(binding.applePlayerRoot.context).apply {
-                layoutParams = ViewGroup.LayoutParams(bigW.roundToInt(), bigH.roundToInt())
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                setImageDrawable(binding.coverImageView.drawable)
-                outlineProvider = object : ViewOutlineProvider() {
-                    override fun getOutline(view: View, outline: Outline) {
-                        outline.setRoundRect(0, 0, view.width, view.height, currentCornerPx)
-                    }
-                }
-                clipToOutline = true
-            }
-            portraitGhostCover = ghost
-            val insertIdx = (binding.applePlayerRoot.indexOfChild(binding.contentLayout) + 1)
-                .coerceAtMost(binding.applePlayerRoot.childCount)
-            binding.applePlayerRoot.addView(ghost, insertIdx)
-
-            // 隐藏静态双封面与顶部歌词栏，由顶层 ghost + 飞行标题/更多按钮接管整段过渡
-            coverCard.visibility = View.INVISIBLE
-            smallCover.visibility = View.INVISIBLE
-            lyricsHeader.visibility = View.INVISIBLE
-            binding.coverSongInfoRow.visibility = View.VISIBLE
-            coverStage.translationZ = 2f * density
-            binding.bottomControlsPanel.translationZ = 6f * density
-
+            val coverTargetTx = smallCoverRect.centerX() - bigCoverRect.centerX()
+            val coverTargetTy = smallCoverRect.centerY() - bigCoverRect.centerY()
             val textTargetTx = smallTextRect.left - bigTextRect.left
             val textTargetTy = smallTextRect.centerY() - bigTextRect.centerY()
             val textEndScale = 16.5f / 21f
             val moreTargetTx = smallMoreRect.centerX() - bigMoreRect.centerX()
             val moreTargetTy = smallMoreRect.centerY() - bigMoreRect.centerY()
 
+            coverCard.pivotX = bigW * 0.5f
+            coverCard.pivotY = bigH * 0.5f
             coverText.pivotX = 0f
             coverText.pivotY = bigTextRect.height() * 0.5f
+
+            coverStage.clipChildren = false
+            coverStage.clipToPadding = false
+            binding.coverSongInfoRow.clipChildren = false
+            binding.coverSongInfoRow.clipToPadding = false
+            coverStage.translationZ = 4f * density
+            binding.bottomControlsPanel.translationZ = 6f * density
 
             val applyFrame: (Float) -> Unit = { p ->
                 portraitTransitionProgress = p
 
-                val cx = lerp(bigCoverRect.centerX(), smallCoverRect.centerX(), p)
-                val cy = lerp(bigCoverRect.centerY(), smallCoverRect.centerY(), p)
                 val cs = lerp(coverStartScale, coverEndScale, p)
-                ghost.translationX = cx - bigW * 0.5f
-                ghost.translationY = cy - bigH * 0.5f
-                ghost.scaleX = cs
-                ghost.scaleY = cs
-                ghost.elevation = lerp(coverStartElevation, coverEndElevation, p)
-                currentCornerPx = lerp(coverStartRadius, coverEndRadius, p)
-                ghost.invalidateOutline()
+                coverCard.translationX = coverTargetTx * p
+                coverCard.translationY = coverTargetTy * p
+                coverCard.scaleX = cs
+                coverCard.scaleY = cs
+                coverCard.radius = lerp(coverStartRadius, coverEndRadius, p)
+                coverCard.cardElevation = lerp(coverStartElevation, coverEndElevation, p)
 
                 val ts = lerp(1f, textEndScale, p)
                 coverText.scaleX = ts
@@ -1170,15 +1207,35 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
                 lyricsViewport.translationY = (1f - lyricAlpha) * (20f * density)
             }
 
+            if (expanded) {
+                applyPureLyricsProgress(0f)
+            }
+            val startProgress = if (expanded) 0f else 1f
+            // 直接飞行 coverCard 本体：先落位到起始帧，再同帧切换舞台可见性，零空白帧闪烁
+            applyFrame(startProgress)
+            coverCard.visibility = View.VISIBLE
+            binding.coverSongInfoRow.visibility = View.VISIBLE
+            coverStage.visibility = View.VISIBLE
+            coverStage.alpha = 1f
+            lyricsStage.visibility = View.VISIBLE
+            lyricsStage.alpha = 1f
+            lyricsHeader.visibility = View.INVISIBLE
+
             portraitTransitionApplier = applyFrame
             portraitTransitionRunning = true
-            val startProgress = if (expanded) 0f else 1f
-            applyFrame(startProgress)
             startPortraitFlightAnimator(
                 startProgress = startProgress,
                 endProgress = endProgress,
                 applyFrame = applyFrame,
             )
+        }
+
+        if (bigCoverNow.width() > 0f && smallCoverNow.width() > 0f) {
+            startFlight()
+        } else {
+            coverStage.visibility = View.VISIBLE
+            lyricsStage.visibility = View.VISIBLE
+            binding.contentLayout.doOnPreDraw { startFlight() }
         }
     }
 
@@ -1208,7 +1265,6 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
                     portraitTransitionAnimator = null
                     portraitTransitionApplier = null
                     portraitTransitionProgress = endProgress
-                    removePortraitGhostCover()
 
                     binding.coverCard.visibility = View.VISIBLE
                     binding.coverSongInfoRow.visibility = View.VISIBLE
@@ -1216,15 +1272,16 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
                     binding.lyricsTopHeader?.visibility = View.VISIBLE
                     binding.lyricsViewportContainer.alpha = 1f
                     binding.lyricsViewportContainer.translationY = 0f
-                    resetPortraitCoverFlightTransforms()
 
                     if (lyricsExpanded) {
-                        binding.coverModeStage?.visibility = View.GONE
+                        binding.coverModeStage?.visibility = View.INVISIBLE
                         binding.lyricsModeStage?.visibility = View.VISIBLE
+                        resetPortraitCoverFlightTransforms()
                         schedulePureLyricsTimerIfEligible()
                     } else {
+                        binding.lyricsModeStage?.visibility = View.INVISIBLE
                         binding.coverModeStage?.visibility = View.VISIBLE
-                        binding.lyricsModeStage?.visibility = View.GONE
+                        resetPortraitCoverFlightTransforms()
                         applyCoverPlaybackScale(
                             isPlaying = host.hostMusicController.isPlaying.value,
                             animated = false,
@@ -1246,13 +1303,6 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
             p = p.parent
         }
         return RectF(x, y, x + view.width, y + view.height)
-    }
-
-    private fun removePortraitGhostCover() {
-        portraitGhostCover?.let { view ->
-            (view.parent as? ViewGroup)?.removeView(view)
-        }
-        portraitGhostCover = null
     }
 
     private fun lerp(start: Float, end: Float, fraction: Float): Float =
@@ -1305,6 +1355,36 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         handler.removeCallbacks(pureLyricsAutoRunnable)
     }
 
+    private fun resolveBottomPanelHeightPx(): Int =
+        bottomPanelMeasuredHeightPx
+            .takeIf { it > 0 }
+            ?: binding.bottomControlsPanel.height.takeIf { it > 0 }
+            ?: (230f * resources.displayMetrics.density).roundToInt()
+
+    /** 单一进度值驱动纯歌词态全部 GPU 属性，零 requestLayout / 零 padding 动画，保证丝滑线性过渡。 */
+    private fun applyPureLyricsProgress(progress: Float) {
+        if (_binding == null || isLandscapeLayout) return
+        val p = progress.coerceIn(0f, 1f)
+        pureLyricsProgress = p
+        val panel = binding.bottomControlsPanel
+        val secondaryToggle = binding.secondaryLyricToggle
+        val panelHeight = resolveBottomPanelHeightPx()
+        val purePad = pureLyricsBottomPadPx()
+        val insetSpan = (panelHeight - purePad).coerceAtLeast(0).toFloat()
+        val currentInset = insetSpan * (1f - p)
+
+        panel.translationY = (panelHeight * 0.65f) * p
+        panel.alpha = (1f - p).coerceIn(0f, 1f)
+
+        secondaryToggle.translationY = -currentInset
+        secondaryToggle.alpha = (1f - p * 1.35f).coerceIn(0f, 1f)
+        binding.findLyricButton.translationY = -currentInset
+
+        binding.lyricsFadeLayout.dynamicBottomInsetPx = currentInset
+        binding.karaokeLyricsView.verticalCenterOffsetPx = -currentInset * 0.5f
+        binding.lyricCenterSeekOverlay.translationY = -currentInset * 0.5f
+    }
+
     private fun setPureLyricsMode(pure: Boolean, animated: Boolean) {
         if (isLandscapeLayout) return
         if (isPureLyricsMode == pure && animated) return
@@ -1313,90 +1393,125 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
 
         val panel = binding.bottomControlsPanel
         val secondaryToggle = binding.secondaryLyricToggle
-        val lyricsContainer = binding.lyricsViewportContainer
-        val panelHeight = bottomPanelMeasuredHeightPx
-            .takeIf { it > 0 }
-            ?: panel.height.takeIf { it > 0 }
-            ?: (230f * resources.displayMetrics.density).roundToInt()
-        val slideOffset = panelHeight * 0.42f
-        val targetBottomPad = if (pure) navBottomInsetPx + (16f * resources.displayMetrics.density).roundToInt() else panelHeight
+        val targetProgress = if (pure) 1f else 0f
 
+        pureLyricsAnimator?.cancel()
+        pureLyricsAnimator = null
         panel.animate().cancel()
         secondaryToggle.animate().cancel()
-        lyricsBottomPaddingAnimator?.cancel()
 
         val canAnimate = animated && ValueAnimator.areAnimatorsEnabled()
-        val duration = if (canAnimate) 340L else 0L
 
-        if (pure) {
-            panel.isEnabled = false
-            secondaryToggle.isEnabled = false
-            if (canAnimate) {
-                panel.animate()
-                    .alpha(0f)
-                    .translationY(slideOffset)
-                    .setDuration(duration)
-                    .setInterpolator(smoothInterpolator)
-                    .withEndAction {
-                        if (_binding != null && isPureLyricsMode) {
-                            panel.visibility = View.INVISIBLE
-                        }
-                    }
-                    .start()
-                secondaryToggle.animate()
-                    .alpha(0f)
-                    .setDuration(240L)
-                    .setInterpolator(smoothInterpolator)
-                    .start()
-            } else {
-                panel.alpha = 0f
-                panel.translationY = slideOffset
-                panel.visibility = View.INVISIBLE
-                secondaryToggle.alpha = 0f
-            }
-        } else {
+        if (!pure) {
             panel.visibility = View.VISIBLE
             panel.isEnabled = true
+            secondaryToggle.visibility = View.VISIBLE
             secondaryToggle.isEnabled = true
-            if (canAnimate) {
-                panel.animate()
-                    .alpha(1f)
-                    .translationY(0f)
-                    .setDuration(duration)
-                    .setInterpolator(smoothInterpolator)
-                    .start()
-                secondaryToggle.animate()
-                    .alpha(1f)
-                    .setDuration(280L)
-                    .setInterpolator(smoothInterpolator)
-                    .start()
-            } else {
-                panel.alpha = 1f
-                panel.translationY = 0f
-                secondaryToggle.alpha = 1f
-            }
             schedulePureLyricsTimerIfEligible()
+        } else {
+            panel.isEnabled = false
+            secondaryToggle.isEnabled = false
         }
 
-        val currentPad = lyricsContainer.paddingBottom
-        if (!canAnimate || currentPad == targetBottomPad) {
-            lyricsContainer.updatePadding(bottom = targetBottomPad)
-        } else {
-            lyricsBottomPaddingAnimator = ValueAnimator.ofInt(currentPad, targetBottomPad).apply {
-                this.duration = duration
-                interpolator = smoothInterpolator
-                addUpdateListener {
-                    if (_binding != null) {
-                        binding.lyricsViewportContainer.updatePadding(bottom = it.animatedValue as Int)
+        if (!canAnimate || abs(pureLyricsProgress - targetProgress) < 0.001f) {
+            panel.setLayerType(View.LAYER_TYPE_NONE, null)
+            applyPureLyricsProgress(targetProgress)
+            if (pure) {
+                panel.visibility = View.INVISIBLE
+                secondaryToggle.visibility = View.INVISIBLE
+            }
+            return
+        }
+
+        val startProgress = pureLyricsProgress
+        val durationMs = (460f * abs(targetProgress - startProgress).coerceAtLeast(0.3f)).roundToLong()
+        panel.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        var cancelled = false
+        pureLyricsAnimator = ValueAnimator.ofFloat(startProgress, targetProgress).apply {
+            duration = durationMs
+            interpolator = pureLyricsInterpolator
+            addUpdateListener {
+                if (_binding != null) {
+                    applyPureLyricsProgress(it.animatedValue as Float)
+                }
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationCancel(animation: Animator) {
+                    cancelled = true
+                }
+
+                override fun onAnimationEnd(animation: Animator) {
+                    if (_binding == null) return
+                    binding.bottomControlsPanel.setLayerType(View.LAYER_TYPE_NONE, null)
+                    pureLyricsAnimator = null
+                    if (cancelled) return
+                    applyPureLyricsProgress(targetProgress)
+                    if (isPureLyricsMode) {
+                        binding.bottomControlsPanel.visibility = View.INVISIBLE
+                        binding.secondaryLyricToggle.visibility = View.INVISIBLE
                     }
                 }
-                start()
-            }
+            })
+            start()
         }
     }
 
+    private fun isPointInView(view: View?, rawX: Float, rawY: Float): Boolean {
+        if (view == null || !view.isShown || view.width <= 0 || view.height <= 0) return false
+        val loc = IntArray(2)
+        view.getLocationOnScreen(loc)
+        return rawX >= loc[0] && rawX <= loc[0] + view.width &&
+            rawY >= loc[1] && rawY <= loc[1] + view.height
+    }
+
+    private fun canStartPullDismissAt(rawX: Float, rawY: Float): Boolean {
+        if (_binding == null || hasBlockingOverlay() || sliderTouchActive || scrubbingProgress || portraitTransitionRunning) {
+            return false
+        }
+        // 顶部把手区域：竖屏（含歌词态/纯歌词态）及大屏横屏始终可拉动
+        if (isPointInView(binding.topGrabberContainer, rawX, rawY)) {
+            return true
+        }
+        // 竖屏无歌词状态：封面及四周空白区域均可拉动（避开更多按钮与一起听胶囊）
+        if (!isLandscapeLayout && !lyricsExpanded) {
+            if (isPointInView(binding.coverMoreButton, rawX, rawY) ||
+                isPointInView(binding.listenTogetherChip, rawX, rawY)
+            ) {
+                return false
+            }
+            return isPointInView(binding.coverModeStage, rawX, rawY)
+        }
+        // 大屏横屏状态：左侧封面与空白区域可拉动（避开右侧歌词区与所有交互控件）
+        if (isLandscapeLayout && PmAdaptiveMetrics.isTablet(host.hostActivity)) {
+            if (isPointInView(binding.coverArtworkWrapper, rawX, rawY)) {
+                return true
+            }
+            if (!isPointInView(binding.landscapeMainContainer, rawX, rawY)) {
+                return false
+            }
+            if (isPointInView(binding.landscapeLyricsColumn, rawX, rawY) ||
+                isPointInView(binding.appleProgressSlider, rawX, rawY) ||
+                isPointInView(binding.appleVolumeSlider, rawX, rawY) ||
+                isPointInView(binding.transportRow, rawX, rawY) ||
+                isPointInView(binding.bottomUtilityRow, rawX, rawY) ||
+                isPointInView(binding.coverMoreButton, rawX, rawY) ||
+                isPointInView(binding.qualityBadgeTextView, rawX, rawY) ||
+                isPointInView(binding.totalTimeTextView, rawX, rawY) ||
+                isPointInView(binding.listenTogetherChip, rawX, rawY)
+            ) {
+                return false
+            }
+            return true
+        }
+        return false
+    }
+
     override fun onHostDispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (_binding == null || isLandscapeLayout || !lyricsExpanded) return false
+        if (_binding == null) return false
+        if (::pullDismissController.isInitialized && pullDismissController.onDispatchTouchEvent(ev)) {
+            return true
+        }
+        if (isLandscapeLayout || !lyricsExpanded) return false
 
         if (isPureLyricsMode) {
             when (ev.actionMasked) {
@@ -1507,23 +1622,26 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
     }
 
     override fun onHostBackPressed(): Boolean =
-        ::queueController.isInitialized && queueController.handleBackPressed()
+        (::pullDismissController.isInitialized && pullDismissController.isClosing) ||
+            (::queueController.isInitialized && queueController.handleBackPressed())
 
     override fun onDestroyView() {
         cancelPureLyricsTimer()
         cancelProgressFrame()
         unregisterVolumeReceiver()
-        lyricsBottomPaddingAnimator?.cancel()
-        lyricsBottomPaddingAnimator = null
+        pureLyricsAnimator?.cancel()
+        pureLyricsAnimator = null
+        _binding?.bottomControlsPanel?.setLayerType(View.LAYER_TYPE_NONE, null)
         coverElevationAnimator?.cancel()
         coverElevationAnimator = null
+        cancelEntranceCoverAnimation()
         portraitTransitionGeneration++
         portraitTransitionAnimator?.cancel()
         portraitTransitionAnimator = null
         portraitTransitionApplier = null
         portraitTransitionRunning = false
-        removePortraitGhostCover()
         dismissDialogs()
+        if (::pullDismissController.isInitialized) pullDismissController.release()
         if (::playbackButtonStateRenderer.isInitialized) playbackButtonStateRenderer.release()
         if (::lyricsController.isInitialized) lyricsController.release()
         if (::listenTogetherController.isInitialized) listenTogetherController.release()
@@ -2021,8 +2139,16 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
                 binding.bottomControlsPanel.updatePadding(
                     bottom = navBottomInsetPx + (12f * density).roundToInt(),
                 )
+                binding.lyricsViewportContainer.updatePadding(bottom = pureLyricsBottomPadPx())
                 binding.standardBottomSheet.updatePadding(bottom = navBottomInsetPx)
-                binding.contentLayout.post { applyPortraitAlignedGeometry() }
+                binding.contentLayout.post {
+                    if (_binding != null) {
+                        applyPortraitAlignedGeometry()
+                        if (lyricsExpanded) {
+                            applyPureLyricsProgress(pureLyricsProgress)
+                        }
+                    }
+                }
             }
             windowInsets
         }
@@ -2044,5 +2170,8 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         private const val VOLUME_CHANGED_ACTION = "android.media.VOLUME_CHANGED_ACTION"
         private const val PURE_LYRICS_IDLE_MS = 5_000L
         private const val COVER_PAUSED_SCALE = 0.86f
+        private const val COVER_ENTRANCE_START_SCALE = 0.82f
+        private const val COVER_ENTRANCE_DELAY_MS = 180L
+        private const val COVER_ENTRANCE_DURATION_MS = 600L
     }
 }

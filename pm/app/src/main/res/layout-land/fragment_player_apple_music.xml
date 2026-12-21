@@ -1,11 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
-    android:id="@+id/applePlayerRoot"
+    android:id="@+id/applePlayerWindowRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#0B0C10">
+    android:background="@android:color/transparent">
+
+    <!-- 下拉收起时的背后动态黑色遮罩：0%→50% 高度线性淡出至完全透明，露出底层原页面 -->
+    <View
+        android:id="@+id/pullDismissBackdrop"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:alpha="0"
+        android:background="#000000"
+        android:visibility="gone" />
+
+    <androidx.coordinatorlayout.widget.CoordinatorLayout
+        android:id="@+id/applePlayerRoot"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#0B0C10">
 
     <!-- 强制锁定现有流光封面底盘 -->
     <cn.partialy.pm.ui.player.background.FlowingCoverBackgroundView
@@ -719,3 +734,4 @@
     </FrameLayout>
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>
+</FrameLayout>

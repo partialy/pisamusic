@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.graphics.Color
 import android.os.Bundle
 import android.view.MotionEvent
 import android.view.View
@@ -217,6 +218,9 @@ class PlayerActivity : BaseDownloadActivity(), PlayerHostBridge {
     private fun syncFragmentForCurrentStyle(allowStateLoss: Boolean) {
         if (isFinishing || isDestroyed) return
         val desired = SettingsPrefs.getPlayerInterfaceStyle(this)
+        findViewById<View>(R.id.playerFragmentContainer).setBackgroundColor(
+            if (desired == SettingsPrefs.PlayerInterfaceStyle.AppleMusic) Color.TRANSPARENT else Color.BLACK,
+        )
         val existing = supportFragmentManager.findFragmentById(R.id.playerFragmentContainer)
         val expectedClass = fragmentClassForStyle(desired)
         if (existing != null && existing::class.java == expectedClass) {
