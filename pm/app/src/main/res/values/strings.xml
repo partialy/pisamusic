@@ -17,6 +17,10 @@
     <string name="feedback_contact_optional_hint">(选填)</string>
     <string name="feedback_contact_hint">请输入手机号或邮箱</string>
     <string name="feedback_submit">提交反馈</string>
+    <string name="feedback_realtime_guide_title">反馈建议</string>
+    <string name="feedback_realtime_guide_message">现已上线「联系作者」实时反馈功能，沟通更高效。表单反馈仅作为兜底方式保留，建议优先前往实时反馈。</string>
+    <string name="feedback_realtime_guide_dont_show">不再提示</string>
+    <string name="feedback_realtime_guide_go_now">立即前往</string>
     <string name="feedback_required_mark">*</string>
     <string name="feedback_counter_format">%1$d / 500</string>
     <string name="feedback_desc_required">请填写问题描述</string>

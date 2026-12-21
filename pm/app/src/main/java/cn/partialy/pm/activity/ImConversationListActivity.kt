@@ -78,6 +78,7 @@ open class ImConversationListActivity : BaseActivity() {
     private var loadErrorMessage: String? = null
     private var hasArchivedConversations = false
     private var openingVirtualConversation = false
+    private var pendingAutoOpenAuthorChat = false
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
 
@@ -88,6 +89,8 @@ open class ImConversationListActivity : BaseActivity() {
             finish()
             return
         }
+        pendingAutoOpenAuthorChat =
+            savedInstanceState == null && intent.getBooleanExtra(EXTRA_AUTO_OPEN_AUTHOR_CHAT, false)
 
         binding = ActivityImConversationsBinding.inflate(layoutInflater)
         if (openAsDrawer) setDrawerContentView(binding.root, savedInstanceState) else setContentView(binding.root)
@@ -367,6 +370,38 @@ open class ImConversationListActivity : BaseActivity() {
             } finally {
                 isInitialLoading = false
                 renderList()
+                maybeAutoOpenAuthorChat()
+            }
+        }
+    }
+
+    private fun maybeAutoOpenAuthorChat() {
+        if (!pendingAutoOpenAuthorChat) return
+        pendingAutoOpenAuthorChat = false
+        if (isFinishing || isDestroyed) return
+        val snap = imSessionCoordinator.unreadState.value
+        if (snap.isAuthorRole || !snap.enabled || !snap.hasValidAuthor) return
+        val target = activeConversations.firstOrNull { !it.archived }
+        if (target != null) {
+            handleConversationClick(target)
+            return
+        }
+        if (openingVirtualConversation) return
+        openingVirtualConversation = true
+        lifecycleScope.launch {
+            try {
+                val ensured = imSessionCoordinator.ensureAuthorConversation()
+                if (!isFinishing && !isDestroyed) {
+                    ImChatActivity.start(this@ImConversationListActivity, ensured.conversation)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (ex: ImApiException) {
+                PmMessage.error(this@ImConversationListActivity, ex.message)
+            } catch (_: Exception) {
+                PmMessage.error(this@ImConversationListActivity, R.string.im_open_conversation_failed)
+            } finally {
+                openingVirtualConversation = false
             }
         }
     }
@@ -587,13 +622,22 @@ open class ImConversationListActivity : BaseActivity() {
 
     companion object {
         private const val PAGE_LIMIT = 30
+        const val EXTRA_AUTO_OPEN_AUTHOR_CHAT = "extra_im_auto_open_author_chat"
 
-        fun start(context: Context, preferDrawer: Boolean = false) {
+        fun start(
+            context: Context,
+            preferDrawer: Boolean = false,
+            autoOpenAuthorChat: Boolean = false,
+        ) {
             if (preferDrawer && AppActivityTransitions.canOpenDrawer(context)) {
-                AppActivityTransitions.startDrawerPage(context, Intent(context, SidebarConversationsActivity::class.java))
+                val intent = Intent(context, SidebarConversationsActivity::class.java)
+                    .putExtra(EXTRA_AUTO_OPEN_AUTHOR_CHAT, autoOpenAuthorChat)
+                AppActivityTransitions.startDrawerPage(context, intent)
                 return
             }
-            context.startActivity(Intent(context, ImConversationListActivity::class.java))
+            val intent = Intent(context, ImConversationListActivity::class.java)
+                .putExtra(EXTRA_AUTO_OPEN_AUTHOR_CHAT, autoOpenAuthorChat)
+            context.startActivity(intent)
         }
     }
 }

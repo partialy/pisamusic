@@ -59,6 +59,7 @@ object SettingsPrefs {
     private const val KEY_PLAYBACK_QUALITY_CLOUD = "playback_quality_cloud"
     private const val KEY_DOWNLOAD_QUALITY_KG = "download_quality_kg"
     private const val KEY_DOWNLOAD_QUALITY_WY = "download_quality_wy"
+    private const val KEY_FEEDBACK_REALTIME_GUIDE_DISMISSED = "feedback_realtime_guide_dismissed"
 
     private const val DEFAULT_AUDIO_CACHE_MAX_MB = 2048L
     private const val MIN_AUDIO_CACHE_MAX_MB = 100L
@@ -704,5 +705,12 @@ object SettingsPrefs {
 
     fun setAppleMusicRemainingTimeMode(context: Context, remaining: Boolean) {
         prefs(context).edit().putBoolean(KEY_APPLE_MUSIC_REMAINING_TIME_MODE, remaining).apply()
+    }
+
+    fun isFeedbackRealtimeGuideDismissed(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_FEEDBACK_REALTIME_GUIDE_DISMISSED, false)
+
+    fun setFeedbackRealtimeGuideDismissed(context: Context, dismissed: Boolean) {
+        prefs(context).edit().putBoolean(KEY_FEEDBACK_REALTIME_GUIDE_DISMISSED, dismissed).apply()
     }
 }
