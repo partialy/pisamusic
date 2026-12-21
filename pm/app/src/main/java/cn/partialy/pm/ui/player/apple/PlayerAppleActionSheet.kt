@@ -172,6 +172,7 @@ internal object PlayerAppleActionSheet {
         dialog.setOnShowListener {
             PmBottomSheet.configureAdaptiveExpanded(dialog, maxHeightFraction = 0.82f)
             if (dialog is BottomSheetDialog) {
+                dialog.window?.setDimAmount(0.56f)
                 dialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
                     ?.setBackgroundColor(Color.TRANSPARENT)
             }
