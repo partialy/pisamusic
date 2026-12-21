@@ -202,8 +202,7 @@ class FeedbackActivity : BaseActivity() {
         }
 
         config = formRepository.current()
-        selectedType = savedInstanceState?.getString(STATE_FEEDBACK_TYPE)
-            ?: intent.getStringExtra(EXTRA_INITIAL_TYPE).orEmpty()
+        selectedType = savedInstanceState?.getString(STATE_FEEDBACK_TYPE).orEmpty()
         imageOwnerId = savedInstanceState?.getString(STATE_IMAGE_OWNER)
         imageOwnerGeneration = savedInstanceState?.getLong(STATE_IMAGE_GENERATION) ?: 0L
         replacingImages = savedInstanceState?.getBoolean(STATE_REPLACING_IMAGES) ?: false
@@ -212,9 +211,6 @@ class FeedbackActivity : BaseActivity() {
         renderImagePreviews()
 
         views.submitButton.setOnClickListener { onSubmitClicked() }
-        intent.getStringExtra(EXTRA_INITIAL_MESSAGE)
-            ?.takeIf { it.isNotBlank() }
-            ?.let { message -> lifecycleScope.launch { lifecycle.withResumed { PmMessage.info(this@FeedbackActivity, message) } } }
 
         if (isLoggedIn()) {
             refreshConfigAsync()
@@ -715,24 +711,14 @@ class FeedbackActivity : BaseActivity() {
     companion object {
         private const val MAX_PICK_IMAGES = 10
         private const val REMARK_MAX_LENGTH = 500
-        private const val EXTRA_INITIAL_TYPE = "feedback_initial_type"
-        private const val EXTRA_INITIAL_MESSAGE = "feedback_initial_message"
         private const val STATE_FEEDBACK_TYPE = "feedback.type"
         private const val STATE_PICKED_IMAGES = "feedback.images"
         private const val STATE_IMAGE_OWNER = "feedback.imagesOwner"
         private const val STATE_IMAGE_GENERATION = "feedback.imagesGeneration"
         private const val STATE_REPLACING_IMAGES = "feedback.replacingImages"
-        private const val QUALITY_UNLOCK_TYPE = "account"
 
         fun start(context: Context) {
             val intent = Intent(context, FeedbackActivity::class.java)
-            AppActivityTransitions.startDrawerPage(context, intent, useMiniPlayerTransition = false)
-        }
-
-        fun startForQualityUnlock(context: Context) {
-            val intent = Intent(context, FeedbackActivity::class.java)
-                .putExtra(EXTRA_INITIAL_TYPE, QUALITY_UNLOCK_TYPE)
-                .putExtra(EXTRA_INITIAL_MESSAGE, context.getString(R.string.feedback_quality_unlock_hint))
             AppActivityTransitions.startDrawerPage(context, intent, useMiniPlayerTransition = false)
         }
     }

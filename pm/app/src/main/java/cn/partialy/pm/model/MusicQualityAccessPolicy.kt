@@ -53,12 +53,6 @@ object MusicQualityAccessPolicy {
         }
     }
 
-    fun isPlaybackQualityUnlocked(
-        access: MusicQualityAccessState,
-        count: Int = MusicSourceRuntime.nonVipQualityCount(),
-        lowestRoute: Boolean = MusicSourceRuntime.lowestQualityRouteEnabled(),
-    ): Boolean = true
-
     fun allowedPlaybackOptions(
         type: SongType,
         access: MusicQualityAccessState,
@@ -97,10 +91,7 @@ object MusicQualityAccessPolicy {
     ): Boolean {
         if (type == SongType.LOCAL || type == SongType.CLOUD) return true
         if (choice == null) return true
-        if (isPlaybackQualityUnlocked(access, count, lowestRoute)) {
-            return playbackOptions(type, access, count, lowestRoute).any { it.choice == choice }
-        }
-        return allowedPlaybackOptions(type, access, count, lowestRoute = false).any { it.choice == choice }
+        return playbackOptions(type, access, count, lowestRoute).any { it.choice == choice }
     }
 
     fun isPlaybackChoiceAllowed(
