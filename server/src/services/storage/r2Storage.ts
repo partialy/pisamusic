@@ -51,14 +51,38 @@ export function signR2Read(object: StorageObject, expiresIn: number): Promise<st
   return getSignedUrl(r2Client(), new GetObjectCommand(r2Coordinates(object)), { expiresIn });
 }
 
-export async function signR2Put(object: StorageObject, mimeType: string) {
+export async function signR2Put(object: StorageObject, mimeType: string, checksumSha256?: string) {
   const { PutObjectCommand } = r2Sdk();
   const { getSignedUrl } = r2Presigner();
-  const headers = { "Content-Type": mimeType, "If-None-Match": "*" };
+  const headers: Record<string, string> = { "Content-Type": mimeType, "If-None-Match": "*" };
+  if (checksumSha256) headers["x-amz-checksum-sha256"] = checksumSha256;
   const uploadUrl = await getSignedUrl(r2Client(), new PutObjectCommand({
-    ...r2Coordinates(object), ContentType: mimeType, IfNoneMatch: "*",
-  }), { expiresIn: R2_UPLOAD_TTL_SECONDS, signableHeaders: new Set(["content-type", "if-none-match"]) });
+    ...r2Coordinates(object), ContentType: mimeType, IfNoneMatch: "*", ChecksumSHA256: checksumSha256,
+  }), {
+    expiresIn: R2_UPLOAD_TTL_SECONDS,
+    signableHeaders: new Set(["content-type", "if-none-match"]),
+    // R2 校验实际请求头里的摘要，预签名查询参数里的摘要不触发校验。
+    unhoistableHeaders: new Set(["x-amz-checksum-sha256"]),
+  });
   return { uploadUrl, headers };
+}
+
+export async function headR2ObjectWithChecksum(object: StorageObject, signal: AbortSignal) {
+  const { HeadObjectCommand } = r2Sdk();
+  return r2Client().send(new HeadObjectCommand({ ...r2Coordinates(object), ChecksumMode: "ENABLED" }), { abortSignal: signal });
+}
+
+export async function readR2ObjectPrefix(object: StorageObject, etag: string, size: number, length: number, signal: AbortSignal): Promise<Buffer> {
+  const { GetObjectCommand } = r2Sdk();
+  const range = `0-${length - 1}`;
+  const result = await r2Client().send(new GetObjectCommand({ ...r2Coordinates(object), Range: "bytes=" + range, IfMatch: etag }), { abortSignal: signal });
+  if (!result.Body || result.$metadata.httpStatusCode !== 206 || result.ContentLength !== length || result.ContentRange !== `bytes ${range}/${size}`) {
+    if (result.Body && "destroy" in result.Body) result.Body.destroy();
+    throw new Error("对象存储未返回预期的文件头范围");
+  }
+  const bytes = Buffer.from(await result.Body.transformToByteArray());
+  if (bytes.length !== length) throw new Error("对象存储返回的文件头不完整");
+  return bytes;
 }
 
 export async function statR2Object(object: StorageObject) {

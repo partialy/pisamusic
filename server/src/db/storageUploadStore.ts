@@ -1,4 +1,5 @@
 import { getAppDb } from "./appDb";
+import type { DbTransaction } from "./core/types";
 
 export type StorageUploadRow = {
   id: string;
@@ -11,7 +12,7 @@ export type StorageUploadRow = {
   file_size: number;
   upload_id: string | null;
   part_size: number;
-  state: "initializing" | "open" | "verifying" | "verified" | "cancelled" | "cleaning";
+  state: "initializing" | "open" | "verifying" | "verified" | "registered" | "cancelled" | "cleaning";
   expires_at: number;
   ticket_expires_at: number;
   lease_until: number;
@@ -53,6 +54,11 @@ export async function claimStorageVerification(id: string, now: number, lease: n
 export async function finishStorageVerification(id: string, lease: number, result?: { hash: string; mimeType: string }) {
   return getAppDb().execute("UPDATE storage_upload_sessions SET state=?,hash=?,object_mime=?,lease_until=0 WHERE id=? AND state='verifying' AND lease_until=?",
     [result ? "verified" : "open", result?.hash ?? null, result?.mimeType ?? null, id, lease]);
+}
+
+export function registerStorageUpload(tx: DbTransaction, id: string, owner: string, context: string, now: number) {
+  return tx.execute("UPDATE storage_upload_sessions SET state='registered' WHERE id=? AND owner=? AND context_key=? AND state='open' AND expires_at>?",
+    [id, owner, context, now]);
 }
 
 export async function cancelStorageUpload(id: string, now: number) {

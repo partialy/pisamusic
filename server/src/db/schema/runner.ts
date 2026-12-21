@@ -37,7 +37,7 @@ import { MYSQL_ARCHIVE_TABLES } from "./mysql/archives";
 export { MYSQL_TABLES } from "./mysql/tables";
 export { MYSQL_ARCHIVE_TABLES } from "./mysql/archives";
 import { playerThemeTables } from "./playerThemeSchema";
-import { lyricFontTables } from "./lyricFontSchema";
+import { lyricFontSubmissionTables, lyricFontTables } from "./lyricFontSchema";
 import { extraQuotaLedgerMetaTable } from "./extraQuotaLedgerSchema";
 import { userBenefitGrantTables } from './userBenefitGrantSchema';
 import { contributorGrowthTables } from './contributorGrowthSchema';
@@ -72,7 +72,7 @@ const mysqlExactColumnTables = new Set([
   ...faqTableNames, ...songPlaybackTableNames, ...scheduledTaskTableNames,
   ...musicCredentialTableNames, ...discoverNativeTableNames,
   ...[...contributionTables, ...contributorGrowthTables, ...userDeviceAuditTables,
-    ...userBenefitGrantTables, ...playerThemeTables, ...lyricFontTables, ...clientLogTables,
+    ...userBenefitGrantTables, ...playerThemeTables, ...lyricFontTables, ...lyricFontSubmissionTables, ...clientLogTables,
     playbackSourceTracesTable, downloadSourceMatchTable, extraQuotaLedgerMetaTable].map(table => table.name),
   STORAGE_UPLOAD_TABLE, CLOUD_DELETION_TABLE, "music_link_logs", "admin_login_audit_logs", "user_daily_activity", ...imTableNames, ...notificationTables.map(table => table.name),
   "users", "feedback", "announcements", "site_visit_records", "download_records", "site_page_view_records",

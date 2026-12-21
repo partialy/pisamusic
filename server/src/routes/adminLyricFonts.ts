@@ -1,7 +1,6 @@
 import { Router } from "express";
 import { getAdminAuth } from "../middleware/requireAdminJwt";
 import {
-  LyricFontServiceError,
   adminFontStream,
   createFont,
   deleteFont,
@@ -10,6 +9,8 @@ import {
   publishFont,
   updateFont,
 } from "../services/lyricFonts/lyricFontService";
+import { LyricFontServiceError } from "../services/lyricFonts/lyricFontServiceError";
+import { readFontSaveStatus } from "../services/lyricFonts/lyricFontSubmissions";
 import { LyricFontValidationError } from "../services/lyricFonts/fontFileValidation";
 import { fail } from "../types/response";
 import { lyricFontResponse as respond } from "./lyricFontResponse";
@@ -17,6 +18,7 @@ import { lyricFontResponse as respond } from "./lyricFontResponse";
 export const adminLyricFontsRouter = Router();
 
 adminLyricFontsRouter.get("/", respond((req) => listAdminFonts(req.query)));
+adminLyricFontsRouter.get("/submissions/:id", respond((req) => readFontSaveStatus(req.params.id, "admin:" + getAdminAuth(req).username)));
 adminLyricFontsRouter.post("/upload-token", respond((req) => prepareFontUpload(req.body, "admin:" + getAdminAuth(req).username)));
 adminLyricFontsRouter.post("/", respond((req) => createFont(req.body, "admin:" + getAdminAuth(req).username)));
 adminLyricFontsRouter.patch("/:id", respond((req) => updateFont(req.params.id, req.body, "admin:" + getAdminAuth(req).username)));

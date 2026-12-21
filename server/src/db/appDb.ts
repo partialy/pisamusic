@@ -38,6 +38,7 @@ import { SqliteClient } from "./core/sqliteClient";
 import { prepareDatabaseSchema, initializeSqliteSchemaMetadata } from "./schema/runner";
 import type { StartupStep } from "../operations/startupProgress";
 import { prepareSqliteStartup } from "./schema/sqliteStartup";
+import { LYRIC_FONT_SQL, LYRIC_FONT_SUBMISSION_SQL } from "./schema/lyricFontSchema";
 import { sqliteExpectedFingerprint } from "./schema/sqliteBaseline";
 import { invalidateBaseline, readLatestLedger } from "./schema/ledger";
 import { SCHEMA_VERSION } from "./schema/version";
@@ -48,6 +49,8 @@ function getDbPath(): string {
 }
 
 export const CREATE_SQL = `
+${LYRIC_FONT_SQL}
+${LYRIC_FONT_SUBMISSION_SQL}
 CREATE TABLE IF NOT EXISTS device_info (
     id                  TEXT        PRIMARY KEY,
     fingerprint         TEXT        NOT NULL UNIQUE,

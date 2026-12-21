@@ -44,5 +44,6 @@ PM 与 PC 的头像、账号歌单封面和云盘投稿请求携带 uploadProtoc
 
 - 配置 server/.env.example 所列 R2 变量。R2_PUBLIC_FILE_DOMAIN 是公开桶域名，R2_PRIVATE_FILE_BUCKET 应关闭匿名访问。七牛公开安装包与既有公开图片共用配置。
 - 公开桶和私有桶的 CORS 允许 Admin 所在的 Origin。本地为 `http://localhost:5173`，线上为 `https://pm.hs.partialy.cn`。允许 `GET`、`HEAD`、`PUT`，请求头 `Content-Type`、`If-None-Match`、`Range`，暴露 `ETag`、`Accept-Ranges`、`Content-Range`。共享桶应保留其他应用的规则。在实际环境验证旧七牛对象读取、R2 拒绝匿名读取私有桶及分片上传。
+- 上线 R2 歌词字体直传前，在私有桶现有 Admin `PUT` CORS 规则的 `AllowedHeaders` 增加 `x-amz-checksum-sha256`。该头必须随 PUT 请求发送并纳入签名。保持现有 Origin 和其他请求头配置，更新后直接验证浏览器的 OPTIONS 和 PUT。
 - 历史本地反馈图可在 Server 工作目录执行 `pnpm build` 后运行 `node dist/operations/migrateFeedbackImages.js` 盘点。传入 `--apply` 会按实际生产策略复制、校验云端字节并提交引用，随后移除本地原件。失败时保留原件。旧附件 URL 已迁移时会重定向到远端对象。
 - 本次升级使用 Schema v25，新增 storage_upload_sessions 和 cloud_music_deletions。进行中上传的对象文件和对应桶配置随部署环境管理，数据库备份只包含关联记录。

@@ -6,6 +6,7 @@
 
 - 对象存储由 `services/storage/` 统一处理，Admin 在运行策略独立配置大文件和小文件，默认为七牛。用途决定可见性。安装包和图片及歌词走公开桶，云盘音频走私有桶。共享桶的写入、读取和回收均校验 `pisamusic/` 前缀。历史对象从 `file_records` 读取已登记的供应商和桶。R2 预签名与分片签发使用服务端配置的 S3 地址，公开读取使用公开域名。
 - Schema v25 新增 `storage_upload_sessions` 和 `cloud_music_deletions`，按所有者与业务用途保存供应商、key 和分片账本。确认实际上传大小后再登记引用。过期回收走维护门禁，保留物理删除失败项。客户端兼容与部署见[对象存储接口](../apidoc/storage/overview.md)。
+- 歌词字体 R2 单次直传使用签名 SHA-256 请求头、禁止覆盖。保存核对 R2 摘要、大小和 MIME，按相同 ETag 读取文件头后登记原私有对象。Schema V53 保存回执与字体和文件引用同事务提交。七牛路径沿用原转存。见[歌词字体接口](../apidoc/lyricFonts/index.md)。
 
 - 七牛和 R2 对象统一登记到 `file_records` 表，后台管理接口为 `GET /api/admin/files` 和 `DELETE /api/admin/files/:id`。
 - Schema v26 持久化文件迁移任务及文件状态。七牛和 R2 双向复制校验通过后自动切换，沿用原文件 ID 和访问属性，PC 资产按版本整组切换。旧对象默认保留，Admin 验证后可整批回滚或按单个、批量入队删原仓。删源只认领已切换且原仓仍保留的文件。Worker 接入数据库维护停启。Admin 图片预览按文件 ID 解析实际仓。详见[文件迁移接口](../apidoc/admin/fileMigrations.md)。

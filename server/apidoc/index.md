@@ -10,7 +10,7 @@
 ## 模块快速导航
 
 - [站内通知](./notifications/overview.md)含客户端收件箱、管理模板及群发。
-- [全局歌词字体](./lyricFonts/index.md)含 R2 字体上传、后台同源预览与客户端按需下载目录（Schema V52）。
+- [全局歌词字体](./lyricFonts/index.md)含 R2 字体直传、保存回执、后台同源预览与客户端按需下载目录（Schema V53）。
 - [联系作者与 IM](./im/overview.md)含会话、附件、读取同步及后台管理。
 
 - [对象存储、直传及反馈附件](./storage/overview.md)

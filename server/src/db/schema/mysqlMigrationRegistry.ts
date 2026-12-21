@@ -49,8 +49,8 @@ import { upgradeMysqlImSettingsV46 } from "./imSettingsV46Migration";
 import { upgradeMysqlImV47 } from "./imV47Migration";
 import { upgradeMysqlPmDocV48 } from "./pmDocV48Migration";
 import { notificationTables } from "./notificationSchema";
-import { lyricFontTables } from "./lyricFontSchema";
-import { schemaFingerprintV50, schemaFingerprintV51 } from "./version";
+import { lyricFontSubmissionTables, lyricFontTables } from "./lyricFontSchema";
+import { schemaFingerprintV50, schemaFingerprintV51, schemaFingerprintV52 } from "./version";
 import { upgradeMysqlNotificationActionStateV51 } from "./notificationActionStateV51Migration";
 import { upgradeMysqlMusicLinkLogsV50 } from "./musicLinkLogsV50Migration";
 import { credentialAuthorizationTables } from "./credentialAuthorizationSchema";
@@ -309,7 +309,11 @@ export function mysqlMigrationRegistry(client: DbClient, validateRecoveryTable: 
     } },
     { version: 52, up: async (row) => {
       if (Number(row.version) === 51 && row.fingerprint !== schemaFingerprintV51) throw new DatabaseError("DB_SCHEMA_NOT_READY", "v51 Schema 指纹不匹配");
-      await upgradeMysqlTables(client, schemaFingerprint, validateRecoveryTable, 52, "upgrade-v52-lyric-fonts", lyricFontTables);
+      await upgradeMysqlTables(client, schemaFingerprintV52, validateRecoveryTable, 52, "upgrade-v52-lyric-fonts", lyricFontTables);
+    } },
+    { version: 53, up: async (row) => {
+      if (Number(row.version) === 52 && row.fingerprint !== schemaFingerprintV52) throw new DatabaseError("DB_SCHEMA_NOT_READY", "v52 Schema 指纹不匹配");
+      await upgradeMysqlTables(client, schemaFingerprint, validateRecoveryTable, 53, "upgrade-v53-lyric-font-submissions", lyricFontSubmissionTables);
     } },
   ];
 }

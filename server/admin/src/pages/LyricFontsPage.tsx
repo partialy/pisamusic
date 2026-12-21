@@ -22,14 +22,15 @@ import { EyeOutlined, PlusOutlined, ReloadOutlined, UploadOutlined } from "@ant-
 import type { ColumnsType } from "antd/es/table";
 import {
   MAX_LYRIC_FONT_BYTES,
-  createLyricFont,
   deleteLyricFont,
   fetchAdminFontBuffer,
   listLyricFonts,
   publishLyricFont,
-  updateLyricFont,
+  saveLyricFont,
   uploadLyricFontFile,
   type LyricFontRow,
+  type LyricFontSaveRequest,
+  type LyricFontVariant,
 } from "../api/lyricFonts";
 import { MODAL_WIDTH } from "../constants/theme";
 import { ModalTitle } from "../components/ui/ModalTitle";
@@ -91,6 +92,10 @@ export default function LyricFontsPage() {
   const [localPreviewFamily, setLocalPreviewFamily] = useState<string | null>(null);
   const [localPreviewBoldReady, setLocalPreviewBoldReady] = useState(false);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const uploads = useRef<Partial<Record<LyricFontVariant, { file: File; sessionId: string }>>>({});
+  const [pendingSave, setPendingSave] = useState<LyricFontSaveRequest>();
+  const [confirming, setConfirming] = useState(false);
   const [regularProgress, setRegularProgress] = useState(0);
   const [boldProgress, setBoldProgress] = useState(0);
   const [editorError, setEditorError] = useState("");
@@ -147,6 +152,8 @@ export default function LyricFontsPage() {
   }, [loadedFamilies]);
 
   function openCreate() {
+    if (pendingSave) { setEditorOpen(true); return; }
+    uploads.current = {};
     setEditing(null);
     setRegularFile(undefined);
     setBoldFile(undefined);
@@ -170,6 +177,8 @@ export default function LyricFontsPage() {
   }
 
   function openEdit(row: LyricFontRow) {
+    if (pendingSave) { setEditorOpen(true); return; }
+    uploads.current = {};
     setEditing(row);
     setRegularFile(undefined);
     setBoldFile(undefined);
@@ -193,6 +202,7 @@ export default function LyricFontsPage() {
   }
 
   async function handleSelectLocalFile(file: File, variant: "regular" | "bold") {
+    if (savingRef.current || pendingSave) return false;
     const invalid = validateSelectedFontFile(file);
     if (invalid) {
       message.error(invalid);
@@ -220,27 +230,30 @@ export default function LyricFontsPage() {
     return false;
   }
 
+  async function uploadOnce(file: File, variant: LyricFontVariant, onProgress: (value: number) => void) {
+    const cached = uploads.current[variant];
+    if (cached?.file === file) return cached.sessionId;
+    const sessionId = await uploadLyricFontFile(file, variant, onProgress);
+    uploads.current[variant] = { file, sessionId };
+    return sessionId;
+  }
+
   async function handleSubmit() {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
     setEditorError("");
+    let submission = pendingSave;
     try {
-      const values = await form.validateFields();
-      if (!editing && !regularFile) {
-        setEditorError("请先选择常规体 (.ttf / .otf) 字体文件");
-        return;
-      }
-      setSaving(true);
-      let regularSessionId: string | undefined;
-      let boldSessionId: string | undefined;
-
-      if (regularFile) {
-        regularSessionId = await uploadLyricFontFile(regularFile, "regular", setRegularProgress);
-      }
-      if (boldFile) {
-        boldSessionId = await uploadLyricFontFile(boldFile, "bold", setBoldProgress);
-      }
-
-      if (editing) {
-        await updateLyricFont(editing.id, {
+      if (!submission) {
+        const values = await form.validateFields();
+        if (!editing && !regularFile) {
+          setEditorError("请先选择常规体 (.ttf / .otf) 字体文件");
+          return;
+        }
+        const regularSessionId = regularFile ? await uploadOnce(regularFile, "regular", setRegularProgress) : undefined;
+        const boldSessionId = boldFile ? await uploadOnce(boldFile, "bold", setBoldProgress) : undefined;
+        const fields = {
           name: values.name,
           author: values.author ?? "",
           license: values.license ?? "",
@@ -250,30 +263,29 @@ export default function LyricFontsPage() {
           enabled: Boolean(values.enabled),
           regularSessionId,
           boldSessionId,
-          clearBold: !boldFile && clearBold,
-        });
-        message.success("歌词字体已更新");
-      } else {
-        await createLyricFont({
-          id: values.id?.trim() || undefined,
-          name: values.name,
-          author: values.author ?? "",
-          license: values.license ?? "",
-          description: values.description ?? "",
-          previewText: values.previewText ?? "",
-          sortOrder: Number(values.sortOrder ?? 0),
-          enabled: Boolean(values.enabled),
-          regularSessionId: regularSessionId!,
-          boldSessionId,
-        });
-        message.success("歌词字体已上传并入库");
+        };
+        submission = {
+          submissionId: crypto.randomUUID(),
+          editingId: editing?.id,
+          payload: editing
+            ? { ...fields, clearBold: !boldFile && clearBold }
+            : { ...fields, regularSessionId: regularSessionId!, id: values.id?.trim() || undefined },
+        };
+        setPendingSave(submission);
       }
+      const saved = await saveLyricFont(submission, !!pendingSave, () => setConfirming(true));
+      if (!saved) return;
+      message.success(submission.editingId ? "歌词字体已更新" : "歌词字体已上传并入库");
+      setPendingSave(undefined);
       setEditorOpen(false);
       await reload();
     } catch (e) {
       if (e && typeof e === "object" && "errorFields" in e) return;
+      setPendingSave(undefined);
       setEditorError(errorText(e));
     } finally {
+      setConfirming(false);
+      savingRef.current = false;
       setSaving(false);
     }
   }
@@ -456,7 +468,7 @@ export default function LyricFontsPage() {
         </Space>
 
         <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-          上传新字体
+          {pendingSave ? "继续确认保存" : "上传新字体"}
         </Button>
       </Space>
 
@@ -486,7 +498,7 @@ export default function LyricFontsPage() {
         width={MODAL_WIDTH.md}
         title={<ModalTitle title={editing ? "编辑歌词字体" : "上传新歌词字体"} />}
         confirmLoading={saving}
-        okText={editing ? "保存修改" : "上传并创建"}
+        okText={pendingSave && !saving ? "再次确认" : editing ? "保存修改" : "上传并创建"}
         cancelText="取消"
         maskClosable={!saving}
         onCancel={() => !saving && setEditorOpen(false)}
@@ -494,8 +506,16 @@ export default function LyricFontsPage() {
       >
         <Space direction="vertical" size={12} style={{ width: "100%" }}>
           {editorError && <Alert type="error" showIcon message={editorError} />}
+          {pendingSave && (confirming || !saving) && (
+            <Alert
+              type="info"
+              showIcon
+              message={confirming ? "正在查询保存结果" : "保存结果暂未确认，可再次确认"}
+              description="再次确认会复用已上传的文件。"
+            />
+          )}
 
-          <Form form={form} layout="vertical">
+          <Form form={form} layout="vertical" disabled={saving || !!pendingSave}>
             <Form.Item
               label="字体名称"
               name="name"

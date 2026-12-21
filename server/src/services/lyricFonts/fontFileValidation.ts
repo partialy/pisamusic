@@ -42,10 +42,7 @@ export function mimeTypeForFontFormat(format: LyricFontFormat): string {
   return format === "otf" ? "font/otf" : "font/ttf";
 }
 
-export function validateFontBuffer(bytes: Buffer, fileName?: string) {
-  if (!bytes || bytes.length < 1 || bytes.length > MAX_LYRIC_FONT_BYTES) {
-    throw new LyricFontValidationError("字体文件大小须在 1 字节至 25 MiB 之间");
-  }
+export function validateFontHeader(bytes: Buffer, fileName?: string): LyricFontFormat {
   const format = detectFontFormat(bytes);
   if (fileName) {
     const lower = fileName.trim().toLowerCase();
@@ -57,6 +54,14 @@ export function validateFontBuffer(bytes: Buffer, fileName?: string) {
       throw new LyricFontValidationError(`文件扩展名 (.${ext}) 与实际字体格式 (${format.toUpperCase()}) 不一致`);
     }
   }
+  return format;
+}
+
+export function validateFontBuffer(bytes: Buffer, fileName?: string) {
+  if (!bytes || bytes.length < 1 || bytes.length > MAX_LYRIC_FONT_BYTES) {
+    throw new LyricFontValidationError("字体文件大小须在 1 字节至 25 MiB 之间");
+  }
+  const format = validateFontHeader(bytes, fileName);
   const sha256 = createHash("sha256").update(bytes).digest("hex");
   return {
     format,

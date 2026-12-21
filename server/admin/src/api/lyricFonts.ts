@@ -55,14 +55,19 @@ export type UpdateLyricFontPayload = {
 
 const prefix = "/api/admin/lyric-fonts";
 
-async function request<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+class LyricFontRequestError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
+
+async function request<T>(path: string, method = "GET", body?: unknown, signal?: AbortSignal): Promise<T> {
   const response = await fetchWithAuth(prefix + path, {
     method,
+    signal,
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
-  const json = await parseJson<T>(response);
-  if (!response.ok || !json.success || json.data === null || json.data === undefined) {
-    throw new Error(json.msg || "歌词字体操作失败");
+  const json = await parseJson<T>(response).catch(() => null);
+  if (!response.ok || !json?.success || json.data == null) {
+    throw new LyricFontRequestError(json?.msg || `歌词字体请求失败（HTTP ${response.status}）`, response.status);
   }
   return json.data;
 }
@@ -87,10 +92,13 @@ export async function uploadLyricFontFile(
   }
   const mime = isOtf ? "font/otf" : "font/ttf";
   const normalized = new File([file], file.name, { type: mime });
+  const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+  const sha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
   const ticket = await request<UploadTokenResponse>("/upload-token", "POST", {
     fileName: normalized.name,
     fileSize: normalized.size,
     variant,
+    sha256,
   });
   await uploadStorageFile(normalized, ticket, onProgress);
   if (!ticket.sessionId) {
@@ -99,11 +107,39 @@ export async function uploadLyricFontFile(
   return ticket.sessionId;
 }
 
-export const createLyricFont = (payload: CreateLyricFontPayload) =>
-  request<LyricFontRow>("", "POST", payload);
+export type LyricFontSaveRequest = {
+  submissionId: string;
+  editingId?: string;
+  payload: CreateLyricFontPayload | UpdateLyricFontPayload;
+};
 
-export const updateLyricFont = (id: string, payload: UpdateLyricFontPayload) =>
-  request<LyricFontRow>("/" + encodeURIComponent(id), "PATCH", payload);
+type FontSaveStatus = { status: "saved"; fontId: string } | { status: "unconfirmed" };
+
+async function checkLyricFontSave(submissionId: string): Promise<boolean> {
+  const result = await request<FontSaveStatus>("/submissions/" + encodeURIComponent(submissionId), "GET", undefined, AbortSignal.timeout(5000));
+  return result.status === "saved";
+}
+
+export async function saveLyricFont(submission: LyricFontSaveRequest, retry: boolean, onConfirming: () => void): Promise<boolean> {
+  const { submissionId, editingId, payload } = submission;
+  if (retry) {
+    onConfirming();
+    if (await checkLyricFontSave(submissionId).catch(() => false)) return true;
+  }
+  try {
+    await request(editingId ? "/" + encodeURIComponent(editingId) : "", editingId ? "PATCH" : "POST",
+      { ...payload, submissionId }, AbortSignal.timeout(35_000));
+    return true;
+  } catch (error) {
+    if (error instanceof LyricFontRequestError && error.status >= 400 && error.status < 500 && error.status !== 408) throw error;
+    onConfirming();
+    for (const delay of [0, 1000, 2000, 3000]) {
+      if (delay > 0) await new Promise(resolve => setTimeout(resolve, delay));
+      if (await checkLyricFontSave(submissionId).catch(() => false)) return true;
+    }
+    return false;
+  }
+}
 
 export const publishLyricFont = (id: string, enabled: boolean) =>
   request<LyricFontRow>("/" + encodeURIComponent(id) + "/publish", "PATCH", { enabled });

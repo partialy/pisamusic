@@ -1,6 +1,6 @@
 import type { Request, RequestHandler } from "express";
 import { fail, ok } from "../types/response";
-import { LyricFontServiceError } from "../services/lyricFonts/lyricFontService";
+import { LyricFontServiceError } from "../services/lyricFonts/lyricFontServiceError";
 import { LyricFontValidationError } from "../services/lyricFonts/fontFileValidation";
 
 export function lyricFontResponse(handler: (req: Request) => Promise<unknown>, redirect = false): RequestHandler {
