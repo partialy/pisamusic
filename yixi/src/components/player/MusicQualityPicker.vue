@@ -20,6 +20,9 @@
       <div v-if="hint" class="quality-panel-hint" :class="{ 'is-loading': loading }">
         {{ hint }}
       </div>
+      <div v-if="!loading && !options.length" class="quality-panel-empty">
+        暂无可用音质
+      </div>
       <div
         v-for="option in options"
         :key="option.key"
@@ -27,8 +30,6 @@
         :class="{
           'is-active': option.key === modelValue,
           'is-disabled': !option.enabled,
-          'is-kglite-locked': option.kgLiteState === 'locked' && !option.enabled,
-          'is-kglite-missing': option.kgLiteState === 'missing',
         }"
         :aria-disabled="!option.enabled"
         role="option"
@@ -38,8 +39,6 @@
         <span class="option-label" :title="option.label">{{ option.label }}</span>
         <div class="option-trailing">
           <span v-if="!option.enabled && option.badge === '仅下载'" class="download-only"><n-icon :component="Lock" :size="14" />仅下载</span>
-          <span v-else-if="!option.enabled && option.badge === '需授权'" class="state-badge is-locked">需授权</span>
-          <span v-else-if="!option.enabled && option.badge === '无此音质'" class="state-badge is-missing">无此音质</span>
           <span v-else-if="option.enabled && option.badge === '状态未知'" class="state-badge is-unknown">状态未知</span>
           <span v-else-if="!option.enabled" class="access-badge">{{ option.badge || "需登录" }}</span>
           <n-icon
@@ -84,7 +83,6 @@ const emit = defineEmits<{
   (e: "update:modelValue", qualityKey: string): void;
   (e: "update:show", show: boolean): void;
   (e: "login-required"): void;
-  (e: "unlock-required"): void;
 }>();
 
 const showPopover = ref(false);
@@ -95,21 +93,11 @@ watch(showPopover, (val) => {
 
 function handleSelect(option: QualityAccessOption) {
   if (!option.enabled) {
-    if (
-      option.badge === "仅下载"
-      || option.badge === "需授权"
-      || option.badge === "无此音质"
-      || option.kgLiteState === "locked"
-      || option.kgLiteState === "missing"
-    ) {
+    if (option.badge === "仅下载") {
       return;
     }
     showPopover.value = false;
-    if (option.unlockRequired) {
-      emit("unlock-required");
-    } else {
-      emit("login-required");
-    }
+    emit("login-required");
     return;
   }
   showPopover.value = false;
@@ -139,6 +127,13 @@ function handleSelect(option: QualityAccessOption) {
   &.is-loading {
     color: var(--color-source-kg-lite, var(--color-primary));
   }
+}
+
+.quality-panel-empty {
+  padding: 12px 10px;
+  font-size: 12px;
+  text-align: center;
+  color: var(--text-secondary);
 }
 
 
@@ -201,16 +196,6 @@ function handleSelect(option: QualityAccessOption) {
     font-size: 11px;
     font-weight: 600;
     line-height: 1.2;
-
-    &.is-locked {
-      background: rgba(168, 85, 247, 0.14);
-      color: var(--color-source-kg-lite, #a855f7);
-    }
-
-    &.is-missing {
-      background: var(--surface-control-hover);
-      color: var(--text-tertiary);
-    }
 
     &.is-unknown {
       background: var(--surface-control-hover);

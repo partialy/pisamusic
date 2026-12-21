@@ -23,8 +23,8 @@ function normalizeState(raw: unknown): KgLiteQualityState {
 /**
  * 将按需查询返回的酷狗概念版四态 DTO 映射到音质面板选项：
  * - available：可选播放；
- * - locked：禁用并标“需授权”；
- * - missing：禁用并标“无此音质”；
+ * - locked：保留可点尝试，不标角标；
+ * - missing：直接过滤隐藏，不展示；
  * - unknown：保留可点尝试（由服务端取链裁决）并标“状态未知”；
  * 查询失败或空列表时回落静态目录并统一标为 unknown。
  */
@@ -53,65 +53,54 @@ export function applyKgLiteQualityStates(
     if (value) byValue.set(value, item);
   }
 
-  const options = baseOptions.map((base): QualityAccessOption => {
+  const options: QualityAccessOption[] = [];
+  for (const base of baseOptions) {
     const dto = byKey.get(base.key.trim().toLowerCase())
       ?? (base.quality ? byValue.get(base.quality.trim().toLowerCase()) : undefined);
     const state = dto ? normalizeState(dto.state) : "unknown";
 
+    if (state === "missing") {
+      continue;
+    }
+
     if (!base.enabled) {
-      if (state === "missing") {
-        return {
-          ...base,
-          enabled: false,
-          loginRequired: false,
-          unlockRequired: false,
-          badge: "无此音质",
-          kgLiteState: "missing",
-        };
-      }
-      return {
+      options.push({
         ...base,
         enabled: false,
         kgLiteState: "locked",
-      };
+      });
+      continue;
     }
 
     switch (state) {
       case "available":
-        return {
+        options.push({
           ...base,
           enabled: true,
           badge: undefined,
           kgLiteState: "available",
-        };
+        });
+        break;
       case "locked":
-        return {
+        options.push({
           ...base,
-          enabled: false,
+          enabled: true,
           loginRequired: false,
-          unlockRequired: false,
-          badge: "需授权",
+          badge: undefined,
           kgLiteState: "locked",
-        };
-      case "missing":
-        return {
-          ...base,
-          enabled: false,
-          loginRequired: false,
-          unlockRequired: false,
-          badge: "无此音质",
-          kgLiteState: "missing",
-        };
+        });
+        break;
       case "unknown":
       default:
-        return {
+        options.push({
           ...base,
           enabled: true,
           badge: "状态未知",
           kgLiteState: "unknown",
-        };
+        });
+        break;
     }
-  });
+  }
 
   return {
     options,

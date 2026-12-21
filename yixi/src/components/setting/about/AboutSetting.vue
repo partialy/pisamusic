@@ -299,7 +299,6 @@ import {
 } from "lucide-vue-next";
 import type { AnnouncementContent } from "@/types/announcement";
 import AboutContentDialog from "@/components/about/AboutContentDialog.vue";
-import { QUALITY_UNLOCK_FEEDBACK_QUERY_VALUE } from "@/composables/useQualityUnlockFeedback";
 import { useSettingsDialog } from "@/composables/useSettingsDialog";
 import electronAPI from "@/utils/electron";
 import { useAppShareDialog } from "@/composables/useAppShareDialog";
@@ -323,9 +322,7 @@ const { openFeedbackHistory } = useFeedbackHistoryDialog();
 const { requireLogin: requireFeedbackLogin } = useFeedbackLoginGate();
 const {
   pendingAutoCheckUpdate,
-  pendingFeedback,
   consumePendingAutoCheckUpdate,
-  consumePendingFeedback,
 } = useSettingsDialog();
 // 记录页要求登录，未登录先弹登录，登录成功后直接打开记录
 function openHistory() {
@@ -600,39 +597,6 @@ function installUpdate() {
 function openFeedback() {
   openFeedbackDialog("bug");
 }
-
-async function handleFeedbackRouteRequest(value: unknown) {
-  const request = Array.isArray(value) ? value[0] : value;
-  if (request !== QUALITY_UNLOCK_FEEDBACK_QUERY_VALUE) return;
-
-  openFeedbackDialog("account");
-  window.$message?.info("请输入需求并提交，等待作者审核。");
-
-  const query = { ...route.query };
-  delete query.feedback;
-  await router.replace({ path: route.path, query });
-}
-
-watch(
-  () => route.query.feedback,
-  (value) => {
-    void handleFeedbackRouteRequest(value);
-  },
-  { immediate: true },
-);
-
-watch(
-  pendingFeedback,
-  (value) => {
-    if (!value) return;
-    const consumed = consumePendingFeedback();
-    if (consumed === QUALITY_UNLOCK_FEEDBACK_QUERY_VALUE) {
-      openFeedbackDialog("account");
-      window.$message?.info("请输入需求并提交，等待作者审核。");
-    }
-  },
-  { immediate: true },
-);
 
 let aboutMounted = false;
 let lastAutoCheckToken = "";

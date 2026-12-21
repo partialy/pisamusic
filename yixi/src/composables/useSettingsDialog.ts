@@ -8,7 +8,6 @@ export type OpenSettingsOptions = {
   anchor?: string;
   scene?: LyricScene;
   autoCheckUpdate?: string;
-  feedback?: string;
 };
 
 export function createSettingsDialogState() {
@@ -17,7 +16,6 @@ export function createSettingsDialogState() {
   const pendingAnchor = ref<string | null>(null);
   const pendingScene = ref<LyricScene | null>(null);
   const pendingAutoCheckUpdate = ref<string | null>(null);
-  const pendingFeedback = ref<string | null>(null);
   const generation = ref(0);
 
   function openSettingsDialog(options: OpenSettingsOptions = {}) {
@@ -30,7 +28,6 @@ export function createSettingsDialogState() {
     pendingAnchor.value = options.anchor?.trim() ? options.anchor.trim() : null;
     pendingScene.value = options.scene ?? null;
     pendingAutoCheckUpdate.value = options.autoCheckUpdate?.trim() ? options.autoCheckUpdate.trim() : null;
-    pendingFeedback.value = options.feedback?.trim() ? options.feedback.trim() : null;
     generation.value++;
     settingsVisible.value = true;
   }
@@ -55,25 +52,17 @@ export function createSettingsDialogState() {
     return value;
   }
 
-  function consumePendingFeedback(): string | null {
-    const value = pendingFeedback.value;
-    pendingFeedback.value = null;
-    return value;
-  }
-
   return {
     settingsVisible,
     activeGroup,
     pendingAnchor,
     pendingScene,
     pendingAutoCheckUpdate,
-    pendingFeedback,
     generation,
     openSettingsDialog,
     closeSettingsDialog,
     consumePendingNavigation,
     consumePendingAutoCheckUpdate,
-    consumePendingFeedback,
   };
 }
 

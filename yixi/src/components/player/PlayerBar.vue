@@ -106,8 +106,7 @@
         placement="top"
         @update:show="handleQualityPickerShow"
         @update:model-value="handleSwitchQuality"
-        @login-required="openAccountLogin"
-        @unlock-required="openQualityUnlockFeedback">
+        @login-required="openAccountLogin">
         <n-button
           quaternary
           class="quality-pill refreshed-glass-pill"
@@ -224,7 +223,6 @@ import PlayerMoreActionsPicker from "./PlayerMoreActionsPicker.vue";
 import DownloadSongDialog from "./DownloadSongDialog.vue";
 import { useSongDownload } from "@/composables/useSongDownload";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
-import { useQualityUnlockFeedback } from "@/composables/useQualityUnlockFeedback";
 import { useKgLiteQualityPanel } from "@/composables/useKgLiteQualityPanel";
 import { useSongCoverUrl } from "@/composables/useSongCoverUrl";
 import PlayerBarKaraokeLyric from "./PlayerBarKaraokeLyric.vue";
@@ -244,7 +242,6 @@ const themeStore = useThemeStore();
 const userStore = useUserStore();
 const runtimeConfig = useRuntimeConfigStore();
 const { openAccountLogin } = useAccountLoginDialog();
-const { openQualityUnlockFeedback } = useQualityUnlockFeedback();
 const playbackCommands = usePlaybackCommands();
 const lyric = useLyricStore();
 const desktopLyric = useDesktopLyricStore();
