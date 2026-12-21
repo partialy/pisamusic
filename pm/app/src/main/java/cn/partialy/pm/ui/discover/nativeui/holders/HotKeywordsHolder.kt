@@ -16,10 +16,25 @@ internal class HotKeywordsHolder(
     private val onSearchClick: () -> Unit,
 ) : RecyclerView.ViewHolder(binding.root) {
 
-    fun bind(item: DiscoverBlockItem.HotKeywords) {
+    fun bind(item: DiscoverBlockItem.HotKeywords, tabletWideMode: Boolean = false, paired: Boolean = false) {
         val ctx = binding.root.context
         val density = ctx.resources.displayMetrics.density
         val rose = DiscoverSemanticPalette.tone(ctx, "rose")
+        if (tabletWideMode) {
+            val pad = (15 * density).toInt()
+            binding.root.setPadding(pad, pad, pad, pad)
+            binding.root.background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 18f * density
+                setColor(ContextCompat.getColor(ctx, R.color.pm_sheet_surface))
+                setStroke((1f * density).toInt().coerceAtLeast(1), ContextCompat.getColor(ctx, R.color.mine_refreshed_hairline))
+            }
+            binding.root.minimumHeight = if (paired) (212 * density).toInt() else 0
+        } else {
+            val sidePad = (16 * density).toInt()
+            binding.root.setPadding(sidePad, 0, sidePad, (14 * density).toInt())
+            binding.root.background = null
+            binding.root.minimumHeight = 0
+        }
         binding.hotSectionBar.background = DiscoverSemanticPalette.pillBackground(rose.accent)
         binding.hotGoSearch.setOnClickListener { onSearchClick() }
 

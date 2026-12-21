@@ -19,15 +19,21 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.viewpager2.adapter.FragmentStateAdapter
 import androidx.viewpager2.widget.ViewPager2
 import cn.partialy.pm.R
+import cn.partialy.pm.activity.LoginActivity
 import cn.partialy.pm.activity.MainActivity
 import cn.partialy.pm.activity.SearchActivity
 import cn.partialy.pm.databinding.FragmentDiscoverNativeBinding
 import cn.partialy.pm.network.auth.AccountSessionStore
+import cn.partialy.pm.network.config.ConfigManager
+import cn.partialy.pm.notification.NotificationCenterActivity
+import cn.partialy.pm.notification.NotificationUnreadStore
 import cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics
 import cn.partialy.pm.ui.discover.qa.DiscoverFaqSubFragment
 import cn.partialy.pm.ui.discover.qa.DiscoverFaqViewModel
 import cn.partialy.pm.ui.drawer.SidebarMenuRepository
 import cn.partialy.pm.ui.home.MainBottomChromeHost
+import cn.partialy.pm.ui.im.ImFormatters
+import cn.partialy.pm.ui.insets.PmImeActions
 import cn.partialy.pm.ui.search.SearchHeaderScrollPolicy
 import cn.partialy.pm.ui.widget.PmAnimatedTextTabs
 import dagger.hilt.android.AndroidEntryPoint
@@ -42,8 +48,9 @@ import kotlin.math.roundToInt
 
 /**
  * 原生「发现」主宿主：
- * - 顶栏双 Tab（发现 | 签到）+ ViewPager2 横滑切换 + PmAnimatedTextTabs 连续渐变指示器
- * - 签到 Tab 右上角未签红点实时联动
+ * - 手机端：顶栏三 Tab（发现 | 签到 | FAQ）+ PmAnimatedTextTabs 连续渐变指示器
+ * - 平板横屏（w720dp-h500dp-land）：完全镜像平板首页 56dp 顶栏与 36dp 边距，左侧「发现」+ PmGlassSegmentedTabs
+ *   液态玻璃分段器（含签到红点联动），右侧 248dp 搜索胶囊 + 站内通知 + 侧栏菜单
  * - 范式一悬浮清透磨砂 + 底部羽化，双向同步当前可见子页滚动偏移
  */
 @AndroidEntryPoint
@@ -51,11 +58,14 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
 
     private var _binding: FragmentDiscoverNativeBinding? = null
     private val binding get() = _binding!!
+    private val isTabletLayout: Boolean
+        get() = _binding?.discoverTabletSegmentedTabs != null
 
     private val viewModel: DiscoverNativeViewModel by viewModels()
     private val faqViewModel: DiscoverFaqViewModel by viewModels()
 
     @Inject lateinit var sidebarMenuRepository: SidebarMenuRepository
+    @Inject lateinit var configManager: ConfigManager
 
     private var animatedTabs: PmAnimatedTextTabs? = null
     private var pageChangeCallback: ViewPager2.OnPageChangeCallback? = null
@@ -64,6 +74,7 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
     private var topChromeHeightPx: Int = 0
     private var currentTabIndex: Int = TAB_FEED
     private var pendingTabIndex: Int? = null
+    private var pagerUserDragging: Boolean = false
     private val tabScrollOffsets = IntArray(3)
 
     private val _topChromeInsetFlow = MutableStateFlow(0)
@@ -79,6 +90,7 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
         viewLifecycleOwner.lifecycleScope.launch {
             viewModel.onAccountChanged()
             faqViewModel.onAccountChanged()
+            renderNotificationEntry()
         }
     }
 
@@ -95,7 +107,11 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
         super.onViewCreated(view, savedInstanceState)
         currentTabIndex = pendingTabIndex ?: savedInstanceState?.getInt(STATE_TAB_INDEX, TAB_FEED)?.coerceIn(0, 2) ?: TAB_FEED
         pendingTabIndex = null
-        topChromeHeightPx = resources.getDimensionPixelSize(R.dimen.home_header_bar_height)
+        topChromeHeightPx = if (isTabletLayout) {
+            dp(56)
+        } else {
+            resources.getDimensionPixelSize(R.dimen.home_header_bar_height)
+        }
         _topChromeInsetFlow.value = topChromeHeightPx
 
         binding.headerGlassView.applyAppearanceFromPrefs()
@@ -107,15 +123,23 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
         observeCheckinRedDot()
         observeBottomInset()
         observeSidebarRedDot()
+        observeNotificationBadge()
+        renderNotificationEntry()
 
         AccountSessionStore.onLibraryAccountChanged(accountChangedListener)
     }
 
     override fun onResume() {
         super.onResume()
+        _binding?.discoverTabletSegmentedTabs?.setHostActive(true)
         applyAppearanceSettings()
         viewModel.recomputeBadges()
         viewModel.refreshAll(initial = true)
+    }
+
+    override fun onPause() {
+        _binding?.discoverTabletSegmentedTabs?.setHostActive(false)
+        super.onPause()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -129,6 +153,7 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
         pageChangeCallback = null
         animatedTabs?.dispose()
         animatedTabs = null
+        _binding?.discoverTabletSegmentedTabs?.release()
         _binding?.headerGlassView?.bindBackdropSource(null)
         _binding?.discoverViewPager?.adapter = null
         _binding?.let { ViewCompat.setOnApplyWindowInsetsListener(it.root, null) }
@@ -140,7 +165,7 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
         if (tabIndex !in tabScrollOffsets.indices) return
         tabScrollOffsets[tabIndex] = scrollYPx.coerceAtLeast(0)
         if (tabIndex == currentTabIndex) {
-            syncHeaderGlass(notifyBackdrop = false)
+            syncHeaderGlass(notifyBackdrop = true)
         }
     }
 
@@ -175,18 +200,26 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
     fun applyAppearanceSettings() {
         val b = _binding ?: return
         b.headerGlassView.applyAppearanceFromPrefs()
+        b.discoverTabletSegmentedTabs?.applyAppearanceFromPrefs()
         updateGlassBounds()
         syncHeaderGlass(notifyBackdrop = true)
+        renderNotificationEntry()
     }
 
     fun transitionHeaderViews(): List<View> =
         _binding?.let { listOf(it.topChrome, it.headerGlassView) }.orEmpty()
 
     private fun setupInsets(root: View) {
-        val baseHeaderHeightPx = resources.getDimensionPixelSize(R.dimen.home_header_bar_height)
-        root.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
-            if (_binding != null && (r - l != oldR - oldL || b - t != oldB - oldT)) {
-                applyHeaderHorizontalPadding()
+        val baseHeaderHeightPx = if (isTabletLayout) {
+            dp(56)
+        } else {
+            resources.getDimensionPixelSize(R.dimen.home_header_bar_height)
+        }
+        if (!isTabletLayout) {
+            root.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
+                if (_binding != null && (r - l != oldR - oldL || b - t != oldB - oldT)) {
+                    applyPhoneHeaderHorizontalPadding()
+                }
             }
         }
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
@@ -202,7 +235,15 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
                 topChromeHeightPx = statusBarTopPx + baseHeaderHeightPx
                 _topChromeInsetFlow.value = topChromeHeightPx
                 _horizontalSafeInsetFlow.value = safeLeft to safeRight
-                applyHeaderHorizontalPadding()
+                if (isTabletLayout) {
+                    val baseSide = dp(PmAdaptiveMetrics.TABLET_WIDE_HORIZONTAL_PADDING_DP)
+                    b.headerBar.updatePadding(
+                        left = baseSide + safeLeft,
+                        right = baseSide + safeRight,
+                    )
+                } else {
+                    applyPhoneHeaderHorizontalPadding()
+                }
                 updateGlassBounds()
                 syncHeaderGlass(notifyBackdrop = true)
             }
@@ -211,7 +252,7 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
         ViewCompat.requestApplyInsets(root)
     }
 
-    private fun applyHeaderHorizontalPadding() {
+    private fun applyPhoneHeaderHorizontalPadding() {
         val b = _binding ?: return
         val ctx = context ?: return
         val dm = resources.displayMetrics
@@ -226,7 +267,6 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
         )
         val (safeLeft, safeRight) = _horizontalSafeInsetFlow.value
         val leftPad = if (useTabletWidePad) dp(PmAdaptiveMetrics.TABLET_WIDE_HORIZONTAL_PADDING_DP) else dp(18)
-        // 右侧 menuButton 自身含 9dp 内边距，平板横屏取 28dp 即可使视觉右缘对齐下方 36dp 基线。
         val rightPad = if (useTabletWidePad) dp(PmAdaptiveMetrics.TABLET_WIDE_HORIZONTAL_PADDING_DP - 8) else dp(10)
         b.headerBar.updatePadding(
             left = leftPad + safeLeft,
@@ -235,10 +275,13 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
     }
 
     private fun setupHeaderActions() {
-        binding.searchButton.setOnClickListener {
+        val openSearch = {
             val main = activity as? MainActivity
             if (main != null) main.openSearchFromHome() else SearchActivity.start(requireContext())
         }
+        binding.searchButton?.setOnClickListener { openSearch() }
+        binding.discoverTabletSearchPill?.setOnClickListener { openSearch() }
+        binding.discoverNotificationButton?.setOnClickListener { openNotificationEntry() }
         binding.menuButton.setOnClickListener {
             (activity as? MainActivity)?.openMainDrawer()
         }
@@ -246,28 +289,52 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
 
     private fun setupTabsAndPager() {
         val ctx = requireContext()
-        val indicator = (ContextCompat.getDrawable(ctx, R.drawable.bg_search_tab_indicator)?.mutate()
-            as? GradientDrawable) ?: GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            setColor(ContextCompat.getColor(ctx, R.color.mine_refreshed_brand))
-        }
-        animatedTabs = PmAnimatedTextTabs(
-            strip = binding.discoverTabStrip,
-            items = listOf(binding.tabDiscoverContainer, binding.tabCheckinContainer, binding.tabFaqContainer),
-            labels = listOf(binding.tabDiscoverLabel, binding.tabCheckinLabel, binding.tabFaqLabel),
-            selectedColor = ContextCompat.getColor(ctx, R.color.mine_refreshed_text_primary),
-            normalColor = ContextCompat.getColor(ctx, R.color.mine_refreshed_text_tertiary),
-            normalScale = 16f / 20f,
-            indicatorWidth = dp(20),
-            indicatorHeight = dp(3),
-            indicatorBottom = dp(5),
-            indicator = indicator,
-            updateWeight = true,
-        )
+        val tabletSegment = binding.discoverTabletSegmentedTabs
+        if (tabletSegment != null) {
+            tabletSegment.setTabs(
+                titles = listOf(
+                    getString(R.string.home_note),
+                    "签到",
+                    "FAQ",
+                ),
+                selectedIndex = currentTabIndex,
+            )
+            tabletSegment.bindBackdropSource(binding.backdropContainer)
+            tabletSegment.applyAppearanceFromPrefs()
+            tabletSegment.onTabSelected = { idx ->
+                selectTab(idx, true)
+            }
+        } else {
+            val strip = binding.discoverTabStrip ?: return
+            val tabDiscover = binding.tabDiscoverContainer ?: return
+            val tabCheckin = binding.tabCheckinContainer ?: return
+            val tabFaq = binding.tabFaqContainer ?: return
+            val labelDiscover = binding.tabDiscoverLabel ?: return
+            val labelCheckin = binding.tabCheckinLabel ?: return
+            val labelFaq = binding.tabFaqLabel ?: return
 
-        binding.tabDiscoverContainer.setOnClickListener { selectTab(TAB_FEED, true) }
-        binding.tabCheckinContainer.setOnClickListener { selectTab(TAB_CHECKIN, true) }
-        binding.tabFaqContainer.setOnClickListener { selectTab(TAB_FAQ, true) }
+            val indicator = (ContextCompat.getDrawable(ctx, R.drawable.bg_search_tab_indicator)?.mutate()
+                as? GradientDrawable) ?: GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                setColor(ContextCompat.getColor(ctx, R.color.mine_refreshed_brand))
+            }
+            animatedTabs = PmAnimatedTextTabs(
+                strip = strip,
+                items = listOf(tabDiscover, tabCheckin, tabFaq),
+                labels = listOf(labelDiscover, labelCheckin, labelFaq),
+                selectedColor = ContextCompat.getColor(ctx, R.color.mine_refreshed_text_primary),
+                normalColor = ContextCompat.getColor(ctx, R.color.mine_refreshed_text_tertiary),
+                normalScale = 16f / 20f,
+                indicatorWidth = dp(20),
+                indicatorHeight = dp(3),
+                indicatorBottom = dp(5),
+                indicator = indicator,
+                updateWeight = true,
+            )
+            tabDiscover.setOnClickListener { selectTab(TAB_FEED, true) }
+            tabCheckin.setOnClickListener { selectTab(TAB_CHECKIN, true) }
+            tabFaq.setOnClickListener { selectTab(TAB_FAQ, true) }
+        }
 
         binding.discoverViewPager.adapter = DiscoverPagerAdapter(this)
         binding.discoverViewPager.offscreenPageLimit = 2
@@ -275,17 +342,41 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
         animatedTabs?.setProgress(currentTabIndex.toFloat())
 
         pageChangeCallback = object : ViewPager2.OnPageChangeCallback() {
+            override fun onPageScrollStateChanged(state: Int) {
+                when (state) {
+                    ViewPager2.SCROLL_STATE_DRAGGING -> {
+                        pagerUserDragging = true
+                        _binding?.discoverTabletSegmentedTabs?.setPagerScrollActive(true)
+                    }
+                    ViewPager2.SCROLL_STATE_IDLE -> {
+                        if (pagerUserDragging) {
+                            pagerUserDragging = false
+                            _binding?.discoverTabletSegmentedTabs?.finishPagerScroll(currentTabIndex)
+                        }
+                    }
+                }
+            }
+
             override fun onPageScrolled(
                 position: Int,
                 positionOffset: Float,
                 positionOffsetPixels: Int,
             ) {
                 animatedTabs?.setProgress(position + positionOffset)
+                if (pagerUserDragging) {
+                    _binding?.discoverTabletSegmentedTabs?.setPagerScrollProgress(position + positionOffset)
+                }
             }
 
             override fun onPageSelected(position: Int) {
+                if (currentTabIndex == TAB_FAQ && position != TAB_FAQ) {
+                    activity?.let { PmImeActions.hide(it, clearFocus = true) }
+                }
                 currentTabIndex = position
                 animatedTabs?.animateTo(position)
+                if (!pagerUserDragging) {
+                    _binding?.discoverTabletSegmentedTabs?.setSelectedIndex(position, animate = true)
+                }
                 syncHeaderGlass(notifyBackdrop = true)
             }
         }.also(binding.discoverViewPager::registerOnPageChangeCallback)
@@ -299,10 +390,60 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
                 viewModel.uiState.collectLatest { state ->
                     val enabled = state.checkinStatus?.enabled != false
                     val signedToday = state.loggedIn && state.checkinStatus?.checkedInToday == true
-                    _binding?.checkinTabRedDot?.isVisible = enabled && !signedToday
+                    val showDot = enabled && !signedToday
+                    _binding?.checkinTabRedDot?.isVisible = showDot
+                    _binding?.discoverTabletSegmentedTabs?.setTabBadgeVisible(TAB_CHECKIN, showDot)
                 }
             }
         }
+    }
+
+    private fun observeNotificationBadge() {
+        if (!isTabletLayout) return
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    NotificationUnreadStore.unreadCount.collect {
+                        renderNotificationEntry()
+                    }
+                }
+                launch {
+                    sidebarMenuRepository.state.collect {
+                        renderNotificationEntry()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun openNotificationEntry() {
+        val hostActivity = activity ?: return
+        if (configManager.isLocalMode() || sidebarMenuRepository.state.value.isLocalMode) return
+        if (AccountSessionStore.read(hostActivity).loggedIn) {
+            NotificationCenterActivity.start(hostActivity)
+        } else {
+            LoginActivity.start(hostActivity)
+        }
+    }
+
+    private fun renderNotificationEntry() {
+        val b = _binding ?: return
+        val container = b.discoverNotificationContainer ?: return
+        val badge = b.discoverNotificationBadge ?: return
+        val localMode = configManager.isLocalMode() || sidebarMenuRepository.state.value.isLocalMode
+        container.isVisible = !localMode
+        if (localMode) {
+            badge.isVisible = false
+            return
+        }
+        val loggedIn = AccountSessionStore.read(requireContext()).loggedIn
+        val badgeText = if (loggedIn) {
+            ImFormatters.formatBadgeCount(NotificationUnreadStore.count)
+        } else {
+            ""
+        }
+        badge.text = badgeText
+        badge.isVisible = badgeText.isNotEmpty()
     }
 
     private fun observeBottomInset() {
@@ -354,6 +495,9 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
         b.headerGlassView.glassProgress = state.glassProgress
         if (notifyBackdrop && state.glassProgress > 0.001f) {
             b.headerGlassView.notifyBackdropChanged()
+        }
+        if (notifyBackdrop) {
+            b.discoverTabletSegmentedTabs?.notifyBackdropChanged()
         }
     }
 

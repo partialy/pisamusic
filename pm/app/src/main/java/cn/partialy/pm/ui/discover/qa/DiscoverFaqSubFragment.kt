@@ -18,6 +18,9 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.Fragment
@@ -28,6 +31,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
+import cn.partialy.pm.action.PmActionBinding
+import cn.partialy.pm.action.PmActionDispatcher
 import cn.partialy.pm.activity.LoginActivity
 import cn.partialy.pm.databinding.FragmentDiscoverFaqBinding
 import cn.partialy.pm.network.auth.AccountSessionStore
@@ -37,6 +42,7 @@ import cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics
 import cn.partialy.pm.ui.discover.nativeui.DiscoverNativeFragment
 import cn.partialy.pm.ui.discover.nativeui.DiscoverSemanticPalette
 import cn.partialy.pm.ui.discover.nativeui.DiscoverTabHost
+import cn.partialy.pm.ui.message.PmMessage
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -46,15 +52,17 @@ import kotlin.math.roundToInt
 
 /**
  * 发现页 Tab 2：原生 FAQ 问答区
- * - 顶栏右侧保持全局搜歌和菜单图标不变
- * - 页内顶部：胶囊搜索框 + 「我要提问」「我的提问」（含已回复绿点）
- * - 公开列表：仅展示标题、官方轻标（非官方仅展示提问人或留空）、日期、有评论时的评论数；彻底无点赞与冗余标签
+ * - 手机端：RecyclerView 顶部内嵌搜索与双操作胶囊，点击问答弹出 QaDetailBottomSheet
+ * - 平板横屏（w720dp-h500dp-land）：3A Master-Detail 左右分栏（40% 列表 : 60% 常驻详情与评论输入栏），
+ *   顶部单行工具栏，点击左栏直接切换右栏内容并联动高亮，免频繁弹窗。
  */
 @AndroidEntryPoint
 class DiscoverFaqSubFragment : Fragment() {
 
     private var _binding: FragmentDiscoverFaqBinding? = null
     private val binding get() = _binding!!
+    private val isTabletSplit: Boolean
+        get() = _binding?.faqDetailPaneContainer != null
 
     private val viewModel: DiscoverFaqViewModel by viewModels(
         ownerProducer = { requireParentFragment() },
@@ -62,12 +70,17 @@ class DiscoverFaqSubFragment : Fragment() {
 
     private var adapter: FaqListAdapter? = null
     private var detailSheet: QaDetailBottomSheet? = null
+    private var embeddedDetailController: QaDetailPanelController? = null
     private var askSheet: QaAskBottomSheet? = null
     private var mineSheet: QaMyQuestionsBottomSheet? = null
 
     private var topInsetPx: Int = 0
     private var bottomInsetPx: Int = 0
+    private var imeBottomInsetPx: Int = 0
     private var horizontalSafeInsets: Pair<Int, Int> = 0 to 0
+    private var listScrollOffsetPx: Int = 0
+    private var detailScrollOffsetPx: Int = 0
+    private var syncingTabletSearchText: Boolean = false
     private var searchDebounceJob: Job? = null
     private var lastKnownLoggedIn: Boolean? = null
 
@@ -82,6 +95,7 @@ class DiscoverFaqSubFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        setupTabletChromeIfNeeded()
         setupRecycler()
         observeHostInsets()
         observeState()
@@ -93,38 +107,134 @@ class DiscoverFaqSubFragment : Fragment() {
         viewModel.ensureInitialized()
     }
 
+    override fun onPause() {
+        embeddedDetailController?.hideIme()
+        super.onPause()
+    }
+
     override fun onDestroyView() {
         searchDebounceJob?.cancel()
         searchDebounceJob = null
         detailSheet?.dismiss()
         detailSheet = null
+        embeddedDetailController?.hideIme()
+        embeddedDetailController = null
         askSheet?.dismiss()
         askSheet = null
         mineSheet?.dismiss()
         mineSheet = null
         _binding?.faqRecycler?.adapter = null
         adapter = null
+        _binding?.let { ViewCompat.setOnApplyWindowInsetsListener(it.root, null) }
         _binding = null
         super.onDestroyView()
     }
 
+    private fun setupTabletChromeIfNeeded() {
+        val b = _binding ?: return
+        val detailContainer = b.faqDetailPaneContainer ?: return
+        val act = activity ?: return
+        val ctx = requireContext()
+        val density = resources.displayMetrics.density
+        fun dp(v: Int) = (v * density).roundToInt()
+
+        val surfaceColor = ContextCompat.getColor(ctx, R.color.pm_sheet_surface)
+        val hairlineColor = ContextCompat.getColor(ctx, R.color.mine_refreshed_hairline)
+        val mutedColor = ContextCompat.getColor(ctx, R.color.mine_refreshed_surface_muted)
+        val skyTone = DiscoverSemanticPalette.tone(ctx, "sky")
+
+        b.faqTabletSearchBox?.background = GradientDrawable().apply {
+            cornerRadius = dp(999).toFloat()
+            setColor(surfaceColor)
+            setStroke(dp(1).coerceAtLeast(1), hairlineColor)
+        }
+        b.faqTabletSearchClear?.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(mutedColor)
+        }
+        b.faqTabletAskBtn?.background = GradientDrawable().apply {
+            cornerRadius = dp(13).toFloat()
+            setColor(skyTone.cardStart)
+            setStroke(dp(1).coerceAtLeast(1), skyTone.stroke)
+        }
+        b.faqTabletMineBtn?.background = GradientDrawable().apply {
+            cornerRadius = dp(13).toFloat()
+            setColor(surfaceColor)
+            setStroke(dp(1).coerceAtLeast(1), hairlineColor)
+        }
+        b.faqTabletMineDot?.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.parseColor("#10B981"))
+        }
+
+        b.faqTabletSearchInput?.doAfterTextChanged { editable ->
+            if (syncingTabletSearchText) return@doAfterTextChanged
+            val text = editable?.toString().orEmpty()
+            b.faqTabletSearchClear?.isVisible = text.isNotEmpty()
+            onKeywordChanged(text)
+        }
+        b.faqTabletSearchInput?.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+                onKeywordSearchSubmit()
+                true
+            } else {
+                false
+            }
+        }
+        b.faqTabletSearchClear?.setOnClickListener {
+            b.faqTabletSearchInput?.text?.clear()
+            onKeywordSearchSubmit()
+        }
+        b.faqTabletAskBtn?.setOnClickListener { handleOpenAsk() }
+        b.faqTabletMineBtn?.setOnClickListener { handleOpenMine() }
+
+        val panel = QaDetailPanelController(
+            activity = act,
+            viewModel = viewModel,
+            embedded = true,
+            onInlineAction = ::handleEmbeddedInlineAction,
+            onScrollChanged = { scrollY ->
+                detailScrollOffsetPx = scrollY
+                reportScrollToHost()
+            },
+        )
+        embeddedDetailController = panel
+        detailContainer.removeAllViews()
+        detailContainer.addView(panel.rootView)
+
+        ViewCompat.setOnApplyWindowInsetsListener(b.root) { _, insets ->
+            val imeBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            if (imeBottomInsetPx != imeBottom) {
+                imeBottomInsetPx = imeBottom
+                applyRecyclerPadding()
+            }
+            insets
+        }
+    }
+
+    private fun onKeywordChanged(keyword: String) {
+        viewModel.setKeyword(keyword)
+        searchDebounceJob?.cancel()
+        searchDebounceJob = viewLifecycleOwner.lifecycleScope.launch {
+            delay(260L)
+            viewModel.loadPublicList(reset = true)
+        }
+    }
+
+    private fun onKeywordSearchSubmit() {
+        searchDebounceJob?.cancel()
+        viewModel.loadPublicList(reset = true)
+    }
+
     private fun setupRecycler() {
         val faqAdapter = FaqListAdapter(
-            onKeywordChanged = { keyword ->
-                viewModel.setKeyword(keyword)
-                searchDebounceJob?.cancel()
-                searchDebounceJob = viewLifecycleOwner.lifecycleScope.launch {
-                    delay(260L)
-                    viewModel.loadPublicList(reset = true)
-                }
-            },
-            onKeywordSearchSubmit = {
-                searchDebounceJob?.cancel()
-                viewModel.loadPublicList(reset = true)
-            },
+            showHeader = !isTabletSplit,
+            tabletSplitMode = isTabletSplit,
+            onKeywordChanged = ::onKeywordChanged,
+            onKeywordSearchSubmit = ::onKeywordSearchSubmit,
             onAskClick = { handleOpenAsk() },
             onMineClick = { handleOpenMine() },
-            onItemClick = { item -> openDetailSheet(item.id) },
+            onItemClick = { item -> openDetail(item.id) },
             onLoadMoreClick = { viewModel.loadPublicList(reset = false) },
             onRetryClick = { viewModel.loadPublicList(reset = true) },
         )
@@ -134,8 +244,8 @@ class DiscoverFaqSubFragment : Fragment() {
         binding.faqRecycler.itemAnimator = null
         binding.faqRecycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                val offset = recyclerView.computeVerticalScrollOffset().coerceAtLeast(0)
-                (parentFragment as? DiscoverTabHost)?.onTabScrolled(DiscoverNativeFragment.TAB_FAQ, offset)
+                listScrollOffsetPx = recyclerView.computeVerticalScrollOffset().coerceAtLeast(0)
+                reportScrollToHost()
             }
         })
         binding.faqSwipeRefresh.setOnRefreshListener {
@@ -144,6 +254,15 @@ class DiscoverFaqSubFragment : Fragment() {
                 viewModel.loadMyQuestions(reset = true, silent = true)
             }
         }
+    }
+
+    private fun reportScrollToHost() {
+        val offset = if (isTabletSplit) {
+            maxOf(listScrollOffsetPx, detailScrollOffsetPx)
+        } else {
+            listScrollOffsetPx
+        }
+        (parentFragment as? DiscoverTabHost)?.onTabScrolled(DiscoverNativeFragment.TAB_FAQ, offset)
     }
 
     private fun observeHostInsets() {
@@ -182,6 +301,22 @@ class DiscoverFaqSubFragment : Fragment() {
         val ctx = context ?: return
         val dm = resources.displayMetrics
         val density = dm.density
+        if (isTabletSplit) {
+            val sidePad = (PmAdaptiveMetrics.TABLET_WIDE_HORIZONTAL_PADDING_DP * density).roundToInt()
+            val topPad = topInsetPx + (8 * density).roundToInt()
+            val chromeBottom = bottomInsetPx + (12 * density).roundToInt()
+            val imeBottom = if (imeBottomInsetPx > 0) imeBottomInsetPx + (8 * density).roundToInt() else 0
+            b.faqRoot.setPadding(
+                horizontalSafeInsets.first + sidePad,
+                topPad,
+                horizontalSafeInsets.second + sidePad,
+                maxOf(chromeBottom, imeBottom),
+            )
+            b.faqRecycler.setPadding(0, 0, 0, (12 * density).roundToInt())
+            b.faqSwipeRefresh.setProgressViewOffset(false, 0, (48 * density).roundToInt())
+            return
+        }
+
         val rootW = b.root.width.takeIf { it > 0 } ?: dm.widthPixels
         val rootH = b.root.height.takeIf { it > 0 } ?: dm.heightPixels
         val useTabletWidePad = PmAdaptiveMetrics.shouldUseTabletWideHorizontalPadding(
@@ -212,8 +347,10 @@ class DiscoverFaqSubFragment : Fragment() {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.uiState.collectLatest { state ->
                     binding.faqSwipeRefresh.isRefreshing = state.listLoading && state.items.isNotEmpty()
+                    bindTabletToolbar(state)
                     adapter?.updateState(state)
                     detailSheet?.render(state)
+                    embeddedDetailController?.render(state)
                     askSheet?.render(state)
                     mineSheet?.render(state)
 
@@ -225,8 +362,11 @@ class DiscoverFaqSubFragment : Fragment() {
 
                     val pendingId = viewModel.consumePendingOpenFaqId()
                     if (!pendingId.isNullOrBlank()) {
-                        openDetailSheet(pendingId)
+                        openDetail(pendingId)
+                    } else if (isTabletSplit && state.activeQaId == null && state.items.isNotEmpty()) {
+                        viewModel.openDetail(state.items.first().id)
                     }
+
                     when (viewModel.consumePendingFaqSheet()) {
                         cn.partialy.pm.activity.MainFaqSheetTarget.MY_QUESTIONS -> handleOpenMine()
                         cn.partialy.pm.activity.MainFaqSheetTarget.ASK_QUESTION -> handleOpenAsk()
@@ -234,6 +374,31 @@ class DiscoverFaqSubFragment : Fragment() {
                     }
                 }
             }
+        }
+    }
+
+    private fun bindTabletToolbar(state: DiscoverFaqUiState) {
+        val b = _binding ?: return
+        b.faqTabletMineDot?.isVisible = state.hasRepliedMine
+        val input = b.faqTabletSearchInput ?: return
+        if (input.text?.toString().orEmpty() != state.keyword) {
+            syncingTabletSearchText = true
+            input.setText(state.keyword)
+            input.setSelection(state.keyword.length)
+            syncingTabletSearchText = false
+        }
+        b.faqTabletSearchClear?.isVisible = state.keyword.isNotEmpty()
+    }
+
+    private fun handleEmbeddedInlineAction(binding: PmActionBinding) {
+        val act = activity ?: return
+        val uri = binding.select("android").ifBlank { return }
+        val result = PmActionDispatcher.execute(uri, PmActionDispatcher.Context(activity = act))
+        if (!result.success && result.code != "BUSY" && result.code != "LOGIN_REQUIRED") {
+            PmMessage.error(
+                act,
+                result.message?.takeIf { it.isNotBlank() } ?: act.getString(R.string.common_operation_failed),
+            )
         }
     }
 
@@ -275,13 +440,21 @@ class DiscoverFaqSubFragment : Fragment() {
             onOpenPublicFaq = { publicFaqId ->
                 mineSheet?.dismiss()
                 mineSheet = null
-                openDetailSheet(publicFaqId)
+                openDetail(publicFaqId)
             },
             onDismissed = { mineSheet = null },
         ).also { it.show(viewModel.uiState.value) }
     }
 
-    private fun openDetailSheet(faqId: String) {
+    private fun openDetail(faqId: String) {
+        if (isTabletSplit) {
+            viewModel.openDetail(faqId)
+            val idx = viewModel.uiState.value.items.indexOfFirst { it.id == faqId }
+            if (idx >= 0) {
+                binding.faqRecycler.smoothScrollToPosition(idx)
+            }
+            return
+        }
         val act = activity ?: return
         detailSheet?.dismiss()
         viewModel.openDetail(faqId)
@@ -298,6 +471,8 @@ class DiscoverFaqSubFragment : Fragment() {
     // ==================== RecyclerView Adapter ====================
 
     private class FaqListAdapter(
+        private val showHeader: Boolean,
+        private val tabletSplitMode: Boolean,
         private val onKeywordChanged: (String) -> Unit,
         private val onKeywordSearchSubmit: () -> Unit,
         private val onAskClick: () -> Unit,
@@ -309,6 +484,7 @@ class DiscoverFaqSubFragment : Fragment() {
 
         private var state: DiscoverFaqUiState = DiscoverFaqUiState()
         private var headerHolder: HeaderHolder? = null
+        private val headerOffset: Int get() = if (showHeader) 1 else 0
 
         fun updateState(newState: DiscoverFaqUiState) {
             val prev = state
@@ -319,20 +495,20 @@ class DiscoverFaqSubFragment : Fragment() {
                 prev.listLoadingMore != newState.listLoadingMore ||
                 prev.hasMore != newState.hasMore ||
                 prev.listError != newState.listError ||
-                prev.keyword != newState.keyword
+                prev.keyword != newState.keyword ||
+                (tabletSplitMode && prev.activeQaId != newState.activeQaId)
             ) {
-                notifyItemRangeChanged(1, (itemCount - 1).coerceAtLeast(0))
                 notifyDataSetChanged()
             }
         }
 
         override fun getItemCount(): Int {
             val bodyCount = if (state.items.isEmpty()) 1 else state.items.size + if (state.hasMore) 1 else 0
-            return 1 + bodyCount
+            return headerOffset + bodyCount
         }
 
         override fun getItemViewType(position: Int): Int {
-            if (position == 0) return TYPE_HEADER
+            if (showHeader && position == 0) return TYPE_HEADER
             if (state.items.isEmpty()) return TYPE_STATUS
             if (state.hasMore && position == itemCount - 1) return TYPE_LOAD_MORE
             return TYPE_ITEM
@@ -345,8 +521,8 @@ class DiscoverFaqSubFragment : Fragment() {
                     headerHolder = it
                 }
                 TYPE_STATUS -> StatusHolder(ctx, onRetryClick)
-                TYPE_LOAD_MORE -> LoadMoreHolder(ctx, onLoadMoreClick)
-                else -> ItemHolder(ctx, onItemClick)
+                TYPE_LOAD_MORE -> LoadMoreHolder(ctx, tabletSplitMode, onLoadMoreClick)
+                else -> ItemHolder(ctx, tabletSplitMode, onItemClick)
             }
         }
 
@@ -355,7 +531,10 @@ class DiscoverFaqSubFragment : Fragment() {
                 is HeaderHolder -> holder.bind(state)
                 is StatusHolder -> holder.bind(state)
                 is LoadMoreHolder -> holder.bind(state.listLoadingMore)
-                is ItemHolder -> holder.bind(state.items[position - 1])
+                is ItemHolder -> {
+                    val item = state.items[position - headerOffset]
+                    holder.bind(item, selected = tabletSplitMode && item.id == state.activeQaId)
+                }
             }
         }
 
@@ -383,7 +562,6 @@ class DiscoverFaqSubFragment : Fragment() {
                 )
                 root.setPadding(dp(16), dp(2), dp(16), dp(12))
 
-                // 胶囊搜索框
                 val searchBox = LinearLayout(ctx).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
@@ -446,7 +624,6 @@ class DiscoverFaqSubFragment : Fragment() {
                 searchBox.addView(clearBtn)
                 root.addView(searchBox)
 
-                // 双操作胶囊（我要提问 | 我的提问）
                 val pillsRow = LinearLayout(ctx).apply {
                     orientation = LinearLayout.HORIZONTAL
                     layoutParams = LinearLayout.LayoutParams(
@@ -536,38 +713,63 @@ class DiscoverFaqSubFragment : Fragment() {
 
         private class ItemHolder(
             ctx: Context,
+            private val tabletSplitMode: Boolean,
             private val onItemClick: (QaPublicListItemDto) -> Unit,
         ) : RecyclerView.ViewHolder(FrameLayout(ctx)) {
+            private val cardFrame: FrameLayout
+            private val selectedBar: View
             private val titleView: TextView
             private val officialTag: TextView
             private val askerView: TextView
             private val dateView: TextView
             private val commentGroup: LinearLayout
             private val commentCountView: TextView
+            private val arrowView: ImageView
             private var currentItem: QaPublicListItemDto? = null
+
+            private val surfaceColor = ContextCompat.getColor(ctx, R.color.pm_sheet_surface)
+            private val hairlineColor = ContextCompat.getColor(ctx, R.color.mine_refreshed_hairline)
+            private val brandColor = ContextCompat.getColor(ctx, R.color.mine_refreshed_brand)
+            private val brandSoftColor = ContextCompat.getColor(ctx, R.color.mine_refreshed_brand_soft)
+            private val density = ctx.resources.displayMetrics.density
 
             init {
                 val wrapper = itemView as FrameLayout
-                val density = ctx.resources.displayMetrics.density
                 fun dp(v: Int) = (v * density).roundToInt()
 
                 wrapper.layoutParams = RecyclerView.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                 )
-                wrapper.setPadding(dp(16), 0, dp(16), dp(9))
+                val sidePad = if (tabletSplitMode) 0 else dp(16)
+                wrapper.setPadding(sidePad, 0, sidePad, dp(9))
+
+                cardFrame = FrameLayout(ctx).apply {
+                    isClickable = true
+                    isFocusable = true
+                    clipToOutline = true
+                    setOnClickListener { currentItem?.let(onItemClick) }
+                }
+
+                selectedBar = View(ctx).apply {
+                    isVisible = false
+                    background = GradientDrawable().apply {
+                        cornerRadii = floatArrayOf(0f, 0f, dp(4).toFloat(), dp(4).toFloat(), dp(4).toFloat(), dp(4).toFloat(), 0f, 0f)
+                        setColor(brandColor)
+                    }
+                    layoutParams = FrameLayout.LayoutParams(dp(4), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START).apply {
+                        topMargin = dp(13)
+                        bottomMargin = dp(13)
+                    }
+                }
 
                 val card = LinearLayout(ctx).apply {
                     orientation = LinearLayout.VERTICAL
-                    isClickable = true
-                    isFocusable = true
-                    setPadding(dp(15), dp(14), dp(15), dp(13))
-                    background = GradientDrawable().apply {
-                        cornerRadius = dp(16).toFloat()
-                        setColor(ContextCompat.getColor(ctx, R.color.pm_sheet_surface))
-                        setStroke(dp(1).coerceAtLeast(1), ContextCompat.getColor(ctx, R.color.mine_refreshed_hairline))
-                    }
-                    setOnClickListener { currentItem?.let(onItemClick) }
+                    setPadding(dp(15), dp(13), dp(15), dp(13))
+                    layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                    )
                 }
 
                 val topRow = LinearLayout(ctx).apply {
@@ -579,23 +781,24 @@ class DiscoverFaqSubFragment : Fragment() {
                     )
                 }
                 titleView = TextView(ctx).apply {
-                    textSize = 14.5f
+                    textSize = if (tabletSplitMode) 14f else 14.5f
                     setTypeface(typeface, Typeface.BOLD)
                     setTextColor(ContextCompat.getColor(ctx, R.color.mine_refreshed_text_primary))
                     maxLines = 2
                     ellipsize = TextUtils.TruncateAt.END
                     setLineSpacing(dp(3).toFloat(), 1f)
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                        marginEnd = dp(10)
+                        if (!tabletSplitMode) marginEnd = dp(10)
                     }
                 }
-                val arrow = ImageView(ctx).apply {
+                arrowView = ImageView(ctx).apply {
                     setImageResource(R.drawable.ic_chevron_right_24)
                     setColorFilter(ContextCompat.getColor(ctx, R.color.mine_refreshed_text_tertiary))
+                    isVisible = !tabletSplitMode
                     layoutParams = LinearLayout.LayoutParams(dp(16), dp(16)).apply { topMargin = dp(2) }
                 }
                 topRow.addView(titleView)
-                topRow.addView(arrow)
+                topRow.addView(arrowView)
                 card.addView(topRow)
 
                 val footRow = LinearLayout(ctx).apply {
@@ -616,11 +819,11 @@ class DiscoverFaqSubFragment : Fragment() {
                     text = "官方"
                     textSize = 10f
                     setTypeface(typeface, Typeface.BOLD)
-                    setTextColor(ContextCompat.getColor(ctx, R.color.mine_refreshed_brand))
+                    setTextColor(brandColor)
                     setPadding(dp(6), dp(1), dp(6), dp(1))
                     background = GradientDrawable().apply {
                         cornerRadius = dp(5).toFloat()
-                        setColor(ContextCompat.getColor(ctx, R.color.mine_refreshed_brand_soft))
+                        setColor(brandSoftColor)
                     }
                     layoutParams = LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -663,10 +866,12 @@ class DiscoverFaqSubFragment : Fragment() {
                 footRow.addView(leftMeta)
                 footRow.addView(commentGroup)
                 card.addView(footRow)
-                wrapper.addView(card)
+                cardFrame.addView(card)
+                cardFrame.addView(selectedBar)
+                wrapper.addView(cardFrame)
             }
 
-            fun bind(item: QaPublicListItemDto) {
+            fun bind(item: QaPublicListItemDto, selected: Boolean) {
                 currentItem = item
                 titleView.text = item.title
                 officialTag.isVisible = item.isOfficial
@@ -680,6 +885,15 @@ class DiscoverFaqSubFragment : Fragment() {
                 commentGroup.isVisible = showComments
                 if (showComments) {
                     commentCountView.text = item.commentCount.toString()
+                }
+                selectedBar.isVisible = selected
+                cardFrame.background = GradientDrawable().apply {
+                    cornerRadius = (if (tabletSplitMode) 15f else 16f) * density
+                    setColor(if (selected) brandSoftColor else surfaceColor)
+                    setStroke(
+                        (1f * density).roundToInt().coerceAtLeast(1),
+                        if (selected) ColorUtils.setAlphaComponent(brandColor, 96) else hairlineColor,
+                    )
                 }
             }
         }
@@ -752,6 +966,7 @@ class DiscoverFaqSubFragment : Fragment() {
 
         private class LoadMoreHolder(
             ctx: Context,
+            tabletSplitMode: Boolean,
             onLoadMoreClick: () -> Unit,
         ) : RecyclerView.ViewHolder(FrameLayout(ctx)) {
             private val btn: TextView
@@ -765,7 +980,8 @@ class DiscoverFaqSubFragment : Fragment() {
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                 )
-                wrapper.setPadding(dp(16), dp(4), dp(16), dp(12))
+                val sidePad = if (tabletSplitMode) 0 else dp(16)
+                wrapper.setPadding(sidePad, dp(4), sidePad, dp(12))
                 btn = TextView(ctx).apply {
                     text = "加载更多"
                     textSize = 12.5f

@@ -41,6 +41,7 @@ open class HorizontalSongGridAdapter<T : Any>(
 
     private var showSkeleton = false
     private var containerWidthPx = 0
+    private var fillParentWidth = false
     private val playbackStateDelegate = SongListPlaybackStateDelegate(
         indexOfSong = ::indexOfSong,
         notifyItemChanged = ::notifyItemChanged,
@@ -52,7 +53,15 @@ open class HorizontalSongGridAdapter<T : Any>(
         notifyDataSetChanged()
     }
 
+    /** 宽屏多列纵向网格模式下铺满列宽（MATCH_PARENT），横向多行条带模式保持卡片宽度计算。 */
+    fun setFillParentWidth(enabled: Boolean) {
+        if (fillParentWidth == enabled) return
+        fillParentWidth = enabled
+        notifyDataSetChanged()
+    }
+
     private fun resolveItemWidthPx(view: View): Int {
+        if (fillParentWidth) return ViewGroup.LayoutParams.MATCH_PARENT
         val containerW = containerWidthPx.takeIf { it > 0 }
             ?: (view.parent as? View)?.measuredWidth?.takeIf { it > 0 }
             ?: view.measuredWidth.takeIf { it > 0 }

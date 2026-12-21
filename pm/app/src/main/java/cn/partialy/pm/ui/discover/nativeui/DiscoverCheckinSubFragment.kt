@@ -111,6 +111,11 @@ class DiscoverCheckinSubFragment : Fragment() {
         binding.checkinQuotaIconWrap.background = DiscoverSemanticPalette.iconBackground(ctx, "sky", 10f)
         binding.checkinHistoryTile.background = DiscoverSemanticPalette.cardBackground(ctx, "emerald", 16f)
         binding.checkinHistoryIconWrap.background = DiscoverSemanticPalette.iconBackground(ctx, "emerald", 10f)
+        binding.calendarPanelCard?.background = GradientDrawable().apply {
+            cornerRadius = dp(20).toFloat()
+            setColor(ContextCompat.getColor(ctx, R.color.pm_sheet_surface))
+            setStroke(dp(1).coerceAtLeast(1), ContextCompat.getColor(ctx, R.color.mine_refreshed_hairline))
+        }
 
         val weekdays = listOf("日", "一", "二", "三", "四", "五", "六")
         val tertiary = ContextCompat.getColor(ctx, R.color.mine_refreshed_text_tertiary)
@@ -190,11 +195,12 @@ class DiscoverCheckinSubFragment : Fragment() {
             isLandscape = PmAdaptiveMetrics.isLandscape(ctx),
             density = density,
         )
-        // 内容容器已含 16dp 左右 padding，平板横屏额外补齐 20dp 至首页 36dp 基线。
-        val extraSidePad = if (useTabletWidePad) {
-            dp(PmAdaptiveMetrics.TABLET_WIDE_HORIZONTAL_PADDING_DP - 16)
-        } else {
-            0
+        val isTabletTwoPane = b.calendarPanelCard != null
+        // 手机布局内容容器已含 16dp 左右 padding，平板双栏布局无内置左右 padding，统一对齐 36dp 基线。
+        val extraSidePad = when {
+            isTabletTwoPane -> dp(PmAdaptiveMetrics.TABLET_WIDE_HORIZONTAL_PADDING_DP)
+            useTabletWidePad -> dp(PmAdaptiveMetrics.TABLET_WIDE_HORIZONTAL_PADDING_DP - 16)
+            else -> 0
         }
         val topPad = topInsetPx + dp(8)
         val bottomPad = bottomInsetPx + dp(18)

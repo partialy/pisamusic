@@ -1,5 +1,6 @@
 package cn.partialy.pm.ui.discover.nativeui
 
+import android.graphics.Rect
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -9,7 +10,7 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
 import cn.partialy.pm.action.MusicActionHandlers
@@ -72,6 +73,8 @@ class DiscoverFeedSubFragment : Fragment(), DiscoverBlockCallbacks {
     @Inject lateinit var systemRepository: SystemRepository
 
     private var adapter: DiscoverNativeAdapter? = null
+    private var gridLayoutManager: GridLayoutManager? = null
+    private var tabletWideMode: Boolean = false
     private var listenTogetherSheet: ListenTogetherBottomSheet? = null
     private var topInsetPx: Int = 0
     private var bottomInsetPx: Int = 0
@@ -112,8 +115,46 @@ class DiscoverFeedSubFragment : Fragment(), DiscoverBlockCallbacks {
     private fun setupRecycler() {
         val blockAdapter = DiscoverNativeAdapter(this)
         adapter = blockAdapter
-        binding.discoverRecycler.layoutManager = LinearLayoutManager(requireContext())
+        val lm = GridLayoutManager(requireContext(), 2).apply {
+            spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+                override fun getSpanSize(position: Int): Int =
+                    if (tabletWideMode) blockAdapter.placementAt(position).spanSize else 2
+            }
+        }
+        gridLayoutManager = lm
+        binding.discoverRecycler.layoutManager = lm
         binding.discoverRecycler.adapter = blockAdapter
+        binding.discoverRecycler.addItemDecoration(object : RecyclerView.ItemDecoration() {
+            override fun getItemOffsets(
+                outRect: Rect,
+                view: View,
+                parent: RecyclerView,
+                state: RecyclerView.State,
+            ) {
+                if (!tabletWideMode) {
+                    outRect.set(0, 0, 0, 0)
+                    return
+                }
+                val pos = parent.getChildAdapterPosition(view)
+                if (pos == RecyclerView.NO_POSITION || pos >= blockAdapter.itemCount) {
+                    outRect.set(0, 0, 0, 0)
+                    return
+                }
+                val density = view.resources.displayMetrics.density
+                val halfGap = (7 * density).roundToInt()
+                val placement = blockAdapter.placementAt(pos)
+                val left = if (placement.isPaired && placement.columnIndex == 1) halfGap else 0
+                val right = if (placement.isPaired && placement.columnIndex == 0) halfGap else 0
+                val item = blockAdapter.currentList.getOrNull(pos)
+                val bottom = when (item) {
+                    is DiscoverBlockItem.HotKeywords,
+                    is DiscoverBlockItem.FaqQuick,
+                    -> (14 * density).roundToInt()
+                    else -> 0
+                }
+                outRect.set(left, 0, right, bottom)
+            }
+        })
         binding.discoverRecycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                 val offset = recyclerView.computeVerticalScrollOffset().coerceAtLeast(0)
@@ -173,9 +214,15 @@ class DiscoverFeedSubFragment : Fragment(), DiscoverBlockCallbacks {
             isLandscape = PmAdaptiveMetrics.isLandscape(ctx),
             density = density,
         )
-        // 各积木卡片自身已含 16dp 左右 padding，平板横屏额外补齐 20dp 至首页 36dp 基线。
+        if (tabletWideMode != useTabletWidePad) {
+            tabletWideMode = useTabletWidePad
+            adapter?.setTabletWideMode(useTabletWidePad)
+            b.discoverRecycler.invalidateItemDecorations()
+            gridLayoutManager?.requestLayout()
+        }
+        // 平板横屏各积木已去掉内部 16dp 边距，此处直接应用 36dp 基线；手机端保持积木内部 16dp。
         val extraSidePad = if (useTabletWidePad) {
-            ((PmAdaptiveMetrics.TABLET_WIDE_HORIZONTAL_PADDING_DP - 16) * density).roundToInt()
+            (PmAdaptiveMetrics.TABLET_WIDE_HORIZONTAL_PADDING_DP * density).roundToInt()
         } else {
             0
         }
@@ -196,7 +243,8 @@ class DiscoverFeedSubFragment : Fragment(), DiscoverBlockCallbacks {
                 viewModel.uiState.collectLatest { state ->
                     binding.discoverSwipeRefresh.isRefreshing = state.refreshing
                     val blocks = DiscoverBlockItem.buildBlocks(state)
-                    adapter?.submitList(blocks)
+                    adapter?.submitBlocks(blocks)
+                    binding.discoverRecycler.invalidateItemDecorations()
                 }
             }
         }

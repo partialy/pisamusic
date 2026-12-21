@@ -28,6 +28,7 @@ internal class NewSongsHolder(
 
     private var currentQueue: List<SongInfo> = emptyList()
     private var lastRenderedSource: String? = null
+    private var appliedTabletWide: Boolean? = null
 
     private val songGridAdapter = HorizontalSongGridAdapter.forSongs(
         isLiked = isLiked,
@@ -45,11 +46,17 @@ internal class NewSongsHolder(
         }
     }
 
-    fun bind(item: DiscoverBlockItem.NewSongs, playbackState: SongListPlaybackState) {
+    fun bind(
+        item: DiscoverBlockItem.NewSongs,
+        playbackState: SongListPlaybackState,
+        tabletWideMode: Boolean = false,
+    ) {
         val ctx = binding.root.context
         val density = ctx.resources.displayMetrics.density
         val brand = ContextCompat.getColor(ctx, R.color.mine_refreshed_brand)
         val border = ContextCompat.getColor(ctx, R.color.mine_refreshed_hairline)
+
+        applyLayoutModeIfNeeded(tabletWideMode, density)
 
         binding.newSongsSectionBar.background = DiscoverSemanticPalette.pillBackground(brand)
 
@@ -99,6 +106,7 @@ internal class NewSongsHolder(
         } else {
             item.songs.filter { it.sourceKey == activeSource }
         }).map { it.song }
+        val displaySongs = if (tabletWideMode) filteredSongs.take(TABLET_GRID_MAX_ITEMS) else filteredSongs
         currentQueue = filteredSongs
 
         binding.btnPlayAllNewSongs.isVisible = filteredSongs.isNotEmpty()
@@ -110,11 +118,39 @@ internal class NewSongsHolder(
         lastRenderedSource = activeSource
 
         songGridAdapter.updatePlaybackState(playbackState)
-        songGridAdapter.submitList(filteredSongs) {
-            if (sourceChanged) {
+        songGridAdapter.submitList(displaySongs) {
+            if (sourceChanged && !tabletWideMode) {
                 binding.newSongsRecycler.scrollToPosition(0)
             }
         }
+    }
+
+    private fun applyLayoutModeIfNeeded(tabletWideMode: Boolean, density: Float) {
+        if (appliedTabletWide == tabletWideMode) return
+        appliedTabletWide = tabletWideMode
+        val ctx = binding.root.context
+        val headerRow = binding.root.getChildAt(0)
+        val filterScroll = binding.root.getChildAt(1)
+        val sidePad = if (tabletWideMode) 0 else (16 * density).toInt()
+        headerRow?.setPadding(sidePad, 0, sidePad, 0)
+        filterScroll?.setPadding(sidePad, 0, sidePad, 0)
+
+        val rv = binding.newSongsRecycler
+        val lp = rv.layoutParams
+        if (tabletWideMode) {
+            rv.layoutManager = GridLayoutManager(ctx, TABLET_GRID_COLUMNS, RecyclerView.VERTICAL, false)
+            rv.setPadding(0, 0, 0, 0)
+            lp.height = ViewGroup.LayoutParams.WRAP_CONTENT
+            rv.layoutParams = lp
+            songGridAdapter.setFillParentWidth(true)
+        } else {
+            rv.layoutManager = GridLayoutManager(ctx, GRID_ROW_COUNT, RecyclerView.HORIZONTAL, false)
+            rv.setPadding((4 * density).toInt(), 0, (8 * density).toInt(), 0)
+            lp.height = ctx.resources.getDimensionPixelSize(R.dimen.discover_new_songs_rv_height)
+            rv.layoutParams = lp
+            songGridAdapter.setFillParentWidth(false)
+        }
+        rv.recycledViewPool.clear()
     }
 
     fun updatePlaybackState(state: SongListPlaybackState) {
@@ -127,5 +163,7 @@ internal class NewSongsHolder(
 
     private companion object {
         const val GRID_ROW_COUNT = 4
+        const val TABLET_GRID_COLUMNS = 3
+        const val TABLET_GRID_MAX_ITEMS = 9
     }
 }

@@ -19,9 +19,15 @@ internal class ListeningDigestHolder(
     private val onLoginClick: () -> Unit,
 ) : RecyclerView.ViewHolder(binding.root) {
 
-    fun bind(item: DiscoverBlockItem.ListeningDigest) {
+    fun bind(item: DiscoverBlockItem.ListeningDigest, tabletWideMode: Boolean = false, paired: Boolean = false) {
         val ctx = binding.root.context
         val density = ctx.resources.displayMetrics.density
+        val sidePad = if (tabletWideMode) 0 else (16 * density).toInt()
+        binding.root.setPadding(sidePad, 0, sidePad, (14 * density).toInt())
+        val cardPad = ((if (tabletWideMode) 18 else 15) * density).toInt()
+        binding.listeningDigestCard.setPadding(cardPad, cardPad, cardPad, cardPad)
+        // 平板宽屏配对时与左侧「萤火计划」统一 296dp 最小高度，确保登录/游客态双卡底边齐平。
+        binding.listeningDigestCard.minimumHeight = if (tabletWideMode && paired) (296 * density).toInt() else 0
         val violet = DiscoverSemanticPalette.tone(ctx, "violet")
 
         binding.listeningDigestCard.background = DiscoverSemanticPalette.cardBackground(ctx, "violet", 16f)

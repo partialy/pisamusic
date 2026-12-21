@@ -115,7 +115,9 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
         color = Color.TRANSPARENT
     }
 
+    private val tabSlots = mutableListOf<FrameLayout>()
     private val labels = mutableListOf<TextView>()
+    private val badgeDots = mutableListOf<View>()
     private var selectedIndex = 0
     private var indicatorAnimator: ValueAnimator? = null
     private var indicatorInitialized = false
@@ -206,7 +208,9 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
         stopIndicatorAnimation()
         stopDropletPhysicsLoop()
         row.removeAllViews()
+        tabSlots.clear()
         labels.clear()
+        badgeDots.clear()
         titles.forEachIndexed { idx, title ->
             val tv = TextView(context).apply {
                 text = title
@@ -222,9 +226,32 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
                 val normalW = tp.measureText(title)
                 minWidth = ceil(maxOf(boldW, normalW)).toInt() + labelPadPx * 2
             }
+            val dot = View(context).apply {
+                setBackgroundResource(R.drawable.bg_sidebar_red_dot)
+                visibility = GONE
+                isClickable = false
+                isFocusable = false
+            }
+            val slot = FrameLayout(context).apply {
+                clipChildren = false
+                clipToPadding = false
+                addView(
+                    tv,
+                    LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT, Gravity.CENTER),
+                )
+                addView(
+                    dot,
+                    LayoutParams(dp(6f), dp(6f), Gravity.TOP or Gravity.END).apply {
+                        topMargin = dp(5f)
+                        marginEnd = dp(6f)
+                    },
+                )
+            }
+            tabSlots.add(slot)
             labels.add(tv)
+            badgeDots.add(dot)
             row.addView(
-                tv,
+                slot,
                 LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT).apply {
                     if (idx > 0) marginStart = dp(2f)
                 },
@@ -236,6 +263,17 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
         updateTextStyles(this.selectedIndex)
         requestLayout()
         post { snapIndicatorToIndex(this.selectedIndex) }
+    }
+
+    /** 控制指定 Tab 右上角小红点（如发现页「签到」今日未签提示），不影响槽位宽度与水滴物理几何。 */
+    fun setTabBadgeVisible(index: Int, visible: Boolean) {
+        val dot = badgeDots.getOrNull(index) ?: return
+        val targetVis = if (visible) VISIBLE else GONE
+        if (dot.visibility == targetVis) return
+        dot.visibility = targetVis
+        if (isLiquidGlassActive() && liquidDroplet.visibility == VISIBLE) {
+            liquidDroplet.invalidate()
+        }
     }
 
     fun setHostActive(active: Boolean) {
@@ -344,8 +382,8 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
             stopIndicatorAnimation()
             indicatorOffsetDirty = true
             if (isLiquidGlassActive()) {
-                if (!isFingerDragging && labels.isNotEmpty() && ValueAnimator.areAnimatorsEnabled()) {
-                    val cur = labels.getOrNull(selectedIndex) ?: labels.first()
+                if (!isFingerDragging && tabSlots.isNotEmpty() && ValueAnimator.areAnimatorsEnabled()) {
+                    val cur = tabSlots.getOrNull(selectedIndex) ?: tabSlots.first()
                     if (cur.width > 0) {
                         val (minCx, maxCx) = computeCenterBounds(cur.width.toFloat())
                         dropletPhysics.onDragStart(
@@ -371,13 +409,13 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
 
     /** ViewPager2 手势拖动期间实时插值水滴位置、宽度、速度与文字色。 */
     fun setPagerScrollProgress(progress: Float) {
-        if (labels.isEmpty() || isFingerDragging) return
-        val clamped = progress.coerceIn(0f, labels.lastIndex.toFloat())
+        if (tabSlots.isEmpty() || isFingerDragging) return
+        val clamped = progress.coerceIn(0f, tabSlots.lastIndex.toFloat())
         val leftIdx = floor(clamped).toInt()
         val rightIdx = ceil(clamped).toInt()
         val fraction = clamped - leftIdx
-        val leftView = labels[leftIdx]
-        val rightView = labels[rightIdx]
+        val leftView = tabSlots[leftIdx]
+        val rightView = tabSlots[rightIdx]
         if (leftView.width <= 0 || rightView.width <= 0) return
 
         indicatorOffsetDirty = true
@@ -428,7 +466,7 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
         updateTextStyles(target)
 
         if (isLiquidGlassActive()) {
-            val targetView = labels[target]
+            val targetView = tabSlots[target]
             if (targetView.width > 0) {
                 dropletPhysics.onReleaseTo(
                     targetCenterX = (targetView.left + targetView.right) * 0.5f,
@@ -450,7 +488,7 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
         unregisterLightSensor()
         recycleVelocityTracker()
         indicatorView.animate().cancel()
-        labels.forEach { it.animate().cancel() }
+        tabSlots.forEach { it.animate().cancel() }
         liquidDroplet.release()
         glassView.bindBackdropSource(null)
     }
@@ -519,13 +557,13 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
         val indW = if (lastAppliedIndicatorW > 0) {
             lastAppliedIndicatorW
         } else {
-            labels.getOrNull(selectedIndex)?.width ?: 0
+            tabSlots.getOrNull(selectedIndex)?.width ?: 0
         }
         indicatorView.layout(0, insetPx, indW, insetPx + indH)
         indicatorView.pivotX = indW * 0.5f
         indicatorView.pivotY = indH * 0.5f
 
-        val targetWidth = labels.getOrNull(selectedIndex)?.width ?: 0
+        val targetWidth = tabSlots.getOrNull(selectedIndex)?.width ?: 0
         if (!indicatorInitialized && targetWidth > 0) {
             snapIndicatorToIndex(selectedIndex)
         } else if (
@@ -634,25 +672,25 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
     }
 
     private fun computeCenterBounds(pillWidth: Float): Pair<Float, Float> {
-        val first = labels.first()
-        val last = labels.last()
+        val first = tabSlots.first()
+        val last = tabSlots.last()
         val minCx = first.left + pillWidth * 0.5f
         val maxCx = (last.right - pillWidth * 0.5f).coerceAtLeast(minCx)
         return minCx to maxCx
     }
 
     private fun interpolateWidthAtX(fingerX: Float): Float {
-        val centers = labels.map { (it.left + it.right) * 0.5f }
-        if (fingerX <= centers.first()) return labels.first().width.toFloat().coerceAtLeast(1f)
-        if (fingerX >= centers.last()) return labels.last().width.toFloat().coerceAtLeast(1f)
+        val centers = tabSlots.map { (it.left + it.right) * 0.5f }
+        if (fingerX <= centers.first()) return tabSlots.first().width.toFloat().coerceAtLeast(1f)
+        if (fingerX >= centers.last()) return tabSlots.last().width.toFloat().coerceAtLeast(1f)
         for (i in 0 until centers.lastIndex) {
             if (fingerX >= centers[i] && fingerX <= centers[i + 1]) {
                 val span = (centers[i + 1] - centers[i]).coerceAtLeast(1f)
                 val t = ((fingerX - centers[i]) / span).coerceIn(0f, 1f)
-                return (labels[i].width + (labels[i + 1].width - labels[i].width) * t).coerceAtLeast(1f)
+                return (tabSlots[i].width + (tabSlots[i + 1].width - tabSlots[i].width) * t).coerceAtLeast(1f)
             }
         }
-        return labels.first().width.toFloat().coerceAtLeast(1f)
+        return tabSlots.first().width.toFloat().coerceAtLeast(1f)
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -675,7 +713,7 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
                         dropletPhysics.onPressDown(atCurrentTab = true)
                         startDropletPhysicsLoop()
                     } else {
-                        animateLabelPress(labels[hit], pressed = true)
+                        animateLabelPress(tabSlots[hit], pressed = true)
                     }
                     v.parent?.requestDisallowInterceptTouchEvent(true)
                     return@setOnTouchListener true
@@ -730,7 +768,7 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
                         indicatorOffsetDirty = false
                         updateTextStyles(target)
                         if (isLiquidGlassActive()) {
-                            val tv = labels[target]
+                            val tv = tabSlots[target]
                             if (tv.width > 0) {
                                 dropletPhysics.onReleaseTo(
                                     targetCenterX = (tv.left + tv.right) * 0.5f,
@@ -755,7 +793,7 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
                         if (!isLiquidGlassActive()) {
                             animateJellyScale(active = false)
                         } else if (initialDown == selectedIndex) {
-                            val tv = labels[selectedIndex]
+                            val tv = tabSlots[selectedIndex]
                             if (tv.width > 0) {
                                 dropletPhysics.onReleaseTo(
                                     targetCenterX = (tv.left + tv.right) * 0.5f,
@@ -802,7 +840,7 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
         isFingerDragging = false
         resetAllLabelPressScales()
         if (isLiquidGlassActive()) {
-            val tv = labels.getOrNull(selectedIndex)
+            val tv = tabSlots.getOrNull(selectedIndex)
             if (tv != null && tv.width > 0) {
                 dropletPhysics.onReleaseTo(
                     targetCenterX = (tv.left + tv.right) * 0.5f,
@@ -826,8 +864,8 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
     }
 
     private fun updateDraggedIndicator(fingerX: Float) {
-        val first = labels.first()
-        val last = labels.last()
+        val first = tabSlots.first()
+        val last = tabSlots.last()
         val pillW = interpolateWidthAtX(fingerX)
 
         if (isLiquidGlassActive()) {
@@ -858,7 +896,7 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
     }
 
     private fun snapIndicatorToIndex(index: Int) {
-        val target = labels.getOrNull(index) ?: return
+        val target = tabSlots.getOrNull(index) ?: return
         if (target.width <= 0) return
         if (isLiquidGlassActive()) {
             dropletPhysics.snapTo((target.left + target.right) * 0.5f, target.width.toFloat())
@@ -871,7 +909,7 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
     }
 
     private fun animateIndicatorToIndex(index: Int, withJellyPulse: Boolean = true) {
-        val target = labels.getOrNull(index) ?: return
+        val target = tabSlots.getOrNull(index) ?: return
         if (target.width <= 0 || !ValueAnimator.areAnimatorsEnabled()) {
             snapIndicatorToIndex(index)
             return
@@ -964,9 +1002,9 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
     }
 
     private fun resetAllLabelPressScales() {
-        labels.forEach { tv ->
-            if (tv.scaleX != 1f || tv.scaleY != 1f) {
-                animateLabelPress(tv, pressed = false)
+        tabSlots.forEach { slot ->
+            if (slot.scaleX != 1f || slot.scaleY != 1f) {
+                animateLabelPress(slot, pressed = false)
             }
         }
     }
@@ -993,13 +1031,13 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
     }
 
     private fun findDirectIndexAtX(x: Float): Int =
-        labels.indexOfFirst { tv -> tv.width > 0 && x >= tv.left && x <= tv.right }
+        tabSlots.indexOfFirst { slot -> slot.width > 0 && x >= slot.left && x <= slot.right }
 
     private fun findNearestIndexAtX(x: Float): Int {
         var bestIdx = -1
         var bestDist = Float.MAX_VALUE
-        labels.forEachIndexed { idx, tv ->
-            val center = (tv.left + tv.right) * 0.5f
+        tabSlots.forEachIndexed { idx, slot ->
+            val center = (slot.left + slot.right) * 0.5f
             val dist = abs(x - center)
             if (dist < bestDist) {
                 bestDist = dist
