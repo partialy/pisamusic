@@ -3,7 +3,7 @@
   "private": true,
   "author": "Partial",
   "description": "PisaMusic",
-  "version": "3.5.1",
+  "version": "3.6.0",
   "type": "module",
   "main": "out/main/main.js",
   "scripts": {
