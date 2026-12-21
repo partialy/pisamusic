@@ -75,7 +75,7 @@ class ThirdPartyPlaylistImportActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = LayoutPmBatchSelectionBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
 
         batchController = PmBatchSelectionController(
             binding = binding,
@@ -505,8 +505,10 @@ class ThirdPartyPlaylistImportActivity : BaseActivity() {
         private const val STATE_SELECTED_KEYS = "third_party_selected_keys"
 
         fun start(context: Context) {
-            context.startActivity(Intent(context, ThirdPartyPlaylistImportActivity::class.java))
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(
+                context,
+                Intent(context, ThirdPartyPlaylistImportActivity::class.java),
+            )
         }
     }
 }

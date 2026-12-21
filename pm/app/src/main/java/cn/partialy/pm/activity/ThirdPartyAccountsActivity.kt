@@ -312,14 +312,24 @@ class ThirdPartyAccountsActivity : BaseActivity() {
         val webFallback: (() -> Unit)? = when (type) {
             SongType.WY -> {
                 {
-                    login.launch(WyWebPlaylistLoginActivity.loginIntent(this))
-                    PlaylistLoginNavTransitions.applyOpenFromCaller(this)
+                    val intent = WyWebPlaylistLoginActivity.loginIntent(this)
+                    if (AppActivityTransitions.canOpenDrawer(this)) {
+                        AppActivityTransitions.launchDrawerPage(this, login, intent)
+                    } else {
+                        login.launch(intent)
+                        PlaylistLoginNavTransitions.applyOpenFromCaller(this)
+                    }
                 }
             }
             SongType.QQ -> {
                 {
-                    login.launch(WyWebPlaylistLoginActivity.loginIntent(this, WebMusicLoginSource.QQ))
-                    PlaylistLoginNavTransitions.applyOpenFromCaller(this)
+                    val intent = WyWebPlaylistLoginActivity.loginIntent(this, WebMusicLoginSource.QQ)
+                    if (AppActivityTransitions.canOpenDrawer(this)) {
+                        AppActivityTransitions.launchDrawerPage(this, login, intent)
+                    } else {
+                        login.launch(intent)
+                        PlaylistLoginNavTransitions.applyOpenFromCaller(this)
+                    }
                 }
             }
             else -> null

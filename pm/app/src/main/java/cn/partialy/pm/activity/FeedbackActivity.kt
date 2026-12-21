@@ -261,12 +261,7 @@ class FeedbackActivity : BaseActivity() {
     }
 
     private fun launchLogin() {
-        val intent = LoginActivity.createIntent(this, preferDrawer = isInActivityDrawer)
-        if (isInActivityDrawer) {
-            AppActivityTransitions.launchDrawerPage(this, loginLauncher, intent)
-        } else {
-            loginLauncher.launch(intent)
-        }
+        AppActivityTransitions.launchDrawerPage(this, loginLauncher, LoginActivity.createIntent(this))
     }
 
     private fun isLoggedIn(): Boolean = AccountSessionStore.read(this).loggedIn

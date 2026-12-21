@@ -79,7 +79,7 @@ internal class ArtistAlbumDetailActivity : BaseDownloadActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityArtistAlbumDetailBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
 
         val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = !dark, lightNavigationBarIcons = !dark)
@@ -480,7 +480,7 @@ internal class ArtistAlbumDetailActivity : BaseDownloadActivity() {
         private const val EXTRA_COUNT = "count"
 
         fun start(context: Context, album: ArtistAlbum) {
-            AppActivityTransitions.startMiniPlayerPage(
+            AppActivityTransitions.startDrawerPage(
                 context,
                 Intent(context, ArtistAlbumDetailActivity::class.java).apply {
                     putExtra(EXTRA_SOURCE, album.key.source.name)
@@ -490,6 +490,7 @@ internal class ArtistAlbumDetailActivity : BaseDownloadActivity() {
                     putExtra(EXTRA_RELEASE, album.releaseDate)
                     putExtra(EXTRA_COUNT, album.trackCount ?: -1L)
                 },
+                useMiniPlayerTransition = true,
             )
         }
     }

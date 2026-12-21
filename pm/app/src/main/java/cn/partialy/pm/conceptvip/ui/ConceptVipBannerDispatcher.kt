@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import androidx.activity.ComponentActivity
+import cn.partialy.pm.activity.AppActivityTransitions
 import cn.partialy.pm.activity.ConceptVipActivity
 import cn.partialy.pm.conceptvip.checkin.ConceptVipCheckinOutcome
 import cn.partialy.pm.ui.banner.BannerPriority
@@ -142,7 +143,8 @@ internal object ConceptVipBannerDispatcher {
             spec = spec,
             onClick = {
                 if (activity !is ConceptVipActivity) {
-                    activity.startActivity(
+                    AppActivityTransitions.startDrawerPage(
+                        activity,
                         Intent(activity, ConceptVipActivity::class.java)
                             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
                     )

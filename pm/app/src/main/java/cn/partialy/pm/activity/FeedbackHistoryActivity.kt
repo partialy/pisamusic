@@ -136,7 +136,7 @@ class FeedbackHistoryActivity : BaseActivity() {
             loadFirstPage()
         } else {
             PmMessage.info(this, getString(R.string.feedback_login_required_history))
-            loginLauncher.launch(Intent(this, LoginActivity::class.java))
+            AppActivityTransitions.launchDrawerPage(this, loginLauncher, LoginActivity.createIntent(this))
         }
         lifecycleScope.launch {
             FeedbackUnreadStore.confirmed.collect {

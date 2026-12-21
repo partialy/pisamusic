@@ -7,19 +7,16 @@ import android.util.Log
 import androidx.window.embedding.ActivityFilter
 import androidx.window.embedding.ActivityRule
 import androidx.window.embedding.DividerAttributes
-import androidx.window.embedding.EmbeddingAspectRatio
 import androidx.window.embedding.EmbeddingRule
 import androidx.window.embedding.RuleController
 import androidx.window.embedding.SplitAttributes
 import androidx.window.embedding.SplitController
-import androidx.window.embedding.SplitPairFilter
-import androidx.window.embedding.SplitPairRule
-import androidx.window.embedding.SplitRule
 import cn.partialy.pm.activity.AccountAssistActivity
 import cn.partialy.pm.activity.AccountProfileActivity
 import cn.partialy.pm.activity.AppearanceSettingsActivity
 import cn.partialy.pm.activity.ArtistAlbumDetailActivity
 import cn.partialy.pm.activity.ArtistProfileActivity
+import cn.partialy.pm.activity.ArtistSongBatchActivity
 import cn.partialy.pm.activity.AudioAnalysisActivity
 import cn.partialy.pm.activity.AudioEffectAdvancedActivity
 import cn.partialy.pm.activity.AudioEffectModuleActivity
@@ -28,8 +25,8 @@ import cn.partialy.pm.activity.AudioEffectsActivity
 import cn.partialy.pm.activity.BluetoothLyricDevicesActivity
 import cn.partialy.pm.activity.BluetoothLyricSettingsActivity
 import cn.partialy.pm.activity.CacheManagementActivity
-import cn.partialy.pm.activity.CloudMusicSubmissionActivity
 import cn.partialy.pm.activity.CloudMusicSearchActivity
+import cn.partialy.pm.activity.CloudMusicSubmissionActivity
 import cn.partialy.pm.activity.ConceptVipActivity
 import cn.partialy.pm.activity.CredentialContributionLoginActivity
 import cn.partialy.pm.activity.CustomSourceActivity
@@ -51,16 +48,21 @@ import cn.partialy.pm.activity.ImConversationListActivity
 import cn.partialy.pm.activity.LabsSettingsActivity
 import cn.partialy.pm.activity.LanLinkActivity
 import cn.partialy.pm.activity.ListeningFootprintActivity
+import cn.partialy.pm.activity.LocalMediaMatchActivity
 import cn.partialy.pm.activity.LocalMusicActivity
+import cn.partialy.pm.activity.LocalMusicEditActivity
+import cn.partialy.pm.activity.LocalMusicScanActivity
 import cn.partialy.pm.activity.LocalPlaylistDetailActivity
 import cn.partialy.pm.activity.LocalPlaylistManagementActivity
+import cn.partialy.pm.activity.LocalPlaylistSongManagementActivity
 import cn.partialy.pm.activity.LogCenterActivity
 import cn.partialy.pm.activity.LoginActivity
+import cn.partialy.pm.activity.LovedSongsManagementActivity
 import cn.partialy.pm.activity.LovedSongsPlaylistActivity
 import cn.partialy.pm.activity.LyricColorPresetsActivity
 import cn.partialy.pm.activity.LyricSettingsActivity
-import cn.partialy.pm.activity.MainActivity
 import cn.partialy.pm.activity.MusicServicePlaylistDetailActivity
+import cn.partialy.pm.activity.OnlinePlaylistBatchActivity
 import cn.partialy.pm.activity.PermissionSettingsActivity
 import cn.partialy.pm.activity.PlaybackCacheSongsActivity
 import cn.partialy.pm.activity.PlaybackSettingsActivity
@@ -68,13 +70,14 @@ import cn.partialy.pm.activity.PlayerActivity
 import cn.partialy.pm.activity.PlayerSettingsActivity
 import cn.partialy.pm.activity.PlayerThemeActivity
 import cn.partialy.pm.activity.PlaylistDetailActivity
+import cn.partialy.pm.activity.PlaylistEditActivity
+import cn.partialy.pm.activity.PlaylistImportActivity
 import cn.partialy.pm.activity.PlaylistManagementActivity
 import cn.partialy.pm.activity.PortraitCaptureActivity
 import cn.partialy.pm.activity.SearchActivity
 import cn.partialy.pm.activity.ServiceInterceptActivity
 import cn.partialy.pm.activity.SettingsActivity
 import cn.partialy.pm.activity.ShareDetailActivity
-import cn.partialy.pm.activity.SidebarConversationsActivity
 import cn.partialy.pm.activity.SidebarLoginActivity
 import cn.partialy.pm.activity.SidebarSettingsActivity
 import cn.partialy.pm.activity.SongCommentsActivity
@@ -82,6 +85,7 @@ import cn.partialy.pm.activity.SplashActivity
 import cn.partialy.pm.activity.StatusBarLyricSettingsActivity
 import cn.partialy.pm.activity.ThirdPartyAccountsActivity
 import cn.partialy.pm.activity.ThirdPartyFavoritesActivity
+import cn.partialy.pm.activity.ThirdPartyPlaylistImportActivity
 import cn.partialy.pm.activity.WebContentActivity
 import cn.partialy.pm.activity.WyPlaylistDetailActivity
 import cn.partialy.pm.activity.WyPlaylistLoginActivity
@@ -96,9 +100,10 @@ import cn.partialy.pm.notification.NotificationCenterActivity
 import cn.partialy.pm.ui.imageeditor.PmImageEditorActivity
 
 /**
- * P1 大屏平行双栏（Jetpack Activity Embedding）：
- * - 仅平板/折叠屏横屏（w >= 680dp 且 sw >= 600dp 且非竖屏）生效
- * - 手机竖屏、手机横屏、平板竖屏均不触发分栏，沿用原手机布局
+ * 大屏 Activity Embedding 规则：
+ * - 全站常规二级页面统一通过右侧 430dp 透明抽屉展开；
+ * - 「联系作者 / 消息」采用单 Activity 内嵌 Fragment 的微信式左右双栏（不依赖系统 TaskFragment 分屏，杜绝闪屏与占位竞态）；
+ * - 所有页面统一登记 `alwaysExpand`，防止厂商平行视界或系统分栏规则干扰抽屉与内部分栏。
  */
 object PmActivityEmbedding {
 
@@ -138,7 +143,7 @@ object PmActivityEmbedding {
                 }
             }
         }.onFailure { error ->
-            Log.w(TAG, "初始化平行双栏规则失败，回退单栏模式: ${error.javaClass.simpleName}: ${error.message}", error)
+            Log.w(TAG, "初始化大屏窗口规则失败，回退默认模式: ${error.javaClass.simpleName}: ${error.message}", error)
         }
     }
 
@@ -146,59 +151,19 @@ object PmActivityEmbedding {
         val pkg = context.packageName
         fun component(clazz: Class<*>): ComponentName = ComponentName(pkg, clazz.name)
 
-        // AndroidX DividerAttributes 要求分隔线颜色必须严格不透明（alpha == 255）
-        val isNight = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-            Configuration.UI_MODE_NIGHT_YES
-        val splitDivider = buildDividerAttributes(isNight)
-
-        fun buildSplitAttributes(primaryRatio: Float): SplitAttributes = SplitAttributes.Builder()
-            .setSplitType(SplitAttributes.SplitType.ratio(primaryRatio))
-            .setLayoutDirection(SplitAttributes.LayoutDirection.LOCALE)
-            .setDividerAttributes(splitDivider)
-            .build()
-
-        fun splitPairRule(
-            tag: String,
-            primary: Class<*>,
-            secondaries: List<Class<*>>,
-            primaryRatio: Float,
-        ): SplitPairRule {
-            val primaryComp = component(primary)
-            val filters = secondaries.map { secondary ->
-                SplitPairFilter(primaryComp, component(secondary), null)
-            }.toSet()
-            return SplitPairRule.Builder(filters)
-                .setTag(tag)
-                .setMinWidthDp(PmAdaptiveMetrics.SPLIT_MIN_WIDTH_DP)
-                .setMinSmallestWidthDp(PmAdaptiveMetrics.SPLIT_MIN_SMALLEST_WIDTH_DP)
-                .setMaxAspectRatioInPortrait(EmbeddingAspectRatio.ALWAYS_DISALLOW)
-                .setClearTop(true)
-                .setFinishPrimaryWithSecondary(SplitRule.FinishBehavior.NEVER)
-                .setFinishSecondaryWithPrimary(SplitRule.FinishBehavior.ALWAYS)
-                .setDefaultSplitAttributes(buildSplitAttributes(primaryRatio))
-                .build()
-        }
-
-        val mainSecondaries = listOf(
-            ArtistAlbumDetailActivity::class.java,
-            ListeningFootprintActivity::class.java,
-            ShareDetailActivity::class.java,
-            HomePlaylistExploreActivity::class.java,
-            HomePlaylistListActivity::class.java,
-            SongCommentsActivity::class.java,
-        )
-
-        val imSecondaries = listOf(
+        val alwaysExpandActivities = listOf(
+            ImConversationListActivity::class.java,
             ImChatActivity::class.java,
             ImArchivedConversationsActivity::class.java,
-        )
-
-        val alwaysExpandActivities = listOf(
             PlaylistDetailActivity::class.java,
             WyPlaylistDetailActivity::class.java,
             MusicServicePlaylistDetailActivity::class.java,
             LocalPlaylistDetailActivity::class.java,
+            PlaylistEditActivity::class.java,
             LocalPlaylistManagementActivity::class.java,
+            LocalPlaylistSongManagementActivity::class.java,
+            OnlinePlaylistBatchActivity::class.java,
+            LovedSongsManagementActivity::class.java,
             PlaylistManagementActivity::class.java,
             SearchActivity::class.java,
             LovedSongsPlaylistActivity::class.java,
@@ -206,14 +171,25 @@ object PmActivityEmbedding {
             FavoriteArtistsActivity::class.java,
             FavoritePlaylistsActivity::class.java,
             LocalMusicActivity::class.java,
+            LocalMusicScanActivity::class.java,
+            LocalMusicEditActivity::class.java,
+            LocalMediaMatchActivity::class.java,
             DownloadManagementActivity::class.java,
             ArtistProfileActivity::class.java,
+            ArtistAlbumDetailActivity::class.java,
+            ArtistSongBatchActivity::class.java,
+            ListeningFootprintActivity::class.java,
+            ShareDetailActivity::class.java,
+            SongCommentsActivity::class.java,
+            HomePlaylistExploreActivity::class.java,
+            HomePlaylistListActivity::class.java,
             CloudMusicSearchActivity::class.java,
             CloudMusicSubmissionActivity::class.java,
             AccountProfileActivity::class.java,
             ThirdPartyAccountsActivity::class.java,
+            ThirdPartyPlaylistImportActivity::class.java,
+            PlaylistImportActivity::class.java,
             SidebarLoginActivity::class.java,
-            SidebarConversationsActivity::class.java,
             SidebarSettingsActivity::class.java,
             SettingsActivity::class.java,
             NotificationCenterActivity::class.java,
@@ -272,20 +248,6 @@ object PmActivityEmbedding {
             .setAlwaysExpand(true)
             .build()
 
-        return linkedSetOf(
-            alwaysExpandRule,
-            splitPairRule(
-                tag = "pm_main_detail_split",
-                primary = MainActivity::class.java,
-                secondaries = mainSecondaries,
-                primaryRatio = 0.42f,
-            ),
-            splitPairRule(
-                tag = "pm_im_split",
-                primary = ImConversationListActivity::class.java,
-                secondaries = imSecondaries,
-                primaryRatio = 0.38f,
-            ),
-        )
+        return linkedSetOf(alwaysExpandRule)
     }
 }
