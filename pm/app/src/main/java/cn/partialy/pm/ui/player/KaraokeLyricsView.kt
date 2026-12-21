@@ -68,6 +68,14 @@ class KaraokeLyricsView @JvmOverloads constructor(
             invalidate()
         }
 
+    /** 纯 GPU 垂直中心偏移（像素）：仅触发 invalidate，不触发 requestLayout，用于纯歌词展开/收起时平滑重居中。 */
+    var verticalCenterOffsetPx: Float = 0f
+        set(value) {
+            if (abs(field - value) < 0.25f) return
+            field = value
+            invalidate()
+        }
+
     private val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.LEFT
     }
@@ -547,7 +555,8 @@ class KaraokeLyricsView @JvmOverloads constructor(
         val isBrowsingMode = browseController.isBrowsing
         val interlude = activeInterlude.takeUnless { isBrowsingMode }
         val centerTextSize = if (interlude == null) currentTextSize else normalTextSize
-        val centerBaseline = height / 2f - layoutEngine.textCenterOffset(paint, centerTextSize)
+        val effectiveCenterY = height / 2f + verticalCenterOffsetPx
+        val centerBaseline = effectiveCenterY - layoutEngine.textCenterOffset(paint, centerTextSize)
         val renderer = renderers.get(effectConfig.styleId)
         val selectedExtraPadding = renderer.extraVerticalPaddingPx(
             config = effectConfig,
@@ -663,7 +672,7 @@ class KaraokeLyricsView @JvmOverloads constructor(
                         animate = animateInterludes,
                         alignment = style.alignment,
                         anchorX = pivotX,
-                        centerY = height / 2f + (baseline - centerBaseline),
+                        centerY = effectiveCenterY + (baseline - centerBaseline),
                         density = density,
                     )
                 }
