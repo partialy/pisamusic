@@ -195,7 +195,7 @@ import {
   NPopover,
 } from "naive-ui";
 import { storeToRefs } from "pinia";
-import { useAudioStore, useLyricStore, useRuntimeConfigStore, useUserStore } from "@/store";
+import { useAudioStore, useLyricFontStore, useLyricStore, useRuntimeConfigStore, useUserStore } from "@/store";
 import { PlayControlBtn, PlaySequence, VolumePanel } from ".";
 import { debounce, defaultSongCover, formatDuration } from '@/utils/common';
 import { EMPTY_LYRIC_TEXT, getLyricLineText } from "@/utils/lyricLine";
@@ -295,6 +295,7 @@ const currentQualityOption = computed(() => {
 const { coverUrl: imgSrc } = useSongCoverUrl(currentSong);
 
 const barLyric = usePlayerBarLyricStore();
+const lyricFontStore = useLyricFontStore();
 const { setting: barSetting } = storeToRefs(barLyric);
 const preferBarWord = computed(() => barSetting.value.sourceMode === "follow" ? lyric.setting.useKRC : barSetting.value.sourceMode === "word");
 const barLines = computed(() => preferBarWord.value && lyric.wordLyrics.length ? lyric.wordLyrics : lyric.lineLyrics.length ? lyric.lineLyrics : lyric.wordLyrics);
@@ -308,7 +309,9 @@ const barTextColor = computed(() => barSetting.value.followTheme ? "var(--text-s
 const barHighlightColor = computed(() => barSetting.value.followTheme ? "var(--text-accent)" : barSetting.value.highlightColor);
 const barLyricStyle = computed(() => ({
   fontSize: `${barSetting.value.fontSize}px`,
-  fontFamily: barSetting.value.fontFamily === "follow" ? "inherit" : barSetting.value.fontFamily,
+  fontFamily:
+    lyricFontStore.activeFontFamily ||
+    (barSetting.value.fontFamily === "follow" ? "inherit" : barSetting.value.fontFamily),
   fontWeight: barSetting.value.bold ? "bold" : "normal",
   opacity: barSetting.value.opacity,
   color: barTextColor.value,

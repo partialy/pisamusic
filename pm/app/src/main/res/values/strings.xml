@@ -2050,4 +2050,25 @@
     <string name="lyric_settings_all_bold">全部歌词加粗</string>
     <string name="lyric_settings_inactive_blur">非当前行模糊</string>
     <string name="lyric_settings_inactive_blur_strength">模糊强度</string>
+
+    <!-- 全局歌词字体 -->
+    <string name="lyric_font_title">歌词字体</string>
+    <string name="lyric_font_system_default">系统默认</string>
+    <string name="lyric_font_system_default_desc">跟随系统默认字体渲染所有歌词</string>
+    <string name="lyric_font_import_local">导入本地字体</string>
+    <string name="lyric_font_refresh">刷新列表</string>
+    <string name="lyric_font_section_local">已导入 / 系统</string>
+    <string name="lyric_font_section_online">在线字体库</string>
+    <string name="lyric_font_download">下载</string>
+    <string name="lyric_font_downloading">下载中 %1$d%%</string>
+    <string name="lyric_font_apply">应用</string>
+    <string name="lyric_font_in_use">使用中</string>
+    <string name="lyric_font_delete">清理</string>
+    <string name="lyric_font_preview_sample">微风轻轻吹过，听见你的声音</string>
+    <string name="lyric_font_preview_sample_en">Every melody lingers in the quiet night.</string>
+    <string name="lyric_font_import_success">已导入并应用字体「%1$s」</string>
+    <string name="lyric_font_download_success">已下载字体「%1$s」</string>
+    <string name="lyric_font_delete_confirm_title">清理字体缓存</string>
+    <string name="lyric_font_delete_confirm_message">确认清理「%1$s」的本地字体文件？若当前正在使用，将自动切换回系统默认。</string>
+    <string name="lyric_font_global_hint">所选字体将应用于全部歌词（含主播放器、封面歌词与状态栏歌词）。</string>
 </resources>

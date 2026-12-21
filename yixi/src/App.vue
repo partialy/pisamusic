@@ -134,6 +134,7 @@ import {
   useEqualizerStore,
   useImStore,
   useNotificationStore,
+  useLyricFontStore,
   useLowPowerStore,
   useLyricStore,
   useMineLibraryStore,
@@ -207,6 +208,7 @@ const sidebarMenuStore = useSidebarMenuStore();
 const userStore = useUserStore();
 const imStore = useImStore();
 const notificationStore = useNotificationStore();
+const lyricFontStore = useLyricFontStore();
 const router = useRouter();
 const directMessageReady = ref(false);
 const { historyVisible: feedbackHistoryVisible } = useFeedbackHistoryDialog();
@@ -675,6 +677,7 @@ async function bootstrapApp() {
     // 首屏关键路径仅同步必要视觉、端点缓存、账号快照与播放状态，其余库初始化移至显窗后异步执行。
     const results = await Promise.allSettled([
       lowPowerStore.initialize(),
+      lyricFontStore.init(),
       settingStore.initBasicSetting(),
       themeStore.init(),
       runtimeConfig.refresh(false),

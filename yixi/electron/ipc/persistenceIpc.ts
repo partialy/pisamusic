@@ -16,6 +16,7 @@ import { assertPublicSetting } from "./publicSettingsPolicy";
 import { currentQqPlaylistSessionKey } from "../cookie/qqWebLogin";
 
 import { setupPlaylistCoverIpc } from "./playlistCoverIpc";
+import { setupLyricFontIpc } from "./lyricFontIpc";
 import { decoratePlaylist, discardPlaylistCover } from "../playlistCover/coverUploadManager";
 
 let registered = false;
@@ -32,6 +33,7 @@ export function setupPersistenceIpc() {
   setupLibraryBackupIpc();
   setupStorageIpc();
   setupPlaylistCoverIpc();
+  setupLyricFontIpc();
   ipcMain.handle('library:queue-history:list',(_event,revision:number)=>{requireQueueHistoryRevision(revision);return listQueueHistory();});
   ipcMain.handle('library:queue-history:clear',(_event,revision:number)=>{requireQueueHistoryRevision(revision);return clearQueueHistory();});
   ipcMain.handle('library:queue-history:delete',(_event,id:string,revision:number)=>{requireQueueHistoryRevision(revision);return deleteQueueHistory(id);});

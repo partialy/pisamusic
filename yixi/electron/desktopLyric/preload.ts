@@ -87,6 +87,16 @@ const desktopLyricWindowBridge: DesktopLyricWindowBridge = {
       ipcRenderer.removeListener("desktop-lyric-window:low-power", handler);
     };
   },
+  getActiveLyricFont: () => ipcRenderer.invoke("lyric-font:read-active-binary"),
+  onLyricFontChanged: (callback) => {
+    const handler = () => {
+      callback();
+    };
+    ipcRenderer.on("desktop-lyric-window:lyric-font-changed", handler);
+    return () => {
+      ipcRenderer.removeListener("desktop-lyric-window:lyric-font-changed", handler);
+    };
+  },
 };
 
 contextBridge.exposeInMainWorld("desktopLyricWindow", desktopLyricWindowBridge);

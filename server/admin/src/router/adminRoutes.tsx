@@ -32,6 +32,7 @@ export type AdminRouteKey =
   | "appShare"
   | "sidebarMenus"
   | "playerThemes"
+  | "lyricFonts"
   | "businessPages"
   | "redemptionCodes"
   | "checkin"
@@ -359,6 +360,7 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     hideGlobalActions: true,
   },
   { key: "playerThemes", path: "/player-themes", title: "播放器主题", groupKey: "operation_group", subGroupKey: "operation_display", groupTitle: GROUP_TITLE_MAP.operation_group, subGroupTitle: SUBGROUP_TITLE_MAP.operation_display, hideGlobalActions: true },
+  { key: "lyricFonts", path: "/lyric-fonts", title: "歌词字体", groupKey: "operation_group", subGroupKey: "operation_display", groupTitle: GROUP_TITLE_MAP.operation_group, subGroupTitle: SUBGROUP_TITLE_MAP.operation_display, hideGlobalActions: true },
   {
     key: "businessPages",
     path: "/business-pages",

@@ -235,6 +235,11 @@
             android:theme="@style/Theme.Pm.ActivityDrawer" />
 
         <activity
+            android:name=".activity.LyricFontPickerActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Pm.ActivityDrawer" />
+
+        <activity
             android:name=".activity.StatusBarLyricSettingsActivity"
             android:exported="false"
             android:theme="@style/Theme.Pm.ActivityDrawer" />
