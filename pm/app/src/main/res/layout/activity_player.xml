@@ -89,7 +89,7 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/player_rotate_screen"
                 android:padding="12dp"
-                android:src="@drawable/ic_restart_24"
+                android:src="@drawable/ic_rotate_screen_24"
                 app:tint="@android:color/white" />
 
             <cn.partialy.pm.ui.player.theme.widget.ThemePlayerButton

@@ -1752,7 +1752,7 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
             )
             add(
                 PlayerActionGrid.Item(
-                    R.drawable.ic_restart_24,
+                    R.drawable.ic_rotate_screen_24,
                     R.string.player_rotate_screen,
                 ) { host.requestToggleScreenOrientation() },
             )

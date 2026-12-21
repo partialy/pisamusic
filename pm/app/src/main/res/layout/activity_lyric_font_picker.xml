@@ -43,7 +43,7 @@
             android:contentDescription="@string/lyric_font_refresh"
             android:padding="9dp"
             android:scaleType="fitCenter"
-            android:src="@drawable/ic_refresh_24"
+            android:src="@drawable/ic_restart_24"
             app:tint="?attr/colorOnSurface" />
     </LinearLayout>
 
