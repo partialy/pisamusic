@@ -23,6 +23,7 @@ import cn.partialy.pm.databinding.ActivityPlayerBinding
 import cn.partialy.pm.player.PlaybackClockSnapshot
 import cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics
 import cn.partialy.pm.ui.player.PlayerPagesController
+import cn.partialy.pm.ui.player.PlayerPressScale
 import cn.partialy.pm.ui.widget.PlaybackButtonStateRenderer
 import cn.partialy.pm.utils.SettingsPrefs
 import kotlinx.coroutines.flow.StateFlow
@@ -372,6 +373,9 @@ internal class PlayerLandscapeImmersiveController(
         pages.cover.immersivePreviousButton?.setOnClickListener { onRequestPrevious() }
         pages.cover.immersivePlayPauseButton?.setOnClickListener { onRequestTogglePlayPause() }
         pages.cover.immersiveNextButton?.setOnClickListener { onRequestNext() }
+        PlayerPressScale.attach(pages.cover.immersivePreviousButton, pressedScale = 0.88f)
+        PlayerPressScale.attach(pages.cover.immersivePlayPauseButton, pressedScale = 0.88f)
+        PlayerPressScale.attach(pages.cover.immersiveNextButton, pressedScale = 0.88f)
 
         pages.cover.immersiveSeekBar?.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {

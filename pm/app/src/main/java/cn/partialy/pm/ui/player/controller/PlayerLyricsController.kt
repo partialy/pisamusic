@@ -38,6 +38,7 @@ import cn.partialy.pm.ui.lyricmatch.LocalLyricMatchBottomSheet
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.player.AccompanistLyricsHost
 import cn.partialy.pm.ui.player.CompactLyricRules
+import cn.partialy.pm.ui.player.PlayerPressScale
 import cn.partialy.pm.ui.player.CompactLyricsView
 import cn.partialy.pm.ui.player.KaraokeLyricsView
 import cn.partialy.pm.ui.player.LyricRow
@@ -195,6 +196,18 @@ internal class PlayerLyricsController(
                 listenTogetherManager.requestSeek(rows[idx].startTime)
             }
         }
+        views.karaokeLyricsView.onLineClick = { idx ->
+            val rows = lyricRows
+            if (idx in rows.indices) {
+                views.lyricsRecyclerView.removeCallbacks(lyricSeekButtonHideRunnable)
+                views.lyricCenterSeekOverlay.visibility = View.GONE
+                lastUserLyricScrollAtMs = SystemClock.elapsedRealtime()
+                scope.launch {
+                    views.karaokeLyricsView.smoothSeekToLine(idx)
+                    listenTogetherManager.requestSeek(rows[idx].startTime)
+                }
+            }
+        }
         views.karaokeLyricsView.onBrowseLineChanged = { idx ->
             lyricCenterSeekIndex = idx
             updateKaraokeCenterSeekUi()
@@ -240,6 +253,7 @@ internal class PlayerLyricsController(
         }
 
         views.findLyricButton.setOnClickListener { openLyricMatch() }
+        PlayerPressScale.attach(views.findLyricButton, pressedScale = 0.92f)
         scope.launch {
             combine(
                 musicController.currentSong,
@@ -542,56 +556,12 @@ internal class PlayerLyricsController(
     private fun updateLyricCenterSeekUi() {
         val rv = views.lyricsRecyclerView
         rv.removeCallbacks(lyricSeekButtonHideRunnable)
-        val overlay = views.lyricCenterSeekOverlay
-        if (lyricStyleId == LyricEffectStyleId.ACCOMPANIST) {
-            overlay.visibility = View.GONE
-            return
-        }
-        if (views.karaokeLyricsView.visibility == View.VISIBLE) {
-            updateKaraokeCenterSeekUi()
-            return
-        }
-        if (lyricsProgrammaticScrollInProgress) {
-            overlay.visibility = View.GONE
-            return
-        }
-        lyricCenterSeekIndex = findLyricIndexAtCenter()
-        val rows = lyricRows
-        if (rows.isEmpty()) {
-            overlay.visibility = View.GONE
-            return
-        }
-        val since = SystemClock.elapsedRealtime() - lastUserLyricScrollAtMs
-        val inBrowseWindow = since < 3_000
-        val show =
-            lyricScrollState == RecyclerView.SCROLL_STATE_DRAGGING ||
-                lyricScrollState == RecyclerView.SCROLL_STATE_SETTLING ||
-                (lyricScrollState == RecyclerView.SCROLL_STATE_IDLE && inBrowseWindow)
-        val visible = show && lyricCenterSeekIndex >= 0
-        overlay.visibility = if (visible) View.VISIBLE else View.GONE
-        if (visible && lyricCenterSeekIndex < rows.size) {
-            views.lyricCenterSeekTimeText.text =
-                formatPlayerTime(rows[lyricCenterSeekIndex].startTime)
-        }
-        if (show && lyricScrollState == RecyclerView.SCROLL_STATE_IDLE && inBrowseWindow) {
-            val delay = (3_000 - since).coerceAtLeast(0L)
-            rv.postDelayed(lyricSeekButtonHideRunnable, delay)
-        }
+        // 已取消中心时间轴与播放按钮横条，统一改为点击歌词行圆角高亮跳转
+        views.lyricCenterSeekOverlay.visibility = View.GONE
     }
 
     private fun updateKaraokeCenterSeekUi() {
-        val overlay = views.lyricCenterSeekOverlay
-        val rows = lyricRows
-        val idx = views.karaokeLyricsView.browsedLineIndex
-        lyricCenterSeekIndex = idx
-        if (lyricStyleId == LyricEffectStyleId.ACCOMPANIST ||
-            views.karaokeLyricsView.visibility != View.VISIBLE || idx !in rows.indices
-        ) {
-            overlay.visibility = View.GONE
-            return
-        }
-        views.lyricCenterSeekTimeText.text = formatPlayerTime(rows[idx].startTime)
-        overlay.visibility = View.VISIBLE
+        views.lyricCenterSeekOverlay.visibility = View.GONE
     }
 
     private fun applyLyricsRecyclerVerticalPadding() {

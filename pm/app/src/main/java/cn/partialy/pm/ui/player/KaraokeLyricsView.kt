@@ -6,6 +6,7 @@ import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.RenderEffect
 import android.graphics.RenderNode
 import android.graphics.Shader
@@ -15,7 +16,10 @@ import android.text.TextPaint
 import android.util.AttributeSet
 import android.view.Choreographer
 import android.view.MotionEvent
+import android.view.SoundEffectConstants
 import android.view.View
+import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import cn.partialy.pm.lyric.LyricFormat
 import cn.partialy.pm.lyric.LyricLine
 import cn.partialy.pm.lyric.LyricParser
@@ -58,6 +62,8 @@ class KaraokeLyricsView @JvmOverloads constructor(
 
     var onBrowseLineChanged: ((Int) -> Unit)? = null
     var onBrowseEnded: (() -> Unit)? = null
+    var onLineClick: ((Int) -> Unit)? = null
+    var suppressTapHighlight: ((rawX: Float, rawY: Float) -> Boolean)? = null
     var positionProvider: (() -> Long)? = null
     var rowGapMultiplier: Float = 1.0f
         set(value) {
@@ -65,6 +71,7 @@ class KaraokeLyricsView @JvmOverloads constructor(
             if (field == safe) return
             field = safe
             layoutEngine.clearCache()
+            browseLayoutDirty = true
             invalidate()
         }
 
@@ -86,6 +93,7 @@ class KaraokeLyricsView @JvmOverloads constructor(
             layoutEngine.clearCache()
             SecondaryLyricCanvasDrawer.clearCache()
             renderers.releaseAll()
+            browseLayoutDirty = true
             invalidate()
         }
     }
@@ -156,6 +164,30 @@ class KaraokeLyricsView @JvmOverloads constructor(
     private val blurNodePool = ArrayList<Any>(12)
     private var blurNodePoolCursor = 0
 
+    // 可见歌词行垂直命中区缓存（零逐帧分配）与 Apple Music 风格按压圆角高亮反馈
+    private var visibleHitCount = 0
+    private var visibleHitIndices = IntArray(24)
+    private var visibleHitTops = FloatArray(24)
+    private var visibleHitBottoms = FloatArray(24)
+    private var lastRawX = 0f
+    private var lastRawY = 0f
+    private var pressedLineIndex = -1
+    private var pressedBgAlpha = 0f
+    private var pressedScale = 1f
+    private var pressAnimator: ValueAnimator? = null
+    private val pressDownInterpolator = DecelerateInterpolator()
+    private val pressUpInterpolator = OvershootInterpolator(1.4f)
+    private val pressBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val pressBgRect = RectF()
+
+    // 浏览态全曲像素中心缓存（仅在宽度/歌曲/字体/样式/当前行变化时惰性重算，零逐帧全量测高）
+    private var browseLayoutDirty = true
+    private var browseCachedWidth = -1
+    private var browseCachedSelectedIdx = -1
+    private var browseLineHeights = FloatArray(0)
+    private var browseLineCentersY = FloatArray(0)
+    private var browseMaxScrollPx = 0f
+
     private val browseController = KaraokeBrowseController(
         context = context,
         requestDisallowIntercept = { disallow -> parent?.requestDisallowInterceptTouchEvent(disallow) },
@@ -163,10 +195,22 @@ class KaraokeLyricsView @JvmOverloads constructor(
         requestInvalidate = { invalidate() },
         performClickAction = { performClick() },
         getLineCount = { lines.size },
-        getCurrentIndex = { playbackFocusIndex },
-        getRowStride = { rowStride() },
+        getCurrentIndex = { currentIndex.coerceAtLeast(0) },
+        getViewportHeight = { height.toFloat().coerceAtLeast(1f) },
+        getMaxScrollPx = {
+            ensureBrowseLayoutCache()
+            browseMaxScrollPx
+        },
+        getLineCenterYPx = { idx ->
+            ensureBrowseLayoutCache()
+            if (idx in 0 until lines.size && idx < browseLineCentersY.size) browseLineCentersY[idx] else 0f
+        },
+        getPlaybackVisualScrollPx = { currentPlaybackVisualScrollPx() },
         onBrowseLineChanged = { idx -> onBrowseLineChanged?.invoke(idx) },
         onBrowseEnded = { onBrowseEnded?.invoke() },
+        onPressDown = { _, y -> handlePressDown(y) },
+        onPressCancel = { handlePressRelease(triggerSeek = false) },
+        onTapLine = { _, _ -> handlePressRelease(triggerSeek = true) },
     )
 
     init {
@@ -200,7 +244,7 @@ class KaraokeLyricsView @JvmOverloads constructor(
             }
 
             if (browseController.isBrowsing) {
-                if (browseController.stepAnimation(nowUptimeMs)) {
+                if (browseController.stepAnimation(dtMs)) {
                     needNextFrame = true
                 }
                 if (!browseController.isBrowsing) {
@@ -239,7 +283,9 @@ class KaraokeLyricsView @JvmOverloads constructor(
                 browseBlurFactor = 1f
             }
 
-            if (stateFinishedThisFrame || (needNextFrame && frameLimiter.shouldDrawNanos(frameTimeNanos))) {
+            // 滚动 / 惯性 / 弹簧回弹 / 切行波浪 / 点击按压期间绕过限帧器，跑满原生高刷（如 120Hz）
+            val highRefreshActive = browseController.isBrowsing || hasActiveScrollAnimation() || pressAnimator != null
+            if (stateFinishedThisFrame || highRefreshActive || (needNextFrame && frameLimiter.shouldDrawNanos(frameTimeNanos))) {
                 invalidate()
             }
             if (needNextFrame) {
@@ -306,7 +352,25 @@ class KaraokeLyricsView @JvmOverloads constructor(
         visualTimeline = KaraokeVisualTimeline.EMPTY
         activeInterlude = null
         effectiveSecondaryMode = SecondaryLyricMode.OFF
+        browseLayoutDirty = true
+        browseCachedSelectedIdx = -1
+        browseMaxScrollPx = 0f
         resetScroll(-1)
+        invalidate()
+    }
+
+    /** 点击歌词行跳转到目标句时平滑滑行居中，不发生瞬移。 */
+    fun smoothSeekToLine(index: Int) {
+        if (index !in lines.indices) return
+        val startVisualPx = if (browseController.isBrowsing) {
+            browseController.visualScrollPx
+        } else {
+            currentPlaybackVisualScrollPx()
+        }
+        currentIndex = index
+        ensureBrowseLayoutCache(allowCompensation = false)
+        browseController.smoothReturnToLine(index, startVisualPx)
+        ensureFrameScheduled()
         invalidate()
     }
 
@@ -341,6 +405,7 @@ class KaraokeLyricsView @JvmOverloads constructor(
         if (linesChanged || styleChanged || effectChanged || secondaryChanged) {
             layoutEngine.clearCache()
             outroEngine.clear()
+            browseLayoutDirty = true
         }
         if (effectChanged) {
             frameLimiter.setTargetFps(normalizedEffect.fps)
@@ -471,12 +536,107 @@ class KaraokeLyricsView @JvmOverloads constructor(
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (lines.isEmpty()) return super.onTouchEvent(event)
+        lastRawX = event.rawX
+        lastRawY = event.rawY
         val wasBrowsingBefore = browseController.isBrowsing
         val handled = browseController.onTouchEvent(event) || super.onTouchEvent(event)
         if (style.inactiveLineBlurEnabled && browseController.isBrowsing != wasBrowsingBefore) {
             ensureFrameScheduled()
         }
         return handled
+    }
+
+    private fun handlePressDown(y: Float) {
+        if (suppressTapHighlight?.invoke(lastRawX, lastRawY) == true) {
+            pressedLineIndex = -1
+            return
+        }
+        val idx = findLineIndexAtY(y)
+        if (idx !in lines.indices) {
+            pressedLineIndex = -1
+            return
+        }
+        pressedLineIndex = idx
+        animatePressFeedback(targetAlpha = 1f, targetScale = 0.955f, pressed = true)
+    }
+
+    private fun handlePressRelease(triggerSeek: Boolean): Boolean {
+        val targetIdx = pressedLineIndex
+        if (targetIdx !in lines.indices) return false
+        val shouldSeek = triggerSeek && suppressTapHighlight?.invoke(lastRawX, lastRawY) != true
+        if (shouldSeek) {
+            playSoundEffect(SoundEffectConstants.CLICK)
+            onLineClick?.invoke(targetIdx)
+        }
+        animatePressFeedback(targetAlpha = 0f, targetScale = 1f, pressed = false)
+        return shouldSeek
+    }
+
+    private fun animatePressFeedback(targetAlpha: Float, targetScale: Float, pressed: Boolean) {
+        pressAnimator?.cancel()
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            pressedBgAlpha = targetAlpha
+            pressedScale = targetScale
+            if (!pressed && targetAlpha <= 0.005f) pressedLineIndex = -1
+            invalidate()
+            return
+        }
+        val startAlpha = pressedBgAlpha
+        val startScale = pressedScale
+        var cancelled = false
+        pressAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = if (pressed) 110L else 220L
+            interpolator = if (pressed) pressDownInterpolator else pressUpInterpolator
+            addUpdateListener {
+                val f = it.animatedValue as Float
+                pressedBgAlpha = startAlpha + (targetAlpha - startAlpha) * f
+                pressedScale = startScale + (targetScale - startScale) * f
+                invalidate()
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationCancel(animation: android.animation.Animator) {
+                    cancelled = true
+                }
+
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    pressAnimator = null
+                    if (!cancelled && !pressed && targetAlpha <= 0.005f) {
+                        pressedLineIndex = -1
+                        pressedBgAlpha = 0f
+                        pressedScale = 1f
+                        invalidate()
+                    }
+                }
+            })
+            start()
+        }
+    }
+
+    private fun ensureHitCapacity(needed: Int) {
+        if (visibleHitIndices.size < needed) {
+            val next = maxOf(needed, visibleHitIndices.size * 2)
+            visibleHitIndices = visibleHitIndices.copyOf(next)
+            visibleHitTops = visibleHitTops.copyOf(next)
+            visibleHitBottoms = visibleHitBottoms.copyOf(next)
+        }
+    }
+
+    private fun findLineIndexAtY(y: Float): Int {
+        var bestIdx = -1
+        var bestDist = Float.MAX_VALUE
+        for (i in 0 until visibleHitCount) {
+            val top = visibleHitTops[i]
+            val bottom = visibleHitBottoms[i]
+            if (y in top..bottom) {
+                val center = (top + bottom) * 0.5f
+                val dist = abs(y - center)
+                if (dist < bestDist) {
+                    bestDist = dist
+                    bestIdx = visibleHitIndices[i]
+                }
+            }
+        }
+        return bestIdx
     }
 
     override fun performClick(): Boolean {
@@ -519,6 +679,8 @@ class KaraokeLyricsView @JvmOverloads constructor(
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         LyricFontManager.getInstance(context).removeListener(fontListener)
+        pressAnimator?.cancel()
+        pressAnimator = null
         cancelFrame()
         browseController.onDetached()
         layoutEngine.clearCache()
@@ -564,26 +726,168 @@ class KaraokeLyricsView @JvmOverloads constructor(
             density = density,
         )
 
-        val browseCenterPos = when {
-            browseController.isAutoReturning -> browseController.returnCenterPosition
-            browseController.isBrowsing -> browseController.browseCenterPosition
-            else -> playbackFocusIndex.toFloat()
-        }.coerceIn(0f, lines.lastIndex.toFloat())
+        val selectedVisualIndex = playbackSelectedVisualIndex
+        val pivotX = alignmentPivotX()
+        visibleHitCount = 0
 
-        val selectedVisualIndex = if (isBrowsingMode && !browseController.isAutoReturning) {
-            val browsedLyric = browseController.browseCenterPosition.roundToInt().coerceIn(0, lines.lastIndex)
-            visualTimeline.lyricToVisualIndex[browsedLyric]
-        } else if (isBrowsingMode) {
-            visualTimeline.lyricToVisualIndex[currentIndex]
-        } else {
-            playbackSelectedVisualIndex
+        if (isBrowsingMode) {
+            ensureBrowseLayoutCache(allowCompensation = true)
+            val scrollPx = browseController.visualScrollPx
+            val minDrawY = -rowStride * 2.5f
+            val maxDrawY = height + rowStride * 2.5f
+            val lineCount = lines.size
+            for (index in 0 until lineCount) {
+                val rowCenterY = effectiveCenterY + (browseLineCentersY[index] - scrollPx)
+                val rowHeight = browseLineHeights[index]
+                val rowHalfH = rowHeight * 0.5f
+                if (rowCenterY + rowHalfH < minDrawY || rowCenterY - rowHalfH > maxDrawY) continue
+                val baseline = rowCenterY - layoutEngine.textCenterOffset(paint, centerTextSize)
+                val line = lines[index]
+                val vIdx = visualTimeline.lyricToVisualIndex.getOrElse(index) { index }
+                val isSelected = vIdx == selectedVisualIndex
+
+                ensureHitCapacity(visibleHitCount + 1)
+                visibleHitIndices[visibleHitCount] = index
+                visibleHitTops[visibleHitCount] = rowCenterY - rowHalfH - rowGap * 0.35f
+                visibleHitBottoms[visibleHitCount] = rowCenterY + rowHalfH + rowGap * 0.35f
+                visibleHitCount++
+
+                val isPressedRow = index == pressedLineIndex && (pressedBgAlpha > 0.005f || abs(pressedScale - 1f) > 0.001f)
+                if (isPressedRow) {
+                    val padX = dp(12f)
+                    val padY = dp(10f)
+                    val left = (paddingLeft - padX).coerceAtLeast(0f)
+                    val right = (width - paddingRight + padX).coerceAtMost(width.toFloat())
+                    pressBgRect.set(left, rowCenterY - rowHalfH - padY, right, rowCenterY + rowHalfH + padY)
+                    canvas.save()
+                    canvas.scale(pressedScale, pressedScale, pressBgRect.centerX(), rowCenterY)
+                    if (pressedBgAlpha > 0.005f) {
+                        pressBgPaint.color = Color.argb((0x2E * pressedBgAlpha).roundToInt().coerceIn(0, 255), 0xFF, 0xFF, 0xFF)
+                        val corner = dp(14f)
+                        canvas.drawRoundRect(pressBgRect, corner, corner, pressBgPaint)
+                    }
+                }
+
+                paint.textSize = if (isSelected) currentTextSize else normalTextSize
+                activeFont.applyToPaint(paint, style.allLinesBold || (isSelected && style.currentLineBold))
+                paint.shader = null
+                paint.clearShadowLayer()
+
+                if (isSelected) {
+                    val lineEndMs = layoutEngine.resolveLineEndTimeMs(lines, index)
+                    val lineDurationMs = max(1L, lineEndMs - line.startTime)
+                    val elapsedMs = max(0L, positionMs - line.startTime)
+                    val wordMode = useWordTiming && line.hasWordTiming
+                    val activeBlock = layoutEngine.measureRowDualLayout(
+                        paint = paint,
+                        line = line,
+                        isSelected = true,
+                        currentTextSize = currentTextSize,
+                        normalTextSize = normalTextSize,
+                        maxTextWidth = maxTextWidth,
+                        wrappedLineGapPx = wrappedGap,
+                        effectiveSecondaryMode = effectiveSecondaryMode,
+                        density = density,
+                        scaledDensity = scaledDensity,
+                    )
+                    val mainCenterBaseline = baseline + activeBlock.mainCenterShiftY
+                    paint.textSize = currentTextSize
+                    activeFont.applyToPaint(paint, style.allLinesBold || style.currentLineBold)
+                    val layout = layoutEngine.buildCurrentLineEffectLayout(
+                        paint = paint,
+                        line = line,
+                        lineEndMs = lineEndMs,
+                        maxTextWidth = maxTextWidth,
+                        viewWidth = width,
+                        paddingLeft = paddingLeft,
+                        paddingRight = paddingRight,
+                        wrappedLineGapPx = wrappedGap,
+                        alignment = style.alignment,
+                    )
+                    val frame = LyricEffectRenderFrame(
+                        line = line,
+                        layout = layout,
+                        paint = paint,
+                        displayStyle = style,
+                        effectConfig = effectConfig,
+                        positionMs = positionMs,
+                        elapsedMs = elapsedMs,
+                        durationMs = lineDurationMs,
+                        wordMode = wordMode,
+                        showProgress = index == currentIndex,
+                        centerBaseline = 0f,
+                        maxTextWidth = maxTextWidth,
+                        viewWidth = width,
+                        viewHeight = height,
+                        paddingLeft = paddingLeft,
+                        paddingRight = paddingRight,
+                        wrappedLineGapPx = wrappedGap,
+                        density = density,
+                    )
+                    paint.shader = null
+                    paint.clearShadowLayer()
+                    paint.color = Color.WHITE
+                    canvas.save()
+                    canvas.translate(0f, mainCenterBaseline)
+                    val activeOutro = outroSpec
+                    if (activeOutro != null && index == lines.lastIndex) {
+                        paint.textSize = currentTextSize
+                        activeFont.applyToPaint(paint, style.allLinesBold || style.currentLineBold)
+                        outroEngine.draw(
+                            canvas = canvas,
+                            basePaint = paint,
+                            line = line,
+                            spec = activeOutro,
+                            positionMs = positionMs,
+                            centerBaseline = 0f,
+                            wrappedGapPx = wrappedGap,
+                            maxTextWidth = maxTextWidth,
+                            viewWidth = width,
+                            paddingLeft = paddingLeft,
+                            paddingRight = paddingRight,
+                            alignment = style.alignment,
+                            colorArgb = KaraokeOutroRules.resolveHighlightColor(style, effectConfig),
+                            density = density,
+                            animate = animateInterludes,
+                        )
+                    } else {
+                        renderer.drawCurrentLine(canvas, frame)
+                    }
+                    canvas.restore()
+                    drawSelectedSecondary(
+                        canvas = canvas,
+                        block = activeBlock,
+                        line = line,
+                        lineEndMs = lineEndMs,
+                        baseline = baseline,
+                        maxTextWidth = maxTextWidth,
+                        wordMode = wordMode,
+                        showProgress = index == currentIndex,
+                    )
+                } else {
+                    drawNormalLine(
+                        canvas = canvas,
+                        line = line,
+                        baseline = baseline,
+                        maxTextWidth = maxTextWidth,
+                        emphasis = 0f,
+                        lineDistance = abs(index - currentIndex),
+                        isBrowsingMode = true,
+                        currentTextSize = currentTextSize,
+                        normalTextSize = normalTextSize,
+                        pivotX = pivotX,
+                        density = density,
+                        scaledDensity = scaledDensity,
+                    )
+                }
+                if (isPressedRow) {
+                    canvas.restore()
+                }
+            }
+            return
         }
 
-        val windowAnchorVisual = if (isBrowsingMode) {
-            visualTimeline.lyricToVisualIndex[browseCenterPos.roundToInt().coerceIn(0, lines.lastIndex)]
-        } else {
-            v2Scroll.anchorIndex(playbackFocusVisualIndex).coerceIn(0, visualRows.lastIndex)
-        }
+        val windowAnchorVisual = v2Scroll.anchorIndex(playbackFocusVisualIndex).coerceIn(0, visualRows.lastIndex)
         val visibleRadius = estimatedVisibleRadius() + 3
         val first = (windowAnchorVisual - visibleRadius).coerceAtLeast(0)
         val last = (windowAnchorVisual + visibleRadius).coerceAtMost(visualRows.lastIndex)
@@ -613,7 +917,7 @@ class KaraokeLyricsView @JvmOverloads constructor(
                     )
                 }
                 is KaraokeVisualRow.Interlude -> {
-                    val expand = if (!isBrowsingMode && row.interlude === interlude) {
+                    val expand = if (row.interlude === interlude) {
                         row.interlude.visibility(positionMs, animateInterludes)
                     } else {
                         0f
@@ -635,29 +939,13 @@ class KaraokeLyricsView @JvmOverloads constructor(
             prefixYBuf[i + 1] = prefixYBuf[i] + (rowHeightsBuf[i] + rowHeightsBuf[i + 1]) * 0.5f + gap
         }
 
-        val browseCenterY = if (isBrowsingMode) {
-            val lowerLyric = floor(browseCenterPos).toInt().coerceIn(0, lines.lastIndex)
-            val upperLyric = (lowerLyric + 1).coerceAtMost(lines.lastIndex)
-            val frac = (browseCenterPos - lowerLyric).coerceIn(0f, 1f)
-            val lowerLocal = (visualTimeline.lyricToVisualIndex[lowerLyric] - first).coerceIn(0, count - 1)
-            val upperLocal = (visualTimeline.lyricToVisualIndex[upperLyric] - first).coerceIn(0, count - 1)
-            prefixYBuf[lowerLocal] + (prefixYBuf[upperLocal] - prefixYBuf[lowerLocal]) * frac
-        } else {
-            0f
-        }
-
-        val pivotX = alignmentPivotX()
         val fallbackFocusVisual = playbackFocusVisualIndex.coerceIn(first, last)
 
         for (i in 0 until count) {
             val vIdx = first + i
             val row = visualRows[vIdx]
-            val centerY = if (isBrowsingMode) {
-                browseCenterY
-            } else {
-                val lineCenterPos = scrollPositionForLine(vIdx, fallbackFocusVisual)
-                interpolatePrefixY(lineCenterPos, first, last, count, rowStride)
-            }
+            val lineCenterPos = scrollPositionForLine(vIdx, fallbackFocusVisual)
+            val centerY = interpolatePrefixY(lineCenterPos, first, last, count, rowStride)
             val baseline = centerBaseline + (prefixYBuf[i] - centerY)
             if (baseline < -rowStride * 2f || baseline > height + rowStride * 2f) continue
 
@@ -682,6 +970,31 @@ class KaraokeLyricsView @JvmOverloads constructor(
             val lyricRow = row as KaraokeVisualRow.Lyric
             val index = lyricRow.lyricIndex
             val line = lyricRow.line
+            val rowCenterY = effectiveCenterY + (baseline - centerBaseline)
+            val rowHalfH = rowHeightsBuf[i] * 0.5f
+            ensureHitCapacity(visibleHitCount + 1)
+            visibleHitIndices[visibleHitCount] = index
+            visibleHitTops[visibleHitCount] = rowCenterY - rowHalfH - rowGap * 0.35f
+            visibleHitBottoms[visibleHitCount] = rowCenterY + rowHalfH + rowGap * 0.35f
+            visibleHitCount++
+
+            val isPressedRow = index == pressedLineIndex && (pressedBgAlpha > 0.005f || abs(pressedScale - 1f) > 0.001f)
+            if (isPressedRow) {
+                val padX = dp(12f)
+                val padY = dp(10f)
+                val left = (paddingLeft - padX).coerceAtLeast(0f)
+                val right = (width - paddingRight + padX).coerceAtMost(width.toFloat())
+                pressBgRect.set(left, rowCenterY - rowHalfH - padY, right, rowCenterY + rowHalfH + padY)
+                val scalePivotX = pressBgRect.centerX()
+                canvas.save()
+                canvas.scale(pressedScale, pressedScale, scalePivotX, rowCenterY)
+                if (pressedBgAlpha > 0.005f) {
+                    pressBgPaint.color = Color.argb((0x2E * pressedBgAlpha).roundToInt().coerceIn(0, 255), 0xFF, 0xFF, 0xFF)
+                    val corner = dp(14f)
+                    canvas.drawRoundRect(pressBgRect, corner, corner, pressBgPaint)
+                }
+            }
+
             val isSelected = vIdx == selectedVisualIndex
             val emphasis = if (isBrowsingMode) {
                 if (isSelected) 1f else 0f
@@ -807,13 +1120,16 @@ class KaraokeLyricsView @JvmOverloads constructor(
                     maxTextWidth = maxTextWidth,
                     emphasis = emphasis,
                     lineDistance = abs(index - currentIndex),
-                    isBrowsingMode = isBrowsingMode,
+                    isBrowsingMode = isBrowsingMode || isPressedRow,
                     currentTextSize = currentTextSize,
                     normalTextSize = normalTextSize,
                     pivotX = pivotX,
                     density = density,
                     scaledDensity = scaledDensity,
                 )
+            }
+            if (isPressedRow) {
+                canvas.restore()
             }
         }
     }
@@ -872,6 +1188,93 @@ class KaraokeLyricsView @JvmOverloads constructor(
             prefixYBuf = FloatArray(size)
             rowExpandsBuf = FloatArray(size)
         }
+    }
+
+    private fun ensureBrowseLayoutCache(allowCompensation: Boolean = false) {
+        val count = lines.size
+        val maxTextWidth = currentMaxTextWidth()
+        if (count <= 0 || maxTextWidth <= 0) {
+            browseMaxScrollPx = 0f
+            return
+        }
+        val selectedIdx = currentIndex.coerceIn(0, count - 1)
+        if (!browseLayoutDirty &&
+            browseCachedWidth == maxTextWidth &&
+            browseCachedSelectedIdx == selectedIdx &&
+            browseLineCentersY.size == count
+        ) {
+            return
+        }
+
+        val prevAnchorIdx = browseController.browsedLineIndex.takeIf { it in 0 until browseLineCentersY.size }
+        val prevAnchorY = if (prevAnchorIdx != null) browseLineCentersY[prevAnchorIdx] else 0f
+
+        if (browseLineHeights.size < count) {
+            browseLineHeights = FloatArray(count)
+            browseLineCentersY = FloatArray(count)
+        }
+
+        val density = resources.displayMetrics.density
+        val scaledDensity = resources.displayMetrics.scaledDensity
+        val currentTextSize = currentTextSizePx()
+        val normalTextSize = normalTextSizePx()
+        val wrappedGap = wrappedLineGap()
+        val rowGap = lyricRowGap()
+        val selectedExtraPadding = renderers.get(effectConfig.styleId).extraVerticalPaddingPx(
+            config = effectConfig,
+            textSizePx = currentTextSize,
+            density = density,
+        )
+
+        for (i in 0 until count) {
+            val isRowSelected = i == selectedIdx
+            activeFont.applyToPaint(paint, style.allLinesBold || (isRowSelected && style.currentLineBold))
+            browseLineHeights[i] = layoutEngine.rowVisualHeight(
+                paint = paint,
+                line = lines[i],
+                isSelected = isRowSelected,
+                currentTextSize = currentTextSize,
+                normalTextSize = normalTextSize,
+                maxTextWidth = maxTextWidth,
+                wrappedLineGapPx = wrappedGap,
+                selectedExtraVerticalPaddingPx = selectedExtraPadding,
+                effectiveSecondaryMode = effectiveSecondaryMode,
+                density = density,
+                scaledDensity = scaledDensity,
+            )
+        }
+
+        browseLineCentersY[0] = 0f
+        for (i in 1 until count) {
+            browseLineCentersY[i] = browseLineCentersY[i - 1] +
+                (browseLineHeights[i - 1] + browseLineHeights[i]) * 0.5f +
+                rowGap
+        }
+        browseMaxScrollPx = browseLineCentersY[count - 1].coerceAtLeast(0f)
+        browseCachedWidth = maxTextWidth
+        browseCachedSelectedIdx = selectedIdx
+        browseLayoutDirty = false
+
+        if (allowCompensation && prevAnchorIdx != null && prevAnchorIdx in 0 until count) {
+            browseController.adjustScrollOffset(browseLineCentersY[prevAnchorIdx] - prevAnchorY)
+        }
+    }
+
+    private fun currentPlaybackVisualScrollPx(): Float {
+        if (lines.isEmpty()) return 0f
+        ensureBrowseLayoutCache(allowCompensation = false)
+        val curIdx = currentIndex.coerceIn(0, lines.lastIndex)
+        val curVisual = visualTimeline.lyricToVisualIndex.getOrElse(curIdx) { curIdx }
+        val scrollVisualPos = v2Scroll.scrollPositionForLine(curVisual, curVisual)
+        val maxVisual = (visualTimeline.rows.size - 1).coerceAtLeast(0)
+        val loV = floor(scrollVisualPos).toInt().coerceIn(0, maxVisual)
+        val hiV = (loV + 1).coerceAtMost(maxVisual)
+        val frac = (scrollVisualPos - loV).coerceIn(0f, 1f)
+        val loLyric = (visualTimeline.rows[loV] as? KaraokeVisualRow.Lyric)?.lyricIndex ?: curIdx
+        val hiLyric = (visualTimeline.rows[hiV] as? KaraokeVisualRow.Lyric)?.lyricIndex ?: loLyric
+        val loY = browseLineCentersY[loLyric.coerceIn(0, lines.lastIndex)]
+        val hiY = browseLineCentersY[hiLyric.coerceIn(0, lines.lastIndex)]
+        return loY + (hiY - loY) * frac
     }
 
     private fun drawSelectedSecondary(

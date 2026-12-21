@@ -27,6 +27,7 @@ internal class ApplePullDismissController(
     private val isEnabled: () -> Boolean,
     private val canStartAt: (rawX: Float, rawY: Float) -> Boolean,
     private val onDragStateChanged: (dragging: Boolean) -> Unit,
+    private val onPullProgressChanged: (progress: Float) -> Unit = {},
     private val onDismissCompleted: () -> Unit,
 ) {
     private val density = cardView.resources.displayMetrics.density
@@ -38,8 +39,8 @@ internal class ApplePullDismissController(
 
     // 与竖屏纯歌词 UI 收放一致的柔和近线性插值器
     private val restoreInterpolator = PathInterpolator(0.28f, 0.08f, 0.28f, 1.0f)
-    // 快速甩动与慢速收尾均保持优雅舒缓节奏
-    private val dismissInterpolator = PathInterpolator(0.22f, 0.84f, 0.30f, 1.0f)
+    // 快速甩动与慢速收尾均保持起速线性平滑节奏，与进场曲线一致
+    private val dismissInterpolator = PathInterpolator(0.25f, 0.25f, 0.30f, 1.0f)
 
     private var currentCornerRadiusPx = 0f
     private var currentOffsetY = 0f
@@ -162,10 +163,10 @@ internal class ApplePullDismissController(
         settleAnimator = null
         cardView.setLayerType(View.LAYER_TYPE_NONE, null)
         closing = false
-        applyOffset(0f)
+        applyOffset(0f, notifyProgress = false)
     }
 
-    private fun applyOffset(rawOffsetY: Float) {
+    private fun applyOffset(rawOffsetY: Float, notifyProgress: Boolean = true) {
         val h = resolveContainerHeightPx().toFloat()
         val y = rawOffsetY.coerceIn(0f, h)
         currentOffsetY = y
@@ -181,6 +182,9 @@ internal class ApplePullDismissController(
                 backdropView.alpha = 0f
                 backdropView.visibility = View.GONE
             }
+            if (notifyProgress) {
+                onPullProgressChanged(0f)
+            }
             return
         }
 
@@ -192,11 +196,16 @@ internal class ApplePullDismissController(
         }
 
         val threshold = (h * DISMISS_THRESHOLD_FRACTION).coerceAtLeast(1f)
-        val progress = (y / threshold).coerceIn(0f, 1f)
+        val backdropProgress = (y / threshold).coerceIn(0f, 1f)
         if (backdropView.visibility != View.VISIBLE) {
             backdropView.visibility = View.VISIBLE
         }
-        backdropView.alpha = BACKDROP_START_ALPHA * (1f - progress)
+        backdropView.alpha = BACKDROP_START_ALPHA * (1f - backdropProgress)
+        if (notifyProgress) {
+            // 底层宿主页缩放按整段 0% → 100% 下滑距离线性同步放大
+            val fullProgress = (y / h.coerceAtLeast(1f)).coerceIn(0f, 1f)
+            onPullProgressChanged(fullProgress)
+        }
     }
 
     private fun animateToRest() {
@@ -292,6 +301,6 @@ internal class ApplePullDismissController(
         private const val FLING_VELOCITY_THRESHOLD_DP = 1050f
         private const val MIN_FLING_DISTANCE_DP = 24f
         private const val RESTORE_MAX_DURATION_MS = 480f
-        private const val DISMISS_BASE_DURATION_MS = 560f
+        private const val DISMISS_BASE_DURATION_MS = 480f
     }
 }

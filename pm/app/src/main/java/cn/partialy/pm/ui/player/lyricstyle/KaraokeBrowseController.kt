@@ -3,18 +3,19 @@ package cn.partialy.pm.ui.player.lyricstyle
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.ViewConfiguration
-import android.widget.OverScroller
 import cn.partialy.pm.ui.player.PlayerSwipeDirectionPolicy
 import kotlin.math.abs
-import kotlin.math.roundToInt
+import kotlin.math.ceil
+import kotlin.math.pow
 
 /**
- * 拆分自 KaraokeLyricsView 的手动浏览与回弹控制器：
- * 负责手势方向仲裁、垂直拖动、惯性滚动及 3 秒超时平滑回弹。
+ * 类 Apple Music（iOS UIScrollView）像素空间滚动物理控制器：
+ * - 真像素 1:1 跟手拖拽（零行高跳变、零硬对齐瞬移）；
+ * - 指数粘滞惯性减速（0.998^ms）+ 边界橡皮筋拉伸与临界阻尼回弹；
+ * - 3 秒无操作或点击歌词时以临界阻尼弹簧丝滑居中交还自动播放。
  */
 internal class KaraokeBrowseController(
     context: Context,
@@ -24,12 +25,17 @@ internal class KaraokeBrowseController(
     private val performClickAction: () -> Unit,
     private val getLineCount: () -> Int,
     private val getCurrentIndex: () -> Int,
-    private val getRowStride: () -> Float,
+    private val getViewportHeight: () -> Float,
+    private val getMaxScrollPx: () -> Float,
+    private val getLineCenterYPx: (Int) -> Float,
+    private val getPlaybackVisualScrollPx: () -> Float,
     private val onBrowseLineChanged: (Int) -> Unit,
     private val onBrowseEnded: () -> Unit,
+    private val onPressDown: (x: Float, y: Float) -> Unit = { _, _ -> },
+    private val onPressCancel: () -> Unit = {},
+    private val onTapLine: (x: Float, y: Float) -> Boolean = { _, _ -> false },
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val scroller = OverScroller(context)
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private val minimumFlingVelocity = ViewConfiguration.get(context).scaledMinimumFlingVelocity
     private val maximumFlingVelocity = ViewConfiguration.get(context).scaledMaximumFlingVelocity
@@ -41,17 +47,21 @@ internal class KaraokeBrowseController(
     private var gestureDirection = PlayerSwipeDirectionPolicy.Direction.UNDECIDED
     private var isDragging = false
 
-    var browseCenterPosition = 0f
+    // 原始像素滚动坐标（未经过边界橡皮筋压缩）与当前渲染像素偏移
+    private var rawScrollPx = 0f
+    private var velocityPxPerSec = 0f
+    var visualScrollPx = 0f
         private set
+
     private var browseLineIndex = -1
+    private var returnTargetLineIndex = -1
+    private var returnOmega = RETURN_SPRING_OMEGA
+    private var flinging = false
+
     var isBrowsing = false
         private set
     var isAutoReturning = false
         private set
-    private var returnStartPosition = 0f
-    var returnCenterPosition = 0f
-        private set
-    private var returnStartUptimeMs = 0L
 
     private val browseTimeoutRunnable = Runnable {
         startAutoReturnToPlayback(notify = true)
@@ -61,26 +71,33 @@ internal class KaraokeBrowseController(
         get() = if (isBrowsing && !isAutoReturning) browseLineIndex else -1
 
     val hasActiveAnimation: Boolean
-        get() = !scroller.isFinished || isAutoReturning
+        get() = flinging || isAutoReturning
 
     fun onTouchEvent(event: MotionEvent): Boolean {
         val count = getLineCount()
         if (count <= 0) return false
-        val lastIndex = count - 1
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 requestDisallowIntercept(false)
                 gestureDirection = PlayerSwipeDirectionPolicy.Direction.UNDECIDED
                 touchDownX = event.x
-                recycleVelocityTracker()
-                scroller.forceFinished(true)
-                velocityTracker = VelocityTracker.obtain().also { it.addMovement(event) }
-                lastTouchY = event.y
                 touchDownY = event.y
+                lastTouchY = event.y
+                recycleVelocityTracker()
+                velocityTracker = VelocityTracker.obtain().also { it.addMovement(event) }
+                // 按下瞬间冻结惯性 / 回弹动画，保留当前实时像素位置，零跳变
+                flinging = false
+                velocityPxPerSec = 0f
                 isDragging = false
-                isAutoReturning = false
+                if (isAutoReturning) {
+                    isAutoReturning = false
+                    rawScrollPx = visualScrollPx
+                    resetBrowseTimeout()
+                }
+                onPressDown(event.x, event.y)
                 return true
             }
+
             MotionEvent.ACTION_MOVE -> {
                 velocityTracker?.addMovement(event)
                 val dy = event.y - lastTouchY
@@ -93,17 +110,26 @@ internal class KaraokeBrowseController(
                 if (gestureDirection == PlayerSwipeDirectionPolicy.Direction.HORIZONTAL) {
                     requestDisallowIntercept(false)
                     recycleVelocityTracker()
+                    onPressCancel()
                     return true
                 }
                 if (!isDragging && gestureDirection == PlayerSwipeDirectionPolicy.Direction.VERTICAL) {
                     requestDisallowIntercept(true)
                     isDragging = true
-                    beginBrowsing()
+                    onPressCancel()
+                    beginBrowsingFromCurrentVisual()
+                    // 首帧开始拖动时同步消耗累计位移，确保指尖紧贴歌词字面
+                    rawScrollPx -= (event.y - lastTouchY)
+                    applyRubberBandFromRaw()
+                    notifyBrowseLineChanged()
+                    resetBrowseTimeout()
+                    requestInvalidate()
+                    lastTouchY = event.y
+                    return true
                 }
                 if (isDragging) {
-                    val stride = getRowStride().coerceAtLeast(1f)
-                    browseCenterPosition = (browseCenterPosition - dy / stride)
-                        .coerceIn(0f, lastIndex.toFloat())
+                    rawScrollPx -= dy
+                    applyRubberBandFromRaw()
                     notifyBrowseLineChanged()
                     resetBrowseTimeout()
                     requestInvalidate()
@@ -111,6 +137,7 @@ internal class KaraokeBrowseController(
                 lastTouchY = event.y
                 return true
             }
+
             MotionEvent.ACTION_UP -> {
                 velocityTracker?.addMovement(event)
                 velocityTracker?.computeCurrentVelocity(1000, maximumFlingVelocity.toFloat())
@@ -119,25 +146,49 @@ internal class KaraokeBrowseController(
                 requestDisallowIntercept(false)
                 val direction = gestureDirection
                 gestureDirection = PlayerSwipeDirectionPolicy.Direction.UNDECIDED
-                if (direction == PlayerSwipeDirectionPolicy.Direction.HORIZONTAL) return true
+                if (direction == PlayerSwipeDirectionPolicy.Direction.HORIZONTAL) {
+                    onPressCancel()
+                    return true
+                }
                 if (!isDragging) {
-                    beginBrowsing()
+                    val tapped = onTapLine(event.x, event.y)
                     performClickAction()
+                    if (tapped) {
+                        return true
+                    }
+                    if (isBrowsing) resetBrowseTimeout()
+                    return true
                 }
                 isDragging = false
-                if (direction == PlayerSwipeDirectionPolicy.Direction.VERTICAL && abs(velocityY) >= minimumFlingVelocity) {
-                    startBrowseFling(velocityY)
+                rawScrollPx = visualScrollPx
+                val maxScroll = getMaxScrollPx().coerceAtLeast(0f)
+                val outOfBounds = visualScrollPx < -0.5f || visualScrollPx > maxScroll + 0.5f
+                if (outOfBounds || (direction == PlayerSwipeDirectionPolicy.Direction.VERTICAL && abs(velocityY) >= minimumFlingVelocity)) {
+                    velocityPxPerSec = (-velocityY).coerceIn(-MAX_FLING_VELOCITY_PX, MAX_FLING_VELOCITY_PX)
+                    flinging = true
+                    requestFrame()
                 } else {
-                    snapBrowseCenter()
+                    velocityPxPerSec = 0f
+                    flinging = false
                 }
                 resetBrowseTimeout()
                 return true
             }
+
             MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> {
                 gestureDirection = PlayerSwipeDirectionPolicy.Direction.HORIZONTAL
                 recycleVelocityTracker()
                 requestDisallowIntercept(false)
-                isDragging = false
+                if (isDragging) {
+                    isDragging = false
+                    rawScrollPx = visualScrollPx
+                    val maxScroll = getMaxScrollPx().coerceAtLeast(0f)
+                    if (visualScrollPx < -0.5f || visualScrollPx > maxScroll + 0.5f) {
+                        flinging = true
+                        requestFrame()
+                    }
+                }
+                onPressCancel()
                 if (isBrowsing) resetBrowseTimeout()
                 return true
             }
@@ -145,46 +196,135 @@ internal class KaraokeBrowseController(
         return false
     }
 
-    fun stepAnimation(frameUptimeMs: Long): Boolean {
+    /** 以 240Hz 子步长推进 iOS 指数惯性减速、边界橡皮筋回弹与临界阻尼回正。 */
+    fun stepAnimation(dtMs: Float): Boolean {
         val count = getLineCount()
         if (count <= 0) return false
-        val lastIndex = count - 1
-        var needNextFrame = false
+        val clampedDtMs = dtMs.coerceIn(0f, MAX_STEP_MS)
+        if (clampedDtMs <= 0f) return flinging || isAutoReturning
+        val maxScroll = getMaxScrollPx().coerceAtLeast(0f)
 
-        if (!scroller.isFinished) {
-            if (scroller.computeScrollOffset()) {
-                browseCenterPosition = (scroller.currY / SCROLLER_ROW_UNIT).coerceIn(0f, lastIndex.toFloat())
-                notifyBrowseLineChanged()
-                needNextFrame = true
-            } else {
-                scroller.forceFinished(true)
-                snapBrowseCenter()
+        if (flinging) {
+            val steps = ceil(clampedDtMs / SUBSTEP_MS).toInt().coerceAtLeast(1)
+            val stepMs = clampedDtMs / steps
+            val stepSec = stepMs / 1000f
+            val normalDecay = IOS_DECELERATION_RATE.pow(stepMs.toDouble()).toFloat()
+            val bounceDecay = IOS_BOUNCE_DECELERATION_RATE.pow(stepMs.toDouble()).toFloat()
+
+            repeat(steps) {
+                val belowZero = visualScrollPx < 0f
+                val aboveMax = visualScrollPx > maxScroll
+                if (belowZero || aboveMax) {
+                    val boundary = if (belowZero) 0f else maxScroll
+                    val outward = (belowZero && velocityPxPerSec < 0f) || (aboveMax && velocityPxPerSec > 0f)
+                    if (outward) {
+                        velocityPxPerSec *= bounceDecay
+                        visualScrollPx += velocityPxPerSec * stepSec
+                        val maxOvershoot = maxOvershootPx()
+                        if (belowZero && visualScrollPx < -maxOvershoot) {
+                            visualScrollPx = -maxOvershoot
+                            velocityPxPerSec = 0f
+                        } else if (aboveMax && visualScrollPx > maxScroll + maxOvershoot) {
+                            visualScrollPx = maxScroll + maxOvershoot
+                            velocityPxPerSec = 0f
+                        }
+                    } else {
+                        val disp = visualScrollPx - boundary
+                        val accel = -BOUNCE_OMEGA * BOUNCE_OMEGA * disp - 2f * BOUNCE_OMEGA * velocityPxPerSec
+                        velocityPxPerSec += accel * stepSec
+                        visualScrollPx += velocityPxPerSec * stepSec
+                        if (abs(visualScrollPx - boundary) < 0.35f && abs(velocityPxPerSec) < 8f) {
+                            visualScrollPx = boundary
+                            velocityPxPerSec = 0f
+                        }
+                    }
+                } else {
+                    velocityPxPerSec *= normalDecay
+                    visualScrollPx += velocityPxPerSec * stepSec
+                }
             }
+
+            rawScrollPx = visualScrollPx
+            notifyBrowseLineChanged()
+            resetBrowseTimeout()
+
+            val inBounds = visualScrollPx in -0.5f..maxScroll + 0.5f
+            if (inBounds && abs(velocityPxPerSec) < STOP_VELOCITY_PX) {
+                visualScrollPx = visualScrollPx.coerceIn(0f, maxScroll)
+                rawScrollPx = visualScrollPx
+                velocityPxPerSec = 0f
+                flinging = false
+            }
+            return flinging || isAutoReturning
         }
 
         if (isAutoReturning) {
-            val elapsed = frameUptimeMs - returnStartUptimeMs
-            val progress = (elapsed.toFloat() / RETURN_ANIM_DURATION_MS).coerceIn(0f, 1f)
-            val target = getCurrentIndex().coerceIn(0, lastIndex).toFloat()
-            returnCenterPosition = returnStartPosition + (target - returnStartPosition) * easeOutCubic(progress)
-            if (progress >= 1f) {
+            val targetIdx = (if (returnTargetLineIndex in 0 until count) returnTargetLineIndex else getCurrentIndex())
+                .coerceIn(0, count - 1)
+            val targetPx = getLineCenterYPx(targetIdx).coerceIn(0f, maxScroll)
+            val steps = ceil(clampedDtMs / SUBSTEP_MS).toInt().coerceAtLeast(1)
+            val stepSec = (clampedDtMs / steps) / 1000f
+            val omega = returnOmega
+            val c = 2f * RETURN_SPRING_ZETA * omega
+            repeat(steps) {
+                val disp = visualScrollPx - targetPx
+                val accel = -omega * omega * disp - c * velocityPxPerSec
+                velocityPxPerSec += accel * stepSec
+                visualScrollPx += velocityPxPerSec * stepSec
+            }
+            rawScrollPx = visualScrollPx
+            if (abs(visualScrollPx - targetPx) < 0.6f && abs(velocityPxPerSec) < 12f) {
+                visualScrollPx = targetPx
+                rawScrollPx = targetPx
+                velocityPxPerSec = 0f
                 isAutoReturning = false
                 isBrowsing = false
-                browseCenterPosition = target
+                returnTargetLineIndex = -1
                 requestInvalidate()
-            } else {
-                needNextFrame = true
+                return false
             }
+            return true
         }
 
-        return needNextFrame
+        return false
+    }
+
+    /** 点击歌词行跳转到目标句时，从当前视觉位置平滑滑行居中后再交还自动播放。 */
+    fun smoothReturnToLine(targetLineIndex: Int, startVisualPx: Float = if (isBrowsing) visualScrollPx else getPlaybackVisualScrollPx()) {
+        val count = getLineCount()
+        if (targetLineIndex !in 0 until count) return
+        isDragging = false
+        flinging = false
+        mainHandler.removeCallbacks(browseTimeoutRunnable)
+        val maxScroll = getMaxScrollPx().coerceAtLeast(0f)
+        if (!isBrowsing) {
+            visualScrollPx = startVisualPx.coerceIn(-maxOvershootPx(), maxScroll + maxOvershootPx())
+            rawScrollPx = visualScrollPx
+            velocityPxPerSec = 0f
+            isBrowsing = true
+        }
+        returnTargetLineIndex = targetLineIndex
+        returnOmega = TAP_SEEK_SPRING_OMEGA
+        isAutoReturning = true
+        onBrowseEnded()
+        requestFrame()
+        requestInvalidate()
+    }
+
+    /** 浏览期间后台切行导致高度缓存变化时原地补偿，避免屏幕上歌词微抖。 */
+    fun adjustScrollOffset(deltaPx: Float) {
+        if (!isBrowsing || abs(deltaPx) < 0.1f) return
+        rawScrollPx += deltaPx
+        visualScrollPx += deltaPx
     }
 
     fun onLinesUpdated() {
         val count = getLineCount()
         if (count <= 0) return
-        if (isBrowsing && !isAutoReturning) {
-            browseCenterPosition = browseCenterPosition.coerceIn(0f, (count - 1).toFloat())
+        val maxScroll = getMaxScrollPx().coerceAtLeast(0f)
+        if (isBrowsing && !isDragging) {
+            visualScrollPx = visualScrollPx.coerceIn(-maxOvershootPx(), maxScroll + maxOvershootPx())
+            rawScrollPx = visualScrollPx
             notifyBrowseLineChanged()
         }
     }
@@ -194,7 +334,9 @@ internal class KaraokeBrowseController(
         isBrowsing = false
         isAutoReturning = false
         isDragging = false
-        scroller.forceFinished(true)
+        flinging = false
+        velocityPxPerSec = 0f
+        returnTargetLineIndex = -1
         mainHandler.removeCallbacks(browseTimeoutRunnable)
         if (notify) onBrowseEnded()
         requestInvalidate()
@@ -204,7 +346,9 @@ internal class KaraokeBrowseController(
         isAutoReturning = false
         isBrowsing = false
         isDragging = false
-        scroller.forceFinished(true)
+        flinging = false
+        velocityPxPerSec = 0f
+        returnTargetLineIndex = -1
         mainHandler.removeCallbacks(browseTimeoutRunnable)
         recycleVelocityTracker()
     }
@@ -214,13 +358,16 @@ internal class KaraokeBrowseController(
         recycleVelocityTracker()
     }
 
-    private fun beginBrowsing() {
-        val count = getLineCount()
-        if (count <= 0) return
-        if (!isBrowsing) {
-            browseCenterPosition = getCurrentIndex().coerceIn(0, count - 1).toFloat()
-            isBrowsing = true
-        }
+    private fun beginBrowsingFromCurrentVisual() {
+        if (isBrowsing) return
+        val maxScroll = getMaxScrollPx().coerceAtLeast(0f)
+        val startPx = getPlaybackVisualScrollPx().coerceIn(0f, maxScroll)
+        visualScrollPx = startPx
+        rawScrollPx = startPx
+        velocityPxPerSec = 0f
+        flinging = false
+        isAutoReturning = false
+        isBrowsing = true
         notifyBrowseLineChanged()
         resetBrowseTimeout()
     }
@@ -234,11 +381,10 @@ internal class KaraokeBrowseController(
             return
         }
         isDragging = false
-        scroller.forceFinished(true)
+        flinging = false
         mainHandler.removeCallbacks(browseTimeoutRunnable)
-        returnStartPosition = browseCenterPosition.coerceIn(0f, (count - 1).toFloat())
-        returnCenterPosition = returnStartPosition
-        returnStartUptimeMs = SystemClock.uptimeMillis()
+        returnTargetLineIndex = currentIdx
+        returnOmega = RETURN_SPRING_OMEGA
         isAutoReturning = true
         if (notify) onBrowseEnded()
         requestFrame()
@@ -250,41 +396,43 @@ internal class KaraokeBrowseController(
         mainHandler.postDelayed(browseTimeoutRunnable, BROWSE_TIMEOUT_MS)
     }
 
+    private fun applyRubberBandFromRaw() {
+        val maxScroll = getMaxScrollPx().coerceAtLeast(0f)
+        val dim = maxOvershootDimPx()
+        visualScrollPx = when {
+            rawScrollPx < 0f -> -rubberBand(abs(rawScrollPx), dim)
+            rawScrollPx > maxScroll -> maxScroll + rubberBand(rawScrollPx - maxScroll, dim)
+            else -> rawScrollPx
+        }
+    }
+
+    private fun rubberBand(overshoot: Float, dimension: Float): Float {
+        if (dimension <= 0f || overshoot <= 0f) return 0f
+        return (overshoot * RUBBER_BAND_CONSTANT * dimension) / (overshoot * RUBBER_BAND_CONSTANT + dimension)
+    }
+
+    private fun maxOvershootDimPx(): Float =
+        (getViewportHeight() * 0.55f).coerceAtLeast(180f)
+
+    private fun maxOvershootPx(): Float =
+        (getViewportHeight() * 0.28f).coerceAtLeast(120f)
+
     private fun notifyBrowseLineChanged() {
         val count = getLineCount()
         if (!isBrowsing || count <= 0) return
-        val idx = browseCenterPosition.roundToInt().coerceIn(0, count - 1)
-        if (idx != browseLineIndex) {
-            browseLineIndex = idx
+        var bestIdx = 0
+        var bestDist = Float.MAX_VALUE
+        for (i in 0 until count) {
+            val d = abs(getLineCenterYPx(i) - visualScrollPx)
+            if (d < bestDist) {
+                bestDist = d
+                bestIdx = i
+            }
         }
-        onBrowseLineChanged(idx)
-    }
-
-    private fun snapBrowseCenter() {
-        val count = getLineCount()
-        if (!isBrowsing || count <= 0) return
-        browseCenterPosition = browseCenterPosition.roundToInt().coerceIn(0, count - 1).toFloat()
-        notifyBrowseLineChanged()
-        requestInvalidate()
-    }
-
-    private fun startBrowseFling(velocityY: Float) {
-        val count = getLineCount()
-        if (!isBrowsing || count <= 0) return
-        val startY = (browseCenterPosition * SCROLLER_ROW_UNIT).roundToInt()
-        val stride = getRowStride().coerceAtLeast(1f)
-        val flingVelocity = (-velocityY / stride * SCROLLER_ROW_UNIT).roundToInt()
-        scroller.fling(
-            0,
-            startY,
-            0,
-            flingVelocity,
-            0,
-            0,
-            0,
-            ((count - 1) * SCROLLER_ROW_UNIT).roundToInt(),
-        )
-        requestFrame()
+        if (bestIdx != browseLineIndex) {
+            browseLineIndex = bestIdx
+            onBrowseLineChanged(bestIdx)
+        }
     }
 
     private fun recycleVelocityTracker() {
@@ -294,7 +442,17 @@ internal class KaraokeBrowseController(
 
     private companion object {
         const val BROWSE_TIMEOUT_MS = 3_000L
-        const val RETURN_ANIM_DURATION_MS = 520L
-        const val SCROLLER_ROW_UNIT = 1000f
+        const val SUBSTEP_MS = 1000f / 240f
+        const val MAX_STEP_MS = 32f
+        // iOS UIScrollViewDecelerationRateNormal
+        const val IOS_DECELERATION_RATE = 0.998
+        const val IOS_BOUNCE_DECELERATION_RATE = 0.985
+        const val RUBBER_BAND_CONSTANT = 0.55f
+        const val BOUNCE_OMEGA = 14f
+        const val RETURN_SPRING_OMEGA = 7.8f
+        const val TAP_SEEK_SPRING_OMEGA = 10.5f
+        const val RETURN_SPRING_ZETA = 0.96f
+        const val STOP_VELOCITY_PX = 12f
+        const val MAX_FLING_VELOCITY_PX = 12_000f
     }
 }

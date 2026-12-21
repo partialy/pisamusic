@@ -1,20 +1,26 @@
 package cn.partialy.pm.activity
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+import android.view.animation.PathInterpolator
 import android.widget.ImageView
 import androidx.activity.addCallback
 import androidx.annotation.OptIn
+import androidx.core.view.doOnPreDraw
 import androidx.fragment.app.Fragment
 import androidx.media3.common.util.UnstableApi
+import kotlin.math.roundToLong
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseDownloadActivity
 import cn.partialy.pm.audioeffect.AudioEffectsManager
@@ -31,6 +37,7 @@ import cn.partialy.pm.player.SleepTimerManager
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.player.ClassicPlayerFragment
+import cn.partialy.pm.ui.player.PlayerBehindScaleCoordinator
 import cn.partialy.pm.ui.player.PlayerCoverTransitionSpec
 import cn.partialy.pm.ui.player.PlayerHostBridge
 import cn.partialy.pm.ui.player.PlayerPageHostFragment
@@ -83,6 +90,10 @@ class PlayerActivity : BaseDownloadActivity(), PlayerHostBridge {
 
     private var mountedStyle: SettingsPrefs.PlayerInterfaceStyle? = null
     private var finishedImmediatelyWithoutTransition: Boolean = false
+    private var useSheetTransition: Boolean = false
+    private var sheetAnimator: ValueAnimator? = null
+    private var sheetExitRunning: Boolean = false
+    private val sheetInterpolator = PathInterpolator(0.25f, 0.25f, 0.30f, 1.0f)
 
     private val listenTogetherScanLauncher = registerForActivityResult(ScanContract()) { result ->
         val contents = result.contents
@@ -96,12 +107,21 @@ class PlayerActivity : BaseDownloadActivity(), PlayerHostBridge {
     @OptIn(UnstableApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val still = R.anim.pm_drawer_window_still
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, still, still)
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, still, still)
+        }
+        useSheetTransition = intent.getBooleanExtra(EXTRA_SHEET_TRANSITION, false)
         musicController.ensurePlaybackService()
         try {
             setContentView(R.layout.activity_player_host)
             enableEdgeToEdgeSystemBars(lightStatusBarIcons = false, lightNavigationBarIcons = false)
 
             syncFragmentForCurrentStyle(allowStateLoss = false)
+            if (savedInstanceState == null && useSheetTransition) {
+                playSheetEnterAnimation()
+            }
 
             onBackPressedDispatcher.addCallback(this) {
                 if (activeHostFragment()?.onHostBackPressed() != true) {
@@ -122,6 +142,7 @@ class PlayerActivity : BaseDownloadActivity(), PlayerHostBridge {
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (sheetExitRunning) return true
         if (activeHostFragment()?.onHostDispatchTouchEvent(ev) == true) {
             if (ev.actionMasked == MotionEvent.ACTION_UP) {
                 val cancel = MotionEvent.obtain(ev).apply {
@@ -154,11 +175,23 @@ class PlayerActivity : BaseDownloadActivity(), PlayerHostBridge {
         super.onPause()
     }
 
+    override fun onDestroy() {
+        sheetAnimator?.cancel()
+        sheetAnimator = null
+        if (isFinishing) {
+            PlayerBehindScaleCoordinator.restoreImmediate()
+        }
+        super.onDestroy()
+    }
+
     override fun requestClosePlayer() {
         finish()
     }
 
     override fun finishPlayerImmediately() {
+        sheetAnimator?.cancel()
+        sheetAnimator = null
+        PlayerBehindScaleCoordinator.restoreImmediate()
         finishedImmediatelyWithoutTransition = true
         super.finish()
         overridePendingTransition(0, 0)
@@ -190,17 +223,114 @@ class PlayerActivity : BaseDownloadActivity(), PlayerHostBridge {
     }
 
     override fun finish() {
-        if (!finishedImmediatelyWithoutTransition &&
-            activeHostFragment()?.onHostFinishRequested() == true
-        ) {
+        if (finishedImmediatelyWithoutTransition) {
+            activeHostFragment()?.onHostPauseActiveRendering()
+            PlayerBehindScaleCoordinator.restoreImmediate()
+            super.finish()
+            overridePendingTransition(0, 0)
+            return
+        }
+        if (sheetExitRunning) return
+        if (activeHostFragment()?.onHostFinishRequested() == true) {
+            return
+        }
+        if (useSheetTransition) {
+            playSheetExitAnimation()
             return
         }
         activeHostFragment()?.onHostPauseActiveRendering()
+        PlayerBehindScaleCoordinator.restoreImmediate()
         super.finish()
-        if (finishedImmediatelyWithoutTransition) {
-            overridePendingTransition(0, 0)
-        } else {
-            AppActivityTransitions.applyPlayerBack(this)
+        overridePendingTransition(0, 0)
+    }
+
+    private fun playSheetEnterAnimation() {
+        val container = findViewById<View>(R.id.playerFragmentContainer) ?: return
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            PlayerBehindScaleCoordinator.applyBehindProgress(1f)
+            return
+        }
+        container.visibility = View.INVISIBLE
+        container.doOnPreDraw {
+            if (isFinishing || isDestroyed || sheetExitRunning) return@doOnPreDraw
+            val h = container.height.takeIf { it > 0 }?.toFloat()
+                ?: resources.displayMetrics.heightPixels.toFloat()
+            container.translationY = h
+            container.visibility = View.VISIBLE
+            sheetAnimator?.cancel()
+            var cancelled = false
+            sheetAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = SHEET_ENTER_DURATION_MS
+                interpolator = sheetInterpolator
+                addUpdateListener {
+                    val p = it.animatedValue as Float
+                    container.translationY = h * (1f - p)
+                    PlayerBehindScaleCoordinator.applyBehindProgress(p)
+                }
+                addListener(object : AnimatorListenerAdapter() {
+                    override fun onAnimationCancel(animation: Animator) {
+                        cancelled = true
+                    }
+
+                    override fun onAnimationEnd(animation: Animator) {
+                        if (sheetAnimator === animation) {
+                            sheetAnimator = null
+                        }
+                        if (!cancelled) {
+                            container.translationY = 0f
+                            PlayerBehindScaleCoordinator.applyBehindProgress(1f)
+                        }
+                    }
+                })
+                start()
+            }
+        }
+    }
+
+    private fun playSheetExitAnimation() {
+        if (sheetExitRunning) return
+        sheetExitRunning = true
+        sheetAnimator?.cancel()
+        sheetAnimator = null
+        activeHostFragment()?.onHostPauseActiveRendering()
+        val container = findViewById<View>(R.id.playerFragmentContainer)
+        val h = container?.height?.takeIf { it > 0 }?.toFloat()
+            ?: resources.displayMetrics.heightPixels.toFloat()
+        val startY = container?.translationY?.coerceIn(0f, h) ?: 0f
+        if (container == null || !ValueAnimator.areAnimatorsEnabled() || startY >= h - 0.5f) {
+            PlayerBehindScaleCoordinator.restoreImmediate()
+            finishPlayerImmediately()
+            return
+        }
+        val durationMs = (SHEET_EXIT_DURATION_MS * ((h - startY) / h))
+            .roundToLong()
+            .coerceAtLeast(SHEET_EXIT_MIN_DURATION_MS)
+        var cancelled = false
+        sheetAnimator = ValueAnimator.ofFloat(startY, h).apply {
+            duration = durationMs
+            interpolator = sheetInterpolator
+            addUpdateListener {
+                val y = it.animatedValue as Float
+                container.translationY = y
+                val dismissProgress = (y / h).coerceIn(0f, 1f)
+                PlayerBehindScaleCoordinator.applyBehindProgress(1f - dismissProgress)
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationCancel(animation: Animator) {
+                    cancelled = true
+                }
+
+                override fun onAnimationEnd(animation: Animator) {
+                    if (sheetAnimator === animation) {
+                        sheetAnimator = null
+                    }
+                    if (!cancelled) {
+                        PlayerBehindScaleCoordinator.restoreImmediate()
+                        finishPlayerImmediately()
+                    }
+                }
+            })
+            start()
         }
     }
 
@@ -251,6 +381,11 @@ class PlayerActivity : BaseDownloadActivity(), PlayerHostBridge {
     companion object {
         internal const val EXTRA_LISTEN_TOGETHER_ROOM_ID =
             "cn.partialy.pm.extra.LISTEN_TOGETHER_ROOM_ID"
+        private const val EXTRA_SHEET_TRANSITION =
+            "cn.partialy.pm.extra.SHEET_TRANSITION"
+        private const val SHEET_ENTER_DURATION_MS = 480L
+        private const val SHEET_EXIT_DURATION_MS = 440L
+        private const val SHEET_EXIT_MIN_DURATION_MS = 180L
 
         fun createLaunchIntent(context: Context): Intent =
             Intent(context, PlayerActivity::class.java).apply {
@@ -258,12 +393,13 @@ class PlayerActivity : BaseDownloadActivity(), PlayerHostBridge {
             }
 
         fun start(context: Context) {
-            val intent = createLaunchIntent(context)
-            if (context !is Activity) {
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val intent = createLaunchIntent(context).apply {
+                putExtra(EXTRA_SHEET_TRANSITION, true)
+                if (context !is Activity) {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
             }
-            context.startActivity(intent)
-            AppActivityTransitions.applyPlayerForward(context)
+            AppActivityTransitions.startPlayerSheet(context, intent)
         }
 
         fun startFromMiniCover(
@@ -296,10 +432,10 @@ class PlayerActivity : BaseDownloadActivity(), PlayerHostBridge {
         fun startForListenTogetherJoin(context: Context, roomId: String) {
             val intent = createLaunchIntent(context).apply {
                 putExtra(EXTRA_LISTEN_TOGETHER_ROOM_ID, roomId)
+                putExtra(EXTRA_SHEET_TRANSITION, true)
                 if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            context.startActivity(intent)
-            AppActivityTransitions.applyPlayerForward(context)
+            AppActivityTransitions.startPlayerSheet(context, intent)
         }
     }
 }

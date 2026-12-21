@@ -24,6 +24,7 @@ import cn.partialy.pm.ui.dialog.PmBottomSheet
 import cn.partialy.pm.ui.dialog.PmSideSheetDialog
 import cn.partialy.pm.ui.dialog.SongInfoHeaderBinder
 import cn.partialy.pm.ui.player.PlayerActionGrid
+import cn.partialy.pm.ui.player.PlayerPressScale
 import com.google.android.material.bottomsheet.BottomSheetDialog
 
 /**
@@ -125,6 +126,7 @@ internal object PlayerAppleActionSheet {
                         }
                         setBackgroundResource(R.drawable.bg_apple_action_cell)
                         if (item.enabled) {
+                            PlayerPressScale.attach(this, pressedScale = 0.92f)
                             setOnClickListener {
                                 pendingAction = item.onClick
                                 dialog.dismiss()

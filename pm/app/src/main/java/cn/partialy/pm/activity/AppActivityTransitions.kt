@@ -12,6 +12,7 @@ import androidx.core.app.ActivityOptionsCompat
 import androidx.window.embedding.ActivityEmbeddingController
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
+import cn.partialy.pm.ui.player.PlayerBehindScaleCoordinator
 
 /**
  * 应用内 Activity 统一横向过渡动画。
@@ -104,18 +105,25 @@ object AppActivityTransitions {
         )
     }
 
-    fun applyPlayerForward(context: Context) {
-        context.findActivity()?.overridePendingTransition(
-            R.anim.slide_up,
-            R.anim.dim_and_scale_out,
-        )
+    @Suppress("DEPRECATION")
+    fun startPlayerSheet(context: Context, intent: Intent) {
+        val activity = context.findActivity()
+        PlayerBehindScaleCoordinator.prepareHost(activity)
+        val still = R.anim.pm_drawer_window_still
+        val options = ActivityOptions.makeCustomAnimation(context, still, still)
+        context.startActivity(intent, options.toBundle())
+        activity?.overridePendingTransition(still, still)
     }
 
+    @Suppress("DEPRECATION")
+    fun applyPlayerForward(context: Context) {
+        val activity = context.findActivity() ?: return
+        activity.overridePendingTransition(0, 0)
+    }
+
+    @Suppress("DEPRECATION")
     fun applyPlayerBack(activity: Activity) {
-        activity.overridePendingTransition(
-            R.anim.dim_and_scale_in,
-            R.anim.slide_down,
-        )
+        activity.overridePendingTransition(0, 0)
     }
 
     private fun Context.findActivity(): Activity? {

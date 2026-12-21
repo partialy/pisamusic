@@ -26,6 +26,7 @@ import cn.partialy.pm.ui.home.MainStartupCoordinator.Companion.lockedMessage
 import cn.partialy.pm.ui.home.MiniPlayerPageTransition
 import cn.partialy.pm.ui.home.StartupAgreementPrefs
 import cn.partialy.pm.ui.insets.PmImeActions
+import cn.partialy.pm.ui.player.PlayerBehindScaleCoordinator
 import cn.partialy.pm.util.DeviceInfoCollector
 import cn.partialy.pm.utils.ServerDevicePrefs
 import cn.partialy.pm.utils.SettingsPrefs
@@ -125,6 +126,7 @@ open class BaseActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        PlayerBehindScaleCoordinator.onHostActivityResumed(this)
         revalidateRestoredRuntimeIfNeeded()
     }
 

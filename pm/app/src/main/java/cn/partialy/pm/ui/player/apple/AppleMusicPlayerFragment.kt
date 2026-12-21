@@ -75,8 +75,10 @@ import cn.partialy.pm.ui.player.LyricSettingsSheet
 import cn.partialy.pm.ui.player.PlaybackSettingsSheet
 import cn.partialy.pm.ui.player.PlaybackTuningSheet
 import cn.partialy.pm.ui.player.PlayerActionGrid
+import cn.partialy.pm.ui.player.PlayerBehindScaleCoordinator
 import cn.partialy.pm.ui.player.PlayerHostBridge
 import cn.partialy.pm.ui.player.PlayerPageHostFragment
+import cn.partialy.pm.ui.player.PlayerPressScale
 import cn.partialy.pm.ui.player.SongCoverRequestBinder
 import cn.partialy.pm.ui.player.background.DynamicBackgroundSettingsSheet
 import cn.partialy.pm.ui.player.background.PlayerBackgroundController
@@ -263,9 +265,11 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         accompanistHost = AccompanistLyricsHost(binding.accompanistLyrics).apply {
             readPositionMs = ::currentPlaybackPositionMs
             onSeek = listenTogetherManager::requestSeek
+            suppressLineTap = { isPureLyricsMode }
         }
         binding.karaokeLyricsView.positionProvider = ::currentPlaybackPositionMs
         binding.karaokeLyricsView.rowGapMultiplier = 1.28f
+        binding.karaokeLyricsView.suppressTapHighlight = { _, _ -> isPureLyricsMode }
         lyricsController = PlayerLyricsController(
             activity = activity,
             views = PlayerLyricsViews(
@@ -322,7 +326,13 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
             onDragStateChanged = { dragging ->
                 if (dragging) cancelPureLyricsTimer() else schedulePureLyricsTimerIfEligible()
             },
-            onDismissCompleted = { host.finishPlayerImmediately() },
+            onPullProgressChanged = { dismissProgress ->
+                PlayerBehindScaleCoordinator.applyBehindProgress(1f - dismissProgress)
+            },
+            onDismissCompleted = {
+                PlayerBehindScaleCoordinator.restoreImmediate()
+                host.finishPlayerImmediately()
+            },
         )
 
         // 7. 播控与交互接线
@@ -371,6 +381,21 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         binding.queueButton.setOnClickListener { queueController.open() }
         binding.coverMoreButton.setOnClickListener { openMoreActionsSheet() }
         binding.lyricsMoreButton?.setOnClickListener { openMoreActionsSheet() }
+
+        PlayerPressScale.attach(binding.playModeButton, pressedScale = 0.86f)
+        PlayerPressScale.attach(binding.previousButton, pressedScale = 0.86f)
+        PlayerPressScale.attach(binding.playPauseButton, pressedScale = 0.86f)
+        PlayerPressScale.attach(binding.nextButton, pressedScale = 0.86f)
+        PlayerPressScale.attach(binding.loveButton, pressedScale = 0.86f)
+        PlayerPressScale.attach(binding.listenTogetherButton, pressedScale = 0.88f)
+        PlayerPressScale.attach(binding.sleepTimerButton, pressedScale = 0.88f)
+        PlayerPressScale.attach(binding.lyricsToggleButton, pressedScale = 0.88f)
+        PlayerPressScale.attach(binding.queueButton, pressedScale = 0.88f)
+        PlayerPressScale.attach(binding.coverMoreButton, pressedScale = 0.88f)
+        PlayerPressScale.attach(binding.lyricsMoreButton, pressedScale = 0.88f)
+        PlayerPressScale.attach(binding.qualityBadgeTextView, pressedScale = 0.92f)
+        PlayerPressScale.attach(binding.totalTimeTextView, pressedScale = 0.92f)
+        PlayerPressScale.attach(binding.listenTogetherChip, pressedScale = 0.92f)
 
         binding.lyricsToggleButton.setOnClickListener {
             lyricsExpanded = !lyricsExpanded
@@ -1557,7 +1582,7 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
                 MotionEvent.ACTION_DOWN -> {
                     tapDownX = ev.rawX
                     tapDownY = ev.rawY
-                    tapTracking = !hasBlockingOverlay() && isInLowerHalfOfLyrics(ev.rawX, ev.rawY)
+                    tapTracking = !hasBlockingOverlay() && isInLyricsViewport(ev.rawX, ev.rawY)
                     tapMoved = false
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -1567,7 +1592,7 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
                 }
                 MotionEvent.ACTION_UP -> {
                     val shouldRestoreControls = tapTracking && !tapMoved &&
-                        !hasBlockingOverlay() && isInLowerHalfOfLyrics(ev.rawX, ev.rawY)
+                        !hasBlockingOverlay() && isInLyricsViewport(ev.rawX, ev.rawY)
                     tapTracking = false
                     if (shouldRestoreControls) {
                         setPureLyricsMode(false, animated = true)
@@ -1588,15 +1613,13 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         }
     }
 
-    private fun isInLowerHalfOfLyrics(rawX: Float, rawY: Float): Boolean {
+    private fun isInLyricsViewport(rawX: Float, rawY: Float): Boolean {
         val container = binding.lyricsViewportContainer
         if (!container.isShown || container.width <= 0 || container.height <= 0) return false
         val loc = IntArray(2)
         container.getLocationOnScreen(loc)
-        val inX = rawX >= loc[0] && rawX <= loc[0] + container.width
-        val halfTop = loc[1] + container.height * 0.5f
-        val inLowerY = rawY >= halfTop && rawY <= loc[1] + container.height
-        return inX && inLowerY
+        return rawX >= loc[0] && rawX <= loc[0] + container.width &&
+            rawY >= loc[1] && rawY <= loc[1] + container.height
     }
 
     override fun onStart() {
@@ -1666,6 +1689,16 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         // 手机横屏按返回键回归竖屏；大屏横屏与竖屏仍收起整个播放界面
         if (isPhoneLandscape()) {
             host.requestToggleScreenOrientation()
+            return true
+        }
+        return false
+    }
+
+    override fun onHostFinishRequested(): Boolean {
+        if (!::pullDismissController.isInitialized) return false
+        if (pullDismissController.isClosing) return true
+        if (pullDismissController.isInteractiveEnabled()) {
+            pullDismissController.triggerDismiss()
             return true
         }
         return false
@@ -2219,7 +2252,7 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         private const val PURE_LYRICS_IDLE_MS = 5_000L
         private const val COVER_PAUSED_SCALE = 0.86f
         private const val COVER_ENTRANCE_START_SCALE = 0.82f
-        private const val COVER_ENTRANCE_DELAY_MS = 180L
+        private const val COVER_ENTRANCE_DELAY_MS = 280L
         private const val COVER_ENTRANCE_DURATION_MS = 600L
     }
 }

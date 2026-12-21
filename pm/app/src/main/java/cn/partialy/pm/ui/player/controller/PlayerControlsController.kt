@@ -33,6 +33,7 @@ import cn.partialy.pm.player.songIdentityKey
 import cn.partialy.pm.ui.dialog.GuestPlaybackQuotaDialog
 import cn.partialy.pm.ui.dialog.ShareBottomSheet
 import cn.partialy.pm.ui.dialog.SleepTimerBottomSheet
+import cn.partialy.pm.ui.player.PlayerPressScale
 import cn.partialy.pm.ui.dialog.SongMoreMenu
 import cn.partialy.pm.ui.dialog.displayPlaybackQualityChoice
 import cn.partialy.pm.ui.dialog.readMusicQualityAccessState
@@ -111,6 +112,7 @@ internal class PlayerControlsController(
                 ?.let { ShareBottomSheet.showSong(activity, it) }
         }
         binding.listenTogetherChip.setOnClickListener { onOpenListenTogether() }
+        PlayerPressScale.attach(binding.listenTogetherChip, pressedScale = 0.92f)
         binding.listenTogetherButton.setOnClickListener { onOpenListenTogether() }
         binding.playerActionsButton.setOnClickListener { openPlayerActions() }
 

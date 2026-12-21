@@ -280,14 +280,8 @@ internal class PlayerButtonThemeBinder(
                 }
             }
             entry.slot == ThemeIds.SLOT_COLLAPSE -> {
-                // 规范要求：播放页左上角返回键始终无点击涟漪
+                // 规范要求：播放页按钮无点击涟漪，统一按压缩放反馈
                 entry.button.background = null
-            }
-            appliedShell != ButtonShellStyle.NONE -> {
-                entry.button.background = null
-            }
-            borderlessRippleResId != 0 -> {
-                entry.button.setBackgroundResource(borderlessRippleResId)
             }
             else -> {
                 entry.button.background = null

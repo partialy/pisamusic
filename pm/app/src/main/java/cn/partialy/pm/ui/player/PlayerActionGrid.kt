@@ -70,13 +70,13 @@ object PlayerActionGrid {
                                 if (item.emphasis) ContextCompat.getColor(activity, R.color.red) else normalColor,
                             )
                         }
-                        val surface = TypedValue()
-                        if (context.theme.resolveAttribute(android.R.attr.selectableItemBackground, surface, true)) {
-                            setBackgroundResource(surface.resourceId)
-                        }
-                        if (item.enabled) setOnClickListener {
-                            action = item.onClick
-                            dialog.dismiss()
+                        background = null
+                        if (item.enabled) {
+                            PlayerPressScale.attach(this, pressedScale = 0.92f)
+                            setOnClickListener {
+                                action = item.onClick
+                                dialog.dismiss()
+                            }
                         }
                         isEnabled = item.enabled
                         isFocusable = item.enabled

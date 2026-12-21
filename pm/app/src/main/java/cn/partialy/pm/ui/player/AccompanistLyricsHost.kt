@@ -41,6 +41,7 @@ internal class AccompanistLyricsHost(private val view: ComposeView, private val 
 
     var readPositionMs: (() -> Long)? = null
     var onSeek: ((Long) -> Unit)? = null
+    var suppressLineTap: (() -> Boolean)? = null
 
     fun bind(
         lines: List<LyricLine>?,
@@ -140,6 +141,7 @@ internal class AccompanistLyricsHost(private val view: ComposeView, private val 
                         textStyle = textStyle,
                         currentPosition = { positionMs },
                         onSeek = { onSeek?.invoke(it.toLong()) },
+                        suppressTap = { suppressLineTap?.invoke() == true },
                     )
                 }
             }
