@@ -26,7 +26,7 @@
 | 主按钮 / 次按钮 | 提交、创建、加入、保存等动作 | `pm/app/src/main/res/layout/layout_listen_together_bottom_sheet.xml`、`pm/app/src/main/res/layout/include_playlist_import_kg_login.xml` | Material Button、现有 drawable 背景 | 优先沿用已有圆角、填充、描边和禁用态做法。 |
 | 图标按钮 | 播放页工具、加减、更多、关闭等图标操作 | `pm/app/src/main/res/layout/activity_player.xml`、`pm/app/src/main/res/layout/bottom_sheet_lyric_settings.xml` | `ImageButton` + 项目 drawable 图标 | 工具类操作优先图标化，补充 contentDescription。 |
 | 分段按钮 | 三选一/少量互斥选项 | `pm/app/src/main/res/layout/bottom_sheet_lyric_settings.xml` | `MaterialButtonToggleGroup`、`lyric_settings_segment_*` color selector | 对齐方式示例，选中态使用 primary，不走默认粉紫色。 |
-| 动画分段胶囊 | 少量互斥选项：排序、帧率、授权方式 | `ui/widget/PmSegmentedControl.kt`、`item_artist_songs_header.xml` | `PmSegmentItem`、`PmSegmentStyle`、`PmSegmentTagStyle` | 保留原版选中胶囊样式与 240ms 滑移 + 文字颜色过渡，支持按住当前选中胶囊横向拖动跟手切项（跨项轻触感，松手无跳变吸附，严格单向数据流）；支持多项、禁用、等宽（容器 match_parent）、自然宽度、可配置昼夜资源。统一采用 Compact 28dp、Standard 32dp、Large 44dp 样式；自然宽度滚动容器用于多选项和动态数量。 |
+| 动画分段胶囊 | 少量互斥选项：排序、帧率、授权方式、图标视图切换 | `ui/widget/PmSegmentedControl.kt`、`item_artist_songs_header.xml`、`layout-w720dp-h500dp-land/fragment_mine_refreshed.xml` | `PmSegmentItem`、`PmSegmentStyle`、`PmSegmentTagStyle` | 保留原版选中胶囊样式与 240ms 滑移 + 文字/图标颜色过渡，支持纯图标与图文项（`iconRes`、`contentDescription`、`iconSizeDp`），支持按住当前选中胶囊横向拖动跟手切项（跨项轻触感，松手无跳变吸附，严格单向数据流）；支持多项、禁用、等宽（容器 match_parent）、自然宽度、可配置昼夜资源。统一采用 Compact 28dp、Standard 32dp、Large 44dp 样式；自然宽度滚动容器用于多选项和动态数量。 |
 
 ## 弹窗与底部面板
 
