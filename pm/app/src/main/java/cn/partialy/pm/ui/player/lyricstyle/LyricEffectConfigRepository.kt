@@ -1,6 +1,7 @@
 package cn.partialy.pm.ui.player.lyricstyle
 
 import android.content.Context
+import cn.partialy.pm.ui.player.LyricSettingsScope
 import cn.partialy.pm.utils.localdata.AppConfigStore
 
 /**
@@ -67,6 +68,7 @@ class LyricEffectConfigStore(
 
     companion object {
         const val CONFIG_KEY = "lyric.effect_config"
+        const val APPLE_MUSIC_CONFIG_KEY = "lyric.effect_config.apple_music"
         const val NAMESPACE = "lyric"
         const val SCHEMA_VERSION = 1
     }
@@ -76,28 +78,55 @@ object LyricEffectConfigRepository {
     @Volatile
     private var sharedStore: LyricEffectConfigStore? = null
 
-    private fun store(context: Context): LyricEffectConfigStore =
-        sharedStore ?: synchronized(this) {
+    @Volatile
+    private var appleMusicStore: LyricEffectConfigStore? = null
+
+    private fun store(
+        context: Context,
+        scope: LyricSettingsScope = LyricSettingsScope.CLASSIC,
+    ): LyricEffectConfigStore = when (scope) {
+        LyricSettingsScope.CLASSIC -> sharedStore ?: synchronized(this) {
             sharedStore ?: LyricEffectConfigStore(AppConfigStore.shared(context.applicationContext))
                 .also { sharedStore = it }
         }
+        LyricSettingsScope.APPLE_MUSIC -> appleMusicStore ?: synchronized(this) {
+            appleMusicStore ?: LyricEffectConfigStore(
+                configStore = AppConfigStore.shared(context.applicationContext),
+                key = LyricEffectConfigStore.APPLE_MUSIC_CONFIG_KEY,
+            ).also { appleMusicStore = it }
+        }
+    }
 
-    internal fun sharedStore(context: Context): LyricEffectConfigStore = store(context)
+    internal fun sharedStore(
+        context: Context,
+        scope: LyricSettingsScope = LyricSettingsScope.CLASSIC,
+    ): LyricEffectConfigStore = store(context, scope)
 
-    fun read(context: Context): LyricEffectConfig = store(context).read()
+    fun read(
+        context: Context,
+        scope: LyricSettingsScope = LyricSettingsScope.CLASSIC,
+    ): LyricEffectConfig = store(context, scope).read()
 
-    fun write(context: Context, config: LyricEffectConfig): LyricEffectConfig =
-        store(context).write(config)
+    fun write(
+        context: Context,
+        config: LyricEffectConfig,
+        scope: LyricSettingsScope = LyricSettingsScope.CLASSIC,
+    ): LyricEffectConfig = store(context, scope).write(config)
 
     fun update(
         context: Context,
+        scope: LyricSettingsScope = LyricSettingsScope.CLASSIC,
         transform: (LyricEffectConfig) -> LyricEffectConfig,
-    ): LyricEffectConfig = store(context).update(transform)
+    ): LyricEffectConfig = store(context, scope).update(transform)
 
-    fun resetStyle(context: Context, styleId: LyricEffectStyleId): LyricEffectConfig =
-        store(context).resetStyle(styleId)
+    fun resetStyle(
+        context: Context,
+        styleId: LyricEffectStyleId,
+        scope: LyricSettingsScope = LyricSettingsScope.CLASSIC,
+    ): LyricEffectConfig = store(context, scope).resetStyle(styleId)
 
     fun invalidateCache() {
         sharedStore?.invalidateCache()
+        appleMusicStore?.invalidateCache()
     }
 }

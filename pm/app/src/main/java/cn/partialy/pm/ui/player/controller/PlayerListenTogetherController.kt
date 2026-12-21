@@ -5,7 +5,9 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.view.View
+import android.widget.TextView
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.LifecycleCoroutineScope
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.AppActivityTransitions
@@ -33,20 +35,68 @@ import com.google.android.material.imageview.ShapeableImageView
 import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.launch
 
+internal data class PlayerListenTogetherViews(
+    val chip: View? = null,
+    val peopleText: TextView? = null,
+    val latencyText: TextView? = null,
+    val statusDot: View? = null,
+    val avatarFirst: ShapeableImageView? = null,
+    val avatarSecondContainer: View? = null,
+    val avatarSecond: ShapeableImageView? = null,
+    val avatarMoreBadge: View? = null,
+    val previousButton: View? = null,
+    val nextButton: View? = null,
+)
+
 /**
  * 播放页一起听控制器：管理顶部房间胶囊、成员头像、房间创建/加入/管理 Sheet、扫码与切房确认。
  */
 internal class PlayerListenTogetherController(
     private val activity: FragmentActivity,
-    private val binding: ActivityPlayerBinding,
-    private val pages: PlayerPagesController,
+    private val views: PlayerListenTogetherViews,
     private val musicController: MusicController,
     private val listenTogetherManager: ListenTogetherManager,
     private val onLaunchScanner: (ScanOptions) -> Unit,
     private val onQueueUpdated: () -> Unit,
     private val onSpacingChanged: () -> Unit,
+    private val onTogetherActiveChanged: (Boolean) -> Unit = {},
     private val onTransitionLockChanged: (Boolean) -> Unit = {},
+    private val scope: LifecycleCoroutineScope = activity.lifecycleScope,
 ) {
+    constructor(
+        activity: FragmentActivity,
+        binding: ActivityPlayerBinding,
+        pages: PlayerPagesController,
+        musicController: MusicController,
+        listenTogetherManager: ListenTogetherManager,
+        onLaunchScanner: (ScanOptions) -> Unit,
+        onQueueUpdated: () -> Unit,
+        onSpacingChanged: () -> Unit,
+        onTransitionLockChanged: (Boolean) -> Unit = {},
+        scope: LifecycleCoroutineScope = activity.lifecycleScope,
+    ) : this(
+        activity = activity,
+        views = PlayerListenTogetherViews(
+            chip = binding.listenTogetherChip,
+            peopleText = binding.listenTogetherChipPeopleText,
+            latencyText = binding.listenTogetherChipLatencyText,
+            statusDot = binding.listenTogetherChipStatusDot,
+            avatarFirst = binding.listenTogetherAvatarFirst,
+            avatarSecondContainer = binding.listenTogetherAvatarSecondContainer,
+            avatarSecond = binding.listenTogetherAvatarSecond,
+            avatarMoreBadge = binding.listenTogetherAvatarMoreBadge,
+            previousButton = binding.previousButton,
+            nextButton = binding.nextButton,
+        ),
+        musicController = musicController,
+        listenTogetherManager = listenTogetherManager,
+        onLaunchScanner = onLaunchScanner,
+        onQueueUpdated = onQueueUpdated,
+        onSpacingChanged = onSpacingChanged,
+        onTogetherActiveChanged = pages::setTogetherActive,
+        onTransitionLockChanged = onTransitionLockChanged,
+        scope = scope,
+    )
     private val listenTogetherSheet = ListenTogetherBottomSheet(
         activity = activity,
         musicController = musicController,
@@ -58,14 +108,14 @@ internal class PlayerListenTogetherController(
     private var switchListenTogetherDialog: Dialog? = null
 
     fun startObserving() {
-        activity.lifecycleScope.launch {
+        scope.launch {
             listenTogetherManager.state.collect { state ->
                 renderChip(state)
                 onQueueUpdated()
                 applyTransitionLock(state.pendingTransition && state.enabled)
             }
         }
-        activity.lifecycleScope.launch {
+        scope.launch {
             listenTogetherManager.uiEvents.collect { event ->
                 when (event) {
                     is ListenTogetherUiEvent.Message -> {
@@ -211,34 +261,35 @@ internal class PlayerListenTogetherController(
 
     private fun renderChip(state: ListenTogetherState) {
         val room = state.room
-        pages.setTogetherActive(room != null)
+        onTogetherActiveChanged(room != null)
+        val chip = views.chip ?: return
         if (room == null) {
-            binding.listenTogetherChip.visibility = View.GONE
+            chip.visibility = View.GONE
             onSpacingChanged()
             return
         }
-        binding.listenTogetherChip.visibility = View.VISIBLE
+        chip.visibility = View.VISIBLE
         onSpacingChanged()
-        binding.listenTogetherChipPeopleText.text = activity.getString(
+        views.peopleText?.text = activity.getString(
             R.string.listen_together_people_active,
             room.displayPeople(),
         )
         val latencyMs = state.latencyMs
         val latencyReady = state.socketConnected && latencyMs != null
-        binding.listenTogetherChipLatencyText.text = if (latencyReady) {
+        views.latencyText?.text = if (latencyReady) {
             activity.getString(R.string.common_milliseconds_value, latencyMs)
         } else {
             activity.getString(R.string.common_milliseconds_pending)
         }
         applyChipStatus(latencyReady)
         bindChipAvatars(room, state.currentUserId)
-        binding.listenTogetherChip.post { onSpacingChanged() }
+        chip.post { onSpacingChanged() }
     }
 
     private fun applyChipStatus(connected: Boolean) {
         val color = Color.parseColor(if (connected) "#34D399" else "#FBBF24")
-        binding.listenTogetherChipStatusDot.backgroundTintList = ColorStateList.valueOf(color)
-        binding.listenTogetherChipLatencyText.setTextColor(color)
+        views.statusDot?.backgroundTintList = ColorStateList.valueOf(color)
+        views.latencyText?.setTextColor(color)
     }
 
     /**
@@ -246,10 +297,14 @@ internal class PlayerListenTogetherController(
      */
     private fun applyTransitionLock(locked: Boolean) {
         val alphaValue = if (locked) 0.4f else 1f
-        binding.previousButton.isEnabled = !locked
-        binding.previousButton.alpha = alphaValue
-        binding.nextButton.isEnabled = !locked
-        binding.nextButton.alpha = alphaValue
+        views.previousButton?.let {
+            it.isEnabled = !locked
+            it.alpha = alphaValue
+        }
+        views.nextButton?.let {
+            it.isEnabled = !locked
+            it.alpha = alphaValue
+        }
         onTransitionLockChanged(locked)
     }
 
@@ -273,13 +328,13 @@ internal class PlayerListenTogetherController(
         } else {
             displayMembers.firstOrNull()
         }
-        bindAvatar(binding.listenTogetherAvatarFirst, firstMember)
+        views.avatarFirst?.let { bindAvatar(it, firstMember) }
 
         val secondMember = displayMembers.getOrNull(1).takeIf { peopleCount >= 2 }
-        binding.listenTogetherAvatarSecondContainer.visibility =
+        views.avatarSecondContainer?.visibility =
             if (secondMember != null) View.VISIBLE else View.GONE
-        secondMember?.let { bindAvatar(binding.listenTogetherAvatarSecond, it) }
-        binding.listenTogetherAvatarMoreBadge.visibility =
+        secondMember?.let { member -> views.avatarSecond?.let { bindAvatar(it, member) } }
+        views.avatarMoreBadge?.visibility =
             if (peopleCount > 2 && displayMembers.size > 2) View.VISIBLE else View.GONE
     }
 

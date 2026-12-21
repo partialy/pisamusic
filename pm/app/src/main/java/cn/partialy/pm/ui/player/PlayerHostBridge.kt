@@ -1,0 +1,61 @@
+package cn.partialy.pm.ui.player
+
+import android.content.Intent
+import android.view.MotionEvent
+import cn.partialy.pm.activity.base.BaseDownloadActivity
+import cn.partialy.pm.audioeffect.AudioEffectsManager
+import cn.partialy.pm.listen.ListenTogetherManager
+import cn.partialy.pm.localmedia.LocalMediaCoverRepository
+import cn.partialy.pm.lyric.LocalLyricMatchRepository
+import cn.partialy.pm.lyric.LyricRepository
+import cn.partialy.pm.model.SongInfo
+import cn.partialy.pm.network.config.ConfigManager
+import cn.partialy.pm.network.repository.KgLiteRepository
+import cn.partialy.pm.network.search.SongSearchRepository
+import cn.partialy.pm.player.MusicController
+import cn.partialy.pm.player.SleepTimerManager
+import cn.partialy.pm.utils.LocalMediaIndexDbStore
+import cn.partialy.pm.utils.loveUtil.LoveManager
+import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
+import com.journeyapps.barcodescanner.ScanOptions
+
+/**
+ * 播放页宿主 Activity 向子 Fragment 暴露的统一能力契约。
+ */
+internal interface PlayerHostBridge {
+    val hostActivity: BaseDownloadActivity
+    val hostMusicController: MusicController
+    val hostLoveManager: LoveManager
+    val hostMediaIndexDb: LocalMediaIndexDbStore
+    val hostPlaylistCollectionManager: PlaylistCollectionManager
+    val hostLyricRepository: LyricRepository
+    val hostLocalLyricMatches: LocalLyricMatchRepository
+    val hostLocalMediaCovers: LocalMediaCoverRepository
+    val hostSongSearch: SongSearchRepository
+    val hostKgLiteRepository: KgLiteRepository
+    val hostConfigManager: ConfigManager
+    val hostListenTogetherManager: ListenTogetherManager
+    val hostAudioEffectsManager: AudioEffectsManager
+    val hostSleepTimerManager: SleepTimerManager
+
+    fun requestClosePlayer()
+    fun finishPlayerImmediately()
+    fun requestToggleScreenOrientation()
+    fun requestUpdateKeepScreenOn()
+    fun requestLaunchListenTogetherScanner(options: ScanOptions)
+    fun requestDownloadSong(song: SongInfo)
+    fun requestSyncPlayerInterfaceStyle()
+}
+
+/**
+ * 播放页子 Fragment（经典 / 类 Apple Music）统一契约，供单宿主 PlayerActivity 转发事件。
+ */
+internal interface PlayerPageHostFragment {
+    fun onHostDispatchTouchEvent(ev: MotionEvent): Boolean = false
+    fun onHostWindowFocusChanged(hasFocus: Boolean) {}
+    fun onHostNewIntent(intent: Intent) {}
+    fun onHostListenTogetherScanResult(contents: String) {}
+    fun onHostBackPressed(): Boolean = false
+    fun onHostFinishRequested(): Boolean = false
+    fun onHostPauseActiveRendering() {}
+}

@@ -43,16 +43,24 @@ internal fun Dialog.installLyricComposeOwners() {
 
 object LyricSettingsSheet {
 
-    fun show(activity: ComponentActivity, onChanged: () -> Unit) =
-        show(activity, null, onChanged)
+    fun show(
+        activity: ComponentActivity,
+        scope: LyricSettingsScope = LyricSettingsScope.CLASSIC,
+        onChanged: () -> Unit,
+    ) = show(activity, null, scope, onChanged)
 
-    fun show(activity: ComponentActivity, onDismiss: (() -> Unit)? = null, onChanged: () -> Unit) {
+    fun show(
+        activity: ComponentActivity,
+        onDismiss: (() -> Unit)? = null,
+        scope: LyricSettingsScope = LyricSettingsScope.CLASSIC,
+        onChanged: () -> Unit,
+    ) {
         val binding = BottomSheetLyricSettingsBinding.inflate(activity.layoutInflater)
         val dialog = cn.partialy.pm.ui.dialog.PmBottomSheet.createAdaptiveDialog(activity)
         dialog.setContentView(binding.root)
         dialog.installLyricComposeOwners()
 
-        val content = LyricSettingsContentBinder.bind(activity, binding, { dialog.isShowing }, onChanged)
-        LyricSettingsSheetWindow(activity, dialog, binding, content.preview, content.steppers, content.reload, onDismiss).show()
+        val content = LyricSettingsContentBinder.bind(activity, binding, { dialog.isShowing }, onChanged, scope)
+        LyricSettingsSheetWindow(activity, dialog, binding, content.preview, content.steppers, content.reload, onDismiss, scope).show()
     }
 }

@@ -39,6 +39,7 @@ internal class LyricSettingsSheetWindow(
     private val steppers: List<LyricSettingsStepper>,
     private val reload: () -> Unit,
     private val onDismiss: (() -> Unit)? = null,
+    private val scope: LyricSettingsScope = LyricSettingsScope.CLASSIC,
 ) : DefaultLifecycleObserver {
     private var disposed = false
     private var imeVisible = false
@@ -175,18 +176,20 @@ internal class LyricSettingsSheetWindow(
 
     private fun measurePreviewHeight(sheetWidth: Int): Int {
         val metrics = activity.resources.displayMetrics
-        val style = LyricDisplayPrefs.readStyle(activity)
-        val sizeSp = style.textSizeSp + if (style.currentLineEnlarged) style.currentLineEnlargedDxSp else 0
+        val style = LyricDisplayPrefs.readStyle(activity, scope)
+        val rawSizeSp = style.textSizeSp + if (style.currentLineEnlarged) style.currentLineEnlargedDxSp else 0
+        val sizeSp = rawSizeSp.coerceAtMost(38f)
         // 普通行走 TextView 的 SP 换算，逐字视图沿用 scaledDensity；取较大值兼容两者。
         val textSizePx = maxOf(
             TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sizeSp, metrics),
             sizeSp * metrics.scaledDensity,
         )
-        val key = Triple(sheetWidth, textSizePx, style.currentLineBold)
+        val isBold = style.allLinesBold || style.currentLineBold
+        val key = Triple(sheetWidth, textSizePx, isBold)
         if (measuredPreviewKey == key) return measuredPreviewHeight
         val paint = TextPaint().apply {
             textSize = textSizePx
-            typeface = if (style.currentLineBold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            typeface = if (isBold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         }
         // 16dp 卡片外边距 + 普通歌词行 18dp 内边距，两侧均计入。
         val textWidth = (sheetWidth - 68 * metrics.density).roundToInt().coerceAtLeast(1)
@@ -197,7 +200,7 @@ internal class LyricSettingsSheetWindow(
                 .build().height
         }
         measuredPreviewKey = key
-        measuredPreviewMinimumHeight = textHeight + (24 * metrics.density).roundToInt()
+        measuredPreviewMinimumHeight = minOf(textHeight + (24 * metrics.density).roundToInt(), (140 * metrics.density).roundToInt())
         measuredPreviewHeight = maxOf((96 * metrics.density).roundToInt(), measuredPreviewMinimumHeight)
         return measuredPreviewHeight
     }

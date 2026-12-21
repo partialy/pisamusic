@@ -315,10 +315,11 @@ object ThemeConfigRepository {
         store(context).resolvePlan(SettingsPrefs.isPlayerCoverLinkageEnabled(context))
 
     /**
-     * 硬门控入口：仅当用户开启封面联动且当前生效封面舞台为默认 classic-disc 时返回 true。
+     * 硬门控入口：仅当非类 Apple Music 样式、用户开启封面联动且当前生效封面舞台为默认 classic-disc 时返回 true。
      */
     fun isCoverLinkageAllowed(context: Context): Boolean =
-        store(context).isCoverLinkageAllowed(SettingsPrefs.isPlayerCoverLinkageEnabled(context))
+        !SettingsPrefs.isAppleMusicPlayerEnabled(context) &&
+            store(context).isCoverLinkageAllowed(SettingsPrefs.isPlayerCoverLinkageEnabled(context))
 
     fun setMode(context: Context, mode: PlayerThemeMode): PlayerThemeProfile =
         store(context).setMode(mode)

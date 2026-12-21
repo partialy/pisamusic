@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.view.View
 import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.LifecycleCoroutineScope
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.util.UnstableApi
 import cn.partialy.pm.R
@@ -75,11 +76,13 @@ internal class PlayerControlsController(
     private val onLyricSettingsChanged: () -> Unit,
     private val onKeepScreenOnChanged: () -> Unit,
     private val onLandscapeImmersiveSettingsChanged: () -> Unit = {},
+    private val onPlayerInterfaceStyleChanged: () -> Unit = {},
     private val onOpenLyricParser: (SongInfo) -> Unit,
     private val hasLyricMatch: (SongInfo) -> Boolean,
     private val onOpenLyricMatch: (SongInfo) -> Unit,
     private val onRemoveLyricMatch: (SongInfo) -> Unit,
     private val onButtonTap: (slot: String, centerX: Float, centerY: Float) -> Unit = { _, _, _ -> },
+    private val scope: LifecycleCoroutineScope = activity.lifecycleScope,
 ) {
     private lateinit var playbackButtonStateRenderer: PlaybackButtonStateRenderer
     private lateinit var buttonThemeBinder: PlayerButtonThemeBinder
@@ -163,7 +166,7 @@ internal class PlayerControlsController(
 
         updatePlayModeIcon()
 
-        activity.lifecycleScope.launch {
+        scope.launch {
             musicController.playbackTuningState.collect { state ->
                 val adjustment = state.activeAdjustment()
                 val label = adjustment?.let { (speed, pitch) ->
@@ -182,17 +185,17 @@ internal class PlayerControlsController(
                 binding.playbackTuningLabel.visibility = if (label == null) View.INVISIBLE else View.VISIBLE
             }
         }
-        activity.lifecycleScope.launch {
+        scope.launch {
             audioEffectsManager.state.collect { state ->
                 updateAudioEffectsButtonColor(state.enabled)
             }
         }
-        activity.lifecycleScope.launch {
+        scope.launch {
             loveManager.loveListFlow.collect {
                 musicController.currentSong.value?.let { syncLoveButton(it) }
             }
         }
-        activity.lifecycleScope.launch {
+        scope.launch {
             listenTogetherManager.state.collect { state ->
                 if (::buttonThemeBinder.isInitialized) {
                     buttonThemeBinder.updateListenTogetherState(state.room != null)
@@ -272,6 +275,7 @@ internal class PlayerControlsController(
             musicController = musicController,
             onKeepScreenOnChanged = onKeepScreenOnChanged,
             onLandscapeImmersiveSettingsChanged = onLandscapeImmersiveSettingsChanged,
+            onPlayerInterfaceStyleChanged = onPlayerInterfaceStyleChanged,
         ) {
             playbackSettingsDialog = null
         }

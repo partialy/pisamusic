@@ -18,6 +18,7 @@ import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.ActivityPlayerBinding
+import cn.partialy.pm.databinding.BottomSheetPlaylistBinding
 import cn.partialy.pm.listen.ListenTogetherManager
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.player.MusicController
@@ -31,12 +32,32 @@ import kotlin.math.roundToInt
 /** Keeps the original embedded sheet/side-sheet host & animation, delegates contents to the common panel. */
 internal class PlayerQueueSheetController(
     private val activity: ComponentActivity,
-    private val binding: ActivityPlayerBinding,
+    private val standardBottomSheet: FrameLayout,
+    private val dimOverlay: View,
+    private val playlistBottomSheet: BottomSheetPlaylistBinding,
     private val musicController: MusicController,
     private val loveManager: LoveManager,
     private val listenTogetherManager: ListenTogetherManager,
     private val onVisibilityChanged: (Boolean) -> Unit = {},
 ) {
+    constructor(
+        activity: ComponentActivity,
+        binding: ActivityPlayerBinding,
+        musicController: MusicController,
+        loveManager: LoveManager,
+        listenTogetherManager: ListenTogetherManager,
+        onVisibilityChanged: (Boolean) -> Unit = {},
+    ) : this(
+        activity = activity,
+        standardBottomSheet = binding.standardBottomSheet,
+        dimOverlay = binding.dimOverlay,
+        playlistBottomSheet = binding.playlistBottomSheet,
+        musicController = musicController,
+        loveManager = loveManager,
+        listenTogetherManager = listenTogetherManager,
+        onVisibilityChanged = onVisibilityChanged,
+    )
+
     private val isLandscape = PmAdaptiveMetrics.isLandscape(activity)
     private val interpolator = PathInterpolator(0.22f, 1f, 0.36f, 1f)
 
@@ -49,13 +70,13 @@ internal class PlayerQueueSheetController(
 
     val isOpen: Boolean
         get() = if (isLandscape) {
-            sideSheetOpen || sideSheetAnimating || binding.standardBottomSheet.isVisible
+            sideSheetOpen || sideSheetAnimating || standardBottomSheet.isVisible
         } else {
             ::behavior.isInitialized && behavior.state != BottomSheetBehavior.STATE_HIDDEN
         }
 
     fun setup() {
-        val sheet = binding.standardBottomSheet
+        val sheet = standardBottomSheet
         val dm = activity.resources.displayMetrics
         if (isLandscape) {
             setupLandscapeSideSheet(sheet, dm.widthPixels, dm.density)
@@ -87,7 +108,7 @@ internal class PlayerQueueSheetController(
         }
         panel = QueuePanelController(
             activity = activity,
-            binding = binding.playlistBottomSheet,
+            binding = playlistBottomSheet,
             music = musicController,
             together = listenTogetherManager,
             loveManager = loveManager,
@@ -95,30 +116,30 @@ internal class PlayerQueueSheetController(
             onDragging = { behavior.isDraggable = !it },
         )
         panel.setup()
-        binding.dimOverlay.setOnClickListener { behavior.state = BottomSheetBehavior.STATE_HIDDEN }
-        binding.playlistBottomSheet.root.setOnClickListener { }
+        dimOverlay.setOnClickListener { behavior.state = BottomSheetBehavior.STATE_HIDDEN }
+        playlistBottomSheet.root.setOnClickListener { }
         behavior.addBottomSheetCallback(object : BottomSheetBehavior.BottomSheetCallback() {
             override fun onStateChanged(bottomSheet: View, newState: Int) {
                 if (newState == BottomSheetBehavior.STATE_HIDDEN) {
                     panel.hidden()
                     onVisibilityChanged(false)
-                    binding.dimOverlay.animate().alpha(0f).setDuration(200)
-                        .withEndAction { binding.dimOverlay.visibility = View.GONE }
+                    dimOverlay.animate().alpha(0f).setDuration(200)
+                        .withEndAction { dimOverlay.visibility = View.GONE }
                 } else {
                     onVisibilityChanged(true)
-                    if (binding.dimOverlay.visibility == View.GONE) {
-                        binding.dimOverlay.alpha = 0f
-                        binding.dimOverlay.visibility = View.VISIBLE
-                        binding.dimOverlay.animate().alpha(1f).setDuration(200)
+                    if (dimOverlay.visibility == View.GONE) {
+                        dimOverlay.alpha = 0f
+                        dimOverlay.visibility = View.VISIBLE
+                        dimOverlay.animate().alpha(1f).setDuration(200)
                     }
                 }
             }
 
             override fun onSlide(bottomSheet: View, slideOffset: Float) {
                 if (slideOffset >= 0) {
-                    binding.dimOverlay.visibility = View.VISIBLE
-                    binding.dimOverlay.alpha = slideOffset
-                } else binding.dimOverlay.visibility = View.GONE
+                    dimOverlay.visibility = View.VISIBLE
+                    dimOverlay.alpha = slideOffset
+                } else dimOverlay.visibility = View.GONE
             }
         })
     }
@@ -154,7 +175,7 @@ internal class PlayerQueueSheetController(
         var panelDragging = false
         panel = QueuePanelController(
             activity = activity,
-            binding = binding.playlistBottomSheet,
+            binding = playlistBottomSheet,
             music = musicController,
             together = listenTogetherManager,
             loveManager = loveManager,
@@ -164,8 +185,8 @@ internal class PlayerQueueSheetController(
         panel.setup()
         attachLandscapeSwipeDismiss(sheet) { panelDragging }
 
-        binding.dimOverlay.setOnClickListener { closeLandscapeSideSheet() }
-        binding.playlistBottomSheet.root.setOnClickListener { }
+        dimOverlay.setOnClickListener { closeLandscapeSideSheet() }
+        playlistBottomSheet.root.setOnClickListener { }
     }
 
     private fun attachLandscapeSwipeDismiss(
@@ -203,8 +224,8 @@ internal class PlayerQueueSheetController(
                         val tx = dx.coerceAtLeast(0f)
                         v.translationX = tx
                         val progress = (tx / v.width.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
-                        binding.dimOverlay.visibility = View.VISIBLE
-                        binding.dimOverlay.alpha = 1f - progress
+                        dimOverlay.visibility = View.VISIBLE
+                        dimOverlay.alpha = 1f - progress
                         true
                     } else {
                         false
@@ -232,7 +253,7 @@ internal class PlayerQueueSheetController(
                             .setDuration(200L)
                             .setInterpolator(interpolator)
                             .start()
-                        binding.dimOverlay.animate()
+                        dimOverlay.animate()
                             .alpha(1f)
                             .setDuration(180L)
                             .setInterpolator(interpolator)
@@ -246,7 +267,7 @@ internal class PlayerQueueSheetController(
     }
 
     private fun hasHorizontalScrollableUnder(view: View, rawX: Float, rawY: Float): Boolean {
-        if (view !== binding.standardBottomSheet) {
+        if (view !== standardBottomSheet) {
             val loc = IntArray(2)
             view.getLocationOnScreen(loc)
             if (rawX < loc[0] || rawX > loc[0] + view.width || rawY < loc[1] || rawY > loc[1] + view.height) {
@@ -278,7 +299,7 @@ internal class PlayerQueueSheetController(
     }
 
     private fun openLandscapeSideSheet() {
-        val sheet = binding.standardBottomSheet
+        val sheet = standardBottomSheet
         val widthPx = PmAdaptiveMetrics.computeSideSheetWidthPx(
             activity.resources.displayMetrics.widthPixels,
             activity.resources.displayMetrics.density,
@@ -292,15 +313,15 @@ internal class PlayerQueueSheetController(
         panel.open()
 
         sheet.animate().cancel()
-        binding.dimOverlay.animate().cancel()
+        dimOverlay.animate().cancel()
         sheet.visibility = View.VISIBLE
         sheet.translationX = widthPx.toFloat()
-        binding.dimOverlay.visibility = View.VISIBLE
-        binding.dimOverlay.alpha = 0f
+        dimOverlay.visibility = View.VISIBLE
+        dimOverlay.alpha = 0f
 
         val canAnimate = ValueAnimator.areAnimatorsEnabled()
         val duration = if (canAnimate) 300L else 0L
-        binding.dimOverlay.animate()
+        dimOverlay.animate()
             .alpha(1f)
             .setDuration(duration)
             .setInterpolator(interpolator)
@@ -316,7 +337,7 @@ internal class PlayerQueueSheetController(
     }
 
     private fun closeLandscapeSideSheet() {
-        val sheet = binding.standardBottomSheet
+        val sheet = standardBottomSheet
         if (!sideSheetOpen && !sheet.isVisible) return
         sideSheetOpen = false
         sideSheetAnimating = true
@@ -325,17 +346,17 @@ internal class PlayerQueueSheetController(
 
         val exitX = (sheet.width.takeIf { it > 0 } ?: sideSheetWidthPx).toFloat()
         sheet.animate().cancel()
-        binding.dimOverlay.animate().cancel()
+        dimOverlay.animate().cancel()
 
         val canAnimate = ValueAnimator.areAnimatorsEnabled()
         val duration = if (canAnimate) 220L else 0L
-        binding.dimOverlay.animate()
+        dimOverlay.animate()
             .alpha(0f)
             .setDuration(duration)
             .setInterpolator(interpolator)
             .withEndAction {
                 if (!sideSheetOpen) {
-                    binding.dimOverlay.visibility = View.GONE
+                    dimOverlay.visibility = View.GONE
                 }
             }
             .start()
