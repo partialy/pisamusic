@@ -25,9 +25,12 @@ class LyricsAdapter : ListAdapter<LyricRow, LyricsAdapter.VH>(Diff()) {
     private var secondaryMode: SecondaryLyricMode = SecondaryLyricMode.TRANSLATION
     private var effectiveSecondaryMode: SecondaryLyricMode = SecondaryLyricMode.OFF
 
-    fun applyStyleFromPrefs(context: Context) {
-        displayStyle = LyricDisplayPrefs.readStyle(context)
-        secondaryMode = LyricDisplayPrefs.getSecondaryLyricMode(context)
+    fun applyStyleFromPrefs(
+        context: Context,
+        scope: LyricSettingsScope = LyricSettingsScope.CLASSIC,
+    ) {
+        displayStyle = LyricDisplayPrefs.readStyle(context, scope)
+        secondaryMode = LyricDisplayPrefs.getSecondaryLyricMode(context, scope)
         recomputeEffectiveSecondaryMode()
         notifyDataSetChanged()
     }
@@ -139,7 +142,7 @@ class LyricsAdapter : ListAdapter<LyricRow, LyricsAdapter.VH>(Diff()) {
                     subTv.gravity = Gravity.END or Gravity.CENTER_VERTICAL
                 }
             }
-            val typeface = if (highlighted && style.currentLineBold) {
+            val typeface = if (style.allLinesBold || (highlighted && style.currentLineBold)) {
                 Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             } else {
                 Typeface.DEFAULT

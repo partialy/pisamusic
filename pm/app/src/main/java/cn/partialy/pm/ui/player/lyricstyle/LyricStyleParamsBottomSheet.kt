@@ -29,6 +29,7 @@ import cn.partialy.pm.activity.LyricColorPresetsActivity
 import cn.partialy.pm.databinding.BottomSheetLyricStyleParamsBinding
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.player.LyricPreviewController
+import cn.partialy.pm.ui.player.LyricSettingsScope
 import cn.partialy.pm.ui.player.installLyricComposeOwners
 import cn.partialy.pm.ui.widget.PmSwitch
 import cn.partialy.pm.utils.LyricDisplayPrefs
@@ -56,6 +57,7 @@ internal object LyricStyleParamsBottomSheet {
         onChanged: () -> Unit,
         onDismissed: () -> Unit,
         mode: LyricStyleParamsMode = LyricStyleParamsMode.PLAYER,
+        scope: LyricSettingsScope = LyricSettingsScope.CLASSIC,
     ) {
         if (!styleId.hasParameters || (mode == LyricStyleParamsMode.STATUS_BAR && styleId !in LyricEffectStyleId.STATUS_BAR_STYLES)) {
             onDismissed()
@@ -70,10 +72,10 @@ internal object LyricStyleParamsBottomSheet {
             override fun resetStyle(styleId: LyricEffectStyleId) = StatusBarLyricEffectConfigRepository.resetStyle(activity, styleId)
             override fun flush() = StatusBarLyricEffectConfigRepository.flush(activity)
         } else object : LyricEffectConfigAccessor {
-            override fun read() = LyricEffectConfigRepository.read(activity)
+            override fun read() = LyricEffectConfigRepository.read(activity, scope)
             override fun update(defer: Boolean, transform: (LyricEffectConfig) -> LyricEffectConfig) =
-                LyricEffectConfigRepository.update(activity, transform)
-            override fun resetStyle(styleId: LyricEffectStyleId) = LyricEffectConfigRepository.resetStyle(activity, styleId)
+                LyricEffectConfigRepository.update(activity, scope, transform)
+            override fun resetStyle(styleId: LyricEffectStyleId) = LyricEffectConfigRepository.resetStyle(activity, styleId, scope)
         }
         var dragging = false
         val dialog = cn.partialy.pm.ui.dialog.PmBottomSheet.createDialog(activity)
@@ -105,7 +107,7 @@ internal object LyricStyleParamsBottomSheet {
         val selectedStrokeColor = ContextCompat.getColor(activity, R.color.blue_selected)
 
         fun applyPreviewAndNotify(config: LyricEffectConfig) {
-            val previewStyle = LyricDisplayPrefs.readStyle(activity).let { style ->
+            val previewStyle = LyricDisplayPrefs.readStyle(activity, scope).let { style ->
                 if (!statusMode) style else {
                     val prefs = StatusBarLyricPrefs.read(activity)
                     style.copy(textSizeSp = StatusBarLyricPrefs.fontSizeSp(prefs.fontSizeLevel),
@@ -115,7 +117,7 @@ internal object LyricStyleParamsBottomSheet {
             }
             preview.applyStyle(
                 style = previewStyle,
-                useWordLyrics = LyricDisplayPrefs.isUseWordLyricEnabled(activity),
+                useWordLyrics = LyricDisplayPrefs.isUseWordLyricEnabled(activity, scope),
                 effectConfig = config,
             )
             onChanged()

@@ -72,11 +72,13 @@ class PlayerSettingsActivity : SubSettingsActivity() {
     }
 
     override fun createSettingsSections(): List<SubSettingsSection> {
+        val interfaceStyle = SettingsPrefs.getPlayerInterfaceStyle(this)
+        val isAppleMusic = interfaceStyle == SettingsPrefs.PlayerInterfaceStyle.AppleMusic
         val resolvedTheme = ThemeConfigRepository.resolvePlan(this)
-        val linkageSummary = if (resolvedTheme.supportsCoverLinkage) {
-            getString(R.string.settings_player_cover_linkage_summary)
-        } else {
-            getString(R.string.settings_player_cover_linkage_vinyl_paused)
+        val linkageSummary = when {
+            isAppleMusic -> getString(R.string.settings_player_cover_linkage_apple_music_disabled)
+            resolvedTheme.supportsCoverLinkage -> getString(R.string.settings_player_cover_linkage_summary)
+            else -> getString(R.string.settings_player_cover_linkage_vinyl_paused)
         }
         val miniConfig = SettingsPrefs.getMiniPlayerAppearanceConfig(this)
         val isWaterMode = miniConfig.backdropMode.isWaterEnabled
@@ -93,10 +95,32 @@ class PlayerSettingsActivity : SubSettingsActivity() {
                 title = getString(R.string.settings_full_player),
                 tone = SettingsTone.VIOLET,
                 items = listOf(
+                    SubSettingsItem.Option(
+                        id = ITEM_PLAYER_INTERFACE_STYLE,
+                        title = getString(R.string.settings_player_interface_style_title),
+                        value = interfaceStyleLabel(interfaceStyle),
+                        summary = interfaceStyleSummary(interfaceStyle),
+                        iconRes = R.drawable.ic_settings_player_v2,
+                        iconTone = SettingsTone.VIOLET,
+                        accentValue = true,
+                    ),
                     SubSettingsItem.Navigation(
                         id = ITEM_PLAYER_APPEARANCE,
-                        title = getString(R.string.settings_player_appearance_title),
-                        value = resolvedTheme.displayName,
+                        title = if (isAppleMusic) {
+                            getString(R.string.player_apple_music_flow_bg_action)
+                        } else {
+                            getString(R.string.settings_player_appearance_title)
+                        },
+                        value = if (isAppleMusic) {
+                            getString(R.string.settings_player_apple_music_bg_locked_value)
+                        } else {
+                            resolvedTheme.displayName
+                        },
+                        summary = if (isAppleMusic) {
+                            getString(R.string.settings_player_apple_music_bg_locked_summary)
+                        } else {
+                            null
+                        },
                         iconRes = R.drawable.ic_sider_theme_24,
                         iconTone = SettingsTone.VIOLET,
                         accentValue = true,
@@ -104,8 +128,9 @@ class PlayerSettingsActivity : SubSettingsActivity() {
                     SubSettingsItem.Switch(
                         id = ITEM_PLAYER_COVER_LINKAGE,
                         title = getString(R.string.settings_player_cover_linkage),
-                        checked = SettingsPrefs.isPlayerCoverLinkageEnabled(this),
+                        checked = !isAppleMusic && SettingsPrefs.isPlayerCoverLinkageEnabled(this),
                         summary = linkageSummary,
+                        enabled = !isAppleMusic,
                         iconRes = R.drawable.ic_settings_player_v2,
                         iconTone = SettingsTone.ROSE,
                     ),
@@ -162,7 +187,18 @@ class PlayerSettingsActivity : SubSettingsActivity() {
 
     override fun onSettingsItemClick(item: SubSettingsItem) {
         when (item.id) {
-            ITEM_PLAYER_APPEARANCE -> PlayerThemeActivity.start(this)
+            ITEM_PLAYER_INTERFACE_STYLE -> showPlayerInterfaceStylePicker()
+            ITEM_PLAYER_APPEARANCE -> {
+                if (SettingsPrefs.isAppleMusicPlayerEnabled(this)) {
+                    DynamicBackgroundSettingsSheet.show(
+                        activity = this,
+                        song = musicController.currentSong.value,
+                        onSaved = ::refreshSettings,
+                    )
+                } else {
+                    PlayerThemeActivity.start(this)
+                }
+            }
             ITEM_DYNAMIC_BACKGROUND_SETTINGS -> DynamicBackgroundSettingsSheet.show(
                 activity = this,
                 song = musicController.currentSong.value,
@@ -334,12 +370,52 @@ class PlayerSettingsActivity : SubSettingsActivity() {
         }
     }
 
+    private fun interfaceStyleLabel(style: SettingsPrefs.PlayerInterfaceStyle): String = when (style) {
+        SettingsPrefs.PlayerInterfaceStyle.Classic -> getString(R.string.settings_player_interface_style_classic)
+        SettingsPrefs.PlayerInterfaceStyle.AppleMusic -> getString(R.string.settings_player_interface_style_apple_music)
+    }
+
+    private fun interfaceStyleSummary(style: SettingsPrefs.PlayerInterfaceStyle): String = when (style) {
+        SettingsPrefs.PlayerInterfaceStyle.Classic -> getString(R.string.settings_player_interface_style_classic_summary)
+        SettingsPrefs.PlayerInterfaceStyle.AppleMusic -> getString(R.string.settings_player_interface_style_apple_music_summary)
+    }
+
+    private fun showPlayerInterfaceStylePicker() {
+        lifecycleScope.launch {
+            val current = SettingsPrefs.getPlayerInterfaceStyle(this@PlayerSettingsActivity)
+            val options = listOf(
+                SettingsOption(
+                    id = SettingsPrefs.PlayerInterfaceStyle.Classic.key,
+                    label = interfaceStyleLabel(SettingsPrefs.PlayerInterfaceStyle.Classic),
+                    summary = interfaceStyleSummary(SettingsPrefs.PlayerInterfaceStyle.Classic),
+                    badge = getString(R.string.settings_option_badge_default),
+                ),
+                SettingsOption(
+                    id = SettingsPrefs.PlayerInterfaceStyle.AppleMusic.key,
+                    label = interfaceStyleLabel(SettingsPrefs.PlayerInterfaceStyle.AppleMusic),
+                    summary = interfaceStyleSummary(SettingsPrefs.PlayerInterfaceStyle.AppleMusic),
+                ),
+            )
+            val selectedIndex = options.indexOfFirst { it.id == current.key }.coerceAtLeast(0)
+            val picked = showSettingsOptionPicker(
+                context = this@PlayerSettingsActivity,
+                title = getString(R.string.settings_player_interface_style_title),
+                options = options,
+                selectedIndex = selectedIndex,
+            ) ?: return@launch
+            val next = SettingsPrefs.PlayerInterfaceStyle.fromKey(picked.id)
+            SettingsPrefs.setPlayerInterfaceStyle(this@PlayerSettingsActivity, next)
+            refreshSettings()
+        }
+    }
+
     companion object {
         const val EXTRA_SHEET_TARGET = "settings_sheet_target"
         private const val ITEM_MINI_PLAYER_BACKDROP = "mini_player_backdrop"
         private const val ITEM_MINI_PLAYER_WATER_TINT = "mini_player_water_tint"
         private const val ITEM_MINI_PLAYER_WATER_ADVANCED = "mini_player_water_advanced"
 
+        private const val ITEM_PLAYER_INTERFACE_STYLE = "player_interface_style"
         private const val ITEM_PLAYER_APPEARANCE = "player_appearance"
         private const val ITEM_DYNAMIC_BACKGROUND_SETTINGS = "dynamic_background_settings"
         private const val ITEM_PLAYER_COVER_LINKAGE = "player_cover_linkage"

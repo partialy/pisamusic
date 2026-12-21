@@ -21,11 +21,20 @@ internal object PlaybackSettingsSheet {
         musicController: MusicController,
         onKeepScreenOnChanged: () -> Unit,
         onLandscapeImmersiveSettingsChanged: () -> Unit = {},
+        onPlayerInterfaceStyleChanged: () -> Unit = {},
         onDismiss: () -> Unit,
     ): BottomSheetDialog {
         val dialog = PmBottomSheet.createDialog(activity)
         val binding = BottomSheetPlaybackSettingsBinding.inflate(dialog.layoutInflater)
-        val controls = PlaybackSettingsControls(activity, musicController)
+        val controls = PlaybackSettingsControls(
+            context = activity,
+            musicController = musicController,
+            includePlayerInterfaceStyle = true,
+            onPlayerInterfaceStyleChanged = {
+                dialog.dismiss()
+                onPlayerInterfaceStyleChanged()
+            },
+        )
         var optionJob: Job? = null
         var feedbackDialog: Dialog? = null
         lateinit var adapter: SubSettingsAdapter

@@ -1,0 +1,1964 @@
+package cn.partialy.pm.ui.player.apple
+
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
+import android.app.Dialog
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.Outline
+import android.graphics.RectF
+import android.media.AudioManager
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.Choreographer
+import android.view.LayoutInflater
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.ViewGroup
+import android.view.ViewOutlineProvider
+import android.view.animation.PathInterpolator
+import android.widget.ImageView
+import android.widget.LinearLayout
+import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.doOnPreDraw
+import androidx.core.view.updateLayoutParams
+import androidx.core.view.updatePadding
+import androidx.fragment.app.Fragment
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import cn.partialy.pm.R
+import cn.partialy.pm.activity.AudioEffectsActivity
+import cn.partialy.pm.activity.LanLinkActivity
+import cn.partialy.pm.activity.PlayerActivity
+import cn.partialy.pm.activity.ShareDetailActivity
+import cn.partialy.pm.activity.SongCommentsActivity
+import cn.partialy.pm.activity.StatusBarLyricSettingsActivity
+import cn.partialy.pm.databinding.FragmentPlayerAppleMusicBinding
+import cn.partialy.pm.listen.supportsListenTogether
+import cn.partialy.pm.model.MusicQualityAccessPolicy
+import cn.partialy.pm.model.SongInfo
+import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.toCanonicalSong
+import cn.partialy.pm.model.toPlaybackQualityKey
+import cn.partialy.pm.network.auth.GuestPlaybackQuotaException
+import cn.partialy.pm.network.config.MusicCapability
+import cn.partialy.pm.network.config.MusicSourceRuntime
+import cn.partialy.pm.player.songIdentityKey
+import cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics
+import cn.partialy.pm.ui.dialog.GuestPlaybackQuotaDialog
+import cn.partialy.pm.ui.dialog.PmBottomSheet
+import cn.partialy.pm.ui.dialog.ShareBottomSheet
+import cn.partialy.pm.ui.dialog.SleepTimerBottomSheet
+import cn.partialy.pm.ui.dialog.SongMoreMenu
+import cn.partialy.pm.ui.dialog.displayPlaybackQualityChoice
+import cn.partialy.pm.ui.dialog.formatQualityOptionLabel
+import cn.partialy.pm.ui.dialog.readMusicQualityAccessState
+import cn.partialy.pm.ui.dialog.showDownloadQualityPicker
+import cn.partialy.pm.ui.dialog.showKgLitePlaybackQualityPicker
+import cn.partialy.pm.ui.message.PmMessage
+import cn.partialy.pm.ui.player.AccompanistLyricsHost
+import cn.partialy.pm.ui.player.LyricSettingsScope
+import cn.partialy.pm.ui.player.LyricSettingsSheet
+import cn.partialy.pm.ui.player.PlaybackSettingsSheet
+import cn.partialy.pm.ui.player.PlaybackTuningSheet
+import cn.partialy.pm.ui.player.PlayerActionGrid
+import cn.partialy.pm.ui.player.PlayerHostBridge
+import cn.partialy.pm.ui.player.PlayerPageHostFragment
+import cn.partialy.pm.ui.player.SongCoverRequestBinder
+import cn.partialy.pm.ui.player.background.DynamicBackgroundSettingsSheet
+import cn.partialy.pm.ui.player.background.PlayerBackgroundController
+import cn.partialy.pm.ui.player.controller.PlayerListenTogetherController
+import cn.partialy.pm.ui.player.controller.PlayerListenTogetherViews
+import cn.partialy.pm.ui.player.controller.PlayerLyricsController
+import cn.partialy.pm.ui.player.controller.PlayerLyricsViews
+import cn.partialy.pm.ui.player.controller.PlayerQueueSheetController
+import cn.partialy.pm.ui.player.controller.formatPlayerTime
+import cn.partialy.pm.ui.settings.SettingsRegistry
+import cn.partialy.pm.ui.widget.PlaybackButtonStateRenderer
+import cn.partialy.pm.ui.widget.SongSourceTagBinder
+import cn.partialy.pm.utils.SettingsPrefs
+import cn.partialy.pm.utils.SongCoverUrl
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
+
+/**
+ * 类 Apple Music 播放页 Fragment：
+ * - 强制锁定流光封面底盘（支持独立调参）
+ * - 独立歌词持久化域 [LyricSettingsScope.APPLE_MUSIC]
+ * - 竖屏/横屏记忆封面与歌词态；横屏分栏常驻不隐藏；竖屏歌词态 5 秒自动动画进入纯歌词，轻触下半区动画恢复
+ * - 播放/暂停封面平滑缩放动画
+ * - 进度条与音量条禁用点击跳转，按下缓慢放大，仅左右拖动生效
+ * - 半透明暗色卡片四宫格「更多」菜单
+ */
+internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
+
+    private val host: PlayerHostBridge
+        get() = requireActivity() as PlayerHostBridge
+
+    private var _binding: FragmentPlayerAppleMusicBinding? = null
+    private val binding get() = _binding!!
+
+    private lateinit var backgroundController: PlayerBackgroundController
+    private lateinit var queueController: PlayerQueueSheetController
+    private lateinit var lyricsController: PlayerLyricsController
+    private lateinit var listenTogetherController: PlayerListenTogetherController
+    private lateinit var accompanistHost: AccompanistLyricsHost
+    private lateinit var coverRequestBinder: SongCoverRequestBinder
+    private lateinit var playbackButtonStateRenderer: PlaybackButtonStateRenderer
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val choreographer = Choreographer.getInstance()
+    private val smoothInterpolator = PathInterpolator(0.22f, 1f, 0.36f, 1f)
+    private val silkyInterpolator = PathInterpolator(0.33f, 0.05f, 0.35f, 1f)
+    private val coverSpringInterpolator = PathInterpolator(0.2f, 0.9f, 0.25f, 1.04f)
+
+    private var isLandscapeLayout = false
+    private var lyricsExpanded = false
+    private var isPureLyricsMode = false
+    private var remainingTimeMode = true
+    private var started = false
+    private var progressFrameScheduled = false
+    private var scrubbingProgress = false
+    private var scrubPreviewMs = 0L
+    private var lastRenderedSecond = -1L
+    private var lastRenderedDurationSec = -1L
+    private var lastSongKey: String? = null
+    private var coverPlayingApplied: Boolean? = null
+
+    private var navBottomInsetPx = 0
+    private var topBarInsetPx = 0
+    private var bottomPanelMeasuredHeightPx = 0
+    private var lastAlignedPortraitWidthPx = 0
+    private var lastLandscapeContainerWidthPx = 0
+    private var lastLandscapeContainerHeightPx = 0
+    private var lyricsBottomPaddingAnimator: ValueAnimator? = null
+    private var coverElevationAnimator: ValueAnimator? = null
+    private var portraitTransitionAnimator: ValueAnimator? = null
+    private var portraitTransitionProgress: Float = 0f
+    private var portraitTransitionRunning = false
+    private var portraitGhostCover: ImageView? = null
+    private var portraitTransitionApplier: ((Float) -> Unit)? = null
+    private var portraitTransitionGeneration = 0
+
+    private var actionsDialog: Dialog? = null
+    private var playbackSettingsDialog: Dialog? = null
+    private var playbackTuningDialog: Dialog? = null
+    private var activeDialogsCount = 0
+
+    private var audioManager: AudioManager? = null
+    private var volumeReceiverRegistered = false
+    private var sliderTouchActive = false
+
+    // 竖屏纯歌词恢复手势追踪
+    private var tapDownX = 0f
+    private var tapDownY = 0f
+    private var tapTracking = false
+    private var tapMoved = false
+    private var touchSlopPx = 24f
+
+    // 顶部抓手下滑关闭手势追踪
+    private var grabberDownY = 0f
+
+    private val pureLyricsAutoRunnable = Runnable {
+        if (canEnterPureLyricsMode()) {
+            setPureLyricsMode(true, animated = true)
+        }
+    }
+
+    private val progressFrameCallback = Choreographer.FrameCallback {
+        progressFrameScheduled = false
+        if (started && _binding != null && !scrubbingProgress) {
+            renderProgress(allowSchedule = true)
+        }
+    }
+
+    private val volumeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == VOLUME_CHANGED_ACTION) {
+                syncVolumeSliderFromSystem()
+            }
+        }
+    }
+
+    override fun onCreateView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?,
+    ): View {
+        _binding = FragmentPlayerAppleMusicBinding.inflate(inflater, container, false)
+        return binding.root
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        val activity = host.hostActivity
+        val musicController = host.hostMusicController
+        val listenTogetherManager = host.hostListenTogetherManager
+        val viewScope = viewLifecycleOwner.lifecycleScope
+
+        touchSlopPx = ViewConfiguration.get(activity).scaledTouchSlop.toFloat()
+        audioManager = activity.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        isLandscapeLayout = binding.landscapeLyricsColumn != null
+        lyricsExpanded = SettingsPrefs.isAppleMusicLyricsExpanded(activity)
+        remainingTimeMode = SettingsPrefs.isAppleMusicRemainingTimeMode(activity)
+
+        // 1. 强制锁定流光封面底盘
+        backgroundController = PlayerBackgroundController(
+            legacyBackground = binding.blurredBgImageView,
+            flowingBackground = binding.flowingCoverBackgroundView,
+            scope = viewScope,
+            scrim = binding.bgScrim,
+        ).apply {
+            setDynamicEnabled(true)
+            setConfig(SettingsPrefs.getPlayerFlowBackgroundConfig(activity))
+        }
+
+        // 2. 封面加载器（同步竖屏歌词态顶部小封面）
+        coverRequestBinder = SongCoverRequestBinder(binding.coverImageView) { drawable ->
+            if (_binding != null) {
+                binding.lyricsSmallCover?.setImageDrawable(drawable)
+            }
+        }
+
+        // 3. 播放队列抽屉（竖屏底部 / 横屏侧栏）
+        queueController = PlayerQueueSheetController(
+            activity = activity,
+            standardBottomSheet = binding.standardBottomSheet,
+            dimOverlay = binding.dimOverlay,
+            playlistBottomSheet = binding.playlistBottomSheet,
+            musicController = musicController,
+            loveManager = host.hostLoveManager,
+            listenTogetherManager = listenTogetherManager,
+            onVisibilityChanged = { visible ->
+                if (visible) cancelPureLyricsTimer() else schedulePureLyricsTimerIfEligible()
+            },
+        ).apply { setup() }
+
+        // 4. 歌词控制器（独立 APPLE_MUSIC 配置域）
+        accompanistHost = AccompanistLyricsHost(binding.accompanistLyrics).apply {
+            readPositionMs = ::currentPlaybackPositionMs
+            onSeek = listenTogetherManager::requestSeek
+        }
+        binding.karaokeLyricsView.positionProvider = ::currentPlaybackPositionMs
+        binding.karaokeLyricsView.rowGapMultiplier = 1.28f
+        lyricsController = PlayerLyricsController(
+            activity = activity,
+            views = PlayerLyricsViews(
+                lyricsRecyclerView = binding.lyricsRecyclerView,
+                karaokeLyricsView = binding.karaokeLyricsView,
+                accompanistLyrics = binding.accompanistLyrics,
+                accompanistLyricsHost = accompanistHost,
+                lyricCenterSeekOverlay = binding.lyricCenterSeekOverlay,
+                lyricCenterSeekTimeText = binding.lyricCenterSeekTimeText,
+                secondaryLyricToggle = binding.secondaryLyricToggle,
+                findLyricButton = binding.findLyricButton,
+                compactLyrics = null,
+                listenTogetherChip = binding.listenTogetherChip,
+            ),
+            musicController = musicController,
+            listenTogetherManager = listenTogetherManager,
+            lyricRepository = host.hostLyricRepository,
+            localLyricMatches = host.hostLocalLyricMatches,
+            songSearch = host.hostSongSearch,
+            configManager = host.hostConfigManager,
+            scope = viewScope,
+            lyricScope = LyricSettingsScope.APPLE_MUSIC,
+        ).apply { setup() }
+
+        // 5. 一起听控制器
+        listenTogetherController = PlayerListenTogetherController(
+            activity = activity,
+            views = PlayerListenTogetherViews(
+                chip = binding.listenTogetherChip,
+                peopleText = binding.listenTogetherChipPeopleText,
+                latencyText = binding.listenTogetherChipLatencyText,
+                statusDot = binding.listenTogetherChipStatusDot,
+                avatarFirst = binding.listenTogetherAvatarFirst,
+                avatarSecondContainer = binding.listenTogetherAvatarSecondContainer,
+                avatarSecond = binding.listenTogetherAvatarSecond,
+                avatarMoreBadge = binding.listenTogetherAvatarMoreBadge,
+                previousButton = binding.previousButton,
+                nextButton = binding.nextButton,
+            ),
+            musicController = musicController,
+            listenTogetherManager = listenTogetherManager,
+            onLaunchScanner = host::requestLaunchListenTogetherScanner,
+            onQueueUpdated = { queueController.refreshQueue() },
+            onSpacingChanged = { lyricsController.applyListenTogetherSpacing() },
+            scope = viewScope,
+        ).apply { startObserving() }
+
+        // 6. 播控与交互接线
+        playbackButtonStateRenderer = PlaybackButtonStateRenderer(binding.playPauseButton)
+        setupInteractions()
+        setupResponsiveAlignmentObservers()
+        applyInsets()
+        applyLyricsExpandedState(expanded = lyricsExpanded, animated = false)
+        syncVolumeSliderFromSystem()
+        observeState()
+
+        listenTogetherController.consumePendingJoin(activity.intent, PlayerActivity.EXTRA_LISTEN_TOGETHER_ROOM_ID)
+    }
+
+    private fun setupInteractions() {
+        val activity = host.hostActivity
+        val musicController = host.hostMusicController
+        val listenTogetherManager = host.hostListenTogetherManager
+
+        binding.topGrabberContainer.setOnClickListener { host.requestClosePlayer() }
+        binding.topGrabberContainer.setOnTouchListener { v, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    grabberDownY = event.rawY
+                    false
+                }
+                MotionEvent.ACTION_UP -> {
+                    val dy = event.rawY - grabberDownY
+                    if (dy > 36f * resources.displayMetrics.density) {
+                        host.requestClosePlayer()
+                        true
+                    } else {
+                        v.performClick()
+                        true
+                    }
+                }
+                else -> false
+            }
+        }
+
+        binding.listenTogetherChip.setOnClickListener { listenTogetherController.showSheet() }
+        binding.listenTogetherButton.setOnClickListener { listenTogetherController.showSheet() }
+        binding.queueButton.setOnClickListener { queueController.open() }
+        binding.coverMoreButton.setOnClickListener { openMoreActionsSheet() }
+        binding.lyricsMoreButton?.setOnClickListener { openMoreActionsSheet() }
+
+        binding.lyricsToggleButton.setOnClickListener {
+            lyricsExpanded = !lyricsExpanded
+            SettingsPrefs.setAppleMusicLyricsExpanded(activity, lyricsExpanded)
+            applyLyricsExpandedState(expanded = lyricsExpanded, animated = true)
+        }
+
+        binding.qualityBadgeTextView.setOnClickListener { openPlaybackQualityPicker() }
+        binding.totalTimeTextView.setOnClickListener {
+            remainingTimeMode = !remainingTimeMode
+            SettingsPrefs.setAppleMusicRemainingTimeMode(activity, remainingTimeMode)
+            lastRenderedSecond = -1L
+            lastRenderedDurationSec = -1L
+            renderProgress(allowSchedule = false)
+        }
+
+        binding.playModeButton.setOnClickListener {
+            musicController.togglePlayMode()
+            updatePlayModeIcon()
+        }
+        binding.previousButton.setOnClickListener { listenTogetherManager.requestPrevious() }
+        binding.playPauseButton.setOnClickListener { listenTogetherManager.requestTogglePlayPause() }
+        binding.playPauseButton.setOnLongClickListener {
+            openPlaybackTuning()
+            true
+        }
+        binding.nextButton.setOnClickListener { listenTogetherManager.requestNext() }
+        binding.loveButton.setOnClickListener {
+            viewLifecycleOwner.lifecycleScope.launch {
+                musicController.currentSong.value
+                    ?.takeIf { MusicSourceRuntime.can(it.type, MusicCapability.FAVORITE) }
+                    ?.let { song ->
+                        host.hostLoveManager.toggleLikeStatus(song)
+                        syncLoveButton(song)
+                    }
+            }
+        }
+
+        // 进度条：禁用点击跳转，按下放大，左右拖动调进度
+        binding.appleProgressSlider.listener = object : AppleCapsuleSliderView.Listener {
+            override fun onTouchActiveChanged(active: Boolean) {
+                sliderTouchActive = active
+                if (active) cancelPureLyricsTimer() else schedulePureLyricsTimerIfEligible()
+            }
+
+            override fun onScrubStart(fraction: Float) {
+                scrubbingProgress = true
+                cancelProgressFrame()
+                val snapshot = musicController.playbackClockSnapshot.value
+                scrubPreviewMs = (fraction * snapshot.durationMs).roundToLong().coerceIn(0L, snapshot.durationMs)
+                renderTimeLabels(scrubPreviewMs, snapshot.durationMs, force = true)
+            }
+
+            override fun onScrubMove(fraction: Float) {
+                val snapshot = musicController.playbackClockSnapshot.value
+                scrubPreviewMs = (fraction * snapshot.durationMs).roundToLong().coerceIn(0L, snapshot.durationMs)
+                renderTimeLabels(scrubPreviewMs, snapshot.durationMs, force = true)
+            }
+
+            override fun onScrubEnd(fraction: Float) {
+                val snapshot = musicController.playbackClockSnapshot.value
+                val targetMs = (fraction * snapshot.durationMs).roundToLong().coerceIn(0L, snapshot.durationMs)
+                scrubbingProgress = false
+                if (snapshot.isSeekable && snapshot.durationMs > 0L) {
+                    listenTogetherManager.requestSeek(targetMs)
+                }
+                renderProgress(allowSchedule = true)
+            }
+
+            override fun onScrubCancel() {
+                scrubbingProgress = false
+                renderProgress(allowSchedule = true)
+            }
+        }
+
+        // 系统媒体音量条：禁用点击跳转，按下放大，左右拖动调音量
+        binding.appleVolumeSlider.listener = object : AppleCapsuleSliderView.Listener {
+            override fun onTouchActiveChanged(active: Boolean) {
+                sliderTouchActive = active
+                if (active) cancelPureLyricsTimer() else schedulePureLyricsTimerIfEligible()
+            }
+
+            override fun onScrubMove(fraction: Float) {
+                applySystemVolumeFraction(fraction)
+            }
+
+            override fun onScrubEnd(fraction: Float) {
+                applySystemVolumeFraction(fraction)
+            }
+        }
+
+        binding.bottomControlsPanel.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            if (v.height > 0 && v.height != bottomPanelMeasuredHeightPx) {
+                bottomPanelMeasuredHeightPx = v.height
+                if (!isLandscapeLayout && lyricsExpanded && !isPureLyricsMode) {
+                    binding.lyricsViewportContainer.updatePadding(bottom = bottomPanelMeasuredHeightPx)
+                }
+            }
+        }
+
+        updatePlayModeIcon()
+    }
+
+    private fun observeState() {
+        val activity = host.hostActivity
+        val musicController = host.hostMusicController
+        val configManager = host.hostConfigManager
+        val localMediaCovers = host.hostLocalMediaCovers
+        val viewScope = viewLifecycleOwner.lifecycleScope
+
+        viewScope.launch {
+            combine(
+                musicController.playbackState,
+                musicController.isPlaying,
+            ) { state, isPlaying -> state to isPlaying }
+                .collect { (playbackState, isPlaying) ->
+                    playbackButtonStateRenderer.render(playbackState, isPlaying)
+                    accompanistHost.setPlaying(isPlaying)
+                    applyCoverPlaybackScale(isPlaying = isPlaying, animated = coverPlayingApplied != null)
+                    lyricsController.updateTime(currentPlaybackPositionMs())
+                    renderProgress(allowSchedule = true)
+                }
+        }
+
+        viewScope.launch {
+            combine(musicController.currentSong, configManager.runtimeChanges, localMediaCovers.versions) { song, runtime, versions ->
+                Triple(song, runtime, song?.takeIf { it.type == SongType.LOCAL }?.let { versions[it.id] } ?: 0L)
+            }.distinctUntilChanged()
+                .collectLatest { (song, _, coverVersion) ->
+                    if (song == null) {
+                        queueController.setCurrentPlayingSong(null)
+                        bindSongUi(null)
+                        backgroundController.bindFallback("apple-empty")
+                        return@collectLatest
+                    }
+
+                    val songKey = songIdentityKey(song)
+                    queueController.setCurrentPlayingSong(song)
+                    val displaySong = if (song.type == SongType.LOCAL) {
+                        song.copy(embeddedCoverArt = localMediaCovers.read(song))
+                    } else {
+                        applyLocalMediaFallbacks(song)
+                        song
+                    }
+                    if (musicController.currentSong.value?.let(::songIdentityKey) != songKey ||
+                        (song.type == SongType.LOCAL && localMediaCovers.version(song.id) != coverVersion)
+                    ) return@collectLatest
+
+                    bindSongUi(displaySong)
+                    val bgKey = if (song.type == SongType.LOCAL) "$songKey:cover:$coverVersion" else songKey
+                    backgroundController.bind(
+                        songKey = bgKey,
+                        model = SongCoverUrl.getSongCoverData(displaySong, SongCoverUrl.SIZE_XLARGE),
+                    )
+                }
+        }
+
+        viewScope.launch {
+            combine(musicController.currentSong, musicController.activePlaybackSource) { song, active ->
+                val expectedMediaId = song?.let { "${it.type}_${it.id}" }
+                expectedMediaId != null &&
+                    active != null &&
+                    active.mediaId == expectedMediaId &&
+                    active.isSwitched
+            }.collect { switched ->
+                bindSourceSwitchTag(switched)
+            }
+        }
+
+        viewScope.launch {
+            musicController.playbackTuningState.collect { state ->
+                val adjustment = state.activeAdjustment()
+                val label = adjustment?.let { (speed, pitch) ->
+                    val speedText = if (speed == 10) null else activity.getString(R.string.playback_tuning_label_speed, speed / 10, speed % 10)
+                    val pitchText = when {
+                        pitch > 0 -> activity.getString(R.string.playback_tuning_label_raise, pitch)
+                        pitch < 0 -> activity.getString(R.string.playback_tuning_label_lower, -pitch)
+                        else -> null
+                    }
+                    when {
+                        speedText != null && pitchText != null -> activity.getString(R.string.playback_tuning_label_combined, speedText, pitchText)
+                        else -> speedText ?: pitchText
+                    }
+                }
+                binding.playbackTuningLabel.text = label.orEmpty()
+                binding.playbackTuningLabel.visibility = if (label == null) View.GONE else View.VISIBLE
+            }
+        }
+
+        viewScope.launch {
+            host.hostLoveManager.loveListFlow.collect {
+                musicController.currentSong.value?.let { syncLoveButton(it) }
+            }
+        }
+
+        viewScope.launch {
+            host.hostListenTogetherManager.state.collect { state ->
+                val active = state.room != null
+                binding.listenTogetherButton.imageTintList = ColorStateList.valueOf(
+                    if (active) Color.parseColor("#34D399") else Color.parseColor("#CCFFFFFF"),
+                )
+            }
+        }
+
+        viewScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                var lastPlaying: Boolean? = null
+                musicController.playbackClockSnapshot.collect { snapshot ->
+                    renderProgress(allowSchedule = true)
+                    if (!snapshot.isPlaying || lastPlaying != snapshot.isPlaying ||
+                        !ValueAnimator.areAnimatorsEnabled()
+                    ) {
+                        lyricsController.updateTime(snapshot.positionAt())
+                    }
+                    lastPlaying = snapshot.isPlaying
+                }
+            }
+        }
+    }
+
+    private fun bindSongUi(song: SongInfo?) {
+        val activity = host.hostActivity
+        val key = song?.let { "${it.type}:${it.id}" }
+        val changed = key != lastSongKey
+        lastSongKey = key
+
+        val title = song?.name ?: getString(R.string.song_name)
+        val artist = song?.artist ?: getString(R.string.singer)
+        val canOpenArtist = song != null && cn.partialy.pm.ui.artist.ArtistNavigator.canOpen(song)
+        val artistClick = if (canOpenArtist) {
+            View.OnClickListener { song?.let { cn.partialy.pm.ui.artist.ArtistNavigator.openSong(activity, it) } }
+        } else {
+            null
+        }
+
+        binding.coverSongTitle.text = title
+        binding.coverArtistText.text = artist
+        binding.coverArtistText.setOnClickListener(artistClick)
+        binding.coverArtistText.isClickable = canOpenArtist
+
+        binding.lyricsSongTitle?.text = title
+        binding.lyricsArtistText?.text = artist
+        binding.lyricsArtistText?.setOnClickListener(artistClick)
+        binding.lyricsArtistText?.isClickable = canOpenArtist
+
+        if (song == null) {
+            SongSourceTagBinder.hide(binding.songSourceTagTextView)
+            binding.lyricsSongSourceTagTextView?.let(SongSourceTagBinder::hide)
+            bindSourceSwitchTag(false)
+        } else {
+            SongSourceTagBinder.bind(binding.songSourceTagTextView, song.type, SongSourceTagBinder.Surface.ON_DARK)
+            binding.lyricsSongSourceTagTextView?.let {
+                SongSourceTagBinder.bind(it, song.type, SongSourceTagBinder.Surface.ON_DARK)
+            }
+        }
+
+        coverRequestBinder.bind(song, crossfade = changed)
+
+        val canFav = song != null && MusicSourceRuntime.can(song.type, MusicCapability.FAVORITE)
+        binding.loveButton.isEnabled = canFav
+        binding.loveButton.alpha = if (canFav) 1f else 0.35f
+        if (song != null) syncLoveButton(song)
+
+        updateQualityBadge(song)
+    }
+
+    private fun bindSourceSwitchTag(switched: Boolean) {
+        val coverTag = binding.songSourceSwitchTagTextView
+        val lyricsTag = binding.lyricsSongSourceSwitchTagTextView
+        if (switched) {
+            SongSourceTagBinder.bindSwitchTag(coverTag, SongSourceTagBinder.Surface.ON_DARK)
+            coverTag.setOnClickListener { showSourceSwitchSheet() }
+            lyricsTag?.let {
+                SongSourceTagBinder.bindSwitchTag(it, SongSourceTagBinder.Surface.ON_DARK)
+                it.setOnClickListener { showSourceSwitchSheet() }
+            }
+        } else {
+            SongSourceTagBinder.hide(coverTag)
+            coverTag.setOnClickListener(null)
+            coverTag.isClickable = false
+            lyricsTag?.let {
+                SongSourceTagBinder.hide(it)
+                it.setOnClickListener(null)
+                it.isClickable = false
+            }
+        }
+    }
+
+    private fun updateQualityBadge(song: SongInfo?) {
+        val activity = host.hostActivity
+        val badge = binding.qualityBadgeTextView
+        if (song == null) {
+            badge.visibility = View.INVISIBLE
+            return
+        }
+        if (song.type == SongType.LOCAL) {
+            badge.visibility = View.VISIBLE
+            badge.text = "本地"
+            badge.isClickable = false
+            return
+        }
+        if (!MusicSourceRuntime.can(song.type, MusicCapability.QUALITY)) {
+            badge.visibility = View.INVISIBLE
+            return
+        }
+        val access = activity.readMusicQualityAccessState()
+        val choice = displayPlaybackQualityChoice(activity, song.type, access)
+        val rawLabel = formatQualityOptionLabel(activity, song.type, choice)
+            .substringBefore("(")
+            .substringBefore("（")
+            .trim()
+        badge.visibility = View.VISIBLE
+        badge.text = rawLabel.ifBlank { getString(R.string.player_apple_music_quality_default) }
+        badge.isClickable = true
+    }
+
+    private fun setupResponsiveAlignmentObservers() {
+        binding.coverCard.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            if (v.width > 0 && v.height > 0) {
+                v.pivotX = v.width * 0.5f
+                v.pivotY = v.height * 0.5f
+            }
+        }
+        if (isLandscapeLayout) {
+            binding.landscapeMainContainer?.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                if (v.width > 0 && v.height > 0 &&
+                    (v.width != lastLandscapeContainerWidthPx || v.height != lastLandscapeContainerHeightPx)
+                ) {
+                    lastLandscapeContainerWidthPx = v.width
+                    lastLandscapeContainerHeightPx = v.height
+                    applyLandscapeGeometry(expanded = lyricsExpanded, animated = false)
+                }
+            }
+        } else {
+            val relayoutPortrait = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                applyPortraitAlignedGeometry()
+            }
+            binding.contentLayout.addOnLayoutChangeListener(relayoutPortrait)
+            binding.coverArtworkWrapper.addOnLayoutChangeListener(relayoutPortrait)
+        }
+    }
+
+    private fun applyPortraitAlignedGeometry() {
+        if (_binding == null || isLandscapeLayout) return
+        val rootW = binding.contentLayout.width
+        val rootH = binding.contentLayout.height
+        if (rootW <= 0 || rootH <= 0) return
+
+        val density = resources.displayMetrics.density
+        val minSideMargin = (28f * density).roundToInt()
+        val maxByWidth = (rootW - minSideMargin * 2).coerceAtLeast((180f * density).roundToInt())
+        val maxTabletWidth = (460f * density).roundToInt()
+        val wrapperH = binding.coverArtworkWrapper.height.takeIf { it > 0 }
+            ?: (rootH - topBarInsetPx - navBottomInsetPx - (bottomPanelMeasuredHeightPx.takeIf { it > 0 } ?: (236f * density).roundToInt()) - (112f * density).roundToInt())
+        val maxByHeight = (wrapperH - (14f * density).roundToInt()).coerceAtLeast((180f * density).roundToInt())
+        val alignedWidth = minOf(maxByWidth, maxTabletWidth, maxByHeight)
+
+        if (alignedWidth == lastAlignedPortraitWidthPx && binding.coverCard.layoutParams.width == alignedWidth) {
+            return
+        }
+        lastAlignedPortraitWidthPx = alignedWidth
+
+        val sidePad = ((rootW - alignedWidth) / 2).coerceAtLeast(minSideMargin)
+        binding.coverCard.updateLayoutParams {
+            width = alignedWidth
+            height = alignedWidth
+        }
+        binding.coverCard.pivotX = alignedWidth * 0.5f
+        binding.coverCard.pivotY = alignedWidth * 0.5f
+
+        binding.coverSongInfoRow.updateLayoutParams {
+            width = alignedWidth
+        }
+        binding.bottomControlsPanel.updatePadding(left = sidePad, right = sidePad)
+    }
+
+    private fun computeLandscapeMetrics(): Triple<Int, Int, Float>? {
+        val container = binding.landscapeMainContainer ?: return null
+        val usableW = container.width - container.paddingLeft - container.paddingRight
+        val usableH = container.height - container.paddingTop - container.paddingBottom
+        if (usableW <= 0 || usableH <= 0) return null
+
+        val density = resources.displayMetrics.density
+        val gapPx = (28f * density).roundToInt()
+        val maxLeftW = minOf((usableW * 0.43f).roundToInt(), (400f * density).roundToInt())
+            .coerceAtLeast((220f * density).roundToInt())
+        val bottomPanelH = binding.bottomControlsPanel.height
+            .takeIf { it > 0 }
+            ?: (224f * density).roundToInt()
+        val availCoverH = (usableH - bottomPanelH - (20f * density).roundToInt())
+            .coerceAtLeast((150f * density).roundToInt())
+        val alignedWidth = minOf(maxLeftW, availCoverH)
+        val lyricsW = (usableW - alignedWidth - gapPx).coerceAtLeast((220f * density).roundToInt())
+        val centeredShiftX = ((usableW - alignedWidth) * 0.5f).coerceAtLeast(0f)
+        return Triple(alignedWidth, lyricsW, centeredShiftX)
+    }
+
+    private fun applyLandscapeGeometry(expanded: Boolean, animated: Boolean) {
+        val lyricsCol = binding.landscapeLyricsColumn ?: return
+        val leftCol = binding.landscapeLeftColumn ?: return
+        val metrics = computeLandscapeMetrics() ?: return
+        val (alignedWidth, lyricsW, centeredShiftX) = metrics
+        val density = resources.displayMetrics.density
+
+        if (leftCol.layoutParams.width != alignedWidth) {
+            leftCol.updateLayoutParams { width = alignedWidth }
+        }
+        if (binding.coverCard.layoutParams.width != alignedWidth || binding.coverCard.layoutParams.height != alignedWidth) {
+            binding.coverCard.updateLayoutParams {
+                width = alignedWidth
+                height = alignedWidth
+            }
+            binding.coverCard.pivotX = alignedWidth * 0.5f
+            binding.coverCard.pivotY = alignedWidth * 0.5f
+        }
+        if (binding.bottomControlsPanel.layoutParams.width != alignedWidth) {
+            binding.bottomControlsPanel.updateLayoutParams { width = alignedWidth }
+        }
+        if (lyricsCol.layoutParams.width != lyricsW) {
+            lyricsCol.updateLayoutParams { width = lyricsW }
+        }
+
+        val targetLeftTx = if (expanded) 0f else centeredShiftX
+        val canAnimate = animated && ValueAnimator.areAnimatorsEnabled()
+
+        leftCol.animate().cancel()
+        lyricsCol.animate().cancel()
+
+        if (!canAnimate) {
+            leftCol.translationX = targetLeftTx
+            if (expanded) {
+                lyricsCol.visibility = View.VISIBLE
+                lyricsCol.alpha = 1f
+                lyricsCol.translationX = 0f
+            } else {
+                lyricsCol.alpha = 0f
+                lyricsCol.translationX = 24f * density
+                lyricsCol.visibility = View.GONE
+            }
+            return
+        }
+
+        leftCol.animate()
+            .translationX(targetLeftTx)
+            .setDuration(520L)
+            .setInterpolator(silkyInterpolator)
+            .start()
+
+        if (expanded) {
+            if (lyricsCol.visibility != View.VISIBLE) {
+                lyricsCol.alpha = 0f
+                lyricsCol.translationX = 24f * density
+                lyricsCol.visibility = View.VISIBLE
+            }
+            lyricsCol.animate()
+                .alpha(1f)
+                .translationX(0f)
+                .setStartDelay(90L)
+                .setDuration(400L)
+                .setInterpolator(silkyInterpolator)
+                .start()
+        } else {
+            lyricsCol.animate()
+                .alpha(0f)
+                .translationX(24f * density)
+                .setStartDelay(0L)
+                .setDuration(300L)
+                .setInterpolator(silkyInterpolator)
+                .withEndAction {
+                    if (_binding != null && !lyricsExpanded) {
+                        lyricsCol.visibility = View.GONE
+                    }
+                }
+                .start()
+        }
+    }
+
+    private fun applyCoverPlaybackScale(isPlaying: Boolean, animated: Boolean) {
+        if (portraitTransitionRunning) {
+            coverPlayingApplied = isPlaying
+            return
+        }
+        if (coverPlayingApplied == isPlaying && animated) return
+        coverPlayingApplied = isPlaying
+        val targetScale = if (isPlaying) 1.0f else COVER_PAUSED_SCALE
+        val targetElevation = (if (isPlaying) 18f else 6f) * resources.displayMetrics.density
+        val card = binding.coverCard
+        if (card.width > 0 && card.height > 0) {
+            card.pivotX = card.width * 0.5f
+            card.pivotY = card.height * 0.5f
+        }
+
+        card.animate().cancel()
+        coverElevationAnimator?.cancel()
+
+        if (!animated || !ValueAnimator.areAnimatorsEnabled()) {
+            card.scaleX = targetScale
+            card.scaleY = targetScale
+            card.cardElevation = targetElevation
+            return
+        }
+
+        card.animate()
+            .scaleX(targetScale)
+            .scaleY(targetScale)
+            .setDuration(460L)
+            .setInterpolator(if (isPlaying) coverSpringInterpolator else silkyInterpolator)
+            .start()
+
+        coverElevationAnimator = ValueAnimator.ofFloat(card.cardElevation, targetElevation).apply {
+            duration = 420L
+            interpolator = silkyInterpolator
+            addUpdateListener {
+                if (_binding != null) {
+                    binding.coverCard.cardElevation = it.animatedValue as Float
+                }
+            }
+            start()
+        }
+    }
+
+    private fun applyLyricsExpandedState(expanded: Boolean, animated: Boolean) {
+        updateLyricsToggleIcon(expanded)
+        updateLyricsRenderingActive()
+
+        if (isLandscapeLayout) {
+            // 横屏模式下：展开为左右双栏常驻（左移 + 歌词渐显），收起为居中大封面（右移居中 + 歌词渐隐），永不进纯歌词隐藏
+            cancelPureLyricsTimer()
+            isPureLyricsMode = false
+            val container = binding.landscapeMainContainer ?: return
+            if (container.width > 0 && container.height > 0) {
+                applyLandscapeGeometry(expanded = expanded, animated = animated)
+            } else {
+                container.post {
+                    if (_binding != null) {
+                        applyLandscapeGeometry(expanded = lyricsExpanded, animated = false)
+                    }
+                }
+            }
+            return
+        }
+
+        // 竖屏模式：封面 + 标题（含音源标）+ 更多按钮整体线性联动飞行
+        applyPortraitLyricsTransition(expanded = expanded, animated = animated)
+    }
+
+    private fun applyPortraitLyricsTransition(expanded: Boolean, animated: Boolean) {
+        val coverStage = binding.coverModeStage ?: return
+        val lyricsStage = binding.lyricsModeStage ?: return
+        val lyricsHeader = binding.lyricsTopHeader ?: return
+        val smallCover = binding.lyricsSmallCover ?: return
+        val lyricsText = binding.lyricsSongTextContainer ?: return
+        val lyricsMore = binding.lyricsMoreButton ?: return
+        val coverText = binding.coverSongTextContainer ?: return
+        val coverMore = binding.coverMoreButton
+        val coverCard = binding.coverCard
+        val lyricsViewport = binding.lyricsViewportContainer
+
+        if (!expanded) {
+            cancelPureLyricsTimer()
+            if (isPureLyricsMode) {
+                setPureLyricsMode(false, animated = false)
+            }
+        }
+
+        val panelH = bottomPanelMeasuredHeightPx.takeIf { it > 0 } ?: binding.bottomControlsPanel.height
+        if (expanded && panelH > 0) {
+            lyricsViewport.updatePadding(bottom = panelH)
+        }
+
+        val canAnimate = animated && ValueAnimator.areAnimatorsEnabled()
+        val endProgress = if (expanded) 1f else 0f
+
+        if (!canAnimate) {
+            portraitTransitionGeneration++
+            portraitTransitionAnimator?.cancel()
+            portraitTransitionAnimator = null
+            portraitTransitionApplier = null
+            portraitTransitionRunning = false
+            removePortraitGhostCover()
+            portraitTransitionProgress = endProgress
+            resetPortraitCoverFlightTransforms()
+            coverCard.visibility = View.VISIBLE
+            binding.coverSongInfoRow.visibility = View.VISIBLE
+            lyricsHeader.visibility = View.VISIBLE
+            smallCover.visibility = View.VISIBLE
+            lyricsViewport.alpha = 1f
+            lyricsViewport.translationY = 0f
+            if (expanded) {
+                lyricsStage.visibility = View.VISIBLE
+                lyricsStage.alpha = 1f
+                coverStage.visibility = View.GONE
+                coverStage.alpha = 1f
+                schedulePureLyricsTimerIfEligible()
+            } else {
+                coverStage.visibility = View.VISIBLE
+                coverStage.alpha = 1f
+                lyricsStage.visibility = View.GONE
+                lyricsStage.alpha = 1f
+                applyCoverPlaybackScale(isPlaying = host.hostMusicController.isPlaying.value, animated = false)
+            }
+            return
+        }
+
+        // 若正在飞行途中被反向打断，直接沿用当前 ghost 与坐标系反向平滑过渡，零闪跳
+        val existingApplier = portraitTransitionApplier
+        if (portraitTransitionRunning && portraitGhostCover != null && existingApplier != null) {
+            portraitTransitionAnimator?.cancel()
+            startPortraitFlightAnimator(
+                startProgress = portraitTransitionProgress,
+                endProgress = endProgress,
+                applyFrame = existingApplier,
+            )
+            return
+        }
+
+        val token = ++portraitTransitionGeneration
+        portraitTransitionAnimator?.cancel()
+        portraitTransitionAnimator = null
+        portraitTransitionApplier = null
+        removePortraitGhostCover()
+
+        coverStage.animate().cancel()
+        lyricsStage.animate().cancel()
+        coverCard.animate().cancel()
+        coverElevationAnimator?.cancel()
+
+        // 保持双舞台参与一次完整布局，避免 GONE 视图残留过期/零坐标；飞行前先隐藏待接管元素防单帧闪烁
+        coverStage.visibility = View.VISIBLE
+        coverStage.alpha = 1f
+        coverStage.clipChildren = false
+        coverStage.clipToPadding = false
+        binding.coverSongInfoRow.clipChildren = false
+        binding.coverSongInfoRow.clipToPadding = false
+        lyricsStage.visibility = View.VISIBLE
+        lyricsStage.alpha = 1f
+
+        if (expanded) {
+            lyricsHeader.visibility = View.INVISIBLE
+            lyricsViewport.alpha = 0f
+        } else {
+            coverCard.visibility = View.INVISIBLE
+            binding.coverSongInfoRow.visibility = View.INVISIBLE
+        }
+
+        binding.contentLayout.doOnPreDraw {
+            if (_binding == null || token != portraitTransitionGeneration) return@doOnPreDraw
+            applyPortraitAlignedGeometry()
+
+            val bigCoverRect = measureUnscaledBoundsInContent(coverCard)
+            val smallCoverRect = measureUnscaledBoundsInContent(smallCover)
+            val bigTextRect = measureUnscaledBoundsInContent(coverText)
+            val smallTextRect = measureUnscaledBoundsInContent(lyricsText)
+            val bigMoreRect = measureUnscaledBoundsInContent(coverMore)
+            val smallMoreRect = measureUnscaledBoundsInContent(lyricsMore)
+
+            if (bigCoverRect.width() <= 0f || smallCoverRect.width() <= 0f ||
+                bigTextRect.width() <= 0f || smallTextRect.width() <= 0f
+            ) {
+                applyPortraitLyricsTransition(expanded = lyricsExpanded, animated = false)
+                return@doOnPreDraw
+            }
+
+            val density = resources.displayMetrics.density
+            val isPlaying = host.hostMusicController.isPlaying.value
+            val bigW = bigCoverRect.width()
+            val bigH = bigCoverRect.height()
+            val coverStartScale = if (isPlaying) 1.0f else COVER_PAUSED_SCALE
+            val coverEndScale = (smallCoverRect.width() / bigW).coerceIn(0.08f, 1f)
+            val coverStartRadius = 14f * density
+            val coverEndRadius = (12f * density) / coverEndScale
+            val coverStartElevation = (if (isPlaying) 18f else 6f) * density
+            val coverEndElevation = 2f * density
+            var currentCornerPx = coverStartRadius
+
+            // 复用封面联动同款顶层幽灵封面与动态圆角裁剪算法
+            val ghost = ImageView(binding.applePlayerRoot.context).apply {
+                layoutParams = ViewGroup.LayoutParams(bigW.roundToInt(), bigH.roundToInt())
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                setImageDrawable(binding.coverImageView.drawable)
+                outlineProvider = object : ViewOutlineProvider() {
+                    override fun getOutline(view: View, outline: Outline) {
+                        outline.setRoundRect(0, 0, view.width, view.height, currentCornerPx)
+                    }
+                }
+                clipToOutline = true
+            }
+            portraitGhostCover = ghost
+            val insertIdx = (binding.applePlayerRoot.indexOfChild(binding.contentLayout) + 1)
+                .coerceAtMost(binding.applePlayerRoot.childCount)
+            binding.applePlayerRoot.addView(ghost, insertIdx)
+
+            // 隐藏静态双封面与顶部歌词栏，由顶层 ghost + 飞行标题/更多按钮接管整段过渡
+            coverCard.visibility = View.INVISIBLE
+            smallCover.visibility = View.INVISIBLE
+            lyricsHeader.visibility = View.INVISIBLE
+            binding.coverSongInfoRow.visibility = View.VISIBLE
+            coverStage.translationZ = 2f * density
+            binding.bottomControlsPanel.translationZ = 6f * density
+
+            val textTargetTx = smallTextRect.left - bigTextRect.left
+            val textTargetTy = smallTextRect.centerY() - bigTextRect.centerY()
+            val textEndScale = 16.5f / 21f
+            val moreTargetTx = smallMoreRect.centerX() - bigMoreRect.centerX()
+            val moreTargetTy = smallMoreRect.centerY() - bigMoreRect.centerY()
+
+            coverText.pivotX = 0f
+            coverText.pivotY = bigTextRect.height() * 0.5f
+
+            val applyFrame: (Float) -> Unit = { p ->
+                portraitTransitionProgress = p
+
+                val cx = lerp(bigCoverRect.centerX(), smallCoverRect.centerX(), p)
+                val cy = lerp(bigCoverRect.centerY(), smallCoverRect.centerY(), p)
+                val cs = lerp(coverStartScale, coverEndScale, p)
+                ghost.translationX = cx - bigW * 0.5f
+                ghost.translationY = cy - bigH * 0.5f
+                ghost.scaleX = cs
+                ghost.scaleY = cs
+                ghost.elevation = lerp(coverStartElevation, coverEndElevation, p)
+                currentCornerPx = lerp(coverStartRadius, coverEndRadius, p)
+                ghost.invalidateOutline()
+
+                val ts = lerp(1f, textEndScale, p)
+                coverText.scaleX = ts
+                coverText.scaleY = ts
+                coverText.translationX = textTargetTx * p
+                coverText.translationY = textTargetTy * p
+
+                coverMore.translationX = moreTargetTx * p
+                coverMore.translationY = moreTargetTy * p
+
+                val lyricAlpha = ((p - 0.18f) / 0.82f).coerceIn(0f, 1f)
+                lyricsViewport.alpha = lyricAlpha
+                lyricsViewport.translationY = (1f - lyricAlpha) * (20f * density)
+            }
+
+            portraitTransitionApplier = applyFrame
+            portraitTransitionRunning = true
+            val startProgress = if (expanded) 0f else 1f
+            applyFrame(startProgress)
+            startPortraitFlightAnimator(
+                startProgress = startProgress,
+                endProgress = endProgress,
+                applyFrame = applyFrame,
+            )
+        }
+    }
+
+    private fun startPortraitFlightAnimator(
+        startProgress: Float,
+        endProgress: Float,
+        applyFrame: (Float) -> Unit,
+    ) {
+        val durationMs = (540f * abs(endProgress - startProgress).coerceAtLeast(0.38f)).roundToLong()
+        var cancelled = false
+        portraitTransitionAnimator = ValueAnimator.ofFloat(startProgress, endProgress).apply {
+            duration = durationMs
+            interpolator = silkyInterpolator
+            addUpdateListener {
+                if (_binding != null) {
+                    applyFrame(it.animatedValue as Float)
+                }
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationCancel(animation: Animator) {
+                    cancelled = true
+                }
+
+                override fun onAnimationEnd(animation: Animator) {
+                    if (cancelled || _binding == null) return
+                    portraitTransitionRunning = false
+                    portraitTransitionAnimator = null
+                    portraitTransitionApplier = null
+                    portraitTransitionProgress = endProgress
+                    removePortraitGhostCover()
+
+                    binding.coverCard.visibility = View.VISIBLE
+                    binding.coverSongInfoRow.visibility = View.VISIBLE
+                    binding.lyricsSmallCover?.visibility = View.VISIBLE
+                    binding.lyricsTopHeader?.visibility = View.VISIBLE
+                    binding.lyricsViewportContainer.alpha = 1f
+                    binding.lyricsViewportContainer.translationY = 0f
+                    resetPortraitCoverFlightTransforms()
+
+                    if (lyricsExpanded) {
+                        binding.coverModeStage?.visibility = View.GONE
+                        binding.lyricsModeStage?.visibility = View.VISIBLE
+                        schedulePureLyricsTimerIfEligible()
+                    } else {
+                        binding.coverModeStage?.visibility = View.VISIBLE
+                        binding.lyricsModeStage?.visibility = View.GONE
+                        applyCoverPlaybackScale(
+                            isPlaying = host.hostMusicController.isPlaying.value,
+                            animated = false,
+                        )
+                    }
+                }
+            })
+            start()
+        }
+    }
+
+    private fun measureUnscaledBoundsInContent(view: View): RectF {
+        var x = view.left.toFloat()
+        var y = view.top.toFloat()
+        var p = view.parent
+        while (p is View && p !== binding.contentLayout) {
+            x += p.left.toFloat()
+            y += p.top.toFloat()
+            p = p.parent
+        }
+        return RectF(x, y, x + view.width, y + view.height)
+    }
+
+    private fun removePortraitGhostCover() {
+        portraitGhostCover?.let { view ->
+            (view.parent as? ViewGroup)?.removeView(view)
+        }
+        portraitGhostCover = null
+    }
+
+    private fun lerp(start: Float, end: Float, fraction: Float): Float =
+        start + (end - start) * fraction
+
+    private fun resetPortraitCoverFlightTransforms() {
+        val density = resources.displayMetrics.density
+        binding.coverCard.translationX = 0f
+        binding.coverCard.translationY = 0f
+        binding.coverCard.radius = 14f * density
+        binding.coverSongTextContainer?.let {
+            it.translationX = 0f
+            it.translationY = 0f
+            it.scaleX = 1f
+            it.scaleY = 1f
+        }
+        binding.coverMoreButton.translationX = 0f
+        binding.coverMoreButton.translationY = 0f
+        binding.coverModeStage?.translationZ = 0f
+        binding.bottomControlsPanel.translationZ = 0f
+    }
+
+    private fun updateLyricsToggleIcon(expanded: Boolean) {
+        val btn = binding.lyricsToggleButton
+        if (expanded) {
+            btn.setBackgroundResource(R.drawable.bg_apple_lyrics_btn_active)
+            btn.setImageResource(R.drawable.ic_apple_lyrics_fill_24)
+            btn.imageTintList = ColorStateList.valueOf(Color.parseColor("#CC14161B"))
+        } else {
+            btn.setBackgroundResource(0)
+            btn.setImageResource(R.drawable.ic_apple_lyrics_outline_24)
+            btn.imageTintList = ColorStateList.valueOf(Color.parseColor("#CCFFFFFF"))
+        }
+    }
+
+    private fun canEnterPureLyricsMode(): Boolean {
+        if (_binding == null || isLandscapeLayout || !lyricsExpanded || isPureLyricsMode || !started) return false
+        if (hasBlockingOverlay() || sliderTouchActive || scrubbingProgress) return false
+        return true
+    }
+
+    private fun schedulePureLyricsTimerIfEligible() {
+        cancelPureLyricsTimer()
+        if (canEnterPureLyricsMode()) {
+            handler.postDelayed(pureLyricsAutoRunnable, PURE_LYRICS_IDLE_MS)
+        }
+    }
+
+    private fun cancelPureLyricsTimer() {
+        handler.removeCallbacks(pureLyricsAutoRunnable)
+    }
+
+    private fun setPureLyricsMode(pure: Boolean, animated: Boolean) {
+        if (isLandscapeLayout) return
+        if (isPureLyricsMode == pure && animated) return
+        isPureLyricsMode = pure
+        if (pure) cancelPureLyricsTimer()
+
+        val panel = binding.bottomControlsPanel
+        val secondaryToggle = binding.secondaryLyricToggle
+        val lyricsContainer = binding.lyricsViewportContainer
+        val panelHeight = bottomPanelMeasuredHeightPx
+            .takeIf { it > 0 }
+            ?: panel.height.takeIf { it > 0 }
+            ?: (230f * resources.displayMetrics.density).roundToInt()
+        val slideOffset = panelHeight * 0.42f
+        val targetBottomPad = if (pure) navBottomInsetPx + (16f * resources.displayMetrics.density).roundToInt() else panelHeight
+
+        panel.animate().cancel()
+        secondaryToggle.animate().cancel()
+        lyricsBottomPaddingAnimator?.cancel()
+
+        val canAnimate = animated && ValueAnimator.areAnimatorsEnabled()
+        val duration = if (canAnimate) 340L else 0L
+
+        if (pure) {
+            panel.isEnabled = false
+            secondaryToggle.isEnabled = false
+            if (canAnimate) {
+                panel.animate()
+                    .alpha(0f)
+                    .translationY(slideOffset)
+                    .setDuration(duration)
+                    .setInterpolator(smoothInterpolator)
+                    .withEndAction {
+                        if (_binding != null && isPureLyricsMode) {
+                            panel.visibility = View.INVISIBLE
+                        }
+                    }
+                    .start()
+                secondaryToggle.animate()
+                    .alpha(0f)
+                    .setDuration(240L)
+                    .setInterpolator(smoothInterpolator)
+                    .start()
+            } else {
+                panel.alpha = 0f
+                panel.translationY = slideOffset
+                panel.visibility = View.INVISIBLE
+                secondaryToggle.alpha = 0f
+            }
+        } else {
+            panel.visibility = View.VISIBLE
+            panel.isEnabled = true
+            secondaryToggle.isEnabled = true
+            if (canAnimate) {
+                panel.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .setDuration(duration)
+                    .setInterpolator(smoothInterpolator)
+                    .start()
+                secondaryToggle.animate()
+                    .alpha(1f)
+                    .setDuration(280L)
+                    .setInterpolator(smoothInterpolator)
+                    .start()
+            } else {
+                panel.alpha = 1f
+                panel.translationY = 0f
+                secondaryToggle.alpha = 1f
+            }
+            schedulePureLyricsTimerIfEligible()
+        }
+
+        val currentPad = lyricsContainer.paddingBottom
+        if (!canAnimate || currentPad == targetBottomPad) {
+            lyricsContainer.updatePadding(bottom = targetBottomPad)
+        } else {
+            lyricsBottomPaddingAnimator = ValueAnimator.ofInt(currentPad, targetBottomPad).apply {
+                this.duration = duration
+                interpolator = smoothInterpolator
+                addUpdateListener {
+                    if (_binding != null) {
+                        binding.lyricsViewportContainer.updatePadding(bottom = it.animatedValue as Int)
+                    }
+                }
+                start()
+            }
+        }
+    }
+
+    override fun onHostDispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (_binding == null || isLandscapeLayout || !lyricsExpanded) return false
+
+        if (isPureLyricsMode) {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    tapDownX = ev.rawX
+                    tapDownY = ev.rawY
+                    tapTracking = !hasBlockingOverlay() && isInLowerHalfOfLyrics(ev.rawX, ev.rawY)
+                    tapMoved = false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (tapTracking && hypot(ev.rawX - tapDownX, ev.rawY - tapDownY) > touchSlopPx) {
+                        tapMoved = true
+                    }
+                }
+                MotionEvent.ACTION_UP -> {
+                    val shouldRestoreControls = tapTracking && !tapMoved &&
+                        !hasBlockingOverlay() && isInLowerHalfOfLyrics(ev.rawX, ev.rawY)
+                    tapTracking = false
+                    if (shouldRestoreControls) {
+                        setPureLyricsMode(false, animated = true)
+                        return true
+                    }
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    tapTracking = false
+                }
+            }
+            return false
+        } else {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> cancelPureLyricsTimer()
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> schedulePureLyricsTimerIfEligible()
+            }
+            return false
+        }
+    }
+
+    private fun isInLowerHalfOfLyrics(rawX: Float, rawY: Float): Boolean {
+        val container = binding.lyricsViewportContainer
+        if (!container.isShown || container.width <= 0 || container.height <= 0) return false
+        val loc = IntArray(2)
+        container.getLocationOnScreen(loc)
+        val inX = rawX >= loc[0] && rawX <= loc[0] + container.width
+        val halfTop = loc[1] + container.height * 0.5f
+        val inLowerY = rawY >= halfTop && rawY <= loc[1] + container.height
+        return inX && inLowerY
+    }
+
+    override fun onStart() {
+        super.onStart()
+        started = true
+        backgroundController.onStart()
+        updateLyricsRenderingActive()
+        lyricsController.onStart()
+        registerVolumeReceiver()
+        syncVolumeSliderFromSystem()
+        renderProgress(allowSchedule = true)
+        schedulePureLyricsTimerIfEligible()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        backgroundController.setConfig(SettingsPrefs.getPlayerFlowBackgroundConfig(host.hostActivity))
+        lyricsController.onLyricSettingsChanged()
+        listenTogetherController.onResume()
+        syncVolumeSliderFromSystem()
+        updatePlayModeIcon()
+        schedulePureLyricsTimerIfEligible()
+    }
+
+    override fun onPause() {
+        cancelPureLyricsTimer()
+        super.onPause()
+    }
+
+    override fun onStop() {
+        onHostPauseActiveRendering()
+        unregisterVolumeReceiver()
+        super.onStop()
+    }
+
+    override fun onHostPauseActiveRendering() {
+        started = false
+        cancelPureLyricsTimer()
+        cancelProgressFrame()
+        if (::backgroundController.isInitialized) backgroundController.onStop()
+        updateLyricsRenderingActive()
+    }
+
+    override fun onHostWindowFocusChanged(hasFocus: Boolean) {
+        if (hasFocus) {
+            schedulePureLyricsTimerIfEligible()
+        } else {
+            cancelPureLyricsTimer()
+        }
+    }
+
+    override fun onHostNewIntent(intent: Intent) {
+        if (::listenTogetherController.isInitialized) {
+            listenTogetherController.consumePendingJoin(intent, PlayerActivity.EXTRA_LISTEN_TOGETHER_ROOM_ID)
+        }
+    }
+
+    override fun onHostListenTogetherScanResult(contents: String) {
+        if (::listenTogetherController.isInitialized) {
+            listenTogetherController.handleScanContent(contents)
+        }
+    }
+
+    override fun onHostBackPressed(): Boolean =
+        ::queueController.isInitialized && queueController.handleBackPressed()
+
+    override fun onDestroyView() {
+        cancelPureLyricsTimer()
+        cancelProgressFrame()
+        unregisterVolumeReceiver()
+        lyricsBottomPaddingAnimator?.cancel()
+        lyricsBottomPaddingAnimator = null
+        coverElevationAnimator?.cancel()
+        coverElevationAnimator = null
+        portraitTransitionGeneration++
+        portraitTransitionAnimator?.cancel()
+        portraitTransitionAnimator = null
+        portraitTransitionApplier = null
+        portraitTransitionRunning = false
+        removePortraitGhostCover()
+        dismissDialogs()
+        if (::playbackButtonStateRenderer.isInitialized) playbackButtonStateRenderer.release()
+        if (::lyricsController.isInitialized) lyricsController.release()
+        if (::listenTogetherController.isInitialized) listenTogetherController.release()
+        if (::queueController.isInitialized) queueController.release()
+        if (::accompanistHost.isInitialized) accompanistHost.release()
+        if (::coverRequestBinder.isInitialized) coverRequestBinder.dispose()
+        if (::backgroundController.isInitialized) backgroundController.release()
+        _binding = null
+        super.onDestroyView()
+    }
+
+    private fun updateLyricsRenderingActive() {
+        if (_binding == null) return
+        val active = started && lyricsExpanded
+        binding.karaokeLyricsView.setRenderingActive(active)
+        if (::accompanistHost.isInitialized) {
+            accompanistHost.setRenderingActive(active)
+        }
+    }
+
+    private fun renderProgress(allowSchedule: Boolean) {
+        if (_binding == null || !started) return
+        val snapshot = host.hostMusicController.playbackClockSnapshot.value
+        val seekable = snapshot.isSeekable && snapshot.durationMs > 0L
+        binding.appleProgressSlider.scrubbingEnabled = seekable
+        if (scrubbingProgress) return
+
+        val nowMs = SystemClock.elapsedRealtime()
+        val positionMs = snapshot.positionAt(nowMs)
+        val fraction = if (snapshot.durationMs <= 0L) {
+            0f
+        } else {
+            (positionMs.toFloat() / snapshot.durationMs.toFloat()).coerceIn(0f, 1f)
+        }
+        binding.appleProgressSlider.setFraction(fraction)
+        renderTimeLabels(positionMs, snapshot.durationMs, force = false)
+
+        if (allowSchedule && snapshot.durationMs > 0L && snapshot.isAdvancingAt(nowMs) &&
+            ValueAnimator.areAnimatorsEnabled() && !progressFrameScheduled
+        ) {
+            progressFrameScheduled = true
+            choreographer.postFrameCallback(progressFrameCallback)
+        }
+    }
+
+    private fun renderTimeLabels(positionMs: Long, durationMs: Long, force: Boolean) {
+        val posSec = (positionMs.coerceAtLeast(0L)) / 1000L
+        val durSec = (durationMs.coerceAtLeast(0L)) / 1000L
+        if (!force && posSec == lastRenderedSecond && durSec == lastRenderedDurationSec) return
+        lastRenderedSecond = posSec
+        lastRenderedDurationSec = durSec
+        binding.currentTimeTextView.text = formatPlayerTime(positionMs)
+        binding.totalTimeTextView.text = if (remainingTimeMode && durationMs > 0L) {
+            val remaining = (durationMs - positionMs).coerceAtLeast(0L)
+            "-${formatPlayerTime(remaining)}"
+        } else {
+            formatPlayerTime(durationMs)
+        }
+    }
+
+    private fun cancelProgressFrame() {
+        if (!progressFrameScheduled) return
+        choreographer.removeFrameCallback(progressFrameCallback)
+        progressFrameScheduled = false
+    }
+
+    private fun syncVolumeSliderFromSystem() {
+        if (_binding == null) return
+        val am = audioManager ?: return
+        val maxVol = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val curVol = am.getStreamVolume(AudioManager.STREAM_MUSIC).coerceIn(0, maxVol)
+        binding.appleVolumeSlider.setFraction(curVol.toFloat() / maxVol.toFloat())
+    }
+
+    private fun applySystemVolumeFraction(fraction: Float) {
+        val am = audioManager ?: return
+        val maxVol = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val target = (fraction.coerceIn(0f, 1f) * maxVol).roundToInt().coerceIn(0, maxVol)
+        val current = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+        if (current != target) {
+            am.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+        }
+    }
+
+    private fun registerVolumeReceiver() {
+        if (volumeReceiverRegistered) return
+        val filter = IntentFilter(VOLUME_CHANGED_ACTION)
+        val activity = host.hostActivity
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            activity.registerReceiver(volumeReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            activity.registerReceiver(volumeReceiver, filter)
+        }
+        volumeReceiverRegistered = true
+    }
+
+    private fun unregisterVolumeReceiver() {
+        if (!volumeReceiverRegistered) return
+        runCatching { host.hostActivity.unregisterReceiver(volumeReceiver) }
+        volumeReceiverRegistered = false
+    }
+
+    private fun updatePlayModeIcon() {
+        val mode = host.hostMusicController.getPlayMode()
+        val icon = when (mode) {
+            SettingsPrefs.PlayMode.Order -> R.drawable.ic_repeat_24
+            SettingsPrefs.PlayMode.Shuffle -> R.drawable.ic_shuffle_24
+            SettingsPrefs.PlayMode.Single -> R.drawable.ic_repeat_one_24
+        }
+        binding.playModeButton.setImageResource(icon)
+    }
+
+    private fun syncLoveButton(song: SongInfo) {
+        val liked = host.hostLoveManager.isSongInLoveList(song)
+        binding.loveButton.setImageResource(if (liked) R.drawable.ic_love_fill_24 else R.drawable.ic_love_24)
+        binding.loveButton.imageTintList = ColorStateList.valueOf(
+            if (liked) Color.parseColor("#FF5C6C") else Color.parseColor("#CCFFFFFF"),
+        )
+    }
+
+    private fun openMoreActionsSheet() {
+        val activity = host.hostActivity
+        val musicController = host.hostMusicController
+        val song = musicController.currentSong.value
+        if (song == null) {
+            PmMessage.warning(activity, R.string.toast_no_current_song)
+            return
+        }
+        val liked = host.hostLoveManager.isSongInLoveList(song)
+        val can = { capability: MusicCapability -> MusicSourceRuntime.can(song.type, capability) }
+        val section1 = listOf(
+            PlayerActionGrid.Item(
+                if (liked) R.drawable.ic_love_fill_24 else R.drawable.ic_love_24,
+                if (liked) R.string.song_more_cancel_favorite else R.string.song_more_favorite,
+                can(MusicCapability.FAVORITE),
+                liked,
+            ) {
+                val nowLiked = host.hostLoveManager.toggleLikeStatus(song)
+                musicController.currentSong.value?.let(::syncLoveButton)
+                PmMessage.success(activity, if (nowLiked) R.string.share_favorited else R.string.share_unfavorited)
+            },
+            PlayerActionGrid.Item(
+                R.drawable.ic_listen_together_24,
+                R.string.listen_together_title,
+                song.supportsListenTogether() && can(MusicCapability.PLAY),
+            ) { listenTogetherController.showSheet() },
+            PlayerActionGrid.Item(
+                R.drawable.ic_add_to_playlist_24,
+                R.string.song_more_add_to_playlist,
+                can(MusicCapability.PLAYLIST),
+            ) {
+                SongMoreMenu.showAddToTargets(activity, song, musicController, host.hostPlaylistCollectionManager)
+            },
+            PlayerActionGrid.Item(
+                R.drawable.ic_alarm_24,
+                R.string.sleep_timer_sheet_title,
+            ) { SleepTimerBottomSheet.show(activity, host.hostSleepTimerManager) },
+            PlayerActionGrid.Item(
+                R.drawable.ic_download_24,
+                R.string.download,
+                song.playable && can(MusicCapability.DOWNLOAD),
+            ) { host.requestDownloadSong(song) },
+            PlayerActionGrid.Item(
+                R.drawable.ic_play_speed_24,
+                R.string.player_pitch_placeholder,
+            ) { openPlaybackTuning() },
+            PlayerActionGrid.Item(
+                R.drawable.ic_equalizer_24,
+                R.string.player_actions_effects,
+            ) { AudioEffectsActivity.start(activity) },
+            PlayerActionGrid.Item(
+                R.drawable.ic_audio_quality_24,
+                R.string.player_actions_quality,
+                can(MusicCapability.QUALITY),
+            ) {
+                if (musicController.currentSong.value?.let(::songIdentityKey) == songIdentityKey(song)) {
+                    openPlaybackQualityPicker()
+                }
+            },
+        )
+        val playbackSettings = SettingsRegistry.playbackHome
+        val section2 = listOf(
+            PlayerActionGrid.Item(
+                R.drawable.ic_detail_24,
+                R.string.song_more_detail,
+            ) { ShareDetailActivity.startSongDetail(activity, song.toCanonicalSong()) },
+            PlayerActionGrid.Item(
+                R.drawable.ic_share_24,
+                R.string.song_more_share,
+                MusicSourceRuntime.canShareSong(song.type, song.id),
+            ) { ShareBottomSheet.showSong(activity, song) },
+            PlayerActionGrid.Item(
+                R.drawable.ic_status_bar_lyric_24,
+                R.string.settings_status_bar_lyric_title,
+            ) { StatusBarLyricSettingsActivity.start(activity) },
+            PlayerActionGrid.Item(
+                R.drawable.ic_lyric_setting,
+                R.string.player_actions_lyric_settings,
+            ) { openLyricSettings() },
+            PlayerActionGrid.Item(
+                R.drawable.ic_settings_24,
+                R.string.player_lyric_parser,
+            ) { lyricsController.openLyricParserPicker(song) },
+            PlayerActionGrid.Item(
+                playbackSettings.icon,
+                playbackSettings.title,
+                tintIcon = true,
+            ) { openPlaybackSettings() },
+            PlayerActionGrid.Item(
+                R.drawable.ic_sider_feedback_24,
+                R.string.view_song_comments,
+                SongCommentsActivity.supports(song),
+            ) { SongCommentsActivity.start(activity, song) },
+            PlayerActionGrid.Item(
+                R.drawable.ic_link_device_24,
+                R.string.lan_link_title,
+            ) { LanLinkActivity.start(activity) },
+        )
+        val section3 = buildList {
+            add(
+                PlayerActionGrid.Item(
+                    R.drawable.ic_sider_theme_24,
+                    R.string.player_apple_music_flow_bg_action,
+                ) { openFlowBackgroundSettings() },
+            )
+            add(
+                PlayerActionGrid.Item(
+                    R.drawable.ic_restart_24,
+                    R.string.player_rotate_screen,
+                ) { host.requestToggleScreenOrientation() },
+            )
+            if (song.availableForPlayback) {
+                val matched = lyricsController.hasLyricMatch(song)
+                val isLocal = song.type == SongType.LOCAL
+                add(
+                    PlayerActionGrid.Item(
+                        R.drawable.ic_search_24,
+                        if (isLocal || matched) R.string.lyric_match_rematch else R.string.lyric_match_title,
+                    ) { lyricsController.openLyricMatch(song) },
+                )
+                if (matched) {
+                    add(
+                        PlayerActionGrid.Item(
+                            R.drawable.ic_close_24dp,
+                            if (isLocal) R.string.lyric_match_remove else R.string.lyric_match_restore_original,
+                            emphasis = true,
+                        ) { lyricsController.removeLyricMatch(song) },
+                    )
+                }
+            }
+        }
+
+        actionsDialog?.dismiss()
+        onDialogOpened()
+        actionsDialog = PlayerAppleActionSheet.show(
+            activity = activity,
+            song = song,
+            sections = listOf(section1, section2, section3),
+            onDismissed = {
+                actionsDialog = null
+                onDialogClosed()
+            },
+        )
+    }
+
+    private fun openLyricSettings() {
+        val activity = host.hostActivity
+        onDialogOpened()
+        LyricSettingsSheet.show(
+            activity = activity,
+            onDismiss = ::onDialogClosed,
+            scope = LyricSettingsScope.APPLE_MUSIC,
+        ) {
+            lyricsController.onLyricSettingsChanged()
+        }
+    }
+
+    private fun openFlowBackgroundSettings() {
+        val activity = host.hostActivity
+        onDialogOpened()
+        DynamicBackgroundSettingsSheet.show(
+            activity = activity,
+            song = host.hostMusicController.currentSong.value,
+            onSaved = {
+                backgroundController.setConfig(SettingsPrefs.getPlayerFlowBackgroundConfig(activity))
+            },
+            onDismiss = ::onDialogClosed,
+        )
+    }
+
+    private fun openPlaybackTuning() {
+        val activity = host.hostActivity
+        if (activity.isFinishing || activity.isDestroyed || playbackTuningDialog?.isShowing == true) return
+        onDialogOpened()
+        playbackTuningDialog = PlaybackTuningSheet.show(activity, host.hostMusicController) {
+            playbackTuningDialog = null
+            onDialogClosed()
+        }
+    }
+
+    private fun openPlaybackSettings() {
+        val activity = host.hostActivity
+        if (activity.isFinishing || activity.isDestroyed || playbackSettingsDialog?.isShowing == true) return
+        onDialogOpened()
+        playbackSettingsDialog = PlaybackSettingsSheet.show(
+            activity = activity,
+            musicController = host.hostMusicController,
+            onKeepScreenOnChanged = { host.requestUpdateKeepScreenOn() },
+            onPlayerInterfaceStyleChanged = { host.requestSyncPlayerInterfaceStyle() },
+        ) {
+            playbackSettingsDialog = null
+            onDialogClosed()
+        }
+    }
+
+    private fun openPlaybackQualityPicker() {
+        val activity = host.hostActivity
+        val musicController = host.hostMusicController
+        val song = musicController.currentSong.value
+        if (song == null) {
+            PmMessage.warning(activity, R.string.toast_no_current_song)
+            return
+        }
+        if (song.type == SongType.LOCAL) {
+            PmMessage.warning(activity, R.string.local_song_no_online_quality)
+            return
+        }
+        if (!MusicSourceRuntime.can(song.type, MusicCapability.QUALITY)) return
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            onDialogOpened()
+            try {
+                val access = activity.readMusicQualityAccessState()
+                val options = MusicQualityAccessPolicy.playbackOptions(song.type, access)
+                if (options.isEmpty()) {
+                    PmMessage.warning(activity, R.string.toast_playback_quality_no_options)
+                    return@launch
+                }
+                val currentQualityKey = if ((song.type == SongType.KGL || song.type.isPlaybackTrial) &&
+                    !(!access.vipActive && MusicSourceRuntime.lowestQualityRouteEnabled() &&
+                        SettingsPrefs.getPlaybackQualityKey(activity, song.type)?.isNotBlank() == true)
+                ) {
+                    musicController.currentTrialQualityKey()
+                        ?.takeIf { it != "auto" }
+                        ?: displayPlaybackQualityChoice(activity, song.type, access)?.toPlaybackQualityKey()
+                } else {
+                    displayPlaybackQualityChoice(activity, song.type, access)?.toPlaybackQualityKey()
+                }
+                val selected = if (song.type == SongType.KGL) {
+                    showKgLitePlaybackQualityPicker(
+                        context = activity,
+                        baseOptions = options,
+                        selectedQualityKey = currentQualityKey,
+                        isStillCurrentSong = {
+                            val active = musicController.currentSong.value
+                            active != null && active.id == song.id && active.type == song.type
+                        },
+                        loadQualities = { host.hostKgLiteRepository.fetchSongQualities(song) },
+                    )
+                } else {
+                    showDownloadQualityPicker(
+                        context = activity,
+                        songSubtitle = activity.getString(R.string.common_song_subtitle, song.artist, song.name),
+                        options = options,
+                        selectedQualityKey = currentQualityKey,
+                        song = song,
+                    )
+                } ?: return@launch
+
+                val current = musicController.currentSong.value
+                if (current == null || current.id != song.id || current.type != song.type) return@launch
+
+                val stillAllowed = MusicQualityAccessPolicy.isPlaybackSelectionAllowed(
+                    song.type,
+                    selected.choice,
+                    activity.readMusicQualityAccessState(),
+                )
+                if (!stillAllowed) {
+                    PmMessage.warning(activity, activity.getString(R.string.download_quality_unavailable_reselect))
+                    return@launch
+                }
+
+                PmMessage.info(activity, R.string.toast_playback_quality_switching)
+                val success = try {
+                    musicController.switchCurrentSongQuality(selected.choice)
+                } catch (e: GuestPlaybackQuotaException) {
+                    GuestPlaybackQuotaDialog.handle(e)
+                    return@launch
+                }
+                if (success) {
+                    PmMessage.success(activity, R.string.toast_playback_quality_changed)
+                    updateQualityBadge(musicController.currentSong.value)
+                } else {
+                    val message = if (!song.type.isPlaybackTrial) {
+                        R.string.toast_playback_quality_failed
+                    } else {
+                        R.string.toast_music_service_quality_unavailable
+                    }
+                    PmMessage.error(activity, message)
+                }
+            } finally {
+                onDialogClosed()
+            }
+        }
+    }
+
+    private fun showSourceSwitchSheet() {
+        val activity = host.hostActivity
+        val musicController = host.hostMusicController
+        val song = musicController.currentSong.value ?: return
+        val active = musicController.activePlaybackSource.value ?: return
+        val expectedMediaId = "${song.type}_${song.id}"
+        if (active.mediaId != expectedMediaId || !active.isSwitched) return
+
+        PmBottomSheet.showConfirmSheet(
+            activity = activity,
+            title = getString(R.string.player_source_switch_sheet_title),
+            message = getString(R.string.player_source_switch_sheet_message, song.type.name),
+            cancelText = getString(R.string.player_source_switch_cancel_action),
+            confirmText = getString(R.string.player_source_switch_revert_action),
+            onConfirm = {
+                if (!musicController.isOriginalSourceEnabled(song)) {
+                    PmMessage.warning(activity, getString(R.string.player_source_switch_original_unavailable))
+                    return@showConfirmSheet
+                }
+                if (!musicController.replayCurrentWithOriginalSource()) {
+                    PmMessage.warning(activity, getString(R.string.player_source_switch_original_unavailable))
+                }
+            },
+        )
+    }
+
+    private fun onDialogOpened() {
+        activeDialogsCount++
+        cancelPureLyricsTimer()
+    }
+
+    private fun onDialogClosed() {
+        activeDialogsCount = (activeDialogsCount - 1).coerceAtLeast(0)
+        schedulePureLyricsTimerIfEligible()
+    }
+
+    private fun hasBlockingOverlay(): Boolean =
+        activeDialogsCount > 0 ||
+            actionsDialog?.isShowing == true ||
+            playbackSettingsDialog?.isShowing == true ||
+            playbackTuningDialog?.isShowing == true ||
+            (::queueController.isInitialized && queueController.isOpen)
+
+    private fun dismissDialogs() {
+        actionsDialog?.dismiss()
+        actionsDialog = null
+        playbackSettingsDialog?.dismiss()
+        playbackSettingsDialog = null
+        playbackTuningDialog?.dismiss()
+        playbackTuningDialog = null
+        activeDialogsCount = 0
+        if (::lyricsController.isInitialized) lyricsController.dismissDialogs()
+        if (::listenTogetherController.isInitialized) listenTogetherController.dismissDialogs()
+    }
+
+    private fun applyInsets() {
+        val density = resources.displayMetrics.density
+        ViewCompat.setOnApplyWindowInsetsListener(binding.applePlayerRoot) { _, windowInsets ->
+            val bars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val cutout = windowInsets.getInsets(WindowInsetsCompat.Type.displayCutout())
+            topBarInsetPx = maxOf(bars.top, cutout.top)
+            navBottomInsetPx = bars.bottom
+            val leftSafe = maxOf(bars.left, cutout.left)
+            val rightSafe = maxOf(bars.right, cutout.right)
+
+            binding.topGrabberContainer.updatePadding(
+                top = topBarInsetPx + (8f * density).roundToInt(),
+            )
+            if (isLandscapeLayout) {
+                val baseSide = (36f * density).roundToInt()
+                binding.landscapeMainContainer?.updatePadding(
+                    left = baseSide + leftSafe,
+                    right = baseSide + rightSafe,
+                )
+                binding.bottomUtilityRow.updatePadding(
+                    left = baseSide + leftSafe,
+                    right = baseSide + rightSafe,
+                    bottom = navBottomInsetPx + (6f * density).roundToInt(),
+                )
+                binding.landscapeMainContainer?.post {
+                    if (_binding != null) {
+                        applyLandscapeGeometry(expanded = lyricsExpanded, animated = false)
+                    }
+                }
+            } else {
+                binding.bottomControlsPanel.updatePadding(
+                    bottom = navBottomInsetPx + (12f * density).roundToInt(),
+                )
+                binding.standardBottomSheet.updatePadding(bottom = navBottomInsetPx)
+                binding.contentLayout.post { applyPortraitAlignedGeometry() }
+            }
+            windowInsets
+        }
+        ViewCompat.requestApplyInsets(binding.applePlayerRoot)
+    }
+
+    private fun currentPlaybackPositionMs(): Long =
+        host.hostMusicController.currentSmoothPositionMs()
+
+    private suspend fun applyLocalMediaFallbacks(song: SongInfo) {
+        if (song.coverUrl.isNotBlank()) {
+            withContext(Dispatchers.IO) {
+                host.hostMediaIndexDb.upsertCover(song, source = "remote_url", value = song.coverUrl)
+            }
+        }
+    }
+
+    companion object {
+        private const val VOLUME_CHANGED_ACTION = "android.media.VOLUME_CHANGED_ACTION"
+        private const val PURE_LYRICS_IDLE_MS = 5_000L
+        private const val COVER_PAUSED_SCALE = 0.78f
+    }
+}

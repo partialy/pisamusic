@@ -2032,4 +2032,22 @@
     <string name="pm_image_editor_original">原图</string>
     <string name="pm_image_editor_load_failed">无法读取该图片</string>
     <string name="pm_image_editor_export_failed">导出编辑图片失败</string>
+
+    <!-- 播放界面样式与类 Apple Music 播放页 -->
+    <string name="settings_player_interface_style_title">播放界面样式</string>
+    <string name="settings_player_interface_style_classic">经典</string>
+    <string name="settings_player_interface_style_classic_summary">支持经典与焕新主题、封面联动及横屏沉浸式</string>
+    <string name="settings_player_interface_style_apple_music">类 Apple Music</string>
+    <string name="settings_player_interface_style_apple_music_summary">流光封面底盘、左对齐大字歌词、纯歌词模式与半透明卡片菜单</string>
+    <string name="settings_player_apple_music_bg_locked_value">已锁定流光封面</string>
+    <string name="settings_player_apple_music_bg_locked_summary">类 Apple Music 样式锁定流光封面底盘，点击调整背景参数</string>
+    <string name="settings_player_cover_linkage_apple_music_disabled">类 Apple Music 样式下已关闭封面联动</string>
+    <string name="player_apple_music_flow_bg_action">流光背景</string>
+    <string name="player_apple_music_toggle_lyrics">歌词显示</string>
+    <string name="player_apple_music_volume_cd">音量调节</string>
+    <string name="player_apple_music_time_remaining_toggle_cd">切换剩余时间或总时长</string>
+    <string name="player_apple_music_quality_default">标准</string>
+    <string name="lyric_settings_all_bold">全部歌词加粗</string>
+    <string name="lyric_settings_inactive_blur">非当前行模糊</string>
+    <string name="lyric_settings_inactive_blur_strength">模糊强度</string>
 </resources>

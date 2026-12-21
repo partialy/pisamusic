@@ -153,7 +153,7 @@ data class AccompanistLyricConfig(
     )
 
     companion object {
-        val FONT_SIZE_SP = 18..48
+        val FONT_SIZE_SP = 18..70
         val BLUR_STRENGTH = 1..6
         val DOTS_COUNT = 0..5
         val DOTS_SIZE_DP = 8..24
