@@ -1252,24 +1252,26 @@ class LocalMusicActivity : BaseDownloadActivity() {
     }
 
     private fun launchScan(tree: String? = null) {
-        scanLauncher.launch(
+        AppActivityTransitions.launchDrawerPage(
+            this,
+            scanLauncher,
             Intent(this, LocalMusicScanActivity::class.java).apply {
                 if (tree != null) putExtra(LocalMusicScanActivity.EXTRA_TREE, tree)
             },
         )
-        AppActivityTransitions.applyForward(this)
     }
 
     private fun openEditLocalMusic(initialSong: SongInfo? = null) {
         if (model.cloud || isFinishing || isDestroyed) return
         if (initialSong != null && !batchGuard.acquire()) return
-        editLauncher.launch(
+        AppActivityTransitions.launchDrawerPage(
+            this,
+            editLauncher,
             Intent(this, LocalMusicEditActivity::class.java).apply {
                 putExtra(LocalMusicEditActivity.EXTRA_INITIAL_SONG_ID, initialSong?.id)
                 putExtra(LocalMusicEditActivity.EXTRA_GROUP_KEY, currentGroup()?.key)
             },
         )
-        AppActivityTransitions.applyForward(this)
     }
 
     private fun showSongMenu(anchor: View, song: SongInfo) {
@@ -1336,8 +1338,12 @@ class LocalMusicActivity : BaseDownloadActivity() {
             PersonalCloudPlatform.KG -> PlaylistImportActivity.kugouLoginIntent(this)
             PersonalCloudPlatform.WY -> WyWebPlaylistLoginActivity.loginIntent(this)
         }
-        cloudLoginLauncher.launch(intent)
-        PlaylistLoginNavTransitions.applyOpenFromCaller(this)
+        if (AppActivityTransitions.canOpenDrawer(this)) {
+            AppActivityTransitions.launchDrawerPage(this, cloudLoginLauncher, intent)
+        } else {
+            cloudLoginLauncher.launch(intent)
+            PlaylistLoginNavTransitions.applyOpenFromCaller(this)
+        }
     }
 
     private fun openUploadLocalPicker(platform: PersonalCloudPlatform) {

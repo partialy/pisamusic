@@ -75,7 +75,7 @@ class ListeningFootprintActivity : BaseDownloadActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityListeningFootprintBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
 
         val isNight = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = !isNight, lightNavigationBarIcons = !isNight)
@@ -744,9 +744,10 @@ class ListeningFootprintActivity : BaseDownloadActivity() {
 
     companion object {
         fun start(context: Context) {
-            AppActivityTransitions.startMiniPlayerPage(
+            AppActivityTransitions.startDrawerPage(
                 context,
                 Intent(context, ListeningFootprintActivity::class.java),
+                useMiniPlayerTransition = true,
             )
         }
     }

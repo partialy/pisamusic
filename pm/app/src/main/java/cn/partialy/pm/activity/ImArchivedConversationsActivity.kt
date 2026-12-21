@@ -54,7 +54,7 @@ class ImArchivedConversationsActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityImArchivedConversationsBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
 
         val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = !dark, lightNavigationBarIcons = !dark)
@@ -264,7 +264,10 @@ class ImArchivedConversationsActivity : BaseActivity() {
         private const val PAGE_LIMIT = 30
 
         fun start(context: Context) {
-            context.startActivity(Intent(context, ImArchivedConversationsActivity::class.java))
+            AppActivityTransitions.startDrawerPage(
+                context,
+                Intent(context, ImArchivedConversationsActivity::class.java),
+            )
         }
     }
 }

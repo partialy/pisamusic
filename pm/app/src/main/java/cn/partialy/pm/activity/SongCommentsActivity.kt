@@ -135,7 +135,7 @@ class SongCommentsActivity : BaseActivity() {
         sort = savedInstanceState?.getInt("sort", defaultSort.ordinal)?.let { CommentSort.entries.getOrNull(it) }
             ?.takeUnless { song.source == SongType.QQ && it == CommentSort.RECOMMEND } ?: defaultSort
         binding = ActivitySongCommentsBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
 
         val density = resources.displayMetrics.density
         topChromeHeightPx = (TOP_BAR_HEIGHT_DP * density).roundToInt()
@@ -781,19 +781,17 @@ class SongCommentsActivity : BaseActivity() {
             if (!supports(song)) return
             val qqExtra = song.qqPlaybackExtra()
             val mixId = song.kgMixSongId ?: song.musicServiceExtra?.get("album_audio_id")
-            activity.startActivity(
-                Intent(activity, SongCommentsActivity::class.java)
-                    .putExtra("source", song.type.name)
-                    .putExtra("id", song.id)
-                    .putExtra("mixId", mixId)
-                    .putExtra("qqSongId", qqExtra?.get("song_id"))
-                    .putExtra("qqSongMid", qqExtra?.get("songmid"))
-                    .putExtra("qqSongType", qqExtra?.get("song_type"))
-                    .putExtra("title", song.name)
-                    .putExtra("artist", song.artist)
-                    .putExtra("cover", song.coverUrl),
-            )
-            AppActivityTransitions.applyForward(activity)
+            val intent = Intent(activity, SongCommentsActivity::class.java)
+                .putExtra("source", song.type.name)
+                .putExtra("id", song.id)
+                .putExtra("mixId", mixId)
+                .putExtra("qqSongId", qqExtra?.get("song_id"))
+                .putExtra("qqSongMid", qqExtra?.get("songmid"))
+                .putExtra("qqSongType", qqExtra?.get("song_type"))
+                .putExtra("title", song.name)
+                .putExtra("artist", song.artist)
+                .putExtra("cover", song.coverUrl)
+            AppActivityTransitions.startDrawerPage(activity, intent, useMiniPlayerTransition = false)
         }
     }
 }

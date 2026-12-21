@@ -59,7 +59,7 @@ class WyPlaylistLoginActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         binding = ActivityWyPlaylistLoginBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
         super.onCreate(savedInstanceState)
 
         val isNight =
@@ -435,8 +435,7 @@ class WyPlaylistLoginActivity : BaseActivity() {
         }
     }
 
-    override fun finish() {
-        super.finish()
+    override fun applyFinishTransition() {
         PlaylistLoginNavTransitions.applyCloseAfterFinish(this)
     }
 
@@ -447,8 +446,13 @@ class WyPlaylistLoginActivity : BaseActivity() {
 
     companion object {
         fun start(context: Context) {
-            context.startActivity(Intent(context, WyPlaylistLoginActivity::class.java))
-            PlaylistLoginNavTransitions.applyOpenFromCaller(context)
+            val intent = Intent(context, WyPlaylistLoginActivity::class.java)
+            if (AppActivityTransitions.canOpenDrawer(context)) {
+                AppActivityTransitions.startDrawerPage(context, intent)
+            } else {
+                context.startActivity(intent)
+                PlaylistLoginNavTransitions.applyOpenFromCaller(context)
+            }
         }
     }
 }

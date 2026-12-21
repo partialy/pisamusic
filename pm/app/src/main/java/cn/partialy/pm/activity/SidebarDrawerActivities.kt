@@ -1,14 +1,6 @@
 package cn.partialy.pm.activity
 
-// 独立的侧栏入口保留普通页面原有的启动主题和分栏规则。
-class SidebarSettingsActivity : SettingsActivity() {
-    override val openAsDrawer = true
-}
+// 保留兼容入口类（SettingsActivity 与 LoginActivity 现已全入口统一接入右侧抽屉）。
+class SidebarSettingsActivity : SettingsActivity()
 
-class SidebarConversationsActivity : ImConversationListActivity() {
-    override val openAsDrawer = true
-}
-
-class SidebarLoginActivity : LoginActivity() {
-    override val openAsDrawer = true
-}
+class SidebarLoginActivity : LoginActivity()

@@ -58,7 +58,7 @@ class ShareDetailActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityShareDetailBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = true, lightNavigationBarIcons = true)
         val toolbarContentHeightPx = resources.getDimensionPixelSize(R.dimen.share_detail_toolbar_content_height)
         binding.shareDetailRoot.applySystemBarsInsets { insets ->
@@ -492,8 +492,7 @@ class ShareDetailActivity : BaseActivity() {
             val intent = Intent(context, ShareDetailActivity::class.java).apply {
                 putExtra(EXTRA_UUID, uuid)
             }
-            context.startActivity(intent)
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(context, intent)
         }
 
         fun startSongDetail(context: Context, song: CanonicalSong) {
@@ -501,8 +500,7 @@ class ShareDetailActivity : BaseActivity() {
                 putExtra(EXTRA_LOCAL_TYPE, LOCAL_TYPE_SONG)
                 putExtra(EXTRA_LOCAL_JSON, intentGson.toJson(song))
             }
-            context.startActivity(intent)
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(context, intent)
         }
 
         fun startPlaylistDetail(context: Context, playlist: CanonicalPlaylist) {
@@ -510,8 +508,7 @@ class ShareDetailActivity : BaseActivity() {
                 putExtra(EXTRA_LOCAL_TYPE, LOCAL_TYPE_PLAYLIST)
                 putExtra(EXTRA_LOCAL_JSON, intentGson.toJson(playlist))
             }
-            context.startActivity(intent)
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(context, intent)
         }
     }
 }

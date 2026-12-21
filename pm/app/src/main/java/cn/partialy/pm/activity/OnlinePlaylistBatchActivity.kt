@@ -72,7 +72,7 @@ class OnlinePlaylistBatchActivity : BaseDownloadActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = LayoutPmBatchSelectionBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
 
         source = runCatching { SongType.valueOf(intent.getStringExtra(SOURCE).orEmpty()) }.getOrNull()
             ?.takeIf { it == SongType.KG || it == SongType.WY || MusicServiceSource.forSongType(it) != null }
@@ -454,7 +454,8 @@ class OnlinePlaylistBatchActivity : BaseDownloadActivity() {
             snapshotComplete: Boolean = false,
             publicOnly: Boolean = false,
         ) {
-            context.startActivity(
+            AppActivityTransitions.startDrawerPage(
+                context,
                 Intent(context, OnlinePlaylistBatchActivity::class.java).apply {
                     putExtra(SOURCE, source.name)
                     putExtra(ID, playlistId)
@@ -469,7 +470,6 @@ class OnlinePlaylistBatchActivity : BaseDownloadActivity() {
                     putExtra(INITIAL_SELECTED, initialSelectedKey)
                 },
             )
-            AppActivityTransitions.applyForward(context)
         }
     }
 }

@@ -87,7 +87,7 @@ class LocalMusicScanActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityLocalMusicScanBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
 
         baseInitialPaddingBottom = binding.scanInitialInner.paddingBottom
         baseLoadingPaddingBottom = binding.scanLoadingContent.paddingBottom
@@ -524,11 +524,6 @@ class LocalMusicScanActivity : BaseActivity() {
         PmMessage.register(dialog)
     }
 
-    override fun finish() {
-        super.finish()
-        AppActivityTransitions.applyBack(this)
-    }
-
     companion object {
         const val EXTRA_TREE = "cn.partialy.pm.extra.LOCAL_IMPORT_TREE"
         const val EXTRA_IMPORTED = "cn.partialy.pm.extra.LOCAL_IMPORTED"
@@ -538,8 +533,10 @@ class LocalMusicScanActivity : BaseActivity() {
         private const val KEY_INTERRUPTED = "scan_interrupted"
 
         fun start(context: android.content.Context) {
-            context.startActivity(android.content.Intent(context, LocalMusicScanActivity::class.java))
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(
+                context,
+                android.content.Intent(context, LocalMusicScanActivity::class.java),
+            )
         }
     }
 }

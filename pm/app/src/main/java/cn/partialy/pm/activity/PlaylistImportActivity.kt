@@ -74,7 +74,7 @@ class PlaylistImportActivity : BaseActivity() {
             return
         }
         binding = ActivityPlaylistImportBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
         super.onCreate(savedInstanceState)
 
         val isNight =
@@ -487,8 +487,7 @@ class PlaylistImportActivity : BaseActivity() {
         setResult(RESULT_OK, Intent().putExtra(ThirdPartyAccountsActivity.EXTRA_LOGGED_IN_SOURCE, "kg"))
     }
 
-    override fun finish() {
-        super.finish()
+    override fun applyFinishTransition() {
         PlaylistLoginNavTransitions.applyCloseAfterFinish(this)
     }
 
@@ -506,8 +505,13 @@ class PlaylistImportActivity : BaseActivity() {
         fun start(context: Context, type: SongType) {
             when (type) {
                 SongType.KG -> {
-                    context.startActivity(kugouLoginIntent(context))
-                    PlaylistLoginNavTransitions.applyOpenFromCaller(context)
+                    val intent = kugouLoginIntent(context)
+                    if (AppActivityTransitions.canOpenDrawer(context)) {
+                        AppActivityTransitions.startDrawerPage(context, intent)
+                    } else {
+                        context.startActivity(intent)
+                        PlaylistLoginNavTransitions.applyOpenFromCaller(context)
+                    }
                 }
                 SongType.WY -> WyPlaylistLoginActivity.start(context)
                 else -> error("Unsupported import source: $type")
