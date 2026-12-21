@@ -17,12 +17,14 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.LyricColorPresetsActivity
+import cn.partialy.pm.activity.LyricFontPickerActivity
 import cn.partialy.pm.activity.StatusBarLyricSettingsActivity
 import cn.partialy.pm.databinding.BottomSheetLyricSettingsBinding
 import cn.partialy.pm.lyric.SecondaryLyricMode
 import cn.partialy.pm.statusbarlyric.StatusBarLyricPrefs
 import cn.partialy.pm.ui.dialog.SettingsOption
 import cn.partialy.pm.ui.dialog.showSettingsOptionPicker
+import cn.partialy.pm.ui.player.font.LyricFontManager
 import cn.partialy.pm.ui.player.lyricstyle.LyricColorPresetRegistry
 import cn.partialy.pm.ui.player.lyricstyle.LyricEffectConfigRepository
 import cn.partialy.pm.ui.player.lyricstyle.LyricEffectStyleId
@@ -251,6 +253,8 @@ internal object LyricSettingsContentBinder {
             binding.lyricSettingsSecondaryValue.text =
                 secondaryModeLabel(LyricDisplayPrefs.getSecondaryLyricMode(activity, scope))
             binding.lyricSettingsStatusBarSwitch.isChecked = StatusBarLyricPrefs.isEnabled(activity)
+            binding.lyricSettingsFontValue.text =
+                LyricFontManager.getInstance(activity).currentActiveTypeface().displayName
 
             val effectConfig = LyricEffectConfigRepository.read(activity, scope)
             binding.lyricSettingsStyleValue.text =
@@ -293,6 +297,13 @@ internal object LyricSettingsContentBinder {
             fontStepper.stop()
             enlargedStepper.stop()
             StatusBarLyricSettingsActivity.start(activity)
+        }
+
+        binding.lyricSettingsFontRow.setOnClickListener {
+            preview.setVisible(false)
+            fontStepper.stop()
+            enlargedStepper.stop()
+            LyricFontPickerActivity.start(activity)
         }
 
         binding.lyricSettingsStyleRow.setOnClickListener {

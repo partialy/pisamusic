@@ -93,6 +93,7 @@ async function batchDeleteBlocker(file: FileRecordInfo): Promise<string | null> 
   if (release.length) return release.join("、") + "仍在使用";
   if (isImageCompressionBackup(file)) return file.referencedBy.length ? "原图仍被引用，无法删除" : null;
   if (file.usageType === "player-theme") return "请在播放器主题管理中处理";
+  if (file.usageType === "lyric-font") return "请在歌词字体管理中处理";
   if (file.usageType === "cloud-music" &&
       await db.queryOne("SELECT id FROM cloud_music_assets WHERE file_record_id=?", [file.id])) return "该文件关联曲目，请在网盘音乐中处理";
   if (file.usageType === "account-avatar") {
@@ -188,6 +189,7 @@ export async function deleteManagedFileRecord(id: string, options?: { batch: boo
 
   if (isImageCompressionBackup(file)) return deleteManagedImage(file);
   if (file.usageType === "player-theme") throw new Error("主题版本资源须通过播放器主题管理，不可直接删除");
+  if (file.usageType === "lyric-font") throw new Error("歌词字体资源须通过歌词字体管理处理，不可直接删除");
   if (file.usageType === "faq-image") return deleteFaqImageFile(id);
   if (file.usageType === "playlist-cover") return deletePlaylistCoverFile(id);
 

@@ -86,6 +86,7 @@
 - 歌曲下载统一先写入 `download/task/DownloadTaskRepository`，再由 `DownloadManager` / `DownloadTransferKernel` 执行；任务状态覆盖准备、下载、文件处理、完成、失败与取消，音频目标路径和实际歌词 sidecar 路径必须随任务持久化。下载管理读取同一仓库提供的首批记录与任务快照，批量下载复用同一任务入口。任务记录保存在独立 `pm_download_tasks.db`；重启后按任务状态与已验证的文件恢复，传输中断暂停，保存中断可仅重试保存。
 - 歌曲下载入队前由 `DownloadQueueCoordinator` 联合 `download/quota/SongDownloadQuotaRepository` 统一门禁：先按本地已存在/活跃队列预过滤，仅对实际需新建任务的曲目按批次调用加密接口 `POST /api/song-downloads/v2/prepare` 预检配额（不扣次）；联网失败或配额不足时阻断入队，并由 `BaseDownloadActivity` 调用 `SongDownloadQuotaDialog`（复用 `PmMinimalDialog`）提示剩余配额。
 - “设置 - 状态栏歌词”直接进入 StatusBarLyricSettingsActivity；普通歌词样式、颜色预设仅由播放页歌词设置 Sheet 调整。
+- 全局歌词字体由 `ui/player/font/`（`LyricFontModels`、`LyricFontStore`、`LyricFontManager`）统一托管，支持系统默认、SAF 本地导入 `.ttf/.otf` 与从 `/api/client/lyric-fonts/catalog` 按需下载（≤25 MiB、魔数/SHA-256/`Typeface.createFromFile` 校验与损坏回退）；入口位于歌词设置「歌词字体」（`LyricFontPickerActivity`，支持大屏右侧抽屉）。所选字体全局同步生效于主播放器 `KaraokeLyricsView`、`LyricsAdapter`、`AccompanistLyricsHost`、设置预览 `LyricPreviewController`、封面双行歌词 `CompactLyricsView` 及状态栏歌词 `StatusBarLyricView`（含动态高度重算与热刷新）。
 - “设置 - 数据管理”由 `DataSettingsActivity` 聚合收藏与同步、缓存管理、导入与导出，顺序固定为“收藏与同步、缓存管理、导入与导出”；“收藏与同步”进入 `FavoritesSyncSettingsActivity`，展示登录状态、最近同步、错误状态并提供“立即同步 / 去登录”入口；原 `DataManagementActivity` 的页面标题改为“导入与导出”，继续负责本地收藏和歌单的备份、恢复及清除，并承载故障统计与上报。主设置页入口顺序为播放设置、状态栏歌词、下载设置、外观主题、数据管理、更多设置；Debug 构建中的开发者调试位于反馈之前。
 - “导入与导出”页保留本地数据的收藏歌曲、歌单总数、数据占用三项指标；歌单与收藏、播放日志卡片采用图标加标题左侧、操作按钮右侧的左右布局，歌单与收藏使用同款“导入 / 导出”按钮，页面不展示额外说明文案；故障上报以同款卡片承载统计和上报按钮。前三张卡片标题左侧统一使用 `data_icon_local.webp`、`data_icon_playlist.webp`、`data_icon_diagnostics.webp` 渐变图标。
 

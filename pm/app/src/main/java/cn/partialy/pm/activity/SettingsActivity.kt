@@ -40,7 +40,7 @@ import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
 open class SettingsActivity : BaseActivity() {
-    protected open val openAsDrawer: Boolean = false
+    protected open val openAsDrawer: Boolean = true
     private lateinit var binding: SettingsHomeViews
     private var header: SettingsHeaderController? = null
     private var searchInput: EditText? = null
@@ -290,26 +290,8 @@ open class SettingsActivity : BaseActivity() {
 
 
     companion object {
-        fun start(context: Context, preferDrawer: Boolean = false) {
-            val target = if (preferDrawer && AppActivityTransitions.canOpenDrawer(context)) {
-                SidebarSettingsActivity::class.java
-            } else {
-                SettingsActivity::class.java
-            }
-            val intent = Intent(context, target)
-            if (target == SidebarSettingsActivity::class.java) {
-                AppActivityTransitions.startDrawerPage(context, intent)
-            } else {
-                context.startActivity(intent)
-                AppActivityTransitions.applyForward(context)
-            }
+        fun start(context: Context, @Suppress("UNUSED_PARAMETER") preferDrawer: Boolean = true) {
+            AppActivityTransitions.startDrawerPage(context, Intent(context, SettingsActivity::class.java))
         }
     }
-
-    override fun finish() {
-        super.finish()
-        if (!openAsDrawer) {
-            AppActivityTransitions.applyBack(this)
-        }
-    }
-} 
+}

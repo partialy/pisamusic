@@ -97,7 +97,7 @@ class LocalMediaMatchActivity : BaseActivity() {
             return
         }
         b = ActivityLocalMediaMatchBinding.inflate(layoutInflater)
-        setContentView(b.root)
+        setDrawerContentView(b.root, savedInstanceState)
         val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = !night, lightNavigationBarIcons = !night)
         b.content.applySystemBarsInsets { bars ->
@@ -490,10 +490,12 @@ class LocalMediaMatchActivity : BaseActivity() {
     companion object {
         fun open(context: Context, id: String? = null) {
             if (!ReleaseFeatures.LOCAL_MEDIA_BATCH_MATCH) return
-            context.startActivity(Intent(context, LocalMediaMatchActivity::class.java).apply {
-                putExtra("job", id)
-            })
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(
+                context,
+                Intent(context, LocalMediaMatchActivity::class.java).apply {
+                    putExtra("job", id)
+                },
+            )
         }
     }
 }

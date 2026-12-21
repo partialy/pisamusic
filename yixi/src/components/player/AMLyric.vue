@@ -26,9 +26,10 @@
             lyricStore.setting.lyricFontSize + 'px',
           'font-weight': lyricStore.setting.lyricFontWeight ? 'bold' : 'normal',
           'font-family':
-            lyricStore.setting.lyricFont !== 'follow'
+            lyricFontStore.activeFontFamily ||
+            (lyricStore.setting.lyricFont !== 'follow'
               ? lyricStore.setting.lyricFont
-              : '',
+              : ''),
         }"
         class="am-lyric"
         @line-click="jumpSeek" />
@@ -41,10 +42,11 @@ import { LyricPlayer } from "@applemusic-like-lyrics/vue";
 import type { LyricLine as AMLyricLine } from "@applemusic-like-lyrics/core";
 import { computed, nextTick, ref, watch, onBeforeUnmount } from "vue";
 import { storeToRefs } from "pinia";
-import { useLyricStore, useAudioStore } from "@/store";
+import { useLyricStore, useAudioStore, useLyricFontStore } from "@/store";
 import { usePlaybackCommands } from "@/listenTogether/playbackCommands";
 
 const lyricStore = useLyricStore();
+const lyricFontStore = useLyricFontStore();
 const playerStore = useAudioStore();
 const playbackCommands = usePlaybackCommands();
 const { isPlaying, currentTime, effectivePlaybackRate } = storeToRefs(playerStore);

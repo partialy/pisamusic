@@ -1,7 +1,6 @@
 package cn.partialy.pm.ui.player
 
 import android.content.Context
-import android.graphics.Typeface
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
@@ -14,6 +13,7 @@ import cn.partialy.pm.R
 import cn.partialy.pm.lyric.LyricLine
 import cn.partialy.pm.lyric.LyricParser
 import cn.partialy.pm.lyric.SecondaryLyricMode
+import cn.partialy.pm.ui.player.font.LyricFontManager
 import cn.partialy.pm.utils.LyricDisplayPrefs
 
 typealias LyricRow = LyricLine
@@ -142,13 +142,10 @@ class LyricsAdapter : ListAdapter<LyricRow, LyricsAdapter.VH>(Diff()) {
                     subTv.gravity = Gravity.END or Gravity.CENTER_VERTICAL
                 }
             }
-            val typeface = if (style.allLinesBold || (highlighted && style.currentLineBold)) {
-                Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            } else {
-                Typeface.DEFAULT
-            }
-            tv.typeface = typeface
-            subTv.typeface = typeface
+            val wantBold = style.allLinesBold || (highlighted && style.currentLineBold)
+            val activeFont = LyricFontManager.getInstance(itemView.context).currentActiveTypeface()
+            activeFont.applyToTextView(tv, wantBold)
+            activeFont.applyToTextView(subTv, wantBold)
             val color = if (highlighted) style.currentColorArgb else style.resolvedNormalColor()
             tv.setTextColor(color)
             subTv.setTextColor(color)

@@ -43,7 +43,7 @@ import javax.inject.Inject
 
 @AndroidEntryPoint
 open class LoginActivity : BaseActivity() {
-    protected open val openAsDrawer = false
+    protected open val openAsDrawer = true
     private lateinit var binding: ActivityLoginBinding
     private var loginMode: LoginMode = LoginMode.PASSWORD
     private var codeCountDownTimer: CountDownTimer? = null
@@ -402,17 +402,11 @@ open class LoginActivity : BaseActivity() {
 
     companion object {
 
-        fun start(context: Context, preferDrawer: Boolean = false) {
-            AppActivityTransitions.startConfiguredPage(context, createIntent(context, preferDrawer))
+        fun start(context: Context, @Suppress("UNUSED_PARAMETER") preferDrawer: Boolean = true) {
+            AppActivityTransitions.startDrawerPage(context, createIntent(context, true))
         }
 
-        internal fun createIntent(context: Context, preferDrawer: Boolean): Intent {
-            val page = if (preferDrawer && AppActivityTransitions.canOpenDrawer(context)) {
-                SidebarLoginActivity::class.java
-            } else {
-                LoginActivity::class.java
-            }
-            return Intent(context, page)
-        }
+        internal fun createIntent(context: Context, @Suppress("UNUSED_PARAMETER") preferDrawer: Boolean = true): Intent =
+            Intent(context, LoginActivity::class.java)
     }
 }

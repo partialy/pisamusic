@@ -51,7 +51,7 @@ class PlaylistEditActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityPlaylistEditBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
         coverBinder = PlaylistCoverRequestBinder(binding.coverView, MinePlaylistCoverResolver.defaultLocalCoverRes())
         enableEdgeToEdgeSystemBars()
         binding.root.bindImeInsets(
@@ -175,8 +175,10 @@ class PlaylistEditActivity : BaseActivity() {
     companion object {
         private const val EXTRA_ID = "playlist_edit_id"
         fun start(context: Context, playlistId: String) {
-            context.startActivity(Intent(context, PlaylistEditActivity::class.java).putExtra(EXTRA_ID, playlistId))
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(
+                context,
+                Intent(context, PlaylistEditActivity::class.java).putExtra(EXTRA_ID, playlistId),
+            )
         }
     }
 }

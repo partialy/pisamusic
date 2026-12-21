@@ -23,6 +23,7 @@ import { useQaStore } from "./qa";
 import { useCustomSourceStore } from "./customSourceStore";
 import { useImStore } from "./im";
 import { useNotificationStore } from "./notifications";
+import { useLyricFontStore } from "./lyricFont";
 
 export {
   useSettingStore,
@@ -50,4 +51,5 @@ export {
   useCustomSourceStore,
   useImStore,
   useNotificationStore,
+  useLyricFontStore,
 };

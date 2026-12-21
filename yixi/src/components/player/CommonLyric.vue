@@ -139,7 +139,7 @@
 </template>
 
 <script setup lang="ts">
-import { useAudioStore, useLyricStore } from "@/store";
+import { useAudioStore, useLyricFontStore, useLyricStore } from "@/store";
 import { formatDuration } from "@/utils/common";
 import {
   findLyricLineIndex,
@@ -265,6 +265,7 @@ const getSongTimeMs = (now = performance.now()): number => {
 };
 
 const useWordProgress = computed(() => lyricStore.isKaraokeLyricEnabled);
+const lyricFontStore = useLyricFontStore();
 const effectStyle = computed(() =>
   isPlayerEffectStyle(lyricStore.setting.style)
     ? lyricStore.setting.style
@@ -276,9 +277,10 @@ const effectTextColor = computed(() =>
 const effectFont = computed<EffectFont>(() => ({
   fontSize: lyricStore.setting.lyricFontSize,
   fontFamily:
-    lyricStore.setting.lyricFont === "follow"
+    lyricFontStore.activeFontFamily ||
+    (lyricStore.setting.lyricFont === "follow"
       ? inheritedFont.value
-      : lyricStore.setting.lyricFont,
+      : lyricStore.setting.lyricFont),
   fontWeight: lyricStore.setting.lyricFontWeight ? 700 : 400,
   shadowEnabled: lyricStore.setting.lyricFontShadow,
   autoOutline: false,
@@ -288,9 +290,10 @@ const viewportTextStyle = computed(() => ({
   fontSize: `${lyricStore.setting.lyricFontSize}px`,
   fontWeight: lyricStore.setting.lyricFontWeight ? "bold" : "normal",
   fontFamily:
-    lyricStore.setting.lyricFont !== "follow"
+    lyricFontStore.activeFontFamily ||
+    (lyricStore.setting.lyricFont !== "follow"
       ? lyricStore.setting.lyricFont
-      : "",
+      : ""),
   "--lyric-effect-padding-inline": effectStyle.value
     ? `min(${getLyricStyleEffectPadding(effectStyle.value, lyricStore.setting.styles[effectStyle.value], lyricStore.setting.lyricFontSize)}px, 12%)`
     : "20px",

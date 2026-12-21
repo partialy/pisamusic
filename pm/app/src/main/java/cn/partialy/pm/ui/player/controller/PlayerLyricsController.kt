@@ -43,6 +43,8 @@ import cn.partialy.pm.ui.player.KaraokeLyricsView
 import cn.partialy.pm.ui.player.LyricRow
 import cn.partialy.pm.ui.player.LyricSettingsScope
 import cn.partialy.pm.ui.player.LyricsAdapter
+import cn.partialy.pm.ui.player.font.ActiveLyricTypeface
+import cn.partialy.pm.ui.player.font.LyricFontManager
 import cn.partialy.pm.ui.player.PlayerLyricsRecyclerView
 import cn.partialy.pm.ui.player.PlayerPagesController
 import cn.partialy.pm.ui.player.SecondaryLyricToggleView
@@ -144,6 +146,11 @@ internal class PlayerLyricsController(
     )
 
     private lateinit var lyricsAdapter: LyricsAdapter
+    private val fontListener: (ActiveLyricTypeface) -> Unit = {
+        if (::lyricsAdapter.isInitialized) {
+            lyricsAdapter.notifyDataSetChanged()
+        }
+    }
     private var lyricRows: List<LyricRow> = emptyList()
     private var lyricContent: LyricContent = LyricContent.noLyrics()
     private var lyricStyleId = LyricEffectStyleId.DEFAULT
@@ -175,6 +182,7 @@ internal class PlayerLyricsController(
     fun setup() {
         lyricsAdapter = LyricsAdapter()
         lyricsAdapter.applyStyleFromPrefs(activity, lyricScope)
+        LyricFontManager.getInstance(activity).addListener(fontListener)
         views.lyricCenterSeekOverlay.setOnClickListener {
             val idx = lyricCenterSeekIndex
             val rows = lyricRows
@@ -407,6 +415,7 @@ internal class PlayerLyricsController(
     }
 
     fun release() {
+        LyricFontManager.getInstance(activity).removeListener(fontListener)
         views.lyricsRecyclerView.removeCallbacks(lyricSeekButtonHideRunnable)
         dismissDialogs()
         lyricLoadJob?.cancel()

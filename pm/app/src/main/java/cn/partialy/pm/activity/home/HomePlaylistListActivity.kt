@@ -41,7 +41,7 @@ class HomePlaylistListActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         binding = ActivityHomePlaylistListBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
         super.onCreate(savedInstanceState)
 
         categoryId = intent.getIntExtra(EXTRA_CATEGORY_ID, 0)
@@ -167,11 +167,6 @@ class HomePlaylistListActivity : BaseActivity() {
         }
     }
 
-    override fun finish() {
-        super.finish()
-        AppActivityTransitions.applyBack(this)
-    }
-
     private fun dp(v: Int): Int = (resources.displayMetrics.density * v).toInt()
 
     companion object {
@@ -183,8 +178,7 @@ class HomePlaylistListActivity : BaseActivity() {
                 putExtra(EXTRA_CATEGORY_ID, categoryId)
                 putExtra(EXTRA_CATEGORY_NAME, categoryName)
             }
-            context.startActivity(intent)
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startDrawerPage(context, intent)
         }
     }
 }

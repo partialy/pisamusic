@@ -136,6 +136,23 @@ internal class MainBottomChromeController(
         binding.floatingNavView.setSelectedTab(tab, animate)
     }
 
+    /** 顶层页面（首页 / 发现 / 我的）横向滑动期间逐帧触发底部悬浮岛液态玻璃与磨砂重采。 */
+    fun notifyBottomChromeBackdropChanged() {
+        if (binding.floatingNavView.visibility == View.VISIBLE) {
+            binding.floatingNavView.notifyBackdropChanged()
+        }
+        if (binding.bottomNavGlassView.visibility == View.VISIBLE && binding.bottomNavGlassView.frostedGlassEnabled) {
+            binding.bottomNavGlassView.notifyBackdropChanged()
+        }
+        val miniGlass = binding.homeMiniPlayer.miniPlayerGlassView
+        if (binding.homeMiniPlayer.root.visibility == View.VISIBLE &&
+            binding.homeMiniPlayer.miniPlayerCard.visibility == View.VISIBLE &&
+            miniGlass.frostedGlassEnabled
+        ) {
+            miniGlass.notifyBackdropChanged()
+        }
+    }
+
     fun toggleMiniPlayer() {
         if (!activeStyle.isFloating || activePersistent) return
         if (miniPlayerExpanded) {

@@ -192,9 +192,12 @@ app.use(logInterceptor);
 app.use(createIpRateLimitMiddleware({ group: "setup", getPolicy: () => ({ paths: ["/api/setup/complete"], windowSeconds: 60, maxRequests: 10 }) }));
 
 import { clientPlayerThemesRouter } from "../routes/clientPlayerThemes";
+import { clientLyricFontsRouter } from "../routes/clientLyricFonts";
 
 const DEFAULT_PLAINTEXT_PATHS = [
   "/api/health",
+  "/api/client/lyric-fonts/catalog",
+  "/api/client/lyric-fonts/*/files/*",
   "/api/config/bootstrap",
   "/api/config/check-update",
   "/api/config/get",
@@ -233,6 +236,8 @@ const DEFAULT_PLAINTEXT_PATHS = [
 const MANDATORY_PLAINTEXT_PATHS = [
   "/api/client/player-themes/catalog",
   "/api/client/player-themes/*/versions/*/download",
+  "/api/client/lyric-fonts/catalog",
+  "/api/client/lyric-fonts/*/files/*",
   "/api/health",
   "/api/feedback/uploads",
   "/api/feedback/v3",
@@ -286,6 +291,7 @@ app.use("/api/analytics", analyticsRouter);
 app.use("/api/auth", authRouter);
 app.use("/api/admin", adminRouter);
 app.use("/api/client/player-themes", clientPlayerThemesRouter);
+app.use("/api/client/lyric-fonts", clientLyricFontsRouter);
 app.use("/api/feedback", feedbackRouter);
 app.use("/api/client/qa", clientQaRouter);
 app.use("/api/storage/uploads", requireUserJwt, createStorageUploadsRouter(req => "user:" + getUserAuth(req).userId));

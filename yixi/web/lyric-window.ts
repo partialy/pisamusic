@@ -46,6 +46,53 @@ let renderer: IDesktopLyricRenderer = createDesktopLyricRenderer(
 let latestLyric: DesktopLyricPayload | null = null;
 let latestClock: DesktopLyricClockSync | null = null;
 let latestSetting: DesktopLyricSettingV2 | null = null;
+let activeCustomFontFamily = "";
+let loadedFontVersion = -1;
+
+function applyEffectiveSetting() {
+  if (!latestSetting) return;
+  renderer.setSetting(
+    activeCustomFontFamily
+      ? { ...latestSetting, fontFamily: activeCustomFontFamily }
+      : latestSetting,
+  );
+}
+
+async function refreshActiveLyricFont() {
+  if (!bridge?.getActiveLyricFont) return;
+  try {
+    const payload = await bridge.getActiveLyricFont();
+    if (payload.version === loadedFontVersion) return;
+    loadedFontVersion = payload.version;
+    if (!payload.fontId || !payload.regularBytes || payload.regularBytes.byteLength === 0) {
+      activeCustomFontFamily = "";
+      applyEffectiveSetting();
+      return;
+    }
+    const family = `PmDesktopLyricFont_${payload.fontId.replace(/[^a-zA-Z0-9_-]/g, "_")}_${payload.version}`;
+    const regBuf = payload.regularBytes.buffer.slice(
+      payload.regularBytes.byteOffset,
+      payload.regularBytes.byteOffset + payload.regularBytes.byteLength,
+    ) as ArrayBuffer;
+    const regFace = new FontFace(family, regBuf, { weight: "400" });
+    await regFace.load();
+    document.fonts.add(regFace);
+    if (payload.boldBytes && payload.boldBytes.byteLength > 0) {
+      const boldBuf = payload.boldBytes.buffer.slice(
+        payload.boldBytes.byteOffset,
+        payload.boldBytes.byteOffset + payload.boldBytes.byteLength,
+      ) as ArrayBuffer;
+      const boldFace = new FontFace(family, boldBuf, { weight: "700" });
+      await boldFace.load();
+      document.fonts.add(boldFace);
+    }
+    activeCustomFontFamily = family;
+    applyEffectiveSetting();
+  } catch {
+    activeCustomFontFamily = "";
+    applyEffectiveSetting();
+  }
+}
 
 function ensureRendererForStyle(styleId: DesktopLyricStyleId) {
   if (styleId === activeStyleId) return;
@@ -53,7 +100,7 @@ function ensureRendererForStyle(styleId: DesktopLyricStyleId) {
   activeStyleId = styleId;
   renderer = createDesktopLyricRenderer(activeStyleId, canvas, liveRegion);
   renderer.resize(window.innerWidth, window.innerHeight, window.devicePixelRatio || 1);
-  if (latestSetting) renderer.setSetting(latestSetting);
+  applyEffectiveSetting();
   if (latestLyric) renderer.setLyric(latestLyric);
   if (latestClock) renderer.syncClock(latestClock);
 }
@@ -143,7 +190,7 @@ function updateSecondaryControls() {
 function applySecondaryMode(nextMode: DesktopLyricSecondaryMode) {
   if (latestSetting) {
     latestSetting = { ...latestSetting, secondaryLyricMode: nextMode };
-    renderer.setSetting(latestSetting);
+    applyEffectiveSetting();
   }
   updateSecondaryControls();
   bridge?.setSecondaryMode(nextMode);
@@ -156,7 +203,7 @@ function applySnapshot(snapshot: DesktopLyricSnapshot) {
   latestClock = snapshot.clock;
   updateLowPower(Boolean(snapshot.lowPowerActive));
   ensureRendererForStyle(snapshot.setting.style);
-  renderer.setSetting(snapshot.setting);
+  applyEffectiveSetting();
   renderer.setLyric(snapshot.lyric);
   renderer.syncClock(snapshot.clock);
   updateLocked(snapshot.setting.locked);
@@ -395,7 +442,7 @@ if (bridge) {
     bridge.onSetting((setting) => {
       latestSetting = setting;
       ensureRendererForStyle(setting.style);
-      renderer.setSetting(setting);
+      applyEffectiveSetting();
       updateLocked(setting.locked);
       updateSecondaryControls();
     }),
@@ -419,6 +466,14 @@ if (bridge) {
       updateLowPower(active);
     }),
   );
+  if (bridge.onLyricFontChanged) {
+    unsubs.push(
+      bridge.onLyricFontChanged(() => {
+        void refreshActiveLyricFont();
+      }),
+    );
+  }
+  void refreshActiveLyricFont();
   bridge.ready();
 }
 

@@ -96,7 +96,7 @@ class WyWebPlaylistLoginActivity : BaseActivity() {
                 isolatedProfileKey = null
             }.getOrNull()
         }
-        setContentView(binding.root)
+        setDrawerContentView(binding.root, savedInstanceState)
         super.onCreate(savedInstanceState)
         if ((source != null || multiProfileSupported) && isolatedProfile == null) {
             PmMessage.warning(this, R.string.qq_web_login_unavailable)
@@ -407,8 +407,7 @@ class WyWebPlaylistLoginActivity : BaseActivity() {
         }
     }
 
-    override fun finish() {
-        super.finish()
+    override fun applyFinishTransition() {
         PlaylistLoginNavTransitions.applyCloseAfterFinish(this)
     }
 
@@ -469,13 +468,23 @@ class WyWebPlaylistLoginActivity : BaseActivity() {
         }
 
         fun startWebSource(context: Context, source: WebMusicLoginSource) {
-            context.startActivity(loginIntent(context, source))
-            PlaylistLoginNavTransitions.applyOpenFromCaller(context)
+            val intent = loginIntent(context, source)
+            if (AppActivityTransitions.canOpenDrawer(context)) {
+                AppActivityTransitions.startDrawerPage(context, intent)
+            } else {
+                context.startActivity(intent)
+                PlaylistLoginNavTransitions.applyOpenFromCaller(context)
+            }
         }
 
         fun start(context: Context) {
-            context.startActivity(loginIntent(context))
-            PlaylistLoginNavTransitions.applyOpenFromCaller(context)
+            val intent = loginIntent(context)
+            if (AppActivityTransitions.canOpenDrawer(context)) {
+                AppActivityTransitions.startDrawerPage(context, intent)
+            } else {
+                context.startActivity(intent)
+                PlaylistLoginNavTransitions.applyOpenFromCaller(context)
+            }
         }
 
         internal fun loginIntent(context: Context, source: WebMusicLoginSource? = null): Intent =

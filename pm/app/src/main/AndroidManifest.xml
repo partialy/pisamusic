@@ -86,7 +86,7 @@
         <activity android:name=".activity.LabsSettingsActivity" android:theme="@style/Theme.Pm.ActivityDrawer" android:exported="false" />
         <activity android:name=".activity.CustomSourceActivity" android:theme="@style/Theme.Pm.ActivityDrawer" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".activity.AudioAnalysisActivity" android:theme="@style/Theme.Pm.ActivityDrawer" android:exported="false" />
-        <activity android:name=".activity.LocalMediaMatchActivity" android:exported="false" />
+        <activity android:name=".activity.LocalMediaMatchActivity" android:theme="@style/Theme.Pm.ActivityDrawer" android:exported="false" />
 
         <!-- 配置 SplashActivity 作为启动页面 -->
         <activity
@@ -135,7 +135,7 @@
             android:name=".activity.SettingsActivity"
             android:windowSoftInputMode="adjustResize"
             android:label="@string/settings"
-            android:theme="@style/Theme.Pm" />
+            android:theme="@style/Theme.Pm.ActivityDrawer" />
         <activity
             android:name=".activity.SidebarSettingsActivity"
             android:exported="false"
@@ -144,11 +144,6 @@
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".activity.SidebarLoginActivity"
-            android:exported="false"
-            android:theme="@style/Theme.Pm.ActivityDrawer"
-            android:windowSoftInputMode="adjustResize" />
-        <activity
-            android:name=".activity.SidebarConversationsActivity"
             android:exported="false"
             android:theme="@style/Theme.Pm.ActivityDrawer"
             android:windowSoftInputMode="adjustResize" />
@@ -207,13 +202,13 @@
         <activity
             android:name=".activity.LoginActivity"
             android:exported="false"
-            android:theme="@style/Theme.App.Splash"
+            android:theme="@style/Theme.Pm.ActivityDrawer"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".activity.AccountAssistActivity"
             android:exported="false"
-            android:theme="@style/Theme.App.Splash"
+            android:theme="@style/Theme.Pm.ActivityDrawer"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
@@ -231,6 +226,11 @@
 
         <activity
             android:name=".activity.LyricColorPresetsActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Pm.ActivityDrawer" />
+
+        <activity
+            android:name=".activity.LyricFontPickerActivity"
             android:exported="false"
             android:theme="@style/Theme.Pm.ActivityDrawer" />
 
@@ -306,7 +306,7 @@
             android:name=".activity.SongCommentsActivity"
             android:windowSoftInputMode="adjustResize"
             android:exported="false"
-            android:theme="@style/Theme.Pm" />
+            android:theme="@style/Theme.Pm.ActivityDrawer" />
 
         <activity
             android:name=".activity.PlayerActivity"
@@ -365,7 +365,7 @@
         <activity
             android:name=".activity.PlaylistEditActivity"
             android:exported="false"
-            android:theme="@style/Theme.Pm"
+            android:theme="@style/Theme.Pm.ActivityDrawer"
             android:windowSoftInputMode="stateAlwaysHidden|adjustResize" />
 
         <activity
@@ -377,19 +377,19 @@
         <activity
             android:name=".activity.LocalPlaylistSongManagementActivity"
             android:exported="false"
-            android:theme="@style/Theme.Pm"
+            android:theme="@style/Theme.Pm.ActivityDrawer"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".activity.OnlinePlaylistBatchActivity"
             android:exported="false"
-            android:theme="@style/Theme.Pm"
+            android:theme="@style/Theme.Pm.ActivityDrawer"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".activity.LovedSongsManagementActivity"
             android:exported="false"
-            android:theme="@style/Theme.Pm"
+            android:theme="@style/Theme.Pm.ActivityDrawer"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
@@ -419,13 +419,13 @@
         <activity
             android:name=".activity.ThirdPartyPlaylistImportActivity"
             android:exported="false"
-            android:theme="@style/Theme.Pm"
+            android:theme="@style/Theme.Pm.ActivityDrawer"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".activity.ShareDetailActivity"
             android:exported="false"
-            android:theme="@style/Theme.Pm" />
+            android:theme="@style/Theme.Pm.ActivityDrawer" />
 
         <activity
             android:name=".activity.LocalMusicActivity"
@@ -442,31 +442,31 @@
         <activity
             android:name=".activity.LocalMusicEditActivity"
             android:exported="false"
-            android:theme="@style/Theme.Pm"
+            android:theme="@style/Theme.Pm.ActivityDrawer"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".activity.LocalMusicScanActivity"
             android:exported="false"
-            android:theme="@style/Theme.Pm"
+            android:theme="@style/Theme.Pm.ActivityDrawer"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".activity.PlaylistImportActivity"
             android:exported="false"
-            android:theme="@style/Theme.Pm"
+            android:theme="@style/Theme.Pm.ActivityDrawer"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".activity.WyPlaylistLoginActivity"
             android:exported="false"
-            android:theme="@style/Theme.Pm"
+            android:theme="@style/Theme.Pm.ActivityDrawer"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".activity.WyWebPlaylistLoginActivity"
             android:exported="false"
-            android:theme="@style/Theme.Pm"
+            android:theme="@style/Theme.Pm.ActivityDrawer"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
@@ -484,13 +484,13 @@
         <activity
             android:name=".activity.home.HomePlaylistExploreActivity"
             android:exported="false"
-            android:theme="@style/Theme.Pm"
+            android:theme="@style/Theme.Pm.ActivityDrawer"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".activity.home.HomePlaylistListActivity"
             android:exported="false"
-            android:theme="@style/Theme.Pm" />
+            android:theme="@style/Theme.Pm.ActivityDrawer" />
 
         <receiver
             android:name="androidx.media3.session.MediaButtonReceiver"
@@ -536,13 +536,13 @@
         <activity android:name=".activity.AudioEffectAdvancedActivity" android:theme="@style/Theme.Pm.ActivityDrawer" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".activity.AudioEffectModuleActivity" android:theme="@style/Theme.Pm.ActivityDrawer" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".activity.ArtistProfileActivity" android:exported="false" android:theme="@style/Theme.Pm.ActivityDrawer" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".activity.ArtistAlbumDetailActivity" android:exported="false" android:theme="@style/Theme.Pm" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".activity.ArtistAlbumDetailActivity" android:exported="false" android:theme="@style/Theme.Pm.ActivityDrawer" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".activity.FavoriteArtistsActivity" android:exported="false" android:theme="@style/Theme.Pm.ActivityDrawer" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".activity.ListeningFootprintActivity" android:exported="false" android:theme="@style/Theme.Pm" />
-        <activity android:name=".activity.ArtistSongBatchActivity" android:exported="false" android:theme="@style/Theme.Pm" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".activity.ListeningFootprintActivity" android:exported="false" android:theme="@style/Theme.Pm.ActivityDrawer" />
+        <activity android:name=".activity.ArtistSongBatchActivity" android:exported="false" android:theme="@style/Theme.Pm.ActivityDrawer" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".activity.ImConversationListActivity" android:exported="false" android:theme="@style/Theme.Pm" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".activity.ImArchivedConversationsActivity" android:exported="false" android:theme="@style/Theme.Pm" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".activity.ImChatActivity" android:exported="false" android:theme="@style/Theme.Pm" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".activity.ImArchivedConversationsActivity" android:exported="false" android:theme="@style/Theme.Pm.ActivityDrawer" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".activity.ImChatActivity" android:exported="false" android:theme="@style/Theme.Pm.ActivityDrawer" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".activity.LanLinkActivity" android:exported="false" android:theme="@style/Theme.Pm.ActivityDrawer" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.imageeditor.PmImageEditorActivity" android:exported="false" android:theme="@style/Theme.Pm" />
 

@@ -10,6 +10,8 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.lyric.SecondaryLyricMode
+import cn.partialy.pm.ui.player.font.ActiveLyricTypeface
+import cn.partialy.pm.ui.player.font.LyricFontManager
 import cn.partialy.pm.ui.player.lyricstyle.LyricEffectConfig
 import cn.partialy.pm.ui.player.lyricstyle.LyricEffectStyleId
 
@@ -25,6 +27,12 @@ class LyricPreviewController(
         AccompanistLyricsHost(view, preview = true).also { it.readPositionMs = ::previewPosition }
     }
     private val adapter = LyricsAdapter()
+    private val fontListener: (ActiveLyricTypeface) -> Unit = {
+        if (!released) {
+            adapter.notifyDataSetChanged()
+            karaokeLyrics?.invalidate()
+        }
+    }
     private val handler = Handler(Looper.getMainLooper())
     private var style = LyricDisplayStyle.DEFAULT
     private var effectConfig = LyricEffectConfig.DEFAULT
@@ -71,6 +79,8 @@ class LyricPreviewController(
     init {
         normalLyrics.layoutManager = LinearLayoutManager(normalLyrics.context)
         normalLyrics.adapter = adapter
+        karaokeLyrics?.let { LyricFontManager.getInstance(it.context).addListener(fontListener) }
+            ?: LyricFontManager.getInstance(normalLyrics.context).addListener(fontListener)
         normalLyrics.itemAnimator = null
         normalLyrics.isNestedScrollingEnabled = false
         normalLyrics.clipToPadding = false
@@ -153,6 +163,8 @@ class LyricPreviewController(
         released = true
         handler.removeCallbacksAndMessages(null)
         normalLyrics?.removeOnLayoutChangeListener(layoutListener)
+        normalLyrics?.let { LyricFontManager.getInstance(it.context).removeListener(fontListener) }
+            ?: karaokeLyrics?.let { LyricFontManager.getInstance(it.context).removeListener(fontListener) }
         normalLyrics?.adapter = null
         accompanist?.release()
         normalLyrics = null

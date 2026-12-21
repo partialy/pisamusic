@@ -190,4 +190,6 @@ export interface DesktopLyricWindowBridge {
   onLyric(callback: (lyric: DesktopLyricPayload) => void): () => void;
   onSetting(callback: (setting: DesktopLyricSettingV2) => void): () => void;
   onLowPower(callback: (active: boolean) => void): () => void;
+  getActiveLyricFont(): Promise<import("./lyricFont").ActiveLyricFontBinaryPayload>;
+  onLyricFontChanged(callback: () => void): () => void;
 }

@@ -20,6 +20,8 @@ import cn.partialy.pm.lyric.LyricFormat
 import cn.partialy.pm.lyric.LyricLine
 import cn.partialy.pm.lyric.LyricParser
 import cn.partialy.pm.lyric.SecondaryLyricMode
+import cn.partialy.pm.ui.player.font.ActiveLyricTypeface
+import cn.partialy.pm.ui.player.font.LyricFontManager
 import cn.partialy.pm.ui.player.lyricstyle.KaraokeBrowseController
 import cn.partialy.pm.ui.player.lyricstyle.KaraokeInterlude
 import cn.partialy.pm.ui.player.lyricstyle.KaraokeInterludeDots
@@ -68,6 +70,16 @@ class KaraokeLyricsView @JvmOverloads constructor(
 
     private val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.LEFT
+    }
+    private var activeFont: ActiveLyricTypeface = LyricFontManager.getInstance(context).currentActiveTypeface()
+    private val fontListener: (ActiveLyricTypeface) -> Unit = { font ->
+        if (activeFont.version != font.version || activeFont.fontId != font.fontId) {
+            activeFont = font
+            layoutEngine.clearCache()
+            SecondaryLyricCanvasDrawer.clearCache()
+            renderers.releaseAll()
+            invalidate()
+        }
     }
     private val layoutEngine = KaraokeLyricLayoutEngine()
     private val renderers = LyricEffectRendererRegistry(layoutEngine)
@@ -466,6 +478,15 @@ class KaraokeLyricsView @JvmOverloads constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        val fontManager = LyricFontManager.getInstance(context)
+        val latest = fontManager.currentActiveTypeface()
+        if (activeFont.version != latest.version || activeFont.fontId != latest.fontId) {
+            activeFont = latest
+            layoutEngine.clearCache()
+            SecondaryLyricCanvasDrawer.clearCache()
+            renderers.releaseAll()
+        }
+        fontManager.addListener(fontListener)
         resumeRenderingIfReady()
     }
 
@@ -489,6 +510,7 @@ class KaraokeLyricsView @JvmOverloads constructor(
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
+        LyricFontManager.getInstance(context).removeListener(fontListener)
         cancelFrame()
         browseController.onDetached()
         layoutEngine.clearCache()
@@ -565,7 +587,7 @@ class KaraokeLyricsView @JvmOverloads constructor(
             when (val row = visualRows[vIdx]) {
                 is KaraokeVisualRow.Lyric -> {
                     val isRowSelected = vIdx == selectedVisualIndex
-                    paint.isFakeBoldText = style.allLinesBold || (isRowSelected && style.currentLineBold)
+                    activeFont.applyToPaint(paint, style.allLinesBold || (isRowSelected && style.currentLineBold))
                     rowExpandsBuf[i] = 1f
                     rowHeightsBuf[i] = layoutEngine.rowVisualHeight(
                         paint = paint,
@@ -659,7 +681,7 @@ class KaraokeLyricsView @JvmOverloads constructor(
             }
 
             paint.textSize = if (isSelected) currentTextSize else normalTextSize
-            paint.isFakeBoldText = style.allLinesBold || (isSelected && style.currentLineBold)
+            activeFont.applyToPaint(paint, style.allLinesBold || (isSelected && style.currentLineBold))
             paint.shader = null
             paint.clearShadowLayer()
 
@@ -685,7 +707,7 @@ class KaraokeLyricsView @JvmOverloads constructor(
                 val mainCenterBaseline = baseline + activeBlock.mainCenterShiftY
 
                 paint.textSize = currentTextSize
-                paint.isFakeBoldText = style.allLinesBold || style.currentLineBold
+                activeFont.applyToPaint(paint, style.allLinesBold || style.currentLineBold)
                 val layout = layoutEngine.buildCurrentLineEffectLayout(
                     paint = paint,
                     line = line,
@@ -733,7 +755,7 @@ class KaraokeLyricsView @JvmOverloads constructor(
                 val activeOutro = outroSpec
                 if (activeOutro != null && index == lines.lastIndex) {
                     paint.textSize = currentTextSize
-                    paint.isFakeBoldText = style.allLinesBold || style.currentLineBold
+                    activeFont.applyToPaint(paint, style.allLinesBold || style.currentLineBold)
                     outroEngine.draw(
                         canvas = canvas,
                         basePaint = paint,
@@ -855,7 +877,7 @@ class KaraokeLyricsView @JvmOverloads constructor(
     ) {
         if (block.secondarySegments.isEmpty()) return
         paint.textSize = block.secondaryTextSizePx
-        paint.isFakeBoldText = style.allLinesBold || style.currentLineBold
+        activeFont.applyToPaint(paint, style.allLinesBold || style.currentLineBold)
         val progress = if (showProgress) {
             SecondaryLyricCanvasDrawer.computeMainLineProgress(
                 line = line,
@@ -1000,7 +1022,7 @@ class KaraokeLyricsView @JvmOverloads constructor(
 
         val scaleRatio = if (currentTextSize > 0f) normalTextSize / currentTextSize else 1f
         paint.textSize = normalTextSize
-        paint.isFakeBoldText = style.allLinesBold || (style.currentLineBold && clampedEmphasis >= 0.5f)
+        activeFont.applyToPaint(paint, style.allLinesBold || (style.currentLineBold && clampedEmphasis >= 0.5f))
         paint.shader = null
         paint.clearShadowLayer()
         paint.maskFilter = if (softwareBlurRadiusPx > 0.4f) {
@@ -1029,7 +1051,7 @@ class KaraokeLyricsView @JvmOverloads constructor(
 
         if (block.secondarySegments.isNotEmpty()) {
             paint.textSize = block.secondaryTextSizePx
-            paint.isFakeBoldText = style.allLinesBold
+            activeFont.applyToPaint(paint, style.allLinesBold)
             paint.color = normalColor
             block.secondarySegments.forEachIndexed { subIndex, segment ->
                 val subBaseline = baseline + block.secondaryTopShiftY + subIndex * block.secondaryLineHeightPx
