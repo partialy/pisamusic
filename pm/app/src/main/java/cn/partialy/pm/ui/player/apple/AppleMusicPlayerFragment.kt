@@ -348,6 +348,9 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
 
         binding.listenTogetherChip.setOnClickListener { listenTogetherController.showSheet() }
         binding.listenTogetherButton.setOnClickListener { listenTogetherController.showSheet() }
+        binding.sleepTimerButton?.setOnClickListener {
+            SleepTimerBottomSheet.show(activity, host.hostSleepTimerManager)
+        }
         binding.queueButton.setOnClickListener { queueController.open() }
         binding.coverMoreButton.setOnClickListener { openMoreActionsSheet() }
         binding.lyricsMoreButton?.setOnClickListener { openMoreActionsSheet() }
@@ -447,6 +450,8 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
                 bottomPanelMeasuredHeightPx = v.height
                 if (!isLandscapeLayout && lyricsExpanded && !isPureLyricsMode) {
                     binding.lyricsViewportContainer.updatePadding(bottom = bottomPanelMeasuredHeightPx)
+                } else if (isLandscapeLayout) {
+                    applyLandscapeGeometry(expanded = lyricsExpanded, animated = false)
                 }
             }
         }
@@ -551,6 +556,14 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
                 val active = state.room != null
                 binding.listenTogetherButton.imageTintList = ColorStateList.valueOf(
                     if (active) Color.parseColor("#34D399") else Color.parseColor("#CCFFFFFF"),
+                )
+            }
+        }
+
+        viewScope.launch {
+            host.hostSleepTimerManager.state.collect { state ->
+                binding.sleepTimerButton?.imageTintList = ColorStateList.valueOf(
+                    if (state.active) Color.parseColor("#34D399") else Color.parseColor("#CCFFFFFF"),
                 )
             }
         }
@@ -727,67 +740,131 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         binding.bottomControlsPanel.updatePadding(left = sidePad, right = sidePad)
     }
 
-    private fun computeLandscapeMetrics(): Triple<Int, Int, Float>? {
+    private data class LandscapeMetrics(
+        val coverSizePx: Int,
+        val leftColumnWidthPx: Int,
+        val lyricsWidthPx: Int,
+        val coverToControlsGapPx: Int,
+        val expandedLeftTx: Float,
+        val collapsedLeftTx: Float,
+        val expandedLyricsTx: Float,
+    )
+
+    private fun computeLandscapeMetrics(): LandscapeMetrics? {
         val container = binding.landscapeMainContainer ?: return null
         val usableW = container.width - container.paddingLeft - container.paddingRight
         val usableH = container.height - container.paddingTop - container.paddingBottom
         if (usableW <= 0 || usableH <= 0) return null
 
         val density = resources.displayMetrics.density
-        val gapPx = (28f * density).roundToInt()
-        val maxLeftW = minOf((usableW * 0.43f).roundToInt(), (400f * density).roundToInt())
-            .coerceAtLeast((220f * density).roundToInt())
+        val isCompactHeight = usableH < (420f * density).roundToInt()
+        val coverToControlsGapPx = if (isCompactHeight) {
+            (10f * density).roundToInt()
+        } else {
+            (usableH * 0.036f).roundToInt().coerceIn((16f * density).roundToInt(), (26f * density).roundToInt())
+        }
         val bottomPanelH = binding.bottomControlsPanel.height
             .takeIf { it > 0 }
-            ?: (224f * density).roundToInt()
-        val availCoverH = (usableH - bottomPanelH - (20f * density).roundToInt())
-            .coerceAtLeast((150f * density).roundToInt())
-        val alignedWidth = minOf(maxLeftW, availCoverH)
-        val lyricsW = (usableW - alignedWidth - gapPx).coerceAtLeast((220f * density).roundToInt())
-        val centeredShiftX = ((usableW - alignedWidth) * 0.5f).coerceAtLeast(0f)
-        return Triple(alignedWidth, lyricsW, centeredShiftX)
+            ?: (184f * density).roundToInt()
+        val verticalBreathingPx = ((if (isCompactHeight) 4f else 8f) * density).roundToInt()
+        val availCoverH = (usableH - bottomPanelH - coverToControlsGapPx - verticalBreathingPx)
+            .coerceAtLeast((136f * density).roundToInt())
+        val maxCoverByW = minOf((usableW * 0.44f).roundToInt(), (480f * density).roundToInt())
+            .coerceAtLeast((180f * density).roundToInt())
+        val coverSizePx = minOf(maxCoverByW, availCoverH)
+        val leftColumnWidthPx = maxOf(coverSizePx, minOf(maxCoverByW, (256f * density).roundToInt()))
+        val gapPx = (usableW * 0.072f).roundToInt().coerceIn((32f * density).roundToInt(), (78f * density).roundToInt())
+        val rawLyricsW = (usableW - leftColumnWidthPx - gapPx).coerceAtLeast((220f * density).roundToInt())
+
+        // 超宽横屏黄金比例平衡：适度收拢左右两栏，避免左侧偏小、右侧歌词过宽
+        val idealMaxLyricsW = maxOf((leftColumnWidthPx * 1.48f).roundToInt(), (460f * density).roundToInt())
+        val excessW = (rawLyricsW - idealMaxLyricsW).coerceAtLeast(0)
+        val stageInsetX = excessW * 0.38f
+        val lyricsWidthPx = (rawLyricsW - (stageInsetX * 2f).roundToInt())
+            .coerceAtLeast((240f * density).roundToInt())
+        val expandedLeftTx = stageInsetX
+        val collapsedLeftTx = ((usableW - leftColumnWidthPx) * 0.5f).coerceAtLeast(0f)
+        val expandedLyricsTx = -stageInsetX
+        return LandscapeMetrics(
+            coverSizePx = coverSizePx,
+            leftColumnWidthPx = leftColumnWidthPx,
+            lyricsWidthPx = lyricsWidthPx,
+            coverToControlsGapPx = coverToControlsGapPx,
+            expandedLeftTx = expandedLeftTx,
+            collapsedLeftTx = collapsedLeftTx,
+            expandedLyricsTx = expandedLyricsTx,
+        )
     }
 
     private fun applyLandscapeGeometry(expanded: Boolean, animated: Boolean) {
         val lyricsCol = binding.landscapeLyricsColumn ?: return
         val leftCol = binding.landscapeLeftColumn ?: return
         val metrics = computeLandscapeMetrics() ?: return
-        val (alignedWidth, lyricsW, centeredShiftX) = metrics
         val density = resources.displayMetrics.density
 
-        if (leftCol.layoutParams.width != alignedWidth) {
-            leftCol.updateLayoutParams { width = alignedWidth }
+        if (leftCol.layoutParams.width != metrics.leftColumnWidthPx) {
+            leftCol.updateLayoutParams { width = metrics.leftColumnWidthPx }
         }
-        if (binding.coverCard.layoutParams.width != alignedWidth || binding.coverCard.layoutParams.height != alignedWidth) {
+        if (binding.coverArtworkWrapper.layoutParams.height != metrics.coverSizePx) {
+            binding.coverArtworkWrapper.updateLayoutParams { height = metrics.coverSizePx }
+        }
+        if (binding.coverCard.layoutParams.width != metrics.coverSizePx ||
+            binding.coverCard.layoutParams.height != metrics.coverSizePx
+        ) {
             binding.coverCard.updateLayoutParams {
-                width = alignedWidth
-                height = alignedWidth
+                width = metrics.coverSizePx
+                height = metrics.coverSizePx
             }
-            binding.coverCard.pivotX = alignedWidth * 0.5f
-            binding.coverCard.pivotY = alignedWidth * 0.5f
+            binding.coverCard.pivotX = metrics.coverSizePx * 0.5f
+            binding.coverCard.pivotY = metrics.coverSizePx * 0.5f
         }
-        if (binding.bottomControlsPanel.layoutParams.width != alignedWidth) {
-            binding.bottomControlsPanel.updateLayoutParams { width = alignedWidth }
+        val panelParams = binding.bottomControlsPanel.layoutParams as? ViewGroup.MarginLayoutParams
+        if (binding.bottomControlsPanel.layoutParams.width != metrics.leftColumnWidthPx ||
+            (panelParams != null && panelParams.topMargin != metrics.coverToControlsGapPx)
+        ) {
+            binding.bottomControlsPanel.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                width = metrics.leftColumnWidthPx
+                topMargin = metrics.coverToControlsGapPx
+            }
         }
-        if (lyricsCol.layoutParams.width != lyricsW) {
-            lyricsCol.updateLayoutParams { width = lyricsW }
+        if (lyricsCol.layoutParams.width != metrics.lyricsWidthPx) {
+            lyricsCol.updateLayoutParams { width = metrics.lyricsWidthPx }
         }
 
-        val targetLeftTx = if (expanded) 0f else centeredShiftX
+        val targetLeftTx = if (expanded) metrics.expandedLeftTx else metrics.collapsedLeftTx
+        val targetLyricsTx = metrics.expandedLyricsTx
+        val hiddenLyricsTx = targetLyricsTx + 24f * density
+        val iconPadPx = (8f * density).roundToInt()
+        val leftUtilityGroup = binding.landscapeLeftUtilityGroup
+        val rightUtilityGroup = binding.landscapeRightUtilityGroup
+        val targetLeftUtilityW = metrics.leftColumnWidthPx + iconPadPx * 2
+        if (leftUtilityGroup != null && leftUtilityGroup.layoutParams.width != targetLeftUtilityW) {
+            leftUtilityGroup.updateLayoutParams { width = targetLeftUtilityW }
+        }
+        val targetLeftUtilityTx = if (expanded || metrics.collapsedLeftTx < 116f * density) {
+            metrics.expandedLeftTx - iconPadPx
+        } else {
+            metrics.collapsedLeftTx - iconPadPx
+        }
+        val targetRightUtilityTx = metrics.expandedLyricsTx + iconPadPx
+        rightUtilityGroup?.translationX = targetRightUtilityTx
+
         val canAnimate = animated && ValueAnimator.areAnimatorsEnabled()
 
         leftCol.animate().cancel()
         lyricsCol.animate().cancel()
+        leftUtilityGroup?.animate()?.cancel()
 
         if (!canAnimate) {
             leftCol.translationX = targetLeftTx
+            leftUtilityGroup?.translationX = targetLeftUtilityTx
             if (expanded) {
                 lyricsCol.visibility = View.VISIBLE
                 lyricsCol.alpha = 1f
-                lyricsCol.translationX = 0f
+                lyricsCol.translationX = targetLyricsTx
             } else {
                 lyricsCol.alpha = 0f
-                lyricsCol.translationX = 24f * density
+                lyricsCol.translationX = hiddenLyricsTx
                 lyricsCol.visibility = View.GONE
             }
             return
@@ -798,16 +875,21 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
             .setDuration(520L)
             .setInterpolator(silkyInterpolator)
             .start()
+        leftUtilityGroup?.animate()
+            ?.translationX(targetLeftUtilityTx)
+            ?.setDuration(520L)
+            ?.setInterpolator(silkyInterpolator)
+            ?.start()
 
         if (expanded) {
             if (lyricsCol.visibility != View.VISIBLE) {
                 lyricsCol.alpha = 0f
-                lyricsCol.translationX = 24f * density
+                lyricsCol.translationX = hiddenLyricsTx
                 lyricsCol.visibility = View.VISIBLE
             }
             lyricsCol.animate()
                 .alpha(1f)
-                .translationX(0f)
+                .translationX(targetLyricsTx)
                 .setStartDelay(90L)
                 .setDuration(400L)
                 .setInterpolator(silkyInterpolator)
@@ -815,7 +897,7 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         } else {
             lyricsCol.animate()
                 .alpha(0f)
-                .translationX(24f * density)
+                .translationX(hiddenLyricsTx)
                 .setStartDelay(0L)
                 .setDuration(300L)
                 .setInterpolator(silkyInterpolator)
@@ -1915,18 +1997,20 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
             val rightSafe = maxOf(bars.right, cutout.right)
 
             binding.topGrabberContainer.updatePadding(
-                top = topBarInsetPx + (8f * density).roundToInt(),
+                top = topBarInsetPx + (10f * density).roundToInt(),
             )
             if (isLandscapeLayout) {
-                val baseSide = (36f * density).roundToInt()
+                val baseSide = (resources.displayMetrics.widthPixels * 0.064f).roundToInt()
+                    .coerceIn((28f * density).roundToInt(), (80f * density).roundToInt())
                 binding.landscapeMainContainer?.updatePadding(
                     left = baseSide + leftSafe,
+                    top = (4f * density).roundToInt(),
                     right = baseSide + rightSafe,
                 )
                 binding.bottomUtilityRow.updatePadding(
                     left = baseSide + leftSafe,
                     right = baseSide + rightSafe,
-                    bottom = navBottomInsetPx + (6f * density).roundToInt(),
+                    bottom = navBottomInsetPx + (4f * density).roundToInt(),
                 )
                 binding.landscapeMainContainer?.post {
                     if (_binding != null) {
@@ -1959,6 +2043,6 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
     companion object {
         private const val VOLUME_CHANGED_ACTION = "android.media.VOLUME_CHANGED_ACTION"
         private const val PURE_LYRICS_IDLE_MS = 5_000L
-        private const val COVER_PAUSED_SCALE = 0.78f
+        private const val COVER_PAUSED_SCALE = 0.86f
     }
 }

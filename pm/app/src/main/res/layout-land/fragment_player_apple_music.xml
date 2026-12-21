@@ -36,137 +36,7 @@
         android:clipChildren="false"
         android:clipToPadding="false">
 
-        <!-- 顶部居中收起抓手（加大视觉与触控热区） -->
-        <FrameLayout
-            android:id="@+id/topGrabberContainer"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:clickable="true"
-            android:contentDescription="@string/cancel"
-            android:focusable="true"
-            android:minHeight="40dp"
-            android:paddingTop="12dp"
-            android:paddingBottom="10dp"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent">
-
-            <View
-                android:id="@+id/topGrabberBar"
-                android:layout_width="58dp"
-                android:layout_height="6dp"
-                android:layout_gravity="center"
-                android:background="@drawable/bg_apple_grabber" />
-        </FrameLayout>
-
-        <!-- 一起听顶部胶囊 -->
-        <LinearLayout
-            android:id="@+id/listenTogetherChip"
-            android:layout_width="wrap_content"
-            android:layout_height="32dp"
-            android:background="@drawable/bg_listen_together_chip"
-            android:clickable="true"
-            android:elevation="4dp"
-            android:focusable="true"
-            android:gravity="center_vertical"
-            android:minWidth="140dp"
-            android:orientation="horizontal"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
-            android:visibility="gone"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/topGrabberContainer">
-
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="22dp"
-                android:layout_marginEnd="8dp"
-                android:orientation="horizontal">
-
-                <com.google.android.material.imageview.ShapeableImageView
-                    android:id="@+id/listenTogetherAvatarFirst"
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
-                    android:layout_gravity="center_vertical"
-                    android:scaleType="centerCrop"
-                    android:src="@drawable/ic_pm_icon"
-                    app:shapeAppearanceOverlay="@style/CircleShape"
-                    app:strokeColor="#40FFFFFF"
-                    app:strokeWidth="1dp" />
-
-                <FrameLayout
-                    android:id="@+id/listenTogetherAvatarSecondContainer"
-                    android:layout_width="24dp"
-                    android:layout_height="22dp"
-                    android:layout_gravity="center_vertical"
-                    android:layout_marginStart="-9dp">
-
-                    <com.google.android.material.imageview.ShapeableImageView
-                        android:id="@+id/listenTogetherAvatarSecond"
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:layout_gravity="center"
-                        android:scaleType="centerCrop"
-                        android:src="@drawable/ic_pm_icon"
-                        app:shapeAppearanceOverlay="@style/CircleShape"
-                        app:strokeColor="#40FFFFFF"
-                        app:strokeWidth="1dp" />
-
-                    <FrameLayout
-                        android:id="@+id/listenTogetherAvatarMoreBadge"
-                        android:layout_width="8dp"
-                        android:layout_height="8dp"
-                        android:layout_gravity="bottom|end"
-                        android:background="@drawable/bg_listen_together_avatar_badge"
-                        android:padding="2dp">
-
-                        <View
-                            android:layout_width="4dp"
-                            android:layout_height="4dp"
-                            android:layout_gravity="center"
-                            android:background="@drawable/bg_listen_together_avatar_badge_dot" />
-                    </FrameLayout>
-                </FrameLayout>
-            </LinearLayout>
-
-            <TextView
-                android:id="@+id/listenTogetherChipPeopleText"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="6dp"
-                android:includeFontPadding="false"
-                android:maxLines="1"
-                android:textColor="#FFFFFF"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-
-            <View
-                android:layout_width="1dp"
-                android:layout_height="12dp"
-                android:layout_marginEnd="6dp"
-                android:background="#33FFFFFF" />
-
-            <View
-                android:id="@+id/listenTogetherChipStatusDot"
-                android:layout_width="6dp"
-                android:layout_height="6dp"
-                android:layout_marginEnd="5dp"
-                android:background="@drawable/bg_listen_together_status_dot" />
-
-            <TextView
-                android:id="@+id/listenTogetherChipLatencyText"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFamily="monospace"
-                android:includeFontPadding="false"
-                android:maxLines="1"
-                android:textColor="#34D399"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <!-- 横屏主舞台（FrameLayout 支持左侧封面区平滑位移动画 + 右侧歌词区透明度渐变） -->
+        <!-- 横屏主舞台（置于顶部抓手区下方，确保抓手绝不压住歌词） -->
         <FrameLayout
             android:id="@+id/landscapeMainContainer"
             android:layout_width="0dp"
@@ -182,7 +52,7 @@
             <!-- 左侧（收起歌词时通过 translationX 平滑滑至居中）封面 + 歌名 + 进度 + 播控 + 音量区 -->
             <LinearLayout
                 android:id="@+id/landscapeLeftColumn"
-                android:layout_width="360dp"
+                android:layout_width="320dp"
                 android:layout_height="match_parent"
                 android:layout_gravity="start|center_vertical"
                 android:clipChildren="false"
@@ -193,15 +63,14 @@
                 <FrameLayout
                     android:id="@+id/coverArtworkWrapper"
                     android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_weight="1"
+                    android:layout_height="320dp"
                     android:clipChildren="false"
                     android:clipToPadding="false">
 
                     <com.google.android.material.card.MaterialCardView
                         android:id="@+id/coverCard"
-                        android:layout_width="280dp"
-                        android:layout_height="280dp"
+                        android:layout_width="320dp"
+                        android:layout_height="320dp"
                         android:layout_gravity="center"
                         app:cardBackgroundColor="#18FFFFFF"
                         app:cardCornerRadius="14dp"
@@ -220,10 +89,10 @@
 
                 <LinearLayout
                     android:id="@+id/bottomControlsPanel"
-                    android:layout_width="280dp"
+                    android:layout_width="320dp"
                     android:layout_height="wrap_content"
                     android:layout_gravity="center_horizontal"
-                    android:layout_marginTop="14dp"
+                    android:layout_marginTop="18dp"
                     android:clipChildren="false"
                     android:clipToPadding="false"
                     android:orientation="vertical">
@@ -304,7 +173,7 @@
                     <cn.partialy.pm.ui.player.apple.AppleCapsuleSliderView
                         android:id="@+id/appleProgressSlider"
                         android:layout_width="match_parent"
-                        android:layout_height="28dp"
+                        android:layout_height="24dp"
                         android:contentDescription="@string/player_seek_progress" />
 
                     <androidx.constraintlayout.widget.ConstraintLayout
@@ -379,19 +248,19 @@
                     <LinearLayout
                         android:id="@+id/transportRow"
                         android:layout_width="match_parent"
-                        android:layout_height="52dp"
-                        android:layout_marginTop="6dp"
+                        android:layout_height="48dp"
+                        android:layout_marginTop="8dp"
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
                         <ImageButton
                             android:id="@+id/playModeButton"
                             android:layout_width="0dp"
-                            android:layout_height="40dp"
+                            android:layout_height="38dp"
                             android:layout_weight="1"
                             android:background="?attr/selectableItemBackgroundBorderless"
                             android:contentDescription="@string/refresh"
-                            android:padding="9dp"
+                            android:padding="8dp"
                             android:scaleType="fitCenter"
                             android:src="@drawable/ic_repeat_24"
                             app:tint="#CCFFFFFF" />
@@ -399,11 +268,11 @@
                         <ImageButton
                             android:id="@+id/previousButton"
                             android:layout_width="0dp"
-                            android:layout_height="44dp"
+                            android:layout_height="42dp"
                             android:layout_weight="1.15"
                             android:background="?attr/selectableItemBackgroundBorderless"
                             android:contentDescription="@string/song_name"
-                            android:padding="7dp"
+                            android:padding="6dp"
                             android:scaleType="fitCenter"
                             android:src="@drawable/ic_apple_prev_24"
                             app:tint="@android:color/white" />
@@ -411,11 +280,11 @@
                         <ImageButton
                             android:id="@+id/playPauseButton"
                             android:layout_width="0dp"
-                            android:layout_height="52dp"
+                            android:layout_height="48dp"
                             android:layout_weight="1.3"
                             android:background="?attr/selectableItemBackgroundBorderless"
                             android:contentDescription="@string/now_playing"
-                            android:padding="8dp"
+                            android:padding="6dp"
                             android:scaleType="fitCenter"
                             android:src="@drawable/ic_play_pause_pause"
                             app:tint="@android:color/white" />
@@ -423,11 +292,11 @@
                         <ImageButton
                             android:id="@+id/nextButton"
                             android:layout_width="0dp"
-                            android:layout_height="44dp"
+                            android:layout_height="42dp"
                             android:layout_weight="1.15"
                             android:background="?attr/selectableItemBackgroundBorderless"
                             android:contentDescription="@string/song_name"
-                            android:padding="7dp"
+                            android:padding="6dp"
                             android:scaleType="fitCenter"
                             android:src="@drawable/ic_apple_next_24"
                             app:tint="@android:color/white" />
@@ -435,11 +304,11 @@
                         <ImageButton
                             android:id="@+id/loveButton"
                             android:layout_width="0dp"
-                            android:layout_height="40dp"
+                            android:layout_height="38dp"
                             android:layout_weight="1"
                             android:background="?attr/selectableItemBackgroundBorderless"
                             android:contentDescription="@string/like"
-                            android:padding="9dp"
+                            android:padding="8dp"
                             android:scaleType="fitCenter"
                             android:src="@drawable/ic_love_24"
                             app:tint="#CCFFFFFF" />
@@ -448,8 +317,8 @@
                     <LinearLayout
                         android:id="@+id/volumeRow"
                         android:layout_width="match_parent"
-                        android:layout_height="30dp"
-                        android:layout_marginTop="4dp"
+                        android:layout_height="28dp"
+                        android:layout_marginTop="6dp"
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
@@ -463,7 +332,7 @@
                         <cn.partialy.pm.ui.player.apple.AppleCapsuleSliderView
                             android:id="@+id/appleVolumeSlider"
                             android:layout_width="0dp"
-                            android:layout_height="28dp"
+                            android:layout_height="24dp"
                             android:layout_marginHorizontal="8dp"
                             android:layout_weight="1"
                             android:contentDescription="@string/player_apple_music_volume_cd" />
@@ -478,14 +347,15 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- 右侧常驻歌词栏（横屏歌词态下常驻不变，切换显隐带透明度渐变动画） -->
+            <!-- 右侧常驻歌词栏（顶部预留空白与抓手条拉开间距） -->
             <FrameLayout
                 android:id="@+id/landscapeLyricsColumn"
                 android:layout_width="420dp"
                 android:layout_height="match_parent"
                 android:layout_gravity="end|center_vertical"
                 android:clipChildren="false"
-                android:clipToPadding="false">
+                android:clipToPadding="false"
+                android:paddingTop="14dp">
 
                 <FrameLayout
                     android:id="@+id/lyricsViewportContainer"
@@ -597,57 +467,226 @@
             </FrameLayout>
         </FrameLayout>
 
-        <!-- 底部功能行：左下一起听，右下歌词开关 + 播放列表 -->
+        <!-- 顶部居中悬浮收起抓手（加大视觉尺寸与触控热区，并与歌词区隔离） -->
+        <FrameLayout
+            android:id="@+id/topGrabberContainer"
+            android:layout_width="260dp"
+            android:layout_height="wrap_content"
+            android:clickable="true"
+            android:contentDescription="@string/cancel"
+            android:focusable="true"
+            android:minHeight="48dp"
+            android:paddingTop="10dp"
+            android:paddingBottom="12dp"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent">
+
+            <View
+                android:id="@+id/topGrabberBar"
+                android:layout_width="64dp"
+                android:layout_height="6dp"
+                android:layout_gravity="center"
+                android:background="@drawable/bg_apple_grabber" />
+        </FrameLayout>
+
+        <!-- 一起听顶部胶囊（悬浮于主舞台上层） -->
+        <LinearLayout
+            android:id="@+id/listenTogetherChip"
+            android:layout_width="wrap_content"
+            android:layout_height="32dp"
+            android:background="@drawable/bg_listen_together_chip"
+            android:clickable="true"
+            android:elevation="4dp"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:minWidth="140dp"
+            android:orientation="horizontal"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:visibility="gone"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/topGrabberContainer">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="22dp"
+                android:layout_marginEnd="8dp"
+                android:orientation="horizontal">
+
+                <com.google.android.material.imageview.ShapeableImageView
+                    android:id="@+id/listenTogetherAvatarFirst"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:layout_gravity="center_vertical"
+                    android:scaleType="centerCrop"
+                    android:src="@drawable/ic_pm_icon"
+                    app:shapeAppearanceOverlay="@style/CircleShape"
+                    app:strokeColor="#40FFFFFF"
+                    app:strokeWidth="1dp" />
+
+                <FrameLayout
+                    android:id="@+id/listenTogetherAvatarSecondContainer"
+                    android:layout_width="24dp"
+                    android:layout_height="22dp"
+                    android:layout_gravity="center_vertical"
+                    android:layout_marginStart="-9dp">
+
+                    <com.google.android.material.imageview.ShapeableImageView
+                        android:id="@+id/listenTogetherAvatarSecond"
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:layout_gravity="center"
+                        android:scaleType="centerCrop"
+                        android:src="@drawable/ic_pm_icon"
+                        app:shapeAppearanceOverlay="@style/CircleShape"
+                        app:strokeColor="#40FFFFFF"
+                        app:strokeWidth="1dp" />
+
+                    <FrameLayout
+                        android:id="@+id/listenTogetherAvatarMoreBadge"
+                        android:layout_width="8dp"
+                        android:layout_height="8dp"
+                        android:layout_gravity="bottom|end"
+                        android:background="@drawable/bg_listen_together_avatar_badge"
+                        android:padding="2dp">
+
+                        <View
+                            android:layout_width="4dp"
+                            android:layout_height="4dp"
+                            android:layout_gravity="center"
+                            android:background="@drawable/bg_listen_together_avatar_badge_dot" />
+                    </FrameLayout>
+                </FrameLayout>
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/listenTogetherChipPeopleText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <View
+                android:layout_width="1dp"
+                android:layout_height="12dp"
+                android:layout_marginEnd="6dp"
+                android:background="#33FFFFFF" />
+
+            <View
+                android:id="@+id/listenTogetherChipStatusDot"
+                android:layout_width="6dp"
+                android:layout_height="6dp"
+                android:layout_marginEnd="5dp"
+                android:background="@drawable/bg_listen_together_status_dot" />
+
+            <TextView
+                android:id="@+id/listenTogetherChipLatencyText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="monospace"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="#34D399"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- 底部功能行：左侧与封面同宽对称（一起听 / 定时），右侧歌词开关 + 播放列表 -->
         <LinearLayout
             android:id="@+id/bottomUtilityRow"
             android:layout_width="0dp"
-            android:layout_height="44dp"
+            android:layout_height="wrap_content"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:gravity="center_vertical"
+            android:minHeight="40dp"
             android:orientation="horizontal"
             android:paddingHorizontal="36dp"
-            android:paddingBottom="4dp"
+            android:paddingBottom="2dp"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent">
 
-            <ImageButton
-                android:id="@+id/listenTogetherButton"
-                android:layout_width="40dp"
+            <LinearLayout
+                android:id="@+id/landscapeLeftUtilityGroup"
+                android:layout_width="336dp"
                 android:layout_height="40dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="@string/listen_together_title"
-                android:padding="8dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_listen_together_24"
-                app:tint="#CCFFFFFF" />
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageButton
+                    android:id="@+id/listenTogetherButton"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/listen_together_title"
+                    android:padding="8dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_listen_together_24"
+                    app:tint="#CCFFFFFF" />
+
+                <Space
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:layout_weight="1" />
+
+                <ImageButton
+                    android:id="@+id/sleepTimerButton"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/sleep_timer_sheet_title"
+                    android:padding="8dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_alarm_24"
+                    app:tint="#CCFFFFFF" />
+            </LinearLayout>
 
             <Space
                 android:layout_width="0dp"
                 android:layout_height="0dp"
                 android:layout_weight="1" />
 
-            <ImageButton
-                android:id="@+id/lyricsToggleButton"
-                android:layout_width="38dp"
-                android:layout_height="38dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="@string/player_apple_music_toggle_lyrics"
-                android:padding="7dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_apple_lyrics_outline_24"
-                app:tint="#CCFFFFFF" />
-
-            <ImageButton
-                android:id="@+id/queueButton"
-                android:layout_width="40dp"
+            <LinearLayout
+                android:id="@+id/landscapeRightUtilityGroup"
+                android:layout_width="wrap_content"
                 android:layout_height="40dp"
-                android:layout_marginStart="16dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="@string/currentPlayList"
-                android:padding="8dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_play_queue_24"
-                app:tint="#CCFFFFFF" />
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageButton
+                    android:id="@+id/lyricsToggleButton"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/player_apple_music_toggle_lyrics"
+                    android:padding="7dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_apple_lyrics_outline_24"
+                    app:tint="#CCFFFFFF" />
+
+                <ImageButton
+                    android:id="@+id/queueButton"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="16dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/currentPlayList"
+                    android:padding="8dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_play_queue_24"
+                    app:tint="#CCFFFFFF" />
+            </LinearLayout>
         </LinearLayout>
     </androidx.constraintlayout.widget.ConstraintLayout>
 

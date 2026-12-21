@@ -61,7 +61,7 @@ internal class ListenTogetherHolder(
             sky.stroke,
             (1f * density).toInt().coerceAtLeast(1),
         )
-        binding.btnCreateRoom.background = DiscoverSemanticPalette.pillBackground(sky.accent)
+        binding.btnCreateRoom.background = DiscoverSemanticPalette.ctaPillBackground(ctx, "sky")
 
         val secondaryBg = DiscoverSemanticPalette.pillBackground(
             Color.argb(26, Color.red(sky.accent), Color.green(sky.accent), Color.blue(sky.accent)),

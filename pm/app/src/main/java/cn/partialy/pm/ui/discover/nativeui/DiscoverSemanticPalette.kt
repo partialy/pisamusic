@@ -91,6 +91,17 @@ internal object DiscoverSemanticPalette {
         }
     }
 
+    fun ctaPillBackground(context: Context, toneKey: String): GradientDrawable {
+        val t = tone(context, toneKey)
+        val density = context.resources.displayMetrics.density
+        return GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(t.iconStart, t.iconEnd),
+        ).apply {
+            cornerRadius = 999f * density
+        }
+    }
+
     fun pillBackground(@ColorInt fill: Int, @ColorInt stroke: Int = Color.TRANSPARENT, strokePx: Int = 0): GradientDrawable =
         GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
