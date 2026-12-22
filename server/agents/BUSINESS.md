@@ -59,6 +59,7 @@
 ## 客户端诊断日志与策略下发（Schema v33，2026-12-07）
 
 - 2026-12-22 调整四类采集策略，后台配置展示 `network`、`crash`、`playback` 和 `download`。沿用现有表结构和配置协议，兼容旧客户端与历史分类。新版 `http_request` 按 `payloadJson.status >= 400` 归为 ERROR，其余为 INFO。
+- 2026-12-22 管理端补齐诊断事件与上报批次的单删、批量删除（单次上限 500）及按分类/全量清空接口（全部写入 `client_log_audit_logs`）；Admin 侧栏精简为 `日志概览 / 诊断日志 / 日志配置` 3 项（合并上报记录 Tab，下线旧版故障诊断/换源日志前端页并保留旧 URL 重定向）；文件管理补齐 `lyric-font` 用途映射、筛选与删除保护。
 
 - Schema v33 新增 `client_log_events`、`client_log_upload_batches`、`client_log_audit_logs` 三张表（`db/schema/clientLogsSchema.ts`，SQLite / MySQL 5.7 同构，已纳入 `MYSQL_TABLES` 与 `operations/migrationEngine.ts` 恢复校验）。
 - 客户端通用批量上报接口 `POST /api/client-logs/batches`（`routes/clientLogs.ts` → `db/clientLogStore.ts`）强制 `requireUserJwt` 拒绝未登录访客，按 60 秒 30 次 IP 限流、单批 <= 100 条 / <= 512 KiB、`(installation_scope, event_id)` 幂等去重、二次递归脱敏，并实时校验 `config/clientLoggingPolicy.ts` 的全局与模块策略（不合规项计入 `rejectedIds`）。
