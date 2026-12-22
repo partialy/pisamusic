@@ -265,6 +265,45 @@ class FloatingNavBottomBarStateTest {
     }
 
     @Test
+    fun liquidNavSurfaceExpandsOnTapWithoutShifting() {
+        val physics = PmLiquidDropletPhysics(animateSurface = true)
+        physics.snapTo(centerX = 50f, width = 100f)
+        physics.onPressDown(atCurrentTab = false)
+        repeat(5) { physics.step(1f / 60f) }
+        assertTrue(physics.surfaceExpansion > 0f)
+        assertEquals(0f, physics.snapshot().lensIntensity, 0f)
+
+        physics.onTapSwitchTo(targetCenterX = 250f, targetWidth = 100f)
+        repeat(6) { physics.step(1f / 60f) }
+        assertTrue(physics.surfaceExpansion > 0.5f)
+        assertEquals(0f, physics.surfaceShift, 0f)
+        repeat(90) { physics.step(1f / 60f) }
+        assertEquals(0f, physics.surfaceExpansion, 0f)
+        assertEquals(0f, physics.surfaceShift, 0f)
+    }
+
+    @Test
+    fun liquidNavSurfaceFollowsDragAndReturnsOnRelease() {
+        val physics = PmLiquidDropletPhysics(animateSurface = true)
+        physics.snapTo(centerX = 150f, width = 100f)
+        physics.onPressDown(atCurrentTab = true)
+        physics.onDragStart(fingerX = 150f, tabWidth = 100f, minCenterX = 50f, maxCenterX = 350f)
+        physics.onDragMove(65f, -100f, 100f, 50f, 350f, dragDisplacementPx = -85f)
+        repeat(12) { physics.step(1f / 60f) }
+        assertTrue(physics.surfaceExpansion > 0.85f)
+        assertTrue(physics.surfaceShift < -0.3f)
+
+        physics.onDragMove(235f, 100f, 100f, 50f, 350f, dragDisplacementPx = 85f)
+        repeat(12) { physics.step(1f / 60f) }
+        assertTrue(physics.surfaceShift > 0.3f)
+
+        physics.onReleaseTo(targetCenterX = 250f, targetWidth = 100f)
+        repeat(90) { physics.step(1f / 60f) }
+        assertEquals(0f, physics.surfaceExpansion, 0f)
+        assertEquals(0f, physics.surfaceShift, 0f)
+    }
+
+    @Test
     fun liquidDropletPhysicsConvergesOnTapSwitchAndAttenuatesOverCover() {
         val physics = PmLiquidDropletPhysics()
         physics.setCoverObstacle(left = 180f, right = 260f)

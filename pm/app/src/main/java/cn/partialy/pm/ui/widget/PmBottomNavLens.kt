@@ -19,6 +19,7 @@ import kotlin.math.sqrt
 internal object PmBottomNavLens {
 
     private const val BLUR_DP = 3.2f
+    private const val BOTTOM_NAV_BLUR_DP = 1.4f
     private const val FALLOFF = 2.0f
     private const val DISPERSION = 0.10f
     private const val SAT_FACTOR = 1.32f
@@ -34,14 +35,21 @@ internal object PmBottomNavLens {
         lightDirY: Float = PmGlassLightController.DEFAULT_Y,
         @ColorInt tint: Int = 0,
         cornerRadiusPx: Float = Float.MAX_VALUE,
+        useBottomNavMaterial: Boolean = false,
     ): RenderEffect {
         val safeW = width.coerceAtLeast(1f)
         val safeH = height.coerceAtLeast(1f)
         val halfW = safeW * 0.5f
         val halfH = safeH * 0.5f
-        val radius = minOf(cornerRadiusPx, halfW, halfH).coerceAtLeast(1f)
+        val inset = if (useBottomNavMaterial) {
+            PmBottomNavGlassShape.CONTOUR_INSET_PX.coerceAtMost(minOf(halfW, halfH) - 0.5f)
+        } else {
+            0f
+        }
+        val radius = minOf(cornerRadiusPx, halfW - inset, halfH - inset).coerceAtLeast(1f)
         val bevel = minOf(18f * density, radius * 0.65f).coerceAtLeast(1f)
-        val refractPx = minOf(22f * density, radius * 0.78f).coerceAtLeast(0f)
+        val refractDp = if (useBottomNavMaterial) PmBottomNavGlassShape.REFRACTION_DP else 22f
+        val refractPx = minOf(refractDp * density, radius * 0.78f).coerceAtLeast(0f)
         val lightLen = sqrt(lightDirX * lightDirX + lightDirY * lightDirY)
         val lx = if (lightLen > 1e-4f) lightDirX / lightLen else PmGlassLightController.DEFAULT_X
         val ly = if (lightLen > 1e-4f) lightDirY / lightLen else PmGlassLightController.DEFAULT_Y
@@ -55,20 +63,22 @@ internal object PmBottomNavLens {
             (top + safeH - 0.5f).coerceAtMost(captureHeight - 0.5f),
         )
         shader.setFloatUniform("center", halfW, top + halfH)
-        shader.setFloatUniform("halfSize", halfW, halfH)
+        shader.setFloatUniform("halfSize", halfW - inset, halfH - inset)
+        shader.setFloatUniform("bottomNavSurface", if (useBottomNavMaterial) 1f else 0f)
         shader.setFloatUniform("radius", radius)
         shader.setFloatUniform("bevel", bevel)
         shader.setFloatUniform("refractPx", refractPx)
         shader.setFloatUniform("falloff", FALLOFF)
-        shader.setFloatUniform("dispersion", DISPERSION)
-        shader.setFloatUniform("rimSoft", 1.2f * density)
-        shader.setFloatUniform("satFactor", SAT_FACTOR)
+        shader.setFloatUniform("dispersion", if (useBottomNavMaterial) PmBottomNavGlassShape.DISPERSION else DISPERSION)
+        shader.setFloatUniform("rimSoft", (if (useBottomNavMaterial) 0.9f else 1.2f) * density)
+        shader.setFloatUniform("satFactor", if (useBottomNavMaterial) 1.16f else SAT_FACTOR)
         shader.setFloatUniform("density", density.coerceAtLeast(0.5f))
         shader.setFloatUniform("isNight", if (isNight) 1f else 0f)
         shader.setFloatUniform("lightDir", lx, ly)
         shader.setColorUniform("surfaceTint", tint)
 
-        val blurPx = (BLUR_DP * density).coerceAtLeast(0.5f)
+        val blurDp = if (useBottomNavMaterial) BOTTOM_NAV_BLUR_DP else BLUR_DP
+        val blurPx = (blurDp * density).coerceAtLeast(0.5f)
         return RenderEffect.createChainEffect(
             RenderEffect.createRuntimeShaderEffect(shader, "backdrop"),
             RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP),
@@ -82,6 +92,7 @@ internal object PmBottomNavLens {
         uniform float2 sampleHi;
         uniform float2 center;
         uniform float2 halfSize;
+        uniform float bottomNavSurface;
         uniform float radius;
         uniform float bevel;
         uniform float refractPx;
@@ -94,10 +105,7 @@ internal object PmBottomNavLens {
         uniform float2 lightDir;
         layout(color) uniform half4 surfaceTint;
 
-        float sdRoundedBox(float2 p, float2 b, float r) {
-            float2 q = abs(p) - b + float2(r);
-            return length(max(q, float2(0.0))) + min(max(q.x, q.y), 0.0) - r;
-        }
+        ${PmBottomNavGlassShape.SHADER}
 
         half4 sampleSafe(float2 pos) {
             return backdrop.eval(clamp(pos, sampleLo, sampleHi));
@@ -106,6 +114,9 @@ internal object PmBottomNavLens {
         half4 main(float2 coord) {
             float2 p = coord - center;
             float d = sdRoundedBox(p, halfSize, radius);
+            bool isBottomNav = bottomNavSurface > 0.5;
+            float coverage = isBottomNav ? edgeCoverage(d) : 1.0;
+            if (coverage <= 0.0) return half4(0.0);
 
             // 1px 数值梯度求外法线
             float2 n = float2(
@@ -116,6 +127,7 @@ internal object PmBottomNavLens {
             );
             float nLen = length(n);
             n = (nLen > 0.0001) ? (n / nLen) : float2(0.0, -1.0);
+            if (isBottomNav) n = smoothCapsuleNormal(n);
 
             // 引力透镜逆幂衰减剖面：将折射压在贴边形成锐利细密的压缩环
             float t = clamp(-d / max(bevel, 1.0), 0.0, 1.0);
@@ -157,11 +169,11 @@ internal object PmBottomNavLens {
             float e = smoothstep(0.35, 0.75, lumT);
             if (isNight < 0.5) {
                 float3 lightTarget = mix(float3(1.0), float3(0.985, 0.99, 1.0), e);
-                float lightAlpha = mix(0.18, 0.16, e);
+                float lightAlpha = isBottomNav ? mix(0.12, 0.10, e) : mix(0.18, 0.16, e);
                 col = mix(col, lightTarget, lightAlpha);
             } else {
                 float3 darkTarget = mix(float3(0.92, 0.95, 1.0), float3(0.08, 0.10, 0.14), e);
-                float darkAlpha = mix(0.12, 0.22, e);
+                float darkAlpha = isBottomNav ? mix(0.045, 0.18, e) : mix(0.12, 0.22, e);
                 col = mix(col, darkTarget, darkAlpha);
             }
 
@@ -176,7 +188,9 @@ internal object PmBottomNavLens {
             float glowIn = clamp((-d - 0.8 * density) / max(1.6 * density, 1.0), 0.0, 1.0);
             float glow = glowIn * pow(clamp(1.0 - (-d - 2.2 * density) / bandW, 0.0, 1.0), 1.5);
 
-            float spec = hair * 0.62 * (lobeF + lobeB) + glow * 0.12 * lobeF;
+            float spec = isBottomNav
+                ? glassEdgeHighlight(d, n, lightDir, density, bevel)
+                : hair * 0.62 * (lobeF + lobeB) + glow * 0.12 * lobeF;
 
             // 亮白底轮廓可读补偿：纯白底上给贴边一圈极细冷灰折射轮廓
             float edgeLum = dot(col, float3(0.2126, 0.7152, 0.0722));
@@ -186,7 +200,7 @@ internal object PmBottomNavLens {
             col = col * (1.0 - contourDark) + float3(spec * mix(1.0, 0.65, bright));
 
             col = clamp(col, float3(0.0), float3(1.0));
-            return half4(half3(col), half(1.0));
+            return half4(half3(col * coverage), half(coverage));
         }
     """
 }

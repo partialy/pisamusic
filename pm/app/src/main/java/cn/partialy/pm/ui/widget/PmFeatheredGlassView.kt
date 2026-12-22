@@ -91,6 +91,14 @@ class PmFeatheredGlassView @JvmOverloads constructor(
             notifyBackdropChanged()
         }
 
+    internal var useBottomNavLiquidMaterial: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            liquidEffectDirty = true
+            invalidate()
+        }
+
     internal var liquidCornerRadiusPx: Float = Float.MAX_VALUE
         set(value) {
             if (abs(field - value) < 0.5f) return
@@ -554,6 +562,7 @@ class PmFeatheredGlassView @JvmOverloads constructor(
                         lightDirY = liquidLightDirY,
                         tint = glassTintColor,
                         cornerRadiusPx = liquidCornerRadiusPx / sampleScale,
+                        useBottomNavMaterial = useBottomNavLiquidMaterial,
                     )
                 } catch (_: IllegalArgumentException) {
                     liquidGlassSupported = false
@@ -574,21 +583,24 @@ class PmFeatheredGlassView @JvmOverloads constructor(
 
         source.getLocationInWindow(sourceLocation)
         getLocationInWindow(selfLocation)
-        // 扣除自身及父级动画平移量，保证进退转场期间若触发重录仍按静止落位采样。
-        val dx = sourceLocation[0] - (selfLocation[0] - translationX)
+        // 进退转场继续按落位采样，底栏手势缩放则按变形后的实际覆盖范围采样。
+        val surfaceScaleX = if (useBottomNavLiquidMaterial) scaleX else 1f
+        val surfaceScaleY = if (useBottomNavLiquidMaterial) scaleY else 1f
+        val idleXOffset = if (useBottomNavLiquidMaterial) 0f else translationX
+        val dx = sourceLocation[0] - selfLocation[0] + idleXOffset
         val dy = sourceLocation[1] - (selfLocation[1] - translationY - samplingTranslationYOffset)
 
         isRecordingBackdrop = true
         val recordingCanvas = node.beginRecording(nodeW, nodeH)
         try {
             recordingCanvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
-            recordingCanvas.scale(1f / sampleScale, 1f / sampleScale)
-            val translateY = dy - captureTopInSelf
+            recordingCanvas.scale(1f / (sampleScale * surfaceScaleX), 1f / (sampleScale * surfaceScaleY))
+            val translateY = dy - captureTopInSelf * surfaceScaleY
             recordingCanvas.translate(dx, translateY)
             val clipLeft = -dx
             val clipTop = -translateY
-            val clipRight = -dx + width.toFloat()
-            val clipBottom = -translateY + captureHeightPx
+            val clipRight = -dx + width * surfaceScaleX
+            val clipBottom = -translateY + captureHeightPx * surfaceScaleY
             recordingCanvas.clipRect(clipLeft, clipTop, clipRight, clipBottom)
             if (excludeBranch != null && source is ViewGroup) {
                 drawExcludedBackdrop(
