@@ -1,6 +1,8 @@
+import electronAPI, { isElectron } from "@/utils/electron";
+
 const listeners = new Set<() => void>();
 let revision = -1;
-const api = typeof window !== "undefined" && window.electronAPI;
+const api = isElectron() ? electronAPI : null;
 if (api) api.onAccountIdentityChanged(next => {
   if (next <= revision) return;
   revision = next;

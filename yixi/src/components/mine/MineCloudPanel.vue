@@ -70,6 +70,7 @@ import SongList from "@/components/list/SongList.vue";
 import AppModal from "@/components/common/AppModal.vue";
 import type { Song } from "@/types/song";
 import type { PersonalCloudSource,PersonalCloudPage,PersonalCloudUploadQueue,PersonalCloudUploadAction } from "@/types/personalCloud";
+import electronAPI from "@/utils/electron";
 const emit=defineEmits<{scroll:[event:Event];scrollToTop:[event:Event];wheel:[event:WheelEvent];expandHeader:[]}>();
 const {accounts}=useCookieAccountStatus(),listenTogether=useListenTogetherStore();
 const source=ref<PersonalCloudSource>(accounts.kg.loggedIn?"kg":"wy"),page=ref(1),pageData=ref<PersonalCloudPage|null>(null),loading=ref(false),error=ref(""),searchKey=ref(""),uploadEnabled=ref(false),uploading=ref(false);
@@ -93,19 +94,19 @@ function report(e:unknown){window.$message.error(e instanceof Error?e.message:"�
 async function saveCloud(song:Song){
  if(cloudAction.value||song.source!==source.value)return;
  const gen=identityGeneration,target=source.value;cloudAction.value=true;
- try{if(await window.electronAPI.downloadPersonalCloud(target,song.id)&&gen===identityGeneration)window.$message.success("云盘文件下载完成");}catch(e){if(gen===identityGeneration)report(e);}finally{cloudAction.value=false;}
+ try{if(await electronAPI.downloadPersonalCloud(target,song.id)&&gen===identityGeneration)window.$message.success("云盘文件下载完成");}catch(e){if(gen===identityGeneration)report(e);}finally{cloudAction.value=false;}
 }
 async function removeCloud(songs:Song[]){
  if(cloudAction.value||!songs.length||songs.some(s=>s.source!==source.value))return;
  const gen=identityGeneration,target=source.value;cloudAction.value=true;
- try{const result=await window.electronAPI.deletePersonalCloudMany(target,songs.map(s=>s.id));if(gen!==identityGeneration||result.cancelled)return;
+ try{const result=await electronAPI.deletePersonalCloudMany(target,songs.map(s=>s.id));if(gen!==identityGeneration||result.cancelled)return;
   window.$message.info("删除成功 "+result.deleted+" 首，失败 "+result.failed+" 首，未执行 "+result.notExecuted+" 首");selected.value=new Set();await load(page.value);
  }catch(e){if(gen===identityGeneration)report(e);}finally{cloudAction.value=false;}
 }
 const size=(bytes:number)=>bytes>=1024**3?(bytes/1024**3).toFixed(2)+" GB":(bytes/1024**2).toFixed(1)+" MB";
 async function load(p:number){
  const version=++revision,target=source.value;pageData.value=null;page.value=p;error.value="";loading.value=true;selected.value=new Set();
- try{const result=await window.electronAPI.listPersonalCloud(target,p);if(version===revision){if(!result.songs.length&&p>1){await load(result.total>0?p-1:1);return;}pageData.value=result;}}
+ try{const result=await electronAPI.listPersonalCloud(target,p);if(version===revision){if(!result.songs.length&&p>1){await load(result.total>0?p-1:1);return;}pageData.value=result;}}
  catch(e){if(version===revision)error.value=e instanceof Error?e.message:"加载失败";}finally{if(version===revision)loading.value=false;}
 }
 const uploadQueueShow=ref(false),uploadQueue=ref<PersonalCloudUploadQueue|null>(null);
@@ -123,7 +124,7 @@ async function loadUploadQueue(){
  if(!uploadEnabled.value||uploadPolling||uploading.value)return;
  const gen=identityGeneration,target=source.value,rev=++uploadRevision;uploadPolling=true;
  try{
-  const previous=uploadQueue.value,result=await window.electronAPI.getPersonalCloudUploadQueue(target);
+  const previous=uploadQueue.value,result=await electronAPI.getPersonalCloudUploadQueue(target);
   if(gen!==identityGeneration||rev!==uploadRevision)return;
   uploadQueue.value=result;
   syncUploadPolling();
@@ -134,11 +135,11 @@ function openUploadQueue(){uploadQueueShow.value=true;void loadUploadQueue();}
 async function upload(){
  if(uploading.value)return;
  const gen=identityGeneration,target=source.value;uploading.value=true;uploadRevision++;
- try{const result=await window.electronAPI.uploadPersonalCloud(target);if(gen===identityGeneration&&result){uploadQueue.value=result;syncUploadPolling();}}catch(e){if(gen===identityGeneration)report(e);}finally{uploading.value=false;}
+ try{const result=await electronAPI.uploadPersonalCloud(target);if(gen===identityGeneration&&result){uploadQueue.value=result;syncUploadPolling();}}catch(e){if(gen===identityGeneration)report(e);}finally{uploading.value=false;}
 }
 async function controlUpload(action:PersonalCloudUploadAction){
  if(!uploadQueue.value||uploading.value)return;const gen=identityGeneration,target=source.value;uploading.value=true;uploadRevision++;
- try{const result=await window.electronAPI.controlPersonalCloudUpload(target,uploadQueue.value.id,action);if(gen===identityGeneration){uploadQueue.value=result;syncUploadPolling();}}catch(e){if(gen===identityGeneration)report(e);}finally{uploading.value=false;}
+ try{const result=await electronAPI.controlPersonalCloudUpload(target,uploadQueue.value.id,action);if(gen===identityGeneration){uploadQueue.value=result;syncUploadPolling();}}catch(e){if(gen===identityGeneration)report(e);}finally{uploading.value=false;}
 }
 function cancelUpload(){window.$dialog.warning({title:"取消后续上传？",content:"正在上传的文件会完成，未开始的文件将取消。",positiveText:"确认取消",negativeText:"继续",onPositiveClick:()=>controlUpload("cancel")});}
 function resetSource(){identityGeneration++;uploadRevision++;stopUploadPolling();batchMode.value=false;uploadQueueShow.value=false;uploadQueue.value=null;void load(1);void loadUploadQueue();}
@@ -152,7 +153,7 @@ watch([()=>source.value,()=>accounts.kg.userId,()=>accounts.wy.userId,()=>accoun
 watch(searchKey,()=>{selected.value=new Set();emit("expandHeader");});
 const stop=onLibraryIdentityChanged(resetSource);
 let disposed=false;
-onMounted(()=>{void load(1);void window.electronAPI.personalCloudUploadEnabled().then(v=>{if(disposed)return;uploadEnabled.value=v;if(v)void loadUploadQueue();}).catch(()=>{if(!disposed)uploadEnabled.value=false;});});
+onMounted(()=>{void load(1);void electronAPI.personalCloudUploadEnabled().then(v=>{if(disposed)return;uploadEnabled.value=v;if(v)void loadUploadQueue();}).catch(()=>{if(!disposed)uploadEnabled.value=false;});});
 onBeforeUnmount(()=>{disposed=true;revision++;identityGeneration++;uploadRevision++;stopUploadPolling();stop();});
 </script>
 <style scoped>

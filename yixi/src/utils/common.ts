@@ -2,6 +2,7 @@ import { NIcon } from "naive-ui";
 import { h, type Component } from "vue";
 import defaultCover from "@/assets/images/default-cover.webp";
 import { getKgImageUrl, getSongCoverUrl, getWyCoverUrl, getWyCoverSizeUrl, normalizeCoverOriginal } from "./songCoverUrl";
+import electronAPI from "@/utils/electron";
 interface IconOptions {
   style?: Record<string, string | number>;
   class?: string | Record<string, boolean> | Array<string>;
@@ -213,5 +214,5 @@ export async function downloadWithProgress(url: string, filename: string, onProg
 }
 
 export async function getColorFromUrl(url: string): Promise<string> {
-  return window.electronAPI.getColorFromUrl(url);
+  return electronAPI.getColorFromUrl(url);
 }

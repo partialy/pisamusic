@@ -53,6 +53,7 @@ import {
   type Announcement,
 } from "@/components/home/homeAnnouncement";
 import { confirmAnnouncementRead, isAnnouncementRead, loadAnnouncementReadState, markAllAnnouncementsRead } from "@/components/home/announcementRead";
+import electronAPI from "@/utils/electron";
 const loading = ref(false);
 const announcements = ref<Announcement[]>([]);
 const selectedAnnouncement = ref<Announcement | null>(null);
@@ -65,14 +66,14 @@ async function fetchAnnouncements() {
   try {
     const [, list] = await Promise.all([
       loadAnnouncementReadState(),
-      window.electronAPI.getAnnouncements({ forceRefresh: true }),
+      electronAPI.getAnnouncements({ forceRefresh: true }),
     ]);
     announcements.value = Array.isArray(list)
       ? list.map((notice) => ({ ...notice, content: normalizeAnnouncementContent(notice.content) }))
       : [];
   } catch (error) {
     showLimitedWarning("公告加载失败");
-    void window.electronAPI.reportError(error, {
+    void electronAPI.reportError(error, {
       scope: "setting",
       action: "fetchAnnouncements",
     });

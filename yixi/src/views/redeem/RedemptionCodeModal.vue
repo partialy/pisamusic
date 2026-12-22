@@ -40,6 +40,7 @@ import { useRedemptionDialog } from "@/composables/useRedemptionDialog";
 import { normalizeRedemptionCode, validRedemptionCode } from "@/types/redemption";
 import RedemptionRulesModal from "./RedemptionRulesModal.vue";
 import RedemptionHistoryModal from "./RedemptionHistoryModal.vue";
+import electronAPI from "@/utils/electron";
 
 const user = useUserStore();
 const { openAccountLogin } = useAccountLoginDialog();
@@ -107,7 +108,7 @@ async function submit() {
   busy.value = true;
   message.value = null;
   try {
-    const result = await window.electronAPI.redeemCode(code.value);
+    const result = await electronAPI.redeemCode(code.value);
     if (!current()) return;
     const success = "兑换成功，已获得 " + result.rewardAmount + (result.rewardType === "vip" ? " 天 VIP" : " 次额外下载次数");
     code.value = "";
@@ -115,13 +116,13 @@ async function submit() {
     window.$message?.success(success);
     let refreshed = true;
     try {
-      const session = await window.electronAPI.refreshAccountSession({ forceNetwork: true });
+      const session = await electronAPI.refreshAccountSession({ forceNetwork: true });
       if (!current()) return;
       if (session.loggedIn && session.user.id === owner) user.applySession(session);
       else refreshed = false;
     } catch { refreshed = false; }
     if (!current()) return;
-    try { const quota = await window.electronAPI.getSongDownloadQuota(); if (quota.extraRemaining == null) refreshed = false; }
+    try { const quota = await electronAPI.getSongDownloadQuota(); if (quota.extraRemaining == null) refreshed = false; }
     catch { refreshed = false; }
     if (current() && !refreshed) message.value = success + "（部分权益暂未刷新，请稍后查看）";
   } catch (error) {

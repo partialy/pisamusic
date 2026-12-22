@@ -234,7 +234,7 @@ export const useLanLinkStore = defineStore("lanLink", () => {
 
   async function init(): Promise<void> {
     if (initialization) return initialization;
-    const api = window.electronAPI;
+    const api = electronAPI;
     if (!api?.lanLinkGetState) return;
     unsubscribers.push(
       api.onLanLinkStateChanged(applySnapshot),

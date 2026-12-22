@@ -49,6 +49,7 @@ import { NButton, NSpin } from "naive-ui";
 import { CalendarCheck2 } from "lucide-vue-next";
 import AppModal from "@/components/common/AppModal.vue";
 import type { CheckinLogItem } from "@/types/discoverNative";
+import electronAPI from "@/utils/electron";
 
 const props = defineProps<{
   show: boolean;
@@ -75,7 +76,7 @@ async function fetchPage(reset: boolean) {
   loading.value = true; error.value = "";
   try {
     const nextOffset = reset ? 0 : offset.value;
-    const page = await window.electronAPI.getCheckinHistory({ offset: nextOffset, limit: 20 });
+    const page = await electronAPI.getCheckinHistory({ offset: nextOffset, limit: 20 });
     if (ticket !== generation) return;
     const incoming = Array.isArray(page?.list) ? page.list : [];
     list.value = reset ? incoming : [...list.value, ...incoming];

@@ -51,6 +51,7 @@ import defaultAvatar from "@/assets/pisamusic_icon_1024.png";
 import ListenTogetherLobbyPanel from "./ListenTogetherLobbyPanel.vue";
 import ListenTogetherRoomPanel from "./ListenTogetherRoomPanel.vue";
 import { useActionDialogs } from "@/action/actionDialogs";
+import electronAPI from "@/utils/electron";
 
 const props = withDefaults(defineProps<{
   variant?: "default" | "overlay";
@@ -215,7 +216,7 @@ watch(
 
 onMounted(() => {
   if (props.variant !== "default" || props.omitModal) return;
-  stopInviteListener = window.electronAPI.onListenTogetherInvite(receiveInvite);
+  stopInviteListener = electronAPI.onListenTogetherInvite(receiveInvite);
 });
 
 onBeforeUnmount(() => {

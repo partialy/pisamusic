@@ -82,6 +82,7 @@ import { pickAndEditImages } from "@/components/imageEditor/useImageEditor";
 import { useUserStore } from "@/store";
 import { accountGenderOptions, getAccountDisplayName, validateLoginUsername, type AccountGender } from "@/types/account";
 import avatarImg from "@/assets/pisamusic_icon_1024.png";
+import electronAPI from "@/utils/electron";
 
 defineOptions({ name: "EditUserProfileView" });
 
@@ -187,7 +188,7 @@ async function uploadAvatar() {
   if (!file) return;
   avatarSaving.value = true;
   try {
-    const result = await window.electronAPI.uploadAccountAvatar(await file.arrayBuffer());
+    const result = await electronAPI.uploadAccountAvatar(await file.arrayBuffer());
     if (result.canceled) return;
     userStore.setSession(result.session);
     window.$message.success("头像已更新");

@@ -1,6 +1,7 @@
 import { ProtocolError } from "./protocol";
 import type { NotificationActionState } from "../types/notification";
 import { getUserErrorMessage } from "../utils/userErrorMessage";
+import electronAPI from "@/utils/electron";
 
 const inFlightCredentials = new Set<string>();
 
@@ -66,7 +67,7 @@ export async function executeAppeal20028Action(
   });
 
   try {
-    const res = await window.electronAPI.appealNotification20028(credentialId, notificationId);
+    const res = await electronAPI.appealNotification20028(credentialId, notificationId);
     if (res?.passed || res?.enabled) {
       window.$message?.success(res.message || "验证通过，凭据已恢复启用");
       const serverState = res.actionState;

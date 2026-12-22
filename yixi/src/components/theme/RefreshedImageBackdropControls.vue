@@ -86,6 +86,7 @@ import AppImageCenterModal from "@/components/common/AppImageCenterModal.vue";
 import { pickAndEditImages } from "@/components/imageEditor/useImageEditor";
 import SettingAdjustment from "@/components/setting/SettingAdjustment.vue";
 import { useImageManager } from "@/composables/useImageManager";
+import electronAPI from "@/utils/electron";
 
 withDefaults(
   defineProps<{
@@ -122,7 +123,7 @@ async function handleSelectLocalImage(): Promise<void> {
   if (importing.value) return;
   importing.value = true;
   try {
-    if (window.electronAPI?.importBackgroundImage) {
+    if (electronAPI?.importBackgroundImage) {
       const edited = await pickAndEditImages({
         maxCount: 1,
         allowAdd: false,
@@ -135,14 +136,14 @@ async function handleSelectLocalImage(): Promise<void> {
       if (!file.size || file.size > 32 * 1024 * 1024) {
         throw new Error("图片无效或超过安全上限");
       }
-      const url = await window.electronAPI.importBackgroundImage(await file.arrayBuffer());
+      const url = await electronAPI.importBackgroundImage(await file.arrayBuffer());
       await imageManager.addImage(url, file.name);
       emit("select-image", url);
       window.$message?.success("背景图片已更新");
       return;
     }
-    if (window.electronAPI?.selectBackgroundImage) {
-      const filePath = await window.electronAPI.selectBackgroundImage();
+    if (electronAPI?.selectBackgroundImage) {
+      const filePath = await electronAPI.selectBackgroundImage();
       if (filePath) {
         await imageManager.addImage(filePath);
         emit("select-image", filePath);

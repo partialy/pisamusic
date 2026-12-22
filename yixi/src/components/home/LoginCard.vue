@@ -98,6 +98,7 @@ import { NButton, NForm, NFormItem,  NInput, NTabPane, NTabs } from "naive-ui";
 import AccountSecurityDialog from "@/components/user/AccountSecurityDialog.vue";
 import { useUserStore } from "@/store";
 import { validateLoginUsername } from "@/types/account";
+import electronAPI from "@/utils/electron";
 
 type Purpose = "login" | "register";
 type AccountSession = Awaited<ReturnType<typeof window.electronAPI.getAccountSession>>;
@@ -117,7 +118,7 @@ let active = true;
 
 onMounted(async () => {
   try {
-    const notice = await window.electronAPI.getLoginPageNotice();
+    const notice = await electronAPI.getLoginPageNotice();
     if (active) loginNotice.value = notice;
   } catch {
     // 公告不可用时仍可登录。
@@ -149,7 +150,7 @@ async function sendCode(purpose: Purpose) {
   if (!assertEmail(email)) return;
   codeSending.value = purpose;
   try {
-    const result = await window.electronAPI.sendAccountEmailCode({ email, purpose });
+    const result = await electronAPI.sendAccountEmailCode({ email, purpose });
     startCountdown(purpose, result.nextSendAt);
     if (result.rateLimited) {
       window.$message.warning(getUserErrorMessage(result.message || "验证码发送过于频繁，请稍后再试"));
@@ -170,7 +171,7 @@ async function loginByPassword() {
     return;
   }
   await runAuth(() =>
-    window.electronAPI.loginAccountByPassword({
+    electronAPI.loginAccountByPassword({
       identifier,
       password: passwordForm.password,
     })
@@ -185,7 +186,7 @@ async function loginByCode() {
     return;
   }
   await runAuth(() =>
-    window.electronAPI.loginAccountByCode({
+    electronAPI.loginAccountByCode({
       email,
       code: codeForm.code.trim(),
     })
@@ -214,7 +215,7 @@ async function register() {
     return;
   }
   await runAuth(() =>
-    window.electronAPI.registerAccount({
+    electronAPI.registerAccount({
       email,
       username,
       password: registerForm.password,
@@ -231,7 +232,7 @@ async function runAuth(request: () => Promise<AccountSession>) {
     userStore.setSession(session);
     window.$message.success("登录成功");
     window.$modal.destroyAll();
-    void window.electronAPI.syncNow();
+    void electronAPI.syncNow();
   } catch (error) {
     window.$message.error(getUserErrorMessage(error));
   } finally {

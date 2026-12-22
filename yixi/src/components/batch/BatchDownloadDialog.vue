@@ -44,6 +44,7 @@ import { getQualityAccessLevel, normalizeQualityKeyForAccess } from "@/musicQual
 import { useAudioStore, useRuntimeConfigStore, useUserStore } from "@/store";
 import { useSettingStore } from "@/store/settingStore";
 import { captureLibraryRevision, isCurrentLibraryRevision, onLibraryIdentityChanged } from "@/utils/libraryIdentity";
+import electronAPI from "@/utils/electron";
 const show = ref(false), submitting = ref(false), directory = ref(""), message = ref(""), largeConfirmed = ref(false);
 const quotaModalShow = ref(false), quotaExceededResult = ref<SongDownloadQuotaAcquireResult | null>(null);
 const targets = ref<Song[]>([]);
@@ -135,7 +136,7 @@ async function loadQualities() {
 }
 function close(next: boolean) { if (!next && !submitting.value) { generation++; show.value = false; } }
 async function chooseDirectory() {
-  const selected = await window.electronAPI.selectDirectory("选择批量下载目录");
+  const selected = await electronAPI.selectDirectory("选择批量下载目录");
   if (selected && show.value && isCurrentLibraryRevision(revision)) { directory.value = selected; await settings.updateDownloadDirectory(selected); }
 }
 async function enqueue() {

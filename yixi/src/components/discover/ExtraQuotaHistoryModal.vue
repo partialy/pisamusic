@@ -22,6 +22,7 @@ import { NButton } from "naive-ui";
 import AppModal from "@/components/common/AppModal.vue";
 import { useUserStore } from "@/store";
 import { extraQuotaSourceLabel, type ExtraQuotaLog } from "@/types/discoverNative";
+import electronAPI from "@/utils/electron";
 const props = defineProps<{show: boolean; balance: number | null; revision: number}>();
 const emit = defineEmits<{"update:show": [value: boolean]}>();
 const user = useUserStore();
@@ -43,13 +44,13 @@ async function load() {
   loading.value = true; error.value = "";
   try {
     if (props.balance === null) {
-      void window.electronAPI.getCheckinStatus().then((status) => {
+      void electronAPI.getCheckinStatus().then((status) => {
         if (ticket === generation && status && typeof status.extraRemaining === "number") {
           fetchedBalance.value = status.extraRemaining;
         }
       }).catch(() => undefined);
     }
-    const page = await window.electronAPI.getExtraQuotaHistory({offset, limit: 20});
+    const page = await electronAPI.getExtraQuotaHistory({offset, limit: 20});
     if (ticket !== generation) return;
     rows.value.push(...page.list); offset += page.list.length;
     more.value = page.hasMore && page.list.length > 0;

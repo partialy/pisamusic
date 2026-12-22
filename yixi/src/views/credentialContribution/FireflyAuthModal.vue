@@ -232,6 +232,7 @@ import {
   isValidQrDataUrl,
   validateConsentBeforeStart,
 } from "./fireflyRules";
+import electronAPI from "@/utils/electron";
 
 defineOptions({ name: "FireflyAuthModal" });
 
@@ -249,7 +250,7 @@ const emit = defineEmits<{
 }>();
 
 const user = useUserStore();
-const api = window.electronAPI;
+const api = electronAPI;
 
 const localCaps = ref<ContributionCapabilities | undefined>(props.capabilities);
 const loadingCaps = ref(false);

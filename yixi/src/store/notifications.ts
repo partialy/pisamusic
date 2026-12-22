@@ -6,6 +6,7 @@ import type {
   NotificationListItem,
 } from "@/types/notification";
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
+import electronAPI from "@/utils/electron";
 
 export type NotificationFilterCategory = NotificationCategory | "all";
 
@@ -70,7 +71,7 @@ export const useNotificationStore = defineStore("notifications", () => {
   async function refreshSummary(fresh = true) {
     const rev = sessionRevision;
     try {
-      const summary = await window.electronAPI.getNotificationSummary(fresh);
+      const summary = await electronAPI.getNotificationSummary(fresh);
       if (rev !== sessionRevision) return;
       unreadCount.value = Number(summary?.unreadCount) || 0;
       latestAt.value = summary?.latestAt ?? null;
@@ -91,7 +92,7 @@ export const useNotificationStore = defineStore("notifications", () => {
     const rev = sessionRevision;
     const offset = reset ? 0 : items.value.length;
     try {
-      const res = await window.electronAPI.listNotifications({
+      const res = await electronAPI.listNotifications({
         offset,
         limit: 20,
         category: category.value,
@@ -173,7 +174,7 @@ export const useNotificationStore = defineStore("notifications", () => {
       markingReadIds.add(id);
     }
     try {
-      const loaded = await window.electronAPI.getNotificationDetail(id, shouldMarkRead);
+      const loaded = await electronAPI.getNotificationDetail(id, shouldMarkRead);
       if (rev !== sessionRevision) return;
       const latestTarget = items.value.find((item) => item.id === id);
       const wasUnread = latestTarget ? !latestTarget.read : false;
@@ -206,7 +207,7 @@ export const useNotificationStore = defineStore("notifications", () => {
     markingAll.value = true;
     const rev = sessionRevision;
     try {
-      const res = await window.electronAPI.markAllNotificationsRead(category.value);
+      const res = await electronAPI.markAllNotificationsRead(category.value);
       if (rev !== sessionRevision) return;
       unreadCount.value = res.unreadCount;
       latestAt.value = res.latestAt;

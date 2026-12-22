@@ -62,6 +62,7 @@ import SettingSection from "../SettingSection.vue";
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { NButton, NIcon, NPopconfirm } from "naive-ui";
 import { CloudUpload, LockKeyhole } from "lucide-vue-next";
+import electronAPI from "@/utils/electron";
 
 defineOptions({ name: "FaultReportSection" });
 
@@ -98,14 +99,14 @@ const submitText = computed(() => {
   return "暂无待上报信息";
 });
 
-onMounted(()=>{void loadStats();accountCleanup=window.electronAPI.onAccountIdentityChanged?.(()=>{loggedIn.value=false;void loadStats();});});
+onMounted(()=>{void loadStats();accountCleanup=electronAPI.onAccountIdentityChanged?.(()=>{loggedIn.value=false;void loadStats();});});
 onUnmounted(()=>accountCleanup?.());
 
 async function loadStats() {
   loading.value = true;
   loadError.value = "";
   try {
-    const [report,diagnostic]=await Promise.all([window.electronAPI.getFaultReportStats(),window.electronAPI.getClientLogStats()]);stats.value=report;loggedIn.value=diagnostic.loggedIn;
+    const [report,diagnostic]=await Promise.all([electronAPI.getFaultReportStats(),electronAPI.getClientLogStats()]);stats.value=report;loggedIn.value=diagnostic.loggedIn;
   } catch (error) {
     loadError.value = getUserErrorMessage(error);
   } finally {
@@ -117,7 +118,7 @@ async function submitReport() {
   if (!canSubmit.value) return;
   submitting.value = true;
   try {
-    const result = await window.electronAPI.submitPendingFaultReport();
+    const result = await electronAPI.submitPendingFaultReport();
     const traceCount = result.uploadedTraceCount ?? 0;
     const summaryParts: string[] = [];
     if (result.receivedCount > 0) summaryParts.push(`${result.receivedCount} 条故障信息`);

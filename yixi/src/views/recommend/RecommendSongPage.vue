@@ -124,6 +124,7 @@ import {
   queryString,
   type RecommendSongType,
 } from "./recommendSources";
+import electronAPI from "@/utils/electron";
 
 const route = useRoute();
 const playbackCommands = usePlaybackCommands();
@@ -175,7 +176,7 @@ async function loadSongs() {
     if (request !== revision) return;
     songs.value = [];
     window.$message?.warning(`${pageTitle.value}加载失败`);
-    void window.electronAPI.reportError(error, {
+    void electronAPI.reportError(error, {
       scope: "recommend",
       action: "loadSongs",
       type: sourceType.value,

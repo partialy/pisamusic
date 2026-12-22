@@ -107,6 +107,7 @@ import {
 } from "lucide-vue-next";
 import { useImStore } from "@/store";
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
+import electronAPI from "@/utils/electron";
 
 defineOptions({ name: "ImImageViewerModal" });
 
@@ -215,7 +216,7 @@ async function handleSaveAs() {
   if (!url || saving.value) return;
   saving.value = true;
   try {
-    const res = await window.electronAPI.handleImAttachmentFileAction({
+    const res = await electronAPI.handleImAttachmentFileAction({
       url,
       fileName: msg.payload?.fileName || `image_${msg.seq || Date.now()}.png`,
       fileId: msg.payload?.fileId,

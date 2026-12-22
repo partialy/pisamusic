@@ -162,6 +162,7 @@ import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import { useDiscoverStore, useQaStore, useUserStore } from "@/store";
 import type { CheckinStatus } from "@/types/discoverNative";
 import type { QaDiscoverTab } from "@/types/qa";
+import electronAPI from "@/utils/electron";
 
 defineOptions({ name: "Discover" });
 
@@ -328,7 +329,7 @@ function handleCheckinStatusChange(status: CheckinStatus | null) {
 async function refreshCheckinBadgeSilently() {
   const ticket = ++checkinBadgeTicket;
   try {
-    const status = await window.electronAPI.getCheckinStatus();
+    const status = await electronAPI.getCheckinStatus();
     if (ticket !== checkinBadgeTicket) return;
     handleCheckinStatusChange(status);
   } catch {

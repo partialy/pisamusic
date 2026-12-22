@@ -264,6 +264,7 @@ import { defaultSongCover, getSongCover } from '@/utils/common';
 import { fromListenTogetherSong } from '@/listenTogether/listenTogetherSong';
 import { usePlaybackCommands } from '@/listenTogether/playbackCommands';
 import {captureLibraryRevision,isCurrentLibraryRevision,onLibraryIdentityChanged} from '@/utils/libraryIdentity';
+import electronAPI from "@/utils/electron";
 
 const props = withDefaults(defineProps<{
     variant?: 'default' | 'player'
@@ -324,7 +325,7 @@ async function openHistory(){
     if(listenTogether.enabled)return;
     try {
         const rev=await captureLibraryRevision();
-        const list=await window.electronAPI.listQueueHistory(rev);
+        const list=await electronAPI.listQueueHistory(rev);
         if(!isCurrentLibraryRevision(rev))return;
         historyRevision=rev;history.value=list;historyVisible.value=true;expandedHistory.value='';
     } catch {window.$message?.warning?.('加载历史队列失败，请重试');}
@@ -370,7 +371,7 @@ function confirmClearHistory(){
 }
 async function clearHistory(){
     const rev=historyRevision;if(!isCurrentLibraryRevision(rev))return;
-    try {await window.electronAPI.clearQueueHistory(rev);if(isCurrentLibraryRevision(rev))history.value=[];}
+    try {await electronAPI.clearQueueHistory(rev);if(isCurrentLibraryRevision(rev))history.value=[];}
     catch{window.$message?.warning?.('清空历史失败，请重试');}
 }
 function confirmDeleteHistory(id:string){
@@ -378,7 +379,7 @@ function confirmDeleteHistory(id:string){
 }
 async function deleteHistory(id:string){
     const rev=historyRevision;if(!isCurrentLibraryRevision(rev))return;
-    try{await window.electronAPI.deleteQueueHistory(id,rev);if(isCurrentLibraryRevision(rev))history.value=history.value.filter(item=>item.id!==id);}
+    try{await electronAPI.deleteQueueHistory(id,rev);if(isCurrentLibraryRevision(rev))history.value=history.value.filter(item=>item.id!==id);}
     catch{window.$message?.warning?.('删除历史失败，请重试');}
 }
 function formatPosition(seconds:number){

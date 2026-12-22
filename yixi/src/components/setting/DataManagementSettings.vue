@@ -23,7 +23,8 @@ import {ref,onMounted,onUnmounted} from "vue";
 import {NButton,NPopconfirm,NSpace,useMessage} from "naive-ui";
 import SettingSection from "./SettingSection.vue";
 import type {LibraryBackupPreview,LibraryBackupCounts} from "@/settings/dataManagementTypes";
-const message=useMessage(),api=window.electronAPI,busy=ref(false),error=ref(""),preview=ref<LibraryBackupPreview|null>(null),counts=ref<(LibraryBackupCounts&{identityRevision:number})|null>(null);
+import electronAPI from "@/utils/electron";
+const message=useMessage(),api=electronAPI,busy=ref(false),error=ref(""),preview=ref<LibraryBackupPreview|null>(null),counts=ref<(LibraryBackupCounts&{identityRevision:number})|null>(null);
 let generation=0,stop:(()=>void)|undefined;
 async function load(){const g=++generation;try{const next=await api.getLibraryBackupCounts();if(g===generation)counts.value=next;}catch{if(g===generation){counts.value=null;error.value="无法读取本地音乐库统计";}}}
 async function run(action:()=>Promise<void>){if(busy.value)return;busy.value=true;error.value="";try{await action();}catch{error.value="操作失败：请确认当前账号、备份格式及文件权限；清理前需要完成同步。";message.error(error.value);}finally{busy.value=false;}}

@@ -15,6 +15,7 @@ import { confirmAnnouncementRead, isAnnouncementRead, loadAnnouncementReadState 
 import { showLimitedWarning } from "@/utils/limitedMessage";
 import { useStartupPopupGate } from "@/composables/useStartupPopupGate";
 import { AnnouncementAutoPopupScheduler } from "@/composables/startupPopupArbitration";
+import electronAPI from "@/utils/electron";
 
 const AUTO_POPUP_SESSION_KEY = "home-announcement-auto-popup-shown";
 const announcement = ref<Announcement | null>(null);
@@ -39,7 +40,7 @@ const autoPopupScheduler = new AnnouncementAutoPopupScheduler({
     hotRefreshPending.value = false;
     sessionStorage.setItem(AUTO_POPUP_SESSION_KEY, "1");
     showLimitedWarning("公告加载失败");
-    void window.electronAPI.reportError(error, {
+    void electronAPI.reportError(error, {
       scope: "startup",
       action: "fetchLatestAnnouncement",
     });
@@ -49,7 +50,7 @@ const autoPopupScheduler = new AnnouncementAutoPopupScheduler({
 async function loadLatestAnnouncement(): Promise<(() => void) | null> {
   const [, list] = await Promise.all([
     loadAnnouncementReadState(),
-    window.electronAPI.getAnnouncements(),
+    electronAPI.getAnnouncements(),
   ]);
   const notices = Array.isArray(list)
     ? list.map((notice) => ({ ...notice, content: normalizeAnnouncementContent(notice.content) }))

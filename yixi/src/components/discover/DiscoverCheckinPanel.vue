@@ -91,6 +91,7 @@ import type { CheckinRewardItem, CheckinStatus } from "@/types/discoverNative";
 import AppModal from "@/components/common/AppModal.vue";
 import CheckinHistoryModal from "@/components/discover/CheckinHistoryModal.vue";
 import ExtraQuotaHistoryModal from "@/components/discover/ExtraQuotaHistoryModal.vue";
+import electronAPI from "@/utils/electron";
 
 defineOptions({ name: "DiscoverCheckinPanel" });
 
@@ -166,7 +167,7 @@ async function refresh() {
   loading.value = true;
   error.value = "";
   try {
-    const data = await window.electronAPI.getCheckinStatus();
+    const data = await electronAPI.getCheckinStatus();
     if (ticket === request) {
       status.value = data;
       emit("statusChange", data);
@@ -196,7 +197,7 @@ async function checkin() {
   const ticket = generation;
   submitting.value = true;
   try {
-    const result = await window.electronAPI.submitCheckin();
+    const result = await electronAPI.submitCheckin();
     if (ticket !== generation) return;
     window.$message?.success?.(result.reward?.label || "签到成功");
     status.value = {
@@ -209,7 +210,7 @@ async function checkin() {
     if (ticket === generation) revision.value++;
     if (ticket === generation && (result.reward?.vipDays ?? result.todayReward?.vipDays ?? 0) > 0) {
       try {
-        const session = await window.electronAPI.refreshAccountSession({ forceNetwork: true });
+        const session = await electronAPI.refreshAccountSession({ forceNetwork: true });
         if (ticket === generation) user.applySession(session);
       } catch {
         // 个人权益稍后刷新

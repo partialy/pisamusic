@@ -16,6 +16,7 @@ import { NButton } from "naive-ui";
 import { BookOpen } from "lucide-vue-next";
 import AppModal from "@/components/common/AppModal.vue";
 import { redemptionRuleLines } from "@/utils/redemptionRules";
+import electronAPI from "@/utils/electron";
 const props = defineProps<{ show: boolean }>();
 const emit = defineEmits<{ "update:show": [boolean]; afterLeave: [] }>();
 const rules = ref<string[]>([]);
@@ -28,7 +29,7 @@ async function load() {
   loading.value = true;
   error.value = false;
   try {
-    const raw = await window.electronAPI.getRedeemRule();
+    const raw = await electronAPI.getRedeemRule();
     if (request === generation && props.show) rules.value = redemptionRuleLines(raw);
   } catch { if (request === generation && props.show) error.value = true; }
   finally { if (request === generation) loading.value = false; }

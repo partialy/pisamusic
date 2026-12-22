@@ -65,6 +65,7 @@ import {
   queryString,
   type RecommendPlaylistType,
 } from "./recommendSources";
+import electronAPI from "@/utils/electron";
 
 type PlaylistFilter = "recommend" | "hot" | "new";
 
@@ -96,7 +97,7 @@ async function loadPlaylists() {
   } catch (error) {
     playlists.value = [];
     window.$message?.warning(`${pageTitle.value}加载失败`);
-    void window.electronAPI.reportError(error, {
+    void electronAPI.reportError(error, {
       scope: "recommend",
       action: "loadPlaylists",
       type: sourceType.value,
@@ -142,7 +143,7 @@ async function handleRandomPlay() {
     playbackCommands.playAll(songs);
   } catch (error) {
     window.$message?.warning("随机播放失败");
-    void window.electronAPI.reportError(error, {
+    void electronAPI.reportError(error, {
       scope: "recommend",
       action: "randomPlayPlaylist",
       playlistId: playlist.id,
