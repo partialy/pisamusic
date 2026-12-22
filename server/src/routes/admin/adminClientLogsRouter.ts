@@ -8,6 +8,10 @@ import {
 } from "../../config/clientLoggingPolicy";
 import {
   appendClientLogAudit,
+  clearClientLogBatches,
+  clearClientLogEvents,
+  deleteClientLogBatchesByIds,
+  deleteClientLogEventsByIds,
   executeClientLogCleanup,
   getClientLogOverview,
   previewClientLogCleanup,
@@ -87,6 +91,86 @@ adminClientLogsRouter.get("/batches", async (req, res) => {
     return res.json(ok(result));
   } catch (e) {
     return res.status(500).json(fail(e instanceof Error ? e.message : "查询上报记录失败", 500));
+  }
+});
+
+adminClientLogsRouter.delete("/events/:id", async (req, res) => {
+  try {
+    const admin = getAdminAuth(req);
+    const id = String(req.params.id ?? "").trim();
+    if (!id) return res.status(400).json(fail("日志 ID 不能为空", 400));
+    const result = await deleteClientLogEventsByIds([id]);
+    await appendClientLogAudit(admin.username, "delete_logs", `删除单条诊断日志 (${id})，共 ${result.deletedCount} 条`, { ids: [id], deletedCount: result.deletedCount });
+    return res.json(ok(result, "日志已删除"));
+  } catch (e) {
+    return res.status(500).json(fail(e instanceof Error ? e.message : "删除日志失败", 500));
+  }
+});
+
+adminClientLogsRouter.post("/events/batch-delete", async (req, res) => {
+  try {
+    const admin = getAdminAuth(req);
+    const body = (req.body ?? {}) as { ids?: unknown };
+    const ids = Array.isArray(body.ids) ? body.ids.map((v) => String(v ?? "").trim()).filter(Boolean) : [];
+    if (!ids.length) return res.status(400).json(fail("请至少选择一条要删除的日志", 400));
+    if (ids.length > 500) return res.status(400).json(fail("单次最多批量删除 500 条日志", 400));
+    const result = await deleteClientLogEventsByIds(ids);
+    await appendClientLogAudit(admin.username, "delete_logs", `批量删除诊断日志 ${result.deletedCount} 条`, { requestedCount: ids.length, deletedCount: result.deletedCount });
+    return res.json(ok(result, `已删除 ${result.deletedCount} 条诊断日志`));
+  } catch (e) {
+    return res.status(500).json(fail(e instanceof Error ? e.message : "批量删除日志失败", 500));
+  }
+});
+
+adminClientLogsRouter.post("/events/clear", async (req, res) => {
+  try {
+    const admin = getAdminAuth(req);
+    const body = (req.body ?? {}) as { category?: unknown };
+    const category = typeof body.category === "string" && body.category.trim() ? body.category.trim() : undefined;
+    const result = await clearClientLogEvents({ category });
+    await appendClientLogAudit(admin.username, "clear_logs", `清空 ${category ?? "全部"} 诊断日志 ${result.deletedCount} 条`, { category: category ?? "all", deletedCount: result.deletedCount });
+    return res.json(ok(result, `已清空 ${result.deletedCount} 条诊断日志`));
+  } catch (e) {
+    return res.status(500).json(fail(e instanceof Error ? e.message : "清空日志失败", 500));
+  }
+});
+
+adminClientLogsRouter.delete("/batches/:batchId", async (req, res) => {
+  try {
+    const admin = getAdminAuth(req);
+    const batchId = String(req.params.batchId ?? "").trim();
+    if (!batchId) return res.status(400).json(fail("批次 ID 不能为空", 400));
+    const result = await deleteClientLogBatchesByIds([batchId]);
+    await appendClientLogAudit(admin.username, "delete_batches", `删除单条上报批次 (${batchId})，共 ${result.deletedCount} 条`, { batchIds: [batchId], deletedCount: result.deletedCount });
+    return res.json(ok(result, "上报记录已删除"));
+  } catch (e) {
+    return res.status(500).json(fail(e instanceof Error ? e.message : "删除上报记录失败", 500));
+  }
+});
+
+adminClientLogsRouter.post("/batches/batch-delete", async (req, res) => {
+  try {
+    const admin = getAdminAuth(req);
+    const body = (req.body ?? {}) as { batchIds?: unknown };
+    const batchIds = Array.isArray(body.batchIds) ? body.batchIds.map((v) => String(v ?? "").trim()).filter(Boolean) : [];
+    if (!batchIds.length) return res.status(400).json(fail("请至少选择一条要删除的上报记录", 400));
+    if (batchIds.length > 500) return res.status(400).json(fail("单次最多批量删除 500 条上报记录", 400));
+    const result = await deleteClientLogBatchesByIds(batchIds);
+    await appendClientLogAudit(admin.username, "delete_batches", `批量删除上报记录 ${result.deletedCount} 条`, { requestedCount: batchIds.length, deletedCount: result.deletedCount });
+    return res.json(ok(result, `已删除 ${result.deletedCount} 条上报记录`));
+  } catch (e) {
+    return res.status(500).json(fail(e instanceof Error ? e.message : "批量删除上报记录失败", 500));
+  }
+});
+
+adminClientLogsRouter.post("/batches/clear", async (req, res) => {
+  try {
+    const admin = getAdminAuth(req);
+    const result = await clearClientLogBatches();
+    await appendClientLogAudit(admin.username, "clear_batches", `清空全部上报记录 ${result.deletedCount} 条`, { deletedCount: result.deletedCount });
+    return res.json(ok(result, `已清空 ${result.deletedCount} 条上报记录`));
+  } catch (e) {
+    return res.status(500).json(fail(e instanceof Error ? e.message : "清空上报记录失败", 500));
   }
 });
 

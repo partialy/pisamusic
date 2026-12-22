@@ -66,8 +66,6 @@ const ImInboxPage = lazy(() => import("./pages/ImInboxPage"));
 const ListenTogetherManagementPage = lazy(() => import("./pages/ListenTogetherManagementPage"));
 const ClientLogOverviewPage = lazy(() => import("./pages/clientLogs/ClientLogOverviewPage"));
 const ClientDiagnosticLogsPage = lazy(() => import("./pages/clientLogs/ClientDiagnosticLogsPage"));
-const ClientFaultDiagnosticsPage = lazy(() => import("./pages/clientLogs/ClientFaultDiagnosticsPage"));
-const ClientLogBatchesPage = lazy(() => import("./pages/clientLogs/ClientLogBatchesPage"));
 const ClientLogConfigPage = lazy(() => import("./pages/clientLogs/ClientLogConfigPage"));
 
 function LegacyAdminPageRedirect({ legacy }: { legacy: typeof LEGACY_ADMIN_PAGE_TABS[number] }) {
@@ -185,8 +183,6 @@ export default function App() {
               <Route path="/feedback" element={<FeedbackPage />} />
               <Route path="/client-logs/overview" element={<ClientLogOverviewPage />} />
               <Route path="/client-logs/diagnostics" element={<ClientDiagnosticLogsPage />} />
-              <Route path="/client-logs/faults" element={<ClientFaultDiagnosticsPage />} />
-              <Route path="/client-logs/batches" element={<ClientLogBatchesPage />} />
               <Route path="/client-logs/config" element={<ClientLogConfigPage />} />
 
               <Route path="/system/basic" element={<SystemBasicsPage />} />

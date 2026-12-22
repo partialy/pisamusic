@@ -10,7 +10,7 @@ const initials: Record<AdminRouteKey, string> = {
   content: "nryxy", appShare: "appfx", sidebarMenus: "clcd", playerThemes: "bfqzt 播放器皮肤 主题包 上传 可视化搭配 星球星轨", lyricFonts: "gczt 歌词字体 字体库 ttf otf 上传", businessPages: "ywym H5配置 H5配置管理 业务页面",
   redemptionCodes: "dhmgl", checkin: "qdgl", websiteRecords: "gwjl",
   appShareRecords: "fxjl", songDownloads: "gqxz", extraQuotaLedger: "yjcsls 永久次数流水", feedback: "fkgl",
-  faultReports: "gzgl", clientLogOverview: "rzgl 客户端日志 概览", clientDiagnosticLogs: "zdrz 诊断日志 播放 下载 搜索 网络 系统 webview",
+  faultReports: "gzgl", clientLogOverview: "rzgl 客户端日志 概览", clientDiagnosticLogs: "zdrz 诊断日志 全部 网络请求 代码报错 播放错误 下载错误 上报记录 故障 崩溃",
   clientFaultDiagnostics: "gzzd 故障诊断 崩溃 换源", clientLogBatches: "sbjl 上报记录 批次", clientLogConfig: "rzpz 日志配置 策略 清理", systemBasics: "jcpz 应用基础", systemAvailability: "yykyx", systemEmail: "yjfw",
   systemBootstrap: "qdygx", h5ApiProxy: "h5qqdl", systemFeedbackForm: "fkbdpz",
   systemDiscover: "fxypz", systemGateway: "wgydd", encryption: "jmbmd",
