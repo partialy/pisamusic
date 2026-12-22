@@ -19,6 +19,7 @@
 - 各模块详细规则维护在对应文件；此入口只更新职责与路径。
 - Gitee Go 和 GitHub Actions 共用 [部署脚本](../deploy/deploy-server.sh)。数据库备份由宝塔计划任务独立执行，发布脚本保留产物快照供探活失败时回滚。
 
+- MySQL 连接池的预处理语句缓存上限见 [数据库运行规范](agents/RUNTIME.md)。
 - 数据库升级与版本校验 V2：沿用现有版本账本，FAST/FULL、CLI 和 Admin 检查入口见 [Schema V2](apidoc/databaseMigration/schema.md)。
 
 - 功能分离部署 V1：主机/从机内网 HTTP 注册与取链调度，参见 [节点管理](apidoc/admin/nodes.md)。
