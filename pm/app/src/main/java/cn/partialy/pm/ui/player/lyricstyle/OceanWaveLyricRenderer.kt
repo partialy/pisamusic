@@ -2,6 +2,7 @@ package cn.partialy.pm.ui.player.lyricstyle
 
 import android.graphics.Canvas
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Shader
@@ -22,6 +23,12 @@ import kotlin.math.sin
 internal class OceanWaveLyricRenderer : LyricEffectRenderer {
     private val visibleBounds = android.graphics.Rect()
     private val ribbonPath = Path()
+    private val ribbonMatrix = Matrix()
+    private var activeRibbonShader: LinearGradient? = null
+    private var idleRibbonShader: LinearGradient? = null
+    private var cachedGlowColor = 0
+    private var cachedCrestColor = 0
+    private var cachedRibbonRatio = -1f
     private val ribbonPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
@@ -141,32 +148,16 @@ internal class OceanWaveLyricRenderer : LyricEffectRenderer {
         val ribbonBaseY = row.baselineY + max(7f * frame.density, frame.paint.textSize * 0.24f)
         val ribbonLift = min(8f * frame.density, style.jumpHeightDp * frame.density * 0.58f)
 
-        val colors: IntArray
-        val stops: FloatArray
+        val ribbonShader: LinearGradient
         if (rowWaveActive) {
             val ratio = ((crestX - ribbonLeft) / max(1f, ribbonRight - ribbonLeft)).coerceIn(0.08f, 0.92f)
-            colors = intArrayOf(
-                colorWithAlpha(style.glowColorArgb, 0f),
-                colorWithAlpha(style.glowColorArgb, 0.28f),
-                colorWithAlpha(style.crestColorArgb, 0.92f),
-                colorWithAlpha(style.glowColorArgb, 0.28f),
-                colorWithAlpha(style.glowColorArgb, 0f),
-            )
-            stops = floatArrayOf(
-                0f,
-                max(0f, ratio - 0.22f),
-                ratio,
-                min(1f, ratio + 0.22f),
-                1f,
-            )
+            ribbonShader = ensureActiveRibbonShader(style.glowColorArgb, style.crestColorArgb, ratio)
         } else {
-            colors = intArrayOf(
-                colorWithAlpha(style.glowColorArgb, 0f),
-                colorWithAlpha(style.glowColorArgb, 0.24f),
-                colorWithAlpha(style.glowColorArgb, 0f),
-            )
-            stops = floatArrayOf(0f, 0.5f, 1f)
+            ribbonShader = ensureIdleRibbonShader(style.glowColorArgb)
         }
+        ribbonMatrix.setScale(ribbonRight - ribbonLeft, 1f)
+        ribbonMatrix.postTranslate(ribbonLeft, 0f)
+        ribbonShader.setLocalMatrix(ribbonMatrix)
 
         ribbonPath.reset()
         val stepPx = max(3f, 3.5f * frame.density)
@@ -192,7 +183,7 @@ internal class OceanWaveLyricRenderer : LyricEffectRenderer {
         }
 
         ribbonPaint.strokeWidth = (frame.paint.textSize * 0.055f).coerceIn(1.5f * frame.density, 2.6f * frame.density)
-        ribbonPaint.shader = LinearGradient(ribbonLeft, 0f, ribbonRight, 0f, colors, stops, Shader.TileMode.CLAMP)
+        ribbonPaint.shader = ribbonShader
         if (rowWaveActive) {
             ribbonPaint.setShadowLayer(RIBBON_GLOW_DP * frame.density, 0f, 0f, colorWithAlpha(style.glowColorArgb, 0.8f))
         } else {
@@ -238,6 +229,59 @@ internal class OceanWaveLyricRenderer : LyricEffectRenderer {
         val c0 = rowGlyphs[lo].x + rowGlyphs[lo].width / 2f
         val c1 = rowGlyphs[lo + 1].x + rowGlyphs[lo + 1].width / 2f
         return c0 * (1f - frac) + c1 * frac
+    }
+
+    private fun ensureActiveRibbonShader(glowColor: Int, crestColor: Int, ratio: Float): LinearGradient {
+        val quantizedRatio = (ratio * 50f).toInt() / 50f
+        val current = activeRibbonShader
+        if (current != null &&
+            cachedGlowColor == glowColor &&
+            cachedCrestColor == crestColor &&
+            cachedRibbonRatio == quantizedRatio
+        ) {
+            return current
+        }
+        val colors = intArrayOf(
+            colorWithAlpha(glowColor, 0f),
+            colorWithAlpha(glowColor, 0.28f),
+            colorWithAlpha(crestColor, 0.92f),
+            colorWithAlpha(glowColor, 0.28f),
+            colorWithAlpha(glowColor, 0f),
+        )
+        val stops = floatArrayOf(
+            0f,
+            max(0f, quantizedRatio - 0.22f),
+            quantizedRatio,
+            min(1f, quantizedRatio + 0.22f),
+            1f,
+        )
+        return LinearGradient(0f, 0f, 1f, 0f, colors, stops, Shader.TileMode.CLAMP).also {
+            activeRibbonShader = it
+            cachedGlowColor = glowColor
+            cachedCrestColor = crestColor
+            cachedRibbonRatio = quantizedRatio
+        }
+    }
+
+    private fun ensureIdleRibbonShader(glowColor: Int): LinearGradient {
+        val current = idleRibbonShader
+        if (current != null && cachedGlowColor == glowColor) return current
+        val colors = intArrayOf(
+            colorWithAlpha(glowColor, 0f),
+            colorWithAlpha(glowColor, 0.24f),
+            colorWithAlpha(glowColor, 0f),
+        )
+        return LinearGradient(0f, 0f, 1f, 0f, colors, floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP).also {
+            idleRibbonShader = it
+            cachedGlowColor = glowColor
+        }
+    }
+
+    override fun release() {
+        activeRibbonShader = null
+        idleRibbonShader = null
+        cachedRibbonRatio = -1f
+        ribbonPaint.shader = null
     }
 
     internal data class WaveState(val waveIndex: Float, val lineModeLitLimit: Float)
