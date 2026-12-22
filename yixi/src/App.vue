@@ -66,6 +66,7 @@
             <ImChatModal />
             <ImImageViewerModal />
             <NotificationCenterDrawer />
+            <AppUpdateModal />
           </n-modal-provider>
         </n-message-provider>
       </n-notification-provider>
@@ -85,6 +86,8 @@ import { defineAsyncComponent, h, nextTick, onBeforeUnmount, ref, Transition, wa
 import { useRouter } from "vue-router";
 import PlayerBar from "./components/player/PlayerBar.vue";
 import GuestPlaybackQuotaModal from "./components/player/GuestPlaybackQuotaModal.vue";
+import AppUpdateModal from "./components/common/AppUpdateModal.vue";
+import { useAppUpdateDialog } from "./composables/useAppUpdateDialog";
 
 const RefreshedGlassFilterDefs = defineAsyncComponent(
   () => import("./components/theme/RefreshedGlassFilterDefs.vue")
@@ -160,11 +163,8 @@ import { normalizeSong } from "./utils/song";
 import { setupPlaybackBridge, usePlaybackCommands } from "./listenTogether/playbackCommands";
 import { normalizeReleaseNotes, normalizeVersionLabel } from "./utils/updaterNotes";
 import {
-  requestBackupUpdateDownload,
-  requestUpdateDownload,
   syncUpdateDownloadMessage,
   updateDownloadPending,
-  updateDownloadRoute,
 } from "./utils/updaterDownload";
 import { openSharedMediaDetail } from "./share/mediaDetailRoute";
 import { executeDesktopAction } from "./action/desktopDispatcher";
@@ -476,113 +476,26 @@ function setupConceptVipListeners() {
 }
 
 function setupUpdaterNotifications() {
+  const { openUpdateModal, syncUpdateModalState } = useAppUpdateDialog();
   let lastNotifiedAvailableKey = "";
-  let availableNotification: ReturnType<typeof notification.info> | undefined;
-
-  const renderAvailableContent = (versionLabel: string, notes: string, backupAvailable: boolean) =>
-    h("div", { style: "display: grid; gap: 6px;" }, [
-      h("div", { style: "font-weight: 600;" }, `新版本 v${versionLabel} 已可用`),
-      ...(backupAvailable
-        ? [
-            h(
-              "div",
-              {
-                style: "font-size: 11.5px; line-height: 1.5; opacity: 0.72;",
-              },
-              "主线路采用海外存储节点，部分用户可能下载较慢。若更新较慢，点击“加速下载”按钮。",
-            ),
-          ]
-        : []),
-      h(
-        "div",
-        {
-          style:
-            "white-space: pre-wrap; max-height: 150px; overflow-y: auto; font-size: 12px; line-height: 1.55; opacity: 0.88;",
-        },
-        notes,
-      ),
-    ]);
 
   electronAPI.onUpdaterState?.((state) => {
     syncUpdateDownloadMessage(state);
+    syncUpdateModalState(state);
+
     if (state.status === "available") {
       if (state.manual) return;
       const versionLabel = normalizeVersionLabel(state.updateInfo?.version);
       const notes = normalizeReleaseNotes(state.updateInfo?.releaseNotes);
       const backupAvailable = Boolean(state.backupDownloadAvailable);
-      const notifyKey = `${versionLabel}:${notes}:${state.simulated ? "sim" : "real"}:${backupAvailable ? "1" : "0"}`;
+      const notifyKey = `${versionLabel}:${notes}:${state.simulated ? "sim" : "real"}:${backupAvailable ? "1" : "0"}:${state.forceUpdate ? "1" : "0"}`;
       if (notifyKey === lastNotifiedAvailableKey) return;
       lastNotifiedAvailableKey = notifyKey;
-
-      if (state.simulated) {
-        window.$notification.info({
-          title: `发现新版本 v${versionLabel}`,
-          content: () => renderAvailableContent(versionLabel, notes, backupAvailable),
-          duration: 10000,
-        });
-        return;
-      }
-      availableNotification?.destroy();
-      availableNotification = window.$notification.info({
-        title: state.forceUpdate ? `发现必须更新版本 v${versionLabel}` : `发现新版本 v${versionLabel}`,
-        content: () => renderAvailableContent(versionLabel, notes, backupAvailable),
-        duration: state.forceUpdate ? 0 : 10000,
-        action: () =>
-          h("div", { style: "display: flex; align-items: center; gap: 8px; flex-wrap: wrap;" }, [
-            h(
-              NButton,
-              {
-                size: "small",
-                type: "primary",
-                loading: updateDownloadPending.value && updateDownloadRoute.value !== "backup",
-                disabled: updateDownloadPending.value,
-                onClick: () => void requestUpdateDownload(),
-              },
-              { default: () => "下载更新" },
-            ),
-            ...(backupAvailable
-              ? [
-                  h(
-                    NButton,
-                    {
-                      size: "small",
-                      strong: true,
-                      style:
-                        "background: linear-gradient(135deg, #34d399 0%, #059669 100%); color: #fff; border: none;",
-                      loading: updateDownloadPending.value && updateDownloadRoute.value === "backup",
-                      disabled: updateDownloadPending.value && updateDownloadRoute.value === "backup",
-                      onClick: () => void requestBackupUpdateDownload(),
-                    },
-                    { default: () => "加速下载" },
-                  ),
-                ]
-              : []),
-          ]),
-      });
+      openUpdateModal(state);
     } else if (state.status === "downloaded") {
-      availableNotification?.destroy();
-      availableNotification = undefined;
-      const versionLabel = normalizeVersionLabel(state.updateInfo?.version);
-      window.$notification.success({
-        title: versionLabel !== "-" ? `新版本 v${versionLabel} 下载完成` : "更新下载完成",
-        content: "重启应用后将安装新版本",
-        duration: state.forceUpdate ? 0 : 10000,
-        action: () =>
-          h(
-            NButton,
-            {
-              size: "small",
-              type: "primary",
-              onClick: () => void electronAPI.quitAndInstallUpdate?.(),
-            },
-            { default: () => "立即重启安装" },
-          ),
-      });
+      openUpdateModal(state);
     } else if (state.status === "error") {
-      if (updateDownloadPending.value) {
-        availableNotification?.destroy();
-        availableNotification = undefined;
-      } else if (state.manual) {
+      if (!updateDownloadPending.value && state.manual) {
         window.$notification.warning({
           title: "检查更新失败",
           content: state.error || "请稍后重试",

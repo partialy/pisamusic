@@ -42,10 +42,14 @@ export function fileUsageText(file: FileRecordInfo): string {
   if (file.usageType === "player-theme") return "播放器主题";
   if (file.usageType === "faq-image") return "常见问题图片";
   if (file.usageType === "feedback-reply-image") return "反馈回复图片";
+  if (file.usageType === "update-icon") return "更新弹窗图标";
+  if (file.usageType === "update-preview") return "更新功能截图";
   return "发布安装包";
 }
 
 export function fileAssetTypeText(file: FileRecordInfo): string {
+  if (file.assetType === "icon") return "应用图标";
+  if (file.assetType === "preview") return "功能截图";
   if (file.assetType === "im-image") return "聊天图片";
   if (file.assetType === "im-file") return "聊天文件";
   if (file.assetType === "theme-package") return "主题包";

@@ -6,7 +6,7 @@ import {
   type ReleaseFileInfo,
 } from "../files/fileRecordStore";
 import type { ReleasePlatform } from "../system/systemConfigStore";
-import type { UpdateHistoryItem } from "./updateHistoryStore";
+import { parsePreviewImagesJson, type UpdateHistoryItem } from "./updateHistoryStore";
 
 export type UpdateHistoryQueryItem = UpdateHistoryItem & {
   createdAt: number;
@@ -22,6 +22,9 @@ type UpdateHistoryJoinedRow = {
   official_url: string;
   update_content: string;
   release_file_id: string | null;
+  app_name?: string | null;
+  app_icon_url?: string | null;
+  preview_images_json?: string | null;
   created_at: number;
   file_id: string | null;
   usage_type: string | null;
@@ -47,7 +50,7 @@ type UpdateHistoryJoinedRow = {
 
 const SELECT_HISTORY_JOINED_COLUMNS = `
   h.id, h.platform, h.version, h.update_time, h.force_update, h.download_url,
-  h.official_url, h.update_content, h.release_file_id, h.created_at,
+  h.official_url, h.update_content, h.release_file_id, h.app_name, h.app_icon_url, h.preview_images_json, h.created_at,
   f.id AS file_id, f.usage_type, f.owner_type, f.owner_user_id, f.owner_snapshot_json,
   f.platform AS file_platform, f.version AS file_version,
   f.asset_type, f.provider, f.bucket, f.object_key, f.hash, f.file_name, f.mime_type,
@@ -94,6 +97,9 @@ function mapJoinedRow(row: UpdateHistoryJoinedRow): UpdateHistoryQueryItem {
     downloadUrl: row.download_url,
     officialUrl: row.official_url,
     updateContent: row.update_content,
+    appName: row.app_name?.trim() || undefined,
+    appIconUrl: row.app_icon_url?.trim() || undefined,
+    previewImages: parsePreviewImagesJson(row.preview_images_json),
     releaseFileId: row.release_file_id ?? null,
     releaseFile: releaseFile ? { ...releaseFile, historyId: row.id } : null,
     createdAt: Number(row.created_at) || 0,

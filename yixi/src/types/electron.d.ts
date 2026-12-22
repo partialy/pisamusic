@@ -325,6 +325,11 @@ type UpdaterState = {
   simulated?: boolean;
   backupDownloadAvailable?: boolean;
   downloadRoute?: UpdaterDownloadRoute | null;
+  appName?: string;
+  appIconUrl?: string;
+  previewImages?: string[];
+  officialUrl?: string;
+  updateTime?: string;
 };
 
 type Announcement = import("./announcement").Announcement;

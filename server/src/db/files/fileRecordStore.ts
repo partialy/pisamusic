@@ -50,7 +50,7 @@ export type ReleaseFileInfo = {
   desktopUpdateAsset?: DesktopUpdateAssetInfo;
 };
 
-export type FileRecordUsageType = "release-package" | "desktop-update" | "cloud-music" | "announcement-image" | "app-share-icon" | "sidebar-menu-icon" | "discover-image" | "playlist-cover" | "feedback-reply-image" | "faq-image" | "account-avatar" | "feedback-image" | "player-theme" | "lyric-font" | "im-attachment";
+export type FileRecordUsageType = "release-package" | "desktop-update" | "cloud-music" | "announcement-image" | "app-share-icon" | "sidebar-menu-icon" | "discover-image" | "playlist-cover" | "feedback-reply-image" | "faq-image" | "account-avatar" | "feedback-image" | "player-theme" | "lyric-font" | "im-attachment" | "update-icon" | "update-preview";
 export type FileRecordStatus = ReleaseFileStatus | "pending";
 export type FileRecordOwnerType = "system" | "user";
 

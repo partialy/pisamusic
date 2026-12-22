@@ -25,6 +25,7 @@ import {
 import {
   appUpdateFromRelease,
   boolToDb,
+  normalizePreviewImages,
   normalizeRelease,
   readAppConfig,
   replaceCurrentUpdate,
@@ -43,9 +44,26 @@ export type UpdateHistoryItem = {
   downloadUrl: string;
   officialUrl: string;
   updateContent: string;
+  appName?: string;
+  appIconUrl?: string;
+  previewImages?: string[];
   releaseFileId?: string | null;
   releaseFile?: ReleaseFileInfo | null;
 };
+
+export function parsePreviewImagesJson(raw: string | null | undefined): string[] {
+  if (!raw || !raw.trim()) return [];
+  try {
+    return normalizePreviewImages(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+}
+
+export function serializePreviewImagesJson(images: string[] | undefined): string | null {
+  const normalized = normalizePreviewImages(images);
+  return normalized.length ? JSON.stringify(normalized) : null;
+}
 
 export type UpdateHistoryDeletionPlan = {
   history: UpdateHistoryItem;
@@ -303,6 +321,9 @@ export async function publishUpdate(
     downloadUrl: release.downloadUrl,
     officialUrl: release.officialUrl,
     updateContent: release.updateContent,
+    appName: release.appName,
+    appIconUrl: release.appIconUrl,
+    previewImages: release.previewImages ?? [],
     releaseFileId: releaseFile?.id ?? null,
     releaseFile: releaseFile ? { ...releaseFile, historyId } : null,
   };
@@ -380,7 +401,8 @@ export async function updatePublishedUpdate(
   await db.transaction(async (tx) => {
     await tx.execute(
       `UPDATE update_history
-       SET version = ?, update_time = ?, force_update = ?, download_url = ?, official_url = ?, update_content = ?, release_file_id = ?
+       SET version = ?, update_time = ?, force_update = ?, download_url = ?, official_url = ?, update_content = ?,
+           release_file_id = ?, app_name = ?, app_icon_url = ?, preview_images_json = ?
        WHERE id = ?`,
       [
         release.latestVersion,
@@ -390,6 +412,9 @@ export async function updatePublishedUpdate(
         release.officialUrl,
         release.updateContent,
         releaseFile?.id ?? null,
+        release.appName?.trim() || null,
+        release.appIconUrl?.trim() || null,
+        serializePreviewImagesJson(release.previewImages),
         historyId,
       ],
     );
@@ -507,11 +532,13 @@ export async function insertUpdateHistory(db: DbTransaction, item: UpdateHistory
   await db.execute(
     db.dialect === "mysql"
       ? `INSERT INTO update_history (
-          id, platform, version, update_time, force_update, download_url, official_url, update_content, release_file_id, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE id = id`
+          id, platform, version, update_time, force_update, download_url, official_url, update_content,
+          release_file_id, app_name, app_icon_url, preview_images_json, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE id = id`
       : `INSERT OR IGNORE INTO update_history (
-          id, platform, version, update_time, force_update, download_url, official_url, update_content, release_file_id, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          id, platform, version, update_time, force_update, download_url, official_url, update_content,
+          release_file_id, app_name, app_icon_url, preview_images_json, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       item.id,
       item.platform,
@@ -522,6 +549,9 @@ export async function insertUpdateHistory(db: DbTransaction, item: UpdateHistory
       item.officialUrl,
       item.updateContent,
       item.releaseFileId ?? null,
+      item.appName?.trim() || null,
+      item.appIconUrl?.trim() || null,
+      serializePreviewImagesJson(item.previewImages),
       createdAt,
     ],
   );
@@ -559,6 +589,9 @@ export async function readUpdateHistory(db: DbTransaction = getAppDb()): Promise
     official_url: string;
     update_content: string;
     release_file_id: string | null;
+    app_name?: string | null;
+    app_icon_url?: string | null;
+    preview_images_json?: string | null;
     file_id: string | null;
     usage_type: string | null;
     owner_type: string | null;
@@ -620,6 +653,9 @@ export async function readUpdateHistory(db: DbTransaction = getAppDb()): Promise
       downloadUrl: row.download_url,
       officialUrl: row.official_url,
       updateContent: row.update_content,
+      appName: row.app_name?.trim() || undefined,
+      appIconUrl: row.app_icon_url?.trim() || undefined,
+      previewImages: parsePreviewImagesJson(row.preview_images_json),
       releaseFileId: row.release_file_id ?? null,
       releaseFile: releaseFile ? { ...releaseFile, historyId: row.id } : null,
     };

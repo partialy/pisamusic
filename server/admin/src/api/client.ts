@@ -470,6 +470,45 @@ export async function uploadReleasePackage(file: File, platform: ReleasePlatform
   return completeReleaseUpload(file, platform, version, token, uploaded);
 }
 
+export async function uploadUpdateMediaImage(
+  file: File,
+  kind: "icon" | "preview",
+  onProgress?: UploadProgressHandler,
+): Promise<{ url: string; width: number; height: number; mimeType: string; fileSize: number }> {
+  const tokenRes = await fetchWithAuth("/api/admin/update-media/upload-token", {
+    method: "POST",
+    body: JSON.stringify({
+      kind,
+      fileName: file.name,
+      fileSize: file.size,
+      mimeType: file.type,
+    }),
+  });
+  const tokenBody = await parseJson<UploadTokenResponse>(tokenRes);
+  if (!tokenRes.ok || !tokenBody.success || tokenBody.data == null) {
+    throw new Error(tokenBody.msg || "申请图片上传凭证失败");
+  }
+  const ticket = tokenBody.data;
+  const uploaded = await uploadStorageFile(file, ticket, onProgress);
+  const completeRes = await fetchWithAuth("/api/admin/update-media/upload-complete", {
+    method: "POST",
+    body: JSON.stringify({
+      kind,
+      sessionId: ticket.sessionId,
+      bucket: uploaded.bucket || ticket.bucket,
+      key: uploaded.key || ticket.key,
+      fileName: file.name,
+      fileSize: Number(uploaded.fsize || file.size),
+      mimeType: file.type,
+    }),
+  });
+  const completeBody = await parseJson<{ url: string; width: number; height: number; mimeType: string; fileSize: number }>(completeRes);
+  if (!completeRes.ok || !completeBody.success || completeBody.data == null) {
+    throw new Error(completeBody.msg || "图片上传确认失败");
+  }
+  return completeBody.data;
+}
+
 async function fetchDesktopUpdateUploadToken(file: File, version: string): Promise<UploadTokenResponse> {
   const res = await fetchWithAuth("/api/admin/desktop-updates/upload-token", {
     method: "POST",

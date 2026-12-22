@@ -15,6 +15,8 @@
 | 列表状态 | src/components/common/ListEndState.vue | 列表末尾加载、无更多统一复用；不得将末尾状态当作请求失败。 |
 | WebView 错误 | src/components/common/WebViewErrorOverlay.vue | 仅 WebView 错误覆盖层，普通页面不强行套用。 |
 | 媒体操作 | src/components/common/MediaDetailDialog.vue、ContextMenu.vue、AppShareDialog.vue | 同类详情、菜单、分享优先复用。 |
+| 横向图片画廊 | src/components/common/AppImageGalleryStrip.vue | 独立横向滚动图片画廊（支持滚轮横滑、悬浮左右翻页箭头与 Naive UI `n-image-group` 点击放大预览），空列表自动隐藏。 |
+| 版本更新弹窗 | src/components/common/AppUpdateModal.vue、src/composables/useAppUpdateDialog.ts | 居中弹窗复用 `AppModal` 与 `AppImageGalleryStrip`，强制更新锁死跳过、遮罩与 ESC；启动自动检测与设置页手动检测统一复用。 |
 
 ## 设置中心接入规则
 

@@ -196,6 +196,9 @@ CREATE TABLE IF NOT EXISTS update_history (
     official_url    TEXT    NOT NULL,
     update_content  TEXT    NOT NULL,
     release_file_id TEXT,
+    app_name        TEXT,
+    app_icon_url    TEXT,
+    preview_images_json TEXT,
     created_at      INTEGER NOT NULL,
     deleted_at      INTEGER
 );

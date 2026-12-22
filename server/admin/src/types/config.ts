@@ -8,6 +8,9 @@ export type AppUpdatePayload = {
   downloadUrl: string;
   officialUrl: string;
   updateContent: string;
+  appName?: string;
+  appIconUrl?: string;
+  previewImages?: string[];
   platformLabel?: string;
   fileSizeText?: string;
   available?: boolean;
@@ -39,6 +42,9 @@ export type ReleaseInfo = {
   downloadUrl: string;
   officialUrl: string;
   updateContent: string;
+  appName?: string;
+  appIconUrl?: string;
+  previewImages?: string[];
   platformLabel: string;
   fileSizeText: string;
   available: boolean;
@@ -102,7 +108,9 @@ export type FileRecordUsageType =
   | "feedback-image"
   | "account-avatar"
   | "player-theme"
-  | "im-attachment";
+  | "im-attachment"
+  | "update-icon"
+  | "update-preview";
 
 export type FileRecordUsageFilter = FileRecordUsageType | "im-image" | "im-file" | "all";
 
@@ -151,6 +159,9 @@ export type UpdateHistoryItem = {
   downloadUrl: string;
   officialUrl: string;
   updateContent: string;
+  appName?: string;
+  appIconUrl?: string;
+  previewImages?: string[];
   releaseFileId?: string | null;
   releaseFile?: ReleaseFileInfo | null;
   createdAt?: number;
@@ -356,6 +367,9 @@ export type UpdateFormDraft = {
   downloadUrl: string;
   officialUrl: string;
   updateContent: string;
+  appName: string;
+  appIconUrl: string;
+  previewImages: string[];
   platformLabel: string;
   fileSizeText: string;
   available: boolean;

@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import { getAdminAuth } from "../../middleware/requireAdminJwt";
 import { validateDesktopUpdateManifest } from "../../services/storage/desktopUpdateValidation";
 import { completeDesktopUpload, completeReleaseUpload, prepareDesktopUpload, prepareDesktopUploadBatch, prepareReleaseUpload } from "../../services/storage/releaseUploads";
+import { completeUpdateMediaUpload, prepareUpdateMediaUpload, type UpdateMediaKind } from "../../services/storage/updateMediaUploads";
+import { normalizePreviewImages } from "../../db/system/systemConfigStore";
 import {
   type DesktopUpdateAssetType,
   type ReleaseInfo,
@@ -60,6 +62,9 @@ function normalizePayload(
   const fileSizeText = String(b.fileSizeText ?? "").trim();
   const available = Boolean(b.available) && Boolean(downloadUrl);
   const releaseFileId = typeof b.releaseFileId === "string" ? b.releaseFileId.trim() : "";
+  const appName = typeof b.appName === "string" ? b.appName.trim().slice(0, 64) : "";
+  const appIconUrl = typeof b.appIconUrl === "string" ? b.appIconUrl.trim().slice(0, 1024) : "";
+  const previewImages = normalizePreviewImages(b.previewImages);
 
   if (!latestVersion || !updateTime || !officialUrl || !updateContent || !platformLabel) return null;
   if (available && !downloadUrl) return null;
@@ -74,6 +79,9 @@ function normalizePayload(
       downloadUrl,
       officialUrl,
       updateContent,
+      ...(appName ? { appName } : {}),
+      ...(appIconUrl ? { appIconUrl } : {}),
+      previewImages,
       platformLabel,
       fileSizeText,
       available,
@@ -282,6 +290,48 @@ adminUpdatesRouter.get("/update-history/export", async (req, res) => {
     }
     const message = e instanceof Error ? e.message : "导出发行记录失败";
     return res.status(500).json(fail(message, 500));
+  }
+});
+
+adminUpdatesRouter.post("/update-media/upload-token", async (req, res) => {
+  try {
+    if (!isRecord(req.body)) return res.status(400).json(fail("请求体必须是对象", 400));
+    const kind: UpdateMediaKind = req.body.kind === "icon" ? "icon" : "preview";
+    const fileName = String(req.body.fileName ?? "").trim();
+    const fileSize = Number(req.body.fileSize);
+    const mimeType = String(req.body.mimeType ?? "").trim();
+    const owner = "admin:" + getAdminAuth(req).username;
+    return res.json(ok(await prepareUpdateMediaUpload(owner, { kind, fileName, fileSize, mimeType })));
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "申请图片上传凭证失败";
+    return res.status(400).json(fail(message, 400));
+  }
+});
+
+adminUpdatesRouter.post("/update-media/upload-complete", async (req, res) => {
+  try {
+    if (!isRecord(req.body)) return res.status(400).json(fail("请求体必须是对象", 400));
+    const kind: UpdateMediaKind = req.body.kind === "icon" ? "icon" : "preview";
+    const sessionId = typeof req.body.sessionId === "string" ? req.body.sessionId.trim() : undefined;
+    const bucket = String(req.body.bucket ?? "").trim();
+    const key = String(req.body.key ?? "").trim();
+    const fileName = String(req.body.fileName ?? "").trim();
+    const fileSize = Number(req.body.fileSize);
+    const mimeType = String(req.body.mimeType ?? "").trim();
+    const owner = "admin:" + getAdminAuth(req).username;
+    const result = await completeUpdateMediaUpload(owner, {
+      sessionId,
+      kind,
+      bucket,
+      key,
+      fileName,
+      fileSize,
+      mimeType,
+    });
+    return res.json(ok(result, "图片上传完成"));
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "图片上传确认失败";
+    return res.status(400).json(fail(message, 400));
   }
 });
 

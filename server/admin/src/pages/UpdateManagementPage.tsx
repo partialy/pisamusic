@@ -11,7 +11,7 @@ import type {
   UpdateHistoryItem,
 } from "../types/config";
 import { getCurrentPlus8Time } from "../utils/date";
-import { draftToPayload, historyItemToDraft } from "../utils/updatePayload";
+import { DEFAULT_UPDATE_APP_NAME, draftToPayload, historyItemToDraft } from "../utils/updatePayload";
 import {
   formatReleaseFileSize,
   getMissingDesktopSlotLabels,
@@ -212,6 +212,9 @@ export default function UpdateManagementPage() {
       downloadUrl: "",
       officialUrl: "https://pisamusic.partialy.cn",
       updateContent: "",
+      appName: DEFAULT_UPDATE_APP_NAME,
+      appIconUrl: "",
+      previewImages: [],
       platformLabel: "Android",
       fileSizeText: "",
       available: true,

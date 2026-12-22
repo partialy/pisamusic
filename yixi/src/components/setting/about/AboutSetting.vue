@@ -218,62 +218,6 @@
       :blocks-content="contentDialog.blocks"
       :loading="contentDialog.loading"
     />
-    <n-modal
-      v-model:show="updateDialogVisible"
-      class="update-modal"
-      transform-origin="center"
-      :mask-closable="false"
-      :mask-style="updateModalMaskStyle"
-    >
-      <section class="update-dialog-card" role="dialog" aria-modal="true">
-        <div class="update-dialog-title">
-          <span class="update-title-icon">
-            <img src="@/assets/pisamusic_icon_1024.png" alt="Pisa Music" />
-          </span>
-          <h2>{{ updateDialogTitle }}</h2>
-        </div>
-        <div v-if="updateDialogBackupAvailable" class="update-backup-row">
-          <p class="update-backup-desc">
-            主线路采用海外存储节点，部分用户可能下载较慢。若更新较慢，点击右侧“加速下载”按钮。
-          </p>
-          <n-button
-            size="small"
-            round
-            class="update-emerald-pill-button update-backup-btn"
-            :loading="updateDownloadPending && updateDownloadRoute === 'backup'"
-            :disabled="Boolean(updateDialogState?.simulated) || (updateDownloadPending && updateDownloadRoute === 'backup')"
-            @click="updateWithBackup"
-          >
-            加速下载
-          </n-button>
-        </div>
-        <div class="update-dialog-notes">
-          <strong>更新日志：</strong>
-          <div>{{ updateReleaseNotes }}</div>
-        </div>
-        <div class="update-dialog-actions">
-          <n-button
-            class="update-primary-button"
-            type="primary"
-            :loading="updateDownloadPending && updateDownloadRoute !== 'backup'"
-            :disabled="Boolean(updateDialogState?.simulated) || updateDownloadPending"
-            @click="updateImmediately"
-          >
-            <template #icon>
-              <n-icon :component="Download" />
-            </template>
-            立即更新
-          </n-button>
-          <n-button class="update-glass-button" secondary @click="openOfficialDownload">
-            <template #icon>
-              <n-icon :component="ExternalLink" />
-            </template>
-            官网下载
-          </n-button>
-          <n-button class="update-glass-button" tertiary @click="closeUpdateDialog">关闭</n-button>
-        </div>
-      </section>
-    </n-modal>
   </div>
 </template>
 
@@ -282,11 +226,10 @@ import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import SettingSection from "../SettingSection.vue";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { NButton, NIcon, NModal, NSkeleton } from "naive-ui";
+import { NButton, NIcon, NSkeleton } from "naive-ui";
 import {
   ChevronRight,
   Download,
-  ExternalLink,
   FileText,
   Globe,
   Info,
@@ -299,6 +242,7 @@ import {
 } from "lucide-vue-next";
 import type { AnnouncementContent } from "@/types/announcement";
 import AboutContentDialog from "@/components/about/AboutContentDialog.vue";
+import { useAppUpdateDialog } from "@/composables/useAppUpdateDialog";
 import { useSettingsDialog } from "@/composables/useSettingsDialog";
 import electronAPI from "@/utils/electron";
 import { useAppShareDialog } from "@/composables/useAppShareDialog";
@@ -317,6 +261,7 @@ import {
 defineOptions({ name: "AboutSetting" });
 const imStore = useImStore();
 const { openAppShare } = useAppShareDialog();
+const { openUpdateModal } = useAppUpdateDialog();
 const { openFeedbackDialog } = useFeedbackDialog();
 const { openFeedbackHistory } = useFeedbackHistoryDialog();
 const { requireLogin: requireFeedbackLogin } = useFeedbackLoginGate();
@@ -354,8 +299,6 @@ const about = ref<AboutInfo>({ ...defaultAbout });
 const appVersion = ref("");
 const aboutLoading = ref(false);
 const developmentRuntime = ref(false);
-const updateDialogVisible = ref(false);
-const updateDialogState = ref<LocalUpdaterState | null>(null);
 const contentDialog = ref<{
   show: boolean;
   title: string;
@@ -370,11 +313,6 @@ const contentDialog = ref<{
   loading: false,
 });
 
-const updateModalMaskStyle = {
-  backdropFilter: "blur(16px)",
-  background: "rgba(8, 12, 20, 0.42)",
-};
-
 const checking = computed(() => state.value?.status === "checking");
 const canDownload = computed(() => {
   const current = state.value;
@@ -388,11 +326,6 @@ const canBackupDownload = computed(() => {
   if (current.status === "error" && Boolean(current.updateInfo)) return true;
   if (current.status === "downloading" && current.downloadRoute !== "backup") return true;
   return false;
-});
-const updateDialogBackupAvailable = computed(() => {
-  const target = updateDialogState.value ?? state.value;
-  if (!target?.backupDownloadAvailable) return false;
-  return target.status === "available" || target.status === "downloading" || target.status === "error";
 });
 const canInstall = computed(() => state.value?.status === "downloaded");
 const canViewNotes = computed(() => {
@@ -416,11 +349,6 @@ const updateStatusClass = computed(() => {
   if (status === "error") return "is-warning";
   return "";
 });
-const updateDialogTitle = computed(() => {
-  const version = updateDialogState.value?.updateInfo?.version || appVersion.value || "-";
-  return `Pisa Music v${normalizeVersionLabel(version)}版本`;
-});
-const updateReleaseNotes = computed(() => normalizeReleaseNotes(updateDialogState.value?.updateInfo?.releaseNotes));
 const updateText = computed(() => {
   const current = state.value;
   if (!current) return "点击检查更新，查看是否有新的桌面端版本。";
@@ -458,9 +386,6 @@ function getManualResultKey(next: LocalUpdaterState) {
 }
 
 function handleManualCheckResult(next: LocalUpdaterState) {
-  if (next.status === "available" && updateDialogVisible.value) {
-    updateDialogState.value = next;
-  }
   if (!next.manual) return;
   if (next.status === "checking") {
     lastHandledManualResult = "";
@@ -476,15 +401,13 @@ function handleManualCheckResult(next: LocalUpdaterState) {
   }
 
   if (next.status === "available") {
-    updateDialogState.value = next;
-    updateDialogVisible.value = true;
+    openUpdateModal(next);
   }
 }
 
 function openUpdateDialog() {
   if (!state.value?.updateInfo) return;
-  updateDialogState.value = state.value;
-  updateDialogVisible.value = true;
+  openUpdateModal(state.value);
 }
 
 async function loadAboutInfo() {
@@ -559,35 +482,6 @@ async function downloadUpdateWithBackup() {
     },
   });
   if (next) state.value = next;
-}
-
-async function updateImmediately() {
-  updateDialogVisible.value = false;
-  await downloadUpdate();
-}
-
-async function updateWithBackup() {
-  await requestBackupUpdateDownload({
-    onStart: () => {
-      updateDialogVisible.value = false;
-    },
-    onFinished: (resolved) => {
-      if (resolved) state.value = resolved;
-    },
-  });
-}
-
-async function openOfficialDownload() {
-  const url = about.value.websiteUrl?.trim();
-  if (!url) {
-    window.$message?.warning("暂未配置官网地址");
-    return;
-  }
-  await openWebsite();
-}
-
-function closeUpdateDialog() {
-  updateDialogVisible.value = false;
 }
 
 function installUpdate() {

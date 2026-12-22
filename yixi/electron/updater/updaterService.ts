@@ -25,6 +25,9 @@ type DesktopReleaseInfo = {
   updateTime?: string;
   downloadUrl?: string;
   officialUrl?: string;
+  appName?: string;
+  appIconUrl?: string;
+  previewImages?: string[];
   backupDownloadAvailable?: boolean;
 };
 
@@ -34,6 +37,10 @@ type UpdateHistoryEntry = {
   updateContent?: string;
   forceUpdate?: boolean;
   updateTime?: string;
+  officialUrl?: string;
+  appName?: string;
+  appIconUrl?: string;
+  previewImages?: string[];
 };
 
 export type UpdaterDownloadRoute = "primary" | "backup";
@@ -59,6 +66,11 @@ export type UpdaterState = {
   simulated?: boolean;
   backupDownloadAvailable: boolean;
   downloadRoute: UpdaterDownloadRoute | null;
+  appName?: string;
+  appIconUrl?: string;
+  previewImages?: string[];
+  officialUrl?: string;
+  updateTime?: string;
 };
 
 type CheckOptions = {
@@ -234,16 +246,26 @@ async function resolveDesktopReleaseMetadata(
   releaseNotes: string;
   forceUpdate: boolean;
   releaseDate?: string;
+  appName?: string;
+  appIconUrl?: string;
+  previewImages: string[];
+  officialUrl?: string;
 }> {
   const release = await getDesktopReleaseInfo(forceRefresh);
   const targetVer = normalizeVersionKey(info.version);
   const releaseVer = normalizeVersionKey(release?.latestVersion);
+  const normalizeImages = (list?: string[]) =>
+    Array.isArray(list) ? list.map((item) => String(item ?? "").trim()).filter(Boolean) : [];
 
   if (release && (!targetVer || !releaseVer || releaseVer === targetVer)) {
     return {
       releaseNotes: release.updateContent?.trim() || extractRawReleaseNotes(info.releaseNotes),
       forceUpdate: Boolean(release.forceUpdate),
       releaseDate: release.updateTime?.trim() || info.releaseDate,
+      appName: release.appName?.trim() || undefined,
+      appIconUrl: release.appIconUrl?.trim() || undefined,
+      previewImages: normalizeImages(release.previewImages),
+      officialUrl: release.officialUrl?.trim() || undefined,
     };
   }
 
@@ -256,6 +278,10 @@ async function resolveDesktopReleaseMetadata(
         extractRawReleaseNotes(info.releaseNotes),
       forceUpdate: Boolean(matchedHistory.forceUpdate ?? release?.forceUpdate),
       releaseDate: matchedHistory.updateTime?.trim() || info.releaseDate,
+      appName: matchedHistory.appName?.trim() || release?.appName?.trim() || undefined,
+      appIconUrl: matchedHistory.appIconUrl?.trim() || release?.appIconUrl?.trim() || undefined,
+      previewImages: normalizeImages(matchedHistory.previewImages ?? release?.previewImages),
+      officialUrl: matchedHistory.officialUrl?.trim() || release?.officialUrl?.trim() || undefined,
     };
   }
 
@@ -263,6 +289,10 @@ async function resolveDesktopReleaseMetadata(
     releaseNotes: release?.updateContent?.trim() || extractRawReleaseNotes(info.releaseNotes),
     forceUpdate: Boolean(release?.forceUpdate),
     releaseDate: release?.updateTime?.trim() || info.releaseDate,
+    appName: release?.appName?.trim() || undefined,
+    appIconUrl: release?.appIconUrl?.trim() || undefined,
+    previewImages: normalizeImages(release?.previewImages),
+    officialUrl: release?.officialUrl?.trim() || undefined,
   };
 }
 
@@ -570,6 +600,11 @@ export function setupUpdaterIpc(getMainWindow: () => BrowserWindow | null) {
           simulated: false,
           backupDownloadAvailable: cachedBackupAvailable,
           downloadRoute: null,
+          appName: meta.appName,
+          appIconUrl: meta.appIconUrl,
+          previewImages: meta.previewImages,
+          officialUrl: meta.officialUrl,
+          updateTime: meta.releaseDate,
         });
       })
       .catch(() => {
@@ -685,6 +720,13 @@ export function setupUpdaterIpc(getMainWindow: () => BrowserWindow | null) {
       simulated: true,
       backupDownloadAvailable: backupAvailable,
       downloadRoute: null,
+      appName: release?.appName?.trim() || undefined,
+      appIconUrl: release?.appIconUrl?.trim() || undefined,
+      previewImages: Array.isArray(release?.previewImages)
+        ? release.previewImages.map((item) => String(item ?? "").trim()).filter(Boolean)
+        : [],
+      officialUrl: release?.officialUrl?.trim() || undefined,
+      updateTime: release?.updateTime?.trim() || undefined,
     });
     return currentState;
   });
