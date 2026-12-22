@@ -3,13 +3,13 @@
     :theme="themeStore.naiveTheme"
     :theme-overrides="themeStore.naiveThemeOverrides">
     <div class="app-root-shell">
-      <!-- 焕新主题模式：全局光学 SVG 滤镜（业务界面或主播放器任一开启即挂载） -->
+      <!-- 焕新主题模式：全局光学 SVG 滤镜（业务界面或主播放器任一使用液态玻璃即挂载） -->
       <RefreshedGlassFilterDefs
-        v-if="!lowPowerStore.active && (themeStore.isRefreshedMode || (showPlayer && themeStore.isMainPlayerRefreshed))"
+        v-if="!lowPowerStore.active && (themeStore.needsWindowGlassFilters || (showPlayer && themeStore.needsMainPlayerGlassFilters))"
       />
-      <RefreshedAppBackdrop v-if="!lowPowerStore.active && themeStore.isRefreshedMode" />
+      <RefreshedAppBackdrop v-if="!lowPowerStore.active && themeStore.hasWindowCanvasEngine" />
       <RefreshedUpperWeather
-        v-if="!lowPowerStore.active && themeStore.isRefreshedMode && !showPlayer"
+        v-if="!lowPowerStore.active && themeStore.hasWindowWeather && !showPlayer"
       />
       <!-- 全屏覆盖背景层：铺满整个窗口（包含底部播放器 bar） -->
       <div
@@ -20,6 +20,10 @@
       <div
         v-if="!lowPowerStore.active && themeStore.backgroundMode === 'image'"
         class="app-full-bg-overlay"
+      />
+      <div
+        v-if="!lowPowerStore.active && themeStore.backgroundMode === 'image' && themeStore.refreshed.imageMask > 0"
+        class="app-full-bg-mask"
       />
 
       <n-notification-provider>
@@ -686,6 +690,14 @@ onBeforeUnmount(() => {
   z-index: 1;
   pointer-events: none;
   background: var(--app-image-overlay, transparent);
+}
+
+.app-full-bg-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: rgba(4, 10, 22, var(--app-bg-mask-opacity, 0));
 }
 
 .app-content-wrapper {
