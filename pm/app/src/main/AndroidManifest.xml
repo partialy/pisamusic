@@ -81,6 +81,16 @@
         <activity android:name=".nfc.ui.NfcCenterActivity" android:theme="@style/Theme.Pm.ActivityDrawer" android:exported="false" />
         <activity android:name=".activity.PermissionSettingsActivity" android:theme="@style/Theme.Pm.ActivityDrawer" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".activity.LyricSettingsActivity" android:theme="@style/Theme.Pm.ActivityDrawer" android:exported="false" />
+        <activity android:name=".activity.LockScreenSettingsActivity" android:theme="@style/Theme.Pm.ActivityDrawer" android:exported="false" />
+        <activity
+            android:name=".lockscreen.LockScreenActivity"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:taskAffinity="cn.partialy.pm.lockscreen"
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
+            android:turnScreenOn="false"
+            android:theme="@style/Theme.Pm.LockScreen" />
         <activity android:name=".activity.BluetoothLyricSettingsActivity" android:theme="@style/Theme.Pm.ActivityDrawer" android:exported="false" />
         <activity android:name=".activity.BluetoothLyricDevicesActivity" android:theme="@style/Theme.Pm.ActivityDrawer" android:exported="false" />
         <activity android:name=".activity.LabsSettingsActivity" android:theme="@style/Theme.Pm.ActivityDrawer" android:exported="false" />

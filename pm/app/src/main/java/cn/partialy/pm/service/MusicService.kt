@@ -62,6 +62,7 @@ class MusicService : MediaLibraryService() {
     @Inject lateinit var serviceCoordinator: PlaybackServiceCoordinator
     @Inject lateinit var statusBarLyricOverlayController: StatusBarLyricOverlayController
     @Inject lateinit var bluetoothLyricController: cn.partialy.pm.bluetoothlyric.BluetoothLyricController
+    @Inject lateinit var lockScreenController: cn.partialy.pm.lockscreen.LockScreenController
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -252,6 +253,7 @@ class MusicService : MediaLibraryService() {
         }
         statusBarLyricOverlayController.start()
         bluetoothLyricController.start()
+        lockScreenController.start()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -664,6 +666,7 @@ class MusicService : MediaLibraryService() {
         cn.partialy.pm.lanlink.LanLinkManager.onPauseLocalPlayback = null
         bluetoothLyricController.stop()
         statusBarLyricOverlayController.stop()
+        lockScreenController.stop()
         attachedSession?.let { session -> runCatching { removeSession(session) } }
         attachedSession = null
         super.onDestroy()
