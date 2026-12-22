@@ -2,9 +2,7 @@ import { kgSign,kgMid,kgParamsKey,kgCloudKey,kgCloudEncrypt,kgCloudDecrypt,kgClo
 import { createHash, randomUUID } from "node:crypto";
 import { nativePersonalAccount, requireNativeAccountCurrent } from "./personalAccounts";
 import { registerKgAccountBinding } from "../../conceptVip/auth/deviceRegistration";
-import { beginDiagnostic, captureSearchHttp } from "../../clientLogs/capture";
-import { diagnosticErrorDetails, isExplicitSearchFailure } from "../../clientLogs/searchDetails";
-import { readHttpFailureBody } from "../../clientLogs/diagnosticFetch";
+import { diagnosticFetch } from "../../clientLogs/diagnosticFetch";
 import { createReadStream } from "node:fs";
 import { open,stat } from "node:fs/promises";
 import { basename,extname } from "node:path";
@@ -15,11 +13,11 @@ let mid=kgMid(device);
 export function configureNativeDevice(id:string){if(/^[a-f0-9]{32}$/.test(id)){device=id;mid=kgMid(id);}}
 export function parseNativeCookie(cookie:string){return Object.fromEntries(cookie.split(/[;\r\n]+/).map(v=>v.trim()).filter(v=>v.indexOf("=")>0).map(v=>[v.slice(0,v.indexOf("=")),v.slice(v.indexOf("=")+1)]));}
 const apiError=(message:string,status?:number,httpStatus:number|null=null)=>Object.assign(new Error(message),{status,httpStatus});
-async function response(url:URL,options:RequestInit={},timeout=12000){
+async function response(url:URL,options:RequestInit={},timeout=12000,binary=false){
  if(url.protocol!=="https:"||url.username||url.password)throw apiError("不安全的音源地址");
  try{
-  const r=await fetch(url,{...options,redirect:"error",signal:AbortSignal.timeout(timeout)});
-  if(!r.ok)throw Object.assign(apiError("音源请求失败",r.status,r.status),{diagnosticResponse:await readHttpFailureBody(r),diagnosticHeaders:r.headers});
+  const r=await (binary ? fetch : diagnosticFetch)(url,{...options,redirect:"error",signal:AbortSignal.timeout(timeout)});
+  if(!r.ok)throw apiError("音源请求失败",r.status,r.status);
   if(r.headers.has("ssa-code"))throw apiError("音源要求安全验证",403,r.status);
   return r;
  }catch(e){if(e instanceof Error&&"status" in e)throw e;throw apiError("音源网络请求失败",502);}
@@ -38,23 +36,12 @@ async function json(url:URL,options:RequestInit={},privateRead=false):Promise<an
    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
   }catch{throw apiError("认证音源请求失败");}
  }
- const method=options.method??"GET";
- const finish=beginDiagnostic("network_gateway");
- let r:Response|undefined;
- try{
-  r=await response(url,options);
-  let parsed;
-  const raw=await r.text();
-  try{parsed=JSON.parse(raw);}catch{throw Object.assign(apiError("音源响应无效"),{diagnosticResponse:raw.slice(0,4096)});}
-  const failed=isExplicitSearchFailure(parsed);
-  finish(failed?"failed":"ok",{status:r.status,...captureSearchHttp(method,url.pathname,r.status,parsed),httpFailure:{url:url.toString(),method,headers:options.headers,body:options.body,responseHeaders:r.headers,response:parsed}});
-  return parsed;
- }catch(error){
-  const status=r?.status??(error as {httpStatus?:number|null})?.httpStatus;
-  finish("failed",{...diagnosticErrorDetails(error),status,...captureSearchHttp(method,url.pathname,status,undefined,error),httpFailure:{url:url.toString(),method,headers:options.headers,body:options.body,responseHeaders:r?.headers??(error as {diagnosticHeaders?:Headers})?.diagnosticHeaders,response:(error as {diagnosticResponse?:unknown})?.diagnosticResponse}});
-  throw error;
- }
+ const r=await response(url,options);
+ const raw=await r.text();
+ try {return JSON.parse(raw);}
+ catch {throw apiError("音源响应无效");}
 }
+
 function kgSession(cookie:string){const c=parseNativeCookie(cookie);return {token:c.token||"",userid:c.userid||"0",dfid:c.dfid||"-",mid:c.KUGOU_API_MID||c.mid||mid,uuid:c.KUGOU_API_GUID||c.uuid||device};}
 export async function bindKgPersonalCookie(source:"kg"|"kg-lite",raw:string):Promise<string>{
  if(!raw)return "";
@@ -493,7 +480,7 @@ export async function nativeCloudUpload(source:Source,file:string,cookie:string,
   u.search=new URLSearchParams({offset:"0",complete:"true",version:"1.0"}).toString();
   await verify();
   const stream=createReadStream(file);
-  try{await response(u,{method:"POST",body:stream as unknown as RequestInit["body"],duplex:"half",headers:{"x-nos-token":String(upload.token),"Content-MD5":digest,"Content-Type":mime,"Content-Length":String(before.size)}} as RequestInit,300000);}finally{stream.destroy();}
+  try{await response(u,{method:"POST",body:stream as unknown as RequestInit["body"],duplex:"half",headers:{"x-nos-token":String(upload.token),"Content-MD5":digest,"Content-Type":mime,"Content-Length":String(before.size)}} as RequestInit,300000,true);}finally{stream.destroy();}
  }
  await verify();const info=await uploadStep("登记音频","/api/upload/cloud/info/v2",{md5:digest,songid:checked.songId,filename:name,song:meta.title||filename,album:meta.album||"未知专辑",artist:meta.artist||"未知歌手",bitrate,resourceId:token.resourceId});
  check();return uploadStep("发布音频","/api/cloud/pub/v2",{songid:info.songId});

@@ -13,7 +13,6 @@ import {
   type ImAttachmentUploadResult,
 } from "../../src/types/im";
 import { getAppDataPath } from "../core/appPaths";
-import { diagnosticFetch } from "../clientLogs/diagnosticFetch";
 import { storageHttpsAddress, uploadStorageObject } from "../system/uploadStorageObject";
 import {
   abortImUpload,
@@ -112,7 +111,7 @@ async function putPartWithRetry(url: string, body: Buffer): Promise<void> {
   let lastError: unknown;
   for (let attempt = 1; attempt <= PART_MAX_RETRIES; attempt++) {
     try {
-      const res = await diagnosticFetch(
+      const res = await fetch(
         safeUrl,
         {
           method: "PUT",
@@ -120,8 +119,6 @@ async function putPartWithRetry(url: string, body: Buffer): Promise<void> {
           redirect: "error",
           signal: AbortSignal.timeout(90_000),
         },
-        fetch,
-        true,
       );
       if (res.ok || res.status === 412) return;
       lastError = new Error(`分片上传失败：HTTP ${res.status}`);
@@ -347,11 +344,9 @@ async function ensureCachedAttachment(url: string, fileName: string, fileId?: st
   } catch {
     // not cached yet
   }
-  const res = await diagnosticFetch(
+  const res = await fetch(
     safeUrl,
     { method: "GET", signal: AbortSignal.timeout(120_000) },
-    fetch,
-    true,
   );
   if (!res.ok) throw new Error(`下载附件失败：HTTP ${res.status}`);
   const arr = await res.arrayBuffer();

@@ -1,5 +1,4 @@
 import { lstat, mkdir, open, stat, unlink } from "node:fs/promises";
-import { diagnosticFetch } from "../clientLogs/diagnosticFetch";
 import path from "node:path";
 import {Readable} from "node:stream";
 import {openCustomMedia} from "../customSource/security/customMediaTransport.ts";
@@ -71,7 +70,7 @@ export async function transferDownload(task: PersistedDownloadTask, url: string,
     };
     if (offset) { headers.Range = `bytes=${offset}-`; headers["If-Range"] = task.validator; }
     const request = async () => {
-      if(!localAllowed)return diagnosticFetch(url,{headers,signal},fetch,true);
+      if(!localAllowed)return fetch(url,{headers,signal});
       if(!localAllowed())throw new DownloadFailure("自定义音源访问权限已变化");
       const opened=await openCustomMedia(url,undefined,signal);
       closeLocal=opened.close;

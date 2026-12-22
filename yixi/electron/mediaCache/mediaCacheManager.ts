@@ -3,8 +3,6 @@ import { rm, stat } from "node:fs/promises";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { net, BrowserWindow } from "electron";
-import { diagnosticFetch } from "../clientLogs/diagnosticFetch";
-import { diagnosticErrorDetails } from "../clientLogs/searchDetails";
 import { getGuestPlaybackQuota } from "../music/guestPlaybackQuota";
 import { refreshUserPermissions, getCachedBootstrapSync, getStartupServiceState } from "../system/systemClient";
 import { isPlaybackTrackAllowed, normalizePlayableTrackForCurrentAccount } from "../music/qualityAccess";
@@ -39,7 +37,7 @@ import { FullCacheCoordinator, canFillCache, missingRanges } from "./fullCacheCo
 import { recoveringStream } from "./recoveringStream";
 import {cachePrefix} from "./cachePrefix";
 import {setTimeout as delay} from "node:timers/promises";
-import {beginDiagnostic,captureDiagnosticContext,withCapturedDiagnosticContext,recordDiagnostic} from "../clientLogs/capture";
+import {captureDiagnosticContext,withCapturedDiagnosticContext} from "../clientLogs/capture";
 import { assertSegmentIntegrity, cacheableRemoteRange, validRemoteBodyLength, type CacheableRemoteRange } from "./integrity";
 import type {
   ByteRange,
@@ -116,7 +114,6 @@ export class MediaCacheManager {
     });
   }
 
-  recordPlaybackState(playing:boolean){const descriptor=this.activeDescriptor;if(!descriptor)return false;withCapturedDiagnosticContext(descriptor.diagnostic,()=>recordDiagnostic("playback_state",playing?"playing":"stopped",{source:descriptor.track.source}));return true;}
   cancelBackground(){this.customPlayback.clear();this.playbackGeneration++;this.activeDescriptor=undefined;this.playbackController.abort();this.playbackController=new AbortController();this.fullCache.activate("");}
   private checkGeneration(generation:number){if(this.closed||generation!==this.playbackGeneration)throw new Error("播放会话已切换");}
   private signalFor(descriptor:MediaCacheDescriptor){if(this.activeDescriptor!==descriptor)throw new Error("播放会话已切换");return this.playbackController.signal;}
@@ -143,7 +140,6 @@ export class MediaCacheManager {
       this.requireAllowed(descriptor);
       this.repository.saveSongInfo(originalKey,original);
       this.registerDescriptor(descriptor);
-      recordDiagnostic("media_cache_hit","ok",{source:original.source,cacheKey:originalKey,qualityKey:original.qualityKey});
       return {url:`pisacache://media/${originalKey}`,qualityKey:original.qualityKey,fromCache:true};
     }
     if(policy.enabled && original && originalKey){
@@ -154,12 +150,10 @@ export class MediaCacheManager {
           this.checkGeneration(generation);
           const descriptor:MediaCacheDescriptor={revision,cacheKey:alias.cacheKey,track:actual,originUrl:"",originResolvedAt:0};
           this.requireAllowed(descriptor);this.repository.saveSongInfo(alias.cacheKey,actual);this.registerDescriptor(descriptor);
-          recordDiagnostic("media_cache_hit","ok",{source:actual.source,cacheKey:alias.cacheKey,qualityKey:actual.qualityKey});
           return {url:`pisacache://media/${alias.cacheKey}`,qualityKey:alias.qualityKey,fromCache:true};
         }
       }
     }
-    if(policy.enabled)recordDiagnostic("media_cache_miss","ok",{source:track.source,cacheKey:originalKey,qualityKey:original?.qualityKey});
 
     const builtin=async()=>{
     if (track.source !== "kg-lite" && !track.forceOriginalSource && fallbackResolver.isFallbackEnabledFor(track.source)) {
@@ -194,7 +188,6 @@ export class MediaCacheManager {
           this.checkGeneration(generation);
           const descriptor:MediaCacheDescriptor={revision,cacheKey:alias.cacheKey,track:actual,originUrl:"",originResolvedAt:0};
           this.requireAllowed(descriptor);this.registerDescriptor(descriptor);
-          recordDiagnostic("media_cache_hit","ok",{source:actual.source,switched:true,cacheKey:alias.cacheKey,qualityKey:actual.qualityKey});
           return {url:`pisacache://media/${alias.cacheKey}`,qualityKey:alias.qualityKey,actualSource:alias.source,actualSongId:alias.songId,isSwitched:true,fromCache:true};
         }
       }
@@ -247,7 +240,6 @@ export class MediaCacheManager {
       }
       this.checkGeneration(generation);
       this.registerDescriptor(descriptor);
-      if(resolved.fromPhysicalCache)recordDiagnostic("media_cache_hit","ok",{source:actualTrack.source,switched:resolved.isSwitched,cacheKey:actualCacheKey,qualityKey:actualTrack.qualityKey});
       return {
         url: `pisacache://media/${actualCacheKey}`,
         qualityKey: actualTrack.qualityKey,
@@ -324,9 +316,7 @@ export class MediaCacheManager {
     if(new URL(request.url).host==="custom")return this.customPlayback.handle(request);
     const descriptor=this.descriptors.get(parseCacheKey(request.url));
     return withCapturedDiagnosticContext(descriptor?.diagnostic,async()=>{
-      const finish=beginDiagnostic("media_cache_request",{source:descriptor?.track.source});
-      try{const response=await this.handleRequestInternal(request);finish(response.ok?"ok":response.status===410?"cancelled":"failed",{status:response.status});return response;}
-      catch(error){finish("failed",diagnosticErrorDetails(error));throw error;}
+      return this.handleRequestInternal(request);
     });
   }
   private async handleRequestInternal(request: Request): Promise<Response> {
@@ -358,7 +348,6 @@ export class MediaCacheManager {
       const localResponse = policy.enabled ? await this.tryServeLocal(cacheKey, range, request.method === "HEAD", descriptor) : null;
       if (localResponse) {
         if (request.method === "GET") {
-          recordDiagnostic("media_cache_range_hit","ok",{source:descriptor.track.source,cacheKey,qualityKey:descriptor.track.qualityKey});
           this.scheduleFullCache(descriptor);
         }
         return localResponse;
@@ -537,8 +526,6 @@ export class MediaCacheManager {
   private recoverRange(descriptor:MediaCacheDescriptor,body:ReadableStream<Uint8Array>,range:CacheableRemoteRange,healCache=false,transferSignal?:AbortSignal){
     const revision=identityRevision(),playbackSignal=this.signalFor(descriptor);
     return recoveringStream(body,range,(start,end,signal)=>withCapturedDiagnosticContext(descriptor.diagnostic,async()=>{
-      const finish=beginDiagnostic("media_cache_recover",{source:descriptor.track.source});
-      try{
       playbackSignal.throwIfAborted();signal=AbortSignal.any([signal,playbackSignal,...(transferSignal?[transferSignal]:[])]);signal.throwIfAborted();
       if(this.closed||revision!==identityRevision())throw new Error("播放会话已变化");
       this.requireAllowed(descriptor);
@@ -550,8 +537,7 @@ export class MediaCacheManager {
         await response.body?.cancel();throw new Error("音频续拉区间校验失败");
       }
       if(healCache)this.scheduleFullCache(descriptor);
-      finish("ok");return this.guardStream(response.body,descriptor);
-      }catch(error){finish(signal.aborted||playbackSignal.aborted?"cancelled":"failed",diagnosticErrorDetails(error));throw error;}
+      return this.guardStream(response.body,descriptor);
     }),2,AbortSignal.any([playbackSignal,...(transferSignal?[transferSignal]:[])]));
   }
 
@@ -643,12 +629,12 @@ export class MediaCacheManager {
     signal?.throwIfAborted();
     const headers = new Headers(musicServiceMediaHeaders(descriptor.track.source, originUrl));
     if (requestedRange) headers.set("range", formatByteRange(requestedRange));
-    return diagnosticFetch(originUrl, {
+    return net.fetch(originUrl, {
       method,
       headers,
       redirect: "follow",
       signal,
-    }, (url,options)=>net.fetch(url,options), true);
+    });
   }
 
   private async getOriginUrl(descriptor: MediaCacheDescriptor) {
@@ -767,7 +753,6 @@ export class MediaCacheManager {
     if([...this.inflightWrites.keys()].some(key=>key.startsWith(descriptor.cacheKey+":")))return;
     const epoch=this.cacheEpoch, revision=identityRevision();
     this.fullCache.start(descriptor.cacheKey,signal=>withCapturedDiagnosticContext(descriptor.diagnostic,async()=>{
-      const finish=beginDiagnostic("media_cache_fill",{source:descriptor.track.source});
       const check=()=>{
         signal.throwIfAborted();
         if(this.closed||this.activeDescriptor!==descriptor||epoch!==this.cacheEpoch||revision!==identityRevision()||!this.fullCache.isActive(descriptor.cacheKey))throw new Error("缓存会话已变化");
@@ -782,8 +767,8 @@ export class MediaCacheManager {
         if(!policy.enabled||!entry?.totalBytes)return;
         for(const segment of this.repository.listSegments(descriptor.cacheKey)){check();try{await assertSegmentIntegrity(segment);}catch{await this.invalidateSegment(segment);}}
         const gaps=missingRanges(entry.totalBytes,this.repository.listSegments(descriptor.cacheKey));
-        if(!gaps.length){finish("ok");return;}
-        if(!canFillCache(policy.limitBytes,this.repository.getStats().usedBytes,gaps)){finish("unavailable");return;}
+        if(!gaps.length)return;
+        if(!canFillCache(policy.limitBytes,this.repository.getStats().usedBytes,gaps))return;
         const chunks=gaps.flatMap(gap=>{const result=[];for(let start=gap.start;start<=gap.end;start+=BACKGROUND_SEGMENT_BYTES)result.push({start,end:Math.min(gap.end,start+BACKGROUND_SEGMENT_BYTES-1)});return result;});
         for(const gap of chunks){
           check();
@@ -804,8 +789,7 @@ export class MediaCacheManager {
           await this.persistRemoteBody(descriptor,this.guardStream(this.recoverRange(descriptor,response.body,remote,false,signal),descriptor),remote,response.headers.get("content-type")||entry.mimeType,policy.directory,epoch,signal);
           if(whole)break;
         }
-        finish(this.repository.getEntry(descriptor.cacheKey)?.status==="ready"?"ok":"unavailable");
-      }catch(error){finish(signal.aborted?"cancelled":"failed",diagnosticErrorDetails(error));throw error;}finally{clearInterval(watchdog);}
+      }finally{clearInterval(watchdog);}
     }));
   }
 

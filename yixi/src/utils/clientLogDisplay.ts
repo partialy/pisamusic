@@ -29,6 +29,8 @@ const EVENT_LABELS: Record<string, string> = {
   search_suggest: "搜索联想",
   music_api_route: "音乐服务调度",
   network_system: "系统网络请求",
+  http_request: "网络请求",
+  playback_error: "播放错误",
   network_gateway: "音源网络请求",
   comment_replies: "评论回复加载",
   renderer_error: "界面运行异常",
@@ -100,10 +102,13 @@ export function friendlyLogTitle(row: ClientLogRow): string {
 export function friendlyLogSummary(row: ClientLogRow): string {
   const payload = parseLogPayload(row.payloadJson);
   const parts: string[] = [];
+  if (row.eventName === "http_request" && typeof payload.path === "string") {
+    parts.push([payload.method, payload.host, payload.path].filter(Boolean).join(" "));
+  }
   const outcome = outcomeLabel(row.outcome);
   if (outcome) parts.push(outcome);
   const status = typeof payload.status === "number" ? payload.status : null;
-  if (status !== null && (status < 200 || status >= 300) && !parts.includes("HTTP " + status)) {
+  if (status !== null && !parts.includes("HTTP " + status)) {
     parts.push("HTTP " + status);
   }
   if (row.source) parts.push(row.source.toUpperCase());
@@ -130,7 +135,8 @@ export function friendlyLogFields(row: ClientLogRow): FriendlyLogField[] {
   if (row.source) fields.push({ label: "音源", value: row.source.toUpperCase() });
   if (row.durationMs !== null) fields.push({ label: "耗时", value: row.durationMs + " ms" });
   const status = typeof payload.status === "number" ? payload.status : null;
-  if (status !== null && (status < 200 || status >= 300)) {
+  if (typeof payload.path === "string") fields.push({ label: "请求", value: [payload.method, payload.host, payload.path].filter(Boolean).join(" ") });
+  if (status !== null) {
     fields.push({ label: "状态码", value: "HTTP " + status });
   }
   if (typeof payload.businessCode === "number" && ![0, 200].includes(payload.businessCode)) {

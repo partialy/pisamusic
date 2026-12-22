@@ -34,6 +34,14 @@ export class CrashSpool {
     } catch { return false; }
     finally { if(temp)try{rmSync(temp,{force:true});}catch{} }
   }
+  clear() {
+    mkdirSync(this.directory, {recursive:true,mode:0o700});
+    for (const name of readdirSync(this.directory)) {
+      if (/^\d{13}_[a-f0-9-]{36}[.]json(?:[.]tmp)?$/i.test(name)) rmSync(path.join(this.directory,name),{force:true});
+    }
+    if (this.files().length !== 0) throw new Error("崩溃暂存清理失败");
+  }
+
   importPending(insert: (scope:string, events:ClientLogEvent[])=>void) {
     mkdirSync(this.directory,{recursive:true,mode:0o700});
     for(const name of this.files()) {

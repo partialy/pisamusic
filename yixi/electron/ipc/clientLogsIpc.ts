@@ -1,6 +1,6 @@
 import { ipcMain,dialog } from "electron";
 import { writeFile } from "node:fs/promises";
-import type { ClientLogQuery,ClientLogCategory } from "../../src/types/clientLogs";
+import type { ClientLogQuery } from "../../src/types/clientLogs";
 import { getClientLogStats,listClientLogs,clearClientLogs,uploadClientLogs,getClientLogDetail,getClientLogTrace,uploadClientLogTrace,collectClientLogExport } from "../clientLogs/service";
 import { createDiagnosticZip } from "../clientLogs/exportZip";
 let registered=false;
@@ -9,7 +9,7 @@ export function setupClientLogsIpc(){
  ipcMain.handle("client-logs:stats",(_event,legacy?:boolean)=>getClientLogStats(legacy));
  ipcMain.handle("client-logs:list",(_event,query:ClientLogQuery)=>listClientLogs(query));
  ipcMain.handle("client-logs:upload",()=>uploadClientLogs("manual"));
- ipcMain.handle("client-logs:clear",(_event,category?:ClientLogCategory,legacy?:boolean)=>clearClientLogs(category,legacy));
+ ipcMain.handle("client-logs:clear",()=>clearClientLogs());
  ipcMain.handle("client-logs:detail",(_event,id:string,legacy?:boolean)=>getClientLogDetail(id,legacy));
  ipcMain.handle("client-logs:trace",(_event,id:string,legacy?:boolean)=>getClientLogTrace(id,legacy));
  ipcMain.handle("client-logs:upload-trace",(_event,id:string)=>uploadClientLogTrace(id));

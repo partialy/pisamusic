@@ -217,6 +217,19 @@ export class AppDatabase {
     }));
   }
 
+  clearLegacyDiagnosticLogs() {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      this.db.exec("DELETE FROM network_error_records; DELETE FROM playback_source_traces;");
+      const remaining = this.db.prepare("SELECT (SELECT COUNT(*) FROM network_error_records) + (SELECT COUNT(*) FROM playback_source_traces) AS count").get();
+      if (Number(remaining?.count) !== 0) throw new Error("旧诊断表清理失败");
+      this.db.exec("COMMIT");
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
   clearSearchHistory() {
     this.db.prepare("DELETE FROM search_history").run();
     return true;

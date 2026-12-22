@@ -1,39 +1,32 @@
 import { beginDiagnostic } from "./capture";
-import { diagnosticErrorDetails } from "./searchDetails";
 
-/** Only inspect error response bodies, never consume audio/image or successful streams. */
-export async function readHttpFailureBody(response: Response): Promise<unknown> {
-  const type = response.headers.get("content-type") ?? "";
-  if (!/(?:json|text|xml|html|problem)/i.test(type) || !response.body) return "[NON_TEXT_RESPONSE]";
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  const timeout = setTimeout(() => { void reader.cancel().catch(()=>{}); }, 800);
-  try {
-    while (total < 4096) {
-      const {done,value} = await reader.read();
-      if (done) break;
-      const chunk = value.subarray(0,4096-total);
-      chunks.push(chunk);total += chunk.length;
-    }
-    return Buffer.concat(chunks).toString("utf8");
-  } catch { return "[RESPONSE_READ_FAILED]"; }
-  finally {clearTimeout(timeout);void reader.cancel().catch(()=>{});}
+const assetPath = /[.](avif|gif|ico|jpeg|jpg|png|svg|webp|aac|flac|m4a|m3u8|mp3|mp4|ogg|wav|woff2?|ttf|otf|zip)$/i;
+
+function skip(url: URL, headers: Headers): boolean {
+  return !["http:", "https:"].includes(url.protocol) ||
+    /^\/api\/(client-logs|fault-reports|playback-source-traces|music-credentials\/login)(?:\/|$)/.test(url.pathname) ||
+    headers.has("Range") || /^(audio|video|image)\//i.test(headers.get("Accept") ?? "") ||
+    assetPath.test(url.pathname);
 }
-type Fetcher = (url:string,options?:RequestInit)=>Promise<Response>;
-export async function diagnosticFetch(url:string,options:RequestInit={},fetcher:Fetcher=fetch,privateBody=false):Promise<Response>{
-  const finish=beginDiagnostic("network_gateway");
-  const method=options.method??"GET";
-  try{
-    const response=await fetcher(url,options);
-    if(!response.ok){
-      let body:unknown;
-      if(!privateBody){try{body=await readHttpFailureBody(response.clone());}catch{body="[RESPONSE_UNAVAILABLE]";}}
-      finish("failed",{status:response.status,httpFailure:{url,method,headers:options.headers,body:options.body,responseHeaders:response.headers,response:body,privateBody}});
-    }else finish("ok",{status:response.status});
+
+/** 业务请求统一采集。媒体和文件传输直接使用它们的原始传输客户端。 */
+export async function diagnosticFetch(url: string | URL, options: RequestInit = {}): Promise<Response> {
+  const address = new URL(url);
+  if (skip(address, new Headers(options.headers))) return fetch(url, options);
+  const finish = beginDiagnostic("network_gateway");
+  const request = {url: address.toString(), method: options.method ?? "GET"};
+  try {
+    const response = await fetch(url, options);
+    const type = response.headers.get("content-type") ?? "";
+    if (!/^(audio|video|image)\//i.test(type) && !/^(application\/vnd.apple.mpegurl|application\/x-mpegurl)/i.test(type)) {
+      finish(response.status >= 400 ? "failed" : "ok", {status:response.status,httpFailure:request});
+    }
     return response;
-  }catch(error){
-    finish(options.signal?.aborted && options.signal.reason?.name !== "TimeoutError"?"cancelled":"failed",{...diagnosticErrorDetails(error),httpFailure:{url,method,headers:options.headers,body:options.body,privateBody}});
+  } catch (error) {
+    finish(options.signal?.aborted && options.signal.reason?.name !== "TimeoutError" ? "cancelled" : "failed", {
+      httpFailure:request,
+      errorMessage:error instanceof Error ? error.name : "UnknownError",
+    });
     throw error;
   }
 }
