@@ -4,17 +4,30 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class StatusBarLineTransitionTest {
-    @Test fun curveMatchesYixi() {
+    @Test fun curveUsesSmoothDecelerationAndSeparatedAlpha() {
         val begin = StatusBarLineTransition.frame(0)
-        val middle = StatusBarLineTransition.frame(120)
-        val end = StatusBarLineTransition.frame(240)
+        val early = StatusBarLineTransition.frame(100)
+        val late = StatusBarLineTransition.frame(240)
+        val end = StatusBarLineTransition.frame(StatusBarLineTransition.DURATION_MS)
+        assertEquals(0f, begin.old.offsetYDp, 0f)
         assertEquals(1f, begin.old.alpha, 0f)
+        assertEquals(1f, begin.old.scale, 0f)
         assertEquals(8f, begin.new.offsetYDp, 0f)
-        assertEquals(0.94f, begin.new.scale, 0f)
-        assertEquals(-7f, middle.old.offsetYDp, 0.001f)
-        assertEquals(0.875f, middle.new.alpha, 0.001f)
+        assertEquals(0f, begin.new.alpha, 0f)
+        assertEquals(0.95f, begin.new.scale, 0f)
+
+        // 单调推进且旧行先于新行完全收尾
+        assertTrue(early.old.alpha in 0f..1f && early.old.alpha < begin.old.alpha)
+        assertTrue(early.new.alpha in 0f..1f && early.new.alpha > begin.new.alpha)
+        assertTrue(late.old.alpha <= 0f)
+        assertTrue(late.new.alpha >= 1f)
+        assertTrue(late.old.offsetYDp < early.old.offsetYDp)
+        assertTrue(late.new.offsetYDp < early.new.offsetYDp)
+
         assertEquals(-8f, end.old.offsetYDp, 0f)
         assertEquals(0f, end.old.alpha, 0f)
+        assertEquals(0.97f, end.old.scale, 0.001f)
+        assertEquals(0f, end.new.offsetYDp, 0f)
         assertEquals(1f, end.new.alpha, 0f)
         assertEquals(1f, end.new.scale, 0f)
     }

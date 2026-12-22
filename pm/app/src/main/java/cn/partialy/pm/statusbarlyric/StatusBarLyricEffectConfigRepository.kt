@@ -14,16 +14,35 @@ import java.util.concurrent.ScheduledFuture
 internal object StatusBarLyricEffectConfigRepository {
     const val KEY = "status_bar_lyric.effect_config"
     const val NAMESPACE = "status_bar_lyric"
-    val DEFAULT = LyricEffectConfig(fps = 30, bounce = BounceEffectConfig(jumpHeightDp = 4),
+    const val DEFAULT_FPS = 60
+    const val FPS_MIGRATION_KEY = "status_bar_lyric.fps_default_60_migrated"
+    val DEFAULT = LyricEffectConfig(fps = DEFAULT_FPS, bounce = BounceEffectConfig(jumpHeightDp = 4),
         ocean = OceanEffectConfig(jumpHeightDp = 4))
     fun normalize(config: LyricEffectConfig): LyricEffectConfig = config.copy(
-        fps = config.fps.takeIf { it in LyricRenderFps.ALLOWED_VALUES } ?: 30
+        fps = config.fps.takeIf { it in LyricRenderFps.ALLOWED_VALUES } ?: DEFAULT_FPS
     ).normalized().let {
         it.copy(style = it.styleId.takeIf { id -> id in LyricEffectStyleId.STATUS_BAR_STYLES }?.id
             ?: LyricEffectStyleId.DEFAULT.id,
             bounce = it.bounce.copy(jumpHeightDp = 4),
             ocean = it.ocean.copy(jumpHeightDp = 4),
             ink = it.ink.copy(liftOffsetDp = it.ink.liftOffsetDp.coerceIn(0f, 4f)))
+    }
+
+    /** 一次性将旧版默认 30 FPS 迁移至 60 FPS；迁移完成后用户再改回 30 不会被覆盖。 */
+    internal fun migrateDefaultFpsOnce(
+        appConfig: AppConfigStore,
+        store: LyricEffectConfigStore,
+    ): LyricEffectConfig {
+        if (appConfig.read(FPS_MIGRATION_KEY) != null) return store.read()
+        val existing = appConfig.read(KEY)
+        val result = if (existing != null) {
+            val current = store.read()
+            if (current.fps == 30) store.update { it.copy(fps = DEFAULT_FPS) } else current
+        } else {
+            store.read()
+        }
+        appConfig.write(FPS_MIGRATION_KEY, """{"version":1}""", namespace = NAMESPACE, schemaVersion = 1)
+        return result
     }
 
     private val lock = Any()
@@ -42,7 +61,10 @@ internal object StatusBarLyricEffectConfigRepository {
             NAMESPACE, DEFAULT, ::normalize).also { store = it }
 
     fun read(context: Context): LyricEffectConfig = synchronized(lock) {
-        snapshot ?: storeLocked(context).read().also { snapshot = it }
+        snapshot ?: migrateDefaultFpsOnce(
+            AppConfigStore.shared(context.applicationContext),
+            storeLocked(context),
+        ).also { snapshot = it }
     }
 
     fun update(context: Context, defer: Boolean = false,
