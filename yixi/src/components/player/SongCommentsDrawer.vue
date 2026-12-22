@@ -188,7 +188,7 @@ let songId = source === "kg" ? props.song.kgMixSongId ?? ""
   : source === "qq" ? props.song.musicServiceExtra?.song_id ?? props.song.id : props.song.id;
 let revision = 0;
 let disposed = false;
-const writeEnabled = ref(false);
+const writeEnabled = ref(true);
 const accountRevision = ref<string>();
 const canSend = ref(false);
 const liteAccounts = ref<CommentAccountChoice[]>([]);
@@ -368,12 +368,11 @@ async function submitWrite(action:CommentWriteRequest["action"],root?:SongCommen
 onMounted(async () => {
   closeButton.value?.focus({ preventScroll: true });
   try{
-    writeEnabled.value=await electronAPI.isDevelopmentRuntime();
-    if(writeEnabled.value&&source==="kg-lite"){
+    if(source==="kg-lite"){
       liteAccounts.value=await electronAPI.listCommentAccounts();
       if(liteAccounts.value.length===1)selectedLiteId.value=liteAccounts.value[0].id;
     }
-  }catch{writeEnabled.value=false;}
+  }catch{/* ignore */}
   if(!disposed)void load(main.value);
 });
 onBeforeUnmount(() => { disposed=true;revision++;voice.release(); });
