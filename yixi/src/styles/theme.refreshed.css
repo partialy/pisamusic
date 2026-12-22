@@ -58,12 +58,12 @@
 }
 
 /* 迷你播放器玻璃窗材质增强（仅在 refreshed 模式通过根属性激活，业务组件零 [data-bg-mode] 选择器） */
-:root[data-bg-mode="refreshed"][data-refreshed-surface="frosted"] {
+:root[data-refreshed-surface="frosted"] {
   --filter-player: blur(26px) saturate(185%) contrast(1.05);
   --shadow-player: 0 -10px 30px rgba(0, 0, 0, 0.26), inset 0 1px 1.5px rgba(255, 255, 255, 0.46);
 }
 
-:root[data-bg-mode="refreshed"][data-refreshed-surface="liquid"] {
+:root[data-refreshed-surface="liquid"] {
   --surface-player: rgba(14, 22, 36, 0.24);
   --border-player: rgba(255, 255, 255, 0.28);
   --filter-player: blur(10px) saturate(185%) contrast(1.05) brightness(1.04);
@@ -73,58 +73,58 @@
     inset 0 -1px 2px rgba(0, 0, 0, 0.22);
 }
 
-:root[data-bg-mode="refreshed"][data-refreshed-surface="frozen"] {
+:root[data-refreshed-surface="frozen"] {
   --filter-player: blur(20px) saturate(160%) brightness(1.04);
   --shadow-player: 0 -10px 32px rgba(8, 28, 56, 0.32), inset 0 1.5px 2.5px rgba(235, 248, 255, 0.68);
 }
 
 /* 焕新模式顶栏与迷你播放器真玻璃按钮材质（全正圆 .refreshed-glass-btn + 胶囊 .refreshed-glass-pill） */
-:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="frosted"] .refreshed-glass-btn {
+:root[data-refreshed-btn-mat="frosted"] .refreshed-glass-btn {
   border-radius: 50% !important;
 }
 
-:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="frosted"] .refreshed-glass-pill {
+:root[data-refreshed-btn-mat="frosted"] .refreshed-glass-pill {
   border-radius: 999px !important;
 }
 
-:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="frosted"] .refreshed-glass-btn,
-:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="frosted"] .refreshed-glass-pill {
+:root[data-refreshed-btn-mat="frosted"] .refreshed-glass-btn,
+:root[data-refreshed-btn-mat="frosted"] .refreshed-glass-pill {
   background: rgba(255, 255, 255, 0.14) !important;
   border: 1px solid rgba(255, 255, 255, 0.32) !important;
   backdrop-filter: blur(18px) saturate(175%);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18), inset 0 1px 1px rgba(255, 255, 255, 0.60);
 }
 
-:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="frosted"] .refreshed-glass-btn > *,
-:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="frosted"] .refreshed-glass-pill > * {
+:root[data-refreshed-btn-mat="frosted"] .refreshed-glass-btn > *,
+:root[data-refreshed-btn-mat="frosted"] .refreshed-glass-pill > * {
   position: relative;
   z-index: 1;
 }
 
-:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-btn {
+:root[data-refreshed-btn-mat="liquid"] .refreshed-glass-btn {
   border-radius: 50% !important;
   backdrop-filter: blur(3.2px) saturate(175%) contrast(1.05) brightness(1.06);
   -webkit-backdrop-filter: blur(3.2px) saturate(175%) brightness(1.06);
 }
 
-:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-pill {
+:root[data-refreshed-btn-mat="liquid"] .refreshed-glass-pill {
   border-radius: 999px !important;
   backdrop-filter: blur(3.2px) saturate(175%) contrast(1.05) brightness(1.06);
   -webkit-backdrop-filter: blur(3.2px) saturate(175%) brightness(1.06);
 }
 
 /* 仅主播放键与悬停态启用 1-pass SVG 透镜折射 */
-:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-btn.play-btn,
-:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-btn:hover:not(:disabled) {
+:root[data-refreshed-btn-mat="liquid"] .refreshed-glass-btn.play-btn,
+:root[data-refreshed-btn-mat="liquid"] .refreshed-glass-btn:hover:not(:disabled) {
   backdrop-filter: url(#yixi-refreshed-btn-lens) blur(2.2px) saturate(175%) contrast(1.05) brightness(1.06);
 }
 
-:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-pill:hover:not(:disabled) {
+:root[data-refreshed-btn-mat="liquid"] .refreshed-glass-pill:hover:not(:disabled) {
   backdrop-filter: url(#yixi-refreshed-pill-lens) blur(2.4px) saturate(172%) contrast(1.05) brightness(1.06);
 }
 
-:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-btn,
-:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-pill {
+:root[data-refreshed-btn-mat="liquid"] .refreshed-glass-btn,
+:root[data-refreshed-btn-mat="liquid"] .refreshed-glass-pill {
   position: relative;
   overflow: hidden;
   isolation: isolate;
@@ -146,15 +146,15 @@
     background 0.22s ease;
 }
 
-:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-btn .n-button__border,
-:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-btn .n-button__state-border,
-:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-pill .n-button__border,
-:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-pill .n-button__state-border {
+:root[data-refreshed-btn-mat="liquid"] .refreshed-glass-btn .n-button__border,
+:root[data-refreshed-btn-mat="liquid"] .refreshed-glass-btn .n-button__state-border,
+:root[data-refreshed-btn-mat="liquid"] .refreshed-glass-pill .n-button__border,
+:root[data-refreshed-btn-mat="liquid"] .refreshed-glass-pill .n-button__state-border {
   display: none !important;
 }
 
-:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-btn::before,
-:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-pill::before {
+:root[data-refreshed-btn-mat="liquid"] .refreshed-glass-btn::before,
+:root[data-refreshed-btn-mat="liquid"] .refreshed-glass-pill::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -170,8 +170,8 @@
   opacity: 0.32;
 }
 
-:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-btn::after,
-:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-pill::after {
+:root[data-refreshed-btn-mat="liquid"] .refreshed-glass-btn::after,
+:root[data-refreshed-btn-mat="liquid"] .refreshed-glass-pill::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -201,14 +201,14 @@
   transition: opacity 0.22s ease;
 }
 
-:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-btn > *,
-:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-pill > * {
+:root[data-refreshed-btn-mat="liquid"] .refreshed-glass-btn > *,
+:root[data-refreshed-btn-mat="liquid"] .refreshed-glass-pill > * {
   position: relative;
   z-index: 1;
 }
 
-:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-btn:hover:not(:disabled),
-:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-pill:hover:not(:disabled) {
+:root[data-refreshed-btn-mat="liquid"] .refreshed-glass-btn:hover:not(:disabled),
+:root[data-refreshed-btn-mat="liquid"] .refreshed-glass-pill:hover:not(:disabled) {
   background: radial-gradient(
     circle at var(--mx, 34%) var(--my, 24%),
     rgba(255, 255, 255, 0.24) 0%,
@@ -218,21 +218,21 @@
   transform: scale(1.07);
 }
 
-:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-btn:active:not(:disabled),
-:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="liquid"] .refreshed-glass-pill:active:not(:disabled) {
+:root[data-refreshed-btn-mat="liquid"] .refreshed-glass-btn:active:not(:disabled),
+:root[data-refreshed-btn-mat="liquid"] .refreshed-glass-pill:active:not(:disabled) {
   transform: scale(0.94);
 }
 
-:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="frozen"] .refreshed-glass-btn {
+:root[data-refreshed-btn-mat="frozen"] .refreshed-glass-btn {
   border-radius: 50% !important;
 }
 
-:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="frozen"] .refreshed-glass-pill {
+:root[data-refreshed-btn-mat="frozen"] .refreshed-glass-pill {
   border-radius: 999px !important;
 }
 
-:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="frozen"] .refreshed-glass-btn,
-:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="frozen"] .refreshed-glass-pill {
+:root[data-refreshed-btn-mat="frozen"] .refreshed-glass-btn,
+:root[data-refreshed-btn-mat="frozen"] .refreshed-glass-pill {
   background: linear-gradient(
     142deg,
     rgba(235, 248, 255, 0.36),
@@ -245,20 +245,20 @@
     inset 0 1.5px 2px rgba(255, 255, 255, 0.82);
 }
 
-:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="frozen"] .refreshed-glass-btn > *,
-:root[data-bg-mode="refreshed"][data-refreshed-btn-mat="frozen"] .refreshed-glass-pill > * {
+:root[data-refreshed-btn-mat="frozen"] .refreshed-glass-btn > *,
+:root[data-refreshed-btn-mat="frozen"] .refreshed-glass-pill > * {
   position: relative;
   z-index: 1;
 }
 
-:root[data-bg-mode="refreshed"][data-refreshed-surface="frosted"] .refreshed-bar-noise-layer {
+:root[data-refreshed-surface="frosted"] .refreshed-bar-noise-layer {
   opacity: 0.11;
   mix-blend-mode: overlay;
   background-image: var(--refreshed-glass-noise);
   background-size: 130px 130px;
 }
 
-:root[data-bg-mode="refreshed"][data-refreshed-surface="frozen"] .refreshed-bar-noise-layer {
+:root[data-refreshed-surface="frozen"] .refreshed-bar-noise-layer {
   opacity: 0.14;
   mix-blend-mode: screen;
   background-image: var(--refreshed-glass-noise);

@@ -1,9 +1,12 @@
 import type {
+  RefreshedBackdropId,
   RefreshedBuiltinPreset,
   RefreshedPresetId,
   RefreshedTargetFps,
   RefreshedThemeSetting,
 } from "./types";
+
+export const MAX_CUSTOM_WINDOW_PRESETS = 12;
 
 export const REFRESHED_TARGET_FPS_OPTIONS: readonly RefreshedTargetFps[] = [
   120,
@@ -68,7 +71,38 @@ export const REFRESHED_BUILTIN_PRESETS: readonly RefreshedBuiltinPreset[] = [
     barButtonMaterial: "liquid",
     tint: "#a78bfa",
   },
+  {
+    id: "classic-color",
+    name: "经典纯色",
+    description: "浅色/深色渐变 · 零粒子轻开销",
+    backdrop: "color",
+    weatherEffect: "none",
+    progressStyle: "classic",
+    barSurface: "classic",
+    barButtonMaterial: "none",
+    tint: "#2897ff",
+  },
+  {
+    id: "wallpaper",
+    name: "壁纸通透",
+    description: "自定义图片壁纸 · 通透毛玻璃",
+    backdrop: "image",
+    weatherEffect: "none",
+    progressStyle: "classic",
+    barSurface: "frosted",
+    barButtonMaterial: "frosted",
+    tint: "#38bdf8",
+  },
 ] as const;
+
+export function isWindowDynamicBackdrop(backdrop: RefreshedBackdropId): boolean {
+  return (
+    backdrop === "rainy" ||
+    backdrop === "winter" ||
+    backdrop === "water" ||
+    backdrop === "planet"
+  );
+}
 
 export function getRefreshedBuiltinPreset(
   id: string | null | undefined

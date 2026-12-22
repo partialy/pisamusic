@@ -1,5 +1,7 @@
 import type { MainPlayerBuiltinPreset, MainPlayerPresetId, MainPlayerThemeSetting } from "./mainPlayerTypes";
 
+export const MAX_CUSTOM_MAIN_PLAYER_PRESETS = 12;
+
 export const MAIN_PLAYER_BUILTIN_PRESETS: readonly MainPlayerBuiltinPreset[] = [
   {
     id: "winter",
@@ -55,6 +57,17 @@ export const MAIN_PLAYER_BUILTIN_PRESETS: readonly MainPlayerBuiltinPreset[] = [
     planetThumb: "saturn",
     buttonMaterial: "liquid",
     tint: "#c4b5fd",
+  },
+  {
+    id: "cover-flow",
+    name: "封面流光",
+    description: "封面取色流体 · 简洁进度条 · 轻开销",
+    backdrop: "flow",
+    particles: "none",
+    progressStyle: "classic",
+    planetThumb: "saturn",
+    buttonMaterial: "frosted",
+    tint: "#38bdf8",
   },
 ] as const;
 

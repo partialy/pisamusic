@@ -55,7 +55,7 @@ export function renderRefreshedAppBackground(
   backdrop: RefreshedBackdropId,
   t: number
 ): void {
-  if (w < 2 || h < 2 || backdrop === "image") return;
+  if (w < 2 || h < 2 || backdrop === "image" || backdrop === "color") return;
 
   if (backdrop === "winter") {
     const sky = ctx.createLinearGradient(0, 0, 0, h);
