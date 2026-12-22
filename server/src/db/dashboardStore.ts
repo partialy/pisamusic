@@ -313,7 +313,10 @@ export async function readAdminDashboard(
       sevenDaysStartStr,
     ]),
     db.queryOne<CountRow>(`SELECT COUNT(*) AS total FROM feedback WHERE status = 'pending'`, []),
-    db.queryOne<CountRow>(`SELECT COUNT(*) AS total FROM fault_reports WHERE status = 'pending'`, []),
+    db.queryOne<CountRow>(
+      `SELECT COUNT(*) AS total FROM client_log_events WHERE level IN ('ERROR', 'FATAL') AND occurred_at >= ?`,
+      [last24hStartAt],
+    ),
     db.queryOne<CountRow>(
       `SELECT COUNT(*) AS total FROM cloud_music_tracks WHERE status = ? AND deleted_at IS NULL`,
       ["pending_review"],
@@ -324,7 +327,7 @@ export async function readAdminDashboard(
       [],
     ),
     db.queryOne<CountRow>(
-      `SELECT COUNT(*) AS total FROM fault_reports WHERE scene = 'app_crash' AND created_at >= ?`,
+      `SELECT COUNT(*) AS total FROM client_log_events WHERE category = 'crash' AND occurred_at >= ?`,
       [last24hStartAt],
     ),
     db.queryOne<TaskSummaryRow>(

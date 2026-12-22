@@ -704,60 +704,6 @@ export type AdminWebsiteVisitListResponse = PaginatedListData<AdminWebsiteVisitL
 
 export type AdminWebsiteDownloadListResponse = PaginatedListData<AdminWebsiteDownloadListItem>;
 
-export type FaultReportStatus = "pending" | "processed";
-export type FaultReportScene = "play_url" | "desktop_network" | "app_crash";
-export type FaultReportPlatform = "android" | "desktop";
-
-export type FaultReportLog = {
-  clientLogId: string;
-  occurredAt: number;
-  scene: FaultReportScene;
-  failureType: string;
-  methodName: string;
-  requestMethod: string;
-  requestUrl: string;
-  requestParamsJson: string;
-  nonceId: string;
-  responseCode: number | null;
-  responseBody: string;
-  resolvedUrl: string;
-  errorType: string;
-  errorMessage: string;
-  stackTrace: string;
-  songSource: string;
-  songId: string;
-  quality: string;
-};
-
-export type AdminFaultReportListItem = {
-  id: string;
-  userId: string | null;
-  scene: FaultReportScene;
-  platform: FaultReportPlatform;
-  arch: string;
-  appVersion: string;
-  appVersionCode: number;
-  osVersion: string;
-  sdkInt: number;
-  brand: string;
-  model: string;
-  networkType: string;
-  logCount: number;
-  status: FaultReportStatus;
-  createdAt: number;
-  processedAt: number | null;
-};
-
-export type AdminFaultReportDetail = AdminFaultReportListItem & { logs: FaultReportLog[] };
-export type AdminFaultReportListResponse = PaginatedListData<AdminFaultReportListItem>;
-export type AdminFaultReportFilter = {
-  status?: FaultReportStatus;
-  scene?: FaultReportScene;
-  keyword?: string;
-  offset?: number;
-  limit?: number;
-};
-
 export type PisaAdminExport = AppConfigJson & {
   announcements: Announcement[];
 };
