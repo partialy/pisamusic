@@ -3,6 +3,7 @@ import type { Song } from "@/types/song";
 import { reportError } from "@/utils/errorReporter";
 import { sanitizeMusicServiceExtra, type OnlineMusicSource } from "@/musicQuality/musicSourceRuntime";
 import { toRaw } from 'vue';
+import electronAPI from "@/utils/electron";
 
 export type SearchableMusicSource = Exclude<OnlineMusicSource, "cloud">;
 
@@ -23,24 +24,24 @@ export type PlaylistSearchPayload = {
 };
 
 export async function searchMusic<T = any>(payload: MusicSearchPayload): Promise<T> {
-  return invokeMusicApi("searchMusic", payload, () => window.electronAPI.searchMusic<T>(payload));
+  return invokeMusicApi("searchMusic", payload, () => electronAPI.searchMusic<T>(payload));
 }
 
 export async function searchSuggest(keywords: string): Promise<string[]> {
   const payload = { keywords };
-  return invokeMusicApi("searchSuggest", payload, () => window.electronAPI.searchSuggest(payload));
+  return invokeMusicApi("searchSuggest", payload, () => electronAPI.searchSuggest(payload));
 }
 
 export async function searchPlaylists<T = any>(payload: PlaylistSearchPayload): Promise<T> {
-  return invokeMusicApi("searchPlaylists", payload, () => window.electronAPI.searchPlaylists<T>(payload));
+  return invokeMusicApi("searchPlaylists", payload, () => electronAPI.searchPlaylists<T>(payload));
 }
 
 export async function getKgPlaylistTags<T = any>(): Promise<T> {
-  return invokeMusicApi("getKgPlaylistTags", {}, () => window.electronAPI.getKgPlaylistTags<T>());
+  return invokeMusicApi("getKgPlaylistTags", {}, () => electronAPI.getKgPlaylistTags<T>());
 }
 
 export async function getPlaylistTags<T = any>(payload: { source: "kg" | "wy" | import("@/musicQuality/musicSourceRuntime").MusicServiceSource }): Promise<T> {
-  return invokeMusicApi("getPlaylistTags", payload, () => window.electronAPI.getPlaylistTags<T>(payload));
+  return invokeMusicApi("getPlaylistTags", payload, () => electronAPI.getPlaylistTags<T>(payload));
 }
 
 export async function getTopPlaylists<T = any>(payload: {
@@ -51,38 +52,38 @@ export async function getTopPlaylists<T = any>(payload: {
   page?: number;
   pageSize?: number;
 }): Promise<T> {
-  return invokeMusicApi("getTopPlaylists", payload, () => window.electronAPI.getTopPlaylists<T>(payload));
+  return invokeMusicApi("getTopPlaylists", payload, () => electronAPI.getTopPlaylists<T>(payload));
 }
 
 export async function getTopSongs<T = any>(payload: { source: "kg" } = { source: "kg" }): Promise<T> {
-  return invokeMusicApi("getTopSongs", payload, () => window.electronAPI.getTopSongs<T>(payload));
+  return invokeMusicApi("getTopSongs", payload, () => electronAPI.getTopSongs<T>(payload));
 }
 
 export async function getKgHotSearch<T = any>(): Promise<T> {
-  return invokeMusicApi("getKgHotSearch", {}, () => window.electronAPI.getKgHotSearch() as Promise<T>);
+  return invokeMusicApi("getKgHotSearch", {}, () => electronAPI.getKgHotSearch() as Promise<T>);
 }
 
 export async function getWyPersonalizedPlaylists<T = any>(payload: { limit?: number } = {}): Promise<T> {
   return invokeMusicApi("getWyPersonalizedPlaylists", payload, () =>
-    window.electronAPI.getWyPersonalizedPlaylists<T>(payload)
+    electronAPI.getWyPersonalizedPlaylists<T>(payload)
   );
 }
 
 export async function getWyPersonalizedNewSongs<T = any>(payload: { limit?: number } = {}): Promise<T> {
   return invokeMusicApi("getWyPersonalizedNewSongs", payload, () =>
-    window.electronAPI.getWyPersonalizedNewSongs<T>(payload)
+    electronAPI.getWyPersonalizedNewSongs<T>(payload)
   );
 }
 
 export async function getKgDailyRecommend<T = any>(platform?: string): Promise<T> {
   return invokeMusicApi("getKgDailyRecommend", { platform }, () =>
-    window.electronAPI.getKgDailyRecommend<T>(platform)
+    electronAPI.getKgDailyRecommend<T>(platform)
   );
 }
 
 export async function getHomeRecommendations<T = any>(forceRefresh = false): Promise<T> {
   return invokeMusicApi("getHomeRecommendations", { forceRefresh }, () =>
-    window.electronAPI.getHomeRecommendations<T>(forceRefresh)
+    electronAPI.getHomeRecommendations<T>(forceRefresh)
   );
 }
 
@@ -92,7 +93,7 @@ export async function getPlaylistDetail<T = any>(payload: {
   publicOnly?: boolean;
   forceRefresh?: boolean;
 }): Promise<T> {
-  return invokeMusicApi("getPlaylistDetail", payload, () => window.electronAPI.getPlaylistDetail<T>(payload));
+  return invokeMusicApi("getPlaylistDetail", payload, () => electronAPI.getPlaylistDetail<T>(payload));
 }
 
 export async function getPlaylistTracks<T = any>(payload: {
@@ -105,12 +106,12 @@ export async function getPlaylistTracks<T = any>(payload: {
   page?: number;
   pageSize?: number;
 }): Promise<T> {
-  return invokeMusicApi("getPlaylistTracks", payload, () => window.electronAPI.getPlaylistTracks<T>(payload));
+  return invokeMusicApi("getPlaylistTracks", payload, () => electronAPI.getPlaylistTracks<T>(payload));
 }
 
 export async function getDynamicCover<T = any>(id: string | number): Promise<T> {
   const payload = { source: "wy" as const, id };
-  return invokeMusicApi("getDynamicCover", payload, () => window.electronAPI.getDynamicCover<T>(payload));
+  return invokeMusicApi("getDynamicCover", payload, () => electronAPI.getDynamicCover<T>(payload));
 }
 
 export type PlayableUrlResolution = {
@@ -165,7 +166,7 @@ export async function resolvePlayableTrackByMusicApi(
     ...(musicServiceExtra ? { musicServiceExtra } : {}),
   };
   try {
-    const result = await window.electronAPI.resolvePlayableUrl(payload);
+    const result = await electronAPI.resolvePlayableUrl(payload);
     if ("noAvailableSource" in result && result.noAvailableSource) {
       return {
         url: "",
@@ -224,7 +225,7 @@ export async function getKgLiteSongQualities(
     ...(extra?.album_audio_id ? { albumAudioId: extra.album_audio_id } : {}),
   };
   return invokeMusicApi("getKgLiteSongQualities", payload, () =>
-    window.electronAPI.getKgLiteSongQualities(payload),
+    electronAPI.getKgLiteSongQualities(payload),
   );
 }
 
@@ -236,7 +237,7 @@ export async function fetchLyricsByMusicApi(song: Song) {
     hash: song.urlParam,
     musicServiceExtra: sanitizeMusicServiceExtra(song.source, song.musicServiceExtra),
   };
-  return invokeMusicApi("fetchLyrics", payload, () => window.electronAPI.fetchLyrics(payload));
+  return invokeMusicApi("fetchLyrics", payload, () => electronAPI.fetchLyrics(payload));
 }
 
 async function invokeMusicApi<T>(

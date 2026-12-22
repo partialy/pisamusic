@@ -34,6 +34,7 @@ import { getQualityAccessLevel } from "@/musicQuality/musicQualityPolicy";
 import { captureLibraryRevision, isCurrentLibraryRevision, onLibraryIdentityChanged } from "@/utils/libraryIdentity";
 import AddToPlaylistDialog from "@/components/player/AddToPlaylistDialog.vue";
 import BatchDownloadDialog from "./BatchDownloadDialog.vue";
+import electronAPI from "@/utils/electron";
 const props = withDefaults(defineProps<{ songs: Song[]; context?: "songs" | "favorites" | "playlist" | "local" | "download"; canRemove?: boolean; refreshLoading?: boolean; disabled?: boolean; preparing?: boolean; prepareDone?: boolean; mediaMatchEnabled?: boolean }>(), { context: "songs", canRemove: false, preparing: false, prepareDone: false, mediaMatchEnabled: false });
 const emit = defineEmits<{ selectAll: []; invert: []; exit: []; remove: [songs: Song[]]; refresh: []; mediaMatch: []; busy: [value: boolean] }>();
 const collector = useCollectStore(), listenTogether = useListenTogetherStore(), commands = usePlaybackCommands();
@@ -92,11 +93,11 @@ async function run(action: "favorite" | "unfavorite" | "queue", frozenTargets?: 
       }
       if (action === "favorite") {
         const payload = { ...song, identityRevision: revision };
-        const result = await window.electronAPI.ensureFavoriteSong(payload);
+        const result = await electronAPI.ensureFavoriteSong(payload);
         return result.added ? "succeeded" : "skipped";
       } else {
         const payload = { source: song.source, id: song.id, identityRevision: revision };
-        return await window.electronAPI.removeFavoriteSong(payload) ? "succeeded" : "skipped";
+        return await electronAPI.removeFavoriteSong(payload) ? "succeeded" : "skipped";
       }
     }, { signal: controller.signal, onProgress: progress => { if (current === generation) result.value = progress as BatchResult; } });
     if (current !== generation) return;

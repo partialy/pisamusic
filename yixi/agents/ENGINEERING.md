@@ -42,6 +42,7 @@
 
 - main 负责系统能力、SQLite、服务端配置拉取、验签、加密、音源请求、托盘、窗口管理。
 - preload 只暴露稳定、最小化的 typed API，不暴露 Node、Electron 原始对象或内部密钥。
+- renderer 跨 `contextBridge` 调用 IPC 必须统一经 `src/utils/electron.ts` 导出的 `electronAPI`（懒解析动态 Proxy，自动对所有非顶层函数入参执行 `cloneForIpc()`）。因 `contextIsolation: true` 下 `window.electronAPI` 被冻结不可覆写，裸调 `window.electronAPI.*` 会绕过统一防线，且 `contextBridge` 在进入 preload 函数体前即执行 Structured Clone，导致 preload 内的 `cloneIpcPayload` 无法拦截 Vue 3 `Proxy` 抛出的 `DataCloneError`。`cloneForIpc()` 必须使用递归 `isRef` + `toRaw` + `WeakMap` 循环引用保护重建普通对象/数组/`Map`/`Set`，禁止一刀切使用 `JSON.parse(JSON.stringify())`，以免破坏 `ArrayBuffer`、`Uint8Array` / `Float32Array`、`Blob` / `File`、`Error`、`Date`、`RegExp` 及顶层回调监听。
 - renderer 负责 UI、交互状态和播放控制，不直接读取真实 baseURL、密钥、文件系统或数据库。
 - shared 类型应抽离到明确目录，IPC 入参和返回值必须有统一类型。
 - 旧代码里从 IPC 获取 baseURL、读取本地 `data/electronConfig.json` 或在 renderer 硬编码网关地址的逻辑，必须迁移为 main 侧读取 `serviceDiscovery` 快照；不得在调用方重新硬编码业务域名。

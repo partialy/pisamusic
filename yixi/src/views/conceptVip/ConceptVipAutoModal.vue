@@ -118,7 +118,7 @@ import { computed, ref, watch } from "vue";
 import { NAlert, NButton, NEmpty, NSwitch, NTimePicker } from "naive-ui";
 import AppModal from "@/components/common/AppModal.vue";
 import AppSegmentedControl from "@/components/common/AppSegmentedControl.vue";
-import electronAPI from "@/utils/electron";
+import electronAPI, { cloneForIpc } from "@/utils/electron";
 import type { ConceptVipAccountView, ConceptVipAutoSettings } from "@/types/conceptVip";
 
 const props = defineProps<{
@@ -218,11 +218,11 @@ async function save() {
   saving.value = true;
   errText.value = "";
   try {
-    const saved = await electronAPI.conceptVipAutoSettingsSave({
+    const saved = await electronAPI.conceptVipAutoSettingsSave(cloneForIpc({
       ...d,
       startMinute: startMin,
       endMinute: resolvedEnd,
-    });
+    }));
     window.$notification?.success({ title: "KLAUTO", content: "设置已保存" });
     emit("saved", saved);
     emit("close");

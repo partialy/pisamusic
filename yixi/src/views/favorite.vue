@@ -160,6 +160,7 @@ import type { CommonPlaylist } from "@/types/song";
 import { captureLibraryRevision, isCurrentLibraryRevision, onLibraryIdentityChanged } from "@/utils/libraryIdentity";
 import { runBatchAction } from "@/batch/BatchActionCoordinator";
 import { useBatchSelection } from "@/composables/useBatchSelection";
+import electronAPI from "@/utils/electron";
 
 const route = useRoute();
 const router = useRouter();
@@ -331,7 +332,7 @@ async function handleBatchDelete() {
     const result = await runBatchAction(targets, async playlist => {
       if (!isCurrentLibraryRevision(revision)) throw new Error("账号已变化");
       const payload = { source: playlist.source, id: playlist.id, identityRevision: revision };
-      return await window.electronAPI.removeFavoritePlaylist(payload) ? "succeeded" : "skipped";
+      return await electronAPI.removeFavoritePlaylist(payload) ? "succeeded" : "skipped";
     }, { signal: deleteController.signal });
     if (!isCurrentLibraryRevision(revision)) return;
     await collector.reload();

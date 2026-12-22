@@ -14,6 +14,7 @@ import {
 } from "@/utils/lanLink/lanClientAudio";
 import { useAudioStore } from "./audio";
 import { useListenTogetherStore } from "./listenTogether";
+import electronAPI from "@/utils/electron";
 
 const DEFAULT_SNAPSHOT: LanLinkManagerSnapshot = {
   role: "IDLE",
@@ -96,7 +97,7 @@ export const useLanLinkStore = defineStore("lanLink", () => {
 
   function notifyPlayback(resetReason?: "PAUSE" | "RESUME" | "SEEK" | "FORMAT_CHANGED") {
     const audio = useAudioStore();
-    return window.electronAPI.lanLinkUpdatePlayback({
+    return electronAPI.lanLinkUpdatePlayback({
       status: audio.isPlaying ? "PLAYING" : "PAUSED",
       positionMs: Math.round((audio.currentTime || 0) * 1000),
       playbackRate: audio.effectivePlaybackRate || 1,
@@ -124,7 +125,7 @@ export const useLanLinkStore = defineStore("lanLink", () => {
         onPcmFrame: (pcm, context, firstOutputSec, epoch) => {
           if (!isHost.value || snapshot.value.epoch !== epoch) return;
           const playAtHostUs = timeline.toMainUs(context, firstOutputSec);
-          if (playAtHostUs !== null) window.electronAPI.lanLinkSendHostPcm(pcm, pcm.byteLength >> 2, playAtHostUs, epoch);
+          if (playAtHostUs !== null) electronAPI.lanLinkSendHostPcm(pcm, pcm.byteLength >> 2, playAtHostUs, epoch);
         },
       });
       if (revision !== hostRevision) return;
@@ -143,7 +144,7 @@ export const useLanLinkStore = defineStore("lanLink", () => {
     snapshot.value = next;
 
     if (isActive.value) {
-      timeline.start(() => window.electronAPI.lanLinkClockUs(), (err) => {
+      timeline.start(() => electronAPI.lanLinkClockUs(), (err) => {
         reportFailure(err, "音频校时失败，正在重试");
       });
     } else {
@@ -178,7 +179,7 @@ export const useLanLinkStore = defineStore("lanLink", () => {
     };
     void clientAudioPlayer.start(config, (metrics) => {
       localMetrics.value = metrics;
-      window.electronAPI.lanLinkSendClientMetrics(metrics);
+      electronAPI.lanLinkSendClientMetrics(metrics);
     }).catch((error) => {
       if (snapshot.value.clientState?.sessionId === client.sessionId) {
         reportFailure(error, "音频播放初始化失败，已断开连接");
@@ -212,7 +213,7 @@ export const useLanLinkStore = defineStore("lanLink", () => {
   // 在 Pinia 作用域内监听，最小化及弹窗卸载不会停止推流状态通知。
   watch(() => audio.currentSong, () => {
     if (isHost.value) {
-      void window.electronAPI.lanLinkUpdateTrack({
+      void electronAPI.lanLinkUpdateTrack({
         track: buildTrackSnapshot(), resetStream: !snapshot.value.calibrationTone,
       }).catch((err) => reportFailure(err));
     }
@@ -257,9 +258,9 @@ export const useLanLinkStore = defineStore("lanLink", () => {
     busy.value = true;
     try {
       await init();
-      if (isActive.value || !await invoke(() => window.electronAPI.lanLinkStartHost(pinRequired))) return false;
+      if (isActive.value || !await invoke(() => electronAPI.lanLinkStartHost(pinRequired))) return false;
       if (!isHost.value) return false;
-      await window.electronAPI.lanLinkUpdateTrack({ track: buildTrackSnapshot(), resetStream: false });
+      await electronAPI.lanLinkUpdateTrack({ track: buildTrackSnapshot(), resetStream: false });
       await notifyPlayback();
       return isHost.value;
     } catch (error) {
@@ -274,7 +275,7 @@ export const useLanLinkStore = defineStore("lanLink", () => {
   async function stopAll(): Promise<void> {
     busy.value = true;
     try {
-      await invoke(() => window.electronAPI.lanLinkStop());
+      await invoke(() => electronAPI.lanLinkStop());
     } finally {
       busy.value = false;
     }
@@ -282,11 +283,11 @@ export const useLanLinkStore = defineStore("lanLink", () => {
 
   async function startScan(): Promise<void> {
     await init();
-    if (!isActive.value) await invoke(() => window.electronAPI.lanLinkStartScan());
+    if (!isActive.value) await invoke(() => electronAPI.lanLinkStartScan());
   }
 
   async function stopScan(): Promise<void> {
-    await invoke(() => window.electronAPI.lanLinkStopScan());
+    await invoke(() => electronAPI.lanLinkStopScan());
   }
 
   async function connectToHost(params: {
@@ -300,23 +301,23 @@ export const useLanLinkStore = defineStore("lanLink", () => {
     busy.value = true;
     try {
       await init();
-      return !isActive.value && await invoke(() => window.electronAPI.lanLinkConnect(params));
+      return !isActive.value && await invoke(() => electronAPI.lanLinkConnect(params));
     } finally {
       busy.value = false;
     }
   }
 
   async function disconnect() {
-    await invoke(() => window.electronAPI.lanLinkDisconnect());
+    await invoke(() => electronAPI.lanLinkDisconnect());
   }
 
   async function setPinPolicy(pinRequired: boolean, pinCode?: string) {
-    await invoke(() => window.electronAPI.lanLinkSetPinPolicy({ pinRequired, pinCode }));
+    await invoke(() => electronAPI.lanLinkSetPinPolicy({ pinRequired, pinCode }));
   }
 
   async function regeneratePin() {
     try {
-      return await window.electronAPI.lanLinkRegenPin();
+      return await electronAPI.lanLinkRegenPin();
     } catch (error) {
       reportFailure(error);
       return null;
@@ -324,31 +325,31 @@ export const useLanLinkStore = defineStore("lanLink", () => {
   }
 
   async function updateSyncConfig(partial: Partial<LanLinkSyncConfig>) {
-    if (isHost.value) await invoke(() => window.electronAPI.lanLinkUpdateSyncConfig(partial));
+    if (isHost.value) await invoke(() => electronAPI.lanLinkUpdateSyncConfig(partial));
   }
 
   async function setCalibrationTone(enabled: boolean) {
     if (!isHost.value) return;
     if (enabled && audio.isPlaying) audio.pause();
-    await invoke(() => window.electronAPI.lanLinkSetCalibrationTone(enabled));
+    await invoke(() => electronAPI.lanLinkSetCalibrationTone(enabled));
   }
 
   async function controlClient(payload: {
     clientId: string; muted?: boolean; volume?: number; deviceOffsetMs?: number;
   }) {
-    await invoke(() => window.electronAPI.lanLinkControlClient(payload));
+    await invoke(() => electronAPI.lanLinkControlClient(payload));
   }
 
   async function kickClient(clientId: string) {
-    await invoke(() => window.electronAPI.lanLinkKickClient(clientId));
+    await invoke(() => electronAPI.lanLinkKickClient(clientId));
   }
 
   async function setLocalClientOffset(offsetMs: number) {
-    await invoke(() => window.electronAPI.lanLinkSetClientOffset(offsetMs));
+    await invoke(() => electronAPI.lanLinkSetClientOffset(offsetMs));
   }
 
   async function setLocalClientMuted(muted: boolean) {
-    await invoke(() => window.electronAPI.lanLinkSetClientMuted(muted));
+    await invoke(() => electronAPI.lanLinkSetClientMuted(muted));
   }
 
   function dispose(): void {

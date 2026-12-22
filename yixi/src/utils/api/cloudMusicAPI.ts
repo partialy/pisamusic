@@ -3,9 +3,10 @@ import type {
   CloudMusicSummary,
   CloudMusicTrackDto,
 } from "@/types/cloudMusic";
+import electronAPI from "@/utils/electron";
 
 export async function getCloudSummary(): Promise<CloudMusicSummary> {
-  return window.electronAPI.getCloudMusicSummary();
+  return electronAPI.getCloudMusicSummary();
 }
 
 export async function searchCloudMusic(params?: {
@@ -13,9 +14,9 @@ export async function searchCloudMusic(params?: {
   offset?: number;
   limit?: number;
 }): Promise<CloudMusicSearchResult> {
-  return window.electronAPI.searchCloudMusic(params);
+  return electronAPI.searchCloudMusic(params);
 }
 
 export async function getCloudTrack(uuid: string): Promise<CloudMusicTrackDto> {
-  return window.electronAPI.getCloudMusicTrack(uuid);
+  return electronAPI.getCloudMusicTrack(uuid);
 }

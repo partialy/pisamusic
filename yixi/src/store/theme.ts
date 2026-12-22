@@ -20,7 +20,7 @@ import sky01Bg from "@/assets/bg/sky-01-cloud-piano.webp";
 import sky02Bg from "@/assets/bg/sky-02-rainforest-lantern.webp";
 import sky03Bg from "@/assets/bg/sky-03-starlit-flight.webp";
 import skyRainforestBg from "@/assets/bg/sky-rainforest-loop-source.webp";
-import electronAPI from "@/utils/electron";
+import electronAPI, { cloneForIpc } from "@/utils/electron";
 import { analyzeImageBrightness, type ImageColorAnalysis } from "@/utils/imageColor";
 import { applyThemeRuntime as applyThemeRuntimeToDom } from "@/theme/applyThemeRuntime";
 import { createNaiveThemeOverrides, resolveNaiveTheme } from "@/theme/naiveThemeAdapter";
@@ -767,7 +767,7 @@ export const useThemeStore = defineStore("theme", () => {
   }
 
   async function persist() {
-    await electronAPI.setSetting(THEME_SETTING_KEY, {
+    const payload = cloneForIpc({
       mode: mode.value,
       accentColor: normalizeHexColor(accentColor.value, DEFAULT_ACCENT_COLOR),
       followSongAccent: followSongAccent.value,
@@ -790,7 +790,12 @@ export const useThemeStore = defineStore("theme", () => {
       refreshedDefaultMigrationVersion: refreshedDefaultMigrationVersion.value,
       mainPlayerTheme: mainPlayerTheme.value,
       perfPanelEnabled: perfPanelEnabled.value,
-    }, 1);
+    });
+    try {
+      await electronAPI.setSetting(THEME_SETTING_KEY, payload, 1);
+    } catch (error) {
+      void electronAPI.reportError?.(error, { scope: "theme", action: "persist" });
+    }
   }
 
   function setupSystemListener() {

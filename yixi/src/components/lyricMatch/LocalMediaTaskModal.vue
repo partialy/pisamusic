@@ -451,6 +451,7 @@ import type {
   MediaMatchTaskSnapshot,
   MediaMatchStorageStats,
 } from "@/types/localMediaMatch";
+import electronAPI from "@/utils/electron";
 
 const props = defineProps<{
   show: boolean;
@@ -632,7 +633,7 @@ async function load() {
   const rev = revision;
   polling = true;
   try {
-    const result = await window.electronAPI.getMediaMatchTask();
+    const result = await electronAPI.getMediaMatchTask();
     if (rev !== revision) return;
     snapshot.value = result;
     syncPoll();
@@ -653,7 +654,7 @@ async function load() {
 
 async function loadStorage() {
   try {
-    storage.value = await window.electronAPI.getMediaMatchStorage();
+    storage.value = await electronAPI.getMediaMatchStorage();
   } catch (error) {
     report(error);
   }
@@ -662,7 +663,7 @@ async function loadStorage() {
 async function start() {
   busy.value = true;
   try {
-    snapshot.value = await window.electronAPI.startMediaMatchTask({
+    snapshot.value = await electronAPI.startMediaMatchTask({
       ids: targets.value.filter((s) => s.source === "local").map((s) => s.id),
       scope: scope.value,
       concurrency: concurrency.value,
@@ -683,7 +684,7 @@ async function control(action: MediaMatchAction) {
   if (!task.value) return;
   busy.value = true;
   try {
-    snapshot.value = await window.electronAPI.controlMediaMatchTask(task.value.id, action);
+    snapshot.value = await electronAPI.controlMediaMatchTask(task.value.id, action);
     syncPoll();
   } catch (error) {
     report(error);
@@ -712,7 +713,7 @@ function clearStorage() {
     onPositiveClick: async () => {
       busy.value = true;
       try {
-        storage.value = await window.electronAPI.clearMediaMatchStorage();
+        storage.value = await electronAPI.clearMediaMatchStorage();
         emit("changed");
       } catch (error) {
         report(error);
@@ -751,7 +752,7 @@ async function research() {
   if (!task.value || !reviewItem.value || !reviewKeyword.value.trim() || reviewBusy.value) return;
   reviewBusy.value = true;
   try {
-    reviewRows.value = await window.electronAPI.searchMediaMatchReview(
+    reviewRows.value = await electronAPI.searchMediaMatchReview(
       task.value.id,
       reviewItem.value.id,
       reviewKeyword.value.trim()
@@ -781,7 +782,7 @@ async function preview(candidate: MediaMatchCandidate) {
   selectedCandidate.value = candidate;
   previewData.value = null;
   try {
-    previewData.value = await window.electronAPI.previewMediaMatchCandidate(request(candidate));
+    previewData.value = await electronAPI.previewMediaMatchCandidate(request(candidate));
     useLyrics.value = Boolean(previewData.value.lyrics);
     useCover.value = Boolean(previewData.value.cover);
   } catch (error) {
@@ -812,7 +813,7 @@ function confirmReview() {
     onPositiveClick: async () => {
       reviewBusy.value = true;
       try {
-        snapshot.value = await window.electronAPI.confirmMediaMatchCandidate(input);
+        snapshot.value = await electronAPI.confirmMediaMatchCandidate(input);
         reviewShow.value = false;
         emit("changed");
         void loadStorage();

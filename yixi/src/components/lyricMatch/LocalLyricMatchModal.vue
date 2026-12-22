@@ -410,6 +410,7 @@ import AppModal from "@/components/common/AppModal.vue";
 import AppSegmentedControl from "@/components/common/AppSegmentedControl.vue";
 import SongTitle from "@/components/common/SongTitle.vue";
 import { useSongCoverUrl } from "@/composables/useSongCoverUrl";
+import electronAPI, { cloneForIpc } from "@/utils/electron";
 import {
   formatLyricTimestamp,
   hasDurationMismatch,
@@ -694,11 +695,11 @@ async function loadCard(group: Group, card: Card) {
     const song = card.song;
     const lyrics = await lyricLimit(
       () =>
-        window.electronAPI.fetchLyrics({
+        electronAPI.fetchLyrics({
           source: song.source,
           id: song.id,
           hash: song.urlParam,
-          musicServiceExtra: song.musicServiceExtra ? { ...song.musicServiceExtra } : undefined,
+          musicServiceExtra: song.musicServiceExtra ? cloneForIpc(song.musicServiceExtra) : undefined,
           preview: true,
         }),
       valid
@@ -828,10 +829,10 @@ async function confirmCard(group: Group, card: Card) {
           sourceSongName: song.name,
           sourceArtist: song.singer,
           sourceDurationMs: cardDurationMs(song),
-          lyrics: { ...lyrics },
+          lyrics: cloneForIpc(lyrics),
         };
-        if (target.source === "local") await window.electronAPI.saveLocalLyricMatch(input);
-        else await window.electronAPI.saveOnlineLyricMatch({ ...input, source: target.source });
+        if (target.source === "local") await electronAPI.saveLocalLyricMatch(input);
+        else await electronAPI.saveOnlineLyricMatch({ ...input, source: target.source });
         if (valid()) {
           emit("saved", target);
           emit("update:show", false);
@@ -863,7 +864,7 @@ function restoreOriginal() {
       if (!valid() || saving.value) return;
       saving.value = true;
       try {
-        await window.electronAPI.removeOnlineLyricMatch({ id, source });
+        await electronAPI.removeOnlineLyricMatch({ id, source });
         if (valid()) {
           emit("saved", target);
           emit("update:show", false);

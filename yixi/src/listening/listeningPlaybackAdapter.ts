@@ -1,4 +1,5 @@
 import type { Song } from "@/types/song";
+import electronAPI from "@/utils/electron";
 import { getSongCoverUrl } from "@/utils/songCoverUrl";
 import { normalizeListeningCover } from "@/utils/listeningCover";
 import type {
@@ -30,7 +31,7 @@ function toTrackSnapshot(song: Song | null, durationMs?: number): ListeningTrack
 
 function sendObservation(obs: ListeningPlaybackObservation): void {
   try {
-    window.electronAPI?.observeListeningPlayback?.(obs);
+    electronAPI?.observeListeningPlayback?.(obs);
   } catch (e) {
     console.warn("[listeningPlaybackAdapter] observe failed:", e);
   }

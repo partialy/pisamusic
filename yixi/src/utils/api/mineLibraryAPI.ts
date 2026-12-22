@@ -4,6 +4,7 @@ import { reportError } from "@/utils/errorReporter";
 import { normalizePlaylist } from "@/utils/playlist";
 import { normalizeSong } from "@/utils/song";
 import { toRaw } from "vue";
+import electronAPI from "@/utils/electron";
 
 export type MinePlaylistSource = CommonPlaylist["source"] | "all";
 export type MineCloudSource = "all" | "private" | "kg" | "wy";
