@@ -431,67 +431,82 @@ export default function LyricFontsPage() {
   const previewTargetFamily = previewTarget ? loadedFamilies[previewTarget.id] : undefined;
 
   return (
-    <Space direction="vertical" size={16} style={{ width: "100%" }}>
+    <div className="pisa-page">
+      <header className="pisa-page-header">
+        <div>
+          <div className="pisa-page-title-row">
+            <h1 className="pisa-page-title">歌词字体</h1>
+            <Tag style={{ marginInlineEnd: 0 }}>客户端展示</Tag>
+          </div>
+          <p className="pisa-page-desc">管理在线歌词字体库、常规/粗体字重上传与上下架状态，供移动端与桌面端按需下载。</p>
+        </div>
+        <div className="pisa-page-actions">
+          <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void reload()}>
+            刷新
+          </Button>
+          <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
+            {pendingSave ? "继续确认保存" : "上传新字体"}
+          </Button>
+        </div>
+      </header>
+
       <Alert
         type="info"
         showIcon
         message="版权提示：请勿上传苹方（PingFang SC）等未获跨平台分发授权的商业字体。推荐使用思源黑体、霞鹜文楷、HarmonyOS Sans SC、MiSans、OPPO Sans 等开源或免费商用字体。"
       />
 
-      <Space wrap style={{ width: "100%", justifyContent: "space-between" }}>
-        <Space wrap>
-          <Input.Search
-            allowClear
-            placeholder="搜索字体名称 / ID / 作者 / 协议"
-            style={{ width: 260 }}
-            onSearch={(val) => {
-              setOffset(0);
-              setKeyword(val);
-            }}
-          />
-          <Select
-            style={{ width: 120 }}
-            value={enabledFilter}
-            options={[
-              { value: "all", label: "全部状态" },
-              { value: "true", label: "已上架" },
-              { value: "false", label: "已下架" },
-            ]}
-            onChange={(val) => {
-              setOffset(0);
-              setEnabledFilter(val);
-            }}
-          />
-          <Button icon={<ReloadOutlined />} onClick={() => void reload()}>
-            刷新
-          </Button>
-        </Space>
-
-        <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-          {pendingSave ? "继续确认保存" : "上传新字体"}
-        </Button>
-      </Space>
-
       {error && <Alert type="error" showIcon message={error} />}
 
-      <Table<LyricFontRow>
-        rowKey="id"
-        loading={loading}
-        columns={columns}
-        dataSource={rows}
-        scroll={{ x: 960 }}
-        pagination={{
-          current: Math.floor(offset / limit) + 1,
-          pageSize: limit,
-          total,
-          showSizeChanger: true,
-          showTotal: (t) => `共 ${t} 款字体`,
-          onChange: (page, pageSize) => {
-            setLimit(pageSize);
-            setOffset((page - 1) * pageSize);
-          },
-        }}
-      />
+      <section className="pisa-panel">
+        <div className="pisa-panel-body space-y-4">
+          <Space wrap>
+            <Input.Search
+              allowClear
+              placeholder="搜索字体名称 / ID / 作者 / 协议"
+              style={{ width: 260 }}
+              onSearch={(val) => {
+                setOffset(0);
+                setKeyword(val);
+              }}
+            />
+            <Select
+              style={{ width: 120 }}
+              value={enabledFilter}
+              options={[
+                { value: "all", label: "全部状态" },
+                { value: "true", label: "已上架" },
+                { value: "false", label: "已下架" },
+              ]}
+              onChange={(val) => {
+                setOffset(0);
+                setEnabledFilter(val);
+              }}
+            />
+          </Space>
+
+          <Table<LyricFontRow>
+            rowKey="id"
+            size="middle"
+            bordered
+            loading={loading}
+            columns={columns}
+            dataSource={rows}
+            scroll={{ x: 960 }}
+            pagination={{
+              current: Math.floor(offset / limit) + 1,
+              pageSize: limit,
+              total,
+              showSizeChanger: true,
+              showTotal: (t) => `共 ${t} 款字体`,
+              onChange: (page, pageSize) => {
+                setLimit(pageSize);
+                setOffset((page - 1) * pageSize);
+              },
+            }}
+          />
+        </div>
+      </section>
 
       <Modal
         open={editorOpen}
@@ -681,6 +696,6 @@ export default function LyricFontsPage() {
           </div>
         </Space>
       </Modal>
-    </Space>
+    </div>
   );
 }

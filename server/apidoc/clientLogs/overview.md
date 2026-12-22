@@ -88,6 +88,12 @@
 | `GET` | `/api/admin/client-logs/events` | 分页查询诊断日志，支持 `category`、`level`、`platform`、`deviceId`、`appVersion`、`traceId`、`keyword`、`startTime`、`endTime`、`offset`、`limit` |
 | `GET` | `/api/admin/client-logs/traces/:traceId` | 按时间正序查询单条 Trace 关联事件（上限 200 条） |
 | `GET` | `/api/admin/client-logs/batches` | 分页查询上报批次记录，支持 `platform`、`deviceId`、`triggerMode`、`offset`、`limit` |
+| `DELETE` | `/api/admin/client-logs/events/:id` | 删除单条诊断日志并写入操作审计 |
+| `POST` | `/api/admin/client-logs/events/batch-delete` | 批量删除诊断日志（`{ ids: string[] }`，单次最多 500 条）并写入操作审计 |
+| `POST` | `/api/admin/client-logs/events/clear` | 按分类或全量清空诊断日志（`{ category? }`，不传清空全部）并写入操作审计 |
+| `DELETE` | `/api/admin/client-logs/batches/:batchId` | 删除单条上报批次记录并写入操作审计 |
+| `POST` | `/api/admin/client-logs/batches/batch-delete` | 批量删除上报批次记录（`{ batchIds: string[] }`，单次最多 500 条）并写入操作审计 |
+| `POST` | `/api/admin/client-logs/batches/clear` | 全量清空上报批次记录并写入操作审计 |
 | `GET` | `/api/admin/client-logs/export` | 导出脱敏日志 JSON（上限 1000 条）并记录操作审计 |
 | `POST` | `/api/admin/client-logs/cleanup/preview` | 预览清理数量（`{ category?, olderThanDays }`） |
 | `POST` | `/api/admin/client-logs/cleanup/execute` | 执行清理并写入操作审计 |

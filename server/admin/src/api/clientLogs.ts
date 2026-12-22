@@ -93,6 +93,52 @@ export async function executeClientLogCleanup(params: { category?: string; older
   return unwrap(res, "执行清理失败");
 }
 
+export async function deleteClientLogEvent(id: string): Promise<{ deletedCount: number }> {
+  const res = await fetchWithAuth(`/api/admin/client-logs/events/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+  return unwrap(res, "删除日志失败");
+}
+
+export async function batchDeleteClientLogEvents(ids: string[]): Promise<{ deletedCount: number }> {
+  const res = await fetchWithAuth("/api/admin/client-logs/events/batch-delete", {
+    method: "POST",
+    body: JSON.stringify({ ids }),
+  });
+  return unwrap(res, "批量删除日志失败");
+}
+
+export async function clearClientLogEventsApi(category?: string): Promise<{ deletedCount: number }> {
+  const res = await fetchWithAuth("/api/admin/client-logs/events/clear", {
+    method: "POST",
+    body: JSON.stringify(category ? { category } : {}),
+  });
+  return unwrap(res, "清空日志失败");
+}
+
+export async function deleteClientLogBatch(batchId: string): Promise<{ deletedCount: number }> {
+  const res = await fetchWithAuth(`/api/admin/client-logs/batches/${encodeURIComponent(batchId)}`, {
+    method: "DELETE",
+  });
+  return unwrap(res, "删除上报记录失败");
+}
+
+export async function batchDeleteClientLogBatches(batchIds: string[]): Promise<{ deletedCount: number }> {
+  const res = await fetchWithAuth("/api/admin/client-logs/batches/batch-delete", {
+    method: "POST",
+    body: JSON.stringify({ batchIds }),
+  });
+  return unwrap(res, "批量删除上报记录失败");
+}
+
+export async function clearClientLogBatchesApi(): Promise<{ deletedCount: number }> {
+  const res = await fetchWithAuth("/api/admin/client-logs/batches/clear", {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+  return unwrap(res, "清空上报记录失败");
+}
+
 export async function fetchClientLoggingPolicy(): Promise<ClientLoggingPolicy> {
   const res = await fetchWithAuth("/api/admin/client-logs/policy");
   return unwrap(res, "加载日志策略失败");

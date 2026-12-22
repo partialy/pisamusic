@@ -40,6 +40,7 @@ export function fileUsageText(file: FileRecordInfo): string {
   if (file.usageType === "cloud-music") return "网盘音乐";
   if (file.usageType === "announcement-image") return "公告图片";
   if (file.usageType === "player-theme") return "播放器主题";
+  if (file.usageType === "lyric-font") return "歌词字体";
   if (file.usageType === "faq-image") return "常见问题图片";
   if (file.usageType === "feedback-reply-image") return "反馈回复图片";
   if (file.usageType === "update-icon") return "更新弹窗图标";
@@ -54,6 +55,8 @@ export function fileAssetTypeText(file: FileRecordInfo): string {
   if (file.assetType === "im-file") return "聊天文件";
   if (file.assetType === "theme-package") return "主题包";
   if (file.assetType === "theme-thumbnail") return "主题缩略图";
+  if (file.assetType === "lyric-font-regular") return "歌词字体(常规)";
+  if (file.assetType === "lyric-font-bold") return "歌词字体(粗体)";
   if (file.assetType === "image") return "图片";
   if (file.assetType === "installer") return "安装包";
   if (file.assetType === "latest-yml") return "latest.yml";

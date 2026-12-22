@@ -47,7 +47,7 @@ internal object SettingsRegistry {
                     (if (summary != 0) " " + context.getString(summary) else ""))
         }
         SettingsRegistry.visibleHome().forEach {
-            home(it.row, it.title, if (it.row == R.id.lyricSettings) "悬浮歌词 桌面歌词 状态栏歌词 车载蓝牙歌词" else "")
+            home(it.row, it.title, if (it.row == R.id.lyricSettings) "悬浮歌词 桌面歌词 状态栏歌词 锁屏歌词 车载蓝牙歌词" else "")
         }
         cn.partialy.pm.permission.PmPermission.entries.forEach { permission ->
             item(PermissionSettingsActivity::class.java, R.string.permission_settings_title, permission.name, permission.title, summary = permission.summary)
@@ -59,6 +59,7 @@ internal object SettingsRegistry {
         items += Entry("NFC 音乐贴纸", context.getString(R.string.settings_labs_title), destination = cn.partialy.pm.nfc.ui.NfcCenterActivity::class.java, keywords = "碰一碰 写入标签")
         items += Entry(context.getString(R.string.settings_bluetooth_lyrics), context.getString(R.string.settings_lyrics_center), destination = BluetoothLyricSettingsActivity::class.java, keywords = "AVRCP 车机 蓝牙 歌词")
         items += Entry(context.getString(R.string.settings_status_bar_lyric_title), context.getString(R.string.settings_lyrics_center), destination = StatusBarLyricSettingsActivity::class.java, keywords = "悬浮歌词 桌面歌词")
+        items += Entry(context.getString(R.string.settings_lock_screen_lyric_title), context.getString(R.string.settings_lyrics_center), destination = LockScreenSettingsActivity::class.java, keywords = "锁屏 常驻锁屏 锁屏显示 农历 时钟 日期 解锁 Apple Music")
         items += Entry("歌词样式", context.getString(R.string.settings_lyrics_center), destination = LyricSettingsActivity::class.java, itemId = "style")
         items += Entry("歌词颜色预设", context.getString(R.string.settings_lyrics_center), destination = LyricColorPresetsActivity::class.java)
         items += Entry("个人账号", context.getString(R.string.settings), homeRow = R.id.settingsAccountRow, keywords = "个人资料 账号安全 登录")

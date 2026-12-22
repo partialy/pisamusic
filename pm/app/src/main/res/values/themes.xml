@@ -49,4 +49,19 @@
         <item name="android:backgroundDimEnabled">false</item>
     </style>
 
+    <!-- 独立锁屏歌词主题：透明底窗支持右滑/上滑透出底层，禁系统默认窗口动画。 -->
+    <style name="Theme.Pm.LockScreen" parent="Theme.Pm">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:colorBackgroundCacheHint">@null</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="p">shortEdges</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+
 </resources>

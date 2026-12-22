@@ -108,6 +108,7 @@ export type FileRecordUsageType =
   | "feedback-image"
   | "account-avatar"
   | "player-theme"
+  | "lyric-font"
   | "im-attachment"
   | "update-icon"
   | "update-preview";

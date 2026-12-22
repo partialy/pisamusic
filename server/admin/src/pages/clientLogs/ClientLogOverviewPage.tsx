@@ -8,14 +8,14 @@ import { fetchClientLogOverview } from "../../api/clientLogs";
 import type { ClientLogBatchItem, ClientLogOverview } from "../../types/clientLogs";
 
 const CATEGORY_LABELS: Record<string, string> = {
-  playback: "播放",
-  download: "下载",
-  search: "搜索",
-  network: "网络",
-  source_match: "换源",
-  crash: "崩溃",
-  system: "系统",
-  webview: "WebView",
+  network: "网络请求",
+  crash: "代码报错",
+  playback: "播放错误",
+  download: "下载错误",
+  search: "搜索(旧)",
+  source_match: "换源(旧)",
+  system: "系统(旧)",
+  webview: "WebView(旧)",
 };
 
 export default function ClientLogOverviewPage() {

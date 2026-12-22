@@ -206,6 +206,7 @@ internal object PmPageActionRouter {
         "lyric_settings" to { ctx, _ -> LyricSettingsActivity.start(ctx.activity) },
         "lyric_color_presets" to { ctx, _ -> LyricColorPresetsActivity.start(ctx.activity) },
         "status_bar_lyric" to { ctx, _ -> StatusBarLyricSettingsActivity.start(ctx.activity) },
+        "lock_screen_lyric" to { ctx, _ -> LockScreenSettingsActivity.start(ctx.activity) },
         "bluetooth_lyric" to { ctx, _ -> BluetoothLyricSettingsActivity.start(ctx.activity) },
         "bluetooth_lyric_devices" to { ctx, _ -> BluetoothLyricDevicesActivity.start(ctx.activity) },
         "player_theme" to { ctx, p ->

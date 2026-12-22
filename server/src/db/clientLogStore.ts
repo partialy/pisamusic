@@ -410,6 +410,50 @@ export async function executeClientLogCleanup(filter: { category?: string; older
   return { deletedCount: preview.count };
 }
 
+export async function deleteClientLogEventsByIds(ids: string[]) {
+  const uniqueIds = Array.from(new Set(ids.map((v) => String(v).trim()).filter(Boolean)));
+  if (!uniqueIds.length) return { deletedCount: 0 };
+  const db = getAppDb();
+  let deletedCount = 0;
+  for (let i = 0; i < uniqueIds.length; i += 100) {
+    const chunk = uniqueIds.slice(i, i + 100);
+    const placeholders = chunk.map(() => "?").join(",");
+    const res = await db.execute(`DELETE FROM client_log_events WHERE id IN (${placeholders})`, chunk);
+    deletedCount += Number(res.affectedRows ?? 0);
+  }
+  return { deletedCount };
+}
+
+export async function clearClientLogEvents(filter: { category?: string } = {}) {
+  const db = getAppDb();
+  if (filter.category) {
+    const res = await db.execute("DELETE FROM client_log_events WHERE category = ?", [filter.category]);
+    return { deletedCount: Number(res.affectedRows ?? 0) };
+  }
+  const res = await db.execute("DELETE FROM client_log_events");
+  return { deletedCount: Number(res.affectedRows ?? 0) };
+}
+
+export async function deleteClientLogBatchesByIds(batchIds: string[]) {
+  const uniqueIds = Array.from(new Set(batchIds.map((v) => String(v).trim()).filter(Boolean)));
+  if (!uniqueIds.length) return { deletedCount: 0 };
+  const db = getAppDb();
+  let deletedCount = 0;
+  for (let i = 0; i < uniqueIds.length; i += 100) {
+    const chunk = uniqueIds.slice(i, i + 100);
+    const placeholders = chunk.map(() => "?").join(",");
+    const res = await db.execute(`DELETE FROM client_log_upload_batches WHERE batch_id IN (${placeholders})`, chunk);
+    deletedCount += Number(res.affectedRows ?? 0);
+  }
+  return { deletedCount };
+}
+
+export async function clearClientLogBatches() {
+  const db = getAppDb();
+  const res = await db.execute("DELETE FROM client_log_upload_batches");
+  return { deletedCount: Number(res.affectedRows ?? 0) };
+}
+
 export async function appendClientLogAudit(
   adminUsername: string,
   action: string,
