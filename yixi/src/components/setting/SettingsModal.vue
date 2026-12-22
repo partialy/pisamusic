@@ -3,8 +3,8 @@
     :show="settingsVisible"
     transform-origin="center"
     :internal-appear="true"
-    :auto-focus="true"
-    :trap-focus="true"
+    :auto-focus="false"
+    :trap-focus="false"
     :mask-closable="true"
     :close-on-esc="true"
     @update:show="handleUpdateShow"
@@ -45,7 +45,7 @@
             >
               <span class="search-result-title">{{ item.title }}</span>
               <small class="search-result-meta">
-                {{ groupTitle(item.group) }}{{ item.scene === "desktop" ? " · 桌面歌词" : item.scene === "playerbar" ? " · 底栏歌词" : "" }}
+                {{ groupTitle(item.group) }}{{ item.appearanceTab === "player" ? " · 主播放器主题" : item.appearanceTab === "window" ? " · 窗口主题" : item.scene === "desktop" ? " · 桌面歌词" : item.scene === "playerbar" ? " · 底栏歌词" : "" }}
               </small>
             </button>
             <p v-if="!results.length" class="search-empty">未找到匹配的设置项</p>
@@ -105,7 +105,12 @@
             </div>
           </div>
 
-          <BasicSetting v-else-if="activeGroup === 'appearance'" section="appearance" />
+          <BasicSetting
+            v-else-if="activeGroup === 'appearance'"
+            section="appearance"
+            :appearance-tab="appearanceTab"
+            @update:appearance-tab="appearanceTab = $event"
+          />
 
           <div v-else-if="activeGroup === 'playback'" class="settings-stack">
             <PlaybackSettings />
@@ -211,6 +216,7 @@ import {
   SETTING_NAV_SECTIONS,
   SETTING_REGISTRY,
   searchSettings,
+  type AppearanceTab,
   type LyricScene,
   type SettingEntry,
   type SettingGroup,
@@ -243,6 +249,7 @@ const {
 const search = ref("");
 const scrollRef = ref<HTMLElement | null>(null);
 const scene = ref<LyricScene>("player");
+const appearanceTab = ref<AppearanceTab>("window");
 const expiredAccountCount = ref(0);
 
 const scenes: { value: LyricScene; label: string }[] = [
@@ -295,6 +302,7 @@ function selectGroup(group: SettingGroup) {
 function locate(item: SettingEntry) {
   activeGroup.value = item.group;
   if (item.scene) scene.value = item.scene;
+  if (item.appearanceTab) appearanceTab.value = item.appearanceTab;
   search.value = "";
   void reveal(item.anchor);
 }
@@ -319,11 +327,15 @@ watch(
     if (pending.scene) {
       scene.value = pending.scene;
     }
+    if (pending.appearanceTab) {
+      appearanceTab.value = pending.appearanceTab;
+    }
     if (pending.anchor) {
       const entry = SETTING_REGISTRY.find(
         (item) => item.anchor === pending.anchor && item.group === activeGroup.value,
       );
       if (entry?.scene) scene.value = entry.scene;
+      if (entry?.appearanceTab) appearanceTab.value = entry.appearanceTab;
       void reveal(pending.anchor);
     } else {
       ++revealGen;
@@ -350,6 +362,7 @@ onBeforeUnmount(() => {
   display: flex;
   border-radius: 14px;
   overflow: hidden;
+  -webkit-app-region: no-drag;
   background: var(--surface-modal);
   color: var(--text-primary);
   border: 1px solid var(--border-modal);

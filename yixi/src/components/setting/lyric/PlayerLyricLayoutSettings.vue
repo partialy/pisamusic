@@ -29,6 +29,10 @@
       <n-switch :value="setting.showTime" aria-label="悬停显示歌词时间"
         @update:value="value => lyric.updateSetting({ showTime: value })" />
     </LyricSettingRow>
+    <LyricSettingRow title="播放队列自动收起" data-setting-id="queue-collapse" description="开启后，播放页控制面板收起 1 秒后自动收起播放队列侧栏。">
+      <n-switch :value="setting.autoCollapsePlayQueue" aria-label="播放队列自动收起"
+        @update:value="value => lyric.updateSetting({ autoCollapsePlayQueue: value })" />
+    </LyricSettingRow>
     <n-collapse class="advanced-settings">
       <n-collapse-item title="进阶排版" name="alignment">
         <LyricSettingRow title="歌词对齐锚点" description="使用当前句的顶部、中心或底部，对齐到上面设定的位置。">

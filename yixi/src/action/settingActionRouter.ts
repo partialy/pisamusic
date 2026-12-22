@@ -20,5 +20,6 @@ export async function executeSettingAction(
     group: target.group,
     anchor: target.anchor,
     ...(target.scene ? { scene: target.scene } : {}),
+    ...(target.appearanceTab ? { appearanceTab: target.appearanceTab } : {}),
   });
 }

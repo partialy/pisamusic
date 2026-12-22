@@ -71,7 +71,16 @@ export const SETTING_NAV_SECTIONS: readonly { label: string; items: readonly Set
   },
 ];
 export type LyricScene = "player" | "desktop" | "playerbar";
-export type SettingEntry = { id: string; group: SettingGroup; title: string; keywords: readonly string[]; anchor: string; scene?: LyricScene; visible?: "color" | "image" | "refreshed" };
+export type AppearanceTab = "window" | "player";
+export type SettingEntry = {
+  id: string;
+  group: SettingGroup;
+  title: string;
+  keywords: readonly string[];
+  anchor: string;
+  scene?: LyricScene;
+  appearanceTab?: AppearanceTab;
+};
 export const SETTING_REGISTRY: readonly SettingEntry[] = [
   {id:"desktop-font-size",group:"lyric",title:"字体大小",keywords:["字号"],anchor:"desktop-font-size",scene:"desktop"},
   {id:"desktop-font-family",group:"lyric",title:"字体系列",keywords:["字体"],anchor:"desktop-font-family",scene:"desktop"},
@@ -81,24 +90,28 @@ export const SETTING_REGISTRY: readonly SettingEntry[] = [
   {
     "id": "theme-mode",
     "group": "appearance",
-    "title": "主题模式",
+    "title": "明暗模式",
     "keywords": [
       "深色",
       "浅色",
       "夜间",
-      "系统"
+      "系统",
+      "主题模式"
     ],
-    "anchor": "theme-mode"
+    "anchor": "theme-mode",
+    "appearanceTab": "window"
   },
   {
     "id": "theme-accent",
     "group": "appearance",
-    "title": "主题色",
+    "title": "主题强调色 / 点睛配色",
     "keywords": [
+      "主题色",
       "强调色",
       "配色"
     ],
-    "anchor": "theme-accent"
+    "anchor": "theme-accent",
+    "appearanceTab": "window"
   },
   {
     "id": "song-accent",
@@ -107,16 +120,19 @@ export const SETTING_REGISTRY: readonly SettingEntry[] = [
     "keywords": [
       "封面"
     ],
-    "anchor": "song-accent"
+    "anchor": "song-accent",
+    "appearanceTab": "window"
   },
   {
     "id": "color-progress",
     "group": "appearance",
-    "title": "彩色进度条",
+    "title": "三色流光配色",
     "keywords": [
+      "彩色进度条",
       "流光"
     ],
-    "anchor": "color-progress"
+    "anchor": "color-progress",
+    "appearanceTab": "window"
   },
   {
     "id": "logo-animation",
@@ -125,38 +141,45 @@ export const SETTING_REGISTRY: readonly SettingEntry[] = [
     "keywords": [
       "标志"
     ],
-    "anchor": "logo-animation"
+    "anchor": "logo-animation",
+    "appearanceTab": "window"
   },
   {
     "id": "page-animation",
     "group": "appearance",
     "title": "页面切换动画",
     "keywords": [],
-    "anchor": "page-animation"
+    "anchor": "page-animation",
+    "appearanceTab": "window"
   },
   {
     "id": "startup-animation",
     "group": "appearance",
     "title": "启动动画",
     "keywords": [],
-    "anchor": "startup-animation"
+    "anchor": "startup-animation",
+    "appearanceTab": "window"
   },
   {
     "id": "app-background",
     "group": "appearance",
-    "title": "背景模式",
+    "title": "背景类型",
     "keywords": [
-      "壁纸"
+      "背景模式",
+      "壁纸",
+      "纯色",
+      "动态"
     ],
-    "anchor": "app-background"
+    "anchor": "app-background",
+    "appearanceTab": "window"
   },
   {
     "id": "auto-background",
     "group": "appearance",
-    "title": "自动设置背景",
-    "keywords": [],
+    "title": "自动生成背景渐变",
+    "keywords": ["自动设置背景"],
     "anchor": "auto-background",
-    "visible": "color"
+    "appearanceTab": "window"
   },
   {
     "id": "gradient-direction",
@@ -164,7 +187,7 @@ export const SETTING_REGISTRY: readonly SettingEntry[] = [
     "title": "渐变方向",
     "keywords": [],
     "anchor": "gradient-direction",
-    "visible": "color"
+    "appearanceTab": "window"
   },
   {
     "id": "gradient-color",
@@ -172,75 +195,39 @@ export const SETTING_REGISTRY: readonly SettingEntry[] = [
     "title": "渐变颜色",
     "keywords": [],
     "anchor": "gradient-color",
-    "visible": "color"
-  },
-  {
-    "id": "wallpaper-current",
-    "group": "appearance",
-    "title": "当前图片",
-    "keywords": [
-      "壁纸"
-    ],
-    "anchor": "wallpaper-current",
-    "visible": "image"
-  },
-  {
-    "id": "wallpaper-library",
-    "group": "appearance",
-    "title": "图片库",
-    "keywords": [
-      "壁纸"
-    ],
-    "anchor": "wallpaper-library",
-    "visible": "image"
-  },
-  {
-    "id": "wallpaper-blur",
-    "group": "appearance",
-    "title": "背景模糊度",
-    "keywords": [],
-    "anchor": "wallpaper-blur",
-    "visible": "image"
-  },
-  {
-    "id": "wallpaper-brightness",
-    "group": "appearance",
-    "title": "背景亮度",
-    "keywords": [],
-    "anchor": "wallpaper-brightness",
-    "visible": "image"
+    "appearanceTab": "window"
   },
   {
     "id": "refreshed-presets",
     "group": "appearance",
-    "title": "焕新主题套装",
-    "keywords": ["焕新", "换新", "下雪", "下雨", "气泡", "星轨"],
+    "title": "窗口内置预设套装",
+    "keywords": ["焕新", "换新", "下雪", "下雨", "气泡", "星轨", "经典纯色", "壁纸通透"],
     "anchor": "refreshed-presets",
-    "visible": "refreshed"
+    "appearanceTab": "window"
   },
   {
     "id": "refreshed-backdrop",
     "group": "appearance",
-    "title": "整窗动态背景",
-    "keywords": ["焕新", "背景", "极光", "夜景"],
+    "title": "窗口背景类型",
+    "keywords": ["焕新", "背景", "极光", "夜景", "壁纸"],
     "anchor": "refreshed-backdrop",
-    "visible": "refreshed"
+    "appearanceTab": "window"
   },
   {
     "id": "refreshed-weather",
     "group": "appearance",
-    "title": "玻璃窗天气特效",
+    "title": "前景天气特效类型",
     "keywords": ["渗水", "积雪", "冰冻", "窗花", "雨", "雪"],
     "anchor": "refreshed-weather",
-    "visible": "refreshed"
+    "appearanceTab": "window"
   },
   {
     "id": "refreshed-progress",
     "group": "appearance",
-    "title": "迷你播放器进度条样式",
-    "keywords": ["浪花", "雪花", "进度条", "底栏"],
+    "title": "底栏进度条样式",
+    "keywords": ["浪花", "雪花", "进度条", "底栏", "流光"],
     "anchor": "refreshed-progress",
-    "visible": "refreshed"
+    "appearanceTab": "window"
   },
   {
     "id": "refreshed-surface",
@@ -248,23 +235,15 @@ export const SETTING_REGISTRY: readonly SettingEntry[] = [
     "title": "底栏玻璃窗材质",
     "keywords": ["磨砂", "液态玻璃", "冰冻", "玻璃窗"],
     "anchor": "refreshed-surface",
-    "visible": "refreshed"
+    "appearanceTab": "window"
   },
   {
     "id": "refreshed-button-mat",
     "group": "appearance",
-    "title": "底栏按钮玻璃材质",
+    "title": "按钮玻璃材质",
     "keywords": ["磨砂", "液态玻璃", "按钮"],
     "anchor": "refreshed-button-mat",
-    "visible": "refreshed"
-  },
-  {
-    "id": "refreshed-tint",
-    "group": "appearance",
-    "title": "点睛配色",
-    "keywords": ["焕新", "主题色", "高亮"],
-    "anchor": "refreshed-tint",
-    "visible": "refreshed"
+    "appearanceTab": "window"
   },
   {
     "id": "refreshed-fps",
@@ -272,31 +251,31 @@ export const SETTING_REGISTRY: readonly SettingEntry[] = [
     "title": "天气粒子帧率上限",
     "keywords": ["120", "帧率", "fps", "性能", "天气"],
     "anchor": "refreshed-fps",
-    "visible": "refreshed"
+    "appearanceTab": "window"
   },
   {
     "id": "refreshed-backdrop-fps",
     "group": "appearance",
-    "title": "全窗动态背景帧率",
+    "title": "动态背景帧率",
     "keywords": ["背景", "帧率", "fps", "30", "性能"],
     "anchor": "refreshed-backdrop-fps",
-    "visible": "refreshed"
+    "appearanceTab": "window"
   },
   {
     "id": "refreshed-bar-fx-fps",
     "group": "appearance",
-    "title": "冰冻特效与底栏进度条帧率",
+    "title": "底栏特效与进度条帧率",
     "keywords": ["冰冻", "结霜", "进度条", "底栏", "帧率", "fps", "60"],
     "anchor": "refreshed-bar-fx-fps",
-    "visible": "refreshed"
+    "appearanceTab": "window"
   },
   {
     "id": "refreshed-density",
     "group": "appearance",
-    "title": "雨雪粒子密度",
+    "title": "天气粒子密度",
     "keywords": ["粒子", "密度", "下雪", "下雨"],
     "anchor": "refreshed-density",
-    "visible": "refreshed"
+    "appearanceTab": "window"
   },
   {
     "id": "refreshed-upper-weather",
@@ -304,7 +283,7 @@ export const SETTING_REGISTRY: readonly SettingEntry[] = [
     "title": "业务区前景落雨/飘雪",
     "keywords": ["前景", "下雨", "下雪"],
     "anchor": "refreshed-upper-weather",
-    "visible": "refreshed"
+    "appearanceTab": "window"
   },
   {
     "id": "refreshed-pause-freeze",
@@ -312,15 +291,15 @@ export const SETTING_REGISTRY: readonly SettingEntry[] = [
     "title": "暂停播放时冻结动效",
     "keywords": ["冻结", "暂停", "省电"],
     "anchor": "refreshed-pause-freeze",
-    "visible": "refreshed"
+    "appearanceTab": "window"
   },
   {
     "id": "refreshed-custom-presets",
     "group": "appearance",
-    "title": "个人自定义搭配",
-    "keywords": ["自定义", "套装", "焕新"],
+    "title": "窗口个人混搭套装",
+    "keywords": ["自定义", "套装", "焕新", "混搭"],
     "anchor": "refreshed-custom-presets",
-    "visible": "refreshed"
+    "appearanceTab": "window"
   },
   {
     "id": "low-power",
@@ -330,7 +309,8 @@ export const SETTING_REGISTRY: readonly SettingEntry[] = [
       "性能",
       "省电"
     ],
-    "anchor": "low-power"
+    "anchor": "low-power",
+    "appearanceTab": "window"
   },
   {
     "id": "perf-panel",
@@ -345,7 +325,8 @@ export const SETTING_REGISTRY: readonly SettingEntry[] = [
       "渲染",
       "卡顿"
     ],
-    "anchor": "perf-panel"
+    "anchor": "perf-panel",
+    "appearanceTab": "window"
   },
   {
     "id": "close-action",
@@ -356,7 +337,8 @@ export const SETTING_REGISTRY: readonly SettingEntry[] = [
       "关闭",
       "窗口"
     ],
-    "anchor": "close-action"
+    "anchor": "close-action",
+    "appearanceTab": "window"
   },
   {
     "id": "skip-no-source",
@@ -573,143 +555,144 @@ export const SETTING_REGISTRY: readonly SettingEntry[] = [
   },
   {
     "id": "player-background",
-    "group": "lyric",
-    "title": "背景模式",
+    "group": "appearance",
+    "title": "主播放器背景类型",
     "keywords": [
       "播放界面背景",
       "流光",
-      "壁纸"
+      "壁纸",
+      "暗夜雨海"
     ],
     "anchor": "player-background",
-    "scene": "player"
-  },
-  {
-    "id": "player-theme-mode",
-    "group": "lyric",
-    "title": "主播放器外观模式",
-    "keywords": ["主播放器", "焕新", "换新", "经典", "主题外观"],
-    "anchor": "player-theme-mode",
-    "scene": "player"
+    "appearanceTab": "player"
   },
   {
     "id": "player-theme-presets",
-    "group": "lyric",
-    "title": "主播放器内置套装",
-    "keywords": ["主播放器", "冬日落雪", "听雨观窗", "深海气泡", "深空星轨", "套装"],
+    "group": "appearance",
+    "title": "主播放器内置预设套装",
+    "keywords": ["主播放器", "冬日落雪", "听雨观窗", "暗夜雨海", "深海气泡", "深空星轨", "封面流光", "套装"],
     "anchor": "player-theme-presets",
-    "scene": "player"
+    "appearanceTab": "player"
   },
   {
     "id": "player-theme-backdrop",
-    "group": "lyric",
+    "group": "appearance",
     "title": "主播放器背景氛围",
     "keywords": ["主播放器", "极光", "夜景", "深海", "星云", "流光"],
     "anchor": "player-theme-backdrop",
-    "scene": "player"
+    "appearanceTab": "player"
   },
   {
     "id": "player-theme-particles",
-    "group": "lyric",
+    "group": "appearance",
     "title": "主播放器精细粒子层",
     "keywords": ["主播放器", "雪花", "下雨", "玻璃水珠", "气泡", "星尘"],
     "anchor": "player-theme-particles",
-    "scene": "player"
+    "appearanceTab": "player"
   },
   {
     "id": "player-theme-progress",
-    "group": "lyric",
+    "group": "appearance",
     "title": "主播放器主题进度条",
     "keywords": ["主播放器", "进度条", "浪花", "雪花", "气泡管", "星轨"],
     "anchor": "player-theme-progress",
-    "scene": "player"
+    "appearanceTab": "player"
   },
   {
     "id": "player-theme-planet-thumb",
-    "group": "lyric",
+    "group": "appearance",
     "title": "星轨天体滑块",
     "keywords": ["主播放器", "土星", "新月", "太阳", "星辰", "彗星", "滑块"],
     "anchor": "player-theme-planet-thumb",
-    "scene": "player"
+    "appearanceTab": "player"
   },
   {
     "id": "player-theme-btn-mat",
-    "group": "lyric",
+    "group": "appearance",
     "title": "主播放器控制按钮玻璃材质",
     "keywords": ["主播放器", "液态玻璃", "磨砂", "冰冻", "按钮材质"],
     "anchor": "player-theme-btn-mat",
-    "scene": "player"
+    "appearanceTab": "player"
+  },
+  {
+    "id": "player-theme-cover-frame",
+    "group": "appearance",
+    "title": "主播放器封面框样式",
+    "keywords": ["主播放器", "封面框", "液态玻璃", "磨砂"],
+    "anchor": "player-theme-cover-frame",
+    "appearanceTab": "player"
   },
   {
     "id": "player-theme-tint",
-    "group": "lyric",
+    "group": "appearance",
     "title": "主播放器点睛配色",
     "keywords": ["主播放器", "主题色", "配色", "波纹"],
     "anchor": "player-theme-tint",
-    "scene": "player"
+    "appearanceTab": "player"
   },
   {
     "id": "player-theme-fps",
-    "group": "lyric",
+    "group": "appearance",
     "title": "主播放器粒子与波纹帧率上限",
     "keywords": ["主播放器", "120", "fps", "帧率", "性能", "粒子"],
     "anchor": "player-theme-fps",
-    "scene": "player"
+    "appearanceTab": "player"
   },
   {
     "id": "player-theme-backdrop-fps",
-    "group": "lyric",
+    "group": "appearance",
     "title": "主播放器背景画布帧率",
     "keywords": ["主播放器", "背景", "fps", "帧率", "30", "性能"],
     "anchor": "player-theme-backdrop-fps",
-    "scene": "player"
+    "appearanceTab": "player"
   },
   {
     "id": "player-theme-progress-fps",
-    "group": "lyric",
+    "group": "appearance",
     "title": "主播放器主题进度条帧率",
     "keywords": ["主播放器", "进度条", "fps", "帧率", "60", "性能"],
     "anchor": "player-theme-progress-fps",
-    "scene": "player"
+    "appearanceTab": "player"
   },
   {
     "id": "player-theme-density",
-    "group": "lyric",
+    "group": "appearance",
     "title": "主播放器粒子密度",
     "keywords": ["主播放器", "密度", "粒子"],
     "anchor": "player-theme-density",
-    "scene": "player"
+    "appearanceTab": "player"
   },
   {
     "id": "player-theme-speed",
-    "group": "lyric",
+    "group": "appearance",
     "title": "主播放器动画速率",
     "keywords": ["主播放器", "速度", "速率", "动画"],
     "anchor": "player-theme-speed",
-    "scene": "player"
+    "appearanceTab": "player"
   },
   {
     "id": "player-theme-wind",
-    "group": "lyric",
+    "group": "appearance",
     "title": "鼠标风场与气泡推开",
     "keywords": ["主播放器", "风场", "鼠标", "气泡"],
     "anchor": "player-theme-wind",
-    "scene": "player"
+    "appearanceTab": "player"
   },
   {
     "id": "player-theme-pause-freeze",
-    "group": "lyric",
+    "group": "appearance",
     "title": "主播放器暂停时冻结动效",
     "keywords": ["主播放器", "暂停", "冻结", "省电"],
     "anchor": "player-theme-pause-freeze",
-    "scene": "player"
+    "appearanceTab": "player"
   },
   {
     "id": "player-theme-custom",
-    "group": "lyric",
-    "title": "主播放器个人自定义搭配",
-    "keywords": ["主播放器", "自定义", "套装", "保存"],
+    "group": "appearance",
+    "title": "主播放器个人混搭套装",
+    "keywords": ["主播放器", "自定义", "套装", "保存", "混搭"],
     "anchor": "player-theme-custom",
-    "scene": "player"
+    "appearanceTab": "player"
   },
   {
     "id": "desktop-enabled",
@@ -1047,16 +1030,39 @@ export function resolveSettingGroup(value: unknown, fallback: SettingGroup = "ap
   if (typeof tab !== "string") return fallback;
   return SETTING_GROUPS.find(group => group.id === tab)?.id ?? (Object.prototype.hasOwnProperty.call(aliases, tab) ? aliases[tab] : fallback);
 }
-export function searchSettings(query: string, backgroundMode: string): SettingEntry[] {
+export function searchSettings(query: string, _backgroundMode?: string): SettingEntry[] {
   const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (!tokens.length) return [];
-  return SETTING_REGISTRY.filter(item => (!item.visible || item.visible === backgroundMode) && tokens.every(token => [item.title, item.id, ...item.keywords, SETTING_GROUPS.find(group => group.id === item.group)?.title, item.scene === "desktop" ? "桌面歌词" : item.scene === "playerbar" ? "底栏歌词 播放栏" : ""].join(" ").toLowerCase().includes(token)));
+  return SETTING_REGISTRY.filter((item) =>
+    tokens.every((token) =>
+      [
+        item.title,
+        item.id,
+        ...item.keywords,
+        SETTING_GROUPS.find((group) => group.id === item.group)?.title,
+        item.appearanceTab === "player"
+          ? "主播放器主题"
+          : item.appearanceTab === "window"
+            ? "窗口主题"
+            : "",
+        item.scene === "desktop"
+          ? "桌面歌词"
+          : item.scene === "playerbar"
+            ? "底栏歌词 播放栏"
+            : "",
+      ]
+        .join(" ")
+        .toLowerCase()
+        .includes(token)
+    )
+  );
 }
 
 export type SettingProtocolTarget = {
   group: SettingGroup;
   anchor: string;
   scene?: LyricScene;
+  appearanceTab?: AppearanceTab;
 };
 
 export const SETTING_PROTOCOL_MAP: Readonly<Record<string, SettingProtocolTarget>> = {
@@ -1070,13 +1076,13 @@ export const SETTING_PROTOCOL_MAP: Readonly<Record<string, SettingProtocolTarget
   "download:write_tags": { group: "download", anchor: "download-tags" },
   "download:write_lyrics": { group: "download", anchor: "download-lyric" },
   "download:download_concurrency": { group: "download", anchor: "download-concurrency" },
-  "appearance:theme_mode": { group: "appearance", anchor: "theme-mode" },
-  "appearance:app_background": { group: "appearance", anchor: "app-background" },
-  "appearance:low_power": { group: "appearance", anchor: "low-power" },
-  "appearance:logo_animation": { group: "appearance", anchor: "logo-animation" },
-  "appearance:perf_panel": { group: "appearance", anchor: "perf-panel" },
-  "player:player_appearance": { group: "lyric", anchor: "player-theme-mode", scene: "player" },
-  "player:dynamic_background_settings": { group: "lyric", anchor: "player-background", scene: "player" },
+  "appearance:theme_mode": { group: "appearance", anchor: "theme-mode", appearanceTab: "window" },
+  "appearance:app_background": { group: "appearance", anchor: "app-background", appearanceTab: "window" },
+  "appearance:low_power": { group: "appearance", anchor: "low-power", appearanceTab: "window" },
+  "appearance:logo_animation": { group: "appearance", anchor: "logo-animation", appearanceTab: "window" },
+  "appearance:perf_panel": { group: "appearance", anchor: "perf-panel", appearanceTab: "window" },
+  "player:player_appearance": { group: "appearance", anchor: "player-theme-presets", appearanceTab: "player" },
+  "player:dynamic_background_settings": { group: "appearance", anchor: "player-background", appearanceTab: "player" },
   "lyric:lyric_style": { group: "lyric", anchor: "player-style", scene: "player" },
   "lyric:lyric_colors": { group: "lyric", anchor: "player-presets", scene: "player" },
   "lyric:desktop_lyric": { group: "lyric", anchor: "desktop-enabled", scene: "desktop" },
