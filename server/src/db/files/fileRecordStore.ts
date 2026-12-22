@@ -266,6 +266,7 @@ export function mapFileRecord(row?: FileRecordRow | null): FileRecordInfo | null
       row.usage_type === "desktop-update" ||
       row.usage_type === "cloud-music" ||
       row.usage_type === "player-theme" ||
+      row.usage_type === "lyric-font" ||
       row.usage_type === "faq-image" ||
       row.usage_type === "announcement-image" ||
       row.usage_type === "app-share-icon" ||

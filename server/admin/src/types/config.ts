@@ -102,6 +102,7 @@ export type FileRecordUsageType =
   | "feedback-image"
   | "account-avatar"
   | "player-theme"
+  | "lyric-font"
   | "im-attachment";
 
 export type FileRecordUsageFilter = FileRecordUsageType | "im-image" | "im-file" | "all";

@@ -85,6 +85,7 @@ function providerTag(provider: FileRecordInfo["provider"]) {
 function usageColor(usageType: FileRecordInfo["usageType"]): string {
   if (usageType === "desktop-update" || usageType === "release-package") return "blue";
   if (usageType === "cloud-music") return "purple";
+  if (usageType === "lyric-font") return "gold";
   if (usageType === "im-attachment") return "green";
   if (usageType === "faq-image" || usageType === "announcement-image" || usageType === "discover-image") return "geekblue";
   return "cyan";
@@ -273,13 +274,16 @@ export default function FileManagementTab({
         const compressionBackup = isImageCompressionBackup(record);
         const faqReferenced = record.usageType === "faq-image" && record.referencedBy.length > 0;
         const themeProtected = record.usageType === "player-theme" && !compressionBackup;
-        const deleteDisabled = record.status === "deleted" || deletingId === record.id || faqReferenced || themeProtected;
+        const lyricFontProtected = record.usageType === "lyric-font";
+        const deleteDisabled = record.status === "deleted" || deletingId === record.id || faqReferenced || themeProtected || lyricFontProtected;
         const deleteTooltip =
           record.status === "deleted"
             ? "文件已删除"
-            : themeProtected ? "主题历史版本资源不可直接删除" : faqReferenced
-              ? "已引用的常见问题图片不可删除"
-              : "删除对象存储文件与记录";
+            : lyricFontProtected
+              ? "歌词字体资源须在歌词字体管理中处理"
+              : themeProtected ? "主题历史版本资源不可直接删除" : faqReferenced
+                ? "已引用的常见问题图片不可删除"
+                : "删除对象存储文件与记录";
         const deleteDesc = compressionBackup
           ? "删除压缩前的原图，正在使用的压缩图将继续保留。"
           : record.usageType === "cloud-music" && record.referencedBy.length
@@ -407,6 +411,7 @@ export default function FileManagementTab({
                   { label: "聊天文件", value: "im-file" },
                   { label: "常见问题图片", value: "faq-image" },
                   { label: "播放器主题", value: "player-theme" },
+                  { label: "歌词字体", value: "lyric-font" },
                 ]}
               />
 
