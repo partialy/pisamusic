@@ -19,6 +19,7 @@ import { useLowPowerStore } from "./lowPower";
 import { useSidebarMenuStore } from "./sidebarMenu";
 import { useDiscoverStore } from "./discover";
 import { useFavoriteArtistsStore } from "./favoriteArtists";
+import { useThirdPartyFavoritesStore } from "./thirdPartyFavorites";
 import { useQaStore } from "./qa";
 import { useCustomSourceStore } from "./customSourceStore";
 import { useImStore } from "./im";
@@ -47,6 +48,7 @@ export {
   useSidebarMenuStore,
   useDiscoverStore,
   useFavoriteArtistsStore,
+  useThirdPartyFavoritesStore,
   useQaStore,
   useCustomSourceStore,
   useImStore,

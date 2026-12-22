@@ -1549,6 +1549,19 @@ type ElectronIpcApi = {
     item: import("./artist").FavoriteArtistItem | null;
   }>;
   onFavoriteArtistsChanged: (callback: () => void) => () => void;
+  getThirdPartyFavoriteSummaries: () => Promise<import("./thirdPartyFavorites").ThirdPartyFavoriteSummary[]>;
+  getThirdPartyFavoriteSnapshot: (
+    source: import("./thirdPartyFavorites").ThirdPartyFavoriteSource,
+  ) => Promise<import("./thirdPartyFavorites").ThirdPartyFavoriteSnapshot>;
+  refreshThirdPartyFavoritesIfDue: (
+    source: import("./thirdPartyFavorites").ThirdPartyFavoriteSource,
+  ) => Promise<import("./thirdPartyFavorites").ThirdPartyFavoriteRefreshOutcome>;
+  refreshThirdPartyFavoritesNow: (
+    source: import("./thirdPartyFavorites").ThirdPartyFavoriteSource,
+  ) => Promise<import("./thirdPartyFavorites").ThirdPartyFavoriteRefreshOutcome>;
+  onThirdPartyFavoritesChanged: (
+    callback: (source: import("./thirdPartyFavorites").ThirdPartyFavoriteSource | "all") => void,
+  ) => () => void;
   getQaPublicList: (
     query?: import("./qa").QaListQuery,
   ) => Promise<import("./qa").QaPaginatedList<import("./qa").QaPublicListItem>>;

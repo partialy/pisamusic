@@ -13,11 +13,16 @@ import { NButton, NDropdown, NIcon } from "naive-ui";
 import { ArrowUpDown } from "lucide-vue-next";
 import { isLibrarySortMode, librarySortLabels, type LibrarySortMode } from "@/utils/librarySort";
 
-const props = defineProps<{ mode: LibrarySortMode; disabled: boolean }>();
+const props = defineProps<{ mode: LibrarySortMode; disabled: boolean; hideManual?: boolean }>();
 const emit = defineEmits<{ select: [mode: LibrarySortMode] }>();
-const options = computed(() => Object.entries(librarySortLabels).map(([key, label]) => ({
-  key, label: props.mode === key ? "✓ " + label : label,
-})));
+const options = computed(() =>
+  Object.entries(librarySortLabels)
+    .filter(([key]) => !(props.hideManual && key === "manual"))
+    .map(([key, label]) => ({
+      key,
+      label: props.mode === key ? "✓ " + label : label,
+    })),
+);
 function select(key: string) {
   if (isLibrarySortMode(key)) emit("select", key);
 }

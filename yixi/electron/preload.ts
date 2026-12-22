@@ -572,6 +572,19 @@ const artistApiIpc = {
   onFavoriteArtistsChanged: (callback: () => void) => on("artist:favorites-changed", callback),
 };
 
+const thirdPartyFavIpc = {
+  getThirdPartyFavoriteSummaries: () => ipcRenderer.invoke("third-party-fav:summaries"),
+  getThirdPartyFavoriteSnapshot: (source: import("../src/types/thirdPartyFavorites").ThirdPartyFavoriteSource) =>
+    ipcRenderer.invoke("third-party-fav:snapshot", source),
+  refreshThirdPartyFavoritesIfDue: (source: import("../src/types/thirdPartyFavorites").ThirdPartyFavoriteSource) =>
+    ipcRenderer.invoke("third-party-fav:refresh-if-due", source),
+  refreshThirdPartyFavoritesNow: (source: import("../src/types/thirdPartyFavorites").ThirdPartyFavoriteSource) =>
+    ipcRenderer.invoke("third-party-fav:refresh-now", source),
+  onThirdPartyFavoritesChanged: (
+    callback: (source: import("../src/types/thirdPartyFavorites").ThirdPartyFavoriteSource | "all") => void,
+  ) => on("third-party-fav:changed", callback),
+};
+
 const cookieApiIpc = {
   extraOpenWebLogin: (source: import("../src/types/webMusicAccount").ExtraWebMusicSource) => ipcRenderer.invoke("cookie:extra-web-login",source),
   extraWebLoginStatus: (source: import("../src/types/webMusicAccount").ExtraWebMusicSource) => ipcRenderer.invoke("cookie:extra-web-status",source),
@@ -1019,6 +1032,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   ...shareIpc,
   ...musicApiIpc,
   ...artistApiIpc,
+  ...thirdPartyFavIpc,
   ...cookieApiIpc,
   ...downloadApiIpc,
   ...mediaCacheIpc,
