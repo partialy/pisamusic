@@ -103,16 +103,18 @@
 
 ## 独立日志数据库与全链路诊断（PM Logger V1，2026-12-07）
 
+- 2026-12-22 调整采集：日志中心固定展示网络请求、代码报错、播放错误、下载错误，兼容既有数据库和旧分类。业务 HTTP 只在统一拦截器记录，INFO 保存实际请求摘要，ERROR 只保存 HTTP >=400，图片、CDN 音频和文件传输绕过。清理通过单写线程丢弃待写队列、取消进行中的通用上报并清除所有诊断表、旧库日志表和崩溃缓存，逐表计数归零后才算成功。
+
 - 新增独立 SQLite 数据库 `pm_logs.db`（`logging/db/LogDbOpenHelper.kt` V1，WAL + `foreign_keys=ON`）与统一异步批写引擎（`logging/PmLogger.kt` + `LogDispatcher.kt` 2048 有界队列 / 256 高优保留 / 50 条或 1s 批写），严格 best-effort 不阻塞主线程与音视频回调；崩溃通过 `CrashSpool` 原子落盘并在下次启动幂等导入。
-- 既有四张诊断表（`playback_fault_logs`、`playback_fault_state`、`playback_diagnostic_events`、`playback_source_traces`）由 `LegacyLogMigrator` 在后台按主键分批幂等迁移至 `pm_logs.db` 并保持原 DTO 与接口兼容，业务主库旧表本版本保留只读（下个独立版本再删表）。`backup_rules.xml` 与 `data_extraction_rules.xml` 已排除日志库与应急目录。
-- 诊断保留采集到的排障字段原值，包括 Authorization、DFID 和搜索词。共用处理器屏蔽密码类字段并校验格式、长度。访客仅可本地查看、导出、清理，账号日志按 `account_scope` 隔离，切号或登出取消旧批次。
-- 全链路埋点覆盖搜索（`SearchActivity`/`SearchViewModel`/`SongSearchRepository`/`KgRepository`/`KugouCookieRepository`）、全量 OkHttp 客户端（`NetworkLogInterceptor` 含 `FeedbackActivity` 独立 client，自动跳过 `/api/client-logs`、`/api/fault-reports`、`/api/playback-source-traces` 防递归）、下载与播放链路。
-- 入口整合在「设置 → 日志与诊断」与独立 `LogCenterActivity`（统一使用方案 A 无框直铺焕新布局 `activity_log_center_refreshed.xml` / `item_log_entry_refreshed.xml`，Keyset 分页、分类/等级/Trace 筛选、基于 `PmSheetLayout` 固定底栏的 `LogDetailBottomSheet` 链路详情、单链路上报、SAF ZIP 导出与分类清理）；`FeedbackActivity` 新增默认关闭的「附带近期脱敏诊断日志」开关，仅关联脱敏批次 `batchId` 且失败不阻塞反馈提交。
+- 既有四张诊断表（`playback_fault_logs`、`playback_fault_state`、`playback_diagnostic_events`、`playback_source_traces`）由 `LegacyLogMigrator` 在后台按主键分批幂等迁移至 `pm_logs.db` 并保持原 DTO 与接口兼容，日常迁移只读业务主库的旧诊断表，手动全量清理时清空旧表记录。`backup_rules.xml` 与 `data_extraction_rules.xml` 已排除日志库与应急目录。
+- 网络日志只写方法、域名、路径、状态和耗时等摘要字段。业务错误与代码报错按现有脱敏策略保存诊断字段。访客仅可本地查看、导出、清理，账号日志按 `account_scope` 隔离，切号或登出取消旧批次。
+- 搜索、账号和取链等业务 HTTP 共用 `NetworkLogInterceptor`，独立客户端也从请求层接入。上报请求绕过采集，防止上报递归。
+- 入口整合在「设置 → 日志与诊断」与独立 `LogCenterActivity`（统一使用方案 A 无框直铺焕新布局 `activity_log_center_refreshed.xml` / `item_log_entry_refreshed.xml`，Keyset 分页、分类/等级/Trace 筛选、基于 `PmSheetLayout` 固定底栏的 `LogDetailBottomSheet` 链路详情、单链路上报、SAF ZIP 导出与全量清理）；`FeedbackActivity` 新增默认关闭的「附带近期脱敏诊断日志」开关，仅关联脱敏批次 `batchId` 且失败不阻塞反馈提交。
 - `BootstrapConfigData.loggingPolicy` 随启动配置持久化至 `BootstrapRuntimePrefs` 并映射到 `ConfigManager.RuntimeBootstrapState`，由 `App.kt` 订阅并原子更新 `LogPolicyStore`（强制钳制编译期硬上限、正式包禁止持久 DEBUG），同步驱动 `LogUploadScheduler`（WorkManager 周期 + 15s 防抖错误触发，严格校验过期时间、未来事件窗口与 UTC 每日条数/流量预算）。事件字典见 `../docs/2026-12-07/PM日志事件字典V1.md`。
 
 ### PM Logger V2（2026-12-11）
 
-- 网络诊断统一使用 HttpFailureDetails、NetworkLogInterceptor 和 DiagnosticClient；失败才保存有界排障详情，成功只存摘要。公开 API 允许结构化技术字段，私有接口及媒体禁止保存正文。保留 res-dec: 1，不修改签名协议。系统持久诊断位于 AES 外层，现有日志上报策略与 8 KiB 限额不变。
+- 网络诊断统一使用 NetworkLogInterceptor 和 DiagnosticClient，按 HTTP 状态码记录轻量摘要，禁止保存请求和响应正文。保留 res-dec: 1，系统持久诊断位于 AES 外层。
 - 业务协程使用 diagnosticScope 或 withPlaybackDiagnosticScope；OkHttp Call 创建时固定账号、TraceId、独立 SpanId 和 parentSpanId，禁止普通 ThreadLocal 或全局可变 Trace 跨协程。独立执行器必须传不可变 LogTraceTag；公共请求缓存的合并请求只归属实际发起者。
 - LogDetailBottomSheet 支持复制当前 JSON/完整 Trace JSON 数组和 Trace ID，时间线点击切换，复制不关闭，Android 13+ 不重复弹提示。
 - P0/P1 已合并：MediaItemFactory 准备媒体项建立诊断根链路，PlaybackSourceResolver 的独立协程继承不可变 Trace 上下文，OriginUrlRegistry 在业务层捕获诊断 Tag，RefreshingOriginDataSource 使用该 Tag 关联真实 CDN 请求和源站地址刷新；缓存读取回调使用显式 Tag，切号后不复用旧账号 Trace。五个 media_cache_* 事件仍由物理缓存模块触发。

@@ -11,4 +11,4 @@ fun OkHttpClient.Builder.diagnostic(clientName: String, context: Context? = null
 }
 
 /** Shared with Coil loaders; image bodies are never peeked. */
-val imageDiagnosticClient: OkHttpClient by lazy { OkHttpClient.Builder().diagnostic("image_loader").build() }
+val imageDiagnosticClient: OkHttpClient by lazy { OkHttpClient.Builder().build() }

@@ -143,11 +143,7 @@ class LogCenterActivity : BaseActivity() {
                 rb.chipAll to null,
                 rb.chipPlayback to LogCategory.PLAYBACK,
                 rb.chipDownload to LogCategory.DOWNLOAD,
-                rb.chipSearch to LogCategory.SEARCH,
                 rb.chipNetwork to LogCategory.NETWORK,
-                rb.chipSourceMatch to LogCategory.SOURCE_MATCH,
-                rb.chipSystem to LogCategory.SYSTEM,
-                rb.chipWebview to LogCategory.WEBVIEW,
                 rb.chipCrash to LogCategory.CRASH,
             )
             refreshedChips.forEach { (chip, category) ->
@@ -262,8 +258,9 @@ class LogCenterActivity : BaseActivity() {
                 cancelText = getString(R.string.cancel),
                 confirmText = getString(R.string.dialog_ok),
                 onConfirm = {
-                    viewModel.clearCurrentLogs { ok ->
+                    viewModel.clearAllLogs { ok ->
                         if (ok) PmMessage.success(this, R.string.log_center_clear_done)
+                        else PmMessage.error(this, R.string.log_center_clear_failed)
                     }
                 },
             )

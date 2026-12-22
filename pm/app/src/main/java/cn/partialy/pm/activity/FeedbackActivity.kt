@@ -32,7 +32,6 @@ import cn.partialy.pm.databinding.IncludeFeedbackTypePickerBinding
 import cn.partialy.pm.feedback.FeedbackFormRepository
 import cn.partialy.pm.feedback.FeedbackRealtimeGuidePolicy
 import cn.partialy.pm.im.ImSessionCoordinator
-import cn.partialy.pm.logging.network.diagnostic
 import cn.partialy.pm.logging.upload.LogUploadRepository
 import cn.partialy.pm.model.FeedbackFormConfigDto
 import cn.partialy.pm.network.config.ConfigManager
@@ -62,6 +61,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import cn.partialy.pm.network.storage.storageUploadRequest
+import cn.partialy.pm.logging.network.diagnostic
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -114,7 +114,6 @@ class FeedbackActivity : BaseActivity() {
     }
     private val storageClient by lazy {
         OkHttpClient.Builder()
-            .diagnostic("feedback_storage", applicationContext)
             .followRedirects(false)
             .followSslRedirects(false)
             .build()

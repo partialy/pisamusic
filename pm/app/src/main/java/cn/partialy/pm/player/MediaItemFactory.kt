@@ -23,7 +23,6 @@ import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.network.personalcloud.isPersonalCloud
 import cn.partialy.pm.network.personalcloud.personalCloudPlatform
 import cn.partialy.pm.player.cache.PlaybackMediaCache
-import cn.partialy.pm.player.cache.PlaybackCacheDiagnostics
 import cn.partialy.pm.player.cache.PlaybackCacheFirstSelector
 import cn.partialy.pm.player.source.PlaybackSourceResolveRequest
 import cn.partialy.pm.player.source.PlaybackSourceResolver
@@ -174,7 +173,6 @@ class MediaItemFactory(
             )
             runCatching { playbackMediaCache.rememberPlaybackMapping(song, playbackQualityKeyOf(song), resolved.actualSong, resolved.actualQualityKey) }
             if (resolved.fromPhysicalCache) {
-                PlaybackCacheDiagnostics.record(context,"media_cache_hit","完整物理缓存命中",resolved.actualSong,resolved.actualQualityKey,playbackMediaCache.cacheKeyOf(resolved.actualSong,resolved.actualQualityKey))
             }
             return playbackMediaCache.mediaItemForActualSource(
                 displaySong = song,
@@ -255,12 +253,10 @@ class MediaItemFactory(
                 mappings = { playbackMediaCache.cachedMappings(song,requested) },
                 variants = { playbackMediaCache.cachedSongVariants(song) },
                 onOriginalMiss = {
-                    PlaybackCacheDiagnostics.record(context,"media_cache_miss","原源完整物理缓存未命中",song,requested,playbackMediaCache.cacheKeyOf(song,requested))
                 },
             )
         } catch (error: Exception) {
             if (error is kotlinx.coroutines.CancellationException) throw error
-            PlaybackCacheDiagnostics.record(context,"media_cache_invalid","读取缓存索引失败",song,requested)
             return null
         } ?: return null
         val actual=hit.song
@@ -268,9 +264,7 @@ class MediaItemFactory(
         val cacheKey=playbackMediaCache.cacheKeyOf(actual,key)
         if(hit.mapped) {
             runCatching { playbackMediaCache.rememberPlaybackMapping(song,requested,actual,key) }
-            PlaybackCacheDiagnostics.record(context,"media_cache_alias_hit","历史播放映射缓存命中",actual,key,cacheKey)
         }
-        PlaybackCacheDiagnostics.record(context,"media_cache_hit","完整物理缓存命中",actual,key,cacheKey)
         return playbackMediaCache.mediaItemForActualSource(
             displaySong=song,actualSong=actual,actualQualityKey=key,
             allowSameSourceFallback=actual.type==song.type,policyRevision=if(allowSwitch) policy.revision else 0,fromCache=true,
@@ -346,7 +340,6 @@ class MediaItemFactory(
         val effectiveChoice = MusicQualityAccessPolicy.allowedChoiceOrFallback(song.type, choice, access) ?: choice
         val qualityKey = playUrlGetter.cacheQualityKey(song, effectiveChoice.toPlaybackQualityKey())
         if (playbackMediaCache.isPhysicalCacheReady(song,qualityKey)) {
-            PlaybackCacheDiagnostics.record(context,"media_cache_hit","指定音质缓存命中",song,qualityKey,playbackMediaCache.cacheKeyOf(song,qualityKey))
             return playbackMediaCache.mediaItemForActualSource(song,song,qualityKey,fromCache=true,
                 policyRevision=MusicSourceRuntime.playbackSourceFallback().revision)
         }

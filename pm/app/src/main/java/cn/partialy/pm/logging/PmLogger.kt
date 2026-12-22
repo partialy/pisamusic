@@ -26,6 +26,8 @@ class PmLogger(
         onEventEnqueued = listener
     }
 
+    fun captureGeneration(): Long = dispatcher.generation()
+
     fun log(
         category: LogCategory,
         level: LogLevel,
@@ -39,7 +41,14 @@ class PmLogger(
         errorCode: String? = null,
         accountScope: String = LogEvent.ACCOUNT_SCOPE_GUEST,
         throwable: Throwable? = null,
+        captureGeneration: Long = dispatcher.generation(),
     ): Boolean {
+        val acceptedEvent = when (category) {
+            LogCategory.NETWORK -> eventName == "http_request"
+            LogCategory.CRASH, LogCategory.PLAYBACK, LogCategory.DOWNLOAD -> level.priority >= LogLevel.ERROR.priority
+            else -> false
+        }
+        if (!acceptedEvent) return false
         return runCatching {
             if (!policyStore.shouldPersist(category, level, isDebugBuild)) {
                 return false
@@ -73,7 +82,7 @@ class PmLogger(
                 payloadJson = payloadJson,
                 appVersion = appVersion,
             )
-            val accepted = dispatcher.tryEnqueue(event)
+            val accepted = dispatcher.tryEnqueue(event, captureGeneration)
             if (accepted) {
                 runCatching { onEventEnqueued?.invoke(event) }
             }

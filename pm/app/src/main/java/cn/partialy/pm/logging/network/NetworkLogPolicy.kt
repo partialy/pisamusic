@@ -16,11 +16,16 @@ object NetworkLogPolicy {
         "/api/playback-source-traces",
     )
 
+    private val assetExtension = Regex("""[.](avif|gif|ico|jpeg|jpg|png|svg|webp|aac|flac|m4a|m3u8|mp3|mp4|ogg|wav|woff2?|ttf|otf|zip)$""", RegexOption.IGNORE_CASE)
+
     fun shouldSkipRequest(request: Request): Boolean {
         val tag = request.tag(LogTraceTag::class.java)
         if (tag?.internalRequest == true) return true
         val path = request.url.encodedPath.lowercase()
-        return internalPaths.any { path.startsWith(it) }
+        return internalPaths.any { path.startsWith(it) } ||
+            request.header("Range") != null ||
+            request.header("Accept").orEmpty().let { it.startsWith("image/") || it.startsWith("audio/") || it.startsWith("video/") } ||
+            assetExtension.containsMatchIn(path)
     }
 
     fun isStreamingMedia(contentType: MediaType?): Boolean {
@@ -28,6 +33,6 @@ object NetworkLogPolicy {
         val type = contentType.type.lowercase()
         if (type == "audio" || type == "video" || type == "image") return true
         val subtype = contentType.subtype.lowercase()
-        return type == "application" && (subtype == "octet-stream" || subtype.contains("mpegurl") || subtype.contains("dash"))
+        return type == "application" && (subtype.contains("mpegurl") || subtype.contains("dash"))
     }
 }

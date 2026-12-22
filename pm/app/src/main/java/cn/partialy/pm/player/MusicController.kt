@@ -14,7 +14,6 @@ import cn.partialy.pm.logging.PmLoggerRuntime
 import cn.partialy.pm.model.DownloadQualityChoice
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.player.diagnostic.PlaybackControlSource
-import cn.partialy.pm.player.diagnostic.PlaybackDiagnosticRecorder
 import cn.partialy.pm.player.cache.PlaybackMediaCache
 import cn.partialy.pm.player.source.ActivePlaybackSourceState
 import cn.partialy.pm.player.source.NoAvailableSourceException
@@ -76,7 +75,6 @@ class MusicController @Inject constructor(
     playUrlGetter: PlayUrlGetter,
     playbackFallbackProvider: PlaybackFallbackProvider,
     playbackFaultRecorder: PlaybackFaultRecorder,
-    playbackDiagnosticRecorder: PlaybackDiagnosticRecorder,
     audioEffectsManager: AudioEffectsManager,
     val audioAnalysisManager: cn.partialy.pm.audioanalysis.AudioAnalysisManager,
     loveManager: LoveManager,
@@ -140,7 +138,6 @@ class MusicController @Inject constructor(
             fallbackProvider = playbackFallbackProvider,
             playbackMediaCache = playbackMediaCache,
             playbackFaultRecorder = playbackFaultRecorder,
-            playbackDiagnosticRecorder = playbackDiagnosticRecorder,
             audioEffectsManager = audioEffectsManager,
             audioAnalysisManager = audioAnalysisManager,
             onNext = { next() },

@@ -32,7 +32,6 @@ class NetworkLogEventListenerFactory : EventListener.Factory {
 
     fun traceFor(call: Call): LogTraceTag? = timings[call]?.tag
 
-    fun markHeadersLogged(call: Call, clientName: String) { timings[call]?.loggedClient = clientName }
 
     override fun create(call: Call): EventListener {
         val state = MutableTiming(System.nanoTime(), call.request().withDiagnosticTrace().tag(LogTraceTag::class.java))
@@ -85,33 +84,11 @@ class NetworkLogEventListenerFactory : EventListener.Factory {
 
             override fun callEnd(call: Call) { /* weak keys retain timing until interceptor observes it */ }
 
-            override fun callFailed(call: Call, ioe: IOException) {
-                val client = state.loggedClient ?: return
-                val tag = state.tag ?: return
-                if (NetworkLogPolicy.shouldSkipRequest(call.request())) return
-                runCatching {
-                    val timeout = ioe is java.net.SocketTimeoutException || ioe is java.io.InterruptedIOException && ioe.message?.contains("timeout", true) == true
-                    val cancelled = !timeout && call.isCanceled()
-                    val duration = (System.nanoTime() - state.callStartNs) / 1_000_000L
-                    cn.partialy.pm.logging.PmLoggerRuntime.getOrNull()?.log(
-                        category = tag.category,
-                        level = if (cancelled) cn.partialy.pm.logging.LogLevel.INFO else cn.partialy.pm.logging.LogLevel.ERROR,
-                        eventName = if (cancelled) "http_cancelled" else "http_body_failed",
-                        trace = tag.context, source = tag.source ?: HttpFailureDetails.source(call.request()),
-                        outcome = if (cancelled) "cancelled" else if (timeout) "timeout" else "failed",
-                        accountScope = tag.accountScope ?: cn.partialy.pm.logging.LogEvent.ACCOUNT_SCOPE_GUEST,
-                        durationMs = duration, errorCode = if (timeout) "TIMEOUT" else ioe.javaClass.simpleName,
-                        fields = mapOf("client" to client, "host" to call.request().url.host, "method" to call.request().method,
-                            "path" to HttpFailureDetails.safePath(call.request()), "failure_stage" to "response_body", "error_type" to ioe.javaClass.simpleName,
-                            "error_message" to HttpFailureDetails.message(ioe.message)),
-                    )
-                }
-            }
+
         }
     }
 
     private class MutableTiming(val callStartNs: Long, val tag: LogTraceTag?) {
-        @Volatile var loggedClient: String? = null
         @Volatile var stage: String = "queued"
         @Volatile var dnsStartNs: Long = 0L
         @Volatile var connectStartNs: Long = 0L

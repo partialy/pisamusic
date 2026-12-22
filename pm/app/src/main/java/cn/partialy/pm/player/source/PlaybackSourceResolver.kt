@@ -511,7 +511,9 @@ class PlaybackSourceResolver internal constructor(
     }
 
     private fun persistTraceSafely(record: PlaybackSourceTraceRecord) {
-        runCatching { traceSink.insert(record) }
+        if (record.finalOutcome in setOf("no_available_source", "timeout", "terminal_error")) {
+            runCatching { traceSink.insert(record) }
+        }
     }
 
     private fun findPhysicalCacheHit(

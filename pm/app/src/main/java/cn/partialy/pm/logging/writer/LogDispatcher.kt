@@ -66,15 +66,51 @@ class LogDispatcher(
     private val droppedByCategory = EnumMap<LogCategory, Long>(LogCategory::class.java)
     private val droppedByLevel = EnumMap<LogLevel, Long>(LogLevel::class.java)
 
+    private var clearing = false
+    private val generation = AtomicLong(0)
+
+    fun generation(): Long = generation.get()
+
+    fun isCurrentGeneration(value: Long): Boolean = lock.withLock {
+        !clearing && generation.get() == value
+    }
+
+    fun reset(block: () -> Unit): Boolean {
+        val done = CountDownLatch(1)
+        val success = AtomicBoolean(false)
+        lock.withLock {
+            if (!running.get() || clearing) return false
+            clearing = true
+            generation.incrementAndGet()
+            highEventQueue.clear()
+            normalEventQueue.clear()
+            droppedByCategory.clear()
+            droppedByLevel.clear()
+            controlQueue.addLast(LogWriteCommand.MaintenanceTask("clear_logs") {
+                try {
+                    block()
+                    success.set(true)
+                } finally {
+                    lock.withLock { clearing = false }
+                    done.countDown()
+                }
+            })
+            notEmpty.signal()
+        }
+        done.await()
+        return success.get()
+    }
+
     private val running = AtomicBoolean(true)
     private val workerThread = Thread(::runLoop, "pm-log-writer").apply {
         isDaemon = true
         start()
     }
 
-    fun tryEnqueue(event: LogEvent): Boolean {
+    fun tryEnqueue(event: LogEvent, expectedGeneration: Long = generation()): Boolean {
         if (!running.get()) return false
         lock.withLock {
+            if (clearing || expectedGeneration != generation.get()) return false
             val currentEvents = highEventQueue.size + normalEventQueue.size
             val accepted = if (event.isHighPriority) {
                 if (currentEvents >= maxCapacity) {

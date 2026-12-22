@@ -31,6 +31,7 @@ class LegacyLogMigrator(
     private val crashSpool: CrashSpool,
     private val appVersion: String,
 ) {
+    private val legacyTables = listOf("playback_fault_logs", "playback_fault_state", "playback_diagnostic_events", "playback_source_traces")
     private val started = AtomicBoolean(false)
     private val readyLatch = CountDownLatch(1)
 
@@ -54,6 +55,24 @@ class LegacyLogMigrator(
         return runCatching {
             readyLatch.await(timeoutMs.coerceAtLeast(1L), TimeUnit.MILLISECONDS)
         }.getOrDefault(false)
+    }
+
+    internal fun clearLegacySources() {
+        crashSpool.clear()
+        val sourceFile = context.getDatabasePath(LocalMusicDbOpenHelper.DB_NAME)
+        if (!sourceFile.isFile) return
+        SQLiteDatabase.openDatabase(sourceFile.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+            db.beginTransaction()
+            try {
+                legacyTables.filter { tableExists(db, it) }.forEach { table ->
+                    db.delete(table, null, null)
+                    check(queryCount(db, table) == 0L)
+                }
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        }
     }
 
     internal fun importCrashSpoolSync() {
@@ -92,10 +111,7 @@ class LegacyLogMigrator(
         if (areAllMigrationsCompleted(targetDb)) return
 
         val legacyDbFile = context.getDatabasePath(LocalMusicDbOpenHelper.DB_NAME)
-        if (!legacyDbFile.isFile) {
-            markAllCompletedEmpty(targetDb)
-            return
-        }
+        if (!legacyDbFile.isFile) return
 
         val sourceDb = runCatching {
             SQLiteDatabase.openDatabase(
@@ -106,6 +122,7 @@ class LegacyLogMigrator(
         }.getOrNull() ?: return
 
         try {
+            if (legacyTables.none { tableExists(sourceDb, it) && queryCount(sourceDb, it) > 0 }) return
             migrateFaultState(sourceDb, targetDb)
             migrateFaultLogs(sourceDb, targetDb)
             migrateDiagnosticEvents(sourceDb, targetDb)
@@ -124,28 +141,6 @@ class LegacyLogMigrator(
             if (cursor.moveToFirst()) cursor.getInt(0) else 0
         }
         return count >= LegacyMigrationKeys.ALL.size
-    }
-
-    private fun markAllCompletedEmpty(db: SQLiteDatabase) {
-        val now = System.currentTimeMillis()
-        db.beginTransaction()
-        try {
-            for (key in LegacyMigrationKeys.ALL) {
-                upsertMigrationState(
-                    db = db,
-                    key = key,
-                    status = LogMigrationStatus.COMPLETED,
-                    lastKey = null,
-                    copiedCount = 0L,
-                    sourceCount = 0L,
-                    verifiedAt = now,
-                    lastError = null,
-                )
-            }
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
-        }
     }
 
     private fun migrateFaultState(sourceDb: SQLiteDatabase, targetDb: SQLiteDatabase) {

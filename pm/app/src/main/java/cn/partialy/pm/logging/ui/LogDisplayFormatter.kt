@@ -25,6 +25,7 @@ object LogDisplayFormatter {
     private val technicalEventKeyRegex = Regex("""^[a-z0-9_.:-]+$""")
 
     private val eventLabels = mapOf(
+        "http_request" to "网络请求",
         "http_response" to "网络请求",
         "http_failed" to "网络请求失败",
         "http_business_failed" to "服务响应异常",
@@ -63,7 +64,7 @@ object LogDisplayFormatter {
     private val outcomeLabels = mapOf(
         "ok" to "成功", "success" to "成功", "http_ok" to "成功", "closed" to "已完成",
         "failed" to "失败", "business_failed" to "业务响应异常", "parse_failed" to "响应解析异常",
-        "timeout" to "请求超时", "cancelled" to "已取消", "paused" to "已暂停",
+        "transport_failed" to "网络传输失败", "timeout" to "请求超时", "cancelled" to "已取消", "paused" to "已暂停",
         "queued" to "排队中", "playing" to "播放中", "stopped" to "已停止",
         "unavailable" to "暂不可用", "switched_success" to "换源成功",
         "origin_success" to "原音源成功", "all_failed" to "全部失败", "skipped" to "已跳过",
@@ -142,6 +143,10 @@ object LogDisplayFormatter {
             if (outcome.isNotBlank()) parts += outcome
             json?.longOrNull("totalDurationMs")?.let { parts += "${it} ms" }
             return parts.joinToString(" · ").ifBlank { "换源记录" }
+        }
+        if (item.title == "http_request") {
+            val location = listOfNotNull(payload?.stringOrNull("method"), payload?.stringOrNull("host"), payload?.stringOrNull("path"))
+            if (location.isNotEmpty()) parts += location.joinToString(" ")
         }
         val outcome = outcomeLabel(json?.stringOrNull("outcome"))
         if (outcome.isNotBlank()) parts += outcome
