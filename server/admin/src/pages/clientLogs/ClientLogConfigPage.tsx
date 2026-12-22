@@ -40,24 +40,15 @@ import type {
   ClientLoggingPolicyHistoryItem,
 } from "../../types/clientLogs";
 
-const CATEGORY_ORDER: ClientLogCategory[] = [
-  "playback",
-  "download",
-  "search",
-  "network",
-  "source_match",
-  "crash",
-  "system",
-  "webview",
-];
+const CATEGORY_ORDER: ClientLogCategory[] = ["network", "crash", "playback", "download"];
 
 const CATEGORY_LABELS: Record<ClientLogCategory, string> = {
-  playback: "播放",
-  download: "下载",
+  playback: "播放错误",
+  download: "下载错误",
   search: "搜索",
-  network: "网络",
+  network: "网络请求",
   source_match: "换源",
-  crash: "故障/崩溃",
+  crash: "代码报错",
   system: "系统",
   webview: "WebView",
 };
@@ -180,7 +171,7 @@ export default function ClientLogConfigPage() {
         <Select
           size="small"
           value={r.config.captureMinLevel}
-          options={LEVEL_OPTIONS}
+          options={r.category === "network" ? LEVEL_OPTIONS.filter(({ value }) => value === "INFO" || value === "ERROR") : LEVEL_OPTIONS}
           onChange={(v) => updateModule(r.category, { captureMinLevel: v })}
         />
       ),

@@ -74,6 +74,8 @@
 
 `GET /api/config/bootstrap` 与 `POST /api/config/startup` 返回的 `bootstrap` 对象新增可选字段 `loggingPolicy`（不含服务端私有的 `serverRetentionDays`），支持全局开关、手动/自动总开关、本地容量软上限、上传网络/电量/周期/日预算与 8 个模块（`playback`、`download`、`search`、`network`、`source_match`、`crash`、`system`、`webview`）的独立采集与上报策略。客户端自动钳制到编译期硬上限（软上限 <= 50 MiB、周期 >= 15 分钟、单批 <= 100 条 / 512 KiB、正式包禁止持久 DEBUG）。
 
+新版启用四个采集分类 `network`（网络请求）、`crash`（代码报错）、`playback`（播放错误）、`download`（下载错误）。旧分类仍兼容读取及上报。新版网络事件 `http_request` 的 `payloadJson.status` 为实际 HTTP 状态码，>=400 按 ERROR 处理，其余及无状态码按 INFO 处理。
+
 ---
 
 ## 3. 管理后台接口 (`/api/admin/client-logs`)
