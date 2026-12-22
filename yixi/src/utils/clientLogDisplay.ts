@@ -38,114 +38,81 @@ const EVENT_LABELS: Record<string, string> = {
   main_start: "应用启动",
 };
 
-const OUTCOME_LABELS: Record<string, string> = {
-  ok: "成功",
-  success: "成功",
-  failed: "失败",
-  timeout: "超时",
-  paused: "已暂停",
-  cancelled: "已取消",
-  queued: "排队中",
-  playing: "播放中",
-  stopped: "已停止",
-  unavailable: "暂不可用",
-};
-
-const URL_OR_HOST_RE = /(?:https?|file):\/\/[^\s"'<>]+|(?:\b[a-z0-9-]+(?:\.[a-z0-9-]+){1,}(?::\d+)?(?:\/[^\s"'<>]*)?)/gi;
-const API_PATH_RE = /(?:\b(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+)?\/[a-z0-9_.-]+(?:\/[a-z0-9_.:-]+)*/gi;
-
-export function stripTechnicalLocation(raw?: string | null): string {
-  if (!raw || typeof raw !== "string") return "";
-  return raw
-    .replace(URL_OR_HOST_RE, "")
-    .replace(API_PATH_RE, "")
-    .replace(/\s*->\s*/g, " ")
-    .replace(/\s{2,}/g, " ")
-    .trim();
-}
-
 export function categoryLabel(category: ClientLogCategory): string {
-  return CATEGORY_LABELS[category] ?? category;
+  return CATEGORY_LABELS[category] ?? "诊断";
 }
 
-export function outcomeLabel(outcome?: string | null): string {
-  if (!outcome) return "";
-  const lower = outcome.toLowerCase();
-  if (OUTCOME_LABELS[lower]) return OUTCOME_LABELS[lower];
-  if (lower.startsWith("http_")) {
-    const code = lower.slice(5);
-    return code === "ok" ? "成功" : "HTTP " + code;
+function eventLabel(eventName: string): string | undefined {
+  return Object.prototype.hasOwnProperty.call(EVENT_LABELS, eventName) ? EVENT_LABELS[eventName] : undefined;
+}
+
+function logErrorCode(row: ClientLogRow): string | null {
+  const code = row.errorCode?.trim();
+  if (code && /^(?:HTTP_[45]\d{2}|BUSINESS_-?\d{1,10}|(?!HTTP_)[A-Z][A-Z0-9_]{0,63}|[A-Z][A-Za-z0-9]{0,58}Error)$/.test(code)) {
+    return code;
   }
-  return outcome;
-}
-
-export function parseLogPayload(payloadJson?: string | null): Record<string, unknown> {
-  if (!payloadJson) return {};
+  const legacyOutcome = /^http_([45]\d{2})$/i.exec(row.outcome ?? "");
+  if (legacyOutcome) return "HTTP_" + legacyOutcome[1];
   try {
-    const parsed = JSON.parse(payloadJson);
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
+    const status = JSON.parse(row.payloadJson)?.status;
+    if (typeof status === "number" && Number.isInteger(status) && status >= 400 && status < 600) {
+      return "HTTP_" + status;
+    }
+  } catch { /* 旧记录可能没有有效的附加字段。 */ }
+  return null;
 }
 
-export function friendlyLogTitle(row: ClientLogRow): string {
-  const mapped = EVENT_LABELS[row.eventName];
-  if (mapped) return mapped;
-  const cleaned = stripTechnicalLocation(row.message);
-  if (cleaned) return cleaned;
-  return (CATEGORY_LABELS[row.category] ?? "系统") + "事件";
-}
-
-export function friendlyLogSummary(row: ClientLogRow): string {
-  const payload = parseLogPayload(row.payloadJson);
-  const parts: string[] = [];
-  if (row.eventName === "http_request" && typeof payload.path === "string") {
-    parts.push([payload.method, payload.host, payload.path].filter(Boolean).join(" "));
-  }
-  const outcome = outcomeLabel(row.outcome);
-  if (outcome) parts.push(outcome);
-  const status = typeof payload.status === "number" ? payload.status : null;
-  if (status !== null && !parts.includes("HTTP " + status)) {
-    parts.push("HTTP " + status);
-  }
-  if (row.source) parts.push(row.source.toUpperCase());
-  if (row.durationMs !== null) parts.push(row.durationMs + " ms");
-  if (!parts.length) {
-    const cleaned = stripTechnicalLocation(row.message);
-    if (cleaned) parts.push(cleaned);
-  }
-  return parts.join(" · ") || "已记录";
+/** 用户查询和导出只带摘要，原始诊断由主进程上报。 */
+export function toPublicClientLogRow(row: ClientLogRow): ClientLogRow {
+  return {
+    eventId: row.eventId,
+    traceId: row.traceId,
+    spanId: null,
+    parentSpanId: null,
+    sessionId: null,
+    occurredAt: row.occurredAt,
+    elapsedMs: 0,
+    category: row.category,
+    level: row.level,
+    eventName: eventLabel(row.eventName) ? row.eventName : "diagnostic_event",
+    outcome: null,
+    source: null,
+    durationMs: row.durationMs !== null && Number.isFinite(row.durationMs) && row.durationMs >= 0 ? row.durationMs : null,
+    errorCode: logErrorCode(row),
+    message: "",
+    payloadJson: "{}",
+    schemaVersion: row.schemaVersion,
+    uploaded: row.uploaded,
+  };
 }
 
 export type FriendlyLogField = { label: string; value: string };
 
-export function friendlyLogFields(row: ClientLogRow): FriendlyLogField[] {
-  const payload = parseLogPayload(row.payloadJson);
-  const fields: FriendlyLogField[] = [
-    { label: "事件", value: friendlyLogTitle(row) },
-    { label: "模块", value: categoryLabel(row.category) },
-    { label: "等级", value: row.level },
-    { label: "发生时间", value: new Date(row.occurredAt).toLocaleString() },
-  ];
-  const outcome = outcomeLabel(row.outcome);
-  if (outcome) fields.push({ label: "结果", value: outcome });
-  if (row.source) fields.push({ label: "音源", value: row.source.toUpperCase() });
-  if (row.durationMs !== null) fields.push({ label: "耗时", value: row.durationMs + " ms" });
-  const status = typeof payload.status === "number" ? payload.status : null;
-  if (typeof payload.path === "string") fields.push({ label: "请求", value: [payload.method, payload.host, payload.path].filter(Boolean).join(" ") });
-  if (status !== null) {
-    fields.push({ label: "状态码", value: "HTTP " + status });
+function diagnosticFields(row: ClientLogRow): FriendlyLogField[] {
+  const fields: FriendlyLogField[] = [];
+  const code = logErrorCode(row);
+  if (code) fields.push({ label: "错误码", value: code.replace(/^HTTP_/, "HTTP ") });
+  if (row.durationMs !== null && Number.isFinite(row.durationMs) && row.durationMs >= 0) {
+    fields.push({ label: "耗时", value: row.durationMs + " ms" });
   }
-  if (typeof payload.businessCode === "number" && ![0, 200].includes(payload.businessCode)) {
-    fields.push({ label: "业务码", value: String(payload.businessCode) });
-  }
-  const respMsg = stripTechnicalLocation(typeof payload.responseMessage === "string" ? payload.responseMessage : "");
-  const errMsg = stripTechnicalLocation(typeof payload.errorMessage === "string" ? payload.errorMessage : "");
-  const reason = respMsg || errMsg;
-  if (reason) fields.push({ label: "简要说明", value: reason });
-  fields.push({ label: "上报状态", value: row.uploaded ? "已上报" : "未上报（本地）" });
   return fields;
+}
+
+export function friendlyLogTitle(row: ClientLogRow): string {
+  return eventLabel(row.eventName) ?? categoryLabel(row.category) + "事件";
+}
+
+export function friendlyLogSummary(row: ClientLogRow): string {
+  return diagnosticFields(row).map(({ value }) => value).join(" · ") || "已记录";
+}
+
+export function friendlyLogFields(row: ClientLogRow): FriendlyLogField[] {
+  return [
+    { label: "事件", value: friendlyLogTitle(row) },
+    { label: "分类", value: categoryLabel(row.category) },
+    { label: "等级", value: row.level },
+    { label: "时间", value: new Date(row.occurredAt).toLocaleString() },
+    ...diagnosticFields(row),
+    { label: "上报状态", value: row.uploaded ? "已上报" : "未上报（本地）" },
+  ];
 }

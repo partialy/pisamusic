@@ -8,6 +8,7 @@ import { CrashSpool } from "./crashSpool";
 import { getAccountSession, getCachedBootstrapSync, getDesktopDeviceClientId, getStartupServiceState, refreshBootstrap, requestSystem, unwrapResponse } from "../system/systemClient";
 import { currentAuthAttempt } from "../account/accountIdentity";
 import { CLIENT_LOG_CATEGORIES, type ClientLogEvent,type ClientLogQuery,type ClientLogStats,type ClientLogUploadResult } from "../../src/types/clientLogs";
+import { toPublicClientLogRow } from "../../src/utils/clientLogDisplay";
 import { ClientLogRepository } from "./repository";
 import { normalizeDiagnosticPolicy,canCapture } from "./policy";
 import { setDiagnosticSink } from "./capture";
@@ -90,10 +91,16 @@ export function getClientLogStats(legacy=false):ClientLogStats{
 export function listClientLogs(query:ClientLogQuery={}){
  flush();const category=CLIENT_LOG_CATEGORIES.includes(query.category!)?query.category:undefined;const bounded=(n:unknown,def:number,lo:number,hi:number)=>typeof n==="number"&&Number.isFinite(n)?Math.max(lo,Math.min(hi,Math.floor(n))):def;
  const traceId=typeof query.traceId==="string"?query.traceId.trim().slice(0,128):undefined,keyword=typeof query.keyword==="string"?query.keyword.trim().slice(0,128):undefined;
- return requireRepo().list(selectedScope(query.legacy),category,bounded(query.offset,0,0,100000),bounded(query.limit,50,1,100),{level:query.level,traceId,keyword});
+ const page=requireRepo().list(selectedScope(query.legacy),category,bounded(query.offset,0,0,100000),bounded(query.limit,50,1,100),{level:query.level,traceId,keyword});
+ return {...page,list:page.list.map(toPublicClientLogRow)};
 }
 export function collectClientLogExport(query:ClientLogQuery={}){const s=scopeSnapshot();const rows=[];for(let offset=0;offset<10000;offset+=100){const page=listClientLogs({...query,offset,limit:100});rows.push(...page.list);if(!page.hasMore)break;}return {rows,isCurrent:()=>sameScope(s)};}
-export function getClientLogDetail(eventId:string,legacy=false){flush();if(typeof eventId!=="string"||eventId.length>128)throw new Error("无效事件标识");return requireRepo().detail(selectedScope(legacy),eventId);}
+export function getClientLogDetail(eventId:string,legacy=false){
+ flush();
+ if(typeof eventId!=="string"||eventId.length>128)throw new Error("无效事件标识");
+ const row=requireRepo().detail(selectedScope(legacy),eventId);
+ return row ? toPublicClientLogRow(row) : null;
+}
 export function clearClientLogs(){
  const r=requireRepo();
  logGeneration++;
@@ -113,7 +120,12 @@ export function clearClientLogs(){
   installCaptureSink();
  }
 }
-export function getClientLogTrace(traceId:string,legacy=false){flush();if(typeof traceId!=="string"||!traceId.trim()||traceId.length>128)throw new Error("无效链路标识");return requireRepo().list(selectedScope(legacy),undefined,0,3000,{traceId});}
+export function getClientLogTrace(traceId:string,legacy=false){
+ flush();
+ if(typeof traceId!=="string"||!traceId.trim()||traceId.length>128)throw new Error("无效链路标识");
+ const page=requireRepo().list(selectedScope(legacy),undefined,0,3000,{traceId});
+ return {...page,list:page.list.map(toPublicClientLogRow)};
+}
 export function uploadClientLogTrace(traceId:string){if(typeof traceId!=="string"||!traceId.trim()||traceId.length>128)throw new Error("无效链路标识");return uploadClientLogs("manual",false,false,traceId);}
 function autoConditions(p:ReturnType<typeof policy>){
  if(getStartupServiceState().localMode||!getStartupServiceState().deviceId||!net.isOnline())return false;

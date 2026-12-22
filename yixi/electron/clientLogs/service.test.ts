@@ -13,13 +13,30 @@ vi.mock("../system/systemClient",()=>({
  getCachedBootstrapSync:()=>({loggingPolicy:{schemaVersion:1,revision:1,expiresAt:Date.now()+60000,enabled:true,manualUploadEnabled:true,autoUploadEnabled:true,upload:{network:"any",requireBatteryNotLow:false,batchMaxEvents:2,batchMaxBytes:524288,dailyMaxEvents:100,dailyMaxBytes:2097152},modules:{network:{enabled:true,manualUploadEnabled:true,autoUploadEnabled:true},playback:{enabled:true,manualUploadEnabled:true,autoUploadEnabled:true}}}}),
  getDesktopDeviceClientId:()=>"test-device",getStartupServiceState:()=>({localMode:false,deviceId:"test-device"}),refreshBootstrap:async()=>{},requestSystem:r.request,unwrapResponse:(response:any)=>response
 }));
-import {startClientLogs,stopClientLogs,getClientLogStats,listClientLogs,getClientLogDetail,getClientLogTrace,clearClientLogs,uploadClientLogTrace,uploadClientLogs,acknowledgeLegacyReport} from "./service";
+import {startClientLogs,stopClientLogs,getClientLogStats,listClientLogs,getClientLogDetail,getClientLogTrace,clearClientLogs,uploadClientLogTrace,uploadClientLogs,acknowledgeLegacyReport,collectClientLogExport} from "./service";
 import {withDiagnosticTrace,beginDiagnostic,currentDiagnosticTraceId} from "./capture";
 function login(user:string){r.user=user;r.attempt++;}
 function produce(n:number){return withDiagnosticTrace(()=>{const id=currentDiagnosticTraceId()!;for(let i=0;i<n;i++)beginDiagnostic("network_gateway")("failed",{status:502});return id;});}
 beforeEach(async()=>{r.root=await mkdtemp(path.join(process.cwd(),".yixi-log-it-"));r.user="";r.attempt=0;r.legacyCleared=false;r.request.mockReset();r.request.mockImplementation(async(_url:string,options:any)=>({batchId:options.body.batchId,acceptedIds:options.body.events.map((e:any)=>e.eventId),duplicateIds:[],rejectedIds:[]}));startClientLogs();});
 afterEach(async()=>{stopClientLogs();await rm(r.root,{recursive:true,force:true,maxRetries:5,retryDelay:100});});
 describe("diagnostic service integration",()=>{
+ it("limits client queries and exports while retaining network details for upload",async()=>{
+  login("a");
+  const host="gateway.example.test",path="/api/favorite";
+  withDiagnosticTrace(()=>{
+   beginDiagnostic("network_gateway")("failed",{status:400,httpFailure:{url:"https://"+host+path,method:"GET"}});
+  });
+  const row=listClientLogs().list[0];
+  const views=[row,getClientLogDetail(row.eventId),getClientLogTrace(row.traceId!).list[0],collectClientLogExport().rows[0]];
+  for(const view of views){
+   expect(view).toMatchObject({errorCode:"HTTP_400",payloadJson:"{}",message:""});
+   expect(JSON.stringify(view)).not.toContain(host);
+   expect(JSON.stringify(view)).not.toContain(path);
+  }
+  await uploadClientLogTrace(row.traceId!);
+  const uploaded=r.request.mock.calls[0][1].body.events[0];
+  expect(JSON.parse(uploaded.payloadJson)).toMatchObject({host,path,status:400});
+ });
  it("isolates history and guest, uploads one trace over multiple batches without touching other traces",async()=>{
   expect(getClientLogStats(true)).toMatchObject({total:1,manualEnabled:false,autoEnabled:false});
   expect(getClientLogStats(true).diskBytes).toBeGreaterThan(0);
