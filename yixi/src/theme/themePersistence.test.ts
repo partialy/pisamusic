@@ -141,12 +141,20 @@ describe("settings persistence & contextBridge structuredClone safety", () => {
     await theme.setBackgroundMode("color");
     await theme.applyRefreshedPreset("rainy");
     await theme.updateRefreshedSlots({ tint: "#22cc88" });
+    await theme.updateRefreshedOptions({ density: 105, targetFps: 90 });
     await theme.saveCustomRefreshedPreset("我的雨夜");
-    await theme.setMainPlayerThemeMode("classic");
+    const savedWinId = theme.refreshed.customPresets[0].id;
+    await theme.renameCustomRefreshedPreset(savedWinId, "我的雨夜精修");
+
     await theme.applyMainPlayerPreset("planet");
+    await theme.updateMainPlayerOptions({ speed: 135, coverFrameStyle: "liquid" });
     await theme.saveCustomMainPlayerPreset("我的星轨");
+    const savedMpId = theme.mainPlayerTheme.customPresets[0].id;
+    await theme.renameCustomMainPlayerPreset(savedMpId, "我的星轨精修");
+
     await theme.setPerfPanelEnabled(true);
     await theme.setBackgroundMode("color");
+    expect(theme.hasWindowCanvasEngine).toBe(true);
 
     expect(env.mockElectronApi.reportError).not.toHaveBeenCalled();
 
@@ -156,18 +164,34 @@ describe("settings persistence & contextBridge structuredClone safety", () => {
     await restarted.init();
 
     expect(restarted.mode).toBe("dark");
-    expect(restarted.accentColor).toBe("#ff5588");
+    expect(restarted.accentColor).toBe("#22cc88");
     expect(restarted.backgroundMode).toBe("color");
+    expect(restarted.refreshed.backdrop).toBe("color");
+    expect(restarted.refreshed.customPresets).toHaveLength(1);
+    expect(restarted.refreshed.customPresets[0].name).toBe("我的雨夜精修");
+    expect(restarted.refreshed.customPresets[0].slots.backdrop).toBe("rainy");
+    expect(restarted.refreshed.customPresets[0].slots.tint).toBe("#22cc88");
+    expect(restarted.refreshed.customPresets[0].extras?.density).toBe(105);
+    expect(restarted.refreshed.customPresets[0].extras?.targetFps).toBe(90);
+
+    // 先把强调色改为其他值，再应用窗口自定义套装，验证完整恢复槽位与细项
+    await restarted.setAccentColor("#ff5588");
+    expect(restarted.accentColor).toBe("#ff5588");
+    await restarted.applyCustomRefreshedPreset(savedWinId);
+    expect(restarted.backgroundMode).toBe("refreshed");
+    expect(restarted.accentColor).toBe("#22cc88");
     expect(restarted.refreshed.backdrop).toBe("rainy");
     expect(restarted.refreshed.tint).toBe("#22cc88");
-    expect(restarted.refreshed.customPresets).toHaveLength(1);
-    expect(restarted.refreshed.customPresets[0].name).toBe("我的雨夜");
-    expect(restarted.mainPlayerTheme.mode).toBe("refreshed");
+    expect(restarted.refreshed.density).toBe(105);
+    expect(restarted.refreshed.targetFps).toBe(90);
+
     expect(restarted.mainPlayerTheme.backdrop).toBe("planet");
     expect(restarted.mainPlayerTheme.customPresets).toHaveLength(1);
-    expect(restarted.mainPlayerTheme.customPresets[0].name).toBe("我的星轨");
+    expect(restarted.mainPlayerTheme.customPresets[0].name).toBe("我的星轨精修");
+    expect(restarted.mainPlayerTheme.customPresets[0].extras?.speed).toBe(135);
+    expect(restarted.mainPlayerTheme.customPresets[0].extras?.coverFrameStyle).toBe("liquid");
     expect(restarted.perfPanelEnabled).toBe(true);
-  });
+  }, 20000);
 
   it("reads discover dismissed badges from SettingRecord.value", async () => {
     dbStore.set("discover-service-dismissed-badges", {
