@@ -45,10 +45,147 @@ body.is-interactive #interaction-surface {
 }
 
 #lyric-canvas {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   display: block;
   pointer-events: none;
+}
+
+.lyric-dom-stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.lyric-dom-stage.is-hidden {
+  display: none;
+}
+
+.desktop-dom-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.desktop-dom-slot {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  transform-origin: center center;
+}
+
+.desktop-main-track,
+.desktop-sub-track {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: inline-block;
+  white-space: nowrap;
+  will-change: transform;
+  transform-origin: left center;
+}
+
+.desktop-main-line,
+.desktop-sub-line {
+  display: inline-block;
+  white-space: nowrap;
+  line-height: 1;
+  overflow: visible;
+}
+
+.desktop-dom-stage.has-outline .desktop-single-line,
+.desktop-dom-stage.has-outline .desktop-sub-line,
+.desktop-dom-stage.has-outline .am-word-base,
+.desktop-dom-stage.has-outline .am-word:not(.am-word-dual) {
+  paint-order: stroke fill;
+  -webkit-text-stroke: var(--desktop-stroke-width, 2px) var(--desktop-base-stroke, rgba(0, 0, 0, 0.62));
+}
+
+.desktop-dom-stage.has-outline.has-distinct-lit-stroke .am-word-lit,
+.desktop-dom-stage.has-outline.has-distinct-lit-stroke .desktop-sub-line .am-word-lit {
+  paint-order: stroke fill;
+  -webkit-text-stroke: var(--desktop-stroke-width, 2px) var(--desktop-lit-stroke, rgba(0, 0, 0, 0.62));
+}
+
+.desktop-dom-stage.has-shadow .desktop-main-line,
+.desktop-dom-stage.has-shadow .desktop-sub-line,
+.desktop-dom-stage.has-shadow .desktop-dom-empty {
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.35);
+}
+
+.desktop-dom-stage .am-word-host {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.desktop-dom-stage .am-word-host.is-hidden {
+  display: none;
+}
+
+.desktop-dom-stage .am-word-host.is-measuring {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.desktop-dom-stage .am-word-group {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.desktop-dom-stage .am-word {
+  display: inline-block;
+  white-space: pre;
+  will-change: transform, mask-position;
+}
+
+.desktop-dom-stage .am-word-emphasize:not(.am-word-dual) {
+  padding: 0.5em;
+  margin: -0.5em;
+}
+
+.desktop-dom-stage .am-word-emphasize:not(.am-word-dual) > span {
+  display: inline-block;
+  padding: 0.5em;
+  margin: -0.5em;
+}
+
+.desktop-dom-stage .am-word-dual {
+  position: relative;
+}
+
+.desktop-dom-stage .am-word-dual.am-word-emphasize .am-word-base,
+.desktop-dom-stage .am-word-dual.am-word-emphasize .am-word-lit {
+  padding: 0.5em;
+  margin: -0.5em;
+}
+
+.desktop-dom-stage .am-word-dual.am-word-emphasize .am-word-base > span,
+.desktop-dom-stage .am-word-dual.am-word-emphasize .am-word-lit > span {
+  display: inline-block;
+  padding: 0.5em;
+  margin: -0.5em;
+}
+
+.desktop-dom-stage .am-word-base {
+  display: inline-block;
+}
+
+.desktop-dom-stage .am-word-lit {
+  position: absolute;
+  inset: 0;
+  display: inline-block;
+  pointer-events: none;
+  will-change: mask-position;
 }
 
 #controller {

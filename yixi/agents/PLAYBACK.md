@@ -30,7 +30,7 @@
 - main 侧 IPC 必须按职责模块化注册：窗口控制放在 `electron/ipc/windowIpc.ts`，日志放在 `electron/ipc/logIpc.ts`，音乐、持久化、system 继续使用各自 `ipc/*` 模块，不要再把新 IPC 堆回 `electron/main.ts`。
 - preload 只暴露最小 typed API，不要恢复旧的 `store-get/store-set`、`get-request-url`、`open-kg-window`、cookie 读取等兼容入口；登录 Cookie 后续需要重新设计专用能力。
 - 桌面歌词统一由 `electron/desktopLyric/desktopLyricManager.ts` 管理，窗口必须是透明、置顶、`skipTaskbar: true` 的悬浮层；打开窗口时必须推送最近歌词快照，不能依赖切歌后才刷新。
-- 桌面歌词支持 `default`（现有 `web/desktopLyric/LyricCanvasRenderer.ts`）及 `web/desktopLyric/styles/` 下 7 个独立 Canvas 特效样式（`typewriter`、`ink`、`bounce`、`spotlight`、`neon`、`ocean`、`particle`）。设置页 `DesktopLyricSettings.vue` 按样式将专属参数收纳在手风琴内，窗口尺寸/锁定/覆盖任务栏/通用字体/自动描边与渲染帧率放于通用设置；切换 `style` 时若桌面歌词窗口已开启，由 `DesktopLyricManager` 自动重载窗口再下发完整快照。
+- 桌面歌词支持 `default`（`web/desktopLyric/DesktopDefaultDomRenderer.ts`，DOM 分词 + CSS `mask-image` 软边扫光 + WAAPI 上浮与长词强调，复用 `src/lyricStyles/amDefaultWordEngine.ts`；间奏三点呼吸灯与收尾吹散粒子复用底层 Canvas，无 DOM 环境回退 `LyricCanvasRenderer.ts`）及 `web/desktopLyric/styles/` 下 7 个独立 Canvas 特效样式（`typewriter`、`ink`、`bounce`、`spotlight`、`neon`、`ocean`、`particle`）。设置页 `DesktopLyricSettings.vue` 按样式将专属参数收纳在手风琴内，窗口尺寸/锁定/覆盖任务栏/通用字体/自动描边与渲染帧率放于通用设置；默认样式固定启用微浮与长词强调并隐藏旧「逐字放大」开关（保留 `wordScaleEnabled` 兼容字段）；切换 `style` 时若桌面歌词窗口已开启，由 `DesktopLyricManager` 自动重载窗口再下发完整快照。
 - 桌面歌词状态用快照同步，包含当前歌曲、歌词、播放进度、播放状态、样式、锁定与低能耗状态；renderer 更新歌词时即使窗口未打开，也要把最新歌词送到 main 缓存。歌词跟随切歌拉取与进度同步通过 `src/desktopLyric/lyricPlaybackBridge.ts` 挂载于 `App.vue` 根级，不得放回 `PlayerBar.vue`，确保低能耗模式卸载主 UI 后切歌仍能正常更新桌面歌词。
 - 桌面歌词渲染通过 `web/desktopLyric/frameScheduler.ts` 默认限制上限为 60FPS（通用设置支持切换 `30/60/90/120/0 无限制`）；`LyricCanvasRenderer` 在无歌词或前奏/句间静态留白期间自动停掉 `requestAnimationFrame` 并按需唤醒；低能耗模式下禁用桌面歌词控制条 `backdrop-filter`，并在悬浮栏提供返回主界面按钮。
 - 低能耗模式由 main 侧 `electron/power/lowPowerManager.ts` + `electron/ipc/lowPowerIpc.ts` 统一管理，“自动低能耗”设置（`autoLowPowerOnMinimize`）写入 SQLite settings 的 `power-setting`。开启自动低能耗后，主窗口最小化或关闭到托盘 10 分钟无恢复则自动进入；托盘支持手动切换进入（隐藏窗口到托盘）/ 退出。进入低能耗不主动开关桌面歌词，保持进入前状态并支持托盘随时控制；`App.vue` 卸载背景层、路由视图、`PlayerBar`、`MainPlayer` 与弹窗宿主，同时暂停播放/空窗时清理 `audio.ts` 定时器（低能耗降频为 2500ms）、按需跳过非均衡器音频分析接入，并挂起 `PlayerControlsActivityTracker` 的 100ms 光标轮询。验证命令：`pnpm --dir yixi test:desktop-lyric`、`pnpm --dir yixi test:player-controls`、`pnpm --dir yixi test:power`。
@@ -58,7 +58,7 @@
 
 - 模块架构与职责分层：
   - `electron/desktopLyric/`：负责 main 进程歌词窗口生命周期管理、SQLite settings repository（`desktop-lyric-setting` version 2 为唯一权威来源）、多屏/跨屏 bounds 校验和最小 IPC。
-  - `web/desktopLyric/`：负责高 DPI Canvas 纯绘制、词级正弦缩放（1 -> 1.14 -> 1）、行平滑过渡（240ms ease-out cubic）及物理时间驱动的时钟平滑（drift < 120ms 吸收，大跳转 snap）。桌面歌词 8 款样式（`default` + 7 款特效）统一接入 `interludeDots.ts` 间奏灯（圆点直径约字号 1/3、距歌词垂直间距 12px）：超过 5 秒前奏/句间（逐行仅前奏）直接切至下一句未唱态并在其顶部开头绘制 3 点呼吸间奏灯，结束后隐藏；同步支持 `outro` 收尾像素粒子吹散。不访问 Node/Electron API。
+  - `web/desktopLyric/`：负责默认样式 DOM + CSS Mask + WAAPI 渲染、7 款特效 Canvas 绘制、`AnalyticSpring` 闭式解析弹簧切行与横向镜头、浮点防回拉平滑时钟（`playbackClock.ts`，小漂移温和吸收、负漂移不倒退、硬跳转同步 WAAPI）及全样式副歌词动效（6 款共享特效复用 `secondaryLyricEffects.ts`，其余走软边扫光）。桌面歌词 8 款样式（`default` + 7 款特效）统一接入 `interludeDots.ts` 间奏灯（圆点直径约字号 1/3、距歌词垂直间距 12px）：超过 5 秒前奏/句间（逐行仅前奏）直接切至下一句未唱态并在其顶部开头绘制 3 点呼吸间奏灯，结束后隐藏；同步支持 `outro` 收尾像素粒子吹散。不访问 Node/Electron API。
   - `web/lyric-window.html` / `web/lyric-window.ts` / `web/lyric-window.css`：悬浮交互窗口外壳。Canvas 仅负责渲染歌词，控制栏与调整区域为语义化 DOM 浮层，使用 pointer capture 保证拖拽与缩放不丢帧。
   - `src/desktopLyric/` 与 `src/store/desktopLyric.ts`：renderer 侧主应用通过专用 Pinia store 驱动，`desktopLyricBridge.ts` 监听播放与切歌并向 main 进程广播权威毫秒时间戳与归一化歌词。
 - 配置持久化：

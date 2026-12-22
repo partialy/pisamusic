@@ -18,18 +18,11 @@
           @update:value="(v) => emitPatch('default', { highlightColor: v }, false)"
         />
       </LyricSettingRow>
-      <LyricSettingRow title="歌词动效" description="控制平滑滚动与换行过渡。">
+      <LyricSettingRow title="歌词动效" description="开启软边逐字扫光、逐字微浮与长词强调及物理弹簧切行过渡；关闭后使用简洁静态高亮。">
         <n-switch
           :value="styles.default.animationEnabled"
           aria-label="歌词动效"
           @update:value="(v) => emitPatch('default', { animationEnabled: v }, true)"
-        />
-      </LyricSettingRow>
-      <LyricSettingRow title="逐字放大" description="正在唱的字轻微放大，仅有逐字时间信息时生效。">
-        <n-switch
-          :value="styles.default.wordScaleEnabled"
-          aria-label="歌词逐字放大"
-          @update:value="(v) => emitPatch('default', { wordScaleEnabled: v }, true)"
         />
       </LyricSettingRow>
     </template>

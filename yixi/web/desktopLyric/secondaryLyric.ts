@@ -2,6 +2,13 @@ import type {
   DesktopLyricLine,
   DesktopLyricSecondaryMode,
 } from "../../src/types/desktopLyric";
+import { drawSoftMaskedRow, type SoftMaskBand } from "../../src/lyricStyles/defaultLyricDrawing";
+import {
+  computeSecondarySweepCenter,
+  measureFadeWidth,
+} from "../../src/lyricStyles/lyricSweepMask";
+import type { EffectGlyph } from "../../src/lyricStyles/lyricStyleEffects";
+import type { SecondaryLyricLayout } from "../../src/lyricStyles/secondaryLyricEffects";
 
 export interface DualLineVerticalMetrics {
   mainBaselineY: number;
@@ -29,6 +36,8 @@ export interface DrawDesktopSecondaryLineOptions {
   highlightColors?: string[];
   alpha?: number;
   scale?: number;
+  scratchCanvas?: HTMLCanvasElement | null;
+  dpr?: number;
 }
 
 export interface LineProgressRun {
@@ -172,6 +181,82 @@ export function computeAlignedLineProgress(
   return Math.max(0, Math.min(1, completedX / totalWidth));
 }
 
+/**
+ * 构建桌面端单行副歌词缓存布局（坐标以 (0, 0) 为基准，供 secondaryLyricEffects 共享渲染器直接复用）。
+ */
+export function buildDesktopSecondaryLayout(
+  ctx: CanvasRenderingContext2D | null,
+  text: string,
+  subSize: number,
+  fontFamily: string,
+  fontWeight: number,
+): SecondaryLyricLayout {
+  const safeText = typeof text === "string" ? text : "";
+  if (!safeText) {
+    return {
+      layout: { glyphs: [], runs: [], totalWidth: 0, width: 0, height: subSize },
+      rows: [],
+      fadeWidth: Math.max(subSize * 0.6, 8),
+    };
+  }
+  const measure = (value: string): number => {
+    if (!ctx) return value.length * (subSize * 0.6);
+    ctx.font = `${fontWeight} ${subSize}px "${fontFamily}", sans-serif`;
+    return ctx.measureText(value).width;
+  };
+  const totalWidth = measure(safeText);
+  const chars = Array.from(safeText);
+  const rawWidths = chars.map((ch) => measure(ch));
+  const rawSum = rawWidths.reduce((acc, w) => acc + w, 0) || 1;
+  const scale = totalWidth > 0 ? totalWidth / rawSum : 1;
+  const glyphs: EffectGlyph[] = [];
+  let cursorX = 0;
+  for (let i = 0; i < chars.length; i++) {
+    const width = rawWidths[i] * scale;
+    glyphs.push({
+      text: chars[i],
+      x: cursorX,
+      y: 0,
+      width,
+      logicalX: cursorX,
+      startTimeMs: 0,
+      endTimeMs: 1000,
+    });
+    cursorX += width;
+  }
+  const fadeWidth = ctx ? measureFadeWidth(ctx, subSize) : Math.max(subSize * 0.6, 8);
+  return {
+    layout: {
+      glyphs,
+      runs: [
+        {
+          text: safeText,
+          x: 0,
+          y: 0,
+          width: totalWidth,
+          logicalX: 0,
+          startTimeMs: 0,
+          endTimeMs: 1000,
+        },
+      ],
+      totalWidth,
+      width: totalWidth,
+      height: subSize * 1.45,
+    },
+    rows: [
+      {
+        text: safeText,
+        x: 0,
+        baselineY: 0,
+        width: totalWidth,
+        consumedWidth: 0,
+        glyphs,
+      },
+    ],
+    fadeWidth,
+  };
+}
+
 function strokeSecondaryOutline(
   ctx: CanvasRenderingContext2D,
   referenceColor: string,
@@ -206,6 +291,8 @@ export function drawDesktopSecondaryLine(
     highlightColors,
     alpha = 1,
     scale = 1,
+    scratchCanvas,
+    dpr = 1,
   } = options;
 
   if (!text || subSize <= 0 || alpha <= 0.01) return;
@@ -246,36 +333,62 @@ export function drawDesktopSecondaryLine(
   ctx.fillText(text, drawX, baselineY);
 
   if (clampedProgress > 0 && subWidth > 0) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(
-      drawX - 2,
-      baselineY - subSize * 1.5,
-      subWidth * clampedProgress + 2,
-      subSize * 2.5,
-    );
-    ctx.clip();
-
-    ctx.shadowColor = "transparent";
-    ctx.shadowBlur = 0;
-
     const palette = Array.isArray(highlightColors) ? highlightColors.filter(Boolean) : [];
     const primaryHighlight = palette[0] || highlightColor;
-    if (autoOutline) {
-      strokeSecondaryOutline(ctx, primaryHighlight, text, drawX, baselineY, subSize);
-    }
+    const drawHighlight = (targetCtx: CanvasRenderingContext2D) => {
+      targetCtx.font = `${fontWeight} ${subSize}px "${fontFamily}", sans-serif`;
+      targetCtx.textBaseline = "alphabetic";
+      targetCtx.textAlign = "left";
+      targetCtx.shadowColor = "transparent";
+      targetCtx.shadowBlur = 0;
+      if (autoOutline) {
+        strokeSecondaryOutline(targetCtx, primaryHighlight, text, drawX, baselineY, subSize);
+      }
+      if (palette.length >= 2) {
+        const grad = targetCtx.createLinearGradient(
+          drawX,
+          0,
+          Math.max(drawX + 1, drawX + subWidth),
+          0,
+        );
+        palette.forEach((color, idx) => {
+          grad.addColorStop(idx / (palette.length - 1), color);
+        });
+        targetCtx.fillStyle = grad;
+      } else {
+        targetCtx.fillStyle = highlightColor;
+      }
+      targetCtx.fillText(text, drawX, baselineY);
+    };
 
-    if (palette.length >= 2) {
-      const grad = ctx.createLinearGradient(drawX, 0, Math.max(drawX + 1, drawX + subWidth), 0);
-      palette.forEach((color, idx) => {
-        grad.addColorStop(idx / (palette.length - 1), color);
-      });
-      ctx.fillStyle = grad;
+    const fadeWidth = measureFadeWidth(ctx, subSize);
+    if (scratchCanvas && scratchCanvas.width > 0 && scratchCanvas.height > 0 && clampedProgress < 1) {
+      const sweepCenter = drawX + computeSecondarySweepCenter(clampedProgress, subWidth, fadeWidth);
+      const padX = Math.max(fadeWidth * 0.6, subSize * 0.5);
+      const band: SoftMaskBand = {
+        left: drawX - padX,
+        top: baselineY - subSize * 1.5,
+        width: subWidth + padX * 2,
+        height: subSize * 2.5,
+      };
+      const prevAlpha = ctx.globalAlpha;
+      ctx.save();
+      ctx.globalAlpha = prevAlpha;
+      drawSoftMaskedRow(ctx, scratchCanvas, 0, dpr, sweepCenter, fadeWidth, band, drawHighlight);
+      ctx.restore();
     } else {
-      ctx.fillStyle = highlightColor;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(
+        drawX - 2,
+        baselineY - subSize * 1.5,
+        subWidth * clampedProgress + 2,
+        subSize * 2.5,
+      );
+      ctx.clip();
+      drawHighlight(ctx);
+      ctx.restore();
     }
-    ctx.fillText(text, drawX, baselineY);
-    ctx.restore();
   }
 
   ctx.restore();

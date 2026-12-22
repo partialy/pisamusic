@@ -1,4 +1,5 @@
 import type { DesktopLyricStyleId } from "../../../src/types/desktopLyric";
+import { DesktopDefaultDomRenderer } from "../DesktopDefaultDomRenderer";
 import { LyricCanvasRenderer } from "../LyricCanvasRenderer";
 import { BounceLyricRenderer } from "./bounceStyle";
 import { InkFlowLyricRenderer } from "./inkFlowStyle";
@@ -15,7 +16,14 @@ export function createDesktopLyricRenderer(
   styleId: DesktopLyricStyleId | undefined,
   canvas: HTMLCanvasElement,
   liveRegion: HTMLElement,
+  domStage?: HTMLElement | null,
 ): IDesktopLyricRenderer {
+  if (styleId === "default" || !styleId) {
+    if (domStage) {
+      return new DesktopDefaultDomRenderer(canvas, domStage, liveRegion);
+    }
+    return new LyricCanvasRenderer(canvas, liveRegion);
+  }
   switch (styleId) {
     case "typewriter":
       return new TypewriterLyricRenderer(canvas, liveRegion);
@@ -31,8 +39,9 @@ export function createDesktopLyricRenderer(
       return new OceanLyricRenderer(canvas, liveRegion);
     case "particle":
       return new ParticleLyricRenderer(canvas, liveRegion);
-    case "default":
     default:
-      return new LyricCanvasRenderer(canvas, liveRegion);
+      return domStage
+        ? new DesktopDefaultDomRenderer(canvas, domStage, liveRegion)
+        : new LyricCanvasRenderer(canvas, liveRegion);
   }
 }

@@ -1,10 +1,15 @@
 import type { DesktopLyricLine } from "../../../src/types/desktopLyric";
 import { desktopEffectLayout } from "../../../src/lyricStyles/desktopEffectLayout";
 import { drawLyricStyleEffect } from "../../../src/lyricStyles/lyricStyleEffects";
+import type { PlayerEffectStyleId } from "../../../src/lyricStyles/playerLyricConfig";
 import type { SecondaryLineStyle } from "../secondaryLyric";
 import { DesktopLyricCanvasBase, type AlignedLineLayout } from "./shared";
 
 export class SpotlightLyricRenderer extends DesktopLyricCanvasBase {
+  protected override getSecondaryEffectStyleId(): PlayerEffectStyleId {
+    return "spotlight";
+  }
+
   protected override getEmptyColor(): string {
     return this.setting.styles.spotlight.unlitColor;
   }

@@ -6,6 +6,7 @@ import {
   colorWithAlpha,
   drawHighlightLayers,
   smoothProgress,
+  strokeEffectOutline,
 } from "./lyricEffectDrawing";
 import type { EffectFont, EffectGlyph, EffectLineLayout, LyricStyleEffectFrame } from "./lyricStyleEffects";
 import {
@@ -43,6 +44,8 @@ export interface SecondaryLyricFrame {
   viewportWidth: number;
   padding: number;
   ratio: number;
+  offsetX?: number;
+  offsetY?: number;
 }
 
 const easeOutCubic = (value: number): number => {
@@ -229,6 +232,7 @@ function drawV2SecondarySweep(
       const passed = clampProgress((globalScanX - glyph.logicalX) / liftSpan);
       const rem = 1 - passed;
       const liftY = -maxLiftPx * (1 - rem * rem);
+      strokeEffectOutline(targetCtx, font, color, glyph.text, glyph.x, glyph.y + liftY);
       targetCtx.fillText(glyph.text, glyph.x, glyph.y + liftY);
     }
     targetCtx.restore();
@@ -258,6 +262,8 @@ function drawV2SecondarySweep(
         fadeWidth,
         band,
         (scratchCtx) => drawRowGlyphs(scratchCtx, row, highlightColor),
+        frame.offsetX ?? 0,
+        frame.offsetY ?? 0,
       );
     }
   }
@@ -359,6 +365,7 @@ function drawSecondaryInk(
         : 0;
 
     ctx.save();
+    strokeEffectOutline(ctx, font, style.highlightStartColor, row.text, row.x, row.baselineY + rowLift);
     ctx.fillStyle = gradient;
     applySecondaryShadow(ctx, font);
     ctx.fillText(row.text, row.x, row.baselineY + rowLift);
@@ -481,6 +488,7 @@ function drawSecondaryNeon(
   ctx.fillStyle = style.unlitColor;
   applySecondaryShadow(ctx, font);
   for (const row of rows) {
+    strokeEffectOutline(ctx, font, style.unlitColor, row.text, row.x, row.baselineY);
     ctx.fillText(row.text, row.x, row.baselineY);
   }
   ctx.restore();
@@ -517,6 +525,7 @@ function drawSecondaryNeon(
       gradient.addColorStop([0, 0.166, 0.333, 0.5, 0.666, 0.833, 1][idx], color);
     });
 
+    strokeEffectOutline(targetCtx, font, style.colorMid, row.text, row.x, row.baselineY);
     applyEffectShadow(targetCtx, font, colorWithAlpha(style.colorMid, 0.52), 7);
     targetCtx.fillStyle = gradient;
     targetCtx.fillText(row.text, row.x, row.baselineY);
@@ -556,6 +565,8 @@ function drawSecondaryNeon(
       fadeWidth,
       band,
       (scratchCtx) => drawNeonRow(scratchCtx, row, localScanX),
+      frame.offsetX ?? 0,
+      frame.offsetY ?? 0,
     );
   }
 }

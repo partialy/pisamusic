@@ -95,6 +95,8 @@ export function drawSoftMaskedRow(
   fadeWidth: number,
   maskBand: SoftMaskBand,
   drawContent: (scratchCtx: CanvasRenderingContext2D) => void,
+  offsetX = 0,
+  offsetY = 0,
 ): void {
   const scratchCtx = scratchCanvas.getContext("2d");
   if (!scratchCtx) return;
@@ -103,7 +105,14 @@ export function drawSoftMaskedRow(
   scratchCtx.setTransform(1, 0, 0, 1, 0, 0);
   scratchCtx.globalCompositeOperation = "source-over";
   scratchCtx.clearRect(0, 0, scratchCanvas.width, scratchCanvas.height);
-  scratchCtx.setTransform(ratio, 0, 0, ratio, padding * ratio, padding * ratio);
+  scratchCtx.setTransform(
+    ratio,
+    0,
+    0,
+    ratio,
+    (padding + offsetX) * ratio,
+    (padding + offsetY) * ratio,
+  );
 
   drawContent(scratchCtx);
 

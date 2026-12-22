@@ -20,9 +20,8 @@ import {
 } from "./lyricLayout";
 import {
   computeCameraTargetX,
-  computeLineTransition,
-  LINE_TRANSITION_DURATION_MS,
-  smoothCamera,
+  DesktopCameraSpring,
+  DesktopLineTransitionSpring,
   wordScale,
 } from "./lyricAnimation";
 import { computeStaticIdleWakeDelayMs, FrameRateLimiter } from "./frameScheduler";
@@ -66,13 +65,15 @@ export class LyricCanvasRenderer {
   private cachedLayouts = new Map<number, LineLayout>();
   private interludes: DesktopLyricInterlude[] = [];
   private outroHelper = new DesktopOutroCanvasHelper();
+  private scratchCanvas: HTMLCanvasElement | null = null;
+  private transitionSpring = new DesktopLineTransitionSpring();
+  private cameraSpring = new DesktopCameraSpring();
   private cssWidth = 800;
   private cssHeight = 120;
   private dpr = 1;
 
   private currentLineIndex = -1;
   private previousLineIndex = -1;
-  private transitionStartTime = -1;
   private cameraX = 0;
   private lastFrameTime = 0;
   private rafId: number | null = null;
@@ -115,7 +116,8 @@ export class LyricCanvasRenderer {
     this.outroHelper.reset();
     this.currentLineIndex = -1;
     this.previousLineIndex = -1;
-    this.transitionStartTime = -1;
+    this.transitionSpring.snap();
+    this.cameraSpring.snap(0);
     this.cameraX = 0;
     this.frameLimiter.reset();
     this.ensureActiveRender();
@@ -190,6 +192,25 @@ export class LyricCanvasRenderer {
     }
     this.cachedLayouts.clear();
     this.outroHelper.dispose();
+    if (this.scratchCanvas) {
+      this.scratchCanvas.width = 0;
+      this.scratchCanvas.height = 0;
+      this.scratchCanvas = null;
+    }
+  }
+
+  private ensureScratchCanvas(): HTMLCanvasElement | null {
+    if (typeof document === "undefined") return null;
+    if (!this.scratchCanvas) {
+      this.scratchCanvas = document.createElement("canvas");
+    }
+    const w = Math.max(1, Math.round(this.cssWidth * this.dpr));
+    const h = Math.max(1, Math.round(this.cssHeight * this.dpr));
+    if (this.scratchCanvas.width !== w || this.scratchCanvas.height !== h) {
+      this.scratchCanvas.width = w;
+      this.scratchCanvas.height = h;
+    }
+    return this.scratchCanvas;
   }
 
   private ensureActiveRender(): void {
@@ -308,7 +329,8 @@ export class LyricCanvasRenderer {
   private draw(frameNow: number): number | null {
     if (!this.ctx || this.disposed) return 0;
 
-    const dt = this.lastFrameTime > 0 ? frameNow - this.lastFrameTime : 16;
+    const dt = this.lastFrameTime > 0 ? Math.max(0, frameNow - this.lastFrameTime) : 16;
+    const dtSec = dt / 1000;
     this.lastFrameTime = frameNow;
 
     this.ctx.clearRect(0, 0, this.cssWidth, this.cssHeight);
@@ -363,31 +385,27 @@ export class LyricCanvasRenderer {
       : findLineIndex(lines, currentPosMs, this.currentLineIndex);
 
     if (targetIndex !== this.currentLineIndex) {
-      if (this.currentLineIndex >= 0) {
+      if (this.currentLineIndex >= 0 && this.setting.animationEnabled) {
         this.previousLineIndex = this.currentLineIndex;
-        this.transitionStartTime = frameNow;
+        this.transitionSpring.start(true);
+      } else {
+        this.previousLineIndex = -1;
+        this.transitionSpring.snap();
       }
       this.currentLineIndex = targetIndex;
       const targetText = lines[targetIndex]?.text || "";
       this.updateLiveRegion(targetText);
     }
 
-    let transitionProgress = 1;
-    if (
-      this.transitionStartTime > 0 &&
-      this.previousLineIndex >= 0 &&
-      this.setting.animationEnabled
-    ) {
-      const elapsed = frameNow - this.transitionStartTime;
-      transitionProgress = Math.min(1, Math.max(0, elapsed / LINE_TRANSITION_DURATION_MS));
-      if (transitionProgress >= 1) {
-        this.transitionStartTime = -1;
-        this.previousLineIndex = -1;
-      }
+    if (this.setting.animationEnabled && this.transitionSpring.isActive()) {
+      this.transitionSpring.update(dtSec);
+    }
+    if (!this.transitionSpring.isActive()) {
+      this.previousLineIndex = -1;
     }
 
-    const inLineTransition = this.previousLineIndex >= 0 && transitionProgress < 1;
-    const transition = computeLineTransition(transitionProgress);
+    const inLineTransition = this.previousLineIndex >= 0 && this.transitionSpring.isActive();
+    const transition = this.transitionSpring.getState();
     const currentLayout = this.getLineLayout(this.currentLineIndex);
 
     const activeCenterX = activeInterlude ? 0 : this.computeActiveCenterX(currentLayout, currentPosMs);
@@ -398,12 +416,16 @@ export class LyricCanvasRenderer {
     );
 
     if (this.setting.animationEnabled) {
-      this.cameraX = smoothCamera(this.cameraX, targetCameraX, dt, 0.012);
+      this.cameraSpring.setTarget(targetCameraX);
+      this.cameraSpring.update(dtSec);
+      this.cameraX = this.cameraSpring.getX();
     } else {
+      this.cameraSpring.snap(targetCameraX);
       this.cameraX = targetCameraX;
     }
-    const cameraSettled = Math.abs(targetCameraX - this.cameraX) < 0.25;
+    const cameraSettled = this.cameraSpring.isSettled() || Math.abs(targetCameraX - this.cameraX) < 0.25;
     if (cameraSettled) {
+      this.cameraSpring.snap(targetCameraX);
       this.cameraX = targetCameraX;
     }
 
@@ -442,6 +464,8 @@ export class LyricCanvasRenderer {
           highlightColor: this.setting.highlightColor,
           alpha: transition.oldLine.alpha,
           scale: transition.oldLine.scale,
+          scratchCanvas: this.ensureScratchCanvas(),
+          dpr: this.dpr,
         });
       }
     }
@@ -503,6 +527,8 @@ export class LyricCanvasRenderer {
         highlightColor: this.setting.highlightColor,
         alpha: newLineAlpha,
         scale: newLineScale,
+        scratchCanvas: this.ensureScratchCanvas(),
+        dpr: this.dpr,
       });
     }
 

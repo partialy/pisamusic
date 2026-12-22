@@ -21,6 +21,7 @@ const bridge = (window as unknown as { desktopLyricWindow?: import("../src/types
   .desktopLyricWindow;
 
 const canvas = document.getElementById("lyric-canvas") as HTMLCanvasElement;
+const domStage = document.getElementById("lyric-dom-stage") as HTMLElement | null;
 const liveRegion = document.getElementById("lyric-live") as HTMLElement;
 const surface = document.getElementById("interaction-surface") as HTMLElement;
 const playBtn = document.getElementById("play-btn") as HTMLElement;
@@ -42,6 +43,7 @@ let renderer: IDesktopLyricRenderer = createDesktopLyricRenderer(
   activeStyleId,
   canvas,
   liveRegion,
+  domStage,
 );
 let latestLyric: DesktopLyricPayload | null = null;
 let latestClock: DesktopLyricClockSync | null = null;
@@ -98,7 +100,11 @@ function ensureRendererForStyle(styleId: DesktopLyricStyleId) {
   if (styleId === activeStyleId) return;
   renderer.dispose();
   activeStyleId = styleId;
-  renderer = createDesktopLyricRenderer(activeStyleId, canvas, liveRegion);
+  if (domStage && styleId !== "default") {
+    domStage.classList.add("is-hidden");
+    domStage.textContent = "";
+  }
+  renderer = createDesktopLyricRenderer(activeStyleId, canvas, liveRegion, domStage);
   renderer.resize(window.innerWidth, window.innerHeight, window.devicePixelRatio || 1);
   applyEffectiveSetting();
   if (latestLyric) renderer.setLyric(latestLyric);
