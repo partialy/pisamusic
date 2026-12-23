@@ -177,9 +177,8 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
             return
         }
         pendingTabIndex = null
-        if (b.discoverViewPager.currentItem != target) {
-            b.discoverViewPager.setCurrentItem(target, smoothScroll)
-        }
+        val pager = b.discoverViewPager
+        pager.setCurrentItem(target, smoothScroll && pager.isLaidOut)
     }
 
     override fun openFaqDetail(faqId: String) {

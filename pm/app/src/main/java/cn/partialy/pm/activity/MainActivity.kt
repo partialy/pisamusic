@@ -375,12 +375,16 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
                 request.homeTab?.let { selectHomeTab(it, true) }
             }
             MainTopLevelDestination.DISCOVER -> {
-                val discover = showDiscoverContent()
+                val tab = if (!request.faqId.isNullOrBlank() || request.faqSheet != null) {
+                    DiscoverNativeFragment.TAB_FAQ
+                } else {
+                    request.discoverTab
+                }
+                val discover = showDiscoverContent(tab = tab)
                 if (discover != null) {
                     when {
                         !request.faqId.isNullOrBlank() -> discover.openFaqDetail(request.faqId)
                         request.faqSheet != null -> discover.openFaqSheet(request.faqSheet)
-                        request.discoverTab != null -> discover.selectTab(request.discoverTab, true)
                     }
                 }
             }
@@ -456,7 +460,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         }
         attachClassicBottomNavTab(binding.navNoteContainer) {
             if (miniPlayerPage?.prepareNavigation() == false) return@attachClassicBottomNavTab
-            showDiscoverContent(animate = true)
+            showDiscoverContent(tab = DiscoverNativeFragment.TAB_FEED)
         }
         attachClassicBottomNavTab(binding.navMineContainer) {
             if (miniPlayerPage?.prepareNavigation() == false) return@attachClassicBottomNavTab
@@ -480,7 +484,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
                 }
                 cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab.DISCOVER -> {
                     if (miniPlayerPage?.prepareNavigation() != false) {
-                        showDiscoverContent(animate = true)
+                        showDiscoverContent(tab = DiscoverNativeFragment.TAB_FEED)
                     }
                 }
                 cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab.MINE -> {
@@ -664,7 +668,10 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         return supportFragmentManager.findFragmentById(R.id.mineContainer) as? MinePageHost
     }
 
-    private fun showDiscoverContent(animate: Boolean = true): DiscoverNativeFragment? {
+    private fun showDiscoverContent(
+        animate: Boolean = true,
+        tab: Int? = null,
+    ): DiscoverNativeFragment? {
         val changed = currentTopLevelDestination != MainTopLevelDestination.DISCOVER
         if (changed) cn.partialy.pm.ui.insets.PmImeActions.hide(this, clearFocus = true)
         currentTopLevelDestination = MainTopLevelDestination.DISCOVER
@@ -673,11 +680,15 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         var discoverFragment =
             supportFragmentManager.findFragmentById(R.id.discoverContainer) as? DiscoverNativeFragment
         if (discoverFragment == null) {
+            val fragment = DiscoverNativeFragment()
+            tab?.let { fragment.selectTab(it, smoothScroll = false) }
             supportFragmentManager.beginTransaction()
-                .replace(R.id.discoverContainer, DiscoverNativeFragment())
+                .replace(R.id.discoverContainer, fragment)
                 .commitNowAllowingStateLoss()
             discoverFragment =
                 supportFragmentManager.findFragmentById(R.id.discoverContainer) as? DiscoverNativeFragment
+        } else if (tab != null) {
+            discoverFragment.selectTab(tab, smoothScroll = false)
         }
         applyTopLevelContainerVisibility(currentTopLevelDestination, animate = animate)
         discoverFragment?.applyAppearanceSettings()
@@ -892,7 +903,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             repository = sidebarMenuRepository,
             closeDrawerImmediately = binding.root::closeImmediately,
             openScan = ::startDrawerQrScan,
-            openDiscover = ::showDiscoverContent,
+            openDiscover = { showDiscoverContent() },
         ).apply {
             render(sidebarMenuRepository.state.value)
             renderImEntry(

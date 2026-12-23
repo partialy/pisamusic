@@ -168,5 +168,6 @@
 ## 发现页原生 FAQ V2（2026-12-11）
 
 - `DiscoverNativeFragment` 使用「发现 / 签到 / FAQ」三页。常见问题摘要的「全部」打开 FAQ Tab，带 `sourceFaqId` 的摘要直接打开原生详情。
+- 底栏「发现」进入发现流。显式指定「签到」或「FAQ」的导航在首次创建时将目标作为分页器和顶栏的初始 Tab，页面已创建时直接定位目标。页内 Tab 的平滑切换在分页器首次布局后启用。
 - `ui/discover/qa/` 提供搜索、详情、提问与本人历史，详情 Sheet 展示答案、评论和楼中楼，输入栏固定在底部。行内 `ActionBinding` 走已有分发器，兑换码 Sheet 关闭后恢复问答。
 - `network/qa/` 复用系统加密请求与账号会话。内容、评论权限及分页契约见 [FAQ V2](../../server/apidoc/faq/overview.md#原生问答接口)。
