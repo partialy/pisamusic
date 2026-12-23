@@ -128,6 +128,7 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
     private lateinit var coverRequestBinder: SongCoverRequestBinder
     private lateinit var playbackButtonStateRenderer: PlaybackButtonStateRenderer
     private lateinit var pullDismissController: ApplePullDismissController
+    private lateinit var titleSwipeSwitchController: AppleTitleSwipeSwitchController
 
     private val handler = Handler(Looper.getMainLooper())
     private val progressHandler = Handler(Looper.getMainLooper())
@@ -334,7 +335,28 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
             },
         )
 
-        // 7. 播控与交互接线
+        // 7. 大封面态左右滑动标题+歌手区切歌控制器（竖屏大封面态 + 横屏生效）
+        titleSwipeSwitchController = AppleTitleSwipeSwitchController(
+            container = binding.coverSongTextContainer,
+            isEnabled = {
+                _binding != null &&
+                    !hasBlockingOverlay() &&
+                    !sliderTouchActive &&
+                    !scrubbingProgress &&
+                    !portraitTransitionRunning &&
+                    !pullDismissController.isClosing &&
+                    (isLandscapeLayout || !lyricsExpanded)
+            },
+            canSwitch = { canSwipeSwitchTrack() },
+            onSwitch = { direction ->
+                when (direction) {
+                    AppleTitleSwipeSwitchController.Direction.PREVIOUS -> listenTogetherManager.requestPrevious()
+                    AppleTitleSwipeSwitchController.Direction.NEXT -> listenTogetherManager.requestNext()
+                }
+            },
+        )
+
+        // 8. 播控与交互接线
         playbackButtonStateRenderer = PlaybackButtonStateRenderer(binding.playPauseButton)
         setupInteractions()
         setupResponsiveAlignmentObservers()
@@ -397,10 +419,32 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         PlayerPressScale.attach(binding.listenTogetherChip, pressedScale = 0.92f)
 
         binding.lyricsToggleButton.setOnClickListener {
-            lyricsExpanded = !lyricsExpanded
-            SettingsPrefs.setAppleMusicLyricsExpanded(activity, lyricsExpanded)
-            applyLyricsExpandedState(expanded = lyricsExpanded, animated = true)
+            setLyricsExpandedFromUser(!lyricsExpanded)
         }
+
+        // 竖屏态：双击大封面展开歌词；歌词态双击左上角小封面隐藏歌词
+        AppleCoverDoubleTapHelper.attach(
+            view = binding.coverCard,
+            isEnabled = {
+                _binding != null &&
+                    !isLandscapeLayout &&
+                    !lyricsExpanded &&
+                    !portraitTransitionRunning &&
+                    !hasBlockingOverlay()
+            },
+            onDoubleTap = { setLyricsExpandedFromUser(true) },
+        )
+        AppleCoverDoubleTapHelper.attach(
+            view = binding.lyricsSmallCover,
+            isEnabled = {
+                _binding != null &&
+                    !isLandscapeLayout &&
+                    lyricsExpanded &&
+                    !portraitTransitionRunning &&
+                    !hasBlockingOverlay()
+            },
+            onDoubleTap = { setLyricsExpandedFromUser(false) },
+        )
 
         binding.qualityBadgeTextView.setOnClickListener { openPlaybackQualityPicker() }
         binding.totalTimeTextView.setOnClickListener {
@@ -1090,6 +1134,25 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         }
     }
 
+    private fun setLyricsExpandedFromUser(expanded: Boolean) {
+        if (lyricsExpanded == expanded) return
+        lyricsExpanded = expanded
+        SettingsPrefs.setAppleMusicLyricsExpanded(host.hostActivity, lyricsExpanded)
+        applyLyricsExpandedState(expanded = lyricsExpanded, animated = true)
+    }
+
+    private fun canSwipeSwitchTrack(): Boolean {
+        if (host.hostMusicController.currentSong.value == null) return false
+        if (!binding.previousButton.isEnabled || !binding.nextButton.isEnabled) return false
+        val ltState = host.hostListenTogetherManager.state.value
+        if (ltState.enabled) {
+            val room = ltState.room ?: return false
+            if (!ltState.socketConnected) return false
+            if (room.hostUserId != ltState.currentUserId && !room.memberOperation) return false
+        }
+        return true
+    }
+
     private fun applyLyricsExpandedState(expanded: Boolean, animated: Boolean) {
         updateLyricsToggleIcon(expanded)
         updateLyricsRenderingActive()
@@ -1119,13 +1182,16 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         navBottomInsetPx + (16f * resources.displayMetrics.density).roundToInt()
 
     private fun applyPortraitLyricsTransition(expanded: Boolean, animated: Boolean) {
+        if (::titleSwipeSwitchController.isInitialized) {
+            titleSwipeSwitchController.resetImmediate()
+        }
         val coverStage = binding.coverModeStage ?: return
         val lyricsStage = binding.lyricsModeStage ?: return
         val lyricsHeader = binding.lyricsTopHeader ?: return
         val smallCover = binding.lyricsSmallCover ?: return
         val lyricsText = binding.lyricsSongTextContainer ?: return
         val lyricsMore = binding.lyricsMoreButton ?: return
-        val coverText = binding.coverSongTextContainer ?: return
+        val coverText = binding.coverSongTextContainer
         val coverMore = binding.coverMoreButton
         val coverCard = binding.coverCard
         val lyricsViewport = binding.lyricsViewportContainer
@@ -1376,7 +1442,7 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         binding.coverCard.translationX = 0f
         binding.coverCard.translationY = 0f
         binding.coverCard.radius = 14f * density
-        binding.coverSongTextContainer?.let {
+        binding.coverSongTextContainer.let {
             it.translationX = 0f
             it.translationY = 0f
             it.scaleX = 1f
@@ -1537,6 +1603,9 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         if (_binding == null || hasBlockingOverlay() || sliderTouchActive || scrubbingProgress || portraitTransitionRunning) {
             return false
         }
+        if (::titleSwipeSwitchController.isInitialized && titleSwipeSwitchController.isDragging) {
+            return false
+        }
         // 顶部把手区域：竖屏（含歌词态/纯歌词态）及大屏横屏始终可拉动
         if (isPointInView(binding.topGrabberContainer, rawX, rawY)) {
             return true
@@ -1577,6 +1646,9 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
 
     override fun onHostDispatchTouchEvent(ev: MotionEvent): Boolean {
         if (_binding == null) return false
+        if (::titleSwipeSwitchController.isInitialized && titleSwipeSwitchController.onDispatchTouchEvent(ev)) {
+            return true
+        }
         if (::pullDismissController.isInitialized && pullDismissController.onDispatchTouchEvent(ev)) {
             return true
         }
@@ -1725,6 +1797,7 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         portraitTransitionApplier = null
         portraitTransitionRunning = false
         dismissDialogs()
+        if (::titleSwipeSwitchController.isInitialized) titleSwipeSwitchController.release()
         if (::pullDismissController.isInitialized) pullDismissController.release()
         if (::playbackButtonStateRenderer.isInitialized) playbackButtonStateRenderer.release()
         if (::lyricsController.isInitialized) lyricsController.release()
