@@ -1,10 +1,18 @@
 package cn.partialy.pm.activity
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.widget.ImageView
+import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
@@ -18,8 +26,11 @@ import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityPlaybackCacheSongsBinding
 import cn.partialy.pm.databinding.ItemPlaybackCacheSongBinding
 import cn.partialy.pm.player.cache.PlaybackCacheCatalogCandidate
+import cn.partialy.pm.player.cache.PlaybackCacheSnapshot
 import cn.partialy.pm.player.cache.PlaybackCacheStatus
 import cn.partialy.pm.player.cache.PlaybackMediaCache
+import cn.partialy.pm.ui.dialog.ActionMenuBottomSheet
+import cn.partialy.pm.ui.dialog.ActionMenuItem
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.download.DownloadQualityLabelFormatter
 import cn.partialy.pm.ui.download.DownloadStatusTagBinder
@@ -29,26 +40,31 @@ import cn.partialy.pm.ui.insets.PmImeTarget
 import cn.partialy.pm.ui.insets.PmImeWindowMode
 import cn.partialy.pm.ui.insets.bindImeInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
+import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.widget.PmSegmentItem
 import cn.partialy.pm.ui.widget.PmSegmentStyle
+import cn.partialy.pm.ui.widget.PmStateKind
 import cn.partialy.pm.ui.widget.SongSourceTagBinder
 import cn.partialy.pm.utils.AppStorageInspector
+import cn.partialy.pm.utils.SongCoverUrl
+import coil.load
 import dagger.hilt.android.AndroidEntryPoint
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.DateFormat
-import java.util.Date
-import javax.inject.Inject
 
 @AndroidEntryPoint
 class PlaybackCacheSongsActivity : BaseActivity() {
     @Inject lateinit var mediaCache: PlaybackMediaCache
     private lateinit var binding: ActivityPlaybackCacheSongsBinding
-    private val adapter = CacheAdapter(::showDetails)
+    private val adapter = CacheAdapter(::showRowActions)
     private var job: Job? = null
     private var generation = 0L
     private var offset = 0
@@ -61,7 +77,7 @@ class PlaybackCacheSongsActivity : BaseActivity() {
         binding = ActivityPlaybackCacheSongsBinding.inflate(layoutInflater)
         setDrawerContentView(binding.root, savedInstanceState)
         val light = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK != Configuration.UI_MODE_NIGHT_YES
-        enableEdgeToEdgeSystemBars(light,light)
+        enableEdgeToEdgeSystemBars(light, light)
         binding.root.bindImeInsets(
             windowMode = PmImeWindowMode.ROOT_IME_PADDING,
             paddingMode = PmImePaddingMode.EXTRA_OVER_NAV,
@@ -76,15 +92,31 @@ class PlaybackCacheSongsActivity : BaseActivity() {
         binding.cacheList.layoutManager = LinearLayoutManager(this)
         binding.cacheList.adapter = adapter
         binding.cacheFilter.setStyle(PmSegmentStyle.Standard)
-        binding.cacheFilter.submitItems(listOf(PmSegmentItem("all","全部"),PmSegmentItem("ready","完整"),PmSegmentItem("partial","部分")),"all")
+        binding.cacheFilter.submitItems(
+            listOf(
+                PmSegmentItem("all", "全部"),
+                PmSegmentItem("ready", "完整"),
+                PmSegmentItem("partial", "部分"),
+            ),
+            "all",
+        )
         binding.cacheFilter.onItemSelected = {
             binding.cacheFilter.setSelectedId(it.id)
-            filter = when(it.id) { "ready" -> PlaybackCacheStatus.READY; "partial" -> PlaybackCacheStatus.PARTIAL; else -> null }
+            filter = when (it.id) {
+                "ready" -> PlaybackCacheStatus.READY
+                "partial" -> PlaybackCacheStatus.PARTIAL
+                else -> null
+            }
             reload()
         }
         binding.cacheKeyword.doAfterTextChanged { reload(debounce = true) }
         binding.cacheKeyword.setOnEditorActionListener { _, action, _ ->
-            if(action == EditorInfo.IME_ACTION_SEARCH){ reload(); true } else false
+            if (action == EditorInfo.IME_ACTION_SEARCH) {
+                reload()
+                true
+            } else {
+                false
+            }
         }
         binding.cacheRefresh.setOnClickListener { reload() }
         binding.cacheMore.setOnClickListener { load(false) }
@@ -102,109 +134,252 @@ class PlaybackCacheSongsActivity : BaseActivity() {
         load(reset = true, debounce = debounce)
     }
 
+    private fun renderSummary(snap: PlaybackCacheSnapshot) {
+        binding.cacheSummary.text =
+            "共 ${snap.entryCount} 条缓存记录 · 占用 ${AppStorageInspector.formatSize(snap.usedBytes)}（完整 ${snap.readyCount} · 部分 ${snap.partialCount}）"
+    }
+
     private fun load(reset: Boolean, debounce: Boolean = false) {
         if (!reset && (job?.isActive == true || !more)) return
         val token = ++generation
         job?.cancel()
-        if(reset) { offset=0; more=true; adapter.replace(emptyList()); binding.cacheList.scrollToPosition(0) }
-        val q=query
-        val state=filter
-        val start=offset
+        if (reset) {
+            offset = 0
+            more = true
+            adapter.replace(emptyList())
+            binding.cacheList.scrollToPosition(0)
+        }
+        val q = query
+        val state = filter
+        val start = offset
         binding.cacheLoading.isVisible = reset
         binding.cacheEmpty.isVisible = false
         binding.cacheMore.isEnabled = false
-        job=lifecycleScope.launch {
+        job = lifecycleScope.launch {
             try {
-                if(debounce) delay(220)
-                val result=withContext(Dispatchers.IO) {
-                    mediaCache.queryCachedSongs(q,start,30,state) to mediaCache.snapshot()
+                if (debounce) delay(220)
+                val result = withContext(Dispatchers.IO) {
+                    mediaCache.queryCachedSongs(q, start, 30, state) to mediaCache.snapshot()
                 }
-                if(token!=generation) return@launch
-                offset=result.first.nextOffset
-                more=result.first.hasMore
+                if (token != generation) return@launch
+                offset = result.first.nextOffset
+                more = result.first.hasMore
                 adapter.append(result.first.rows)
-                val snap=result.second
-                binding.cacheSummary.text="占用 ${AppStorageInspector.formatSize(snap.usedBytes)} · 完整 ${snap.readyCount} · 部分 ${snap.partialCount}"
-                binding.cacheEmpty.text="没有符合条件的缓存记录"
-                binding.cacheEmpty.isVisible=adapter.itemCount==0 && !more
-            } catch(cancelled: CancellationException) { throw cancelled }
-            catch(_: Exception) {
-                if(token==generation) {
-                    binding.cacheEmpty.text="读取缓存失败，请刷新重试"
-                    binding.cacheEmpty.isVisible=adapter.itemCount==0
+                renderSummary(result.second)
+                val isEmpty = adapter.itemCount == 0 && !more
+                if (isEmpty) {
+                    val hasFilter = q.isNotBlank() || state != null
+                    binding.cacheEmpty.stateKind = if (hasFilter) PmStateKind.SEARCH_EMPTY else PmStateKind.LIST_EMPTY
+                    binding.cacheEmpty.text = if (hasFilter) "没有符合条件的缓存记录" else "暂无本地播放缓存"
+                }
+                binding.cacheEmpty.isVisible = isEmpty
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (token == generation) {
+                    binding.cacheEmpty.stateKind = PmStateKind.ERROR
+                    binding.cacheEmpty.text = "读取缓存失败，请刷新重试"
+                    binding.cacheEmpty.isVisible = adapter.itemCount == 0
                 }
             } finally {
-                if(token==generation) {
-                    binding.cacheLoading.isVisible=false
-                    binding.cacheMore.isEnabled=more
-                    binding.cacheMore.isVisible=more
+                if (token == generation) {
+                    binding.cacheLoading.isVisible = false
+                    binding.cacheMore.isEnabled = more
+                    binding.cacheMore.isVisible = more
                 }
             }
         }
     }
 
-    private fun showDetails(row: PlaybackCacheCatalogCandidate) {
-        val quality=DownloadQualityLabelFormatter.format(this,row.identity.qualityKey.substringBefore("|ms="))
-        PmMinimalDialog.show(
-            context=this,title=row.song.name,
-            message=buildString {
-                append("歌手：").append(row.song.artist.ifBlank { "未知" })
-                append("\n专辑：").append(row.song.album.orEmpty().ifBlank { "未知" })
-                append("\n音源：").append(row.identity.source.uppercase())
-                append("\n音质：").append(quality)
-                append("\n状态：").append(if(row.status==PlaybackCacheStatus.READY) "完整" else "部分")
-                append("\n大小：").append(AppStorageInspector.formatSize(row.cachedBytes))
-                append(" / ").append(if(row.totalBytes>0) AppStorageInspector.formatSize(row.totalBytes) else "未知")
-                append("\n最近访问：").append(DateFormat.getDateTimeInstance().format(Date(row.lastAccessedAt)))
-                append("\n歌曲 ID：").append(row.identity.songId)
-                append("\n缓存键：").append(row.identity.cacheKey)
-            },
-            cancelText="关闭",confirmText="复制缓存键",messageGravity=android.view.Gravity.START,messageSelectable=true,messageMaxHeightDp=320,
-            onConfirm={
-                val clipboard=getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("cache_key",row.identity.cacheKey))
-                if(android.os.Build.VERSION.SDK_INT<33) cn.partialy.pm.ui.message.PmMessage.success(this,"已复制")
+    private fun showRowActions(row: PlaybackCacheCatalogCandidate) {
+        val quality = DownloadQualityLabelFormatter.format(this, row.identity.qualityKey.substringBefore("|ms="))
+        val statusLabel = if (row.status == PlaybackCacheStatus.READY) "完整" else "部分"
+        ActionMenuBottomSheet.show(
+            activity = this,
+            items = listOf(
+                ActionMenuItem(
+                    iconRes = R.drawable.ic_play_24,
+                    text = "播放此曲",
+                ) { playCachedSong(row) },
+                ActionMenuItem(
+                    iconRes = R.drawable.ic_detail_24,
+                    text = "查看详情",
+                ) { showDetails(row) },
+                ActionMenuItem(
+                    iconRes = R.drawable.ic_copy_24,
+                    text = "复制缓存键",
+                ) { copyCacheKey(row.identity.cacheKey) },
+                ActionMenuItem(
+                    iconRes = R.drawable.ic_delete_24,
+                    text = "删除缓存",
+                    colorRes = R.color.pm_dialog_danger,
+                ) { confirmDeleteCachedSong(row) },
+            ),
+            bindHeader = { root ->
+                val cover = root.findViewById<ImageView>(R.id.songInfoCoverView)
+                val title = root.findViewById<TextView>(R.id.songInfoTitleView)
+                val artist = root.findViewById<TextView>(R.id.songInfoArtistView)
+                title.text = row.song.name.ifBlank { row.identity.songId }
+                val artistText = row.song.artist.ifBlank { "未知歌手" }
+                artist.text = "$artistText · $quality · $statusLabel · 命中 ${row.hitCount} 次"
+                val coverData = SongCoverUrl.getSongCoverData(row.song, SongCoverUrl.SIZE_MEDIUM)
+                cover.load(coverData) {
+                    placeholder(R.drawable.default_music_cover)
+                    error(R.drawable.default_music_cover)
+                }
             },
         )
     }
 
-    private class CacheAdapter(private val click: (PlaybackCacheCatalogCandidate)->Unit) :
-        RecyclerView.Adapter<CacheAdapter.Holder>() {
-        private val rows=mutableListOf<PlaybackCacheCatalogCandidate>()
+    private fun playCachedSong(row: PlaybackCacheCatalogCandidate) {
+        musicController.play(row.song, autoPlay = true)
+        PmMessage.success(this, "开始播放：${row.song.name.ifBlank { row.identity.songId }}")
+        lifecycleScope.launch {
+            delay(1_200L)
+            if (!isFinishing && !isDestroyed) {
+                reload()
+            }
+        }
+    }
+
+    private fun copyCacheKey(cacheKey: String) {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("cache_key", cacheKey))
+        if (Build.VERSION.SDK_INT < 33) {
+            PmMessage.success(this, "已复制缓存键")
+        }
+    }
+
+    private fun confirmDeleteCachedSong(row: PlaybackCacheCatalogCandidate) {
+        val title = row.song.name.ifBlank { row.identity.songId }
+        PmMinimalDialog.show(
+            context = this,
+            title = "删除该条缓存",
+            message = "确定删除「$title」的本地播放缓存（${AppStorageInspector.formatSize(row.cachedBytes)}）？下次播放将重新联网获取。",
+            cancelText = "取消",
+            confirmText = "删除",
+            confirmColor = ContextCompat.getColor(this, R.color.pm_dialog_danger),
+            onConfirm = {
+                lifecycleScope.launch {
+                    val snap = withContext(Dispatchers.IO) {
+                        mediaCache.removeCachedSong(row.identity.cacheKey)
+                    }
+                    adapter.removeByCacheKey(row.identity.cacheKey)
+                    renderSummary(snap)
+                    if (adapter.itemCount == 0 && !more) {
+                        val hasFilter = query.isNotBlank() || filter != null
+                        binding.cacheEmpty.stateKind = if (hasFilter) PmStateKind.SEARCH_EMPTY else PmStateKind.LIST_EMPTY
+                        binding.cacheEmpty.text = if (hasFilter) "没有符合条件的缓存记录" else "暂无本地播放缓存"
+                        binding.cacheEmpty.isVisible = true
+                    }
+                    PmMessage.success(this@PlaybackCacheSongsActivity, "已删除缓存")
+                }
+            },
+        )
+    }
+
+    private fun showDetails(row: PlaybackCacheCatalogCandidate) {
+        val quality = DownloadQualityLabelFormatter.format(this, row.identity.qualityKey.substringBefore("|ms="))
+        val accessedText = formatAccessTime(row.lastAccessedAt)
+        PmMinimalDialog.show(
+            context = this,
+            title = row.song.name.ifBlank { row.identity.songId },
+            message = buildString {
+                append("歌手：").append(row.song.artist.ifBlank { "未知" })
+                append("\n专辑：").append(row.song.album.orEmpty().ifBlank { "未知" })
+                append("\n音源：").append(row.identity.source.uppercase(Locale.ROOT))
+                append("\n音质：").append(quality)
+                append("\n状态：").append(if (row.status == PlaybackCacheStatus.READY) "完整" else "部分")
+                append("\n大小：").append(AppStorageInspector.formatSize(row.cachedBytes))
+                append(" / ").append(if (row.totalBytes > 0) AppStorageInspector.formatSize(row.totalBytes) else "未知")
+                append("\n命中次数：").append(row.hitCount).append(" 次")
+                append("\n最近访问：").append(accessedText)
+                append("\n歌曲 ID：").append(row.identity.songId)
+                append("\n缓存键：").append(row.identity.cacheKey)
+            },
+            cancelText = "关闭",
+            confirmText = "复制缓存键",
+            messageGravity = Gravity.START,
+            messageSelectable = true,
+            messageMaxHeightDp = 340,
+            onConfirm = { copyCacheKey(row.identity.cacheKey) },
+        )
+    }
+
+    private class CacheAdapter(
+        private val click: (PlaybackCacheCatalogCandidate) -> Unit,
+    ) : RecyclerView.Adapter<CacheAdapter.Holder>() {
+        private val rows = mutableListOf<PlaybackCacheCatalogCandidate>()
+
         fun replace(value: List<PlaybackCacheCatalogCandidate>) {
-            rows.clear(); rows.addAll(value); notifyDataSetChanged()
+            rows.clear()
+            rows.addAll(value)
+            notifyDataSetChanged()
         }
+
         fun append(value: List<PlaybackCacheCatalogCandidate>) {
-            val keys=rows.mapTo(mutableSetOf()){it.identity.cacheKey}
-            val new=value.filter{keys.add(it.identity.cacheKey)}
-            val start=rows.size; rows.addAll(new)
-            if(new.isNotEmpty()) notifyItemRangeInserted(start,new.size)
+            val keys = rows.mapTo(mutableSetOf()) { it.identity.cacheKey }
+            val new = value.filter { keys.add(it.identity.cacheKey) }
+            val start = rows.size
+            rows.addAll(new)
+            if (new.isNotEmpty()) notifyItemRangeInserted(start, new.size)
         }
-        override fun getItemCount()=rows.size
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int)=Holder(ItemPlaybackCacheSongBinding.inflate(LayoutInflater.from(parent.context),parent,false))
+
+        fun removeByCacheKey(cacheKey: String) {
+            val idx = rows.indexOfFirst { it.identity.cacheKey == cacheKey }
+            if (idx >= 0) {
+                rows.removeAt(idx)
+                notifyItemRemoved(idx)
+            }
+        }
+
+        override fun getItemCount(): Int = rows.size
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder =
+            Holder(ItemPlaybackCacheSongBinding.inflate(LayoutInflater.from(parent.context), parent, false))
+
         override fun onBindViewHolder(holder: Holder, position: Int) {
-            val row=rows[position]
-            val b=holder.binding
-            val context=b.root.context
-            b.cacheSongTitle.text=row.song.name.ifBlank { row.identity.songId }
-            b.cacheSongArtist.text=listOfNotNull(row.song.artist,row.song.album).filter{it.isNotBlank()}.joinToString(" · ")
-            SongSourceTagBinder.bind(b.cacheSongSource,row.song.type)
-            DownloadStatusTagBinder.bindQuality(b.cacheSongQuality,row.identity.qualityKey.substringBefore("|ms="))
-            val ready=row.status==PlaybackCacheStatus.READY
-            b.cacheSongStatus.text=if(ready) "完整" else "部分"
-            b.cacheSongStatus.setTextColor(ContextCompat.getColor(context,if(ready) R.color.search_brand else R.color.download_status_warn))
-            b.cacheSongSize.text=AppStorageInspector.formatSize(row.cachedBytes)+
-                if(!ready && row.totalBytes>0) " / "+AppStorageInspector.formatSize(row.totalBytes) else ""
+            val row = rows[position]
+            val b = holder.binding
+            val context = b.root.context
+            b.cacheSongTitle.text = row.song.name.ifBlank { row.identity.songId }
+            b.cacheSongArtist.text = listOfNotNull(row.song.artist, row.song.album)
+                .filter { it.isNotBlank() }
+                .joinToString(" · ")
+                .ifBlank { "未知歌手" }
+            SongSourceTagBinder.bind(b.cacheSongSource, row.song.type)
+            DownloadStatusTagBinder.bindQuality(b.cacheSongQuality, row.identity.qualityKey.substringBefore("|ms="))
+            val ready = row.status == PlaybackCacheStatus.READY
+            b.cacheSongStatus.text = if (ready) "完整" else "部分"
+            b.cacheSongStatus.setTextColor(
+                ContextCompat.getColor(context, if (ready) R.color.search_brand else R.color.download_status_warn),
+            )
+            val cachedStr = AppStorageInspector.formatSize(row.cachedBytes)
+            val totalStr = if (row.totalBytes > 0) AppStorageInspector.formatSize(row.totalBytes) else cachedStr
+            b.cacheSongSizeHit.text = "$cachedStr / $totalStr · 命中 ${row.hitCount} 次"
+            val shortKey = row.identity.cacheKey.take(14)
+            b.cacheSongMeta.text = "ID: ${row.identity.songId} · 键 $shortKey"
+            b.cacheSongAccessedAt.text = formatAccessTime(row.lastAccessedAt)
             b.root.setOnClickListener { click(row) }
         }
-        class Holder(val binding: ItemPlaybackCacheSongBinding):RecyclerView.ViewHolder(binding.root)
+
+        class Holder(val binding: ItemPlaybackCacheSongBinding) : RecyclerView.ViewHolder(binding.root)
     }
 
     companion object {
-        fun start(context: android.content.Context) {
+        private val ACCESS_TIME_FORMAT = ThreadLocal.withInitial {
+            SimpleDateFormat("yyyy/MM/dd HH:mm:ss", Locale.CHINA)
+        }
+
+        private fun formatAccessTime(timestampMs: Long): String {
+            if (timestampMs <= 0L) return "未知"
+            return ACCESS_TIME_FORMAT.get()?.format(Date(timestampMs)).orEmpty()
+        }
+
+        fun start(context: Context) {
             AppActivityTransitions.startDrawerPage(
                 context,
-                android.content.Intent(context, PlaybackCacheSongsActivity::class.java),
+                Intent(context, PlaybackCacheSongsActivity::class.java),
             )
         }
     }
