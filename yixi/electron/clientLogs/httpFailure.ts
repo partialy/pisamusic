@@ -5,7 +5,7 @@ const fieldLimit = 384;
 function safeText(raw: string): string {
   return raw.replace(/(?:https?|file):\/\/[^\s"'<>]+/gi, "[URL]")
     .replace(/\b(?:Bearer|Basic)\s+[^\s,;]+/gi, REDACTED)
-    .replace(/(?:cookie|token|authorization|password|secret|signature|credential|session|api[_-]?key)\s*[:=]\s*[^\s,;]+/gi, REDACTED)
+    .replace(/(["']?(?:cookie|token|authorization|password|passwd|secret|signature|credential|session|api[_-]?key)["']?\s*[:=]\s*["']?)[^\s,;"'}]+/gi, "$1"+REDACTED)
     .replace(/[A-Za-z0-9_-]{32,}/g, REDACTED)
     .replace(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/gi, REDACTED)
     .slice(0, fieldLimit);
@@ -78,4 +78,25 @@ export function boundedHttpFailure(input:HttpFailureInput): Record<string,unknow
     if (JSON.stringify(details).length > 6500) {details.requestHeaders="[TRUNCATED]";details.responseHeaders="[TRUNCATED]";}
   }
   return details;
+}
+export const MAX_RESPONSE_BODY_BYTES = 8192;
+function truncateUtf8(raw: string, maxBytes: number): string {
+  const buf = Buffer.from(raw, "utf8");
+  if (buf.length <= maxBytes) return raw;
+  return buf.subarray(0, maxBytes).toString("utf8").replace(/\uFFFD$/, "");
+}
+/** 失败响应正文：结构化脱敏后按 UTF-8 字节限制在 8 KiB 内。 */
+export function boundedResponseBody(raw: string, truncated = false, maxBytes = MAX_RESPONSE_BODY_BYTES): string {
+  let safe: string;
+  try {
+    safe = JSON.stringify(sanitize(JSON.parse(raw)));
+  } catch {
+    safe = safeText(raw);
+  }
+  const prefix = truncated ? "[TRUNCATED] " : "";
+  const limit = maxBytes - Buffer.byteLength(prefix, "utf8");
+  if (Buffer.byteLength(safe, "utf8") > limit) {
+    return "[TRUNCATED] " + truncateUtf8(safe, maxBytes - 12);
+  }
+  return prefix + safe;
 }

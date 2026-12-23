@@ -61,15 +61,18 @@ class NetworkLogInterceptor(
                     errorCode = if (failed) "HTTP_$status" else error?.javaClass?.simpleName,
                     accountScope = accountScope,
                     captureGeneration = generation,
-                    fields = mapOf(
-                        "method" to request.method,
-                        "host" to request.url.host,
-                        "path" to request.url.encodedPath,
-                        "status" to status,
-                        "client" to clientName,
-                        "ttfb_ms" to timing?.ttfbMs,
-                        "failure_stage" to if (error == null) null else timing?.stage,
-                    ),
+                    fields = buildMap {
+                        put("method", request.method)
+                        put("host", request.url.host)
+                        put("path", request.url.encodedPath)
+                        put("status", status)
+                        put("client", clientName)
+                        if (failed) {
+                            response?.let { HttpFailureDetails.responseBody(it) }?.let { put("response_body", it) }
+                        }
+                        put("ttfb_ms", timing?.ttfbMs)
+                        put("failure_stage", if (error == null) null else timing?.stage)
+                    },
                 )
             }
         }

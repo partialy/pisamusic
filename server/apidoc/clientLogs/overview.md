@@ -3,7 +3,7 @@
 用于接收已登录客户端（Android `pm`，预留 PC `yixi` 扩展）上报的脱敏通用诊断日志，并提供 Admin 分区管理、策略下发（随 `/api/config/bootstrap` 与 `/api/config/startup`）、清理与操作审计能力。
 
 - 数据库表：`client_log_events`、`client_log_upload_batches`、`client_log_audit_logs`（Schema v33，SQLite / MySQL 5.7 同构，已注册 `MYSQL_TABLES` 与恢复校验）。
-- 隐私与访客边界：日志严格不含用户隐私（不采集搜索原词、Cookie、Token、签名、绝对路径与原始正文）；未登录访客禁止上报，通用上报接口强制 `requireUserJwt`。
+- 隐私与访客边界：日志不含搜索原词、Cookie、Token、签名与绝对路径；HTTP ≥400 的失败请求可采集脱敏后的响应正文（≤8 KiB，仅用于后端排障，客户端界面不展示）；未登录访客禁止上报，通用上报接口强制 `requireUserJwt`。
 - 留存策略：服务端每 6 小时按各模块 `serverRetentionDays` 自动分批清理，同时支持后台预览与手动清理。
 
 ---
@@ -66,7 +66,7 @@
 }
 ```
 
-> 按 `(installation_scope, event_id)` 唯一索引幂等去重；服务端二次递归脱敏 `payloadJson` 并限制单事件长度 <= 8 KiB。
+> 按 `(installation_scope, event_id)` 唯一索引幂等去重；服务端二次递归脱敏 `payloadJson`（仅覆盖 password 家族键名），单事件 `payloadJson` 上限 65536 字符，单批上限 512 KiB / 100 条。
 
 ---
 

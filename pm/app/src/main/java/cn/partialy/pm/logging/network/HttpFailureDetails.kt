@@ -82,20 +82,36 @@ internal object HttpFailureDetails {
         return parseBody(raw)
     }
 
-    private fun parseBody(raw: String): Any {
+    private val bodySensitivePattern = Regex(
+        "(?:auth|cookie|token|password|passwd|secret|signature|credential|session|apikey|accesskey|privatekey|encrypt|encdata|csrf|musicu|musica|nmtid|dfid|userid|deviceid|xpm|nonce|^s$|^sign$|^key$)",
+        RegexOption.IGNORE_CASE,
+    )
+    private val inlineCredential = Regex(
+        """(?i)\b(?:authorization|cookie|token|access[_-]?token|refresh[_-]?token|password|passwd|secret|signature|credential|api[_-]?key)\s*[:=]\s*[^\s,;}]+|\b(?:Bearer|Basic)\s+[^\s,;]+"""
+    )
+
+    private fun isBodySensitiveKey(key: String): Boolean =
+        isPasswordKey(key) || bodySensitivePattern.containsMatchIn(LogFieldPolicy.normalizeKey(key))
+
+    private fun sanitizeBodyText(raw: String, limit: Int): String =
+        LogSanitizer.sanitizeText(inlineCredential.replace(raw, HIDDEN), limit)
+
+    private fun parseBody(raw: String, redactCredentials: Boolean = false): Any {
         val parsed = runCatching { JsonParser.parseString(raw) }.getOrNull()
-            ?: return LogSanitizer.sanitizeText(raw.trim(), 2048).ifBlank { "[EMPTY]" }
+            ?: return (if (redactCredentials) sanitizeBodyText(raw.trim(), 2048) else LogSanitizer.sanitizeText(raw.trim(), 2048)).ifBlank { "[EMPTY]" }
         fun clean(element: JsonElement, depth: Int): Any? {
             if (depth > 8) return "[MAX_DEPTH]"
             return when {
                 element.isJsonNull -> null
                 element.isJsonObject -> element.asJsonObject.entrySet().take(64).associate { (key, value) ->
-                    key to if (isPasswordKey(key)) HIDDEN else clean(value, depth + 1)
+                    val numericCode = redactCredentials && key == "code" && value.isJsonPrimitive && value.asJsonPrimitive.isNumber
+                    val hide = if (redactCredentials) isBodySensitiveKey(key) && !numericCode else isPasswordKey(key)
+                    key to if (hide) HIDDEN else clean(value, depth + 1)
                 }
                 element.isJsonArray -> element.asJsonArray.take(32).map { clean(it, depth + 1) }
                 element.asJsonPrimitive.isBoolean -> element.asBoolean
                 element.asJsonPrimitive.isNumber -> element.asNumber
-                else -> LogSanitizer.sanitizeText(element.asString, 1024)
+                else -> if (redactCredentials) sanitizeBodyText(element.asString, 1024) else LogSanitizer.sanitizeText(element.asString, 1024)
             }
         }
         return clean(parsed, 0) ?: "[EMPTY]"
@@ -103,9 +119,24 @@ internal object HttpFailureDetails {
 
     fun peek(response: Response): String? {
         val type = response.body?.contentType() ?: return null
-        if (!(type.subtype.contains("json", true) || type.type == "text")) return null
-        if (response.body?.contentLength() == 0L || response.code == 206) return null
+        val subtype = type.subtype.lowercase()
+        if (subtype == "event-stream" || !(subtype.contains("json", true) || type.type == "text")) return null
+        val length = response.body?.contentLength() ?: -1L
+        if (length == 0L || length > MAX_PEEK || response.code == 206) return null
         return runCatching { response.peekBody(MAX_PEEK).use { it.string() } }.getOrNull()
+    }
+
+    /** 失败响应正文：非消费式读取并脱敏，超过 8 KiB 时降级为文本摘要，绝不丢弃全部信息。 */
+    fun responseBody(response: Response): Any? {
+        val raw = peek(response) ?: return null
+        val parsed = parseBody(raw, redactCredentials = true)
+        val bounded = runCatching {
+            LogSanitizer.sanitizePayloadMap(mapOf("response_body" to parsed), MAX_PEEK.toInt())
+        }.getOrNull() ?: return null
+        if (bounded == "{}" || bounded.contains("\"_truncated\"")) {
+            return sanitizeBodyText(raw.trim(), 1024).ifBlank { "[EMPTY]" }
+        }
+        return parsed
     }
 
     /** Read only top-level envelope, including leading fields of a truncated JSON response. */
