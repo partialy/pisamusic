@@ -318,7 +318,18 @@ class MediaItemFactory(
             buildMediaItem(song,song.id)
         } else {
             // Queue construction only registers the logical item; actual activation checks cache.
-            playbackMediaCache.mediaItem(song,playbackQualityKeyOf(song))
+            val qualityKey = playbackQualityKeyOf(song)
+            if (playbackMediaCache.isPhysicalCacheReady(song, qualityKey)) {
+                playbackMediaCache.mediaItemForActualSource(
+                    displaySong = song,
+                    actualSong = song,
+                    actualQualityKey = qualityKey,
+                    allowSameSourceFallback = true,
+                    fromCache = true,
+                )
+            } else {
+                playbackMediaCache.mediaItem(song, qualityKey)
+            }
         }
     }
 

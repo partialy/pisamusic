@@ -66,6 +66,7 @@ data class PlaybackCacheCatalogCandidate(
     val status: PlaybackCacheStatus,
     val lastAccessedAt: Long,
     val updatedAt: Long,
+    val hitCount: Int = 0,
 )
 
 /** 分页结果保留原始 SQLite 游标进度，避免坏行被过滤后误判为已经耗尽。 */
@@ -252,12 +253,40 @@ class PlaybackCacheCatalog @Inject constructor(
         val safeLimit = limit.coerceIn(1, 100)
         val safeOffset = offset.coerceAtLeast(0)
         return helper.readableDatabase.query(TABLE, CANDIDATE_COLUMNS,
-            "(?='' OR instr(lower(name || ' ' || artist || ' ' || album || ' ' || source || ' ' || source_id), lower(?))>0)",
+            "(?='' OR instr(lower(name || ' ' || artist || ' ' || album || ' ' || source || ' ' || source_id || ' ' || cache_key), lower(?))>0)",
             arrayOf(q,q), null, null, "last_accessed_at DESC, song_key ASC, quality_key ASC",
             "$safeLimit OFFSET $safeOffset").use { cursor ->
             val count=cursor.count
             val rows=buildList { while(cursor.moveToNext()) cursor.toCandidateOrNull(false)?.let(::add) }
             PlaybackCacheCatalogPage(rows,safeOffset+count,count<safeLimit)
+        }
+    }
+
+    /** 命中本地完整缓存起播时递增命中次数并刷新最近访问时间。 */
+    fun recordHit(cacheKey: String) {
+        if (cacheKey.isBlank()) return
+        val now = System.currentTimeMillis()
+        helper.writableDatabase.execSQL(
+            "UPDATE $TABLE SET hit_count = hit_count + 1, last_accessed_at = ?, updated_at = ? WHERE cache_key = ?",
+            arrayOf<Any>(now, now, cacheKey),
+        )
+    }
+
+    /** 删除单条缓存目录记录及关联别名映射。 */
+    fun deleteByCacheKey(cacheKey: String) {
+        if (cacheKey.isBlank()) return
+        val db = helper.writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete(TABLE, "cache_key = ?", arrayOf(cacheKey))
+            db.delete(
+                "playback_cache_aliases",
+                "origin_cache_key = ? OR actual_cache_key = ?",
+                arrayOf(cacheKey, cacheKey),
+            )
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
         }
     }
 
@@ -309,6 +338,7 @@ class PlaybackCacheCatalog @Inject constructor(
             status = if (ready) PlaybackCacheStatus.READY else PlaybackCacheStatus.PARTIAL,
             lastAccessedAt = nullableLong("last_accessed_at") ?: 0L,
             updatedAt = nullableLong("updated_at") ?: 0L,
+            hitCount = (nullableInt("hit_count") ?: 0).coerceAtLeast(0),
         )
     }
 
@@ -358,6 +388,7 @@ class PlaybackCacheCatalog @Inject constructor(
             "status",
             "last_accessed_at",
             "updated_at",
+            "hit_count",
         )
     }
 }
