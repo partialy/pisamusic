@@ -1211,6 +1211,12 @@
     <string name="settings_appearance_bottom_nav_style_single_summary">悬浮导航栏，旋转封面居中融入</string>
     <string name="settings_appearance_bottom_nav_style_dual">双岛</string>
     <string name="settings_appearance_bottom_nav_style_dual_summary">悬浮导航栏搭配独立圆形封面岛</string>
+    <string name="settings_appearance_landscape_nav_position_title">横屏导航栏位置</string>
+    <string name="settings_appearance_landscape_nav_position_bottom">底部</string>
+    <string name="settings_appearance_landscape_nav_position_left">左侧</string>
+    <string name="settings_appearance_landscape_nav_position_summary">仅横屏生效，左侧模式下使用竖排图标与左下角伸缩封面岛</string>
+    <string name="settings_appearance_immersive_fullscreen_title">沉浸式全屏</string>
+    <string name="settings_appearance_immersive_fullscreen_summary">手机横屏时隐藏状态栏与导航栏，仅避让挖孔等安全区</string>
     <string name="settings_appearance_bottom_nav_layout_title">布局设置</string>
     <string name="settings_appearance_bottom_nav_cover_position_title">封面位置</string>
     <string name="settings_appearance_bottom_nav_cover_left">左侧</string>
@@ -2043,7 +2049,7 @@
     <string name="settings_player_interface_style_title">播放界面样式</string>
     <string name="settings_player_interface_style_classic">经典</string>
     <string name="settings_player_interface_style_classic_summary">支持经典与焕新主题、封面联动及横屏沉浸式</string>
-    <string name="settings_player_interface_style_apple_music">类 Apple Music</string>
+    <string name="settings_player_interface_style_apple_music">类 AM</string>
     <string name="settings_player_interface_style_apple_music_summary">流光背景、大字歌词与纯歌词模式</string>
     <string name="settings_player_apple_music_bg_locked_value">已锁定</string>
     <string name="settings_player_apple_music_bg_locked_summary">点击调整背景参数</string>

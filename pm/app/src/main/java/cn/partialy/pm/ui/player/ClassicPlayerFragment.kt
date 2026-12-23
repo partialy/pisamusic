@@ -497,7 +497,13 @@ internal class ClassicPlayerFragment : Fragment(), PlayerPageHostFragment {
         val landscapeController = landscapeImmersiveController
         if (landscapeController != null) {
             ViewCompat.setOnApplyWindowInsetsListener(binding.playerRoot) { _, windowInsets ->
-                val bars = windowInsets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.systemBars())
+                val globalImmersive = (activity as? cn.partialy.pm.activity.base.BaseActivity)
+                    ?.isGlobalLandscapeImmersiveActive() == true
+                val bars = if (globalImmersive) {
+                    windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
+                } else {
+                    windowInsets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.systemBars())
+                }
                 val cutout = windowInsets.getInsets(WindowInsetsCompat.Type.displayCutout())
                 landscapeController.applyInsets(bars, cutout)
                 windowInsets

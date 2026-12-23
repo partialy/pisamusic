@@ -87,6 +87,8 @@ internal object SettingsRegistry {
         item(DownloadSettingsActivity::class.java, R.string.settings_download_title, "write_lyrics", R.string.settings_write_lyric, aliases = "内嵌歌词")
         item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "theme_mode", R.string.settings_appearance_theme, aliases = "浅色 深色 跟随系统")
         item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "bottom_nav_style", R.string.settings_appearance_bottom_nav_style_title, aliases = "导航栏 底部导航 经典 单岛 双岛 悬浮 胶囊 封面位置 常驻 自动收起 打开播放界面 双击 长按 点击触感 长按触感 拖动触感 震动")
+        item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "landscape_nav_position", R.string.settings_appearance_landscape_nav_position_title, aliases = "横屏 左侧 底部 导航栏 侧边栏 竖排 对联 封面岛")
+        item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "landscape_immersive_fullscreen", R.string.settings_appearance_immersive_fullscreen_title, aliases = "沉浸 沉浸式 全屏 横屏 隐藏 状态栏 导航栏 安全区 挖孔 刘海")
         item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "splash_color_scheme", R.string.settings_appearance_splash_color_scheme_title, aliases = "启动页 品牌 动效 配色")
         item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "header_frosted_glass", R.string.settings_appearance_frosted_glass_title, aliases = "毛玻璃 模糊 顶栏")
         item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "bottom_nav_frosted_glass", R.string.settings_bottom_nav_effect_title, aliases = "底栏 底部导航 底栏磨砂 磨砂 液态玻璃 经典")
@@ -207,7 +209,7 @@ internal object SettingsRegistry {
             R.string.settings_group_storage to setOf("folder_access", "storage_mode", "download_location", "probe_directory"),
             R.string.settings_group_files to setOf("file_naming_rule", "download_lyrics", "write_cover", "write_tags", "write_lyrics"))
         "appearance" -> listOf(
-            R.string.settings_group_appearance to setOf("theme_mode", "bottom_nav_style", "splash_color_scheme"),
+            R.string.settings_group_appearance to setOf("theme_mode", "bottom_nav_style", "landscape_nav_position", "landscape_immersive_fullscreen", "splash_color_scheme"),
             R.string.settings_group_glass to setOf("header_frosted_glass", "bottom_nav_frosted_glass", "bottom_nav_liquid_sensor_highlight", "header_edge_feather", "header_feather_height"))
         else -> emptyList()
     }

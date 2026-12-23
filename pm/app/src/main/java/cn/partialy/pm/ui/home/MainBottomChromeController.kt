@@ -5,16 +5,23 @@ import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.graphics.Color
 import android.view.View
+import android.view.animation.PathInterpolator
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
+import androidx.core.view.updatePadding
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.ActivityMainBinding
+import cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics
 import cn.partialy.pm.ui.widget.PmFeatheredGlassView
 import cn.partialy.pm.ui.widget.PmFloatingBottomNavView
 import cn.partialy.pm.utils.SettingsPrefs
+import kotlin.math.PI
 import kotlin.math.ceil
+import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
+import kotlin.math.sin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,8 +40,10 @@ internal class MainBottomChromeController(
     private val density = resources.displayMetrics.density
     private val classicMiniOverlapPx = resources.getDimension(R.dimen.home_mini_player_overlap)
     private var latestNavBarInsetBottomPx = 0
+    private var latestSafeLeftPx = 0
 
     private var activeStyle: SettingsPrefs.BottomNavStyle = SettingsPrefs.BottomNavStyle.SingleIsland
+    private var activeLeftRailMode: Boolean = false
     private var activeCoverPosition: SettingsPrefs.BottomNavCoverPosition = SettingsPrefs.BottomNavCoverPosition.Right
     private var activePersistent: Boolean = false
     private var activeOpenPlayerMode: SettingsPrefs.BottomNavCoverOpenPlayerMode =
@@ -43,10 +52,29 @@ internal class MainBottomChromeController(
 
     private var miniPlayerExpanded: Boolean = false
     private var expandProgress: Float = 0f
+    private var expandMotionPulse: Float = 0f
+    private var expandMotionExpanding: Boolean = true
     private var expandAnimator: ValueAnimator? = null
 
     private val _bottomContentInsetFlow = MutableStateFlow(0)
     val bottomContentInsetFlow: StateFlow<Int> = _bottomContentInsetFlow.asStateFlow()
+
+    private val _leftContentInsetFlow = MutableStateFlow(0)
+    val leftContentInsetFlow: StateFlow<Int> = _leftContentInsetFlow.asStateFlow()
+
+    fun isLeftRailModeActive(): Boolean = activeLeftRailMode
+
+    private val stageLayoutListener = View.OnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+        if (activeLeftRailMode && (right - left) != (oldRight - oldLeft)) {
+            updateLeftRailMiniPlayerMaxWidth()
+        }
+    }
+
+    private val miniCardLayoutListener = View.OnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+        if (activeLeftRailMode && ((right - left) != (oldRight - oldLeft) || (bottom - top) != (oldBottom - oldTop))) {
+            applyLeftRailExpandProgress(expandProgress, pulse = 0f, skipCardTransform = false)
+        }
+    }
 
     private val navLayoutListener = View.OnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
         if (bottom - top != oldBottom - oldTop) {
@@ -65,15 +93,30 @@ internal class MainBottomChromeController(
         binding.bottomNavGlassView.featherEdge = PmFeatheredGlassView.FeatherEdge.TOP
         binding.navigationBar.addOnLayoutChangeListener(navLayoutListener)
         binding.floatingNavView.addOnLayoutChangeListener(floatingNavLayoutListener)
+        binding.mainDrawerPage.addOnLayoutChangeListener(stageLayoutListener)
+        binding.homeMiniPlayer.miniPlayerCard.addOnLayoutChangeListener(miniCardLayoutListener)
         binding.mainContentBackdrop.onBackdropContentInvalidated = { target ->
             val navGlass = binding.bottomNavGlassView
             val miniGlass = binding.homeMiniPlayer.miniPlayerGlassView
             val floatingNav = binding.floatingNavView
+            val leftRail = binding.leftNavRailView
             val navActive = navGlass.visibility == View.VISIBLE && navGlass.frostedGlassEnabled
             val miniActive = miniGlass.visibility == View.VISIBLE && miniGlass.frostedGlassEnabled &&
                 binding.homeMiniPlayer.root.visibility == View.VISIBLE
             val floatingActive = floatingNav.visibility == View.VISIBLE
-            if (navActive || miniActive || floatingActive) {
+            val leftRailActive = leftRail.visibility == View.VISIBLE
+            if (leftRailActive) {
+                val leftRegionWidth = latestSafeLeftPx + dp(96)
+                val bottomRegionHeight = dp(96) + latestNavBarInsetBottomPx
+                val hitLeft = binding.mainContentBackdrop.isDescendantIntersectingLeftRegion(target, leftRegionWidth)
+                val hitBottom = miniActive && binding.mainContentBackdrop.isDescendantIntersectingBottomRegion(target, bottomRegionHeight)
+                if (hitLeft) {
+                    leftRail.notifyBackdropChanged()
+                }
+                if (miniActive && (hitLeft || hitBottom)) {
+                    miniGlass.notifyBackdropChanged()
+                }
+            } else if (navActive || miniActive || floatingActive) {
                 val regionHeight = maxOf(navGlass.height, floatingNav.height + dp(24)) + dp(96)
                 if (binding.mainContentBackdrop.isDescendantIntersectingBottomRegion(target, regionHeight)) {
                     if (navActive) navGlass.notifyBackdropChanged()
@@ -88,20 +131,30 @@ internal class MainBottomChromeController(
         latestNavBarInsetBottomPx = insetBottomPx.coerceAtLeast(0)
     }
 
+    fun updateSystemSafeInsets(leftPx: Int, bottomPx: Int) {
+        latestSafeLeftPx = leftPx.coerceAtLeast(0)
+        latestNavBarInsetBottomPx = bottomPx.coerceAtLeast(0)
+    }
+
     fun sync(isDiscoverActive: Boolean) {
         val context = binding.root.context
         SettingsPrefs.ensureBottomNavConfigMigrated(context)
         val style = SettingsPrefs.getBottomNavStyle(context)
+        val landscapeNavPos = SettingsPrefs.getLandscapeNavPosition(context)
+        val leftRailMode = PmAdaptiveMetrics.isLandscape(context) &&
+            landscapeNavPos == SettingsPrefs.LandscapeNavPosition.Left
         val coverPos = SettingsPrefs.getBottomNavCoverPosition(context)
-        val persistent = SettingsPrefs.isFloatingNavMiniPlayerPersistent(context)
+        val persistent = if (leftRailMode) false else SettingsPrefs.isFloatingNavMiniPlayerPersistent(context)
         val openPlayerMode = SettingsPrefs.getBottomNavCoverOpenPlayerMode(context)
         val tapHaptic = SettingsPrefs.isBottomNavTapHapticEnabled(context)
         val longPressHaptic = SettingsPrefs.isBottomNavLongPressHapticEnabled(context)
         val dragHaptic = SettingsPrefs.isBottomNavDragHapticEnabled(context)
 
-        val styleChanged = !initializedStyle || activeStyle != style
+        val modeChanged = !initializedStyle || activeLeftRailMode != leftRailMode
+        val styleChanged = !initializedStyle || activeStyle != style || modeChanged
         val persistentChanged = !initializedStyle || activePersistent != persistent
         activeStyle = style
+        activeLeftRailMode = leftRailMode
         activeCoverPosition = coverPos
         activePersistent = persistent
         activeOpenPlayerMode = openPlayerMode
@@ -113,20 +166,30 @@ internal class MainBottomChromeController(
 
         updateBottomConstraintIfChanged(binding.mainContentBackdrop, true)
 
-        if (style.isFloating) {
-            applyFloatingChrome(
-                style = style,
-                coverPos = coverPos,
-                persistent = persistent,
-                openPlayerMode = openPlayerMode,
+        if (leftRailMode) {
+            applyLeftRailChrome(
                 tapHaptic = tapHaptic,
                 longPressHaptic = longPressHaptic,
                 dragHaptic = dragHaptic,
-                styleChanged = styleChanged,
-                persistentChanged = persistentChanged,
+                modeChanged = modeChanged,
             )
         } else {
-            applyClassicChrome(styleChanged)
+            resetLeftRailChromeIfNeeded()
+            if (style.isFloating) {
+                applyFloatingChrome(
+                    style = style,
+                    coverPos = coverPos,
+                    persistent = persistent,
+                    openPlayerMode = openPlayerMode,
+                    tapHaptic = tapHaptic,
+                    longPressHaptic = longPressHaptic,
+                    dragHaptic = dragHaptic,
+                    styleChanged = styleChanged,
+                    persistentChanged = persistentChanged,
+                )
+            } else {
+                applyClassicChrome(styleChanged)
+            }
         }
 
         publishBottomContentInset()
@@ -134,10 +197,14 @@ internal class MainBottomChromeController(
 
     fun setSelectedTab(tab: PmFloatingBottomNavView.Tab, animate: Boolean = true) {
         binding.floatingNavView.setSelectedTab(tab, animate)
+        binding.leftNavRailView.setSelectedTab(tab, animate)
     }
 
-    /** 顶层页面（首页 / 发现 / 我的）横向滑动期间逐帧触发底部悬浮岛液态玻璃与磨砂重采。 */
+    /** 顶层页面（首页 / 发现 / 我的）横向滑动期间逐帧触发底部/左侧悬浮岛液态玻璃与磨砂重采。 */
     fun notifyBottomChromeBackdropChanged() {
+        if (binding.leftNavRailView.visibility == View.VISIBLE) {
+            binding.leftNavRailView.notifyBackdropChanged()
+        }
         if (binding.floatingNavView.visibility == View.VISIBLE) {
             binding.floatingNavView.notifyBackdropChanged()
         }
@@ -154,7 +221,7 @@ internal class MainBottomChromeController(
     }
 
     fun toggleMiniPlayer() {
-        if (!activeStyle.isFloating || activePersistent) return
+        if (!activeLeftRailMode && (!activeStyle.isFloating || activePersistent)) return
         if (miniPlayerExpanded) {
             collapseMiniPlayer(animated = true)
         } else {
@@ -163,26 +230,38 @@ internal class MainBottomChromeController(
     }
 
     fun expandMiniPlayer(animated: Boolean = true) {
-        if (!activeStyle.isFloating) return
+        if (!activeLeftRailMode && !activeStyle.isFloating) return
         miniPlayerExpanded = true
+        expandMotionExpanding = true
         if (animated && ValueAnimator.areAnimatorsEnabled()) {
-            animateExpandProgress(target = 1f, durationMs = FloatingBottomNavMotionSpec.EXPAND_DURATION_MS)
+            val durationMs = if (activeLeftRailMode) {
+                LEFT_RAIL_EXPAND_DURATION_MS
+            } else {
+                FloatingBottomNavMotionSpec.EXPAND_DURATION_MS
+            }
+            animateExpandProgress(target = 1f, durationMs = durationMs)
         } else {
             expandAnimator?.cancel()
             expandAnimator = null
             applyExpandProgress(1f)
         }
-        if (!activePersistent) {
+        if (activeLeftRailMode || !activePersistent) {
             startAutoCollapseCountdown()
         }
     }
 
     fun collapseMiniPlayer(animated: Boolean = true) {
-        if (!activeStyle.isFloating || activePersistent) return
+        if (!activeLeftRailMode && (!activeStyle.isFloating || activePersistent)) return
         cancelAutoCollapseCountdown()
         miniPlayerExpanded = false
+        expandMotionExpanding = false
         if (animated && ValueAnimator.areAnimatorsEnabled()) {
-            animateExpandProgress(target = 0f, durationMs = FloatingBottomNavMotionSpec.COLLAPSE_DURATION_MS)
+            val durationMs = if (activeLeftRailMode) {
+                LEFT_RAIL_COLLAPSE_DURATION_MS
+            } else {
+                FloatingBottomNavMotionSpec.COLLAPSE_DURATION_MS
+            }
+            animateExpandProgress(target = 0f, durationMs = durationMs)
         } else {
             expandAnimator?.cancel()
             expandAnimator = null
@@ -191,7 +270,7 @@ internal class MainBottomChromeController(
     }
 
     fun onMiniPlayerUserInteraction() {
-        if (activeStyle.isFloating && !activePersistent && miniPlayerExpanded) {
+        if ((activeLeftRailMode || (activeStyle.isFloating && !activePersistent)) && miniPlayerExpanded) {
             startAutoCollapseCountdown()
         }
     }
@@ -201,20 +280,29 @@ internal class MainBottomChromeController(
     }
 
     fun onHostResume() {
-        if (activeStyle.isFloating && !activePersistent && miniPlayerExpanded) {
+        if ((activeLeftRailMode || (activeStyle.isFloating && !activePersistent)) && miniPlayerExpanded) {
             startAutoCollapseCountdown()
         }
     }
 
     fun isMiniPlayerRestingVisible(): Boolean =
-        !activeStyle.isFloating || activePersistent || miniPlayerExpanded
+        activeLeftRailMode || !activeStyle.isFloating || activePersistent || miniPlayerExpanded
 
     fun miniPlayerRestingTranslationY(): Float =
-        if (activeStyle.isFloating) 0f else classicMiniOverlapPx
+        if (activeLeftRailMode || activeStyle.isFloating) 0f else classicMiniOverlapPx
 
     fun collectBottomTransitionCompanions(): List<MiniPlayerPageTransition.CompanionTarget> {
         val list = mutableListOf<MiniPlayerPageTransition.CompanionTarget>()
-        if (activeStyle.isFloating) {
+        if (activeLeftRailMode) {
+            if (binding.leftNavRailView.visibility != View.GONE) {
+                list.add(
+                    MiniPlayerPageTransition.CompanionTarget(
+                        binding.leftNavRailView,
+                        MiniPlayerPageTransition.CompanionTarget.Direction.DOWN,
+                    ),
+                )
+            }
+        } else if (activeStyle.isFloating) {
             if (binding.floatingNavView.visibility != View.GONE) {
                 list.add(
                     MiniPlayerPageTransition.CompanionTarget(
@@ -243,6 +331,20 @@ internal class MainBottomChromeController(
     }
 
     fun isTouchingBottomChrome(screenX: Float, screenY: Float): Boolean {
+        if (activeLeftRailMode) {
+            val railHit = binding.leftNavRailView.isTouchingIsland(screenX, screenY)
+            val card = binding.homeMiniPlayer.miniPlayerCard
+            val miniHit = if (card.isVisible && card.width > 0 && card.height > 0) {
+                val loc = IntArray(2)
+                card.getLocationOnScreen(loc)
+                val visibleW = card.visibleWidthPx()
+                screenX >= loc[0] && screenX <= loc[0] + visibleW &&
+                    screenY >= loc[1] && screenY <= loc[1] + card.height
+            } else {
+                false
+            }
+            return railHit || miniHit
+        }
         val navHit = if (activeStyle.isFloating) {
             binding.floatingNavView.isTouchingIsland(screenX, screenY)
         } else {
@@ -259,8 +361,11 @@ internal class MainBottomChromeController(
         cancelAutoCollapseCountdown()
         binding.navigationBar.removeOnLayoutChangeListener(navLayoutListener)
         binding.floatingNavView.removeOnLayoutChangeListener(floatingNavLayoutListener)
+        binding.mainDrawerPage.removeOnLayoutChangeListener(stageLayoutListener)
+        binding.homeMiniPlayer.miniPlayerCard.removeOnLayoutChangeListener(miniCardLayoutListener)
         binding.bottomNavGlassView.bindBackdropSource(null)
         binding.floatingNavView.bindBackdropSource(null, null)
+        binding.leftNavRailView.bindBackdropSource(null, null)
         binding.mainContentBackdrop.onBackdropContentInvalidated = null
     }
 
@@ -397,22 +502,158 @@ internal class MainBottomChromeController(
         }
     }
 
+    private fun applyLeftRailChrome(
+        tapHaptic: Boolean,
+        longPressHaptic: Boolean,
+        dragHaptic: Boolean,
+        modeChanged: Boolean,
+    ) {
+        binding.navigationBar.visibility = View.GONE
+        binding.bottomNavGlassView.visibility = View.GONE
+        binding.bottomNavGlassView.glassProgress = 0f
+        binding.bottomNavGlassView.bindBackdropSource(null)
+        binding.floatingNavView.visibility = View.GONE
+        binding.floatingNavView.bindBackdropSource(null, null)
+
+        val leftDockMarginPx = latestSafeLeftPx + dp(12)
+        val railStartMargin = (leftDockMarginPx - binding.leftNavRailView.shadowHorizontalPaddingPx()).coerceAtLeast(0)
+        val railBottomMargin = (dp(10) - binding.leftNavRailView.shadowVerticalPaddingPx()).coerceAtLeast(0)
+        val railLp = binding.leftNavRailView.layoutParams as? ConstraintLayout.LayoutParams
+        if (railLp != null && (railLp.marginStart != railStartMargin || railLp.bottomMargin != railBottomMargin)) {
+            binding.leftNavRailView.updateLayoutParams<ConstraintLayout.LayoutParams> {
+                marginStart = railStartMargin
+                bottomMargin = railBottomMargin
+            }
+        }
+        if (binding.leftNavRailView.visibility == View.GONE) {
+            binding.leftNavRailView.visibility = View.VISIBLE
+        }
+        binding.leftNavRailView.bindBackdropSource(binding.mainDrawerPage, binding.leftNavRailView)
+        binding.leftNavRailView.configure(
+            tapHapticEnabled = tapHaptic,
+            longPressHapticEnabled = longPressHaptic,
+            dragHapticEnabled = dragHaptic,
+        )
+
+        if (binding.mainContentBackdrop.paddingLeft != 0) {
+            binding.mainContentBackdrop.updatePadding(left = 0)
+        }
+
+        binding.homeMiniPlayer.miniPlayerCollapseHost.visibility = View.GONE
+        binding.homeMiniPlayer.miniPlayerVinylHost.isClickable = true
+        binding.homeMiniPlayer.miniPlayerVinylHost.isFocusable = true
+
+        val miniLp = binding.homeMiniPlayer.root.layoutParams as? ConstraintLayout.LayoutParams
+        val desiredMiniBottomMargin = latestNavBarInsetBottomPx + dp(14)
+        val desiredMiniEndMargin = dp(16)
+        val desiredMaxWidthPx = computeLeftRailMiniPlayerMaxWidthPx()
+        if (miniLp != null && (
+                miniLp.bottomToBottom != ConstraintLayout.LayoutParams.PARENT_ID ||
+                    miniLp.bottomToTop != ConstraintLayout.LayoutParams.UNSET ||
+                    miniLp.horizontalBias != 0f ||
+                    miniLp.bottomMargin != desiredMiniBottomMargin ||
+                    miniLp.marginStart != leftDockMarginPx ||
+                    miniLp.marginEnd != desiredMiniEndMargin ||
+                    miniLp.matchConstraintMaxWidth != desiredMaxWidthPx
+                )
+        ) {
+            binding.homeMiniPlayer.root.updateLayoutParams<ConstraintLayout.LayoutParams> {
+                bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
+                bottomToTop = ConstraintLayout.LayoutParams.UNSET
+                horizontalBias = 0f
+                bottomMargin = desiredMiniBottomMargin
+                marginStart = leftDockMarginPx
+                marginEnd = desiredMiniEndMargin
+                matchConstraintMaxWidth = desiredMaxWidthPx
+            }
+        }
+
+        val transitionActive = !modeChanged && isPageTransitionActive()
+        if (modeChanged) {
+            expandAnimator?.cancel()
+            expandAnimator = null
+            cancelAutoCollapseCountdown()
+            miniPlayerExpanded = false
+            applyLeftRailExpandProgress(0f, pulse = 0f, skipCardTransform = false)
+        } else if (!transitionActive) {
+            applyLeftRailExpandProgress(if (miniPlayerExpanded) 1f else 0f, pulse = 0f, skipCardTransform = false)
+        }
+    }
+
+    private fun resetLeftRailChromeIfNeeded() {
+        if (binding.leftNavRailView.visibility != View.GONE) {
+            binding.leftNavRailView.visibility = View.GONE
+            binding.leftNavRailView.bindBackdropSource(null, null)
+        }
+        if (binding.mainContentBackdrop.paddingLeft != 0) {
+            binding.mainContentBackdrop.updatePadding(left = 0)
+        }
+        binding.homeMiniPlayer.miniPlayerCard.horizontalRevealWidthPx = -1f
+        binding.homeMiniPlayer.miniPlayerCoverProgressRing.visibility = View.GONE
+        binding.homeMiniPlayer.miniPlayerCoverCountdownRing.visibility = View.GONE
+        binding.homeMiniPlayer.miniPlayerCoverCountdownRing.cancelCountdown()
+        binding.homeMiniPlayer.miniPlayerVinylHost.isClickable = false
+        binding.homeMiniPlayer.miniPlayerVinylHost.isFocusable = false
+        binding.homeMiniPlayer.miniPlayerSongTitle.alpha = 1f
+        binding.homeMiniPlayer.miniPlayerPlayHost.alpha = 1f
+        binding.homeMiniPlayer.miniPlayerQueueHost.alpha = 1f
+
+        val defaultMaxWidthPx = resources.getDimensionPixelSize(R.dimen.pm_bottom_chrome_max_width)
+        val miniLp = binding.homeMiniPlayer.root.layoutParams as? ConstraintLayout.LayoutParams
+        if (miniLp != null && (
+                miniLp.bottomToBottom != ConstraintLayout.LayoutParams.UNSET ||
+                    miniLp.horizontalBias != 0.5f ||
+                    miniLp.matchConstraintMaxWidth != defaultMaxWidthPx
+                )
+        ) {
+            binding.homeMiniPlayer.root.updateLayoutParams<ConstraintLayout.LayoutParams> {
+                bottomToBottom = ConstraintLayout.LayoutParams.UNSET
+                horizontalBias = 0.5f
+                matchConstraintMaxWidth = defaultMaxWidthPx
+            }
+        }
+    }
+
+    private fun computeLeftRailMiniPlayerMaxWidthPx(): Int {
+        val stageW = binding.mainDrawerPage.width.takeIf { it > 0 }
+            ?: resources.displayMetrics.widthPixels
+        val minW = resources.getDimensionPixelSize(R.dimen.home_mini_player_height)
+        return (stageW * LEFT_RAIL_MINI_PLAYER_MAX_WIDTH_FRACTION).roundToInt().coerceAtLeast(minW)
+    }
+
+    private fun updateLeftRailMiniPlayerMaxWidth() {
+        val desiredMaxWidthPx = computeLeftRailMiniPlayerMaxWidthPx()
+        val miniLp = binding.homeMiniPlayer.root.layoutParams as? ConstraintLayout.LayoutParams ?: return
+        if (miniLp.matchConstraintMaxWidth != desiredMaxWidthPx) {
+            binding.homeMiniPlayer.root.updateLayoutParams<ConstraintLayout.LayoutParams> {
+                matchConstraintMaxWidth = desiredMaxWidthPx
+            }
+        }
+    }
+
     private fun updateMiniPlayerAnchorIfChanged(
         bottomToTopId: Int,
         bottomMarginPx: Int,
         horizontalMarginPx: Int,
     ) {
+        val defaultMaxWidthPx = resources.getDimensionPixelSize(R.dimen.pm_bottom_chrome_max_width)
         val lp = binding.homeMiniPlayer.root.layoutParams as? ConstraintLayout.LayoutParams ?: return
         if (lp.bottomToTop != bottomToTopId ||
+            lp.bottomToBottom != ConstraintLayout.LayoutParams.UNSET ||
+            lp.horizontalBias != 0.5f ||
             lp.bottomMargin != bottomMarginPx ||
             lp.marginStart != horizontalMarginPx ||
-            lp.marginEnd != horizontalMarginPx
+            lp.marginEnd != horizontalMarginPx ||
+            lp.matchConstraintMaxWidth != defaultMaxWidthPx
         ) {
             binding.homeMiniPlayer.root.updateLayoutParams<ConstraintLayout.LayoutParams> {
                 bottomToTop = bottomToTopId
+                bottomToBottom = ConstraintLayout.LayoutParams.UNSET
+                horizontalBias = 0.5f
                 bottomMargin = bottomMarginPx
                 marginStart = horizontalMarginPx
                 marginEnd = horizontalMarginPx
+                matchConstraintMaxWidth = defaultMaxWidthPx
             }
         }
     }
@@ -421,31 +662,47 @@ internal class MainBottomChromeController(
         expandAnimator?.cancel()
         val start = expandProgress
         if (kotlin.math.abs(target - start) < 0.001f) {
-            applyExpandProgress(target)
+            applyExpandProgress(target, pulse = 0f)
             return
         }
         if (target > 0f && binding.homeMiniPlayer.miniPlayerCard.visibility != View.VISIBLE) {
             binding.homeMiniPlayer.miniPlayerCard.visibility = View.VISIBLE
         }
+        val remainingDistance = kotlin.math.abs(target - start).coerceIn(0.25f, 1f)
+        val effectiveDuration = (durationMs * remainingDistance).roundToLong().coerceAtLeast(180L)
         expandAnimator = ValueAnimator.ofFloat(start, target).apply {
-            duration = durationMs
-            interpolator = PmFloatingBottomNavView.MAC_DOCK_EASE
+            duration = effectiveDuration
+            interpolator = when {
+                activeLeftRailMode && target >= start -> LEFT_RAIL_EXPAND_BEZIER
+                activeLeftRailMode -> LEFT_RAIL_COLLAPSE_BEZIER
+                else -> PmFloatingBottomNavView.MAC_DOCK_EASE
+            }
             addUpdateListener { anim ->
-                applyExpandProgress(anim.animatedValue as Float)
+                val rawT = anim.animatedFraction.coerceIn(0f, 1f)
+                val pulse = sin(rawT.toDouble().pow(0.75) * PI).toFloat()
+                applyExpandProgress(anim.animatedValue as Float, pulse = pulse)
             }
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
                     if (expandAnimator === animation) {
                         expandAnimator = null
                     }
-                    applyExpandProgress(target)
+                    applyExpandProgress(target, pulse = 0f)
                 }
             })
             start()
         }
     }
 
-    private fun applyExpandProgress(rawProgress: Float, skipCardTransform: Boolean = false) {
+    private fun applyExpandProgress(
+        rawProgress: Float,
+        skipCardTransform: Boolean = false,
+        pulse: Float = 0f,
+    ) {
+        if (activeLeftRailMode) {
+            applyLeftRailExpandProgress(rawProgress, pulse = pulse, skipCardTransform = skipCardTransform)
+            return
+        }
         val p = rawProgress.coerceIn(0f, 1f)
         val progressChanged = kotlin.math.abs(p - expandProgress) > 0.0005f
         expandProgress = p
@@ -499,8 +756,67 @@ internal class MainBottomChromeController(
         binding.floatingNavView.setMiniPlayerExpandProgress(p)
     }
 
+    private fun applyLeftRailExpandProgress(
+        rawProgress: Float,
+        pulse: Float,
+        skipCardTransform: Boolean,
+    ) {
+        val p = rawProgress.coerceIn(0f, 1f)
+        expandProgress = p
+        expandMotionPulse = pulse
+
+        val card = binding.homeMiniPlayer.miniPlayerCard
+        if (!skipCardTransform) {
+            if (card.visibility != View.VISIBLE) {
+                card.visibility = View.VISIBLE
+            }
+            card.alpha = 1f
+            card.translationY = 0f
+
+            val cardH = card.height.takeIf { it > 0 } ?: resources.getDimensionPixelSize(R.dimen.home_mini_player_height)
+            val cardW = card.width.takeIf { it > 0 } ?: cardH
+            val collapsedW = cardH.toFloat()
+            val fullW = cardW.toFloat().coerceAtLeast(collapsedW)
+            val revealW = collapsedW + (fullW - collapsedW) * p
+            card.horizontalRevealWidthPx = if (p >= 0.999f) -1f else revealW
+
+            // 以左下角封面正圆中心为锚点，展开时轻微胀大、收起时轻微内收，回落至 1.0，增强灵动感
+            card.pivotX = collapsedW * 0.5f
+            card.pivotY = cardH * 0.5f
+            val scaleDelta = if (expandMotionExpanding) 0.032f * pulse else -0.032f * pulse
+            val scale = 1f + scaleDelta
+            card.scaleX = scale
+            card.scaleY = scale
+
+            val contentAlpha = ((p - 0.14f) / 0.56f).coerceIn(0f, 1f)
+            binding.homeMiniPlayer.miniPlayerSongTitle.alpha = contentAlpha
+            binding.homeMiniPlayer.miniPlayerPlayHost.alpha = contentAlpha
+            binding.homeMiniPlayer.miniPlayerQueueHost.alpha = contentAlpha
+
+            binding.homeMiniPlayer.miniPlayerCoverProgressRing.visibility = View.VISIBLE
+            binding.homeMiniPlayer.miniPlayerCoverCountdownRing.visibility = View.VISIBLE
+            binding.homeMiniPlayer.miniPlayerCoverProgressRing.alpha = (1f - p * 1.45f).coerceIn(0f, 1f)
+            binding.homeMiniPlayer.miniPlayerCoverCountdownRing.alpha = ((p - 0.25f) / 0.75f).coerceIn(0f, 1f)
+
+            binding.homeMiniPlayer.miniPlayerGlassView.samplingTranslationYOffset = 0f
+            binding.homeMiniPlayer.miniPlayerGlassView.notifyBackdropChanged()
+        }
+    }
+
     private fun startAutoCollapseCountdown() {
         cancelAutoCollapseCountdown()
+        if (activeLeftRailMode) {
+            if (!miniPlayerExpanded) return
+            binding.homeMiniPlayer.miniPlayerCoverCountdownRing.startCountdown(
+                durationMs = FloatingBottomNavMotionSpec.AUTO_COLLAPSE_DURATION_MS,
+                onFinished = {
+                    if (activeLeftRailMode && miniPlayerExpanded) {
+                        collapseMiniPlayer(animated = true)
+                    }
+                },
+            )
+            return
+        }
         if (!activeStyle.isFloating || activePersistent || !miniPlayerExpanded) return
         binding.homeMiniPlayer.miniPlayerCollapseRing.startCountdown(
             durationMs = FloatingBottomNavMotionSpec.AUTO_COLLAPSE_DURATION_MS,
@@ -519,10 +835,20 @@ internal class MainBottomChromeController(
 
     private fun cancelAutoCollapseCountdown() {
         binding.homeMiniPlayer.miniPlayerCollapseRing.cancelCountdown()
+        binding.homeMiniPlayer.miniPlayerCoverCountdownRing.cancelCountdown()
         binding.floatingNavView.cancelOrbCollapseCountdown()
     }
 
     private fun publishBottomContentInset() {
+        _leftContentInsetFlow.value = if (activeLeftRailMode) {
+            binding.leftNavRailView.visualIslandWidthPx() + dp(12)
+        } else {
+            0
+        }
+        if (activeLeftRailMode) {
+            _bottomContentInsetFlow.value = latestNavBarInsetBottomPx + dp(24)
+            return
+        }
         if (activeStyle.isFloating) {
             val floatingHeight = binding.floatingNavView.visualIslandHeightPx()
             val baseHeight = floatingHeight + dp(10) + latestNavBarInsetBottomPx
@@ -553,4 +879,14 @@ internal class MainBottomChromeController(
     }
 
     private fun dp(value: Int): Int = (value * density).roundToInt()
+
+    companion object {
+        private const val LEFT_RAIL_MINI_PLAYER_MAX_WIDTH_FRACTION = 0.40f
+        private const val LEFT_RAIL_EXPAND_DURATION_MS = 680L
+        private const val LEFT_RAIL_COLLAPSE_DURATION_MS = 560L
+
+        // 苹果式长尾阻尼缓出贝塞尔曲线：起步柔和、中段顺滑、末尾长减速轻柔落位
+        private val LEFT_RAIL_EXPAND_BEZIER = PathInterpolator(0.22f, 0.92f, 0.16f, 1.0f)
+        private val LEFT_RAIL_COLLAPSE_BEZIER = PathInterpolator(0.25f, 0.90f, 0.20f, 1.0f)
+    }
 }

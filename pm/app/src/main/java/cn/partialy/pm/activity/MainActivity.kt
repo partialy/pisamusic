@@ -105,6 +105,9 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
     override val bottomContentInsetFlow: StateFlow<Int>
         get() = bottomChromeController.bottomContentInsetFlow
 
+    override val leftContentInsetFlow: StateFlow<Int>
+        get() = bottomChromeController.leftContentInsetFlow
+
     @Inject
     lateinit var systemRepository: SystemRepository
 
@@ -466,7 +469,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             if (miniPlayerPage?.prepareNavigation() == false) return@attachClassicBottomNavTab
             showMineContent(animate = true)
         }
-        binding.floatingNavView.onTabSelected = { tab ->
+        val handleFloatingTabSelected: (cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab) -> Unit = { tab ->
             when (tab) {
                 cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab.HOME -> {
                     if (miniPlayerPage?.prepareNavigation() != false) {
@@ -494,6 +497,8 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
                 }
             }
         }
+        binding.floatingNavView.onTabSelected = handleFloatingTabSelected
+        binding.leftNavRailView.onTabSelected = handleFloatingTabSelected
         binding.floatingNavView.onToggleMiniPlayer = {
             if (miniPlayerPage?.prepareNavigation() != false) {
                 bottomChromeController.toggleMiniPlayer()
@@ -508,6 +513,9 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             }
         }
         binding.floatingNavView.onLongPressOpenStyleSettings = {
+            openBottomNavStyleSettings()
+        }
+        binding.leftNavRailView.onLongPressOpenStyleSettings = {
             openBottomNavStyleSettings()
         }
         when (currentTopLevelDestination) {
@@ -719,6 +727,13 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             restingTranslationYProvider = bottomChromeController::miniPlayerRestingTranslationY,
             cardVisibleProvider = bottomChromeController::isMiniPlayerRestingVisible,
             floatingNavView = binding.floatingNavView,
+            leftNavRailView = binding.leftNavRailView,
+            isLeftRailDockModeProvider = bottomChromeController::isLeftRailModeActive,
+            onCoverDockToggleClick = {
+                if (miniPlayerPage?.prepareNavigation() != false) {
+                    bottomChromeController.toggleMiniPlayer()
+                }
+            },
             onUserInteraction = bottomChromeController::onMiniPlayerUserInteraction,
             onCollapseClick = { bottomChromeController.collapseMiniPlayer(animated = true) },
         ).apply {
@@ -1121,6 +1136,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         binding.navMineBadge.text = badgeText
         binding.navMineBadge.isVisible = badgeText.isNotEmpty()
         binding.floatingNavView.setMineBadgeCount(count)
+        binding.leftNavRailView.setMineBadgeCount(count)
     }
 
     private fun bindDrawerSleepTimer(state: SleepTimerState) {
@@ -1165,13 +1181,15 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         binding.root.applySystemBarsInsets { insets ->
             val cutout = ViewCompat.getRootWindowInsets(binding.root)
                 ?.getInsets(WindowInsetsCompat.Type.displayCutout())
+            val safeTop = maxOf(insets.top, cutout?.top ?: 0)
+            val safeLeft = maxOf(insets.left, cutout?.left ?: 0)
             val safeRight = maxOf(insets.right, cutout?.right ?: 0)
-            binding.root.statusBarInsetTop = insets.top
+            binding.root.statusBarInsetTop = safeTop
             binding.navigationBar.updatePadding(bottom = baseBottomNavPadding + insets.bottom)
-            bottomChromeController.updateSystemNavBarInsetBottom(insets.bottom)
+            bottomChromeController.updateSystemSafeInsets(safeLeft, insets.bottom)
             bottomChromeController.sync(isDiscoverActive = isDiscoverContentActive())
             binding.mainDrawerPanel.updatePadding(
-                top = insets.top,
+                top = safeTop,
                 right = safeRight,
                 bottom = insets.bottom,
             )

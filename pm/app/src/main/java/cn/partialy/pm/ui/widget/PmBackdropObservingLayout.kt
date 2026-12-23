@@ -40,4 +40,23 @@ class PmBackdropObservingLayout @JvmOverloads constructor(
         val targetBottom = yOffset + target.height
         return targetBottom >= height - bottomRegionHeightPx
     }
+
+    /**
+     * 零分配判断重绘源是否与容器左侧 [leftRegionWidthPx] 区域存在交集，
+     * 用于横屏左侧导航栏与左下角封面岛的实时玻璃重录。
+     */
+    fun isDescendantIntersectingLeftRegion(target: View, leftRegionWidthPx: Int): Boolean {
+        if (width <= 0 || leftRegionWidthPx <= 0) return false
+        if (target === this) return true
+
+        var xOffset = 0f
+        var current: View? = target
+        while (current != null && current !== this) {
+            xOffset += current.left - current.scrollX + current.translationX
+            current = current.parent as? View ?: return false
+        }
+        if (current !== this) return false
+
+        return xOffset <= leftRegionWidthPx
+    }
 }

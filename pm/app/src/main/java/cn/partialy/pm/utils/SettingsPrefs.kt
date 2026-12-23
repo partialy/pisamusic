@@ -39,6 +39,8 @@ object SettingsPrefs {
     private const val KEY_BOTTOM_NAV_LIQUID_SENSOR_HIGHLIGHT = "bottom_nav_liquid_sensor_highlight"
     private const val KEY_BOTTOM_NAV_CONFIG_VERSION = "bottom_nav_config_version"
     private const val KEY_BOTTOM_NAV_STYLE = "bottom_nav_style"
+    private const val KEY_LANDSCAPE_NAV_POSITION = "landscape_nav_position"
+    private const val KEY_LANDSCAPE_IMMERSIVE_FULLSCREEN = "landscape_immersive_fullscreen"
     private const val KEY_BOTTOM_NAV_COVER_POSITION = "bottom_nav_cover_position"
     private const val KEY_FLOATING_NAV_MINI_PLAYER_PERSISTENT = "floating_nav_mini_player_persistent"
     private const val KEY_BOTTOM_NAV_COVER_OPEN_PLAYER_MODE = "bottom_nav_cover_open_player_mode"
@@ -116,6 +118,18 @@ object SettingsPrefs {
         companion object {
             fun fromPrefValue(value: Int): BottomNavStyle =
                 values().firstOrNull { it.prefValue == value } ?: SingleIsland
+        }
+    }
+
+    enum class LandscapeNavPosition(val prefValue: Int) {
+        Bottom(0),
+        Left(1),
+
+        ;
+
+        companion object {
+            fun fromPrefValue(value: Int): LandscapeNavPosition =
+                values().firstOrNull { it.prefValue == value } ?: Bottom
         }
     }
 
@@ -493,6 +507,22 @@ object SettingsPrefs {
         val shared = prefs(context)
         migrateBottomNavConfig(shared)
         shared.edit().putInt(KEY_BOTTOM_NAV_STYLE, style.prefValue).apply()
+    }
+
+    fun getLandscapeNavPosition(context: Context): LandscapeNavPosition {
+        val value = prefs(context).getInt(KEY_LANDSCAPE_NAV_POSITION, LandscapeNavPosition.Bottom.prefValue)
+        return LandscapeNavPosition.fromPrefValue(value)
+    }
+
+    fun setLandscapeNavPosition(context: Context, position: LandscapeNavPosition) {
+        prefs(context).edit().putInt(KEY_LANDSCAPE_NAV_POSITION, position.prefValue).apply()
+    }
+
+    fun isLandscapeImmersiveFullscreenEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_LANDSCAPE_IMMERSIVE_FULLSCREEN, false)
+
+    fun setLandscapeImmersiveFullscreenEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_LANDSCAPE_IMMERSIVE_FULLSCREEN, enabled).apply()
     }
 
     fun getBottomNavCoverPosition(context: Context): BottomNavCoverPosition {

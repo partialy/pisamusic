@@ -217,6 +217,14 @@
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintWidth_max="@dimen/pm_bottom_chrome_max_width" />
 
+            <cn.partialy.pm.ui.widget.PmLeftNavRailView
+                android:id="@+id/leftNavRailView"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:visibility="gone"
+                app:layout_constraintBottom_toTopOf="@id/homeMiniPlayer"
+                app:layout_constraintStart_toStartOf="parent" />
+
             <include
                 android:id="@+id/homeMiniPlayer"
                 layout="@layout/home_mini_player"
