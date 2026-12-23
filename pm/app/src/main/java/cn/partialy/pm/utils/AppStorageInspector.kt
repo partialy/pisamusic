@@ -22,6 +22,7 @@ object AppStorageInspector {
     data class AppCacheBreakdown(
         val phone: PhoneStorage,
         val songCacheBytes: Long,
+        val imageCacheBytes: Long = 0L,
         val lyricCacheBytes: Long,
         val downloadedBytes: Long,
         val downloadedAudioCount: Int,
@@ -31,11 +32,17 @@ object AppStorageInspector {
         val localMediaBytes: Long = 0,
     ) {
         val appUsageBytes: Long
-            get() = songCacheBytes + lyricCacheBytes + downloadedBytes + stagingBytes + repairBytes + localMediaBytes
+            get() = songCacheBytes + imageCacheBytes + lyricCacheBytes + downloadedBytes + stagingBytes + repairBytes + localMediaBytes
     }
 
     /** 歌曲缓存大小由 [PlaybackMediaCache] 的 facade 提供，避免扫描无关缓存目录。 */
-    fun compute(context: Context, songCacheBytes: Long, tasks: List<DownloadTask>, localMediaBytes: Long = 0): AppCacheBreakdown {
+    fun compute(
+        context: Context,
+        songCacheBytes: Long,
+        tasks: List<DownloadTask>,
+        localMediaBytes: Long = 0,
+        imageCacheBytes: Long = 0L,
+    ): AppCacheBreakdown {
         val phone = queryPhoneStorage()
         var downloadedBytes = 0L
         var downloadedCount = 0
@@ -63,6 +70,7 @@ object AppStorageInspector {
         return AppCacheBreakdown(
             phone = phone,
             songCacheBytes = songCacheBytes.coerceAtLeast(0L),
+            imageCacheBytes = imageCacheBytes.coerceAtLeast(0L),
             lyricCacheBytes = lyricBytes + indexedLyricBytes,
             downloadedBytes = downloadedBytes,
             downloadedAudioCount = downloadedCount,

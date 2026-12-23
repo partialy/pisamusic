@@ -30,9 +30,8 @@ import javax.inject.Inject
 @androidx.media3.common.util.UnstableApi
 class App : Application(), coil.ImageLoaderFactory {
 
-    override fun newImageLoader(): coil.ImageLoader = coil.ImageLoader.Builder(this)
-        .okHttpClient(cn.partialy.pm.logging.network.imageDiagnosticClient)
-        .build()
+    override fun newImageLoader(): coil.ImageLoader =
+        cn.partialy.pm.utils.imagecache.PmImageCache.imageLoader(this)
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 

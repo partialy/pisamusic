@@ -36,6 +36,7 @@ import cn.partialy.pm.ui.settings.StorageRingMath
 import cn.partialy.pm.utils.AppStorageInspector
 import cn.partialy.pm.utils.AppStorageInspector.AppCacheBreakdown
 import cn.partialy.pm.utils.SettingsPrefs
+import cn.partialy.pm.utils.imagecache.PmImageCache
 import com.google.android.material.textfield.TextInputEditText
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
@@ -63,6 +64,7 @@ class CacheManagementActivity : BaseActivity() {
     private var refreshedBinding: ActivityCacheManagementRefreshedBinding? = null
 
     private lateinit var songRow: CategoryRowViews
+    private lateinit var imageRow: CategoryRowViews
     private lateinit var lyricRow: CategoryRowViews
     private lateinit var localMediaRow: CategoryRowViews
     private lateinit var requestRow: CategoryRowViews
@@ -97,6 +99,7 @@ class CacheManagementActivity : BaseActivity() {
         refreshedBinding = rb
         setDrawerContentView(rb.root, savedInstanceState)
         songRow = CategoryRowViews.fromFlat(rb.cardSongCache)
+        imageRow = CategoryRowViews.fromFlat(rb.cardImageCache)
         lyricRow = CategoryRowViews.fromFlat(rb.cardLyricCache)
         localMediaRow = CategoryRowViews.fromFlat(rb.cardLocalMedia)
         requestRow = CategoryRowViews.fromFlat(rb.cardRequestCache)
@@ -109,6 +112,7 @@ class CacheManagementActivity : BaseActivity() {
         rb.btnCleanAll.setOnClickListener { confirmCleanAllRuntimeCaches() }
 
         bindRowIcon(songRow, R.drawable.ic_audio_quality_24, SettingsTone.SKY)
+        bindRowIcon(imageRow, R.drawable.ic_image_24, SettingsTone.SKY)
         bindRowIcon(lyricRow, R.drawable.ic_lyric_setting, SettingsTone.VIOLET)
         bindRowIcon(requestRow, R.drawable.ic_lighting_24, SettingsTone.AMBER)
         bindRowIcon(localMediaRow, R.drawable.ic_image_24, SettingsTone.ROSE)
@@ -118,6 +122,7 @@ class CacheManagementActivity : BaseActivity() {
         rb.legendDownloadedRow.setOnClickListener { band?.locate(R.id.cardDownloaded) }
         rb.legendRequestRow.setOnClickListener { band?.locate(R.id.cardRequestCache) }
         rb.legendLyricRow.setOnClickListener { band?.locate(R.id.cardLyricCache) }
+        rb.legendImageRow.setOnClickListener { band?.locate(R.id.cardImageCache) }
         rb.legendLocalMediaRow.setOnClickListener { band?.locate(R.id.cardLocalMedia) }
 
         setupCategoryRows()
@@ -205,18 +210,22 @@ class CacheManagementActivity : BaseActivity() {
         }
 
         songRow.btnManage.visibility = View.VISIBLE
+        imageRow.btnManage.visibility = View.GONE
         lyricRow.btnManage.visibility = View.GONE
         downloadedRow.btnManage.visibility = View.VISIBLE
         songRow.btnManage.text = getString(R.string.cache_action_set_limit)
 
         songRow.title.text = getString(R.string.cache_category_song)
         songRow.desc.text = getString(R.string.cache_desc_song)
+        imageRow.title.text = getString(R.string.cache_category_image)
+        imageRow.desc.text = getString(R.string.cache_desc_image)
         lyricRow.title.text = getString(R.string.cache_category_lyric)
         lyricRow.desc.text = getString(R.string.cache_desc_lyric)
         downloadedRow.title.text = getString(R.string.cache_category_downloaded)
         downloadedRow.desc.text = getString(R.string.cache_desc_downloaded)
 
         songRow.btnClean.setOnClickListener { confirmCleanSongCache() }
+        imageRow.btnClean.setOnClickListener { confirmCleanImageCache() }
         songRow.btnManage.setOnClickListener { showSongCacheLimitDialog() }
         (songRow.btnManage.parent as? LinearLayout)?.let { parent ->
             val button = TextView(this).apply {
@@ -276,11 +285,13 @@ class CacheManagementActivity : BaseActivity() {
             }
             val data = withContext(Dispatchers.IO) {
                 val songCacheBytes = playbackMediaCache.snapshot().usedBytes
+                val imageCacheBytes = PmImageCache.snapshot(this@CacheManagementActivity).usedBytes
                 AppStorageInspector.compute(
-                    this@CacheManagementActivity,
-                    songCacheBytes,
-                    downloadTasks.tasks.value,
-                    local?.totalBytes ?: 0L,
+                    context = this@CacheManagementActivity,
+                    songCacheBytes = songCacheBytes,
+                    tasks = downloadTasks.tasks.value,
+                    localMediaBytes = local?.totalBytes ?: 0L,
+                    imageCacheBytes = imageCacheBytes,
                 )
             }
             val requestStatus = requestCache.status()
@@ -319,7 +330,7 @@ class CacheManagementActivity : BaseActivity() {
     private fun applyBreakdown(b: AppCacheBreakdown, requestCacheBytes: Long) {
         val total = b.phone.totalBytes
         val combinedAppBytes = b.appUsageBytes + requestCacheBytes.coerceAtLeast(0L)
-        val cleanableBytes = b.songCacheBytes + b.lyricCacheBytes + requestCacheBytes.coerceAtLeast(0L)
+        val cleanableBytes = b.songCacheBytes + b.imageCacheBytes + b.lyricCacheBytes + requestCacheBytes.coerceAtLeast(0L)
         lastRuntimeCleanableBytes = cleanableBytes
 
         refreshedBinding?.let { rb ->
@@ -344,6 +355,11 @@ class CacheManagementActivity : BaseActivity() {
                     id = "lyric",
                     bytes = b.lyricCacheBytes,
                     color = ContextCompat.getColor(this, R.color.settings_storage_seg_lyric),
+                ),
+                StorageRingMath.SegmentInput(
+                    id = "image",
+                    bytes = b.imageCacheBytes,
+                    color = ContextCompat.getColor(this, R.color.settings_storage_seg_image),
                 ),
                 StorageRingMath.SegmentInput(
                     id = "local_media",
@@ -380,6 +396,7 @@ class CacheManagementActivity : BaseActivity() {
             rb.legendDownloadedSize.text = AppStorageInspector.formatSize(b.downloadedBytes)
             rb.legendRequestSize.text = AppStorageInspector.formatSize(requestCacheBytes.coerceAtLeast(0L))
             rb.legendLyricSize.text = AppStorageInspector.formatSize(b.lyricCacheBytes)
+            rb.legendImageSize.text = AppStorageInspector.formatSize(b.imageCacheBytes)
             rb.legendLocalMediaSize.text = AppStorageInspector.formatSize(b.localMediaBytes)
             rb.legendLocalMediaRow.visibility = if (b.localMediaBytes > 0L) View.VISIBLE else View.GONE
         }
@@ -392,6 +409,7 @@ class CacheManagementActivity : BaseActivity() {
         } else {
             getString(R.string.cache_limit_current, currentLimitMb)
         }
+        imageRow.size.text = AppStorageInspector.formatSize(b.imageCacheBytes)
         lyricRow.size.text = AppStorageInspector.formatSize(b.lyricCacheBytes)
         downloadedRow.size.text = AppStorageInspector.formatSize(b.downloadedBytes)
         downloadedRow.extra.visibility = View.VISIBLE
@@ -422,6 +440,7 @@ class CacheManagementActivity : BaseActivity() {
                 lifecycleScope.launch {
                     withContext(Dispatchers.IO) {
                         playbackMediaCache.clear()
+                        PmImageCache.clear(this@CacheManagementActivity)
                         AppStorageInspector.clearLyricCache(this@CacheManagementActivity)
                     }
                     runCatching { requestCache.clear(null) }
@@ -522,6 +541,25 @@ class CacheManagementActivity : BaseActivity() {
                 lifecycleScope.launch {
                     withContext(Dispatchers.IO) {
                         playbackMediaCache.clear()
+                    }
+                    hasRenderedRing = false
+                    loadStats()
+                }
+            },
+        )
+    }
+
+    private fun confirmCleanImageCache() {
+        PmMinimalDialog.show(
+            context = this,
+            title = getString(R.string.cache_confirm_title),
+            message = getString(R.string.cache_confirm_image),
+            cancelText = getString(R.string.cancel),
+            confirmText = getString(R.string.dialog_ok),
+            onConfirm = {
+                lifecycleScope.launch {
+                    withContext(Dispatchers.IO) {
+                        PmImageCache.clear(this@CacheManagementActivity)
                     }
                     hasRenderedRing = false
                     loadStats()

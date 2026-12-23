@@ -37,9 +37,6 @@ object AppModule {
     @Provides
     @Singleton
     fun provideImageLoader(@ApplicationContext context: Context): ImageLoader {
-        return ImageLoader.Builder(context)
-            .crossfade(true)
-            .okHttpClient(cn.partialy.pm.logging.network.imageDiagnosticClient)
-            .build()
+        return cn.partialy.pm.utils.imagecache.PmImageCache.imageLoader(context)
     }
 }

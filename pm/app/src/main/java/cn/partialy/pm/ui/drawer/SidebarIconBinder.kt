@@ -22,20 +22,8 @@ import java.util.Locale
  */
 object SidebarIconBinder {
 
-    @Volatile
-    private var svgImageLoader: ImageLoader? = null
-
-    private fun imageLoader(context: Context): ImageLoader {
-        return svgImageLoader ?: synchronized(this) {
-            svgImageLoader ?: ImageLoader.Builder(context.applicationContext)
-                .okHttpClient(cn.partialy.pm.logging.network.imageDiagnosticClient)
-                .components {
-                    add(SvgDecoder.Factory())
-                }
-                .build()
-                .also { svgImageLoader = it }
-        }
-    }
+    private fun imageLoader(context: Context): ImageLoader =
+        cn.partialy.pm.utils.imagecache.PmImageCache.imageLoader(context)
 
     fun bindListIcon(imageView: ImageView, item: SidebarMenuItemDto) {
         bindIconSpec(

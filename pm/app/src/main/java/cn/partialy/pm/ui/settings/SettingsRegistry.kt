@@ -105,6 +105,7 @@ internal object SettingsRegistry {
                 destination = page, targetView = view, keywords = aliases)
         }
         deep(CacheManagementActivity::class.java, R.string.settings_storage_title, R.id.cardSongCache, R.string.cache_category_song, "音频缓存 清理 容量")
+        deep(CacheManagementActivity::class.java, R.string.settings_storage_title, R.id.cardImageCache, R.string.cache_category_image, "封面 图片缓存 清理 容量")
         deep(CacheManagementActivity::class.java, R.string.settings_storage_title, R.id.cardLyricCache, R.string.cache_category_lyric, "清理")
         deep(CacheManagementActivity::class.java, R.string.settings_storage_title, R.id.cardLocalMedia, R.string.cache_category_local_media, if (ReleaseFeatures.LOCAL_MEDIA_BATCH_MATCH) "批量词图 歌词 封面 清理 任务" else "歌词 封面 清理")
         deep(CacheManagementActivity::class.java, R.string.settings_storage_title, R.id.cardRequestCache, R.string.cache_category_request, "请求缓存 搜索 歌单 清理 容量")

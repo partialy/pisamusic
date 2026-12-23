@@ -32,12 +32,13 @@
     <string name="settings_storage_leg_download">下载</string>
     <string name="settings_storage_leg_request">请求</string>
     <string name="settings_storage_leg_lyric">歌词</string>
+    <string name="settings_storage_leg_image">图片</string>
     <string name="settings_storage_leg_local_media">词图</string>
     <string name="settings_storage_group_runtime">运行缓存</string>
     <string name="settings_storage_group_runtime_extra">清理不影响收藏与歌单</string>
     <string name="settings_storage_group_persistent">本地持久化资源</string>
     <string name="settings_storage_clean_all_title">一键释放全部运行缓存</string>
-    <string name="settings_storage_clean_all_msg">将清理歌曲缓存、歌词缓存与请求缓存共 %1$s，已下载音乐、本地词图与个人收藏均不受影响。</string>
+    <string name="settings_storage_clean_all_msg">将清理歌曲缓存、图片缓存、歌词缓存与请求缓存共 %1$s，已下载音乐、本地词图与个人收藏均不受影响。</string>
     <string name="settings_storage_clean_all_empty">当前没有可释放的运行缓存</string>
     <string name="settings_storage_clean_all_done">已释放 %1$s 运行缓存</string>
 
