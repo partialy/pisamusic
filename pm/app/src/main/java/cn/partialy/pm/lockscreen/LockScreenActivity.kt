@@ -105,6 +105,7 @@ class LockScreenActivity : AppCompatActivity() {
 
     private var currentConfig = LockScreenConfig()
     private var currentSongKey: String? = null
+    private var lastSongQueueIndex: Int = -1
     private var currentLyricContent: LyricContent = LyricContent.noLyrics()
     private var lyricLoadJob: Job? = null
 
@@ -297,8 +298,18 @@ class LockScreenActivity : AppCompatActivity() {
         )
 
         binding.playPauseButton.setOnClickListener { musicController.togglePlayPause() }
-        binding.previousButton.setOnClickListener { musicController.previous(auto = false) }
-        binding.nextButton.setOnClickListener { musicController.next(auto = false) }
+        binding.previousButton.setOnClickListener {
+            if (::titleSwipeSwitchController.isInitialized) {
+                titleSwipeSwitchController.hintSongChangeDirection(AppleTitleSwipeSwitchController.RollDirection.DOWN)
+            }
+            musicController.previous(auto = false)
+        }
+        binding.nextButton.setOnClickListener {
+            if (::titleSwipeSwitchController.isInitialized) {
+                titleSwipeSwitchController.hintSongChangeDirection(AppleTitleSwipeSwitchController.RollDirection.UP)
+            }
+            musicController.next(auto = false)
+        }
         binding.loveButton.setOnClickListener {
             val song = musicController.currentSong.value ?: return@setOnClickListener
             loveManager.toggleLikeStatus(song)
@@ -591,10 +602,34 @@ class LockScreenActivity : AppCompatActivity() {
         val hadPrevious = currentSongKey != null
         val key = songIdentityKey(song)
         currentSongKey = key
-        binding.coverSongTitle.text = song.name
-        binding.coverArtistText.text = song.artist
-        binding.lyricsSongTitle?.text = song.name
-        binding.lyricsArtistText?.text = song.artist
+
+        val currentIdx = musicController.currentIndex.value
+        val totalCount = musicController.playList.value.size
+        val fallbackDirection = AppleTitleSwipeSwitchController.resolveRollDirection(
+            previousIndex = lastSongQueueIndex,
+            currentIndex = currentIdx,
+            totalCount = totalCount,
+        )
+        if (currentIdx >= 0) {
+            lastSongQueueIndex = currentIdx
+        }
+
+        val applyText: () -> Unit = {
+            binding.coverSongTitle.text = song.name
+            binding.coverArtistText.text = song.artist
+            binding.lyricsSongTitle?.text = song.name
+            binding.lyricsArtistText?.text = song.artist
+        }
+
+        if (songChanged && hadPrevious && ::titleSwipeSwitchController.isInitialized) {
+            titleSwipeSwitchController.transitionSongText(
+                secondaryContainer = binding.lyricsSongTextContainer,
+                fallbackDirection = fallbackDirection,
+                applyNewContent = applyText,
+            )
+        } else {
+            applyText()
+        }
 
         coverRequestBinder.bind(song, crossfade = songChanged && hadPrevious)
         val bgKey = if (song.type == SongType.LOCAL) "$key:cover:$coverVersion" else key

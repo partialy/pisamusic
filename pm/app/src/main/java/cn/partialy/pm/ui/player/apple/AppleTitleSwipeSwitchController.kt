@@ -3,6 +3,10 @@ package cn.partialy.pm.ui.player.apple
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Rect
+import android.graphics.drawable.BitmapDrawable
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -11,14 +15,15 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.animation.PathInterpolator
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.sign
 
 /**
- * 类 Apple Music 播放页 / 锁屏页大封面态「左右滑动标题+歌手区切歌」控制器：
- * - 仅平移 [container] 的直接子 View，并保持 [container] 自身边界裁剪，绝不遮挡右侧「更多」按钮；
- * - 拖动过程施加非线性橡皮筋阻尼，提供细腻的跟手拉扯感；
- * - 拉扯距离超过容器宽度 30% 时轻震提示，松手后沿滑动方向滑出淡出、触发切歌并从反方向丝滑滑入；
- * - 未超过 30% 或当前无切歌权限时，松手弹性回弹复位。
+ * 类 Apple Music 播放页 / 锁屏页标题与歌手区交互及切歌动效控制器：
+ * - 大封面态支持左右滑动标题+歌手区切歌（非线性橡皮筋阻尼，过 30% 切换，否则回弹）；
+ * - 其他切歌途径（上下首按钮、3D 画廊、播放队列、自动切歌等）自动播放「真·滚筒交接」动效：
+ *   旧文字快照顺滑移出淡出 + 新文字反方向移入淡入，带上下首方向感知与歌名/歌手 40ms 错峰，
+ *   并在水平滑动切歌时自动抑制避免双重动画。
  */
 internal class AppleTitleSwipeSwitchController(
     private val container: ViewGroup,
@@ -32,6 +37,20 @@ internal class AppleTitleSwipeSwitchController(
         NEXT,
     }
 
+    enum class RollDirection {
+        /** 下一首 / 顺向：旧字上出，新字下进 */
+        UP,
+        /** 上一首 / 逆向：旧字下出，新字上进 */
+        DOWN,
+    }
+
+    private data class SnapshotLayer(
+        val child: View,
+        val drawable: BitmapDrawable,
+        val bitmap: Bitmap,
+        val baseBounds: Rect,
+    )
+
     private val density = container.resources.displayMetrics.density
     private val touchSlopPx = ViewConfiguration.get(container.context).scaledTouchSlop.toFloat()
     private val minSpanPx = MIN_SWIPE_SPAN_DP * density
@@ -40,6 +59,8 @@ internal class AppleTitleSwipeSwitchController(
     private val reboundInterpolator = PathInterpolator(0.22f, 1.12f, 0.36f, 1f)
     private val exitInterpolator = PathInterpolator(0.40f, 0f, 1f, 1f)
     private val enterInterpolator = PathInterpolator(0.18f, 0.92f, 0.28f, 1f)
+    private val rollOutInterpolator = PathInterpolator(0.32f, 0f, 0.65f, 1f)
+    private val rollInInterpolator = PathInterpolator(0.18f, 0.90f, 0.28f, 1f)
 
     private var tracking = false
     private var dragging = false
@@ -50,8 +71,18 @@ internal class AppleTitleSwipeSwitchController(
     private var currentVisualTx = 0f
     private var currentVisualAlpha = 1f
     private var crossedThresholdHaptic = false
+    private var suppressRollUntilElapsedMs = 0L
+    private var hintedRollDirection: RollDirection? = null
+    private var hintedRollUntilElapsedMs = 0L
+
     private var activeAnimator: ValueAnimator? = null
     private var pendingEnterAnimator: ValueAnimator? = null
+    private var rollAnimator: ValueAnimator? = null
+    private var rollTargetContainer: ViewGroup? = null
+    private var rollOverlayHost: ViewGroup? = null
+    private var rollTargetPrevClipChildren: Boolean = true
+    private var rollTargetPrevClipToPadding: Boolean = true
+    private val rollSnapshots = mutableListOf<SnapshotLayer>()
 
     val isDragging: Boolean get() = dragging
 
@@ -130,6 +161,131 @@ internal class AppleTitleSwipeSwitchController(
         return false
     }
 
+    /** 显式提示下一次外部切歌的滚筒方向（如点击上一首/下一首按钮）。 */
+    fun hintSongChangeDirection(direction: RollDirection) {
+        hintedRollDirection = direction
+        hintedRollUntilElapsedMs = SystemClock.elapsedRealtime() + DIRECTION_HINT_WINDOW_MS
+    }
+
+    /**
+     * 真·滚筒交接更新歌名与歌手文字：
+     * - 在 [applyNewContent] 改写 TextView 之前先抓拍旧文字快照，交由父级 ViewOverlay 顺滑退场；
+     * - 再写入新文字从反方向错峰滑入，歌名先动、歌手行延迟 ~40ms 跟进，彻底无原位闪暗感；
+     * - 若本次切歌源自本控制器的水平滑动切歌，则自动消费抑制标记并仅静默执行 [applyNewContent]。
+     */
+    fun transitionSongText(
+        secondaryContainer: ViewGroup? = null,
+        fallbackDirection: RollDirection = RollDirection.UP,
+        applyNewContent: () -> Unit,
+    ) {
+        val now = SystemClock.elapsedRealtime()
+        val fromSwipe = dragging ||
+            activeAnimator != null ||
+            pendingEnterAnimator != null ||
+            now < suppressRollUntilElapsedMs
+        suppressRollUntilElapsedMs = 0L
+
+        val direction = if (now < hintedRollUntilElapsedMs && hintedRollDirection != null) {
+            hintedRollDirection!!
+        } else {
+            fallbackDirection
+        }
+        hintedRollDirection = null
+        hintedRollUntilElapsedMs = 0L
+
+        if (fromSwipe || !ValueAnimator.areAnimatorsEnabled()) {
+            applyNewContent()
+            return
+        }
+
+        val target = when {
+            container.isShown && container.width > 0 && container.height > 0 -> container
+            secondaryContainer != null && secondaryContainer.isShown &&
+                secondaryContainer.width > 0 && secondaryContainer.height > 0 -> secondaryContainer
+            else -> {
+                applyNewContent()
+                return
+            }
+        }
+        val overlayHost = target.parent as? ViewGroup ?: run {
+            applyNewContent()
+            return
+        }
+
+        cancelRollAnimator()
+
+        val captured = captureSnapshots(target, overlayHost)
+        // 先抓取旧文字快照，再写入新歌文案
+        applyNewContent()
+
+        if (captured.isEmpty()) return
+
+        rollTargetContainer = target
+        rollOverlayHost = overlayHost
+        rollTargetPrevClipChildren = target.clipChildren
+        rollTargetPrevClipToPadding = target.clipToPadding
+        target.clipChildren = false
+        target.clipToPadding = false
+
+        rollSnapshots.addAll(captured)
+        captured.forEach { layer ->
+            layer.drawable.bounds = Rect(layer.baseBounds)
+            layer.drawable.alpha = 255
+            overlayHost.overlay.add(layer.drawable)
+            layer.child.translationY = 0f
+            layer.child.alpha = 0f
+        }
+
+        // UP（下一首）：旧字向上移出(-1)，新字从下方移入(+1)；DOWN（上一首）相反
+        val dirSign = if (direction == RollDirection.UP) 1f else -1f
+        val distancePx = ROLL_DISTANCE_DP * density
+
+        val applyFrame: (Float) -> Unit = { globalP ->
+            for (index in rollSnapshots.indices) {
+                val layer = rollSnapshots[index]
+                val rowP = computeStaggeredRowProgress(globalP, index)
+                val outRaw = (rowP / ROLL_OUT_END_FRACTION).coerceIn(0f, 1f)
+                val outEased = rollOutInterpolator.getInterpolation(outRaw)
+                val outOffsetY = (-dirSign * distancePx * outEased).roundToInt()
+                layer.drawable.setBounds(
+                    layer.baseBounds.left,
+                    layer.baseBounds.top + outOffsetY,
+                    layer.baseBounds.right,
+                    layer.baseBounds.bottom + outOffsetY,
+                )
+                layer.drawable.alpha = ((1f - outEased) * 255f).roundToInt().coerceIn(0, 255)
+
+                val inRaw = ((rowP - ROLL_IN_START_FRACTION) / (1f - ROLL_IN_START_FRACTION)).coerceIn(0f, 1f)
+                val inEased = rollInInterpolator.getInterpolation(inRaw)
+                layer.child.translationY = dirSign * distancePx * (1f - inEased)
+                layer.child.alpha = inEased
+            }
+        }
+
+        applyFrame(0f)
+
+        rollAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = ROLL_TOTAL_DURATION_MS
+            addUpdateListener { anim ->
+                applyFrame(anim.animatedValue as Float)
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                private var cancelled = false
+                override fun onAnimationCancel(animation: Animator) {
+                    cancelled = true
+                }
+
+                override fun onAnimationEnd(animation: Animator) {
+                    rollAnimator = null
+                    if (!cancelled) {
+                        clearRollState()
+                    }
+                }
+            })
+            start()
+        }
+    }
+
     /** 立即复位（用于竖屏封面→歌词飞行转场前或布局切换）。 */
     fun resetImmediate() {
         val wasDragging = dragging
@@ -143,6 +299,61 @@ internal class AppleTitleSwipeSwitchController(
 
     fun release() {
         resetImmediate()
+    }
+
+    private fun captureSnapshots(target: ViewGroup, overlayHost: ViewGroup): List<SnapshotLayer> {
+        val result = mutableListOf<SnapshotLayer>()
+        val targetLeft = target.left
+        val targetTop = target.top
+        for (i in 0 until target.childCount) {
+            val child = target.getChildAt(i)
+            if (child.visibility != View.VISIBLE || child.width <= 0 || child.height <= 0) continue
+            val bmp = runCatching {
+                Bitmap.createBitmap(child.width, child.height, Bitmap.Config.ARGB_8888)
+            }.getOrNull() ?: continue
+            val canvas = Canvas(bmp)
+            child.draw(canvas)
+            val drawable = BitmapDrawable(overlayHost.resources, bmp)
+            val bounds = Rect(
+                targetLeft + child.left,
+                targetTop + child.top,
+                targetLeft + child.right,
+                targetTop + child.bottom,
+            )
+            result += SnapshotLayer(
+                child = child,
+                drawable = drawable,
+                bitmap = bmp,
+                baseBounds = bounds,
+            )
+        }
+        return result
+    }
+
+    private fun clearRollState() {
+        val overlayHost = rollOverlayHost
+        val target = rollTargetContainer
+        for (layer in rollSnapshots) {
+            overlayHost?.overlay?.remove(layer.drawable)
+            if (!layer.bitmap.isRecycled) {
+                layer.bitmap.recycle()
+            }
+            layer.child.translationY = 0f
+            layer.child.alpha = 1f
+        }
+        rollSnapshots.clear()
+        if (target != null) {
+            target.clipChildren = if (target === container) true else rollTargetPrevClipChildren
+            target.clipToPadding = if (target === container) true else rollTargetPrevClipToPadding
+        }
+        rollTargetContainer = null
+        rollOverlayHost = null
+    }
+
+    private fun cancelRollAnimator() {
+        rollAnimator?.cancel()
+        rollAnimator = null
+        clearRollState()
     }
 
     private fun cancelAndRebound() {
@@ -204,6 +415,7 @@ internal class AppleTitleSwipeSwitchController(
 
     private fun animateSwitchTransition(direction: Direction, spanPx: Float) {
         cancelAnimators()
+        suppressRollUntilElapsedMs = SystemClock.elapsedRealtime() + SWIPE_ROLL_SUPPRESS_WINDOW_MS
         // 立即触发切歌，减少音频响应延迟
         onSwitch(direction)
 
@@ -277,6 +489,7 @@ internal class AppleTitleSwipeSwitchController(
         for (i in 0 until container.childCount) {
             val child = container.getChildAt(i)
             child.translationX = tx
+            child.translationY = 0f
             child.alpha = alpha
         }
     }
@@ -303,6 +516,7 @@ internal class AppleTitleSwipeSwitchController(
         activeAnimator = null
         pendingEnterAnimator?.cancel()
         pendingEnterAnimator = null
+        cancelRollAnimator()
     }
 
     private fun resetTracking() {
@@ -322,6 +536,41 @@ internal class AppleTitleSwipeSwitchController(
         private const val REBOUND_DURATION_MS = 320L
         private const val EXIT_DURATION_MS = 150L
         private const val ENTER_DURATION_MS = 260L
+
+        private const val ROLL_DISTANCE_DP = 13f
+        private const val ROLL_TOTAL_DURATION_MS = 360L
+        private const val ROLL_ROW_STAGGER_FRACTION = 0.11f
+        private const val ROLL_ROW_WINDOW_FRACTION = 0.89f
+        private const val ROLL_OUT_END_FRACTION = 0.56f
+        private const val ROLL_IN_START_FRACTION = 0.14f
+        private const val SWIPE_ROLL_SUPPRESS_WINDOW_MS = 1200L
+        private const val DIRECTION_HINT_WINDOW_MS = 1500L
+
+        /**
+         * 计算错峰行的局部进度：
+         * - 第 0 行（歌名）：0.00 -> 0.89；
+         * - 第 1 行（歌手）：0.11 -> 1.00（延迟 ~40ms 跟进）。
+         */
+        internal fun computeStaggeredRowProgress(globalProgress: Float, rowIndex: Int): Float {
+            val delay = if (rowIndex <= 0) 0f else ROLL_ROW_STAGGER_FRACTION
+            return ((globalProgress - delay) / ROLL_ROW_WINDOW_FRACTION).coerceIn(0f, 1f)
+        }
+
+        /** 根据切歌前后队列索引推断滚筒方向（含列表首尾循环边界）。 */
+        internal fun resolveRollDirection(
+            previousIndex: Int,
+            currentIndex: Int,
+            totalCount: Int,
+        ): RollDirection {
+            if (previousIndex < 0 || currentIndex < 0 || previousIndex == currentIndex) {
+                return RollDirection.UP
+            }
+            if (totalCount > 2) {
+                if (previousIndex == totalCount - 1 && currentIndex == 0) return RollDirection.UP
+                if (previousIndex == 0 && currentIndex == totalCount - 1) return RollDirection.DOWN
+            }
+            return if (currentIndex < previousIndex) RollDirection.DOWN else RollDirection.UP
+        }
 
         /**
          * iOS 风格渐进橡皮筋阻尼映射：
