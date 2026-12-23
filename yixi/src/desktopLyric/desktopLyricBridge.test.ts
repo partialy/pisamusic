@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildDesktopLyricPayload,
+  isClockJumpDiscontinuity,
   secondsToMilliseconds,
 } from "./desktopLyricBridge";
 
@@ -79,5 +80,20 @@ describe("desktopLyricBridge", () => {
     });
     expect(emptyPayload.kind).toBe("line");
     expect(emptyPayload.lines).toEqual([]);
+  });
+
+  it("detects seek discontinuities accurately", () => {
+    // 初始同步或暂停状态下时间变化必须视为 discontinuity
+    expect(isClockJumpDiscontinuity(-1, 0, 1000, 100, true, 1)).toBe(true);
+    expect(isClockJumpDiscontinuity(1000, 100, 1200, 300, false, 1)).toBe(true);
+
+    // 正常播放与小抖动
+    expect(isClockJumpDiscontinuity(1000, 100, 1300, 400, true, 1)).toBe(false);
+    expect(isClockJumpDiscontinuity(1000, 100, 1380, 400, true, 1)).toBe(false);
+    expect(isClockJumpDiscontinuity(1000, 100, 1600, 400, true, 2)).toBe(false);
+
+    // 正向 / 反向 Seek
+    expect(isClockJumpDiscontinuity(1000, 100, 2000, 400, true, 1)).toBe(true);
+    expect(isClockJumpDiscontinuity(1000, 100, 900, 400, true, 1)).toBe(true);
   });
 });

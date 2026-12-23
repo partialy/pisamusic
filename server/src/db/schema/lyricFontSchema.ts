@@ -15,7 +15,8 @@ const num = (name: string): SchemaColumn => ({
 const quote = (name: string) => "\"" + name + "\"";
 const mysqlQuote = (name: string) => String.fromCharCode(96) + name + String.fromCharCode(96);
 
-const specs = [
+type TableSpec = { name: string; columns: SchemaColumn[]; primaryKey: string[] };
+const specs: TableSpec[] = [
   {
     name: "lyric_fonts",
     columns: [
@@ -42,7 +43,13 @@ const specs = [
   },
 ];
 
-export const lyricFontTables: SchemaTable[] = specs.map((s) => ({
+const submissionSpecs: TableSpec[] = [{
+  name: "lyric_font_submissions",
+  columns: [str("id", 36), str("owner", 191), str("fingerprint", 64), str("font_id", 64)],
+  primaryKey: ["id"],
+}];
+
+const mysqlTables = (tables: TableSpec[]): SchemaTable[] => tables.map((s) => ({
   ...s,
   foreignSql: [],
   createSql:
@@ -56,7 +63,7 @@ export const lyricFontTables: SchemaTable[] = specs.map((s) => ({
     "\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin ROW_FORMAT=DYNAMIC",
 }));
 
-export const LYRIC_FONT_SQL = specs
+const sqliteSql = (tables: TableSpec[]) => tables
   .map(
     (s) =>
       "CREATE TABLE IF NOT EXISTS " +
@@ -69,3 +76,8 @@ export const LYRIC_FONT_SQL = specs
       "\n);"
   )
   .join("\n");
+
+export const lyricFontTables = mysqlTables(specs);
+export const lyricFontSubmissionTables = mysqlTables(submissionSpecs);
+export const LYRIC_FONT_SQL = sqliteSql(specs);
+export const LYRIC_FONT_SUBMISSION_SQL = sqliteSql(submissionSpecs);

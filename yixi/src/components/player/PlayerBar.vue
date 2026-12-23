@@ -1,8 +1,8 @@
 <template>
   <div class="bar-container" @pointermove="handleBarGlassPointerMove">
-    <RefreshedBarGlassLayer v-if="themeStore.isRefreshedMode" />
+    <RefreshedBarGlassLayer v-if="themeStore.hasWindowBarGlassFx" />
     <RefreshedBarProgress
-      v-if="themeStore.isRefreshedMode"
+      v-if="themeStore.hasWindowThemeProgress"
       :current-time="currentTime"
       :duration="duration"
       @seek="handleSeek"
@@ -11,7 +11,7 @@
       v-else
       class="slider"
       :class="{
-        'is-colorful': themeStore.colorfulProgressBar,
+        'is-colorful': themeStore.refreshed.progressStyle === 'colorful',
         'is-paused': !isPlaying,
       }"
       :tooltip="false"
@@ -405,9 +405,8 @@ const handleSeek = debounce((val: number) => {
 
 const handleBarGlassPointerMove = (event: PointerEvent) => {
   if (
-    !themeStore.isRefreshedMode ||
-    (themeStore.refreshed.barSurface !== "liquid" &&
-      themeStore.refreshed.barButtonMaterial !== "liquid")
+    themeStore.refreshed.barSurface !== "liquid" &&
+    themeStore.refreshed.barButtonMaterial !== "liquid"
   ) {
     return;
   }

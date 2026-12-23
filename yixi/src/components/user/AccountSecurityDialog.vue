@@ -62,6 +62,7 @@ import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
 import { NButton, NForm, NFormItem, NInput } from "naive-ui";
 import { useUserStore } from "@/store";
 import AppSegmentedControl from "@/components/common/AppSegmentedControl.vue";
+import electronAPI from "@/utils/electron";
 
 defineOptions({ name: "AccountSecurityDialog" });
 
@@ -150,12 +151,12 @@ async function sendCode() {
     let result;
     if (targetChannel === "phone") {
       result = await (profile
-        ? window.electronAPI.sendProfilePhoneCode({ phone: value })
-        : window.electronAPI.sendAccountPhoneResetCode({ phone: value }));
+        ? electronAPI.sendProfilePhoneCode({ phone: value })
+        : electronAPI.sendAccountPhoneResetCode({ phone: value }));
     } else {
       result = await (profile
-        ? window.electronAPI.sendProfileEmailCode({ email: value })
-        : window.electronAPI.sendAccountEmailCode({ email: value, purpose: "reset_password" }));
+        ? electronAPI.sendProfileEmailCode({ email: value })
+        : electronAPI.sendAccountEmailCode({ email: value, purpose: "reset_password" }));
     }
     if (!active) return;
     startCountdown(targetChannel, result.nextSendAt);
@@ -182,13 +183,13 @@ async function submit() {
   submitting.value = true;
   try {
     if (props.mode === "change-password") {
-      await window.electronAPI.changeAccountPassword({
+      await electronAPI.changeAccountPassword({
         currentPassword: form.currentPassword,
         newPassword: form.newPassword,
       });
       window.$message.success("密码已修改，请重新登录");
     } else if (props.mode === "reset-password") {
-      await window.electronAPI.resetAccountPassword({
+      await electronAPI.resetAccountPassword({
         ...(channel.value === "phone" ? { phone: contact.value } : { email: contact.value }),
         code: form.code.trim(),
         newPassword: form.newPassword,

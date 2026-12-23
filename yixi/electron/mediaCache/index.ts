@@ -54,7 +54,6 @@ export async function prepareMediaPlaybackUrl(track: MediaCacheTrack) {
   return manager.preparePlaybackUrl(track);
 }
 
-export function recordMediaPlaybackState(playing:boolean){return manager?.recordPlaybackState(playing)??false;}
 
 export async function listMediaCacheSongs(keyword:string,offset:number,limit:number) {
   if(!manager) await setupMediaCacheProtocol();

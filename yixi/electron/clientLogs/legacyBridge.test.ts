@@ -21,7 +21,7 @@ describe("legacy diagnostic bridge",()=>{
    r.insert(LEGACY_SCOPE,[event]);r.insert(LEGACY_SCOPE,[event]);r.completeMigration("legacy-device-v1");
    expect(r.hasLegacyNetwork(id)).toBe(true);expect(r.stats(LEGACY_SCOPE).total).toBe(1);expect(r.detail("account:a",id)).toBeNull();
    expect(r.eligible("account:a",normalizeDiagnosticPolicy(null),"manual")).toHaveLength(0);
-   r.clear(LEGACY_SCOPE);expect(r.hasMigration("legacy-device-v1")).toBe(true);expect(r.stats(LEGACY_SCOPE).total).toBe(0);
+   r.clearAll();expect(r.hasMigration("legacy-device-v1")).toBe(false);expect(r.stats(LEGACY_SCOPE).total).toBe(0);
   }finally{r.close();}
  });
 });

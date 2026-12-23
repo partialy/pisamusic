@@ -125,7 +125,13 @@ internal class KaraokeLyricLayoutEngine {
     }
 
     private val wrapCache = LinkedHashMap<WrapCacheKey, List<WrappedSegment>>(64, 0.75f, true)
-    private val rowDualCache = HashMap<RowDualCacheKey, RowDualLayout>(256)
+    private val rowDualSelectedCache = HashMap<Int, RowDualLayout>(16)
+    private val rowDualNormalCache = HashMap<Int, RowDualLayout>(256)
+    private var lastDualMaxTextWidth = 0
+    private var lastDualCurrentSizeBits = 0
+    private var lastDualNormalSizeBits = 0
+    private var lastDualWrappedGapBits = 0
+    private var lastDualSecondaryMode: SecondaryLyricMode? = null
     private var lastEffectKey: EffectCacheKey? = null
     private var lastEffectLayout: EffectLineLayout? = null
 
@@ -144,7 +150,9 @@ internal class KaraokeLyricLayoutEngine {
     fun clearCache() {
         wrapCache.clear()
         singleLineCache.clear()
-        rowDualCache.clear()
+        rowDualSelectedCache.clear()
+        rowDualNormalCache.clear()
+        lastDualSecondaryMode = null
         lastEffectKey = null
         lastEffectLayout = null
         lastEffectLineIdentity = 0
@@ -396,16 +404,26 @@ internal class KaraokeLyricLayoutEngine {
         density: Float,
         scaledDensity: Float,
     ): RowDualLayout {
-        val cacheKey = RowDualCacheKey(
-            lineIdentity = System.identityHashCode(line),
-            isSelected = isSelected,
-            maxTextWidth = maxTextWidth,
-            currentTextSizeBits = currentTextSize.toRawBits(),
-            normalTextSizeBits = normalTextSize.toRawBits(),
-            wrappedLineGapBits = wrappedLineGapPx.toRawBits(),
-            effectiveSecondaryMode = effectiveSecondaryMode,
-        )
-        rowDualCache[cacheKey]?.let { return it }
+        val currentSizeBits = currentTextSize.toRawBits()
+        val normalSizeBits = normalTextSize.toRawBits()
+        val wrappedGapBits = wrappedLineGapPx.toRawBits()
+        if (lastDualMaxTextWidth != maxTextWidth ||
+            lastDualCurrentSizeBits != currentSizeBits ||
+            lastDualNormalSizeBits != normalSizeBits ||
+            lastDualWrappedGapBits != wrappedGapBits ||
+            lastDualSecondaryMode != effectiveSecondaryMode
+        ) {
+            rowDualSelectedCache.clear()
+            rowDualNormalCache.clear()
+            lastDualMaxTextWidth = maxTextWidth
+            lastDualCurrentSizeBits = currentSizeBits
+            lastDualNormalSizeBits = normalSizeBits
+            lastDualWrappedGapBits = wrappedGapBits
+            lastDualSecondaryMode = effectiveSecondaryMode
+        }
+        val cacheKey = System.identityHashCode(line)
+        val dualCache = if (isSelected) rowDualSelectedCache else rowDualNormalCache
+        dualCache[cacheKey]?.let { return it }
 
         // 统一按激活态字号计算折行段数，确保切行缩放过程中折行断点恒定、不发生重排跳变
         paint.textSize = currentTextSize
@@ -433,7 +451,7 @@ internal class KaraokeLyricLayoutEngine {
                 secondaryTopShiftY = 0f,
                 totalContentHeight = mainBlockH,
             )
-            rowDualCache[cacheKey] = result
+            dualCache[cacheKey] = result
             return result
         }
 
@@ -466,7 +484,7 @@ internal class KaraokeLyricLayoutEngine {
             secondaryTopShiftY = secondaryTopShiftY,
             totalContentHeight = totalContentHeight,
         )
-        rowDualCache[cacheKey] = result
+        dualCache[cacheKey] = result
         return result
     }
 
@@ -530,6 +548,7 @@ internal class KaraokeLyricLayoutEngine {
         paddingRight: Int,
         alignment: LyricAlignment,
     ): Float {
+        if (alignment == LyricAlignment.START) return paddingLeft.toFloat()
         val textWidth = paint.measureText(text)
         return when (alignment) {
             LyricAlignment.START -> paddingLeft.toFloat()

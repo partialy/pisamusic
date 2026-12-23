@@ -137,8 +137,7 @@ class Media3CacheStore @Inject constructor(
     fun mediaSourceFactory(registry: OriginUrlRegistry): MediaSource.Factory {
         val cache = cacheResource.get()
         val upstreamFactory = createValidatedOriginFactory(cache, registry)
-        val cacheDataSourceFactory: (String) -> DataSource = { key ->
-            val descriptor = registry.descriptor(key)
+        val cacheDataSourceFactory: (String) -> DataSource = { _ ->
             CacheDataSource.Factory()
             .setCache(cache)
             .setCacheWriteDataSinkFactory(
@@ -148,15 +147,7 @@ class Media3CacheStore @Inject constructor(
             )
             .setUpstreamDataSourceFactory(upstreamFactory)
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
-            .setEventListener(object : CacheDataSource.EventListener {
-                override fun onCachedBytesRead(cacheSizeBytes: Long, cachedBytesRead: Long) {
-                    if (cachedBytesRead > 0) PlaybackCacheDiagnostics.record(applicationContext,
-                        "media_cache_range_hit","实际读取本地缓存分片",descriptor?.song,descriptor?.qualityKey,key,cachedBytesRead,parent=descriptor?.diagnosticTag)
-                }
-                override fun onCacheIgnored(reason: Int) {
-                    PlaybackCacheDiagnostics.record(applicationContext,"media_cache_invalid","本次读取跳过缓存（原因码 $reason）",descriptor?.song,descriptor?.qualityKey,key,parent=descriptor?.diagnosticTag)
-                }
-            }).createDataSource()
+            .createDataSource()
         }
         val directDataSourceFactory = DefaultDataSource.Factory(applicationContext)
         val routingDataSourceFactory = DataSource.Factory {

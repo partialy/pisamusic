@@ -18,6 +18,7 @@ export function resolveDynamicBatchSize(totalCount: number): number {
 }
 
 import { isMusicServiceSource } from "@/musicQuality/musicSourceRuntime";
+import electronAPI from "@/utils/electron";
 type SupportedPlaylistSource = "kg" | "wy" | "local";
 type NetworkPlaylistSource = Exclude<SupportedPlaylistSource, "local">;
 
@@ -31,7 +32,7 @@ export async function fetchAllPlaylistTracks(playlist: CommonPlaylist, publicOnl
     return listMinePlaylistSongs(playlist.id);
   }
 
-  const sessionKey = source === "wy" ? await window.electronAPI.getPlaylistSessionKey("wy") : undefined;
+  const sessionKey = source === "wy" ? await electronAPI.getPlaylistSessionKey("wy") : undefined;
   const total = await fetchPlaylistTotal(playlist, source, publicOnly);
   const result = await traversePlaylistPages({
     pageSize: resolveDynamicBatchSize(total),

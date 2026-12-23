@@ -1,5 +1,4 @@
 import { nativeImage, net } from "electron";
-import { diagnosticFetch } from "../clientLogs/diagnosticFetch";
 
 const MAX_CACHE = 100;
 const cache = new Map<string, string>();
@@ -106,7 +105,7 @@ export async function getColorFromUrl(url: string): Promise<string> {
     let image: Electron.NativeImage;
 
     if (url.startsWith("http://") || url.startsWith("https://")) {
-      const response = await diagnosticFetch(url,{},(address,options)=>net.fetch(address,options));
+      const response = await net.fetch(url);
       const arrayBuffer = await response.arrayBuffer();
       const buffer = Buffer.from(arrayBuffer);
       image = nativeImage.createFromBuffer(buffer);

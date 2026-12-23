@@ -18,7 +18,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.view.Choreographer
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
@@ -131,7 +130,7 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
     private lateinit var pullDismissController: ApplePullDismissController
 
     private val handler = Handler(Looper.getMainLooper())
-    private val choreographer = Choreographer.getInstance()
+    private val progressHandler = Handler(Looper.getMainLooper())
     private val smoothInterpolator = PathInterpolator(0.22f, 1f, 0.36f, 1f)
     private val pureLyricsInterpolator = PathInterpolator(0.28f, 0.08f, 0.28f, 1.0f)
     private val silkyInterpolator = PathInterpolator(0.33f, 0.05f, 0.35f, 1f)
@@ -190,9 +189,9 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         }
     }
 
-    private val progressFrameCallback = Choreographer.FrameCallback {
+    private val progressTickRunnable = Runnable {
         progressFrameScheduled = false
-        if (started && _binding != null && !scrubbingProgress) {
+        if (started && _binding != null && !scrubbingProgress && isBottomProgressVisible()) {
             renderProgress(allowSchedule = true)
         }
     }
@@ -1483,6 +1482,9 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
             if (pure) {
                 panel.visibility = View.INVISIBLE
                 secondaryToggle.visibility = View.INVISIBLE
+                cancelProgressFrame()
+            } else {
+                renderProgress(allowSchedule = true)
             }
             return
         }
@@ -1513,6 +1515,9 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
                     if (isPureLyricsMode) {
                         binding.bottomControlsPanel.visibility = View.INVISIBLE
                         binding.secondaryLyricToggle.visibility = View.INVISIBLE
+                        cancelProgressFrame()
+                    } else {
+                        renderProgress(allowSchedule = true)
                     }
                 }
             })
@@ -1741,6 +1746,11 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         }
     }
 
+    private fun isBottomProgressVisible(): Boolean {
+        val b = _binding ?: return false
+        return isLandscapeLayout || !isPureLyricsMode || b.bottomControlsPanel.visibility == View.VISIBLE
+    }
+
     private fun renderProgress(allowSchedule: Boolean) {
         if (_binding == null || !started) return
         val snapshot = host.hostMusicController.playbackClockSnapshot.value
@@ -1758,11 +1768,11 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         binding.appleProgressSlider.setFraction(fraction)
         renderTimeLabels(positionMs, snapshot.durationMs, force = false)
 
-        if (allowSchedule && snapshot.durationMs > 0L && snapshot.isAdvancingAt(nowMs) &&
-            ValueAnimator.areAnimatorsEnabled() && !progressFrameScheduled
+        if (allowSchedule && isBottomProgressVisible() && snapshot.durationMs > 0L &&
+            snapshot.isAdvancingAt(nowMs) && ValueAnimator.areAnimatorsEnabled() && !progressFrameScheduled
         ) {
             progressFrameScheduled = true
-            choreographer.postFrameCallback(progressFrameCallback)
+            progressHandler.postDelayed(progressTickRunnable, PROGRESS_TICK_INTERVAL_MS)
         }
     }
 
@@ -1783,7 +1793,7 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
 
     private fun cancelProgressFrame() {
         if (!progressFrameScheduled) return
-        choreographer.removeFrameCallback(progressFrameCallback)
+        progressHandler.removeCallbacks(progressTickRunnable)
         progressFrameScheduled = false
     }
 
@@ -2250,6 +2260,7 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
     companion object {
         private const val VOLUME_CHANGED_ACTION = "android.media.VOLUME_CHANGED_ACTION"
         private const val PURE_LYRICS_IDLE_MS = 5_000L
+        private const val PROGRESS_TICK_INTERVAL_MS = 80L
         private const val COVER_PAUSED_SCALE = 0.86f
         private const val COVER_ENTRANCE_START_SCALE = 0.82f
         private const val COVER_ENTRANCE_DELAY_MS = 280L

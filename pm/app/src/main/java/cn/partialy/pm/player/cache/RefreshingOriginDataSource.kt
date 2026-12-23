@@ -263,8 +263,7 @@ class RefreshingOriginDataSource private constructor(
 
     private fun openFreshDelegate(dataSpec: DataSpec): Long {
         closeDelegate()
-        val delegate = cn.partialy.pm.logging.network.Media3DiagnosticDataSource
-            .factory(httpDataSourceFactory, activeDiagnosticTag).createDataSource()
+        val delegate = httpDataSourceFactory.createDataSource()
         transferListeners.forEach(delegate::addTransferListener)
         activeDelegate = delegate
         return try {

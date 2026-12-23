@@ -109,10 +109,10 @@ export default function DashboardOpsSection({
             <button
               type="button"
               className={`pisa-dash-ops-item ${summary.pendingFaultReports > 0 ? "pisa-dash-ops-item--error" : ""}`}
-              onClick={() => navigate("/fault-reports")}
+              onClick={() => navigate("/client-logs/diagnostics?tab=all")}
             >
               <div className="pisa-dash-ops-top">
-                <span className="pisa-dash-ops-label">待处理故障</span>
+                <span className="pisa-dash-ops-label">近 24h 诊断错误</span>
                 {summary.pendingFaultReports > 0 ? (
                   <Tag color="error" style={{ marginInlineEnd: 0 }}>待排查</Tag>
                 ) : null}
@@ -121,7 +121,7 @@ export default function DashboardOpsSection({
                 <AnimatedNumber value={summary.pendingFaultReports} delay={140} />
               </div>
               <span className="pisa-dash-ops-sub">
-                {summary.pendingFaultReports > 0 ? "前往故障诊断" : "当前已清零"}
+                {summary.pendingFaultReports > 0 ? "前往诊断日志" : "当前无错误"}
               </span>
             </button>
 
@@ -215,10 +215,10 @@ export default function DashboardOpsSection({
             <button
               type="button"
               className={`pisa-dash-ops-item ${summary.crashes24h > 0 ? "pisa-dash-ops-item--error" : ""}`}
-              onClick={() => navigate("/client-logs/faults")}
+              onClick={() => navigate("/client-logs/diagnostics?tab=crash")}
             >
               <div className="pisa-dash-ops-top">
-                <span className="pisa-dash-ops-label">近 24h 崩溃</span>
+                <span className="pisa-dash-ops-label">近 24h 代码报错</span>
                 {summary.crashes24h > 0 ? (
                   <Tag color="error" style={{ marginInlineEnd: 0 }}>需关注</Tag>
                 ) : (
@@ -228,7 +228,7 @@ export default function DashboardOpsSection({
               <div className="pisa-dash-ops-val">
                 <AnimatedNumber value={summary.crashes24h} delay={220} />
               </div>
-              <span className="pisa-dash-ops-sub">客户端崩溃上报</span>
+              <span className="pisa-dash-ops-sub">客户端报错上报</span>
             </button>
 
             <button

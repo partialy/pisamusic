@@ -24,10 +24,13 @@ import kotlin.math.sqrt
  * - 脱离卡片 clipToOutline 约束，按压 / 拖动 / 点击切换时可自由溢出底栏上下左右边缘；
  * - 静止态仅录制目标底栏（轻灰微凸玻璃胶囊，文字锐利）；
  * - 溢出/交互态按局部包围盒先录制外部 backdropSource（排除自身分支），再叠画目标底栏，
- *   使水滴溢出部分真实折射底栏外文字、封面与胶囊弧边，呈现 iOS 26 果冻水晶水滴感；
+ *   使水滴溢出部分真实折射底栏外文字、封面与胶囊弧边，边缘高光与底盘共用材质；
  * - 全区域透传触摸事件，不拦截底层 Tab 手势。
  */
-internal class PmBottomNavLiquidDroplet(context: Context) : View(context) {
+internal class PmBottomNavLiquidDroplet(
+    context: Context,
+    private val useBottomNavMaterial: Boolean = false,
+) : View(context) {
 
     private val density = resources.displayMetrics.density
     private var renderLayerView: View? = null
@@ -200,7 +203,7 @@ internal class PmBottomNavLiquidDroplet(context: Context) : View(context) {
         val recCanvas = node.beginRecording(w, h)
         try {
             recCanvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
-            if (shouldCaptureExternal && source != null) {
+            if (shouldCaptureExternal) {
                 source.getLocationInWindow(sourceLocation)
                 getLocationInWindow(selfLocation)
                 val dx = sourceLocation[0] - (selfLocation[0] - translationX)
@@ -251,6 +254,7 @@ internal class PmBottomNavLiquidDroplet(context: Context) : View(context) {
             shader.setFloatUniform("refractGain", state.refractGain.coerceIn(0f, 1f))
             shader.setFloatUniform("opacity", state.opacity.coerceIn(0f, 1f))
             shader.setFloatUniform("isNight", if (isNight) 1f else 0f)
+            shader.setFloatUniform("bottomNavMaterial", if (useBottomNavMaterial) 1f else 0f)
             shader.setFloatUniform("lightDir", lx, ly)
             node.setRenderEffect(RenderEffect.createRuntimeShaderEffect(shader, "backdrop"))
             canvas.drawRenderNode(node)
@@ -314,12 +318,10 @@ internal class PmBottomNavLiquidDroplet(context: Context) : View(context) {
             uniform float refractGain;
             uniform float opacity;
             uniform float isNight;
+            uniform float bottomNavMaterial;
             uniform float2 lightDir;
 
-            float sdRoundedBox(float2 p, float2 b, float r) {
-                float2 q = abs(p) - b + float2(r);
-                return length(max(q, float2(0.0))) + min(max(q.x, q.y), 0.0) - r;
-            }
+            ${PmBottomNavGlassShape.SHADER}
 
             half4 sampleSafe(float2 pos) {
                 return backdrop.eval(clamp(pos, float2(0.5), viewSize - float2(0.5)));
@@ -334,13 +336,16 @@ internal class PmBottomNavLiquidDroplet(context: Context) : View(context) {
 
                 float radius = min(dropletHalfSize.x, dropletHalfSize.y);
                 float d = sdRoundedBox(p, dropletHalfSize, radius);
-                float cov = clamp(0.5 - d / 1.5, 0.0, 1.0);
+                float cov = edgeCoverage(d);
+                bool isBottomNav = bottomNavMaterial > 0.5;
 
                 // 外侧悬浮果冻阴影（仅交互膨大态显现）
                 float shadowAlpha = 0.0;
                 if (d > -0.5 && lensIntensity > 0.01) {
                     float sdShadow = sdRoundedBox(p - float2(0.0, 2.5 * density), dropletHalfSize, radius);
-                    float sStrength = (isNight > 0.5) ? 0.34 : 0.14;
+                    float sStrength = isBottomNav
+                        ? ((isNight > 0.5) ? 0.18 : 0.09)
+                        : ((isNight > 0.5) ? 0.34 : 0.14);
                     shadowAlpha = (1.0 - smoothstep(0.0, 7.5 * density, max(sdShadow, 0.0)))
                         * (1.0 - cov) * lensIntensity * opacity * sStrength;
                 }
@@ -358,20 +363,23 @@ internal class PmBottomNavLiquidDroplet(context: Context) : View(context) {
                 );
                 float nLen = length(n);
                 n = (nLen > 0.0001) ? (n / nLen) : float2(0.0, -1.0);
+                if (isBottomNav) n = smoothCapsuleNormal(n);
 
                 // 静止态仅最外 4.5dp 极轻折射、内部平坦保证文字锐利；
-                // 交互态扩至 17.5dp 逆幂厚透镜 + 21dp 强折射压缩环 + 6.5% 凸透镜微放大。
-                float bevel = mix(4.5, 17.5, lensIntensity) * density;
-                float refractPx = mix(1.6, 21.0, lensIntensity) * density * refractGain;
+                // 交互态贴边折射使用底盘强度，中心轻微放大。
+                float bevel = mix(4.5, isBottomNav ? 13.0 : 17.5, lensIntensity) * density;
+                float refractDp = isBottomNav ? ${PmBottomNavGlassShape.REFRACTION_DP} : 21.0;
+                float refractPx = mix(1.6, refractDp, lensIntensity) * density * refractGain;
                 float t = clamp(-d / max(bevel, 1.0), 0.0, 1.0);
                 float gB = pow(5.0, -2.0);
                 float slope = (pow(1.0 + 4.0 * t, -2.0) - gB) / max(1.0 - gB, 0.0001);
 
-                float2 magnifyOffset = p * (-0.065 * lensIntensity * refractGain);
+                float magnify = isBottomNav ? 0.02 : 0.065;
+                float2 magnifyOffset = p * (-magnify * lensIntensity * refractGain);
                 float2 edgeOffset = -n * (slope * refractPx);
                 float2 offset = edgeOffset + magnifyOffset;
 
-                float dispersion = mix(0.01, 0.22, lensIntensity) * refractGain;
+                float dispersion = mix(0.01, isBottomNav ? ${PmBottomNavGlassShape.DISPERSION} : 0.22, lensIntensity) * refractGain;
                 float2 cR = coord + offset * (1.0 - dispersion * slope);
                 float2 cG = coord + offset;
                 float2 cB = coord + offset * (1.0 + dispersion * slope);
@@ -402,29 +410,33 @@ internal class PmBottomNavLiquidDroplet(context: Context) : View(context) {
                     col = clamp(mix(float3(lumV), col, satAmount), float3(0.0), float3(1.0));
                 }
 
-                // 静止态浅灰玻璃胶囊 → 交互态极透水晶（还原 iOS 26 对比观感）
+                // 静止时在同一块玻璃上轻提底色，按压和拖动时逐渐减弱染色。
                 if (isNight < 0.5) {
-                    float tintAlpha = mix(0.24, 0.025, lensIntensity);
+                    float tintAlpha = mix(isBottomNav ? 0.14 : 0.24, 0.025, lensIntensity);
                     float3 tintColor = mix(float3(0.80, 0.82, 0.86), float3(1.0), lensIntensity);
                     col = mix(col, tintColor, tintAlpha);
                 } else {
-                    float tintAlpha = mix(0.18, 0.04, lensIntensity);
+                    float tintAlpha = mix(isBottomNav ? 0.075 : 0.18, 0.04, lensIntensity);
                     col = mix(col, float3(0.95, 0.97, 1.0), tintAlpha);
                 }
 
-                // 对角双瓣高光 + 厚水晶内壁折射白环
                 float facing = dot(n, -lightDir);
                 float lobeF = pow(max(facing, 0.0), 4.0);
                 float lobeB = pow(max(-facing, 0.0), 4.0);
-                float hairWidth = max(1.2 * density, 1.0);
+                float hairWidth = max((isBottomNav ? 0.9 : 1.2) * density, 1.0);
                 float hair = clamp(1.0 - abs(d + hairWidth * 0.5) / hairWidth, 0.0, 1.0);
-                float specScale = mix(0.42, 1.05, lensIntensity);
                 float glowBand = max(5.0 * density, 1.0);
                 float glow = clamp((-d - 0.8 * density) / max(1.2 * density, 1.0), 0.0, 1.0)
                     * pow(clamp(1.0 - (-d - 1.8 * density) / glowBand, 0.0, 1.0), 1.5);
-                float innerRing = clamp(1.0 - abs(d + 3.6 * density) / max(2.0 * density, 1.0), 0.0, 1.0)
-                    * (0.14 + 0.14 * (lobeF + lobeB)) * lensIntensity;
-                float spec = (hair * 0.72 * (lobeF + lobeB) + glow * 0.16 * lobeF) * specScale + innerRing;
+                float rim = hair * 0.72 * (lobeF + lobeB) + glow * 0.16 * lobeF;
+                float spec;
+                if (isBottomNav) {
+                    spec = mix(rim * 0.25, glassEdgeHighlight(d, n, lightDir, density, bevel), lensIntensity);
+                } else {
+                    float innerRing = clamp(1.0 - abs(d + 3.6 * density) / max(2.0 * density, 1.0), 0.0, 1.0)
+                        * (0.14 + 0.14 * (lobeF + lobeB)) * lensIntensity;
+                    spec = rim * mix(0.42, 1.05, lensIntensity) + innerRing;
+                }
 
                 // 亮白底外缘细轮廓补偿
                 float lum = dot(col, float3(0.2126, 0.7152, 0.0722));

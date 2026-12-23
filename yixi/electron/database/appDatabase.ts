@@ -23,6 +23,7 @@ import { ListeningStore } from "../listening/listeningStore";
 import { PlaybackSourceTraceRepository } from "./playbackSourceTraceRepository";
 import { LocalLyricMatchRepository } from "./localLyricMatchRepository";
 import { FavoriteArtistRepository } from "./favoriteArtistRepository";
+import { ThirdPartyFavoriteStore } from "../thirdPartyFav/store";
 import type {
   DownloadRecordInput,
   DownloadRecordItem,
@@ -217,6 +218,19 @@ export class AppDatabase {
     }));
   }
 
+  clearLegacyDiagnosticLogs() {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      this.db.exec("DELETE FROM network_error_records; DELETE FROM playback_source_traces;");
+      const remaining = this.db.prepare("SELECT (SELECT COUNT(*) FROM network_error_records) + (SELECT COUNT(*) FROM playback_source_traces) AS count").get();
+      if (Number(remaining?.count) !== 0) throw new Error("旧诊断表清理失败");
+      this.db.exec("COMMIT");
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
   clearSearchHistory() {
     this.db.prepare("DELETE FROM search_history").run();
     return true;
@@ -308,6 +322,7 @@ export class AppDatabase {
   /** 兼容 API 固定使用未关联区；新 IPC/sync 使用 main 捕获的显式 scope。 */
   accountLibrary(scope: LibraryScope) { return new AccountLibraryRepository(this.db, scope); }
   favoriteArtists(accountId: string) { return new FavoriteArtistRepository(this.db, accountId); }
+  thirdPartyFavorites() { return new ThirdPartyFavoriteStore(this.db); }
   private get unassociatedLibrary() { return this.accountLibrary({ accountId: "", deviceIdentity: "" }); }
   listFavoriteSongs() { return this.unassociatedLibrary.listFavoriteSongs(); }
   addFavoriteSong(track: TrackSnapshot, fromSync = false) { return this.unassociatedLibrary.addFavoriteSong(track, fromSync); }

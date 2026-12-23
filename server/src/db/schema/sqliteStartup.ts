@@ -4,11 +4,12 @@ import { IM_SQL } from "./imSchema";
 import { upgradeSqliteImSettingsV46 } from "./imSettingsV46Migration";
 import { upgradeSqliteImV47 } from "./imV47Migration";
 import { upgradeSqlitePmDocV48 } from "./pmDocV48Migration";
-import { schemaFingerprintV50 } from "./version";
+import { schemaFingerprintV50, schemaFingerprintV52, schemaFingerprintV53 } from "./version";
 import { NOTIFICATION_SQL } from "./notificationSchema";
-import { LYRIC_FONT_SQL } from "./lyricFontSchema";
+import { LYRIC_FONT_SQL, LYRIC_FONT_SUBMISSION_SQL } from "./lyricFontSchema";
 import { upgradeSqliteNotificationActionStateV51 } from "./notificationActionStateV51Migration";
 import { upgradeSqliteMusicLinkLogsV50 } from "./musicLinkLogsV50Migration";
+import { upgradeSqliteUpdateHistoryV54 } from "./updateHistoryV54Migration";
 import { USER_DAILY_ACTIVITY_SQL } from "./userDailyActivitySchema";
 import { CREDENTIAL_AUTHORIZATION_SQL } from "./credentialAuthorizationSchema";
 import { KG_CREDENTIAL_DEVICE_SQL } from "./kgCredentialDeviceSchema";
@@ -48,9 +49,15 @@ const incremental = [
   } },
   { version: 50, previousFingerprint: schemaFingerprintV49, fingerprint: schemaFingerprintV50, up: upgradeSqliteMusicLinkLogsV50 },
   { version: 51, previousFingerprint: schemaFingerprintV50, fingerprint: schemaFingerprintV51, up: upgradeSqliteNotificationActionStateV51 },
-  { version: 52, previousFingerprint: schemaFingerprintV51, fingerprint: schemaFingerprint, up: async (db: DbClient) => {
-    for (const sql of LYRIC_FONT_SQL.split(";")) if (sql.trim()) await db.execute(sql);
+  { version: 52, previousFingerprint: schemaFingerprintV51, fingerprint: schemaFingerprintV52, up: async (db: DbClient) => {
+    await db.execute(LYRIC_FONT_SQL);
   } },
+  { version: 53, previousFingerprint: schemaFingerprintV52, fingerprint: schemaFingerprintV53, up: async (db: DbClient) => {
+    // 兼容曾以 V52 空库基线初始化的 SQLite 实例。
+    await db.execute(LYRIC_FONT_SQL);
+    await db.execute(LYRIC_FONT_SUBMISSION_SQL);
+  } },
+  { version: 54, previousFingerprint: schemaFingerprintV53, fingerprint: schemaFingerprint, up: upgradeSqliteUpdateHistoryV54 },
 ];
 
 /** 所有动作均由调用方持有 SQLite 跨进程写锁，失败整体回滚。 */

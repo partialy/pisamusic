@@ -8,7 +8,6 @@ import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
 import cn.partialy.pm.logging.LogCategory
-import cn.partialy.pm.logging.PmLogger
 import cn.partialy.pm.logging.PmLoggerRuntime
 import cn.partialy.pm.logging.trace.LogTrace
 import cn.partialy.pm.logging.trace.diagnosticScope
@@ -49,7 +48,6 @@ class SearchViewModel @Inject constructor(
     private val musicServiceRepository: MusicServiceRepository,
     private val configManager: ConfigManager,
     private val songSearch: SongSearchRepository,
-    private val pmLogger: PmLogger,
 ) : AndroidViewModel(application) {
 
     private val _searchResults = MutableLiveData<List<SearchTrackRow>>()
@@ -292,55 +290,15 @@ class SearchViewModel @Inject constructor(
         }
 
         val sugTrace = LogTrace.newTrace()
-        val sugStartMs = System.currentTimeMillis()
         val accountScope = PmLoggerRuntime.currentAccountScope(getApplication())
-        pmLogger.info(
-            category = LogCategory.SEARCH,
-            eventName = "suggestion_start",
-            fields = mapOf("keyword_len" to keyword.length, "source" to "KG"),
-            trace = sugTrace,
-            source = "KG",
-            accountScope = accountScope,
-        )
         suggestionJob = viewModelScope.launch(diagnosticScope(sugTrace, LogCategory.SEARCH, "KG", accountScope)) {
             try {
                 delay(150L)
                 val result = kgRepository.getLinkKeyword(keyword)
-                val dur = (System.currentTimeMillis() - sugStartMs).coerceAtLeast(0L)
                 result.onSuccess { keywords ->
                     _suggestions.value = keywords
-                    pmLogger.info(
-                        category = LogCategory.SEARCH,
-                        eventName = "suggestion_end",
-                        fields = mapOf("result_count" to keywords.size, "keyword_len" to keyword.length),
-                        trace = sugTrace,
-                        outcome = "success",
-                        source = "KG",
-                        durationMs = dur,
-                        accountScope = accountScope,
-                    )
-                }.onFailure { err ->
-                    pmLogger.warn(
-                        category = LogCategory.SEARCH,
-                        eventName = "suggestion_end",
-                        fields = mapOf("keyword_len" to keyword.length),
-                        trace = sugTrace,
-                        outcome = "failed",
-                        source = "KG",
-                        accountScope = accountScope,
-                        throwable = err,
-                    )
                 }
             } catch (cancelled: CancellationException) {
-                pmLogger.info(
-                    category = LogCategory.SEARCH,
-                    eventName = "suggestion_cancel",
-                    trace = sugTrace,
-                    outcome = "cancelled",
-                    source = "KG",
-                    durationMs = (System.currentTimeMillis() - sugStartMs).coerceAtLeast(0L),
-                    accountScope = accountScope,
-                )
                 throw cancelled
             }
         }
@@ -375,36 +333,12 @@ class SearchViewModel @Inject constructor(
         _isLoading.value = firstLoad
         _isLoadingMore.value = !firstLoad
         val generation = searchGeneration
-        val targetPage = songPage
         val accountScope = PmLoggerRuntime.currentAccountScope(getApplication())
         val trace = if (isNewSearch || songDiagnosticTrace == null || songDiagnosticAccount != accountScope) {
             LogTrace.newTrace("search_$generation").also { songDiagnosticTrace = it; songDiagnosticAccount = accountScope }
         } else LogTrace.childSpan(requireNotNull(songDiagnosticTrace))
-        val startAtMs = System.currentTimeMillis()
-        pmLogger.info(
-            category = LogCategory.SEARCH,
-            eventName = if (isNewSearch) "search_submit" else "page_load",
-            fields = mapOf(
-                "source" to source.name,
-                "page" to targetPage,
-                "generation" to generation,
-                "keyword_len" to keyword.length,
-                "is_new_search" to isNewSearch,
-            ),
-            trace = trace,
-            source = source.name,
-            accountScope = accountScope,
-        )
         searchJob = viewModelScope.launch(diagnosticScope(trace, LogCategory.SEARCH, source.name, accountScope)) {
             try {
-                pmLogger.info(
-                    category = LogCategory.SEARCH,
-                    eventName = "search_start",
-                    fields = mapOf("source" to source.name, "page" to targetPage, "generation" to generation),
-                    trace = trace,
-                    source = source.name,
-                    accountScope = accountScope,
-                )
                 val service = source.musicServiceSource
                 val success = if (service != null) {
                     searchMusicService(service, keyword, isNewSearch)
@@ -417,61 +351,12 @@ class SearchViewModel @Inject constructor(
                 }
                 ensureActive()
                 _searchFailed.value = !success
-                val dur = (System.currentTimeMillis() - startAtMs).coerceAtLeast(0L)
-                if (success) {
-                    pmLogger.info(
-                        category = LogCategory.SEARCH,
-                        eventName = "search_success",
-                        fields = mapOf(
-                            "source" to source.name,
-                            "page" to targetPage,
-                            "generation" to generation,
-                            "result_count" to (_searchResults.value?.size ?: 0),
-                        ),
-                        trace = trace,
-                        outcome = "success",
-                        source = source.name,
-                        durationMs = dur,
-                        accountScope = accountScope,
-                    )
-                } else {
-                    pmLogger.warn(
-                        category = LogCategory.SEARCH,
-                        eventName = "search_failed",
-                        fields = mapOf("source" to source.name, "page" to targetPage, "generation" to generation),
-                        trace = trace,
-                        outcome = "failed",
-                        source = source.name,
-                        accountScope = accountScope,
-                    )
-                }
             } catch (cancelled: CancellationException) {
-                pmLogger.info(
-                    category = LogCategory.SEARCH,
-                    eventName = "search_cancelled",
-                    fields = mapOf("source" to source.name, "page" to targetPage, "generation" to generation),
-                    trace = trace,
-                    outcome = "cancelled",
-                    source = source.name,
-                    durationMs = (System.currentTimeMillis() - startAtMs).coerceAtLeast(0L),
-                    accountScope = accountScope,
-                )
                 throw cancelled
             } catch (error: Exception) {
                 ensureActive()
                 trackSearchError = error
                 _searchFailed.value = true
-                pmLogger.error(
-                    category = LogCategory.SEARCH,
-                    eventName = "search_failed",
-                    fields = mapOf("source" to source.name, "page" to targetPage, "generation" to generation),
-                    trace = trace,
-                    outcome = "failed",
-                    source = source.name,
-                    errorCode = error::class.java.simpleName,
-                    accountScope = accountScope,
-                    throwable = error,
-                )
             } finally {
                 if (generation == searchGeneration) {
                     moreLoading = false
@@ -633,7 +518,6 @@ class SearchViewModel @Inject constructor(
             LogTrace.newTrace().also { playlistDiagnosticTrace = it; playlistDiagnosticAccount = accountScope }
         } else LogTrace.childSpan(requireNotNull(playlistDiagnosticTrace))
         playlistSearchJob = viewModelScope.launch(diagnosticScope(trace, LogCategory.SEARCH, source.name, accountScope)) {
-            pmLogger.info(LogCategory.SEARCH, "playlist_search_start", trace = trace, source = source.name, accountScope = accountScope)
             try {
                 val pageSize = SEARCH_PAGE_SIZE
                 val result = when (source) {
@@ -674,21 +558,17 @@ class SearchViewModel @Inject constructor(
                     playlistLastPage = response.lists.isEmpty() ||
                         (playlistTotal > 0 && newList.size >= playlistTotal)
                     _playlistSearchFailed.value = false
-                    pmLogger.info(LogCategory.SEARCH, "playlist_search_success", trace = trace, source = source.name, accountScope = accountScope)
                 }
                 result.onFailure {
                     playlistSearchError = it
                     _playlistSearchFailed.value = true
-                    pmLogger.warn(LogCategory.SEARCH, "playlist_search_failed", trace = trace, source = source.name, accountScope = accountScope, throwable = it)
                 }
             } catch (cancelled: CancellationException) {
-                pmLogger.info(LogCategory.SEARCH, "playlist_search_cancelled", trace = trace, source = source.name, accountScope = accountScope)
                 throw cancelled
             } catch (error: Exception) {
                 ensureActive()
                 playlistSearchError = error
                 _playlistSearchFailed.value = true
-                pmLogger.warn(LogCategory.SEARCH, "playlist_search_failed", trace = trace, source = source.name, accountScope = accountScope, throwable = error)
             } finally {
                 if (generation == playlistSearchGeneration) {
                     playlistMoreLoading = false

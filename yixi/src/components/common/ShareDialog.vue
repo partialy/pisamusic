@@ -127,6 +127,7 @@ import defaultPlaylistCover from "@/assets/images/default-playlist-cover.webp";
 import { createPlaylistShare, createSongShare } from "@/share/shareApi";
 import { useUserStore } from "@/store";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
+import electronAPI from "@/utils/electron";
 
 type ShareTarget =
   | { type: "song"; data: Song }
@@ -247,7 +248,7 @@ async function copyShareUrl() {
 
 function openInBrowser() {
   if (!shareUrl.value) return;
-  void window.electronAPI.openUrl({ url: shareUrl.value, mode: "external" });
+  void electronAPI.openUrl({ url: shareUrl.value, mode: "external" });
 }
 
 function selectLinkInput(event: FocusEvent) {

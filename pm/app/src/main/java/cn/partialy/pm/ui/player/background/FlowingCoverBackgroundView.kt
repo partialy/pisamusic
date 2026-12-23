@@ -11,6 +11,7 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RadialGradient
+import android.graphics.RenderNode
 import android.graphics.Shader
 import android.os.Handler
 import android.os.Looper
@@ -25,7 +26,8 @@ import androidx.core.content.ContextCompat
 internal class FlowingCoverBackgroundView @JvmOverloads constructor(
     context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0,
 ) : View(context, attrs, defStyleAttr) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { isDither = true }
+    private val lowResNode = RenderNode("flowing_cover_bg")
     private val matrix = Matrix()
     private val position = FloatArray(3)
     private val shaders = Array(4) {
@@ -89,7 +91,13 @@ internal class FlowingCoverBackgroundView @JvmOverloads constructor(
     }
     fun startMotion() { if (!released) { requested = true; refreshScheduling() } }
     fun stopMotion() { requested = false; refreshScheduling() }
-    fun release() { stopMotion(); released = true; unregisterObservers() }
+    fun release() {
+        stopMotion()
+        released = true
+        unregisterObservers()
+        lowResNode.setUseCompositingLayer(false, null)
+        lowResNode.discardDisplayList()
+    }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
@@ -98,7 +106,13 @@ internal class FlowingCoverBackgroundView @JvmOverloads constructor(
         ContextCompat.registerReceiver(context, powerReceiver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
         refreshScheduling()
     }
-    override fun onDetachedFromWindow() { unregisterObservers(); refreshScheduling(); super.onDetachedFromWindow() }
+    override fun onDetachedFromWindow() {
+        unregisterObservers()
+        refreshScheduling()
+        lowResNode.setUseCompositingLayer(false, null)
+        lowResNode.discardDisplayList()
+        super.onDetachedFromWindow()
+    }
     private fun unregisterObservers() {
         if (!attached) return
         attached = false
@@ -125,13 +139,34 @@ internal class FlowingCoverBackgroundView @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         updateColors(SystemClock.uptimeMillis())
+        if (canvas.isHardwareAccelerated && width >= 64 && height >= 64) {
+            val lw = (width * LOW_RES_SCALE).toInt().coerceAtLeast(1)
+            val lh = (height * LOW_RES_SCALE).toInt().coerceAtLeast(1)
+            lowResNode.setPosition(0, 0, lw, lh)
+            lowResNode.setUseCompositingLayer(true, null)
+            val rec = lowResNode.beginRecording(lw, lh)
+            try {
+                drawBlobs(rec, lw, lh)
+            } finally {
+                lowResNode.endRecording()
+            }
+            val save = canvas.save()
+            canvas.scale(width.toFloat() / lw.toFloat(), height.toFloat() / lh.toFloat())
+            canvas.drawRenderNode(lowResNode)
+            canvas.restoreToCount(save)
+        } else {
+            drawBlobs(canvas, width, height)
+        }
+    }
+
+    private fun drawBlobs(canvas: Canvas, targetW: Int, targetH: Int) {
         canvas.drawColor(displayed[0])
-        val extent = maxOf(width, height).toFloat()
+        val extent = maxOf(targetW, targetH).toFloat()
         for (index in 0..3) {
             FlowingCoverMotionRules.positionInto(specs[index], index, phaseSeconds, config.motionAmplitudePercent / 50f, position)
             val radius = extent * position[2]
             matrix.setScale(radius, radius * 1.12f)
-            matrix.postTranslate(position[0] * width, position[1] * height)
+            matrix.postTranslate(position[0] * targetW, position[1] * targetH)
             shaders[index].setLocalMatrix(matrix)
             paint.shader = shaders[index]
             if (filters[index] == null || filterColors[index] != displayed[index + 1]) {
@@ -148,5 +183,9 @@ internal class FlowingCoverBackgroundView @JvmOverloads constructor(
         paint.color = Color.BLACK
         paint.alpha = CoverFlowPaletteRules.scrimAlpha(target)
         canvas.drawPaint(paint)
+    }
+
+    private companion object {
+        const val LOW_RES_SCALE = 0.25f
     }
 }

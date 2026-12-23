@@ -21,6 +21,7 @@ import { DeleteOutlined, HistoryOutlined, ReloadOutlined, SaveOutlined } from "@
 import dayjs from "dayjs";
 import AdminTabbedPage from "../../components/system/AdminTabbedPage";
 import {
+  clearClientLogEventsApi,
   executeClientLogCleanup,
   fetchClientLogAudits,
   fetchClientLoggingPolicy,
@@ -40,24 +41,15 @@ import type {
   ClientLoggingPolicyHistoryItem,
 } from "../../types/clientLogs";
 
-const CATEGORY_ORDER: ClientLogCategory[] = [
-  "playback",
-  "download",
-  "search",
-  "network",
-  "source_match",
-  "crash",
-  "system",
-  "webview",
-];
+const CATEGORY_ORDER: ClientLogCategory[] = ["network", "crash", "playback", "download"];
 
 const CATEGORY_LABELS: Record<ClientLogCategory, string> = {
-  playback: "播放",
-  download: "下载",
+  playback: "播放错误",
+  download: "下载错误",
   search: "搜索",
-  network: "网络",
+  network: "网络请求",
   source_match: "换源",
-  crash: "故障/崩溃",
+  crash: "代码报错",
   system: "系统",
   webview: "WebView",
 };
@@ -77,7 +69,7 @@ export default function ClientLogConfigPage() {
   const [history, setHistory] = useState<ClientLoggingPolicyHistoryItem[]>([]);
 
   // 清理与审计
-  const [cleanupCategory, setCleanupCategory] = useState<string>();
+  const [cleanupCategory, setCleanupCategory] = useState<ClientLogCategory>();
   const [cleanupDays, setCleanupDays] = useState(30);
   const [previewCount, setPreviewCount] = useState<number | null>(null);
   const [audits, setAudits] = useState<ClientLogAuditItem[]>([]);
@@ -180,7 +172,7 @@ export default function ClientLogConfigPage() {
         <Select
           size="small"
           value={r.config.captureMinLevel}
-          options={LEVEL_OPTIONS}
+          options={r.category === "network" ? LEVEL_OPTIONS.filter(({ value }) => value === "INFO" || value === "ERROR") : LEVEL_OPTIONS}
           onChange={(v) => updateModule(r.category, { captureMinLevel: v })}
         />
       ),
@@ -407,7 +399,22 @@ export default function ClientLogConfigPage() {
               void loadAudits();
             })}
           >
-            <Button danger icon={<DeleteOutlined />}>执行清理</Button>
+            <Button danger icon={<DeleteOutlined />}>按天数清理</Button>
+          </Popconfirm>
+          <Popconfirm
+            title={cleanupCategory ? `确认清空全部「${CATEGORY_LABELS[cleanupCategory]}」日志？` : "确认清空服务端全部诊断日志？"}
+            description="不限时间，将立即删除所选范围的全部诊断日志，此操作不可恢复。"
+            okText="确认清空"
+            okButtonProps={{ danger: true }}
+            onConfirm={() => void clearClientLogEventsApi(cleanupCategory).then((r) => {
+              message.success(`已清空 ${r.deletedCount} 条服务端日志`);
+              setPreviewCount(null);
+              void loadAudits();
+            })}
+          >
+            <Button danger type="primary" icon={<DeleteOutlined />}>
+              {cleanupCategory ? `清空${CATEGORY_LABELS[cleanupCategory]}` : "全量清空"}
+            </Button>
           </Popconfirm>
         </Space>
         </div>

@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   computeCameraTargetX,
   computeLineTransition,
+  DesktopCameraSpring,
+  DesktopLineTransitionSpring,
   smoothCamera,
   wordScale,
 } from "./lyricAnimation";
@@ -75,6 +77,52 @@ describe("lyricAnimation", () => {
 
       const next2 = smoothCamera(next1, target, 1000);
       expect(next2).toBeCloseTo(target, 1);
+    });
+  });
+
+  describe("DesktopLineTransitionSpring & DesktopCameraSpring", () => {
+    it("animates line transition smoothly and settles cleanly", () => {
+      const spring = new DesktopLineTransitionSpring();
+      expect(spring.isActive()).toBe(false);
+
+      spring.start(true);
+      expect(spring.isActive()).toBe(true);
+      const start = spring.getState();
+      expect(start.oldLine.alpha).toBeCloseTo(1, 2);
+      expect(start.newLine.alpha).toBeCloseTo(0, 2);
+
+      for (let i = 0; i < 120; i++) {
+        spring.update(0.016);
+      }
+      expect(spring.isActive()).toBe(false);
+      const end = spring.getState();
+      expect(end.oldLine.alpha).toBeCloseTo(0, 2);
+      expect(end.newLine.alpha).toBeCloseTo(1, 2);
+      expect(end.newLine.y).toBeCloseTo(0, 1);
+      expect(end.newLine.scale).toBeCloseTo(1, 2);
+    });
+
+    it("snaps immediately when disabled or snapped", () => {
+      const spring = new DesktopLineTransitionSpring();
+      spring.start(false);
+      expect(spring.isActive()).toBe(false);
+      expect(spring.getState().newLine.alpha).toBe(1);
+    });
+
+    it("moves camera spring monotonically without overshooting (critically damped)", () => {
+      const cam = new DesktopCameraSpring();
+      cam.snap(0);
+      cam.setTarget(-200);
+      let prev = 0;
+      for (let i = 0; i < 120; i++) {
+        cam.update(0.016);
+        const cur = cam.getX();
+        expect(cur).toBeLessThanOrEqual(prev + 0.001);
+        expect(cur).toBeGreaterThanOrEqual(-200.5);
+        prev = cur;
+      }
+      expect(cam.isSettled()).toBe(true);
+      expect(cam.getX()).toBeCloseTo(-200, 1);
     });
   });
 });

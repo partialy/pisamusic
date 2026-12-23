@@ -118,6 +118,7 @@ import { useAudioStore, useCollectStore, useRuntimeConfigStore } from "@/store";
 import { usePlaybackCommands } from "@/listenTogether/playbackCommands";
 import { convertor } from "@/utils/convertor";
 import type { CommonPlaylist, Song } from "@/types/song";
+import electronAPI from "@/utils/electron";
 import type { WYPlaylistDetail } from "@/utils/webapi";
 import { getPlaylistDetail, getPlaylistTracks } from "@/utils/api/musicAPI";
 import { captureLibraryRevision, isCurrentLibraryRevision, onLibraryIdentityChanged } from "@/utils/libraryIdentity";
@@ -241,7 +242,7 @@ async function removeBatchSongs(songs: Song[]) {
     if (!isCurrentDetailRequest(request) || !isCurrentLibraryRevision(revision)) return false;
     try {
       const payload = { playlistId: request.id, keys, identityRevision: revision };
-      const result = await window.electronAPI.bulkRemoveUserPlaylistTracks(payload);
+      const result = await electronAPI.bulkRemoveUserPlaylistTracks(payload);
       if (!isCurrentDetailRequest(request) || !isCurrentLibraryRevision(revision)) return;
       const remaining = await listMinePlaylistSongs(request.id);
       if (!isCurrentDetailRequest(request)) return;
@@ -337,7 +338,7 @@ const getListDetail = async (request: DetailRequest) => {
   }
 
   if (isMusicServiceSource(origin)) {
-    const sessionKey = origin === "qq" && !request.forceRefresh ? await window.electronAPI.getPlaylistSessionKey("qq") : undefined;
+    const sessionKey = origin === "qq" && !request.forceRefresh ? await electronAPI.getPlaylistSessionKey("qq") : undefined;
     if (!isCurrentDetailRequest(request)) return;
     const parsed = request.forceRefresh ? undefined : getParsedPlaylist(origin, id, sessionKey);
     const result = parsed ? { items: parsed.songs } : await getPlaylistTracks<{ items: Song[] }>({ source: origin, id });
@@ -633,7 +634,7 @@ const initData = debounce(async () => {
     page.value.currentPage = 1;
     page.value.size = 50;
     page.value.total = 0;
-    const sessionKey = request.origin === "wy" ? await window.electronAPI.getPlaylistSessionKey("wy") : undefined;
+    const sessionKey = request.origin === "wy" ? await electronAPI.getPlaylistSessionKey("wy") : undefined;
     if (!isCurrentDetailRequest(request)) return;
     wyTrackSessionKey = sessionKey;
     await getListDetail(request);
@@ -652,7 +653,7 @@ const initData = debounce(async () => {
     loadError.value = request.origin === "wy" || request.origin === "qq" ? PLAYLIST_ACCOUNT_LOAD_FAILED : getUserErrorMessage(error);
     loading.value = false;
     window.$message.error(loadError.value);
-    void window.electronAPI.reportError(error, { scope: "playlist-detail", action: "load" });
+    void electronAPI.reportError(error, { scope: "playlist-detail", action: "load" });
   }
 }, 300);
 
@@ -668,7 +669,7 @@ const stopIdentityListener = onLibraryIdentityChanged(() => {
   void router.replace({ path: "/mine", query: { tab: "playlist" } });
 });
 let metadataGeneration = 0;
-const stopPlaylistChanges = window.electronAPI.onMineLibraryChanged(async () => {
+const stopPlaylistChanges = electronAPI.onMineLibraryChanged(async () => {
   if (getDetailOrigin() !== "local") return;
   const request = captureDetailRequest();
   const revision = await captureLibraryRevision();

@@ -13,6 +13,7 @@ import { mysqlExpectedFingerprint } from "./validator";
 import { readLatestLedger, VALIDATION_REVISION } from "./ledger";
 import { SCHEMA_VERSION, schemaFingerprint, schemaFingerprintV38, schemaFingerprintV41, schemaFingerprintV42, schemaFingerprintV43, schemaFingerprintV44, schemaFingerprintV45, schemaFingerprintV46, schemaFingerprintV49, schemaFingerprintV50 } from "./version";
 import { mysqlMigrationRegistry, runMysqlMigrations, type MigrationRow } from "./mysqlMigrationRegistry";
+import { schemaFingerprintV52 } from "./version";
 
 process.env.DB_STARTUP_VALIDATION="FAST";
 const fp=sqliteExpectedFingerprint(CREATE_SQL,APP_SHARE_TRACKING_SQL);
@@ -78,6 +79,18 @@ test("SQLite newer schema refuses startup before mutation",async()=>{
     await assert.rejects(boot(),(e:{code?:string})=>e.code==="DB_SCHEMA_TOO_NEW");
     assert.equal((await readLatestLedger(db))?.version,SCHEMA_VERSION+1);
   }finally{await db.close();}
+});
+test("SQLite V52 upgrades to V53 and keeps existing lyric fonts", async () => {
+  const { db, boot } = await fixture();
+  try {
+    await db.execute("DROP TABLE lyric_font_submissions");
+    await db.execute("UPDATE schema_migrations SET version=52,fingerprint=?", [schemaFingerprintV52]);
+    await db.execute(`INSERT INTO lyric_fonts VALUES ('old-font','旧字体','','','','','file','sha',16,'ttf','','',0,'',1,0,1,1)`);
+    await boot();
+    assert.equal((await readLatestLedger(db))?.version, 53);
+    assert.equal((await db.queryOne<{ id: string }>("SELECT id FROM lyric_fonts"))?.id, "old-font");
+    assert.deepEqual(await db.query("SELECT id FROM lyric_font_submissions"), []);
+  } finally { await db.close(); }
 });
 test("SQLite transfer creates required indexes and does not trust an incomplete target",async()=>{
   const db=new SqliteClient(new DatabaseSync(":memory:"));

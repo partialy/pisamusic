@@ -116,13 +116,14 @@ import {
   type FireflyTabKey,
   type RewardSourceFilter,
 } from "./fireflyRules";
+import electronAPI from "@/utils/electron";
 
 defineOptions({ name: "CredentialContributionView" });
 
 const route = useRoute();
 const user = useUserStore();
 const login = useAccountLoginDialog();
-const api = window.electronAPI;
+const api = electronAPI;
 
 const activeTab = ref<FireflyTabKey>("leaderboard");
 function syncFireflyTabFromRoute() {

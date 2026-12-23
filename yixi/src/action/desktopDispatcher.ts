@@ -15,6 +15,7 @@ import { executeSettingAction } from "./settingActionRouter";
 import { buildAction } from "./protocol";
 import { ActionDispatcher, ProtocolError, type ActionResult } from "./protocol";
 import type { NotificationActionState } from "@/types/notification";
+import electronAPI from "@/utils/electron";
 
 export type DesktopActionExecutionOptions = {
   menuKey?: string;
@@ -58,7 +59,7 @@ export async function executeDesktopAction(
     if(options?.menuKey&&mode!=="browser"){
       await push({path:"/web",query:{url,title:title||"PisaMusic",menuKey:options.menuKey}});return;
     }
-    if(!await window.electronAPI.executeWindowAction(buildAction("open_url",action.params)))
+    if(!await electronAPI.executeWindowAction(buildAction("open_url",action.params)))
       throw new ProtocolError("EXECUTION_FAILED","网页打开失败");
   });
   dispatcher.register("search",async action=>{
@@ -107,7 +108,7 @@ export async function executeDesktopAction(
   dispatcher.register("check_update",()=>{useSettingsDialog().openSettingsDialog({group:"about",autoCheckUpdate:String(Date.now())});});
   dispatcher.register("join_room",async action=>{
     if(action.operation!=="join_room")return;
-    if(!await window.electronAPI.executeWindowAction(buildAction("join_room",action.params)))throw new ProtocolError("EXECUTION_FAILED","加入房间失败");
+    if(!await electronAPI.executeWindowAction(buildAction("join_room",action.params)))throw new ProtocolError("EXECUTION_FAILED","加入房间失败");
   });
   dispatcher.register("set_theme",async action=>{
     if(action.operation==="set_theme")await useThemeStore().setMode(action.params.theme);

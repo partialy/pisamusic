@@ -1,0 +1,282 @@
+<?xml version="1.0" encoding="utf-8"?>
+<cn.partialy.pm.ui.widget.PmSheetLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/updateSheetRoot"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_bottom_sheet"
+    android:orientation="vertical"
+    android:paddingTop="0dp">
+
+    <include
+        android:id="@+id/updateSheetDragHandle"
+        layout="@layout/include_pm_bottom_sheet_handle" />
+
+    <!-- 1. 顶部标题区：左“发现新版本”+更新时间 / 右“跳过更新”按钮 -->
+    <LinearLayout
+        android:id="@+id/updateSheetHeader"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="20dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="14dp">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="12dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/updateSheetTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/startup_update_sheet_title"
+                android:textColor="@color/pm_dialog_title"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/updateSheetTime"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:textColor="@color/home_mini_player_subtitle"
+                android:textSize="12sp"
+                tools:text="2026-12-22 21:00" />
+        </LinearLayout>
+
+        <androidx.appcompat.widget.AppCompatTextView
+            android:id="@+id/updateSheetSkipButton"
+            android:layout_width="wrap_content"
+            android:layout_height="32dp"
+            android:background="@drawable/bg_pm_sheet_primary_button"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:maxLines="1"
+            android:paddingHorizontal="14dp"
+            android:text="@string/startup_update_skip_action"
+            android:textColor="@android:color/white"
+            android:textSize="12.5sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- 2. 可滚动内容区域（App Store 布局模式） -->
+    <androidx.core.widget.NestedScrollView
+        android:id="@+id/updateSheetScrollView"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:clipToPadding="false"
+        android:overScrollMode="never"
+        android:scrollbars="none"
+        android:tag="pm_sheet_body">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="20dp"
+            android:paddingBottom="24dp">
+
+            <!-- 2a/2b. 左侧图标 + 右侧 APP 名称与版本号 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingTop="2dp"
+                android:paddingBottom="16dp">
+
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="58dp"
+                    android:layout_height="58dp"
+                    app:cardCornerRadius="15dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="@color/pm_dialog_divider"
+                    app:strokeWidth="1dp">
+
+                    <ImageView
+                        android:id="@+id/updateSheetAppIcon"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:contentDescription="@string/startup_update_default_app_name"
+                        android:scaleType="centerCrop"
+                        android:src="@drawable/ic_pm_icon" />
+                </com.google.android.material.card.MaterialCardView>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="14dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/updateSheetAppName"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="@string/startup_update_default_app_name"
+                        android:textColor="@color/pm_dialog_title"
+                        android:textSize="17sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/updateSheetVersionPill"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="5dp"
+                        android:background="@drawable/bg_pm_sheet_secondary_button"
+                        android:paddingHorizontal="9dp"
+                        android:paddingVertical="2dp"
+                        android:textColor="@color/pm_sheet_primary_button_start"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        tools:text="v3.6.0" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- 2c. 立即更新渐变长条药丸按钮 -->
+            <androidx.appcompat.widget.AppCompatTextView
+                android:id="@+id/updateSheetPrimaryButton"
+                android:layout_width="match_parent"
+                android:layout_height="46dp"
+                android:background="@drawable/bg_pm_sheet_primary_button"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:maxLines="1"
+                android:text="@string/startup_update_now"
+                android:textColor="@android:color/white"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <!-- 两个对半开按钮：加速下载 + 官网更新 -->
+            <LinearLayout
+                android:id="@+id/updateSheetSecondaryRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <androidx.appcompat.widget.AppCompatTextView
+                    android:id="@+id/updateSheetBackupButton"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_pm_sheet_emerald_button"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:text="@string/startup_update_backup_action"
+                    android:textColor="@android:color/white"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold" />
+
+                <Space
+                    android:id="@+id/updateSheetSecondarySpacer"
+                    android:layout_width="10dp"
+                    android:layout_height="1dp" />
+
+                <androidx.appcompat.widget.AppCompatTextView
+                    android:id="@+id/updateSheetOfficialButton"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_pm_sheet_secondary_button"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:text="@string/startup_update_official"
+                    android:textColor="@color/pm_dialog_title"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- 2d. 更新日志说明 -->
+            <LinearLayout
+                android:id="@+id/updateSheetNotesSection"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:orientation="vertical">
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginBottom="14dp"
+                    android:background="@color/pm_dialog_divider" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="10dp"
+                    android:text="@string/startup_update_notes_section"
+                    android:textColor="@color/pm_dialog_title"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:id="@+id/updateSheetNotesContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+            </LinearLayout>
+
+            <!-- 2e. 新功能截图：独立横向滚动图片画廊组件 -->
+            <LinearLayout
+                android:id="@+id/updateSheetGallerySection"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:orientation="vertical"
+                android:visibility="gone"
+                tools:visibility="visible">
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginBottom="14dp"
+                    android:background="@color/pm_dialog_divider" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="10dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/startup_update_gallery_section"
+                        android:textColor="@color/pm_dialog_title"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/startup_update_gallery_hint"
+                        android:textColor="@color/home_mini_player_subtitle"
+                        android:textSize="11.5sp" />
+                </LinearLayout>
+
+                <cn.partialy.pm.ui.widget.PmImageGalleryView
+                    android:id="@+id/updateSheetGalleryView"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+</cn.partialy.pm.ui.widget.PmSheetLayout>

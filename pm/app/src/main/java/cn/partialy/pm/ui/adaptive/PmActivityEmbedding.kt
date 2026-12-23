@@ -55,6 +55,7 @@ import cn.partialy.pm.activity.LocalMusicScanActivity
 import cn.partialy.pm.activity.LocalPlaylistDetailActivity
 import cn.partialy.pm.activity.LocalPlaylistManagementActivity
 import cn.partialy.pm.activity.LocalPlaylistSongManagementActivity
+import cn.partialy.pm.activity.LockScreenSettingsActivity
 import cn.partialy.pm.activity.LogCenterActivity
 import cn.partialy.pm.activity.LoginActivity
 import cn.partialy.pm.activity.LovedSongsManagementActivity
@@ -218,6 +219,8 @@ object PmActivityEmbedding {
             AudioEffectModuleActivity::class.java,
             AudioEffectPresetEditActivity::class.java,
             LyricSettingsActivity::class.java,
+            LockScreenSettingsActivity::class.java,
+            cn.partialy.pm.lockscreen.LockScreenActivity::class.java,
             StatusBarLyricSettingsActivity::class.java,
             BluetoothLyricSettingsActivity::class.java,
             BluetoothLyricDevicesActivity::class.java,

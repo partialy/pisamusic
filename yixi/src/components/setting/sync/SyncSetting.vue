@@ -96,6 +96,7 @@ import { useUserStore } from "@/store";
 import { formatFireflyBadgeLabel, getAccountDisplayName, isSystemVipActive } from "@/types/account";
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import avatarImg from "@/assets/pisamusic_icon_1024.png";
+import electronAPI from "@/utils/electron";
 
 type SyncState = Awaited<ReturnType<typeof window.electronAPI.getSyncState>>;
 
@@ -151,13 +152,13 @@ const lastSyncText = computed(() => {
 });
 
 onMounted(async () => {
-  stopIdentityListener = window.electronAPI.onAccountIdentityChanged((revision) => {
+  stopIdentityListener = electronAPI.onAccountIdentityChanged((revision) => {
     state.value = { ...emptyState, identityRevision: revision };
     void refreshState();
   });
   await refreshState();
   stopSyncListener =
-    window.electronAPI.onSyncChanged?.((next) => {
+    electronAPI.onSyncChanged?.((next) => {
       applyState(next);
     }) ?? null;
 });
@@ -174,7 +175,7 @@ function openProfile() {
 
 async function handleSyncNow() {
   await runSyncAction(async () => {
-    applyState(await window.electronAPI.syncNow());
+    applyState(await electronAPI.syncNow());
     window.$message.success(state.value.lastError ? "账号同步完成，但存在错误" : "账号同步完成");
   });
 }
@@ -184,7 +185,7 @@ async function handleLogout() {
   logoutLoading.value = true;
   try {
     await userStore.logout();
-    applyState(await window.electronAPI.getSyncState());
+    applyState(await electronAPI.getSyncState());
     window.$message.success("已退出登录");
   } catch (error) {
     window.$message.error(getUserErrorMessage(error));
@@ -198,7 +199,7 @@ function applyState(next: SyncState) {
 }
 
 async function refreshState() {
-  applyState(await window.electronAPI.getSyncState());
+  applyState(await electronAPI.getSyncState());
 }
 
 async function runSyncAction(action: () => Promise<void>) {

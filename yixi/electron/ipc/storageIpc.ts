@@ -22,7 +22,7 @@ async function stats():Promise<StorageSnapshot>{
   {id:"request",bytes:request.rest,clearable:true,estimated:true,description:"公开搜索、歌单等缓存及数据库开销；不含已分配给网络歌词的部分。"},
   {id:"image",bytes:validBytes(http)+embeddedCoverCacheBytes(),clearable:true,estimated:true,description:"内嵌封面内存和 Chromium HTTP 缓存（包括其他网页资源）；不清理背景图片、用户封面或登录凭据。"},
   {id:"lyric",bytes:request.part+local.part,clearable:true,estimated:true,description:"网络歌词及自动匹配词图的逻辑体积；保留手动匹配、音频标签及侧车文件。"},
-  {id:"logs",bytes:databaseBytes("client-diagnostics.db"),clearable:true,estimated:false,description:"整个设备诊断库及 WAL；清理仅针对当前账号或游客的日志，文件占用可能暂不下降。"},
+  {id:"logs",bytes:databaseBytes("client-diagnostics.db"),clearable:true,estimated:false,description:"包含整个设备的诊断库及日志队列，清理会删除所有账号的本地诊断记录。"},
   {id:"database",bytes:local.rest+databaseBytes("playback_source_metadata.db"),clearable:false,estimated:true,description:"其他本地数据库文件及开销；含账号与收藏，不可直接清理，请使用数据管理。"}
  ]};
 }

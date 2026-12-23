@@ -17,13 +17,36 @@ class StatusBarLyricEffectConfigTest {
     }
     private val defaults = StatusBarLyricEffectConfigRepository.DEFAULT
     @Test fun defaultsAndInvalidFps() {
-        assertEquals(30, defaults.fps)
+        assertEquals(60, defaults.fps)
         for (raw in listOf(null, "", "{", "{}", """{"fps":144}""", """{"fps":"bad"}""")) {
-            assertEquals(30, LyricEffectConfig.fromJson(raw, defaults).fps)
+            assertEquals(60, LyricEffectConfig.fromJson(raw, defaults).fps)
         }
         assertEquals(0, LyricEffectConfig.fromJson("""{"fps":0}""", defaults).fps)
         assertEquals(LyricEffectStyleId.NEON, LyricEffectConfig.fromJson("""{"fps":"bad","style":"neon"}""", defaults).styleId)
         assertEquals(0, LyricEffectConfig.fromJson(null).fps)
+    }
+    @Test fun migratesLegacyDefaultFpsOnce() {
+        val storage = Storage()
+        val app = AppConfigStore(storage)
+        val status = LyricEffectConfigStore(app, StatusBarLyricEffectConfigRepository.KEY,
+            StatusBarLyricEffectConfigRepository.NAMESPACE, defaults, StatusBarLyricEffectConfigRepository::normalize)
+        status.write(defaults.copy(fps = 30))
+        assertEquals(60, StatusBarLyricEffectConfigRepository.migrateDefaultFpsOnce(app, status).fps)
+        assertEquals(60, status.read().fps)
+        // 迁移后用户手动改回 30 应保留
+        status.update { it.copy(fps = 30) }
+        assertEquals(30, StatusBarLyricEffectConfigRepository.migrateDefaultFpsOnce(app, status).fps)
+        assertEquals(30, status.read().fps)
+
+        // 非 30 的已有配置（0/90/120）不被改写
+        for (fps in listOf(0, 90, 120)) {
+            val s2 = Storage()
+            val app2 = AppConfigStore(s2)
+            val st2 = LyricEffectConfigStore(app2, StatusBarLyricEffectConfigRepository.KEY,
+                StatusBarLyricEffectConfigRepository.NAMESPACE, defaults, StatusBarLyricEffectConfigRepository::normalize)
+            st2.write(defaults.copy(fps = fps))
+            assertEquals(fps, StatusBarLyricEffectConfigRepository.migrateDefaultFpsOnce(app2, st2).fps)
+        }
     }
     @Test fun clampAndExcludeAccompanist() {
         val value = StatusBarLyricEffectConfigRepository.normalize(LyricEffectConfig(
@@ -45,7 +68,7 @@ class StatusBarLyricEffectConfigTest {
         status.update { it.copy(style = "neon") }
         player.update { it.copy(style = "ocean", fps = 60) }
         assertEquals("neon", status.read().style)
-        assertEquals(30, status.read().fps)
+        assertEquals(60, status.read().fps)
         assertEquals("ocean", player.read().style)
         assertEquals(60, player.read().fps)
         assertEquals(2, storage.data.size)

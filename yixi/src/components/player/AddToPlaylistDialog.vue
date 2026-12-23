@@ -43,6 +43,7 @@ import { useAudioStore, useListenTogetherStore, useMineLibraryStore } from "@/st
 import { usePlaybackCommands } from "@/listenTogether/playbackCommands";
 import { normalizeSong } from "@/utils/song";
 import { captureLibraryRevision, isCurrentLibraryRevision, onLibraryIdentityChanged } from "@/utils/libraryIdentity";
+import electronAPI from "@/utils/electron";
 
 const store = useMineLibraryStore(), audio = useAudioStore(), listenTogether = useListenTogetherStore();
 const commands = usePlaybackCommands();
@@ -91,7 +92,7 @@ async function addToPlaylist(playlistId: string) {
   try {
     if (!isCurrentLibraryRevision(revision)) throw new Error("账号已变化，请重新选择歌单");
     const payload = { playlistId, tracks: JSON.parse(JSON.stringify(targets.value)), identityRevision: revision };
-    const result = await window.electronAPI.bulkAddUserPlaylistTracks(payload);
+    const result = await electronAPI.bulkAddUserPlaylistTracks(payload);
     const requested = new Set(targets.value.map(item => item.source + ":" + item.id)).size;
     const skipped = Math.max(0, requested - result.added.length - result.existing.length);
     if (generation !== openGeneration || !isCurrentLibraryRevision(revision)) return;

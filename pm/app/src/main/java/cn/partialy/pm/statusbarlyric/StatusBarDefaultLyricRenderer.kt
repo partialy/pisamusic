@@ -4,98 +4,410 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Matrix
-import android.graphics.Paint
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.Shader
 import android.text.TextPaint
-import cn.partialy.pm.ui.player.lyricstyle.*
+import cn.partialy.pm.ui.player.lyricstyle.EffectGlyph
+import cn.partialy.pm.ui.player.lyricstyle.EffectLineLayout
+import cn.partialy.pm.ui.player.lyricstyle.LyricEffectConfig
+import cn.partialy.pm.ui.player.lyricstyle.LyricEffectStyleId
+import cn.partialy.pm.ui.player.lyricstyle.LyricVisualInsets
+import cn.partialy.pm.ui.player.lyricstyle.RowSweepCursor
+import cn.partialy.pm.ui.player.lyricstyle.colorWithAlpha
+import cn.partialy.pm.ui.player.lyricstyle.computeV2GlyphLiftY
+import kotlin.math.PI
+import kotlin.math.max
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
-/** 颜色直接使用原 ARGB；渐变遮罩仅合成可见视口。 */
+/**
+ * 状态栏默认歌词渲染器（单 Pass 双色 LinearGradient Shader）：
+ * 消除内层 `saveLayer` 与 `DST_IN` 离屏遮罩，对齐播放器默认样式的软边扫光、
+ * 700ms 微浮起及长词强调（轻微放大 + 柔和辉光），并支持零 `saveLayer` 的层透明度合成。
+ */
 internal class StatusBarDefaultLyricRenderer {
     private val clip = Rect()
-    private val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
-    }
-    private var gradient: LinearGradient? = null
-    private var fadeWidth = -1f
     private val matrix = Matrix()
-    private var cursor = RowSweepCursor()
-    private var lastLayout: EffectLineLayout? = null
-    private var paletteShader: LinearGradient? = null
-    private var paletteKey: Pair<Float, List<Int>>? = null
+    private val cursor = RowSweepCursor()
 
-    fun draw(canvas: Canvas, layout: EffectLineLayout, paint: TextPaint, positionMs: Long,
-        lineProgress: Float, wordMode: Boolean, sung: Int, unsung: Int, density: Float,
-        animate: Boolean, typewriter: Boolean = false, staticPalette: List<Int> = emptyList()) {
+    private var lastLayout: EffectLineLayout? = null
+    private var cachedSweepShader: LinearGradient? = null
+    private var cachedFadeWidth = -1f
+    private var cachedSungColor = 0
+    private var cachedUnsungColor = 0
+
+    private var paletteShader: LinearGradient? = null
+    private var paletteWidth = -1f
+    private var paletteColors: List<Int>? = null
+
+    fun draw(
+        canvas: Canvas,
+        layout: EffectLineLayout,
+        paint: TextPaint,
+        positionMs: Long,
+        lineProgress: Float,
+        wordMode: Boolean,
+        sung: Int,
+        unsung: Int,
+        density: Float,
+        animate: Boolean,
+        typewriter: Boolean = false,
+        staticPalette: List<Int> = emptyList(),
+        layerAlpha: Float = 1f,
+    ) {
+        val alpha = layerAlpha.coerceIn(0f, 1f)
+        if (alpha <= MIN_VISIBLE_ALPHA) return
         val row = layout.rows.firstOrNull() ?: return
+        val segment = layout.segments.firstOrNull() ?: return
         if (lastLayout !== layout) {
             lastLayout = layout
             cursor.reset()
         }
+
         val timeline = row.sweepTimeline
+        val hasWordTimeline = wordMode && !timeline.isEmpty
         val width = layout.totalLogicalWidth
-        val focus = if (wordMode && !timeline.isEmpty) timeline.sweepCenter(positionMs, cursor)
-            else width * lineProgress.coerceIn(0f, 1f)
-        val fade = if (wordMode && !timeline.isEmpty) timeline.fadeWidth.coerceAtLeast(1f)
-            else paint.measureText("M").coerceAtLeast(1f)
-        val complete = if (wordMode && !timeline.isEmpty) positionMs >= timeline.rowEndMs else lineProgress >= 1f
-        val before = if (wordMode && !timeline.isEmpty) positionMs <= timeline.rowStartMs else lineProgress <= 0f
+        val focus = if (hasWordTimeline) {
+            timeline.sweepCenter(positionMs, cursor)
+        } else {
+            width * lineProgress.coerceIn(0f, 1f)
+        }
+        val fade = if (hasWordTimeline) {
+            timeline.fadeWidth.coerceAtLeast(1f)
+        } else {
+            paint.measureText("M").coerceAtLeast(1f)
+        }
+        val before = if (hasWordTimeline) positionMs <= timeline.rowStartMs else lineProgress <= 0f
+        val complete = if (hasWordTimeline) positionMs >= timeline.rowEndMs else lineProgress >= 1f
+        val baseUnsung = if (typewriter) Color.TRANSPARENT else unsung
+        val alphaInt = (alpha * 255f).roundToInt().coerceIn(0, 255)
+        val usePalette = !animate && staticPalette.size >= 2 && width > 0f
+
         paint.shader = null
         paint.clearShadowLayer()
-        fun drawGlyphs(color: Int, lit: Boolean = false) {
-            val usePalette = lit && !animate && staticPalette.size >= 2 && width > 0f
+        paint.alpha = 255
+
+        try {
             if (usePalette) {
-                val key = width to staticPalette
-                if (paletteKey != key) {
-                    paletteKey = key
-                    paletteShader = LinearGradient(0f, 0f, width, 0f, staticPalette.toIntArray(), null, Shader.TileMode.CLAMP)
-                }
-                paint.color = Color.WHITE
-                paint.shader = paletteShader
-            } else {
-                paint.color = color
-                paint.shader = null
+                drawStaticPalette(
+                    canvas = canvas,
+                    paint = paint,
+                    text = segment.text,
+                    x = row.left,
+                    baselineY = row.baselineY,
+                    width = width,
+                    focus = focus,
+                    before = before,
+                    complete = complete,
+                    baseUnsung = baseUnsung,
+                    staticPalette = staticPalette,
+                    layerAlpha = alpha,
+                    layerAlphaInt = alphaInt,
+                )
+                return
             }
-            if (animate && wordMode) {
-                for (glyph in row.glyphs) {
-                    val y = glyph.baselineY + computeV2GlyphLiftY(positionMs, glyph.startTimeMs, density * 1.5f)
-                    canvas.drawText(glyph.text, glyph.x, y, paint)
-                }
-            } else {
-                canvas.drawText(layout.segments.first().text, row.left, row.baselineY, paint)
+
+            if (!hasWordTimeline) {
+                drawLineMode(
+                    canvas = canvas,
+                    paint = paint,
+                    text = segment.text,
+                    x = row.left,
+                    baselineY = row.baselineY,
+                    focus = focus,
+                    fade = fade,
+                    before = before,
+                    complete = complete,
+                    sung = sung,
+                    baseUnsung = baseUnsung,
+                    layerAlpha = alpha,
+                    layerAlphaInt = alphaInt,
+                )
+                return
             }
+
+            val maxLiftPx = if (animate) MAX_LIFT_DP * density else 0f
+            val lastGlyphStart = row.glyphs.lastOrNull()?.startTimeMs ?: timeline.rowEndMs
+            val settleEndMs = if (animate) maxOf(timeline.rowEndMs, lastGlyphStart + SETTLE_TAIL_MS) else timeline.rowEndMs
+
+            when {
+                // 未唱整行快路径：单次 drawText
+                before -> {
+                    if (!typewriter) {
+                        paint.color = colorWithAlpha(unsung, alpha)
+                        canvas.drawText(segment.text, row.left, row.baselineY, paint)
+                    }
+                }
+
+                // 已唱且微浮起/长词强调均已落位快路径：单次 drawText
+                positionMs >= settleEndMs -> {
+                    paint.color = colorWithAlpha(sung, alpha)
+                    canvas.drawText(segment.text, row.left, row.baselineY - maxLiftPx, paint)
+                }
+
+                // 扫光已结束但仍在 700ms 微浮起/长词余韵内：无 Shader 单遍逐字
+                complete -> {
+                    paint.color = colorWithAlpha(sung, alpha)
+                    drawRowGlyphs(
+                        canvas = canvas,
+                        paint = paint,
+                        glyphs = row.glyphs,
+                        sung = sung,
+                        posMs = positionMs,
+                        maxLiftPx = maxLiftPx,
+                        density = density,
+                        animate = animate,
+                        layerAlpha = alpha,
+                    )
+                }
+
+                // 扫光中：单 Pass 双色 LinearGradient Shader（零 saveLayer）
+                else -> {
+                    val shader = obtainSweepShader(fade, sung, baseUnsung)
+                    matrix.setTranslate(focus, 0f)
+                    shader.setLocalMatrix(matrix)
+                    paint.color = Color.WHITE
+                    paint.alpha = alphaInt
+                    paint.shader = shader
+                    drawRowGlyphs(
+                        canvas = canvas,
+                        paint = paint,
+                        glyphs = row.glyphs,
+                        sung = sung,
+                        posMs = positionMs,
+                        maxLiftPx = maxLiftPx,
+                        density = density,
+                        animate = animate,
+                        layerAlpha = alpha,
+                    )
+                }
+            }
+        } finally {
             paint.shader = null
+            paint.clearShadowLayer()
+            paint.alpha = 255
         }
-        if (!typewriter) drawGlyphs(unsung)
-        if (before) return
+    }
+
+    private fun drawLineMode(
+        canvas: Canvas,
+        paint: TextPaint,
+        text: String,
+        x: Float,
+        baselineY: Float,
+        focus: Float,
+        fade: Float,
+        before: Boolean,
+        complete: Boolean,
+        sung: Int,
+        baseUnsung: Int,
+        layerAlpha: Float,
+        layerAlphaInt: Int,
+    ) {
+        when {
+            before -> if (Color.alpha(baseUnsung) > 0) {
+                paint.color = colorWithAlpha(baseUnsung, layerAlpha)
+                canvas.drawText(text, x, baselineY, paint)
+            }
+            complete -> {
+                paint.color = colorWithAlpha(sung, layerAlpha)
+                canvas.drawText(text, x, baselineY, paint)
+            }
+            else -> {
+                val shader = obtainSweepShader(fade, sung, baseUnsung)
+                matrix.setTranslate(focus, 0f)
+                shader.setLocalMatrix(matrix)
+                paint.color = Color.WHITE
+                paint.alpha = layerAlphaInt
+                paint.shader = shader
+                canvas.drawText(text, x, baselineY, paint)
+            }
+        }
+    }
+
+    private fun drawStaticPalette(
+        canvas: Canvas,
+        paint: TextPaint,
+        text: String,
+        x: Float,
+        baselineY: Float,
+        width: Float,
+        focus: Float,
+        before: Boolean,
+        complete: Boolean,
+        baseUnsung: Int,
+        staticPalette: List<Int>,
+        layerAlpha: Float,
+        layerAlphaInt: Int,
+    ) {
+        if (before) {
+            if (Color.alpha(baseUnsung) > 0) {
+                paint.color = colorWithAlpha(baseUnsung, layerAlpha)
+                canvas.drawText(text, x, baselineY, paint)
+            }
+            return
+        }
+        val shader = obtainPaletteShader(width, staticPalette)
         if (complete) {
-            drawGlyphs(sung, lit = true)
+            paint.color = Color.WHITE
+            paint.alpha = layerAlphaInt
+            paint.shader = shader
+            canvas.drawText(text, x, baselineY, paint)
             return
         }
         if (!canvas.getClipBounds(clip) || clip.isEmpty) return
-        val save = canvas.saveLayer(clip.left.toFloat(), clip.top.toFloat(), clip.right.toFloat(), clip.bottom.toFloat(), null)
-        drawGlyphs(sung, lit = true)
-        if (gradient == null || fadeWidth != fade) {
-            fadeWidth = fade
-            gradient = LinearGradient(-fade / 2f, 0f, fade / 2f, 0f, -1, 0x00FFFFFF, Shader.TileMode.CLAMP)
+        val splitX = focus.coerceIn(clip.left.toFloat(), clip.right.toFloat())
+        if (Color.alpha(baseUnsung) > 0 && splitX < clip.right.toFloat()) {
+            val saveRight = canvas.save()
+            canvas.clipRect(splitX, clip.top.toFloat(), clip.right.toFloat(), clip.bottom.toFloat())
+            paint.shader = null
+            paint.color = colorWithAlpha(baseUnsung, layerAlpha)
+            canvas.drawText(text, x, baselineY, paint)
+            canvas.restoreToCount(saveRight)
         }
-        matrix.setTranslate(focus, 0f)
-        gradient?.setLocalMatrix(matrix)
-        maskPaint.shader = gradient
-        canvas.drawRect(clip.left.toFloat(), clip.top.toFloat(), clip.right.toFloat(), clip.bottom.toFloat(), maskPaint)
-        canvas.restoreToCount(save)
-        maskPaint.shader = null
+        if (splitX > clip.left.toFloat()) {
+            val saveLeft = canvas.save()
+            canvas.clipRect(clip.left.toFloat(), clip.top.toFloat(), splitX, clip.bottom.toFloat())
+            paint.color = Color.WHITE
+            paint.alpha = layerAlphaInt
+            paint.shader = shader
+            canvas.drawText(text, x, baselineY, paint)
+            canvas.restoreToCount(saveLeft)
+        }
+    }
+
+    private fun drawRowGlyphs(
+        canvas: Canvas,
+        paint: TextPaint,
+        glyphs: List<EffectGlyph>,
+        sung: Int,
+        posMs: Long,
+        maxLiftPx: Float,
+        density: Float,
+        animate: Boolean,
+        layerAlpha: Float,
+    ) {
+        for (i in glyphs.indices) {
+            val glyph = glyphs[i]
+            val y = if (animate) {
+                glyph.baselineY + computeV2GlyphLiftY(posMs, glyph.startTimeMs, maxLiftPx)
+            } else {
+                glyph.baselineY
+            }
+            if (!animate) {
+                canvas.drawText(glyph.text, glyph.x, y, paint)
+                continue
+            }
+            val dur = (glyph.endTimeMs - glyph.startTimeMs).coerceAtLeast(1L)
+            val isActive = posMs in glyph.startTimeMs until glyph.endTimeMs
+            val isLongEmphasize = dur >= EMPHASIZE_MIN_DURATION_MS && glyph.text.trim().isNotEmpty()
+            if (isActive && isLongEmphasize) {
+                val phase = (posMs - glyph.startTimeMs).toFloat() / dur.toFloat()
+                val arc = sin(phase.toDouble() * PI).toFloat()
+                val scale = 1f + EMPHASIZE_SCALE_BOOST * arc
+                val pivotX = glyph.x + glyph.width * 0.5f
+                val useGlow = dur >= EMPHASIZE_GLOW_DURATION_MS
+                if (useGlow) {
+                    val glowAlpha = (arc * MAX_GLOW_ALPHA).coerceIn(0f, MAX_GLOW_ALPHA) * layerAlpha
+                    paint.setShadowLayer(
+                        GLOW_RADIUS_DP * density,
+                        0f,
+                        0f,
+                        colorWithAlpha(sung, glowAlpha),
+                    )
+                }
+                canvas.save()
+                canvas.translate(pivotX, y)
+                canvas.scale(scale, scale)
+                canvas.translate(-pivotX, -y)
+                canvas.drawText(glyph.text, glyph.x, y, paint)
+                canvas.restore()
+                if (useGlow) {
+                    paint.clearShadowLayer()
+                }
+            } else {
+                canvas.drawText(glyph.text, glyph.x, y, paint)
+            }
+        }
+    }
+
+    private fun obtainSweepShader(
+        fadeWidth: Float,
+        sungColor: Int,
+        unsungColor: Int,
+    ): LinearGradient {
+        val current = cachedSweepShader
+        if (current != null &&
+            cachedFadeWidth == fadeWidth &&
+            cachedSungColor == sungColor &&
+            cachedUnsungColor == unsungColor
+        ) {
+            return current
+        }
+        val half = max(fadeWidth * 0.5f, 0.5f)
+        val created = LinearGradient(
+            -half,
+            0f,
+            half,
+            0f,
+            sungColor,
+            unsungColor,
+            Shader.TileMode.CLAMP,
+        )
+        cachedFadeWidth = fadeWidth
+        cachedSungColor = sungColor
+        cachedUnsungColor = unsungColor
+        cachedSweepShader = created
+        return created
+    }
+
+    private fun obtainPaletteShader(width: Float, palette: List<Int>): LinearGradient {
+        val current = paletteShader
+        if (current != null && paletteWidth == width && paletteColors == palette) {
+            return current
+        }
+        val created = LinearGradient(
+            0f,
+            0f,
+            width,
+            0f,
+            palette.toIntArray(),
+            null,
+            Shader.TileMode.CLAMP,
+        )
+        paletteWidth = width
+        paletteColors = palette
+        paletteShader = created
+        return created
     }
 
     fun release() {
-        gradient = null
+        cachedSweepShader = null
+        cachedFadeWidth = -1f
+        cachedSungColor = 0
+        cachedUnsungColor = 0
         paletteShader = null
-        paletteKey = null
-        maskPaint.shader = null
+        paletteWidth = -1f
+        paletteColors = null
         lastLayout = null
         cursor.reset()
+    }
+
+    companion object {
+        const val MAX_LIFT_DP = 1.5f
+        const val EMPHASIZE_SCALE_BOOST = 0.08f
+        const val EMPHASIZE_MIN_DURATION_MS = 1000L
+        const val EMPHASIZE_GLOW_DURATION_MS = 1200L
+        const val GLOW_RADIUS_DP = 5f
+        private const val MAX_GLOW_ALPHA = 0.50f
+        private const val SETTLE_TAIL_MS = 750L
+        private const val MIN_VISIBLE_ALPHA = 0.004f
+
+        /** 微浮起、长词呼吸放大与柔和辉光所需的保守上下防裁切余量。 */
+        fun visualInsets(textSizePx: Float, density: Float): LyricVisualInsets = LyricVisualInsets(
+            top = MAX_LIFT_DP * density + textSizePx * EMPHASIZE_SCALE_BOOST + 3f * density,
+            bottom = 3f * density,
+        )
     }
 }
 

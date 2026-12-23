@@ -1,29 +1,38 @@
-import { describe, it, expect } from "vitest";
-import { createDiagnosticEvent, setDiagnosticSink, withDiagnosticTrace } from "./capture";
-import { diagnosticFetch } from "./diagnosticFetch";
-const input={url:"https://example.test/qq/search?keyword=hello&token=privateToken",method:"POST",headers:{Accept:"application/json",Authorization:"Bearer privateHeader",Cookie:"privateCookie"},body:{page:1,nested:{code:123456}},responseHeaders:{"content-type":"application/json","set-cookie":"privateCookie"},response:{code:422,msg:"账号种子未配置",data:{token:"privateToken"}}};
-describe("HTTP failure details",()=>{
- it("retains failed request details and redacts credentials and nested verification codes",()=>{
-  const e=createDiagnosticEvent("network_gateway","failed",{status:422,httpFailure:input});
-  const p=JSON.parse(e.payloadJson);
-  expect(p.requestParams.query.keyword).toBe("hello");
-  expect(p.requestParams.query.token).toBe("[REDACTED]");
-  expect(p.requestHeaders.accept).toBe("application/json");
-  expect(p.requestHeaders.authorization).toBe("[REDACTED]");
-  expect(p.requestParams.body.nested.code).toBe("[REDACTED]");
-  expect(p.response).toMatchObject({code:422,msg:"账号种子未配置"});
-  expect(e.payloadJson).not.toMatch(/privateToken|privateHeader|privateCookie|123456/);
- });
- it("does not persist detail on successful requests",()=>{
-  expect(JSON.parse(createDiagnosticEvent("network_gateway","ok",{status:200,httpFailure:input}).payloadJson)).toEqual({status:200});
- });
- it("retains HTTP failure response without consuming the caller's stream",async()=>{
-  const events:ReturnType<typeof createDiagnosticEvent>[]=[];
-  setDiagnosticSink({scope:()=>"test",write:(_,e)=>events.push(e)});
-  try{
-   const response=await withDiagnosticTrace(()=>diagnosticFetch("https://example.test/search?q=hello",{},async()=>new Response(JSON.stringify({code:502,msg:"upstream failed"}),{status:502,headers:{"content-type":"application/json"}})));
-   expect(await response.json()).toEqual({code:502,msg:"upstream failed"});
-   expect(JSON.parse(events[0].payloadJson).response.code).toBe(502);
-  }finally{setDiagnosticSink(undefined);}
- });
+import {afterEach,describe,expect,it,vi} from "vitest";
+import {createDiagnosticEvent,setDiagnosticSink} from "./capture";
+import {diagnosticFetch} from "./diagnosticFetch";
+
+afterEach(() => {
+  setDiagnosticSink(undefined);
+  vi.unstubAllGlobals();
+});
+
+describe("business HTTP request capture", () => {
+  it("captures one HTTP 400 summary without consuming the caller's response or storing credentials", async () => {
+    const rows:ReturnType<typeof createDiagnosticEvent>[]=[];
+    setDiagnosticSink({scope:()=>"guest",write:(_scope,row)=>rows.push(row)});
+    const body = '{"msg":"test body"}';
+    vi.stubGlobal("fetch", vi.fn(async()=>new Response(body,{status:400,headers:{"content-type":"application/json"}})));
+    const response = await diagnosticFetch("https://example.test/api/favorite?token=secret", {
+      headers:{Cookie:"secret"},
+    });
+    expect(await response.text()).toBe(body);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({category:"network",level:"ERROR",errorCode:"HTTP_400"});
+    expect(JSON.parse(rows[0].payloadJson)).toEqual({method:"GET",host:"example.test",path:"/api/favorite",status:400});
+    expect(JSON.stringify(rows)).not.toMatch(/secret|test body/);
+  });
+
+  it("ignores images, ranged media and internal uploads even when they fail", async () => {
+    const rows:ReturnType<typeof createDiagnosticEvent>[]=[];
+    setDiagnosticSink({scope:()=>"guest",write:(_scope,row)=>rows.push(row)});
+    const mock = vi.fn(async()=>new Response("",{status:404,headers:{"content-type":"image/png"}}));
+    vi.stubGlobal("fetch",mock);
+    await diagnosticFetch("https://example.test/cover.png");
+    await diagnosticFetch("https://example.test/stream",{headers:{Range:"bytes=0-"}});
+    await diagnosticFetch("https://example.test/img-proxy");
+    await diagnosticFetch("https://example.test/api/client-logs/batches",{method:"POST"});
+    expect(mock).toHaveBeenCalledTimes(4);
+    expect(rows).toEqual([]);
+  });
 });

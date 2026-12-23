@@ -1,7 +1,7 @@
 import { getUserErrorMessage } from "../utils/userErrorMessage";
 import { defineStore } from "pinia";
-import { computed, ref, toRaw } from "vue";
-import electronAPI from "@/utils/electron";
+import { computed, ref } from "vue";
+import electronAPI, { cloneForIpc } from "@/utils/electron";
 import { usePlaybackCommands } from "@/listenTogether/playbackCommands";
 import { useAudioStore } from "./audio";
 import { useCollectStore } from "./collect";
@@ -106,7 +106,7 @@ export const useShortcutStore = defineStore("shortcut", () => {
 
   async function applyShortcutSetting() {
     try {
-      registrationResults.value = await electronAPI.applyShortcutSetting(toRaw(setting.value));
+      registrationResults.value = await electronAPI.applyShortcutSetting(cloneForIpc(setting.value));
     } catch (error: any) {
       registrationResults.value = [];
       void electronAPI.reportError(error, {
@@ -202,7 +202,7 @@ export const useShortcutStore = defineStore("shortcut", () => {
 
   async function persist() {
     setting.value = normalizeShortcutSetting(setting.value);
-    await electronAPI.setSetting(SHORTCUT_SETTING_KEY, toRaw(setting.value), 1);
+    await electronAPI.setSetting(SHORTCUT_SETTING_KEY, cloneForIpc(setting.value), 1);
   }
 
   return {

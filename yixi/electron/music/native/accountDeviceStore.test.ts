@@ -19,7 +19,7 @@ describe("account-local DFID", () => {
       expect(await bind("kg","101")).toEqual(a);
       expect(new KgAccountDeviceStore(file).find("kg","101")).toEqual(a);
       expect(()=>store.adopt("kg","104",a)).toThrow();
-      expect(JSON.parse(readFileSync(file,"utf8"))["kg:101"]).toEqual(a);
+      expect(JSON.parse(readFileSync(file(),"utf8"))["kg:101"]).toEqual(a);
       expect(calls).toBe(4);
     } finally { rmSync(dir,{recursive:true,force:true}); }
   });

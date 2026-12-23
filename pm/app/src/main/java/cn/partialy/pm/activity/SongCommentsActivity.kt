@@ -28,8 +28,6 @@ import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivitySongCommentsBinding
 import cn.partialy.pm.listen.ListenTogetherManager
-import cn.partialy.pm.logging.LogCategory
-import cn.partialy.pm.logging.PmLoggerRuntime
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.network.comment.CommentIdentityUnavailable
@@ -37,7 +35,6 @@ import cn.partialy.pm.network.comment.CommentSong
 import cn.partialy.pm.network.comment.CommentSort
 import cn.partialy.pm.network.comment.SongComment
 import cn.partialy.pm.network.comment.SongCommentRepository
-import cn.partialy.pm.network.qq.QqApiException
 import cn.partialy.pm.network.qq.qqPlaybackExtra
 import cn.partialy.pm.player.CommentVoicePlayer
 import cn.partialy.pm.player.CommentVoiceSnapshot
@@ -658,23 +655,6 @@ class SongCommentsActivity : BaseActivity() {
                 feed.error = if (parent != null && song.source == SongType.QQ && httpStatus == 404) {
                     R.string.song_comment_qq_replies_unavailable
                 } else R.string.song_comment_failed
-                if (parent != null) {
-                    PmLoggerRuntime.getOrNull()?.warn(
-                        category = LogCategory.NETWORK,
-                        eventName = "comment_replies_failed",
-                        message = "歌曲楼中楼加载失败",
-                        fields = buildMap {
-                            put("page", feed.page)
-                            if (song.source == SongType.QQ) put("path", "/qq/song/{id}/comments/replies")
-                            put("error_type", error.javaClass.simpleName)
-                            httpStatus?.let { put("status", it) }
-                            (error as? QqApiException)?.apiCode?.let { put("business_code", it) }
-                        },
-                        outcome = "failed",
-                        source = song.source.name,
-                        accountScope = PmLoggerRuntime.currentAccountScopeOrGuest(),
-                    )
-                }
             } finally {
                 feed.loading = false
                 if (parent == null && feed === main && feed.page == 2) pendingScrollToTop = true

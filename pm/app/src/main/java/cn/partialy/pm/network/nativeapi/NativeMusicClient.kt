@@ -98,7 +98,10 @@ class NativeMusicClient @Inject internal constructor(
         .followSslRedirects(false)
         .retryOnConnectionFailure(false)
         .build()
-    private val uploadHttp = http.newBuilder().callTimeout(300, TimeUnit.SECONDS).writeTimeout(300, TimeUnit.SECONDS).build()
+    private val mediaTransferHttp = http.newBuilder().apply {
+        interceptors().removeAll { it is cn.partialy.pm.logging.network.NetworkLogInterceptor }
+    }.callTimeout(300, TimeUnit.SECONDS).build()
+    private val uploadHttp = mediaTransferHttp.newBuilder().writeTimeout(300, TimeUnit.SECONDS).build()
     private val privateUploadHttp = privateReadHttp.newBuilder().callTimeout(300, TimeUnit.SECONDS).writeTimeout(300, TimeUnit.SECONDS).build()
 
     internal fun cookies(raw: String): Map<String, String> = raw.split(';', '\r', '\n').mapNotNull {
@@ -939,7 +942,7 @@ class NativeMusicClient @Inject internal constructor(
         val limit = 512L * 1024 * 1024
         require(expected == null || expected in 1..limit)
         // Some authenticated upstream CDN links are HTTP-only. No cookie, account token or authorization is forwarded.
-        val client = http.newBuilder().callTimeout(300, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
+        val client = mediaTransferHttp.newBuilder().readTimeout(30, TimeUnit.SECONDS).build()
         guard()
         client.newCall(Request.Builder().url(target).get().build()).execute().use { r ->
             check(r.isSuccessful && r.code == 200) { "云盘文件下载失败" }

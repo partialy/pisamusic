@@ -1,6 +1,7 @@
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import { reportError } from "@/utils/errorReporter";
+import electronAPI from "@/utils/electron";
 import {
   formatCustomSourceError,
   type ActiveCustomSourcePreview,
@@ -89,7 +90,7 @@ export const useCustomSourceStore = defineStore("customSource", () => {
     const gen = ++loadGeneration;
     if (!silent) loading.value = true;
     try {
-      const snapshot = await window.electronAPI.customSourceList();
+      const snapshot = await electronAPI.customSourceList();
       if (gen !== loadGeneration) return false;
       applyRegistry(snapshot);
       return true;
@@ -105,8 +106,8 @@ export const useCustomSourceStore = defineStore("customSource", () => {
 
   function subscribe(): () => void {
     subscriberCount += 1;
-    if (!unsubscribeChanged && typeof window.electronAPI?.onCustomSourceChanged === "function") {
-      unsubscribeChanged = window.electronAPI.onCustomSourceChanged((revision) => {
+    if (!unsubscribeChanged && typeof electronAPI?.onCustomSourceChanged === "function") {
+      unsubscribeChanged = electronAPI.onCustomSourceChanged((revision) => {
         if (revision !== registry.value.revision) {
           void load(true);
         }
@@ -128,7 +129,7 @@ export const useCustomSourceStore = defineStore("customSource", () => {
     if (savingConfig.value) return false;
     savingConfig.value = true;
     try {
-      const next = downloadMode===undefined ? await window.electronAPI.customSourceConfigure(enabled, mode) : await window.electronAPI.customSourceConfigureDownload(downloadMode);
+      const next = downloadMode===undefined ? await electronAPI.customSourceConfigure(enabled, mode) : await electronAPI.customSourceConfigureDownload(downloadMode);
       applyRegistry(next);
       return true;
     } catch (error) {
@@ -144,7 +145,7 @@ export const useCustomSourceStore = defineStore("customSource", () => {
     if (isScriptBusy(id)) return false;
     setScriptBusy(id, "toggle");
     try {
-      const next = await window.electronAPI.customSourceSetEnabled(id, enabled);
+      const next = await electronAPI.customSourceSetEnabled(id, enabled);
       applyRegistry(next);
       return true;
     } catch (error) {
@@ -164,7 +165,7 @@ export const useCustomSourceStore = defineStore("customSource", () => {
     }
     reordering.value = true;
     try {
-      const next = await window.electronAPI.customSourceReorder([...ids]);
+      const next = await electronAPI.customSourceReorder([...ids]);
       applyRegistry(next);
       return true;
     } catch (error) {
@@ -182,7 +183,7 @@ export const useCustomSourceStore = defineStore("customSource", () => {
     activePreview.value = null;
     if (!current) return;
     try {
-      await window.electronAPI.customSourceCancel(current.preview.token);
+      await electronAPI.customSourceCancel(current.preview.token);
     } catch (error) {
       reportError(error);
     }
@@ -220,7 +221,7 @@ export const useCustomSourceStore = defineStore("customSource", () => {
   async function previewFile(updateTarget?: CustomSourceRecord | null) {
     return startPreview(
       updateTarget ? "update_file" : "import_file",
-      () => window.electronAPI.customSourcePreviewFile(updateTarget?.id),
+      () => electronAPI.customSourcePreviewFile(updateTarget?.id),
       updateTarget ? { targetId: updateTarget.id, targetName: updateTarget.name } : undefined
     );
   }
@@ -229,7 +230,7 @@ export const useCustomSourceStore = defineStore("customSource", () => {
     const trimmed = url.trim();
     return startPreview(
       updateTarget ? "update_url" : "import_url",
-      () => window.electronAPI.customSourcePreviewUrl(trimmed, updateTarget?.id),
+      () => electronAPI.customSourcePreviewUrl(trimmed, updateTarget?.id),
       {
         targetId: updateTarget?.id,
         targetName: updateTarget?.name,
@@ -241,7 +242,7 @@ export const useCustomSourceStore = defineStore("customSource", () => {
   async function checkUpdate(target: CustomSourceRecord) {
     return startPreview(
       "check_update",
-      () => window.electronAPI.customSourceCheckUpdate(target.id),
+      () => electronAPI.customSourceCheckUpdate(target.id),
       {
         targetId: target.id,
         targetName: target.name,
@@ -253,7 +254,7 @@ export const useCustomSourceStore = defineStore("customSource", () => {
   async function previewRollback(target: CustomSourceRecord) {
     return startPreview(
       "rollback",
-      () => window.electronAPI.customSourcePreviewRollback(target.id),
+      () => electronAPI.customSourcePreviewRollback(target.id),
       {
         targetId: target.id,
         targetName: target.name,
@@ -266,7 +267,7 @@ export const useCustomSourceStore = defineStore("customSource", () => {
     if (!current || confirming.value) return null;
     confirming.value = true;
     try {
-      const record = await window.electronAPI.customSourceConfirm(current.preview.token);
+      const record = await electronAPI.customSourceConfirm(current.preview.token);
       activePreview.value = null;
       await load(true);
       return record;
@@ -285,7 +286,7 @@ export const useCustomSourceStore = defineStore("customSource", () => {
     setScriptBusy(record.id, "test");
     const key = `${record.id}:${record.sha256}`;
     try {
-      const capabilities: CustomSourceCapability[] = await window.electronAPI.customSourceTest(record.id);
+      const capabilities: CustomSourceCapability[] = await electronAPI.customSourceTest(record.id);
       const summary: CustomSourceTestResult = {
         ok: true,
         capabilities,
@@ -314,7 +315,7 @@ export const useCustomSourceStore = defineStore("customSource", () => {
     if (isScriptBusy(id)) return null;
     setScriptBusy(id, "code");
     try {
-      return await window.electronAPI.customSourceReadCode(id);
+      return await electronAPI.customSourceReadCode(id);
     } catch (error) {
       reportError(error);
       window.$message?.error(formatCustomSourceError(error));
@@ -328,7 +329,7 @@ export const useCustomSourceStore = defineStore("customSource", () => {
     if (isScriptBusy(id)) return false;
     setScriptBusy(id, "export");
     try {
-      const saved = await window.electronAPI.customSourceExport(id);
+      const saved = await electronAPI.customSourceExport(id);
       if (saved) window.$message?.success("脚本已导出");
       return saved;
     } catch (error) {
@@ -344,7 +345,7 @@ export const useCustomSourceStore = defineStore("customSource", () => {
     if (isScriptBusy(id)) return false;
     setScriptBusy(id, "delete");
     try {
-      const next = await window.electronAPI.customSourceDelete(id);
+      const next = await electronAPI.customSourceDelete(id);
       applyRegistry(next);
       window.$message?.success("已删除自定义音源");
       return true;

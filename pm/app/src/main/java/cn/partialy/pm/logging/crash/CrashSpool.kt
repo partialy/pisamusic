@@ -34,8 +34,15 @@ class CrashSpool(
 ) {
     private val gson: Gson = GsonBuilder().disableHtmlEscaping().create()
 
-    fun writeCrashSync(record: CrashSpoolRecord): Boolean {
-        return runCatching {
+    fun clear() = synchronized(fileLock) {
+        if (!spoolDir.exists()) return@synchronized
+        val files = checkNotNull(spoolDir.listFiles())
+        files.filter { it.isFile && (it.name.endsWith(".json") || it.name.endsWith(".json.tmp")) }
+            .forEach { check(it.delete() || !it.exists()) }
+    }
+
+    fun writeCrashSync(record: CrashSpoolRecord): Boolean = synchronized(fileLock) {
+        runCatching {
             if (!spoolDir.exists()) {
                 spoolDir.mkdirs()
             }
@@ -140,6 +147,7 @@ class CrashSpool(
     }
 
     companion object {
+        private val fileLock = Any()
         const val SPOOL_DIR_NAME = "pm_log_crash_spool"
         const val EXPORT_DIR_NAME = "pm_log_exports"
         const val MAX_SINGLE_FILE_BYTES = 16 * 1024

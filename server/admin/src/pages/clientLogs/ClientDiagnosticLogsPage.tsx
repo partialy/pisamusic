@@ -1,19 +1,20 @@
 import AdminTabbedPage from "../../components/system/AdminTabbedPage";
 import ClientLogEventsPanel from "../../components/clientLogs/ClientLogEventsPanel";
+import ClientLogBatchesPage from "./ClientLogBatchesPage";
 
 export default function ClientDiagnosticLogsPage() {
   return (
     <AdminTabbedPage
       route="clientDiagnosticLogs"
       title="诊断日志"
-      description="按业务模块查看客户端上报的诊断事件与链路 Trace。"
+      description="集中查看与管理客户端上报的四类诊断日志（网络请求、代码报错、播放错误、下载错误）及上报批次。"
       content={{
-        playback: <ClientLogEventsPanel category="playback" />,
-        download: <ClientLogEventsPanel category="download" />,
-        search: <ClientLogEventsPanel category="search" />,
-        network: <ClientLogEventsPanel category="network" />,
-        system: <ClientLogEventsPanel category="system" />,
-        webview: <ClientLogEventsPanel category="webview" />,
+        all: <ClientLogEventsPanel key="all" />,
+        network: <ClientLogEventsPanel key="network" category="network" />,
+        crash: <ClientLogEventsPanel key="crash" category="crash" />,
+        playback: <ClientLogEventsPanel key="playback" category="playback" />,
+        download: <ClientLogEventsPanel key="download" category="download" />,
+        batches: <ClientLogBatchesPage embedded />,
       }}
     />
   );

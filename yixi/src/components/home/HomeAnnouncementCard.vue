@@ -66,6 +66,7 @@ import {
   type Announcement,
 } from "./homeAnnouncement";
 import { confirmAnnouncementRead, loadAnnouncementReadState } from "./announcementRead";
+import electronAPI from "@/utils/electron";
 
 defineOptions({ name: "HomeAnnouncementCard" });
 
@@ -81,14 +82,14 @@ async function fetchNotices() {
   try {
     const [, list] = await Promise.all([
       loadAnnouncementReadState(),
-      window.electronAPI.getAnnouncements(),
+      electronAPI.getAnnouncements(),
     ]);
     notices.value = Array.isArray(list)
       ? list.map((notice) => ({ ...notice, content: normalizeAnnouncementContent(notice.content) }))
       : [];
   } catch (error) {
     showLimitedWarning("公告加载失败");
-    void window.electronAPI.reportError(error, {
+    void electronAPI.reportError(error, {
       scope: "home",
       action: "fetchAnnouncements",
     });

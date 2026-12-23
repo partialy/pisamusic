@@ -16,7 +16,17 @@ type QqSession = { cookie: string; userId: string; status?:QqWebStatus };
 type QqStatus = QqWebStatus;
 let login: { cancel: () => void } | null = null;
 let revision = 0;
-onAccountIdentityChanged(() => { revision++; login?.cancel(); });
+const qqSessionListeners = new Set<() => void>();
+export function onQqSessionChanged(listener: () => void) {
+  qqSessionListeners.add(listener);
+  return () => { qqSessionListeners.delete(listener); };
+}
+function notifyQqSessionChanged() {
+  qqSessionListeners.forEach((listener) => {
+    try { listener(); } catch { /* ignore */ }
+  });
+}
+onAccountIdentityChanged(() => { revision++; login?.cancel(); notifyQqSessionChanged(); });
 
 function filePath() {
   const account = getAccountSession();
@@ -130,6 +140,7 @@ function save(data: QqSession) {
   try {
     writeFileSync(temp, safeStorage.encryptString(JSON.stringify(data)), { mode: 0o600 });
     renameSync(temp, target);
+    notifyQqSessionChanged();
   } finally {
     if (existsSync(temp)) unlinkSync(temp);
   }
@@ -162,6 +173,7 @@ export function clearQqWebLogin(): QqStatus {
   login?.cancel();
   if (existsSync(filePath())) unlinkSync(filePath());
   getAppDatabase().deleteSetting(playlistCacheKey());
+  notifyQqSessionChanged();
   return emptyWebMusicStatus("qq");
 }
 export async function openQqWebLogin(): Promise<{ saved: boolean } & QqStatus> {

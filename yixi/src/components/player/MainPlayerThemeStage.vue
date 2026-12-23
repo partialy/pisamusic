@@ -6,9 +6,10 @@
       class="mp-stage-image-mask"
       :style="{ opacity: imageMaskOpacity }"
     />
-    <canvas v-show="!isImageBackdrop" ref="bgCanvasRef" class="mp-stage-canvas mp-stage-bg" />
-    <div v-if="themeStore.mainPlayerTheme.backdrop !== 'rainy-sea'" class="mp-stage-vignette" />
+    <canvas v-show="isDynamicCanvasBackdrop" ref="bgCanvasRef" class="mp-stage-canvas mp-stage-bg" />
+    <div v-if="isDynamicCanvasBackdrop && themeStore.mainPlayerTheme.backdrop !== 'rainy-sea'" class="mp-stage-vignette" />
     <canvas
+      v-show="hasParticlesOrRainySea"
       ref="particleCanvasRef"
       class="mp-stage-canvas mp-stage-particles"
       :class="{ 'is-below-lyrics': themeStore.mainPlayerTheme.backdrop === 'rainy-sea' }"
@@ -45,6 +46,12 @@ const { isPlaying } = storeToRefs(audioStore);
 const { showPlayer } = storeToRefs(commonStore);
 
 const isImageBackdrop = computed(() => themeStore.mainPlayerTheme.backdrop === "image");
+const isDynamicCanvasBackdrop = computed(() => themeStore.hasMainPlayerDynamicBackdrop);
+const hasParticlesOrRainySea = computed(
+  () =>
+    themeStore.mainPlayerTheme.particles !== "none" ||
+    themeStore.mainPlayerTheme.backdrop === "rainy-sea"
+);
 const playerImageCfg = computed(() => lyricStore.setting.background.image);
 const effectiveImageUrl = computed(
   () => playerImageCfg.value.url || themeStore.backgroundImage || ""
@@ -139,7 +146,7 @@ watchEffect(() => {
   backdropPacer.setTargetFps(cfg.backdropFps);
   particlePacer.setTargetFps(cfg.targetFps);
   mainPlayerFrameScheduler.setSuspended(
-    lowPowerStore.active || !themeStore.isMainPlayerRefreshed || !showPlayer.value
+    lowPowerStore.active || !themeStore.hasMainPlayerCanvasEngine || !showPlayer.value
   );
   mainPlayerFrameScheduler.setActiveMotion(isPlaying.value || !cfg.pauseFreeze);
 
@@ -171,7 +178,7 @@ onMounted(() => {
   unsubscribe = mainPlayerFrameScheduler.subscribe(({ now, dt, activeMotion }) => {
     const cfg = themeStore.mainPlayerTheme;
     const isRainySea = cfg.backdrop === "rainy-sea";
-    const isImage = cfg.backdrop === "image";
+    const isDynamicCanvas = themeStore.hasMainPlayerDynamicBackdrop;
     const schedulerFps = Math.max(cfg.targetFps, cfg.backdropFps, cfg.progressFps);
     const speedRatio = cfg.speed / 100;
     if (activeMotion) {
@@ -200,7 +207,7 @@ onMounted(() => {
     const bypassBackdropPacer =
       isRainySea && sharedRainySeaEngine.flashIntensity > 0.01;
     const shouldDrawBackdrop =
-      !isImage &&
+      isDynamicCanvas &&
       (backdropDirty ||
         bypassBackdropPacer ||
         (activeMotion && (cfg.backdropFps >= schedulerFps || backdropPacer.shouldDraw(now))));

@@ -10,14 +10,34 @@ const COOKIE_FILE_NAMES: Record<CookieSource, string> = {
 };
 
 const DEFAULT_PATH = "/";
+const cookieStoreListeners = new Set<(source: CookieSource) => void>();
+
+export function onCookieStoreChanged(listener: (source: CookieSource) => void) {
+  cookieStoreListeners.add(listener);
+  return () => {
+    cookieStoreListeners.delete(listener);
+  };
+}
+
+function notifyCookieStoreChanged(source: CookieSource) {
+  cookieStoreListeners.forEach((listener) => {
+    try {
+      listener(source);
+    } catch {
+      // ignore listener errors
+    }
+  });
+}
 
 export class UserCookieStore {
+  private readonly source: CookieSource;
   private readonly filePath: string;
   private readonly allowedNames: Set<string> | null;
   private readonly entries = new Map<string, CookieEntry>();
   private loaded = false;
 
   constructor(source: CookieSource) {
+    this.source = source;
     this.filePath = path.join(getAppDataPath(), COOKIE_FILE_NAMES[source]);
     this.allowedNames = source === "wy" ? new Set(["MUSIC_U"]) : null;
   }
@@ -80,6 +100,7 @@ export class UserCookieStore {
     if (existsSync(this.filePath)) {
       unlinkSync(this.filePath);
     }
+    notifyCookieStoreChanged(this.source);
     return true;
   }
 
@@ -151,6 +172,7 @@ export class UserCookieStore {
       cookies: [...this.entries.values()],
     };
     writeFileSync(this.filePath, JSON.stringify(data), "utf8");
+    notifyCookieStoreChanged(this.source);
   }
 
   private isAllowedName(name: string) {

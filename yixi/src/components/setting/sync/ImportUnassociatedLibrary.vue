@@ -39,6 +39,7 @@ import { Download } from "lucide-vue-next";
 import AppModal from "@/components/common/AppModal.vue";
 import type { UnassociatedPreview } from "@/types/accountLibrary";
 import { reportError } from "@/utils/errorReporter";
+import electronAPI from "@/utils/electron";
 
 const props = withDefaults(
   defineProps<{ loggedIn: boolean; autoPrompt?: boolean; showEntry?: boolean; embedded?: boolean }>(),
@@ -57,7 +58,7 @@ const preview = ref<UnassociatedPreview | null>(null);
 const hasData = computed(() => Boolean(preview.value && preview.value.songs + preview.value.favorites + preview.value.playlists));
 let generation = 0;
 
-const stopIdentity = window.electronAPI.onAccountIdentityChanged(() => {
+const stopIdentity = electronAPI.onAccountIdentityChanged(() => {
   generation++;
   show.value = false;
   preview.value = null;
@@ -81,10 +82,10 @@ async function openPreview(automatic = false) {
   const requestGeneration = ++generation;
   try {
     const next = automatic
-      ? await window.electronAPI.getUnassociatedImportPrompt()
-      : await window.electronAPI.previewUnassociatedLibrary();
+      ? await electronAPI.getUnassociatedImportPrompt()
+      : await electronAPI.previewUnassociatedLibrary();
     if (!next || requestGeneration !== generation) return;
-    const identity = await window.electronAPI.getLibraryIdentity();
+    const identity = await electronAPI.getLibraryIdentity();
     if (next.identityRevision !== identity.identityRevision || requestGeneration !== generation) return;
     preview.value = next;
     show.value = true;
@@ -101,7 +102,7 @@ async function confirmImport() {
   const confirmed = preview.value;
   importing.value = true;
   try {
-    await window.electronAPI.importUnassociatedLibrary(confirmed.confirmationId);
+    await electronAPI.importUnassociatedLibrary(confirmed.confirmationId);
     show.value = false;
     preview.value = null;
     window.$message.success("已导入当前账号");

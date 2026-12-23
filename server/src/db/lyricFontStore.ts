@@ -25,6 +25,22 @@ export type LyricFontRow = {
 
 const lock = (db: DbTransaction) => (db.dialect === "mysql" ? " FOR UPDATE" : "");
 
+export type LyricFontSubmissionRow = { owner: string; fingerprint: string; font_id: string };
+
+export function fontSubmissionRow(id: string, db: DbTransaction = getAppDb(), forUpdate = false) {
+  return db.queryOne<LyricFontSubmissionRow>("SELECT owner, fingerprint, font_id FROM lyric_font_submissions WHERE id=?" + (forUpdate ? lock(db) : ""), [id]);
+}
+
+export async function reserveFontSubmission(tx: DbTransaction, id: string, owner: string, fingerprint: string) {
+  const conflict = tx.dialect === "mysql" ? " ON DUPLICATE KEY UPDATE id=id" : " ON CONFLICT(id) DO NOTHING";
+  await tx.execute("INSERT INTO lyric_font_submissions (id, owner, fingerprint, font_id) VALUES (?, ?, ?, '')" + conflict, [id, owner, fingerprint]);
+  return fontSubmissionRow(id, tx, true);
+}
+
+export async function completeFontSubmission(tx: DbTransaction, id: string, fontId: string) {
+  await tx.execute("UPDATE lyric_font_submissions SET font_id=? WHERE id=?", [fontId, id]);
+}
+
 export const fontRow = (id: string, db: DbTransaction = getAppDb(), forUpdate = false) =>
   db.queryOne<LyricFontRow>("SELECT * FROM lyric_fonts WHERE id=?" + (forUpdate ? lock(db) : ""), [id]);
 

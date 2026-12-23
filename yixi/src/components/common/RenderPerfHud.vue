@@ -162,13 +162,9 @@ let copyResetTimer: number | null = null;
 
 const sceneLabel = computed(() => {
   if (showPlayer.value) {
-    return themeStore.isMainPlayerRefreshed
-      ? `主播放器 · 焕新 (${themeStore.mainPlayerTheme.backdrop}/${themeStore.mainPlayerTheme.particles})`
-      : "主播放器 · 经典";
+    return `主播放器 (${themeStore.mainPlayerTheme.backdrop}/${themeStore.mainPlayerTheme.particles})`;
   }
-  return themeStore.isRefreshedMode
-    ? `业务界面 · 焕新 (${themeStore.refreshed.backdrop}/${themeStore.refreshed.weatherEffect})`
-    : `业务界面 · ${themeStore.backgroundMode}`;
+  return `窗口主题 (${themeStore.refreshed.backdrop}/${themeStore.refreshed.weatherEffect})`;
 });
 
 const activeTargetFps = computed(() => {
@@ -181,20 +177,20 @@ const activeTargetFps = computed(() => {
 });
 
 const activeSvgFilterHint = computed(() => {
-  if (showPlayer.value && themeStore.isMainPlayerRefreshed) {
+  if (showPlayer.value) {
     const mat = themeStore.mainPlayerTheme.buttonMaterial;
     if (mat === "frozen") return "CSS 冰晶毛玻璃 (零SVG滤镜)";
     if (mat === "liquid") return "液态玻璃透镜 (主控/悬停折射)";
     if (mat === "frosted") return "CSS 磨砂模糊 (backdrop-filter)";
     return "无 SVG 滤镜";
   }
-  if (themeStore.isRefreshedMode) {
-    if (themeStore.refreshed.barButtonMaterial === "liquid") {
-      return "液态玻璃透镜 (主控/悬停折射)";
-    }
-    if (themeStore.refreshed.barSurface === "liquid") {
-      return "CSS 高透液态玻璃 (底栏)";
-    }
+  if (themeStore.refreshed.barButtonMaterial === "liquid") {
+    return "液态玻璃透镜 (主控/悬停折射)";
+  }
+  if (themeStore.refreshed.barSurface === "liquid") {
+    return "CSS 高透液态玻璃 (底栏)";
+  }
+  if (themeStore.refreshed.barSurface !== "classic") {
     return "CSS 毛玻璃 (底栏)";
   }
   return "无 SVG 滤镜";

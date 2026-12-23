@@ -89,6 +89,7 @@ import type {
   RecommendSongType,
 } from "@/views/recommend/recommendSources";
 import { showLimitedWarning } from "@/utils/limitedMessage";
+import electronAPI from "@/utils/electron";
 
 const playbackCommands = usePlaybackCommands();
 const collector = useCollectStore();
@@ -163,7 +164,7 @@ const getHotSongs = async () => {
     );
   } catch (error) {
     showLimitedWarning("热门歌曲加载失败");
-    void window.electronAPI.reportError(error, {
+    void electronAPI.reportError(error, {
       scope: "home",
       action: "getHotSongs",
     });
@@ -187,7 +188,7 @@ const getWyTopPlaylists = async () => {
     );
   } catch (error) {
     showLimitedWarning("网友精选碟加载失败");
-    void window.electronAPI.reportError(error, {
+    void electronAPI.reportError(error, {
       scope: "home",
       action: "getWyTopPlaylists",
     });
@@ -205,7 +206,7 @@ const getWyNewSongs = async () => {
     );
   } catch (error) {
     showLimitedWarning("WY推荐歌曲加载失败");
-    void window.electronAPI.reportError(error, {
+    void electronAPI.reportError(error, {
       scope: "home",
       action: "getWyNewSongs",
     });
@@ -223,7 +224,7 @@ const getWyPersonalizedPlaylist = async () => {
     );
   } catch (error) {
     showLimitedWarning("WY推荐歌单加载失败");
-    void window.electronAPI.reportError(error, {
+    void electronAPI.reportError(error, {
       scope: "home",
       action: "getWyPersonalizedPlaylist",
     });

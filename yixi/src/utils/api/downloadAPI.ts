@@ -1,4 +1,5 @@
 import { toRaw } from "vue";
+import electronAPI from "@/utils/electron";
 import type { Song } from "@/types/song";
 import { reportError } from "@/utils/errorReporter";
 import { normalizeSong } from "@/utils/song";
@@ -14,7 +15,7 @@ export async function startSongDownload(song: Song, qualityKey?: string, directo
     directory: directory || "",
   };
   try {
-    return await window.electronAPI.startDownloadTask(payload);
+    return await electronAPI.startDownloadTask(payload);
   } catch (error) {
     void reportError(error, {
       scope: "download",
@@ -28,15 +29,15 @@ export async function startSongDownload(song: Song, qualityKey?: string, directo
 }
 
 export async function listDownloadTasks() {
-  return window.electronAPI.listDownloadTasks();
+  return electronAPI.listDownloadTasks();
 }
 
 export async function listDownloadRecords() {
-  return window.electronAPI.listDownloadRecords();
+  return electronAPI.listDownloadRecords();
 }
 
 export async function listDownloadedSongs() {
-  return window.electronAPI.listDownloadedSongs();
+  return electronAPI.listDownloadedSongs();
 }
 
 export async function downloadCurrentSong(song: Song, qualityKey?: string, directory?: string) {
@@ -50,23 +51,23 @@ function toDownloadSongDto(song: Song) {
 
 /** 单批持久化入队，任务传输由 main FIFO 调度。 */
 export async function enqueueDownloads(items: import("@/types/download").DownloadEnqueueItem[], options?: import("@/types/download").DownloadEnqueueOptions) {
-  return window.electronAPI.enqueueDownloads(items.map(item => ({ ...item, song: toSafeDownloadSong(toRaw(item.song)) })),options);
+  return electronAPI.enqueueDownloads(items.map(item => ({ ...item, song: toSafeDownloadSong(toRaw(item.song)) })),options);
 }
-export const pauseDownload = (id: string) => window.electronAPI.pauseDownload(id);
-export const resumeDownload = (id: string) => window.electronAPI.resumeDownload(id);
-export const cancelDownload = (id: string) => window.electronAPI.cancelDownload(id);
-export const retryDownload = (id: string) => window.electronAPI.retryDownload(id);
-export const pauseAllDownloads = () => window.electronAPI.pauseAllDownloads();
-export const resumeAllDownloads = () => window.electronAPI.resumeAllDownloads();
-export const getDownloadDetail = (id: string) => window.electronAPI.getDownloadDetail(id);
-export const selectDownloadTaskDirectory = (id: string) => window.electronAPI.selectDownloadTaskDirectory(id);
-export const listDownloadFiles = () => window.electronAPI.listDownloadFiles();
-export const previewDownloadDelete = (input: { targets?: import("@/types/download").DownloadFileTarget[]; all?: boolean }) => window.electronAPI.previewDownloadDelete(input);
-export const deleteDownloads = (input: { previewId: string; deleteFiles: boolean; confirmed?: boolean }) => window.electronAPI.deleteDownloads(input);
-export const getDownloadFileDetail = (target: import("@/types/download").DownloadFileTarget) => window.electronAPI.getDownloadFileDetail(target);
-export const revealDownloadFile = (target: import("@/types/download").DownloadFileTarget) => window.electronAPI.revealDownloadFile(target);
-export const openDownloadDirectory = (target: import("@/types/download").DownloadFileTarget) => window.electronAPI.openDownloadDirectory(target);
-export const repairDownloadFile = (target: import("@/types/download").DownloadFileTarget) => window.electronAPI.repairDownloadFile(target);
-export const repairDownloadFiles = (targets: import("@/types/download").DownloadFileTarget[]) => window.electronAPI.repairDownloadFiles(targets);
+export const pauseDownload = (id: string) => electronAPI.pauseDownload(id);
+export const resumeDownload = (id: string) => electronAPI.resumeDownload(id);
+export const cancelDownload = (id: string) => electronAPI.cancelDownload(id);
+export const retryDownload = (id: string) => electronAPI.retryDownload(id);
+export const pauseAllDownloads = () => electronAPI.pauseAllDownloads();
+export const resumeAllDownloads = () => electronAPI.resumeAllDownloads();
+export const getDownloadDetail = (id: string) => electronAPI.getDownloadDetail(id);
+export const selectDownloadTaskDirectory = (id: string) => electronAPI.selectDownloadTaskDirectory(id);
+export const listDownloadFiles = () => electronAPI.listDownloadFiles();
+export const previewDownloadDelete = (input: { targets?: import("@/types/download").DownloadFileTarget[]; all?: boolean }) => electronAPI.previewDownloadDelete(input);
+export const deleteDownloads = (input: { previewId: string; deleteFiles: boolean; confirmed?: boolean }) => electronAPI.deleteDownloads(input);
+export const getDownloadFileDetail = (target: import("@/types/download").DownloadFileTarget) => electronAPI.getDownloadFileDetail(target);
+export const revealDownloadFile = (target: import("@/types/download").DownloadFileTarget) => electronAPI.revealDownloadFile(target);
+export const openDownloadDirectory = (target: import("@/types/download").DownloadFileTarget) => electronAPI.openDownloadDirectory(target);
+export const repairDownloadFile = (target: import("@/types/download").DownloadFileTarget) => electronAPI.repairDownloadFile(target);
+export const repairDownloadFiles = (targets: import("@/types/download").DownloadFileTarget[]) => electronAPI.repairDownloadFiles(targets);
 export const onDownloadChanged = (callback: (event: import("@/types/download").DownloadChangeEvent) => void) =>
-  window.electronAPI?.onDownloadChanged ? window.electronAPI.onDownloadChanged(callback) : () => {};
+  electronAPI?.onDownloadChanged ? electronAPI.onDownloadChanged(callback) : () => {};

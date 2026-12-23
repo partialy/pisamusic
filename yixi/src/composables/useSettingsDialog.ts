@@ -1,12 +1,18 @@
 import { ref } from "vue";
 import { useActionDialogs } from "@/action/actionDialogs";
-import { resolveSettingGroup, type LyricScene, type SettingGroup } from "@/settings/registry";
+import {
+  resolveSettingGroup,
+  type AppearanceTab,
+  type LyricScene,
+  type SettingGroup,
+} from "@/settings/registry";
 import { useCommonStore } from "@/store/commonStore";
 
 export type OpenSettingsOptions = {
   group?: SettingGroup;
   anchor?: string;
   scene?: LyricScene;
+  appearanceTab?: AppearanceTab;
   autoCheckUpdate?: string;
 };
 
@@ -15,6 +21,7 @@ export function createSettingsDialogState() {
   const activeGroup = ref<SettingGroup>("account");
   const pendingAnchor = ref<string | null>(null);
   const pendingScene = ref<LyricScene | null>(null);
+  const pendingAppearanceTab = ref<AppearanceTab | null>(null);
   const pendingAutoCheckUpdate = ref<string | null>(null);
   const generation = ref(0);
 
@@ -27,6 +34,7 @@ export function createSettingsDialogState() {
     }
     pendingAnchor.value = options.anchor?.trim() ? options.anchor.trim() : null;
     pendingScene.value = options.scene ?? null;
+    pendingAppearanceTab.value = options.appearanceTab ?? null;
     pendingAutoCheckUpdate.value = options.autoCheckUpdate?.trim() ? options.autoCheckUpdate.trim() : null;
     generation.value++;
     settingsVisible.value = true;
@@ -40,9 +48,11 @@ export function createSettingsDialogState() {
     const payload = {
       anchor: pendingAnchor.value,
       scene: pendingScene.value,
+      appearanceTab: pendingAppearanceTab.value,
     };
     pendingAnchor.value = null;
     pendingScene.value = null;
+    pendingAppearanceTab.value = null;
     return payload;
   }
 
@@ -57,6 +67,7 @@ export function createSettingsDialogState() {
     activeGroup,
     pendingAnchor,
     pendingScene,
+    pendingAppearanceTab,
     pendingAutoCheckUpdate,
     generation,
     openSettingsDialog,

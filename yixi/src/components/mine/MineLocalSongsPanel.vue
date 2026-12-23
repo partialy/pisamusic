@@ -112,6 +112,7 @@ import type { Song } from "@/types/song";
 import { useBatchToolbarMorph } from "@/composables/useBatchToolbarMorph";
 import { useLocalDownloadLibrary } from "@/composables/useLocalDownloadLibrary";
 import { usePlaybackCommands } from "@/listenTogether/playbackCommands";
+import electronAPI from "@/utils/electron";
 
 const emit = defineEmits<{
   scroll: [event: Event];
@@ -150,7 +151,7 @@ const lyricStore=useLyricStore(), runtime=useRuntimeConfigStore();
 let keysRevision=0;
 async function refreshLyricKeys(){
   const rev=++keysRevision;
-  try{const result=await window.electronAPI.listLocalLyricMatchKeys();if(rev!==keysRevision)return;
+  try{const result=await electronAPI.listLocalLyricMatchKeys();if(rev!==keysRevision)return;
     matchKeys.value=new Set(result.songKeys);matchPaths.value=new Set(result.filePaths.map(normalizeLocalPath));
   }catch{/* retain last successful index */}
 }
@@ -166,20 +167,20 @@ function openLyricMatch(song:Song){
 async function onLyricSaved(song:Song){await refreshLyricKeys();await lyricStore.reloadLocalSongLyric(song);}
 function unmatchLyric(song:Song){
   window.$dialog.warning({title:"解除匹配？",content:"解除匹配后将恢复原本地歌词读取方式。",positiveText:"确认解除",negativeText:"取消",onPositiveClick:async()=>{
-    try{await window.electronAPI.removeLocalLyricMatch({id:song.id});await onLyricSaved(song);window.$message.success("已解除歌词匹配");}
+    try{await electronAPI.removeLocalLyricMatch({id:song.id});await onLyricSaved(song);window.$message.success("已解除歌词匹配");}
     catch{window.$message.error("解除匹配失败，请重试");return false;}
   }});
 }
 const route = useRoute();
 const router = useRouter();
 const matchEnabled=ref(false),mediaTaskShow=ref(false),mediaSelected=ref<Song[]>([]);
-onMounted(()=>void window.electronAPI.localMediaMatchEnabled().then(v=>matchEnabled.value=v));
+onMounted(()=>void electronAPI.localMediaMatchEnabled().then(v=>matchEnabled.value=v));
 async function syncLocalMediaRouteAction() {
   if (route.path !== "/mine" || route.query.action !== "media-match") return;
   const nextQuery = { ...route.query };
   delete nextQuery.action;
   void router.replace({ path: "/mine", query: nextQuery });
-  const enabled = matchEnabled.value || await window.electronAPI.localMediaMatchEnabled().catch(() => false);
+  const enabled = matchEnabled.value || await electronAPI.localMediaMatchEnabled().catch(() => false);
   matchEnabled.value = enabled;
   if (enabled) openMediaTasks();
 }

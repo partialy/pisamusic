@@ -77,11 +77,11 @@ class PlaybackFaultStore @Inject constructor(
                     put("is_upload", 1)
                     put("uploaded_at", uploadedAt)
                 }
-                ids.chunked(100).forEach { chunk ->
+                val changed = ids.chunked(100).sumOf { chunk ->
                     val placeholders = chunk.joinToString(",") { "?" }
                     db.update(TABLE_LOGS, values, "id IN ($placeholders) AND is_upload = 0", chunk.toTypedArray())
                 }
-                db.execSQL(
+                if (changed > 0) db.execSQL(
                     "INSERT OR REPLACE INTO $TABLE_STATE(id, last_reported_at) VALUES (1, ?)",
                     arrayOf(uploadedAt),
                 )

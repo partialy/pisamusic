@@ -16,7 +16,7 @@ export class MysqlClient implements DbClient {
     this.pool = mysql.createPool({ host: config.host, port: config.port, user: config.user, password: config.password, database: config.database,
       connectionLimit: config.connectionLimit, connectTimeout: config.connectTimeout, waitForConnections: true, queueLimit: 1000,
       charset: "utf8mb4_bin", timezone: "Z", supportBigNumbers: true, bigNumberStrings: false, decimalNumbers: false,
-      multipleStatements: false, enableKeepAlive: true });
+      maxPreparedStatements: 256, multipleStatements: false, enableKeepAlive: true });
   }
   private session(connection: Pool | PoolConnection, active: () => boolean): DbTransaction {
     const check = () => { if (!active()) throw new DatabaseError("DB_TRANSACTION_CLOSED", "事务已结束"); };

@@ -384,7 +384,8 @@ export const useAudioStore = defineStore("audio", () => {
         updateCurrentTime();
         persistHistoryPosition(true);
       }, // 跳转时的处理
-      onloaderror: () => {
+      onloaderror: (_id, error) => {
+        void electronAPI?.reportError(new Error(String(error)), { diagnosticCategory: "playback", stage: "load" });
         if (toRaw(player.value) !== instance) return;
         if (!isCurrentPlaybackQualityAllowed()) { void recoverCurrentQuality(isPlaying.value || pendingStart); return; }
         if (tryFallbackContinuation()) return;
@@ -392,7 +393,8 @@ export const useAudioStore = defineStore("audio", () => {
         listeningPlaybackAdapter.terminal(currentSong.value, duration.value * 1000, "error");
         handlePlaybackFailure();
       },
-      onplayerror: () => {
+      onplayerror: (_id, error) => {
+        void electronAPI?.reportError(new Error(String(error)), { diagnosticCategory: "playback", stage: "play" });
         if (toRaw(player.value) !== instance) return;
         if (!isCurrentPlaybackQualityAllowed()) { void recoverCurrentQuality(isPlaying.value || pendingStart); return; }
         if (tryFallbackContinuation()) return;

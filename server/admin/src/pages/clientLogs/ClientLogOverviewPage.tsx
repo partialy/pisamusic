@@ -1,24 +1,28 @@
 import RawRecordTable from "../../components/table/RawRecordTable";
 import { useCallback, useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Alert, Button, Segmented, Tag, message } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { ReloadOutlined } from "@ant-design/icons";
+import { FileSearchOutlined, ReloadOutlined, RightOutlined, SettingOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { fetchClientLogOverview } from "../../api/clientLogs";
 import type { ClientLogBatchItem, ClientLogOverview } from "../../types/clientLogs";
 
 const CATEGORY_LABELS: Record<string, string> = {
-  playback: "播放",
-  download: "下载",
-  search: "搜索",
-  network: "网络",
-  source_match: "换源",
-  crash: "崩溃",
-  system: "系统",
-  webview: "WebView",
+  network: "网络请求",
+  crash: "代码报错",
+  playback: "播放错误",
+  download: "下载错误",
+  search: "搜索(旧)",
+  source_match: "换源(旧)",
+  system: "系统(旧)",
+  webview: "WebView(旧)",
 };
 
+const ACTIVE_DIAGNOSTIC_TABS = new Set(["network", "crash", "playback", "download"]);
+
 export default function ClientLogOverviewPage() {
+  const navigate = useNavigate();
   const [rangeDays, setRangeDays] = useState<1 | 7 | 30>(7);
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState<ClientLogOverview>();
@@ -46,6 +50,11 @@ export default function ClientLogOverviewPage() {
     void load(() => active);
     return () => { active = false; };
   }, [load]);
+
+  const openCategoryDiagnostics = (category: string) => {
+    const tab = ACTIVE_DIAGNOSTIC_TABS.has(category) ? category : "all";
+    navigate(`/client-logs/diagnostics?tab=${tab}`);
+  };
 
   const batchCols: ColumnsType<ClientLogBatchItem> = [
     { title: "批次 ID", dataIndex: "batch_id", ellipsis: true, width: 200 },
@@ -81,6 +90,12 @@ export default function ClientLogOverviewPage() {
               { label: "近 30 天", value: 30 },
             ]}
           />
+          <Button icon={<FileSearchOutlined />} onClick={() => navigate("/client-logs/diagnostics?tab=all")}>
+            诊断日志
+          </Button>
+          <Button icon={<SettingOutlined />} onClick={() => navigate("/client-logs/config")}>
+            日志配置
+          </Button>
           <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void load()}>
             刷新
           </Button>
@@ -113,12 +128,20 @@ export default function ClientLogOverviewPage() {
       <section className="pisa-panel">
         <div className="pisa-panel-head">
           <h2 className="pisa-panel-title">模块事件分布</h2>
+          <Button type="link" size="small" onClick={() => navigate("/client-logs/diagnostics?tab=all")}>
+            排查明细 <RightOutlined />
+          </Button>
         </div>
         <div className="pisa-panel-body">
           {(data?.byCategory ?? []).length > 0 ? (
             <div className="flex flex-wrap gap-2">
               {(data?.byCategory ?? []).map((item) => (
-                <Tag key={item.category} color="processing" style={{ marginInlineEnd: 0 }}>
+                <Tag
+                  key={item.category}
+                  color={ACTIVE_DIAGNOSTIC_TABS.has(item.category) ? "processing" : "default"}
+                  style={{ marginInlineEnd: 0, cursor: "pointer" }}
+                  onClick={() => openCategoryDiagnostics(item.category)}
+                >
                   {CATEGORY_LABELS[item.category] ?? item.category}：{item.count}
                 </Tag>
               ))}
@@ -132,6 +155,9 @@ export default function ClientLogOverviewPage() {
       <section className="pisa-panel">
         <div className="pisa-panel-head">
           <h2 className="pisa-panel-title">最近上报批次</h2>
+          <Button type="link" size="small" onClick={() => navigate("/client-logs/diagnostics?tab=batches")}>
+            查看全部 <RightOutlined />
+          </Button>
         </div>
         <div className="pisa-panel-body">
           <RawRecordTable

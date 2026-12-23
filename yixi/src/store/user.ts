@@ -1,5 +1,6 @@
 import { defineStore } from "pinia";
 import type { AccountUser, PublicAccountSession as AccountSession } from "@/types/account";
+import electronAPI from "@/utils/electron";
 
 export type PMUserInfo = AccountUser;
 
@@ -32,19 +33,19 @@ export const useUserStore = defineStore("user", {
   }),
   actions: {
     async init(localMode = false) {
-      window.electronAPI.onAccountIdentityChanged(() => {
-        void window.electronAPI.getAccountSession().then(session => this.applySession(session));
+      electronAPI.onAccountIdentityChanged(() => {
+        void electronAPI.getAccountSession().then(session => this.applySession(session));
       });
       this.kgID = localStorage.getItem("kguid") || "";
       this.wyID = localStorage.getItem("wyuid") || "";
       if (localMode) {
-        this.applySession(await window.electronAPI.getAccountSession());
+        this.applySession(await electronAPI.getAccountSession());
         return;
       }
       try {
-        this.applySession(await window.electronAPI.refreshAccountSession());
+        this.applySession(await electronAPI.refreshAccountSession());
       } catch {
-        this.applySession(await window.electronAPI.getAccountSession());
+        this.applySession(await electronAPI.getAccountSession());
       }
     },
 
@@ -60,13 +61,13 @@ export const useUserStore = defineStore("user", {
     },
 
     async updateProfile(payload: AccountProfileUpdatePayload) {
-      const session = await window.electronAPI.updateAccountProfile(payload);
+      const session = await electronAPI.updateAccountProfile(payload);
       this.applySession(session);
       return session;
     },
 
     async logout() {
-      this.applySession(await window.electronAPI.logoutAccount());
+      this.applySession(await electronAPI.logoutAccount());
     },
   },
 });

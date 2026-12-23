@@ -134,4 +134,47 @@ class LogDispatcherTest {
             dispatcher.shutdown()
         }
     }
+    @Test
+    fun `reset discards queued events and rejects old request callbacks`() {
+        val rows = CopyOnWriteArrayList<LogEvent>()
+        val entered = CountDownLatch(1)
+        val finish = CountDownLatch(1)
+        val resetDone = CountDownLatch(1)
+        val dispatcher = LogDispatcher(object : LogBatchSink {
+            override fun writeEvents(events: List<LogEvent>) {
+                if (events.any { it.eventId == "active" }) {
+                    entered.countDown()
+                    finish.await(2, TimeUnit.SECONDS)
+                }
+                rows.addAll(events)
+            }
+        }, batchSize = 1)
+        try {
+            val previous = dispatcher.generation()
+            assertTrue(dispatcher.tryEnqueue(makeEvent("active")))
+            assertTrue(entered.await(2, TimeUnit.SECONDS))
+            assertTrue(dispatcher.tryEnqueue(makeEvent("queued")))
+            val resetThread = Thread {
+                dispatcher.reset {
+                    rows.clear()
+                    resetDone.countDown()
+                }
+            }
+            resetThread.start()
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
+            while (dispatcher.generation() == previous && System.nanoTime() < deadline) Thread.yield()
+            assertFalse(dispatcher.tryEnqueue(makeEvent("stale"), previous))
+            finish.countDown()
+            assertTrue(resetDone.await(2, TimeUnit.SECONDS))
+            resetThread.join(2000)
+            assertTrue(dispatcher.flush())
+            assertTrue(rows.isEmpty())
+            assertTrue(dispatcher.tryEnqueue(makeEvent("new")))
+            assertTrue(dispatcher.flush())
+            assertEquals(listOf("new"), rows.map { it.eventId })
+        } finally {
+            finish.countDown()
+            dispatcher.shutdown()
+        }
+    }
 }

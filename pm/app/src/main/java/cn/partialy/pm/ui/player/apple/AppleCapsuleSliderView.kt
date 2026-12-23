@@ -46,6 +46,7 @@ class AppleCapsuleSliderView @JvmOverloads constructor(
     }
     private val trackRect = RectF()
     private val fillRect = RectF()
+    private val clipPath = android.graphics.Path()
 
     private val collapsedHeightPx = 6f * density
     private val expandedHeightPx = 12.5f * density
@@ -65,6 +66,7 @@ class AppleCapsuleSliderView @JvmOverloads constructor(
 
     var scrubbingEnabled: Boolean = true
         set(value) {
+            if (field == value) return
             field = value
             isEnabled = value
             if (!value && (pointerDown || isDragging)) {
@@ -121,9 +123,8 @@ class AppleCapsuleSliderView @JvmOverloads constructor(
         val fillWidth = (right - left) * fraction.coerceIn(0f, 1f)
         if (fillWidth > 0.5f) {
             canvas.save()
-            val clipPath = android.graphics.Path().apply {
-                addRoundRect(trackRect, radius, radius, android.graphics.Path.Direction.CW)
-            }
+            clipPath.rewind()
+            clipPath.addRoundRect(trackRect, radius, radius, android.graphics.Path.Direction.CW)
             canvas.clipPath(clipPath)
             fillRect.set(left, top, left + fillWidth, bottom)
             canvas.drawRect(fillRect, fillPaint)

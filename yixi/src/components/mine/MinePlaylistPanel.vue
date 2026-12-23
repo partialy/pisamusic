@@ -118,6 +118,7 @@ import {
 } from "@/utils/libraryIdentity";
 
 import { MUSIC_SERVICE_SOURCES, getSourceTagLabel, getSourceTagColor } from "@/musicQuality/musicSourceRuntime";
+import electronAPI from "@/utils/electron";
 type PlaylistFilter = "all" | CommonPlaylist["source"];
 
 const route = useRoute();
@@ -391,7 +392,7 @@ async function deleteSelected() {
               id: playlist.id,
               identityRevision: revision,
             };
-            return (await window.electronAPI.removeUserPlaylist(payload))
+            return (await electronAPI.removeUserPlaylist(payload))
               ? "succeeded"
               : "skipped";
           },

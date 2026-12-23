@@ -9,10 +9,29 @@ import { buildLyricOutroLine } from "@/lyricStyles/lyricOutroEffect";
 import { useAudioStore } from "@/store/audio";
 import { useLyricStore } from "@/store/lyricStore";
 import { useDesktopLyricStore } from "@/store/desktopLyric";
+import electronAPI from "@/utils/electron";
 
 export function secondsToMilliseconds(seconds: number): number {
   if (!Number.isFinite(seconds) || seconds <= 0) return 0;
   return Math.round(seconds * 1000);
+}
+
+/**
+ * 判断前后两次播放进度同步是否属于 Seek / 不连续跳变。
+ */
+export function isClockJumpDiscontinuity(
+  prevPosMs: number,
+  prevPerfMs: number,
+  nextPosMs: number,
+  nowPerfMs: number,
+  isPlaying: boolean,
+  playbackRate: number,
+): boolean {
+  if (prevPosMs < 0 || !isPlaying) return true;
+  const elapsedMs = Math.max(0, nowPerfMs - prevPerfMs);
+  const safeRate = Number.isFinite(playbackRate) && playbackRate > 0 ? playbackRate : 1;
+  const expected = prevPosMs + elapsedMs * safeRate;
+  return Math.abs(nextPosMs - expected) >= 180 || nextPosMs < prevPosMs - 40;
 }
 
 function extractSecondaryFields(line: any): Pick<DesktopLyricLine, "translatedText" | "romanText"> {
@@ -135,23 +154,45 @@ export function setupDesktopLyricBridge(): () => void {
         lines,
         outro,
       });
-      window.electronAPI?.setDesktopLyricPayload?.(payload);
+      electronAPI?.setDesktopLyricPayload?.(payload);
     },
     { immediate: true, deep: false },
   );
 
+  const readLivePositionMs = (): number => {
+    const seek = audioStore.player?.seek();
+    if (typeof seek === "number" && Number.isFinite(seek)) {
+      return secondsToMilliseconds(seek);
+    }
+    return secondsToMilliseconds(audioStore.currentTime);
+  };
+
   let lastTimeMs = -1;
+  let lastSyncPerfMs = 0;
+  const nowPerf = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+
   const unwatchTime = watch(
     () => audioStore.currentTime,
     (timeSec) => {
       const posMs = secondsToMilliseconds(timeSec);
       if (Math.abs(posMs - lastTimeMs) < 20) return;
+      const perfMs = nowPerf();
+      const rate = audioStore.effectivePlaybackRate;
+      const discontinuity = isClockJumpDiscontinuity(
+        lastTimeMs,
+        lastSyncPerfMs,
+        posMs,
+        perfMs,
+        audioStore.isPlaying,
+        rate,
+      );
       lastTimeMs = posMs;
-      window.electronAPI?.syncDesktopLyricClock?.({
+      lastSyncPerfMs = perfMs;
+      electronAPI?.syncDesktopLyricClock?.({
         positionMs: posMs,
         isPlaying: audioStore.isPlaying,
-        playbackRate:audioStore.effectivePlaybackRate,
-        discontinuity: false,
+        playbackRate: rate,
+        discontinuity,
       });
     },
   );
@@ -159,31 +200,43 @@ export function setupDesktopLyricBridge(): () => void {
   const unwatchPlaying = watch(
     () => audioStore.isPlaying,
     (isPlaying) => {
-      const posMs = secondsToMilliseconds(audioStore.currentTime);
+      const posMs = readLivePositionMs();
       lastTimeMs = posMs;
-      window.electronAPI?.syncDesktopLyricClock?.({
+      lastSyncPerfMs = nowPerf();
+      electronAPI?.syncDesktopLyricClock?.({
         positionMs: posMs,
         isPlaying,
-        playbackRate:audioStore.effectivePlaybackRate,
-        discontinuity: false,
+        playbackRate: audioStore.effectivePlaybackRate,
+        discontinuity: true,
       });
     },
   );
 
-  const unwatchRate=watch(()=>audioStore.effectivePlaybackRate,rate=>{
-    const positionMs=secondsToMilliseconds(audioStore.currentTime);
-    lastTimeMs=positionMs;
-    window.electronAPI?.syncDesktopLyricClock?.({positionMs,isPlaying:audioStore.isPlaying,playbackRate:rate,discontinuity:true});
-  });
+  const unwatchRate = watch(
+    () => audioStore.effectivePlaybackRate,
+    (rate) => {
+      const positionMs = readLivePositionMs();
+      lastTimeMs = positionMs;
+      lastSyncPerfMs = nowPerf();
+      electronAPI?.syncDesktopLyricClock?.({
+        positionMs,
+        isPlaying: audioStore.isPlaying,
+        playbackRate: rate,
+        discontinuity: true,
+      });
+    },
+  );
 
   const unwatchSong = watch(
     () => audioStore.currentSong,
     () => {
-      lastTimeMs = 0;
-      window.electronAPI?.syncDesktopLyricClock?.({
-        positionMs: secondsToMilliseconds(audioStore.currentTime),
+      const positionMs = readLivePositionMs();
+      lastTimeMs = positionMs;
+      lastSyncPerfMs = nowPerf();
+      electronAPI?.syncDesktopLyricClock?.({
+        positionMs,
         isPlaying: audioStore.isPlaying,
-        playbackRate:audioStore.effectivePlaybackRate,
+        playbackRate: audioStore.effectivePlaybackRate,
         discontinuity: true,
       });
     },

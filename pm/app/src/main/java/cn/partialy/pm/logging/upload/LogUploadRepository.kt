@@ -15,6 +15,9 @@ import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.utils.ServerDevicePrefs
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.security.MessageDigest
@@ -79,6 +82,12 @@ class LogUploadRepository @Inject constructor(
     private val policyStore: LogPolicyStore,
     private val systemApiService: SystemApiService,
 ) {
+    private val activeUploads = ConcurrentHashMap.newKeySet<Job>()
+
+    fun cancelInFlightForClear() {
+        activeUploads.forEach { it.cancel() }
+    }
+
     private val prefs by lazy {
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     }
@@ -106,18 +115,35 @@ class LogUploadRepository @Inject constructor(
         maxEvents: Int = LogHardLimits.MAX_BATCH_EVENTS,
         traceIdFilter: String? = null,
     ): ClientLogBatchUploadData? = withContext(Dispatchers.IO) {
+        val logGeneration = dispatcher.generation()
+        val job = currentCoroutineContext()[Job] ?: return@withContext null
+        activeUploads.add(job)
+        try {
+            if (!dispatcher.isCurrentGeneration(logGeneration)) return@withContext null
+            uploadCurrentBatch(triggerMode, maxEvents, traceIdFilter, logGeneration)
+        } finally {
+            activeUploads.remove(job)
+        }
+    }
+
+    private suspend fun uploadCurrentBatch(
+        triggerMode: String,
+        maxEvents: Int,
+        traceIdFilter: String?,
+        logGeneration: Long,
+    ): ClientLogBatchUploadData? {
         val session = AccountSessionStore.read(context)
         if (!session.loggedIn || session.token.isBlank()) {
-            return@withContext null
+            return null
         }
 
         val nowMs = System.currentTimeMillis()
         val policy = policyStore.current()
-        if (!policy.enabled) return@withContext null
+        if (!policy.enabled) return null
         if (triggerMode == "auto") {
-            if (!policy.isAutoUploadEffective(nowMs)) return@withContext null
+            if (!policy.isAutoUploadEffective(nowMs)) return null
         } else if (!policy.manualUploadEnabled) {
-            return@withContext null
+            return null
         }
 
         val accountScope = PmLoggerRuntime.currentAccountScope(context)
@@ -132,7 +158,7 @@ class LogUploadRepository @Inject constructor(
             Int.MAX_VALUE
         }
         if (remainingDailyEvents <= 0 || remainingDailyBytes <= 0) {
-            return@withContext null
+            return null
         }
 
         dispatcher.flush(1500L)
@@ -145,15 +171,16 @@ class LogUploadRepository @Inject constructor(
             minOccurredAt = windowStartMs.takeIf { it > 0L },
             traceIdFilter = traceIdFilter?.trim()?.takeIf { it.isNotEmpty() },
         )
-        if (candidates.isEmpty()) return@withContext null
+        if (candidates.isEmpty()) return null
 
         val maxBatchBytes = minOf(policy.batchMaxBytes, remainingDailyBytes)
         val (limited, estimatedBytes) = fitBatchBytesLimit(candidates, maxBatchBytes)
-        if (limited.isEmpty()) return@withContext null
+        if (limited.isEmpty()) return null
 
         val batchId = UUID.randomUUID().toString()
         val deviceId = ServerDevicePrefs.getDeviceId(context).trim().ifBlank { "unknown" }
-        persistPendingBatch(batchId, triggerMode, limited)
+        persistPendingBatch(batchId, triggerMode, limited, logGeneration)
+        if (!dispatcher.isCurrentGeneration(logGeneration)) return null
 
         val response = try {
             systemApiService.submitClientLogBatch(
@@ -176,6 +203,7 @@ class LogUploadRepository @Inject constructor(
             throw err
         }
 
+        if (!dispatcher.isCurrentGeneration(logGeneration)) return null
         if (!response.success || response.data == null) {
             val msg = response.msg?.takeIf { it.isNotBlank() } ?: "通用日志上报失败"
             markBatchFailed(batchId, msg)
@@ -189,7 +217,7 @@ class LogUploadRepository @Inject constructor(
                 recordDailyAutoUsage(accountScope, sentCount, estimatedBytes, nowMs)
             }
         }
-        response.data
+        return response.data
     }
 
     /**
@@ -332,10 +360,12 @@ class LogUploadRepository @Inject constructor(
         batchId: String,
         protocol: String,
         events: List<ClientLogBatchUploadEventDto>,
+        logGeneration: Long,
     ) {
         val now = System.currentTimeMillis()
         val digest = computeDigest(events)
         dispatcher.enqueueMaintenance("persist_upload_batch") {
+            if (dispatcher.generation() != logGeneration) return@enqueueMaintenance
             val db = dbHelper.writableDatabase
             db.beginTransaction()
             try {

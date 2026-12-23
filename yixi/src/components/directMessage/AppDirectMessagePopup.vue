@@ -13,6 +13,7 @@ import { useUserStore } from "@/store";
 import type { DirectMessageItem } from "@/types/directMessage";
 import { useStartupPopupGate } from "@/composables/useStartupPopupGate";
 import DirectMessageDialog from "./DirectMessageDialog.vue";
+import electronAPI from "@/utils/electron";
 
 defineOptions({ name: "AppDirectMessagePopup" });
 
@@ -72,7 +73,7 @@ async function fetchUnreadMessages() {
   setDirectMessagesSettled(false);
 
   try {
-    const page = await window.electronAPI.listUnreadDirectMessages();
+    const page = await electronAPI.listUnreadDirectMessages();
     if (generation !== fetchGeneration || requestedAccountId !== accountId.value) return;
     resetQueue();
     queue.value = Array.isArray(page.items) ? [...page.items] : [];
@@ -81,7 +82,7 @@ async function fetchUnreadMessages() {
     if (generation !== fetchGeneration || requestedAccountId !== accountId.value) return;
     resetQueue();
     if (!isLeaving) setSettled();
-    void window.electronAPI.reportError(error, {
+    void electronAPI.reportError(error, {
       scope: "startup",
       action: "fetchDirectMessages",
     });
@@ -106,7 +107,7 @@ function dismissCurrentMessage() {
   const message = presentedMessage.value;
   if (!message || !visible.value || performance.now() < (unlockAt.value ?? Infinity)) return;
   // 先切换 UI，再让 main 侧异步回执；网络慢或失败不能阻塞用户继续阅读。
-  window.electronAPI.dismissDirectMessage(message.id);
+  electronAPI.dismissDirectMessage(message.id);
   hideCurrentMessage();
 }
 

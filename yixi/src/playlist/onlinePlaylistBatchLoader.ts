@@ -5,6 +5,7 @@ import { fetchPlaylistTrackPageResult, resolveDynamicBatchSize } from "@/utils/p
 import { traversePlaylistPages } from "./playlistPaging";
 import { PLAYLIST_ACCOUNT_LOAD_FAILED } from "./playlistLoadError";
 import { isMusicServiceSource } from "@/musicQuality/musicSourceRuntime";
+import electronAPI from "@/utils/electron";
 type Source = Exclude<CommonPlaylist["source"], "local">;
 type LoadOptions = { signal?: AbortSignal; onProgress?: (loaded: number, total: number) => void; fallback?: CommonPlaylist };
 function checkCancelled(signal?: AbortSignal) { if (signal?.aborted) throw new DOMException("已取消加载", "AbortError"); }
@@ -19,7 +20,7 @@ export async function loadOnlinePlaylist(source: Source, id: string, options: Lo
     options.onProgress?.(songs.length, songs.length);
     return { playlist: { ...playlist, song_count: songs.length }, songs };
   }
-  const sessionKey = source === "wy" ? await window.electronAPI.getPlaylistSessionKey("wy") : undefined;
+  const sessionKey = source === "wy" ? await electronAPI.getPlaylistSessionKey("wy") : undefined;
   const response = await getPlaylistDetail({ source, id }).catch(error => {
     if (source === "wy") throw new Error(PLAYLIST_ACCOUNT_LOAD_FAILED);
     throw error;

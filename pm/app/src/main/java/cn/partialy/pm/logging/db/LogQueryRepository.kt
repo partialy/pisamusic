@@ -7,9 +7,8 @@ import cn.partialy.pm.logging.cleanup.LogRetentionManager
 import cn.partialy.pm.logging.migration.LegacyLogMigrator
 import cn.partialy.pm.logging.privacy.LogSanitizer
 import cn.partialy.pm.logging.writer.LogDispatcher
+import cn.partialy.pm.logging.upload.LogUploadRepository
 import com.google.gson.GsonBuilder
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -51,9 +50,9 @@ data class LogCenterSummary(
 @Singleton
 class LogQueryRepository @Inject constructor(
     private val dbHelper: LogDbOpenHelper,
-    private val dao: LogEventDao,
     private val dispatcher: LogDispatcher,
     private val migrator: LegacyLogMigrator,
+    private val uploads: LogUploadRepository,
     private val retentionManager: LogRetentionManager,
     private val policyStore: LogPolicyStore,
 ) {
@@ -166,7 +165,7 @@ class LogQueryRepository @Inject constructor(
         }
 
         // 4. 旧换源表 playback_source_traces
-        if (category == null || category == LogCategory.SOURCE_MATCH) {
+        if (category == null || category == LogCategory.PLAYBACK || category == LogCategory.SOURCE_MATCH) {
             candidates.addAll(
                 querySourceTraces(
                     db = db,
@@ -210,76 +209,27 @@ class LogQueryRepository @Inject constructor(
         return rows.sortedWith(compareBy<UnifiedLogItem> { it.occurredAt }.thenBy { it.stableKey })
     }
 
-    fun clearLogs(category: LogCategory? = null, olderThanMs: Long? = null): Boolean {
-        val latch = CountDownLatch(1)
-        val enqueued = dispatcher.enqueueMaintenance("clear_logs") {
-            try {
-                val db = dbHelper.writableDatabase
-                db.beginTransaction()
-                try {
-                    if (category == null) {
-                        if (olderThanMs == null) {
-                            db.delete(
-                                "log_events",
-                                "NOT EXISTS (SELECT 1 FROM log_upload_items i WHERE i.event_kind = 'log_event' AND i.event_id = log_events.event_id AND i.state IN ('pending', 'uploading', 'retry'))",
-                                null,
-                            )
-                            db.delete("playback_fault_logs", null, null)
-                            db.delete("playback_diagnostic_events", null, null)
-                            db.delete("playback_source_traces", null, null)
-                        } else {
-                            dao.deleteExpiredBatch(db, olderThanMs = olderThanMs, batchLimit = 2000)
-                            db.delete("playback_fault_logs", "occurred_at < ?", arrayOf(olderThanMs.toString()))
-                            db.delete("playback_diagnostic_events", "occurred_at < ?", arrayOf(olderThanMs.toString()))
-                            db.delete("playback_source_traces", "occurred_at < ?", arrayOf(olderThanMs.toString()))
-                        }
-                    } else {
-                        if (olderThanMs == null) {
-                            db.delete(
-                                "log_events",
-                                "category = ? AND NOT EXISTS (SELECT 1 FROM log_upload_items i WHERE i.event_kind = 'log_event' AND i.event_id = log_events.event_id AND i.state IN ('pending', 'uploading', 'retry'))",
-                                arrayOf(category.wireName),
-                            )
-                        } else {
-                            dao.deleteExpiredBatch(db, category = category, olderThanMs = olderThanMs, batchLimit = 2000)
-                        }
-                        when (category) {
-                            LogCategory.PLAYBACK -> {
-                                if (olderThanMs == null) {
-                                    db.delete("playback_fault_logs", "scene != 'app_crash'", null)
-                                    db.delete("playback_diagnostic_events", null, null)
-                                } else {
-                                    db.delete("playback_fault_logs", "scene != 'app_crash' AND occurred_at < ?", arrayOf(olderThanMs.toString()))
-                                    db.delete("playback_diagnostic_events", "occurred_at < ?", arrayOf(olderThanMs.toString()))
-                                }
-                            }
-                            LogCategory.CRASH -> {
-                                if (olderThanMs == null) {
-                                    db.delete("playback_fault_logs", "scene = 'app_crash'", null)
-                                } else {
-                                    db.delete("playback_fault_logs", "scene = 'app_crash' AND occurred_at < ?", arrayOf(olderThanMs.toString()))
-                                }
-                            }
-                            LogCategory.SOURCE_MATCH -> {
-                                if (olderThanMs == null) {
-                                    db.delete("playback_source_traces", null, null)
-                                } else {
-                                    db.delete("playback_source_traces", "occurred_at < ?", arrayOf(olderThanMs.toString()))
-                                }
-                            }
-                            else -> Unit
-                        }
-                    }
-                    db.setTransactionSuccessful()
-                } finally {
-                    db.endTransaction()
-                }
-            } finally {
-                latch.countDown()
-            }
+    fun clearLogs(): Boolean = dispatcher.reset {
+        uploads.cancelInFlightForClear()
+        migrator.clearLegacySources()
+        val db = dbHelper.writableDatabase
+        val tables = db.rawQuery(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != 'android_metadata'",
+            null,
+        ).use { cursor ->
+            buildList { while (cursor.moveToNext()) add(cursor.getString(0)) }
         }
-        if (!enqueued) return false
-        return runCatching { latch.await(5000L, TimeUnit.MILLISECONDS) }.getOrDefault(false)
+        db.beginTransaction()
+        try {
+            tables.sortedBy { if (it == "log_upload_items") 0 else 1 }.forEach { table ->
+                check(table.matches(Regex("[a-zA-Z0-9_]+")))
+                db.delete(table, null, null)
+            }
+            check(tables.all { queryCount(db, "SELECT COUNT(*) FROM \"$it\"") == 0L })
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
     }
 
     private fun queryLogEvents(
@@ -677,7 +627,7 @@ class LogQueryRepository @Inject constructor(
                             stableKey = "4:$tId",
                             id = tId,
                             occurredAt = occurredAt,
-                            category = LogCategory.SOURCE_MATCH,
+                            category = LogCategory.PLAYBACK,
                             level = lvl,
                             title = "source_match:$outcome",
                             summary = "$originSource -> ${actualSource ?: "-"} (${durMs}ms)",

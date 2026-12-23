@@ -93,6 +93,7 @@ import { Playing } from "../playList";
 import { AddToPlaylist, CollectIcon, NextPlayIcon, PlayStatic } from "@/icons";
 import { getSourceTagLabel } from "@/musicQuality/musicSourceRuntime";
 import { useCollectStore, useRuntimeConfigStore, useListenTogetherStore } from "@/store";
+import electronAPI from "@/utils/electron";
 
 const props = defineProps<{
   active: boolean;
@@ -187,7 +188,7 @@ watch(
     if (!oldValues || oldValues[0] !== source || oldValues[1] !== filePath) {
       metadataCover.value = "";
     }
-    const cover = await window.electronAPI.getLocalSongCover(String(filePath)).catch(() => "");
+    const cover = await electronAPI.getLocalSongCover(String(filePath)).catch(() => "");
     if (
       localMediaRevision.value === revision &&
       props.song.source === "local" &&

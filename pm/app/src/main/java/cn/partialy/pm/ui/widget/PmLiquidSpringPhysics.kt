@@ -97,11 +97,11 @@ internal class AnalyticalSpring(
 }
 
 /**
- * 液态玻璃滴 6 通道阻尼弹簧物理引擎：
+ * 底栏液态玻璃阻尼弹簧物理引擎：
  * 统一驱动按压膨胀、点击跨 Tab 拉伸/脉冲/过冲、拖拽紧跟手、两端橡皮筋挤压、
  * 以及单岛中央封面穿越时的平滑收拢淡化。
  */
-internal class PmLiquidDropletPhysics {
+internal class PmLiquidDropletPhysics(animateSurface: Boolean = false) {
 
     data class DropletFrameState(
         val centerX: Float,
@@ -120,6 +120,8 @@ internal class PmLiquidDropletPhysics {
     private val scaleXSpring = AnalyticalSpring(stiffness = SCALE_STIFFNESS, dampingRatio = SCALE_X_DAMPING, threshold = 0.002f, initialValue = 1f)
     private val scaleYSpring = AnalyticalSpring(stiffness = SCALE_STIFFNESS, dampingRatio = SCALE_Y_DAMPING, threshold = 0.002f, initialValue = 1f)
     private val velocitySpring = AnalyticalSpring(stiffness = VELOCITY_STIFFNESS, dampingRatio = VELOCITY_DAMPING, threshold = 0.01f)
+    private val surfaceExpansionSpring = if (animateSurface) AnalyticalSpring(stiffness = 420f, dampingRatio = 0.79f, threshold = 0.002f) else null
+    private val surfaceShiftSpring = if (animateSurface) AnalyticalSpring(stiffness = 580f, dampingRatio = 0.90f, threshold = 0.002f) else null
 
     private var edgeSqueeze = 0f
     private var tapPulseRemainingSec = 0f
@@ -134,6 +136,12 @@ internal class PmLiquidDropletPhysics {
 
     val currentWidth: Float
         get() = widthSpring.value
+
+    val surfaceExpansion: Float
+        get() = (surfaceExpansionSpring?.value ?: 0f).coerceIn(0f, 1.08f)
+
+    val surfaceShift: Float
+        get() = (surfaceShiftSpring?.value ?: 0f).coerceIn(-1f, 1f)
 
     fun setCoverObstacle(left: Float, right: Float) {
         if (right > left + 1f) {
@@ -158,13 +166,22 @@ internal class PmLiquidDropletPhysics {
         scaleXSpring.snapTo(1f)
         scaleYSpring.snapTo(1f)
         velocitySpring.snapTo(0f)
+        releaseSurface(animate = false)
         smoothedCoverOverlap = computeRawCoverOverlap(centerX, width.coerceAtLeast(1f))
     }
 
     fun onPressDown(atCurrentTab: Boolean) {
-        if (!atCurrentTab) return
-        isPressed = true
         tapPulseRemainingSec = 0f
+        surfaceExpansionSpring?.animateTo(1f)
+        surfaceShiftSpring?.animateTo(0f)
+        isPressed = atCurrentTab
+        if (!atCurrentTab) {
+            // 按住另一项时允许上一段点击脉冲自然收回，直到拖动或真正切换。
+            pressSpring.animateTo(0f)
+            scaleXSpring.animateTo(1f)
+            scaleYSpring.animateTo(1f)
+            return
+        }
         pressSpring.animateTo(1f)
         scaleXSpring.animateTo(1.24f)
         scaleYSpring.animateTo(1.38f)
@@ -181,6 +198,7 @@ internal class PmLiquidDropletPhysics {
         tapPulseRemainingSec = 0f
         centerXSpring.stiffness = DRAG_CENTER_STIFFNESS
         centerXSpring.dampingRatio = DRAG_CENTER_DAMPING
+        surfaceExpansionSpring?.animateTo(1f)
         pressSpring.animateTo(1f)
         scaleXSpring.animateTo(1.24f)
         scaleYSpring.animateTo(1.36f)
@@ -194,6 +212,7 @@ internal class PmLiquidDropletPhysics {
         tabWidth: Float,
         minCenterX: Float,
         maxCenterX: Float,
+        dragDisplacementPx: Float = 0f,
     ) {
         if (!isDragging) return
         val safeW = tabWidth.coerceAtLeast(1f)
@@ -201,6 +220,17 @@ internal class PmLiquidDropletPhysics {
         applyDragTarget(fingerX, minCenterX, maxCenterX, safeW)
         val normVel = (velocityPxPerSec / safeW).coerceIn(-16f, 16f)
         velocitySpring.animateTo(normVel)
+        surfaceShiftSpring?.animateTo(dragDisplacementPx / (abs(dragDisplacementPx) + safeW * 0.65f))
+    }
+
+    fun releaseSurface(animate: Boolean) {
+        if (animate) {
+            surfaceExpansionSpring?.animateTo(0f)
+            surfaceShiftSpring?.animateTo(0f)
+        } else {
+            surfaceExpansionSpring?.snapTo(0f)
+            surfaceShiftSpring?.snapTo(0f)
+        }
     }
 
     fun onReleaseTo(
@@ -212,6 +242,7 @@ internal class PmLiquidDropletPhysics {
         isPressed = false
         edgeSqueeze = 0f
         tapPulseRemainingSec = 0f
+        releaseSurface(animate)
         centerXSpring.stiffness = TAP_CENTER_STIFFNESS
         centerXSpring.dampingRatio = TAP_CENTER_DAMPING
 
@@ -249,6 +280,8 @@ internal class PmLiquidDropletPhysics {
         widthSpring.animateTo(safeW)
         pressSpring.animateTo(1f)
         tapPulseRemainingSec = TAP_PULSE_DURATION_SEC
+        surfaceExpansionSpring?.animateTo(1f)
+        surfaceShiftSpring?.animateTo(0f)
         scaleXSpring.animateTo(1.22f)
         scaleYSpring.animateTo(1.34f)
         scaleXSpring.addImpulse(2.4f * spanFactor)
@@ -267,6 +300,7 @@ internal class PmLiquidDropletPhysics {
                 pressSpring.animateTo(0f)
                 scaleXSpring.animateTo(1f)
                 scaleYSpring.animateTo(1f)
+                releaseSurface(animate = true)
             }
         }
 
@@ -276,13 +310,16 @@ internal class PmLiquidDropletPhysics {
         val r4 = scaleXSpring.update(dt)
         val r5 = scaleYSpring.update(dt)
         val r6 = velocitySpring.update(dt)
+        val expanding = surfaceExpansionSpring?.update(dt) == true
+        val shifting = surfaceShiftSpring?.update(dt) == true
 
         val targetOverlap = computeRawCoverOverlap(centerXSpring.value, widthSpring.value)
         val overlapLerp = (dt * 18f).coerceIn(0f, 1f)
         smoothedCoverOverlap += (targetOverlap - smoothedCoverOverlap) * overlapLerp
         val overlapMoving = abs(targetOverlap - smoothedCoverOverlap) > 0.004f
 
-        return r1 || r2 || r3 || r4 || r5 || r6 || overlapMoving || tapPulseRemainingSec > 0f || isPressed || isDragging
+        return r1 || r2 || r3 || r4 || r5 || r6 || expanding || shifting ||
+            overlapMoving || tapPulseRemainingSec > 0f || isPressed || isDragging
     }
 
     fun snapshot(): DropletFrameState {

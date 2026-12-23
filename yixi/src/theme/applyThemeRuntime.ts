@@ -19,6 +19,7 @@ export interface ApplyThemeRuntimeOptions {
   refreshedBackdrop?: RefreshedBackdropId;
   refreshedBarSurface?: RefreshedGlassMaterial;
   refreshedBarButtonMaterial?: RefreshedButtonMaterial;
+  refreshedImageMask?: number;
 }
 
 export function applyThemeRuntime(options: ApplyThemeRuntimeOptions): void {
@@ -38,6 +39,7 @@ export function applyThemeRuntime(options: ApplyThemeRuntimeOptions): void {
     refreshedBackdrop = "rainy",
     refreshedBarSurface = "frosted",
     refreshedBarButtonMaterial = "frosted",
+    refreshedImageMask = 32,
   } = options;
 
   // 1. 设置根标签数据属性
@@ -47,11 +49,17 @@ export function applyThemeRuntime(options: ApplyThemeRuntimeOptions): void {
   root.dataset.imageTone = profile.imageTone;
   if (profile.backgroundMode === "refreshed") {
     root.dataset.refreshedTheme = refreshedBackdrop;
-    root.dataset.refreshedSurface = refreshedBarSurface;
-    root.dataset.refreshedBtnMat = refreshedBarButtonMaterial;
   } else {
     delete root.dataset.refreshedTheme;
+  }
+  if (refreshedBarSurface && refreshedBarSurface !== "classic") {
+    root.dataset.refreshedSurface = refreshedBarSurface;
+  } else {
     delete root.dataset.refreshedSurface;
+  }
+  if (refreshedBarButtonMaterial && refreshedBarButtonMaterial !== "none") {
+    root.dataset.refreshedBtnMat = refreshedBarButtonMaterial;
+  } else {
     delete root.dataset.refreshedBtnMat;
   }
 
@@ -99,6 +107,7 @@ export function applyThemeRuntime(options: ApplyThemeRuntimeOptions): void {
 
   const blurVal = Math.max(0, Math.min(100, backgroundBlur));
   const brightnessVal = Math.max(0, Math.min(100, backgroundBrightness));
+  const maskVal = Math.max(0, Math.min(80, refreshedImageMask));
   root.style.setProperty("--app-bg-blur", `${blurVal}`);
   root.style.setProperty("--app-bg-blur-px", `${(blurVal * 0.4).toFixed(1)}px`);
   root.style.setProperty("--app-bg-brightness", `${brightnessVal}`);
@@ -106,6 +115,7 @@ export function applyThemeRuntime(options: ApplyThemeRuntimeOptions): void {
     "--app-bg-brightness-factor",
     `${(brightnessVal / 100).toFixed(2)}`
   );
+  root.style.setProperty("--app-bg-mask-opacity", `${(maskVal / 100).toFixed(2)}`);
 }
 
 function mixColor(color1: string, color2: string, weight: number): string {

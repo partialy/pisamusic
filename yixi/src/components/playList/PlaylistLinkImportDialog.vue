@@ -27,6 +27,7 @@ import { captureLibraryRevision, isCurrentLibraryRevision } from "@/utils/librar
 import { useRuntimeConfigStore } from "@/store";
 import { parsePlaylistShareLink } from "@/utils/playlistShareLinkParser";
 import { PLAYLIST_ACCOUNT_LOAD_FAILED } from "@/playlist/playlistLoadError";
+import electronAPI from "@/utils/electron";
 
 const props = defineProps<{ show: boolean }>();
 const emit = defineEmits<{ (event: "update:show", value: boolean): void }>();
@@ -52,7 +53,7 @@ async function openPlaylist() {
   error.value = "";
   try {
     const revision = await captureLibraryRevision();
-    const parsed = online ? await window.electronAPI.parseOnlinePlaylist(online) : null;
+    const parsed = online ? await electronAPI.parseOnlinePlaylist(online) : null;
     if (!isCurrentLibraryRevision(revision) || !props.show) return;
     if (parsed) cacheParsedPlaylist(parsed.playlist, parsed.songs, parsed.sessionKey);
     const target = parsed?.playlist ?? link!;

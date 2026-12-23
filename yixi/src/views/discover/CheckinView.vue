@@ -46,6 +46,7 @@ import type { CheckinStatus, CheckinRewardItem } from "@/types/discoverNative";
 import AppModal from "@/components/common/AppModal.vue";
 import CheckinHistoryModal from "@/components/discover/CheckinHistoryModal.vue";
 import ExtraQuotaHistoryModal from "@/components/discover/ExtraQuotaHistoryModal.vue";
+import electronAPI from "@/utils/electron";
 defineOptions({name:"CheckinView"});
 const router = useRouter();
 const user = useUserStore();
@@ -75,7 +76,7 @@ async function refresh() {
   const ticket = ++request;
   loading.value = true; error.value = "";
   try {
-    const data = await window.electronAPI.getCheckinStatus();
+    const data = await electronAPI.getCheckinStatus();
     if (ticket === request) status.value = data;
   } catch { if (ticket === request) error.value = "签到状态加载失败"; }
   finally { if (ticket === request) loading.value = false; }
@@ -90,14 +91,14 @@ async function checkin() {
   const ticket = generation;
   submitting.value = true;
   try {
-    const result = await window.electronAPI.submitCheckin();
+    const result = await electronAPI.submitCheckin();
     if (ticket !== generation) return;
     window.$message?.success?.(result.reward?.label || "签到成功");
     status.value = {...status.value!, checkedInToday: true, extraRemaining: result.extraRemaining};
     await refresh();
     if (ticket === generation) revision.value++;
     if (ticket === generation && (result.reward?.vipDays ?? result.todayReward?.vipDays ?? 0) > 0) {
-      try { const session = await window.electronAPI.refreshAccountSession({forceNetwork:true}); if (ticket === generation) user.applySession(session); } catch { /* 个人权益稍后刷新 */ }
+      try { const session = await electronAPI.refreshAccountSession({forceNetwork:true}); if (ticket === generation) user.applySession(session); } catch { /* 个人权益稍后刷新 */ }
     }
   } catch (err) { if (ticket === generation) window.$message?.error?.(err instanceof Error ? err.message : "签到失败"); }
   finally { if (ticket === generation) submitting.value = false; }

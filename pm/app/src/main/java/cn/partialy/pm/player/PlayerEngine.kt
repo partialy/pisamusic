@@ -53,10 +53,6 @@ import cn.partialy.pm.player.source.PlaybackSourceErrorClassifier
 import cn.partialy.pm.player.source.PlaybackSourceStateStore
 import cn.partialy.pm.player.diagnostic.Media3ReasonNames
 import cn.partialy.pm.player.diagnostic.PlaybackControlSource
-import cn.partialy.pm.player.diagnostic.PlaybackDiagnosticEvent
-import cn.partialy.pm.player.diagnostic.PlaybackDiagnosticEventType
-import cn.partialy.pm.player.diagnostic.PlaybackDiagnosticRecorder
-import cn.partialy.pm.player.diagnostic.PlaybackPlayerSnapshot
 import cn.partialy.pm.statusbarlyric.StatusBarLyricPrefs
 import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.fault.PlaybackFaultRecorder
@@ -94,7 +90,6 @@ class PlayerEngine(
     private val fallbackProvider: PlaybackFallbackProvider,
     private val playbackMediaCache: PlaybackMediaCache,
     private val playbackFaultRecorder: PlaybackFaultRecorder,
-    private val playbackDiagnosticRecorder: PlaybackDiagnosticRecorder,
     private val audioEffectsManager: AudioEffectsManager,
     private val audioAnalysisManager: cn.partialy.pm.audioanalysis.AudioAnalysisManager,
     private val onNext: () -> Unit,
@@ -264,12 +259,6 @@ class PlayerEngine(
         },
         pausePlayback = {
             cancelCommentVoice()
-            recordDiagnostic(
-                eventType = PlaybackDiagnosticEventType.AUDIO_COEXISTENCE_BLOCKING,
-                action = "pause",
-                controlSource = PlaybackControlSource.AUDIO_COEXISTENCE,
-                reason = "blocking_detected",
-            )
             exoPlayer?.pause()
         },
         resumePlayback = {
@@ -279,33 +268,11 @@ class PlayerEngine(
                 source = PlaybackControlSource.AUDIO_COEXISTENCE,
                 reason = "coexistence_blocker_cleared",
             )
-            recordDiagnostic(
-                eventType = PlaybackDiagnosticEventType.AUDIO_COEXISTENCE_BLOCKING,
-                action = "resume",
-                controlSource = PlaybackControlSource.AUDIO_COEXISTENCE,
-                reason = "coexistence_blocker_cleared",
-            )
             exoPlayer?.play()
         },
         onSnapshotChanged = { snapshot ->
             commentVoiceBlocked = snapshot.blocking || snapshot.cjActive
             if (commentVoiceBlocked) cancelCommentVoice()
-            recordDiagnostic(
-                eventType = PlaybackDiagnosticEventType.AUDIO_COEXISTENCE_BLOCKING,
-                action = snapshot.command.name.lowercase(Locale.ROOT),
-                controlSource = PlaybackControlSource.AUDIO_COEXISTENCE,
-                details = mapOf(
-                    "communication_playback_active" to snapshot.communicationPlaybackActive.toString(),
-                    "foreign_media_playback_active" to snapshot.foreignMediaPlaybackActive.toString(),
-                    "recording_active" to snapshot.recordingActive.toString(),
-                    "communication_mode_active" to snapshot.communicationModeActive.toString(),
-                    "blocking" to snapshot.blocking.toString(),
-                    "cj_active" to snapshot.cjActive.toString(),
-                    "manual_play_override_active" to snapshot.manualPlayOverrideActive.toString(),
-                    "mode" to snapshot.mode?.name?.lowercase(Locale.ROOT).orEmpty(),
-                    "command" to snapshot.command.name.lowercase(Locale.ROOT),
-                ),
-            )
         },
     )
 
@@ -464,12 +431,6 @@ class PlayerEngine(
                 val context = if (player.playWhenReady) {
                     markControlRequest("pause", PlaybackControlSource.EXTERNAL_DIRECT_PLAYER)
                 } else {
-                    recordDiagnostic(
-                        eventType = PlaybackDiagnosticEventType.CONTROL_REQUEST,
-                        action = "pause",
-                        reason = "already_paused",
-                        controlSource = PlaybackControlSource.EXTERNAL_DIRECT_PLAYER,
-                    )
                     null
                 }
                 handleHardPauseRequest(
@@ -491,7 +452,6 @@ class PlayerEngine(
         } else {
             oldSession.setPlayer(sessionPlayer)
             oldPlayer?.release()
-            recordDiagnostic(PlaybackDiagnosticEventType.SESSION_PLAYER_REPLACED)
         }
         lastMediaButtonState = null
         refreshMediaButtonPreferences(force = true)
@@ -555,18 +515,6 @@ class PlayerEngine(
             val newSong = playlistManager.playList.value.getOrNull(newIndex)
             val newSongKey = newSong?.let(factory::keyOf)
             val shouldContinuePlaying = desiredAutoPlay(player)
-            recordDiagnostic(
-                eventType = PlaybackDiagnosticEventType.MEDIA_ITEM_TRANSITION,
-                action = Media3ReasonNames.mediaItemTransition(reason),
-                controlSource = PlaybackControlSource.UNKNOWN,
-                details = mapOf(
-                    "from_index" to previousIndex.toString(),
-                    "to_index" to newIndex.toString(),
-                    "is_placeholder" to factory.isPlaceholderMediaItem(mediaItem).toString(),
-                    "has_play_next" to playlistManager.hasPlayNext().toString(),
-                    "should_continue" to shouldContinuePlaying.toString(),
-                ),
-            )
             if (newSongKey != fallbackAttemptSongKey) {
                 resetSourceFallbackAttempt(newSongKey)
             }
@@ -668,14 +616,6 @@ class PlayerEngine(
                     PlaybackControlSource.AUDIO_BECOMING_NOISY
                 else -> PlaybackControlSource.EXTERNAL_DIRECT_PLAYER
             }
-            recordDiagnostic(
-                eventType = PlaybackDiagnosticEventType.PLAY_WHEN_READY_CHANGED,
-                action = if (playWhenReady) "play" else "pause",
-                reason = Media3ReasonNames.playWhenReady(reason),
-                controlSource = source,
-                controllerPackage = effectiveContext?.controllerPackage.orEmpty(),
-                details = effectiveContext?.let { mapOf("request_id" to it.requestId) }.orEmpty(),
-            )
             if (source != PlaybackControlSource.VOICE_COMMENT &&
                 source != PlaybackControlSource.INTERNAL_TRANSITION
             ) {
@@ -699,11 +639,6 @@ class PlayerEngine(
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             audioAnalysisManager.setPlaying(isPlaying)
             if (isPlaying && commentVoiceTakeover.active) cancelCommentVoice()
-            recordDiagnostic(
-                eventType = PlaybackDiagnosticEventType.IS_PLAYING_CHANGED,
-                action = if (isPlaying) "playing" else "paused",
-                controlSource = PlaybackControlSource.UNKNOWN,
-            )
             _isPlaying.value = isPlaying
             if (isPlaying) {
                 noSourceSkipGuard.reset()
@@ -718,10 +653,6 @@ class PlayerEngine(
 
         override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
             if (playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE) cancelCommentVoice()
-            recordDiagnostic(
-                eventType = PlaybackDiagnosticEventType.SUPPRESSION_CHANGED,
-                reason = Media3ReasonNames.suppression(playbackSuppressionReason),
-            )
         }
 
         override fun onPositionDiscontinuity(
@@ -778,23 +709,6 @@ class PlayerEngine(
             val ignoredByRefresh = transitionGuard.shouldIgnorePlayerError(
                 isPlaceholder = isPlaceholderError,
                 errorSongKey = songKey,
-            )
-            recordDiagnostic(
-                eventType = PlaybackDiagnosticEventType.PLAYER_ERROR,
-                action = error.errorCodeName,
-                reason = when {
-                    ignoredByRefresh && isPlaceholderError -> "ignored_placeholder_while_refreshing"
-                    ignoredByRefresh -> "ignored_non_target_while_refreshing"
-                    isPlaceholderError -> "placeholder_recovery"
-                    else -> summarizeCause(error)
-                },
-                controlSource = PlaybackControlSource.PLAYBACK_FAILURE,
-                details = mapOf(
-                    "is_placeholder" to isPlaceholderError.toString(),
-                    "media_refresh_active" to transitionGuard.isRefreshActive().toString(),
-                    "pending_auto_play" to transitionGuard.hasPendingAutoPlay().toString(),
-                    "ignored" to ignoredByRefresh.toString(),
-                ),
             )
             if (ignoredByRefresh) return
             if (isPlaceholderError) {
@@ -856,12 +770,6 @@ class PlayerEngine(
 
         @SuppressLint("SwitchIntDef")
         override fun onPlaybackStateChanged(playbackState: Int) {
-            recordDiagnostic(
-                eventType = PlaybackDiagnosticEventType.PLAYBACK_STATE_CHANGED,
-                action = Media3ReasonNames.playbackState(playbackState),
-                controlSource = PlaybackControlSource.UNKNOWN,
-                details = mapOf("state_code" to playbackState.toString()),
-            )
             _playbackState.value = playbackState
             when (playbackState) {
                 Player.STATE_BUFFERING,
@@ -1065,8 +973,6 @@ class PlayerEngine(
                         resumptionGate.isLatest(token) && hardPauseRevision == pauseRevision &&
                         !player.playWhenReady && playlistManager.playList.value == songs &&
                         player.currentMediaItemIndex == index) { "Playback intent changed" }
-                    recordDiagnostic(PlaybackDiagnosticEventType.SESSION_HEALTH,
-                        action = "playback_resumption", controllerPackage = controller.packageName)
                     result.set(MediaSession.MediaItemsWithStartPosition(items, index, position))
                 } catch (error: Exception) {
                     result.setException(error)
@@ -1091,47 +997,14 @@ class PlayerEngine(
                             KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)) return false
                     when (keyEvent.keyCode) {
                         KeyEvent.KEYCODE_MEDIA_NEXT -> {
-                            recordDiagnostic(
-                                eventType = PlaybackDiagnosticEventType.MEDIA_BUTTON,
-                                action = "next",
-                                controlSource = PlaybackControlSource.MEDIA_BUTTON,
-                                controllerPackage = controllerInfo.packageName,
-                                details = mapOf(
-                                    "key_code" to keyEvent.keyCode.toString(),
-                                    "repeat_count" to keyEvent.repeatCount.toString(),
-                                    "controller_package" to controllerInfo.packageName,
-                                ),
-                            )
                             if (keyEvent.repeatCount == 0) next(manual = true)
                             return true
                         }
                         KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
-                            recordDiagnostic(
-                                eventType = PlaybackDiagnosticEventType.MEDIA_BUTTON,
-                                action = "previous",
-                                controlSource = PlaybackControlSource.MEDIA_BUTTON,
-                                controllerPackage = controllerInfo.packageName,
-                                details = mapOf(
-                                    "key_code" to keyEvent.keyCode.toString(),
-                                    "repeat_count" to keyEvent.repeatCount.toString(),
-                                    "controller_package" to controllerInfo.packageName,
-                                ),
-                            )
                             if (keyEvent.repeatCount == 0) previous(manual = true)
                             return true
                         }
                         KeyEvent.KEYCODE_MEDIA_PLAY -> {
-                            recordDiagnostic(
-                                eventType = PlaybackDiagnosticEventType.MEDIA_BUTTON,
-                                action = "play",
-                                controlSource = PlaybackControlSource.MEDIA_BUTTON,
-                                controllerPackage = controllerInfo.packageName,
-                                details = mapOf(
-                                    "key_code" to keyEvent.keyCode.toString(),
-                                    "repeat_count" to keyEvent.repeatCount.toString(),
-                                    "controller_package" to controllerInfo.packageName,
-                                ),
-                            )
                             if (keyEvent.repeatCount == 0) {
                                 playCurrent(
                                     source = PlaybackControlSource.MEDIA_BUTTON,
@@ -1141,17 +1014,6 @@ class PlayerEngine(
                             return true
                         }
                         KeyEvent.KEYCODE_MEDIA_PAUSE -> {
-                            recordDiagnostic(
-                                eventType = PlaybackDiagnosticEventType.MEDIA_BUTTON,
-                                action = "pause",
-                                controlSource = PlaybackControlSource.MEDIA_BUTTON,
-                                controllerPackage = controllerInfo.packageName,
-                                details = mapOf(
-                                    "key_code" to keyEvent.keyCode.toString(),
-                                    "repeat_count" to keyEvent.repeatCount.toString(),
-                                    "controller_package" to controllerInfo.packageName,
-                                ),
-                            )
                             if (keyEvent.repeatCount == 0) {
                                 pauseCurrent(
                                     source = PlaybackControlSource.MEDIA_BUTTON,
@@ -1161,17 +1023,6 @@ class PlayerEngine(
                             return true
                         }
                         KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
-                            recordDiagnostic(
-                                eventType = PlaybackDiagnosticEventType.MEDIA_BUTTON,
-                                action = "play_pause",
-                                controlSource = PlaybackControlSource.MEDIA_BUTTON,
-                                controllerPackage = controllerInfo.packageName,
-                                details = mapOf(
-                                    "key_code" to keyEvent.keyCode.toString(),
-                                    "repeat_count" to keyEvent.repeatCount.toString(),
-                                    "controller_package" to controllerInfo.packageName,
-                                ),
-                            )
                             if (keyEvent.repeatCount == 0) {
                                 togglePlayPause(
                                     source = PlaybackControlSource.MEDIA_BUTTON,
@@ -1199,31 +1050,13 @@ class PlayerEngine(
                 Player.COMMAND_SET_SPEED_AND_PITCH -> SessionResult.RESULT_ERROR_PERMISSION_DENIED
                 Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> {
                     next(manual = true)
-                    recordDiagnostic(
-                        eventType = PlaybackDiagnosticEventType.MEDIA_SESSION_COMMAND,
-                        action = "seek_to_next",
-                        controlSource = PlaybackControlSource.MEDIA_SESSION,
-                        controllerPackage = controller.packageName,
-                    )
                     SessionResult.RESULT_INFO_SKIPPED
                 }
                 Player.COMMAND_SEEK_TO_PREVIOUS -> {
                     previous(manual = true)
-                    recordDiagnostic(
-                        eventType = PlaybackDiagnosticEventType.MEDIA_SESSION_COMMAND,
-                        action = "seek_to_previous",
-                        controlSource = PlaybackControlSource.MEDIA_SESSION,
-                        controllerPackage = controller.packageName,
-                    )
                     SessionResult.RESULT_INFO_SKIPPED
                 }
                 Player.COMMAND_PLAY_PAUSE -> {
-                    recordDiagnostic(
-                        eventType = PlaybackDiagnosticEventType.MEDIA_SESSION_COMMAND,
-                        action = "command_play_pause",
-                        controlSource = PlaybackControlSource.MEDIA_SESSION,
-                        controllerPackage = controller.packageName,
-                    )
                     super.onPlayerCommandRequest(session, controller, playerCommand)
                 }
                 else -> super.onPlayerCommandRequest(session, controller, playerCommand)
@@ -1237,8 +1070,6 @@ class PlayerEngine(
             // Media3 1.11 的旧 onConnect 默认返回空命令占位结果，不能再从 super.onConnect 派生。
             // 保持原有可信控制器边界；通知控制器为本进程 UID，亦使用完整的可信默认权限。
             if (!controller.isTrusted && controller.uid != android.os.Process.myUid()) {
-                recordDiagnostic(PlaybackDiagnosticEventType.SESSION_HEALTH, "controller_rejected",
-                    controllerPackage = controller.packageName)
                 return Futures.immediateFuture(MediaSession.ConnectionResult.reject())
             }
             val playerCommands = MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
@@ -1263,18 +1094,11 @@ class PlayerEngine(
         }
 
         override fun onPostConnect(session: MediaSession, controller: MediaSession.ControllerInfo) {
-            recordDiagnostic(PlaybackDiagnosticEventType.SESSION_HEALTH, "controller_connected",
-                controllerPackage = controller.packageName, details = mapOf(
-                    "notification_controller" to session.isMediaNotificationController(controller).toString(),
-                    "trusted" to controller.isTrusted.toString(),
-                ))
             // 使用统一布局，重连时也同步当前收藏与歌词状态。
             refreshMediaButtonPreferences(force = true)
         }
 
         override fun onDisconnected(session: MediaSession, controller: MediaSession.ControllerInfo) {
-            recordDiagnostic(PlaybackDiagnosticEventType.SESSION_HEALTH, "controller_disconnected",
-                controllerPackage = controller.packageName)
         }
 
         override fun onCustomCommand(
@@ -1397,13 +1221,6 @@ class PlayerEngine(
         controller: MediaSession.ControllerInfo,
         details: String? = null,
     ) {
-        recordDiagnostic(
-            eventType = PlaybackDiagnosticEventType.MEDIA_SESSION_COMMAND,
-            action = action,
-            controlSource = PlaybackControlSource.MEDIA_SESSION,
-            controllerPackage = controller.packageName,
-            details = details?.let { mapOf("value" to it) }.orEmpty(),
-        )
     }
 
     // ==================== 播放控制 ====================
@@ -1559,12 +1376,6 @@ class PlayerEngine(
                 if (pauseRevision != hardPauseRevision) return@launch
                 val player = exoPlayer ?: return@launch
                 if (player.playWhenReady) {
-                    recordDiagnostic(
-                        eventType = PlaybackDiagnosticEventType.CONTROL_REQUEST,
-                        action = "already_desired_play",
-                        controlSource = source,
-                        controllerPackage = controllerPackage,
-                    )
                     return@launch
                 }
                 markControlRequest("play", source, controllerPackage)
@@ -1591,13 +1402,6 @@ class PlayerEngine(
                 val context = if (player?.playWhenReady == true) {
                     markControlRequest("pause", source, controllerPackage)
                 } else {
-                    recordDiagnostic(
-                        eventType = PlaybackDiagnosticEventType.CONTROL_REQUEST,
-                        action = "pause",
-                        reason = "already_paused",
-                        controlSource = source,
-                        controllerPackage = controllerPackage,
-                    )
                     null
                 }
                 handleHardPauseRequest(
@@ -1754,20 +1558,9 @@ class PlayerEngine(
             if (shouldPlay && !staleToken && !hardPaused && stillWantsPlay) {
                 clearStalePauseControlContext()
                 player.play()
-                recordAsyncPlayApplied(
-                    song = currentSong,
-                    requestedPauseRevision = requestedPauseRevision,
-                    action = "quality_refresh",
-                )
             } else {
                 player.pause()
                 if (shouldPlay && (staleToken || hardPaused || !stillWantsPlay)) {
-                    recordAsyncDropForSong(
-                        song = currentSong,
-                        reason = if (staleToken) "stale_token" else "quality_refresh_hard_paused",
-                        requestedPauseRevision = requestedPauseRevision,
-                        action = "quality_refresh",
-                    )
                 }
             }
             SettingsPrefs.setPlaybackQualityKey(context, song.type, choice.toPlaybackQualityKey())
@@ -1864,21 +1657,9 @@ class PlayerEngine(
             try {
                 val expectedPlayer = exoPlayer ?: return@launch
                 val expectedSong = playlistManager.playList.value.getOrNull(index) ?: run {
-                    recordDiagnostic(
-                        eventType = PlaybackDiagnosticEventType.ASYNC_PLAY_DROPPED,
-                        action = "ensure_playable",
-                        reason = "index_out_of_playlist",
-                        controlSource = PlaybackControlSource.ASYNC_MEDIA_REFRESH,
-                        details = mapOf("index" to index.toString()),
-                    )
                     return@launch
                 }
                 if (!expectedSong.playable || index !in 0 until expectedPlayer.mediaItemCount) {
-                    recordAsyncDropForSong(
-                        song = expectedSong,
-                        reason = if (!expectedSong.playable) "song_unplayable" else "index_out_of_player_bounds",
-                        requestedPauseRevision = requestedPauseRevision,
-                    )
                     if (autoPlay && !expectedSong.playable) handlePlaybackRequestFailure()
                     return@launch
                 }
@@ -1919,38 +1700,18 @@ class PlayerEngine(
                     null
                 }
                 if (!mediaRefreshGate.isLatest(token)) {
-                    recordAsyncDropForSong(
-                        song = expectedSong,
-                        reason = "stale_token",
-                        requestedPauseRevision = requestedPauseRevision,
-                    )
                     return@launch
                 }
 
                 val player = exoPlayer ?: return@launch
                 if (player !== expectedPlayer) {
-                    recordAsyncDropForSong(
-                        song = expectedSong,
-                        reason = "player_replaced",
-                        requestedPauseRevision = requestedPauseRevision,
-                    )
                     return@launch
                 }
                 val index = resolveQueueIndex(player, expectedKey) ?: run {
-                    recordAsyncDropForSong(
-                        song = expectedSong,
-                        reason = "queue_index_missing",
-                        requestedPauseRevision = requestedPauseRevision,
-                    )
                     return@launch
                 }
                 val currentSong = playlistManager.playList.value.getOrNull(index) ?: return@launch
                 if (factory.keyOf(currentSong) != expectedKey || !currentSong.playable) {
-                    recordAsyncDropForSong(
-                        song = expectedSong,
-                        reason = "song_changed_or_unplayable",
-                        requestedPauseRevision = requestedPauseRevision,
-                    )
                     return@launch
                 }
 
@@ -1958,11 +1719,6 @@ class PlayerEngine(
                     replaceMediaItemAndRefreshCurrent(index, refreshedMediaItem, startPositionMs)
                 }
                 if (!mediaRefreshGate.isLatest(token)) {
-                    recordAsyncDropForSong(
-                        song = expectedSong,
-                        reason = "stale_token",
-                        requestedPauseRevision = requestedPauseRevision,
-                    )
                     return@launch
                 }
 
@@ -1977,30 +1733,15 @@ class PlayerEngine(
                 publishActiveSourceStateIfReady()
                 scheduleFullCacheForCurrentSong()
                 if (!mediaRefreshGate.isLatest(token)) {
-                    recordAsyncDropForSong(
-                        song = expectedSong,
-                        reason = "stale_token",
-                        requestedPauseRevision = requestedPauseRevision,
-                    )
                     return@launch
                 }
                 if (autoPlay && requestedPauseRevision != hardPauseRevision) {
-                    recordAsyncDropForSong(
-                        song = expectedSong,
-                        reason = "hard_pause_after_request",
-                        requestedPauseRevision = requestedPauseRevision,
-                    )
                     activePlayer.pause()
                     return@launch
                 }
                 if (autoPlay) {
                     clearStalePauseControlContext()
                     activePlayer.play()
-                    recordAsyncPlayApplied(
-                        song = activeSong,
-                        requestedPauseRevision = requestedPauseRevision,
-                        action = "ensure_playable",
-                    )
                 } else {
                     activePlayer.pause()
                 }
@@ -2097,17 +1838,6 @@ class PlayerEngine(
                     )
                 }
                 player.replaceMediaItem(resolvedIndex, resolvedItem)
-                recordDiagnostic(
-                    eventType = PlaybackDiagnosticEventType.ASYNC_PLAY_APPLIED,
-                    action = "prewarm_next_track",
-                    controlSource = PlaybackControlSource.ASYNC_MEDIA_REFRESH,
-                    details = mapOf(
-                        "target_source" to targetSong.type.name.lowercase(Locale.ROOT),
-                        "target_song_id" to targetSong.id.take(256),
-                        "target_index" to resolvedIndex.toString(),
-                        "from_play_next" to (playNextHeadKey == targetKey).toString(),
-                    ),
-                )
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Throwable) {
@@ -2215,10 +1945,6 @@ class PlayerEngine(
                 fallbackProvider.load(mode, factory)
             }
             if (requestedPauseRevision != hardPauseRevision) {
-                recordFallbackHardPause(
-                    song = fallback.songs.firstOrNull(),
-                    requestedPauseRevision = requestedPauseRevision,
-                )
                 return@launch
             }
             if (fallback.songs.isEmpty()) {
@@ -2231,19 +1957,11 @@ class PlayerEngine(
                 newSourceId = "auto_switch_${mode.name}_${System.currentTimeMillis()}",
             ) { result ->
                 if (requestedPauseRevision != hardPauseRevision) {
-                    recordFallbackHardPause(
-                        song = fallback.songs.firstOrNull(),
-                        requestedPauseRevision = requestedPauseRevision,
-                    )
                     return@setPlayListLazy
                 }
                 when (result) {
                     is PlaylistSetResult.Applied -> {
                         if (requestedPauseRevision != hardPauseRevision) {
-                            recordFallbackHardPause(
-                                song = result.songs.getOrNull(result.startIndex),
-                                requestedPauseRevision = requestedPauseRevision,
-                            )
                             return@setPlayListLazy
                         }
                         persistState(force = true)
@@ -2285,14 +2003,6 @@ class PlayerEngine(
             createdAtElapsed = SystemClock.elapsedRealtime(),
         )
         pendingControlContext = context
-        recordDiagnostic(
-            eventType = PlaybackDiagnosticEventType.CONTROL_REQUEST,
-            action = action,
-            reason = reason,
-            controlSource = source,
-            controllerPackage = controllerPackage,
-            details = mapOf("request_id" to context.requestId),
-        )
         return context
     }
 
@@ -2366,123 +2076,7 @@ class PlayerEngine(
         mediaRefreshJob?.cancel()
         mediaRefreshJob = null
         onHardPauseObserved()
-        recordDiagnostic(
-            eventType = PlaybackDiagnosticEventType.ASYNC_PLAY_DROPPED,
-            action = "invalidate_pending_playback",
-            reason = reason,
-            controlSource = controlSource,
-            controllerPackage = controllerPackage,
-            details = details,
-        )
         Log.d(TAG, "Invalidate pending playback: $reason")
-    }
-
-    private fun asyncPlaybackDetails(
-        song: SongInfo,
-        requestedPauseRevision: Long,
-    ): Map<String, String> = mapOf(
-        "target_source" to song.type.name.lowercase(Locale.ROOT),
-        "target_song_id" to song.id.take(256),
-        "requested_pause_revision" to requestedPauseRevision.toString(),
-    )
-
-    private fun recordAsyncPlayApplied(
-        song: SongInfo,
-        requestedPauseRevision: Long,
-        action: String,
-        source: PlaybackControlSource = PlaybackControlSource.ASYNC_MEDIA_REFRESH,
-    ) {
-        recordDiagnostic(
-            eventType = PlaybackDiagnosticEventType.ASYNC_PLAY_APPLIED,
-            action = action,
-            controlSource = source,
-            details = asyncPlaybackDetails(song, requestedPauseRevision),
-        )
-    }
-
-    private fun recordAsyncDropForSong(
-        song: SongInfo,
-        reason: String,
-        requestedPauseRevision: Long,
-        action: String = "drop",
-        source: PlaybackControlSource = PlaybackControlSource.ASYNC_MEDIA_REFRESH,
-    ) {
-        recordDiagnostic(
-            eventType = PlaybackDiagnosticEventType.ASYNC_PLAY_DROPPED,
-            action = action,
-            reason = reason,
-            controlSource = source,
-            details = asyncPlaybackDetails(song, requestedPauseRevision),
-        )
-    }
-
-    private fun recordFallbackHardPause(song: SongInfo?, requestedPauseRevision: Long) {
-        if (song == null) {
-            recordDiagnostic(
-                eventType = PlaybackDiagnosticEventType.ASYNC_PLAY_DROPPED,
-                action = "fallback_refresh",
-                reason = "fallback_hard_paused",
-                controlSource = PlaybackControlSource.PLAYBACK_FAILURE,
-            )
-            return
-        }
-        recordAsyncDropForSong(
-            song = song,
-            reason = "fallback_hard_paused",
-            requestedPauseRevision = requestedPauseRevision,
-            action = "fallback_refresh",
-            source = PlaybackControlSource.PLAYBACK_FAILURE,
-        )
-    }
-
-    private fun recordDiagnostic(
-        eventType: PlaybackDiagnosticEventType,
-        action: String = "",
-        reason: String = "",
-        controlSource: PlaybackControlSource = PlaybackControlSource.UNKNOWN,
-        controllerPackage: String = "",
-        details: Map<String, String> = emptyMap(),
-    ) {
-        val snapshot = currentDiagnosticSnapshot()
-        playbackDiagnosticRecorder.record(
-            PlaybackDiagnosticEvent(
-                eventType = eventType,
-                action = action,
-                reason = reason,
-                controlSource = controlSource,
-                controllerPackage = controllerPackage,
-                snapshot = snapshot,
-                details = details,
-            ),
-        )
-        PmLoggerRuntime.getOrNull()?.info(
-            category = LogCategory.PLAYBACK,
-            eventName = eventType.name.lowercase(),
-            message = listOf(action, reason).filter { it.isNotBlank() }.joinToString(" · "),
-            fields = mapOf(
-                "control_source" to controlSource.name.lowercase(),
-                "playback_state" to snapshot.playbackState,
-                "is_playing" to snapshot.isPlaying,
-                "play_when_ready" to snapshot.playWhenReady,
-            ) + details,
-            source = snapshot.songSource.ifBlank { null },
-            accountScope = PmLoggerRuntime.currentAccountScope(context),
-        )
-    }
-
-    private fun currentDiagnosticSnapshot(): PlaybackPlayerSnapshot {
-        val player = exoPlayer
-        val song = playlistManager.currentSong.value
-        return PlaybackPlayerSnapshot(
-            songSource = song?.type?.name?.lowercase().orEmpty(),
-            songId = song?.id.orEmpty(),
-            playWhenReady = player?.playWhenReady == true,
-            isPlaying = player?.isPlaying == true,
-            playbackState = player?.playbackState ?: Player.STATE_IDLE,
-            suppressionReason = player?.playbackSuppressionReason
-                ?: Player.PLAYBACK_SUPPRESSION_REASON_NONE,
-            positionMs = player?.currentPosition?.coerceAtLeast(0L) ?: 0L,
-        )
     }
 
     private fun syncPlaybackCacheAt(index: Int) {
@@ -2653,12 +2247,6 @@ class PlayerEngine(
                 if (pauseRevision == hardPauseRevision) {
                     clearStalePauseControlContext()
                     player.play()
-                    recordDiagnostic(
-                        eventType = PlaybackDiagnosticEventType.SOURCE_FALLBACK,
-                        action = "premature_ended_recovered",
-                        reason = "pos=${posMs}ms/dur=${trustedDurationMs}ms",
-                        controlSource = PlaybackControlSource.ASYNC_MEDIA_REFRESH,
-                    )
                 } else {
                     player.pause()
                 }
@@ -2800,13 +2388,6 @@ class PlayerEngine(
 
     fun handleNoAvailableSource(error: NoAvailableSourceException, failedSong: SongInfo?, autoPlay: Boolean) {
         playbackSourceStateStore.clear()
-        recordDiagnostic(
-            eventType = PlaybackDiagnosticEventType.SOURCE_FALLBACK,
-            action = "exhausted",
-            reason = "no_available_source",
-            controlSource = PlaybackControlSource.PLAYBACK_FAILURE,
-            details = mapOf("attempt_count" to error.attempts.size.toString()),
-        )
         val message = error.message?.takeIf { it.isNotBlank() }
             ?: context.getString(R.string.playback_no_available_source)
         onPlaybackEvent(PlaybackUiEvent.NoAvailableSource(message))
@@ -2912,15 +2493,6 @@ class PlayerEngine(
                     player.pause()
                 }
                 val switchedNext = playbackMediaCache.switchedMediaInfoOf(item)
-                recordDiagnostic(
-                    eventType = PlaybackDiagnosticEventType.SOURCE_FALLBACK,
-                    action = "continuation_recovered",
-                    controlSource = PlaybackControlSource.PLAYBACK_FAILURE,
-                    details = mapOf(
-                        "actual_source" to (switchedNext?.actualSource?.name ?: song.type.name),
-                        "continuation_count" to fallbackContinuationCount.toString(),
-                    ),
-                )
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Throwable) {

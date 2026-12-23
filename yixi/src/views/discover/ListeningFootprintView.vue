@@ -44,6 +44,7 @@ import {useAccountLoginDialog} from "@/composables/useAccountLoginDialog";
 import {LISTENING_SOURCE_LABELS,listeningSourceLabel,type ListeningInsights,type ListeningSummary,type ListeningTrackStat,type ListeningTrackQuery,type ListeningSource} from "@/types/listening";
 import ListeningInsightsPanel from "@/components/discover/ListeningInsightsPanel.vue";
 import ListeningTrackCover from "@/components/discover/ListeningTrackCover.vue";
+import electronAPI from "@/utils/electron";
 defineOptions({name:"ListeningFootprintView"});
 const user=useUserStore(), router=useRouter();
 const {openAccountLogin}=useAccountLoginDialog();
@@ -60,11 +61,11 @@ async function loadInsights(){
   insights.value=null; summary.value=null; insightsError.value=""; insightsLoading.value=user.isLogin;
   if(!user.isLogin)return;
   try{
-    const result=await window.electronAPI.getListeningInsights(days.value);
+    const result=await electronAPI.getListeningInsights(days.value);
     if(ticket!==insightGeneration)return;
     if(result){insights.value=result;summary.value=result.summary;}
     else{
-      const basic=await window.electronAPI.getListeningSummary({forceRefresh:true});
+      const basic=await electronAPI.getListeningSummary({forceRefresh:true});
       if(ticket===insightGeneration)summary.value=basic;
     }
   }catch{if(ticket===insightGeneration)insightsError.value="听歌洞察加载失败";}
@@ -78,7 +79,7 @@ async function loadTracks(){
   const ticket=++trackGeneration;
   trackLoading.value=true;trackError.value="";
   try{
-    const page=await window.electronAPI.getListeningTracks({offset,limit:20,source:source.value==="all"?undefined:source.value,sort:sort.value});
+    const page=await electronAPI.getListeningTracks({offset,limit:20,source:source.value==="all"?undefined:source.value,sort:sort.value});
     if(ticket!==trackGeneration)return;
     tracks.value.push(...page.list);offset+=page.list.length;total.value=page.total;hasMore.value=page.hasMore&&page.list.length>0;
   }catch{if(ticket===trackGeneration)trackError.value="常听曲目加载失败";}

@@ -65,6 +65,7 @@ import defaultPlaylistCover from '@/assets/images/default-playlist-cover.webp';
 import { getPublicShare } from '@/share/shareApi';
 import { playlistFromSharePayload, songFromSharePayload, type PublicShareRecord } from '@/share/shareModels';
 import { mediaDetailRequest, closeMediaDetail } from '@/share/mediaDetailRoute';
+import electronAPI from "@/utils/electron";
 
 const router = useRouter();
 const collector = useCollectStore();
@@ -174,7 +175,7 @@ async function loadDetail() {
   const localPath = song.value?.source === 'local' ? song.value.filePath || song.value.urlParam : '';
   if (localPath) {
     try {
-      const cover = await window.electronAPI.getLocalSongCover(localPath);
+      const cover = await electronAPI.getLocalSongCover(localPath);
       if (version === requestVersion) localCover.value = cover || '';
     } catch { /* 本地封面不可读时使用默认封面。 */ }
   }

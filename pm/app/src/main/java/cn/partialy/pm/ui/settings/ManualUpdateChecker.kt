@@ -119,6 +119,9 @@ object ManualUpdateChecker {
                 updateTime = info.updateTime,
                 updateContent = info.updateContent,
                 forceUpdate = info.forceUpdate,
+                appName = info.appName,
+                appIconUrl = info.appIconUrl,
+                previewImages = info.previewImages,
                 backupDownloadAvailable = info.hasBackupDownload(),
                 onUpdateClick = { installer.startDownload(info.downloadUrl) },
                 onBackupClick = if (info.hasBackupDownload()) {

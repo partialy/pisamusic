@@ -14,7 +14,6 @@ import okio.buffer
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.IOException
 import okhttp3.OkHttpClient
-import cn.partialy.pm.logging.network.diagnostic
 import okhttp3.Request
 import java.io.ByteArrayOutputStream
 import java.net.URI
@@ -24,7 +23,7 @@ import java.util.concurrent.TimeUnit
 object CommentMedia {
     private val imageHosts = setOf("cmtimgbssdl.cloud.kugou.com", "cmtimgbssdl.kugou.com")
     private val voiceHosts = setOf("commentaudio.music.126.net")
-    private val client = OkHttpClient.Builder().diagnostic("comment_media")
+    private val client = OkHttpClient.Builder()
         .cookieJar(CookieJar.NO_COOKIES)
         .followRedirects(false).followSslRedirects(false)
         .callTimeout(15, TimeUnit.SECONDS)

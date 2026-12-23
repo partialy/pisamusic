@@ -28,6 +28,7 @@ import FireflyRankAvatar from "@/components/user/FireflyRankAvatar.vue";
 import {useRouter} from "vue-router";
 import {useUserStore} from "@/store";
 import type {ContributionLeaderboard} from "@/types/credentialContribution";
+import electronAPI from "@/utils/electron";
 const props = defineProps<{refreshKey:number}>();
 const router=useRouter(), user=useUserStore();
 const board=ref<ContributionLeaderboard|null>(null), loading=ref(false), error=ref(false);
@@ -36,7 +37,7 @@ async function load(){
   const ticket=++generation;
   board.value=null; loading.value=true; error.value=false;
   try {
-    const data=await window.electronAPI.discoverContributionLeaderboard();
+    const data=await electronAPI.discoverContributionLeaderboard();
     if(ticket===generation) board.value=data;
   } catch {if(ticket===generation) error.value=true;}
   finally {if(ticket===generation) loading.value=false;}

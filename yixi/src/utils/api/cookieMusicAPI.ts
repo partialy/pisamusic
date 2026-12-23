@@ -1,4 +1,5 @@
 import { reportError } from "@/utils/errorReporter";
+import electronAPI from "@/utils/electron";
 
 export type CookieSource = "kg" | "wy";
 export type CookieLoginValidity = "valid" | "expired" | "unchecked";
@@ -72,79 +73,79 @@ export type CookieFileExportResult = {
 };
 
 export function getUserCookie(source: CookieSource) {
-  return invokeCookieApi("getUserCookie", { source }, () => window.electronAPI.getUserCookie(source));
+  return invokeCookieApi("getUserCookie", { source }, () => electronAPI.getUserCookie(source));
 }
 
 export function clearUserCookie(source: CookieSource) {
-  return invokeCookieApi("clearUserCookie", { source }, () => window.electronAPI.clearUserCookie(source));
+  return invokeCookieApi("clearUserCookie", { source }, () => electronAPI.clearUserCookie(source));
 }
 
 export function kgSendCaptcha(mobile: string) {
-  return invokeCookieApi("kgSendCaptcha", { mobile }, () => window.electronAPI.kgSendCaptcha({ mobile }));
+  return invokeCookieApi("kgSendCaptcha", { mobile }, () => electronAPI.kgSendCaptcha({ mobile }));
 }
 
-export function kgCancelLocalLogin(){return window.electronAPI.kgCancelLocalLogin();}
+export function kgCancelLocalLogin(){return electronAPI.kgCancelLocalLogin();}
 
 export function kgLoginWithCode(mobile: string, code: string, selectedUserid?:string) {
   return invokeCookieApi("kgLoginWithCode", { mobile }, () =>
-    window.electronAPI.kgLoginWithCode({ mobile, code, selectedUserid })
+    electronAPI.kgLoginWithCode({ mobile, code, selectedUserid })
   );
 }
 
 export function kgStartQrLogin() {
-  return invokeCookieApi("kgStartQrLogin", {}, () => window.electronAPI.kgStartQrLogin());
+  return invokeCookieApi("kgStartQrLogin", {}, () => electronAPI.kgStartQrLogin());
 }
 
 export function kgCheckQrLogin(loginId: string) {
   return invokeCookieApi("kgCheckQrLogin", { loginId }, () =>
-    window.electronAPI.kgCheckQrLogin({ loginId })
+    electronAPI.kgCheckQrLogin({ loginId })
   );
 }
 
 export function wyOpenLoginWindow(mode: "pc" | "mobile") {
   return invokeCookieApi("wyOpenLoginWindow", { mode }, () =>
-    window.electronAPI.wyOpenLoginWindow({ mode })
+    electronAPI.wyOpenLoginWindow({ mode })
   );
 }
 
 export function getCookieAccountProfile(source: CookieSource) {
   return invokeCookieApi("getCookieAccountProfile", { source }, () =>
-    window.electronAPI.getCookieAccountProfile({ source })
+    electronAPI.getCookieAccountProfile({ source })
   );
 }
 
 export function refreshCookieAccount(source: CookieSource) {
   return invokeCookieApi("refreshCookieAccount", { source }, () =>
-    window.electronAPI.refreshCookieAccount({ source })
+    electronAPI.refreshCookieAccount({ source })
   );
 }
 
 export function getCookieRefreshState() {
   return invokeCookieApi("getCookieRefreshState", {}, () =>
-    window.electronAPI.getCookieRefreshState()
+    electronAPI.getCookieRefreshState()
   );
 }
 
 export function setCookieAutoRefresh(enabled: boolean) {
   return invokeCookieApi("setCookieAutoRefresh", { enabled }, () =>
-    window.electronAPI.setCookieAutoRefresh(enabled)
+    electronAPI.setCookieAutoRefresh(enabled)
   );
 }
 
 export function refreshAllCookieAccounts() {
   return invokeCookieApi("refreshAllCookieAccounts", {}, () =>
-    window.electronAPI.refreshAllCookieAccounts()
+    electronAPI.refreshAllCookieAccounts()
   );
 }
 
 export function getCookieDebugUserInfo(source: CookieSource) {
   return invokeCookieApi("getCookieDebugUserInfo", { source }, () =>
-    window.electronAPI.getCookieDebugUserInfo(source)
+    electronAPI.getCookieDebugUserInfo(source)
   );
 }
 
 export function exportCookieFiles() {
-  return invokeCookieApi("exportCookieFiles", {}, () => window.electronAPI.exportCookieFiles());
+  return invokeCookieApi("exportCookieFiles", {}, () => electronAPI.exportCookieFiles());
 }
 
 export function getCookieUserPlaylists<T = any>(payload: {
@@ -155,7 +156,7 @@ export function getCookieUserPlaylists<T = any>(payload: {
   offset?: number;
 }) {
   return invokeCookieApi<T>("getCookieUserPlaylists", payload, () =>
-    window.electronAPI.getCookieUserPlaylists<T>(payload)
+    electronAPI.getCookieUserPlaylists<T>(payload)
   );
 }
 
@@ -165,7 +166,7 @@ export function getWyCloudSongs<T = any>(payload: {
   offset?: number;
 }) {
   return invokeCookieApi<T>("getWyCloudSongs", payload, () =>
-    window.electronAPI.getWyCloudSongs<T>(payload)
+    electronAPI.getWyCloudSongs<T>(payload)
   );
 }
 

@@ -1,12 +1,6 @@
 <template>
-  <div class="refreshed-app-backdrop" aria-hidden="true">
-    <div v-if="isImageBackdrop" class="refreshed-backdrop-image" :style="imageBackdropStyle" />
-    <div
-      v-if="isImageBackdrop"
-      class="refreshed-backdrop-image-mask"
-      :style="{ opacity: imageMaskOpacity }"
-    />
-    <canvas v-show="!isImageBackdrop" ref="canvasRef" class="refreshed-backdrop-canvas" />
+  <div v-show="isDynamicBackdrop" class="refreshed-app-backdrop" aria-hidden="true">
+    <canvas ref="canvasRef" class="refreshed-backdrop-canvas" />
     <div class="refreshed-backdrop-scrim" />
   </div>
 </template>
@@ -33,21 +27,7 @@ const lowPowerStore = useLowPowerStore();
 const { isPlaying } = storeToRefs(audioStore);
 const { showPlayer } = storeToRefs(commonStore);
 
-const isImageBackdrop = computed(() => themeStore.refreshed.backdrop === "image");
-const imageBackdropStyle = computed(() => {
-  const blur = Math.max(0, Math.min(100, themeStore.backgroundBlur));
-  const brightness = Math.max(0, Math.min(100, themeStore.backgroundBrightness));
-  return {
-    backgroundImage: themeStore.backgroundImage
-      ? `url(${JSON.stringify(themeStore.backgroundImage)})`
-      : "none",
-    filter: `blur(${(blur * 0.4).toFixed(1)}px) brightness(${(brightness / 100).toFixed(2)})`,
-    transform: blur > 0 ? "scale(1.08)" : "none",
-  };
-});
-const imageMaskOpacity = computed(
-  () => Math.max(0, Math.min(80, themeStore.refreshed.imageMask)) / 100
-);
+const isDynamicBackdrop = computed(() => themeStore.hasWindowDynamicBackdrop);
 
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 let ctx: CanvasRenderingContext2D | null = null;
@@ -85,14 +65,16 @@ watchEffect(() => {
   backdropPacer.setTargetFps(cfg.backdropFps);
   physicsPacer.setTargetFps(cfg.targetFps);
   refreshedFrameScheduler.setSuspended(
-    lowPowerStore.active || !themeStore.isRefreshedMode || showPlayer.value
+    lowPowerStore.active || !themeStore.hasWindowCanvasEngine || showPlayer.value
   );
   refreshedFrameScheduler.setActiveMotion(isPlaying.value || !cfg.pauseFreeze);
   if (cfg.backdrop !== lastBackdropId) {
-    const leavingImage = lastBackdropId === "image" && cfg.backdrop !== "image";
+    const enteringDynamic =
+      (lastBackdropId === "image" || lastBackdropId === "color") &&
+      themeStore.hasWindowDynamicBackdrop;
     lastBackdropId = cfg.backdrop;
-    backdropDirty = cfg.backdrop !== "image";
-    if (leavingImage) {
+    backdropDirty = themeStore.hasWindowDynamicBackdrop;
+    if (enteringDynamic) {
       void nextTick(() => resizeCanvas());
     }
   }
@@ -111,7 +93,7 @@ onMounted(() => {
     const cfg = themeStore.refreshed;
     const schedulerFps = Math.max(cfg.targetFps, cfg.backdropFps, cfg.barFxFps);
 
-    if (activeMotion) {
+    if (activeMotion && cfg.weatherEffect !== "none") {
       const shouldStepPhysics =
         cfg.targetFps >= schedulerFps || physicsPacer.shouldDraw(now);
       if (shouldStepPhysics) {
@@ -127,7 +109,7 @@ onMounted(() => {
     }
 
     const shouldDrawBg =
-      cfg.backdrop !== "image" &&
+      themeStore.hasWindowDynamicBackdrop &&
       (backdropDirty ||
         (activeMotion && (cfg.backdropFps >= schedulerFps || backdropPacer.shouldDraw(now))));
     if (shouldDrawBg && ctx && cssW > 1 && cssH > 1) {

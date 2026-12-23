@@ -79,8 +79,8 @@ export default function PlaybackSourceFallbackSection({
       priorityLabel="候选音源优先级排序"
       saveButtonText="保存播放换源"
       extraHeaderActions={
-        <Button icon={<FileSearchOutlined />} onClick={() => navigate("/playback-source-traces")}>
-          查看换源日志
+        <Button icon={<FileSearchOutlined />} onClick={() => navigate("/client-logs/diagnostics?tab=playback")}>
+          查看播放错误
         </Button>
       }
       onChange={(next) => commit(fromShared(next), false)}

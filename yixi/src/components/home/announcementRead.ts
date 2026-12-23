@@ -1,4 +1,5 @@
 import { ref } from "vue";
+import electronAPI from "@/utils/electron";
 
 type Notice = { id: string; showEveryTime?: boolean };
 const CONFIRMED_SETTING_KEY = "home-announcement-confirmed-ids";
@@ -66,17 +67,17 @@ export function createAnnouncementReadManager(deps: {
 }
 
 const manager = createAnnouncementReadManager({
-  readStored: async () => (await window.electronAPI.getSetting<string[]>(CONFIRMED_SETTING_KEY))?.value,
+  readStored: async () => (await electronAPI.getSetting<string[]>(CONFIRMED_SETTING_KEY))?.value,
   persist: async ids => {
-    const result = await window.electronAPI.setSetting(CONFIRMED_SETTING_KEY, [...ids], 1);
+    const result = await electronAPI.setSetting(CONFIRMED_SETTING_KEY, [...ids], 1);
     if (!result) throw new Error("公告已读状态保存失败");
   },
   send: async id => {
-    const result = await window.electronAPI.markAnnouncementRead(id);
+    const result = await electronAPI.markAnnouncementRead(id);
     if (!result?.recorded || result.announcementId !== id) throw new Error("公告已读回执未确认");
   },
   report: (error, announcementId) => {
-    void window.electronAPI.reportError(error, { scope: "announcement", action: "markRead", announcementId });
+    void electronAPI.reportError(error, { scope: "announcement", action: "markRead", announcementId });
   },
 });
 

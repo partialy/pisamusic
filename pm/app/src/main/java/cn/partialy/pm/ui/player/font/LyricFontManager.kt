@@ -8,7 +8,6 @@ import android.os.Looper
 import android.provider.OpenableColumns
 import androidx.compose.ui.text.font.FontFamily
 import cn.partialy.pm.BuildConfig
-import cn.partialy.pm.logging.network.diagnostic
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -40,7 +39,6 @@ class LyricFontManager private constructor(private val appContext: Context) {
     private val inFlightDownloads = ConcurrentHashMap<String, Boolean>()
 
     private val httpClient: OkHttpClient = OkHttpClient.Builder()
-        .diagnostic("lyric_font")
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)

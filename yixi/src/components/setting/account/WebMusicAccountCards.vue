@@ -40,6 +40,7 @@ import {
   type WebMusicAccountSource,
   type WebMusicAccountStatus,
 } from "@/types/webMusicAccount";
+import electronAPI from "@/utils/electron";
 
 defineOptions({ name: "WebMusicAccountCards" });
 
@@ -157,8 +158,8 @@ async function load() {
       try {
         const result =
           source === "qq"
-            ? await window.electronAPI.qqWebLoginStatus()
-            : await window.electronAPI.extraWebLoginStatus(source);
+            ? await electronAPI.qqWebLoginStatus()
+            : await electronAPI.extraWebLoginStatus(source);
         if (gen === generation && !busy[source]) statuses[source] = result;
       } catch {
         // 保持当前状态
@@ -185,8 +186,8 @@ function login(source: WebMusicAccountSource) {
   void run(source, async () => {
     const result =
       source === "qq"
-        ? await window.electronAPI.qqOpenWebLogin()
-        : await window.electronAPI.extraOpenWebLogin(source);
+        ? await electronAPI.qqOpenWebLogin()
+        : await electronAPI.extraOpenWebLogin(source);
     if (gen !== generation) return;
     statuses[source] = result;
     if (result.saved) {
@@ -198,7 +199,7 @@ function login(source: WebMusicAccountSource) {
 function refreshQq() {
   const gen = generation;
   void run("qq", async () => {
-    const result = await window.electronAPI.qqRefreshWebLogin();
+    const result = await electronAPI.qqRefreshWebLogin();
     if (gen !== generation) return;
     statuses.qq = result.status;
     if (result.success) window.$message.success(result.message);
@@ -211,8 +212,8 @@ function clearSource(source: WebMusicAccountSource) {
   void run(source, async () => {
     const result =
       source === "qq"
-        ? await window.electronAPI.qqClearWebLogin()
-        : await window.electronAPI.extraClearWebLogin(source);
+        ? await electronAPI.qqClearWebLogin()
+        : await electronAPI.extraClearWebLogin(source);
     if (gen === generation) {
       statuses[source] = result;
       window.$message.success("登录凭据已清除");

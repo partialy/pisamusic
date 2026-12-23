@@ -36,6 +36,9 @@ export type AppUpdate = {
   downloadUrl: string;
   officialUrl: string;
   updateContent: string;
+  appName?: string;
+  appIconUrl?: string;
+  previewImages?: string[];
   backupDownloadAvailable?: boolean;
   backupDownloadUrl?: string;
   backupDownloadResolveUrl?: string;
@@ -333,6 +336,20 @@ export function releaseFromUpdate(update: AppUpdate, platform: ReleasePlatform):
   };
 }
 
+export function normalizePreviewImages(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of value) {
+    const url = typeof item === "string" ? item.trim() : "";
+    if (!url || seen.has(url)) continue;
+    seen.add(url);
+    result.push(url);
+    if (result.length >= 12) break;
+  }
+  return result;
+}
+
 export function appUpdateFromRelease(release: ReleaseInfo): AppUpdate {
   return {
     latestVersion: release.latestVersion,
@@ -341,6 +358,9 @@ export function appUpdateFromRelease(release: ReleaseInfo): AppUpdate {
     downloadUrl: release.downloadUrl,
     officialUrl: release.officialUrl,
     updateContent: release.updateContent,
+    appName: release.appName?.trim() || undefined,
+    appIconUrl: release.appIconUrl?.trim() || undefined,
+    previewImages: normalizePreviewImages(release.previewImages),
   };
 }
 
@@ -354,6 +374,9 @@ export function normalizeRelease(
     ...defaults,
     ...(release ?? {}),
   };
+  const appName = typeof next.appName === "string" ? next.appName.trim() : "";
+  const appIconUrl = typeof next.appIconUrl === "string" ? next.appIconUrl.trim() : "";
+  const previewImages = normalizePreviewImages(next.previewImages);
   return {
     latestVersion: next.latestVersion ?? "",
     updateTime: next.updateTime ?? "",
@@ -361,6 +384,9 @@ export function normalizeRelease(
     downloadUrl: next.downloadUrl ?? "",
     officialUrl: next.officialUrl ?? "",
     updateContent: next.updateContent ?? "",
+    ...(appName ? { appName } : {}),
+    ...(appIconUrl ? { appIconUrl } : {}),
+    previewImages,
     platformLabel: next.platformLabel || DEFAULT_APP_CONFIG.releases[platform].platformLabel,
     fileSizeText: next.fileSizeText ?? "",
     available: Boolean(next.available) && Boolean(next.downloadUrl),

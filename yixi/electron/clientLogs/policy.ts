@@ -18,7 +18,7 @@ export function normalizeDiagnosticPolicy(raw:unknown):DiagnosticPolicy {
  };
 }
 export function canCapture(p:DiagnosticPolicy,category:ClientLogCategory,level:ClientLogLevel,random=Math.random) {
- const m=p.modules[category];return p.enabled&&m.enabled&&levelRank[level]>=levelRank[m.captureMinLevel]&&(levelRank[level]>=40||random()<m.sampleRate);
+ const m=p.modules[category];return p.enabled&&m.enabled&&levelRank[level]>=levelRank[m.captureMinLevel]&&(category==="network"||levelRank[level]>=40||random()<m.sampleRate);
 }
 export function canUpload(p:DiagnosticPolicy,category:ClientLogCategory,level:ClientLogLevel,mode:"manual"|"auto",now=Date.now()) {
  if(!p.enabled||p.expiresAt<=now)return false;

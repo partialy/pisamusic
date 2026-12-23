@@ -245,7 +245,11 @@ export async function executePageAction(
       useSettingsDialog().openSettingsDialog({ group: "lyric", anchor: "player-presets" });
       return;
     case "player_theme":
-      useSettingsDialog().openSettingsDialog({ group: "lyric", anchor: "player-theme-mode" });
+      useSettingsDialog().openSettingsDialog({
+        group: "appearance",
+        appearanceTab: "player",
+        anchor: "player-theme-presets",
+      });
       return;
     case "shortcut_settings":
       useSettingsDialog().openSettingsDialog({ group: "shortcut" });

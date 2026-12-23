@@ -1,5 +1,4 @@
 import { nativeImage } from "electron";
-import { diagnosticFetch } from "../clientLogs/diagnosticFetch";
 import { access, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { getAppDatabase } from "../database";
@@ -239,7 +238,7 @@ export async function fetchCover(song: TrackSnapshot): Promise<CoverAsset | null
       const headers: Record<string, string> = { "User-Agent": COVER_USER_AGENT };
       const referer = coverRefererFor(url);
       if (referer) headers.Referer = referer;
-      const response = await diagnosticFetch(url, { headers, signal: AbortSignal.timeout(8000) });
+      const response = await fetch(url, { headers, signal: AbortSignal.timeout(8000) });
       if (!response.ok) continue;
       const data = Buffer.from(await response.arrayBuffer());
       // 校验实际可解码图片，拒绝 HTML/JSON 错误页；限边 1024px 统一 JPEG 防止 FLAC 超过 16MB 块上限。

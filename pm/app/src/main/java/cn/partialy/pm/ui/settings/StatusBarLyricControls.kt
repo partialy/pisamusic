@@ -110,7 +110,9 @@ internal class StatusBarLyricControls(
             activity.lifecycleScope.launch {
                 val picked = showSettingsOptionPicker(activity, activity.getString(R.string.lyric_settings_fps_picker_title),
                     options, options.indexOfFirst { it.id == current.fps.toString() }.coerceAtLeast(0)) ?: return@launch
-                StatusBarLyricEffectConfigRepository.update(activity) { it.copy(fps = picked.id.toIntOrNull() ?: 30) }
+                StatusBarLyricEffectConfigRepository.update(activity) {
+                    it.copy(fps = picked.id.toIntOrNull() ?: StatusBarLyricEffectConfigRepository.DEFAULT_FPS)
+                }
                 refresh()
             }
         }

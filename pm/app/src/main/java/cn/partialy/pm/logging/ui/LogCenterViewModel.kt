@@ -141,11 +141,10 @@ class LogCenterViewModel @Inject constructor(
         refresh()
     }
 
-    fun clearCurrentLogs(onDone: (Boolean) -> Unit) {
-        val category = _uiState.value.selectedCategory
+    fun clearAllLogs(onDone: (Boolean) -> Unit) {
         viewModelScope.launch {
             val ok = withContext(Dispatchers.IO) {
-                queryRepository.clearLogs(category = category)
+                queryRepository.clearLogs()
             }
             onDone(ok)
             refresh()

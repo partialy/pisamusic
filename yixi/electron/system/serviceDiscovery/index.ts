@@ -48,7 +48,7 @@ function createDependencies(minimumConfigVersion: number) {
     },
     probeHealth: async (url: string) => {
       try {
-        const response = await diagnosticFetch(url, {
+        const response = await fetch(url, {
           method: "GET",
           cache: "no-store",
           redirect: "error",

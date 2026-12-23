@@ -6,6 +6,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.Space
 import android.widget.TextView
@@ -15,6 +16,8 @@ import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
 import cn.partialy.pm.R
 import cn.partialy.pm.ui.message.PmMessage
+import cn.partialy.pm.ui.widget.PmImageGalleryView
+import coil.load
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import kotlin.math.roundToInt
 
@@ -250,7 +253,7 @@ object SplashActionBottomSheet {
     }
 
     /**
-     * 快捷方法：展示版本更新面板
+     * 快捷方法：展示 App Store 风格版本更新底部面板（首页启动与设置页共用）。
      */
     fun showUpdate(
         activity: Activity,
@@ -258,15 +261,88 @@ object SplashActionBottomSheet {
         updateTime: String?,
         updateContent: String?,
         forceUpdate: Boolean,
+        appName: String? = null,
+        appIconUrl: String? = null,
+        previewImages: List<String> = emptyList(),
         backupDownloadAvailable: Boolean = false,
         onUpdateClick: (handle: Handle) -> Unit,
         onBackupClick: ((handle: Handle) -> Unit)? = null,
         onOfficialClick: (handle: Handle) -> Unit,
         onSkipClick: (handle: Handle) -> Unit,
     ): Handle {
-        val title = activity.getString(R.string.startup_update_found_title, latestVersion)
+        val dialog = PmBottomSheet.createDialog(
+            activity,
+            cancelable = false,
+            draggable = false,
+        )
+        val root = activity.layoutInflater.inflate(R.layout.layout_app_update_bottom_sheet, null)
+        dialog.setContentView(root)
+        PmBottomSheet.applyNavigationBarInsetPadding(root)
+
+        val dragHandle = root.findViewById<View>(R.id.updateSheetDragHandle)
+        dragHandle?.isVisible = false
+        root.findViewById<View>(R.id.updateSheetHeader)?.updatePadding(top = 18.dp(activity))
+
+        // 1. 顶部标题区：左“发现新版本”+ 更新时间 / 右“跳过更新”按钮
+        val timeView = root.findViewById<TextView>(R.id.updateSheetTime)
+        val trimmedTime = updateTime?.trim().orEmpty()
+        timeView?.isVisible = trimmedTime.isNotEmpty()
+        if (trimmedTime.isNotEmpty()) {
+            timeView?.text = trimmedTime
+        }
+
+        val skipButton = root.findViewById<TextView>(R.id.updateSheetSkipButton)
+        if (forceUpdate) {
+            skipButton?.setBackgroundResource(R.drawable.bg_pm_sheet_secondary_button)
+            skipButton?.setTextColor(ContextCompat.getColor(activity, R.color.home_mini_player_subtitle))
+            skipButton?.alpha = 0.72f
+        } else {
+            skipButton?.setBackgroundResource(R.drawable.bg_pm_sheet_primary_button)
+            skipButton?.setTextColor(ContextCompat.getColor(activity, android.R.color.white))
+            skipButton?.alpha = 1f
+        }
+
+        // 2a/2b. App Store 信息行：图标（缺失兜底默认图标）+ APP 名称（缺失兜底 Pisa Music）+ 版本号
+        val appIconView = root.findViewById<ImageView>(R.id.updateSheetAppIcon)
+        val iconUrl = appIconUrl?.trim().orEmpty()
+        if (iconUrl.isNotEmpty()) {
+            appIconView?.load(iconUrl) {
+                crossfade(true)
+                placeholder(R.drawable.ic_pm_icon)
+                error(R.drawable.ic_pm_icon)
+            }
+        } else {
+            appIconView?.setImageResource(R.drawable.ic_pm_icon)
+        }
+
+        val appNameView = root.findViewById<TextView>(R.id.updateSheetAppName)
+        appNameView?.text = appName?.trim().takeUnless { it.isNullOrEmpty() }
+            ?: activity.getString(R.string.startup_update_default_app_name)
+
+        val versionView = root.findViewById<TextView>(R.id.updateSheetVersionPill)
+        val normalizedVersion = latestVersion.trim()
+        versionView?.text = if (normalizedVersion.startsWith("v", ignoreCase = true) || normalizedVersion.isEmpty()) {
+            normalizedVersion
+        } else {
+            "v$normalizedVersion"
+        }
+
+        // 2c. 立即更新渐变长条药丸 + 对半开“加速下载 / 官网更新”
+        val primaryButton = root.findViewById<TextView>(R.id.updateSheetPrimaryButton)
+        val backupButton = root.findViewById<TextView>(R.id.updateSheetBackupButton)
+        val officialButton = root.findViewById<TextView>(R.id.updateSheetOfficialButton)
+        val secondarySpacer = root.findViewById<View>(R.id.updateSheetSecondarySpacer)
+
+        val enableBackup = backupDownloadAvailable && onBackupClick != null
+        backupButton?.isVisible = enableBackup
+        secondarySpacer?.isVisible = enableBackup
+
+        // 2d. 更新日志说明
+        val notesSection = root.findViewById<View>(R.id.updateSheetNotesSection)
+        val notesContainer = root.findViewById<LinearLayout>(R.id.updateSheetNotesContainer)
+        notesContainer?.removeAllViews()
         val rawLines = updateContent.orEmpty()
-            .split(";")
+            .split('\n', ';', '；')
             .map { it.trim() }
             .filter { it.isNotEmpty() }
         val lines = if (rawLines.isEmpty()) {
@@ -274,46 +350,66 @@ object SplashActionBottomSheet {
         } else {
             rawLines
         }
+        notesSection?.isVisible = lines.isNotEmpty()
+        lines.forEachIndexed { index, line ->
+            val rowTextView = TextView(activity).apply {
+                text = "•  $line"
+                textSize = 14f
+                setTextColor(resolveTextColor(activity))
+                setLineSpacing(4.dp(activity).toFloat(), 1f)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply {
+                    if (index > 0) topMargin = 6.dp(activity)
+                }
+            }
+            notesContainer?.addView(rowTextView)
+        }
 
-        val actions = mutableListOf<Action>()
-        actions.add(
-            Action(
-                id = "update",
-                text = activity.getString(R.string.startup_update_now),
-                style = ActionStyle.PRIMARY,
-                onClick = onUpdateClick,
-            ),
-        )
-        actions.add(
-            Action(
-                id = "official",
-                text = activity.getString(R.string.startup_update_official),
-                style = ActionStyle.SECONDARY,
-                onClick = onOfficialClick,
-            ),
-        )
-        if (!forceUpdate) {
-            actions.add(
-                Action(
-                    id = "skip",
-                    text = activity.getString(R.string.startup_update_skip),
-                    style = ActionStyle.WEAK,
-                    onClick = onSkipClick,
-                ),
+        // 2e. 新功能截图：独立横向滚动图片画廊组件（点击放大复用 ImagePreviewDialog）
+        val cleanedPreviews = previewImages.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val gallerySection = root.findViewById<View>(R.id.updateSheetGallerySection)
+        val galleryView = root.findViewById<PmImageGalleryView>(R.id.updateSheetGalleryView)
+        gallerySection?.isVisible = cleanedPreviews.isNotEmpty()
+        if (cleanedPreviews.isNotEmpty()) {
+            galleryView?.setImages(
+                urls = cleanedPreviews,
+                title = activity.getString(R.string.startup_update_gallery_section),
             )
         }
 
-        return show(
-            activity = activity,
-            title = title,
-            meta = updateTime,
-            contentLines = lines,
-            actions = actions,
-            cancelable = false,
-            showBackupAction = backupDownloadAvailable,
-            onBackupClick = onBackupClick,
-            onDismiss = {},
+        val allButtons = buildList {
+            primaryButton?.let { add(it) }
+            officialButton?.let { add(it) }
+            if (!forceUpdate) {
+                skipButton?.let { add(it) }
+            }
+        }
+        val handle = Handle(
+            dialog = dialog,
+            primaryButton = primaryButton,
+            allButtons = allButtons,
+            backupButton = if (enableBackup) backupButton else null,
         )
+
+        primaryButton?.setOnClickListener { onUpdateClick(handle) }
+        if (enableBackup) {
+            backupButton?.setOnClickListener { onBackupClick?.invoke(handle) }
+        }
+        officialButton?.setOnClickListener { onOfficialClick(handle) }
+        skipButton?.setOnClickListener {
+            if (forceUpdate) {
+                PmMessage.warning(activity, R.string.startup_update_cannot_skip)
+            } else {
+                onSkipClick(handle)
+            }
+        }
+
+        dialog.setOnShowListener { PmBottomSheet.configureExpanded(dialog, maxHeightFraction = 0.87f) }
+        dialog.show()
+        PmMessage.register(dialog)
+        return handle
     }
 
     /**

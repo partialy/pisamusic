@@ -258,13 +258,6 @@ class DownloadQueueCoordinator @Inject constructor(
                         requests[task.id] = request
                         queue.send(request)
                         enqueued += key
-                        logDownload(
-                            taskId = task.id,
-                            generation = task.attemptGeneration,
-                            eventName = "download_enqueue",
-                            source = song.type.name,
-                            fields = mapOf("quality_key" to qualityKey),
-                        )
                     }
                 }
                 DownloadEnqueueSummary(enqueued, skipped, failed, completedSkipped, quotaExceeded=quotaExceeded, inaccessibleSkippedKeys = inaccessibleSkipped)
@@ -502,18 +495,6 @@ class DownloadQueueCoordinator @Inject constructor(
             repository.withAttempt(request.taskId, request.generation) {
                 if (resource.resourceIdentity == null) repository.updateQuality(request.taskId, resource.choice.toPlaybackQualityKey())
             }
-            logDownload(
-                taskId = request.taskId,
-                generation = request.generation,
-                eventName = "url_resolve",
-                outcome = "resolved",
-                source = request.song.type.name,
-                fields = mapOf(
-                    "requested_quality" to request.choice.toPlaybackQualityKey(),
-                    "actual_quality" to resource.choice.toPlaybackQualityKey(),
-                    "extension" to resource.extension,
-                ),
-            )
             val identity = resource.resourceIdentity ?: "${request.song.type}:${request.song.id}:${resource.choice.toPlaybackQualityKey()}"
             // 两个不同请求档位回退为同一真实档位时，共享文件也必须串行核查。
             identityLocks.getOrPut(identity) { Mutex() }.withLock {
@@ -588,7 +569,16 @@ class DownloadQueueCoordinator @Inject constructor(
                 } else if (request.exactQuality) { repository.requestPause(request.taskId); repository.markPaused(request.taskId, request.generation, detail) }
                 else repository.settleStoppedFailure(request.taskId, request.generation, detail)
             }
-            Log.w("DownloadQueue", "source=${request.song.type} id=${request.song.id} quality=${request.choice.toPlaybackQualityKey()} stage=execute errorKind=$kind")
+            logDownload(
+                taskId = request.taskId,
+                generation = request.generation,
+                eventName = "download_failed",
+                level = LogLevel.ERROR,
+                outcome = "failed",
+                source = request.song.type.name,
+                fields = mapOf("failure_kind" to kind.name, "song_id" to request.song.id),
+                error = error,
+            )
         }
     }
 
@@ -655,13 +645,6 @@ class DownloadQueueCoordinator @Inject constructor(
                 var stagedResult: FinishedStaging? = null
                 val identity = currentResource.resourceIdentity ?: "${task.source}:${task.songId}:${task.qualityKey}"
                 val resumeInfo = if (currentResource.localAllowed == null && task.resumeQualityKey == task.qualityKey && task.resumeResourceIdentity == identity) DownloadResumeInfo(task.resumeEtag, task.resumeLastModified, task.resumeTotalBytes ?: -1, task.downloadedBytes, task.resumeFileModified ?: -1) else null
-                logDownload(
-                    taskId = id,
-                    generation = request.generation,
-                    eventName = "download_started",
-                    source = request.song.type.name,
-                    fields = mapOf("quality_key" to currentResource.choice.toPlaybackQualityKey(), "url_attempt" to urlAttempt, "resumed" to (resumeInfo != null)),
-                )
                 DownloadManager.getInstance(context).startDownload(
                     taskId = kernelToken, url = currentResource.url, fileName = target.name, songInfo = request.song,
                     resolvedLyrics = lyrics, targetDirectory = target.parentFile!!.absolutePath,
@@ -681,18 +664,6 @@ class DownloadQueueCoordinator @Inject constructor(
                                 (!task.usesStaging || updated.stagingPath == effectiveFile.absolutePath)
                         }
                         override fun onExtensionCorrected(expectedExt: String, sniffedExt: String, fileBytes: Long) {
-                            logDownload(
-                                taskId = id,
-                                generation = request.generation,
-                                eventName = "download_extension_corrected",
-                                outcome = "corrected",
-                                source = request.song.type.name,
-                                fields = mapOf(
-                                    "expected_ext" to expectedExt,
-                                    "sniffed_ext" to sniffedExt,
-                                    "file_bytes" to fileBytes,
-                                ),
-                            )
                         }
                         override fun onCheckpoint(etag: String?, modified: String?, total: Long, fileModified: Long) {
                             if (currentResource.localAllowed == null) repository.saveResume(id, request.generation, etag, modified, total, identity, fileModified)
@@ -700,14 +671,6 @@ class DownloadQueueCoordinator @Inject constructor(
                         override fun onPaused(downloadedBytes: Long) {
                             repository.markPaused(id, request.generation)
                             progressSampleMarks.remove(id)
-                            logDownload(
-                                taskId = id,
-                                generation = request.generation,
-                                eventName = "download_paused",
-                                outcome = "paused",
-                                source = request.song.type.name,
-                                fields = mapOf("downloaded_bytes" to downloadedBytes),
-                            )
                             finished.complete(Unit)
                         }
                         override fun onProgress(progress: Int, downloadedSize: Long, totalSize: Long) {
@@ -716,13 +679,6 @@ class DownloadQueueCoordinator @Inject constructor(
                             val prev = progressSampleMarks[id]
                             if (prev == null || (progress - prev.first) >= 10 || (now - prev.second) >= 10_000L) {
                                 progressSampleMarks[id] = progress to now
-                                logDownload(
-                                    taskId = id,
-                                    generation = request.generation,
-                                    eventName = "download_progress",
-                                    source = request.song.type.name,
-                                    fields = mapOf("progress" to progress, "downloaded_bytes" to downloadedSize, "total_bytes" to totalSize),
-                                )
                             }
                         }
                         override fun onProcessing(file: File) = Unit
@@ -747,26 +703,11 @@ class DownloadQueueCoordinator @Inject constructor(
                                 repository.updateMetadata(id, metadataResult)
                             }
                             progressSampleMarks.remove(id)
-                            logDownload(
-                                taskId = id,
-                                generation = request.generation,
-                                eventName = "download_completed",
-                                outcome = "completed",
-                                source = request.song.type.name,
-                                fields = mapOf("sidecar_count" to lyricResult.savedPaths.size),
-                            )
                             finished.complete(Unit)
                         }
                         override fun onCancelled() {
                             repository.withAttempt(id, request.generation) { repository.markCancelled(id) }
                             progressSampleMarks.remove(id)
-                            logDownload(
-                                taskId = id,
-                                generation = request.generation,
-                                eventName = "download_cancelled",
-                                outcome = "cancelled",
-                                source = request.song.type.name,
-                            )
                             finished.complete(Unit)
                         }
                         override fun onFailure(e: Exception) {

@@ -1,5 +1,6 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
+import electronAPI, { cloneForIpc } from "@/utils/electron";
 import type {
   DesktopLyricSettingPatch,
   DesktopLyricSettingV2,
@@ -36,7 +37,7 @@ export const useDesktopLyricStore = defineStore("desktopLyric", () => {
 
   function initialize(): Promise<void> {
     if (initialization) return initialization;
-    const api = window.electronAPI;
+    const api = electronAPI;
     if (unsubs.length === 0) {
       const subscriptionLifecycle = lifecycle;
       if (api?.onDesktopLyricSettingChanged) {
@@ -77,21 +78,21 @@ export const useDesktopLyricStore = defineStore("desktopLyric", () => {
   }
 
   async function open(): Promise<void> {
-    await window.electronAPI?.openLyricWindow?.();
+    await electronAPI?.openLyricWindow?.();
   }
 
   async function close(): Promise<void> {
-    await window.electronAPI?.closeLyricWindow?.();
+    await electronAPI?.closeLyricWindow?.();
   }
 
   async function toggle(): Promise<void> {
-    await window.electronAPI?.toggleLyricWindow?.();
+    await electronAPI?.toggleLyricWindow?.();
   }
 
   async function patchSetting(patch: DesktopLyricSettingPatch): Promise<void> {
     // contextBridge 在进入 preload 前克隆参数，必须在 renderer 先去除 Vue Proxy。
-    const dto: DesktopLyricSettingPatch = JSON.parse(JSON.stringify(patch));
-    window.electronAPI?.patchDesktopLyricSetting?.(dto);
+    const dto: DesktopLyricSettingPatch = cloneForIpc(patch);
+    electronAPI?.patchDesktopLyricSetting?.(dto);
   }
 
   function dispose(): void {

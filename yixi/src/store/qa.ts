@@ -14,6 +14,7 @@ import {
   normalizeQaReply,
 } from "@/utils/qaContent";
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
+import electronAPI from "@/utils/electron";
 
 export type QaReplyTarget = {
   rootCommentId: string;
@@ -163,7 +164,7 @@ export const useQaStore = defineStore("qa", {
       }
 
       try {
-        const page = await window.electronAPI.getQaPublicList({
+        const page = await electronAPI.getQaPublicList({
           offset: targetOffset,
           limit: this.limit,
           keyword: queryKeyword || undefined,
@@ -224,7 +225,7 @@ export const useQaStore = defineStore("qa", {
       this.detailLoading = true;
 
       try {
-        const detail = await window.electronAPI.getQaItemDetail(id);
+        const detail = await electronAPI.getQaItemDetail(id);
         if (ticket !== this.detailGeneration) return;
         this.detail = detail;
         this.detailNotFound = false;
@@ -279,7 +280,7 @@ export const useQaStore = defineStore("qa", {
         this.commentsLoadingMore = true;
       }
       try {
-        const page = await window.electronAPI.getQaItemComments(qaId, {
+        const page = await electronAPI.getQaItemComments(qaId, {
           offset: targetOffset,
           limit: DEFAULT_PAGE_LIMIT,
         });
@@ -314,7 +315,7 @@ export const useQaStore = defineStore("qa", {
       const ticket = this.detailGeneration;
       this.loadingRepliesById = { ...this.loadingRepliesById, [commentId]: true };
       try {
-        const page = await window.electronAPI.getQaCommentReplies(commentId, {
+        const page = await electronAPI.getQaCommentReplies(commentId, {
           offset: target.replies.length,
           limit: DEFAULT_PAGE_LIMIT,
         });
@@ -377,7 +378,7 @@ export const useQaStore = defineStore("qa", {
       this.commentSubmitting = true;
 
       try {
-        const raw = await window.electronAPI.postQaComment(detail.id, {
+        const raw = await electronAPI.postQaComment(detail.id, {
           requestId,
           content: text,
           ...(rootCommentId ? { rootCommentId } : {}),
@@ -438,7 +439,7 @@ export const useQaStore = defineStore("qa", {
       }
 
       try {
-        const page = await window.electronAPI.getMyQaQuestions({
+        const page = await electronAPI.getMyQaQuestions({
           offset: targetOffset,
           limit: DEFAULT_PAGE_LIMIT,
         });
@@ -496,7 +497,7 @@ export const useQaStore = defineStore("qa", {
       this.myQuestionDetailError = "";
 
       try {
-        const fresh = await window.electronAPI.getMyQaQuestionDetail(targetId);
+        const fresh = await electronAPI.getMyQaQuestionDetail(targetId);
         if (acctTicket !== this.accountGeneration || this.activeMyQuestionId !== targetId) return;
         this.activeMyQuestionDetail = fresh;
         const idx = this.myQuestions.findIndex((item) => item.id === fresh.id);
@@ -557,7 +558,7 @@ export const useQaStore = defineStore("qa", {
       const acctTicket = this.accountGeneration;
       this.askSubmitting = true;
       try {
-        const created = await window.electronAPI.submitQaQuestion({
+        const created = await electronAPI.submitQaQuestion({
           requestId,
           title,
           description: description || undefined,

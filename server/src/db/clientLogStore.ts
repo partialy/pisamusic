@@ -140,6 +140,14 @@ export function normalizeClientLogBatchInput(
     if (!(CLIENT_LOG_LEVELS as readonly string[]).includes(level)) {
       throw new ClientLogValidationError(`不支持的日志等级: ${level}`);
     }
+    const payloadJson = sanitizePayloadJson(row.payloadJson);
+    let normalizedLevel = level;
+    if (category === "network" && eventName === "http_request") {
+      const payload = JSON.parse(payloadJson || "{}") as { status?: unknown } | null;
+      const status = payload?.status;
+      normalizedLevel = typeof status === "number" && Number.isInteger(status) && status >= 400
+        ? "ERROR" : "INFO";
+    }
     return {
       eventId,
       traceId: optStr(row.traceId, 64),
@@ -149,14 +157,14 @@ export function normalizeClientLogBatchInput(
       occurredAt: typeof row.occurredAt === "number" && Number.isFinite(row.occurredAt) ? Math.floor(row.occurredAt) : Date.now(),
       elapsedMs: typeof row.elapsedMs === "number" && Number.isFinite(row.elapsedMs) ? Math.floor(row.elapsedMs) : 0,
       category,
-      level,
+      level: normalizedLevel,
       eventName,
       outcome: optStr(row.outcome, 32),
       source: optStr(row.source, 32),
       durationMs: typeof row.durationMs === "number" && Number.isFinite(row.durationMs) ? Math.floor(row.durationMs) : null,
       errorCode: optStr(row.errorCode, 64),
       message: cleanStr(row.message, 1024),
-      payloadJson: sanitizePayloadJson(row.payloadJson),
+      payloadJson,
       schemaVersion: typeof row.schemaVersion === "number" && Number.isFinite(row.schemaVersion) ? Math.floor(row.schemaVersion) : 1,
     };
   });
@@ -400,6 +408,50 @@ export async function executeClientLogCleanup(filter: { category?: string; older
   const preview = await previewClientLogCleanup(filter);
   await db.execute(`DELETE FROM client_log_events WHERE ${clauses.join(" AND ")}`, args);
   return { deletedCount: preview.count };
+}
+
+export async function deleteClientLogEventsByIds(ids: string[]) {
+  const uniqueIds = Array.from(new Set(ids.map((v) => String(v).trim()).filter(Boolean)));
+  if (!uniqueIds.length) return { deletedCount: 0 };
+  const db = getAppDb();
+  let deletedCount = 0;
+  for (let i = 0; i < uniqueIds.length; i += 100) {
+    const chunk = uniqueIds.slice(i, i + 100);
+    const placeholders = chunk.map(() => "?").join(",");
+    const res = await db.execute(`DELETE FROM client_log_events WHERE id IN (${placeholders})`, chunk);
+    deletedCount += Number(res.affectedRows ?? 0);
+  }
+  return { deletedCount };
+}
+
+export async function clearClientLogEvents(filter: { category?: string } = {}) {
+  const db = getAppDb();
+  if (filter.category) {
+    const res = await db.execute("DELETE FROM client_log_events WHERE category = ?", [filter.category]);
+    return { deletedCount: Number(res.affectedRows ?? 0) };
+  }
+  const res = await db.execute("DELETE FROM client_log_events");
+  return { deletedCount: Number(res.affectedRows ?? 0) };
+}
+
+export async function deleteClientLogBatchesByIds(batchIds: string[]) {
+  const uniqueIds = Array.from(new Set(batchIds.map((v) => String(v).trim()).filter(Boolean)));
+  if (!uniqueIds.length) return { deletedCount: 0 };
+  const db = getAppDb();
+  let deletedCount = 0;
+  for (let i = 0; i < uniqueIds.length; i += 100) {
+    const chunk = uniqueIds.slice(i, i + 100);
+    const placeholders = chunk.map(() => "?").join(",");
+    const res = await db.execute(`DELETE FROM client_log_upload_batches WHERE batch_id IN (${placeholders})`, chunk);
+    deletedCount += Number(res.affectedRows ?? 0);
+  }
+  return { deletedCount };
+}
+
+export async function clearClientLogBatches() {
+  const db = getAppDb();
+  const res = await db.execute("DELETE FROM client_log_upload_batches");
+  return { deletedCount: Number(res.affectedRows ?? 0) };
 }
 
 export async function appendClientLogAudit(

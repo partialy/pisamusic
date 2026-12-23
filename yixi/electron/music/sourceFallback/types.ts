@@ -1,7 +1,5 @@
 import type { ArtistMatchPair, TrackMatchMetadata } from "./metadataTypes";
 import { getAppDatabase } from "../../database";
-import {recordDiagnosticEvents} from "../../clientLogs/capture";
-import {sourceTraceEvents} from "../../clientLogs/legacyBridge";
 import type { PlaybackSourceTraceRecord } from "../../database/playbackSourceTraceRepository";
 import { getGuestPlaybackQuota } from "../guestPlaybackQuota";
 
@@ -215,8 +213,7 @@ export class InMemoryPlaybackSourceTraceSink implements PlaybackSourceTraceSink 
 
 export const SqlitePlaybackSourceTraceSink: PlaybackSourceTraceSink = {
   insert(record: PlaybackSourceTraceRecord): void {
-    getAppDatabase().playbackTraces.insertTrace(record);
-    recordDiagnosticEvents(sourceTraceEvents(record));
+    if (record.failedStage) getAppDatabase().playbackTraces.insertTrace(record);
   },
 };
 

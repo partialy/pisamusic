@@ -7,10 +7,11 @@ import {
   readFileRecordById,
   updateFileReferences,
 } from "../../db/files/fileRecordStore";
-import { insertStorageUpload } from "../../db/storageUploadStore";
+import { insertStorageUpload, readStorageUpload, registerStorageUpload, type StorageUploadRow } from "../../db/storageUploadStore";
 import * as store from "../../db/lyricFontStore";
 import type { LyricFontRow } from "../../db/lyricFontStore";
-import { createStorageUpload, verifyStorageUpload } from "../storage/storageUploads";
+import { createStorageUpload, r2UploadChecksum, r2UploadContext, uploadMimeType, verifyStorageUpload } from "../storage/storageUploads";
+import { headR2ObjectWithChecksum, readR2ObjectPrefix } from "../storage/r2Storage";
 import {
   isPublicStorageObject,
   putStorageBuffer,
@@ -24,15 +25,17 @@ import {
   mimeTypeForFontFormat,
   safeFontId,
   validateFontBuffer,
+  validateFontHeader,
   type LyricFontFormat,
   type LyricFontVariant,
 } from "./fontFileValidation";
 
-export class LyricFontServiceError extends Error {
-  constructor(message: string, readonly status = 400) {
-    super(message);
-  }
-}
+import { LyricFontServiceError } from "./lyricFontServiceError";
+import { saveFontSubmission, type FontSaveCommit } from "./lyricFontSubmissions";
+
+const FONT_HEADER_BYTES = 4;
+const R2_FONT_CHECK_TIMEOUT_MS = 12_000;
+const fontUploadContext = (variant: LyricFontVariant) => `lyric-font-r2-${variant}`;
 
 function assert(ok: unknown, message: string, status = 400): asserts ok {
   if (!ok) throw new LyricFontServiceError(message, status);
@@ -84,19 +87,24 @@ export async function prepareFontUpload(raw: unknown, owner: string) {
   const ext: LyricFontFormat | null = lower.endsWith(".otf") ? "otf" : lower.endsWith(".ttf") ? "ttf" : null;
   assert(ext !== null, "仅支持上传 .ttf 或 .otf 字体文件");
   assert(
-    typeof b.fileSize === "number" && Number.isSafeInteger(b.fileSize) && b.fileSize >= 1 && b.fileSize <= MAX_LYRIC_FONT_BYTES,
-    "字体文件大小须在 1 字节至 25 MiB 之间"
+    typeof b.fileSize === "number" && Number.isSafeInteger(b.fileSize) && b.fileSize >= FONT_HEADER_BYTES && b.fileSize <= MAX_LYRIC_FONT_BYTES,
+    "字体文件大小须在 4 字节至 25 MiB 之间"
   );
+  const provider = storageProvider("small");
+  const sha256 = provider === "r2" ? b.sha256 : undefined;
+  if (provider === "r2") assert(typeof sha256 === "string" && /^[a-f0-9]{64}$/.test(sha256), "缺少有效字体摘要，请刷新后台后重新选择文件");
+  const keyDir = provider === "r2" ? "objects" : "staging";
   return createStorageUpload({
     owner,
-    context: "lyric-font-staging",
+    context: provider === "r2" ? fontUploadContext(variant) : "lyric-font-staging",
     object: {
-      ...storageTarget(storageProvider("small"), "private"),
-      objectKey: `pisamusic/lyric-fonts/staging/${variant}-${randomUUID()}.${ext}`,
+      ...storageTarget(provider, "private"),
+      objectKey: `pisamusic/lyric-fonts/${keyDir}/${variant}-${randomUUID()}.${ext}`,
     },
     fileSize: b.fileSize,
     mimeType: mimeTypeForFontFormat(ext),
     multipart: false,
+    sha256: typeof sha256 === "string" ? sha256 : undefined,
   });
 }
 
@@ -134,7 +142,30 @@ type PersistedFontAsset = {
   mimeType: string;
   sha256: string;
   sizeBytes: number;
+  upload?: Pick<StorageUploadRow, "id" | "owner" | "context_key">;
 };
+
+async function verifyDirectR2Font(row: StorageUploadRow, variant: LyricFontVariant): Promise<PersistedFontAsset> {
+  const sha256 = r2UploadChecksum(row.context_key);
+  assert(sha256 && row.context_key === r2UploadContext(fontUploadContext(variant), sha256), "字体上传会话与字重不匹配或需要重新选择文件");
+  assert(row.state === "open" && !row.upload_id, "字体上传会话已使用或不可用", 409);
+  const object: StorageObject = { provider: "r2", bucket: row.bucket, objectKey: row.object_key };
+  assert(!isPublicStorageObject(object), "字体文件必须上传到私有桶");
+  const sizeBytes = Number(row.file_size);
+  assert(Number.isSafeInteger(sizeBytes) && sizeBytes >= FONT_HEADER_BYTES && sizeBytes <= MAX_LYRIC_FONT_BYTES, "字体文件大小超限");
+  const signal = AbortSignal.timeout(R2_FONT_CHECK_TIMEOUT_MS);
+  const head = await headR2ObjectWithChecksum(object, signal);
+  assert(head.ContentLength === sizeBytes, "字体对象实际大小与声明不一致");
+  assert(uploadMimeType(head.ContentType ?? "") === row.mime_type, "字体对象类型与声明不一致");
+  assert(head.ChecksumSHA256 === Buffer.from(sha256, "hex").toString("base64"), "R2 字体摘要与上传声明不一致");
+  assert(head.ETag, "R2 对象元信息不完整", 502);
+  const bytes = await readR2ObjectPrefix(object, head.ETag, sizeBytes, FONT_HEADER_BYTES, signal);
+  const format = validateFontHeader(bytes, object.objectKey);
+  return {
+    object, format, sha256, sizeBytes, mimeType: mimeTypeForFontFormat(format), upload: row,
+    stat: { bucket: row.bucket, key: row.object_key, hash: head.ETag.replace(/^"|"$/g, ""), mimeType: row.mime_type, fileSize: sizeBytes },
+  };
+}
 
 async function persistFontFromSession(
   sessionId: string,
@@ -142,6 +173,9 @@ async function persistFontFromSession(
   fontId: string,
   variant: LyricFontVariant
 ): Promise<PersistedFontAsset> {
+  const row = await readStorageUpload(sessionId);
+  assert(row && row.owner === owner && Number(row.expires_at) > Date.now(), "字体上传会话不存在或已过期");
+  if (row.provider === "r2") return verifyDirectR2Font(row, variant);
   const { object, stat } = await verifyStorageUpload(sessionId, owner, "lyric-font-staging");
   assert(!isPublicStorageObject(object), "字体文件必须上传到私有桶");
   const bytes = await readExact(object, stat.fileSize);
@@ -187,6 +221,11 @@ async function registerFontFile(
   fontId: string,
   variant: LyricFontVariant
 ): Promise<string> {
+  const upload = asset.upload;
+  if (upload) {
+    const claimed = await registerStorageUpload(tx, upload.id, upload.owner, upload.context_key, Date.now());
+    assert(claimed.affectedRows === 1, "字体上传会话已使用或不可用", 409);
+  }
   const file = await createFileRecord(
     {
       id: randomUUID(),
@@ -211,8 +250,12 @@ function detachFontRef(tx: DbTransaction, fileId: string, fontId: string) {
   return updateFileReferences(tx, fileId, (refs) => refs.filter((ref) => !(ref.type === "lyric-font" && ref.id === fontId)));
 }
 
-export async function createFont(raw: unknown, owner: string) {
+export function createFont(raw: unknown, owner: string) {
   const b = asObject(raw);
+  return saveFontSubmission(b, owner, "create", commit => createFontRecord(b, owner, commit));
+}
+
+async function createFontRecord(b: Record<string, unknown>, owner: string, commit: FontSaveCommit) {
   const id = b.id === undefined || b.id === null || b.id === ""
     ? `font-${randomBytes(4).toString("hex")}`
     : b.id;
@@ -232,11 +275,11 @@ export async function createFont(raw: unknown, owner: string) {
   const regularAsset = await persistFontFromSession(regularSessionId, owner, id, "regular");
   const boldAsset = boldSessionId ? await persistFontFromSession(boldSessionId, owner, id, "bold") : null;
 
-  return getAppDb().transaction(async (tx) => {
+  return commit(async tx => {
     assert(!(await store.fontRow(id, tx, true)), "字体 ID 已存在", 409);
     const regularFileId = await registerFontFile(tx, regularAsset, id, "regular");
     const boldFileId = boldAsset ? await registerFontFile(tx, boldAsset, id, "bold") : "";
-    return store.insertFont(tx, {
+    const result = await store.insertFont(tx, {
       id,
       name,
       author,
@@ -254,12 +297,18 @@ export async function createFont(raw: unknown, owner: string) {
       enabled: enabled ? 1 : 0,
       sort_order: sortOrder,
     });
+    assert(result, "字体记录保存失败", 500);
+    return result;
   });
 }
 
-export async function updateFont(rawId: unknown, raw: unknown, owner: string) {
+export function updateFont(rawId: unknown, raw: unknown, owner: string) {
   assert(safeFontId(rawId), "字体 ID 非法");
   const b = asObject(raw);
+  return saveFontSubmission(b, owner, "update:" + rawId, commit => updateFontRecord(rawId, b, owner, commit));
+}
+
+async function updateFontRecord(rawId: string, b: Record<string, unknown>, owner: string, commit: FontSaveCommit) {
   const current = await store.fontRow(rawId);
   assert(current, "字体不存在", 404);
 
@@ -270,7 +319,7 @@ export async function updateFont(rawId: unknown, raw: unknown, owner: string) {
   const newRegular = regularSessionId ? await persistFontFromSession(regularSessionId, owner, rawId, "regular") : null;
   const newBold = boldSessionId ? await persistFontFromSession(boldSessionId, owner, rawId, "bold") : null;
 
-  return getAppDb().transaction(async (tx) => {
+  return commit(async tx => {
     const locked = await store.fontRow(rawId, tx, true);
     assert(locked, "字体不存在", 404);
 
@@ -304,7 +353,7 @@ export async function updateFont(rawId: unknown, raw: unknown, owner: string) {
       boldFormat = "";
     }
 
-    return store.updateFont(tx, {
+    const result = await store.updateFont(tx, {
       id: rawId,
       name: b.name !== undefined ? reqText(b.name, 100, "字体名称") : locked.name,
       author: b.author !== undefined ? optText(b.author, 100, "作者") : locked.author,
@@ -322,6 +371,8 @@ export async function updateFont(rawId: unknown, raw: unknown, owner: string) {
       enabled: b.enabled !== undefined ? (Boolean(b.enabled) ? 1 : 0) : Number(locked.enabled),
       sort_order: b.sortOrder !== undefined ? int(b.sortOrder, Number(locked.sort_order)) : Number(locked.sort_order),
     });
+    assert(result, "字体记录保存失败", 500);
+    return result;
   });
 }
 

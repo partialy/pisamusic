@@ -198,9 +198,14 @@ class StatusBarLyricOverlayController @Inject constructor(
                 playing to clock
             }.collect { (playing, clock) ->
                 val effective = playing && clock.isPlaying
-                if (latestPlaying != effective) resumeGeneration++
+                val playingChanged = latestPlaying != effective
+                if (playingChanged) resumeGeneration++
                 latestPlaying = effective
-                render()
+                if (playingChanged || overlayView == null) {
+                    render()
+                } else {
+                    refreshOverlayPlayback()
+                }
             }
         }
     }
@@ -249,6 +254,20 @@ class StatusBarLyricOverlayController @Inject constructor(
             word && line.line.hasWordTiming, animate, 1f, preview = true,
             previewCycle = elapsed / LyricPreviewSamples.DURATION_MS,
             nextStartMs = lines.getOrNull(line.index + 1)?.startTime ?: LyricPreviewSamples.DURATION_MS)
+    }
+
+    /** 持续播放期间的轻量 160ms 进度刷新：跳过权限/屏幕/窗口测量等系统服务查询。 */
+    private fun refreshOverlayPlayback() {
+        val view = overlayView ?: return render()
+        if (scope == null) {
+            removeOverlay()
+            return
+        }
+        val state = frameState() ?: run {
+            removeOverlay()
+            return
+        }
+        view.refresh(state)
     }
 
     private fun render() {

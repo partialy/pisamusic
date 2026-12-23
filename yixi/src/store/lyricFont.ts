@@ -1,5 +1,6 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
+import electronAPI, { cloneForIpc } from "@/utils/electron";
 import type {
   InstalledLyricFontRecord,
   LyricFontStateSnapshot,
@@ -34,7 +35,7 @@ export const useLyricFontStore = defineStore("lyricFont", () => {
   }
 
   async function syncActiveFontFace() {
-    const api = window.electronAPI;
+    const api = electronAPI;
     if (!api?.lyricFontReadActiveBinary) return;
     try {
       const payload = await api.lyricFontReadActiveBinary();
@@ -72,7 +73,7 @@ export const useLyricFontStore = defineStore("lyricFont", () => {
 
   async function init() {
     if (initialized.value) return;
-    const api = window.electronAPI;
+    const api = electronAPI;
     if (!api?.lyricFontGetState) return;
     initialized.value = true;
     try {
@@ -100,7 +101,7 @@ export const useLyricFontStore = defineStore("lyricFont", () => {
   }
 
   async function refreshCatalog() {
-    const api = window.electronAPI;
+    const api = electronAPI;
     if (!api?.lyricFontRefreshCatalog) return;
     isRefreshing.value = true;
     error.value = "";
@@ -115,12 +116,12 @@ export const useLyricFontStore = defineStore("lyricFont", () => {
   }
 
   async function downloadFont(item: RemoteLyricFontItem) {
-    const api = window.electronAPI;
+    const api = electronAPI;
     if (!api?.lyricFontDownload) return;
     error.value = "";
     downloadProgress.value = { ...downloadProgress.value, [item.id]: 0 };
     try {
-      const snapshot = await api.lyricFontDownload(item);
+      const snapshot = await api.lyricFontDownload(cloneForIpc(item));
       applySnapshot(snapshot);
     } catch (e) {
       error.value = e instanceof Error ? e.message : "下载字体失败";
@@ -136,7 +137,7 @@ export const useLyricFontStore = defineStore("lyricFont", () => {
     canceled: boolean;
     record?: InstalledLyricFontRecord;
   }> {
-    const api = window.electronAPI;
+    const api = electronAPI;
     if (!api?.lyricFontImportLocal) return { canceled: true };
     error.value = "";
     const result = await api.lyricFontImportLocal();
@@ -148,7 +149,7 @@ export const useLyricFontStore = defineStore("lyricFont", () => {
   }
 
   async function selectFont(fontId: string) {
-    const api = window.electronAPI;
+    const api = electronAPI;
     if (!api?.lyricFontSelect) return;
     error.value = "";
     const snapshot = await api.lyricFontSelect(fontId);
@@ -157,7 +158,7 @@ export const useLyricFontStore = defineStore("lyricFont", () => {
   }
 
   async function deleteFont(fontId: string) {
-    const api = window.electronAPI;
+    const api = electronAPI;
     if (!api?.lyricFontDelete) return;
     error.value = "";
     const snapshot = await api.lyricFontDelete(fontId);

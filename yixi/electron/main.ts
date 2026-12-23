@@ -19,10 +19,10 @@ import { closeImSocket } from "./im/imSocketManager";
 import { setupLogIpc } from "./ipc/logIpc";
 import { setupClientLogsIpc } from "./ipc/clientLogsIpc";
 import { startClientLogs,stopClientLogs,recordCrashSpool } from "./clientLogs/service";
-import { recordDiagnostic } from "./clientLogs/capture";
 import { setupMusicApiIpc } from "./ipc/musicIpc";
 import { setupCustomSourceIpc } from "./ipc/customSourceIpc";
 import { setupArtistIpc } from "./ipc/artistIpc";
+import { setupThirdPartyFavIpc } from "./ipc/thirdPartyFavIpc";
 import { setupPersistenceIpc } from "./ipc/persistenceIpc";
 import { setupSystemIpc } from "./ipc/systemIpc";
 import { setupDirectMessageIpc } from "./ipc/directMessageIpc";
@@ -85,7 +85,6 @@ import {
 import { setupUpdaterIpc, startUpdaterOnStartup } from "./updater/updaterService";
 import {
   closeMediaCache,
-  recordMediaPlaybackState,
   registerMediaCacheScheme,
   setupMediaCacheProtocol,
 } from "./mediaCache";
@@ -171,6 +170,8 @@ function createMainWindow() {
   mainWindow = new BrowserWindow({
     title: "PisaMusic",
     icon: iconPath,
+    width: 1200,
+    height: 800,
     minWidth: 1200,
     minHeight: 800,
     frame: false,
@@ -269,6 +270,7 @@ function setupAppIpc() {
   setupMusicApiIpc();
   setupCustomSourceIpc(() => mainWindow, join(currentDir, "custom-source-worker.js"));
   setupArtistIpc();
+  setupThirdPartyFavIpc();
   setupPersistenceIpc();
   setupUtilsIpc();
   setupDialogIpc();
@@ -305,7 +307,6 @@ function setupPlayerStateBridge() {
   ipcMain.handle("player:commit-local-file", (_event, song) => commitLocalPlayback(song));
 
   ipcMain.on("player:set-playing", (_event, isPlaying: boolean) => {
-    if(!recordMediaPlaybackState(isPlaying===true))recordDiagnostic("playback_state",isPlaying===true?"playing":"stopped");
     playerTray.setPlaying(isPlaying);
     desktopLyric.updatePlaying(isPlaying);
   });

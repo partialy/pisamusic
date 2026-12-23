@@ -8,7 +8,6 @@ import cn.partialy.pm.utils.AudioMediaScanner
 import cn.partialy.pm.utils.AudioMetadataEmbedder
 import okhttp3.Call
 import okhttp3.OkHttpClient
-import cn.partialy.pm.logging.network.diagnostic
 import cn.partialy.pm.logging.trace.LogTraceTag
 import cn.partialy.pm.logging.trace.RequestTraceContext
 import cn.partialy.pm.logging.trace.withDiagnosticTrace
@@ -64,7 +63,7 @@ data class DownloadResumeInfo(
  */
 object DownloadTransferKernel {
     private val executorService = Executors.newFixedThreadPool(3)
-    private val client = OkHttpClient.Builder().diagnostic("download_transfer").build()
+    private val client = OkHttpClient.Builder().build()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val activeCalls = ConcurrentHashMap<String, Call>()
     private val pausedTaskIds = ConcurrentHashMap.newKeySet<String>()

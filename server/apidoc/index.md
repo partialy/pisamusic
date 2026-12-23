@@ -10,7 +10,7 @@
 ## 模块快速导航
 
 - [站内通知](./notifications/overview.md)含客户端收件箱、管理模板及群发。
-- [全局歌词字体](./lyricFonts/index.md)含 R2 字体上传、后台同源预览与客户端按需下载目录（Schema V52）。
+- [全局歌词字体](./lyricFonts/index.md)含 R2 字体直传、保存回执、后台同源预览与客户端按需下载目录（Schema V53）。
 - [联系作者与 IM](./im/overview.md)含会话、附件、读取同步及后台管理。
 
 - [对象存储、直传及反馈附件](./storage/overview.md)
@@ -29,7 +29,7 @@
 - [账号注册限制与验证码防刷](./user/authGuard.md)：设备身份、注册额度、验证码限流及后台关联查询。
 - [常见问题 FAQ](./faq/overview.md)：业务接口分页搜索、后台内容管理及对象存储图片生命周期。
 - [自动换源流程追踪](./playbackSourceTraces/overview.md)：客户端批量上报、后台多维筛选与详情、30 天留存清理（Schema v32）。
-- [客户端诊断日志与策略下发](./clientLogs/overview.md)：登录用户通用批量上报（拒绝访客）、Bootstrap 策略下发、Admin 5 页分区工作区、定时清理与管理审计（Schema v33）。
+- [客户端诊断日志与策略下发](./clientLogs/overview.md)：登录用户通用批量上报（拒绝访客）、Bootstrap 策略下发、Admin 3 页分区工作区、单删/批量删除/全量清空、定时清理与管理审计（Schema v33）。
 
 - [1. 用户与认证模块 (`user`)](#1-用户与认证模块-apiuser)
 - [2. 客户端配置与发布模块 (`config`)](#2-客户端配置与发布模块-apiconfig)

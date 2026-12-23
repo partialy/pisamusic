@@ -1,10 +1,22 @@
 import type { DesktopLyricLine } from "../../../src/types/desktopLyric";
 import { desktopEffectLayout } from "../../../src/lyricStyles/desktopEffectLayout";
 import { drawLyricStyleEffect } from "../../../src/lyricStyles/lyricStyleEffects";
+import type { PlayerEffectStyleId } from "../../../src/lyricStyles/playerLyricConfig";
 import type { SecondaryLineStyle } from "../secondaryLyric";
 import { DesktopLyricCanvasBase, type AlignedLineLayout } from "./shared";
 
 export class OceanLyricRenderer extends DesktopLyricCanvasBase {
+  protected override getSecondaryEffectStyleId(): PlayerEffectStyleId {
+    return "ocean";
+  }
+
+  protected override hasContinuousAnimation(params: {
+    posMs: number;
+    layout: AlignedLineLayout;
+  }): boolean {
+    return this.setting.styles.ocean.showWaveLine || params.posMs <= params.layout.endTimeMs + 320;
+  }
+
   protected override getEmptyColor(): string {
     return this.setting.styles.ocean.unlitColor;
   }

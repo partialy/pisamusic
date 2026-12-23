@@ -6,8 +6,6 @@ import {
 } from "./deviceInstanceIdentity";
 import { getDesktopMachineIdentity } from "./desktopMachineId";
 import { pushWithSortParts } from "../sync/librarySortUpload";
-import { beginDiagnostic, captureSearchHttp, isSearchDiagnosticRequest } from "../clientLogs/capture";
-import { diagnosticErrorDetails, isExplicitSearchFailure } from "../clientLogs/searchDetails";
 import { publicRequestCache } from "../requestCache/cacheManager";
 import { randomUUID } from "node:crypto";
 import type { StorageUploadTicket } from "../../src/types/storageUpload";
@@ -25,7 +23,7 @@ import {
   type AccountIdentityChangeKind,
 } from "../account/accountIdentity";
 import { getAppDatabase } from "../database";
-import { logDebugRequest } from "../utils/requestDebug";
+import { diagnosticFetch } from "../clientLogs/diagnosticFetch";
 import { decrypt, encrypt, randomFullKey } from "./encryption";
 import { signGatewayUrl } from "./gatewaySigner";
 import { mergeRequestHeaders } from "./requestHeaders";
@@ -1299,93 +1297,23 @@ export async function requestSignedGateway<T>(
   const method = options.method ?? "GET";
   const body = options.body === undefined ? "" : JSON.stringify(options.body);
   const signed = signGatewayUrl(method, rawUrl, body, signConfig);
-  const requestUrl = new URL(rawUrl);
-  let recorded = false;
-  let gatewayHeaders: Record<string,string> | undefined;
-  let httpStatus: number | undefined;
-  let diagnosticResponse: unknown;
-  let diagnosticHeaders: Headers | undefined;
-  const finishDiagnostic=beginDiagnostic("network_gateway");
-  let legacyLogId:string|undefined;
-  try {
-    const requestHeaders = {
-      ...signed.headers,
-      ...(body ? { "content-type": "application/json" } : {}),
-      ...(options.bypassCache ? { "x-apicache-bypass": "1" } : {}),
-    };
-    gatewayHeaders = requestHeaders;
-    logDebugRequest({
-      scope: "gateway",
-      method,
-      url: rawUrl,
-      headers: requestHeaders,
-      body: options.body,
-    });
-    const response = await fetch(signed.url, {
-      method,
-      headers: requestHeaders,
-      body: body || undefined,
-    });
-    httpStatus = response.status;
-    diagnosticHeaders = response.headers;
-    const raw = await response.text();
-    diagnosticResponse = raw || null;
-    if (!response.ok) {
-      let message = "";
-      try {
-        diagnosticResponse = parseGatewayResponseRaw(response, raw);
-        message = getGatewayErrorMessage(diagnosticResponse);
-      } catch {
-        // 网关可能返回 HTML 或无效响应，HTTP 状态和原始响应留在日志。
-      }
-      recorded = true;
-      legacyLogId=recordNetworkError({
-        requestScope: "gateway",
-        method,
-        requestUrl: rawUrl,
-        requestPath: requestUrl.pathname,
-        requestParams: options.body ?? Object.fromEntries(requestUrl.searchParams.entries()),
-        httpStatus: response.status,
-        response: safeParseRaw(raw, raw || null),
-        errorMessage: message || response.statusText || `gateway request failed: ${response.status}`,
-      });
-      throw Object.assign(new Error(message || response.statusText || `HTTP ${response.status}`), { status: response.status });
-    }
-    const parsed = parseGatewayResponseRaw<T>(response, raw);
-    diagnosticResponse = parsed;
-    const businessError = getExplicitGatewayBusinessError(parsed);
-    if (!response.ok || businessError) {
-      recorded = true;
-      legacyLogId=recordNetworkError({
-        requestScope: "gateway",
-        method,
-        requestUrl: rawUrl,
-        requestPath: requestUrl.pathname,
-        requestParams: options.body ?? Object.fromEntries(requestUrl.searchParams.entries()),
-        httpStatus: response.status,
-        businessCode: businessError?.code ?? null,
-        response: safeParseRaw(raw, parsed),
-        errorMessage: businessError?.message || response.statusText || "gateway request failed",
-      });
-    }
-    const searchFailed = isSearchDiagnosticRequest(requestUrl.pathname) && isExplicitSearchFailure(parsed);
-    finishDiagnostic(businessError||searchFailed?"failed":"ok",{status:response.status,legacyLogId,...captureSearchHttp(method,requestUrl.pathname,response.status,parsed),httpFailure:{url:rawUrl,method,headers:requestHeaders,body:options.body,responseHeaders:response.headers,response:parsed}});
-    return parsed;
-  } catch (error) {
-    if (!recorded) {
-      legacyLogId=recordNetworkError({
-        requestScope: "gateway",
-        method,
-        requestUrl: rawUrl,
-        requestPath: requestUrl.pathname,
-        requestParams: options.body ?? Object.fromEntries(requestUrl.searchParams.entries()),
-        response: null,
-        errorMessage: toErrorMessage(error),
-      });
-    }
-    finishDiagnostic("failed",{...diagnosticErrorDetails(error),status:httpStatus,legacyLogId,...captureSearchHttp(method,requestUrl.pathname,httpStatus,diagnosticResponse,error),httpFailure:{url:rawUrl,method,headers:gatewayHeaders,body:options.body,responseHeaders:diagnosticHeaders,response:diagnosticResponse}});
-    throw error;
+  const requestHeaders = {
+    ...signed.headers,
+    ...(body ? { "content-type": "application/json" } : {}),
+    ...(options.bypassCache ? { "x-apicache-bypass": "1" } : {}),
+  };
+  const response = await diagnosticFetch(signed.url, {
+    method,
+    headers: requestHeaders,
+    body: body || undefined,
+  });
+  const raw = await response.text();
+  if (!response.ok) {
+    let message = "";
+    try { message = getGatewayErrorMessage(parseGatewayResponseRaw(response, raw)); } catch { /* 非 JSON 错误响应 */ }
+    throw Object.assign(new Error(message || response.statusText || `HTTP ${response.status}`), { status: response.status });
   }
+  return parseGatewayResponseRaw<T>(response, raw);
 }
 
 export function getRuntimeEndpoints(): RuntimeEndpoints {
@@ -1539,67 +1467,14 @@ async function requestSystemResponse<T>(
     body = JSON.stringify(options.body);
   }
 
-  const sensitiveDeviceBody = ["/api/config/desktop-startup","/api/device/desktop/report"].includes(url.pathname);
-  const sensitiveAccountBody = sensitiveDeviceBody || url.pathname === "/api/auth/profile" || url.pathname === "/api/auth/password/change";
-  const finishDiagnostic=url.pathname.startsWith("/api/client-logs/")?undefined:beginDiagnostic("network_system");
-  const privateBody = sensitiveAccountBody || /^\/api\/(auth|music-credentials|device|sync|fault-reports)(\/|$)/.test(url.pathname);
-  let diagnosticHeaders: Headers | undefined;
-  let diagnosticRequestHeaders: ReturnType<typeof mergeRequestHeaders> | undefined;
-  let httpStatus: number | undefined;
-  let diagnosticResponse: unknown;
-  let legacyLogId:string|undefined;
-  try {
-    const requestHeaders = mergeRequestHeaders(headers, options.headers);
-    diagnosticRequestHeaders = requestHeaders;
-    if (!url.pathname.startsWith("/api/music-credentials/") && !url.pathname.startsWith("/api/client-logs/")) logDebugRequest({
-      scope: "system",
-      method,
-      url: url.toString(),
-      headers: requestHeaders,
-      body: sensitiveAccountBody ? undefined : options.body,
-    });
-    const response = await fetch(url, {
-      method,
-      headers: requestHeaders,
-      body,
-      redirect: "error",
-      signal: options.signal,
-    });
-    httpStatus = response.status;
-    diagnosticHeaders = response.headers;
-    const raw = await readSystemResponseText(response, options.maxResponseBytes);
-    diagnosticResponse = raw || null;
-    const parsed = parse(response, raw);
-    if ((!response.ok || parsed.failed) && options.recordFailure !== false) {
-      legacyLogId=recordNetworkError({
-        requestScope: "system",
-        method,
-        requestUrl: url.toString(),
-        requestPath: url.pathname,
-        requestParams: sensitiveAccountBody ? undefined : options.body ?? Object.fromEntries(url.searchParams.entries()),
-        httpStatus: response.status,
-        businessCode: parsed.code,
-        response: sensitiveDeviceBody ? undefined : safeParseRaw(raw, parsed.body),
-        errorMessage: parsed.message || response.statusText || "system request failed",
-      });
-    }
-    finishDiagnostic?.(!response.ok||parsed.failed?"failed":"ok",{status:response.status,legacyLogId,...captureSearchHttp(method,url.pathname,response.status,parsed.body),httpFailure:{url:url.toString(),method,headers:requestHeaders,body:options.body,responseHeaders:response.headers,response:parsed.body,privateBody}});
-    return parsed.body;
-  } catch (error) {
-    if (options.recordFailure !== false && !options.signal?.aborted) {
-      legacyLogId=recordNetworkError({
-        requestScope: "system",
-        method,
-        requestUrl: url.toString(),
-        requestPath: url.pathname,
-        requestParams: sensitiveAccountBody ? undefined : options.body ?? Object.fromEntries(url.searchParams.entries()),
-        response: null,
-        errorMessage: toErrorMessage(error),
-      });
-    }
-    finishDiagnostic?.(options.signal?.aborted&&options.signal.reason?.name!=="TimeoutError"?"cancelled":"failed",{...diagnosticErrorDetails(error),status:httpStatus,legacyLogId,...captureSearchHttp(method,url.pathname,httpStatus,diagnosticResponse,error),httpFailure:{url:url.toString(),method,headers:diagnosticRequestHeaders,body:options.body,responseHeaders:diagnosticHeaders,response:diagnosticResponse,privateBody}});
-    throw error;
-  }
+  const response = await diagnosticFetch(url, {
+    method,
+    headers: mergeRequestHeaders(headers, options.headers),
+    body,
+    redirect: "error",
+    signal: options.signal,
+  });
+  return parse(response, await readSystemResponseText(response, options.maxResponseBytes)).body;
 }
 
 function applyEncryptionHeaders(headers: Record<string, string>) {
@@ -1653,55 +1528,6 @@ function getGatewayErrorMessage(response: unknown): string {
   return [msg, message, error].find((value): value is string =>
     typeof value === "string" && Boolean(value.trim())
   )?.trim() ?? "";
-}
-
-function getExplicitGatewayBusinessError(response: unknown) {
-  if (!response || typeof response !== "object") return null;
-  const value = response as Record<string, unknown>;
-  const code = typeof value.code === "number" || typeof value.code === "string" ? value.code : null;
-  const status = typeof value.status === "number" || typeof value.status === "string" ? value.status : null;
-  const message = getGatewayErrorMessage(value);
-
-  if (value.success === false) {
-    return { code, message: message || "gateway success=false" };
-  }
-  if (typeof code === "number" && code >= 400) {
-    return { code, message: message || `gateway business code ${code}` };
-  }
-  if (typeof status === "number" && status >= 400) {
-    return { code: status, message: message || `gateway business status ${status}` };
-  }
-  if (message && (message.toLowerCase().includes("error") || message.includes("失败"))) {
-    return { code, message };
-  }
-  return null;
-}
-
-function recordNetworkError(input: {
-  requestScope: "system" | "gateway";
-  method: string;
-  requestUrl: string;
-  requestPath: string;
-  requestParams?: unknown;
-  httpStatus?: number | null;
-  businessCode?: number | string | null;
-  response?: unknown;
-  errorMessage: string;
-}) {
-  try {
-    return getAppDatabase().addNetworkErrorRecord(input);
-  } catch {
-    // 记录失败不应反过来影响业务请求。
-  }
-}
-
-function safeParseRaw(raw: string, fallback: unknown) {
-  if (!raw) return fallback ?? null;
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return raw;
-  }
 }
 
 function toErrorMessage(error: unknown) {

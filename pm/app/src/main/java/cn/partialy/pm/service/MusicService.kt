@@ -33,10 +33,6 @@ import cn.partialy.pm.R
 import cn.partialy.pm.activity.PlayerActivity
 import cn.partialy.pm.player.MusicController
 import cn.partialy.pm.player.PlaybackServiceCoordinator
-import cn.partialy.pm.player.diagnostic.PlaybackDiagnosticEvent
-import cn.partialy.pm.player.diagnostic.PlaybackDiagnosticEventType
-import cn.partialy.pm.player.diagnostic.PlaybackDiagnosticRecorder
-import cn.partialy.pm.player.diagnostic.PlaybackPlayerSnapshot
 import cn.partialy.pm.statusbarlyric.StatusBarLyricOverlayController
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -64,9 +60,9 @@ import kotlinx.coroutines.launch
 class MusicService : MediaLibraryService() {
     @Inject lateinit var musicController: MusicController
     @Inject lateinit var serviceCoordinator: PlaybackServiceCoordinator
-    @Inject lateinit var diagnostics: PlaybackDiagnosticRecorder
     @Inject lateinit var statusBarLyricOverlayController: StatusBarLyricOverlayController
     @Inject lateinit var bluetoothLyricController: cn.partialy.pm.bluetoothlyric.BluetoothLyricController
+    @Inject lateinit var lockScreenController: cn.partialy.pm.lockscreen.LockScreenController
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -178,18 +174,18 @@ class MusicService : MediaLibraryService() {
         setForegroundServiceTimeoutMs(DEFAULT_FOREGROUND_SERVICE_TIMEOUT_MS)
         setListener(object : MediaSessionService.Listener {
             override fun onForegroundServiceStartNotAllowedException() {
-                recordHealth("foreground_start_not_allowed")
+
                 Log.w(TAG, "Media3 foreground service start not allowed by system")
             }
         })
-        recordHealth("notification_environment")
+
         watchdog = MediaSessionWatchdog(
             notificationManager = getSystemService(NotificationManager::class.java),
             notificationId = NOTIFICATION_ID,
             ensureSession = ::ensureSession,
             refreshNotification = ::refreshMediaNotification,
             channelBlocked = ::isNotificationChannelBlocked,
-            report = ::recordHealth,
+            report = { if (it == "notification_channel_blocked") Log.w(TAG, "Media notification channel blocked") },
         )
         registerSystemObservers()
         ensureSession()
@@ -257,13 +253,14 @@ class MusicService : MediaLibraryService() {
         }
         statusBarLyricOverlayController.start()
         bluetoothLyricController.start()
+        lockScreenController.start()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.getBooleanExtra(EXTRA_NOTIFICATION_DISMISSED, false) == true) {
             keepAlivePolicy.onUserDismissed()
             cancelPausedKeepAliveAlarm("user_dismissed")
-            recordHealth("paused_notification_user_dismissed")
+
         }
         return super.onStartCommand(intent, flags, startId)
     }
@@ -450,10 +447,10 @@ class MusicService : MediaLibraryService() {
             attachedSession = null
             ensureSession()
         }
-        recordHealth(reason)
+
         runCatching { triggerNotificationUpdate() }
             .onFailure {
-                recordHealth("paused_broadcast_failed")
+
                 Log.w(TAG, "Paused media notification broadcast failed: $reason", it)
             }
     }
@@ -603,7 +600,7 @@ class MusicService : MediaLibraryService() {
         if (!sessions.contains(session)) addSession(session)
         attachedSession = session
         session.setSessionActivity(createPlayerPendingIntent())
-        recordHealth("session_attached")
+
         return true
     }
 
@@ -612,14 +609,14 @@ class MusicService : MediaLibraryService() {
             val session = musicController.mediaSession ?: return
             // 已注册但内部通知控制器断开时，仅在真实播放的限频恢复中重建服务侧绑定。
             if (allowControllerRebind && sessions.contains(session) && session.mediaNotificationControllerInfo == null) {
-                recordHealth("notification_controller_missing")
+
                 removeSession(session)
                 attachedSession = null
                 ensureSession()
             }
             triggerNotificationUpdate()
         }.onFailure {
-            recordHealth("notification_refresh_failed")
+
             Log.w(TAG, "Media notification update failed", it)
         }
     }
@@ -641,41 +638,6 @@ class MusicService : MediaLibraryService() {
         evaluatePausedKeepAlive(trigger)
     }
 
-    private fun recordHealth(action: String) {
-        val player = musicController.exoPlayer
-        val manager = getSystemService(NotificationManager::class.java)
-        val posted = isMediaNotificationPosted()
-        val pwr = player?.playWhenReady == true
-        val playing = player?.isPlaying == true
-        val state = player?.playbackState ?: Player.STATE_IDLE
-        Log.i(
-            TAG,
-            "health action=$action pwr=$pwr playing=$playing state=$state fg=$isPlaybackOngoing " +
-                "posted=$posted dismissed=${keepAlivePolicy.isDismissedByUser} " +
-                "waitingQuiet=${keepAlivePolicy.isWaitingOtherMediaQuiet}",
-        )
-        diagnostics.record(PlaybackDiagnosticEvent(
-            eventType = PlaybackDiagnosticEventType.SESSION_HEALTH,
-            action = action,
-            snapshot = PlaybackPlayerSnapshot(
-                playWhenReady = pwr,
-                isPlaying = playing,
-                playbackState = state,
-                suppressionReason = player?.playbackSuppressionReason ?: Player.PLAYBACK_SUPPRESSION_REASON_NONE,
-            ),
-            details = mapOf(
-                "notification_permission" to (Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED).toString(),
-                "notifications_enabled" to manager.areNotificationsEnabled().toString(),
-                "channel_importance" to (manager.getNotificationChannel(CHANNEL_ID)?.importance ?: -1).toString(),
-                "foreground" to isPlaybackOngoing.toString(),
-                "notification_posted" to posted.toString(),
-                "notification_controller" to (attachedSession?.mediaNotificationControllerInfo != null).toString(),
-                "session_registered" to (attachedSession?.let { sessions.contains(it) } == true).toString(),
-                "paused_user_dismissed" to keepAlivePolicy.isDismissedByUser.toString(),
-                "other_media_waiting_quiet" to keepAlivePolicy.isWaitingOtherMediaQuiet.toString(),
-            ),
-        ))
-    }
 
     private fun createPlayerPendingIntent(): PendingIntent =
         PendingIntent.getActivity(
@@ -704,6 +666,7 @@ class MusicService : MediaLibraryService() {
         cn.partialy.pm.lanlink.LanLinkManager.onPauseLocalPlayback = null
         bluetoothLyricController.stop()
         statusBarLyricOverlayController.stop()
+        lockScreenController.stop()
         attachedSession?.let { session -> runCatching { removeSession(session) } }
         attachedSession = null
         super.onDestroy()

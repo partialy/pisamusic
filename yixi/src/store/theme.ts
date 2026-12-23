@@ -20,7 +20,7 @@ import sky01Bg from "@/assets/bg/sky-01-cloud-piano.webp";
 import sky02Bg from "@/assets/bg/sky-02-rainforest-lantern.webp";
 import sky03Bg from "@/assets/bg/sky-03-starlit-flight.webp";
 import skyRainforestBg from "@/assets/bg/sky-rainforest-loop-source.webp";
-import electronAPI from "@/utils/electron";
+import electronAPI, { cloneForIpc } from "@/utils/electron";
 import { analyzeImageBrightness, type ImageColorAnalysis } from "@/utils/imageColor";
 import { applyThemeRuntime as applyThemeRuntimeToDom } from "@/theme/applyThemeRuntime";
 import { createNaiveThemeOverrides, resolveNaiveTheme } from "@/theme/naiveThemeAdapter";
@@ -49,6 +49,7 @@ import {
 import {
   REFRESHED_DEFAULT_MIGRATION_VERSION,
   createDefaultRefreshedSetting,
+  isWindowDynamicBackdrop,
 } from "@/theme/refreshed/presets";
 import {
   applyBuiltinPresetToSetting,
@@ -58,8 +59,10 @@ import {
   normalizeImageMask,
   normalizeTargetFps,
   patchRefreshedSlots,
+  renameCustomPresetInSetting,
   resolveOneTimeRefreshedDefaultMigration,
   saveCustomPresetToSetting,
+  updateCustomPresetInSetting,
 } from "@/theme/refreshed/configPolicy";
 import { createDefaultMainPlayerThemeSetting } from "@/theme/refreshed/mainPlayerPresets";
 import {
@@ -72,20 +75,25 @@ import {
   normalizeRainySeaDropScale,
   normalizeRainySeaWindAngle,
   patchMainPlayerSlots,
+  renameMainPlayerCustomPreset,
   saveMainPlayerCustomPreset,
+  updateMainPlayerCustomPreset,
 } from "@/theme/refreshed/mainPlayerPolicy";
 import { renderPerfMonitor } from "@/theme/refreshed/renderPerfMonitor";
 import type {
   MainPlayerAppearanceMode,
+  MainPlayerPresetExtras,
   MainPlayerPresetId,
   MainPlayerThemeSetting,
   MainPlayerThemeSlots,
 } from "@/theme/refreshed/mainPlayerTypes";
 import type {
+  RefreshedBackdropId,
   RefreshedPresetId,
   RefreshedTargetFps,
   RefreshedThemeSetting,
   RefreshedThemeSlots,
+  WindowThemePresetExtras,
 } from "@/theme/refreshed/types";
 import type { GlobalTheme, GlobalThemeOverrides } from "naive-ui";
 import { computed, ref } from "vue";
@@ -205,7 +213,54 @@ export const useThemeStore = defineStore("theme", () => {
   const mainPlayerTheme = ref<MainPlayerThemeSetting>(createDefaultMainPlayerThemeSetting());
   const perfPanelEnabled = ref(false);
   const isRefreshedMode = computed(() => backgroundMode.value === "refreshed");
-  const isMainPlayerRefreshed = computed(() => mainPlayerTheme.value.mode === "refreshed");
+  const isMainPlayerRefreshed = computed(() => true);
+  const hasWindowDynamicBackdrop = computed(() =>
+    isWindowDynamicBackdrop(refreshed.value.backdrop)
+  );
+  const hasWindowWeather = computed(() => refreshed.value.weatherEffect !== "none");
+  const hasWindowThemeProgress = computed(
+    () =>
+      refreshed.value.progressStyle !== "classic" &&
+      refreshed.value.progressStyle !== "colorful"
+  );
+  const hasWindowBarGlassFx = computed(
+    () =>
+      refreshed.value.barSurface !== "classic" ||
+      refreshed.value.weatherEffect !== "none"
+  );
+  const hasWindowCanvasEngine = computed(
+    () =>
+      hasWindowDynamicBackdrop.value ||
+      hasWindowWeather.value ||
+      hasWindowThemeProgress.value ||
+      hasWindowBarGlassFx.value
+  );
+  const needsWindowGlassFilters = computed(
+    () =>
+      refreshed.value.barSurface === "liquid" ||
+      refreshed.value.barButtonMaterial === "liquid"
+  );
+  const hasMainPlayerDynamicBackdrop = computed(() => {
+    const bg = mainPlayerTheme.value.backdrop;
+    return (
+      bg === "winter" ||
+      bg === "rainy" ||
+      bg === "rainy-sea" ||
+      bg === "water" ||
+      bg === "planet"
+    );
+  });
+  const hasMainPlayerCanvasEngine = computed(
+    () =>
+      hasMainPlayerDynamicBackdrop.value ||
+      mainPlayerTheme.value.particles !== "none" ||
+      mainPlayerTheme.value.progressStyle !== "classic"
+  );
+  const needsMainPlayerGlassFilters = computed(
+    () =>
+      mainPlayerTheme.value.buttonMaterial === "liquid" ||
+      mainPlayerTheme.value.coverFrameStyle === "liquid"
+  );
   const imageIsDark = ref(false);
   const imageAnalysis = ref<ImageColorAnalysis | null>(null);
   const systemDark = ref(false);
@@ -285,7 +340,12 @@ export const useThemeStore = defineStore("theme", () => {
   }
 
   async function setAccentColor(nextColor: string) {
-    accentColor.value = normalizeHexColor(nextColor, DEFAULT_ACCENT_COLOR);
+    const normalized = normalizeHexColor(nextColor, DEFAULT_ACCENT_COLOR);
+    accentColor.value = normalized;
+    refreshed.value = {
+      ...refreshed.value,
+      tint: normalized,
+    };
     applyRuntimeTheme();
     await persist();
   }
@@ -301,6 +361,12 @@ export const useThemeStore = defineStore("theme", () => {
 
   async function setColorfulProgressBar(enabled: boolean) {
     colorfulProgressBar.value = enabled;
+    if (enabled) {
+      refreshed.value = patchRefreshedSlots(refreshed.value, { progressStyle: "colorful" });
+    } else if (refreshed.value.progressStyle === "colorful") {
+      refreshed.value = patchRefreshedSlots(refreshed.value, { progressStyle: "classic" });
+    }
+    applyRuntimeTheme();
     await persist();
   }
 
@@ -395,9 +461,85 @@ export const useThemeStore = defineStore("theme", () => {
     await persist();
   }
 
+  function resolveBackgroundModeForBackdrop(backdrop: RefreshedBackdropId): BackgroundMode {
+    if (backdrop === "color") return "color";
+    if (backdrop === "image") return "image";
+    return "refreshed";
+  }
+
+  function buildCurrentWindowExtras(): WindowThemePresetExtras {
+    return {
+      mode: mode.value,
+      accentColor: normalizeHexColor(accentColor.value, DEFAULT_ACCENT_COLOR),
+      followSongAccent: followSongAccent.value,
+      colorfulProgressColors: normalizeColorfulProgressColors(colorfulProgressColors.value),
+      autoBackground: autoBackground.value,
+      gradientDirection: gradientDirection.value,
+      gradientColors: normalizeGradientColors(gradientColors.value),
+      backgroundImage: backgroundImage.value,
+      backgroundBlur: backgroundBlur.value,
+      backgroundBrightness: backgroundBrightness.value,
+      imageMask: refreshed.value.imageMask,
+      upperWeatherEnabled: refreshed.value.upperWeatherEnabled,
+      pauseFreeze: refreshed.value.pauseFreeze,
+      density: refreshed.value.density,
+      targetFps: refreshed.value.targetFps,
+      backdropFps: refreshed.value.backdropFps,
+      barFxFps: refreshed.value.barFxFps,
+    };
+  }
+
+  function applyWindowExtras(extras?: WindowThemePresetExtras) {
+    if (!extras) return;
+    if (isThemeMode(extras.mode)) mode.value = extras.mode;
+    if (extras.accentColor) {
+      accentColor.value = normalizeHexColor(extras.accentColor, DEFAULT_ACCENT_COLOR);
+    }
+    if (typeof extras.followSongAccent === "boolean") {
+      followSongAccent.value = extras.followSongAccent;
+    }
+    if (Array.isArray(extras.colorfulProgressColors) && extras.colorfulProgressColors.length >= 3) {
+      colorfulProgressColors.value = normalizeColorfulProgressColors(extras.colorfulProgressColors);
+    }
+    if (typeof extras.autoBackground === "boolean") {
+      autoBackground.value = extras.autoBackground;
+    }
+    if (isGradientDirection(extras.gradientDirection)) {
+      gradientDirection.value = extras.gradientDirection;
+    }
+    if (Array.isArray(extras.gradientColors) && extras.gradientColors.length >= 2) {
+      gradientColors.value = normalizeGradientColors(extras.gradientColors);
+    }
+    if (typeof extras.backgroundImage === "string" && extras.backgroundImage) {
+      backgroundImage.value = extras.backgroundImage;
+    }
+    if (typeof extras.backgroundBlur === "number" && Number.isFinite(extras.backgroundBlur)) {
+      backgroundBlur.value = Math.max(0, Math.min(100, Math.round(extras.backgroundBlur)));
+    }
+    if (
+      typeof extras.backgroundBrightness === "number" &&
+      Number.isFinite(extras.backgroundBrightness)
+    ) {
+      backgroundBrightness.value = Math.max(
+        0,
+        Math.min(100, Math.round(extras.backgroundBrightness))
+      );
+    }
+  }
+
   async function setBackgroundMode(nextMode: BackgroundMode) {
     backgroundMode.value =
       nextMode === "image" ? "image" : nextMode === "refreshed" ? "refreshed" : "color";
+    if (backgroundMode.value === "color" && refreshed.value.backdrop !== "color") {
+      refreshed.value = patchRefreshedSlots(refreshed.value, { backdrop: "color" });
+    } else if (backgroundMode.value === "image" && refreshed.value.backdrop !== "image") {
+      refreshed.value = patchRefreshedSlots(refreshed.value, { backdrop: "image" });
+    } else if (
+      backgroundMode.value === "refreshed" &&
+      !isWindowDynamicBackdrop(refreshed.value.backdrop)
+    ) {
+      refreshed.value = patchRefreshedSlots(refreshed.value, { backdrop: "winter" });
+    }
     if (backgroundMode.value === "image") {
       await refreshImageBrightness();
     }
@@ -407,8 +549,11 @@ export const useThemeStore = defineStore("theme", () => {
 
   async function applyRefreshedPreset(presetId: RefreshedPresetId) {
     refreshed.value = applyBuiltinPresetToSetting(refreshed.value, presetId);
-    if (backgroundMode.value !== "refreshed") {
-      backgroundMode.value = "refreshed";
+    backgroundMode.value = resolveBackgroundModeForBackdrop(refreshed.value.backdrop);
+    colorfulProgressBar.value = refreshed.value.progressStyle === "colorful";
+    accentColor.value = normalizeHexColor(refreshed.value.tint, DEFAULT_ACCENT_COLOR);
+    if (backgroundMode.value === "image") {
+      await refreshImageBrightness();
     }
     applyRuntimeTheme();
     await persist();
@@ -416,8 +561,17 @@ export const useThemeStore = defineStore("theme", () => {
 
   async function updateRefreshedSlots(patch: Partial<RefreshedThemeSlots>) {
     refreshed.value = patchRefreshedSlots(refreshed.value, patch);
-    if (backgroundMode.value !== "refreshed") {
-      backgroundMode.value = "refreshed";
+    if (patch.backdrop !== undefined) {
+      backgroundMode.value = resolveBackgroundModeForBackdrop(refreshed.value.backdrop);
+    }
+    if (patch.progressStyle !== undefined) {
+      colorfulProgressBar.value = refreshed.value.progressStyle === "colorful";
+    }
+    if (patch.tint !== undefined) {
+      accentColor.value = normalizeHexColor(refreshed.value.tint, DEFAULT_ACCENT_COLOR);
+    }
+    if (backgroundMode.value === "image" && patch.backdrop === "image") {
+      await refreshImageBrightness();
     }
     applyRuntimeTheme();
     await persist();
@@ -473,15 +627,42 @@ export const useThemeStore = defineStore("theme", () => {
   }
 
   async function saveCustomRefreshedPreset(name?: string) {
-    refreshed.value = saveCustomPresetToSetting(refreshed.value, name);
+    refreshed.value = saveCustomPresetToSetting(
+      refreshed.value,
+      name,
+      Date.now(),
+      buildCurrentWindowExtras()
+    );
     applyRuntimeTheme();
     await persist();
   }
 
+  async function updateCustomRefreshedPreset(presetId: string) {
+    refreshed.value = updateCustomPresetInSetting(
+      refreshed.value,
+      presetId,
+      buildCurrentWindowExtras()
+    );
+    applyRuntimeTheme();
+    await persist();
+  }
+
+  async function renameCustomRefreshedPreset(presetId: string, nextName: string) {
+    refreshed.value = renameCustomPresetInSetting(refreshed.value, presetId, nextName);
+    await persist();
+  }
+
   async function applyCustomRefreshedPreset(presetId: string) {
+    const target = refreshed.value.customPresets.find((item) => item.id === presetId);
     refreshed.value = applyCustomPresetToSetting(refreshed.value, presetId);
-    if (backgroundMode.value !== "refreshed") {
-      backgroundMode.value = "refreshed";
+    applyWindowExtras(target?.extras);
+    backgroundMode.value = resolveBackgroundModeForBackdrop(refreshed.value.backdrop);
+    colorfulProgressBar.value = refreshed.value.progressStyle === "colorful";
+    if (!target?.extras?.accentColor) {
+      accentColor.value = normalizeHexColor(refreshed.value.tint, DEFAULT_ACCENT_COLOR);
+    }
+    if (backgroundMode.value === "image") {
+      await refreshImageBrightness();
     }
     applyRuntimeTheme();
     await persist();
@@ -499,6 +680,9 @@ export const useThemeStore = defineStore("theme", () => {
       ...createDefaultRefreshedSetting(),
       customPresets,
     };
+    backgroundMode.value = resolveBackgroundModeForBackdrop(refreshed.value.backdrop);
+    colorfulProgressBar.value = refreshed.value.progressStyle === "colorful";
+    accentColor.value = normalizeHexColor(refreshed.value.tint, DEFAULT_ACCENT_COLOR);
     applyRuntimeTheme();
     await persist();
   }
@@ -611,14 +795,42 @@ export const useThemeStore = defineStore("theme", () => {
     await persist();
   }
 
-  async function saveCustomMainPlayerPreset(name?: string) {
-    mainPlayerTheme.value = saveMainPlayerCustomPreset(mainPlayerTheme.value, name);
+  async function saveCustomMainPlayerPreset(name?: string, extraInput?: MainPlayerPresetExtras) {
+    mainPlayerTheme.value = saveMainPlayerCustomPreset(
+      mainPlayerTheme.value,
+      name,
+      Date.now(),
+      extraInput
+    );
     await persist();
   }
 
-  async function applyCustomMainPlayerPreset(presetId: string) {
+  async function updateCustomMainPlayerPreset(
+    presetId: string,
+    extraInput?: MainPlayerPresetExtras
+  ) {
+    mainPlayerTheme.value = updateMainPlayerCustomPreset(
+      mainPlayerTheme.value,
+      presetId,
+      extraInput
+    );
+    await persist();
+  }
+
+  async function renameCustomMainPlayerPreset(presetId: string, nextName: string) {
+    mainPlayerTheme.value = renameMainPlayerCustomPreset(
+      mainPlayerTheme.value,
+      presetId,
+      nextName
+    );
+    await persist();
+  }
+
+  async function applyCustomMainPlayerPreset(presetId: string): Promise<MainPlayerPresetExtras | undefined> {
+    const target = mainPlayerTheme.value.customPresets.find((item) => item.id === presetId);
     mainPlayerTheme.value = applyMainPlayerCustomPreset(mainPlayerTheme.value, presetId);
     await persist();
+    return target?.extras;
   }
 
   async function deleteCustomMainPlayerPreset(presetId: string) {
@@ -713,6 +925,20 @@ export const useThemeStore = defineStore("theme", () => {
     });
     backgroundMode.value = migration.backgroundMode;
     refreshed.value = migration.refreshed;
+    // 旧版用户若处于纯色/图片模式但 refreshed.backdrop 仍为旧动态值，自动对齐到模块化 backdrop 槽位
+    if (backgroundMode.value === "color" && refreshed.value.backdrop !== "color") {
+      refreshed.value = { ...refreshed.value, backdrop: "color" };
+    } else if (backgroundMode.value === "image" && refreshed.value.backdrop !== "image") {
+      refreshed.value = { ...refreshed.value, backdrop: "image" };
+    }
+    if (
+      colorfulProgressBar.value &&
+      refreshed.value.progressStyle === "classic"
+    ) {
+      refreshed.value = { ...refreshed.value, progressStyle: "colorful" };
+    } else if (refreshed.value.progressStyle === "colorful") {
+      colorfulProgressBar.value = true;
+    }
     refreshedDefaultMigrationVersion.value = migration.migrationVersion;
     mainPlayerTheme.value = normalizeMainPlayerThemeSetting(theme?.mainPlayerTheme);
     perfPanelEnabled.value = Boolean(theme?.perfPanelEnabled);
@@ -763,11 +989,12 @@ export const useThemeStore = defineStore("theme", () => {
       refreshedBackdrop: refreshed.value.backdrop,
       refreshedBarSurface: refreshed.value.barSurface,
       refreshedBarButtonMaterial: refreshed.value.barButtonMaterial,
+      refreshedImageMask: refreshed.value.imageMask,
     });
   }
 
   async function persist() {
-    await electronAPI.setSetting(THEME_SETTING_KEY, {
+    const payload = cloneForIpc({
       mode: mode.value,
       accentColor: normalizeHexColor(accentColor.value, DEFAULT_ACCENT_COLOR),
       followSongAccent: followSongAccent.value,
@@ -790,7 +1017,12 @@ export const useThemeStore = defineStore("theme", () => {
       refreshedDefaultMigrationVersion: refreshedDefaultMigrationVersion.value,
       mainPlayerTheme: mainPlayerTheme.value,
       perfPanelEnabled: perfPanelEnabled.value,
-    }, 1);
+    });
+    try {
+      await electronAPI.setSetting(THEME_SETTING_KEY, payload, 1);
+    } catch (error) {
+      void electronAPI.reportError?.(error, { scope: "theme", action: "persist" });
+    }
   }
 
   function setupSystemListener() {
@@ -877,8 +1109,17 @@ export const useThemeStore = defineStore("theme", () => {
     backgroundBrightness,
     refreshed,
     isRefreshedMode,
+    hasWindowDynamicBackdrop,
+    hasWindowWeather,
+    hasWindowThemeProgress,
+    hasWindowBarGlassFx,
+    hasWindowCanvasEngine,
+    needsWindowGlassFilters,
     mainPlayerTheme,
     isMainPlayerRefreshed,
+    hasMainPlayerDynamicBackdrop,
+    hasMainPlayerCanvasEngine,
+    needsMainPlayerGlassFilters,
     perfPanelEnabled,
     effectiveAccentColor,
     imageIsDark,
@@ -889,6 +1130,8 @@ export const useThemeStore = defineStore("theme", () => {
     updateRefreshedSlots,
     updateRefreshedOptions,
     saveCustomRefreshedPreset,
+    updateCustomRefreshedPreset,
+    renameCustomRefreshedPreset,
     applyCustomRefreshedPreset,
     deleteCustomRefreshedPreset,
     resetRefreshedSetting,
@@ -897,6 +1140,8 @@ export const useThemeStore = defineStore("theme", () => {
     updateMainPlayerSlots,
     updateMainPlayerOptions,
     saveCustomMainPlayerPreset,
+    updateCustomMainPlayerPreset,
+    renameCustomMainPlayerPreset,
     applyCustomMainPlayerPreset,
     deleteCustomMainPlayerPreset,
     resetMainPlayerTheme,

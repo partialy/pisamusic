@@ -325,6 +325,11 @@ type UpdaterState = {
   simulated?: boolean;
   backupDownloadAvailable?: boolean;
   downloadRoute?: UpdaterDownloadRoute | null;
+  appName?: string;
+  appIconUrl?: string;
+  previewImages?: string[];
+  officialUrl?: string;
+  updateTime?: string;
 };
 
 type Announcement = import("./announcement").Announcement;
@@ -1400,7 +1405,7 @@ type ElectronIpcApi = {
   getClientLogStats: (legacy?:boolean) => Promise<import("./clientLogs").ClientLogStats>;
   listClientLogs: (query?:import("./clientLogs").ClientLogQuery) => Promise<import("./clientLogs").ClientLogPage>;
   uploadClientLogs: () => Promise<import("./clientLogs").ClientLogUploadResult>;
-  clearClientLogs: (category?:import("./clientLogs").ClientLogCategory,legacy?:boolean) => Promise<import("./clientLogs").ClientLogStats>;
+  clearClientLogs: () => Promise<import("./clientLogs").ClientLogStats>;
   getClientLogDetail:(id:string,legacy?:boolean)=>Promise<import("./clientLogs").ClientLogRow|null>;
   getClientLogTrace:(id:string,legacy?:boolean)=>Promise<import("./clientLogs").ClientLogPage>;
   uploadClientLogTrace:(id:string)=>Promise<import("./clientLogs").ClientLogUploadResult>;
@@ -1544,6 +1549,19 @@ type ElectronIpcApi = {
     item: import("./artist").FavoriteArtistItem | null;
   }>;
   onFavoriteArtistsChanged: (callback: () => void) => () => void;
+  getThirdPartyFavoriteSummaries: () => Promise<import("./thirdPartyFavorites").ThirdPartyFavoriteSummary[]>;
+  getThirdPartyFavoriteSnapshot: (
+    source: import("./thirdPartyFavorites").ThirdPartyFavoriteSource,
+  ) => Promise<import("./thirdPartyFavorites").ThirdPartyFavoriteSnapshot>;
+  refreshThirdPartyFavoritesIfDue: (
+    source: import("./thirdPartyFavorites").ThirdPartyFavoriteSource,
+  ) => Promise<import("./thirdPartyFavorites").ThirdPartyFavoriteRefreshOutcome>;
+  refreshThirdPartyFavoritesNow: (
+    source: import("./thirdPartyFavorites").ThirdPartyFavoriteSource,
+  ) => Promise<import("./thirdPartyFavorites").ThirdPartyFavoriteRefreshOutcome>;
+  onThirdPartyFavoritesChanged: (
+    callback: (source: import("./thirdPartyFavorites").ThirdPartyFavoriteSource | "all") => void,
+  ) => () => void;
   getQaPublicList: (
     query?: import("./qa").QaListQuery,
   ) => Promise<import("./qa").QaPaginatedList<import("./qa").QaPublicListItem>>;

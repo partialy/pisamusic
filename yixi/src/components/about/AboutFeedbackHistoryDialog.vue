@@ -179,6 +179,7 @@ import { ref, watch, nextTick } from "vue";
 import { NAlert, NButton, NEmpty, NIcon, NImage, NImageGroup, NModal, NSpin, NTag } from "naive-ui";
 import { ArrowLeft, RefreshCw } from "lucide-vue-next";
 import { useFeedbackUnreadStore } from "@/store/feedbackUnread";
+import electronAPI from "@/utils/electron";
 
 defineOptions({ name: "AboutFeedbackHistoryDialog" });
 
@@ -254,7 +255,7 @@ async function loadList(reset: boolean) {
   if (reset) void sync(false, true);
   try {
     const offset = reset ? 0 : items.value.length;
-    const res = await window.electronAPI.listFeedback({ offset, limit: PAGE_LIMIT });
+    const res = await electronAPI.listFeedback({ offset, limit: PAGE_LIMIT });
     if (!current(expected) || request !== listRequest) return;
     const rows = res.list.map(applyConfirmed);
     items.value = reset ? rows : [...items.value, ...rows];
@@ -289,7 +290,7 @@ async function openDetail(item: FeedbackItem) {
   if (!isCurrentDetail()) return;
   void confirmOpenedReply(item, expected);
   try {
-    const fetched = await window.electronAPI.getFeedbackDetail(item.id);
+    const fetched = await electronAPI.getFeedbackDetail(item.id);
     if (isCurrentDetail()) {
       detail.value = applyConfirmed(fetched);
       items.value = items.value.map(row => row.id === fetched.id ? applyConfirmed(fetched) : row);
@@ -341,7 +342,7 @@ function backToList() {
 
 async function loadTypeLabels() {
   try {
-    const config = await window.electronAPI.getFeedbackFormConfig();
+    const config = await electronAPI.getFeedbackFormConfig();
     const next: Record<string, string> = {};
     for (const item of config?.types ?? []) {
       if (item.value) next[item.value] = item.label || item.value;

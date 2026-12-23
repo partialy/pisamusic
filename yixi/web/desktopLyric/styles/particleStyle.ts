@@ -3,6 +3,7 @@ import type {
   DesktopLyricParticleDensity,
   DesktopLyricSettingV2,
 } from "../../../src/types/desktopLyric";
+import { drawSoftMaskedRow, type SoftMaskBand } from "../../../src/lyricStyles/defaultLyricDrawing";
 import type { SecondaryLineStyle } from "../secondaryLyric";
 import {
   applyDefaultShadow,
@@ -46,6 +47,15 @@ export class ParticleLyricRenderer extends DesktopLyricCanvasBase {
   private sampleCtx: CanvasRenderingContext2D | null = null;
   private particlePools = new Map<number, LineParticlePool>();
   private poolSignature = "";
+
+  protected override supportsLineTransition(): boolean {
+    // 粒子样式自带入场聚合与退场涣散，关闭通用弹簧切行避免双重叠加闪烁
+    return false;
+  }
+
+  protected override hasContinuousAnimation(): boolean {
+    return true;
+  }
 
   protected override getEmptyColor(): string {
     return this.setting.styles.particle.unlitColor;
@@ -262,27 +272,60 @@ export class ParticleLyricRenderer extends DesktopLyricCanvasBase {
       ctx.fillText(layout.text, 0, baselineY);
 
       if (litX > 0.5) {
-        const grad = ctx.createLinearGradient(0, 0, Math.max(1, layout.totalWidth), 0);
-        grad.addColorStop(0, style.colorStart);
-        grad.addColorStop(1, style.colorEnd);
-
-        ctx.beginPath();
-        ctx.rect(-12, 0, litX + 12, this.cssHeight);
-        ctx.clip();
-        strokeOutlineIfEnabled(ctx, this.setting, style.colorStart, layout.text, 0, baselineY);
-        ctx.shadowColor = style.colorEnd;
-        ctx.shadowBlur = 12;
-        ctx.fillStyle = grad;
-        ctx.fillText(layout.text, 0, baselineY);
+        const drawLitText = (targetCtx: CanvasRenderingContext2D) => {
+          targetCtx.font = buildFontString(this.setting);
+          targetCtx.textBaseline = "alphabetic";
+          targetCtx.textAlign = "left";
+          const grad = targetCtx.createLinearGradient(0, 0, Math.max(1, layout.totalWidth), 0);
+          grad.addColorStop(0, style.colorStart);
+          grad.addColorStop(1, style.colorEnd);
+          strokeOutlineIfEnabled(targetCtx, this.setting, style.colorStart, layout.text, 0, baselineY);
+          targetCtx.shadowColor = style.colorEnd;
+          targetCtx.shadowBlur = 12;
+          targetCtx.fillStyle = grad;
+          targetCtx.fillText(layout.text, 0, baselineY);
+        };
+        const scratch = this.ensureScratchCanvas();
+        const fadeWidth = Math.max(16, this.setting.fontSize * 0.65);
+        if (scratch && litX < layout.totalWidth - 0.5) {
+          const padX = Math.max(fadeWidth * 0.6, this.setting.fontSize * 0.5);
+          const band: SoftMaskBand = {
+            left: -padX,
+            top: baselineY - this.setting.fontSize * 1.5,
+            width: layout.totalWidth + padX * 2,
+            height: this.setting.fontSize * 2.5,
+          };
+          drawSoftMaskedRow(
+            ctx,
+            scratch,
+            0,
+            this.dpr,
+            litX,
+            fadeWidth,
+            band,
+            drawLitText,
+            this.cameraX,
+            0,
+          );
+        } else {
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(-12, 0, litX + 12, this.cssHeight);
+          ctx.clip();
+          drawLitText(ctx);
+          ctx.restore();
+        }
       }
       ctx.restore();
     }
 
-    // 2) 粒子聚散层
+    // 2) 粒子聚散层（单次 save/restore + 最小化 fillStyle 切换，大幅降低 fine 密度开销）
     const particleGatherAlpha = gatherRaw < 1 ? 1 - Math.max(0, (gatherRaw - 0.72) / 0.28) : 0;
     const particleDisperseAlpha = disperseRaw > 0 ? 1 - easeInCubic(disperseRaw) : 0;
 
     if (particleGatherAlpha > 0.01 || particleDisperseAlpha > 0.01) {
+      ctx.save();
+      let lastFill = "";
       for (const pt of particles) {
         let x = pt.tx;
         let y = pt.ty;
@@ -307,25 +350,29 @@ export class ParticleLyricRenderer extends DesktopLyricCanvasBase {
         if (alpha <= 0.02) continue;
 
         const isLit = pt.tx <= litX;
-        ctx.save();
-        ctx.globalAlpha = isLit ? alpha : alpha * 0.72;
-        ctx.fillStyle = isLit
+        const fill = isLit
           ? pt.tone > 0.68
             ? "#ffffff"
             : pt.tone > 0.34
               ? style.colorEnd
               : style.colorStart
           : style.unlitColor;
+        if (fill !== lastFill) {
+          ctx.fillStyle = fill;
+          lastFill = fill;
+        }
+        ctx.globalAlpha = isLit ? alpha : alpha * 0.72;
         const s = Math.max(1, size);
         ctx.fillRect(x - s * 0.5, y - s * 0.5, s, s);
-        ctx.restore();
       }
+      ctx.restore();
     }
 
     // 3) 演唱中飘散星尘
     if (style.showAmbientSparks && textAlpha > 0.5 && disperseRaw === 0) {
       const sparkCount = isWordMode ? 12 : 8;
       const midY = baselineY - this.setting.fontSize * 0.35;
+      ctx.save();
       for (let i = 0; i < sparkCount; i++) {
         const life = (elapsedInLine * 0.0014 + i * 0.17) % 1;
         const anchorX = isWordMode
@@ -336,13 +383,12 @@ export class ParticleLyricRenderer extends DesktopLyricCanvasBase {
         const py = anchorY - life * 24;
         const pAlpha = Math.sin(life * Math.PI) * 0.72 * textAlpha;
 
-        ctx.save();
         ctx.globalAlpha = pAlpha;
         ctx.fillStyle = i % 2 === 0 ? style.colorEnd : style.colorStart;
         const s = 2.2 * (1 - life * 0.4);
         ctx.fillRect(px - s * 0.5, py - s * 0.5, s, s);
-        ctx.restore();
       }
+      ctx.restore();
     }
 
     ctx.restore();

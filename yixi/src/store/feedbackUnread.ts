@@ -1,6 +1,7 @@
 import { computed, readonly, ref, watch } from "vue";
 import { useUserStore } from "./user";
 import { FeedbackReadState } from "./feedbackReadState";
+import electronAPI from "@/utils/electron";
 
 type FeedbackItem = Awaited<ReturnType<ElectronIpc["getFeedbackDetail"]>>;
 const total = ref(0);
@@ -37,7 +38,7 @@ export function useFeedbackUnreadStore() {
     const revision = state.revision;
     if (!current(expected)) return null;
     try {
-      const data = await window.electronAPI.takeUnreadFeedbackReplies(consume, fresh);
+      const data = await electronAPI.takeUnreadFeedbackReplies(consume, fresh);
       if (!data || !current(expected)) return null;
       if (!state.replace(revision, data.total, data.items.map(item => item.id))) return null;
       total.value = state.total;
@@ -59,10 +60,10 @@ export function useFeedbackUnreadStore() {
     if (existing) return existing;
     const task = (async () => {
       try {
-        const marked = await window.electronAPI.markFeedbackRepliesRead({ ids: [item.id] });
+        const marked = await electronAPI.markFeedbackRepliesRead({ ids: [item.id] });
         if (!current(expected)) return false;
         if (marked === 0) {
-          const detail = await window.electronAPI.getFeedbackDetail(item.id);
+          const detail = await electronAPI.getFeedbackDetail(item.id);
           if (!current(expected) || !detail.replyRead || detail.repliedAt !== item.repliedAt) return false;
         } else if (marked !== 1) {
           return false;

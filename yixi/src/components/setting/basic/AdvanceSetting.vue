@@ -138,6 +138,7 @@ import { useSettingsDialog } from "@/composables/useSettingsDialog";
 import { useRuntimeConfigStore } from "@/store/runtimeConfig";
 import ClientLogSection from "./ClientLogSection.vue";
 import CustomSourceSettings from "@/components/customSource/CustomSourceSettings.vue";
+import electronAPI from "@/utils/electron";
 
 type NetworkErrorRecordSummary = {
   id: number;
@@ -312,7 +313,7 @@ async function loadPage(page: number) {
   if (!isDev.value) return;
   loading.value = true;
   try {
-    pageData.value = await window.electronAPI.listNetworkErrors({
+    pageData.value = await electronAPI.listNetworkErrors({
       page,
       pageSize: pageData.value.pageSize,
     });
@@ -326,7 +327,7 @@ async function handlePageChange(page: number) {
 }
 
 async function openDetail(id: number) {
-  detail.value = await window.electronAPI.getNetworkErrorDetail(id);
+  detail.value = await electronAPI.getNetworkErrorDetail(id);
   detailVisible.value = Boolean(detail.value);
 }
 
@@ -334,7 +335,7 @@ async function handleExportSelect(key: string | number) {
   if (key !== "10" && key !== "100") return;
   exporting.value = true;
   try {
-    const result = await window.electronAPI.exportNetworkErrors(Number(key) as 10 | 100);
+    const result = await electronAPI.exportNetworkErrors(Number(key) as 10 | 100);
     if (!result.exported) return;
     window.$notification?.success({
       title: "导出完成",

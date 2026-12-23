@@ -130,7 +130,7 @@
         <span class="time-label current-time">{{ formatDuration(currentTime) }}</span>
         <div class="slider-wrapper">
           <MainPlayerThemeProgress
-            v-if="themeStore.isMainPlayerRefreshed"
+            v-if="themeStore.mainPlayerTheme.progressStyle !== 'classic'"
             :current-time="currentTime"
             :duration="duration"
             @seek="handleSeek"

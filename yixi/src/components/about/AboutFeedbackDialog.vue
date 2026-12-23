@@ -85,6 +85,7 @@ import { useFeedbackHistoryDialog } from "@/composables/useFeedbackHistoryDialog
 import { useFeedbackLoginGate } from "@/composables/useFeedbackLoginGate";
 import { openImageEditor } from "@/components/imageEditor/useImageEditor";
 import { formatFileSize } from "@/utils/formatFileSize";
+import electronAPI from "@/utils/electron";
 
 defineOptions({ name: "AboutFeedbackDialog" });
 
@@ -165,7 +166,7 @@ watch(
 
 async function refreshConfig() {
   try {
-    const remote = await window.electronAPI.getFeedbackFormConfig();
+    const remote = await electronAPI.getFeedbackFormConfig();
     if (remote?.types?.length) {
       config.value = remote;
     }
@@ -298,7 +299,7 @@ async function doSubmit() {
   }
   submitting.value = true;
   try {
-    const result=await window.electronAPI.submitFeedback({
+    const result=await electronAPI.submitFeedback({
       includeDiagnosticLogs:includeDiagnosticLogs.value,
       feedback_type: feedbackType.value,
       description: text,
@@ -314,7 +315,7 @@ async function doSubmit() {
     window.$message?.error(getUserErrorMessage(error));
     // 服务端可能刚调整过表单限制，强制刷新一次配置后让用户重试（草稿保留）
     await refreshConfig();
-    void window.electronAPI.reportError(error, {
+    void electronAPI.reportError(error, {
       scope: "about",
       action: "submitFeedback",
     });

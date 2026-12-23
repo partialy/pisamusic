@@ -1,24 +1,61 @@
+import type { PlayerBackgroundConfig } from "@/playerBackground/backgroundConfig";
 import type {
   RefreshedButtonMaterial,
-  RefreshedPresetId,
   RefreshedProgressStyle,
   RefreshedTargetFps,
   RefreshedWeatherEffect,
 } from "./types";
 
 export type MainPlayerAppearanceMode = "classic" | "refreshed";
-export type MainPlayerBackdropId = "winter" | "rainy" | "water" | "planet" | "rainy-sea" | "classic" | "image";
-export type MainPlayerPresetId = RefreshedPresetId | "rainy-sea";
+export type MainPlayerBackdropId =
+  | "winter"
+  | "rainy"
+  | "water"
+  | "planet"
+  | "rainy-sea"
+  | "flow"
+  | "dynamic"
+  | "classic"
+  | "image";
+export type MainPlayerPresetId =
+  | "winter"
+  | "rainy"
+  | "rainy-sea"
+  | "water"
+  | "planet"
+  | "cover-flow";
 export type MainPlayerPlanetThumbShape = "saturn" | "moon" | "sun" | "star" | "comet" | "nebula";
 export type MainPlayerCoverFrameStyle = "frosted" | "liquid";
+export type MainPlayerProgressStyle = Exclude<RefreshedProgressStyle, "colorful">;
 
 export interface MainPlayerThemeSlots {
   backdrop: MainPlayerBackdropId;
   particles: RefreshedWeatherEffect;
-  progressStyle: RefreshedProgressStyle;
+  progressStyle: MainPlayerProgressStyle;
   planetThumb: MainPlayerPlanetThumbShape;
   buttonMaterial: RefreshedButtonMaterial;
   tint: string;
+}
+
+/** 主播放器自定义套装附带的细项参数快照（可选，向后兼容旧版仅保存 slots 的记录） */
+export interface MainPlayerPresetExtras {
+  targetFps?: RefreshedTargetFps;
+  backdropFps?: RefreshedTargetFps;
+  progressFps?: RefreshedTargetFps;
+  density?: number;
+  speed?: number;
+  mouseField?: boolean;
+  pauseFreeze?: boolean;
+  rainySeaLightningEnabled?: boolean;
+  rainySeaWindEnabled?: boolean;
+  rainySeaWindAngleDeg?: number;
+  rainySeaDropScale?: number;
+  rainySeaForegroundRain?: boolean;
+  coverFrameStyle?: MainPlayerCoverFrameStyle;
+  /** 封面流光 / 动态背景 / 图片背景的独立参数快照 */
+  backgroundImage?: Partial<PlayerBackgroundConfig["image"]>;
+  backgroundFlow?: Partial<PlayerBackgroundConfig["flow"]>;
+  backgroundDynamic?: Partial<PlayerBackgroundConfig["dynamic"]>;
 }
 
 export interface MainPlayerBuiltinPreset extends MainPlayerThemeSlots {
@@ -31,11 +68,12 @@ export interface CustomMainPlayerPreset {
   id: string;
   name: string;
   slots: MainPlayerThemeSlots;
+  extras?: MainPlayerPresetExtras;
   createdAt: number;
 }
 
 export interface MainPlayerThemeSetting extends MainPlayerThemeSlots {
-  /** 独立于业务界面的外观模式：经典（复用现有背景/进度/按钮）或焕新 */
+  /** 向后兼容字段；模块化收编后始终走统一渲染管线 */
   mode: MainPlayerAppearanceMode;
   /** 内置套装 id / "custom" / "custom:<ts>" */
   activePresetId: string;
@@ -65,6 +103,6 @@ export interface MainPlayerThemeSetting extends MainPlayerThemeSlots {
   rainySeaForegroundRain: boolean;
   /** 主播放器大封面外框材质（默认磨砂，可选高透液态玻璃） */
   coverFrameStyle: MainPlayerCoverFrameStyle;
-  /** 主播放器独立个人自定义搭配列表 */
+  /** 主播放器独立个人自定义搭配列表（最多 12 套） */
   customPresets: CustomMainPlayerPreset[];
 }

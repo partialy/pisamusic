@@ -8,11 +8,20 @@ import {
   getDefaultDesktopLyricSetting,
   normalizeDesktopLyricSetting,
 } from "../../../src/desktopLyric/desktopLyricDefaults";
-import { computeCameraTargetX, smoothCamera } from "../lyricAnimation";
+import {
+  computeCameraTargetX,
+  DesktopCameraSpring,
+  DesktopLineTransitionSpring,
+} from "../lyricAnimation";
 import { findLineIndex } from "../lyricLayout";
 import { createPlaybackClock, type PlaybackClock } from "../playbackClock";
-import { FrameRateLimiter } from "../frameScheduler";
+import { computeStaticIdleWakeDelayMs, FrameRateLimiter } from "../frameScheduler";
 import { DesktopOutroCanvasHelper } from "../../../src/lyricStyles/lyricOutroEffect";
+import type { PlayerEffectStyleId } from "../../../src/lyricStyles/playerLyricConfig";
+import {
+  drawSecondaryLyricEffect,
+  type SecondaryLyricLayout,
+} from "../../../src/lyricStyles/secondaryLyricEffects";
 import {
   buildDesktopLyricInterludes,
   drawDesktopInterludeDots,
@@ -20,6 +29,7 @@ import {
   type DesktopLyricInterlude,
 } from "../interludeDots";
 import {
+  buildDesktopSecondaryLayout,
   computeAlignedLineProgress,
   computeDualLineVerticalMetrics,
   drawDesktopSecondaryLine,
@@ -248,20 +258,36 @@ export abstract class DesktopLyricCanvasBase implements IDesktopLyricRenderer {
   protected lyric: DesktopLyricPayload;
 
   protected cachedLayouts = new Map<number, AlignedLineLayout>();
+  private secondaryLayoutCache = new Map<string, SecondaryLyricLayout>();
+  private scratchCanvas: HTMLCanvasElement | null = null;
   protected interludes: DesktopLyricInterlude[] = [];
   private outroHelper = new DesktopOutroCanvasHelper();
+  private transitionSpring = new DesktopLineTransitionSpring();
+  private cameraSpring = new DesktopCameraSpring();
   protected cssWidth = 800;
   protected cssHeight = 120;
   protected dpr = 1;
 
   protected currentLineIndex = -1;
+  private previousLineSnapshot: {
+    lineIndex: number;
+    posMs: number;
+    elapsedInLine: number;
+    lineDuration: number;
+    cameraX: number;
+    isWordMode: boolean;
+    secondaryText: string;
+    secondaryProgress: number;
+  } | null = null;
   protected lineEnteredAtMs = 0;
   protected cameraX = 0;
   protected lastFrameTime = 0;
   protected rafId: number | null = null;
   protected renderRafId: number | null = null;
+  private wakeTimerId: ReturnType<typeof setTimeout> | null = null;
   private frameLimiter = new FrameRateLimiter();
   protected isPlaying = false;
+  private pendingSnap = false;
   protected disposed = false;
 
   constructor(canvas: HTMLCanvasElement, liveRegion: HTMLElement) {
@@ -277,10 +303,15 @@ export abstract class DesktopLyricCanvasBase implements IDesktopLyricRenderer {
     this.lyric = payload ?? { kind: "line", lines: [] };
     this.interludes = buildDesktopLyricInterludes(this.lyric);
     this.cachedLayouts.clear();
+    this.secondaryLayoutCache.clear();
     this.outroHelper.reset();
     this.currentLineIndex = -1;
+    this.previousLineSnapshot = null;
+    this.transitionSpring.snap();
+    this.cameraSpring.snap(0);
     this.lineEnteredAtMs = 0;
     this.cameraX = 0;
+    this.pendingSnap = true;
     this.onLyricChanged();
     this.frameLimiter.reset();
     this.ensureActiveRender();
@@ -295,6 +326,7 @@ export abstract class DesktopLyricCanvasBase implements IDesktopLyricRenderer {
       prev.fontWeight !== this.setting.fontWeight
     ) {
       this.cachedLayouts.clear();
+      this.secondaryLayoutCache.clear();
       this.outroHelper.reset();
     }
     this.onSettingChanged(prev, this.setting);
@@ -304,7 +336,11 @@ export abstract class DesktopLyricCanvasBase implements IDesktopLyricRenderer {
   }
 
   syncClock(clock: DesktopLyricClockSync): void {
-    this.clock.sync(clock, performance.now());
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    const hardSync = this.clock.sync(clock, now);
+    if (hardSync) {
+      this.pendingSnap = true;
+    }
     const wasPlaying = this.isPlaying;
     this.isPlaying = Boolean(clock.isPlaying);
 
@@ -315,7 +351,10 @@ export abstract class DesktopLyricCanvasBase implements IDesktopLyricRenderer {
       this.requestRender();
     } else if (!this.isPlaying && clock.discontinuity) {
       this.requestRender();
-    } else if (this.isPlaying && (clock.discontinuity || this.rafId === null)) {
+    } else if (
+      this.isPlaying &&
+      (clock.discontinuity || (this.rafId === null && this.wakeTimerId === null))
+    ) {
       this.frameLimiter.reset();
       this.startLoop();
     }
@@ -336,6 +375,7 @@ export abstract class DesktopLyricCanvasBase implements IDesktopLyricRenderer {
     }
 
     this.cachedLayouts.clear();
+    this.secondaryLayoutCache.clear();
     this.outroHelper.reset();
     this.onResized();
     this.frameLimiter.reset();
@@ -350,8 +390,57 @@ export abstract class DesktopLyricCanvasBase implements IDesktopLyricRenderer {
       this.renderRafId = null;
     }
     this.cachedLayouts.clear();
+    this.secondaryLayoutCache.clear();
     this.outroHelper.dispose();
+    if (this.scratchCanvas) {
+      this.scratchCanvas.width = 0;
+      this.scratchCanvas.height = 0;
+      this.scratchCanvas = null;
+    }
     this.onDisposed();
+  }
+
+  protected ensureScratchCanvas(): HTMLCanvasElement | null {
+    if (typeof document === "undefined") return null;
+    if (!this.scratchCanvas) {
+      this.scratchCanvas = document.createElement("canvas");
+    }
+    const w = Math.max(1, Math.round(this.cssWidth * this.dpr));
+    const h = Math.max(1, Math.round(this.cssHeight * this.dpr));
+    if (this.scratchCanvas.width !== w || this.scratchCanvas.height !== h) {
+      this.scratchCanvas.width = w;
+      this.scratchCanvas.height = h;
+    }
+    return this.scratchCanvas;
+  }
+
+  protected supportsLineTransition(): boolean {
+    return true;
+  }
+
+  protected getSecondaryEffectStyleId(): PlayerEffectStyleId | null {
+    return null;
+  }
+
+  protected hasContinuousAnimation(_params: {
+    posMs: number;
+    elapsedInLine: number;
+    lineDuration: number;
+    layout: AlignedLineLayout;
+    isWordMode: boolean;
+  }): boolean {
+    return false;
+  }
+
+  protected computeTargetCameraX(
+    layout: AlignedLineLayout,
+    posMs: number,
+    _elapsedInLine: number,
+    isWordMode: boolean,
+    activeInterlude: boolean,
+  ): number {
+    const focusX = activeInterlude ? 0 : this.computeFocusX(layout, posMs, isWordMode);
+    return computeCameraTargetX(layout.totalWidth, this.cssWidth, focusX);
   }
 
   protected onLyricChanged(): void {}
@@ -408,9 +497,26 @@ export abstract class DesktopLyricCanvasBase implements IDesktopLyricRenderer {
     return posMs > layout.endTimeMs ? layout.totalWidth : 0;
   }
 
+  private clearWakeTimer(): void {
+    if (this.wakeTimerId === null) return;
+    clearTimeout(this.wakeTimerId);
+    this.wakeTimerId = null;
+  }
+
+  private scheduleWake(delayMs: number): void {
+    this.clearWakeTimer();
+    this.wakeTimerId = setTimeout(() => {
+      this.wakeTimerId = null;
+      if (!this.disposed && this.isPlaying) {
+        this.startLoop();
+      }
+    }, delayMs);
+  }
+
   private ensureActiveRender(): void {
     if (this.disposed) return;
     if (this.isPlaying) {
+      this.clearWakeTimer();
       if (this.rafId === null) {
         this.startLoop();
       }
@@ -421,6 +527,7 @@ export abstract class DesktopLyricCanvasBase implements IDesktopLyricRenderer {
 
   private startLoop(): void {
     if (this.disposed) return;
+    this.clearWakeTimer();
     this.frameLimiter.reset();
     if (this.renderRafId !== null) {
       cancelAnimationFrame(this.renderRafId);
@@ -432,6 +539,7 @@ export abstract class DesktopLyricCanvasBase implements IDesktopLyricRenderer {
   }
 
   private stopLoop(): void {
+    this.clearWakeTimer();
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
@@ -450,19 +558,138 @@ export abstract class DesktopLyricCanvasBase implements IDesktopLyricRenderer {
 
   private tick(frameNow: number): void {
     if (this.disposed) return;
+    let wakeDelayMs: number | null = null;
     if (this.frameLimiter.shouldDraw(frameNow)) {
-      this.draw(frameNow);
+      wakeDelayMs = this.draw(frameNow);
     }
     if (!this.isPlaying) {
       this.rafId = null;
       return;
     }
-    if (!this.lyric.lines || this.lyric.lines.length === 0) {
-      // 无歌词时暂停循环，等待 setLyric 重新唤醒
+    if (wakeDelayMs === 0) {
       this.rafId = null;
       return;
     }
+    if (wakeDelayMs !== null && wakeDelayMs > 0) {
+      this.rafId = null;
+      this.scheduleWake(wakeDelayMs / this.clock.getPlaybackRate());
+      return;
+    }
     this.rafId = requestAnimationFrame((now) => this.tick(now));
+  }
+
+  private getSecondaryLayout(
+    lineIndex: number,
+    text: string,
+    subSize: number,
+  ): SecondaryLyricLayout {
+    const key = `${lineIndex}:${subSize}:${this.setting.fontFamily}:${this.setting.fontWeight}:${text}`;
+    const cached = this.secondaryLayoutCache.get(key);
+    if (cached) return cached;
+    const layout = buildDesktopSecondaryLayout(
+      this.ctx,
+      text,
+      subSize,
+      this.setting.fontFamily,
+      this.setting.fontWeight,
+    );
+    this.secondaryLayoutCache.set(key, layout);
+    return layout;
+  }
+
+  private drawSecondaryUnified(params: {
+    ctx: CanvasRenderingContext2D;
+    lineIndex: number;
+    line: DesktopLyricLine;
+    text: string;
+    progress: number;
+    elapsedInLine: number;
+    baselineY: number;
+    subSize: number;
+    isWordMode: boolean;
+    alpha: number;
+    scale: number;
+    offsetY: number;
+  }): void {
+    const {
+      ctx,
+      lineIndex,
+      text,
+      progress,
+      elapsedInLine,
+      baselineY,
+      subSize,
+      isWordMode,
+      alpha,
+      scale,
+      offsetY,
+    } = params;
+    if (!text || subSize <= 0 || alpha <= 0.01) return;
+
+    const effectStyleId = this.getSecondaryEffectStyleId();
+    const scratch = this.ensureScratchCanvas();
+    if (effectStyleId && scratch) {
+      const secondaryLayout = this.getSecondaryLayout(lineIndex, text, subSize);
+      const subWidth = secondaryLayout.layout.totalWidth;
+      const horizontalMargin = 16;
+      const availableWidth = Math.max(10, this.cssWidth - horizontalMargin * 2);
+      const drawX =
+        subWidth <= availableWidth
+          ? (this.cssWidth - subWidth) / 2
+          : horizontalMargin - (subWidth - availableWidth) * Math.max(0, Math.min(1, progress));
+      const drawY = baselineY + offsetY;
+
+      ctx.save();
+      ctx.globalAlpha *= Math.max(0, Math.min(1, alpha));
+      if (scale !== 1) {
+        const cx = this.cssWidth / 2;
+        ctx.translate(cx, drawY);
+        ctx.scale(scale, scale);
+        ctx.translate(-cx, -drawY);
+      }
+      ctx.translate(drawX, drawY);
+      drawSecondaryLyricEffect(effectStyleId, this.setting.styles, {
+        ctx,
+        scratchCanvas: scratch,
+        secondaryLayout,
+        font: {
+          fontSize: subSize,
+          fontFamily: this.setting.fontFamily,
+          fontWeight: this.setting.fontWeight,
+          shadowEnabled: true,
+          autoOutline: this.setting.autoOutline,
+        },
+        progress,
+        elapsedMs: elapsedInLine,
+        wordMode: isWordMode,
+        viewportWidth: this.cssWidth,
+        padding: 0,
+        ratio: this.dpr,
+        offsetX: drawX,
+        offsetY: drawY,
+      });
+      ctx.restore();
+      return;
+    }
+
+    const secondaryStyle = this.getSecondaryStyle();
+    drawDesktopSecondaryLine(ctx, {
+      text,
+      progress,
+      baselineY: baselineY + offsetY,
+      subSize,
+      cssWidth: this.cssWidth,
+      fontFamily: this.setting.fontFamily,
+      fontWeight: this.setting.fontWeight,
+      autoOutline: this.setting.autoOutline,
+      baseColor: secondaryStyle.baseColor,
+      highlightColor: secondaryStyle.highlightColor,
+      highlightColors: secondaryStyle.highlightColors,
+      alpha,
+      scale,
+      scratchCanvas: scratch,
+      dpr: this.dpr,
+    });
   }
 
   private getLineLayout(index: number): AlignedLineLayout {
@@ -498,10 +725,13 @@ export abstract class DesktopLyricCanvasBase implements IDesktopLyricRenderer {
     ctx.restore();
   }
 
-  private draw(frameNow: number): void {
-    if (!this.ctx || this.disposed) return;
-    const dt = this.lastFrameTime > 0 ? frameNow - this.lastFrameTime : 16;
+  private draw(frameNow: number): number | null {
+    if (!this.ctx || this.disposed) return 0;
+    const dt = this.lastFrameTime > 0 ? Math.max(0, frameNow - this.lastFrameTime) : 16;
+    const dtSec = dt / 1000;
     this.lastFrameTime = frameNow;
+    const snapNow = this.pendingSnap;
+    this.pendingSnap = false;
 
     this.ctx.clearRect(0, 0, this.cssWidth, this.cssHeight);
 
@@ -509,7 +739,7 @@ export abstract class DesktopLyricCanvasBase implements IDesktopLyricRenderer {
     if (!lines || lines.length === 0) {
       this.drawEmpty("暂无歌词");
       this.updateLiveRegion("暂无歌词");
-      return;
+      return 0;
     }
 
     const posMs = this.clock.now(frameNow);
@@ -538,27 +768,77 @@ export abstract class DesktopLyricCanvasBase implements IDesktopLyricRenderer {
         this.dpr,
         !this.setting.animationEnabled,
       );
-      return;
+      return computeStaticIdleWakeDelayMs({
+        isPlaying: this.isPlaying,
+        hasLines: true,
+        inLineTransition: false,
+        cameraSettled: true,
+        hasActiveOutro: true,
+        currentPosMs: posMs,
+        activeStartMs: activeOutro.startTimeMs,
+        activeEndMs: activeOutro.endTimeMs,
+        nextLineStartMs: null,
+      });
     }
 
+    const secondaryMode = resolveEffectiveSecondaryMode(lines, this.setting.secondaryLyricMode);
     const activeInterlude = findActiveDesktopInterlude(this.interludes, posMs);
     const targetIndex = activeInterlude
       ? activeInterlude.nextLineIndex
       : findLineIndex(lines, posMs, this.currentLineIndex);
 
-    if (targetIndex !== this.currentLineIndex) {
+    const lineChanged = targetIndex !== this.currentLineIndex;
+    if (lineChanged) {
+      const canTransition =
+        !snapNow &&
+        this.setting.animationEnabled &&
+        this.supportsLineTransition() &&
+        this.currentLineIndex >= 0;
+
+      if (canTransition) {
+        const oldLine = lines[this.currentLineIndex];
+        const oldLayout = this.getLineLayout(this.currentLineIndex);
+        const oldIsWord = this.lyric.kind === "word" && oldLayout.runs.length > 1;
+        const oldNextStart =
+          this.currentLineIndex + 1 < lines.length
+            ? lines[this.currentLineIndex + 1].startTimeMs
+            : oldLine.endTimeMs;
+        const oldDur = Math.max(400, Math.max(oldLine.endTimeMs, oldNextStart) - oldLine.startTimeMs);
+        const oldElapsed = Math.max(0, posMs - oldLine.startTimeMs);
+        const oldSecText = getSecondaryText(lines, this.currentLineIndex, secondaryMode);
+        this.previousLineSnapshot = {
+          lineIndex: this.currentLineIndex,
+          posMs,
+          elapsedInLine: oldElapsed,
+          lineDuration: oldDur,
+          cameraX: this.cameraX,
+          isWordMode: oldIsWord,
+          secondaryText: oldSecText,
+          secondaryProgress: 1,
+        };
+        this.transitionSpring.start(true);
+      } else {
+        this.previousLineSnapshot = null;
+        this.transitionSpring.snap();
+      }
+
       this.currentLineIndex = targetIndex;
       this.lineEnteredAtMs = frameNow;
       this.updateLiveRegion(lines[targetIndex]?.text || "");
     }
 
+    if (this.transitionSpring.isActive()) {
+      this.transitionSpring.update(dtSec);
+    }
+    const inLineTransition = Boolean(this.previousLineSnapshot && this.transitionSpring.isActive());
+    if (!inLineTransition) {
+      this.previousLineSnapshot = null;
+    }
+    const transitionState = this.transitionSpring.getState();
+
     const line = lines[this.currentLineIndex];
     const layout = this.getLineLayout(this.currentLineIndex);
     const isWordMode = this.lyric.kind === "word" && layout.runs.length > 1;
-    const focusX = activeInterlude ? 0 : this.computeFocusX(layout, posMs, isWordMode);
-    const targetCameraX = computeCameraTargetX(layout.totalWidth, this.cssWidth, focusX);
-    this.cameraX = smoothCamera(this.cameraX, targetCameraX, dt, 0.012);
-
     const nextLineStart =
       this.currentLineIndex + 1 < lines.length
         ? lines[this.currentLineIndex + 1].startTimeMs
@@ -567,21 +847,106 @@ export abstract class DesktopLyricCanvasBase implements IDesktopLyricRenderer {
     const lineDuration = Math.max(400, lineEndMs - line.startTimeMs);
     const elapsedInLine = Math.max(0, posMs - line.startTimeMs);
 
-    const secondaryMode = resolveEffectiveSecondaryMode(lines, this.setting.secondaryLyricMode);
+    const targetCameraX = this.computeTargetCameraX(
+      layout,
+      posMs,
+      elapsedInLine,
+      isWordMode,
+      Boolean(activeInterlude),
+    );
+    if (lineChanged || snapNow || !this.setting.animationEnabled) {
+      this.cameraSpring.snap(targetCameraX);
+    } else {
+      this.cameraSpring.setTarget(targetCameraX);
+      this.cameraSpring.update(dtSec);
+    }
+    this.cameraX = this.cameraSpring.getX();
+    const cameraSettled =
+      this.cameraSpring.isSettled() || Math.abs(targetCameraX - this.cameraX) < 0.25;
+    if (cameraSettled) {
+      this.cameraSpring.snap(targetCameraX);
+      this.cameraX = targetCameraX;
+    }
+
     const secondaryText = getSecondaryText(lines, this.currentLineIndex, secondaryMode);
+    const hasSecondary = Boolean(secondaryText || this.previousLineSnapshot?.secondaryText);
     const metrics = computeDualLineVerticalMetrics(
       this.cssHeight,
       this.setting.fontSize,
-      Boolean(secondaryText),
+      hasSecondary,
     );
 
+    // 1) 旧行物理弹簧退场
+    if (inLineTransition && this.previousLineSnapshot && transitionState.oldLine.alpha > 0.01) {
+      const oldSnap = this.previousLineSnapshot;
+      const oldLine = lines[oldSnap.lineIndex];
+      const oldLayout = this.getLineLayout(oldSnap.lineIndex);
+      const savedCameraX = this.cameraX;
+      this.cameraX = oldSnap.cameraX;
+
+      this.ctx.save();
+      this.ctx.globalAlpha *= transitionState.oldLine.alpha;
+      const oldY = metrics.mainBaselineY + transitionState.oldLine.y;
+      if (transitionState.oldLine.scale !== 1) {
+        const cx = this.cssWidth / 2;
+        this.ctx.translate(cx, oldY);
+        this.ctx.scale(transitionState.oldLine.scale, transitionState.oldLine.scale);
+        this.ctx.translate(-cx, -oldY);
+      }
+      this.renderFrame({
+        ctx: this.ctx,
+        lineIndex: oldSnap.lineIndex,
+        line: oldLine,
+        layout: oldLayout,
+        posMs: oldSnap.posMs,
+        elapsedInLine: oldSnap.elapsedInLine,
+        lineDuration: oldSnap.lineDuration,
+        baselineY: oldY,
+        isWordMode: oldSnap.isWordMode,
+        dt,
+      });
+      this.ctx.restore();
+      this.cameraX = savedCameraX;
+
+      if (oldSnap.secondaryText) {
+        this.drawSecondaryUnified({
+          ctx: this.ctx,
+          lineIndex: oldSnap.lineIndex,
+          line: oldLine,
+          text: oldSnap.secondaryText,
+          progress: oldSnap.secondaryProgress,
+          elapsedInLine: oldSnap.elapsedInLine,
+          baselineY: metrics.subBaselineY,
+          subSize: metrics.subSize,
+          isWordMode: oldSnap.isWordMode,
+          alpha: transitionState.oldLine.alpha,
+          scale: transitionState.oldLine.scale,
+          offsetY: transitionState.oldLine.y,
+        });
+      }
+    }
+
+    // 2) 新行物理弹簧入场
+    const newAlpha = inLineTransition ? transitionState.newLine.alpha : 1;
+    const newOffsetY = inLineTransition ? transitionState.newLine.y : 0;
+    const newScale = inLineTransition ? transitionState.newLine.scale : 1;
+    const newBaselineY = metrics.mainBaselineY + newOffsetY;
+
+    this.ctx.save();
+    this.ctx.globalAlpha *= newAlpha;
+    if (newScale !== 1) {
+      const cx = this.cssWidth / 2;
+      this.ctx.translate(cx, newBaselineY);
+      this.ctx.scale(newScale, newScale);
+      this.ctx.translate(-cx, -newBaselineY);
+    }
     if (activeInterlude) {
-      this.drawUnlitPreviewLine(this.ctx, layout, metrics.mainBaselineY);
+      this.drawUnlitPreviewLine(this.ctx, layout, newBaselineY);
       drawDesktopInterludeDots(this.ctx, {
         interlude: activeInterlude,
         posMs,
         anchorLeftX: this.cameraX,
-        mainBaselineY: metrics.mainBaselineY,
+        mainBaselineY: newBaselineY,
         fontSize: this.setting.fontSize,
         cssWidth: this.cssWidth,
         autoOutline: this.setting.autoOutline,
@@ -596,11 +961,12 @@ export abstract class DesktopLyricCanvasBase implements IDesktopLyricRenderer {
         posMs,
         elapsedInLine,
         lineDuration,
-        baselineY: metrics.mainBaselineY,
+        baselineY: newBaselineY,
         isWordMode,
         dt,
       });
     }
+    this.ctx.restore();
 
     if (secondaryText) {
       const progress = activeInterlude
@@ -613,25 +979,51 @@ export abstract class DesktopLyricCanvasBase implements IDesktopLyricRenderer {
             posMs,
             isWordMode,
           );
-      const secondaryStyle = this.getSecondaryStyle();
-      const alpha = activeInterlude
-        ? 1
-        : this.getSecondaryAlpha({ elapsedInLine, lineDuration });
-      drawDesktopSecondaryLine(this.ctx, {
+      const secAlpha =
+        (activeInterlude ? 1 : this.getSecondaryAlpha({ elapsedInLine, lineDuration })) * newAlpha;
+      this.drawSecondaryUnified({
+        ctx: this.ctx,
+        lineIndex: this.currentLineIndex,
+        line,
         text: secondaryText,
         progress,
+        elapsedInLine,
         baselineY: metrics.subBaselineY,
         subSize: metrics.subSize,
-        cssWidth: this.cssWidth,
-        fontFamily: this.setting.fontFamily,
-        fontWeight: this.setting.fontWeight,
-        autoOutline: this.setting.autoOutline,
-        baseColor: secondaryStyle.baseColor,
-        highlightColor: secondaryStyle.highlightColor,
-        highlightColors: secondaryStyle.highlightColors,
-        alpha,
+        isWordMode,
+        alpha: secAlpha,
+        scale: newScale,
+        offsetY: newOffsetY,
       });
     }
+
+    if (
+      !activeInterlude &&
+      this.isPlaying &&
+      this.hasContinuousAnimation({ posMs, elapsedInLine, lineDuration, layout, isWordMode })
+    ) {
+      return null;
+    }
+
+    const activeStartMs = layout.runs[0]?.startTimeMs ?? line.startTimeMs;
+    const activeEndMs =
+      layout.runs[layout.runs.length - 1]?.endTimeMs ?? line.endTimeMs;
+    const nextStartMs =
+      this.currentLineIndex + 1 < lines.length
+        ? lines[this.currentLineIndex + 1].startTimeMs
+        : null;
+
+    return computeStaticIdleWakeDelayMs({
+      isPlaying: this.isPlaying,
+      hasLines: true,
+      inLineTransition,
+      cameraSettled,
+      hasActiveInterlude: Boolean(activeInterlude),
+      currentPosMs: posMs,
+      activeStartMs,
+      activeEndMs,
+      nextLineStartMs: nextStartMs,
+    });
   }
 
   private drawEmpty(text: string): void {

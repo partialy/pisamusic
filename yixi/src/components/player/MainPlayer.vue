@@ -3,18 +3,23 @@
         class="player-layout"
         :class="{
             'with-comments': commentSong,
-            'mp-themed-root': themeStore.isMainPlayerRefreshed,
+            'mp-themed-root': true,
         }"
-        :data-mp-btn-mat="themeStore.isMainPlayerRefreshed ? themeStore.mainPlayerTheme.buttonMaterial : undefined"
-        :data-mp-cover-mat="themeStore.isMainPlayerRefreshed ? themeStore.mainPlayerTheme.coverFrameStyle : undefined"
+        :data-mp-btn-mat="themeStore.mainPlayerTheme.buttonMaterial !== 'none' ? themeStore.mainPlayerTheme.buttonMaterial : undefined"
+        :data-mp-cover-mat="themeStore.mainPlayerTheme.coverFrameStyle"
         @pointermove="handleStagePointerMove"
         @pointerleave="handleStagePointerLeave"
     >
+        <PlayerBackground
+            v-if="useCoverAnimatedBackdrop"
+            :config="effectivePlayerBgConfig"
+            :album="coverUrl"
+            :playing="isPlaying"
+        />
         <MainPlayerThemeStage
-            v-if="themeStore.isMainPlayerRefreshed"
+            v-if="themeStore.hasMainPlayerCanvasEngine || themeStore.mainPlayerTheme.backdrop === 'image'"
             ref="themeStageRef"
         />
-        <PlayerBackground v-else :config="lyricStore.setting.background" :album="coverUrl" :playing="isPlaying" />
 
         <Transition name="header" mode="default">
             <div class="header-bar" v-show="isMouseActive">
@@ -298,9 +303,20 @@ const runtimeConfig = useRuntimeConfigStore()
 const router = useRouter()
 
 const themeStageRef = ref<InstanceType<typeof MainPlayerThemeStage> | null>(null);
+const useCoverAnimatedBackdrop = computed(() => {
+    const bg = themeStore.mainPlayerTheme.backdrop;
+    return bg === 'flow' || bg === 'dynamic' || bg === 'classic';
+});
+const effectivePlayerBgConfig = computed(() => {
+    const bg = themeStore.mainPlayerTheme.backdrop;
+    const mode = bg === 'dynamic' ? 'dynamic' : 'flow';
+    return {
+        ...lyricStore.setting.background,
+        mode,
+    };
+});
 const showRainySeaForeground = computed(
     () =>
-        themeStore.isMainPlayerRefreshed &&
         themeStore.mainPlayerTheme.backdrop === 'rainy-sea' &&
         themeStore.mainPlayerTheme.rainySeaForegroundRain
 );

@@ -354,7 +354,7 @@ private object DiscoveryNetwork {
         .readTimeout(5, TimeUnit.SECONDS)
         .writeTimeout(5, TimeUnit.SECONDS)
         .build()
-    private val healthClient = OkHttpClient.Builder().diagnostic("discovery_health")
+    private val healthClient = OkHttpClient.Builder()
         .followRedirects(false)
         .followSslRedirects(false)
         .callTimeout(HEALTH_TIMEOUT_SECONDS, TimeUnit.SECONDS)

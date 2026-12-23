@@ -10,9 +10,6 @@ import type {
   AdminWebsiteDownloadListResponse,
   AdminWebsiteVisitDetail,
   AdminWebsiteVisitListResponse,
-  AdminFaultReportDetail,
-  AdminFaultReportFilter,
-  AdminFaultReportListResponse,
   AdminShareFilter,
   AdminShareListItem,
   AdminShareListResponse,
@@ -43,7 +40,6 @@ import type {
   FeedbackReplyPayload,
   FileRecordListResponse,
   FeedbackStatus,
-  FaultReportStatus,
   DeviceFilter,
   DeviceInfo,
   DeviceListResponse,
@@ -468,6 +464,45 @@ export async function uploadReleasePackage(file: File, platform: ReleasePlatform
   const token = await fetchReleaseUploadToken(file, platform);
   const uploaded = await uploadReleaseObject(file, token, onProgress, signal);
   return completeReleaseUpload(file, platform, version, token, uploaded);
+}
+
+export async function uploadUpdateMediaImage(
+  file: File,
+  kind: "icon" | "preview",
+  onProgress?: UploadProgressHandler,
+): Promise<{ url: string; width: number; height: number; mimeType: string; fileSize: number }> {
+  const tokenRes = await fetchWithAuth("/api/admin/update-media/upload-token", {
+    method: "POST",
+    body: JSON.stringify({
+      kind,
+      fileName: file.name,
+      fileSize: file.size,
+      mimeType: file.type,
+    }),
+  });
+  const tokenBody = await parseJson<UploadTokenResponse>(tokenRes);
+  if (!tokenRes.ok || !tokenBody.success || tokenBody.data == null) {
+    throw new Error(tokenBody.msg || "申请图片上传凭证失败");
+  }
+  const ticket = tokenBody.data;
+  const uploaded = await uploadStorageFile(file, ticket, onProgress);
+  const completeRes = await fetchWithAuth("/api/admin/update-media/upload-complete", {
+    method: "POST",
+    body: JSON.stringify({
+      kind,
+      sessionId: ticket.sessionId,
+      bucket: uploaded.bucket || ticket.bucket,
+      key: uploaded.key || ticket.key,
+      fileName: file.name,
+      fileSize: Number(uploaded.fsize || file.size),
+      mimeType: file.type,
+    }),
+  });
+  const completeBody = await parseJson<{ url: string; width: number; height: number; mimeType: string; fileSize: number }>(completeRes);
+  if (!completeRes.ok || !completeBody.success || completeBody.data == null) {
+    throw new Error(completeBody.msg || "图片上传确认失败");
+  }
+  return completeBody.data;
 }
 
 async function fetchDesktopUpdateUploadToken(file: File, version: string): Promise<UploadTokenResponse> {
@@ -1154,44 +1189,6 @@ export async function deleteAdminFeedback(id: string): Promise<void> {
   if (!res.ok || !body.success) {
     throw new Error(body.msg || `HTTP ${res.status}`);
   }
-}
-
-
-export async function fetchAdminFaultReports(filter: AdminFaultReportFilter): Promise<AdminFaultReportListResponse> {
-  const params = new URLSearchParams();
-  if (filter.status) params.set("status", filter.status);
-  if (filter.scene) params.set("scene", filter.scene);
-  if (filter.keyword) params.set("keyword", filter.keyword);
-  if (filter.offset !== undefined) params.set("offset", String(filter.offset));
-  if (filter.limit !== undefined) params.set("limit", String(filter.limit));
-  const query = params.toString();
-  const res = await fetchWithAuth(`/api/admin/fault-reports${query ? `?${query}` : ""}`);
-  const body = await parseJson<AdminFaultReportListResponse>(res);
-  if (!res.ok || !body.success || body.data == null) throw new Error(body.msg || `HTTP ${res.status}`);
-  return body.data;
-}
-
-export async function fetchAdminFaultReportDetail(id: string): Promise<AdminFaultReportDetail> {
-  const res = await fetchWithAuth(`/api/admin/fault-reports/${encodeURIComponent(id)}`);
-  const body = await parseJson<AdminFaultReportDetail>(res);
-  if (!res.ok || !body.success || body.data == null) throw new Error(body.msg || `HTTP ${res.status}`);
-  return body.data;
-}
-
-export async function updateAdminFaultReportStatus(id: string, status: FaultReportStatus): Promise<AdminFaultReportDetail> {
-  const res = await fetchWithAuth(`/api/admin/fault-reports/${encodeURIComponent(id)}/status`, {
-    method: "PATCH",
-    body: JSON.stringify({ status }),
-  });
-  const body = await parseJson<AdminFaultReportDetail>(res);
-  if (!res.ok || !body.success || body.data == null) throw new Error(body.msg || `HTTP ${res.status}`);
-  return body.data;
-}
-
-export async function deleteAdminFaultReport(id: string): Promise<void> {
-  const res = await fetchWithAuth(`/api/admin/fault-reports/${encodeURIComponent(id)}`, { method: "DELETE" });
-  const body = await parseJson<null>(res);
-  if (!res.ok || !body.success) throw new Error(body.msg || `HTTP ${res.status}`);
 }
 
 export async function fetchAdminShares(filter: AdminShareFilter): Promise<AdminShareListResponse> {

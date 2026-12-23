@@ -484,6 +484,7 @@ import type { ImConversationDto, ImMessageDto, ImMessageModerationAction, ImUser
 import { renderIcon } from "@/utils/common";
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import defaultAvatarImg from "@/assets/pisamusic_icon_1024.png";
+import electronAPI from "@/utils/electron";
 
 defineOptions({ name: "ImChatModal" });
 
@@ -763,7 +764,7 @@ function handleSelectConv(conv: ImConversationDto) {
 
 function handleReconnect() {
   if (imStore.connectionState === "disconnected" && !imStore.fatalErrorCode) {
-    void window.electronAPI.connectImSocket();
+    void electronAPI.connectImSocket();
   }
 }
 
@@ -986,7 +987,7 @@ async function handleFileAction(msg: ImMessageDto, action: "open" | "reveal" | "
   const url = msg.payload?.url;
   if (!url) return;
   try {
-    const res = await window.electronAPI.handleImAttachmentFileAction({
+    const res = await electronAPI.handleImAttachmentFileAction({
       url,
       fileName: msg.payload?.fileName || `attachment_${msg.seq || Date.now()}`,
       fileId: msg.payload?.fileId,

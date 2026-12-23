@@ -6,6 +6,7 @@
 
 - 对象存储由 `services/storage/` 统一处理，Admin 在运行策略独立配置大文件和小文件，默认为七牛。用途决定可见性。安装包和图片及歌词走公开桶，云盘音频走私有桶。共享桶的写入、读取和回收均校验 `pisamusic/` 前缀。历史对象从 `file_records` 读取已登记的供应商和桶。R2 预签名与分片签发使用服务端配置的 S3 地址，公开读取使用公开域名。
 - Schema v25 新增 `storage_upload_sessions` 和 `cloud_music_deletions`，按所有者与业务用途保存供应商、key 和分片账本。确认实际上传大小后再登记引用。过期回收走维护门禁，保留物理删除失败项。客户端兼容与部署见[对象存储接口](../apidoc/storage/overview.md)。
+- 歌词字体 R2 单次直传使用签名 SHA-256 请求头、禁止覆盖。保存核对 R2 摘要、大小和 MIME，按相同 ETag 读取文件头后登记原私有对象。Schema V53 保存回执与字体和文件引用同事务提交。七牛路径沿用原转存。见[歌词字体接口](../apidoc/lyricFonts/index.md)。
 
 - 七牛和 R2 对象统一登记到 `file_records` 表，后台管理接口为 `GET /api/admin/files` 和 `DELETE /api/admin/files/:id`。
 - Schema v26 持久化文件迁移任务及文件状态。七牛和 R2 双向复制校验通过后自动切换，沿用原文件 ID 和访问属性，PC 资产按版本整组切换。旧对象默认保留，Admin 验证后可整批回滚或按单个、批量入队删原仓。删源只认领已切换且原仓仍保留的文件。Worker 接入数据库维护停启。Admin 图片预览按文件 ID 解析实际仓。详见[文件迁移接口](../apidoc/admin/fileMigrations.md)。
@@ -56,6 +57,9 @@
 - 升级发布先停各节点写入并备份，完成当前 Schema 注册表所需迁移后发布官网；禁止旧 Server 与新同步清理流程长期混跑。复制表清单与恢复默认值保留新增 domain/PV；静态 DDL 校验不能替代真实 MySQL 5.7 升级与多域名验收。
 
 ## 客户端诊断日志与策略下发（Schema v33，2026-12-07）
+
+- 2026-12-22 调整四类采集策略，后台配置展示 `network`、`crash`、`playback` 和 `download`。沿用现有表结构和配置协议，兼容旧客户端与历史分类。新版 `http_request` 按 `payloadJson.status >= 400` 归为 ERROR，其余为 INFO。
+- 2026-12-22 管理端补齐诊断事件与上报批次的单删、批量删除（单次上限 500）及按分类/全量清空接口（全部写入 `client_log_audit_logs`）；Admin 侧栏精简为 `日志概览 / 诊断日志 / 日志配置` 3 项（合并上报记录 Tab，下线旧版故障诊断/换源日志前端页并保留旧 URL 重定向）；文件管理补齐 `lyric-font` 用途映射、筛选与删除保护。
 
 - Schema v33 新增 `client_log_events`、`client_log_upload_batches`、`client_log_audit_logs` 三张表（`db/schema/clientLogsSchema.ts`，SQLite / MySQL 5.7 同构，已纳入 `MYSQL_TABLES` 与 `operations/migrationEngine.ts` 恢复校验）。
 - 客户端通用批量上报接口 `POST /api/client-logs/batches`（`routes/clientLogs.ts` → `db/clientLogStore.ts`）强制 `requireUserJwt` 拒绝未登录访客，按 60 秒 30 次 IP 限流、单批 <= 100 条 / <= 512 KiB、`(installation_scope, event_id)` 幂等去重、二次递归脱敏，并实时校验 `config/clientLoggingPolicy.ts` 的全局与模块策略（不合规项计入 `rejectedIds`）。

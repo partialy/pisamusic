@@ -1,6 +1,6 @@
 import { defineStore } from "pinia";
 import type { Song } from "@/types/song";
-import electronAPI from "@/utils/electron";
+import electronAPI, { cloneForIpc } from "@/utils/electron";
 import { normalizeSong } from "@/utils/song";
 import { toRaw } from "vue";
 
@@ -68,7 +68,7 @@ export const useLibraryStore = defineStore("library", {
     },
 
     async addPlayHistory(song: Song) {
-      await electronAPI.addPlayHistory(toRaw(song));
+      await electronAPI.addPlayHistory(cloneForIpc(song));
     },
 
     async migrateLegacySearchHistory() {

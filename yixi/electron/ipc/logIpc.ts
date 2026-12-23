@@ -62,7 +62,17 @@ export function setupLogIpc() {
 }
 
 export function logRendererError(payload: RendererErrorPayload) {
-  recordDiagnostic("renderer_error","failed",{errorMessage:payload?.message});
+  const kind = payload.context?.diagnosticCategory;
+  if (kind === "playback") {
+    recordDiagnostic("playback_error", "failed", { errorMessage: payload.message });
+  } else if (payload.name !== "Error" || payload.context?.scope === "vue") {
+    recordDiagnostic("renderer_error", "failed", {
+      errorMessage: payload.message,
+      errorType: payload.name,
+      stackFrames: payload.stack?.split("\n").slice(1, 16)
+        .flatMap(line => /^\s*at ([\w$.<>]{1,96})(?:\s|$)/.exec(line)?.[1] ?? []),
+    });
+  }
   logger.error("renderer error", {
     message: payload?.message,
     stack: payload?.stack,

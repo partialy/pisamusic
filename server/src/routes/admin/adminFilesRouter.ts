@@ -27,6 +27,7 @@ const FILE_USAGE_FILTERS: FileRecordUsageFilter[] = [
   "account-avatar",
   "faq-image",
   "player-theme",
+  "lyric-font",
   "im-attachment",
   "im-image",
   "im-file",

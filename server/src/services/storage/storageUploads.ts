@@ -16,6 +16,15 @@ import { assertPisaObjectKey, readStorageProvider, type StorageObject, type Stor
 const SESSION_DURATION = 24 * 60 * 60_000;
 const VERIFY_LEASE = 10 * 60_000;
 const POST_DURATION = 60 * 60_000;
+const SHA256_CONTEXT_SUFFIX = /:sha256:([a-f0-9]{64})$/;
+
+export function r2UploadContext(context: string, sha256: string) {
+  return `${context}:sha256:${sha256}`;
+}
+
+export function r2UploadChecksum(context: string): string | undefined {
+  return SHA256_CONTEXT_SUFFIX.exec(context)?.[1];
+}
 
 function storedObject(row: StorageUploadRow): StorageObject {
   return { provider: readStorageProvider(row.provider), bucket: row.bucket, objectKey: row.object_key };
@@ -45,27 +54,32 @@ async function issueTicket(row: StorageUploadRow): Promise<StorageUploadTicket> 
   };
   if (object.provider === "qiniu") return { ...base, ...createObjectPostTicket(object, Number(row.file_size), row.mime_type), method: "POST" };
   if (row.upload_id) return { ...base, method: "MULTIPART", partSize: Number(row.part_size), partCount: Math.ceil(Number(row.file_size) / Number(row.part_size)) };
-  return { ...base, ...await signR2Put(object, row.mime_type), method: "PUT" };
+  const sha256 = r2UploadChecksum(row.context_key);
+  return { ...base, ...await signR2Put(object, row.mime_type, sha256 && Buffer.from(sha256, "hex").toString("base64")), method: "PUT" };
 }
 
 export async function createStorageUpload(input: {
-  owner: string; context: string; object: StorageObject; fileSize: number; mimeType: string; multipart?: boolean;
+  owner: string; context: string; object: StorageObject; fileSize: number; mimeType: string; multipart?: boolean; sha256?: string;
 }): Promise<StorageUploadTicket> {
   const { object } = input;
   assertPisaObjectKey(object.objectKey);
   if (!Number.isSafeInteger(input.fileSize) || input.fileSize <= 0 ||
       (object.provider === "r2" && input.fileSize > 5 * 1024 ** 4)) throw new Error("上传文件大小无效");
   const mime = uploadMimeType(input.mimeType);
+  if (input.sha256 && (object.provider !== "r2" || input.multipart !== false || !/^[a-f0-9]{64}$/.test(input.sha256))) {
+    throw new Error("上传摘要仅用于 R2 单次直传");
+  }
+  const context = input.sha256 ? r2UploadContext(input.context, input.sha256) : input.context;
   const existing = await readStorageUploadAt(object.provider, object.bucket, object.objectKey);
   if (existing) {
-    if (existing.owner !== input.owner || existing.context_key !== input.context ||
+    if (existing.owner !== input.owner || existing.context_key !== context ||
       Number(existing.file_size) !== input.fileSize || existing.mime_type !== mime) throw new Error("上传会话归属不匹配");
     return issueTicket(existing);
   }
   const now = Date.now();
   const useParts = object.provider === "r2" && input.multipart !== false && input.fileSize >= R2_MULTIPART_THRESHOLD;
   const row: StorageUploadRow = {
-    id: randomUUID(), owner: input.owner, context_key: input.context, provider: object.provider, bucket: object.bucket,
+    id: randomUUID(), owner: input.owner, context_key: context, provider: object.provider, bucket: object.bucket,
     object_key: object.objectKey, mime_type: mime, file_size: input.fileSize, upload_id: null,
     part_size: useParts ? r2MultipartPartSize(input.fileSize) : 0,
     state: "initializing", expires_at: now + SESSION_DURATION, ticket_expires_at: now, lease_until: now + VERIFY_LEASE,

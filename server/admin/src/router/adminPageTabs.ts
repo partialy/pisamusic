@@ -44,17 +44,12 @@ export const ADMIN_PAGE_TABS: Partial<Record<AdminRouteKey, readonly InnerTab[]>
     { key: "decryptTool", value: "decrypt", label: "加解密工具", sections: ["decrypt-tool"] },
   ],
   clientDiagnosticLogs: [
-    { key: "clientDiagnosticLogs", value: "playback", label: "播放", sections: [] },
-    { key: "clientDiagnosticLogs", value: "download", label: "下载", sections: [] },
-    { key: "clientDiagnosticLogs", value: "search", label: "搜索", sections: [] },
-    { key: "clientDiagnosticLogs", value: "network", label: "网络", sections: [] },
-    { key: "clientDiagnosticLogs", value: "system", label: "系统", sections: [] },
-    { key: "clientDiagnosticLogs", value: "webview", label: "WebView", sections: [] },
-  ],
-  clientFaultDiagnostics: [
-    { key: "clientFaultDiagnostics", value: "playbackFault", label: "播放故障", sections: [] },
-    { key: "clientFaultDiagnostics", value: "appCrash", label: "应用崩溃", sections: [] },
-    { key: "clientFaultDiagnostics", value: "sourceTraces", label: "换源日志", sections: [] },
+    { key: "clientDiagnosticLogs", value: "all", label: "全部日志", sections: [] },
+    { key: "clientDiagnosticLogs", value: "network", label: "网络请求", sections: [] },
+    { key: "clientDiagnosticLogs", value: "crash", label: "代码报错", sections: [] },
+    { key: "clientDiagnosticLogs", value: "playback", label: "播放错误", sections: [] },
+    { key: "clientDiagnosticLogs", value: "download", label: "下载错误", sections: [] },
+    { key: "clientDiagnosticLogs", value: "batches", label: "上报记录", sections: [] },
   ],
   clientLogConfig: [
     { key: "clientLogConfig", value: "basic", label: "基础配置", sections: [] },
@@ -87,8 +82,10 @@ export const LEGACY_ADMIN_PAGE_TABS = [
   { key: "systemBootstrap", path: "/system/bootstrap", parent: "systemBasics", parentPath: "/system/basic", tab: "bootstrap" },
   { key: "systemFeedbackForm", path: "/system/feedback-form", parent: "feedback", parentPath: "/feedback", tab: "config" },
   { key: "decryptTool", path: "/decrypt-tool", parent: "systemGateway", parentPath: "/system/gateway", tab: "decrypt" },
-  { key: "faultReports", path: "/fault-reports", parent: "clientFaultDiagnostics", parentPath: "/client-logs/faults", tab: "playbackFault" },
-  { key: "playbackSourceTraces", path: "/playback-source-traces", parent: "clientFaultDiagnostics", parentPath: "/client-logs/faults", tab: "sourceTraces" },
+  { key: "clientLogBatches", path: "/client-logs/batches", parent: "clientDiagnosticLogs", parentPath: "/client-logs/diagnostics", tab: "batches" },
+  { key: "clientFaultDiagnostics", path: "/client-logs/faults", parent: "clientDiagnosticLogs", parentPath: "/client-logs/diagnostics", tab: "all" },
+  { key: "faultReports", path: "/fault-reports", parent: "clientDiagnosticLogs", parentPath: "/client-logs/diagnostics", tab: "playback" },
+  { key: "playbackSourceTraces", path: "/playback-source-traces", parent: "clientDiagnosticLogs", parentPath: "/client-logs/diagnostics", tab: "playback" },
 ] as const;
 
 // 旧运行策略入口按原分组分流；未指定分组时默认打开认证配置。

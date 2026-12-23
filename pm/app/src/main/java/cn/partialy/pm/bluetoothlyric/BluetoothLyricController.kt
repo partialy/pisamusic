@@ -8,10 +8,6 @@ import cn.partialy.pm.lyric.LyricRepository
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.player.MusicController
 import cn.partialy.pm.player.PlaybackClockSnapshot
-import cn.partialy.pm.player.diagnostic.PlaybackDiagnosticEvent
-import cn.partialy.pm.player.diagnostic.PlaybackDiagnosticEventType
-import cn.partialy.pm.player.diagnostic.PlaybackDiagnosticRecorder
-import cn.partialy.pm.player.diagnostic.PlaybackPlayerSnapshot
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.*
@@ -25,7 +21,6 @@ class BluetoothLyricController @Inject constructor(
     private val matches: LocalLyricMatchRepository,
     private val prefs: BluetoothLyricPrefs,
     private val routes: BluetoothRouteMonitor,
-    private val diagnostics: PlaybackDiagnosticRecorder,
 ) {
     private data class TestRequest(val address: String, val mediaId: String, val expiresAt: Long)
     private data class Input(val clock: PlaybackClockSnapshot, val playing: Boolean,
@@ -75,8 +70,6 @@ class BluetoothLyricController @Inject constructor(
                     prefs.setManual(null)
                 }
                 if (prefs.config.value.enabled) {
-                    record("bluetooth_lyric_route_changed")
-                    if (route.status == RouteStatus.PERMISSION_REQUIRED) record("bluetooth_lyric_permission_missing")
                 }
                 val request = test.value
                 if (request != null && (route.status != RouteStatus.ROUTE_CONFIRMED || route.device?.address != request.address)) cancelTest()
@@ -96,9 +89,7 @@ class BluetoothLyricController @Inject constructor(
             combine(activation, songVersion) { address, (song, revision) -> Triple(address, song, revision) }
                 .collectLatest { (address, song, _) ->
                     val prior = _state.value
-                    if (prior.lineCount > 0 || prior.pushes > 0 || prior.failures > 0) recordSummary(prior)
                     if (address == null && prior.stage !in setOf(BluetoothLyricStage.DISABLED, BluetoothLyricStage.WAITING)) {
-                        record("bluetooth_lyric_deactivated")
                     }
                     publish(null, force = true)
                     lastPush = null
@@ -108,7 +99,6 @@ class BluetoothLyricController @Inject constructor(
                     val id = key(song)
                     if (test.value?.let { it.address != address || it.mediaId != id } == true) cancelTest()
                     if (address == null || song == null || id == null) return@collectLatest
-                    record("bluetooth_lyric_activated")
                     runSong(address, song, id)
                 }
         }
@@ -117,7 +107,6 @@ class BluetoothLyricController @Inject constructor(
                 // Session 与真实播放器可能重建；最新时钟重新绑定输出。
                 lastSessionPlayer = null
                 if (prefs.config.value.enabled) {
-                    record("bluetooth_lyric_session_rebound")
                     routes.refresh()
                 }
             }
@@ -133,7 +122,6 @@ class BluetoothLyricController @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                record("bluetooth_lyric_load_failed")
                 LyricContent.noLyrics()
             }
             val timeline = BluetoothLyricTimeline.from(content)
@@ -232,7 +220,6 @@ class BluetoothLyricController @Inject constructor(
         scope = null
         cancelTest()
         val summary = _state.value
-        if (summary.pushes > 0 || summary.failures > 0) recordSummary(summary)
         publish(null, force = true)
         routes.stop()
         prefs.setManual(null)
@@ -253,14 +240,12 @@ class BluetoothLyricController @Inject constructor(
                 lastSessionPlayer = null
                 return false
             }
-            if (output == null && lastOutput != null) record("bluetooth_lyric_metadata_restored")
             if (output != null && (output != lastOutput || player !== lastSessionPlayer)) _state.update { it.copy(pushes = it.pushes + 1) }
             lastOutput = output
             lastSessionPlayer = player
             true
         } catch (_: Exception) {
             retryAfterMs = SystemClock.elapsedRealtime() + 2_000
-            record("bluetooth_lyric_output_failed")
             _state.update { it.copy(stage = BluetoothLyricStage.FAILED, failures = it.failures + 1) }
             runCatching { music.updateBluetoothLyricOutput(null) }
             lastOutput = null
@@ -268,17 +253,5 @@ class BluetoothLyricController @Inject constructor(
         }
     }
 
-    private fun recordSummary(value: BluetoothLyricState) = record("bluetooth_lyric_summary", mapOf(
-        "pushes" to value.pushes.toString(), "deduplicated" to value.deduplicated.toString(),
-        "throttled" to value.throttled.toString(), "failures" to value.failures.toString(), "lineCount" to value.lineCount.toString()
-    ))
 
-    private fun record(action: String, details: Map<String, String> = emptyMap()) {
-        runCatching {
-            diagnostics.record(PlaybackDiagnosticEvent(PlaybackDiagnosticEventType.SESSION_HEALTH,
-                action = action, snapshot = PlaybackPlayerSnapshot(),
-                details = details + mapOf("trigger" to prefs.config.value.triggerMode.name,
-                    "display" to prefs.config.value.displayMode.name, "route" to routes.state.value.status.name)))
-        }
-    }
 }

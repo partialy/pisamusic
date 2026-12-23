@@ -20,6 +20,7 @@ import {
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import defaultAvatarImg from "@/assets/pisamusic_icon_1024.png";
 import { useUserStore } from "./user";
+import electronAPI from "@/utils/electron";
 
 interface ConvMessagesMeta {
   loading: boolean;
@@ -138,7 +139,7 @@ export const useImStore = defineStore("im", () => {
   });
 
   function syncViewStateToMain() {
-    window.electronAPI?.setImViewState?.({
+    electronAPI?.setImViewState?.({
       modalOpen: modalVisible.value,
       activeConversationId: activeConversationId.value,
     });
@@ -255,7 +256,7 @@ export const useImStore = defineStore("im", () => {
     if (!seq) return;
     if (conv && conv.lastReadSeq >= seq && conv.unreadCount === 0) return;
     try {
-      const res = await window.electronAPI.markImConversationRead({ conversationId, throughSeq: seq });
+      const res = await electronAPI.markImConversationRead({ conversationId, throughSeq: seq });
       const idx = conversations.value.findIndex((c) => c.id === conversationId);
       if (idx >= 0) {
         const next = [...conversations.value];
@@ -539,17 +540,17 @@ export const useImStore = defineStore("im", () => {
   }
 
   function bindIpcListeners() {
-    if (listenersBound || !window.electronAPI?.onImConnection) return;
+    if (listenersBound || !electronAPI?.onImConnection) return;
     listenersBound = true;
     unsubscribers = [
-      window.electronAPI.onImConnection(handleConnectionEvent),
-      window.electronAPI.onImEvent(handleServerPushEvent),
-      window.electronAPI.onImUploadProgress(handleUploadProgress),
-      window.electronAPI.onImOpenConversation(({ conversationId }) => {
+      electronAPI.onImConnection(handleConnectionEvent),
+      electronAPI.onImEvent(handleServerPushEvent),
+      electronAPI.onImUploadProgress(handleUploadProgress),
+      electronAPI.onImOpenConversation(({ conversationId }) => {
         void openImModal(conversationId);
       }),
-      ...(window.electronAPI.onImInAppNotify
-        ? [window.electronAPI.onImInAppNotify(showInAppMessageNotification)]
+      ...(electronAPI.onImInAppNotify
+        ? [electronAPI.onImInAppNotify(showInAppMessageNotification)]
         : []),
     ];
   }
@@ -558,13 +559,13 @@ export const useImStore = defineStore("im", () => {
     unsubscribers.forEach((fn) => fn());
     unsubscribers = [];
     listenersBound = false;
-    void window.electronAPI?.disconnectImSocket?.();
+    void electronAPI?.disconnectImSocket?.();
   }
 
   async function refreshConfig(): Promise<ImUserConfigDto | null> {
     configLoading.value = true;
     try {
-      const cfg = await window.electronAPI.getImConfig();
+      const cfg = await electronAPI.getImConfig();
       config.value = cfg;
       return cfg;
     } catch {
@@ -576,7 +577,7 @@ export const useImStore = defineStore("im", () => {
 
   async function syncFromSocket() {
     try {
-      const ack = await window.electronAPI.syncImSocket({ offset: 0, limit: 50 });
+      const ack = await electronAPI.syncImSocket({ offset: 0, limit: 50 });
       if (ack.success && ack.data) {
         config.value = ack.data.config;
         if (ack.data.unread.unreadVersion >= unread.value.unreadVersion) {
@@ -600,22 +601,22 @@ export const useImStore = defineStore("im", () => {
     bindIpcListeners();
     if (!loggedIn || !userId || !online) {
       activeUserId = "";
-      await window.electronAPI?.disconnectImSocket?.().catch(() => {});
+      await electronAPI?.disconnectImSocket?.().catch(() => {});
       resetState();
       return;
     }
     if (activeUserId && activeUserId !== userId) {
-      await window.electronAPI?.disconnectImSocket?.().catch(() => {});
+      await electronAPI?.disconnectImSocket?.().catch(() => {});
       resetState();
     }
     activeUserId = userId;
     const cfg = await refreshConfig();
     if (!cfg?.enabled) {
-      await window.electronAPI?.disconnectImSocket?.().catch(() => {});
+      await electronAPI?.disconnectImSocket?.().catch(() => {});
       return;
     }
     try {
-      const summary = await window.electronAPI.getImUnreadSummary();
+      const summary = await electronAPI.getImUnreadSummary();
       if (summary.unreadVersion >= unread.value.unreadVersion) {
         unread.value = summary;
       }
@@ -623,7 +624,7 @@ export const useImStore = defineStore("im", () => {
       // ignore
     }
     if (cfg.persistentWsEnabled !== false) {
-      await window.electronAPI.connectImSocket();
+      await electronAPI.connectImSocket();
     }
   }
 
@@ -631,7 +632,7 @@ export const useImStore = defineStore("im", () => {
     conversationsLoading.value = true;
     try {
       const offset = reset ? 0 : conversations.value.length;
-      const res = await window.electronAPI.listImConversations({
+      const res = await electronAPI.listImConversations({
         offset,
         limit: 40,
         archived: conversationTab.value === "archived",
@@ -667,7 +668,7 @@ export const useImStore = defineStore("im", () => {
     try {
       const currentList = messagesByConv.value[conversationId] ?? [];
       const syncedCount = currentList.filter((m) => m.seq > 0).length;
-      const page = await window.electronAPI.listImMessages({
+      const page = await electronAPI.listImMessages({
         conversationId,
         offset: options.older ? syncedCount : 0,
         limit: 30,
@@ -728,7 +729,7 @@ export const useImStore = defineStore("im", () => {
       return;
     }
     try {
-      const page = await window.electronAPI.listImMessages({
+      const page = await electronAPI.listImMessages({
         conversationId,
         afterSeq: maxSeq,
         limit: 100,
@@ -776,7 +777,7 @@ export const useImStore = defineStore("im", () => {
     if (!cfg?.enabled) return;
 
     if (connectionState.value === "disconnected" && !fatalErrorCode.value) {
-      void window.electronAPI.connectImSocket();
+      void electronAPI.connectImSocket();
     }
 
     if (cfg.role === "author") {
@@ -787,7 +788,7 @@ export const useImStore = defineStore("im", () => {
       }
     } else {
       try {
-        const ensured = await window.electronAPI.ensureImAuthorConversation();
+        const ensured = await electronAPI.ensureImAuthorConversation();
         if (ensured.conversation.id) {
           upsertConversation(ensured.conversation);
           await selectConversation(ensured.conversation.id);
@@ -846,7 +847,7 @@ export const useImStore = defineStore("im", () => {
     });
 
     try {
-      const res = await window.electronAPI.sendImMessage({
+      const res = await electronAPI.sendImMessage({
         conversationId,
         clientMessageId,
         content: text,
@@ -936,7 +937,7 @@ export const useImStore = defineStore("im", () => {
   async function pickAndSendFile() {
     const conversationId = activeConversationId.value;
     if (!conversationId) return;
-    const picked = await window.electronAPI.pickImLocalFile();
+    const picked = await electronAPI.pickImLocalFile();
     if (!picked) return;
 
     const validationErr = validateImAttachment({
@@ -996,7 +997,7 @@ export const useImStore = defineStore("im", () => {
       let isOriginal = payload.uploadedIsOriginal;
 
       if (!fileId) {
-        const uploaded = await window.electronAPI.uploadImAttachment({
+        const uploaded = await electronAPI.uploadImAttachment({
           uploadId,
           conversationId,
           kind: payload.kind === "image" ? "image" : "file",
@@ -1013,7 +1014,7 @@ export const useImStore = defineStore("im", () => {
         payload.uploadedIsOriginal = isOriginal;
       }
 
-      const res = await window.electronAPI.sendImMessage({
+      const res = await electronAPI.sendImMessage({
         conversationId,
         clientMessageId,
         messageType: payload.kind === "image" ? "image" : "file",
@@ -1060,7 +1061,7 @@ export const useImStore = defineStore("im", () => {
     });
     if (payload.kind === "text") {
       try {
-        const res = await window.electronAPI.sendImMessage({
+        const res = await electronAPI.sendImMessage({
           conversationId,
           clientMessageId,
           content: payload.content || "",
@@ -1087,7 +1088,7 @@ export const useImStore = defineStore("im", () => {
     action: ImMessageModerationAction,
   ) {
     try {
-      const res = await window.electronAPI.moderateImMessage({ conversationId, messageId, action });
+      const res = await electronAPI.moderateImMessage({ conversationId, messageId, action });
       const list = messagesByConv.value[conversationId];
       if (list) {
         if (res.visibility === "deleted") {
@@ -1119,7 +1120,7 @@ export const useImStore = defineStore("im", () => {
   ): Promise<boolean> {
     if (!userId) return false;
     try {
-      const res = await window.electronAPI.muteImUser({
+      const res = await electronAPI.muteImUser({
         userId,
         mutedUntil: options.mutedUntil ?? null,
         reason: options.reason ?? "",
@@ -1150,7 +1151,7 @@ export const useImStore = defineStore("im", () => {
   async function unmuteUser(userId: string): Promise<boolean> {
     if (!userId) return false;
     try {
-      await window.electronAPI.unmuteImUser(userId);
+      await electronAPI.unmuteImUser(userId);
       conversations.value = conversations.value.map((conv) =>
         conv.peerProfile?.userId === userId
           ? {
@@ -1173,7 +1174,7 @@ export const useImStore = defineStore("im", () => {
   }
 
   async function getUserDetail(userId: string): Promise<ImUserDetailDto> {
-    return await window.electronAPI.getImUserDetail(userId);
+    return await electronAPI.getImUserDetail(userId);
   }
 
   function openImagePreview(conversationId: string, messageId: string) {

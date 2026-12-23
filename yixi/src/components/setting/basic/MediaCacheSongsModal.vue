@@ -27,12 +27,13 @@ import {NButton,NInput,NTag,NPagination} from "naive-ui";
 import AppModal from "@/components/common/AppModal.vue";
 import {formatStorageBytes} from "@/settings/storageMath";
 import {getSourceTagLabel} from "@/musicQuality/musicSourceRuntime";
+import electronAPI from "@/utils/electron";
 const props=defineProps<{show:boolean}>();
 const emit=defineEmits<{(e:"update:show",v:boolean):void}>();
 type Result=Awaited<ReturnType<typeof window.electronAPI.listMediaCacheSongs>>;
 const rows=ref<Result["list"]>([]),keyword=ref(""),activeKeyword=ref(""),total=ref(0),page=ref(1),busy=ref(false),error=ref("");
 let generation=0;
-async function load(){const g=++generation;busy.value=true;error.value="";try{const result=await window.electronAPI.listMediaCacheSongs(activeKeyword.value,(page.value-1)*20,20);if(g===generation){rows.value=result.list;total.value=result.total;}}catch{if(g===generation)error.value="读取缓存列表失败";}finally{if(g===generation)busy.value=false;}}
+async function load(){const g=++generation;busy.value=true;error.value="";try{const result=await electronAPI.listMediaCacheSongs(activeKeyword.value,(page.value-1)*20,20);if(g===generation){rows.value=result.list;total.value=result.total;}}catch{if(g===generation)error.value="读取缓存列表失败";}finally{if(g===generation)busy.value=false;}}
 function search(){page.value=1;activeKeyword.value=keyword.value;void load();}
 function changePage(p:number){page.value=p;void load();}
 watch(()=>props.show,v=>{if(v)search();else{generation++;busy.value=false;}});

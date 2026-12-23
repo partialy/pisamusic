@@ -3,6 +3,7 @@ package cn.partialy.pm.activity
 import android.content.Intent
 import cn.partialy.pm.R
 import cn.partialy.pm.bluetoothlyric.BluetoothLyricPrefs
+import cn.partialy.pm.lockscreen.LockScreenPrefs
 import cn.partialy.pm.statusbarlyric.StatusBarLyricPrefs
 import cn.partialy.pm.ui.player.LyricSettingsScope
 import cn.partialy.pm.ui.player.LyricSettingsSheet
@@ -22,6 +23,9 @@ class LyricSettingsActivity : SubSettingsActivity() {
     @Inject
     lateinit var bluetoothLyricPrefs: BluetoothLyricPrefs
 
+    @Inject
+    lateinit var lockScreenPrefs: LockScreenPrefs
+
     override val settingsPageTitle: CharSequence get() = getString(R.string.settings_lyrics_center)
 
     override fun createSettingsSections(): List<SubSettingsSection> {
@@ -40,6 +44,7 @@ class LyricSettingsActivity : SubSettingsActivity() {
         val colorSummaryValue = "常规 ${normalPresets.size} · 高亮 ${currentPresets.size}"
 
         val statusBarEnabled = StatusBarLyricPrefs.read(this).enabled
+        val lockScreenEnabled = lockScreenPrefs.current().enabled
         val btConfig = bluetoothLyricPrefs.config.value
         val btDeviceCount = bluetoothLyricPrefs.devices.value.size
         val btValue = if (btConfig.enabled) {
@@ -89,6 +94,15 @@ class LyricSettingsActivity : SubSettingsActivity() {
                         iconTone = SettingsTone.SKY,
                     ),
                     SubSettingsItem.Navigation(
+                        id = "lock_screen",
+                        title = getString(R.string.settings_lock_screen_lyric_title),
+                        summary = getString(R.string.settings_lock_screen_lyric_summary),
+                        value = if (lockScreenEnabled) "已开启" else "已关闭",
+                        accentValue = lockScreenEnabled,
+                        iconRes = R.drawable.ic_login_lock_24,
+                        iconTone = SettingsTone.VIOLET,
+                    ),
+                    SubSettingsItem.Navigation(
                         id = "bluetooth",
                         title = getString(R.string.settings_bluetooth_lyrics),
                         summary = "通过蓝牙媒体信息向车机、手表同步推送当前歌词",
@@ -106,6 +120,7 @@ class LyricSettingsActivity : SubSettingsActivity() {
         when (item.id) {
             "style" -> LyricSettingsSheet.show(this, scope = activeLyricScope()) { refreshSettings() }
             "status_bar" -> StatusBarLyricSettingsActivity.start(this)
+            "lock_screen" -> LockScreenSettingsActivity.start(this)
             "bluetooth" -> BluetoothLyricSettingsActivity.start(this)
             "colors" -> LyricColorPresetsActivity.start(this)
         }

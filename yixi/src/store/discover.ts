@@ -12,6 +12,7 @@ import { useUserStore } from "@/store/user";
 import { getKgHotSearch, getTopSongs, getWyPersonalizedNewSongs } from "@/utils/api/musicAPI";
 import { convertor } from "@/utils/convertor";
 import { reportError } from "@/utils/errorReporter";
+import electronAPI from "@/utils/electron";
 import {
   resolveSidebarBadgeVisible,
   sidebarBadgeDismissKey,
@@ -79,9 +80,10 @@ export const useDiscoverStore = defineStore("discover", {
 
     async loadDismissedBadges() {
       try {
-        const stored = await window.electronAPI.getSetting(DISMISSED_DISCOVER_BADGES_KEY);
-        if (Array.isArray(stored)) {
-          this.dismissedBadgeKeys = stored.filter((item): item is string => typeof item === "string");
+        const stored = await electronAPI.getSetting<string[]>(DISMISSED_DISCOVER_BADGES_KEY);
+        const list = Array.isArray(stored) ? stored : stored?.value;
+        if (Array.isArray(list)) {
+          this.dismissedBadgeKeys = list.filter((item): item is string => typeof item === "string");
         }
       } catch {
         // 忽略读取失败
@@ -104,7 +106,7 @@ export const useDiscoverStore = defineStore("discover", {
       const next = [...this.dismissedBadgeKeys.filter((item) => !item.startsWith(prefix)), key];
       this.dismissedBadgeKeys = next;
       try {
-        await window.electronAPI.setSetting(DISMISSED_DISCOVER_BADGES_KEY, next);
+        await electronAPI.setSetting(DISMISSED_DISCOVER_BADGES_KEY, next);
       } catch {
         // 忽略持久化失败
       }
@@ -155,7 +157,7 @@ export const useDiscoverStore = defineStore("discover", {
 
     async loadLayoutPart(generation: number) {
       try {
-        const layout = await window.electronAPI.getDiscoverLayout();
+        const layout = await electronAPI.getDiscoverLayout();
         if (generation !== this.pageGeneration || !this.pageActive) return;
         this.layout = layout;
         delete this.moduleErrors.layout;
@@ -175,7 +177,7 @@ export const useDiscoverStore = defineStore("discover", {
       delete this.moduleErrors.listening;
       if (!loggedIn) return;
       try {
-        const insights = await window.electronAPI.getListeningInsights(7);
+        const insights = await electronAPI.getListeningInsights(7);
         if (generation !== this.listeningGeneration) return;
         if (insights) {
           this.listeningInsights = insights;
@@ -184,8 +186,8 @@ export const useDiscoverStore = defineStore("discover", {
           return;
         }
         const [summary, tracks] = await Promise.all([
-          window.electronAPI.getListeningSummary({ forceRefresh: false }),
-          window.electronAPI.getListeningTracks({ offset: 0, limit: 1 }),
+          electronAPI.getListeningSummary({ forceRefresh: false }),
+          electronAPI.getListeningTracks({ offset: 0, limit: 1 }),
         ]);
         if (generation !== this.listeningGeneration) return;
         this.listeningSummary = summary;

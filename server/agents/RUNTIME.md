@@ -32,6 +32,7 @@
 
 - Server 支持 `DB_TYPE=SQLITE|MYSQL`（缺省 SQLITE），`PISA_APP_DB_PATH` 指向 SQLite；MySQL 5.7 通过 `MYSQL_URL` 连接，不允许连接失败自动回退 SQLite。
 - 数据库访问层为 `src/db/core/` 的异步 DbClient；Store/Service/Route 必须 await 结果，事务必须绑定同一连接；不再在模块 import 阶段调用未初始化的数据库。
+- MySQL 连接池每条连接最多缓存 256 条预处理语句，超出时由 mysql2 淘汰并关闭旧语句。连接池大小由 `MYSQL_POOL_SIZE` 控制。
 - `DB_TYPE` 唯一选择运行库；不依赖本机迁移记录、旧 `activatedMysql` 或连接串指纹，也不禁止切回 SQLite。另一引擎仅在复制时需要配置。
 - MySQL 5.7 建表定义在 `src/db/schema/mysql/`，空专用库可直接建表；`schema_migrations` 版本以 [version.ts](../src/db/schema/version.ts) 为准，历史升级见 [MySQL 迁移注册表](../src/db/schema/mysqlMigrationRegistry.ts)。DDL 意图逐步记账，失败阻断业务启动，同任务可幂等续迁；全部结构校验通过才标记 applied。不在生产启动执行破坏性删表，也不以整包DDL哈希相等代替版本升级。
 - SQLite 启动升级必须在执行 `CREATE_SQL` 前为已存在的 `feedback` 补齐新索引依赖的列（包含历史 status/processed_at、v7 归属字段及回复字段 `reply_content` / `reply_images` / `replied_at` / `reply_read` / `remark`）；空库由基线建表，索引创建（含 `idx_feedback_status_read`）与历史设备回填留在后置迁移，重复启动保持幂等。定向回归见 `src/db/schema/sqlite/feedbackStartup.spec.ts`，不得通过重建旧表或删除数据规避缺列错误。

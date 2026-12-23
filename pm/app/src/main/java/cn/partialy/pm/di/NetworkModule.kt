@@ -190,7 +190,7 @@ object NetworkModule {
         timingFactory: NetworkLogEventListenerFactory,
     ): OkHttpClient = OkHttpClient.Builder()
         .eventListenerFactory(timingFactory)
-        .addInterceptor(NetworkLogInterceptor(context = context, clientName = "cloud_asset", timingFactory = timingFactory))
+
         // Network interceptor 会为每个重定向后的真实网络请求再次执行，拒绝 HTTPS 降级。
         .addNetworkInterceptor { chain ->
             require(chain.request().url.isHttps) { "cloud asset request must use HTTPS" }

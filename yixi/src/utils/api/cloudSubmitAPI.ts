@@ -7,10 +7,11 @@ import type {
 } from "@/types/cloudMusic";
 
 import type { StorageUploadTicket } from "@/types/storageUpload";
+import electronAPI from "@/utils/electron";
 
 async function prepareSubmitCover(file: File): Promise<File> {
   if (!file.size || file.size > 32 * 1024 * 1024) throw new Error("封面原图不能超过 32MiB");
-  const data = await window.electronAPI.compressCoverImage(await file.arrayBuffer());
+  const data = await electronAPI.compressCoverImage(await file.arrayBuffer());
   return new File([data], "cover.webp", { type: "image/webp" });
 }
 
@@ -24,7 +25,7 @@ export async function uploadCloudAsset(
     if (!id) throw new Error("缺少网盘上传会话");
     onProgress?.(0);
     if (ticket.method === "PUT") {
-      await window.electronAPI.cloudMusicUploadR2Blob({ id, data: await file.arrayBuffer(), partNumber: null });
+      await electronAPI.cloudMusicUploadR2Blob({ id, data: await file.arrayBuffer(), partNumber: null });
     } else {
       const { partCount, partSize } = ticket;
       if (!partCount || !partSize || Math.ceil(file.size / partSize) !== partCount) throw new Error("网盘上传分片声明无效");
@@ -34,7 +35,7 @@ export async function uploadCloudAsset(
         const data = await part.arrayBuffer();
         for (let attempt = 0; attempt < 3; attempt++) {
           try {
-            await window.electronAPI.cloudMusicUploadR2Blob({ id, data, partNumber });
+            await electronAPI.cloudMusicUploadR2Blob({ id, data, partNumber });
             break;
           } catch (error) {
             if (attempt === 2) throw error;
@@ -112,7 +113,7 @@ async function createSubmitSession(files: {
       : undefined,
   };
 
-  return window.electronAPI.createCloudMusicSubmitSession(payload);
+  return electronAPI.createCloudMusicSubmitSession(payload);
 }
 
 async function uploadAndExtractSession(
@@ -138,7 +139,7 @@ async function uploadAndExtractSession(
     await uploadCloudAsset(files.cover, coverTicket, (percent) => {
       onProgress?.("cover", percent);
     });
-    await window.electronAPI.completeCloudMusicSubmitAsset({
+    await electronAPI.completeCloudMusicSubmitAsset({
       uuid: session.track.uuid,
       kind: "cover-uploaded",
     });
@@ -150,14 +151,14 @@ async function uploadAndExtractSession(
     await uploadCloudAsset(files.lyrics, lyricsTicket, (percent) => {
       onProgress?.("lyrics", percent);
     });
-    await window.electronAPI.completeCloudMusicSubmitAsset({
+    await electronAPI.completeCloudMusicSubmitAsset({
       uuid: session.track.uuid,
       kind: "lyrics",
     });
   }
 
   onProgress?.("processing", 100);
-  const track = await window.electronAPI.completeCloudMusicSubmitAsset({
+  const track = await electronAPI.completeCloudMusicSubmitAsset({
     uuid: session.track.uuid,
     kind: "audio",
   });
@@ -189,21 +190,21 @@ export async function replaceSubmitCover(
     kind: "cover-uploaded",
   };
 
-  const ticket = await window.electronAPI.reserveCloudMusicSubmitAsset({
+  const ticket = await electronAPI.reserveCloudMusicSubmitAsset({
     uuid,
     input: reserveInput,
   });
 
   await uploadCloudAsset(file, ticket, onProgress);
 
-  return window.electronAPI.completeCloudMusicSubmitAsset({
+  return electronAPI.completeCloudMusicSubmitAsset({
     uuid,
     kind: "cover-uploaded",
   });
 }
 
 export async function removeSubmitCover(uuid: string): Promise<CloudMusicTrackDto> {
-  return window.electronAPI.removeCloudMusicSubmitCover({ uuid });
+  return electronAPI.removeCloudMusicSubmitCover({ uuid });
 }
 
 export async function replaceSubmitLyrics(
@@ -218,14 +219,14 @@ export async function replaceSubmitLyrics(
     kind: "lyrics",
   };
 
-  const ticket = await window.electronAPI.reserveCloudMusicSubmitAsset({
+  const ticket = await electronAPI.reserveCloudMusicSubmitAsset({
     uuid,
     input: reserveInput,
   });
 
   await uploadCloudAsset(file, ticket, onProgress);
 
-  return window.electronAPI.completeCloudMusicSubmitAsset({
+  return electronAPI.completeCloudMusicSubmitAsset({
     uuid,
     kind: "lyrics",
   });
@@ -235,7 +236,7 @@ export async function saveSubmitTrack(
   uuid: string,
   input: CloudMusicUserSubmitInput,
 ): Promise<CloudMusicTrackDto> {
-  return window.electronAPI.saveCloudMusicSubmission({
+  return electronAPI.saveCloudMusicSubmission({
     uuid,
     input,
   });
@@ -245,14 +246,14 @@ export async function getMySubmissions(
   offset = 0,
   limit = 30,
 ): Promise<import("@/types/cloudMusic").CloudMusicSubmissionHistoryResult> {
-  return window.electronAPI.getMyCloudMusicSubmissions({ offset, limit });
+  return electronAPI.getMyCloudMusicSubmissions({ offset, limit });
 }
 
 export async function resubmitTrack(
   uuid: string,
   input: CloudMusicUserSubmitInput,
 ): Promise<CloudMusicTrackDto> {
-  return window.electronAPI.resubmitCloudMusicTrack({
+  return electronAPI.resubmitCloudMusicTrack({
     uuid,
     input,
   });

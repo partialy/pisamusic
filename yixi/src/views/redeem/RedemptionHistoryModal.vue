@@ -29,6 +29,7 @@ import { History } from "lucide-vue-next";
 import AppModal from "@/components/common/AppModal.vue";
 import { useUserStore } from "@/store";
 import type { RedemptionHistoryItem } from "@/types/redemption";
+import electronAPI from "@/utils/electron";
 
 const props = defineProps<{ show: boolean }>();
 const emit = defineEmits<{ "update:show": [value: boolean]; afterLeave: [] }>();
@@ -60,7 +61,7 @@ async function load() {
   loading.value = true;
   error.value = "";
   try {
-    const page = await window.electronAPI.getRedemptionHistory({ offset, limit: 20 });
+    const page = await electronAPI.getRedemptionHistory({ offset, limit: 20 });
     if (!current()) return;
     const seen = new Set(items.value.map(item => item.id));
     items.value = [...items.value, ...page.list.filter(item => !seen.has(item.id))];

@@ -18,6 +18,26 @@ export default defineConfig({
   build: {
     outDir: "../web-admin",
     emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes("node_modules")) return undefined;
+          if (/[\\/]node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/.test(id)) {
+            return "vendor-react";
+          }
+          if (/[\\/]node_modules[\\/](antd|@ant-design|rc-|@rc-component)[\\/]/.test(id)) {
+            return "vendor-antd";
+          }
+          if (/[\\/]node_modules[\\/](recharts|d3-|victory-vendor)[\\/]/.test(id)) {
+            return "vendor-charts";
+          }
+          if (/[\\/]node_modules[\\/](dayjs)[\\/]/.test(id)) {
+            return "vendor-dayjs";
+          }
+          return undefined;
+        },
+      },
+    },
   },
   server: {
     port: 5173,

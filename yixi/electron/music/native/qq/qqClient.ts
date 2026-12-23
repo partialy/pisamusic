@@ -1,3 +1,4 @@
+import { diagnosticFetch } from "../../../clientLogs/diagnosticFetch";
 import { nativePersonalAccount, requireNativeAccountCurrent } from "../personalAccounts";
 import {
   QIMEI_APP_KEY,
@@ -51,7 +52,7 @@ function mapQqCodeError(message: string, code: number): Error {
 async function postJson(url: string, body: string, headers: Record<string, string>): Promise<Record<string, any>> {
   let resp: Response;
   try {
-    resp = await fetch(url, {
+    resp = await diagnosticFetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...headers },
       body,
@@ -247,7 +248,7 @@ export async function nativeQqPlaylistSearch(keyword: string, page: number, limi
 
 async function qqPublicPlaylistGet(path:string,params:Record<string,string>){
   const session=nativePersonalAccount("qq");
-  const response=await fetch("https://c.y.qq.com/splcloud/fcgi-bin/"+path+"?"+new URLSearchParams(params),{headers:{"User-Agent":WEB_UA,Referer:"https://y.qq.com/",...(session?{Cookie:session.cookie}:{})},redirect:"error",signal:AbortSignal.timeout(12000)});
+  const response=await diagnosticFetch("https://c.y.qq.com/splcloud/fcgi-bin/"+path+"?"+new URLSearchParams(params),{headers:{"User-Agent":WEB_UA,Referer:"https://y.qq.com/",...(session?{Cookie:session.cookie}:{})},redirect:"error",signal:AbortSignal.timeout(12000)});
   if(!response.ok)throw qqApiError("QQ 分类请求失败",response.status);
   const text=await response.text();if(text.length>8*1024*1024)throw new Error("QQ 分类响应过大");
   if(session)requireNativeAccountCurrent(session);const root=JSON.parse(text);if(root.code!==0||!root.data)throw new Error("QQ 分类接口失败");return root.data;

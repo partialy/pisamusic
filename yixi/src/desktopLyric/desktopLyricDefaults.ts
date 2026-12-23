@@ -35,7 +35,7 @@ export const DESKTOP_LYRIC_STYLE_OPTIONS: ReadonlyArray<{
   {
     value: "default",
     label: "默认（经典歌词）",
-    description: "经典逐字填充与放大高亮样式，支持开关过渡动画。",
+    description: "对齐主播放器窗口歌词的软边逐字扫光、微浮与长词强调及物理弹簧切行。",
   },
   {
     value: "typewriter",

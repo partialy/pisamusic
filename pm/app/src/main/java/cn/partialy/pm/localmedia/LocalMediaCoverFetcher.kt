@@ -11,7 +11,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
-import cn.partialy.pm.logging.network.diagnostic
 
 @Singleton
 class LocalMediaCoverFetcher @Inject constructor(
@@ -19,7 +18,7 @@ class LocalMediaCoverFetcher @Inject constructor(
     private val repository: LocalMediaCoverRepository,
 ) {
     // 图片 CDN 使用独立无认证 client，避免发送业务 Cookie 和签名。
-    private val client = OkHttpClient.Builder().diagnostic("local_cover").callTimeout(15, TimeUnit.SECONDS)
+    private val client = OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS)
         .retryOnConnectionFailure(false).build()
 
     suspend fun fetchAndSave(target: SongInfo, source: SongInfo, method: LocalMediaMatchMethod,

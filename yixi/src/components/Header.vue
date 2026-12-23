@@ -338,7 +338,7 @@ function handleActionTheme(value: ThemeMode) {
 }
 
 function handleHeaderGlassPointerMove(event: PointerEvent) {
-  if (!themeStore.isRefreshedMode || themeStore.refreshed.barButtonMaterial !== "liquid") {
+  if (themeStore.refreshed.barButtonMaterial !== "liquid") {
     return;
   }
   const targetBtn = (event.target as HTMLElement | null)?.closest?.(

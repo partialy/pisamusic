@@ -45,7 +45,22 @@ export class ClientLogRepository {
  markRejected(scope:string,ids:string[],revision:number){const stmt=this.db.prepare("UPDATE events SET rejected_revision=? WHERE scope=? AND event_id=?");for(const id of ids)stmt.run(revision,scope,id);}
  usage(scope:string,day:string){return this.db.prepare("SELECT events,bytes FROM budget WHERE scope=? AND day=?").get(scope,day) as {events:number;bytes:number}|undefined;}
  charge(scope:string,day:string,events:number,bytes:number){this.db.prepare("INSERT INTO budget(scope,day,events,bytes) VALUES(?,?,?,?) ON CONFLICT(scope,day) DO UPDATE SET events=events+excluded.events,bytes=bytes+excluded.bytes").run(scope,day,events,bytes);}
- clear(scope:string,category?:ClientLogCategory){this.db.prepare("DELETE FROM events WHERE scope=?"+(category?" AND category=?":"")).run(...(category?[scope,category]:[scope]));this.db.exec("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA incremental_vacuum(128)");}
+ clearAll() {
+  const tables = this.db.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'").all() as {name:string}[];
+  this.db.exec("BEGIN IMMEDIATE");
+  try {
+   for (const {name} of tables) {
+    if (!/^[a-zA-Z0-9_]+$/.test(name)) throw new Error("诊断表名无效");
+    this.db.prepare(`DELETE FROM "${name}"`).run();
+    if (Number(this.db.prepare(`SELECT COUNT(*) AS count FROM "${name}"`).get()?.count) !== 0) throw new Error("诊断表清理失败");
+   }
+   this.db.exec("COMMIT");
+  } catch(error) {
+   this.db.exec("ROLLBACK");
+   throw error;
+  }
+  this.db.exec("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA incremental_vacuum(128)");
+ }
  prune(p:DiagnosticPolicy,now=Date.now()){
   const day=86400000;
   const stmt=this.db.prepare("DELETE FROM events WHERE category=? AND ((level<40 AND occurred_at<?) OR (level>=40 AND occurred_at<?))");

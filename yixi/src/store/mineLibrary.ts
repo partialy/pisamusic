@@ -28,6 +28,7 @@ import { hasLoginCookie } from "@/composables/useCookieAccountStatus";
 import { parseCookieUserPlaylistPage } from "@/utils/cookiePlaylist";
 import { normalizePlaylist } from "@/utils/playlist";
 import { showLimitedWarning } from "@/utils/limitedMessage";
+import electronAPI from "@/utils/electron";
 
 const PLAYLIST_PAGE_SIZE = 30;
 const MAX_PLAYLIST_PAGES = 500;
@@ -91,8 +92,8 @@ export const useMineLibraryStore = defineStore("mineLibrary", () => {
     if (initialized.value) return;
     initialized.value = true;
     await Promise.allSettled([loadCache(), loadCandidateCache()]);
-    if (!stopMineLibraryListener && window.electronAPI.onMineLibraryChanged) {
-      stopMineLibraryListener = window.electronAPI.onMineLibraryChanged(() => {
+    if (!stopMineLibraryListener && electronAPI.onMineLibraryChanged) {
+      stopMineLibraryListener = electronAPI.onMineLibraryChanged(() => {
         playlistSongs.value = {};
         void loadCache();
       });
@@ -115,7 +116,7 @@ export const useMineLibraryStore = defineStore("mineLibrary", () => {
   async function loadCandidateCache(force = false) {
     if (candidateCacheLoaded.value && !force) return candidateCache.value;
     try {
-      const record = await window.electronAPI.getSetting<ThirdPartyPlaylistCandidateCache>(
+      const record = await electronAPI.getSetting<ThirdPartyPlaylistCandidateCache>(
         CANDIDATE_CACHE_SETTING_KEY
       );
       const raw = record?.value;
@@ -134,7 +135,7 @@ export const useMineLibraryStore = defineStore("mineLibrary", () => {
 
   async function loadQqCandidateCache() {
     const revision = await captureLibraryRevision();
-    const snapshot = await window.electronAPI.getQqPlaylistCandidates();
+    const snapshot = await electronAPI.getQqPlaylistCandidates();
     if (!isCurrentLibraryRevision(revision)) return;
     qqSessionKey.value = snapshot.sessionKey;
     qqCandidates.value = snapshot.items;
@@ -149,14 +150,14 @@ export const useMineLibraryStore = defineStore("mineLibrary", () => {
     };
     candidateCache.value = snapshot;
     candidateCacheLoaded.value = true;
-    await window.electronAPI.setSetting(CANDIDATE_CACHE_SETTING_KEY, snapshot, 1);
+    await electronAPI.setSetting(CANDIDATE_CACHE_SETTING_KEY, snapshot, 1);
   }
 
   async function clearCandidateCache(source?: CookieSource) {
     await loadCandidateCache();
     if (!source) {
       candidateCache.value = { kg: [], wy: [], updatedAt: "" };
-      await window.electronAPI.deleteSetting(CANDIDATE_CACHE_SETTING_KEY);
+      await electronAPI.deleteSetting(CANDIDATE_CACHE_SETTING_KEY);
       return;
     }
     const next: ThirdPartyPlaylistCandidateCache = {
@@ -196,7 +197,7 @@ export const useMineLibraryStore = defineStore("mineLibrary", () => {
       const [kgResult, wyResult, qqResult] = await Promise.allSettled([
         pullKg ? fetchCookiePlaylists("kg") : Promise.resolve(null),
         pullWy ? fetchCookiePlaylists("wy") : Promise.resolve(null),
-        pullQq ? window.electronAPI.getQqPlaylistCandidates(true) : Promise.resolve(null),
+        pullQq ? electronAPI.getQqPlaylistCandidates(true) : Promise.resolve(null),
       ]);
       if (!isCurrentLibraryRevision(revision)) return candidatePlaylists.value;
       if (pullQq) await loadQqCandidateCache();
