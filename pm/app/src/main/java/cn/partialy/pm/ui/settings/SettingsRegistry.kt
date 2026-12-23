@@ -96,6 +96,7 @@ internal object SettingsRegistry {
         item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "header_edge_feather", R.string.settings_appearance_edge_feather_title, aliases = "渐隐 渐变")
         item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "header_feather_height", R.string.settings_appearance_feather_height_title, aliases = "羽化高度 程度")
         item(PlayerSettingsActivity::class.java, R.string.settings_player_title, "mini_player_backdrop", R.string.settings_appearance_mini_player_backdrop_title, aliases = "毛玻璃 液态玻璃 气泡水 底盘 实底")
+        if (cn.partialy.pm.utils.SettingsPrefs.isAppleMusicPlayerEnabled(context)) item(PlayerSettingsActivity::class.java, R.string.settings_player_title, "apple_music_side_transport_buttons", R.string.settings_player_apple_side_buttons_title, aliases = "大控件 收藏 播放模式 播控 三大金刚 底部 按钮 AM 苹果")
         if (cn.partialy.pm.utils.SettingsPrefs.getMiniPlayerAppearanceConfig(context).backdropMode.isWaterEnabled) item(PlayerSettingsActivity::class.java, R.string.settings_player_title, "mini_player_water_tint", R.string.settings_appearance_mini_player_tint_title)
         if (cn.partialy.pm.utils.SettingsPrefs.getMiniPlayerAppearanceConfig(context).backdropMode.isWaterEnabled) item(PlayerSettingsActivity::class.java, R.string.settings_player_title, "mini_player_water_advanced", R.string.settings_appearance_mini_player_water_advanced_title, aliases = "波纹 气泡 渲染 帧率")
         fun deep(page: Class<*>, category: Int, view: Int, title: Int, aliases: String = "") {

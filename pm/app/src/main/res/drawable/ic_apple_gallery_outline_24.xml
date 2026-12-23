@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- 居中主封面卡片 -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M8.5,5.5h7c1.1,0 2,0.9 2,2v9c0,1.1 -0.9,2 -2,2h-7c-1.1,0 -2,-0.9 -2,-2v-9c0,-1.1 0.9,-2 2,-2z"
+        android:strokeWidth="1.8"
+        android:strokeColor="@android:color/white"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- 左侧探出折页 -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M3.5,8.2v7.6"
+        android:strokeWidth="1.8"
+        android:strokeColor="@android:color/white"
+        android:strokeLineCap="round" />
+    <!-- 右侧探出折页 -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M20.5,8.2v7.6"
+        android:strokeWidth="1.8"
+        android:strokeColor="@android:color/white"
+        android:strokeLineCap="round" />
+</vector>

@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clipChildren="false"
+    android:clipToPadding="false">
+
+    <LinearLayout
+        android:id="@+id/galleryCardGroup"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
+
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/galleryCoverCard"
+            android:layout_width="240dp"
+            android:layout_height="240dp"
+            app:cardBackgroundColor="@android:color/transparent"
+            app:cardCornerRadius="14dp"
+            app:cardElevation="14dp"
+            app:strokeWidth="0dp">
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent">
+
+                <ImageView
+                    android:id="@+id/galleryCoverImage"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="@string/song_name"
+                    android:scaleType="centerCrop"
+                    android:src="@drawable/default_music_cover" />
+
+                <!-- 极窄透明玻璃外框与柔光蒙层 -->
+                <View
+                    android:id="@+id/galleryGlassOverlay"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@drawable/bg_apple_cover_glass_overlay"
+                    android:importantForAccessibility="no" />
+            </FrameLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- 随动悬浮倒影：与封面底边保留 7dp 呼吸间隔，随卡片一体做 3D 透视旋转 -->
+        <cn.partialy.pm.ui.player.apple.AppleCoverReflectionView
+            android:id="@+id/galleryCoverReflection"
+            android:layout_width="240dp"
+            android:layout_height="62dp"
+            android:layout_marginTop="7dp"
+            android:importantForAccessibility="no" />
+    </LinearLayout>
+</FrameLayout>

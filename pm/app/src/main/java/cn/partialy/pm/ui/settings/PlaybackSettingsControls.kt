@@ -32,6 +32,18 @@ internal class PlaybackSettingsControls(
                     accentValue = true,
                 ),
             )
+            if (isAppleMusic) {
+                add(
+                    SubSettingsItem.Switch(
+                        id = APPLE_SIDE_TRANSPORT_BUTTONS,
+                        title = context.getString(R.string.settings_player_apple_side_buttons_title),
+                        summary = context.getString(R.string.settings_player_apple_side_buttons_summary),
+                        checked = !SettingsPrefs.isAppleMusicSideTransportButtonsEnabled(context),
+                        iconRes = R.drawable.ic_play_24,
+                        iconTone = SettingsTone.SKY,
+                    ),
+                )
+            }
         }
         add(
             SubSettingsItem.Switch(
@@ -97,6 +109,7 @@ internal class PlaybackSettingsControls(
 
     fun setSwitch(item: SubSettingsItem.Switch, checked: Boolean) {
         when (item.id) {
+            APPLE_SIDE_TRANSPORT_BUTTONS -> SettingsPrefs.setAppleMusicSideTransportButtonsEnabled(context, !checked)
             KEEP_SCREEN_ON -> SettingsPrefs.setPlayerKeepScreenOnEnabled(context, checked)
             LANDSCAPE_AUTO_IMMERSIVE -> SettingsPrefs.setPlayerLandscapeAutoImmersiveEnabled(context, checked)
             LANDSCAPE_IMMERSIVE_CONTROLS -> SettingsPrefs.setPlayerLandscapeImmersiveControlsEnabled(context, checked)
@@ -197,6 +210,7 @@ internal class PlaybackSettingsControls(
 
     companion object {
         const val PLAYER_INTERFACE_STYLE = "player_interface_style"
+        const val APPLE_SIDE_TRANSPORT_BUTTONS = "apple_music_side_transport_buttons"
         const val KEEP_SCREEN_ON = "keep_screen_on"
         const val LANDSCAPE_AUTO_IMMERSIVE = "landscape_auto_immersive"
         const val LANDSCAPE_IMMERSIVE_CONTROLS = "landscape_immersive_controls"

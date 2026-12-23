@@ -74,6 +74,26 @@
                 android:background="@drawable/bg_apple_grabber" />
         </FrameLayout>
 
+        <!-- 画廊切歌模式左上角队列计数胶囊（如 11 / 12） -->
+        <TextView
+            android:id="@+id/galleryCounterChip"
+            android:layout_width="wrap_content"
+            android:layout_height="30dp"
+            android:layout_marginStart="24dp"
+            android:background="@drawable/bg_apple_gallery_counter"
+            android:fontFeatureSettings="tnum"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:minWidth="58dp"
+            android:paddingHorizontal="12dp"
+            android:textColor="#E6FFFFFF"
+            android:textSize="12.5sp"
+            android:textStyle="bold"
+            android:visibility="gone"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            tools:text="11 / 12" />
+
         <!-- 一起听顶部房间胶囊（入房时显示） -->
         <LinearLayout
             android:id="@+id/listenTogetherChip"
@@ -193,7 +213,7 @@
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@id/topGrabberContainer">
 
-            <!-- 居中大封面：播放/暂停时围绕中心平滑缩放与调整阴影，播放态宽度与底部控件完全对齐 -->
+            <!-- 居中大封面：常驻极窄玻璃外框与悬浮镜像倒影；切歌模式复用 coverCard 无缝过渡至 3D 内凹弧面画廊 -->
             <FrameLayout
                 android:id="@+id/coverArtworkWrapper"
                 android:layout_width="0dp"
@@ -205,6 +225,23 @@
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintTop_toTopOf="parent">
 
+                <!-- 3D 内凹弧面画廊切歌视图（置于 coverCard 之下，确保共享元素转场时主封面自然浮于两侧折页之上） -->
+                <androidx.viewpager2.widget.ViewPager2
+                    android:id="@+id/coverGalleryPager"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
+                    android:visibility="invisible" />
+
+                <!-- 平时大封面底部悬浮倒影（7dp 间隔，播放/暂停与画廊转场同步随动） -->
+                <cn.partialy.pm.ui.player.apple.AppleCoverReflectionView
+                    android:id="@+id/coverReflectionView"
+                    android:layout_width="300dp"
+                    android:layout_height="72dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no" />
+
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/coverCard"
                     android:layout_width="300dp"
@@ -215,13 +252,26 @@
                     app:cardElevation="18dp"
                     app:strokeWidth="0dp">
 
-                    <ImageView
-                        android:id="@+id/coverImageView"
+                    <FrameLayout
                         android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:contentDescription="@string/song_name"
-                        android:scaleType="centerCrop"
-                        android:src="@drawable/default_music_cover" />
+                        android:layout_height="match_parent">
+
+                        <ImageView
+                            android:id="@+id/coverImageView"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:contentDescription="@string/song_name"
+                            android:scaleType="centerCrop"
+                            android:src="@drawable/default_music_cover" />
+
+                        <!-- 常驻极窄透明玻璃外框与柔和反光蒙层 -->
+                        <View
+                            android:id="@+id/coverGlassOverlay"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:background="@drawable/bg_apple_cover_glass_overlay"
+                            android:importantForAccessibility="no" />
+                    </FrameLayout>
                 </com.google.android.material.card.MaterialCardView>
             </FrameLayout>
 
@@ -715,7 +765,7 @@
                     app:tint="#99FFFFFF" />
             </LinearLayout>
 
-            <!-- 底部功能行：左下一起听，右下歌词开关 + 播放列表 -->
+            <!-- 底部功能行：一起听 / 画廊切歌 / 歌词开关 / 播放列表 四键均匀分布 -->
             <LinearLayout
                 android:id="@+id/bottomUtilityRow"
                 android:layout_width="match_parent"
@@ -741,6 +791,22 @@
                     android:layout_weight="1" />
 
                 <ImageButton
+                    android:id="@+id/galleryModeButton"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
+                    android:background="@android:color/transparent"
+                    android:contentDescription="@string/player_apple_music_toggle_gallery"
+                    android:padding="7dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_apple_gallery_outline_24"
+                    app:tint="#CCFFFFFF" />
+
+                <Space
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:layout_weight="1" />
+
+                <ImageButton
                     android:id="@+id/lyricsToggleButton"
                     android:layout_width="38dp"
                     android:layout_height="38dp"
@@ -751,11 +817,15 @@
                     android:src="@drawable/ic_apple_lyrics_outline_24"
                     app:tint="#CCFFFFFF" />
 
+                <Space
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:layout_weight="1" />
+
                 <ImageButton
                     android:id="@+id/queueButton"
                     android:layout_width="40dp"
                     android:layout_height="40dp"
-                    android:layout_marginStart="16dp"
                     android:background="@android:color/transparent"
                     android:contentDescription="@string/currentPlayList"
                     android:padding="8dp"
