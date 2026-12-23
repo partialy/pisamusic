@@ -11,6 +11,7 @@ import { randomUUID } from "node:crypto";
 import type { StorageUploadTicket } from "../../src/types/storageUpload";
 import { uploadStorageObject } from "./uploadStorageObject";
 import { compressImage, readImageSource, imagePolicies } from "../images/imageCompression";
+import { evictCachedImage } from "../imageCache";
 import fs from "node:fs";
 import os from "node:os";
 import { app, BrowserWindow, dialog } from "electron";
@@ -1144,7 +1145,10 @@ export async function uploadAccountAvatar(rawData?: ArrayBuffer): Promise<Accoun
   const uploadToken = unwrapResponse(tokenResponse);
   await uploadStorageObject(uploadToken, new Uint8Array(buffer).buffer, fileName, mimeType);
   if (session.token !== getAccountSession().token) throw new Error("账号操作已过期");
+  const prevAvatarUrl = session.user?.avatarUrl;
   const nextSession = await updateAccountProfile({ avatarKey: uploadToken.key, avatarSessionId: uploadToken.sessionId });
+  if (prevAvatarUrl) void evictCachedImage(prevAvatarUrl).catch(() => {});
+  if (nextSession.user?.avatarUrl) void evictCachedImage(nextSession.user.avatarUrl).catch(() => {});
   return { canceled: false, session: nextSession };
 }
 
