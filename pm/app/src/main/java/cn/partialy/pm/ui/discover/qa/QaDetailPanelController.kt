@@ -391,7 +391,6 @@ internal class QaDetailPanelController(
                 container = contentContainer,
                 doc = doc,
                 onAction = onInlineAction,
-                onImageClick = { url, _ -> PmDocRenderer.showImageLightbox(rootView.context, url) },
             )
         }
 

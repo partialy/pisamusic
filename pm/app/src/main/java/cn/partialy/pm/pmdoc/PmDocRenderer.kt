@@ -1,12 +1,10 @@
 package cn.partialy.pm.pmdoc
 
-import android.app.Dialog
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -22,7 +20,6 @@ import android.text.style.UnderlineSpan
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.Window
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -33,6 +30,8 @@ import cn.partialy.pm.R
 import cn.partialy.pm.action.PmActionBinding
 import cn.partialy.pm.action.PmActionStateResolver
 import cn.partialy.pm.action.PmActionUiState
+import cn.partialy.pm.ui.dialog.ImagePreviewDialog
+import cn.partialy.pm.ui.dialog.PreviewImageItem
 import cn.partialy.pm.ui.widget.PmLoadingAnimationView
 import coil.load
 import coil.transform.RoundedCornersTransformation
@@ -43,7 +42,7 @@ import kotlin.math.roundToInt
  * - 统一渲染公告、联系我们、问答与站内通知正文，零 WebView / 零 HTML
  * - 行内跳转动作带下划线，copy_text 词尾附 ic_copy_24 图标；不支持的动作降级为高亮纯文本
  * - 外部 HTTPS 链接交由调用方或系统浏览器打开
- * - 图片支持 Coil 圆角加载与点击全屏灯箱预览
+ * - 图片支持 Coil 圆角加载与点击调用通用全屏图片查看器（缩放、多图左右切换）
  */
 object PmDocRenderer {
 
@@ -54,7 +53,7 @@ object PmDocRenderer {
         doc: PmDoc,
         onAction: (PmActionBinding) -> Unit,
         onExternalUrl: ((String) -> Unit)? = null,
-        onImageClick: (url: String, alt: String) -> Unit = { url, _ -> showImageLightbox(container.context, url) },
+        onImageClick: ((url: String, alt: String) -> Unit)? = null,
         actionStates: Map<String, PmActionUiState> = emptyMap(),
         actionStatus: String? = null,
         actionLabel: String? = null,
@@ -73,6 +72,21 @@ object PmDocRenderer {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
                 ctx.startActivity(intent)
+            }
+        }
+        val imageUrls = doc.blocks.filterIsInstance<PmDocBlock.Image>()
+            .mapNotNull { it.url?.takeIf { url -> url.isNotBlank() } }
+        val handleImageClick: (String, String) -> Unit = onImageClick ?: { url, _ ->
+            if (imageUrls.size > 1 && url in imageUrls) {
+                ImagePreviewDialog.show(
+                    context = ctx,
+                    items = imageUrls.map(::PreviewImageItem),
+                    initialIndex = imageUrls.indexOf(url),
+                    title = ctx.getString(R.string.pmdoc_image_preview_title),
+                    errorRes = R.drawable.announcement_image_load_failed,
+                )
+            } else {
+                showImageLightbox(ctx, url)
             }
         }
 
@@ -150,7 +164,7 @@ object PmDocRenderer {
                     container.addView(listLayout)
                 }
                 is PmDocBlock.Image -> {
-                    container.addView(createImageView(ctx, block, topGap, onImageClick))
+                    container.addView(createImageView(ctx, block, topGap, handleImageClick))
                 }
                 is PmDocBlock.Callout -> {
                     val palette = resolveCardPalette(block.tone, isDark)
@@ -484,6 +498,7 @@ object PmDocRenderer {
             }
             minimumHeight = dp(ctx, 52)
         }
+        val caption = PmDocParser.visibleImageCaption(block.alt)
         val imageView = ImageView(ctx).apply {
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
@@ -492,7 +507,7 @@ object PmDocRenderer {
             adjustViewBounds = true
             maxHeight = maxHeightPx
             scaleType = ImageView.ScaleType.FIT_CENTER
-            contentDescription = block.alt.ifEmpty { "图片" }
+            contentDescription = caption.ifEmpty { "图片" }
         }
         val url = block.url
         if (url.isNullOrBlank()) {
@@ -518,60 +533,18 @@ object PmDocRenderer {
                 onSuccess = { _, _ -> stopLoading() },
             )
         }
-        wrapper.setOnClickListener { onImageClick(url, block.alt) }
+        wrapper.setOnClickListener { onImageClick(url, caption) }
         return wrapper
     }
 
     fun showImageLightbox(context: Context, url: String) {
         if (url.isBlank()) return
-        val dialog = Dialog(context, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
-        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.argb(232, 8, 11, 18)))
-
-        val root = FrameLayout(context).apply {
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-            )
-            val pad = dp(context, 16)
-            setPadding(pad, pad, pad, pad)
-            setOnClickListener { dialog.dismiss() }
-        }
-        val imageView = ImageView(context).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                Gravity.CENTER,
-            )
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            load(url) {
-                crossfade(true)
-                error(R.drawable.announcement_image_load_failed)
-            }
-            setOnClickListener { dialog.dismiss() }
-        }
-        root.addView(imageView)
-
-        val closeBtn = TextView(context).apply {
-            text = "关闭"
-            textSize = 13f
-            setTextColor(Color.WHITE)
-            setTypeface(typeface, Typeface.BOLD)
-            setPadding(dp(context, 18), dp(context, 8), dp(context, 18), dp(context, 8))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(context, 999).toFloat()
-                setColor(Color.argb(90, 255, 255, 255))
-            }
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
-            ).apply { bottomMargin = dp(context, 28) }
-            setOnClickListener { dialog.dismiss() }
-        }
-        root.addView(closeBtn)
-        dialog.setContentView(root)
-        dialog.show()
+        ImagePreviewDialog.showSingle(
+            context = context,
+            data = url,
+            title = context.getString(R.string.pmdoc_image_preview_title),
+            errorRes = R.drawable.announcement_image_load_failed,
+        )
     }
 
     private fun createCopyIconDrawable(ctx: Context, tintColor: Int): Drawable? {

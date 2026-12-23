@@ -84,6 +84,29 @@ class AnnouncementContentParserTest {
     }
 
     @Test
+    fun hidesImageFileNamesInPreviewWhileKeepingRealCaptions() {
+        val raw = """
+            {
+              "schemaVersion": 1,
+              "blocks": [
+                { "type": "image", "fileId": "img-1", "alt": "pindao.webp" },
+                { "type": "image", "fileId": "img-2", "alt": "兑换流程" }
+              ]
+            }
+        """.trimIndent()
+        val doc = gson.fromJson(raw, PmDoc::class.java)
+        assertEquals("", (doc.blocks[0] as PmDocBlock.Image).alt)
+        assertEquals("兑换流程", (doc.blocks[1] as PmDocBlock.Image).alt)
+        assertEquals("兑换流程", announcementPreview(doc))
+
+        val onlyFile = gson.fromJson(
+            """{"schemaVersion":1,"blocks":[{"type":"image","fileId":"img-3","alt":"exec-322a692e_270x270.png"}]}""",
+            PmDoc::class.java,
+        )
+        assertEquals("【图片】", announcementPreview(onlyFile))
+    }
+
+    @Test
     fun parsesValidAnnouncementActionsOnlyForAndroid() {
         val valid = parseAnnouncementAction(JsonParser.parseString("""{"default":"pm://action/open_page?page=discover"}"""))
         assertNotNull(valid)

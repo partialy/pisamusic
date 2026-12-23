@@ -21,6 +21,23 @@ describe("desktop announcement content (PMDoc v1)", () => {
     expect(getAnnouncementPreview(normalized)).toBe("公告正文");
   });
 
+  it("hides image file names while keeping real captions in preview", () => {
+    const doc = normalizeAnnouncementContent({
+      schemaVersion: 1 as const,
+      blocks: [
+        { type: "image" as const, fileId: "img-1", alt: "pindao.webp" },
+        { type: "image" as const, fileId: "img-2", alt: "兑换流程" },
+      ],
+    });
+    expect(doc.blocks[0]).toMatchObject({ type: "image", alt: "" });
+    expect(doc.blocks[1]).toMatchObject({ type: "image", alt: "兑换流程" });
+    expect(getAnnouncementPreview(doc)).toBe("兑换流程");
+    expect(getAnnouncementPreview(normalizeAnnouncementContent({
+      schemaVersion: 1 as const,
+      blocks: [{ type: "image" as const, fileId: "img-3", alt: "exec-322a692e_270x270.png" }],
+    }))).toBe("【图片】");
+  });
+
   it("falls back to default placeholder text when payload is malformed", () => {
     const normalized = normalizeAnnouncementContent({ schemaVersion: 99, blocks: [] });
     expect(getAnnouncementPreview(normalized)).toBe("暂无公告");

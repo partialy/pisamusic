@@ -2028,6 +2028,7 @@
     <string name="im_chat_peer_muted_forever_hint">当前处于永久禁言状态</string>
 
     <!-- 通用图片预览与编辑组件 -->
+    <string name="pmdoc_image_preview_title">图片预览</string>
     <string name="pm_image_editor_title">编辑图片</string>
     <string name="pm_image_editor_confirm">完成</string>
     <string name="pm_image_editor_reset">还原</string>

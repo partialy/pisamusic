@@ -1,6 +1,6 @@
 <template>
   <div class="pmdoc-viewer">
-    <template v-for="(block, idx) in doc.blocks" :key="`${block.type}-${idx}`">
+    <template v-for="(block, idx) in displayDoc.blocks" :key="`${block.type}-${idx}`">
       <!-- 段落 -->
       <p v-if="block.type === 'paragraph'" class="pmd-p">
         <template v-for="(inline, iIdx) in block.inlines" :key="iIdx">
@@ -166,14 +166,14 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { NButton } from "naive-ui";
 import { Copy } from "lucide-vue-next";
 import { selectAction, type ActionBinding } from "@/action/protocol";
 import { resolveActionUiState, type ActionUiState } from "@/action/actionUiState";
 import type { PmDoc } from "@/shared/pmDoc/protocol";
 import type { NotificationActionState } from "@/types/notification";
-import { resolveDesktopPmDocAction, resolvePmDocToneColor } from "@/utils/pmDoc";
+import { normalizePmDocImageCaptions, resolveDesktopPmDocAction, resolvePmDocToneColor } from "@/utils/pmDoc";
 
 defineOptions({ name: "PmDocViewer" });
 
@@ -216,6 +216,8 @@ const emit = defineEmits<{
   external: [url: string];
   imageClick: [payload: { url: string; alt: string }];
 }>();
+
+const displayDoc = computed(() => normalizePmDocImageCaptions(props.doc));
 
 const lightboxUrl = ref("");
 const lightboxAlt = ref("");
