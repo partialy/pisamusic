@@ -350,6 +350,39 @@ export function normalizePreviewImages(value: unknown): string[] {
   return result;
 }
 
+function parseStoredPreviewImages(raw: string | null | undefined): string[] {
+  if (!raw || !raw.trim()) return [];
+  try {
+    return normalizePreviewImages(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+}
+
+// 从 V54 更新历史读取当前版本的展示元数据；表结构缺失或查询异常时降级为空，不阻断配置加载。
+async function readUpdatePresentation(
+  db: DbTransaction,
+  platform: ReleasePlatform,
+  version: string,
+): Promise<Pick<AppUpdate, "appName" | "appIconUrl" | "previewImages">> {
+  if (!version) return { previewImages: [] };
+  try {
+    const row = (await db.queryOne(
+      "SELECT app_name, app_icon_url, preview_images_json FROM update_history WHERE platform = ? AND version = ? ORDER BY created_at DESC LIMIT 1",
+      [platform, version],
+    )) as
+      | { app_name?: string | null; app_icon_url?: string | null; preview_images_json?: string | null }
+      | undefined;
+    return {
+      appName: row?.app_name?.trim() || undefined,
+      appIconUrl: row?.app_icon_url?.trim() || undefined,
+      previewImages: parseStoredPreviewImages(row?.preview_images_json),
+    };
+  } catch {
+    return { previewImages: [] };
+  }
+}
+
 export function appUpdateFromRelease(release: ReleaseInfo): AppUpdate {
   return {
     latestVersion: release.latestVersion,
@@ -856,7 +889,7 @@ export async function readAppConfigWithDb(db: DbTransaction): Promise<AppConfig>
       }
     | undefined;
   const pageByCode = new Map(pages.map((page) => [page.code, page]));
-  const currentUpdate: AppUpdate = update
+  const fallbackUpdate: AppUpdate = update
     ? {
         latestVersion: update.latest_version,
         updateTime: update.update_time,
@@ -866,13 +899,32 @@ export async function readAppConfigWithDb(db: DbTransaction): Promise<AppConfig>
         updateContent: update.update_content,
       }
     : DEFAULT_APP_CONFIG.update;
+  const androidPresentation = await readUpdatePresentation(db, "android", fallbackUpdate.latestVersion);
+  // 与 releases 对齐，保证启动/检查更新接口始终下发 previewImages 数组，并携带 Admin 发布时的完整展示信息。
+  const currentUpdate: AppUpdate = appUpdateFromRelease(
+    normalizeRelease(
+      "android",
+      {
+        ...(androidPresentation.appName ? { appName: androidPresentation.appName } : {}),
+        ...(androidPresentation.appIconUrl ? { appIconUrl: androidPresentation.appIconUrl } : {}),
+        previewImages: androidPresentation.previewImages,
+      },
+      fallbackUpdate,
+    ),
+  );
   const releases: ReleaseConfig = {
     android: normalizeRelease("android", undefined, currentUpdate),
     desktop: normalizeRelease("desktop"),
   };
   for (const row of releaseRows) {
     if (row.platform !== "android" && row.platform !== "desktop") continue;
+    const presentation = row.platform === "android"
+      ? androidPresentation
+      : await readUpdatePresentation(db, "desktop", row.latest_version);
     releases[row.platform] = normalizeRelease(row.platform, {
+      ...(presentation.appName ? { appName: presentation.appName } : {}),
+      ...(presentation.appIconUrl ? { appIconUrl: presentation.appIconUrl } : {}),
+      previewImages: presentation.previewImages,
       latestVersion: row.latest_version,
       updateTime: row.update_time,
       forceUpdate: boolFromDb(row.force_update),

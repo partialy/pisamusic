@@ -45,3 +45,8 @@
 | `platformLabel` | `string` | 平台显示名称（如 `Android`） |
 | `fileSizeText` | `string` | 安装包文件大小文本 |
 | `available` | `boolean` | 下载通道是否开放 |
+| `appName` | `string` | 可选，Admin 发布时填写的应用展示名称 |
+| `appIconUrl` | `string` | 可选，Admin 发布时填写的应用图标地址 |
+| `previewImages` | `string[]` | 新功能截图地址数组，始终下发（无图时为 `[]`），按当前版本从 `update_history` 读取 |
+
+新增展示字段均兼容旧版客户端（未知字段忽略）。
