@@ -25,8 +25,9 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
         val edgeFeatherEnabled = SettingsPrefs.isHeaderEdgeFeatherEnabled(this)
         val splashColorScheme = SettingsPrefs.getSplashColorScheme(this)
         val bottomNavStyle = SettingsPrefs.getBottomNavStyle(this)
+        val landscapeNavPosition = SettingsPrefs.getLandscapeNavPosition(this)
         val bottomNavEffect = SettingsPrefs.getBottomNavEffect(this)
-        val liquidSensorAvailable = bottomNavStyle.isFloating &&
+        val liquidSensorAvailable = (bottomNavStyle.isFloating || landscapeNavPosition == SettingsPrefs.LandscapeNavPosition.Left) &&
             bottomNavEffect == SettingsPrefs.BottomNavEffect.LiquidGlass &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
         val items = buildList {
@@ -47,6 +48,27 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
                     iconRes = R.drawable.ic_library_24,
                     iconTone = SettingsTone.SKY,
                     accentValue = true,
+                ),
+            )
+            add(
+                SubSettingsItem.Option(
+                    id = ITEM_LANDSCAPE_NAV_POSITION,
+                    title = getString(R.string.settings_appearance_landscape_nav_position_title),
+                    value = landscapeNavPositionLabel(landscapeNavPosition),
+                    summary = getString(R.string.settings_appearance_landscape_nav_position_summary),
+                    iconRes = R.drawable.ic_library_24,
+                    iconTone = SettingsTone.SKY,
+                    accentValue = true,
+                ),
+            )
+            add(
+                SubSettingsItem.Switch(
+                    id = ITEM_IMMERSIVE_FULLSCREEN,
+                    title = getString(R.string.settings_appearance_immersive_fullscreen_title),
+                    summary = getString(R.string.settings_appearance_immersive_fullscreen_summary),
+                    checked = SettingsPrefs.isLandscapeImmersiveFullscreenEnabled(this@AppearanceSettingsActivity),
+                    iconRes = R.drawable.ic_fullscreen_24,
+                    iconTone = SettingsTone.EMERALD,
                 ),
             )
             add(
@@ -142,6 +164,7 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
         when (item.id) {
             "theme_mode" -> showThemePicker()
             ITEM_BOTTOM_NAV_STYLE -> showBottomNavStyleSettings()
+            ITEM_LANDSCAPE_NAV_POSITION -> showLandscapeNavPositionPicker()
             ITEM_BOTTOM_NAV_EFFECT -> showBottomNavEffectPicker()
             ITEM_SPLASH_COLOR_SCHEME -> showSplashColorSchemePicker()
         }
@@ -149,6 +172,11 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
 
     override fun onSettingsSwitchChanged(item: SubSettingsItem.Switch, checked: Boolean) {
         when (item.id) {
+            ITEM_IMMERSIVE_FULLSCREEN -> {
+                SettingsPrefs.setLandscapeImmersiveFullscreenEnabled(this, checked)
+                syncLandscapeImmersiveFullscreen()
+                refreshSettings()
+            }
             ITEM_FROSTED_GLASS -> {
                 SettingsPrefs.setHeaderFrostedGlassEnabled(this, checked)
                 refreshSettings()
@@ -266,6 +294,42 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
         }
     }
 
+    private fun landscapeNavPositionLabel(position: SettingsPrefs.LandscapeNavPosition): String = when (position) {
+        SettingsPrefs.LandscapeNavPosition.Bottom -> getString(R.string.settings_appearance_landscape_nav_position_bottom)
+        SettingsPrefs.LandscapeNavPosition.Left -> getString(R.string.settings_appearance_landscape_nav_position_left)
+    }
+
+    private fun showLandscapeNavPositionPicker() {
+        lifecycleScope.launch {
+            val positions = listOf(
+                SettingsPrefs.LandscapeNavPosition.Bottom,
+                SettingsPrefs.LandscapeNavPosition.Left,
+            )
+            val current = SettingsPrefs.getLandscapeNavPosition(this@AppearanceSettingsActivity)
+            val picked = showSettingsOptionPicker(
+                context = this@AppearanceSettingsActivity,
+                title = getString(R.string.settings_appearance_landscape_nav_position_title),
+                options = positions.map { pos ->
+                    SettingsOption(
+                        id = pos.name,
+                        label = landscapeNavPositionLabel(pos),
+                        summary = if (pos == SettingsPrefs.LandscapeNavPosition.Left) {
+                            getString(R.string.settings_appearance_landscape_nav_position_summary)
+                        } else {
+                            null
+                        },
+                    )
+                },
+                selectedIndex = positions.indexOf(current).coerceAtLeast(0),
+            ) ?: return@launch
+            SettingsPrefs.setLandscapeNavPosition(
+                this@AppearanceSettingsActivity,
+                positions.first { it.name == picked.id },
+            )
+            refreshSettings()
+        }
+    }
+
     private fun showBottomNavEffectPicker() {
         lifecycleScope.launch {
             val effects = SettingsPrefs.BottomNavEffect.entries
@@ -292,6 +356,8 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
 
     companion object {
         private const val ITEM_BOTTOM_NAV_STYLE = "bottom_nav_style"
+        private const val ITEM_LANDSCAPE_NAV_POSITION = "landscape_nav_position"
+        private const val ITEM_IMMERSIVE_FULLSCREEN = "landscape_immersive_fullscreen"
         private const val ITEM_SPLASH_COLOR_SCHEME = "splash_color_scheme"
         private const val ITEM_FROSTED_GLASS = "header_frosted_glass"
         private const val ITEM_BOTTOM_NAV_EFFECT = "bottom_nav_frosted_glass" // 兼容已发布的设置跳转

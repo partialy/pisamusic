@@ -183,6 +183,13 @@ const mediaCacheIpc = {
   clearLocalBackupLibrary: (revision: number) => ipcRenderer.invoke("library-backup:clear", revision),
   getStorageBreakdown: () => ipcRenderer.invoke("settings-storage:stats"),
   clearStorageCategory: (category: string, revision: number) => ipcRenderer.invoke("settings-storage:clear", category, revision),
+  clearAllStorageCaches: (revision: number) => ipcRenderer.invoke("settings-storage:clear-all-caches", revision),
+  getImageCacheStatus: () => ipcRenderer.invoke("image-cache:status"),
+  isImageCached: (url: string) => ipcRenderer.invoke("image-cache:is-cached", url),
+  readCachedImage: (url: string) => ipcRenderer.invoke("image-cache:read", url),
+  fetchCachedImage: (url: string, forceRefresh?: boolean) => ipcRenderer.invoke("image-cache:fetch", url, forceRefresh),
+  evictCachedImage: (url: string) => ipcRenderer.invoke("image-cache:evict", url),
+  clearImageCache: () => ipcRenderer.invoke("image-cache:clear"),
   onRequestCacheStale: (callback: () => void) => on("request-cache:stale", callback),
   getRequestCacheStatus: () => ipcRenderer.invoke("request-cache:status"),
   clearRequestCache: (operation?: string) => ipcRenderer.invoke("request-cache:clear", operation),
@@ -1014,7 +1021,19 @@ const lyricFontIpc = {
     on("lyric-font:download-progress", callback),
 };
 
+const audioMatchIpc = {
+  matchAudioPcm: (payload: import("../src/types/audioMatch").AudioMatchRequest) =>
+    ipcRenderer.invoke("audio-match:match", cloneIpcPayload(payload)),
+  listAudioMatchHistory: () => ipcRenderer.invoke("audio-match:history-list"),
+  addAudioMatchHistory: (track: import("../src/types/audioMatch").AudioMatchTrack) =>
+    ipcRenderer.invoke("audio-match:history-add", cloneIpcPayload(track)),
+  removeAudioMatchHistory: (recordId: string) =>
+    ipcRenderer.invoke("audio-match:history-remove", recordId),
+  clearAudioMatchHistory: () => ipcRenderer.invoke("audio-match:history-clear"),
+};
+
 contextBridge.exposeInMainWorld("electronAPI", {
+  ...audioMatchIpc,
   ...lyricFontIpc,
   ...customSourceIpc,
   ...windowIpc,

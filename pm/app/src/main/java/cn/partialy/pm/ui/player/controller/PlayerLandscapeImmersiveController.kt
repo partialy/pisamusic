@@ -193,11 +193,13 @@ internal class PlayerLandscapeImmersiveController(
 
         val leftSafe = maxOf(systemBars.left, cutout.left)
         val rightSafe = maxOf(systemBars.right, cutout.right)
+        val topSafe = maxOf(systemBars.top, cutout.top)
+        val bottomSafe = maxOf(systemBars.bottom, cutout.bottom)
         val compact = isCompactHeight()
         val headerPadH = dp(if (compact) 8 else 14)
         binding.headerBar.updatePadding(
             left = leftSafe + headerPadH,
-            top = systemBars.top + dp(if (compact) 2 else 6),
+            top = topSafe + dp(if (compact) 2 else 6),
             right = rightSafe + headerPadH,
         )
 
@@ -205,7 +207,7 @@ internal class PlayerLandscapeImmersiveController(
         binding.landscapeBottomChrome?.updatePadding(
             left = leftSafe + bottomPadH,
             right = rightSafe + bottomPadH,
-            bottom = systemBars.bottom + dp(if (compact) 6 else 12),
+            bottom = bottomSafe + dp(if (compact) 6 else 12),
         )
 
         applyFixedStagePadding()
@@ -230,7 +232,7 @@ internal class PlayerLandscapeImmersiveController(
             cancelAutoTimer()
             return
         }
-        if (stateMachine.isImmersive) {
+        if (stateMachine.isImmersive || isGlobalLandscapeImmersiveActive()) {
             applySystemBarsVisibility(hidden = true)
         }
         rescheduleAutoTimerIfNeeded()
@@ -653,10 +655,16 @@ internal class PlayerLandscapeImmersiveController(
         }
     }
 
+    private fun isGlobalLandscapeImmersiveActive(): Boolean =
+        SettingsPrefs.isLandscapeImmersiveFullscreenEnabled(activity) &&
+            PmAdaptiveMetrics.isLandscape(activity) &&
+            !PmAdaptiveMetrics.isTablet(activity)
+
     private fun applySystemBarsVisibility(hidden: Boolean) {
+        val effectiveHidden = hidden || isGlobalLandscapeImmersiveActive()
         val controller = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
         controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        if (hidden) {
+        if (effectiveHidden) {
             controller.hide(WindowInsetsCompat.Type.systemBars())
         } else {
             controller.show(WindowInsetsCompat.Type.systemBars())

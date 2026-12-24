@@ -1234,6 +1234,13 @@ type ElectronIpcApi = {
   clearLocalBackupLibrary: (revision:number) => Promise<boolean>;
   getStorageBreakdown: () => Promise<import("../settings/dataManagementTypes").StorageSnapshot>;
   clearStorageCategory: (category:import("../settings/dataManagementTypes").StorageCategory,revision:number) => Promise<import("../settings/dataManagementTypes").StorageSnapshot>;
+  clearAllStorageCaches: (revision:number) => Promise<import("../settings/dataManagementTypes").StorageSnapshot>;
+  getImageCacheStatus: () => Promise<{ usedBytes: number; maxBytes: number; entryCount: number; directory: string }>;
+  isImageCached: (url: string) => Promise<boolean>;
+  readCachedImage: (url: string) => Promise<{ bytes: Uint8Array; contentType: string } | null>;
+  fetchCachedImage: (url: string, forceRefresh?: boolean) => Promise<{ bytes: Uint8Array; contentType: string } | null>;
+  evictCachedImage: (url: string) => Promise<boolean>;
+  clearImageCache: () => Promise<{ usedBytes: number; maxBytes: number; entryCount: number; directory: string }>;
   getRequestCacheStatus: () => Promise<{ localEnabled: boolean; enabled: boolean; bytes: number; entries: number; hits: number; misses: number; coalesced: number; staleHits: number }>;
   clearRequestCache: (operation?: string) => ReturnType<ElectronIpc["getRequestCacheStatus"]>;
   setRequestCacheEnabled: (enabled: boolean) => ReturnType<ElectronIpc["getRequestCacheStatus"]>;
@@ -1688,6 +1695,15 @@ type ElectronIpcApi = {
   onLyricFontDownloadProgress: (
     callback: (payload: { fontId: string; progress: number }) => void,
   ) => () => void;
+  matchAudioPcm: (payload: import("./audioMatch").AudioMatchRequest) => Promise<import("./audioMatch").AudioMatchResult>;
+  listAudioMatchHistory: () => Promise<import("./audioMatch").AudioMatchHistoryItem[]>;
+  addAudioMatchHistory: (
+    track: import("./audioMatch").AudioMatchTrack,
+  ) => Promise<import("./audioMatch").AudioMatchHistoryItem[]>;
+  removeAudioMatchHistory: (
+    recordId: string,
+  ) => Promise<import("./audioMatch").AudioMatchHistoryItem[]>;
+  clearAudioMatchHistory: () => Promise<import("./audioMatch").AudioMatchHistoryItem[]>;
 };
 
 declare global {

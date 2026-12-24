@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.animation.PathInterpolator
 import android.widget.LinearLayout
@@ -47,6 +48,8 @@ import cn.partialy.pm.ui.player.CompactLyricRules
 import cn.partialy.pm.ui.player.LyricSettingsScope
 import cn.partialy.pm.ui.player.SongCoverRequestBinder
 import cn.partialy.pm.ui.player.apple.AppleCapsuleSliderView
+import cn.partialy.pm.ui.player.apple.AppleCoverDoubleTapHelper
+import cn.partialy.pm.ui.player.apple.AppleTitleSwipeSwitchController
 import cn.partialy.pm.ui.player.background.PlayerBackgroundController
 import cn.partialy.pm.ui.player.controller.formatPlayerTime
 import cn.partialy.pm.ui.player.lyricstyle.LyricEffectConfigRepository
@@ -86,6 +89,7 @@ class LockScreenActivity : AppCompatActivity() {
     private lateinit var binding: ActivityLockScreenBinding
     private lateinit var backgroundController: PlayerBackgroundController
     private lateinit var coverRequestBinder: SongCoverRequestBinder
+    private lateinit var titleSwipeSwitchController: AppleTitleSwipeSwitchController
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val smoothInterpolator = PathInterpolator(0.22f, 1f, 0.36f, 1f)
@@ -101,6 +105,7 @@ class LockScreenActivity : AppCompatActivity() {
 
     private var currentConfig = LockScreenConfig()
     private var currentSongKey: String? = null
+    private var lastSongQueueIndex: Int = -1
     private var currentLyricContent: LyricContent = LyricContent.noLyrics()
     private var lyricLoadJob: Job? = null
 
@@ -187,10 +192,18 @@ class LockScreenActivity : AppCompatActivity() {
         updateRenderGate()
     }
 
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (::titleSwipeSwitchController.isInitialized && titleSwipeSwitchController.onDispatchTouchEvent(ev)) {
+            return true
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
     override fun onDestroy() {
         setRenderActive(false)
         lyricLoadJob?.cancel()
         mainHandler.removeCallbacksAndMessages(null)
+        if (::titleSwipeSwitchController.isInitialized) titleSwipeSwitchController.release()
         coverRequestBinder.dispose()
         backgroundController.release()
         if (!isPreviewMode) {
@@ -256,19 +269,47 @@ class LockScreenActivity : AppCompatActivity() {
     }
 
     private fun setupControls() {
-        binding.coverCard.setOnClickListener {
-            if (isLandscapeLayout) {
-                musicController.togglePlayPause()
-            } else {
-                setLyricsExpanded(true)
-            }
+        if (isLandscapeLayout) {
+            binding.coverCard.setOnClickListener { musicController.togglePlayPause() }
+        } else {
+            AppleCoverDoubleTapHelper.attach(
+                view = binding.coverCard,
+                isEnabled = { !isLandscapeLayout && !lyricsExpanded },
+                onDoubleTap = { setLyricsExpanded(true) },
+            )
+            AppleCoverDoubleTapHelper.attach(
+                view = binding.lyricsSmallCover,
+                isEnabled = { !isLandscapeLayout && lyricsExpanded },
+                onDoubleTap = { setLyricsExpanded(false) },
+            )
         }
         binding.compactLyricsView?.setOnClickListener { setLyricsExpanded(true) }
-        binding.lyricsTopHeader?.setOnClickListener { setLyricsExpanded(false) }
+
+        titleSwipeSwitchController = AppleTitleSwipeSwitchController(
+            container = binding.coverSongTextContainer,
+            isEnabled = { !scrubbing && (isLandscapeLayout || !lyricsExpanded) },
+            canSwitch = { musicController.currentSong.value != null },
+            onSwitch = { direction ->
+                when (direction) {
+                    AppleTitleSwipeSwitchController.Direction.PREVIOUS -> musicController.previous(auto = false)
+                    AppleTitleSwipeSwitchController.Direction.NEXT -> musicController.next(auto = false)
+                }
+            },
+        )
 
         binding.playPauseButton.setOnClickListener { musicController.togglePlayPause() }
-        binding.previousButton.setOnClickListener { musicController.previous(auto = false) }
-        binding.nextButton.setOnClickListener { musicController.next(auto = false) }
+        binding.previousButton.setOnClickListener {
+            if (::titleSwipeSwitchController.isInitialized) {
+                titleSwipeSwitchController.hintSongChangeDirection(AppleTitleSwipeSwitchController.RollDirection.DOWN)
+            }
+            musicController.previous(auto = false)
+        }
+        binding.nextButton.setOnClickListener {
+            if (::titleSwipeSwitchController.isInitialized) {
+                titleSwipeSwitchController.hintSongChangeDirection(AppleTitleSwipeSwitchController.RollDirection.UP)
+            }
+            musicController.next(auto = false)
+        }
         binding.loveButton.setOnClickListener {
             val song = musicController.currentSong.value ?: return@setOnClickListener
             loveManager.toggleLikeStatus(song)
@@ -325,7 +366,10 @@ class LockScreenActivity : AppCompatActivity() {
                 lyricsExpanded &&
                 binding.lyricsViewportContainer.isVisible &&
                 isPointInView(binding.lyricsViewportContainer, rawX, rawY)
-            inSlider || inLyrics
+            val inTitleSwipe = currentConfig.swipeDirection == LockScreenSwipeDirection.RIGHT &&
+                (isLandscapeLayout || !lyricsExpanded) &&
+                isPointInView(binding.coverSongTextContainer, rawX, rawY)
+            inSlider || inLyrics || inTitleSwipe
         }
         binding.lockScreenSwipeRoot.onDismissTriggered = ::handleSwipeDismissed
     }
@@ -489,6 +533,9 @@ class LockScreenActivity : AppCompatActivity() {
 
     private fun setLyricsExpanded(expanded: Boolean) {
         if (lyricsExpanded == expanded) return
+        if (::titleSwipeSwitchController.isInitialized) {
+            titleSwipeSwitchController.resetImmediate()
+        }
         lyricsExpanded = expanded
         applyViewModeUi()
         syncLyricsRenderingGate()
@@ -555,10 +602,34 @@ class LockScreenActivity : AppCompatActivity() {
         val hadPrevious = currentSongKey != null
         val key = songIdentityKey(song)
         currentSongKey = key
-        binding.coverSongTitle.text = song.name
-        binding.coverArtistText.text = song.artist
-        binding.lyricsSongTitle?.text = song.name
-        binding.lyricsArtistText?.text = song.artist
+
+        val currentIdx = musicController.currentIndex.value
+        val totalCount = musicController.playList.value.size
+        val fallbackDirection = AppleTitleSwipeSwitchController.resolveRollDirection(
+            previousIndex = lastSongQueueIndex,
+            currentIndex = currentIdx,
+            totalCount = totalCount,
+        )
+        if (currentIdx >= 0) {
+            lastSongQueueIndex = currentIdx
+        }
+
+        val applyText: () -> Unit = {
+            binding.coverSongTitle.text = song.name
+            binding.coverArtistText.text = song.artist
+            binding.lyricsSongTitle?.text = song.name
+            binding.lyricsArtistText?.text = song.artist
+        }
+
+        if (songChanged && hadPrevious && ::titleSwipeSwitchController.isInitialized) {
+            titleSwipeSwitchController.transitionSongText(
+                secondaryContainer = binding.lyricsSongTextContainer,
+                fallbackDirection = fallbackDirection,
+                applyNewContent = applyText,
+            )
+        } else {
+            applyText()
+        }
 
         coverRequestBinder.bind(song, crossfade = songChanged && hadPrevious)
         val bgKey = if (song.type == SongType.LOCAL) "$key:cover:$coverVersion" else key

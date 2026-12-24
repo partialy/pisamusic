@@ -56,6 +56,7 @@ import javax.inject.Inject
  */
 @AndroidEntryPoint
 class FullscreenWebContentActivity : BaseActivity() {
+    override val allowGlobalLandscapeImmersive: Boolean = false
 
     @Inject
     lateinit var webHostApiPolicyManager: WebHostApiPolicyManager

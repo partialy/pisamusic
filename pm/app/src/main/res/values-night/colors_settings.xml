@@ -61,6 +61,7 @@
     <color name="settings_storage_seg_download">#34D399</color>
     <color name="settings_storage_seg_request">#FBBF24</color>
     <color name="settings_storage_seg_lyric">#A78BFA</color>
+    <color name="settings_storage_seg_image">#22D3EE</color>
     <color name="settings_storage_seg_local_media">#FB7185</color>
     <color name="settings_pill_brand_text">#0B1220</color>
 

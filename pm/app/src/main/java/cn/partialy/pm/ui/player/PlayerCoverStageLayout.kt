@@ -18,18 +18,97 @@ class PlayerCoverStageLayout @JvmOverloads constructor(
 ) : ViewGroup(context, attrs) {
     private var active = false
     private var closeProgress = 0f
-    private var transition: AnimatorSet? = null
+    private var transition: Animator? = null
     private var lastSongChangeAt = 0L
     private var notchRadius = -1f
+    private var suppressSongChangeAnimation = false
 
     fun setActive(active: Boolean) {
         this.active = active
         if (!active) resetTransition()
     }
 
+    fun currentCloseProgress(): Float = closeProgress
+
+    fun setSongChangeAnimationSuppressed(suppressed: Boolean) {
+        suppressSongChangeAnimation = suppressed
+    }
+
+    /** 标记外部（如唱片抛飞切歌）已完成本轮切歌转场，避免延迟到达的 currentSong 事件再触发 3 秒重复动画。 */
+    fun markExternalSongChangeCompleted() {
+        lastSongChangeAt = SystemClock.uptimeMillis()
+    }
+
+    /** 供长按封面唱片抛飞切歌驱动：取消内置切歌动画并将合拢进度推进至 [1f]（CD 藏于居中封面后）。 */
+    fun animateCloseToCenter(durationMs: Long = 440L, onEnd: (() -> Unit)? = null) {
+        transition?.cancel()
+        transition = null
+        if (!ValueAnimator.areAnimatorsEnabled() || durationMs <= 0L) {
+            setCloseProgress(1f)
+            onEnd?.invoke()
+            return
+        }
+        val anim = ValueAnimator.ofFloat(closeProgress, 1f).apply {
+            duration = durationMs
+            interpolator = FastOutSlowInInterpolator()
+            addUpdateListener { setCloseProgress(it.animatedValue as Float) }
+            addListener(object : AnimatorListenerAdapter() {
+                private var cancelled = false
+                override fun onAnimationCancel(animation: Animator) {
+                    cancelled = true
+                }
+                override fun onAnimationEnd(animation: Animator) {
+                    if (transition === animation) transition = null
+                    if (!cancelled) {
+                        setCloseProgress(1f)
+                        onEnd?.invoke()
+                    }
+                }
+            })
+        }
+        transition = anim
+        anim.start()
+    }
+
+    /** 供长按封面唱片抛飞切歌驱动：新封面换面后左移回经典位并从右侧抽出新 CD。 */
+    fun animateOpenFromCenter(
+        durationMs: Long = 480L,
+        delayMs: Long = 100L,
+        onEnd: (() -> Unit)? = null,
+    ) {
+        transition?.cancel()
+        transition = null
+        if (!ValueAnimator.areAnimatorsEnabled() || durationMs <= 0L) {
+            setCloseProgress(0f)
+            onEnd?.invoke()
+            return
+        }
+        val anim = ValueAnimator.ofFloat(closeProgress, 0f).apply {
+            startDelay = delayMs
+            duration = durationMs
+            interpolator = FastOutSlowInInterpolator()
+            addUpdateListener { setCloseProgress(it.animatedValue as Float) }
+            addListener(object : AnimatorListenerAdapter() {
+                private var cancelled = false
+                override fun onAnimationCancel(animation: Animator) {
+                    cancelled = true
+                }
+                override fun onAnimationEnd(animation: Animator) {
+                    if (transition === animation) transition = null
+                    if (!cancelled) {
+                        setCloseProgress(0f)
+                        onEnd?.invoke()
+                    }
+                }
+            })
+        }
+        transition = anim
+        anim.start()
+    }
+
     fun animateSongChange() {
         // 动画期间的连续切歌只更新歌曲，共用这一轮动画，不排队也不延长停留。
-        if (!active || !isAttachedToWindow || !isShown || width == 0 ||
+        if (suppressSongChangeAnimation || !active || !isAttachedToWindow || !isShown || width == 0 ||
             !ValueAnimator.areAnimatorsEnabled()) return
         val now = SystemClock.uptimeMillis()
         val sameBurst = lastSongChangeAt != 0L && now - lastSongChangeAt < 2_000L

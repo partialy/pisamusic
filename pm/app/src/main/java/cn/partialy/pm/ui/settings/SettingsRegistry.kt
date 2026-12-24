@@ -66,13 +66,13 @@ internal object SettingsRegistry {
         if (MusicSourceRuntime.can(SongType.KG, MusicCapability.QUALITY)) item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, "playback_quality_kg", R.string.settings_default_playback_quality, "KG")
         if (MusicSourceRuntime.can(SongType.WY, MusicCapability.QUALITY)) item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, "playback_quality_wy", R.string.settings_default_playback_quality, "WY")
         item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, PlaybackSettingsControls.KEEP_SCREEN_ON, R.string.settings_playback_keep_screen_on, summary = R.string.settings_playback_keep_screen_on_summary, aliases = "亮屏 熄屏 锁屏")
+        item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, PlaybackSettingsControls.REALISTIC_CD_PLAYER, R.string.settings_realistic_cd_player, summary = R.string.settings_realistic_cd_player_summary, aliases = "CD 唱片 换碟 切歌")
         item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, PlaybackSettingsControls.LANDSCAPE_AUTO_IMMERSIVE, R.string.settings_playback_landscape_auto_immersive, summary = R.string.settings_playback_landscape_auto_immersive_summary, aliases = "横屏 沉浸 自动隐藏 平板 5秒")
         item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, PlaybackSettingsControls.LANDSCAPE_IMMERSIVE_CONTROLS, R.string.settings_playback_landscape_immersive_controls, summary = R.string.settings_playback_landscape_immersive_controls_summary, aliases = "横屏 沉浸 进度条 封面控件 播控")
         item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, PlaybackSettingsControls.AUTO_SWITCH_LIST, R.string.settings_playback_switch, aliases = "自动切歌 播放列表 歌曲切换 播放切换")
         item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, PlaybackSettingsControls.AUTO_NEXT_NO_SOURCE, R.string.settings_auto_next_no_source, summary = R.string.settings_auto_next_no_source_summary, aliases = "无源 换源 自动下一曲")
         item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, PlaybackSettingsControls.AUDIO_COEXISTENCE, R.string.settings_audio_coexistence, aliases = "音频焦点 混音")
         item(PlayerSettingsActivity::class.java, R.string.settings_player_title, "player_appearance", R.string.settings_player_appearance_title, aliases = "播放器主题 播放页皮肤 背景 黑胶 按钮 动态流光 气泡水 星球 冬日")
-        item(PlayerSettingsActivity::class.java, R.string.settings_player_title, "player_cover_linkage", R.string.settings_player_cover_linkage, summary = R.string.settings_player_cover_linkage_summary)
         item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, "sleep_timer_config", R.string.settings_sleep_timer_config, aliases = "睡眠 定时 停止")
         item(DownloadSettingsActivity::class.java, R.string.settings_download_title, "folder_access", R.string.settings_folder_access_title, summary = if (DownloadStorageRollout.enabled) R.string.download_storage_legacy_permission_summary else R.string.settings_folder_access_summary)
         if (DownloadStorageRollout.enabled) item(DownloadSettingsActivity::class.java, R.string.settings_download_title, "storage_mode", R.string.download_storage_mode, summary = R.string.download_storage_mode_summary)
@@ -87,6 +87,8 @@ internal object SettingsRegistry {
         item(DownloadSettingsActivity::class.java, R.string.settings_download_title, "write_lyrics", R.string.settings_write_lyric, aliases = "内嵌歌词")
         item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "theme_mode", R.string.settings_appearance_theme, aliases = "浅色 深色 跟随系统")
         item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "bottom_nav_style", R.string.settings_appearance_bottom_nav_style_title, aliases = "导航栏 底部导航 经典 单岛 双岛 悬浮 胶囊 封面位置 常驻 自动收起 打开播放界面 双击 长按 点击触感 长按触感 拖动触感 震动")
+        item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "landscape_nav_position", R.string.settings_appearance_landscape_nav_position_title, aliases = "横屏 左侧 底部 导航栏 侧边栏 竖排 对联 封面岛")
+        item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "landscape_immersive_fullscreen", R.string.settings_appearance_immersive_fullscreen_title, aliases = "沉浸 沉浸式 全屏 横屏 隐藏 状态栏 导航栏 安全区 挖孔 刘海")
         item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "splash_color_scheme", R.string.settings_appearance_splash_color_scheme_title, aliases = "启动页 品牌 动效 配色")
         item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "header_frosted_glass", R.string.settings_appearance_frosted_glass_title, aliases = "毛玻璃 模糊 顶栏")
         item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "bottom_nav_frosted_glass", R.string.settings_bottom_nav_effect_title, aliases = "底栏 底部导航 底栏磨砂 磨砂 液态玻璃 经典")
@@ -94,6 +96,7 @@ internal object SettingsRegistry {
         item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "header_edge_feather", R.string.settings_appearance_edge_feather_title, aliases = "渐隐 渐变")
         item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "header_feather_height", R.string.settings_appearance_feather_height_title, aliases = "羽化高度 程度")
         item(PlayerSettingsActivity::class.java, R.string.settings_player_title, "mini_player_backdrop", R.string.settings_appearance_mini_player_backdrop_title, aliases = "毛玻璃 液态玻璃 气泡水 底盘 实底")
+        if (cn.partialy.pm.utils.SettingsPrefs.isAppleMusicPlayerEnabled(context)) item(PlayerSettingsActivity::class.java, R.string.settings_player_title, "apple_music_side_transport_buttons", R.string.settings_player_apple_side_buttons_title, aliases = "大控件 收藏 播放模式 播控 三大金刚 底部 按钮 AM 苹果")
         if (cn.partialy.pm.utils.SettingsPrefs.getMiniPlayerAppearanceConfig(context).backdropMode.isWaterEnabled) item(PlayerSettingsActivity::class.java, R.string.settings_player_title, "mini_player_water_tint", R.string.settings_appearance_mini_player_tint_title)
         if (cn.partialy.pm.utils.SettingsPrefs.getMiniPlayerAppearanceConfig(context).backdropMode.isWaterEnabled) item(PlayerSettingsActivity::class.java, R.string.settings_player_title, "mini_player_water_advanced", R.string.settings_appearance_mini_player_water_advanced_title, aliases = "波纹 气泡 渲染 帧率")
         fun deep(page: Class<*>, category: Int, view: Int, title: Int, aliases: String = "") {
@@ -102,6 +105,7 @@ internal object SettingsRegistry {
                 destination = page, targetView = view, keywords = aliases)
         }
         deep(CacheManagementActivity::class.java, R.string.settings_storage_title, R.id.cardSongCache, R.string.cache_category_song, "音频缓存 清理 容量")
+        deep(CacheManagementActivity::class.java, R.string.settings_storage_title, R.id.cardImageCache, R.string.cache_category_image, "封面 图片缓存 清理 容量")
         deep(CacheManagementActivity::class.java, R.string.settings_storage_title, R.id.cardLyricCache, R.string.cache_category_lyric, "清理")
         deep(CacheManagementActivity::class.java, R.string.settings_storage_title, R.id.cardLocalMedia, R.string.cache_category_local_media, if (ReleaseFeatures.LOCAL_MEDIA_BATCH_MATCH) "批量词图 歌词 封面 清理 任务" else "歌词 封面 清理")
         deep(CacheManagementActivity::class.java, R.string.settings_storage_title, R.id.cardRequestCache, R.string.cache_category_request, "请求缓存 搜索 歌单 清理 容量")
@@ -195,6 +199,7 @@ internal object SettingsRegistry {
             R.string.settings_group_quality to setOf("playback_quality_kg", "playback_quality_wy"),
             R.string.settings_group_playback_behavior to setOf(
                 PlaybackSettingsControls.KEEP_SCREEN_ON,
+                PlaybackSettingsControls.REALISTIC_CD_PLAYER,
                 PlaybackSettingsControls.LANDSCAPE_AUTO_IMMERSIVE,
                 PlaybackSettingsControls.LANDSCAPE_IMMERSIVE_CONTROLS,
                 PlaybackSettingsControls.AUTO_SWITCH_LIST,
@@ -207,7 +212,7 @@ internal object SettingsRegistry {
             R.string.settings_group_storage to setOf("folder_access", "storage_mode", "download_location", "probe_directory"),
             R.string.settings_group_files to setOf("file_naming_rule", "download_lyrics", "write_cover", "write_tags", "write_lyrics"))
         "appearance" -> listOf(
-            R.string.settings_group_appearance to setOf("theme_mode", "bottom_nav_style", "splash_color_scheme"),
+            R.string.settings_group_appearance to setOf("theme_mode", "bottom_nav_style", "landscape_nav_position", "landscape_immersive_fullscreen", "splash_color_scheme"),
             R.string.settings_group_glass to setOf("header_frosted_glass", "bottom_nav_frosted_glass", "bottom_nav_liquid_sensor_highlight", "header_edge_feather", "header_feather_height"))
         else -> emptyList()
     }

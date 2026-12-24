@@ -30,6 +30,7 @@ import kotlin.math.sqrt
 internal class PmBottomNavLiquidDroplet(
     context: Context,
     private val useBottomNavMaterial: Boolean = false,
+    private val verticalOrientation: Boolean = false,
 ) : View(context) {
 
     private val density = resources.displayMetrics.density
@@ -176,12 +177,25 @@ internal class PmBottomNavLiquidDroplet(
             cursor = cursor.parent as? View
         }
 
-        val dropletCenterX = cardOffsetX + state.centerX
-        val dropletCenterY = cardOffsetY + targetCard.height * 0.5f
-        val baseHalfH = (targetCard.height * 0.5f - 4.0f * density).coerceAtLeast(1f)
-        val maxHalfH = minOf(dropletCenterY - 1f, h - dropletCenterY - 1f).coerceAtLeast(baseHalfH)
-        val halfW = (state.width * state.scaleX * 0.5f).coerceAtLeast(1f)
-        val halfH = (baseHalfH * state.scaleY).coerceIn(1f, maxHalfH)
+        val dropletCenterX: Float
+        val dropletCenterY: Float
+        val halfW: Float
+        val halfH: Float
+        if (verticalOrientation) {
+            dropletCenterX = cardOffsetX + targetCard.width * 0.5f
+            dropletCenterY = cardOffsetY + state.centerX
+            val baseHalfW = (targetCard.width * 0.5f - 4.0f * density).coerceAtLeast(1f)
+            val maxHalfW = minOf(dropletCenterX - 1f, w - dropletCenterX - 1f).coerceAtLeast(baseHalfW)
+            halfW = (baseHalfW * state.scaleY).coerceIn(1f, maxHalfW)
+            halfH = (state.width * state.scaleX * 0.5f).coerceAtLeast(1f)
+        } else {
+            dropletCenterX = cardOffsetX + state.centerX
+            dropletCenterY = cardOffsetY + targetCard.height * 0.5f
+            val baseHalfH = (targetCard.height * 0.5f - 4.0f * density).coerceAtLeast(1f)
+            val maxHalfH = minOf(dropletCenterY - 1f, h - dropletCenterY - 1f).coerceAtLeast(baseHalfH)
+            halfW = (state.width * state.scaleX * 0.5f).coerceAtLeast(1f)
+            halfH = (baseHalfH * state.scaleY).coerceIn(1f, maxHalfH)
+        }
 
         val lightLen = sqrt(lightDirX * lightDirX + lightDirY * lightDirY)
         val lx = if (lightLen > 1e-4f) lightDirX / lightLen else PmGlassLightController.DEFAULT_X

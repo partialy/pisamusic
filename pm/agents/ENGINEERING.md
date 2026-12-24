@@ -21,6 +21,7 @@
 - 图片压缩专项：`app/src/androidTest/java/cn/partialy/pm/ui/imageupload/ImageUploadControllerTest.kt`，覆盖实际编码尺寸/格式/目标体积、失败拒绝和投稿 RequestBody 压缩字节一致性；通过 `assembleDebugAndroidTest` 编译，设备上可运行对应 instrumentation class。
 
 - Android 版本发布简述维护在 `RELEASE_NOTES.md`；版本号与构建号以 `app/build.gradle.kts` 的 `versionName` / `versionCode` 为准。
+- GitHub Actions 的 Android 构建入口为 `.github/workflows/build-android.yml`。通过既有 `PM_RELEASE_*` 环境变量签名，APK 签名和版本校验通过后创建 `android-v<version>` Tag 及草稿 Release。Secrets 与触发方式详见[流水线说明](../../.github/workflows/README.md)。
 - Debug 构建：`.\gradlew.bat assembleDebug`
 - Release 构建：`.\gradlew.bat assembleRelease`
 - 安装 Debug：`.\gradlew.bat installDebug`

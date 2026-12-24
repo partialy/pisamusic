@@ -1,7 +1,7 @@
 package cn.partialy.pm.ui.player.theme.model
 
 /**
- * 经 ThemeResolver 最终解析后的不可变渲染方案，直接驱动引擎、播放页宿主视图与封面联动门控。
+ * 经 ThemeResolver 最终解析后的不可变渲染方案，直接驱动引擎与播放页宿主视图。
  */
 data class ResolvedThemePlan(
     val mode: PlayerThemeMode,
@@ -19,23 +19,12 @@ data class ResolvedThemePlan(
     val parameters: Map<String, ThemeParamValue> = emptyMap(),
     val performance: ThemePerformanceConfig = ThemePerformanceConfig(),
     val assetRootPath: String? = null,
-    val isCoverLinkageAllowed: Boolean = true,
     val fallbackReason: String? = null,
 ) {
-    /**
-     * 当前封面舞台是否允许首页迷你播放器共享封面转场（仅经典方封+CD 允许）。
-     */
-    val supportsCoverLinkage: Boolean
-        get() = mode == PlayerThemeMode.CLASSIC || coverStage.stageType.allowsCoverLinkage
-
-    fun withUserCoverLinkageSetting(userLinkageEnabled: Boolean): ResolvedThemePlan =
-        copy(isCoverLinkageAllowed = userLinkageEnabled && supportsCoverLinkage)
-
     companion object {
         fun classic(
             backgroundStyle: ClassicBackgroundStyle,
             performance: ThemePerformanceConfig = ThemePerformanceConfig(),
-            userCoverLinkageEnabled: Boolean = true,
             fallbackReason: String? = null,
         ): ResolvedThemePlan {
             val bgRenderer = when (backgroundStyle) {
@@ -65,7 +54,6 @@ data class ResolvedThemePlan(
                     iconPack = ButtonIconPackId.PM.id,
                 ),
                 performance = performance.normalized(),
-                isCoverLinkageAllowed = userCoverLinkageEnabled,
                 fallbackReason = fallbackReason,
             )
         }

@@ -25,6 +25,7 @@ object PmAdaptiveMetrics {
     const val BOTTOM_SHEET_MAX_WIDTH_DP = 560f
     const val WIDE_DRAWER_MAX_WIDTH_DP = 380f
     const val ACTIVITY_DRAWER_WIDTH_DP = 430f
+    const val ACTIVITY_DRAWER_MAX_WIDTH_FRACTION = 0.90f
     const val SIDE_SHEET_MAX_WIDTH_DP = 400f
     const val SIDE_SHEET_MIN_WIDTH_DP = 280f
     const val HORIZONTAL_SONG_CARD_MAX_WIDTH_DP = 340f
@@ -178,16 +179,49 @@ object PmAdaptiveMetrics {
     }
 
     /**
-     * 宽屏横屏下透明 Activity 侧栏抽屉宽度（默认 430dp，自由窗口缩窄时不超过窗口宽度的 92%）。
+     * 透明 Activity 侧栏抽屉的宽度配置：
+     * - [Default]：沿用全局默认宽度（430dp）
+     * - [FixedDp]：指定固定宽度（dp），适合双栏页面（如 780dp / 800dp）
+     * - [Fraction]：按当前窗口宽度占比指定（如 0.5f / 0.75f）
+     * 所有模式均受窗口宽度上限 90%（[ACTIVITY_DRAWER_MAX_WIDTH_FRACTION]）约束。
+     */
+    sealed class ActivityDrawerWidth {
+        data object Default : ActivityDrawerWidth()
+        data class FixedDp(val widthDp: Float) : ActivityDrawerWidth()
+        data class Fraction(val fraction: Float) : ActivityDrawerWidth()
+    }
+
+    /**
+     * 宽屏横屏下透明 Activity 侧栏抽屉宽度：
+     * - 默认 430dp，支持按固定 dp 或窗口占比覆盖；
+     * - 任意模式下均不超过当前窗口宽度的 90%，避免遮满屏幕或窄自由窗口溢出。
      */
     fun computeActivityDrawerWidthPx(
         windowWidthPx: Int,
         density: Float,
+        widthSpec: ActivityDrawerWidth = ActivityDrawerWidth.Default,
     ): Int {
         val safeDensity = density.coerceAtLeast(1f)
-        val desired = (ACTIVITY_DRAWER_WIDTH_DP * safeDensity).roundToInt().coerceAtLeast(1)
+        val defaultPx = (ACTIVITY_DRAWER_WIDTH_DP * safeDensity).roundToInt().coerceAtLeast(1)
+        val desired = when (widthSpec) {
+            ActivityDrawerWidth.Default -> defaultPx
+            is ActivityDrawerWidth.FixedDp -> {
+                val safeDp = widthSpec.widthDp.takeIf { it.isFinite() && it > 0f } ?: ACTIVITY_DRAWER_WIDTH_DP
+                (safeDp * safeDensity).roundToInt().coerceAtLeast(1)
+            }
+            is ActivityDrawerWidth.Fraction -> {
+                val safeFraction = widthSpec.fraction
+                    .takeIf { it.isFinite() && it > 0f }
+                    ?.coerceAtMost(ACTIVITY_DRAWER_MAX_WIDTH_FRACTION)
+                if (safeFraction != null && windowWidthPx > 0) {
+                    (windowWidthPx * safeFraction).roundToInt().coerceAtLeast(1)
+                } else {
+                    defaultPx
+                }
+            }
+        }
         if (windowWidthPx <= 0) return desired
-        val cap = (windowWidthPx * 0.92f).roundToInt().coerceAtLeast(1)
+        val cap = (windowWidthPx * ACTIVITY_DRAWER_MAX_WIDTH_FRACTION).roundToInt().coerceAtLeast(1)
         return min(desired, cap)
     }
 

@@ -1,6 +1,6 @@
 # GitHub Actions 流水线说明
 
-本目录承载 monorepo 的 CI/CD 流水线，按模块路径严格隔离触发条件，避免跨端相互误触发。
+本目录承载 monorepo 的 CI/CD 流水线，按模块路径或 Tag 命名隔离触发条件，避免跨端相互误触发。
 
 ---
 
@@ -35,15 +35,33 @@
 
 ---
 
-## 二、预留客户端打包流水线兼容规范
+## 二、Android APK 打包（`build-android.yml`）
 
-后续接入 `pm/`（Android）与 `yixi/`（PC Electron）构建发布流水线时，遵循以下隔离约定：
+- **触发条件**：推送 `android-v*` Tag，或在 Actions 手动运行 `Build Android APK`。手动运行时可选择待打包的分支；流水线从该提交的 `pm/app/build.gradle.kts` 读取 `versionName` 和 `versionCode`，自动生成对应 Tag（例如 `android-v3.7.0`）。
+- **打包环境**：`ubuntu-latest`、JDK 17、Android SDK 37.2、Build Tools 37.0.0。使用 Gradle Wrapper 执行 `:app:assembleRelease`，并校验 APK 签名、包名及版本号。
+- **发布流程**：构建通过后将已签名的 APK 交给发布 Job，为实际打包提交创建 Tag，提取 `pm/RELEASE_NOTES.md` 对应版本日志并暂存至 GitHub Draft Release。同版本 Tag 已存在时必须指向同一提交，重复运行保留已有草稿和同名资产。正式发布在 Release 页面手动完成。
+- **产物名称**：`PisaMusic-Android-v<version>.apk`，同时在 Actions 保留 3 天构建产物。
 
-1. **Android 打包（预留 `build-android.yml`）**
-   - 触发路径：`paths: ["pm/**"]`（支持 Tag 如 `android-v*` 或 `workflow_dispatch`）。
-   - Runner：`ubuntu-latest` + JDK 17 / Android SDK。
-   - 签名 Secrets 预留：`ANDROID_KEYSTORE_BASE64`（对应 `pm210.jks`）、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`。
-2. **PC 客户端打包（预留 `build-yixi.yml`）**
-   - 触发路径：`paths: ["yixi/**"]`（支持 Tag 如 `yixi-v*` 或 `workflow_dispatch`）。
-   - Runner：`windows-latest` + Node 22 + pnpm（输出 NSIS `.exe`、`latest.yml`、`.blockmap`）。
-   - 可选上传 GitHub Release 或对接 Admin 发布接口完成自动更新资产入库。
+### 需配置的 GitHub Secrets（Environment: `android-release`）
+
+在仓库 `Settings → Environments → android-release` 或 `Settings → Secrets and variables → Actions` 的 Repository secrets 中配置以下四项：
+
+| Secret 名称 | 说明 |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | `pm210.jks` 的完整 Base64 文本，可复制本地 `jks-key.txt` 内容 |
+| `ANDROID_KEYSTORE_PASSWORD` | JKS 密钥库密码 |
+| `ANDROID_KEY_ALIAS` | 签名密钥别名 |
+| `ANDROID_KEY_PASSWORD` | 签名密钥密码 |
+
+流水线在临时目录还原 JKS，并映射到现有 Gradle `PM_RELEASE_STORE_FILE`、`PM_RELEASE_STORE_PASSWORD`、`PM_RELEASE_KEY_ALIAS` 和 `PM_RELEASE_KEY_PASSWORD` 环境变量。签名文件在构建步骤退出时清理。
+
+### v3.7.0 测试方式
+
+- 手动：确保工作流文件已存在于 GitHub 默认分支，配置上述 Secrets 后，在 Actions 选择 `Build Android APK`，点击 `Run workflow` 并选择包含 v3.7.0 的分支。
+- Tag：在已包含流水线和 v3.7.0 代码的提交上创建 `android-v3.7.0`，推送至 GitHub 触发自动构建。
+
+## 三、PC 客户端打包（预留 `build-yixi.yml`）
+
+- 触发路径：`paths: ["yixi/**"]`（支持 Tag 如 `yixi-v*` 或 `workflow_dispatch`）。
+- Runner：`windows-latest` + Node 22 + pnpm（输出 NSIS `.exe`、`latest.yml`、`.blockmap`）。
+- 可选上传 GitHub Release 或对接 Admin 发布接口完成自动更新资产入库。

@@ -75,11 +75,6 @@ class PlayerSettingsActivity : SubSettingsActivity() {
         val interfaceStyle = SettingsPrefs.getPlayerInterfaceStyle(this)
         val isAppleMusic = interfaceStyle == SettingsPrefs.PlayerInterfaceStyle.AppleMusic
         val resolvedTheme = ThemeConfigRepository.resolvePlan(this)
-        val linkageSummary = when {
-            isAppleMusic -> getString(R.string.settings_player_cover_linkage_apple_music_disabled)
-            resolvedTheme.supportsCoverLinkage -> getString(R.string.settings_player_cover_linkage_summary)
-            else -> getString(R.string.settings_player_cover_linkage_vinyl_paused)
-        }
         val miniConfig = SettingsPrefs.getMiniPlayerAppearanceConfig(this)
         val isWaterMode = miniConfig.backdropMode.isWaterEnabled
         val fpsLabel = if (miniConfig.targetFps <= 0) {
@@ -94,47 +89,54 @@ class PlayerSettingsActivity : SubSettingsActivity() {
                 id = "full_player",
                 title = getString(R.string.settings_full_player),
                 tone = SettingsTone.VIOLET,
-                items = listOf(
-                    SubSettingsItem.Option(
-                        id = ITEM_PLAYER_INTERFACE_STYLE,
-                        title = getString(R.string.settings_player_interface_style_title),
-                        value = interfaceStyleLabel(interfaceStyle),
-                        summary = interfaceStyleSummary(interfaceStyle),
-                        iconRes = R.drawable.ic_settings_player_v2,
-                        iconTone = SettingsTone.VIOLET,
-                        accentValue = true,
-                    ),
-                    SubSettingsItem.Navigation(
-                        id = ITEM_PLAYER_APPEARANCE,
-                        title = if (isAppleMusic) {
-                            getString(R.string.player_apple_music_flow_bg_action)
-                        } else {
-                            getString(R.string.settings_player_appearance_title)
-                        },
-                        value = if (isAppleMusic) {
-                            getString(R.string.settings_player_apple_music_bg_locked_value)
-                        } else {
-                            resolvedTheme.displayName
-                        },
-                        summary = if (isAppleMusic) {
-                            getString(R.string.settings_player_apple_music_bg_locked_summary)
-                        } else {
-                            null
-                        },
-                        iconRes = R.drawable.ic_sider_theme_24,
-                        iconTone = SettingsTone.VIOLET,
-                        accentValue = true,
-                    ),
-                    SubSettingsItem.Switch(
-                        id = ITEM_PLAYER_COVER_LINKAGE,
-                        title = getString(R.string.settings_player_cover_linkage),
-                        checked = !isAppleMusic && SettingsPrefs.isPlayerCoverLinkageEnabled(this),
-                        summary = linkageSummary,
-                        enabled = !isAppleMusic,
-                        iconRes = R.drawable.ic_settings_player_v2,
-                        iconTone = SettingsTone.ROSE,
-                    ),
-                ),
+                items = buildList {
+                    add(
+                        SubSettingsItem.Option(
+                            id = ITEM_PLAYER_INTERFACE_STYLE,
+                            title = getString(R.string.settings_player_interface_style_title),
+                            value = interfaceStyleLabel(interfaceStyle),
+                            summary = interfaceStyleSummary(interfaceStyle),
+                            iconRes = R.drawable.ic_settings_player_v2,
+                            iconTone = SettingsTone.VIOLET,
+                            accentValue = true,
+                        ),
+                    )
+                    if (isAppleMusic) {
+                        add(
+                            SubSettingsItem.Switch(
+                                id = ITEM_APPLE_SIDE_TRANSPORT_BUTTONS,
+                                title = getString(R.string.settings_player_apple_side_buttons_title),
+                                summary = getString(R.string.settings_player_apple_side_buttons_summary),
+                                checked = !SettingsPrefs.isAppleMusicSideTransportButtonsEnabled(this@PlayerSettingsActivity),
+                                iconRes = R.drawable.ic_play_24,
+                                iconTone = SettingsTone.SKY,
+                            ),
+                        )
+                    }
+                    add(
+                        SubSettingsItem.Navigation(
+                            id = ITEM_PLAYER_APPEARANCE,
+                            title = if (isAppleMusic) {
+                                getString(R.string.player_apple_music_flow_bg_action)
+                            } else {
+                                getString(R.string.settings_player_appearance_title)
+                            },
+                            value = if (isAppleMusic) {
+                                getString(R.string.settings_player_apple_music_bg_locked_value)
+                            } else {
+                                resolvedTheme.displayName
+                            },
+                            summary = if (isAppleMusic) {
+                                getString(R.string.settings_player_apple_music_bg_locked_summary)
+                            } else {
+                                null
+                            },
+                            iconRes = R.drawable.ic_sider_theme_24,
+                            iconTone = SettingsTone.VIOLET,
+                            accentValue = true,
+                        ),
+                    )
+                },
             ),
             SubSettingsSection(
                 id = "mini_player",
@@ -218,8 +220,8 @@ class PlayerSettingsActivity : SubSettingsActivity() {
 
     override fun onSettingsSwitchChanged(item: SubSettingsItem.Switch, checked: Boolean) {
         when (item.id) {
-            ITEM_PLAYER_COVER_LINKAGE -> {
-                SettingsPrefs.setPlayerCoverLinkageEnabled(this, checked)
+            ITEM_APPLE_SIDE_TRANSPORT_BUTTONS -> {
+                SettingsPrefs.setAppleMusicSideTransportButtonsEnabled(this, !checked)
                 refreshSettings()
             }
         }
@@ -416,9 +418,9 @@ class PlayerSettingsActivity : SubSettingsActivity() {
         private const val ITEM_MINI_PLAYER_WATER_ADVANCED = "mini_player_water_advanced"
 
         private const val ITEM_PLAYER_INTERFACE_STYLE = "player_interface_style"
+        private const val ITEM_APPLE_SIDE_TRANSPORT_BUTTONS = "apple_music_side_transport_buttons"
         private const val ITEM_PLAYER_APPEARANCE = "player_appearance"
         private const val ITEM_DYNAMIC_BACKGROUND_SETTINGS = "dynamic_background_settings"
-        private const val ITEM_PLAYER_COVER_LINKAGE = "player_cover_linkage"
         fun start(context: Context) {
             AppActivityTransitions.startDrawerPage(
                 context,

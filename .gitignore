@@ -9,6 +9,7 @@ sites/
 *.bak
 *.jks
 *.keystore
+/jks-key.txt
 original-design-assets/
 # OS / editor files.
 .DS_Store

@@ -128,6 +128,14 @@ class Media3CacheStore @Inject constructor(
         )
     }
 
+    fun remove(cacheKey: String): PlaybackCacheSnapshot = cacheResource.use { cache ->
+        if (cacheKey.isNotBlank()) {
+            cache.removeResource(cacheKey)
+            expectedLengthStore.remove(cacheKey)
+        }
+        snapshot(cache)
+    }
+
     fun clear(): PlaybackCacheSnapshot = cacheResource.use { cache ->
         cache.keys.toList().forEach(cache::removeResource)
         expectedLengthStore.clear()

@@ -22,6 +22,7 @@ internal object PlaybackSettingsSheet {
         onKeepScreenOnChanged: () -> Unit,
         onLandscapeImmersiveSettingsChanged: () -> Unit = {},
         onPlayerInterfaceStyleChanged: () -> Unit = {},
+        onAppleSideButtonsChanged: () -> Unit = {},
         onDismiss: () -> Unit,
     ): BottomSheetDialog {
         val dialog = PmBottomSheet.createDialog(activity)
@@ -54,6 +55,7 @@ internal object PlaybackSettingsSheet {
             onSwitchChanged = { item, checked ->
                 controls.setSwitch(item, checked)
                 if (item.id == PlaybackSettingsControls.KEEP_SCREEN_ON) onKeepScreenOnChanged()
+                if (item.id == PlaybackSettingsControls.APPLE_SIDE_TRANSPORT_BUTTONS) onAppleSideButtonsChanged()
                 if (item.id == PlaybackSettingsControls.LANDSCAPE_AUTO_IMMERSIVE ||
                     item.id == PlaybackSettingsControls.LANDSCAPE_IMMERSIVE_CONTROLS
                 ) {

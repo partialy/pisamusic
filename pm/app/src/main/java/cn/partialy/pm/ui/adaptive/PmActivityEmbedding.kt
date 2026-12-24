@@ -242,6 +242,7 @@ object PmActivityEmbedding {
             DevDebugActivity::class.java,
             NfcCenterActivity::class.java,
             NfcWriteActivity::class.java,
+            cn.partialy.pm.recognition.SongRecognitionActivity::class.java,
         )
 
         val alwaysExpandRule = ActivityRule.Builder(

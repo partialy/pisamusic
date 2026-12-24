@@ -200,6 +200,10 @@ class PlayerEngine(
     private var prematureEndRecoverySongKey: String? = null
     private var prematureEndRecoveryCount = 0
     private var activeFullCacheKey: String? = null
+    private var playbackHitRound = 0L
+    private var lastHitRecordedToken: String? = null
+    @Volatile
+    private var preCachedHitRoundKey: String? = null
     val isVoiceTakeoverActive: Boolean get() = commentVoiceTakeover.active
     internal fun cancelCommentVoice() = commentVoiceTakeover.invalidate()
 
@@ -511,7 +515,10 @@ class PlayerEngine(
             val player = exoPlayer ?: return
             val previousIndex = playlistManager.currentIndex.value
             syncPlaybackCacheAt(previousIndex)
+            playbackHitRound += 1L
+            preCachedHitRoundKey = null
             val newIndex = player.currentMediaItemIndex
+            probePreCachedForCurrentRound(newIndex, playbackHitRound)
             val newSong = playlistManager.playList.value.getOrNull(newIndex)
             val newSongKey = newSong?.let(factory::keyOf)
             val shouldContinuePlaying = desiredAutoPlay(player)
@@ -644,6 +651,7 @@ class PlayerEngine(
                 noSourceSkipGuard.reset()
                 onPlaybackRequested()
                 audioCoexistenceController.onPlaybackStarted()
+                recordPlaybackCacheHitIfEligible()
                 startProgressUpdate()
             } else {
                 stopProgressUpdate()
@@ -2100,6 +2108,77 @@ class PlayerEngine(
             runCatching { playbackMediaCache.syncEntry(song, qualityKey) }
                 .onFailure { error ->
                     Log.w(TAG, "Failed to synchronize playback cache catalog", error)
+                }
+        }
+    }
+
+    /** 切歌瞬间在后台探测目标曲目是否已完整存在于本地物理缓存，用于区分首次下载与缓存命中。 */
+    private fun probePreCachedForCurrentRound(index: Int, round: Long) {
+        val song = playlistManager.playList.value.getOrNull(index) ?: return
+        if (song.type == SongType.LOCAL || song.type == SongType.CLOUD || song.isPersonalCloud) return
+        val player = exoPlayer ?: return
+        if (index !in 0 until player.mediaItemCount) return
+        val mediaItem = player.getMediaItemAt(index)
+        if (factory.isPlaceholderMediaItem(mediaItem)) return
+        val switched = playbackMediaCache.switchedMediaInfoOf(mediaItem)
+        val targetSong: SongInfo
+        val targetQualityKey: String
+        if (switched?.isSwitched == true && switched.actualSong != null) {
+            targetSong = switched.actualSong
+            targetQualityKey = switched.qualityKey
+        } else {
+            targetSong = song
+            targetQualityKey = playbackMediaCache.qualityKeyOf(song, mediaItem) ?: return
+        }
+        val cacheKey = runCatching { playbackMediaCache.cacheKeyOf(targetSong, targetQualityKey) }.getOrNull() ?: return
+        if (switched?.fromCache == true) {
+            preCachedHitRoundKey = "$round:$cacheKey"
+            return
+        }
+        cacheSyncScope.launch {
+            val ready = runCatching {
+                playbackMediaCache.isPhysicalCacheReady(targetSong, targetQualityKey)
+            }.getOrDefault(false)
+            if (ready && playbackHitRound == round) {
+                preCachedHitRoundKey = "$round:$cacheKey"
+            }
+        }
+    }
+
+    /** 实际起播时若命中本地完整缓存则递增命中次数，同一轮播内暂停/恢复不重复计数。 */
+    private fun recordPlaybackCacheHitIfEligible() {
+        val player = exoPlayer ?: return
+        val index = player.currentMediaItemIndex
+        val song = playlistManager.playList.value.getOrNull(index) ?: return
+        if (song.type == SongType.LOCAL || song.type == SongType.CLOUD || song.isPersonalCloud) return
+        if (index !in 0 until player.mediaItemCount) return
+        val mediaItem = player.getMediaItemAt(index)
+        if (factory.isPlaceholderMediaItem(mediaItem)) return
+
+        val switched = playbackMediaCache.switchedMediaInfoOf(mediaItem)
+        val targetSong: SongInfo
+        val targetQualityKey: String
+        if (switched?.isSwitched == true && switched.actualSong != null) {
+            targetSong = switched.actualSong
+            targetQualityKey = switched.qualityKey
+        } else {
+            targetSong = song
+            targetQualityKey = playbackMediaCache.qualityKeyOf(song, mediaItem) ?: return
+        }
+        val cacheKey = runCatching {
+            playbackMediaCache.cacheKeyOf(targetSong, targetQualityKey)
+        }.getOrNull() ?: return
+        val token = "$playbackHitRound:$cacheKey"
+        if (lastHitRecordedToken == token) return
+        lastHitRecordedToken = token
+
+        val hitByTag = switched?.fromCache == true
+        val hitByProbe = preCachedHitRoundKey == token
+        if (!hitByTag && !hitByProbe) return
+        cacheSyncScope.launch {
+            runCatching { playbackMediaCache.recordCacheHit(cacheKey) }
+                .onFailure { error ->
+                    Log.w(TAG, "Failed to record playback cache hit", error)
                 }
         }
     }

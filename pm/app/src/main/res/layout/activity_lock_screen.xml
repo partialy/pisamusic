@@ -182,6 +182,7 @@
                     </FrameLayout>
 
                     <LinearLayout
+                        android:id="@+id/coverSongTextContainer"
                         android:layout_width="284dp"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
@@ -246,6 +247,7 @@
                             app:shapeAppearanceOverlay="@style/ShapeAppearance.Pm.Corner12" />
 
                         <LinearLayout
+                            android:id="@+id/lyricsSongTextContainer"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="12dp"

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 顶部至中上方的轻透玻璃斜向反光 -->
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="14dp" />
+            <gradient
+                android:angle="315"
+                android:centerColor="#0EFFFFFF"
+                android:centerY="0.34"
+                android:endColor="#00FFFFFF"
+                android:startColor="#3CFFFFFF"
+                android:type="linear" />
+        </shape>
+    </item>
+    <!-- 底边微弱折射泛光 -->
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="14dp" />
+            <gradient
+                android:angle="90"
+                android:centerColor="#00FFFFFF"
+                android:centerY="0.18"
+                android:endColor="#00FFFFFF"
+                android:startColor="#24FFFFFF"
+                android:type="linear" />
+        </shape>
+    </item>
+    <!-- 内层微距折射高光边（模拟嵌在窄玻璃框里的厚度） -->
+    <item
+        android:bottom="1.5dp"
+        android:left="1.5dp"
+        android:right="1.5dp"
+        android:top="1.5dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="12.5dp" />
+            <stroke
+                android:width="0.8dp"
+                android:color="#2EFFFFFF" />
+        </shape>
+    </item>
+    <!-- 最外圈极窄半透明玻璃外框 -->
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="14dp" />
+            <stroke
+                android:width="1.6dp"
+                android:color="#66FFFFFF" />
+        </shape>
+    </item>
+</layer-list>

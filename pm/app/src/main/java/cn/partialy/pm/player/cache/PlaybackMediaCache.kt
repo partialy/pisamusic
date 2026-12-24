@@ -63,6 +63,12 @@ interface PlaybackMediaCache {
 
     fun syncEntry(song: SongInfo, qualityKey: String): PlaybackCacheEntry
 
+    /** 命中完整本地缓存起播时递增命中次数；若物理缓存未就绪则忽略。 */
+    fun recordCacheHit(cacheKey: String) {}
+
+    /** 删除单条本地播放缓存（同时清理物理分片、目录及别名映射）并返回最新快照。 */
+    fun removeCachedSong(cacheKey: String): PlaybackCacheSnapshot = snapshot()
+
     fun readySongs(
         qualityKeyOf: (SongInfo) -> String,
         limit: Int = 200,

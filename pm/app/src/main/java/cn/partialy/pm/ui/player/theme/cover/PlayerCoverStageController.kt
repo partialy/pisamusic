@@ -17,6 +17,7 @@ import cn.partialy.pm.ui.player.theme.model.ThemeCoverStageSpec
 internal class PlayerCoverStageController(
     private val coverBinding: PlayerPageCoverBinding,
     private val onStageClick: () -> Unit,
+    private val onClassicCoverLongPress: () -> Boolean = { false },
 ) {
     var activeStageType: CoverStageType = CoverStageType.CLASSIC_DISC
         private set
@@ -27,6 +28,13 @@ internal class PlayerCoverStageController(
 
     init {
         coverBinding.coverStage.setOnClickListener { onStageClick() }
+        coverBinding.coverStage.setOnLongClickListener {
+            if (activeStageType == CoverStageType.CLASSIC_DISC) {
+                onClassicCoverLongPress()
+            } else {
+                false
+            }
+        }
         coverBinding.vinylCoverStage.setOnClickListener { onStageClick() }
         applyVisibilityAndActivity()
     }
@@ -79,9 +87,6 @@ internal class PlayerCoverStageController(
         stageActive = isActive
         applyVisibilityAndActivity()
     }
-
-    fun isCoverLinkageAllowed(userLinkageEnabled: Boolean): Boolean =
-        userLinkageEnabled && activeStageType.allowsCoverLinkage
 
     fun release() {
         stageActive = false

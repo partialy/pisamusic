@@ -14,7 +14,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
 import android.view.animation.PathInterpolator
-import android.widget.ImageView
 import androidx.activity.addCallback
 import androidx.annotation.OptIn
 import androidx.core.view.doOnPreDraw
@@ -38,11 +37,9 @@ import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.player.ClassicPlayerFragment
 import cn.partialy.pm.ui.player.PlayerBehindScaleCoordinator
-import cn.partialy.pm.ui.player.PlayerCoverTransitionSpec
 import cn.partialy.pm.ui.player.PlayerHostBridge
 import cn.partialy.pm.ui.player.PlayerPageHostFragment
 import cn.partialy.pm.ui.player.apple.AppleMusicPlayerFragment
-import cn.partialy.pm.ui.player.theme.data.ThemeConfigRepository
 import cn.partialy.pm.utils.LocalMediaIndexDbStore
 import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.utils.loveUtil.LoveManager
@@ -400,33 +397,6 @@ class PlayerActivity : BaseDownloadActivity(), PlayerHostBridge {
                 }
             }
             AppActivityTransitions.startPlayerSheet(context, intent)
-        }
-
-        fun startFromMiniCover(
-            context: Context,
-            coverView: ImageView,
-            miniCardView: View? = null,
-            decorViews: List<View> = emptyList(),
-        ) {
-            if (!ThemeConfigRepository.isCoverLinkageAllowed(context)) {
-                start(context)
-                return
-            }
-            val spec = PlayerCoverTransitionSpec.captureFrom(
-                coverView = coverView,
-                miniCardView = miniCardView,
-                decorViews = decorViews,
-            )
-            if (spec != null && context is Activity && ValueAnimator.areAnimatorsEnabled()) {
-                PlayerCoverTransitionSpec.onMiniHostLiftOff(coverView, miniCardView, decorViews)
-                val intent = createLaunchIntent(context).apply {
-                    spec.writeToIntent(this)
-                }
-                context.startActivity(intent)
-                context.overridePendingTransition(0, 0)
-            } else {
-                start(context)
-            }
         }
 
         fun startForListenTogetherJoin(context: Context, roomId: String) {

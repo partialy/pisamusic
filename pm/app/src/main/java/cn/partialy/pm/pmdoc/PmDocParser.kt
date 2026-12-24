@@ -19,6 +19,17 @@ object PmDocParser {
 
     private val LINK_OPERATIONS = setOf("open_url", "open_page", "open_setting", "open_faq", "join_room", "open_share")
 
+    // 历史公告迁移会把上传文件名写入 alt，客户端展示时不应把文件名当作图片说明
+    private val IMAGE_FILE_NAME_PATTERN = Regex(
+        """^[\w\p{IsHan}.\-_()\[\] ]+\.(?:png|jpe?g|webp|gif|bmp|svg|avif|heic|tiff?)$""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    internal fun visibleImageCaption(raw: String?): String {
+        val alt = raw?.trim().orEmpty()
+        return if (IMAGE_FILE_NAME_PATTERN.matches(alt)) "" else alt
+    }
+
     fun plainTextDoc(text: String): PmDoc {
         val trimmed = text.trim()
         return if (trimmed.isEmpty()) {
@@ -102,7 +113,7 @@ object PmDocParser {
             "image" -> {
                 val fileId = obj.stringOrNull("fileId")?.trim().orEmpty()
                 if (fileId.isEmpty()) return null
-                val alt = obj.stringOrNull("alt")?.trim().orEmpty()
+                val alt = visibleImageCaption(obj.stringOrNull("alt"))
                 val url = obj.stringOrNull("url")?.trim()?.takeIf { isSafeHttpsUrl(it) }
                 val ratio = obj.floatOrNull("aspectRatio")?.takeIf { it > 0.1f && it <= 10f }
                 PmDocBlock.Image(fileId = fileId, alt = alt, url = url, aspectRatio = ratio)
@@ -218,7 +229,7 @@ object PmDocParser {
                 is PmDocBlock.ListBlock -> parts.add(block.items.joinToString("；") { it.joinToString("") { i -> i.text } })
                 is PmDocBlock.Callout -> parts.add(block.text)
                 is PmDocBlock.KvCard -> parts.add(block.items.joinToString(" · ") { "${it.label} ${it.value}" })
-                is PmDocBlock.Image -> if (block.alt.isNotBlank()) parts.add(block.alt)
+                is PmDocBlock.Image -> visibleImageCaption(block.alt).takeIf { it.isNotBlank() }?.let(parts::add)
                 is PmDocBlock.ActionBar, PmDocBlock.Divider -> Unit
             }
         }

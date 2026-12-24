@@ -1,7 +1,7 @@
 import {safeCustomSourceFields} from "../customSource/diagnosticFields";
 import { randomUUID } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
-import type { HttpFailureInput } from "./httpFailure";
+import { boundedResponseBody, type HttpFailureInput } from "./httpFailure";
 import type { ClientLogCategory, ClientLogEvent, ClientLogLevel } from "../../src/types/clientLogs";
 import { diagnosticErrorDetails, safeSearchDetails, type SearchHttpDetails } from "./searchDetails";
 const eventDefs={
@@ -16,7 +16,7 @@ const eventDefs={
 } as const;
 type EventName=keyof typeof eventDefs;
 type Outcome="ok"|"failed"|"paused"|"cancelled"|"queued"|"playing"|"stopped"|"unavailable";
-type Details=SearchHttpDetails & {errorType?:string;stackFrames?:string[];customAction?:unknown;customVersion?:unknown;customCode?:unknown;source?:unknown;count?:unknown;switched?:unknown;legacyLogId?:unknown;httpFailure?:HttpFailureInput;cacheKey?:unknown;qualityKey?:unknown;routeMode?:unknown;apiRoute?:unknown;routeOperation?:unknown;protocolSource?:unknown;routeReason?:unknown};
+type Details=SearchHttpDetails & {errorType?:string;stackFrames?:string[];customAction?:unknown;customVersion?:unknown;customCode?:unknown;source?:unknown;count?:unknown;switched?:unknown;legacyLogId?:unknown;httpFailure?:HttpFailureInput;responseBody?:string;responseBodyTruncated?:boolean;cacheKey?:unknown;qualityKey?:unknown;routeMode?:unknown;apiRoute?:unknown;routeOperation?:unknown;protocolSource?:unknown;routeReason?:unknown};
 type Sink={scope:()=>string;write:(scope:string,event:ClientLogEvent)=>void};
 let sink:Sink|undefined;
 export type DiagnosticTraceContext=Readonly<{traceId:string;scope:string}>;
@@ -60,6 +60,9 @@ export function createDiagnosticEvent(name:EventName,outcome:Outcome,details:Det
   try {
    const url = new URL(request.url);
    networkFields = { method: request.method, host: url.host, path: url.pathname };
+   if (outcome === "failed" && details.responseBody) {
+    networkFields.response_body = boundedResponseBody(details.responseBody, details.responseBodyTruncated === true);
+   }
   } catch { /* 地址解析失败仍保留耗时和状态。 */ }
  }
  const failure = def.category === "crash" ? {

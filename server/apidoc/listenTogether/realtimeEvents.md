@@ -59,6 +59,7 @@ interface ListenTogetherBroadcast<T> {
 - 歌曲 `source` 支持 `kg/kg-lite/wy/kw/cloud/qq/soda/migu/qianqian/fivesing/bilibili/apple/jamendo/joox`。`cloud` 的 `id` 为共享曲库 UUID，`kg-lite` 的 `id` 为 32 位十六进制 FileHash，两者的 `urlParam` 均固定为 `id`，`duration` 使用毫秒。
 - `song` 始终清空 `url` 并剔除 `filePath`。每台设备通过 `/api/music/v2/cloud/song/url?purpose=play` 独立取签名链接；云盘停用/删除后的取链失败仅影响本机播放，不改变房间权威歌曲。
 - 队列载荷为 `{roomId,data:{kind,targetUserId?,...}}`，`kind` 只允许 `SNAPSHOT_REQUEST/SNAPSHOT_CHUNK/QUEUE_COMMAND/QUEUE_DELTA`；快照与增量仅房主可发，命令受成员操作开关约束。转发按字段白名单裁剪，不允许夹带签名 URL 或路径；所有嵌套歌曲采用同一歌曲校验。
+- 换碟命令 `QUEUE_COMMAND` 的 `command=SWAP_AND_PLAY` 必须携带 `currentItemId`、`queueItemId`、`queueVersion`、`transitionId`；服务端校验字段后按成员权限转发，房主按权威队列校验并互换两个队列项，播放成功后发送新版本 `QUEUE_DELTA` 和对应 `CHANGE_SONG`。
 - 快照片最多 200 项；服务端不持久化队列，`QUEUE_EVENT.version` 恒为 0，排序使用 `queueVersion`。
 
 - `ListenTogetherSong.musicServiceExtra` 可选。KL 保留 `album_id/album_audio_id`（1～64 个字母、数字、下划线或连字符）。咪咕保留 `content_id/resource_type/format_type/copyright_id/song_id/album_id`（1～191 个字母、数字、下划线或连字符）。QQ 保留现有歌曲标识白名单。房间与队列使用同一校验。

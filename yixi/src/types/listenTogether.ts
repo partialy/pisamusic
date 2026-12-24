@@ -219,6 +219,7 @@ export type ListenTogetherQueueKind =
 export const LISTEN_TOGETHER_QUEUE_COMMAND = {
   addAndPlay: "ADD_AND_PLAY",
   playItem: "PLAY_ITEM",
+  swapAndPlay: "SWAP_AND_PLAY",
   removeItem: "REMOVE_ITEM",
   next: "NEXT",
   previous: "PREVIOUS",
@@ -267,6 +268,8 @@ export type ListenTogetherQueueCommand = {
   queueItemId?: string | null;
   song?: ListenTogetherSong | null;
   transitionId?: string | null;
+  currentItemId?: string | null;
+  queueVersion?: number;
 };
 
 /** 收到的 QUEUE_EVENT data：服务端注入 fromUserId，按 kind 区分内容 */

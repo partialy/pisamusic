@@ -71,6 +71,97 @@
                     android:layout_height="1dp"
                     android:background="@color/comment_border_hairline" />
 
+                <!-- 横屏导航栏位置：底部 / 左侧 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingVertical="10dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="12dp"
+                            android:layout_weight="1"
+                            android:text="@string/settings_appearance_landscape_nav_position_title"
+                            android:textColor="@color/search_text_primary"
+                            android:textSize="15sp" />
+
+                        <cn.partialy.pm.ui.widget.PmSegmentedControl
+                            android:id="@+id/landscapeNavPositionSegment"
+                            android:layout_width="124dp"
+                            android:layout_height="32dp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:lineSpacingMultiplier="1.2"
+                        android:text="@string/settings_appearance_landscape_nav_position_summary"
+                        android:textColor="@color/search_text_secondary"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/comment_border_hairline" />
+
+                <!-- 沉浸式全屏（手机横屏隐藏系统状态栏与导航栏） -->
+                <LinearLayout
+                    android:id="@+id/immersiveFullscreenRow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:minHeight="56dp"
+                    android:orientation="horizontal"
+                    android:paddingVertical="11dp">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="12dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/settings_appearance_immersive_fullscreen_title"
+                            android:textColor="@color/search_text_primary"
+                            android:textSize="15sp" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:lineSpacingMultiplier="1.2"
+                            android:text="@string/settings_appearance_immersive_fullscreen_summary"
+                            android:textColor="@color/search_text_secondary"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <cn.partialy.pm.ui.widget.PmSwitch
+                        android:id="@+id/immersiveFullscreenSwitch"
+                        style="@style/Widget.Pm.SettingsSwitch"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/comment_border_hairline" />
+
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"

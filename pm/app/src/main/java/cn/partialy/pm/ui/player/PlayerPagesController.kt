@@ -22,13 +22,14 @@ internal class PlayerPagesController(
     private val host: ActivityPlayerBinding,
     restoredPage: Int?,
     private val onOpenThemeQuickSheet: () -> Unit,
+    private val onClassicCoverLongPress: () -> Boolean = { false },
 ) {
     private val context = host.root.context
     val isLandscapeSplit: Boolean = host.landscapeCoverHost != null && host.landscapeLyricsHost != null
     val cover = PlayerPageCoverBinding.inflate(LayoutInflater.from(context))
     val lyrics = PlayerPageLyricsBinding.inflate(LayoutInflater.from(context))
     val accompanistLyrics = AccompanistLyricsHost(lyrics.accompanistLyrics)
-    private val coverStageController = PlayerCoverStageController(cover, onOpenThemeQuickSheet)
+    private val coverStageController = PlayerCoverStageController(cover, onOpenThemeQuickSheet, onClassicCoverLongPress)
     private val coverRequest = SongCoverRequestBinder(cover.coverImage, coverStageController::onArtworkChanged)
     private var started = false
     private var songKey: String? = null
@@ -82,6 +83,10 @@ internal class PlayerPagesController(
 
     fun applyThemePlan(plan: ResolvedThemePlan) {
         coverStageController.applyPlan(plan)
+    }
+
+    fun crossfadeCoverPreview(drawable: android.graphics.drawable.Drawable, durationMs: Long = 340L) {
+        coverRequest.crossfadePreview(drawable, durationMs)
     }
 
     fun bindSong(song: SongInfo?) {

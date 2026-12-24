@@ -1,10 +1,16 @@
 package cn.partialy.pm.activity.base
 
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.view.View
+import android.view.WindowManager
 import android.widget.EditText
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -19,6 +25,7 @@ import cn.partialy.pm.network.config.ConfigManager
 import cn.partialy.pm.player.MusicController
 import cn.partialy.pm.player.PlaybackUiEvent
 import cn.partialy.pm.ui.adaptive.PmActivityDrawer
+import cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.home.MainStartupCoordinator.Companion.isCurrentlyLocked
 import cn.partialy.pm.ui.home.MainStartupCoordinator.Companion.isServiceUnavailable
@@ -64,11 +71,14 @@ open class BaseActivity : AppCompatActivity() {
     private var activityDrawer: PmActivityDrawer? = null
     protected val isInActivityDrawer: Boolean
         get() = activityDrawer != null
+    protected open val allowGlobalLandscapeImmersive: Boolean = true
+    private var lastGlobalLandscapeImmersiveApplied: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         restoredActivity = savedInstanceState != null
         miniPlayerPageId = savedInstanceState?.getString(STATE_MINI_PLAYER_PAGE)
+        syncLandscapeImmersiveFullscreen()
         observePlaybackUiEvents()
         observePlaybackSourceLoading()
     }
@@ -76,6 +86,7 @@ open class BaseActivity : AppCompatActivity() {
     protected fun setDrawerContentView(
         view: View,
         savedInstanceState: Bundle?,
+        drawerWidth: PmAdaptiveMetrics.ActivityDrawerWidth = PmAdaptiveMetrics.ActivityDrawerWidth.Default,
         onDrawerEntered: (() -> Unit)? = null,
     ) {
         if (!resources.getBoolean(R.bool.pm_activity_drawer)) {
@@ -91,6 +102,7 @@ open class BaseActivity : AppCompatActivity() {
             context = this,
             content = view,
             onDismissRequested = { onBackPressedDispatcher.onBackPressed() },
+            widthSpec = drawerWidth,
         )
         activityDrawer = shell
         setContentView(shell)
@@ -126,8 +138,55 @@ open class BaseActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        syncLandscapeImmersiveFullscreen()
         PlayerBehindScaleCoordinator.onHostActivityResumed(this)
         revalidateRestoredRuntimeIfNeeded()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            syncLandscapeImmersiveFullscreen()
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        syncLandscapeImmersiveFullscreen()
+    }
+
+    internal fun isGlobalLandscapeImmersiveActive(): Boolean =
+        allowGlobalLandscapeImmersive &&
+            SettingsPrefs.isLandscapeImmersiveFullscreenEnabled(this) &&
+            cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics.isLandscape(this) &&
+            !cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics.isTablet(this)
+
+    fun syncLandscapeImmersiveFullscreen() {
+        if (!allowGlobalLandscapeImmersive || isDestroyed) return
+        val shouldImmersive = isGlobalLandscapeImmersiveActive()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && shouldImmersive) {
+            val lp = window.attributes
+            if (lp.layoutInDisplayCutoutMode != WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES) {
+                lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                window.attributes = lp
+            }
+        }
+
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        if (shouldImmersive) {
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else if (lastGlobalLandscapeImmersiveApplied) {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
+
+        val changed = lastGlobalLandscapeImmersiveApplied != shouldImmersive
+        lastGlobalLandscapeImmersiveApplied = shouldImmersive
+        if (changed) {
+            ViewCompat.requestApplyInsets(window.decorView)
+        }
     }
 
     override fun onPostResume() {

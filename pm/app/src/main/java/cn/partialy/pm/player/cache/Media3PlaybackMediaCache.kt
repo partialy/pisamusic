@@ -234,6 +234,29 @@ class Media3PlaybackMediaCache @Inject constructor(
             actual.toPlaybackEntry(identity)
         }
 
+    override fun recordCacheHit(cacheKey: String) {
+        if (cacheKey.isBlank()) return
+        operationGate.runOpen {
+            val actual = cacheStore.snapshot(cacheKey)
+            if (PlaybackCacheCatalogRules.isReady(
+                    status = actual.status.name,
+                    totalBytes = actual.totalBytes,
+                    cachedBytes = actual.cachedBytes,
+                )
+            ) {
+                catalog.recordHit(cacheKey)
+            }
+        }
+    }
+
+    override fun removeCachedSong(cacheKey: String): PlaybackCacheSnapshot = operationGate.runOpen {
+        if (cacheKey.isBlank()) return@runOpen cacheStore.snapshot()
+        fullCacheCoordinator.cancel(cacheKey)
+        val snap = cacheStore.remove(cacheKey)
+        catalog.deleteByCacheKey(cacheKey)
+        snap
+    }
+
     override fun readySongs(
         qualityKeyOf: (SongInfo) -> String,
         limit: Int,

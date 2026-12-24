@@ -347,4 +347,42 @@ class NetworkLogInterceptorTest {
             dispatcher.shutdown()
         }
     }
+
+    @Test
+    fun `records redacted response body only for http errors without consuming caller body`() {
+        val recorded = CopyOnWriteArrayList<LogEvent>()
+        val (logger, dispatcher) = createLogger(recorded)
+        try {
+            val errorBody = """{"code":50012,"msg":"invalid","password":"pw123","token":"tk456"}"""
+            val client = OkHttpClient.Builder()
+                .addInterceptor(NetworkLogInterceptor(clientName = "music_gateway", loggerProvider = { logger }))
+                .addInterceptor { chain ->
+                    val code = if (chain.request().url.pathSegments.last() == "ok") 200 else 400
+                    Response.Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(code)
+                        .message(if (code == 200) "OK" else "Bad Request")
+                        .body(errorBody.toResponseBody("application/json".toMediaType()))
+                        .build()
+                }
+                .build()
+
+            client.newCall(Request.Builder().url(buildUrl("api.demo.local", "/ok")).build()).execute().close()
+            val failed = client.newCall(Request.Builder().url(buildUrl("api.demo.local", "/fail")).build()).execute()
+            assertEquals(errorBody, failed.body!!.string())
+            failed.close()
+
+            dispatcher.flush(2000L)
+            assertEquals(1, recorded.size)
+            val payload = recorded.first().payloadJson
+            assertTrue(payload.contains("response_body"))
+            assertTrue(payload.contains("invalid"))
+            assertTrue(payload.contains("50012"))
+            assertFalse(payload.contains("pw123"))
+            assertFalse(payload.contains("tk456"))
+        } finally {
+            dispatcher.shutdown()
+        }
+    }
 }

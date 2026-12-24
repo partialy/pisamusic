@@ -11,14 +11,13 @@ import cn.partialy.pm.ui.player.theme.model.ThemeOverride
 import cn.partialy.pm.ui.player.theme.model.ThemeParamValue
 
 /**
- * 纯无状态解析器：将持久化 Profile + Registry 解析为最终 ResolvedThemePlan（含损坏回退与封面联动门控）。
+ * 纯无状态解析器：将持久化 Profile + Registry 解析为最终 ResolvedThemePlan（含损坏回退）。
  */
 object ThemeResolver {
 
     fun resolve(
         profile: PlayerThemeProfile,
         registry: PlayerThemeRegistry,
-        userCoverLinkageEnabled: Boolean = true,
     ): ResolvedThemePlan {
         val safeProfile = profile.normalized()
 
@@ -26,7 +25,6 @@ object ThemeResolver {
             return ResolvedThemePlan.classic(
                 backgroundStyle = safeProfile.classic.backgroundStyle,
                 performance = safeProfile.performance,
-                userCoverLinkageEnabled = userCoverLinkageEnabled,
             )
         }
 
@@ -37,7 +35,6 @@ object ThemeResolver {
             val custom = registry.findCustomTheme(safeProfile, selectedId)
             if (custom != null) {
                 val cfg = custom.config.normalized()
-                val supportsLinkage = cfg.coverStage.stageType.allowsCoverLinkage
                 return ResolvedThemePlan(
                     mode = PlayerThemeMode.REFRESHED,
                     classicBackground = safeProfile.classic.backgroundStyle,
@@ -56,14 +53,12 @@ object ThemeResolver {
                     ),
                     performance = safeProfile.performance,
                     assetRootPath = resolveAssetRootForCustomFrame(cfg.coverStage.vinylFrame, registry),
-                    isCoverLinkageAllowed = userCoverLinkageEnabled && supportsLinkage,
                 )
             }
             // 自定义搭配不存在时，安全回退到默认内置主题
             return resolveFallbackToBuiltin(
                 profile = safeProfile,
                 registry = registry,
-                userCoverLinkageEnabled = userCoverLinkageEnabled,
                 reason = "custom_theme_missing:$selectedId",
             )
         }
@@ -75,7 +70,6 @@ object ThemeResolver {
                 definition = definition,
                 profile = safeProfile,
                 override = safeProfile.refreshed.themeOverrides[definition.id],
-                userCoverLinkageEnabled = userCoverLinkageEnabled,
                 fallbackReason = null,
             )
         }
@@ -89,7 +83,6 @@ object ThemeResolver {
         return resolveFallbackToBuiltin(
             profile = safeProfile,
             registry = registry,
-            userCoverLinkageEnabled = userCoverLinkageEnabled,
             reason = reason,
         )
     }
@@ -97,7 +90,6 @@ object ThemeResolver {
     private fun resolveFallbackToBuiltin(
         profile: PlayerThemeProfile,
         registry: PlayerThemeRegistry,
-        userCoverLinkageEnabled: Boolean,
         reason: String,
     ): ResolvedThemePlan {
         val fallbackDef = registry.defaultDefinition()
@@ -106,14 +98,12 @@ object ThemeResolver {
                 definition = fallbackDef,
                 profile = profile,
                 override = profile.refreshed.themeOverrides[fallbackDef.id],
-                userCoverLinkageEnabled = userCoverLinkageEnabled,
                 fallbackReason = reason,
             )
         }
         return ResolvedThemePlan.classic(
             backgroundStyle = ClassicBackgroundStyle.COVER_FLOW,
             performance = profile.performance,
-            userCoverLinkageEnabled = userCoverLinkageEnabled,
             fallbackReason = reason,
         )
     }
@@ -122,7 +112,6 @@ object ThemeResolver {
         definition: PlayerThemeDefinition,
         profile: PlayerThemeProfile,
         override: ThemeOverride?,
-        userCoverLinkageEnabled: Boolean,
         fallbackReason: String?,
     ): ResolvedThemePlan {
         val safeDef = definition.normalized()
@@ -194,7 +183,6 @@ object ThemeResolver {
             background = background.copy(rainySeaForegroundRain = enabled).normalized()
         }
 
-        val supportsLinkage = coverStage.stageType.allowsCoverLinkage
         return ResolvedThemePlan(
             mode = PlayerThemeMode.REFRESHED,
             classicBackground = profile.classic.backgroundStyle,
@@ -211,7 +199,6 @@ object ThemeResolver {
             parameters = normalizedParams,
             performance = profile.performance,
             assetRootPath = safeDef.assetRootPath,
-            isCoverLinkageAllowed = userCoverLinkageEnabled && supportsLinkage,
             fallbackReason = fallbackReason,
         )
     }

@@ -47,6 +47,7 @@ import cn.partialy.pm.activity.SongCommentsActivity
 import cn.partialy.pm.activity.StatusBarLyricSettingsActivity
 import cn.partialy.pm.databinding.FragmentPlayerAppleMusicBinding
 import cn.partialy.pm.listen.supportsListenTogether
+import cn.partialy.pm.listen.toSongInfo
 import cn.partialy.pm.model.MusicQualityAccessPolicy
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
@@ -128,6 +129,8 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
     private lateinit var coverRequestBinder: SongCoverRequestBinder
     private lateinit var playbackButtonStateRenderer: PlaybackButtonStateRenderer
     private lateinit var pullDismissController: ApplePullDismissController
+    private lateinit var titleSwipeSwitchController: AppleTitleSwipeSwitchController
+    private var coverGalleryController: AppleCoverGalleryController? = null
 
     private val handler = Handler(Looper.getMainLooper())
     private val progressHandler = Handler(Looper.getMainLooper())
@@ -140,6 +143,8 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
     private var isLandscapeLayout = false
     private var lyricsExpanded = false
     private var isPureLyricsMode = false
+    private var galleryModeEnabled = false
+    private var pendingEnterGalleryAfterLyricsCollapse = false
     private var remainingTimeMode = true
     private var started = false
     private var progressFrameScheduled = false
@@ -148,6 +153,7 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
     private var lastRenderedSecond = -1L
     private var lastRenderedDurationSec = -1L
     private var lastSongKey: String? = null
+    private var lastSongQueueIndex: Int = -1
     private var coverPlayingApplied: Boolean? = null
 
     private var navBottomInsetPx = 0
@@ -159,6 +165,9 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
     private var pureLyricsAnimator: ValueAnimator? = null
     private var pureLyricsProgress: Float = 0f
     private var coverElevationAnimator: ValueAnimator? = null
+    private var galleryTransitionAnimator: ValueAnimator? = null
+    private var galleryTransitionProgress: Float = 0f
+    private var galleryTransitionRunning = false
     private var pendingEntranceCoverAnimation = false
     private var coverEntranceAnimator: ValueAnimator? = null
     private var portraitTransitionAnimator: ValueAnimator? = null
@@ -182,6 +191,7 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
     private var tapTracking = false
     private var tapMoved = false
     private var touchSlopPx = 24f
+    private var appliedSideTransportButtons: Boolean? = null
 
     private val pureLyricsAutoRunnable = Runnable {
         if (canEnterPureLyricsMode()) {
@@ -237,12 +247,13 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
             setConfig(SettingsPrefs.getPlayerFlowBackgroundConfig(activity))
         }
 
-        // 2. 封面加载器（同步竖屏歌词态顶部小封面，克隆独立 Drawable 外壳共享同一 Bitmap，避免 Callback 互抢导致闪烁）
+        // 2. 封面加载器（同步竖屏歌词态顶部小封面与大封面底边倒影，克隆独立 Drawable 外壳共享同一 Bitmap，避免 Callback 互抢导致闪烁）
         coverRequestBinder = SongCoverRequestBinder(binding.coverImageView) { drawable ->
             if (_binding != null) {
                 binding.lyricsSmallCover?.setImageDrawable(
                     drawable?.constantState?.newDrawable(resources)?.mutate() ?: drawable,
                 )
+                binding.coverReflectionView?.setCoverDrawable(drawable)
             }
         }
 
@@ -334,11 +345,56 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
             },
         )
 
-        // 7. 播控与交互接线
+        // 7. 大封面态左右滑动标题+歌手区切歌控制器（竖屏大封面态 + 横屏生效）
+        titleSwipeSwitchController = AppleTitleSwipeSwitchController(
+            container = binding.coverSongTextContainer,
+            isEnabled = {
+                _binding != null &&
+                    !hasBlockingOverlay() &&
+                    !sliderTouchActive &&
+                    !scrubbingProgress &&
+                    !portraitTransitionRunning &&
+                    !galleryTransitionRunning &&
+                    !pullDismissController.isClosing &&
+                    (isLandscapeLayout || !lyricsExpanded)
+            },
+            canSwitch = { canSwipeSwitchTrack() },
+            onSwitch = { direction ->
+                when (direction) {
+                    AppleTitleSwipeSwitchController.Direction.PREVIOUS -> listenTogetherManager.requestPrevious()
+                    AppleTitleSwipeSwitchController.Direction.NEXT -> listenTogetherManager.requestNext()
+                }
+            },
+        )
+
+        // 8. 竖屏 3D 内凹弧面大封面画廊切歌控制器（仅竖屏播放页）
+        val galleryPager = binding.coverGalleryPager
+        val counterChip = binding.galleryCounterChip
+        if (!isLandscapeLayout && galleryPager != null && counterChip != null) {
+            coverGalleryController = AppleCoverGalleryController(
+                pager = galleryPager,
+                counterChip = counterChip,
+                localMediaCovers = host.hostLocalMediaCovers,
+                scope = viewScope,
+                canSwitchTrack = ::canSwipeSwitchTrack,
+                onCommitSong = ::commitGallerySongSelection,
+                onSwitchDenied = {
+                    PmMessage.warning(
+                        activity,
+                        getString(R.string.player_apple_music_gallery_no_permission),
+                    )
+                },
+                onDoubleTapCenter = { setGalleryModeEnabled(false, animated = true) },
+                onLongPressCenter = { setGalleryModeEnabled(false, animated = true) },
+            )
+        }
+
+        // 9. 播控与交互接线
         playbackButtonStateRenderer = PlaybackButtonStateRenderer(binding.playPauseButton)
         setupInteractions()
         setupResponsiveAlignmentObservers()
         applyPhoneLandscapeLayoutOverrides()
+        applyTransportLayoutMode(force = true)
         applyInsets()
         val shouldAnimateCoverEntrance = savedInstanceState == null &&
             ValueAnimator.areAnimatorsEnabled() &&
@@ -350,7 +406,9 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
             binding.coverCard.scaleX = COVER_ENTRANCE_START_SCALE
             binding.coverCard.scaleY = COVER_ENTRANCE_START_SCALE
             binding.coverCard.cardElevation = 6f * resources.displayMetrics.density
+            syncPortraitCoverReflection(COVER_ENTRANCE_START_SCALE)
         }
+        updateGalleryModeIcon(false)
         applyLyricsExpandedState(expanded = lyricsExpanded, animated = false)
         syncVolumeSliderFromSystem()
         observeState()
@@ -371,6 +429,9 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
                 host.requestClosePlayer()
             }
         }
+        binding.collapsePlayerButton?.setOnClickListener {
+            host.requestClosePlayer()
+        }
 
         binding.listenTogetherChip.setOnClickListener { listenTogetherController.showSheet() }
         binding.listenTogetherButton.setOnClickListener { listenTogetherController.showSheet() }
@@ -386,7 +447,9 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         PlayerPressScale.attach(binding.playPauseButton, pressedScale = 0.86f)
         PlayerPressScale.attach(binding.nextButton, pressedScale = 0.86f)
         PlayerPressScale.attach(binding.loveButton, pressedScale = 0.86f)
+        PlayerPressScale.attach(binding.collapsePlayerButton, pressedScale = 0.88f)
         PlayerPressScale.attach(binding.listenTogetherButton, pressedScale = 0.88f)
+        PlayerPressScale.attach(binding.galleryModeButton, pressedScale = 0.88f)
         PlayerPressScale.attach(binding.sleepTimerButton, pressedScale = 0.88f)
         PlayerPressScale.attach(binding.lyricsToggleButton, pressedScale = 0.88f)
         PlayerPressScale.attach(binding.queueButton, pressedScale = 0.88f)
@@ -396,11 +459,52 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         PlayerPressScale.attach(binding.totalTimeTextView, pressedScale = 0.92f)
         PlayerPressScale.attach(binding.listenTogetherChip, pressedScale = 0.92f)
 
-        binding.lyricsToggleButton.setOnClickListener {
-            lyricsExpanded = !lyricsExpanded
-            SettingsPrefs.setAppleMusicLyricsExpanded(activity, lyricsExpanded)
-            applyLyricsExpandedState(expanded = lyricsExpanded, animated = true)
+        binding.galleryModeButton?.setOnClickListener {
+            if (isLandscapeLayout || portraitTransitionRunning) return@setOnClickListener
+            if (galleryModeEnabled) {
+                setGalleryModeEnabled(false, animated = true)
+            } else if (lyricsExpanded) {
+                pendingEnterGalleryAfterLyricsCollapse = true
+                setLyricsExpandedFromUser(false)
+            } else {
+                setGalleryModeEnabled(true, animated = true)
+            }
         }
+
+        binding.lyricsToggleButton.setOnClickListener {
+            pendingEnterGalleryAfterLyricsCollapse = false
+            if (!lyricsExpanded && galleryModeEnabled) {
+                setGalleryModeEnabled(false, animated = false)
+            }
+            setLyricsExpandedFromUser(!lyricsExpanded)
+        }
+
+        // 竖屏态：双击大封面展开歌词、长按大封面进入 Cover Flow；歌词态双击左上角小封面隐藏歌词
+        AppleCoverDoubleTapHelper.attach(
+            view = binding.coverCard,
+            isEnabled = {
+                _binding != null &&
+                    !isLandscapeLayout &&
+                    !lyricsExpanded &&
+                    !galleryModeEnabled &&
+                    !galleryTransitionRunning &&
+                    !portraitTransitionRunning &&
+                    !hasBlockingOverlay()
+            },
+            onDoubleTap = { setLyricsExpandedFromUser(true) },
+            onLongPress = { setGalleryModeEnabled(true, animated = true) },
+        )
+        AppleCoverDoubleTapHelper.attach(
+            view = binding.lyricsSmallCover,
+            isEnabled = {
+                _binding != null &&
+                    !isLandscapeLayout &&
+                    lyricsExpanded &&
+                    !portraitTransitionRunning &&
+                    !hasBlockingOverlay()
+            },
+            onDoubleTap = { setLyricsExpandedFromUser(false) },
+        )
 
         binding.qualityBadgeTextView.setOnClickListener { openPlaybackQualityPicker() }
         binding.totalTimeTextView.setOnClickListener {
@@ -415,13 +519,23 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
             musicController.togglePlayMode()
             updatePlayModeIcon()
         }
-        binding.previousButton.setOnClickListener { listenTogetherManager.requestPrevious() }
+        binding.previousButton.setOnClickListener {
+            if (::titleSwipeSwitchController.isInitialized) {
+                titleSwipeSwitchController.hintSongChangeDirection(AppleTitleSwipeSwitchController.RollDirection.DOWN)
+            }
+            listenTogetherManager.requestPrevious()
+        }
         binding.playPauseButton.setOnClickListener { listenTogetherManager.requestTogglePlayPause() }
         binding.playPauseButton.setOnLongClickListener {
             openPlaybackTuning()
             true
         }
-        binding.nextButton.setOnClickListener { listenTogetherManager.requestNext() }
+        binding.nextButton.setOnClickListener {
+            if (::titleSwipeSwitchController.isInitialized) {
+                titleSwipeSwitchController.hintSongChangeDirection(AppleTitleSwipeSwitchController.RollDirection.UP)
+            }
+            listenTogetherManager.requestNext()
+        }
         binding.loveButton.setOnClickListener {
             viewLifecycleOwner.lifecycleScope.launch {
                 musicController.currentSong.value
@@ -609,6 +723,31 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
             }
         }
 
+        if (!isLandscapeLayout && coverGalleryController != null) {
+            viewScope.launch {
+                combine(
+                    musicController.playList,
+                    musicController.currentIndex,
+                    musicController.currentSong,
+                    host.hostListenTogetherManager.state,
+                ) { playList, currentIdx, currentSong, ltState ->
+                    val queueSongs = if (ltState.enabled && ltState.room != null) {
+                        ltState.queue.items.mapNotNull { it.song.toSongInfo() }
+                    } else {
+                        playList
+                    }
+                    Triple(queueSongs, currentSong?.let(::songIdentityKey), currentIdx)
+                }.collect { (queueSongs, currentKey, currentIdx) ->
+                    coverGalleryController?.submitQueue(queueSongs, currentKey, currentIdx)
+                }
+            }
+            viewScope.launch {
+                localMediaCovers.versions.collect { versions ->
+                    coverGalleryController?.onLocalCoverVersionsChanged(versions)
+                }
+            }
+        }
+
         viewScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 var lastPlaying: Boolean? = null
@@ -628,8 +767,20 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
     private fun bindSongUi(song: SongInfo?) {
         val activity = host.hostActivity
         val key = song?.let { "${it.type}:${it.id}" }
+        val hadPrevious = lastSongKey != null
         val changed = key != lastSongKey
         lastSongKey = key
+
+        val currentIdx = host.hostMusicController.currentIndex.value
+        val totalCount = host.hostMusicController.playList.value.size
+        val fallbackDirection = AppleTitleSwipeSwitchController.resolveRollDirection(
+            previousIndex = lastSongQueueIndex,
+            currentIndex = currentIdx,
+            totalCount = totalCount,
+        )
+        if (currentIdx >= 0) {
+            lastSongQueueIndex = currentIdx
+        }
 
         val title = song?.name ?: getString(R.string.song_name)
         val artist = song?.artist ?: getString(R.string.singer)
@@ -640,25 +791,37 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
             null
         }
 
-        binding.coverSongTitle.text = title
-        binding.coverArtistText.text = artist
-        binding.coverArtistText.setOnClickListener(artistClick)
-        binding.coverArtistText.isClickable = canOpenArtist
+        val applyTextAndTags: () -> Unit = {
+            binding.coverSongTitle.text = title
+            binding.coverArtistText.text = artist
+            binding.coverArtistText.setOnClickListener(artistClick)
+            binding.coverArtistText.isClickable = canOpenArtist
 
-        binding.lyricsSongTitle?.text = title
-        binding.lyricsArtistText?.text = artist
-        binding.lyricsArtistText?.setOnClickListener(artistClick)
-        binding.lyricsArtistText?.isClickable = canOpenArtist
+            binding.lyricsSongTitle?.text = title
+            binding.lyricsArtistText?.text = artist
+            binding.lyricsArtistText?.setOnClickListener(artistClick)
+            binding.lyricsArtistText?.isClickable = canOpenArtist
 
-        if (song == null) {
-            SongSourceTagBinder.hide(binding.songSourceTagTextView)
-            binding.lyricsSongSourceTagTextView?.let(SongSourceTagBinder::hide)
-            bindSourceSwitchTag(false)
-        } else {
-            SongSourceTagBinder.bind(binding.songSourceTagTextView, song.type, SongSourceTagBinder.Surface.ON_DARK)
-            binding.lyricsSongSourceTagTextView?.let {
-                SongSourceTagBinder.bind(it, song.type, SongSourceTagBinder.Surface.ON_DARK)
+            if (song == null) {
+                SongSourceTagBinder.hide(binding.songSourceTagTextView)
+                binding.lyricsSongSourceTagTextView?.let(SongSourceTagBinder::hide)
+                bindSourceSwitchTag(false)
+            } else {
+                SongSourceTagBinder.bind(binding.songSourceTagTextView, song.type, SongSourceTagBinder.Surface.ON_DARK)
+                binding.lyricsSongSourceTagTextView?.let {
+                    SongSourceTagBinder.bind(it, song.type, SongSourceTagBinder.Surface.ON_DARK)
+                }
             }
+        }
+
+        if (changed && hadPrevious && song != null && !portraitTransitionRunning && ::titleSwipeSwitchController.isInitialized) {
+            titleSwipeSwitchController.transitionSongText(
+                secondaryContainer = binding.lyricsSongTextContainer,
+                fallbackDirection = fallbackDirection,
+                applyNewContent = applyTextAndTags,
+            )
+        } else {
+            applyTextAndTags()
         }
 
         coverRequestBinder.bind(song, crossfade = changed)
@@ -748,7 +911,7 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
     }
 
     private fun applyPortraitAlignedGeometry() {
-        if (_binding == null || isLandscapeLayout || portraitTransitionRunning) return
+        if (_binding == null || isLandscapeLayout || portraitTransitionRunning || galleryTransitionRunning) return
         val rootW = binding.contentLayout.width
         val rootH = binding.contentLayout.height
         if (rootW <= 0 || rootH <= 0) return
@@ -762,6 +925,8 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         val maxByHeight = (wrapperH - (14f * density).roundToInt()).coerceAtLeast((180f * density).roundToInt())
         val alignedWidth = minOf(maxByWidth, maxTabletWidth, maxByHeight)
 
+        coverGalleryController?.updateGeometry(alignedWidth, rootW, wrapperH)
+
         if (alignedWidth == lastAlignedPortraitWidthPx && binding.coverCard.layoutParams.width == alignedWidth) {
             return
         }
@@ -774,6 +939,14 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         }
         binding.coverCard.pivotX = alignedWidth * 0.5f
         binding.coverCard.pivotY = alignedWidth * 0.5f
+
+        val reflectionHeight = (alignedWidth * AppleCoverGalleryMath.GALLERY_REFLECTION_HEIGHT_RATIO).roundToInt()
+            .coerceAtLeast((44f * density).roundToInt())
+        binding.coverReflectionView?.updateLayoutParams {
+            width = alignedWidth
+            height = reflectionHeight
+        }
+        syncPortraitCoverReflection(binding.coverCard.scaleX, binding.coverCard.translationY)
 
         binding.coverSongInfoRow.updateLayoutParams {
             width = alignedWidth
@@ -800,6 +973,7 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         val density = resources.displayMetrics.density
         binding.topGrabberContainer.visibility = View.GONE
         binding.landscapeLeftUtilityGroup?.visibility = View.GONE
+        binding.collapsePlayerButton?.visibility = View.VISIBLE
 
         binding.landscapeMainContainer?.updateLayoutParams<androidx.constraintlayout.widget.ConstraintLayout.LayoutParams> {
             bottomToTop = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.UNSET
@@ -822,6 +996,305 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
             0,
             (44f * density).roundToInt(),
         )
+    }
+
+    /**
+     * 根据「播控两侧显示收藏与播放模式」开关动态调整播控区与底部功能行：
+     * - 开启（默认）：播放模式与收藏留在主播控左右两侧，底部保持原 4 键布局；
+     * - 关闭：隐藏主播控两侧按键并放大三大金刚键，将播放模式与收藏移至底部功能行（竖屏 6 键均匀排布，
+     *   横屏同步并入底部工具组），同时略微上抬进度条与大封面、紧凑歌词底距。
+     */
+    private fun applyTransportLayoutMode(force: Boolean = false) {
+        if (_binding == null) return
+        val showSide = SettingsPrefs.isAppleMusicSideTransportButtonsEnabled(host.hostActivity)
+        if (!force && appliedSideTransportButtons == showSide) return
+        appliedSideTransportButtons = showSide
+
+        val density = resources.displayMetrics.density
+        fun dp(value: Float): Int = (value * density).roundToInt()
+        fun detach(view: View?) {
+            (view?.parent as? ViewGroup)?.removeView(view)
+        }
+        fun makeSpacer(): android.widget.Space = android.widget.Space(requireContext()).apply {
+            layoutParams = LinearLayout.LayoutParams(0, 0, 1f)
+        }
+
+        val transport = binding.transportRow
+        val playMode = binding.playModeButton
+        val prev = binding.previousButton
+        val playPause = binding.playPauseButton
+        val next = binding.nextButton
+        val love = binding.loveButton
+
+        detach(playMode)
+        detach(prev)
+        detach(playPause)
+        detach(next)
+        detach(love)
+        transport.removeAllViews()
+
+        if (!isLandscapeLayout) {
+            if (showSide) {
+                transport.setPadding(0, 0, 0, 0)
+                transport.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                    height = dp(64f)
+                    topMargin = dp(12f)
+                }
+                playMode.setPadding(dp(11f), dp(11f), dp(11f), dp(11f))
+                prev.setPadding(dp(9f), dp(9f), dp(9f), dp(9f))
+                playPause.setPadding(dp(10f), dp(10f), dp(10f), dp(10f))
+                next.setPadding(dp(9f), dp(9f), dp(9f), dp(9f))
+                love.setPadding(dp(11f), dp(11f), dp(11f), dp(11f))
+
+                transport.addView(playMode, LinearLayout.LayoutParams(0, dp(44f), 1f))
+                transport.addView(prev, LinearLayout.LayoutParams(0, dp(50f), 1.15f))
+                transport.addView(playPause, LinearLayout.LayoutParams(0, dp(60f), 1.3f))
+                transport.addView(next, LinearLayout.LayoutParams(0, dp(50f), 1.15f))
+                transport.addView(love, LinearLayout.LayoutParams(0, dp(44f), 1f))
+
+                binding.volumeRow.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                    topMargin = dp(10f)
+                }
+                binding.bottomUtilityRow.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                    height = dp(44f)
+                    topMargin = dp(10f)
+                }
+                binding.topGrabberContainer.updatePadding(bottom = dp(12f))
+                binding.coverSongInfoRow.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                    bottomMargin = dp(8f)
+                }
+
+                val util = binding.bottomUtilityRow
+                val lt = binding.listenTogetherButton
+                val gallery = binding.galleryModeButton
+                val lyrics = binding.lyricsToggleButton
+                val queue = binding.queueButton
+                detach(lt)
+                detach(gallery)
+                detach(lyrics)
+                detach(queue)
+                util.removeAllViews()
+
+                lt.visibility = View.VISIBLE
+                lt.setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
+                gallery?.setPadding(dp(7f), dp(7f), dp(7f), dp(7f))
+                lyrics.setPadding(dp(7f), dp(7f), dp(7f), dp(7f))
+                queue.setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
+
+                util.addView(lt, LinearLayout.LayoutParams(dp(40f), dp(40f)))
+                if (gallery != null) {
+                    util.addView(makeSpacer())
+                    util.addView(gallery, LinearLayout.LayoutParams(dp(38f), dp(38f)))
+                }
+                util.addView(makeSpacer())
+                util.addView(lyrics, LinearLayout.LayoutParams(dp(38f), dp(38f)))
+                util.addView(makeSpacer())
+                util.addView(queue, LinearLayout.LayoutParams(dp(40f), dp(40f)))
+            } else {
+                transport.setPadding(dp(10f), 0, dp(10f), 0)
+                transport.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                    height = dp(82f)
+                    topMargin = dp(18f)
+                }
+                prev.setPadding(dp(9f), dp(9f), dp(9f), dp(9f))
+                playPause.setPadding(dp(10f), dp(10f), dp(10f), dp(10f))
+                next.setPadding(dp(9f), dp(9f), dp(9f), dp(9f))
+
+                transport.addView(prev, LinearLayout.LayoutParams(0, dp(70f), 1f))
+                transport.addView(playPause, LinearLayout.LayoutParams(0, dp(78f), 1.18f))
+                transport.addView(next, LinearLayout.LayoutParams(0, dp(70f), 1f))
+
+                binding.volumeRow.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                    topMargin = dp(14f)
+                }
+                binding.bottomUtilityRow.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                    height = dp(46f)
+                    topMargin = dp(14f)
+                }
+                binding.topGrabberContainer.updatePadding(bottom = dp(4f))
+                binding.coverSongInfoRow.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                    bottomMargin = dp(4f)
+                }
+
+                val util = binding.bottomUtilityRow
+                val lt = binding.listenTogetherButton
+                val gallery = binding.galleryModeButton
+                val lyrics = binding.lyricsToggleButton
+                val queue = binding.queueButton
+                detach(lt)
+                detach(gallery)
+                detach(lyrics)
+                detach(queue)
+                util.removeAllViews()
+
+                val btnSize = dp(38f)
+                val showListenTogether = PmAdaptiveMetrics.isTablet(host.hostActivity)
+                lt.visibility = if (showListenTogether) View.VISIBLE else View.GONE
+                lt.setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
+                playMode.setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
+                love.setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
+                gallery?.setPadding(dp(7f), dp(7f), dp(7f), dp(7f))
+                lyrics.setPadding(dp(7f), dp(7f), dp(7f), dp(7f))
+                queue.setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
+
+                if (showListenTogether) {
+                    util.addView(lt, LinearLayout.LayoutParams(btnSize, btnSize))
+                    util.addView(makeSpacer())
+                }
+                util.addView(playMode, LinearLayout.LayoutParams(btnSize, btnSize))
+                util.addView(makeSpacer())
+                util.addView(love, LinearLayout.LayoutParams(btnSize, btnSize))
+                if (gallery != null) {
+                    util.addView(makeSpacer())
+                    util.addView(gallery, LinearLayout.LayoutParams(btnSize, btnSize))
+                }
+                util.addView(makeSpacer())
+                util.addView(lyrics, LinearLayout.LayoutParams(btnSize, btnSize))
+                util.addView(makeSpacer())
+                util.addView(queue, LinearLayout.LayoutParams(btnSize, btnSize))
+            }
+
+            binding.bottomControlsPanel.post {
+                if (_binding == null) return@post
+                bottomPanelMeasuredHeightPx = binding.bottomControlsPanel.height
+                lastAlignedPortraitWidthPx = 0
+                applyPortraitAlignedGeometry()
+                if (lyricsExpanded) {
+                    applyPureLyricsProgress(pureLyricsProgress)
+                }
+            }
+            return
+        }
+
+        // 横屏模式（平板横屏 & 手机横屏）
+        val phoneLandscape = isPhoneLandscape()
+        val leftGroup = binding.landscapeLeftUtilityGroup
+        val rightGroup = binding.landscapeRightUtilityGroup
+        val lt = binding.listenTogetherButton
+        val sleep = binding.sleepTimerButton
+        val collapse = binding.collapsePlayerButton
+        val lyrics = binding.lyricsToggleButton
+        val queue = binding.queueButton
+
+        detach(lt)
+        detach(sleep)
+        detach(collapse)
+        detach(lyrics)
+        detach(queue)
+        leftGroup?.removeAllViews()
+        rightGroup?.removeAllViews()
+
+        if (showSide) {
+            transport.setPadding(0, 0, 0, 0)
+            transport.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                height = dp(if (phoneLandscape) 44f else 48f)
+                topMargin = dp(if (phoneLandscape) 4f else 8f)
+            }
+            playMode.setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
+            prev.setPadding(dp(6f), dp(6f), dp(6f), dp(6f))
+            playPause.setPadding(dp(6f), dp(6f), dp(6f), dp(6f))
+            next.setPadding(dp(6f), dp(6f), dp(6f), dp(6f))
+            love.setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
+
+            transport.addView(playMode, LinearLayout.LayoutParams(0, dp(38f), 1f))
+            transport.addView(prev, LinearLayout.LayoutParams(0, dp(42f), 1.15f))
+            transport.addView(playPause, LinearLayout.LayoutParams(0, dp(48f), 1.3f))
+            transport.addView(next, LinearLayout.LayoutParams(0, dp(42f), 1.15f))
+            transport.addView(love, LinearLayout.LayoutParams(0, dp(38f), 1f))
+
+            lt.visibility = View.VISIBLE
+            lt.setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
+            sleep?.setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
+            leftGroup?.addView(lt, LinearLayout.LayoutParams(dp(40f), dp(40f)))
+            if (sleep != null) {
+                leftGroup?.addView(makeSpacer())
+                leftGroup?.addView(sleep, LinearLayout.LayoutParams(dp(40f), dp(40f)))
+            }
+
+            if (collapse != null) {
+                collapse.visibility = if (phoneLandscape) View.VISIBLE else View.GONE
+                collapse.setPadding(dp(7f), dp(7f), dp(7f), dp(7f))
+                rightGroup?.addView(collapse, LinearLayout.LayoutParams(dp(38f), dp(38f)))
+            }
+            lyrics.setPadding(dp(7f), dp(7f), dp(7f), dp(7f))
+            rightGroup?.addView(
+                lyrics,
+                LinearLayout.LayoutParams(dp(38f), dp(38f)).apply {
+                    marginStart = if (phoneLandscape) dp(12f) else 0
+                },
+            )
+            queue.setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
+            rightGroup?.addView(
+                queue,
+                LinearLayout.LayoutParams(dp(40f), dp(40f)).apply {
+                    marginStart = dp(16f)
+                },
+            )
+        } else {
+            transport.setPadding(dp(10f), 0, dp(10f), 0)
+            transport.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                height = dp(if (phoneLandscape) 54f else 62f)
+                topMargin = dp(if (phoneLandscape) 4f else 10f)
+            }
+            val sideH = dp(if (phoneLandscape) 50f else 58f)
+            val centerH = dp(if (phoneLandscape) 54f else 62f)
+            prev.setPadding(dp(6f), dp(6f), dp(6f), dp(6f))
+            playPause.setPadding(dp(6f), dp(6f), dp(6f), dp(6f))
+            next.setPadding(dp(6f), dp(6f), dp(6f), dp(6f))
+
+            transport.addView(prev, LinearLayout.LayoutParams(0, sideH, 1f))
+            transport.addView(playPause, LinearLayout.LayoutParams(0, centerH, 1.18f))
+            transport.addView(next, LinearLayout.LayoutParams(0, sideH, 1f))
+
+            val btnSize = dp(38f)
+            lt.visibility = View.VISIBLE
+            lt.setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
+            playMode.setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
+            love.setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
+            sleep?.setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
+            lyrics.setPadding(dp(7f), dp(7f), dp(7f), dp(7f))
+            queue.setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
+
+            if (phoneLandscape) {
+                leftGroup?.addView(lt, LinearLayout.LayoutParams(btnSize, btnSize))
+                if (sleep != null) {
+                    leftGroup?.addView(makeSpacer())
+                    leftGroup?.addView(sleep, LinearLayout.LayoutParams(btnSize, btnSize))
+                }
+                if (collapse != null) {
+                    collapse.visibility = View.VISIBLE
+                    collapse.setPadding(dp(7f), dp(7f), dp(7f), dp(7f))
+                    rightGroup?.addView(collapse, LinearLayout.LayoutParams(btnSize, btnSize))
+                }
+                rightGroup?.addView(playMode, LinearLayout.LayoutParams(btnSize, btnSize).apply { marginStart = dp(10f) })
+                rightGroup?.addView(love, LinearLayout.LayoutParams(btnSize, btnSize).apply { marginStart = dp(10f) })
+                rightGroup?.addView(lyrics, LinearLayout.LayoutParams(btnSize, btnSize).apply { marginStart = dp(10f) })
+                rightGroup?.addView(queue, LinearLayout.LayoutParams(btnSize, btnSize).apply { marginStart = dp(10f) })
+            } else {
+                leftGroup?.addView(lt, LinearLayout.LayoutParams(btnSize, btnSize))
+                leftGroup?.addView(makeSpacer())
+                leftGroup?.addView(playMode, LinearLayout.LayoutParams(btnSize, btnSize))
+                leftGroup?.addView(makeSpacer())
+                leftGroup?.addView(love, LinearLayout.LayoutParams(btnSize, btnSize))
+                if (sleep != null) {
+                    leftGroup?.addView(makeSpacer())
+                    leftGroup?.addView(sleep, LinearLayout.LayoutParams(btnSize, btnSize))
+                }
+
+                if (collapse != null) {
+                    collapse.visibility = View.GONE
+                    rightGroup?.addView(collapse, LinearLayout.LayoutParams(btnSize, btnSize))
+                }
+                rightGroup?.addView(lyrics, LinearLayout.LayoutParams(btnSize, btnSize))
+                rightGroup?.addView(queue, LinearLayout.LayoutParams(dp(40f), dp(40f)).apply { marginStart = dp(16f) })
+            }
+        }
+
+        binding.landscapeMainContainer?.post {
+            if (_binding != null) {
+                applyLandscapeGeometry(expanded = lyricsExpanded, animated = false)
+            }
+        }
     }
 
     private fun computeLandscapeMetrics(): LandscapeMetrics? {
@@ -1017,6 +1490,7 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
                     cur.coverCard.scaleX = scale
                     cur.coverCard.scaleY = scale
                     cur.coverCard.cardElevation = lerp(startElevation, targetElevation, v.coerceIn(0f, 1f))
+                    syncPortraitCoverReflection(scale)
                 }
                 addListener(object : AnimatorListenerAdapter() {
                     override fun onAnimationCancel(animation: Animator) {
@@ -1042,7 +1516,7 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
     }
 
     private fun applyCoverPlaybackScale(isPlaying: Boolean, animated: Boolean) {
-        if (portraitTransitionRunning) {
+        if (portraitTransitionRunning || galleryModeEnabled || galleryTransitionRunning) {
             coverPlayingApplied = isPlaying
             return
         }
@@ -1068,26 +1542,264 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
             card.scaleX = targetScale
             card.scaleY = targetScale
             card.cardElevation = targetElevation
+            syncPortraitCoverReflection(targetScale)
             return
         }
 
-        card.animate()
-            .scaleX(targetScale)
-            .scaleY(targetScale)
-            .setDuration(460L)
-            .setInterpolator(if (isPlaying) coverSpringInterpolator else silkyInterpolator)
-            .start()
-
-        coverElevationAnimator = ValueAnimator.ofFloat(card.cardElevation, targetElevation).apply {
-            duration = 420L
-            interpolator = silkyInterpolator
+        val startScale = card.scaleX
+        val startElevation = card.cardElevation
+        coverElevationAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 460L
+            interpolator = if (isPlaying) coverSpringInterpolator else silkyInterpolator
             addUpdateListener {
                 if (_binding != null) {
-                    binding.coverCard.cardElevation = it.animatedValue as Float
+                    val v = it.animatedValue as Float
+                    val curScale = lerp(startScale, targetScale, v)
+                    binding.coverCard.scaleX = curScale
+                    binding.coverCard.scaleY = curScale
+                    binding.coverCard.cardElevation = lerp(startElevation, targetElevation, v.coerceIn(0f, 1f))
+                    if (!galleryModeEnabled) {
+                        syncPortraitCoverReflection(curScale)
+                    }
                 }
             }
             start()
         }
+    }
+
+    private fun setLyricsExpandedFromUser(expanded: Boolean) {
+        if (lyricsExpanded == expanded) return
+        lyricsExpanded = expanded
+        SettingsPrefs.setAppleMusicLyricsExpanded(host.hostActivity, lyricsExpanded)
+        applyLyricsExpandedState(expanded = lyricsExpanded, animated = true)
+    }
+
+    private fun syncPortraitCoverReflection(coverScale: Float, coverTranslationY: Float = 0f) {
+        if (_binding == null || isLandscapeLayout) return
+        val reflection = binding.coverReflectionView ?: return
+        val coverSize = binding.coverCard.height.takeIf { it > 0 }
+            ?: binding.coverCard.layoutParams.height.takeIf { it > 0 }
+            ?: return
+        val reflectionH = reflection.height.takeIf { it > 0 }
+            ?: reflection.layoutParams.height.takeIf { it > 0 }
+            ?: return
+        val density = resources.displayMetrics.density
+        val gapPx = AppleCoverGalleryMath.REFLECTION_GAP_DP * density
+        reflection.pivotX = (reflection.width.takeIf { it > 0 } ?: reflection.layoutParams.width) * 0.5f
+        reflection.pivotY = 0f
+        reflection.scaleX = coverScale
+        reflection.scaleY = coverScale
+        reflection.translationY = coverTranslationY + coverSize * 0.5f * coverScale + reflectionH * 0.5f + gapPx
+        if (!galleryModeEnabled && !galleryTransitionRunning && !portraitTransitionRunning) {
+            val playFraction = ((coverScale - COVER_PAUSED_SCALE) / (1f - COVER_PAUSED_SCALE)).coerceIn(0f, 1f)
+            reflection.alpha = lerp(0.72f, 0.96f, playFraction)
+            if (reflection.visibility != View.VISIBLE) {
+                reflection.visibility = View.VISIBLE
+            }
+        }
+    }
+
+    private fun updateGalleryModeIcon(active: Boolean) {
+        val btn = binding.galleryModeButton ?: return
+        if (active) {
+            btn.setBackgroundResource(R.drawable.bg_apple_lyrics_btn_active)
+            btn.setImageResource(R.drawable.ic_apple_gallery_fill_24)
+            btn.imageTintList = ColorStateList.valueOf(Color.parseColor("#CC14161B"))
+        } else {
+            btn.setBackgroundResource(0)
+            btn.setImageResource(R.drawable.ic_apple_gallery_outline_24)
+            btn.imageTintList = ColorStateList.valueOf(Color.parseColor("#CCFFFFFF"))
+        }
+    }
+
+    private fun setGalleryModeEnabled(enabled: Boolean, animated: Boolean) {
+        if (_binding == null || isLandscapeLayout) return
+        val pager = binding.coverGalleryPager ?: return
+        val counter = binding.galleryCounterChip ?: return
+        val galleryController = coverGalleryController ?: return
+        val reflection = binding.coverReflectionView
+        val card = binding.coverCard
+
+        if (galleryModeEnabled == enabled && !galleryTransitionRunning && animated) return
+        galleryModeEnabled = enabled
+        updateGalleryModeIcon(enabled)
+
+        val density = resources.displayMetrics.density
+        val baseRadiusPx = 14f * density
+        val bigW = card.width.takeIf { it > 0 } ?: card.layoutParams.width.takeIf { it > 0 } ?: (300f * density).roundToInt()
+        val targetScale = (galleryController.cardSizePx.toFloat() / bigW.toFloat()).coerceIn(0.45f, 1f)
+        val targetTy = galleryController.galleryCenterOffsetYPx
+        val isPlaying = host.hostMusicController.isPlaying.value
+        val restScale = if (isPlaying) 1.0f else COVER_PAUSED_SCALE
+        val restElevation = (if (isPlaying) 18f else 6f) * density
+        val targetElevation = 16f * density
+        val restReflectionAlpha = if (isPlaying) 0.96f else 0.72f
+        val hasCounter = counter.text?.isNotBlank() == true
+        val endProgress = if (enabled) 1f else 0f
+
+        galleryTransitionAnimator?.cancel()
+        galleryTransitionAnimator = null
+        card.animate().cancel()
+        coverElevationAnimator?.cancel()
+        cancelEntranceCoverAnimation()
+
+        val canAnimate = animated && ValueAnimator.areAnimatorsEnabled()
+        if (!canAnimate) {
+            galleryTransitionRunning = false
+            galleryTransitionProgress = endProgress
+            card.translationZ = 0f
+            reflection?.translationZ = 0f
+            if (enabled) {
+                galleryController.setGalleryActive(true)
+                galleryController.setTransitionState(centerHidden = false, sideReveal = 1f)
+                pager.visibility = View.VISIBLE
+                pager.alpha = 1f
+                card.visibility = View.INVISIBLE
+                reflection?.visibility = View.INVISIBLE
+                counter.visibility = if (hasCounter) View.VISIBLE else View.GONE
+                counter.alpha = if (hasCounter) 1f else 0f
+                counter.translationY = 0f
+            } else {
+                galleryController.setGalleryActive(false)
+                galleryController.setTransitionState(centerHidden = false, sideReveal = 1f)
+                pager.visibility = View.INVISIBLE
+                counter.visibility = View.GONE
+                counter.alpha = 0f
+                counter.translationY = 0f
+                card.visibility = View.VISIBLE
+                card.alpha = 1f
+                card.translationY = 0f
+                card.scaleX = restScale
+                card.scaleY = restScale
+                card.radius = baseRadiusPx
+                card.cardElevation = restElevation
+                reflection?.visibility = View.VISIBLE
+                reflection?.setCornerRadiusPx(baseRadiusPx)
+                syncPortraitCoverReflection(restScale, 0f)
+            }
+            return
+        }
+
+        val startProgress = if (galleryTransitionRunning) galleryTransitionProgress else (if (enabled) 0f else 1f)
+        galleryTransitionRunning = true
+
+        // 复用 coverCard + coverReflectionView 本体，浮于两侧 3D 折页之上无缝缩放位移动画，零淡入割裂
+        card.translationZ = 36f * density
+        reflection?.translationZ = 34f * density
+        card.visibility = View.VISIBLE
+        card.alpha = 1f
+        reflection?.visibility = View.VISIBLE
+        pager.visibility = View.VISIBLE
+        pager.alpha = 1f
+        if (hasCounter) {
+            counter.visibility = View.VISIBLE
+        }
+        if (enabled) {
+            galleryController.setGalleryActive(true)
+        }
+
+        val applyFrame: (Float) -> Unit = { p ->
+            galleryTransitionProgress = p
+            val s = lerp(restScale, targetScale, p)
+            val ty = lerp(0f, targetTy, p)
+            val r = lerp(baseRadiusPx, baseRadiusPx / targetScale, p)
+            card.scaleX = s
+            card.scaleY = s
+            card.translationY = ty
+            card.radius = r
+            card.cardElevation = lerp(restElevation, targetElevation, p)
+            reflection?.setCornerRadiusPx(r)
+            reflection?.alpha = lerp(restReflectionAlpha, 1f, p)
+            syncPortraitCoverReflection(s, ty)
+            galleryController.setTransitionState(centerHidden = true, sideReveal = p)
+            if (hasCounter) {
+                counter.alpha = p
+                counter.translationY = (1f - p) * (-8f * density)
+            }
+        }
+
+        applyFrame(startProgress)
+
+        val durationMs = (380f * abs(endProgress - startProgress).coerceAtLeast(0.35f)).roundToLong()
+        galleryTransitionAnimator = ValueAnimator.ofFloat(startProgress, endProgress).apply {
+            duration = durationMs
+            interpolator = silkyInterpolator
+            addUpdateListener { anim ->
+                if (_binding != null) {
+                    applyFrame(anim.animatedValue as Float)
+                }
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                private var cancelled = false
+                override fun onAnimationCancel(animation: Animator) {
+                    cancelled = true
+                }
+
+                override fun onAnimationEnd(animation: Animator) {
+                    galleryTransitionAnimator = null
+                    if (cancelled || _binding == null) return
+                    galleryTransitionRunning = false
+                    galleryTransitionProgress = endProgress
+                    card.translationZ = 0f
+                    reflection?.translationZ = 0f
+
+                    if (galleryModeEnabled) {
+                        // 像素级对齐后同帧交棒给画廊居中卡，肉眼零闪烁
+                        galleryController.setTransitionState(centerHidden = false, sideReveal = 1f)
+                        card.visibility = View.INVISIBLE
+                        reflection?.visibility = View.INVISIBLE
+                        if (hasCounter) {
+                            counter.alpha = 1f
+                            counter.translationY = 0f
+                        }
+                    } else {
+                        galleryController.setGalleryActive(false)
+                        galleryController.setTransitionState(centerHidden = false, sideReveal = 1f)
+                        pager.visibility = View.INVISIBLE
+                        counter.visibility = View.GONE
+                        counter.alpha = 0f
+                        counter.translationY = 0f
+                        card.visibility = View.VISIBLE
+                        card.alpha = 1f
+                        card.translationY = 0f
+                        card.radius = baseRadiusPx
+                        reflection?.visibility = View.VISIBLE
+                        reflection?.setCornerRadiusPx(baseRadiusPx)
+                        applyCoverPlaybackScale(
+                            isPlaying = host.hostMusicController.isPlaying.value,
+                            animated = false,
+                        )
+                    }
+                }
+            })
+            start()
+        }
+    }
+
+    private fun commitGallerySongSelection(song: SongInfo) {
+        val ltState = host.hostListenTogetherManager.state.value
+        if (ltState.enabled && ltState.room != null) {
+            val queueItemId = ltState.queue.items.firstOrNull {
+                it.song.toSongInfo()?.let(::songIdentityKey) == songIdentityKey(song)
+            }?.queueItemId
+            if (queueItemId != null) {
+                host.hostListenTogetherManager.requestPlayQueueItem(queueItemId)
+            }
+        } else {
+            host.hostListenTogetherManager.requestPlaySong(song)
+        }
+    }
+
+    private fun canSwipeSwitchTrack(): Boolean {
+        if (host.hostMusicController.currentSong.value == null) return false
+        if (!binding.previousButton.isEnabled || !binding.nextButton.isEnabled) return false
+        val ltState = host.hostListenTogetherManager.state.value
+        if (ltState.enabled) {
+            val room = ltState.room ?: return false
+            if (!ltState.socketConnected) return false
+            if (room.hostUserId != ltState.currentUserId && !room.memberOperation) return false
+        }
+        return true
     }
 
     private fun applyLyricsExpandedState(expanded: Boolean, animated: Boolean) {
@@ -1119,13 +1831,16 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         navBottomInsetPx + (16f * resources.displayMetrics.density).roundToInt()
 
     private fun applyPortraitLyricsTransition(expanded: Boolean, animated: Boolean) {
+        if (::titleSwipeSwitchController.isInitialized) {
+            titleSwipeSwitchController.resetImmediate()
+        }
         val coverStage = binding.coverModeStage ?: return
         val lyricsStage = binding.lyricsModeStage ?: return
         val lyricsHeader = binding.lyricsTopHeader ?: return
         val smallCover = binding.lyricsSmallCover ?: return
         val lyricsText = binding.lyricsSongTextContainer ?: return
         val lyricsMore = binding.lyricsMoreButton ?: return
-        val coverText = binding.coverSongTextContainer ?: return
+        val coverText = binding.coverSongTextContainer
         val coverMore = binding.coverMoreButton
         val coverCard = binding.coverCard
         val lyricsViewport = binding.lyricsViewportContainer
@@ -1268,6 +1983,11 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
                 val lyricAlpha = ((p - 0.18f) / 0.82f).coerceIn(0f, 1f)
                 lyricsViewport.alpha = lyricAlpha
                 lyricsViewport.translationY = (1f - lyricAlpha) * (20f * density)
+
+                binding.coverReflectionView?.let { refl ->
+                    refl.alpha = (1f - p * 4f).coerceIn(0f, 1f)
+                }
+                binding.coverGlassOverlay?.alpha = (1f - p * 1.4f).coerceIn(0f, 1f)
             }
 
             if (expanded) {
@@ -1349,6 +2069,10 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
                             isPlaying = host.hostMusicController.isPlaying.value,
                             animated = false,
                         )
+                        if (pendingEnterGalleryAfterLyricsCollapse) {
+                            pendingEnterGalleryAfterLyricsCollapse = false
+                            setGalleryModeEnabled(true, animated = true)
+                        }
                     }
                 }
             })
@@ -1376,7 +2100,8 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         binding.coverCard.translationX = 0f
         binding.coverCard.translationY = 0f
         binding.coverCard.radius = 14f * density
-        binding.coverSongTextContainer?.let {
+        binding.coverGlassOverlay?.alpha = 1f
+        binding.coverSongTextContainer.let {
             it.translationX = 0f
             it.translationY = 0f
             it.scaleX = 1f
@@ -1534,7 +2259,10 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
     }
 
     private fun canStartPullDismissAt(rawX: Float, rawY: Float): Boolean {
-        if (_binding == null || hasBlockingOverlay() || sliderTouchActive || scrubbingProgress || portraitTransitionRunning) {
+        if (_binding == null || hasBlockingOverlay() || sliderTouchActive || scrubbingProgress || portraitTransitionRunning || galleryTransitionRunning) {
+            return false
+        }
+        if (::titleSwipeSwitchController.isInitialized && titleSwipeSwitchController.isDragging) {
             return false
         }
         // 顶部把手区域：竖屏（含歌词态/纯歌词态）及大屏横屏始终可拉动
@@ -1577,6 +2305,9 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
 
     override fun onHostDispatchTouchEvent(ev: MotionEvent): Boolean {
         if (_binding == null) return false
+        if (::titleSwipeSwitchController.isInitialized && titleSwipeSwitchController.onDispatchTouchEvent(ev)) {
+            return true
+        }
         if (::pullDismissController.isInitialized && pullDismissController.onDispatchTouchEvent(ev)) {
             return true
         }
@@ -1646,6 +2377,7 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         listenTogetherController.onResume()
         syncVolumeSliderFromSystem()
         updatePlayModeIcon()
+        applyTransportLayoutMode()
         schedulePureLyricsTimerIfEligible()
     }
 
@@ -1691,6 +2423,10 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
     override fun onHostBackPressed(): Boolean {
         if (::pullDismissController.isInitialized && pullDismissController.isClosing) return true
         if (::queueController.isInitialized && queueController.handleBackPressed()) return true
+        if (!isLandscapeLayout && galleryModeEnabled) {
+            setGalleryModeEnabled(false, animated = true)
+            return true
+        }
         // 手机横屏按返回键回归竖屏；大屏横屏与竖屏仍收起整个播放界面
         if (isPhoneLandscape()) {
             host.requestToggleScreenOrientation()
@@ -1718,6 +2454,9 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         _binding?.bottomControlsPanel?.setLayerType(View.LAYER_TYPE_NONE, null)
         coverElevationAnimator?.cancel()
         coverElevationAnimator = null
+        galleryTransitionAnimator?.cancel()
+        galleryTransitionAnimator = null
+        galleryTransitionRunning = false
         cancelEntranceCoverAnimation()
         portraitTransitionGeneration++
         portraitTransitionAnimator?.cancel()
@@ -1725,6 +2464,10 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         portraitTransitionApplier = null
         portraitTransitionRunning = false
         dismissDialogs()
+        coverGalleryController?.release()
+        coverGalleryController = null
+        _binding?.coverReflectionView?.clearReflection()
+        if (::titleSwipeSwitchController.isInitialized) titleSwipeSwitchController.release()
         if (::pullDismissController.isInitialized) pullDismissController.release()
         if (::playbackButtonStateRenderer.isInitialized) playbackButtonStateRenderer.release()
         if (::lyricsController.isInitialized) lyricsController.release()
@@ -2041,6 +2784,7 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
             musicController = host.hostMusicController,
             onKeepScreenOnChanged = { host.requestUpdateKeepScreenOn() },
             onPlayerInterfaceStyleChanged = { host.requestSyncPlayerInterfaceStyle() },
+            onAppleSideButtonsChanged = { applyTransportLayoutMode() },
         ) {
             playbackSettingsDialog = null
             onDialogClosed()
@@ -2227,6 +2971,9 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
                     }
                 }
             } else {
+                binding.galleryCounterChip?.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                    topMargin = topBarInsetPx + (2f * density).roundToInt()
+                }
                 binding.bottomControlsPanel.updatePadding(
                     bottom = navBottomInsetPx + (12f * density).roundToInt(),
                 )

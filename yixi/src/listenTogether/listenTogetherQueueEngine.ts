@@ -62,7 +62,7 @@ export type ListenTogetherQueueEngineContext = {
   beginTransition: () => string | null;
   adoptTransition: (transitionId: string) => void;
   endTransition: (transitionId: string | null | undefined, action: string) => void;
-  loadSongGated: (song: Song, options: { autoPlay: boolean; seekMs?: number }) => Promise<boolean>;
+  loadSongGated: (song: Song, options: { autoPlay: boolean; seekMs?: number; canApply?: () => boolean }) => Promise<boolean>;
   /** 房主切歌执行中标记（心跳跳过 + 旧任务不覆盖新任务），与 store 共享 */
   hostPlayback: { activeTransitionId: string | null };
   toast: (message: string) => void;
@@ -276,6 +276,10 @@ export function createListenTogetherQueueEngine(ctx: ListenTogetherQueueEngineCo
         ctx.adoptTransition(transitionId);
         playQueueItemAsHost(command.queueItemId, transitionId);
         return;
+      case LISTEN_TOGETHER_QUEUE_COMMAND.swapAndPlay:
+        if (!command.currentItemId || !command.queueItemId || command.queueVersion === undefined) return;
+        swapAndPlayQueueItemAsHost(command.currentItemId, command.queueItemId, command.queueVersion, transitionId);
+        return;
       case LISTEN_TOGETHER_QUEUE_COMMAND.removeItem:
         if (!command.queueItemId) return;
         removeQueueItemAsHost(command.queueItemId);
@@ -317,6 +321,27 @@ export function createListenTogetherQueueEngine(ctx: ListenTogetherQueueEngineCo
       snapshotId: null,
     };
     void playQueueSongAsHost(item, transitionId, false);
+  }
+
+  function swapAndPlayQueueItemAsHost(currentItemId: string, targetItemId: string, queueVersion: number, transitionId: string): void {
+    ensureHostQueueInitialized();
+    const queue = ctx.queue.value;
+    const current = currentQueueIndex(queue);
+    const target = queue.items.findIndex((item) => item.queueItemId === targetItemId);
+    const playingSong = ctx.audio.currentSong();
+    const roomId = ctx.room.value?.roomId;
+    if (!roomId || !ctx.isHost.value || queue.syncing || ctx.hostPlayback.activeTransitionId ||
+        queue.queueVersion !== queueVersion || queue.currentItemId !== currentItemId ||
+        current < 0 || target < 0 || current === target || !playingSong ||
+        songKeyOf(playingSong) !== songKeyOf(queue.items[current].song)) return;
+    const item = queue.items[target];
+    const items = [...queue.items];
+    [items[current], items[target]] = [items[target], items[current]];
+    const swapped = { ...queue, items, queueVersion: queueVersion + 1, currentItemId: targetItemId };
+    const canApply = () => ctx.isHost.value && ctx.room.value?.roomId === roomId && ctx.room.value?.memberOperation === true &&
+      ctx.queue.value.queueVersion === queueVersion && ctx.queue.value.currentItemId === currentItemId;
+    ctx.adoptTransition(transitionId);
+    void playQueueSongAsHost(item, transitionId, true, { queue: swapped, canApply });
   }
 
   function playOffsetQueueItemAsHost(offset: number, transitionId: string): boolean {
@@ -376,12 +401,17 @@ export function createListenTogetherQueueEngine(ctx: ListenTogetherQueueEngineCo
     item: ListenTogetherQueueItem,
     transitionId: string,
     emitDelta: boolean,
+    swap?: { queue: ListenTogetherQueueState; canApply: () => boolean },
   ): Promise<void> {
     ctx.hostPlayback.activeTransitionId = transitionId;
     try {
       const song = fromListenTogetherSong(item.song);
-      const loaded = await ctx.loadSongGated(song, { autoPlay: true, seekMs: 0 });
+      const loaded = await ctx.loadSongGated(song, { autoPlay: true, seekMs: 0, canApply: swap?.canApply });
       if (!loaded || ctx.hostPlayback.activeTransitionId !== transitionId) return;
+      if (swap) {
+        if (!swap.canApply()) return;
+        ctx.queue.value = swap.queue;
+      }
       if (emitDelta) emitQueueDelta();
       await emitChangeSongAsHost(
         sanitizeProtocolSong(item.song),

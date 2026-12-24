@@ -246,12 +246,45 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         refreshLocalMusicCount()
     }
 
+    private var systemSafeLeftPx = 0
+    private var leftRailInsetPx = 0
+
+    private fun applyHorizontalSafeInsets() {
+        if (_binding == null) return
+        safeLeftPx = systemSafeLeftPx + leftRailInsetPx
+        _horizontalSafeInsetFlow.value = safeLeftPx to safeRightPx
+        if (isTabletLayout) {
+            binding.headerBar.updatePadding(left = dp(36) + safeLeftPx, right = dp(36) + safeRightPx)
+            binding.stickyPlaylistShell.updatePadding(left = safeLeftPx, right = safeRightPx)
+            binding.profileHeroStage.updatePadding(left = dp(36) + safeLeftPx, right = dp(36) + safeRightPx)
+            binding.mineSheetBody.updatePadding(left = dp(36) + safeLeftPx, right = dp(36) + safeRightPx)
+        } else {
+            binding.headerBar.updatePadding(left = safeLeftPx, right = safeRightPx)
+            binding.stickyPlaylistShell.updatePadding(left = safeLeftPx, right = safeRightPx)
+            binding.mineSheetBody.updatePadding(
+                left = dp(16) + safeLeftPx,
+                right = dp(16) + safeRightPx,
+            )
+        }
+        syncResponsiveLayout(force = true)
+    }
+
     private fun observeBottomInset() {
         val host = activity as? MainBottomChromeHost ?: return
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                host.bottomContentInsetFlow.collectLatest { inset ->
-                    _bottomChromeInsetFlow.value = inset
+                launch {
+                    host.bottomContentInsetFlow.collectLatest { inset ->
+                        _bottomChromeInsetFlow.value = inset
+                    }
+                }
+                launch {
+                    host.leftContentInsetFlow.collectLatest { inset ->
+                        if (leftRailInsetPx != inset) {
+                            leftRailInsetPx = inset
+                            applyHorizontalSafeInsets()
+                        }
+                    }
                 }
             }
         }
@@ -386,13 +419,15 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
             resources.getDimensionPixelSize(R.dimen.home_header_bar_height)
         }
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
-            statusBarTopPx = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
             val safeHoriz = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
             )
-            safeLeftPx = safeHoriz.left
+            statusBarTopPx = maxOf(
+                insets.getInsets(WindowInsetsCompat.Type.statusBars()).top,
+                insets.getInsets(WindowInsetsCompat.Type.displayCutout()).top,
+            )
+            systemSafeLeftPx = safeHoriz.left
             safeRightPx = safeHoriz.right
-            _horizontalSafeInsetFlow.value = safeLeftPx to safeRightPx
 
             val metrics = CollapsingHeaderPolicy.resolveLayout(
                 baseHeaderHeightPx = baseHeaderHeightPx,
@@ -400,22 +435,11 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
             )
             binding.statusBarSpacer.updateLayoutParams { height = statusBarTopPx }
             if (isTabletLayout) {
-                binding.headerBar.updatePadding(left = dp(36) + safeLeftPx, right = dp(36) + safeRightPx)
-                binding.stickyPlaylistShell.updatePadding(left = safeLeftPx, right = safeRightPx)
                 binding.mineTabletHeaderContent?.updatePadding(top = metrics.overlayHeightPx + dp(2))
-                binding.profileHeroStage.updatePadding(left = dp(36) + safeLeftPx, right = dp(36) + safeRightPx)
-                binding.mineSheetBody.updatePadding(left = dp(36) + safeLeftPx, right = dp(36) + safeRightPx)
-            } else {
-                binding.headerBar.updatePadding(left = safeLeftPx, right = safeRightPx)
-                binding.stickyPlaylistShell.updatePadding(left = safeLeftPx, right = safeRightPx)
-                binding.mineSheetBody.updatePadding(
-                    left = dp(16) + safeLeftPx,
-                    right = dp(16) + safeRightPx,
-                )
             }
             binding.mineCollapsingHeader.minimumHeight = metrics.collapsingMinimumHeightPx
             topChromeHeightPx = metrics.overlayHeightPx
-            syncResponsiveLayout(force = true)
+            applyHorizontalSafeInsets()
             updateGlassBounds()
             syncHeaderChrome(notifyBackdrop = true)
             insets

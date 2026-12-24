@@ -34,6 +34,10 @@ object PmPermissionManager {
                 if (!context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) return PermissionStatus.UNSUPPORTED
                 hasRuntime(context, Manifest.permission.CAMERA)
             }
+            PmPermission.MICROPHONE -> {
+                if (!context.packageManager.hasSystemFeature(PackageManager.FEATURE_MICROPHONE)) return PermissionStatus.UNSUPPORTED
+                hasRuntime(context, Manifest.permission.RECORD_AUDIO)
+            }
             PmPermission.BLUETOOTH -> {
                 if (!context.packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH)) return PermissionStatus.UNSUPPORTED
                 if (Build.VERSION.SDK_INT < 31) return PermissionStatus.NOT_REQUIRED

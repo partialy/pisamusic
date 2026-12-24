@@ -276,41 +276,94 @@
                         </LinearLayout>
 
                         <LinearLayout
-                            android:id="@+id/legendLocalMediaRow"
-                            android:layout_width="wrap_content"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
-                            android:background="?attr/selectableItemBackground"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal"
-                            android:paddingVertical="2dp">
+                            android:baselineAligned="false"
+                            android:orientation="horizontal">
 
-                            <View
-                                android:layout_width="7dp"
-                                android:layout_height="7dp"
-                                android:layout_marginEnd="5dp"
-                                android:background="@drawable/bg_settings_live_dot"
-                                android:backgroundTint="@color/settings_storage_seg_local_media" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
+                            <LinearLayout
+                                android:id="@+id/legendImageRow"
+                                android:layout_width="0dp"
                                 android:layout_height="wrap_content"
-                                android:text="@string/settings_storage_leg_local_media"
-                                android:textColor="@color/search_text_secondary"
-                                android:textSize="11sp" />
+                                android:layout_marginEnd="8dp"
+                                android:layout_weight="1"
+                                android:background="?attr/selectableItemBackground"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal"
+                                android:paddingVertical="2dp">
 
-                            <TextView
-                                android:id="@+id/legendLocalMediaSize"
-                                android:layout_width="wrap_content"
+                                <View
+                                    android:layout_width="7dp"
+                                    android:layout_height="7dp"
+                                    android:layout_marginEnd="5dp"
+                                    android:background="@drawable/bg_settings_live_dot"
+                                    android:backgroundTint="@color/settings_storage_seg_image" />
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/settings_storage_leg_image"
+                                    android:textColor="@color/search_text_secondary"
+                                    android:textSize="11sp" />
+
+                                <TextView
+                                    android:id="@+id/legendImageSize"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:ellipsize="end"
+                                    android:fontFeatureSettings="tnum"
+                                    android:gravity="end"
+                                    android:maxLines="1"
+                                    android:textColor="@color/search_text_primary"
+                                    android:textSize="11sp"
+                                    android:textStyle="bold"
+                                    tools:text="46 MB" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:id="@+id/legendLocalMediaRow"
+                                android:layout_width="0dp"
                                 android:layout_height="wrap_content"
-                                android:layout_marginStart="8dp"
-                                android:fontFeatureSettings="tnum"
-                                android:textColor="@color/search_text_primary"
-                                android:textSize="11sp"
-                                android:textStyle="bold"
-                                tools:text="12 MB" />
+                                android:layout_weight="1"
+                                android:background="?attr/selectableItemBackground"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal"
+                                android:paddingVertical="2dp">
+
+                                <View
+                                    android:layout_width="7dp"
+                                    android:layout_height="7dp"
+                                    android:layout_marginEnd="5dp"
+                                    android:background="@drawable/bg_settings_live_dot"
+                                    android:backgroundTint="@color/settings_storage_seg_local_media" />
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/settings_storage_leg_local_media"
+                                    android:textColor="@color/search_text_secondary"
+                                    android:textSize="11sp" />
+
+                                <TextView
+                                    android:id="@+id/legendLocalMediaSize"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:ellipsize="end"
+                                    android:fontFeatureSettings="tnum"
+                                    android:gravity="end"
+                                    android:maxLines="1"
+                                    android:textColor="@color/search_text_primary"
+                                    android:textSize="11sp"
+                                    android:textStyle="bold"
+                                    tools:text="12 MB" />
+                            </LinearLayout>
                         </LinearLayout>
                     </LinearLayout>
                 </LinearLayout>
@@ -357,6 +410,17 @@
 
                 <include
                     android:id="@+id/cardSongCache"
+                    layout="@layout/include_cache_category_flat" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginStart="62dp"
+                    android:layout_marginEnd="18dp"
+                    android:background="@color/settings_card_inset_divider" />
+
+                <include
+                    android:id="@+id/cardImageCache"
                     layout="@layout/include_cache_category_flat" />
 
                 <View

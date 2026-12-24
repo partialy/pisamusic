@@ -34,6 +34,36 @@ internal class PlaybackSettingsControls(
             )
         }
         add(
+            SubSettingsItem.Option(
+                id = AUTO_SWITCH_LIST,
+                title = context.getString(R.string.settings_playback_switch),
+                value = failureOptions.getValue(SettingsPrefs.getAutoSwitchListMode(context)).label,
+                iconRes = R.drawable.ic_shuffle_24,
+                iconTone = SettingsTone.VIOLET,
+            ),
+        )
+        add(
+            SubSettingsItem.Option(
+                id = AUDIO_COEXISTENCE,
+                title = context.getString(R.string.settings_audio_coexistence),
+                value = coexistenceOptions.getValue(SettingsPrefs.getAudioCoexistenceMode(context)).label,
+                iconRes = R.drawable.ic_listen_together_equalizer,
+                iconTone = SettingsTone.EMERALD,
+            ),
+        )
+        if (includePlayerInterfaceStyle && isAppleMusic) {
+            add(
+                SubSettingsItem.Switch(
+                    id = APPLE_SIDE_TRANSPORT_BUTTONS,
+                    title = context.getString(R.string.settings_player_apple_side_buttons_title),
+                    summary = context.getString(R.string.settings_player_apple_side_buttons_summary),
+                    checked = !SettingsPrefs.isAppleMusicSideTransportButtonsEnabled(context),
+                    iconRes = R.drawable.ic_play_24,
+                    iconTone = SettingsTone.SKY,
+                ),
+            )
+        }
+        add(
             SubSettingsItem.Switch(
                 id = KEEP_SCREEN_ON,
                 title = context.getString(R.string.settings_playback_keep_screen_on),
@@ -44,6 +74,16 @@ internal class PlaybackSettingsControls(
             ),
         )
         if (!includePlayerInterfaceStyle || !isAppleMusic) {
+            add(
+                SubSettingsItem.Switch(
+                    id = REALISTIC_CD_PLAYER,
+                    title = context.getString(R.string.settings_realistic_cd_player),
+                    summary = context.getString(R.string.settings_realistic_cd_player_summary),
+                    checked = SettingsPrefs.isRealisticCdPlayerEnabled(context),
+                    iconRes = R.drawable.ic_settings_player_v2,
+                    iconTone = SettingsTone.VIOLET,
+                ),
+            )
             add(
                 SubSettingsItem.Switch(
                     id = LANDSCAPE_AUTO_IMMERSIVE,
@@ -66,15 +106,6 @@ internal class PlaybackSettingsControls(
             )
         }
         add(
-            SubSettingsItem.Option(
-                id = AUTO_SWITCH_LIST,
-                title = context.getString(R.string.settings_playback_switch),
-                value = failureOptions.getValue(SettingsPrefs.getAutoSwitchListMode(context)).label,
-                iconRes = R.drawable.ic_shuffle_24,
-                iconTone = SettingsTone.VIOLET,
-            ),
-        )
-        add(
             SubSettingsItem.Switch(
                 id = AUTO_NEXT_NO_SOURCE,
                 title = context.getString(R.string.settings_auto_next_no_source),
@@ -84,19 +115,12 @@ internal class PlaybackSettingsControls(
                 iconTone = SettingsTone.SKY,
             ),
         )
-        add(
-            SubSettingsItem.Option(
-                id = AUDIO_COEXISTENCE,
-                title = context.getString(R.string.settings_audio_coexistence),
-                value = coexistenceOptions.getValue(SettingsPrefs.getAudioCoexistenceMode(context)).label,
-                iconRes = R.drawable.ic_listen_together_equalizer,
-                iconTone = SettingsTone.EMERALD,
-            ),
-        )
     }
 
     fun setSwitch(item: SubSettingsItem.Switch, checked: Boolean) {
         when (item.id) {
+            APPLE_SIDE_TRANSPORT_BUTTONS -> SettingsPrefs.setAppleMusicSideTransportButtonsEnabled(context, !checked)
+            REALISTIC_CD_PLAYER -> SettingsPrefs.setRealisticCdPlayerEnabled(context, checked)
             KEEP_SCREEN_ON -> SettingsPrefs.setPlayerKeepScreenOnEnabled(context, checked)
             LANDSCAPE_AUTO_IMMERSIVE -> SettingsPrefs.setPlayerLandscapeAutoImmersiveEnabled(context, checked)
             LANDSCAPE_IMMERSIVE_CONTROLS -> SettingsPrefs.setPlayerLandscapeImmersiveControlsEnabled(context, checked)
@@ -197,6 +221,8 @@ internal class PlaybackSettingsControls(
 
     companion object {
         const val PLAYER_INTERFACE_STYLE = "player_interface_style"
+        const val APPLE_SIDE_TRANSPORT_BUTTONS = "apple_music_side_transport_buttons"
+        const val REALISTIC_CD_PLAYER = "realistic_cd_player"
         const val KEEP_SCREEN_ON = "keep_screen_on"
         const val LANDSCAPE_AUTO_IMMERSIVE = "landscape_auto_immersive"
         const val LANDSCAPE_IMMERSIVE_CONTROLS = "landscape_immersive_controls"

@@ -109,7 +109,7 @@ class ThemeConfigRepositoryTest {
 
         for (playerMode in listOf(PlayerThemeMode.CLASSIC, PlayerThemeMode.REFRESHED, PlayerThemeMode.CLASSIC, PlayerThemeMode.REFRESHED)) {
             store.setMode(playerMode)
-            val resolved = store.resolvePlan(userCoverLinkageEnabled = true)
+            val resolved = store.resolvePlan()
             assertEquals(playerMode, resolved.mode)
         }
     }
@@ -149,10 +149,9 @@ class ThemeConfigRepositoryTest {
 
         // 切回经典纯黑
         store.setClassicBackground(ClassicBackgroundStyle.BLACK)
-        val classicPlan = store.resolvePlan(userCoverLinkageEnabled = true)
+        val classicPlan = store.resolvePlan()
         assertEquals(PlayerThemeMode.CLASSIC, classicPlan.mode)
         assertEquals(ClassicBackgroundStyle.BLACK, classicPlan.classicBackground)
-        assertTrue(classicPlan.isCoverLinkageAllowed)
 
         // 再切回焕新：原选中的自定义搭配与星球参数覆盖完整无损保留
         store.setMode(PlayerThemeMode.REFRESHED)
@@ -160,7 +159,7 @@ class ThemeConfigRepositoryTest {
         assertEquals(created.id, restored.refreshed.selectedThemeId)
         assertEquals(1, restored.customThemes.size)
         assertEquals("solar-flare", restored.refreshed.themeOverrides[ThemeIds.THEME_PLANET]?.presetId)
-        val restoredPlan = store.resolvePlan(userCoverLinkageEnabled = true)
+        val restoredPlan = store.resolvePlan()
         assertEquals(created.id, restoredPlan.activeThemeId)
         assertTrue(restoredPlan.isCustomTheme)
     }
@@ -222,54 +221,6 @@ class ThemeConfigRepositoryTest {
     }
 
     @Test
-    fun coverLinkageGateEnforcesClassicDiscOnlyRule() {
-        val storage = FakeStorage()
-        val store = ThemeConfigStore(
-            configStore = AppConfigStore(storage),
-            legacyDynamicBackgroundProvider = { true },
-            registry = createRegistry(),
-        )
-
-        // 1. 经典模式：随用户开关决定
-        store.setMode(PlayerThemeMode.CLASSIC)
-        assertTrue(store.isCoverLinkageAllowed(userCoverLinkageEnabled = true))
-        assertFalse(store.isCoverLinkageAllowed(userCoverLinkageEnabled = false))
-
-        // 2. 冬日初雪（默认方封 classic-disc）：允许联动
-        store.selectRefreshedTheme(ThemeIds.THEME_WINTER_SNOW)
-        assertTrue(store.isCoverLinkageAllowed(userCoverLinkageEnabled = true))
-        assertFalse(store.isCoverLinkageAllowed(userCoverLinkageEnabled = false))
-
-        // 3. 气泡水（原版封面 classic-disc）：随用户开关决定
-        store.selectRefreshedTheme(ThemeIds.THEME_SPARKLING_WATER)
-        assertTrue(store.isCoverLinkageAllowed(userCoverLinkageEnabled = true))
-        assertFalse(store.isCoverLinkageAllowed(userCoverLinkageEnabled = false))
-
-        // 4. 暗夜星球（默认方封 classic-disc）：允许联动
-        store.selectRefreshedTheme(ThemeIds.THEME_PLANET)
-        assertTrue(store.isCoverLinkageAllowed(userCoverLinkageEnabled = true))
-
-        // 5. 自定义搭配：方封允许，黑胶强制禁用
-        val customVinyl = store.createCustomTheme(
-            name = "黑胶搭配",
-            config = PlayerThemeConfigSpec(
-                coverStage = ThemeCoverStageSpec(type = CoverStageType.VINYL_PLAYER.id),
-            ),
-            selectImmediately = true,
-        )
-        assertFalse(store.isCoverLinkageAllowed(userCoverLinkageEnabled = true))
-
-        store.updateCustomTheme(
-            id = customVinyl.id,
-            config = customVinyl.config.copy(
-                coverStage = ThemeCoverStageSpec(type = CoverStageType.CLASSIC_DISC.id),
-            ),
-            selectImmediately = true,
-        )
-        assertTrue(store.isCoverLinkageAllowed(userCoverLinkageEnabled = true))
-    }
-
-    @Test
     fun resolverAppliesPlanetPresetAndFallsBackSafelyForMissingOrIncompatibleThemes() {
         val incompatibleRemote = PlayerThemeDefinition(
             id = "future-v2-theme",
@@ -292,7 +243,7 @@ class ThemeConfigRepositoryTest {
                 ),
             ),
         )
-        val planetPlan = ThemeResolver.resolve(planetProfile, registry, userCoverLinkageEnabled = true)
+        val planetPlan = ThemeResolver.resolve(planetProfile, registry)
         assertNull(planetPlan.fallbackReason)
         assertEquals("chubby-star", planetPlan.activePresetId)
         assertEquals(ThemeIds.SHAPE_STAR_CHUBBY, planetPlan.progress.planetShape)
@@ -306,7 +257,6 @@ class ThemeConfigRepositoryTest {
                 refreshed = RefreshedThemeConfig(selectedThemeId = "deleted-remote-theme"),
             ),
             registry,
-            userCoverLinkageEnabled = true,
         )
         assertEquals(ThemeIds.THEME_WINTER_SNOW, missingPlan.activeThemeId)
         assertNotNull(missingPlan.fallbackReason)
@@ -317,7 +267,6 @@ class ThemeConfigRepositoryTest {
                 refreshed = RefreshedThemeConfig(selectedThemeId = "future-v2-theme"),
             ),
             registry,
-            userCoverLinkageEnabled = true,
         )
         assertEquals(ThemeIds.THEME_WINTER_SNOW, incompatPlan.activeThemeId)
         assertNotNull(incompatPlan.fallbackReason)

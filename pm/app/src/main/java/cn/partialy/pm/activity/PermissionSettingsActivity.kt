@@ -79,6 +79,7 @@ class PermissionSettingsActivity : SubSettingsActivity() {
         PmPermission.AUDIO -> R.drawable.ic_audio_quality_24 to SettingsTone.VIOLET
         PmPermission.FILES -> R.drawable.ic_local_music_folder to SettingsTone.AMBER
         PmPermission.CAMERA -> R.drawable.ic_camera_24 to SettingsTone.SKY
+        PmPermission.MICROPHONE -> R.drawable.ic_microphone_24 to SettingsTone.SKY
         PmPermission.BLUETOOTH -> R.drawable.ic_bluetooth_24 to SettingsTone.EMERALD
         PmPermission.PHOTOS -> R.drawable.ic_image_24 to SettingsTone.ROSE
         PmPermission.OVERLAY -> R.drawable.ic_pip_overlay_24 to SettingsTone.VIOLET

@@ -105,6 +105,9 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
     override val bottomContentInsetFlow: StateFlow<Int>
         get() = bottomChromeController.bottomContentInsetFlow
 
+    override val leftContentInsetFlow: StateFlow<Int>
+        get() = bottomChromeController.leftContentInsetFlow
+
     @Inject
     lateinit var systemRepository: SystemRepository
 
@@ -375,12 +378,16 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
                 request.homeTab?.let { selectHomeTab(it, true) }
             }
             MainTopLevelDestination.DISCOVER -> {
-                val discover = showDiscoverContent()
+                val tab = if (!request.faqId.isNullOrBlank() || request.faqSheet != null) {
+                    DiscoverNativeFragment.TAB_FAQ
+                } else {
+                    request.discoverTab
+                }
+                val discover = showDiscoverContent(tab = tab)
                 if (discover != null) {
                     when {
                         !request.faqId.isNullOrBlank() -> discover.openFaqDetail(request.faqId)
                         request.faqSheet != null -> discover.openFaqSheet(request.faqSheet)
-                        request.discoverTab != null -> discover.selectTab(request.discoverTab, true)
                     }
                 }
             }
@@ -456,13 +463,13 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         }
         attachClassicBottomNavTab(binding.navNoteContainer) {
             if (miniPlayerPage?.prepareNavigation() == false) return@attachClassicBottomNavTab
-            showDiscoverContent(animate = true)
+            showDiscoverContent(tab = DiscoverNativeFragment.TAB_FEED)
         }
         attachClassicBottomNavTab(binding.navMineContainer) {
             if (miniPlayerPage?.prepareNavigation() == false) return@attachClassicBottomNavTab
             showMineContent(animate = true)
         }
-        binding.floatingNavView.onTabSelected = { tab ->
+        val handleFloatingTabSelected: (cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab) -> Unit = { tab ->
             when (tab) {
                 cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab.HOME -> {
                     if (miniPlayerPage?.prepareNavigation() != false) {
@@ -480,7 +487,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
                 }
                 cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab.DISCOVER -> {
                     if (miniPlayerPage?.prepareNavigation() != false) {
-                        showDiscoverContent(animate = true)
+                        showDiscoverContent(tab = DiscoverNativeFragment.TAB_FEED)
                     }
                 }
                 cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab.MINE -> {
@@ -490,6 +497,8 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
                 }
             }
         }
+        binding.floatingNavView.onTabSelected = handleFloatingTabSelected
+        binding.leftNavRailView.onTabSelected = handleFloatingTabSelected
         binding.floatingNavView.onToggleMiniPlayer = {
             if (miniPlayerPage?.prepareNavigation() != false) {
                 bottomChromeController.toggleMiniPlayer()
@@ -504,6 +513,9 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             }
         }
         binding.floatingNavView.onLongPressOpenStyleSettings = {
+            openBottomNavStyleSettings()
+        }
+        binding.leftNavRailView.onLongPressOpenStyleSettings = {
             openBottomNavStyleSettings()
         }
         when (currentTopLevelDestination) {
@@ -664,7 +676,10 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         return supportFragmentManager.findFragmentById(R.id.mineContainer) as? MinePageHost
     }
 
-    private fun showDiscoverContent(animate: Boolean = true): DiscoverNativeFragment? {
+    private fun showDiscoverContent(
+        animate: Boolean = true,
+        tab: Int? = null,
+    ): DiscoverNativeFragment? {
         val changed = currentTopLevelDestination != MainTopLevelDestination.DISCOVER
         if (changed) cn.partialy.pm.ui.insets.PmImeActions.hide(this, clearFocus = true)
         currentTopLevelDestination = MainTopLevelDestination.DISCOVER
@@ -673,11 +688,15 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         var discoverFragment =
             supportFragmentManager.findFragmentById(R.id.discoverContainer) as? DiscoverNativeFragment
         if (discoverFragment == null) {
+            val fragment = DiscoverNativeFragment()
+            tab?.let { fragment.selectTab(it, smoothScroll = false) }
             supportFragmentManager.beginTransaction()
-                .replace(R.id.discoverContainer, DiscoverNativeFragment())
+                .replace(R.id.discoverContainer, fragment)
                 .commitNowAllowingStateLoss()
             discoverFragment =
                 supportFragmentManager.findFragmentById(R.id.discoverContainer) as? DiscoverNativeFragment
+        } else if (tab != null) {
+            discoverFragment.selectTab(tab, smoothScroll = false)
         }
         applyTopLevelContainerVisibility(currentTopLevelDestination, animate = animate)
         discoverFragment?.applyAppearanceSettings()
@@ -708,6 +727,13 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             restingTranslationYProvider = bottomChromeController::miniPlayerRestingTranslationY,
             cardVisibleProvider = bottomChromeController::isMiniPlayerRestingVisible,
             floatingNavView = binding.floatingNavView,
+            leftNavRailView = binding.leftNavRailView,
+            isLeftRailDockModeProvider = bottomChromeController::isLeftRailModeActive,
+            onCoverDockToggleClick = {
+                if (miniPlayerPage?.prepareNavigation() != false) {
+                    bottomChromeController.toggleMiniPlayer()
+                }
+            },
             onUserInteraction = bottomChromeController::onMiniPlayerUserInteraction,
             onCollapseClick = { bottomChromeController.collapseMiniPlayer(animated = true) },
         ).apply {
@@ -859,6 +885,9 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             if (right - left != oldRight - oldLeft) updateDrawerFooterWidths(inflated)
         }
         bindFeedbackUnreadDot(inflated)
+        inflated.drawerSongRecognitionRow.setOnClickListener {
+            runDrawerAction { cn.partialy.pm.recognition.SongRecognitionActivity.start(this) }
+        }
         inflated.drawerImportPlaylistsRow.setOnClickListener {
             runDrawerAction { ThirdPartyAccountsActivity.start(this) }
         }
@@ -892,7 +921,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             repository = sidebarMenuRepository,
             closeDrawerImmediately = binding.root::closeImmediately,
             openScan = ::startDrawerQrScan,
-            openDiscover = ::showDiscoverContent,
+            openDiscover = { showDiscoverContent() },
         ).apply {
             render(sidebarMenuRepository.state.value)
             renderImEntry(
@@ -1110,6 +1139,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         binding.navMineBadge.text = badgeText
         binding.navMineBadge.isVisible = badgeText.isNotEmpty()
         binding.floatingNavView.setMineBadgeCount(count)
+        binding.leftNavRailView.setMineBadgeCount(count)
     }
 
     private fun bindDrawerSleepTimer(state: SleepTimerState) {
@@ -1154,13 +1184,15 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         binding.root.applySystemBarsInsets { insets ->
             val cutout = ViewCompat.getRootWindowInsets(binding.root)
                 ?.getInsets(WindowInsetsCompat.Type.displayCutout())
+            val safeTop = maxOf(insets.top, cutout?.top ?: 0)
+            val safeLeft = maxOf(insets.left, cutout?.left ?: 0)
             val safeRight = maxOf(insets.right, cutout?.right ?: 0)
-            binding.root.statusBarInsetTop = insets.top
+            binding.root.statusBarInsetTop = safeTop
             binding.navigationBar.updatePadding(bottom = baseBottomNavPadding + insets.bottom)
-            bottomChromeController.updateSystemNavBarInsetBottom(insets.bottom)
+            bottomChromeController.updateSystemSafeInsets(safeLeft, insets.bottom)
             bottomChromeController.sync(isDiscoverActive = isDiscoverContentActive())
             binding.mainDrawerPanel.updatePadding(
-                top = insets.top,
+                top = safeTop,
                 right = safeRight,
                 bottom = insets.bottom,
             )

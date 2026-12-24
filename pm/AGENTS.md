@@ -5,6 +5,8 @@
 ## 强制边界
 
 - 页面复用现有组件、ViewBinding 和共享状态，长任务由应用级协调器持有。改 UI 前查[设计规范](UI_DESIGN_SPEC.md)及[组件索引](components.md)。自本版本起已移除经典页面布局及布局模式设置，统一使用焕新布局。
+- 听歌识曲历史在同一 Activity 内切换，最近识别预览沿用列表滑动过渡，其他识曲状态直接切换。历史页的返回键和右上角历史按钮均回到当前识曲会话，重新识别先清除上一轮结果并进入新会话。入口见 `app/src/main/java/cn/partialy/pm/recognition/` 下的 `SongRecognitionActivity.kt` 和 `SongRecognitionSessionManager.kt`。
+- 听歌识曲采用进程级会话管理器独立调度 Y/K 请求，复用[双源识曲调度](../server/apidoc/audio/match.md#调度与上游细节)。`PcmAudioRecorder.kt` 最多缓存 15 秒音频，截止时取消在途协程并释放录音。
 - 首页「底栏效果」在外观设置和导航栏设置中共用 `SettingsPrefs.BottomNavEffect`。单岛、双岛底盘与选中水滴共用玻璃轮廓及交互态高光，底栏专用材质通过 `PmFeatheredGlassView` 显式启用。导航玻璃层的按压与跟手位移由底栏弹簧驱动。兼容、采样及验收规则见[底栏效果](agents/UI.md#底栏效果)。
 - 大屏横屏歌单及歌手详情、搜索、云盘投稿、「我的」资产入口和侧栏原生页面复用[透明 Activity 抽屉](agents/UI.md#大屏横屏页面抽屉)，首页保持全宽。适配新入口时先确认 Activity Embedding 规则和原页面生命周期。
 - 首页、「我的」、云盘、设置和横屏播放器按实际窗口调整布局。新增大屏布局时复用[大屏布局规则](agents/UI.md#大屏布局)。- 使用统一轻提示、品牌加载和输入法避让。短表单整卡移动，长表单只压缩正文，小屏、横屏、大字体时确认按钮保持可达。
@@ -15,6 +17,7 @@
 ## 构建与验证
 
 - 在 `pm/` 使用 `.\gradlew.bat :app:assembleDebug` 或 `.\gradlew.bat :app:compileDebugKotlin`。macOS 和 Linux 使用 `./gradlew`。
+- Android Release APK 自动打包及草稿发布使用 [GitHub Actions 流水线](../.github/workflows/README.md)，支持 `android-v*` Tag 与手动触发。
 - 用 `.\gradlew.bat :app:testDebugUnitTest --tests "<类名>"` 执行专项。轻提示与品牌加载已挂 `preBuild`。实际编码和输入法使用 `androidTest`。
 - 构建版本见 [Wrapper](gradle/wrapper/gradle-wrapper.properties)、[依赖版本表](gradle/libs.versions.toml)和[应用配置](app/build.gradle.kts)。应用版本见[发布说明](RELEASE_NOTES.md)。
 

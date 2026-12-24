@@ -86,7 +86,6 @@ class CustomThemeEditorView @JvmOverloads constructor(
     private val topBar: LinearLayout
     private val titleText: TextView
     private val playToggleBtn: ImageButton
-    private val linkagePill: TextView
     private val previewCardFrame: FrameLayout
     private val previewCanvas: ThemeLivePreviewCanvasView
     private val dockContainer: LinearLayout
@@ -201,11 +200,8 @@ class CustomThemeEditorView @JvmOverloads constructor(
                     // 保持与紧凑布局相近的预览宽度，不因底部按钮挤占而缩小预览。
                     val previewWidth = (availableWidth - dp(104)).coerceIn(1, dp(280))
                     val previewHeight = (previewWidth * 16f / 9f).roundToInt()
-                    linkagePill.measure(MeasureSpec.makeMeasureSpec(availableWidth, MeasureSpec.AT_MOST),
-                        MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-                    val linkageHeight = linkagePill.measuredHeight + dp(8)
                     val canExpand = availableWidth >= dp(280) &&
-                        availableHeight >= maxOf(dp(560), previewHeight + linkageHeight + dp(136))
+                        availableHeight >= maxOf(dp(560), previewHeight + dp(136))
                     if (expandedLayout != canExpand) {
                         expandedLayout = canExpand
                         val left = leftColumn.getChildAt(0) as LinearLayout
@@ -254,20 +250,6 @@ class CustomThemeEditorView @JvmOverloads constructor(
             )
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
         }
-        linkagePill = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-            setTypeface(typeface, Typeface.BOLD)
-            setPadding(
-                (10f * density).roundToInt(),
-                (4f * density).roundToInt(),
-                (10f * density).roundToInt(),
-                (4f * density).roundToInt(),
-            )
-            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = (8f * density).roundToInt()
-            }
-        }
-        stage.addView(linkagePill)
 
         previewCardFrame = object : FrameLayout(context) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -482,34 +464,12 @@ class CustomThemeEditorView @JvmOverloads constructor(
     }
 
     private fun syncAll() {
-        syncLinkagePill()
         previewCanvas.bindConfig(
             config = draftConfig,
             performance = draftPerformance,
             displayName = draftName,
             compact = true,
         )
-    }
-
-    private fun syncLinkagePill() {
-        val allowsLinkage = draftConfig.coverStage.stageType.allowsCoverLinkage
-        if (allowsLinkage) {
-            linkagePill.text = "✓ ${context.getString(R.string.player_theme_editor_linkage_enabled)}"
-            linkagePill.setTextColor(ContextCompat.getColor(context, R.color.player_theme_ok))
-            linkagePill.background = ThemeSettingsUiKit.roundedDrawable(
-                ContextCompat.getColor(context, R.color.player_theme_ok_soft),
-                999f,
-                density,
-            )
-        } else {
-            linkagePill.text = "! ${context.getString(R.string.player_theme_editor_linkage_disabled)}"
-            linkagePill.setTextColor(ContextCompat.getColor(context, R.color.player_theme_warn))
-            linkagePill.background = ThemeSettingsUiKit.roundedDrawable(
-                ContextCompat.getColor(context, R.color.player_theme_warn_soft),
-                999f,
-                density,
-            )
-        }
     }
 
     private fun buildSideColumn(categories: List<EditorCategory>): ScrollView {

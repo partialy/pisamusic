@@ -49,7 +49,7 @@ class CompactDiscView @JvmOverloads constructor(
         // Coil 已禁用硬件位图，可直接共享；取色复用背景的异步色板提取。
         val bitmap = (drawable as? BitmapDrawable)?.bitmap
             ?: drawable?.toBitmap(512, 512)
-        renderer.setArtwork(bitmap)
+        renderer.setArtwork(bitmap, preserveTint = bitmap != null)
         extractSurfaceTint()
         invalidate()
     }
@@ -71,6 +71,18 @@ class CompactDiscView @JvmOverloads constructor(
             invalidate()
         }
     }
+
+    fun setArtworkWithTint(bitmap: android.graphics.Bitmap?, tint: Int?) {
+        artworkGeneration++
+        paletteJob?.cancel()
+        artwork = null
+        renderer.setArtwork(bitmap)
+        renderer.setSurfaceTint(tint)
+        angle = 0f
+        invalidate()
+    }
+
+    internal fun snapshotArtwork() = renderer.snapshotArtwork()
 
     fun setPlayback(playing: Boolean) { this.playing = playing; updateFrames() }
     fun setActive(active: Boolean) { this.active = active; updateFrames() }

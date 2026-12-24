@@ -29,16 +29,20 @@ object SettingsPrefs {
     private const val KEY_PLAYER_LANDSCAPE_IMMERSIVE_CONTROLS = "player_landscape_immersive_controls"
     private const val KEY_AUDIO_COEXISTENCE_MODE = "audio_coexistence_mode"
     private const val KEY_DYNAMIC_LYRIC_BACKGROUND = "dynamic_lyric_background"
-    private const val KEY_PLAYER_COVER_LINKAGE = "player_cover_linkage"
     private const val KEY_PLAYER_INTERFACE_STYLE = "player_interface_style"
     private const val KEY_APPLE_MUSIC_LYRICS_EXPANDED = "apple_music_lyrics_expanded"
     private const val KEY_APPLE_MUSIC_REMAINING_TIME_MODE = "apple_music_remaining_time_mode"
+    private const val KEY_APPLE_MUSIC_SIDE_TRANSPORT_BUTTONS = "apple_music_side_transport_buttons"
+    private const val KEY_CLASSIC_CD_SWITCHER_AUTO_CLOSE = "classic_cd_switcher_auto_close"
+    private const val KEY_REALISTIC_CD_PLAYER = "realistic_cd_player"
     private const val KEY_HEADER_FROSTED_GLASS = "header_frosted_glass_enabled"
     private const val KEY_BOTTOM_NAV_FROSTED_GLASS = "bottom_nav_frosted_glass_enabled"
     private const val KEY_BOTTOM_NAV_EFFECT = "bottom_nav_effect"
     private const val KEY_BOTTOM_NAV_LIQUID_SENSOR_HIGHLIGHT = "bottom_nav_liquid_sensor_highlight"
     private const val KEY_BOTTOM_NAV_CONFIG_VERSION = "bottom_nav_config_version"
     private const val KEY_BOTTOM_NAV_STYLE = "bottom_nav_style"
+    private const val KEY_LANDSCAPE_NAV_POSITION = "landscape_nav_position"
+    private const val KEY_LANDSCAPE_IMMERSIVE_FULLSCREEN = "landscape_immersive_fullscreen"
     private const val KEY_BOTTOM_NAV_COVER_POSITION = "bottom_nav_cover_position"
     private const val KEY_FLOATING_NAV_MINI_PLAYER_PERSISTENT = "floating_nav_mini_player_persistent"
     private const val KEY_BOTTOM_NAV_COVER_OPEN_PLAYER_MODE = "bottom_nav_cover_open_player_mode"
@@ -116,6 +120,18 @@ object SettingsPrefs {
         companion object {
             fun fromPrefValue(value: Int): BottomNavStyle =
                 values().firstOrNull { it.prefValue == value } ?: SingleIsland
+        }
+    }
+
+    enum class LandscapeNavPosition(val prefValue: Int) {
+        Bottom(0),
+        Left(1),
+
+        ;
+
+        companion object {
+            fun fromPrefValue(value: Int): LandscapeNavPosition =
+                values().firstOrNull { it.prefValue == value } ?: Bottom
         }
     }
 
@@ -410,13 +426,6 @@ object SettingsPrefs {
         prefs(context).edit().putBoolean(KEY_DYNAMIC_LYRIC_BACKGROUND, enabled).apply()
     }
 
-    fun isPlayerCoverLinkageEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_PLAYER_COVER_LINKAGE, true)
-
-    fun setPlayerCoverLinkageEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_PLAYER_COVER_LINKAGE, enabled).apply()
-    }
-
     fun clampHeaderFeatherHeightDp(valueDp: Int): Int =
         valueDp.coerceIn(MIN_HEADER_FEATHER_DP, MAX_HEADER_FEATHER_DP)
 
@@ -493,6 +502,22 @@ object SettingsPrefs {
         val shared = prefs(context)
         migrateBottomNavConfig(shared)
         shared.edit().putInt(KEY_BOTTOM_NAV_STYLE, style.prefValue).apply()
+    }
+
+    fun getLandscapeNavPosition(context: Context): LandscapeNavPosition {
+        val value = prefs(context).getInt(KEY_LANDSCAPE_NAV_POSITION, LandscapeNavPosition.Bottom.prefValue)
+        return LandscapeNavPosition.fromPrefValue(value)
+    }
+
+    fun setLandscapeNavPosition(context: Context, position: LandscapeNavPosition) {
+        prefs(context).edit().putInt(KEY_LANDSCAPE_NAV_POSITION, position.prefValue).apply()
+    }
+
+    fun isLandscapeImmersiveFullscreenEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_LANDSCAPE_IMMERSIVE_FULLSCREEN, false)
+
+    fun setLandscapeImmersiveFullscreenEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_LANDSCAPE_IMMERSIVE_FULLSCREEN, enabled).apply()
     }
 
     fun getBottomNavCoverPosition(context: Context): BottomNavCoverPosition {
@@ -705,6 +730,27 @@ object SettingsPrefs {
 
     fun setAppleMusicRemainingTimeMode(context: Context, remaining: Boolean) {
         prefs(context).edit().putBoolean(KEY_APPLE_MUSIC_REMAINING_TIME_MODE, remaining).apply()
+    }
+
+    fun isAppleMusicSideTransportButtonsEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_APPLE_MUSIC_SIDE_TRANSPORT_BUTTONS, true)
+
+    fun setAppleMusicSideTransportButtonsEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_APPLE_MUSIC_SIDE_TRANSPORT_BUTTONS, enabled).apply()
+    }
+
+    fun isClassicCdSwitcherAutoClose(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_CLASSIC_CD_SWITCHER_AUTO_CLOSE, true)
+
+    fun setClassicCdSwitcherAutoClose(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_CLASSIC_CD_SWITCHER_AUTO_CLOSE, enabled).apply()
+    }
+
+    fun isRealisticCdPlayerEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_REALISTIC_CD_PLAYER, false)
+
+    fun setRealisticCdPlayerEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_REALISTIC_CD_PLAYER, enabled).apply()
     }
 
     fun isFeedbackRealtimeGuideDismissed(context: Context): Boolean =

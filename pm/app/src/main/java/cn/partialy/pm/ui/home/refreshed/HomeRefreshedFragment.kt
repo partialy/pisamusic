@@ -175,12 +175,38 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
     internal fun transitionHeaderViews(): List<View> =
         _binding?.let { listOf(it.topChrome, it.headerGlassView) }.orEmpty()
 
+    private var systemSafeLeftPx = 0
+    private var systemSafeRightPx = 0
+    private var leftRailInsetPx = 0
+
+    private fun applyHorizontalSafeInsets() {
+        val b = _binding ?: return
+        val baseHeaderStartPx = if (isTabletLayout) dp(36) else dp(18)
+        val baseHeaderEndPx = if (isTabletLayout) dp(36) else dp(10)
+        val effectiveLeft = systemSafeLeftPx + leftRailInsetPx
+        b.headerBar.updatePadding(
+            left = baseHeaderStartPx + effectiveLeft,
+            right = baseHeaderEndPx + systemSafeRightPx,
+        )
+        _horizontalSafeInsetFlow.value = effectiveLeft to systemSafeRightPx
+    }
+
     private fun observeBottomInset() {
         val host = activity as? MainBottomChromeHost ?: return
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                host.bottomContentInsetFlow.collectLatest { inset ->
-                    _bottomChromeInsetFlow.value = inset
+                launch {
+                    host.bottomContentInsetFlow.collectLatest { inset ->
+                        _bottomChromeInsetFlow.value = inset
+                    }
+                }
+                launch {
+                    host.leftContentInsetFlow.collectLatest { inset ->
+                        if (leftRailInsetPx != inset) {
+                            leftRailInsetPx = inset
+                            applyHorizontalSafeInsets()
+                        }
+                    }
                 }
             }
         }
@@ -192,22 +218,16 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
         } else {
             resources.getDimensionPixelSize(R.dimen.home_header_bar_height)
         }
-        val baseHeaderStartPx = if (isTabletLayout) dp(36) else dp(18)
-        val baseHeaderEndPx = if (isTabletLayout) dp(36) else dp(10)
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
-            statusBarTopPx = bars.top
-            val safeLeft = maxOf(bars.left, cutout.left)
-            val safeRight = maxOf(bars.right, cutout.right)
+            statusBarTopPx = maxOf(bars.top, cutout.top)
+            systemSafeLeftPx = maxOf(bars.left, cutout.left)
+            systemSafeRightPx = maxOf(bars.right, cutout.right)
             binding.statusBarSpacer.updateLayoutParams { height = statusBarTopPx }
-            binding.headerBar.updatePadding(
-                left = baseHeaderStartPx + safeLeft,
-                right = baseHeaderEndPx + safeRight,
-            )
+            applyHorizontalSafeInsets()
             topChromeHeightPx = statusBarTopPx + baseHeaderHeightPx
             _topChromeInsetFlow.value = topChromeHeightPx
-            _horizontalSafeInsetFlow.value = safeLeft to safeRight
             updateGlassBounds()
             syncHeaderGlass(notifyBackdrop = true)
             insets

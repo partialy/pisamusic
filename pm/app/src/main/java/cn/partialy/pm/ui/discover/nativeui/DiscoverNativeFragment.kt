@@ -177,9 +177,8 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
             return
         }
         pendingTabIndex = null
-        if (b.discoverViewPager.currentItem != target) {
-            b.discoverViewPager.setCurrentItem(target, smoothScroll)
-        }
+        val pager = b.discoverViewPager
+        pager.setCurrentItem(target, smoothScroll && pager.isLaidOut)
     }
 
     override fun openFaqDetail(faqId: String) {
@@ -225,31 +224,41 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
-            statusBarTopPx = bars.top
-            val safeLeft = maxOf(bars.left, cutout.left)
-            val safeRight = maxOf(bars.right, cutout.right)
+            statusBarTopPx = maxOf(bars.top, cutout.top)
+            systemSafeLeftPx = maxOf(bars.left, cutout.left)
+            systemSafeRightPx = maxOf(bars.right, cutout.right)
             _binding?.let { b ->
                 if (b.statusBarSpacer.layoutParams.height != statusBarTopPx) {
                     b.statusBarSpacer.updateLayoutParams { height = statusBarTopPx }
                 }
                 topChromeHeightPx = statusBarTopPx + baseHeaderHeightPx
                 _topChromeInsetFlow.value = topChromeHeightPx
-                _horizontalSafeInsetFlow.value = safeLeft to safeRight
-                if (isTabletLayout) {
-                    val baseSide = dp(PmAdaptiveMetrics.TABLET_WIDE_HORIZONTAL_PADDING_DP)
-                    b.headerBar.updatePadding(
-                        left = baseSide + safeLeft,
-                        right = baseSide + safeRight,
-                    )
-                } else {
-                    applyPhoneHeaderHorizontalPadding()
-                }
+                applyHorizontalSafeInsets()
                 updateGlassBounds()
                 syncHeaderGlass(notifyBackdrop = true)
             }
             insets
         }
         ViewCompat.requestApplyInsets(root)
+    }
+
+    private var systemSafeLeftPx = 0
+    private var systemSafeRightPx = 0
+    private var leftRailInsetPx = 0
+
+    private fun applyHorizontalSafeInsets() {
+        val b = _binding ?: return
+        val effectiveLeft = systemSafeLeftPx + leftRailInsetPx
+        _horizontalSafeInsetFlow.value = effectiveLeft to systemSafeRightPx
+        if (isTabletLayout) {
+            val baseSide = dp(PmAdaptiveMetrics.TABLET_WIDE_HORIZONTAL_PADDING_DP)
+            b.headerBar.updatePadding(
+                left = baseSide + effectiveLeft,
+                right = baseSide + systemSafeRightPx,
+            )
+        } else {
+            applyPhoneHeaderHorizontalPadding()
+        }
     }
 
     private fun applyPhoneHeaderHorizontalPadding() {
@@ -450,8 +459,18 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
         val host = activity as? MainBottomChromeHost ?: return
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                host.bottomContentInsetFlow.collectLatest { inset ->
-                    _bottomChromeInsetFlow.value = inset
+                launch {
+                    host.bottomContentInsetFlow.collectLatest { inset ->
+                        _bottomChromeInsetFlow.value = inset
+                    }
+                }
+                launch {
+                    host.leftContentInsetFlow.collectLatest { inset ->
+                        if (leftRailInsetPx != inset) {
+                            leftRailInsetPx = inset
+                            applyHorizontalSafeInsets()
+                        }
+                    }
                 }
             }
         }

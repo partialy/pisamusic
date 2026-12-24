@@ -79,6 +79,7 @@ internal class LocalMusicDbOpenHelper(context: Context, databaseName: String = D
         if (oldVersion < 23) createPlaybackSourceMatchCacheTable(db)
         if (oldVersion < 24) createPlaybackSourceTracesTable(db)
         if (oldVersion < 25) addColumnIfMissing(db, "cached_playback_records", "expected_total_bytes", "INTEGER NOT NULL DEFAULT 0")
+        if (oldVersion < 32) addColumnIfMissing(db, "cached_playback_records", "hit_count", "INTEGER NOT NULL DEFAULT 0")
         if (oldVersion < 26) {
             addColumnIfMissing(db, "local_songs", "pm_source", "TEXT")
             addColumnIfMissing(db, "local_songs", "pm_source_id", "TEXT")
@@ -384,6 +385,7 @@ internal class LocalMusicDbOpenHelper(context: Context, databaseName: String = D
         addColumnIfMissing(db, "cached_playback_records", "expected_total_bytes", "INTEGER NOT NULL DEFAULT 0")
         addColumnIfMissing(db, "cached_playback_records", "status", "TEXT NOT NULL DEFAULT 'partial'")
         addColumnIfMissing(db, "cached_playback_records", "last_accessed_at", "INTEGER NOT NULL DEFAULT 0")
+        addColumnIfMissing(db, "cached_playback_records", "hit_count", "INTEGER NOT NULL DEFAULT 0")
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_cached_playback_updated ON cached_playback_records(updated_at)")
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_cached_playback_status_access ON cached_playback_records(status, last_accessed_at DESC)")
     }
@@ -588,7 +590,7 @@ internal class LocalMusicDbOpenHelper(context: Context, databaseName: String = D
             sharedInstance ?: LocalMusicDbOpenHelper(context.applicationContext).also { sharedInstance = it }
         }
         const val DB_NAME = "pm_local_music.db"
-        private const val DB_VERSION = 31
+        private const val DB_VERSION = 32
     }
 
     /** V21：将音频等级与本地歌词标记持久化到 local_songs，迁移旧表数据后删除无用旧表 local_music_audio_profiles。 */

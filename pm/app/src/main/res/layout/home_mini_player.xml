@@ -47,6 +47,24 @@
                 android:focusable="false"
                 android:importantForAccessibility="no" />
 
+            <cn.partialy.pm.ui.widget.MiniPlayerProgressRingView
+                android:id="@+id/miniPlayerCoverProgressRing"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_gravity="center"
+                android:clickable="false"
+                android:focusable="false"
+                android:visibility="gone" />
+
+            <cn.partialy.pm.ui.widget.CountdownRingView
+                android:id="@+id/miniPlayerCoverCountdownRing"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_gravity="center"
+                android:clickable="false"
+                android:focusable="false"
+                android:visibility="gone" />
+
             <com.google.android.material.imageview.ShapeableImageView
                 android:id="@+id/miniPlayerCover"
                 android:layout_width="38dp"

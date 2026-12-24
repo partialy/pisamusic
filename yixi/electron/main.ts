@@ -56,9 +56,11 @@ import { setupShortcutIpc } from "./ipc/shortcutIpc";
 import { setupShareIpc } from "./ipc/shareIpc";
 import { setupSyncIpc } from "./ipc/syncIpc";
 import { setupMediaCacheIpc } from "./ipc/mediaCacheIpc";
+import { setupImageCacheIpc } from "./ipc/imageCacheIpc";
 import { setupFaultReportIpc } from "./ipc/faultReportIpc";
 import { setupCloudMusicIpc } from "./ipc/cloudMusicIpc";
 import { setupListeningIpc } from "./ipc/listeningIpc";
+import { setupAudioMatchIpc } from "./ipc/audioMatchIpc";
 import { getListeningManager } from "./listening";
 import { closeListenTogetherSocket } from "./listenTogether/listenTogetherService";
 import { ListenTogetherInviteCoordinator } from "./listenTogether/listenTogetherInviteCoordinator";
@@ -88,6 +90,11 @@ import {
   registerMediaCacheScheme,
   setupMediaCacheProtocol,
 } from "./mediaCache";
+import {
+  closeImageCache,
+  registerImageCacheScheme,
+  setupImageCacheProtocol,
+} from "./imageCache";
 import {
   disposePlayerControlsIpc,
   setPlayerControlsTrackingSuspended,
@@ -142,6 +149,7 @@ function syncPlayerControlsSuspension(): void {
 }
 
 registerMediaCacheScheme();
+registerImageCacheScheme();
 
 function attachWebviewSecurityPolicy(window: BrowserWindow) {
   initDiscoverGuestSession();
@@ -288,9 +296,11 @@ function setupAppIpc() {
   setupImIpc(() => mainWindow);
   setupUpdaterIpc(() => mainWindow);
   setupMediaCacheIpc();
+  setupImageCacheIpc();
   setupFaultReportIpc();
   setupCloudMusicIpc();
   setupListeningIpc();
+  setupAudioMatchIpc();
   setupPlayerControlsIpc(() => mainWindow);
   setupLowPowerIpc(lowPowerManager);
   desktopLyric.setupIpc();
@@ -576,6 +586,7 @@ if (!hasSingleInstanceLock) {
       },
     );
     await setupMediaCacheProtocol();
+    await setupImageCacheProtocol();
     desktopLyric = new DesktopLyricManager({
       iconPath,
       getMainWindow: () => mainWindow,
@@ -669,6 +680,7 @@ if (!hasSingleInstanceLock) {
     void disposeLanLink();
     closeImSocket();
     closeMediaCache();
+    closeImageCache();
     startupWindow?.destroy();
     desktopLyric?.destroy();
     playerTray?.destroy();

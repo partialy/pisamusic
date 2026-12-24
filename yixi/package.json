@@ -3,7 +3,7 @@
   "private": true,
   "author": "Partial",
   "description": "PisaMusic",
-  "version": "3.6.1",
+  "version": "3.7.0",
   "type": "module",
   "main": "out/main/main.js",
   "scripts": {
@@ -22,6 +22,7 @@
     "test:system-client": "vitest run --config vitest.system-client.config.ts",
     "test:request-cache": "vitest run --config vitest.request-cache.config.ts",
     "test:media-cache": "vitest run --config vitest.media-cache.config.ts",
+    "test:image-cache": "vitest run --config vitest.image-cache.config.ts",
     "test:listening": "vitest run --config vitest.listening.config.ts",
     "test:discover": "vitest run --config vitest.discover.config.ts",
     "test:player-controls": "vitest run --config vitest.player-controls.config.ts",

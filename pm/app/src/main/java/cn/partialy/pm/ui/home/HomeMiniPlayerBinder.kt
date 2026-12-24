@@ -33,7 +33,6 @@ import cn.partialy.pm.player.MusicController
 import cn.partialy.pm.player.songIdentityKey
 import cn.partialy.pm.ui.dialog.PlayerQueueBottomSheet
 import cn.partialy.pm.ui.message.PmMessage
-import cn.partialy.pm.ui.player.PlayerCoverTransitionSpec
 import cn.partialy.pm.ui.player.background.CoverFlowPaletteExtractor
 import cn.partialy.pm.ui.widget.MiniPlayerAccentPalette
 import cn.partialy.pm.ui.widget.MiniPlayerAppearanceConfig
@@ -44,6 +43,7 @@ import cn.partialy.pm.ui.widget.PlaybackButtonStateRenderer
 import cn.partialy.pm.ui.widget.PmFeatheredGlassView
 import cn.partialy.pm.ui.widget.PmFloatingBottomNavView
 import cn.partialy.pm.ui.widget.PmGlassLightController
+import cn.partialy.pm.ui.widget.PmLeftNavRailView
 import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.utils.SongCoverUrl
 import coil.dispose
@@ -69,6 +69,9 @@ class HomeMiniPlayerBinder internal constructor(
     private val restingTranslationYProvider: () -> Float = { activity.resources.getDimension(R.dimen.home_mini_player_overlap) },
     private val cardVisibleProvider: () -> Boolean = { true },
     private val floatingNavView: PmFloatingBottomNavView? = null,
+    private val leftNavRailView: PmLeftNavRailView? = null,
+    private val isLeftRailDockModeProvider: () -> Boolean = { false },
+    private val onCoverDockToggleClick: (() -> Unit)? = null,
     private val onUserInteraction: (() -> Unit)? = null,
     private val onCollapseClick: (() -> Unit)? = null,
 ) {
@@ -87,7 +90,6 @@ class HomeMiniPlayerBinder internal constructor(
     )
     private val defaultCardElevation = mini.miniPlayerCard.cardElevation
     private val density = activity.resources.displayMetrics.density
-    private val decorViews: List<View> = listOf(mini.miniPlayerVinylDisc)
 
     private val localMediaCovers = cn.partialy.pm.localmedia.LocalMediaCoverRepository.from(activity)
     private val coverMotion = MiniPlayerCoverMotion(mini.miniPlayerCover)
@@ -121,7 +123,6 @@ class HomeMiniPlayerBinder internal constructor(
     private var lastSongKey: String? = null
     private var hostResumed: Boolean = false
     private var viewVisible: Boolean = mini.miniPlayerCard.isShown
-    private var inCoverTransition: Boolean = false
     private var liquidLightRegistered: Boolean = false
     private val liquidLightListener = PmGlassLightController.Listener { lx, ly ->
         if (isMiniLiquidGlassActive()) {
@@ -133,17 +134,8 @@ class HomeMiniPlayerBinder internal constructor(
     private val hostLifecycleObserver = object : DefaultLifecycleObserver {
         override fun onResume(owner: LifecycleOwner) {
             hostResumed = true
-            inCoverTransition = false
-            coverMotion.setTransitionPaused(false)
-            if (cardVisibleProvider()) {
-                PlayerCoverTransitionSpec.restoreMiniHostIfIdle(
-                    coverView = mini.miniPlayerCover,
-                    miniCardView = mini.miniPlayerCard.takeIf { pageTransition.acceptsClicks },
-                    defaultOverlapPx = restingTranslationYProvider(),
-                    decorViews = decorViews,
-                )
-            }
             floatingNavView?.setHostActive(true)
+            leftNavRailView?.setHostActive(true)
             applyMiniPlayerAppearance()
             syncPlaybackButtonState(animateAllowed = false)
             syncAnimationActive()
@@ -153,6 +145,7 @@ class HomeMiniPlayerBinder internal constructor(
         override fun onPause(owner: LifecycleOwner) {
             hostResumed = false
             floatingNavView?.setHostActive(false)
+            leftNavRailView?.setHostActive(false)
             syncLiquidLightSensor()
             syncAnimationActive()
             playbackButtonStateRenderer.stopAnimationsAndResetCache()
@@ -199,8 +192,20 @@ class HomeMiniPlayerBinder internal constructor(
     }
 
     fun setupClicks() {
+        mini.miniPlayerVinylHost.setOnClickListener {
+            if (!pageTransition.acceptsClicks) return@setOnClickListener
+            if (isLeftRailDockModeProvider()) {
+                onCoverDockToggleClick?.invoke()
+            } else {
+                launchPlayerFromMini()
+            }
+        }
         mini.miniPlayerCard.setOnClickListener {
             if (!pageTransition.acceptsClicks) return@setOnClickListener
+            if (isLeftRailDockModeProvider() && mini.miniPlayerCard.visibleWidthPx() <= mini.miniPlayerCard.height + 4) {
+                onCoverDockToggleClick?.invoke()
+                return@setOnClickListener
+            }
             launchPlayerFromMini()
         }
         mini.miniPlayerPlayHost.setOnClickListener {
@@ -271,6 +276,11 @@ class HomeMiniPlayerBinder internal constructor(
                             playbackState = playbackState,
                             playWhenReady = playWhenReady,
                         )
+                        mini.miniPlayerCoverProgressRing.setPlaybackSnapshot(
+                            snapshot = musicController.playbackClockSnapshot.value,
+                            playbackState = playbackState,
+                            playWhenReady = playWhenReady,
+                        )
                         floatingNavView?.updatePlaybackState(
                             songKey = lastSongKey,
                             isPlaying = isPlaying,
@@ -284,6 +294,11 @@ class HomeMiniPlayerBinder internal constructor(
                 launch {
                     musicController.playbackClockSnapshot.collect { snapshot ->
                         mini.miniPlayerProgressRing.setPlaybackSnapshot(
+                            snapshot = snapshot,
+                            playbackState = musicController.playbackState.value,
+                            playWhenReady = musicController.playWhenReadyFlow.value,
+                        )
+                        mini.miniPlayerCoverProgressRing.setPlaybackSnapshot(
                             snapshot = snapshot,
                             playbackState = musicController.playbackState.value,
                             playWhenReady = musicController.playWhenReadyFlow.value,
@@ -315,13 +330,16 @@ class HomeMiniPlayerBinder internal constructor(
         mini.miniPlayerGlassView.bindBackdropSource(null, null)
         mini.miniPlayerCover.dispose()
         mini.miniPlayerCollapseRing.cancelCountdown()
+        mini.miniPlayerCoverCountdownRing.cancelCountdown()
         coverMotion.release()
         playPressFeedback.release()
         queuePressFeedback.release()
         playbackButtonStateRenderer.release()
         mini.miniPlayerProgressRing.release()
+        mini.miniPlayerCoverProgressRing.release()
         mini.miniPlayerWaterView.release()
         floatingNavView?.release()
+        leftNavRailView?.release()
     }
 
     private fun openQueueBottomSheet() {
@@ -346,15 +364,7 @@ class HomeMiniPlayerBinder internal constructor(
     }
 
     private fun launchPlayerFromMini() {
-        inCoverTransition = true
-        coverMotion.setTransitionPaused(true)
-        syncAnimationActive()
-        PlayerActivity.startFromMiniCover(
-            context = activity,
-            coverView = mini.miniPlayerCover,
-            miniCardView = mini.miniPlayerCard,
-            decorViews = decorViews,
-        )
+        PlayerActivity.start(activity)
     }
 
     private fun handleSongChanged(song: SongInfo?) {
@@ -584,7 +594,18 @@ class HomeMiniPlayerBinder internal constructor(
             head = palette.ringHead,
             isNightMode = isNight,
         )
+        mini.miniPlayerCoverProgressRing.setAccentColors(
+            primary = palette.primary,
+            light = palette.light,
+            head = palette.ringHead,
+            isNightMode = isNight,
+        )
         mini.miniPlayerCollapseRing.setAccentColors(
+            primary = palette.primary,
+            light = palette.light,
+            isNightMode = isNight,
+        )
+        mini.miniPlayerCoverCountdownRing.setAccentColors(
             primary = palette.primary,
             light = palette.light,
             isNightMode = isNight,
@@ -663,9 +684,10 @@ class HomeMiniPlayerBinder internal constructor(
     }
 
     private fun syncAnimationActive() {
-        val active = hostResumed && viewVisible && !inCoverTransition
+        val active = hostResumed && viewVisible
         coverMotion.setActive(active)
         mini.miniPlayerProgressRing.setActive(active)
+        mini.miniPlayerCoverProgressRing.setActive(active && isLeftRailDockModeProvider())
         mini.miniPlayerWaterView.setActive(active)
     }
 

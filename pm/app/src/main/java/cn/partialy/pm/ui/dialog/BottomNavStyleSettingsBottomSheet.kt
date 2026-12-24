@@ -30,6 +30,9 @@ internal object BottomNavStyleSettingsBottomSheet {
     private const val POS_LEFT = "left"
     private const val POS_RIGHT = "right"
 
+    private const val LAND_POS_BOTTOM = "bottom"
+    private const val LAND_POS_LEFT = "left"
+
     private const val OPEN_OFF = "off"
     private const val OPEN_DOUBLE_TAP = "double_tap"
     private const val OPEN_LONG_PRESS = "long_press"
@@ -43,6 +46,7 @@ internal object BottomNavStyleSettingsBottomSheet {
         val binding = BottomSheetBottomNavStyleSettingsBinding.inflate(LayoutInflater.from(activity))
 
         var currentStyle = SettingsPrefs.getBottomNavStyle(activity)
+        var currentLandscapePosition = SettingsPrefs.getLandscapeNavPosition(activity)
         var currentEffect = SettingsPrefs.getBottomNavEffect(activity)
         var currentPersistent = SettingsPrefs.isFloatingNavMiniPlayerPersistent(activity)
         var currentOpenMode = SettingsPrefs.getBottomNavCoverOpenPlayerMode(activity)
@@ -79,7 +83,7 @@ internal object BottomNavStyleSettingsBottomSheet {
                     AutoTransition().apply { duration = 220L },
                 )
             }
-            val showSensor = currentStyle.isFloating &&
+            val showSensor = (currentStyle.isFloating || currentLandscapePosition == SettingsPrefs.LandscapeNavPosition.Left) &&
                 currentEffect == SettingsPrefs.BottomNavEffect.LiquidGlass &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
             binding.liquidSensorHighlightDivider.isVisible = showSensor
@@ -126,6 +130,45 @@ internal object BottomNavStyleSettingsBottomSheet {
                 renderStyleDependentUi(next, animateLayout = true)
                 onChanged()
             }
+        }
+
+        // 1.5 横屏导航栏位置（底部 / 左侧）
+        binding.landscapeNavPositionSegment.setStyle(PmSegmentStyle.Standard)
+        binding.landscapeNavPositionSegment.submitItems(
+            value = listOf(
+                PmSegmentItem(LAND_POS_BOTTOM, activity.getString(R.string.settings_appearance_landscape_nav_position_bottom)),
+                PmSegmentItem(LAND_POS_LEFT, activity.getString(R.string.settings_appearance_landscape_nav_position_left)),
+            ),
+            selectedId = if (currentLandscapePosition == SettingsPrefs.LandscapeNavPosition.Left) LAND_POS_LEFT else LAND_POS_BOTTOM,
+            animate = false,
+        )
+        binding.landscapeNavPositionSegment.onItemSelected = { item ->
+            val next = if (item.id == LAND_POS_LEFT) {
+                SettingsPrefs.LandscapeNavPosition.Left
+            } else {
+                SettingsPrefs.LandscapeNavPosition.Bottom
+            }
+            binding.landscapeNavPositionSegment.setSelectedId(item.id, animate = true)
+            if (currentLandscapePosition != next) {
+                currentLandscapePosition = next
+                SettingsPrefs.setLandscapeNavPosition(activity, next)
+                renderLiquidSensorVisibility(animateLayout = true)
+                onChanged()
+            }
+        }
+
+        // 1.6 沉浸式全屏（手机横屏隐藏系统状态栏与导航栏）
+        binding.immersiveFullscreenSwitch.isChecked =
+            SettingsPrefs.isLandscapeImmersiveFullscreenEnabled(activity)
+        binding.immersiveFullscreenSwitch.setOnCheckedChangeListener { _, isChecked ->
+            if (SettingsPrefs.isLandscapeImmersiveFullscreenEnabled(activity) != isChecked) {
+                SettingsPrefs.setLandscapeImmersiveFullscreenEnabled(activity, isChecked)
+                (activity as? cn.partialy.pm.activity.base.BaseActivity)?.syncLandscapeImmersiveFullscreen()
+                onChanged()
+            }
+        }
+        binding.immersiveFullscreenRow.setOnClickListener {
+            binding.immersiveFullscreenSwitch.toggle()
         }
 
         val effects = SettingsPrefs.BottomNavEffect.entries

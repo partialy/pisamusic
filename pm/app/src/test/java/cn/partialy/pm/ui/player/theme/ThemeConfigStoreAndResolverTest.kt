@@ -198,12 +198,11 @@ class ThemeConfigStoreAndResolverTest {
 
         // 切回 Refreshed 时无损恢复
         store.setMode(PlayerThemeMode.REFRESHED)
-        val restoredPlan = store.resolvePlan(userCoverLinkageEnabled = true)
+        val restoredPlan = store.resolvePlan()
         assertEquals(PlayerThemeMode.REFRESHED, restoredPlan.mode)
         assertEquals(custom.id, restoredPlan.activeThemeId)
         assertEquals("雪夜黑胶", restoredPlan.displayName)
         assertTrue(restoredPlan.isCustomTheme)
-        assertFalse(restoredPlan.isCoverLinkageAllowed)
     }
 
     @Test
@@ -255,61 +254,12 @@ class ThemeConfigStoreAndResolverTest {
         )
         assertNotNull(updated)
         assertEquals(copy.id, store.read().refreshed.selectedThemeId)
-        assertFalse(store.isCoverLinkageAllowed(userCoverLinkageEnabled = true))
 
         // 删除当前活跃自定义搭配 -> 自动回退到默认内置主题（winter-snow）
         assertTrue(store.deleteCustomTheme(copy.id))
         assertEquals(1, store.read().customThemes.size)
         assertEquals(ThemeIds.THEME_WINTER_SNOW, store.read().refreshed.selectedThemeId)
         assertFalse(store.deleteCustomTheme("custom:nonexistent"))
-    }
-
-    @Test
-    fun coverLinkageGateEnforcesClassicDiscOnlyRule() {
-        val storage = FakeStorage()
-        val store = ThemeConfigStore(
-            configStore = AppConfigStore(storage),
-            legacyDynamicBackgroundProvider = { true },
-            registry = createRegistry(),
-        )
-
-        // 1. 经典模式：跟随用户开关
-        store.setMode(PlayerThemeMode.CLASSIC)
-        assertTrue(store.isCoverLinkageAllowed(userCoverLinkageEnabled = true))
-        assertFalse(store.isCoverLinkageAllowed(userCoverLinkageEnabled = false))
-
-        // 2. 焕新冬日初雪（默认 classic-disc）：跟随用户开关
-        store.selectRefreshedTheme(ThemeIds.THEME_WINTER_SNOW)
-        assertTrue(store.isCoverLinkageAllowed(userCoverLinkageEnabled = true))
-        assertFalse(store.isCoverLinkageAllowed(userCoverLinkageEnabled = false))
-
-        // 3. 焕新气泡水（原版 classic-disc）：跟随用户开关
-        store.selectRefreshedTheme(ThemeIds.THEME_SPARKLING_WATER)
-        assertTrue(store.isCoverLinkageAllowed(userCoverLinkageEnabled = true))
-        assertFalse(store.isCoverLinkageAllowed(userCoverLinkageEnabled = false))
-
-        // 4. 自定义方封：跟随用户开关；自定义黑胶：强制关闭
-        val discCustom = store.createCustomTheme(
-            name = "方封搭配",
-            config = PlayerThemeConfigSpec(
-                coverStage = ThemeCoverStageSpec(type = CoverStageType.CLASSIC_DISC.id),
-            ),
-            selectImmediately = true,
-        )
-        assertTrue(store.isCoverLinkageAllowed(userCoverLinkageEnabled = true))
-        assertFalse(store.isCoverLinkageAllowed(userCoverLinkageEnabled = false))
-
-        store.updateCustomTheme(
-            id = discCustom.id,
-            config = discCustom.config.copy(
-                coverStage = ThemeCoverStageSpec(
-                    type = CoverStageType.VINYL_PLAYER.id,
-                    vinylFrame = VinylFrameId.GOLD_RING.id,
-                ),
-            ),
-            selectImmediately = true,
-        )
-        assertFalse(store.isCoverLinkageAllowed(userCoverLinkageEnabled = true))
     }
 
     @Test
@@ -335,7 +285,7 @@ class ThemeConfigStoreAndResolverTest {
             presetId = "solar-flare",
             parameters = mapOf("density" to ThemeParamValue.IntValue(999)),
         )
-        val planetPlan = store.resolvePlan(userCoverLinkageEnabled = true)
+        val planetPlan = store.resolvePlan()
         assertEquals(ThemeIds.THEME_PLANET, planetPlan.activeThemeId)
         assertEquals("solar-flare", planetPlan.activePresetId)
         assertEquals(ThemeIds.SHAPE_SUN, planetPlan.progress.planetShape)
@@ -345,7 +295,7 @@ class ThemeConfigStoreAndResolverTest {
 
         // 选择不兼容或不存在的主题 ID -> 自动回退到默认内置主题
         store.selectRefreshedTheme("future-v2")
-        val fallbackPlan = ThemeResolver.resolve(store.read(), registry, userCoverLinkageEnabled = true)
+        val fallbackPlan = ThemeResolver.resolve(store.read(), registry)
         assertEquals(ThemeIds.THEME_WINTER_SNOW, fallbackPlan.activeThemeId)
         assertNotNull(fallbackPlan.fallbackReason)
 
@@ -364,7 +314,7 @@ class ThemeConfigStoreAndResolverTest {
             legacyDynamicBackgroundProvider = { true },
             registry = registry,
         )
-        val recovered = coldReopened.resolvePlan(userCoverLinkageEnabled = true)
+        val recovered = coldReopened.resolvePlan()
         assertEquals(PlayerThemeMode.CLASSIC, recovered.mode)
         assertEquals(ClassicBackgroundStyle.COVER_FLOW, recovered.classicBackground)
     }

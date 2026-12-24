@@ -173,10 +173,12 @@
     <string name="cache_action_manage">管理</string>
     <string name="cache_action_set_limit">设置上限</string>
     <string name="cache_category_song">歌曲缓存</string>
+    <string name="cache_category_image">图片缓存</string>
     <string name="cache_category_lyric">歌词缓存</string>
     <string name="cache_category_local_media">本地词图</string>
     <string name="cache_category_downloaded">已下载歌曲</string>
     <string name="cache_desc_song">在线播放等产生的临时数据，清理后不影响已下载歌曲。</string>
+    <string name="cache_desc_image">歌曲封面、歌单封面等在线图片缓存（上限 512 MB），清理后将重新加载。</string>
     <string name="cache_desc_lyric">在线匹配或缓存的歌词文本，清理后再次播放会重新加载。</string>
     <string name="cache_desc_downloaded">本应用下载记录对应的音频和歌词，不含手动放入目录的文件。</string>
     <string name="cache_downloaded_count">（%1$d 首）</string>
@@ -185,6 +187,7 @@
     <string name="cache_downloaded_cleanup_done">下载文件清理完成</string>
     <string name="cache_confirm_title">确认清理</string>
     <string name="cache_confirm_song">确定清理歌曲缓存？</string>
+    <string name="cache_confirm_image">确定清理图片缓存？</string>
     <string name="cache_confirm_lyric">确定清理歌词缓存？</string>
     <string name="cache_confirm_downloaded">仅清理可确认归属的已完成下载文件与记录。正在使用、权限不足或归属不明的文件将保留，手动放入目录的文件不会被清理。确定继续？</string>
     <string name="cache_limit_current">当前上限：%1$d MB</string>
@@ -1162,18 +1165,18 @@
     <string name="download_default_quality_restricted_fallback">默认下载音质当前账号不可用，请重新选择</string>
     <string name="settings_playback_switch">播放失败处理</string>
     <string name="settings_playback_keep_screen_on">屏幕常亮</string>
-    <string name="settings_playback_keep_screen_on_summary">全屏播放器在前台时保持屏幕常亮</string>
-    <string name="settings_playback_landscape_auto_immersive">横屏自动沉浸式</string>
-    <string name="settings_playback_landscape_auto_immersive_summary">横屏播放无操作 5 秒后自动隐藏控件，关闭时可轻触空白处隐藏</string>
-    <string name="settings_playback_landscape_immersive_controls">沉浸式显示播控</string>
-    <string name="settings_playback_landscape_immersive_controls_summary">横屏进入沉浸式后在封面下方显示进度条与上一曲/播放/下一曲</string>
+    <string name="settings_playback_keep_screen_on_summary">播放器界面不息屏</string>
+    <string name="settings_playback_landscape_auto_immersive">横屏沉浸式</string>
+    <string name="settings_playback_landscape_auto_immersive_summary">横屏自动隐藏控件</string>
+    <string name="settings_playback_landscape_immersive_controls">沉浸式按钮</string>
+    <string name="settings_playback_landscape_immersive_controls_summary">封面下方显示控制按钮</string>
+    <string name="settings_realistic_cd_player">拟真CD机</string>
+    <string name="settings_realistic_cd_player_summary">隐藏正在播放的CD</string>
     <string name="player_rotate_screen">切换横竖屏</string>
     <string name="settings_auto_next_no_source">无源自动下一曲</string>
     <string name="settings_auto_next_no_source_summary">无可用音源时自动跳过</string>
     <string name="settings_audio_coexistence">与其他应用同时播放</string>
     <string name="settings_dynamic_lyric_background">动态歌词背景</string>
-    <string name="settings_player_cover_linkage">封面联动</string>
-    <string name="settings_player_cover_linkage_summary">封面平滑过渡</string>
     <string name="settings_auto_switch_off">关闭（默认）</string>
     <string name="settings_auto_switch_local">本地歌曲</string>
     <string name="settings_auto_switch_cached">已缓存歌曲</string>
@@ -1211,6 +1214,12 @@
     <string name="settings_appearance_bottom_nav_style_single_summary">悬浮导航栏，旋转封面居中融入</string>
     <string name="settings_appearance_bottom_nav_style_dual">双岛</string>
     <string name="settings_appearance_bottom_nav_style_dual_summary">悬浮导航栏搭配独立圆形封面岛</string>
+    <string name="settings_appearance_landscape_nav_position_title">横屏导航栏位置</string>
+    <string name="settings_appearance_landscape_nav_position_bottom">底部</string>
+    <string name="settings_appearance_landscape_nav_position_left">左侧</string>
+    <string name="settings_appearance_landscape_nav_position_summary">仅横屏生效，左侧模式下使用竖排图标与左下角伸缩封面岛</string>
+    <string name="settings_appearance_immersive_fullscreen_title">沉浸式全屏</string>
+    <string name="settings_appearance_immersive_fullscreen_summary">手机横屏时隐藏状态栏与导航栏，仅避让挖孔等安全区</string>
     <string name="settings_appearance_bottom_nav_layout_title">布局设置</string>
     <string name="settings_appearance_bottom_nav_cover_position_title">封面位置</string>
     <string name="settings_appearance_bottom_nav_cover_left">左侧</string>
@@ -1798,7 +1807,6 @@
 
     <!-- 播放器外观与主题中心 -->
     <string name="settings_player_appearance_title">播放器外观</string>
-    <string name="settings_player_cover_linkage_vinyl_paused">当前使用黑胶封面，联动已自动暂停</string>
 
     <string name="player_theme_center_title">播放器外观</string>
     <string name="player_theme_tab_refreshed">焕新</string>
@@ -1824,10 +1832,10 @@
     <string name="player_theme_store_hint">独立于全局焕新界面：点卡片进入沉浸式实时预览，或点「基于此自定义」保存到个人搭配库。</string>
 
     <string name="player_theme_classic_intro_title">经典播放页模式</string>
-    <string name="player_theme_classic_intro_desc">保留原有方封+CD、原生进度条与封面联动转场；切回焕新时无损恢复原配置。</string>
+    <string name="player_theme_classic_intro_desc">保留原有方封+CD与原生进度条；切回焕新时无损恢复原配置。</string>
     <string name="player_theme_classic_flow_title">动态流光</string>
     <string name="player_theme_classic_flow_tag">默认推荐</string>
-    <string name="player_theme_classic_flow_desc">提取封面色板并平滑流动渲染，保留原有流光高级参数与封面联动。</string>
+    <string name="player_theme_classic_flow_desc">提取封面色板并平滑流动渲染，保留原有流光高级参数。</string>
     <string name="player_theme_classic_blur_title">动态封面</string>
     <string name="player_theme_classic_blur_tag">低功耗</string>
     <string name="player_theme_classic_blur_desc">高斯模糊封面静态底盘，切歌时柔和过渡，视觉克制专注歌词。</string>
@@ -1847,7 +1855,7 @@
     <string name="player_theme_custom_hint">多套搭配独立保存：点击首个虚线 + 卡片可进入内置自定义工坊，自由混搭背景、黑胶封面、粒子、玻璃按钮与进度条。</string>
 
     <string name="player_theme_active_prefix">正在使用：%1$s</string>
-    <string name="player_theme_active_classic_sub">原生进度条 · 已启用封面联动</string>
+    <string name="player_theme_active_classic_sub">原生进度条 · 经典播放页</string>
     <string name="player_theme_active_refreshed_sub">焕新主题 · %1$s</string>
     <string name="player_theme_active_custom_sub">自定义搭配 · %1$s</string>
     <string name="player_theme_cta_browse_refreshed">去逛焕新</string>
@@ -1863,8 +1871,6 @@
     <string name="player_theme_editor_rename_title">重命名搭配</string>
     <string name="player_theme_editor_rename_hint">请输入搭配名称（最多 24 字）</string>
     <string name="player_theme_editor_rename_empty">搭配名称不能为空</string>
-    <string name="player_theme_editor_linkage_enabled">默认方封 · 保留迷你播放器封面联动</string>
-    <string name="player_theme_editor_linkage_disabled">黑胶唱片机 · 已自动禁用迷你播放器封面联动</string>
     <string name="player_theme_editor_cat_bg">背景</string>
     <string name="player_theme_editor_cat_cover">封面</string>
     <string name="player_theme_editor_cat_particles">粒子</string>
@@ -2022,6 +2028,7 @@
     <string name="im_chat_peer_muted_forever_hint">当前处于永久禁言状态</string>
 
     <!-- 通用图片预览与编辑组件 -->
+    <string name="pmdoc_image_preview_title">图片预览</string>
     <string name="pm_image_editor_title">编辑图片</string>
     <string name="pm_image_editor_confirm">完成</string>
     <string name="pm_image_editor_reset">还原</string>
@@ -2042,14 +2049,18 @@
     <!-- 播放界面样式与类 Apple Music 播放页 -->
     <string name="settings_player_interface_style_title">播放界面样式</string>
     <string name="settings_player_interface_style_classic">经典</string>
-    <string name="settings_player_interface_style_classic_summary">支持经典与焕新主题、封面联动及横屏沉浸式</string>
-    <string name="settings_player_interface_style_apple_music">类 Apple Music</string>
+    <string name="settings_player_interface_style_classic_summary">支持经典与焕新主题及横屏沉浸式</string>
+    <string name="settings_player_interface_style_apple_music">类 AM</string>
     <string name="settings_player_interface_style_apple_music_summary">流光背景、大字歌词与纯歌词模式</string>
+    <string name="settings_player_apple_side_buttons_title">大控件</string>
+    <string name="settings_player_apple_side_buttons_summary">放大播放键，收藏与模式移至底部</string>
+    <string name="player_apple_music_collapse_cd">收起播放界面</string>
     <string name="settings_player_apple_music_bg_locked_value">已锁定</string>
     <string name="settings_player_apple_music_bg_locked_summary">点击调整背景参数</string>
-    <string name="settings_player_cover_linkage_apple_music_disabled">当前样式暂不支持</string>
     <string name="player_apple_music_flow_bg_action">流光背景</string>
     <string name="player_apple_music_toggle_lyrics">歌词显示</string>
+    <string name="player_apple_music_toggle_gallery">画廊切歌模式</string>
+    <string name="player_apple_music_gallery_no_permission">当前房间暂无切歌权限</string>
     <string name="player_apple_music_volume_cd">音量调节</string>
     <string name="player_apple_music_time_remaining_toggle_cd">切换剩余时间或总时长</string>
     <string name="player_apple_music_quality_default">标准</string>
@@ -2137,4 +2148,11 @@
     <string name="lock_screen_pm">下午</string>
     <string name="lock_screen_preview_song_title">夜曲</string>
     <string name="lock_screen_preview_song_artist">周杰伦</string>
+    <string name="classic_cd_switcher_title">播放队列</string>
+    <string name="classic_cd_switcher_auto_close">自动收起</string>
+    <string name="classic_cd_switcher_playing_badge">播放中</string>
+    <string name="classic_cd_switcher_hint_swipe_up">继续上滑切歌</string>
+    <string name="classic_cd_switcher_hint_release">松手切歌 ↑</string>
+    <string name="classic_cd_switcher_hint_playing">当前正在播放</string>
+    <string name="classic_cd_switcher_swap_failed">换碟未完成，请重试</string>
 </resources>
