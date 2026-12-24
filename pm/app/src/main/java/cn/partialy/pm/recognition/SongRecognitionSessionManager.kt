@@ -82,6 +82,16 @@ class SongRecognitionSessionManager @Inject constructor(
         sessionKgTracks = emptyList()
         _amplitude.value = 0f
 
+        // 先清除上一轮结果，录音初始化阶段的失败也属于本轮识别。
+        _state.value = SongRecognitionSessionSnapshot(
+            phase = RecognitionPhase.LISTENING,
+            elapsedSec = 0.0,
+            statusTitle = "正在识别 0.0s",
+            statusSubtitle = "正在识别周围音乐",
+            wyState = ProbeChipState.ACTIVE,
+            kgState = ProbeChipState.IDLE,
+            historyVersion = _state.value.historyVersion,
+        )
         SongRecognitionForegroundService.cancelResultNotification(appContext)
         SongRecognitionForegroundService.start(appContext)
 
@@ -113,16 +123,6 @@ class SongRecognitionSessionManager @Inject constructor(
         }
 
         recorder = rec
-        _state.value = SongRecognitionSessionSnapshot(
-            phase = RecognitionPhase.LISTENING,
-            elapsedSec = 0.0,
-            statusTitle = "正在识别 0.0s",
-            statusSubtitle = "正在识别周围音乐",
-            wyState = ProbeChipState.ACTIVE,
-            kgState = ProbeChipState.IDLE,
-            historyVersion = _state.value.historyVersion,
-        )
-
         val startedAt = SystemClock.elapsedRealtime()
         var wyTriggered = false
         var dualTriggered = false

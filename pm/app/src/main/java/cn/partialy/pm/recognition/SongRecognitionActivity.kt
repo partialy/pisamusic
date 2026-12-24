@@ -77,6 +77,7 @@ class SongRecognitionActivity : BaseActivity() {
     private var cachedHistoryItems: List<SongRecognitionHistoryItem> = emptyList()
     private var lastHistoryVersion: Long = -1L
     private var lastBoundPrimaryKey: String? = null
+    private var lastRenderedPhase: RecognitionPhase? = null
     private var lastShownErrorMessage: String? = null
     private var pendingFloatingMode: RecognitionFloatingMode? = null
     private var syncingFloatingSegment: Boolean = false
@@ -84,6 +85,7 @@ class SongRecognitionActivity : BaseActivity() {
     private var historyTopAnchor: Int = 0
     private var historyIdleAnchor: Int = 0
     private var historyBottomInset: Int = 0
+    private var pendingHistoryExit = false
 
     private val requestMicPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -138,11 +140,7 @@ class SongRecognitionActivity : BaseActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         SongRecognitionForegroundService.cancelResultNotification(this)
-        if (::historyTransition.isInitialized && !isTabletSplitLayout() && historyTransition.inHistory) {
-            exitHistoryAnimated()
-        } else if (showingHistory) {
-            toggleHistoryView(false)
-        } else {
+        if (!returnFromHistory()) {
             renderSessionSnapshot(sessionManager.state.value)
         }
     }
@@ -301,7 +299,7 @@ class SongRecognitionActivity : BaseActivity() {
     private fun isTabletSplitLayout(): Boolean = PmAdaptiveMetrics.isTablet(this)
 
     private fun handleBackNavigation() {
-        finish()
+        if (!returnFromHistory()) finish()
     }
 
     private fun setupFloatingControl() {
@@ -378,51 +376,58 @@ class SongRecognitionActivity : BaseActivity() {
         }
     }
 
-    private fun updateHistoryChrome(showHistory: Boolean) {
-        if (!isTabletSplitLayout() && ::historyTransition.isInitialized &&
-            (historyTransition.inHistory || historyTransition.running)
-        ) return
-        showingHistory = showHistory
-        binding.recognitionTitle.text = if (showHistory) "识别历史" else "听歌识曲"
-        binding.recognitionHistoryToggle.visibility = if (showHistory) View.INVISIBLE else View.VISIBLE
-        binding.floatingControlStrip.isVisible = !showHistory
-    }
-
     private fun toggleHistoryView(showHistory: Boolean) {
-        updateHistoryChrome(showHistory)
         val tablet = isTabletSplitLayout()
+        updateHistoryButtonActive(showHistory)
+        binding.floatingControlStrip.isVisible = !showHistory
+        binding.recognitionScroll.isVisible = tablet || !showHistory
+        applyHistoryContentMode(showHistory)
         if (showHistory) {
-            refreshHistoryList()
             binding.radarStageContainer.isVisible = tablet
             binding.matchResultContainer.isVisible = false
             binding.stateCardContainer.isVisible = false
             binding.historyContainer.isVisible = true
             binding.bottomRestartBar.isVisible = false
         } else {
-            refreshHistoryList()
-            if (showingPermissionCard) {
-                showPermissionGuideCard(
-                    openSettings = PmPermissionManager.status(this, PmPermission.MICROPHONE) ==
-                        PermissionStatus.SETTINGS_REQUIRED,
-                )
-            } else {
-                renderSessionSnapshot(sessionManager.state.value)
-            }
+            restoreRecognitionContent()
         }
+    }
+
+    private fun restoreRecognitionContent() {
+        if (showingPermissionCard) {
+            showPermissionGuideCard(
+                openSettings = PmPermissionManager.status(this, PmPermission.MICROPHONE) ==
+                    PermissionStatus.SETTINGS_REQUIRED,
+            )
+        } else {
+            renderSessionSnapshot(sessionManager.state.value)
+        }
+    }
+
+    private fun returnFromHistory(): Boolean {
+        if (historyTransition.running) {
+            if (!historyTransition.inHistory) pendingHistoryExit = true
+            return true
+        }
+        if (historyTransition.inHistory) {
+            exitHistoryAnimated()
+            return true
+        }
+        if (showingHistory) {
+            toggleHistoryView(false)
+            return true
+        }
+        return false
     }
 
     private fun handleHistoryToggle() {
-        if (isTabletSplitLayout() || !canUseSlideHistoryAnimation()) {
-            toggleHistoryView(!showingHistory)
-            return
-        }
-        if (historyTransition.inHistory) exitHistoryAnimated() else enterHistoryAnimated()
+        if (historyTransition.running || returnFromHistory()) return
+        if (canUseSlideHistoryAnimation()) enterHistoryAnimated() else toggleHistoryView(true)
     }
 
     private fun canUseSlideHistoryAnimation(): Boolean {
-        if (!::historyTransition.isInitialized || historyTransition.running) return false
-        return historyTransition.inHistory ||
-            (sessionManager.state.value.phase == RecognitionPhase.IDLE && cachedHistoryItems.isNotEmpty())
+        return !isTabletSplitLayout() && binding.historyContainer.isVisible &&
+            sessionManager.state.value.phase == RecognitionPhase.IDLE
     }
 
     private fun enterHistoryAnimated() {
@@ -435,7 +440,12 @@ class SongRecognitionActivity : BaseActivity() {
                 onHeight = ::setHistoryContainerHeight,
                 onButtonActive = ::updateHistoryButtonActive,
                 onContentMode = ::applyHistoryContentMode,
-                onFinished = { updateRecentPreviewVisibility() },
+                onFinished = {
+                    if (pendingHistoryExit) {
+                        pendingHistoryExit = false
+                        exitHistoryAnimated()
+                    }
+                },
             )
         }
     }
@@ -448,12 +458,14 @@ class SongRecognitionActivity : BaseActivity() {
                 onHeight = ::setHistoryContainerHeight,
                 onButtonActive = ::updateHistoryButtonActive,
                 onContentMode = ::applyHistoryContentMode,
-                onFinished = { updateRecentPreviewVisibility() },
+                onFinished = { restoreRecognitionContent() },
             )
         }
     }
 
     private fun updateHistoryButtonActive(active: Boolean) {
+        binding.recognitionTitle.text = if (active) "识别历史" else "听歌识曲"
+        binding.recognitionHistoryToggle.contentDescription = if (active) "返回听歌识曲" else "识别历史"
         val color = ContextCompat.getColor(
             this,
             if (active) R.color.search_brand else R.color.search_text_secondary,
@@ -467,20 +479,20 @@ class SongRecognitionActivity : BaseActivity() {
             binding.historyRecyclerView.scrollToPosition(0)
         }
         refreshHistoryList()
-        val empty = history && cachedHistoryItems.isEmpty()
-        binding.historyEmptyView.isVisible = empty
-        binding.historyRecyclerView.isVisible = !empty
     }
 
     private fun measureHistoryAnchors() {
-        if (isTabletSplitLayout()) return
+        if (isTabletSplitLayout() || historyTransition.inHistory || historyTransition.running) return
         val topBarBottom = locationTopInRoot(binding.recognitionTopBar) + binding.recognitionTopBar.height
-        val radarBottom = locationTopInRoot(binding.radarStageContainer) + binding.radarStageContainer.height
         historyTopAnchor = topBarBottom + 8.dp
-        historyIdleAnchor = radarBottom + 16.dp
-        if (!historyTransition.inHistory && !historyTransition.running) {
+        if (showingHistory) {
+            binding.historyContainer.translationY = historyTopAnchor.toFloat()
+            setHistoryContainerHeight(expandedHistoryHeight())
+        } else if (binding.radarStageContainer.isVisible) {
+            val radarBottom = locationTopInRoot(binding.radarStageContainer) + binding.radarStageContainer.height
+            historyIdleAnchor = radarBottom + 16.dp
             binding.historyContainer.translationY = historyIdleAnchor.toFloat()
-            if (!showingHistory) setHistoryContainerHeight(collapsedHistoryHeight())
+            setHistoryContainerHeight(collapsedHistoryHeight())
         }
     }
 
@@ -526,6 +538,7 @@ class SongRecognitionActivity : BaseActivity() {
     private val Int.dp: Int get() = (this * resources.displayMetrics.density + 0.5f).toInt()
 
     private fun ensurePermissionAndStart() {
+        if (showingHistory) returnFromHistory()
         if (PmPermissionManager.hasRuntime(this, Manifest.permission.RECORD_AUDIO)) {
             showingPermissionCard = false
             startListeningSession()
@@ -542,7 +555,6 @@ class SongRecognitionActivity : BaseActivity() {
     private fun startListeningSession() {
         showingPermissionCard = false
         lastShownErrorMessage = null
-        updateHistoryChrome(false)
         if (musicController.isPlaying.value) {
             musicController.pauseCurrent()
         }
@@ -550,6 +562,12 @@ class SongRecognitionActivity : BaseActivity() {
     }
 
     private fun renderSessionSnapshot(snap: SongRecognitionSessionSnapshot) {
+        if (snap.phase == RecognitionPhase.LISTENING && lastRenderedPhase != RecognitionPhase.LISTENING) {
+            lastBoundPrimaryKey = null
+            candidateAdapter.submitCandidates(emptyList())
+            binding.recognitionScroll.scrollTo(0, 0)
+        }
+        lastRenderedPhase = snap.phase
         currentPrimary = snap.primary
         binding.radarStatusTitle.text = snap.statusTitle
         binding.probeChipRow.isVisible = snap.phase == RecognitionPhase.LISTENING
@@ -565,7 +583,7 @@ class SongRecognitionActivity : BaseActivity() {
             binding.radarOrbLabel.text = if (snap.primary != null) "重新识别" else "开始识曲"
         }
 
-        if (showingHistory) {
+        if (showingHistory || historyTransition.running) {
             binding.bottomRestartBar.isVisible = false
             return
         }
@@ -633,7 +651,6 @@ class SongRecognitionActivity : BaseActivity() {
         if (sessionManager.isListening) {
             sessionManager.cancelSession()
         }
-        updateHistoryChrome(false)
         binding.radarStageContainer.isVisible = isTabletSplitLayout()
         binding.matchResultContainer.isVisible = false
         binding.historyContainer.isVisible = false
@@ -655,7 +672,6 @@ class SongRecognitionActivity : BaseActivity() {
     }
 
     private fun showUnmatchedCard() {
-        updateHistoryChrome(false)
         binding.radarStageContainer.isVisible = isTabletSplitLayout()
         binding.matchResultContainer.isVisible = false
         binding.historyContainer.isVisible = false
@@ -669,7 +685,6 @@ class SongRecognitionActivity : BaseActivity() {
     }
 
     private fun bindHeroResult(primary: AudioMatchTrackDto, others: List<AudioMatchTrackDto>) {
-        updateHistoryChrome(false)
         binding.radarStageContainer.isVisible = isTabletSplitLayout()
         binding.stateCardContainer.isVisible = false
         binding.historyContainer.isVisible = false
@@ -773,8 +788,11 @@ class SongRecognitionActivity : BaseActivity() {
         binding.historyContainer.isVisible = if (showingHistory) {
             true
         } else {
-            sessionManager.state.value.phase == RecognitionPhase.IDLE &&
+            !showingPermissionCard && sessionManager.state.value.phase == RecognitionPhase.IDLE &&
                 cachedHistoryItems.isNotEmpty()
+        }
+        if (!isTabletSplitLayout() && binding.historyContainer.isVisible) {
+            binding.root.doOnLayout { measureHistoryAnchors() }
         }
     }
 
