@@ -61,6 +61,22 @@
           </template>
         </SearchHistoryPopover>
       </div>
+      <n-tooltip trigger="hover" placement="bottom">
+        <template #trigger>
+          <n-button
+            secondary
+            circle
+            aria-label="听歌识曲"
+            class="song-recognition-btn refreshed-glass-btn"
+            @click="songRecognitionVisible = true"
+          >
+            <template #icon>
+              <n-icon :component="MicIcon" />
+            </template>
+          </n-button>
+        </template>
+        <span>听歌识曲</span>
+      </n-tooltip>
     </div>
     <!-- 右侧内容 -->
     <div class="right" @pointermove="handleHeaderGlassPointerMove">
@@ -173,6 +189,7 @@
       :app-version="appVersion"
       :initial-type="feedbackInitialType"
     />
+    <SongRecognitionModal v-model:show="songRecognitionVisible" />
   </div>
 </template>
 
@@ -195,6 +212,7 @@ import type { ThemeMode } from "@/store/theme";
 import AppShareDialog from "./common/AppShareDialog.vue";
 import FeedbackRealtimeGuideModal from "./about/FeedbackRealtimeGuideModal.vue";
 import AboutFeedbackDialog from "./about/AboutFeedbackDialog.vue";
+import SongRecognitionModal from "./recognition/SongRecognitionModal.vue";
 import { useAppShareDialog } from "@/composables/useAppShareDialog";
 import { useFeedbackDialog } from "@/composables/useFeedbackDialog";
 import { useFeedbackLoginGate } from "@/composables/useFeedbackLoginGate";
@@ -238,6 +256,7 @@ import {
 import {
   Bell as BellIcon,
   MessageCircle as MessageCircleIcon,
+  Mic as MicIcon,
   Radio as RadioIcon,
   Sliders as EqualizerIcon,
   Wrench as WrenchIcon,
@@ -407,6 +426,7 @@ const showTips = async () => {
   const suggestions = await searchSuggest(query).catch(() => []);
   if (requestId === suggestRequestId) tips.value = suggestions;
 };
+const songRecognitionVisible = ref(false);
 const handleSearch = () => {
   const keyword = searchText.value.trim();
   if (!keyword) return;
@@ -798,6 +818,14 @@ onMounted(async () => {
     }
 
     .search-input { width: 100%; -webkit-app-region: no-drag; }
+
+    .song-recognition-btn {
+      width: 36px;
+      height: 36px;
+      margin-left: 8px;
+      flex-shrink: 0;
+      -webkit-app-region: no-drag;
+    }
 
     .search-source-row {
       display: flex;

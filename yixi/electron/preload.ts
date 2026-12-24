@@ -1021,7 +1021,19 @@ const lyricFontIpc = {
     on("lyric-font:download-progress", callback),
 };
 
+const audioMatchIpc = {
+  matchAudioPcm: (payload: { pcmBase64: string; mode?: import("../src/types/audioMatch").AudioMatchMode }) =>
+    ipcRenderer.invoke("audio-match:match", cloneIpcPayload(payload)),
+  listAudioMatchHistory: () => ipcRenderer.invoke("audio-match:history-list"),
+  addAudioMatchHistory: (track: import("../src/types/audioMatch").AudioMatchTrack) =>
+    ipcRenderer.invoke("audio-match:history-add", cloneIpcPayload(track)),
+  removeAudioMatchHistory: (recordId: string) =>
+    ipcRenderer.invoke("audio-match:history-remove", recordId),
+  clearAudioMatchHistory: () => ipcRenderer.invoke("audio-match:history-clear"),
+};
+
 contextBridge.exposeInMainWorld("electronAPI", {
+  ...audioMatchIpc,
   ...lyricFontIpc,
   ...customSourceIpc,
   ...windowIpc,

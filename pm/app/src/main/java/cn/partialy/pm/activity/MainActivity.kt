@@ -885,6 +885,9 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             if (right - left != oldRight - oldLeft) updateDrawerFooterWidths(inflated)
         }
         bindFeedbackUnreadDot(inflated)
+        inflated.drawerSongRecognitionRow.setOnClickListener {
+            runDrawerAction { cn.partialy.pm.recognition.SongRecognitionActivity.start(this) }
+        }
         inflated.drawerImportPlaylistsRow.setOnClickListener {
             runDrawerAction { ThirdPartyAccountsActivity.start(this) }
         }

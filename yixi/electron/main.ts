@@ -60,6 +60,7 @@ import { setupImageCacheIpc } from "./ipc/imageCacheIpc";
 import { setupFaultReportIpc } from "./ipc/faultReportIpc";
 import { setupCloudMusicIpc } from "./ipc/cloudMusicIpc";
 import { setupListeningIpc } from "./ipc/listeningIpc";
+import { setupAudioMatchIpc } from "./ipc/audioMatchIpc";
 import { getListeningManager } from "./listening";
 import { closeListenTogetherSocket } from "./listenTogether/listenTogetherService";
 import { ListenTogetherInviteCoordinator } from "./listenTogether/listenTogetherInviteCoordinator";
@@ -299,6 +300,7 @@ function setupAppIpc() {
   setupFaultReportIpc();
   setupCloudMusicIpc();
   setupListeningIpc();
+  setupAudioMatchIpc();
   setupPlayerControlsIpc(() => mainWindow);
   setupLowPowerIpc(lowPowerManager);
   desktopLyric.setupIpc();

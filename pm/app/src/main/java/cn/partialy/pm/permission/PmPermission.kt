@@ -7,6 +7,7 @@ enum class PmPermission(val title: Int, val summary: Int, val basic: Boolean = f
     AUDIO(R.string.permission_audio, R.string.permission_audio_summary, true),
     FILES(R.string.permission_files, R.string.permission_files_summary, true),
     CAMERA(R.string.permission_camera, R.string.permission_camera_summary),
+    MICROPHONE(R.string.permission_microphone, R.string.permission_microphone_summary),
     BLUETOOTH(R.string.permission_bluetooth, R.string.permission_bluetooth_summary),
     PHOTOS(R.string.permission_photos, R.string.permission_photos_summary),
     OVERLAY(R.string.permission_overlay, R.string.permission_overlay_summary),

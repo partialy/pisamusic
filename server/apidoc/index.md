@@ -50,6 +50,7 @@
 - [15. 歌曲下载统计与配额模块 (`songDownloads`)](#15-歌曲下载统计与配额模块-apisong-downloads)
 - [16. 兑换码核销模块 (`redemptionCodes`)](#16-兑换码核销模块-apiredemption-codes)
 - [17. 每日签到模块 (`checkin`)](#17-每日签到模块-apicheckin)
+- [18. 听歌识曲模块 (`audio`)](#18-听歌识曲模块-apiaudio)
 
 ---
 
@@ -530,6 +531,16 @@
 | 查询签到状态与 7 天奖励预览 | `GET` | `/api/checkin/status` | 可选 User Token (加密) | [./checkin/overview.md](./checkin/overview.md) |
 | 执行今日签到 | `POST` | `/api/checkin` | User Token + 设备消息凭证 (加密) | [./checkin/overview.md](./checkin/overview.md) |
 | 分页查询个人签到历史 | `GET` | `/api/checkin/history` | User Token (加密) | [./checkin/overview.md](./checkin/overview.md) |
+
+---
+
+## 18. 听歌识曲模块 (`/api/audio`)
+
+提供跨客户端（Android / PC）统一的双源听歌识曲聚合匹配接口，由服务端统一代算网易云 `afp.wasm` 3 秒极速指纹并并发调度酷狗 10 秒裸 PCM 兜底识别，返回归一化主结果与去重候选列表。
+
+| 接口名称 | Method | 请求路径 | 鉴权要求 | 接口文档链接 |
+| :--- | :--- | :--- | :--- | :--- |
+| 双源聚合听歌识曲匹配 | `POST` | `/api/audio/match` | 无 (加密，IP 限流 30 次/分) | [./audio/match.md](./audio/match.md) |
 
 - [音源凭据接口登录](./admin/musicCredentialLogin.md)：KG/WY/QQ 独立登录会话、扫码及短信、授权后安全保存。
 
