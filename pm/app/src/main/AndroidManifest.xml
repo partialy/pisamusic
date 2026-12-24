@@ -38,6 +38,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
     <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
@@ -99,7 +100,11 @@
         <activity android:name=".activity.CustomSourceActivity" android:theme="@style/Theme.Pm.ActivityDrawer" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".activity.AudioAnalysisActivity" android:theme="@style/Theme.Pm.ActivityDrawer" android:exported="false" />
         <activity android:name=".activity.LocalMediaMatchActivity" android:theme="@style/Theme.Pm.ActivityDrawer" android:exported="false" />
-        <activity android:name=".recognition.SongRecognitionActivity" android:theme="@style/Theme.Pm.ActivityDrawer" android:exported="false" />
+        <activity
+            android:name=".recognition.SongRecognitionActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Pm.ActivityDrawer" />
 
         <!-- 配置 SplashActivity 作为启动页面 -->
         <activity
@@ -532,6 +537,11 @@
             android:name=".conceptvip.schedule.ConceptVipCheckinService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+
+        <service
+            android:name=".recognition.SongRecognitionForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
 
         <receiver
             android:name=".conceptvip.schedule.ConceptVipAlarmReceiver"

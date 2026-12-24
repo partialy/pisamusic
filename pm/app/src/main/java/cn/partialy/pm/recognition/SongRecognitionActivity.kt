@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.os.Bundle
-import android.os.SystemClock
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -15,8 +14,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
+import androidx.core.view.updatePadding
 import androidx.core.widget.ImageViewCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
@@ -25,7 +27,6 @@ import cn.partialy.pm.activity.SearchActivity
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivitySongRecognitionBinding
 import cn.partialy.pm.databinding.ItemSongRecognitionTrackBinding
-import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.permission.PermissionGuidePrefs
 import cn.partialy.pm.permission.PermissionRegistry
 import cn.partialy.pm.permission.PermissionStatus
@@ -37,7 +38,6 @@ import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.message.PmMessage
-import cn.partialy.pm.ui.widget.PmStateKind
 import cn.partialy.pm.ui.widget.SongSourceTagBinder
 import cn.partialy.pm.utils.SongCoverUrl
 import cn.partialy.pm.utils.loveUtil.LoveManager
@@ -48,16 +48,13 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
 class SongRecognitionActivity : BaseActivity() {
 
     @Inject lateinit var repository: SongRecognitionRepository
+    @Inject lateinit var sessionManager: SongRecognitionSessionManager
     @Inject lateinit var songLoveManager: LoveManager
     @Inject lateinit var playlistCollectionManager: PlaylistCollectionManager
 
@@ -65,24 +62,19 @@ class SongRecognitionActivity : BaseActivity() {
     private lateinit var candidateAdapter: TrackListAdapter
     private lateinit var historyAdapter: TrackListAdapter
 
-    private var recorder: PcmAudioRecorder? = null
-    private var sessionJob: Job? = null
-    private var wyMatchJob: Job? = null
-    private var dualMatchJob: Job? = null
-    private var sessionGeneration: Long = 0L
-
-    private var isListening: Boolean = false
     private var showingHistory: Boolean = false
+    private var showingPermissionCard: Boolean = false
     private var currentPrimary: AudioMatchTrackDto? = null
-    private var currentCandidates: List<AudioMatchTrackDto> = emptyList()
-    private var sessionWyTracks: List<AudioMatchTrackDto> = emptyList()
-    private var sessionKgTracks: List<AudioMatchTrackDto> = emptyList()
+    private var lastHistoryVersion: Long = -1L
+    private var lastBoundPrimaryKey: String? = null
+    private var lastShownErrorMessage: String? = null
 
     private val requestMicPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
         PermissionGuidePrefs(this).markRequested(PmPermission.MICROPHONE)
         if (granted || PmPermissionManager.hasRuntime(this, Manifest.permission.RECORD_AUDIO)) {
+            showingPermissionCard = false
             startListeningSession()
         } else {
             showPermissionGuideCard()
@@ -100,39 +92,79 @@ class SongRecognitionActivity : BaseActivity() {
 
         binding.root.applySystemBarsInsets { insets ->
             binding.recognitionStatusSpacer.updateLayoutParams { height = insets.top }
+            binding.bottomRestartBar.updatePadding(bottom = insets.bottom)
+            binding.recognitionScroll.updatePadding(bottom = insets.bottom)
         }
 
         setupViews()
         refreshHistoryList()
+        observeSession()
 
-        if (savedInstanceState == null) {
+        val initialPhase = sessionManager.state.value.phase
+        if (savedInstanceState == null && initialPhase == RecognitionPhase.IDLE) {
             if (PmPermissionManager.hasRuntime(this, Manifest.permission.RECORD_AUDIO)) {
                 startListeningSession()
             } else {
                 showPermissionGuideCard()
             }
         } else {
-            renderIdleState()
+            renderSessionSnapshot(sessionManager.state.value)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        SongRecognitionForegroundService.cancelResultNotification(this)
+        if (showingHistory) {
+            toggleHistoryView(false)
+        } else {
+            renderSessionSnapshot(sessionManager.state.value)
         }
     }
 
     override fun onResume() {
         super.onResume()
+        sessionManager.isActivityInForeground = true
+        SongRecognitionForegroundService.cancelResultNotification(this)
         binding.recognitionBackdrop.isVisible = true
         binding.root.setBackgroundColor(ContextCompat.getColor(this, R.color.pm_glass_fallback_surface))
         currentPrimary?.toSongInfo()?.let { updateHeroLoveIcon(songLoveManager.isSongInLoveList(it)) }
     }
 
-    override fun onStop() {
-        if (isListening) {
-            stopListeningSession(resetUi = true)
-        }
-        super.onStop()
+    override fun onPause() {
+        sessionManager.isActivityInForeground = false
+        super.onPause()
     }
 
     override fun onDestroy() {
-        stopListeningSession(resetUi = false)
+        if (isFinishing && sessionManager.isListening) {
+            sessionManager.cancelSession()
+        }
         super.onDestroy()
+    }
+
+    private fun observeSession() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    sessionManager.state.collect { snap ->
+                        if (snap.historyVersion != lastHistoryVersion) {
+                            lastHistoryVersion = snap.historyVersion
+                            refreshHistoryList()
+                        }
+                        if (!showingPermissionCard) {
+                            renderSessionSnapshot(snap)
+                        }
+                    }
+                }
+                launch {
+                    sessionManager.amplitude.collect { amp ->
+                        binding.radarView.updateAmplitude(amp)
+                    }
+                }
+            }
+        }
     }
 
     private fun setupViews() {
@@ -154,16 +186,18 @@ class SongRecognitionActivity : BaseActivity() {
         }
 
         binding.radarOrbButton.setOnClickListener {
-            if (isListening) {
-                if (sessionWyTracks.isNotEmpty() || sessionKgTracks.isNotEmpty()) {
-                    finalizeRecognitionSession(sessionGeneration)
-                } else {
-                    stopListeningSession(resetUi = true)
+            if (sessionManager.isListening) {
+                val finalized = sessionManager.stopOrFinalizeFromUser()
+                if (!finalized) {
                     PmMessage.info(this, "已停止识曲")
                 }
             } else {
                 ensurePermissionAndStart()
             }
+        }
+
+        binding.bottomRestartButton.setOnClickListener {
+            ensurePermissionAndStart()
         }
 
         candidateAdapter = TrackListAdapter(
@@ -247,18 +281,23 @@ class SongRecognitionActivity : BaseActivity() {
             binding.matchResultContainer.isVisible = false
             binding.stateCardContainer.isVisible = false
             binding.historyContainer.isVisible = true
+            binding.bottomRestartBar.isVisible = false
         } else {
-            binding.radarStageContainer.isVisible = true
             binding.historyContainer.isVisible = false
-            if (currentPrimary != null) {
-                binding.matchResultContainer.isVisible = true
-                binding.stateCardContainer.isVisible = false
+            if (showingPermissionCard) {
+                showPermissionGuideCard(
+                    openSettings = PmPermissionManager.status(this, PmPermission.MICROPHONE) ==
+                        PermissionStatus.SETTINGS_REQUIRED,
+                )
+            } else {
+                renderSessionSnapshot(sessionManager.state.value)
             }
         }
     }
 
     private fun ensurePermissionAndStart() {
         if (PmPermissionManager.hasRuntime(this, Manifest.permission.RECORD_AUDIO)) {
+            showingPermissionCard = false
             startListeningSession()
             return
         }
@@ -270,12 +309,105 @@ class SongRecognitionActivity : BaseActivity() {
         requestMicPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
     }
 
+    private fun startListeningSession() {
+        showingPermissionCard = false
+        lastShownErrorMessage = null
+        updateHistoryChrome(false)
+        if (musicController.isPlaying.value) {
+            musicController.pauseCurrent()
+        }
+        sessionManager.startSession()
+    }
+
+    private fun renderSessionSnapshot(snap: SongRecognitionSessionSnapshot) {
+        currentPrimary = snap.primary
+        binding.radarStatusTitle.text = snap.statusTitle
+        binding.radarStatusSubtitle.text = snap.statusSubtitle
+        updateProbeChips(wyState = snap.wyState, kgState = snap.kgState)
+
+        val listening = snap.phase == RecognitionPhase.LISTENING
+        binding.radarView.setListening(listening)
+        if (listening) {
+            binding.radarOrbIcon.setImageResource(R.drawable.ic_close_24dp)
+            binding.radarOrbLabel.text = "停止"
+        } else {
+            binding.radarOrbIcon.setImageResource(R.drawable.ic_microphone_24)
+            binding.radarOrbLabel.text = if (snap.primary != null) "重新识别" else "开始识曲"
+        }
+
+        if (showingHistory) {
+            binding.bottomRestartBar.isVisible = false
+            return
+        }
+
+        val tablet = isTabletSplitLayout()
+        when (snap.phase) {
+            RecognitionPhase.IDLE -> {
+                binding.radarStageContainer.isVisible = true
+                binding.matchResultContainer.isVisible = false
+                binding.stateCardContainer.isVisible = false
+                binding.historyContainer.isVisible = false
+                binding.bottomRestartBar.isVisible = false
+            }
+
+            RecognitionPhase.LISTENING -> {
+                binding.radarStageContainer.isVisible = true
+                binding.stateCardContainer.isVisible = false
+                binding.historyContainer.isVisible = false
+                binding.bottomRestartBar.isVisible = false
+                if (snap.pendingCandidates.isNotEmpty()) {
+                    binding.matchResultContainer.isVisible = true
+                    binding.matchHeroCard.isVisible = false
+                    binding.candidatesHeader.isVisible = true
+                    binding.candidatesHeader.text = "已命中候选（${snap.pendingCandidates.size}）· 继续匹配 K 中"
+                    candidateAdapter.submitCandidates(snap.pendingCandidates)
+                } else {
+                    binding.matchResultContainer.isVisible = false
+                }
+            }
+
+            RecognitionPhase.SUCCESS -> {
+                val primary = snap.primary
+                if (primary != null) {
+                    bindHeroResult(primary, snap.otherCandidates)
+                    binding.bottomRestartBar.isVisible = true
+                } else {
+                    binding.radarStageContainer.isVisible = true
+                    binding.matchResultContainer.isVisible = false
+                    binding.stateCardContainer.isVisible = false
+                    binding.bottomRestartBar.isVisible = false
+                }
+            }
+
+            RecognitionPhase.UNMATCHED -> {
+                showUnmatchedCard()
+            }
+
+            RecognitionPhase.ERROR -> {
+                val msg = snap.errorMessage ?: "录音采集失败"
+                if (msg != lastShownErrorMessage) {
+                    lastShownErrorMessage = msg
+                    PmMessage.error(this, msg)
+                }
+                binding.radarStageContainer.isVisible = tablet || true
+                binding.matchResultContainer.isVisible = false
+                binding.stateCardContainer.isVisible = false
+                binding.historyContainer.isVisible = false
+                binding.bottomRestartBar.isVisible = false
+            }
+        }
+    }
+
     private fun showPermissionGuideCard(openSettings: Boolean = false) {
-        stopListeningSession(resetUi = false)
+        showingPermissionCard = true
+        if (sessionManager.isListening) {
+            sessionManager.cancelSession()
+        }
         updateHistoryChrome(false)
         binding.radarStageContainer.isVisible = isTabletSplitLayout()
         binding.matchResultContainer.isVisible = false
         binding.historyContainer.isVisible = false
+        binding.bottomRestartBar.isVisible = false
         binding.stateCardContainer.isVisible = true
         binding.stateCardIcon.setImageResource(R.drawable.ic_microphone_24)
         binding.stateCardTitle.text = "需要麦克风权限"
@@ -297,251 +429,13 @@ class SongRecognitionActivity : BaseActivity() {
         binding.radarStageContainer.isVisible = isTabletSplitLayout()
         binding.matchResultContainer.isVisible = false
         binding.historyContainer.isVisible = false
+        binding.bottomRestartBar.isVisible = false
         binding.stateCardContainer.isVisible = true
         binding.stateCardIcon.setImageResource(R.drawable.ic_search_24)
         binding.stateCardTitle.text = "暂未识别出这首歌"
         binding.stateCardDesc.text = "周围环境噪音较大或音乐片段较短，建议靠近音源后重试。"
         binding.stateCardAction.text = "重新识别"
         binding.stateCardAction.setOnClickListener { ensurePermissionAndStart() }
-    }
-
-    private fun renderIdleState() {
-        isListening = false
-        binding.radarView.setListening(false)
-        binding.radarOrbIcon.setImageResource(R.drawable.ic_microphone_24)
-        binding.radarOrbLabel.text = if (currentPrimary != null) "重新识别" else "开始识曲"
-        binding.radarStatusTitle.text = if (currentPrimary != null) "已为你找到这首歌" else "轻触开始听歌识曲"
-        binding.radarStatusSubtitle.text = "支持 3s 极速指纹与 10s 双源深度匹配"
-        updateProbeChips(wyState = ProbeChipState.IDLE, kgState = ProbeChipState.IDLE)
-    }
-
-    private fun startListeningSession() {
-        stopListeningSession(resetUi = false)
-        val gen = ++sessionGeneration
-        showingHistory = false
-        currentPrimary = null
-        currentCandidates = emptyList()
-        sessionWyTracks = emptyList()
-        sessionKgTracks = emptyList()
-
-        if (musicController.isPlaying.value) {
-            musicController.pauseCurrent()
-        }
-
-        val rec = PcmAudioRecorder(
-            onAmplitude = { amp ->
-                runOnUiThread {
-                    if (!isFinishing && !isDestroyed && sessionGeneration == gen) {
-                        binding.radarView.updateAmplitude(amp)
-                    }
-                }
-            },
-            onError = { err ->
-                runOnUiThread {
-                    if (!isFinishing && !isDestroyed && sessionGeneration == gen && isListening) {
-                        stopListeningSession(resetUi = true)
-                        PmMessage.error(this, err.message ?: "录音采集失败")
-                    }
-                }
-            },
-        )
-        if (!rec.start()) return
-
-        recorder = rec
-        isListening = true
-        updateHistoryChrome(false)
-        binding.radarStageContainer.isVisible = true
-        binding.matchResultContainer.isVisible = false
-        binding.stateCardContainer.isVisible = false
-        binding.historyContainer.isVisible = false
-
-        binding.radarView.setListening(true)
-        binding.radarOrbIcon.setImageResource(R.drawable.ic_close_24dp)
-        binding.radarOrbLabel.text = "停止"
-        binding.radarStatusTitle.text = "正在聆听周围音乐 0.0s"
-        binding.radarStatusSubtitle.text = "第 3s 发起 Y 极速指纹，第 7.5s 启动双源深度匹配"
-        updateProbeChips(wyState = ProbeChipState.ACTIVE, kgState = ProbeChipState.IDLE)
-
-        val startedAt = SystemClock.elapsedRealtime()
-        var wyTriggered = false
-        var dualTriggered = false
-
-        sessionJob = lifecycleScope.launch {
-            while (isActive && isListening && sessionGeneration == gen) {
-                val elapsedSec = (SystemClock.elapsedRealtime() - startedAt) / 1000.0
-                binding.radarStatusTitle.text = String.format(Locale.US, "正在聆听周围音乐 %.1fs", elapsedSec)
-
-                if (!wyTriggered && elapsedSec >= 3.0) {
-                    wyTriggered = true
-                    val pcm = recorder?.snapshotBytes() ?: ByteArray(0)
-                    if (pcm.size >= PcmAudioRecorder.BYTES_PER_SEC) {
-                        binding.radarStatusSubtitle.text = "正在匹配 Y 极速指纹 · 同时继续采样 K..."
-                        updateProbeChips(wyState = ProbeChipState.ACTIVE, kgState = ProbeChipState.ACTIVE)
-                        wyMatchJob = launch {
-                            val res = runCatching { repository.matchPcm(pcm, "wy") }.getOrNull()
-                            if (sessionGeneration != gen || !isListening) return@launch
-                            absorbMatchResult(res)
-                            if (sessionWyTracks.isNotEmpty()) {
-                                binding.radarStatusSubtitle.text = "Y 已命中并列于候选区 · 正在继续匹配 K..."
-                                updateProbeChips(wyState = ProbeChipState.HIT, kgState = ProbeChipState.ACTIVE)
-                                renderPendingCandidates()
-                            } else {
-                                updateProbeChips(wyState = ProbeChipState.MISS, kgState = ProbeChipState.ACTIVE)
-                            }
-                        }
-                    }
-                }
-
-                if (!dualTriggered && elapsedSec >= 7.5) {
-                    dualTriggered = true
-                    val pcm = recorder?.snapshotBytes() ?: ByteArray(0)
-                    if (pcm.size >= PcmAudioRecorder.BYTES_PER_SEC) {
-                        val mode = if (sessionWyTracks.isNotEmpty()) "kg" else "dual"
-                        binding.radarStatusSubtitle.text = if (mode == "kg") {
-                            "Y 已命中 · 正在深度检索 K 源..."
-                        } else {
-                            "正在并发检索 Y + K 双源候选..."
-                        }
-                        updateProbeChips(
-                            wyState = if (sessionWyTracks.isNotEmpty()) ProbeChipState.HIT else ProbeChipState.ACTIVE,
-                            kgState = ProbeChipState.ACTIVE,
-                        )
-                        dualMatchJob = launch {
-                            val res = runCatching { repository.matchPcm(pcm, mode) }.getOrNull()
-                            if (sessionGeneration != gen || !isListening) return@launch
-                            absorbMatchResult(res)
-                            if (sessionKgTracks.isNotEmpty()) {
-                                // K 也匹配到了，双源完成，立即停下并展示完整结果
-                                finalizeRecognitionSession(gen)
-                            } else if (sessionWyTracks.isNotEmpty()) {
-                                binding.radarStatusSubtitle.text = "Y 已命中并列于候选区 · 继续补齐 K 采样..."
-                                updateProbeChips(wyState = ProbeChipState.HIT, kgState = ProbeChipState.ACTIVE)
-                                renderPendingCandidates()
-                            }
-                        }
-                    }
-                }
-
-                if (elapsedSec >= 10.5) {
-                    val finalPcm = recorder?.snapshotBytes() ?: ByteArray(0)
-                    recorder?.stop()
-                    recorder = null
-                    binding.radarStatusTitle.text = "正在汇总双源识别结果..."
-                    binding.radarStatusSubtitle.text = "等待 K 源最终匹配完成..."
-
-                    wyMatchJob?.join()
-                    dualMatchJob?.join()
-                    if (sessionGeneration != gen || !isListening) return@launch
-
-                    // 若 K 尚未命中，使用完整 10 秒采样做最后一次 K（或双源）匹配
-                    if (sessionKgTracks.isEmpty() && finalPcm.size >= PcmAudioRecorder.BYTES_PER_SEC) {
-                        val finalMode = if (sessionWyTracks.isNotEmpty()) "kg" else "dual"
-                        val finalRes = runCatching { repository.matchPcm(finalPcm, finalMode) }.getOrNull()
-                        if (sessionGeneration != gen || !isListening) return@launch
-                        absorbMatchResult(finalRes)
-                    }
-
-                    if (sessionWyTracks.isNotEmpty() || sessionKgTracks.isNotEmpty()) {
-                        finalizeRecognitionSession(gen)
-                    } else {
-                        stopListeningSession(resetUi = true)
-                        updateProbeChips(wyState = ProbeChipState.MISS, kgState = ProbeChipState.MISS)
-                        showUnmatchedCard()
-                    }
-                    return@launch
-                }
-
-                delay(100L)
-            }
-        }
-    }
-
-    private fun absorbMatchResult(result: AudioMatchResultDto?) {
-        if (result == null) return
-        val all = buildList {
-            result.primary?.let(::add)
-            addAll(result.candidates)
-        }
-        val wyList = all.filter { it.source.equals("wy", ignoreCase = true) }
-        val kgList = all.filter { it.source.equals("kg", ignoreCase = true) }
-        if (wyList.isNotEmpty()) {
-            sessionWyTracks = mergeUniqueTracks(sessionWyTracks + wyList)
-        }
-        if (kgList.isNotEmpty()) {
-            sessionKgTracks = mergeUniqueTracks(sessionKgTracks + kgList)
-        }
-    }
-
-    private fun mergeUniqueTracks(list: List<AudioMatchTrackDto>): List<AudioMatchTrackDto> {
-        val seen = LinkedHashSet<String>()
-        val out = ArrayList<AudioMatchTrackDto>(list.size)
-        for (item in list) {
-            val key = "${item.source.lowercase(Locale.US)}:${item.id}"
-            if (seen.add(key)) out.add(item)
-        }
-        return out
-    }
-
-    private fun buildMergedSessionCandidates(): List<AudioMatchTrackDto> {
-        val ordered = ArrayList<AudioMatchTrackDto>()
-        if (sessionWyTracks.isNotEmpty()) ordered.add(sessionWyTracks[0])
-        if (sessionKgTracks.isNotEmpty()) ordered.add(sessionKgTracks[0])
-        if (sessionWyTracks.size > 1) ordered.addAll(sessionWyTracks.drop(1))
-        if (sessionKgTracks.size > 1) ordered.addAll(sessionKgTracks.drop(1))
-        return mergeUniqueTracks(ordered)
-    }
-
-    private fun renderPendingCandidates() {
-        val merged = buildMergedSessionCandidates()
-        if (merged.isEmpty()) return
-        updateHistoryChrome(false)
-        binding.radarStageContainer.isVisible = true
-        binding.stateCardContainer.isVisible = false
-        binding.historyContainer.isVisible = false
-        binding.matchResultContainer.isVisible = true
-        binding.matchHeroCard.isVisible = false
-        binding.candidatesHeader.isVisible = true
-        binding.candidatesHeader.text = "已命中候选（${merged.size}）· 继续匹配 K 中"
-        candidateAdapter.submitCandidates(merged)
-    }
-
-    private fun finalizeRecognitionSession(gen: Long) {
-        if (sessionGeneration != gen) return
-        val merged = buildMergedSessionCandidates()
-        val primary = merged.firstOrNull() ?: return
-        stopListeningSession(resetUi = false)
-
-        currentPrimary = primary
-        currentCandidates = merged.drop(1)
-        val updatedHistory = repository.saveHitToHistory(primary)
-        renderHistoryItems(updatedHistory)
-
-        binding.radarView.setListening(false)
-        binding.radarOrbIcon.setImageResource(R.drawable.ic_microphone_24)
-        binding.radarOrbLabel.text = "重新识别"
-        binding.radarStatusTitle.text = "已为你找到这首歌"
-        binding.radarStatusSubtitle.text = "点击按钮可继续识别下一首"
-        updateProbeChips(
-            wyState = if (sessionWyTracks.isNotEmpty()) ProbeChipState.HIT else ProbeChipState.MISS,
-            kgState = if (sessionKgTracks.isNotEmpty()) ProbeChipState.HIT else ProbeChipState.MISS,
-        )
-
-        bindHeroResult(primary, currentCandidates)
-    }
-
-    private fun stopListeningSession(resetUi: Boolean) {
-        isListening = false
-        sessionJob?.cancel()
-        sessionJob = null
-        wyMatchJob?.cancel()
-        wyMatchJob = null
-        dualMatchJob?.cancel()
-        dualMatchJob = null
-        recorder?.stop()
-        recorder = null
-        if (resetUi) {
-            renderIdleState()
-        }
     }
 
     private fun bindHeroResult(primary: AudioMatchTrackDto, others: List<AudioMatchTrackDto>) {
@@ -552,32 +446,36 @@ class SongRecognitionActivity : BaseActivity() {
         binding.matchResultContainer.isVisible = true
         binding.matchHeroCard.isVisible = true
 
-        binding.heroTitle.text = primary.name
-        binding.heroArtist.text = listOf(primary.artist, primary.album)
-            .filter { it.isNotBlank() }
-            .joinToString(" · ")
-            .ifBlank { "未知歌手" }
+        val key = "${primary.source}:${primary.id}:${primary.startTimeMs}"
+        if (key != lastBoundPrimaryKey) {
+            lastBoundPrimaryKey = key
+            binding.heroTitle.text = primary.name
+            binding.heroArtist.text = listOf(primary.artist, primary.album)
+                .filter { it.isNotBlank() }
+                .joinToString(" · ")
+                .ifBlank { "未知歌手" }
 
-        val songInfo = primary.toSongInfo()
-        if (songInfo != null) {
-            SongSourceTagBinder.bind(binding.heroSourceTag, songInfo.type)
-            val coverData = SongCoverUrl.getSongCoverData(songInfo, SongCoverUrl.SIZE_LARGE)
-            binding.heroCover.load(coverData) {
-                placeholder(R.drawable.default_music_cover)
-                error(R.drawable.default_music_cover)
+            val songInfo = primary.toSongInfo()
+            if (songInfo != null) {
+                SongSourceTagBinder.bind(binding.heroSourceTag, songInfo.type)
+                val coverData = SongCoverUrl.getSongCoverData(songInfo, SongCoverUrl.SIZE_LARGE)
+                binding.heroCover.load(coverData) {
+                    placeholder(R.drawable.default_music_cover)
+                    error(R.drawable.default_music_cover)
+                }
+                updateHeroLoveIcon(songLoveManager.isSongInLoveList(songInfo))
+            } else {
+                binding.heroCover.setImageResource(R.drawable.default_music_cover)
+                updateHeroLoveIcon(false)
             }
-            updateHeroLoveIcon(songLoveManager.isSongInLoveList(songInfo))
-        } else {
-            binding.heroCover.setImageResource(R.drawable.default_music_cover)
-            updateHeroLoveIcon(false)
-        }
 
-        val offsetText = primary.formattedOffset()
-        if (offsetText != null) {
-            binding.heroOffsetBadge.isVisible = true
-            binding.heroOffsetBadge.text = "匹配于 $offsetText · 默认从头播放"
-        } else {
-            binding.heroOffsetBadge.isVisible = false
+            val offsetText = primary.formattedOffset()
+            if (offsetText != null) {
+                binding.heroOffsetBadge.isVisible = true
+                binding.heroOffsetBadge.text = "匹配于 $offsetText · 默认从头播放"
+            } else {
+                binding.heroOffsetBadge.isVisible = false
+            }
         }
 
         binding.candidatesHeader.isVisible = others.isNotEmpty()
@@ -628,8 +526,6 @@ class SongRecognitionActivity : BaseActivity() {
         binding.historyEmptyView.isVisible = items.isEmpty()
         historyAdapter.submitHistory(items)
     }
-
-    private enum class ProbeChipState { IDLE, ACTIVE, HIT, MISS }
 
     private fun updateProbeChips(wyState: ProbeChipState, kgState: ProbeChipState) {
         applyChipStyle(
