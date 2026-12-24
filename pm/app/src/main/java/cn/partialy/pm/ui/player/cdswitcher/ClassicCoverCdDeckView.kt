@@ -12,6 +12,7 @@ import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
+import android.os.Build
 import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.Gravity
@@ -21,6 +22,7 @@ import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewOutlineProvider
+import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.Interpolator
 import android.view.animation.LinearInterpolator
@@ -70,13 +72,17 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
 
     var onFocusSongChanged: ((queueIndex: Int, song: SongInfo, total: Int) -> Unit)? = null
     var onDragHintChanged: ((mode: DragHintMode) -> Unit)? = null
+    var onDeleteReadyChanged: ((ready: Boolean) -> Unit)? = null
     var onLaunchSwitchRequested: ((queueIndex: Int, song: SongInfo) -> Boolean)? = null
+    var onDeleteSongRequested: ((queueIndex: Int, song: SongInfo) -> Boolean)? = null
     var onSwitchBlocked: (() -> Unit)? = null
 
     private val density = resources.displayMetrics.density
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
     private val maxFlingVelocity = ViewConfiguration.get(context).scaledMaximumFlingVelocity.toFloat()
+    private val accelInterpolator = AccelerateInterpolator(1.8f)
     private val decelInterpolator = DecelerateInterpolator(2.6f)
+    private val shiftInInterpolator = DecelerateInterpolator(2.2f)
     private val flingInterpolator = Interpolator { t -> ClassicCdDeckMath.evaluateFlingEasing(t) }
     private val bounceInterpolator = OvershootInterpolator(1.35f)
 
@@ -92,17 +98,22 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
 
     private var discSizePx: Int = (146f * density).roundToInt()
     private var spacingPx: Float = 148f * density
+    private var bottomTravelExtensionPx: Int = (68f * density).roundToInt()
 
     private var deckPosition: Float = 0f
     private var lastReportedAnchorInt: Int = Int.MIN_VALUE
     private var centerDragY: Float = 0f
+    private var rightShiftInOffset: Float = 0f
     private var hideCenterForFlight: Boolean = false
     private var interactionLocked: Boolean = false
     private var hapticReadyTriggered: Boolean = false
+    private var deleteBottomReached: Boolean = false
     private var lastHapticTimeMs: Long = 0L
 
     private var deckAnimator: ValueAnimator? = null
     private var verticalAnimator: ValueAnimator? = null
+    private var deleteFlyAnimator: ValueAnimator? = null
+    private var shiftInAnimator: ValueAnimator? = null
     private var playingWaveAnimator: ValueAnimator? = null
     private var playingWaveProgress: Float = 0f
 
@@ -235,11 +246,36 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
         )
     }
 
+    fun setBottomTravelExtensionPx(extensionPx: Int) {
+        val safe = extensionPx.coerceAtLeast(0)
+        if (bottomTravelExtensionPx == safe) return
+        bottomTravelExtensionPx = safe
+    }
+
+    /** 计算居中唱片向下拉到底部时的最大行程，使唱片下缘刚好接触卡片/屏幕底部。 */
+    fun maxDownDragPx(): Float {
+        val deckH = height.takeIf { it > 0 }?.toFloat() ?: (176f * density)
+        val raw = (deckH - discSizePx) * 0.5f + bottomTravelExtensionPx - 6f * density
+        return raw.coerceIn(66f * density, 148f * density)
+    }
+
+    /** 触底时红色删除叉号在舞台容器中的建议顶部 Y 坐标（紧贴下拉后 CD 上方）。 */
+    fun computeDeleteBadgeTopY(badgeHeightPx: Int): Float {
+        val deckH = height.takeIf { it > 0 }?.toFloat() ?: (176f * density)
+        val scaledDiscRadius = discSizePx * 0.92f * 0.5f
+        val pulledDiscTopY = deckH * 0.5f + maxDownDragPx() - scaledDiscRadius
+        return (pulledDiscTopY - badgeHeightPx - 12f * density).coerceAtLeast(2f * density)
+    }
+
     fun resetDragImmediate() {
         cancelActiveGesture()
         verticalAnimator?.cancel()
         verticalAnimator = null
         centerDragY = 0f
+        if (deleteBottomReached) {
+            deleteBottomReached = false
+            onDeleteReadyChanged?.invoke(false)
+        }
         onDragHintChanged?.invoke(DragHintMode.HIDDEN)
         updateSlotsVisual(emitHaptic = false)
     }
@@ -261,9 +297,9 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
         super.onSizeChanged(w, h, oldw, oldh)
         if (w <= 0 || h <= 0) return
 
-        // 仅裁切左右边缘，上方留足 520dp 空间让居中唱片可完全跟手飞出卡片顶缘
+        // 仅裁切左右边缘，上方和下方留足溢出空间让居中唱片可完全跟手上抛飞出或向下飞出屏幕外
         val topOverflowPx = (520f * density).roundToInt()
-        val bottomOverflowPx = (180f * density).roundToInt()
+        val bottomOverflowPx = (420f * density).roundToInt()
         clipBounds = Rect(0, -topOverflowPx, w, h + bottomOverflowPx)
 
         val maxByHeight = (h - (22f * density)).roundToInt()
@@ -304,6 +340,10 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
                 downY = event.y
                 startDeckPos = deckPosition
                 hapticReadyTriggered = false
+                if (deleteBottomReached) {
+                    deleteBottomReached = false
+                    onDeleteReadyChanged?.invoke(false)
+                }
 
                 velocityTracker?.recycle()
                 velocityTracker = VelocityTracker.obtain().apply { addMovement(event) }
@@ -338,7 +378,23 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
                 } else if (gestureAxis == AXIS_VERTICAL) {
                     val focusIdx = currentFocusedIndex()
                     val isCurrent = focusIdx == playingIndex
-                    centerDragY = ClassicCdDeckMath.computeVerticalDragY(dy, isCurrent, density)
+                    val maxDown = maxDownDragPx()
+                    centerDragY = ClassicCdDeckMath.computeVerticalDragY(dy, isCurrent, density, maxDown)
+
+                    val atBottom = centerDragY > 0f &&
+                        ClassicCdDeckMath.isAtBottomForDelete(centerDragY, maxDown, density)
+                    if (atBottom != deleteBottomReached) {
+                        deleteBottomReached = atBottom
+                        if (atBottom) {
+                            val haptic = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                                HapticFeedbackConstants.CONFIRM
+                            } else {
+                                HapticFeedbackConstants.LONG_PRESS
+                            }
+                            performHapticFeedback(haptic)
+                        }
+                        onDeleteReadyChanged?.invoke(atBottom)
+                    }
 
                     val hintMode = when {
                         centerDragY >= -14f * density -> DragHintMode.HIDDEN
@@ -408,24 +464,39 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
                     AXIS_VERTICAL -> {
                         val focusIdx = currentFocusedIndex()
                         val isCurrent = focusIdx == playingIndex
-                        val launch = !cancelled &&
-                            focusIdx in songs.indices &&
-                            ClassicCdDeckMath.shouldLaunchThrow(centerDragY, vy, isCurrent, density)
+                        val wasAtBottom = deleteBottomReached
+                        if (deleteBottomReached) {
+                            deleteBottomReached = false
+                            onDeleteReadyChanged?.invoke(false)
+                        }
 
-                        if (launch) {
-                            val accepted = onLaunchSwitchRequested?.invoke(focusIdx, songs[focusIdx]) == true
+                        if (!cancelled && wasAtBottom && focusIdx in songs.indices) {
+                            onDragHintChanged?.invoke(DragHintMode.HIDDEN)
+                            val accepted = onDeleteSongRequested?.invoke(focusIdx, songs[focusIdx]) == true
                             if (!accepted) {
-                                onDragHintChanged?.invoke(DragHintMode.HIDDEN)
                                 onSwitchBlocked?.invoke()
                                 animateVerticalBack(bounce = true)
                             }
                         } else {
-                            onDragHintChanged?.invoke(DragHintMode.HIDDEN)
-                            val bounce = isCurrent && centerDragY < -12f * density
-                            if (bounce) {
-                                performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            val launch = !cancelled &&
+                                focusIdx in songs.indices &&
+                                ClassicCdDeckMath.shouldLaunchThrow(centerDragY, vy, isCurrent, density)
+
+                            if (launch) {
+                                val accepted = onLaunchSwitchRequested?.invoke(focusIdx, songs[focusIdx]) == true
+                                if (!accepted) {
+                                    onDragHintChanged?.invoke(DragHintMode.HIDDEN)
+                                    onSwitchBlocked?.invoke()
+                                    animateVerticalBack(bounce = true)
+                                }
+                            } else {
+                                onDragHintChanged?.invoke(DragHintMode.HIDDEN)
+                                val bounce = isCurrent && centerDragY < -12f * density
+                                if (bounce) {
+                                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                }
+                                animateVerticalBack(bounce = bounce)
                             }
-                            animateVerticalBack(bounce = bounce)
                         }
                     }
                 }
@@ -471,6 +542,130 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
                         deckPosition = targetInt.toFloat()
                         updateSlotsVisual(emitHaptic = false)
                     }
+                }
+            })
+            start()
+        }
+    }
+
+    /**
+     * 下拉触底删除动画：
+     * 1. 当前下拉到底部的 CD 顺势加速从底部飞出手机屏幕外；
+     * 2. 飞出后回调 [onFlyOutFinished] 执行队列移除，并在本视图内立即将右侧替补 CD 平滑滑入居中（左侧 CD 保持不动）。
+     */
+    fun playDeleteAndShiftIn(
+        deletedQueueIndex: Int,
+        onFlyOutFinished: () -> Unit,
+        onAllFinished: () -> Unit,
+    ) {
+        if (deletedQueueIndex !in songs.indices) {
+            onAllFinished()
+            return
+        }
+        interactionLocked = true
+        cancelActiveGesture()
+        verticalAnimator?.cancel()
+        verticalAnimator = null
+        deleteFlyAnimator?.cancel()
+        deleteFlyAnimator = null
+        shiftInAnimator?.cancel()
+        shiftInAnimator = null
+
+        val deckH = height.takeIf { it > 0 }?.toFloat() ?: (176f * density)
+        val flyOutTargetY = deckH + discSizePx + 140f * density
+
+        fun finishFlyOutAndShift() {
+            onFlyOutFinished()
+            if (deletedQueueIndex in songs.indices) {
+                val updated = songs.toMutableList().apply { removeAt(deletedQueueIndex) }
+                playingIndex = when {
+                    updated.isEmpty() -> -1
+                    deletedQueueIndex == playingIndex -> ClassicCdDeckMath.wrapIndex(deletedQueueIndex, updated.size)
+                    deletedQueueIndex < playingIndex -> playingIndex - 1
+                    else -> playingIndex
+                }
+                songs = updated
+            }
+            centerDragY = 0f
+
+            if (songs.isEmpty()) {
+                rightShiftInOffset = 0f
+                hideAllSlots()
+                interactionLocked = false
+                onAllFinished()
+                return
+            }
+
+            val nextFocus = ClassicCdDeckMath.wrapIndex(deletedQueueIndex, songs.size)
+            deckPosition = nextFocus.toFloat()
+            lastReportedAnchorInt = nextFocus
+            notifyFocusSong()
+
+            if (!ValueAnimator.areAnimatorsEnabled()) {
+                rightShiftInOffset = 0f
+                interactionLocked = false
+                updateSlotsVisual(emitHaptic = false)
+                onAllFinished()
+                return
+            }
+
+            // 右侧替补 CD 从 +1 位置平滑滑入 0 居中位，左侧 -1 位置保持静止
+            rightShiftInOffset = 1f
+            updateSlotsVisual(emitHaptic = false)
+            shiftInAnimator = ValueAnimator.ofFloat(1f, 0f).apply {
+                duration = DELETE_SHIFT_IN_DURATION_MS
+                interpolator = shiftInInterpolator
+                addUpdateListener {
+                    rightShiftInOffset = it.animatedValue as Float
+                    updateSlotsVisual(emitHaptic = false)
+                }
+                addListener(object : AnimatorListenerAdapter() {
+                    private var cancelled = false
+                    override fun onAnimationCancel(animation: Animator) {
+                        cancelled = true
+                    }
+                    override fun onAnimationEnd(animation: Animator) {
+                        if (shiftInAnimator === animation) shiftInAnimator = null
+                        rightShiftInOffset = 0f
+                        interactionLocked = false
+                        updateSlotsVisual(emitHaptic = false)
+                        if (!cancelled) {
+                            onAllFinished()
+                        }
+                    }
+                })
+                start()
+            }
+        }
+
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            finishFlyOutAndShift()
+            return
+        }
+
+        val startY = centerDragY
+        deleteFlyAnimator = ValueAnimator.ofFloat(startY, flyOutTargetY).apply {
+            duration = DELETE_FLY_OUT_DURATION_MS
+            interpolator = accelInterpolator
+            addUpdateListener {
+                centerDragY = it.animatedValue as Float
+                updateSlotsVisual(emitHaptic = false)
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                private var cancelled = false
+                override fun onAnimationCancel(animation: Animator) {
+                    cancelled = true
+                }
+                override fun onAnimationEnd(animation: Animator) {
+                    if (deleteFlyAnimator === animation) deleteFlyAnimator = null
+                    if (cancelled) {
+                        centerDragY = 0f
+                        rightShiftInOffset = 0f
+                        interactionLocked = false
+                        updateSlotsVisual(emitHaptic = false)
+                        return
+                    }
+                    finishFlyOutAndShift()
                 }
             })
             start()
@@ -548,11 +743,13 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
                 continue
             }
 
-            val rel = virtualIdx - deckPosition
+            val shift = if (slot.slotOffset >= 0) rightShiftInOffset else 0f
+            val rel = (virtualIdx - deckPosition) + shift
+            val effectiveDragY = if (rightShiftInOffset > 0f) 0f else centerDragY
             val transform = ClassicCdDeckMath.computeSlotTransform(
                 rel = rel,
                 isCenterSlot = isCenter,
-                centerDragY = centerDragY,
+                centerDragY = effectiveDragY,
                 spacingPx = spacingPx,
                 density = density,
             )
@@ -691,6 +888,11 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
         deckAnimator = null
         verticalAnimator?.cancel()
         verticalAnimator = null
+        deleteFlyAnimator?.cancel()
+        deleteFlyAnimator = null
+        shiftInAnimator?.cancel()
+        shiftInAnimator = null
+        rightShiftInOffset = 0f
         playingWaveAnimator?.cancel()
         playingWaveAnimator = null
     }
@@ -815,6 +1017,8 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
         private const val AXIS_HORIZONTAL = 1
         private const val AXIS_VERTICAL = 2
         private const val HAPTIC_MIN_INTERVAL_MS = 35L
+        private const val DELETE_FLY_OUT_DURATION_MS = 220L
+        private const val DELETE_SHIFT_IN_DURATION_MS = 300L
         private const val PLAYING_WAVE_DURATION_MS = 700L
         private const val MIN_BAR_RATIO = 0.36f
         private const val MAX_BAR_RATIO = 0.88f

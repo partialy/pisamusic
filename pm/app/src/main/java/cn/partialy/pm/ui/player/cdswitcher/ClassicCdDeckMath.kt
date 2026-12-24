@@ -88,8 +88,8 @@ internal object ClassicCdDeckMath {
                 // 向上拖拽跟手略微放大，贴近顶部 90% 封面 CD 尺度
                 scale *= 1f + ((-centerDragY) / (135f * density) * 0.16f).coerceAtMost(0.16f)
             } else {
-                // 向下拖拽仅轻柔压缩阻尼，松手回弹
-                scale *= 1f - ((centerDragY) / (90f * density) * 0.05f).coerceAtMost(0.05f)
+                // 向下拖拽至底部准备移除时轻柔微缩，视觉更利落
+                scale *= 1f - ((centerDragY) / (120f * density) * 0.08f).coerceAtMost(0.08f)
             }
         } else if (!isCenterSlot && upLiftProgress > 0f) {
             alpha *= 1f - upLiftProgress * 0.35f
@@ -115,19 +115,41 @@ internal object ClassicCdDeckMath {
         return intPart + dampedFrac
     }
 
-    /** 计算居中唱片纵向跟手位移（向下或当前正在播放曲目向上均施加橡胶阻尼）。 */
+    /**
+     * 计算居中唱片纵向跟手位移：
+     * - 向下拖拽：顺滑跟手直至卡片/屏幕底部（[maxDownDragPx]），触底停靠；
+     * - 当前正在播放曲目向上：施加橡胶阻尼不重复播放；
+     * - 非当前曲目向上：跟手拉起准备抛飞切歌。
+     */
     fun computeVerticalDragY(
         dyTotalPx: Float,
         isCurrentSong: Boolean,
         density: Float,
+        maxDownDragPx: Float = 96f * density,
     ): Float {
-        val dyDp = dyTotalPx / density.coerceAtLeast(1f)
-        val resultDp = when {
-            dyDp > 0f -> min(46f, dyDp.pow(0.78f) * 1.25f)
-            isCurrentSong -> -min(42f, (-dyDp).pow(0.72f) * 1.35f)
-            else -> (dyDp * 0.94f).coerceAtLeast(-175f)
+        val safeDensity = density.coerceAtLeast(1f)
+        if (dyTotalPx > 0f) {
+            val clampedMax = maxDownDragPx.coerceAtLeast(56f * safeDensity)
+            return (dyTotalPx * 0.92f).coerceAtMost(clampedMax)
         }
-        return resultDp * density
+        val dyDp = dyTotalPx / safeDensity
+        val resultDp = if (isCurrentSong) {
+            -min(42f, (-dyDp).pow(0.72f) * 1.35f)
+        } else {
+            (dyDp * 0.94f).coerceAtLeast(-175f)
+        }
+        return resultDp * safeDensity
+    }
+
+    /** 判定居中唱片是否已下拉接触底部（仅触底时显示红色删除叉号并允许松手移除）。 */
+    fun isAtBottomForDelete(
+        centerDragYPx: Float,
+        maxDownDragPx: Float,
+        density: Float,
+    ): Boolean {
+        val safeDensity = density.coerceAtLeast(1f)
+        val clampedMax = maxDownDragPx.coerceAtLeast(56f * safeDensity)
+        return centerDragYPx >= clampedMax - 4f * safeDensity
     }
 
     /**

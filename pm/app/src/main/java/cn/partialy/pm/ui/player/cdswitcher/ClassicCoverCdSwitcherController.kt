@@ -49,6 +49,7 @@ internal class ClassicCoverCdSwitcherController(
     private val canSwitchTrack: () -> Boolean,
     private val onCrossfadeCoverPreview: (Drawable, Long) -> Unit,
     private val onCommitSong: (SongInfo) -> Unit,
+    private val onRemoveSong: (deletedSong: SongInfo, wasPlaying: Boolean, replacementSong: SongInfo?) -> Unit,
     private val onSwitchDenied: () -> Unit,
     private val onVisibilityChanged: (Boolean) -> Unit = {},
 ) {
@@ -72,6 +73,8 @@ internal class ClassicCoverCdSwitcherController(
 
     private var sheetOpen = false
     private var flightRunning = false
+    private var deleteRunning = false
+    private var deleteBadgeVisible = false
     private var released = false
 
     private var sheetAnimator: ValueAnimator? = null
@@ -80,7 +83,7 @@ internal class ClassicCoverCdSwitcherController(
     private var lastRootHeightPx = 0
 
     val isOpen: Boolean
-        get() = sheetOpen || flightRunning
+        get() = sheetOpen || flightRunning || deleteRunning
 
     fun setup() {
         applyCardDimensions()
@@ -112,6 +115,12 @@ internal class ClassicCoverCdSwitcherController(
                 applyCardDimensions()
             }
         }
+        binding.classicCdFooter.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
+            val footerH = bottom - top
+            if (footerH > 0) {
+                binding.classicCdDeckView.setBottomTravelExtensionPx(footerH)
+            }
+        }
     }
 
     fun applyBottomInset(insetBottomPx: Int) {
@@ -133,12 +142,14 @@ internal class ClassicCoverCdSwitcherController(
         playingIndex = resolvePlayingIndex(newKeys, currentSongKey, fallbackIndex)
 
         if (songs.isEmpty()) {
-            if (sheetOpen) close(animated = false)
-            binding.classicCdDeckView.setQueueState(emptyList(), -1, resetFocusToPlaying = true)
+            if (!deleteRunning) {
+                if (sheetOpen) close(animated = false)
+                binding.classicCdDeckView.setQueueState(emptyList(), -1, resetFocusToPlaying = true)
+            }
             return
         }
 
-        if (sheetOpen) {
+        if (sheetOpen && !deleteRunning) {
             if (listChanged) {
                 binding.classicCdDeckView.setQueueState(songs, playingIndex, resetFocusToPlaying = false)
             } else {
@@ -172,6 +183,7 @@ internal class ClassicCoverCdSwitcherController(
         binding.classicCdDeckView.setQueueState(songs, playingIndex, resetFocusToPlaying = true)
         binding.classicCdDeckView.setOverlayVisible(true)
         updateHintPill(ClassicCoverCdDeckView.DragHintMode.HIDDEN, animated = false)
+        updateDeleteBadge(visible = false, animated = false)
 
         binding.root.visibility = View.VISIBLE
         binding.classicCdOutsideHit.visibility = View.VISIBLE
@@ -216,6 +228,7 @@ internal class ClassicCoverCdSwitcherController(
         sheetOpen = false
         binding.classicCdDeckView.setOverlayVisible(false)
         updateHintPill(ClassicCoverCdDeckView.DragHintMode.HIDDEN, animated = false)
+        updateDeleteBadge(visible = false, animated = false)
         binding.classicCdOutsideHit.visibility = View.GONE
         binding.classicCdDeckView.resetDragImmediate()
 
@@ -292,12 +305,95 @@ internal class ClassicCoverCdSwitcherController(
             updateHintPill(mode, animated = true)
         }
 
+        binding.classicCdDeckView.onDeleteReadyChanged = { ready ->
+            updateDeleteBadge(visible = ready, animated = true)
+        }
+
         binding.classicCdDeckView.onLaunchSwitchRequested = { queueIndex, song ->
             handleLaunchSwitchRequest(queueIndex, song)
         }
 
+        binding.classicCdDeckView.onDeleteSongRequested = { queueIndex, song ->
+            handleDeleteSongRequest(queueIndex, song)
+        }
+
         binding.classicCdDeckView.onSwitchBlocked = {
             onSwitchDenied()
+        }
+    }
+
+    private fun handleDeleteSongRequest(queueIndex: Int, song: SongInfo): Boolean {
+        if (released || flightRunning || deleteRunning || queueIndex !in songs.indices) return false
+        if (!canSwitchTrack()) return false
+
+        val wasPlaying = queueIndex == playingIndex
+        val replacementSong = if (songs.size > 1) {
+            songs[ClassicCdDeckMath.wrapIndex(queueIndex + 1, songs.size)]
+        } else {
+            null
+        }
+
+        deleteRunning = true
+        updateDeleteBadge(visible = false, animated = true)
+        updateHintPill(ClassicCoverCdDeckView.DragHintMode.HIDDEN, animated = false)
+
+        binding.classicCdDeckView.playDeleteAndShiftIn(
+            deletedQueueIndex = queueIndex,
+            onFlyOutFinished = {
+                if (!released) {
+                    onRemoveSong(song, wasPlaying, replacementSong)
+                }
+            },
+            onAllFinished = {
+                deleteRunning = false
+                if (released) return@playDeleteAndShiftIn
+                if (songs.isEmpty()) {
+                    if (sheetOpen) close(animated = true)
+                } else if (sheetOpen) {
+                    binding.classicCdDeckView.setQueueState(songs, playingIndex, resetFocusToPlaying = false)
+                }
+            },
+        )
+        return true
+    }
+
+    private fun updateDeleteBadge(visible: Boolean, animated: Boolean) {
+        if (deleteBadgeVisible == visible && animated) return
+        deleteBadgeVisible = visible
+        val badge = binding.classicCdDeleteBadge
+        badge.animate().cancel()
+
+        if (!visible) {
+            if (!animated || !ValueAnimator.areAnimatorsEnabled()) {
+                badge.alpha = 0f
+                badge.visibility = View.INVISIBLE
+            } else {
+                badge.animate()
+                    .alpha(0f)
+                    .setDuration(DELETE_BADGE_FADE_OUT_MS)
+                    .withEndAction {
+                        if (!deleteBadgeVisible) {
+                            badge.visibility = View.INVISIBLE
+                        }
+                    }
+                    .start()
+            }
+            return
+        }
+
+        val badgeH = badge.height.takeIf { it > 0 } ?: (34f * density).roundToInt()
+        badge.translationY = binding.classicCdDeckView.computeDeleteBadgeTopY(badgeH)
+        if (badge.visibility != View.VISIBLE) {
+            badge.alpha = 0f
+            badge.visibility = View.VISIBLE
+        }
+        if (!animated || !ValueAnimator.areAnimatorsEnabled()) {
+            badge.alpha = 1f
+        } else {
+            badge.animate()
+                .alpha(1f)
+                .setDuration(DELETE_BADGE_FADE_IN_MS)
+                .start()
         }
     }
 
@@ -527,6 +623,8 @@ internal class ClassicCoverCdSwitcherController(
         pendingCommitSongRunnable = null
         flightAnimator?.cancel()
         flightAnimator = null
+        deleteRunning = false
+        updateDeleteBadge(visible = false, animated = false)
         resetCoverImpactTransform()
         if (flightRunning) {
             flightRunning = false
@@ -697,5 +795,7 @@ internal class ClassicCoverCdSwitcherController(
         private const val COVER_CROSSFADE_DURATION_MS = 400L
         private const val EXTRACT_HOLD_DELAY_MS = 80L
         private const val EXTRACT_DURATION_MS = 500L
+        private const val DELETE_BADGE_FADE_IN_MS = 160L
+        private const val DELETE_BADGE_FADE_OUT_MS = 140L
     }
 }

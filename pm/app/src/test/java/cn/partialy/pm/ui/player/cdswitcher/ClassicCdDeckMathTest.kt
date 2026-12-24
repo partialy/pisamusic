@@ -51,13 +51,21 @@ class ClassicCdDeckMathTest {
     }
 
     @Test
-    fun verticalDragAndLaunch_blocksCurrentSongAndDownwardPull() {
+    fun verticalDragAndLaunch_blocksCurrentSongAndRequiresBottomForDelete() {
         val density = 3f
+        val maxDown = 96f * density
 
-        // 向下拖动：有阻尼且不触发抛飞
-        val downDrag = ClassicCdDeckMath.computeVerticalDragY(180f * density, isCurrentSong = false, density = density)
-        assertTrue(downDrag > 0f && downDrag <= 46f * density + 0.1f)
-        assertFalse(ClassicCdDeckMath.shouldLaunchThrow(downDrag, 0f, isCurrentSong = false, density = density))
+        // 向下拖动未到底部：不触发删除也不触发抛飞
+        val midDownDrag = ClassicCdDeckMath.computeVerticalDragY(50f * density, isCurrentSong = false, density = density, maxDownDragPx = maxDown)
+        assertTrue(midDownDrag > 0f && midDownDrag < maxDown)
+        assertFalse(ClassicCdDeckMath.isAtBottomForDelete(midDownDrag, maxDown, density))
+        assertFalse(ClassicCdDeckMath.shouldLaunchThrow(midDownDrag, 0f, isCurrentSong = false, density = density))
+
+        // 向下拉到底部：触底停靠并激活删除判定；拉离底部即取消
+        val bottomDownDrag = ClassicCdDeckMath.computeVerticalDragY(180f * density, isCurrentSong = false, density = density, maxDownDragPx = maxDown)
+        assertEquals(maxDown, bottomDownDrag, 0.1f)
+        assertTrue(ClassicCdDeckMath.isAtBottomForDelete(bottomDownDrag, maxDown, density))
+        assertFalse(ClassicCdDeckMath.isAtBottomForDelete(maxDown - 10f * density, maxDown, density))
 
         // 当前正在播放曲目向上拖动：受限于 42dp 阻尼且永不触发抛飞
         val currentUpDrag = ClassicCdDeckMath.computeVerticalDragY(-240f * density, isCurrentSong = true, density = density)

@@ -186,6 +186,7 @@ internal class ClassicPlayerFragment : Fragment(), PlayerPageHostFragment {
                     canSwitchTrack = ::canSwitchTrackFromCdSwitcher,
                     onCrossfadeCoverPreview = pages::crossfadeCoverPreview,
                     onCommitSong = ::commitCdSwitcherSongSelection,
+                    onRemoveSong = ::removeCdSwitcherSongSelection,
                     onSwitchDenied = {
                         PmMessage.warning(
                             activity,
@@ -536,6 +537,30 @@ internal class ClassicPlayerFragment : Fragment(), PlayerPageHostFragment {
             }
         } else {
             host.hostListenTogetherManager.requestPlaySong(song)
+        }
+    }
+
+    private fun removeCdSwitcherSongSelection(
+        deletedSong: SongInfo,
+        wasPlaying: Boolean,
+        replacementSong: SongInfo?,
+    ) {
+        val ltState = host.hostListenTogetherManager.state.value
+        if (ltState.enabled && ltState.room != null) {
+            val queueItemId = ltState.queue.items.firstOrNull {
+                it.song.toSongInfo()?.let(::songIdentityKey) == songIdentityKey(deletedSong)
+            }?.queueItemId
+            if (queueItemId != null) {
+                host.hostListenTogetherManager.requestRemoveQueueItem(queueItemId)
+            }
+            return
+        }
+        host.hostMusicController.removeFromPlayList(deletedSong)
+        if (wasPlaying && replacementSong != null) {
+            val currentKey = host.hostMusicController.currentSong.value?.let(::songIdentityKey)
+            if (currentKey != songIdentityKey(replacementSong)) {
+                host.hostListenTogetherManager.requestPlaySong(replacementSong)
+            }
         }
     }
 
