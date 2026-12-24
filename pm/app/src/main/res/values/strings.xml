@@ -1170,6 +1170,8 @@
     <string name="settings_playback_landscape_auto_immersive_summary">横屏自动隐藏控件</string>
     <string name="settings_playback_landscape_immersive_controls">沉浸式按钮</string>
     <string name="settings_playback_landscape_immersive_controls_summary">封面下方显示控制按钮</string>
+    <string name="settings_realistic_cd_player">拟真CD机</string>
+    <string name="settings_realistic_cd_player_summary">隐藏正在播放的CD</string>
     <string name="player_rotate_screen">切换横竖屏</string>
     <string name="settings_auto_next_no_source">无源自动下一曲</string>
     <string name="settings_auto_next_no_source_summary">无可用音源时自动跳过</string>
@@ -2152,4 +2154,5 @@
     <string name="classic_cd_switcher_hint_swipe_up">继续上滑切歌</string>
     <string name="classic_cd_switcher_hint_release">松手切歌 ↑</string>
     <string name="classic_cd_switcher_hint_playing">当前正在播放</string>
+    <string name="classic_cd_switcher_swap_failed">换碟未完成，请重试</string>
 </resources>

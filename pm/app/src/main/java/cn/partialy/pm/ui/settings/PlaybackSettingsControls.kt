@@ -76,6 +76,16 @@ internal class PlaybackSettingsControls(
         if (!includePlayerInterfaceStyle || !isAppleMusic) {
             add(
                 SubSettingsItem.Switch(
+                    id = REALISTIC_CD_PLAYER,
+                    title = context.getString(R.string.settings_realistic_cd_player),
+                    summary = context.getString(R.string.settings_realistic_cd_player_summary),
+                    checked = SettingsPrefs.isRealisticCdPlayerEnabled(context),
+                    iconRes = R.drawable.ic_settings_player_v2,
+                    iconTone = SettingsTone.VIOLET,
+                ),
+            )
+            add(
+                SubSettingsItem.Switch(
                     id = LANDSCAPE_AUTO_IMMERSIVE,
                     title = context.getString(R.string.settings_playback_landscape_auto_immersive),
                     summary = context.getString(R.string.settings_playback_landscape_auto_immersive_summary),
@@ -110,6 +120,7 @@ internal class PlaybackSettingsControls(
     fun setSwitch(item: SubSettingsItem.Switch, checked: Boolean) {
         when (item.id) {
             APPLE_SIDE_TRANSPORT_BUTTONS -> SettingsPrefs.setAppleMusicSideTransportButtonsEnabled(context, !checked)
+            REALISTIC_CD_PLAYER -> SettingsPrefs.setRealisticCdPlayerEnabled(context, checked)
             KEEP_SCREEN_ON -> SettingsPrefs.setPlayerKeepScreenOnEnabled(context, checked)
             LANDSCAPE_AUTO_IMMERSIVE -> SettingsPrefs.setPlayerLandscapeAutoImmersiveEnabled(context, checked)
             LANDSCAPE_IMMERSIVE_CONTROLS -> SettingsPrefs.setPlayerLandscapeImmersiveControlsEnabled(context, checked)
@@ -211,6 +222,7 @@ internal class PlaybackSettingsControls(
     companion object {
         const val PLAYER_INTERFACE_STYLE = "player_interface_style"
         const val APPLE_SIDE_TRANSPORT_BUTTONS = "apple_music_side_transport_buttons"
+        const val REALISTIC_CD_PLAYER = "realistic_cd_player"
         const val KEEP_SCREEN_ON = "keep_screen_on"
         const val LANDSCAPE_AUTO_IMMERSIVE = "landscape_auto_immersive"
         const val LANDSCAPE_IMMERSIVE_CONTROLS = "landscape_immersive_controls"

@@ -51,6 +51,12 @@ import kotlinx.coroutines.withContext
  * 经典/焕新主题播放页 Fragment：完整承接既有经典与横屏沉浸式播放体验。
  */
 internal class ClassicPlayerFragment : Fragment(), PlayerPageHostFragment {
+    private data class CdQueueSnapshot(
+        val songs: List<SongInfo>,
+        val currentKey: String?,
+        val currentIndex: Int,
+        val queueItemIds: List<String>? = null,
+    )
 
     private val host: PlayerHostBridge
         get() = requireActivity() as PlayerHostBridge
@@ -186,6 +192,7 @@ internal class ClassicPlayerFragment : Fragment(), PlayerPageHostFragment {
                     canSwitchTrack = ::canSwitchTrackFromCdSwitcher,
                     onCrossfadeCoverPreview = pages::crossfadeCoverPreview,
                     onCommitSong = ::commitCdSwitcherSongSelection,
+                    onSwapAndPlay = host.hostListenTogetherManager::requestSwapAndPlayCd,
                     onRemoveSong = ::removeCdSwitcherSongSelection,
                     onSwitchDenied = {
                         PmMessage.warning(
@@ -193,6 +200,7 @@ internal class ClassicPlayerFragment : Fragment(), PlayerPageHostFragment {
                             getString(R.string.player_apple_music_gallery_no_permission),
                         )
                     },
+                    onSwapFailed = { PmMessage.warning(activity, getString(R.string.classic_cd_switcher_swap_failed)) },
                     onVisibilityChanged = { visible ->
                         landscapeImmersiveController?.onOverlayBlockingChanged(visible || hasAnyBlockingOverlay())
                     },
@@ -404,6 +412,7 @@ internal class ClassicPlayerFragment : Fragment(), PlayerPageHostFragment {
                     if (musicController.currentSong.value?.let(::songIdentityKey) != songKey ||
                         (song.type == SongType.LOCAL && localMediaCovers.version(song.id) != coverVersion)
                     ) return@collectLatest
+                    cdSwitcherController?.onCurrentSongBinding(displaySong)
                     pages.bindSong(displaySong)
                     themeController.bindSong(
                         songKey = if (song.type == SongType.LOCAL) "$songKey:cover:$coverVersion" else songKey,
@@ -433,14 +442,19 @@ internal class ClassicPlayerFragment : Fragment(), PlayerPageHostFragment {
                     musicController.currentSong,
                     host.hostListenTogetherManager.state,
                 ) { playList, currentIdx, currentSong, ltState ->
-                    val queueSongs = if (ltState.enabled && ltState.room != null) {
-                        ltState.queue.items.mapNotNull { it.song.toSongInfo() }
+                    if (ltState.enabled && ltState.room != null) {
+                        val queueItems = ltState.queue.items.mapNotNull { item ->
+                            item.song.toSongInfo()?.let { item.queueItemId to it }
+                        }
+                        val roomIndex = queueItems.indexOfFirst { it.first == ltState.queue.currentItemId }
+                        val roomSongKey = queueItems.getOrNull(roomIndex)?.second?.let(::songIdentityKey)
+                        CdQueueSnapshot(queueItems.map { it.second }, roomSongKey ?: currentSong?.let(::songIdentityKey),
+                            roomIndex, queueItems.map { it.first })
                     } else {
-                        playList
+                        CdQueueSnapshot(playList, currentSong?.let(::songIdentityKey), currentIdx)
                     }
-                    Triple(queueSongs, currentSong?.let(::songIdentityKey), currentIdx)
-                }.collect { (queueSongs, currentKey, currentIdx) ->
-                    switcher.submitQueue(queueSongs, currentKey, currentIdx)
+                }.collect { snapshot ->
+                    switcher.submitQueue(snapshot.songs, snapshot.currentKey, snapshot.currentIndex, snapshot.queueItemIds)
                 }
             }
             viewLifecycleOwner.lifecycleScope.launch {
@@ -544,11 +558,13 @@ internal class ClassicPlayerFragment : Fragment(), PlayerPageHostFragment {
         deletedSong: SongInfo,
         wasPlaying: Boolean,
         replacementSong: SongInfo?,
+        selectedQueueItemId: String?,
     ) {
         val ltState = host.hostListenTogetherManager.state.value
         if (ltState.enabled && ltState.room != null) {
             val queueItemId = ltState.queue.items.firstOrNull {
-                it.song.toSongInfo()?.let(::songIdentityKey) == songIdentityKey(deletedSong)
+                (selectedQueueItemId == null || selectedQueueItemId == it.queueItemId) &&
+                    it.song.toSongInfo()?.let(::songIdentityKey) == songIdentityKey(deletedSong)
             }?.queueItemId
             if (queueItemId != null) {
                 host.hostListenTogetherManager.requestRemoveQueueItem(queueItemId)

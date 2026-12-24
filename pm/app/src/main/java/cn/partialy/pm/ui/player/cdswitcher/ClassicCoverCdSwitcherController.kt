@@ -49,8 +49,10 @@ internal class ClassicCoverCdSwitcherController(
     private val canSwitchTrack: () -> Boolean,
     private val onCrossfadeCoverPreview: (Drawable, Long) -> Unit,
     private val onCommitSong: (SongInfo) -> Unit,
-    private val onRemoveSong: (deletedSong: SongInfo, wasPlaying: Boolean, replacementSong: SongInfo?) -> Unit,
+    private val onSwapAndPlay: (SongInfo, SongInfo, String?, String?, (Boolean) -> Unit) -> Boolean,
+    private val onRemoveSong: (deletedSong: SongInfo, wasPlaying: Boolean, replacementSong: SongInfo?, queueItemId: String?) -> Unit,
     private val onSwitchDenied: () -> Unit,
+    private val onSwapFailed: () -> Unit,
     private val onVisibilityChanged: (Boolean) -> Unit = {},
 ) {
     private val context = binding.root.context
@@ -60,6 +62,7 @@ internal class ClassicCoverCdSwitcherController(
     private val flightInterpolator = PathInterpolator(0.22f, 0.68f, 0.36f, 1f)
     private val flyingBaseElevationPx = 14f * density
     private val artworkLoader = ClassicCdArtworkLoader(context, localMediaCovers)
+    private val ejection = ClassicCdEjectionAnimation(binding.classicCdEjectedDisc, binding.root)
 
     private val baseFooterBottomPadPx = (18f * density).roundToInt()
     private var bottomInsetPx = 0
@@ -67,7 +70,10 @@ internal class ClassicCoverCdSwitcherController(
 
     private var songs: List<SongInfo> = emptyList()
     private var songKeys: List<String> = emptyList()
+    private var queueItemIds: List<String>? = null
     private var playingIndex: Int = -1
+    private var deckSongs: List<SongInfo> = emptyList()
+    private var realistic = false
     private var autoClose: Boolean = SettingsPrefs.isClassicCdSwitcherAutoClose(context)
     private var currentHintMode = ClassicCoverCdDeckView.DragHintMode.HIDDEN
 
@@ -80,7 +86,28 @@ internal class ClassicCoverCdSwitcherController(
     private var sheetAnimator: ValueAnimator? = null
     private var flightAnimator: ValueAnimator? = null
     private var pendingCommitSongRunnable: Runnable? = null
+    private var swapTimeout: Runnable? = null
+    private var swapFlight: SwapFlight? = null
     private var lastRootHeightPx = 0
+
+    private class SwapFlight(
+        val oldSong: SongInfo,
+        val launch: ClassicCoverCdDeckView.FlightLaunchInfo,
+        val originalKeys: List<String>,
+        val expectedKeys: List<String>,
+        val destination: ClassicCoverCdDeckView.FlightLaunchInfo,
+        val currentQueueItemId: String?,
+        val targetQueueItemId: String?,
+    ) {
+        var ejectionStarted = false
+        var ejectionDone = false
+        var requested = false
+        var confirmed = false
+        var completionStarted = false
+        var stageDone = false
+        var returnDone = false
+        var previewApplied = false
+    }
 
     val isOpen: Boolean
         get() = sheetOpen || flightRunning || deleteRunning
@@ -133,13 +160,27 @@ internal class ClassicCoverCdSwitcherController(
         newSongs: List<SongInfo>,
         currentSongKey: String?,
         fallbackIndex: Int,
+        newQueueItemIds: List<String>? = null,
     ) {
         if (released) return
-        val newKeys = newSongs.map(::songIdentityKey)
+        val identityKeys = newSongs.map(::songIdentityKey)
+        val newKeys = newQueueItemIds ?: identityKeys
         val listChanged = newKeys != songKeys
         songs = newSongs
         songKeys = newKeys
-        playingIndex = resolvePlayingIndex(newKeys, currentSongKey, fallbackIndex)
+        queueItemIds = newQueueItemIds
+        playingIndex = resolvePlayingIndex(identityKeys, currentSongKey, fallbackIndex)
+
+        swapFlight?.let { swap ->
+            if (swap.requested && !swap.completionStarted &&
+                newKeys == swap.expectedKeys && currentSongKey == songIdentityKey(swap.launch.song) &&
+                (swap.targetQueueItemId == null || newKeys.getOrNull(playingIndex) == swap.targetQueueItemId)
+            ) {
+                swap.confirmed = true
+                completeSwapWhenReady(swap)
+            }
+            return
+        }
 
         if (songs.isEmpty()) {
             if (!deleteRunning) {
@@ -150,7 +191,9 @@ internal class ClassicCoverCdSwitcherController(
         }
 
         if (sheetOpen && !deleteRunning) {
-            if (listChanged) {
+            if (realistic) {
+                refreshRealisticDeck()
+            } else if (listChanged) {
                 binding.classicCdDeckView.setQueueState(songs, playingIndex, resetFocusToPlaying = false)
             } else {
                 binding.classicCdDeckView.updatePlayingIndex(playingIndex)
@@ -168,6 +211,14 @@ internal class ClassicCoverCdSwitcherController(
         binding.classicCdDeckView.setPlaybackPlaying(isPlaying)
     }
 
+    fun onCurrentSongBinding(song: SongInfo) {
+        val swap = swapFlight ?: return
+        if (swap.requested && !swap.previewApplied && songIdentityKey(song) == songIdentityKey(swap.launch.song)) {
+            swap.previewApplied = true
+            previewCover(swap.launch)
+        }
+    }
+
     /** 长按经典封面时调用；队列为空或动画进行中时忽略。 */
     fun open(): Boolean {
         if (released || songs.isEmpty()) return false
@@ -175,12 +226,15 @@ internal class ClassicCoverCdSwitcherController(
         if (sheetOpen) return true
 
         sheetOpen = true
+        realistic = SettingsPrefs.isRealisticCdPlayerEnabled(context)
+        binding.classicCdDeckView.setRealisticPresentation(realistic)
         autoClose = SettingsPrefs.isClassicCdSwitcherAutoClose(context)
         binding.classicCdAutoCloseSwitch.isChecked = autoClose
 
         binding.classicCdDeckView.setInteractionLocked(false)
         binding.classicCdDeckView.setCenterSlotHiddenForFlight(false)
-        binding.classicCdDeckView.setQueueState(songs, playingIndex, resetFocusToPlaying = true)
+        if (realistic) refreshRealisticDeck(resetFocus = true)
+        else binding.classicCdDeckView.setQueueState(songs, playingIndex, resetFocusToPlaying = true)
         binding.classicCdDeckView.setOverlayVisible(true)
         updateHintPill(ClassicCoverCdDeckView.DragHintMode.HIDDEN, animated = false)
         updateDeleteBadge(visible = false, animated = false)
@@ -226,6 +280,11 @@ internal class ClassicCoverCdSwitcherController(
     fun close(animated: Boolean = true) {
         if (!sheetOpen) return
         sheetOpen = false
+        swapFlight?.takeIf { it.completionStarted }?.let { swap ->
+            ejection.clear()
+            swap.returnDone = true
+            finishSwapIfComplete(swap)
+        }
         binding.classicCdDeckView.setOverlayVisible(false)
         updateHintPill(ClassicCoverCdDeckView.DragHintMode.HIDDEN, animated = false)
         updateDeleteBadge(visible = false, animated = false)
@@ -290,6 +349,7 @@ internal class ClassicCoverCdSwitcherController(
         sheetOpen = false
         binding.classicCdDeckView.release()
         binding.classicCdFlyingDisc.clearArtwork()
+        ejection.clear()
         artworkLoader.clear()
         binding.root.visibility = View.GONE
     }
@@ -323,12 +383,14 @@ internal class ClassicCoverCdSwitcherController(
     }
 
     private fun handleDeleteSongRequest(queueIndex: Int, song: SongInfo): Boolean {
-        if (released || flightRunning || deleteRunning || queueIndex !in songs.indices) return false
+        val actualIndex = resolveDeckQueueIndex(queueIndex)
+        if (released || flightRunning || deleteRunning || actualIndex !in songs.indices) return false
         if (!canSwitchTrack()) return false
+        val queueItemId = queueItemIds?.getOrNull(actualIndex)
 
-        val wasPlaying = queueIndex == playingIndex
+        val wasPlaying = actualIndex == playingIndex
         val replacementSong = if (songs.size > 1) {
-            songs[ClassicCdDeckMath.wrapIndex(queueIndex + 1, songs.size)]
+            songs[ClassicCdDeckMath.wrapIndex(actualIndex + 1, songs.size)]
         } else {
             null
         }
@@ -341,7 +403,7 @@ internal class ClassicCoverCdSwitcherController(
             deletedQueueIndex = queueIndex,
             onFlyOutFinished = {
                 if (!released) {
-                    onRemoveSong(song, wasPlaying, replacementSong)
+                    onRemoveSong(song, wasPlaying, replacementSong, queueItemId)
                 }
             },
             onAllFinished = {
@@ -349,6 +411,8 @@ internal class ClassicCoverCdSwitcherController(
                 if (released) return@playDeleteAndShiftIn
                 if (songs.isEmpty()) {
                     if (sheetOpen) close(animated = true)
+                } else if (sheetOpen && realistic) {
+                    refreshRealisticDeck()
                 } else if (sheetOpen) {
                     binding.classicCdDeckView.setQueueState(songs, playingIndex, resetFocusToPlaying = false)
                 }
@@ -398,13 +462,26 @@ internal class ClassicCoverCdSwitcherController(
     }
 
     private fun handleLaunchSwitchRequest(queueIndex: Int, song: SongInfo): Boolean {
-        if (released || flightRunning || queueIndex !in songs.indices) return false
-        if (queueIndex == playingIndex) return false
+        val actualIndex = resolveDeckQueueIndex(queueIndex)
+        if (released || flightRunning || deleteRunning || actualIndex !in songs.indices) return false
+        if (actualIndex == playingIndex) return false
         if (!canSwitchTrack()) return false
 
         val launchInfo = binding.classicCdDeckView.captureCenterFlightLaunchInfo(binding.root)
             ?: return false
 
+        if (realistic) {
+            val current = songs.getOrNull(playingIndex) ?: return false
+            binding.classicCdDeckView.resetDragImmediate()
+            val destination = binding.classicCdDeckView.captureCenterFlightLaunchInfo(binding.root) ?: return false
+            val expected = songKeys.toMutableList().apply {
+                val oldKey = this[playingIndex]
+                this[playingIndex] = this[actualIndex]
+                this[actualIndex] = oldKey
+            }
+            swapFlight = SwapFlight(current, launchInfo, songKeys, expected, destination,
+                queueItemIds?.getOrNull(playingIndex), queueItemIds?.getOrNull(actualIndex))
+        }
         startFlightSwitchAnimation(launchInfo)
         return true
     }
@@ -426,6 +503,19 @@ internal class ClassicCoverCdSwitcherController(
         val targetDiameter = compactDisc.width
             .takeIf { it > 0 }
             ?: (coverImage.width * 0.90f).roundToInt().coerceAtLeast((156f * density).roundToInt())
+
+        val swap = swapFlight
+        val oldArtwork = compactDisc.snapshotArtwork()
+        fun ejectOldDisc() {
+            if (swap == null || swap.ejectionStarted) return
+            swap.ejectionStarted = true
+            ejection.eject(oldArtwork, coverImage, targetX, targetY, targetDiameter) {
+                if (swapFlight === swap) {
+                    swap.ejectionDone = true
+                    completeSwapWhenReady(swap)
+                }
+            }
+        }
 
         val flying = binding.classicCdFlyingDisc
         flying.updateLayoutParams {
@@ -467,9 +557,14 @@ internal class ClassicCoverCdSwitcherController(
         coverStage.setSongChangeAnimationSuppressed(true)
 
         if (!ValueAnimator.areAnimatorsEnabled()) {
-            commitSongAndPreviewCover(launch)
             flying.visibility = View.GONE
             flying.clearArtwork()
+            if (swap != null) {
+                swap.ejectionDone = true
+                requestRealisticSwap(swap)
+                return
+            }
+            commitSongAndPreviewCover(launch)
             coverStage.markExternalSongChangeCompleted()
             coverStage.setSongChangeAnimationSuppressed(false)
             finishFlightState()
@@ -517,6 +612,9 @@ internal class ClassicCoverCdSwitcherController(
                     swallowHapticTriggered = true
                     coverStage.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                 }
+                if (penetration >= SWALLOW_START_RATIO && coverStage.currentCloseProgress() >= 0.995f) {
+                    ejectOldDisc()
+                }
 
                 // 使用余弦半波 (1 - cos(u * π)) / 2：起点、峰值、终点三处导数均为 0，缩放圆润优雅不闪烁
                 val impactFactor = when {
@@ -556,6 +654,12 @@ internal class ClassicCoverCdSwitcherController(
                     resetCoverImpactTransform()
                     if (cancelled || released) return
 
+                    if (swap != null) {
+                        ejectOldDisc()
+                        requestRealisticSwap(swap)
+                        return
+                    }
+
                     // 阶段 2：CD 完全进入且封面缩回原位后，再平滑淡入切换封面并右侧滑出新 CD
                     commitSongAndPreviewCover(launch)
                     coverStage.markExternalSongChangeCompleted()
@@ -590,13 +694,7 @@ internal class ClassicCoverCdSwitcherController(
         playingIndex = launch.queueIndex
         binding.classicCdDeckView.updatePlayingIndex(playingIndex)
 
-        // 先通过 SongCoverRequestBinder 发起统一平滑淡入，避免与后续 Coil 高清回调冲突重启过渡
-        val targetBitmap = launch.bitmap
-        if (targetBitmap != null) {
-            val nextDrawable = BitmapDrawable(context.resources, targetBitmap)
-            onCrossfadeCoverPreview(nextDrawable, COVER_CROSSFADE_DURATION_MS)
-            compactDisc.setArtworkWithTint(targetBitmap, launch.tint)
-        }
+        previewCover(launch)
 
         // 将切歌提交放到下一帧，避免与封面淡入首帧争抢主线程导致起手掉帧
         pendingCommitSongRunnable?.let { binding.root.removeCallbacks(it) }
@@ -610,6 +708,104 @@ internal class ClassicCoverCdSwitcherController(
         binding.root.post(commitRunnable)
     }
 
+    private fun previewCover(launch: ClassicCoverCdDeckView.FlightLaunchInfo) {
+        // 先通过 SongCoverRequestBinder 发起统一平滑淡入，避免与后续 Coil 高清回调冲突重启过渡
+        val targetBitmap = launch.bitmap
+        if (targetBitmap != null) {
+            val nextDrawable = BitmapDrawable(context.resources, targetBitmap)
+            onCrossfadeCoverPreview(nextDrawable, COVER_CROSSFADE_DURATION_MS)
+            compactDisc.setArtworkWithTint(targetBitmap, launch.tint)
+        }
+    }
+
+    private fun requestRealisticSwap(swap: SwapFlight) {
+        if (swapFlight !== swap || released) return
+        if (songKeys != swap.originalKeys || songs.getOrNull(playingIndex)?.let(::songIdentityKey) != songIdentityKey(swap.oldSong) ||
+            (swap.currentQueueItemId != null && queueItemIds?.getOrNull(playingIndex) != swap.currentQueueItemId)
+        ) {
+            beginSwapCompletion(swap, success = false)
+            return
+        }
+        swap.requested = true
+        val timeout = Runnable {
+            if (swapFlight === swap && !swap.confirmed) beginSwapCompletion(swap, success = false)
+        }
+        swapTimeout = timeout
+        binding.root.postDelayed(timeout, SWAP_CONFIRM_TIMEOUT_MS)
+        val accepted = onSwapAndPlay(swap.oldSong, swap.launch.song, swap.currentQueueItemId, swap.targetQueueItemId) { success ->
+            if (!success && swapFlight === swap && !swap.confirmed) beginSwapCompletion(swap, success = false)
+        }
+        if (!accepted && swapFlight === swap) beginSwapCompletion(swap, success = false)
+    }
+
+    private fun completeSwapWhenReady(swap: SwapFlight) {
+        if (swap.confirmed && swap.ejectionDone) beginSwapCompletion(swap, success = true)
+    }
+
+    private fun beginSwapCompletion(swap: SwapFlight, success: Boolean) {
+        if (swapFlight !== swap || swap.completionStarted || released) return
+        swap.completionStarted = true
+        swapTimeout?.let(binding.root::removeCallbacks)
+        swapTimeout = null
+        if (success && !swap.previewApplied && swap.launch.bitmap != null) {
+            compactDisc.setArtworkWithTint(swap.launch.bitmap, swap.launch.tint)
+        }
+        if (success && sheetOpen) {
+            refreshRealisticDeck(preferredIndex = swap.launch.queueIndex)
+            binding.classicCdDeckView.setCenterSlotHiddenForFlight(true)
+        }
+
+        if (success && sheetOpen && ValueAnimator.areAnimatorsEnabled()) {
+            ejection.returnToDeck(swap.destination) {
+                if (swapFlight === swap) {
+                    swap.returnDone = true
+                    binding.classicCdDeckView.setCenterSlotHiddenForFlight(false)
+                    finishSwapIfComplete(swap)
+                }
+            }
+        } else {
+            ejection.clear()
+            swap.returnDone = true
+        }
+        if (!success) onSwapFailed()
+        coverStage.markExternalSongChangeCompleted()
+        coverStage.animateOpenFromCenter(EXTRACT_DURATION_MS, EXTRACT_HOLD_DELAY_MS) {
+            if (swapFlight === swap) {
+                swap.stageDone = true
+                finishSwapIfComplete(swap)
+            }
+        }
+    }
+
+    private fun finishSwapIfComplete(swap: SwapFlight) {
+        if (swapFlight !== swap || !swap.stageDone || !swap.returnDone) return
+        swapFlight = null
+        coverStage.markExternalSongChangeCompleted()
+        coverStage.setSongChangeAnimationSuppressed(false)
+        if (sheetOpen) refreshRealisticDeck(preferredIndex = swap.launch.queueIndex)
+        finishFlightState()
+    }
+
+    private fun resolveDeckQueueIndex(deckIndex: Int): Int =
+        if (realistic && playingIndex >= 0 && deckIndex >= playingIndex) deckIndex + 1 else deckIndex
+
+    private fun refreshRealisticDeck(resetFocus: Boolean = false, preferredIndex: Int? = null) {
+        val deck = binding.classicCdDeckView
+        val oldFocus = deckSongs.getOrNull(deck.currentFocusedIndex())
+        val newSongs = songs.filterIndexed { index, _ -> index != playingIndex }
+        val focusKey = oldFocus.takeUnless { resetFocus }?.let(::songIdentityKey)
+        val focusIndex = preferredIndex ?: newSongs.indexOfFirst { songIdentityKey(it) == focusKey }
+            .takeIf { it >= 0 } ?: playingIndex.coerceIn(0, newSongs.lastIndex.coerceAtLeast(0))
+        val shouldFocus = resetFocus || preferredIndex != null || deckSongs != newSongs
+        deckSongs = newSongs
+        deck.setQueueState(newSongs, -1, resetFocusToPlaying = shouldFocus, focusIndex = focusIndex)
+        if (newSongs.isEmpty()) {
+            binding.classicCdCursor.text = ""
+            binding.classicCdSongTitle.setText(R.string.playlist_empty_hint)
+            binding.classicCdSongArtist.text = ""
+        }
+    }
+
     private fun finishFlightState() {
         flightRunning = false
         binding.classicCdDeckView.setCenterSlotHiddenForFlight(false)
@@ -619,6 +815,10 @@ internal class ClassicCoverCdSwitcherController(
     }
 
     private fun cancelFlightAndRestoreStage() {
+        swapTimeout?.let(binding.root::removeCallbacks)
+        swapTimeout = null
+        swapFlight = null
+        ejection.clear()
         pendingCommitSongRunnable?.let { binding.root.removeCallbacks(it) }
         pendingCommitSongRunnable = null
         flightAnimator?.cancel()
@@ -635,6 +835,7 @@ internal class ClassicCoverCdSwitcherController(
             coverStage.resetTransition()
             binding.classicCdDeckView.setCenterSlotHiddenForFlight(false)
             binding.classicCdDeckView.setInteractionLocked(false)
+            if (sheetOpen && realistic) refreshRealisticDeck()
             hideRootIfIdle()
         }
     }
@@ -777,6 +978,7 @@ internal class ClassicCoverCdSwitcherController(
     ): Int {
         if (keys.isEmpty()) return -1
         if (currentSongKey != null) {
+            if (keys.getOrNull(fallbackIndex) == currentSongKey) return fallbackIndex
             val matched = keys.indexOf(currentSongKey)
             if (matched >= 0) return matched
         }
@@ -797,5 +999,6 @@ internal class ClassicCoverCdSwitcherController(
         private const val EXTRACT_DURATION_MS = 500L
         private const val DELETE_BADGE_FADE_IN_MS = 160L
         private const val DELETE_BADGE_FADE_OUT_MS = 140L
+        private const val SWAP_CONFIRM_TIMEOUT_MS = 8_000L
     }
 }

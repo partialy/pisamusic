@@ -82,6 +82,8 @@ class CompactDiscView @JvmOverloads constructor(
         invalidate()
     }
 
+    internal fun snapshotArtwork() = renderer.snapshotArtwork()
+
     fun setPlayback(playing: Boolean) { this.playing = playing; updateFrames() }
     fun setActive(active: Boolean) { this.active = active; updateFrames() }
     private fun canAnimate() = active && playing && isAttachedToWindow && isShown && ValueAnimator.areAnimatorsEnabled()

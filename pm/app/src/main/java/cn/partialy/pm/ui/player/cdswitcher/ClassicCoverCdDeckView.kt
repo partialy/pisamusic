@@ -92,6 +92,7 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
 
     private var songs: List<SongInfo> = emptyList()
     private var playingIndex: Int = -1
+    private var realisticPresentation = false
     private var playbackPlaying: Boolean = false
     private var overlayVisible: Boolean = false
     private var localCoverVersions: Map<String, Long> = emptyMap()
@@ -148,6 +149,10 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
         }
     }
 
+    fun setRealisticPresentation(enabled: Boolean) {
+        realisticPresentation = enabled
+    }
+
     fun setCenterSlotHiddenForFlight(hidden: Boolean) {
         if (hideCenterForFlight == hidden) return
         hideCenterForFlight = hidden
@@ -158,6 +163,7 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
         newSongs: List<SongInfo>,
         newPlayingIndex: Int,
         resetFocusToPlaying: Boolean,
+        focusIndex: Int = newPlayingIndex,
     ) {
         songs = newSongs
         playingIndex = newPlayingIndex
@@ -168,7 +174,7 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
         }
         if (resetFocusToPlaying || lastReportedAnchorInt == Int.MIN_VALUE) {
             cancelAnimations()
-            val target = newPlayingIndex.coerceIn(0, songs.lastIndex)
+            val target = focusIndex.coerceIn(0, songs.lastIndex)
             deckPosition = target.toFloat()
             lastReportedAnchorInt = target
             centerDragY = 0f
@@ -722,7 +728,9 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
         val singleSong = songs.size == 1
         for (slot in slots) {
             val isCenter = slot.slotOffset == 0
-            if (singleSong && !isCenter) {
+            val duplicateSide = realisticPresentation && songs.size == 2 &&
+                slot.slotOffset == if (deckPosition < anchorInt) 1 else -1
+            if ((singleSong && !isCenter) || duplicateSide) {
                 slot.view.visibility = INVISIBLE
                 continue
             }

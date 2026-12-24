@@ -34,6 +34,7 @@ object SettingsPrefs {
     private const val KEY_APPLE_MUSIC_REMAINING_TIME_MODE = "apple_music_remaining_time_mode"
     private const val KEY_APPLE_MUSIC_SIDE_TRANSPORT_BUTTONS = "apple_music_side_transport_buttons"
     private const val KEY_CLASSIC_CD_SWITCHER_AUTO_CLOSE = "classic_cd_switcher_auto_close"
+    private const val KEY_REALISTIC_CD_PLAYER = "realistic_cd_player"
     private const val KEY_HEADER_FROSTED_GLASS = "header_frosted_glass_enabled"
     private const val KEY_BOTTOM_NAV_FROSTED_GLASS = "bottom_nav_frosted_glass_enabled"
     private const val KEY_BOTTOM_NAV_EFFECT = "bottom_nav_effect"
@@ -743,6 +744,13 @@ object SettingsPrefs {
 
     fun setClassicCdSwitcherAutoClose(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_CLASSIC_CD_SWITCHER_AUTO_CLOSE, enabled).apply()
+    }
+
+    fun isRealisticCdPlayerEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_REALISTIC_CD_PLAYER, false)
+
+    fun setRealisticCdPlayerEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_REALISTIC_CD_PLAYER, enabled).apply()
     }
 
     fun isFeedbackRealtimeGuideDismissed(context: Context): Boolean =

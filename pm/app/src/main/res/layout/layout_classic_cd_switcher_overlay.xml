@@ -210,4 +210,11 @@
         android:elevation="20dp"
         android:visibility="gone" />
 
+    <cn.partialy.pm.ui.player.cdswitcher.ClassicCoverFlyingDiscView
+        android:id="@+id/classicCdEjectedDisc"
+        android:layout_width="180dp"
+        android:layout_height="180dp"
+        android:elevation="20dp"
+        android:visibility="gone" />
+
 </FrameLayout>

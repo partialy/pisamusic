@@ -66,6 +66,7 @@ internal object SettingsRegistry {
         if (MusicSourceRuntime.can(SongType.KG, MusicCapability.QUALITY)) item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, "playback_quality_kg", R.string.settings_default_playback_quality, "KG")
         if (MusicSourceRuntime.can(SongType.WY, MusicCapability.QUALITY)) item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, "playback_quality_wy", R.string.settings_default_playback_quality, "WY")
         item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, PlaybackSettingsControls.KEEP_SCREEN_ON, R.string.settings_playback_keep_screen_on, summary = R.string.settings_playback_keep_screen_on_summary, aliases = "亮屏 熄屏 锁屏")
+        item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, PlaybackSettingsControls.REALISTIC_CD_PLAYER, R.string.settings_realistic_cd_player, summary = R.string.settings_realistic_cd_player_summary, aliases = "CD 唱片 换碟 切歌")
         item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, PlaybackSettingsControls.LANDSCAPE_AUTO_IMMERSIVE, R.string.settings_playback_landscape_auto_immersive, summary = R.string.settings_playback_landscape_auto_immersive_summary, aliases = "横屏 沉浸 自动隐藏 平板 5秒")
         item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, PlaybackSettingsControls.LANDSCAPE_IMMERSIVE_CONTROLS, R.string.settings_playback_landscape_immersive_controls, summary = R.string.settings_playback_landscape_immersive_controls_summary, aliases = "横屏 沉浸 进度条 封面控件 播控")
         item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, PlaybackSettingsControls.AUTO_SWITCH_LIST, R.string.settings_playback_switch, aliases = "自动切歌 播放列表 歌曲切换 播放切换")
@@ -198,6 +199,7 @@ internal object SettingsRegistry {
             R.string.settings_group_quality to setOf("playback_quality_kg", "playback_quality_wy"),
             R.string.settings_group_playback_behavior to setOf(
                 PlaybackSettingsControls.KEEP_SCREEN_ON,
+                PlaybackSettingsControls.REALISTIC_CD_PLAYER,
                 PlaybackSettingsControls.LANDSCAPE_AUTO_IMMERSIVE,
                 PlaybackSettingsControls.LANDSCAPE_IMMERSIVE_CONTROLS,
                 PlaybackSettingsControls.AUTO_SWITCH_LIST,
