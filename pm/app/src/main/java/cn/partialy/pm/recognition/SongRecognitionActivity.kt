@@ -607,7 +607,7 @@ class SongRecognitionActivity : BaseActivity() {
                     binding.matchResultContainer.isVisible = true
                     binding.matchHeroCard.isVisible = false
                     binding.candidatesHeader.isVisible = true
-                    binding.candidatesHeader.text = "已命中候选（${snap.pendingCandidates.size}）· 继续匹配 K 中"
+                    binding.candidatesHeader.text = "已命中候选（${snap.pendingCandidates.size}）· 继续匹配中"
                     candidateAdapter.submitCandidates(snap.pendingCandidates)
                 } else {
                     binding.matchResultContainer.isVisible = false
@@ -679,7 +679,7 @@ class SongRecognitionActivity : BaseActivity() {
         binding.stateCardContainer.isVisible = true
         binding.stateCardIcon.setImageResource(R.drawable.ic_search_24)
         binding.stateCardTitle.text = "暂未识别出这首歌"
-        binding.stateCardDesc.text = "周围环境噪音较大或音乐片段较短，建议靠近音源后重试。"
+        binding.stateCardDesc.text = "15 秒内未识别出歌曲，建议靠近音源后重试。"
         binding.stateCardAction.text = "重新识别"
         binding.stateCardAction.setOnClickListener { ensurePermissionAndStart() }
     }
@@ -800,20 +800,20 @@ class SongRecognitionActivity : BaseActivity() {
         applyChipStyle(
             binding.probeWyChip,
             when (wyState) {
-                ProbeChipState.IDLE -> "快速匹配"
-                ProbeChipState.ACTIVE -> "快速匹配中"
-                ProbeChipState.HIT -> "快速已命中"
-                ProbeChipState.MISS -> "快速未命中"
+                ProbeChipState.IDLE -> "Y 待识别"
+                ProbeChipState.ACTIVE -> "Y 匹配中"
+                ProbeChipState.HIT -> "Y 已命中"
+                ProbeChipState.MISS -> "Y 未命中"
             },
             wyState,
         )
         applyChipStyle(
             binding.probeKgChip,
             when (kgState) {
-                ProbeChipState.IDLE -> "深度匹配"
-                ProbeChipState.ACTIVE -> "深度匹配中"
-                ProbeChipState.HIT -> "深度已补齐"
-                ProbeChipState.MISS -> "深度未命中"
+                ProbeChipState.IDLE -> "K 待识别"
+                ProbeChipState.ACTIVE -> "K 匹配中"
+                ProbeChipState.HIT -> "K 已命中"
+                ProbeChipState.MISS -> "K 未命中"
             },
             kgState,
         )

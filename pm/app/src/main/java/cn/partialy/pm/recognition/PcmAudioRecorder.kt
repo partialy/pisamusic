@@ -93,6 +93,8 @@ internal class PcmAudioRecorder(
 
     fun snapshotBytes(): ByteArray = synchronized(lock) { buffer.toByteArray() }
 
+    fun getByteLength(): Int = synchronized(lock) { buffer.size() }
+
     fun stop() {
         recording = false
         val record = audioRecord
@@ -128,7 +130,7 @@ internal class PcmAudioRecorder(
     companion object {
         const val SAMPLE_RATE = 8000
         const val BYTES_PER_SEC = SAMPLE_RATE * 2
-        const val MAX_RECORD_BYTES = BYTES_PER_SEC * 11
+        const val MAX_RECORD_BYTES = BYTES_PER_SEC * 15
         private const val READ_CHUNK_BYTES = 1600 // 100ms per read
     }
 }
