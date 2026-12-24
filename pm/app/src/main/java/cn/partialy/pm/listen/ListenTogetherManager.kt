@@ -60,6 +60,7 @@ class ListenTogetherManager @Inject constructor(
     private var transitionResetJob: Job? = null
     private var hostPlaybackJob: Job? = null
     private var activeHostTransitionId: String? = null
+    private var activeCdSwapTransitionId: String? = null
     // sync 协程串行化：每次同步领一个递增令牌并取消上一个协程，
     // 只有持最新令牌的协程才允许清除 syncingFromRemote，避免被取消的旧协程把抑制标志踩回 false。
     private var syncJob: Job? = null
@@ -325,6 +326,51 @@ class ListenTogetherManager @Inject constructor(
         }
     }
 
+    fun requestSwapAndPlayCd(
+        currentSong: SongInfo,
+        targetSong: SongInfo,
+        currentQueueItemId: String? = null,
+        targetQueueItemId: String? = null,
+        onResult: (Boolean) -> Unit = {},
+    ): Boolean {
+        if (!guardControl()) return false
+        if (musicController.currentSong.value.key() != currentSong.key()) return false
+        if (_state.value.room == null) {
+            if (currentQueueItemId != null || targetQueueItemId != null || currentSong.key() == targetSong.key()) return false
+            return musicController.requestSwapAndPlayCd(currentSong, targetSong, onResult)
+        }
+        if (!targetSong.supportsListenTogether()) return false
+        ensureHostQueueInitialized()
+        val state = _state.value
+        val queue = state.queue
+        val current = queue.items.firstOrNull { it.queueItemId == queue.currentItemId } ?: return false
+        if (queue.syncing || current.song.toSongInfo().key() != currentSong.key()) return false
+        if (currentQueueItemId != null && current.queueItemId != currentQueueItemId) return false
+        val targetId = targetQueueItemId ?: uniqueQueueItemIdForSong(targetSong) ?: return false
+        val target = queue.items.firstOrNull { it.queueItemId == targetId } ?: return false
+        if (targetId == current.queueItemId || target.song.toSongInfo().key() != targetSong.key()) return false
+        val transitionId = beginTransition() ?: return false
+        if (state.isHost) {
+            if (!swapAndPlayQueueItemAsHost(current.queueItemId, targetId, queue.queueVersion, transitionId, PlaybackControlSource.APP_UI, onResult)) {
+                endTransition(transitionId, ACTION_CHANGE_SONG)
+                return false
+            }
+        } else {
+            musicController.onLocalManualPlayRequested()
+            emitQueueCommand(
+                ListenTogetherQueueCommand(
+                    command = QUEUE_COMMAND_SWAP_AND_PLAY,
+                    currentItemId = current.queueItemId,
+                    queueItemId = targetId,
+                    queueVersion = queue.queueVersion,
+                    transitionId = transitionId,
+                ),
+                onFailure = { onResult(false) },
+            )
+        }
+        return true
+    }
+
     fun requestRemoveQueueItem(queueItemId: String) {
         if (!guardControl()) return
         if (_state.value.room == null) return
@@ -533,7 +579,7 @@ class ListenTogetherManager @Inject constructor(
             musicController.isPlaying.collect { playing ->
                 val previous = lastPlaying
                 lastPlaying = playing
-                if (previous == null || previous == playing || !shouldEmitLocalPlayback()) return@collect
+                if (previous == null || previous == playing || !shouldEmitLocalPlayback() || activeCdSwapTransitionId != null) return@collect
                 val room = _state.value.room ?: return@collect
                 val song = musicController.currentSong.value ?: return@collect
                 if (!song.supportsListenTogether()) return@collect
@@ -640,6 +686,7 @@ class ListenTogetherManager @Inject constructor(
         hostPlaybackJob?.cancel()
         hostPlaybackJob = null
         activeHostTransitionId = null
+        activeCdSwapTransitionId = null
         syncSeq += 1
         syncJob?.cancel()
         syncJob = null
@@ -757,6 +804,41 @@ class ListenTogetherManager @Inject constructor(
         playQueueSongAsHost(item, queue, transitionId, emitDelta = false, source = source)
     }
 
+    private fun swapAndPlayQueueItemAsHost(
+        currentItemId: String,
+        targetItemId: String,
+        expectedVersion: Long,
+        transitionId: String,
+        source: PlaybackControlSource = PlaybackControlSource.LISTEN_TOGETHER,
+        onResult: (Boolean) -> Unit = {},
+    ): Boolean {
+        ensureHostQueueInitialized()
+        val state = _state.value
+        val queue = state.queue
+        val room = state.room ?: return false
+        if (!state.isHost || !state.socketConnected || queue.syncing || queue.queueVersion != expectedVersion || queue.currentItemId != currentItemId) return false
+        val current = queue.currentIndex()
+        val target = queue.items.indexOfFirst { it.queueItemId == targetItemId }
+        if (current < 0 || target < 0 || current == target ||
+            queue.items[current].song.toSongInfo().key() != musicController.currentSong.value.key()) return false
+        val item = queue.items[target]
+        val items = queue.items.toMutableList().apply {
+            this[target] = this[current]
+            this[current] = item
+        }
+        val swapped = queue.copy(queueVersion = queue.queueVersion + 1, currentItemId = item.queueItemId, items = items)
+        playQueueSongAsHost(
+            item, swapped, transitionId, source = source, expectedQueue = queue,
+            canApplySwap = {
+                val now = _state.value
+                now.isHost && now.room?.roomId == room.roomId &&
+                    (source == PlaybackControlSource.APP_UI || now.room?.memberOperation == true)
+            },
+            onResult = onResult,
+        )
+        return true
+    }
+
     private fun playOffsetQueueItemAsHost(
         offset: Int,
         transitionId: String,
@@ -826,9 +908,13 @@ class ListenTogetherManager @Inject constructor(
         transitionId: String,
         emitDelta: Boolean = true,
         source: PlaybackControlSource = PlaybackControlSource.LISTEN_TOGETHER,
+        expectedQueue: ListenTogetherQueueState? = null,
+        canApplySwap: () -> Boolean = { true },
+        onResult: (Boolean) -> Unit = {},
     ) {
         val song = item.song.toSongInfo() ?: run {
             emitUnsupportedSource(item.song.source)
+            onResult(false)
             return
         }
         val targetKey = song.key()
@@ -836,15 +922,31 @@ class ListenTogetherManager @Inject constructor(
             expectedLocalSongKeys.add(targetKey)
         }
         activeHostTransitionId = transitionId
+        if (expectedQueue != null) activeCdSwapTransitionId = transitionId
         hostPlaybackJob?.cancel()
         hostPlaybackJob = scope.launch {
             var applied = false
+            var completed = false
             try {
                 applied = musicController.playLatest(
                     songInfo = song,
                     autoPlay = true,
                     source = source,
+                    onApplied = {
+                        // 在媒体项提交的同一主线程边界交换权威队列，防止清理 IO 期间的新操作抢占旧队列。
+                        if (expectedQueue != null) {
+                            _state.value = _state.value.copy(queue = queue)
+                            emitQueueDelta(queue)
+                            emitChangeSong(song, autoPlay = true, transitionId = transitionId, queueItemId = item.queueItemId)
+                            completed = true
+                        }
+                    },
+                    canApply = {
+                        expectedQueue == null || (canApplySwap() && _state.value.queue == expectedQueue &&
+                            activeHostTransitionId == transitionId)
+                    },
                 )
+                if (expectedQueue != null) return@launch
                 if (!applied || activeHostTransitionId != transitionId) return@launch
                 if (emitDelta) emitQueueDelta(queue)
                 emitChangeSong(
@@ -853,6 +955,7 @@ class ListenTogetherManager @Inject constructor(
                     transitionId = transitionId,
                     queueItemId = item.queueItemId,
                 )
+                completed = true
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Throwable) {
@@ -862,11 +965,14 @@ class ListenTogetherManager @Inject constructor(
                 if (activeHostTransitionId == transitionId) {
                     activeHostTransitionId = null
                 }
+                if (activeCdSwapTransitionId == transitionId) activeCdSwapTransitionId = null
+                if (!completed && expectedQueue != null) endTransition(transitionId, ACTION_CHANGE_SONG)
+                onResult(completed)
             }
         }
     }
 
-    private fun emitQueueCommand(command: ListenTogetherQueueCommand) {
+    private fun emitQueueCommand(command: ListenTogetherQueueCommand, onFailure: () -> Unit = {}) {
         val room = _state.value.room ?: return
         socketClient.emitQueueEvent(
             roomId = room.roomId,
@@ -877,6 +983,8 @@ class ListenTogetherManager @Inject constructor(
                 "queueItemId" to command.queueItemId,
                 "song" to command.song,
                 "transitionId" to command.transitionId,
+                "currentItemId" to command.currentItemId,
+                "queueVersion" to command.queueVersion,
             ),
         ) { ack ->
             scope.launch {
@@ -885,6 +993,7 @@ class ListenTogetherManager @Inject constructor(
                         ack.errorMsg,
                         ack.msg.ifBlank { text(R.string.listen_together_queue_operation_failed) },
                     )
+                    onFailure()
                 }
             }
         }
@@ -990,6 +1099,16 @@ class ListenTogetherManager @Inject constructor(
             QUEUE_COMMAND_PLAY_ITEM -> command.queueItemId?.let {
                 adoptTransition(transitionId)
                 playQueueItemAsHost(it, transitionId)
+            }
+            QUEUE_COMMAND_SWAP_AND_PLAY -> {
+                val current = command.currentItemId ?: return
+                val target = command.queueItemId ?: return
+                val version = command.queueVersion ?: return
+                if (_state.value.pendingTransition) return
+                adoptTransition(transitionId)
+                if (!swapAndPlayQueueItemAsHost(current, target, version, transitionId)) {
+                    endTransition(transitionId, ACTION_CHANGE_SONG)
+                }
             }
             QUEUE_COMMAND_REMOVE_ITEM -> command.queueItemId?.let { removeQueueItemAsHost(it) }
             QUEUE_COMMAND_NEXT -> {
@@ -1196,7 +1315,7 @@ class ListenTogetherManager @Inject constructor(
                 if (payload.action == ACTION_CHANGE_SONG) {
                     alignQueuePointerToRoomSong(payload.room.song, payload.queueItemId)
                 }
-                syncPlayerToRoom(payload.room, payload.operator?.userId)
+                syncPlayerToRoom(payload.room, payload.operator?.userId, forceSeek = payload.action == ACTION_CHANGE_SONG)
                 endTransition(payload.transitionId, payload.action)
             }
             "ROOM_UPDATED" -> {
@@ -1245,7 +1364,7 @@ class ListenTogetherManager @Inject constructor(
         return payload
     }
 
-    private fun syncPlayerToRoom(room: ListenTogetherRoom, operatorUserId: String?) {
+    private fun syncPlayerToRoom(room: ListenTogetherRoom, operatorUserId: String?, forceSeek: Boolean = false) {
         if (pendingHostPlaylistReplacement && _state.value.isHost) return
         val remoteSong = room.song ?: return
         val remoteSongInfo = remoteSong.toSongInfo() ?: run {
@@ -1276,7 +1395,7 @@ class ListenTogetherManager @Inject constructor(
                 // 各设备取云盘签名耗时不同，准备完成后再计算当前房间进度。
                 val target = room.targetPosition()
                 val current = musicController.currentPosition.value
-                if (abs(current - target) > 1000L) {
+                if ((sameSong && forceSeek) || abs(current - target) > 1000L) {
                     musicController.seekToPositionMs(target)
                 }
                 when (room.status) {
@@ -1456,6 +1575,7 @@ class ListenTogetherManager @Inject constructor(
         hostPlaybackJob?.cancel()
         hostPlaybackJob = null
         activeHostTransitionId = null
+        activeCdSwapTransitionId = null
         syncSeq += 1
         syncJob?.cancel()
         syncJob = null
@@ -1543,6 +1663,7 @@ class ListenTogetherManager @Inject constructor(
         private const val QUEUE_KIND_DELTA = "QUEUE_DELTA"
         private const val QUEUE_COMMAND_ADD_AND_PLAY = "ADD_AND_PLAY"
         private const val QUEUE_COMMAND_PLAY_ITEM = "PLAY_ITEM"
+        private const val QUEUE_COMMAND_SWAP_AND_PLAY = "SWAP_AND_PLAY"
         private const val QUEUE_COMMAND_REMOVE_ITEM = "REMOVE_ITEM"
         private const val QUEUE_COMMAND_NEXT = "NEXT"
         private const val QUEUE_COMMAND_PREVIOUS = "PREVIOUS"

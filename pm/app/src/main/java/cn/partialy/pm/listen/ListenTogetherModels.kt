@@ -167,6 +167,8 @@ data class ListenTogetherQueueCommand(
     val queueItemId: String? = null,
     val song: ListenTogetherSong? = null,
     val transitionId: String? = null,
+    val currentItemId: String? = null,
+    val queueVersion: Long? = null,
 )
 
 data class ListenTogetherSocketPayload(

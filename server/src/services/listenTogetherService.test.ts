@@ -10,6 +10,7 @@ import {
   playListenTogether,
   seekListenTogether,
 } from "./listenTogetherService";
+import { normalizeListenTogetherQueueData } from "./listenTogetherQueueService";
 
 const user: ListenTogetherSocketUser = {
   userId: "host-user",
@@ -127,6 +128,22 @@ test("CHANGE_SONG echoes transition and queue item identity", async () => {
     assert.equal(data.transitionId, "transition-C");
     assert.equal(data.queueItemId, "queue-C-2");
     assert.equal(getRoom(roomId)?.song?.id, "C");
+  } finally {
+    deleteRoom(roomId);
+  }
+});
+
+test("SWAP_AND_PLAY forwards exact item identities and queue version with member permission", () => {
+  const roomId = "910004";
+  const room = createTestRoom(roomId);
+  const command = { kind: "QUEUE_COMMAND", command: "SWAP_AND_PLAY", currentItemId: "record-A", queueItemId: "record-B", queueVersion: 4, transitionId: "swap" };
+  try {
+    assert.throws(() => normalizeListenTogetherQueueData(command, room, "member"), /无队列操作权限/);
+    const openRoom = { ...room, memberOperation: true };
+    assert.deepEqual(normalizeListenTogetherQueueData({ ...command, unrelated: "discard" }, openRoom, "member"), command);
+    assert.throws(() => normalizeListenTogetherQueueData({ ...command, currentItemId: "record-B" }, openRoom, "member"), /唱片交换队列参数不合法/);
+    assert.throws(() => normalizeListenTogetherQueueData({ ...command, queueVersion: -1 }, openRoom, "member"), /唱片交换队列参数不合法/);
+    assert.throws(() => normalizeListenTogetherQueueData({ ...command, transitionId: "" }, openRoom, "member"), /唱片交换队列参数不合法/);
   } finally {
     deleteRoom(roomId);
   }

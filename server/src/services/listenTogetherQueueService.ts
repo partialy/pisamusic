@@ -32,11 +32,18 @@ export function normalizeListenTogetherQueueData(
     }
   }
   if (kind === "QUEUE_COMMAND") {
-    if (!["ADD_AND_PLAY", "PLAY_ITEM", "REMOVE_ITEM", "NEXT", "PREVIOUS"].includes(String(data.command))) {
+    if (!["ADD_AND_PLAY", "PLAY_ITEM", "SWAP_AND_PLAY", "REMOVE_ITEM", "NEXT", "PREVIOUS"].includes(String(data.command))) {
       throw new ListenTogetherError("队列命令不合法", "INVALID_SONG", 400);
     }
     result.command = data.command;
     if (data.command === "ADD_AND_PLAY") result.song = normalizeSong(data.song);
+    if (data.command === "SWAP_AND_PLAY" &&
+        (typeof result.currentItemId !== "string" || !result.currentItemId ||
+         typeof result.queueItemId !== "string" || !result.queueItemId ||
+         result.currentItemId === result.queueItemId || typeof result.queueVersion !== "number" ||
+         typeof result.transitionId !== "string" || !result.transitionId)) {
+      throw new ListenTogetherError("唱片交换队列参数不合法", "INVALID_SONG", 400);
+    }
   }
   if (kind === "SNAPSHOT_CHUNK" || kind === "QUEUE_DELTA") {
     if (!Array.isArray(data.items) || (kind === "SNAPSHOT_CHUNK" && data.items.length > 200)) {

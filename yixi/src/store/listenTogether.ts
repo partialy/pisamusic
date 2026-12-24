@@ -695,7 +695,7 @@ export const useListenTogetherStore = defineStore("listenTogether", () => {
         if (payload.action === "CHANGE_SONG") {
           queueEngine.alignQueuePointerToRoomSong(payload.room.song, payload.queueItemId ?? null);
         }
-        void syncPlayerToRoom(payload.room, payload.operator?.userId ?? null);
+        void syncPlayerToRoom(payload.room, payload.operator?.userId ?? null, payload.action === "CHANGE_SONG");
         endTransition(payload.transitionId ?? null, payload.action);
         return;
       }
@@ -776,7 +776,7 @@ export const useListenTogetherStore = defineStore("listenTogether", () => {
    */
   async function loadSongGated(
     song: Song,
-    options: { autoPlay: boolean; seekMs?: number },
+    options: { autoPlay: boolean; seekMs?: number; canApply?: () => boolean },
   ): Promise<boolean> {
     const seq = ++loadSeq;
     let url = "";
@@ -799,7 +799,7 @@ export const useListenTogetherStore = defineStore("listenTogether", () => {
         roomId: room.value?.roomId,
       });
     }
-    if (seq !== loadSeq) return false;
+    if (seq !== loadSeq || options.canApply?.() === false) return false;
     if (!url) {
       toastError("播放地址获取失败，可尝试切换其他音源");
       return false;
@@ -822,6 +822,7 @@ export const useListenTogetherStore = defineStore("listenTogether", () => {
   async function syncPlayerToRoom(
     sourceRoom: ListenTogetherRoom,
     operatorUserId: string | null,
+    forceSeek = false,
   ): Promise<void> {
     const remoteSong = sourceRoom.song;
     if (!remoteSong) return;
@@ -844,7 +845,7 @@ export const useListenTogetherStore = defineStore("listenTogether", () => {
       } else {
         const target = targetPositionMs(sourceRoom, Date.now());
         const currentMs = playerSecondsToProtocolMs(audio.currentTime);
-        if (needsSeek(currentMs, target)) {
+        if (forceSeek || needsSeek(currentMs, target)) {
           audio.seek(protocolMsToPlayerSeconds(target));
         }
       }

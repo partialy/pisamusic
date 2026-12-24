@@ -20,6 +20,7 @@
 - 歌曲 / 歌单分享同样走统一扫码外链入口：二维码内容为 `https://pisamusic.partialy.cn/scan?type=music-share&uuid=<uuid>`，App 唤起为 `pisamusic://scan?type=music-share&uuid=<uuid>`，不要新增 `pisamusic://share` 或顶层 `/share` 分发路径。服务端接口挂载 `/api/shares`：`POST /api/shares` 走系统 AES-GCM 加密并要求账号 `Authorization`，创建或复用 `share_records` 记录；同一分享人、类型和 `subject_key=<source>:<id>` 的有效分享只保留一条 uuid，不同分享人各自独立。`GET /api/shares/public/:uuid` 是公开明文读取接口并递增访问次数，仅 `/api/shares/public/*` 允许进入明文白名单。官网 `server/frontend/public/scan/` 同时承载一起听和音乐分享展示。
 - 扫码单曲分享可跳转 `/listen/?share=<uuid>` 网页试听；浏览器只以公开分享 DTO 中的 `wy` / `kg` / `kw` 单曲作为播放输入，歌单、云盘和本地歌曲仍走客户端。
 - 一起听歌曲身份只允许 `listen:change_song` / `CHANGE_SONG` 改写；`PLAY`、`PAUSE`、`SEEK`、`ENDED` 必须携带当前 `songRef { source, id }`，服务端发现与 `room.song` 不一致时返回 `applied=false` 且不得修改版本、进度或广播。切歌使用 `transitionId` 关联成员命令、房主执行、广播与 ACK，`CHANGE_SONG` 同时携带 `queueItemId` 作为房间队列当前指针的权威标识。
+- 拟真 CD 换碟使用 `QUEUE_COMMAND/SWAP_AND_PLAY`，携带当前 `currentItemId`、目标 `queueItemId`、`queueVersion`、`transitionId`。房主校验成员权限、队列版本及指针，播放准备成功后互换两项、递增版本并广播 `QUEUE_DELTA` 与 `CHANGE_SONG`。旧房主无法处理新命令时，发起端超时后按实际队列恢复；完整成员换碟需要服务端及房主客户端升级。
 
 
 
