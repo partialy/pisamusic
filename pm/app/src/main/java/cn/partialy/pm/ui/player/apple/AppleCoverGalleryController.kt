@@ -3,6 +3,7 @@ package cn.partialy.pm.ui.player.apple
 import android.annotation.SuppressLint
 import android.graphics.drawable.Drawable
 import android.view.GestureDetector
+import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
@@ -48,6 +49,7 @@ internal class AppleCoverGalleryController(
     private val onCommitSong: (SongInfo) -> Unit,
     private val onSwitchDenied: () -> Unit,
     private val onDoubleTapCenter: () -> Unit,
+    private val onLongPressCenter: () -> Unit = onDoubleTapCenter,
 ) {
     private val density = pager.resources.displayMetrics.density
     private val reflectionGapPx = AppleCoverGalleryMath.REFLECTION_GAP_DP * density
@@ -62,6 +64,7 @@ internal class AppleCoverGalleryController(
     private var sideRevealProgress = 1f
     private var scrollState = ViewPager2.SCROLL_STATE_IDLE
     private var suppressSettleCommit = false
+    private var lastHapticPosition = -1
     private var galleryCardSizePx = (234f * density).roundToInt()
     private var reflectionHeightPx = (58f * density).roundToInt()
     private var lastViewportWidthPx = 0
@@ -94,6 +97,15 @@ internal class AppleCoverGalleryController(
     private val pageChangeCallback = object : ViewPager2.OnPageChangeCallback() {
         override fun onPageSelected(position: Int) {
             updateCounterChip(position)
+            if (isGalleryActive &&
+                !hideCenterCard &&
+                !suppressSettleCommit &&
+                scrollState != ViewPager2.SCROLL_STATE_IDLE &&
+                position != lastHapticPosition
+            ) {
+                lastHapticPosition = position
+                pager.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            }
         }
 
         override fun onPageScrollStateChanged(state: Int) {
@@ -270,9 +282,11 @@ internal class AppleCoverGalleryController(
 
     private fun snapToIndex(index: Int) {
         if (index !in songs.indices) {
+            lastHapticPosition = -1
             updateCounterChip(-1)
             return
         }
+        lastHapticPosition = index
         if (pager.currentItem != index) {
             suppressSettleCommit = true
             pager.setCurrentItem(index, false)
@@ -442,6 +456,15 @@ internal class AppleCoverGalleryController(
                             return true
                         }
                         return false
+                    }
+
+                    override fun onLongPress(e: MotionEvent) {
+                        val pos = bindingAdapterPosition
+                        if (pos == RecyclerView.NO_POSITION || !isGalleryActive || hideCenterCard) return
+                        if (pos == pager.currentItem) {
+                            coverCard.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            onLongPressCenter()
+                        }
                     }
                 },
             )

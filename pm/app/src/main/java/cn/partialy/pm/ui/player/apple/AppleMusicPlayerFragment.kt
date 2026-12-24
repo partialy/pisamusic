@@ -385,6 +385,7 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
                     )
                 },
                 onDoubleTapCenter = { setGalleryModeEnabled(false, animated = true) },
+                onLongPressCenter = { setGalleryModeEnabled(false, animated = true) },
             )
         }
 
@@ -478,7 +479,7 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
             setLyricsExpandedFromUser(!lyricsExpanded)
         }
 
-        // 竖屏态：双击大封面展开歌词；歌词态双击左上角小封面隐藏歌词
+        // 竖屏态：双击大封面展开歌词、长按大封面进入 Cover Flow；歌词态双击左上角小封面隐藏歌词
         AppleCoverDoubleTapHelper.attach(
             view = binding.coverCard,
             isEnabled = {
@@ -486,10 +487,12 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
                     !isLandscapeLayout &&
                     !lyricsExpanded &&
                     !galleryModeEnabled &&
+                    !galleryTransitionRunning &&
                     !portraitTransitionRunning &&
                     !hasBlockingOverlay()
             },
             onDoubleTap = { setLyricsExpandedFromUser(true) },
+            onLongPress = { setGalleryModeEnabled(true, animated = true) },
         )
         AppleCoverDoubleTapHelper.attach(
             view = binding.lyricsSmallCover,
@@ -1072,6 +1075,7 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
                 detach(queue)
                 util.removeAllViews()
 
+                lt.visibility = View.VISIBLE
                 lt.setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
                 gallery?.setPadding(dp(7f), dp(7f), dp(7f), dp(7f))
                 lyrics.setPadding(dp(7f), dp(7f), dp(7f), dp(7f))
@@ -1092,13 +1096,13 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
                     height = dp(82f)
                     topMargin = dp(18f)
                 }
-                prev.setPadding(dp(11f), dp(11f), dp(11f), dp(11f))
+                prev.setPadding(dp(9f), dp(9f), dp(9f), dp(9f))
                 playPause.setPadding(dp(10f), dp(10f), dp(10f), dp(10f))
-                next.setPadding(dp(11f), dp(11f), dp(11f), dp(11f))
+                next.setPadding(dp(9f), dp(9f), dp(9f), dp(9f))
 
-                transport.addView(prev, LinearLayout.LayoutParams(0, dp(66f), 1f))
+                transport.addView(prev, LinearLayout.LayoutParams(0, dp(70f), 1f))
                 transport.addView(playPause, LinearLayout.LayoutParams(0, dp(78f), 1.18f))
-                transport.addView(next, LinearLayout.LayoutParams(0, dp(66f), 1f))
+                transport.addView(next, LinearLayout.LayoutParams(0, dp(70f), 1f))
 
                 binding.volumeRow.updateLayoutParams<ViewGroup.MarginLayoutParams> {
                     topMargin = dp(14f)
@@ -1124,6 +1128,8 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
                 util.removeAllViews()
 
                 val btnSize = dp(38f)
+                val showListenTogether = PmAdaptiveMetrics.isTablet(host.hostActivity)
+                lt.visibility = if (showListenTogether) View.VISIBLE else View.GONE
                 lt.setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
                 playMode.setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
                 love.setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
@@ -1131,8 +1137,10 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
                 lyrics.setPadding(dp(7f), dp(7f), dp(7f), dp(7f))
                 queue.setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
 
-                util.addView(lt, LinearLayout.LayoutParams(btnSize, btnSize))
-                util.addView(makeSpacer())
+                if (showListenTogether) {
+                    util.addView(lt, LinearLayout.LayoutParams(btnSize, btnSize))
+                    util.addView(makeSpacer())
+                }
                 util.addView(playMode, LinearLayout.LayoutParams(btnSize, btnSize))
                 util.addView(makeSpacer())
                 util.addView(love, LinearLayout.LayoutParams(btnSize, btnSize))
@@ -1194,6 +1202,7 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
             transport.addView(next, LinearLayout.LayoutParams(0, dp(42f), 1.15f))
             transport.addView(love, LinearLayout.LayoutParams(0, dp(38f), 1f))
 
+            lt.visibility = View.VISIBLE
             lt.setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
             sleep?.setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
             leftGroup?.addView(lt, LinearLayout.LayoutParams(dp(40f), dp(40f)))
@@ -1227,17 +1236,18 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
                 height = dp(if (phoneLandscape) 54f else 62f)
                 topMargin = dp(if (phoneLandscape) 4f else 10f)
             }
-            val sideH = dp(if (phoneLandscape) 48f else 54f)
+            val sideH = dp(if (phoneLandscape) 50f else 58f)
             val centerH = dp(if (phoneLandscape) 54f else 62f)
-            prev.setPadding(dp(7f), dp(7f), dp(7f), dp(7f))
+            prev.setPadding(dp(6f), dp(6f), dp(6f), dp(6f))
             playPause.setPadding(dp(6f), dp(6f), dp(6f), dp(6f))
-            next.setPadding(dp(7f), dp(7f), dp(7f), dp(7f))
+            next.setPadding(dp(6f), dp(6f), dp(6f), dp(6f))
 
             transport.addView(prev, LinearLayout.LayoutParams(0, sideH, 1f))
             transport.addView(playPause, LinearLayout.LayoutParams(0, centerH, 1.18f))
             transport.addView(next, LinearLayout.LayoutParams(0, sideH, 1f))
 
             val btnSize = dp(38f)
+            lt.visibility = View.VISIBLE
             lt.setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
             playMode.setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
             love.setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
