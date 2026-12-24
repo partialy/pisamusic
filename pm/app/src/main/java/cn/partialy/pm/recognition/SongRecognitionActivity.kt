@@ -14,6 +14,7 @@ import android.view.ViewGroup
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
@@ -21,7 +22,9 @@ import androidx.core.widget.ImageViewCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.AppActivityTransitions
@@ -46,6 +49,7 @@ import cn.partialy.pm.ui.widget.SongSourceTagBinder
 import cn.partialy.pm.utils.SongCoverUrl
 import cn.partialy.pm.utils.loveUtil.LoveManager
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
+import coil.dispose
 import coil.load
 import dagger.hilt.android.AndroidEntryPoint
 import java.text.SimpleDateFormat
@@ -76,6 +80,10 @@ class SongRecognitionActivity : BaseActivity() {
     private var lastShownErrorMessage: String? = null
     private var pendingFloatingMode: RecognitionFloatingMode? = null
     private var syncingFloatingSegment: Boolean = false
+    private lateinit var historyTransition: SongRecognitionHistoryTransition
+    private var historyTopAnchor: Int = 0
+    private var historyIdleAnchor: Int = 0
+    private var historyBottomInset: Int = 0
 
     private val requestMicPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -106,9 +114,11 @@ class SongRecognitionActivity : BaseActivity() {
             binding.recognitionStatusSpacer.updateLayoutParams { height = insets.top }
             binding.bottomRestartBar.updatePadding(bottom = insets.bottom)
             binding.recognitionScroll.updatePadding(bottom = insets.bottom)
+            historyBottomInset = insets.bottom
         }
 
         setupViews()
+        binding.root.doOnLayout { measureHistoryAnchors() }
         refreshHistoryList()
         observeSession()
 
@@ -128,7 +138,9 @@ class SongRecognitionActivity : BaseActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         SongRecognitionForegroundService.cancelResultNotification(this)
-        if (showingHistory) {
+        if (::historyTransition.isInitialized && !isTabletSplitLayout() && historyTransition.inHistory) {
+            exitHistoryAnimated()
+        } else if (showingHistory) {
             toggleHistoryView(false)
         } else {
             renderSessionSnapshot(sessionManager.state.value)
@@ -204,11 +216,13 @@ class SongRecognitionActivity : BaseActivity() {
             },
         )
 
-        binding.recognitionHistoryToggle.setOnClickListener {
-            if (!showingHistory) {
-                toggleHistoryView(true)
-            }
-        }
+        historyTransition = SongRecognitionHistoryTransition(
+            upperViews = listOf(binding.floatingControlStrip, binding.recognitionScroll),
+            listContainer = binding.historyContainer,
+            idleTop = { historyIdleAnchor },
+            historyTop = { historyTopAnchor },
+        )
+        binding.recognitionHistoryToggle.setOnClickListener { handleHistoryToggle() }
 
         setupFloatingControl()
 
@@ -246,6 +260,7 @@ class SongRecognitionActivity : BaseActivity() {
         )
         binding.historyRecyclerView.layoutManager = LinearLayoutManager(this)
         binding.historyRecyclerView.adapter = historyAdapter
+        binding.historyRecyclerView.itemAnimator = null
 
         binding.historyClearButton.setOnClickListener {
             PmMinimalDialog.show(
@@ -286,11 +301,7 @@ class SongRecognitionActivity : BaseActivity() {
     private fun isTabletSplitLayout(): Boolean = PmAdaptiveMetrics.isTablet(this)
 
     private fun handleBackNavigation() {
-        if (showingHistory) {
-            toggleHistoryView(false)
-        } else {
-            finish()
-        }
+        finish()
     }
 
     private fun setupFloatingControl() {
@@ -368,6 +379,9 @@ class SongRecognitionActivity : BaseActivity() {
     }
 
     private fun updateHistoryChrome(showHistory: Boolean) {
+        if (!isTabletSplitLayout() && ::historyTransition.isInitialized &&
+            (historyTransition.inHistory || historyTransition.running)
+        ) return
         showingHistory = showHistory
         binding.recognitionTitle.text = if (showHistory) "识别历史" else "听歌识曲"
         binding.recognitionHistoryToggle.visibility = if (showHistory) View.INVISIBLE else View.VISIBLE
@@ -396,6 +410,120 @@ class SongRecognitionActivity : BaseActivity() {
             }
         }
     }
+
+    private fun handleHistoryToggle() {
+        if (isTabletSplitLayout() || !canUseSlideHistoryAnimation()) {
+            toggleHistoryView(!showingHistory)
+            return
+        }
+        if (historyTransition.inHistory) exitHistoryAnimated() else enterHistoryAnimated()
+    }
+
+    private fun canUseSlideHistoryAnimation(): Boolean {
+        if (!::historyTransition.isInitialized || historyTransition.running) return false
+        return historyTransition.inHistory ||
+            (sessionManager.state.value.phase == RecognitionPhase.IDLE && cachedHistoryItems.isNotEmpty())
+    }
+
+    private fun enterHistoryAnimated() {
+        binding.historyContainer.isVisible = true
+        setHistoryContainerHeight(collapsedHistoryHeight())
+        lifecycleScope.launch {
+            historyTransition.enter(
+                collapsedHeight = ::collapsedHistoryHeight,
+                expandedHeight = ::expandedHistoryHeight,
+                onHeight = ::setHistoryContainerHeight,
+                onButtonActive = ::updateHistoryButtonActive,
+                onContentMode = ::applyHistoryContentMode,
+                onFinished = { updateRecentPreviewVisibility() },
+            )
+        }
+    }
+
+    private fun exitHistoryAnimated() {
+        lifecycleScope.launch {
+            historyTransition.exit(
+                collapsedHeight = ::collapsedHistoryHeight,
+                expandedHeight = ::expandedHistoryHeight,
+                onHeight = ::setHistoryContainerHeight,
+                onButtonActive = ::updateHistoryButtonActive,
+                onContentMode = ::applyHistoryContentMode,
+                onFinished = { updateRecentPreviewVisibility() },
+            )
+        }
+    }
+
+    private fun updateHistoryButtonActive(active: Boolean) {
+        val color = ContextCompat.getColor(
+            this,
+            if (active) R.color.search_brand else R.color.search_text_secondary,
+        )
+        binding.recognitionHistoryToggle.imageTintList = ColorStateList.valueOf(color)
+    }
+
+    private fun applyHistoryContentMode(history: Boolean) {
+        showingHistory = history
+        if (!history) {
+            binding.historyRecyclerView.scrollToPosition(0)
+        }
+        refreshHistoryList()
+        val empty = history && cachedHistoryItems.isEmpty()
+        binding.historyEmptyView.isVisible = empty
+        binding.historyRecyclerView.isVisible = !empty
+    }
+
+    private fun measureHistoryAnchors() {
+        if (isTabletSplitLayout()) return
+        val topBarBottom = locationTopInRoot(binding.recognitionTopBar) + binding.recognitionTopBar.height
+        val radarBottom = locationTopInRoot(binding.radarStageContainer) + binding.radarStageContainer.height
+        historyTopAnchor = topBarBottom + 8.dp
+        historyIdleAnchor = radarBottom + 16.dp
+        if (!historyTransition.inHistory && !historyTransition.running) {
+            binding.historyContainer.translationY = historyIdleAnchor.toFloat()
+            if (!showingHistory) setHistoryContainerHeight(collapsedHistoryHeight())
+        }
+    }
+
+    private fun locationTopInRoot(view: View): Int {
+        val loc = IntArray(2)
+        val rootLoc = IntArray(2)
+        view.getLocationOnScreen(loc)
+        binding.root.getLocationOnScreen(rootLoc)
+        return loc[1] - rootLoc[1]
+    }
+
+    private fun collapsedHistoryHeight(): Int {
+        val count = minOf(cachedHistoryItems.size, RECENT_PREVIEW_LIMIT).coerceAtLeast(1)
+        val firstChild = binding.historyRecyclerView.getChildAt(0)
+        val rowHeight = if (firstChild != null && firstChild.height > 0) {
+            val lp = firstChild.layoutParams as? ViewGroup.MarginLayoutParams
+            firstChild.height + (lp?.topMargin ?: 0) + (lp?.bottomMargin ?: 0)
+        } else {
+            68.dp
+        }
+        val headerH = binding.historyHeaderRow?.height?.takeIf { it > 0 }
+            ?: binding.historyHeaderRow?.measuredHeight?.takeIf { it > 0 }
+            ?: 34.dp
+        val natural = headerH + 8.dp + rowHeight * count
+        val available = binding.root.height - historyIdleAnchor - historyBottomInset - 12.dp
+        return minOf(natural, available).coerceAtLeast(120.dp)
+    }
+
+    private fun expandedHistoryHeight(): Int =
+        (binding.root.height - historyTopAnchor - historyBottomInset - 12.dp).coerceAtLeast(200.dp)
+
+    private fun setHistoryContainerHeight(height: Int) {
+        val headerH = binding.historyHeaderRow?.measuredHeight?.takeIf { it > 0 } ?: 34.dp
+        binding.historyContainer.updateLayoutParams { this.height = height }
+        val listHeight = if (showingHistory && cachedHistoryItems.isEmpty()) {
+            0
+        } else {
+            (height - headerH - 8.dp).coerceAtLeast(0)
+        }
+        binding.historyRecyclerView.updateLayoutParams { this.height = listHeight }
+    }
+
+    private val Int.dp: Int get() = (this * resources.displayMetrics.density + 0.5f).toInt()
 
     private fun ensurePermissionAndStart() {
         if (PmPermissionManager.hasRuntime(this, Manifest.permission.RECORD_AUDIO)) {
@@ -631,15 +759,23 @@ class SongRecognitionActivity : BaseActivity() {
             "最近识别"
         }
         binding.historyClearButton.isVisible = showingHistory && items.isNotEmpty()
-        binding.historyEmptyView.isVisible = showingHistory && items.isEmpty()
+        val empty = showingHistory && items.isEmpty()
+        binding.historyEmptyView.isVisible = empty
+        binding.historyRecyclerView.isVisible = !empty
         historyAdapter.submitHistory(displayItems)
         updateRecentPreviewVisibility()
     }
 
     private fun updateRecentPreviewVisibility() {
-        binding.historyContainer.isVisible = !showingHistory &&
+        if (!isTabletSplitLayout() && ::historyTransition.isInitialized &&
+            (historyTransition.running || historyTransition.inHistory)
+        ) return
+        binding.historyContainer.isVisible = if (showingHistory) {
+            true
+        } else {
             sessionManager.state.value.phase == RecognitionPhase.IDLE &&
-            cachedHistoryItems.isNotEmpty()
+                cachedHistoryItems.isNotEmpty()
+        }
     }
 
     private fun updateProbeChips(wyState: ProbeChipState, kgState: ProbeChipState) {
@@ -683,31 +819,24 @@ class SongRecognitionActivity : BaseActivity() {
         private val isHistory: Boolean,
         private val onPlay: (SongRecognitionHistoryItem) -> Unit,
         private val onSecondary: (SongRecognitionHistoryItem) -> Unit,
-    ) : RecyclerView.Adapter<TrackListAdapter.Holder>() {
-
-        private val rows = mutableListOf<SongRecognitionHistoryItem>()
+    ) : ListAdapter<SongRecognitionHistoryItem, TrackListAdapter.Holder>(Diff) {
 
         fun submitCandidates(list: List<AudioMatchTrackDto>) {
-            rows.clear()
-            list.forEachIndexed { idx, track ->
-                rows.add(SongRecognitionHistoryItem("cand_$idx", 0L, track))
+            val mapped = list.mapIndexed { idx, track ->
+                SongRecognitionHistoryItem("cand_${track.source}_${track.id}_$idx", 0L, track)
             }
-            notifyDataSetChanged()
+            submitList(mapped)
         }
 
         fun submitHistory(list: List<SongRecognitionHistoryItem>) {
-            rows.clear()
-            rows.addAll(list)
-            notifyDataSetChanged()
+            submitList(list.toList())
         }
-
-        override fun getItemCount(): Int = rows.size
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder =
             Holder(ItemSongRecognitionTrackBinding.inflate(LayoutInflater.from(parent.context), parent, false))
 
         override fun onBindViewHolder(holder: Holder, position: Int) {
-            val item = rows[position]
+            val item = getItem(position)
             val track = item.track
             val b = holder.binding
             b.trackTitle.text = track.name
@@ -721,13 +850,17 @@ class SongRecognitionActivity : BaseActivity() {
                 }
             }
             b.trackSubtitle.text = subParts.joinToString(" · ")
+            b.trackCover.dispose()
             val song = track.toSongInfo()
+            val coverData = song?.let { SongCoverUrl.getSongCoverData(it, SongCoverUrl.SIZE_MEDIUM) }
             if (song != null) {
                 SongSourceTagBinder.bind(b.trackSource, song.type)
-                val coverData = SongCoverUrl.getSongCoverData(song, SongCoverUrl.SIZE_MEDIUM)
+            }
+            if (coverData != null) {
                 b.trackCover.load(coverData) {
                     placeholder(R.drawable.default_music_cover)
                     error(R.drawable.default_music_cover)
+                    fallback(R.drawable.default_music_cover)
                 }
             } else {
                 b.trackCover.setImageResource(R.drawable.default_music_cover)
@@ -740,7 +873,21 @@ class SongRecognitionActivity : BaseActivity() {
             b.trackSecondaryButton.setOnClickListener { onSecondary(item) }
         }
 
+        override fun onViewRecycled(holder: Holder) {
+            holder.binding.trackCover.dispose()
+            holder.binding.trackCover.setImageResource(R.drawable.default_music_cover)
+            super.onViewRecycled(holder)
+        }
+
         class Holder(val binding: ItemSongRecognitionTrackBinding) : RecyclerView.ViewHolder(binding.root)
+
+        private object Diff : DiffUtil.ItemCallback<SongRecognitionHistoryItem>() {
+            override fun areItemsTheSame(a: SongRecognitionHistoryItem, b: SongRecognitionHistoryItem): Boolean =
+                a.recordId == b.recordId
+
+            override fun areContentsTheSame(a: SongRecognitionHistoryItem, b: SongRecognitionHistoryItem): Boolean =
+                a == b
+        }
     }
 
     companion object {
