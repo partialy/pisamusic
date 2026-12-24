@@ -24,10 +24,12 @@ internal class CompactDiscRenderer(private val density: Float) {
     private var radius = 0f
     private var tint = SILVER
 
-    fun setArtwork(bitmap: Bitmap?) {
+    fun setArtwork(bitmap: Bitmap?, preserveTint: Boolean = false) {
         artwork = bitmap
         artworkShader = bitmap?.let { BitmapShader(it, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }
-        tint = SILVER
+        if (bitmap == null || !preserveTint) {
+            tint = SILVER
+        }
         updateShaders()
     }
 

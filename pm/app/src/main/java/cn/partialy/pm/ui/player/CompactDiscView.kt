@@ -49,7 +49,7 @@ class CompactDiscView @JvmOverloads constructor(
         // Coil 已禁用硬件位图，可直接共享；取色复用背景的异步色板提取。
         val bitmap = (drawable as? BitmapDrawable)?.bitmap
             ?: drawable?.toBitmap(512, 512)
-        renderer.setArtwork(bitmap)
+        renderer.setArtwork(bitmap, preserveTint = bitmap != null)
         extractSurfaceTint()
         invalidate()
     }

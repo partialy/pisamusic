@@ -85,6 +85,10 @@ internal class PlayerPagesController(
         coverStageController.applyPlan(plan)
     }
 
+    fun crossfadeCoverPreview(drawable: android.graphics.drawable.Drawable, durationMs: Long = 340L) {
+        coverRequest.crossfadePreview(drawable, durationMs)
+    }
+
     fun bindSong(song: SongInfo?) {
         val key = song?.let { "${it.type}:${it.id}" }
         val changed = key != songKey
