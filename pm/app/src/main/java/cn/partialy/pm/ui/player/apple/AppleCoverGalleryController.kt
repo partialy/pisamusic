@@ -2,12 +2,15 @@ package cn.partialy.pm.ui.player.apple
 
 import android.annotation.SuppressLint
 import android.graphics.drawable.Drawable
+import android.os.SystemClock
 import android.view.GestureDetector
 import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
+import android.view.animation.Interpolator
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.appcompat.content.res.AppCompatResources
@@ -20,6 +23,7 @@ import cn.partialy.pm.localmedia.LocalMediaCoverRepository
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.player.songIdentityKey
+import cn.partialy.pm.ui.player.cdswitcher.ClassicCdDeckMath
 import cn.partialy.pm.utils.SongCoverUrl
 import coil.imageLoader
 import coil.request.Disposable
@@ -53,6 +57,8 @@ internal class AppleCoverGalleryController(
 ) {
     private val density = pager.resources.displayMetrics.density
     private val reflectionGapPx = AppleCoverGalleryMath.REFLECTION_GAP_DP * density
+    private val decelInterpolator = DecelerateInterpolator(2.6f)
+    private val flingInterpolator = Interpolator { t -> ClassicCdDeckMath.evaluateFlingEasing(t) }
     private val adapter = GalleryAdapter()
 
     private var songs: List<SongInfo> = emptyList()
@@ -65,6 +71,11 @@ internal class AppleCoverGalleryController(
     private var scrollState = ViewPager2.SCROLL_STATE_IDLE
     private var suppressSettleCommit = false
     private var lastHapticPosition = -1
+    private var lastHapticTimeMs = 0L
+    private var isFingerDown = false
+    private var dragStartFloatPos = 0f
+    private var lastScrolledFloatPos = 0f
+    private var pendingCommitRunnable: Runnable? = null
     private var galleryCardSizePx = (234f * density).roundToInt()
     private var reflectionHeightPx = (58f * density).roundToInt()
     private var lastViewportWidthPx = 0
@@ -94,7 +105,47 @@ internal class AppleCoverGalleryController(
         }
     }
 
+    private val rvTouchMonitor = object : RecyclerView.SimpleOnItemTouchListener() {
+        override fun onInterceptTouchEvent(rv: RecyclerView, e: MotionEvent): Boolean {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    isFingerDown = true
+                    cancelPendingCommit()
+                    dragStartFloatPos = computeExactScrollPosition(rv)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    isFingerDown = false
+                    if (scrollState == ViewPager2.SCROLL_STATE_IDLE) {
+                        scheduleCommitAfterDebounce()
+                    }
+                }
+            }
+            return false
+        }
+    }
+
     private val pageChangeCallback = object : ViewPager2.OnPageChangeCallback() {
+        override fun onPageScrolled(position: Int, positionOffset: Float, positionOffsetPixels: Int) {
+            if (songs.isEmpty()) return
+            val exactPos = position + positionOffset
+            lastScrolledFloatPos = exactPos
+            val nearest = exactPos.roundToInt().coerceIn(0, songs.lastIndex)
+            updateCounterChip(nearest)
+            if (isGalleryActive &&
+                !hideCenterCard &&
+                !suppressSettleCommit &&
+                scrollState != ViewPager2.SCROLL_STATE_IDLE &&
+                nearest != lastHapticPosition
+            ) {
+                lastHapticPosition = nearest
+                val now = SystemClock.uptimeMillis()
+                if (now - lastHapticTimeMs >= HAPTIC_MIN_INTERVAL_MS) {
+                    lastHapticTimeMs = now
+                    pager.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                }
+            }
+        }
+
         override fun onPageSelected(position: Int) {
             updateCounterChip(position)
             if (isGalleryActive &&
@@ -104,30 +155,36 @@ internal class AppleCoverGalleryController(
                 position != lastHapticPosition
             ) {
                 lastHapticPosition = position
-                pager.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                val now = SystemClock.uptimeMillis()
+                if (now - lastHapticTimeMs >= HAPTIC_MIN_INTERVAL_MS) {
+                    lastHapticTimeMs = now
+                    pager.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                }
             }
         }
 
         override fun onPageScrollStateChanged(state: Int) {
             scrollState = state
-            if (state != ViewPager2.SCROLL_STATE_IDLE) return
-            if (suppressSettleCommit) {
-                suppressSettleCommit = false
-                return
-            }
-            if (!isGalleryActive || hideCenterCard || songs.isEmpty()) return
-            val targetIndex = pager.currentItem
-            if (targetIndex !in songs.indices || targetIndex == activePlayingIndex) return
-
-            if (canSwitchTrack()) {
-                activePlayingIndex = targetIndex
-                onCommitSong(songs[targetIndex])
-            } else {
-                onSwitchDenied()
-                if (activePlayingIndex in songs.indices) {
-                    suppressSettleCommit = true
-                    pager.setCurrentItem(activePlayingIndex, true)
-                    updateCounterChip(activePlayingIndex)
+            when (state) {
+                ViewPager2.SCROLL_STATE_DRAGGING -> {
+                    isFingerDown = true
+                    cancelPendingCommit()
+                    innerRecyclerView()?.let { rv ->
+                        dragStartFloatPos = computeExactScrollPosition(rv)
+                    }
+                }
+                ViewPager2.SCROLL_STATE_SETTLING -> {
+                    isFingerDown = false
+                    cancelPendingCommit()
+                }
+                ViewPager2.SCROLL_STATE_IDLE -> {
+                    if (suppressSettleCommit) {
+                        suppressSettleCommit = false
+                        return
+                    }
+                    if (!isFingerDown) {
+                        scheduleCommitAfterDebounce()
+                    }
                 }
             }
         }
@@ -145,6 +202,27 @@ internal class AppleCoverGalleryController(
             clipToPadding = false
             overScrollMode = View.OVER_SCROLL_NEVER
             addOnLayoutChangeListener(rvLayoutChangeListener)
+            addOnItemTouchListener(rvTouchMonitor)
+            @SuppressLint("ClickableViewAccessibility")
+            setOnTouchListener { _, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        isFingerDown = true
+                        cancelPendingCommit()
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        isFingerDown = false
+                        if (scrollState == ViewPager2.SCROLL_STATE_IDLE) {
+                            scheduleCommitAfterDebounce()
+                        }
+                    }
+                }
+                false
+            }
+            onFlingListener = object : RecyclerView.OnFlingListener() {
+                override fun onFling(velocityX: Int, velocityY: Int): Boolean =
+                    handleGalleryFling(this@apply, velocityX)
+            }
         }
         pager.setPageTransformer { page, position ->
             applyPageTransform(page, position)
@@ -154,6 +232,9 @@ internal class AppleCoverGalleryController(
 
     fun setGalleryActive(active: Boolean) {
         isGalleryActive = active
+        if (!active) {
+            cancelPendingCommit()
+        }
         pager.isUserInputEnabled = active && !hideCenterCard && sideRevealProgress >= 0.99f
         if (active && activePlayingIndex in songs.indices) {
             snapToIndex(activePlayingIndex)
@@ -174,6 +255,9 @@ internal class AppleCoverGalleryController(
      */
     fun setTransitionState(centerHidden: Boolean, sideReveal: Float) {
         hideCenterCard = centerHidden
+        if (centerHidden) {
+            cancelPendingCommit()
+        }
         sideRevealProgress = sideReveal.coerceIn(0f, 1f)
         pager.isUserInputEnabled = isGalleryActive && !hideCenterCard && sideRevealProgress >= 0.99f
         syncAttachedChildrenVisuals()
@@ -236,10 +320,15 @@ internal class AppleCoverGalleryController(
         )
 
         if (listChanged) {
+            cancelPendingCommit()
             adapter.notifyDataSetChanged()
         }
 
-        if (scrollState == ViewPager2.SCROLL_STATE_IDLE && activePlayingIndex in songs.indices) {
+        if (scrollState == ViewPager2.SCROLL_STATE_IDLE &&
+            !isFingerDown &&
+            pendingCommitRunnable == null &&
+            activePlayingIndex in songs.indices
+        ) {
             snapToIndex(activePlayingIndex)
             scheduleRealignCurrentPage()
         } else {
@@ -263,9 +352,13 @@ internal class AppleCoverGalleryController(
     }
 
     fun release() {
+        cancelPendingCommit()
         pager.unregisterOnPageChangeCallback(pageChangeCallback)
         innerRecyclerView()?.let { rv ->
             rv.removeOnLayoutChangeListener(rvLayoutChangeListener)
+            rv.removeOnItemTouchListener(rvTouchMonitor)
+            rv.setOnTouchListener(null)
+            rv.onFlingListener = null
             for (i in 0 until rv.childCount) {
                 (rv.getChildViewHolder(rv.getChildAt(i)) as? GalleryViewHolder)?.recycle()
             }
@@ -276,17 +369,113 @@ internal class AppleCoverGalleryController(
     private fun innerRecyclerView(): RecyclerView? = pager.getChildAt(0) as? RecyclerView
 
     private fun resolveDesiredIdleIndex(): Int {
+        if (pendingCommitRunnable != null || isFingerDown) {
+            return pager.currentItem.takeIf { it in songs.indices } ?: activePlayingIndex
+        }
         if (activePlayingIndex in songs.indices) return activePlayingIndex
         return pager.currentItem.takeIf { it in songs.indices } ?: -1
     }
 
+    private fun computeExactScrollPosition(rv: RecyclerView): Float {
+        val pageSpan = (rv.width - rv.paddingLeft - rv.paddingRight)
+            .takeIf { it > 0 }
+            ?: galleryCardSizePx.coerceAtLeast(1)
+        val firstChild = rv.getChildAt(0)
+        if (firstChild != null) {
+            val adapterPos = rv.getChildAdapterPosition(firstChild)
+            if (adapterPos != RecyclerView.NO_POSITION) {
+                return adapterPos + (rv.paddingLeft - firstChild.left) / pageSpan.toFloat()
+            }
+        }
+        return lastScrolledFloatPos
+    }
+
+    private fun handleGalleryFling(rv: RecyclerView, velocityX: Int): Boolean {
+        if (!isGalleryActive || hideCenterCard || songs.size <= 1) return false
+        val pageSpan = (rv.width - rv.paddingLeft - rv.paddingRight)
+            .takeIf { it > 0 }
+            ?: galleryCardSizePx
+        if (pageSpan <= 0) return false
+
+        val currentExactPos = computeExactScrollPosition(rv)
+        // RecyclerView.onFling 的 velocityX 与手势 VelocityTracker.xVelocity 符号相反
+        val plan = ClassicCdDeckMath.planHorizontalSnap(
+            currentDeckPos = currentExactPos,
+            startDeckPos = dragStartFloatPos,
+            velocityPxPerSec = -velocityX.toFloat(),
+            density = density,
+            queueSize = songs.size,
+        )
+        val clampedTarget = plan.targetIndex.coerceIn(0, songs.lastIndex)
+        val dx = ((clampedTarget - currentExactPos) * pageSpan).roundToInt()
+        if (dx == 0) return true
+
+        val effectiveSteps = abs(clampedTarget - currentExactPos).roundToInt().coerceAtLeast(1)
+        val isFling = plan.isFling && effectiveSteps >= 2
+        val durationMs = ClassicCdDeckMath.computeSnapDurationMs(effectiveSteps, isFling).toInt()
+        cancelPendingCommit()
+        rv.smoothScrollBy(
+            dx,
+            0,
+            if (isFling) flingInterpolator else decelInterpolator,
+            durationMs,
+        )
+        return true
+    }
+
+    private fun cancelPendingCommit() {
+        pendingCommitRunnable?.let { pager.removeCallbacks(it) }
+        pendingCommitRunnable = null
+    }
+
+    private fun scheduleCommitAfterDebounce() {
+        cancelPendingCommit()
+        if (!isGalleryActive || hideCenterCard || isFingerDown || songs.isEmpty()) return
+        val targetIndex = pager.currentItem
+        if (targetIndex !in songs.indices || targetIndex == activePlayingIndex) return
+
+        val runnable = Runnable {
+            pendingCommitRunnable = null
+            if (!isGalleryActive ||
+                hideCenterCard ||
+                isFingerDown ||
+                scrollState != ViewPager2.SCROLL_STATE_IDLE
+            ) {
+                return@Runnable
+            }
+            val settledIndex = pager.currentItem
+            if (settledIndex != targetIndex ||
+                settledIndex !in songs.indices ||
+                settledIndex == activePlayingIndex
+            ) {
+                return@Runnable
+            }
+            if (canSwitchTrack()) {
+                activePlayingIndex = settledIndex
+                onCommitSong(songs[settledIndex])
+            } else {
+                onSwitchDenied()
+                if (activePlayingIndex in songs.indices) {
+                    suppressSettleCommit = true
+                    pager.setCurrentItem(activePlayingIndex, true)
+                    updateCounterChip(activePlayingIndex)
+                }
+            }
+        }
+        pendingCommitRunnable = runnable
+        pager.postDelayed(runnable, COMMIT_DEBOUNCE_MS)
+    }
+
     private fun snapToIndex(index: Int) {
+        cancelPendingCommit()
         if (index !in songs.indices) {
             lastHapticPosition = -1
             updateCounterChip(-1)
             return
         }
         lastHapticPosition = index
+        lastScrolledFloatPos = index.toFloat()
+        dragStartFloatPos = index.toFloat()
         if (pager.currentItem != index) {
             suppressSettleCommit = true
             pager.setCurrentItem(index, false)
@@ -578,5 +767,7 @@ internal class AppleCoverGalleryController(
         private const val GALLERY_VIEWPORT_WIDTH_RATIO = 0.64f
         private const val GALLERY_PORTRAIT_WIDTH_RATIO = 0.78f
         private const val SIDE_SLIDE_DISTANCE_FACTOR = 0.52f
+        private const val COMMIT_DEBOUNCE_MS = 150L
+        private const val HAPTIC_MIN_INTERVAL_MS = 35L
     }
 }
