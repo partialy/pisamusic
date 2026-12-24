@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/classicCdSwitcherRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:elevation="9dp"
+    android:visibility="gone">
+
+    <!-- 无暗幕外部点击区域：点击卡片上方空白收起，同时保持原封面区域完全亮堂 -->
+    <View
+        android:id="@+id/classicCdOutsideHit"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@android:color/transparent"
+        android:clickable="true"
+        android:focusable="true"
+        android:importantForAccessibility="no" />
+
+    <!-- 底部约 40% 屏高的圆形唱片切歌卡片 -->
+    <LinearLayout
+        android:id="@+id/classicCdSheetCard"
+        android:layout_width="match_parent"
+        android:layout_height="336dp"
+        android:layout_gravity="bottom"
+        android:background="@drawable/bg_bottom_sheet"
+        android:clickable="true"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:elevation="12dp"
+        android:focusable="true"
+        android:orientation="vertical">
+
+        <!-- 顶栏手柄：支持下拉收起卡片 -->
+        <FrameLayout
+            android:id="@+id/classicCdHandleZone"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="10dp"
+            android:paddingBottom="6dp">
+
+            <View
+                android:layout_width="36dp"
+                android:layout_height="4dp"
+                android:layout_gravity="center_horizontal"
+                android:background="@drawable/bg_pm_sheet_handle" />
+        </FrameLayout>
+
+        <!-- 标题栏：左「播放队列 (x/N)」，右「自动收起 + PmSwitch」 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="38dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="18dp">
+
+            <TextView
+                android:id="@+id/classicCdTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:text="@string/classic_cd_switcher_title"
+                android:textColor="@color/search_text_primary"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/classicCdCursor"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:includeFontPadding="false"
+                android:textColor="@color/search_text_secondary"
+                android:textSize="13.5sp"
+                android:textStyle="bold"
+                tools:text="(1/10)" />
+
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+
+            <LinearLayout
+                android:id="@+id/classicCdAutoCloseRow"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="8dp"
+                    android:includeFontPadding="false"
+                    android:text="@string/classic_cd_switcher_auto_close"
+                    android:textColor="@color/search_text_secondary"
+                    android:textSize="12.5sp" />
+
+                <cn.partialy.pm.ui.widget.PmSwitch
+                    android:id="@+id/classicCdAutoCloseSwitch"
+                    style="@style/Widget.Pm.SettingsSwitch"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:contentDescription="@string/classic_cd_switcher_auto_close" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- 中部 3 唱片横滑 + 居中上抛舞台（禁止纵向上缘裁切） -->
+        <FrameLayout
+            android:id="@+id/classicCdDeckContainer"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:clipChildren="false"
+            android:clipToPadding="false">
+
+            <cn.partialy.pm.ui.player.cdswitcher.ClassicCoverCdDeckView
+                android:id="@+id/classicCdDeckView"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipChildren="false"
+                android:clipToPadding="false" />
+
+            <TextView
+                android:id="@+id/classicCdHintPill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|center_horizontal"
+                android:layout_marginTop="-12dp"
+                android:alpha="0"
+                android:background="@drawable/bg_classic_cd_hint_pill"
+                android:elevation="16dp"
+                android:includeFontPadding="false"
+                android:paddingHorizontal="11dp"
+                android:paddingVertical="4dp"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:visibility="invisible"
+                tools:alpha="1"
+                tools:text="松手切歌 ↑"
+                tools:visibility="visible" />
+        </FrameLayout>
+
+        <!-- 底部居中歌曲名称与歌手 -->
+        <LinearLayout
+            android:id="@+id/classicCdFooter"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingHorizontal="24dp"
+            android:paddingTop="2dp"
+            android:paddingBottom="18dp">
+
+            <TextView
+                android:id="@+id/classicCdSongTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="@color/search_text_primary"
+                android:textSize="15.5sp"
+                android:textStyle="bold"
+                tools:text="稻香" />
+
+            <TextView
+                android:id="@+id/classicCdSongArtist"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:ellipsize="end"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="@color/search_text_secondary"
+                android:textSize="12.5sp"
+                tools:text="周杰伦" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- 抛飞贴合独立图层：与封面共享窗口坐标系，全程不被卡片裁剪 -->
+    <cn.partialy.pm.ui.player.cdswitcher.ClassicCoverFlyingDiscView
+        android:id="@+id/classicCdFlyingDisc"
+        android:layout_width="180dp"
+        android:layout_height="180dp"
+        android:elevation="20dp"
+        android:visibility="gone" />
+
+</FrameLayout>

@@ -2146,4 +2146,10 @@
     <string name="lock_screen_pm">下午</string>
     <string name="lock_screen_preview_song_title">夜曲</string>
     <string name="lock_screen_preview_song_artist">周杰伦</string>
+    <string name="classic_cd_switcher_title">播放队列</string>
+    <string name="classic_cd_switcher_auto_close">自动收起</string>
+    <string name="classic_cd_switcher_playing_badge">播放中</string>
+    <string name="classic_cd_switcher_hint_swipe_up">继续上滑切歌</string>
+    <string name="classic_cd_switcher_hint_release">松手切歌 ↑</string>
+    <string name="classic_cd_switcher_hint_playing">当前正在播放</string>
 </resources>
