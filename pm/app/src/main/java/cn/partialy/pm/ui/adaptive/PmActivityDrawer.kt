@@ -24,11 +24,13 @@ internal class PmActivityDrawer(
     context: Context,
     content: View,
     private val onDismissRequested: () -> Unit,
+    private val widthSpec: PmAdaptiveMetrics.ActivityDrawerWidth = PmAdaptiveMetrics.ActivityDrawerWidth.Default,
 ) : FrameLayout(context) {
     private val density = resources.displayMetrics.density
     private var drawerWidth = PmAdaptiveMetrics.computeActivityDrawerWidthPx(
         windowWidthPx = resources.displayMetrics.widthPixels,
         density = density,
+        widthSpec = widthSpec,
     )
     private val interpolator = LinearInterpolator()
     private var entering = false
@@ -70,7 +72,7 @@ internal class PmActivityDrawer(
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (w <= 0 || w == oldw) return
-        val nextWidth = PmAdaptiveMetrics.computeActivityDrawerWidthPx(w, density)
+        val nextWidth = PmAdaptiveMetrics.computeActivityDrawerWidthPx(w, density, widthSpec)
         if (nextWidth != drawerWidth) {
             drawerWidth = nextWidth
             drawer.updateLayoutParams<LayoutParams> { width = nextWidth }

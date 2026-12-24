@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.roundToInt
 
 class PmAdaptiveMetricsAndImmersiveTest {
 
@@ -351,9 +352,41 @@ class PmAdaptiveMetricsAndImmersiveTest {
         assertFalse(PmAdaptiveMetrics.shouldUseMineDualPane((840 * density).toInt(), (392 * density).toInt(), isLandscape = true, density = density))
         assertFalse(PmAdaptiveMetrics.shouldUseMineDualPane((617 * density).toInt(), (1097 * density).toInt(), isLandscape = false, density = density))
 
-        // 透明 Activity 侧栏抽屉宽度：宽屏默认 430dp，自由窗口缩窄时不超窗口 92%
+        // 透明 Activity 侧栏抽屉宽度：默认 430dp，支持固定 dp 与窗口占比，均受窗口 90% 上限约束
         assertEquals((430 * density).toInt(), PmAdaptiveMetrics.computeActivityDrawerWidthPx((1097 * density).toInt(), density))
-        assertEquals((400 * 0.92f * density).toInt(), PmAdaptiveMetrics.computeActivityDrawerWidthPx((400 * density).toInt(), density))
+        assertEquals((400 * 0.90f * density).toInt(), PmAdaptiveMetrics.computeActivityDrawerWidthPx((400 * density).toInt(), density))
+        assertEquals(
+            (780 * density).toInt(),
+            PmAdaptiveMetrics.computeActivityDrawerWidthPx(
+                (1097 * density).toInt(),
+                density,
+                PmAdaptiveMetrics.ActivityDrawerWidth.FixedDp(780f),
+            ),
+        )
+        assertEquals(
+            (800 * 0.90f * density).toInt(),
+            PmAdaptiveMetrics.computeActivityDrawerWidthPx(
+                (800 * density).toInt(),
+                density,
+                PmAdaptiveMetrics.ActivityDrawerWidth.FixedDp(800f),
+            ),
+        )
+        assertEquals(
+            ((1097 * density).toInt() * 0.75f).roundToInt(),
+            PmAdaptiveMetrics.computeActivityDrawerWidthPx(
+                (1097 * density).toInt(),
+                density,
+                PmAdaptiveMetrics.ActivityDrawerWidth.Fraction(0.75f),
+            ),
+        )
+        assertEquals(
+            ((1097 * density).toInt() * 0.90f).roundToInt(),
+            PmAdaptiveMetrics.computeActivityDrawerWidthPx(
+                (1097 * density).toInt(),
+                density,
+                PmAdaptiveMetrics.ActivityDrawerWidth.Fraction(0.95f),
+            ),
+        )
 
         // 平板「我的」歌单封面画廊列数：1025dp -> 6 列，888dp -> 5 列，648dp -> 4 列
         assertEquals(6, PmAdaptiveMetrics.computeMineTabletGallerySpanCount((1025 * density).toInt(), density))

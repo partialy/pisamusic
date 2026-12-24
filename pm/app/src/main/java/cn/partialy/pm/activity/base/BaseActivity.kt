@@ -25,6 +25,7 @@ import cn.partialy.pm.network.config.ConfigManager
 import cn.partialy.pm.player.MusicController
 import cn.partialy.pm.player.PlaybackUiEvent
 import cn.partialy.pm.ui.adaptive.PmActivityDrawer
+import cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.home.MainStartupCoordinator.Companion.isCurrentlyLocked
 import cn.partialy.pm.ui.home.MainStartupCoordinator.Companion.isServiceUnavailable
@@ -85,6 +86,7 @@ open class BaseActivity : AppCompatActivity() {
     protected fun setDrawerContentView(
         view: View,
         savedInstanceState: Bundle?,
+        drawerWidth: PmAdaptiveMetrics.ActivityDrawerWidth = PmAdaptiveMetrics.ActivityDrawerWidth.Default,
         onDrawerEntered: (() -> Unit)? = null,
     ) {
         if (!resources.getBoolean(R.bool.pm_activity_drawer)) {
@@ -100,6 +102,7 @@ open class BaseActivity : AppCompatActivity() {
             context = this,
             content = view,
             onDismissRequested = { onBackPressedDispatcher.onBackPressed() },
+            widthSpec = drawerWidth,
         )
         activityDrawer = shell
         setContentView(shell)
