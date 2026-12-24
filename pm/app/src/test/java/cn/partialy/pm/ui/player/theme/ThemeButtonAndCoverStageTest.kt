@@ -95,9 +95,7 @@ class ThemeButtonAndCoverStageTest {
     }
 
     @Test
-    fun vinylMotionReusesMiniPlayerInertiaAndCoverLinkageRules() {
-        assertTrue(CoverStageType.CLASSIC_DISC.allowsCoverLinkage)
-        assertFalse(CoverStageType.VINYL_PLAYER.allowsCoverLinkage)
+    fun vinylMotionReusesMiniPlayerInertiaRules() {
         assertTrue(VinylRecordStageView.TONEARM_LIFTED_DEG < VinylRecordStageView.TONEARM_ENGAGED_DEG)
         assertEquals(580L, VinylRecordStageView.TONEARM_ANIM_DURATION_MS)
 

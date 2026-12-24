@@ -80,9 +80,6 @@ internal class PlayerCoverStageController(
         applyVisibilityAndActivity()
     }
 
-    fun isCoverLinkageAllowed(userLinkageEnabled: Boolean): Boolean =
-        userLinkageEnabled && activeStageType.allowsCoverLinkage
-
     fun release() {
         stageActive = false
         latestArtwork = null

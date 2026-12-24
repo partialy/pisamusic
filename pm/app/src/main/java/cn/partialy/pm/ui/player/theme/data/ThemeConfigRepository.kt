@@ -89,15 +89,11 @@ class ThemeConfigStore(
         }
     }
 
-    fun resolvePlan(userCoverLinkageEnabled: Boolean = true): ResolvedThemePlan =
+    fun resolvePlan(): ResolvedThemePlan =
         ThemeResolver.resolve(
             profile = read(),
             registry = registry,
-            userCoverLinkageEnabled = userCoverLinkageEnabled,
         )
-
-    fun isCoverLinkageAllowed(userCoverLinkageEnabled: Boolean): Boolean =
-        resolvePlan(userCoverLinkageEnabled).isCoverLinkageAllowed
 
     /**
      * 切换经典/焕新模式，切回经典时完整保留 refreshed 选中主题与 customThemes[]。
@@ -312,14 +308,7 @@ object ThemeConfigRepository {
     fun registry(context: Context): PlayerThemeRegistry = store(context).registry
 
     fun resolvePlan(context: Context): ResolvedThemePlan =
-        store(context).resolvePlan(SettingsPrefs.isPlayerCoverLinkageEnabled(context))
-
-    /**
-     * 硬门控入口：仅当非类 Apple Music 样式、用户开启封面联动且当前生效封面舞台为默认 classic-disc 时返回 true。
-     */
-    fun isCoverLinkageAllowed(context: Context): Boolean =
-        !SettingsPrefs.isAppleMusicPlayerEnabled(context) &&
-            store(context).isCoverLinkageAllowed(SettingsPrefs.isPlayerCoverLinkageEnabled(context))
+        store(context).resolvePlan()
 
     fun setMode(context: Context, mode: PlayerThemeMode): PlayerThemeProfile =
         store(context).setMode(mode)

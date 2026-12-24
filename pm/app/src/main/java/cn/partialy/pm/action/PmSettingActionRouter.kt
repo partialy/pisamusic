@@ -41,7 +41,6 @@ internal object PmSettingActionRouter {
         // player
         ("player" to "player_appearance") to Entry("播放页外观", "播放器设置", destination = PlayerSettingsActivity::class.java, itemId = "player_appearance"),
         ("player" to "dynamic_background_settings") to Entry("动态背景设置", "播放器设置", destination = PlayerSettingsActivity::class.java, itemId = "dynamic_background_settings"),
-        ("player" to "player_cover_linkage") to Entry("封面联动转场", "播放器设置", destination = PlayerSettingsActivity::class.java, itemId = "player_cover_linkage"),
         ("player" to "mini_player_backdrop") to Entry("迷你播放器底盘", "播放器设置", destination = PlayerSettingsActivity::class.java, itemId = "mini_player_backdrop"),
         ("player" to "mini_player_water_advanced") to Entry("气泡水高级设置", "播放器设置", destination = PlayerSettingsActivity::class.java, itemId = "mini_player_water_advanced"),
 

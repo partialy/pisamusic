@@ -41,15 +41,12 @@ enum class ThemeSlot(val id: String) {
 }
 
 /**
- * 封面舞台形态：仅 CLASSIC_DISC 允许开启首页迷你播放器封面联动。
+ * 封面舞台形态。
  */
 enum class CoverStageType(val id: String) {
     CLASSIC_DISC("classic-disc"),
     VINYL_PLAYER("vinyl-player"),
     ;
-
-    val allowsCoverLinkage: Boolean
-        get() = this == CLASSIC_DISC
 
     companion object {
         fun fromId(raw: String?): CoverStageType =

@@ -75,11 +75,6 @@ class PlayerSettingsActivity : SubSettingsActivity() {
         val interfaceStyle = SettingsPrefs.getPlayerInterfaceStyle(this)
         val isAppleMusic = interfaceStyle == SettingsPrefs.PlayerInterfaceStyle.AppleMusic
         val resolvedTheme = ThemeConfigRepository.resolvePlan(this)
-        val linkageSummary = when {
-            isAppleMusic -> getString(R.string.settings_player_cover_linkage_apple_music_disabled)
-            resolvedTheme.supportsCoverLinkage -> getString(R.string.settings_player_cover_linkage_summary)
-            else -> getString(R.string.settings_player_cover_linkage_vinyl_paused)
-        }
         val miniConfig = SettingsPrefs.getMiniPlayerAppearanceConfig(this)
         val isWaterMode = miniConfig.backdropMode.isWaterEnabled
         val fpsLabel = if (miniConfig.targetFps <= 0) {
@@ -139,17 +134,6 @@ class PlayerSettingsActivity : SubSettingsActivity() {
                             iconRes = R.drawable.ic_sider_theme_24,
                             iconTone = SettingsTone.VIOLET,
                             accentValue = true,
-                        ),
-                    )
-                    add(
-                        SubSettingsItem.Switch(
-                            id = ITEM_PLAYER_COVER_LINKAGE,
-                            title = getString(R.string.settings_player_cover_linkage),
-                            checked = !isAppleMusic && SettingsPrefs.isPlayerCoverLinkageEnabled(this@PlayerSettingsActivity),
-                            summary = linkageSummary,
-                            enabled = !isAppleMusic,
-                            iconRes = R.drawable.ic_settings_player_v2,
-                            iconTone = SettingsTone.ROSE,
                         ),
                     )
                 },
@@ -238,10 +222,6 @@ class PlayerSettingsActivity : SubSettingsActivity() {
         when (item.id) {
             ITEM_APPLE_SIDE_TRANSPORT_BUTTONS -> {
                 SettingsPrefs.setAppleMusicSideTransportButtonsEnabled(this, !checked)
-                refreshSettings()
-            }
-            ITEM_PLAYER_COVER_LINKAGE -> {
-                SettingsPrefs.setPlayerCoverLinkageEnabled(this, checked)
                 refreshSettings()
             }
         }
@@ -441,7 +421,6 @@ class PlayerSettingsActivity : SubSettingsActivity() {
         private const val ITEM_APPLE_SIDE_TRANSPORT_BUTTONS = "apple_music_side_transport_buttons"
         private const val ITEM_PLAYER_APPEARANCE = "player_appearance"
         private const val ITEM_DYNAMIC_BACKGROUND_SETTINGS = "dynamic_background_settings"
-        private const val ITEM_PLAYER_COVER_LINKAGE = "player_cover_linkage"
         fun start(context: Context) {
             AppActivityTransitions.startDrawerPage(
                 context,

@@ -35,7 +35,6 @@ import cn.partialy.pm.ui.player.controller.PlayerLyricsController
 import cn.partialy.pm.ui.player.controller.PlayerQueueSheetController
 import cn.partialy.pm.ui.player.controller.ProgressVisualObserver
 import cn.partialy.pm.ui.player.controller.ProgressVisualState
-import cn.partialy.pm.ui.player.theme.data.ThemeConfigRepository
 import cn.partialy.pm.ui.player.theme.engine.PlayerThemeController
 import cn.partialy.pm.ui.player.theme.settings.PlayerThemeQuickSheet
 import cn.partialy.pm.utils.SongCoverUrl
@@ -64,8 +63,6 @@ internal class ClassicPlayerFragment : Fragment(), PlayerPageHostFragment {
     private lateinit var listenTogetherController: PlayerListenTogetherController
     private lateinit var controlsController: PlayerControlsController
     private var landscapeImmersiveController: PlayerLandscapeImmersiveController? = null
-    private var coverTransitionController: PlayerCoverTransitionController? = null
-    private var finishedViaCoverTransition: Boolean = false
     private var themeQuickSheet: Dialog? = null
 
     override fun onCreateView(
@@ -235,16 +232,6 @@ internal class ClassicPlayerFragment : Fragment(), PlayerPageHostFragment {
 
         observePlaybackState()
         listenTogetherController.consumePendingJoin(activity.intent, PlayerActivity.EXTRA_LISTEN_TOGETHER_ROOM_ID)
-
-        coverTransitionController = PlayerCoverTransitionController(
-            binding = binding,
-            pages = pages,
-            spec = if (!pages.isLandscapeSplit && ThemeConfigRepository.isCoverLinkageAllowed(activity)) {
-                PlayerCoverTransitionSpec.fromIntent(activity.intent)
-            } else {
-                null
-            },
-        ).also { it.playEnterIfEligible(savedInstanceState) }
     }
 
     override fun onStart() {
@@ -288,8 +275,6 @@ internal class ClassicPlayerFragment : Fragment(), PlayerPageHostFragment {
         if (::lyricsController.isInitialized) lyricsController.release()
         if (::listenTogetherController.isInitialized) listenTogetherController.release()
         if (::queueController.isInitialized) queueController.release()
-        coverTransitionController?.cancel()
-        coverTransitionController = null
         if (::themeController.isInitialized) themeController.release()
         if (::pages.isInitialized) pages.release()
         _binding = null
@@ -328,26 +313,7 @@ internal class ClassicPlayerFragment : Fragment(), PlayerPageHostFragment {
         if (::controlsController.isInitialized) controlsController.setProgressActive(false)
     }
 
-    override fun onHostFinishRequested(): Boolean {
-        if (!finishedViaCoverTransition &&
-            (!::themeController.isInitialized || themeController.isCoverLinkageAllowed())
-        ) {
-            val handled = coverTransitionController?.playExitIfEligible(
-                onBeforeStart = {
-                    onHostPauseActiveRendering()
-                    if (::controlsController.isInitialized) controlsController.dismissDialogs()
-                    if (::lyricsController.isInitialized) lyricsController.dismissDialogs()
-                    if (::listenTogetherController.isInitialized) listenTogetherController.dismissDialogs()
-                },
-                onComplete = {
-                    finishedViaCoverTransition = true
-                    host.finishPlayerImmediately()
-                },
-            ) == true
-            if (handled) return true
-        }
-        return false
-    }
+    override fun onHostFinishRequested(): Boolean = false
 
     private fun observePlaybackState() {
         val musicController = host.hostMusicController

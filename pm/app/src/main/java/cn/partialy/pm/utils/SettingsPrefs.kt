@@ -29,7 +29,6 @@ object SettingsPrefs {
     private const val KEY_PLAYER_LANDSCAPE_IMMERSIVE_CONTROLS = "player_landscape_immersive_controls"
     private const val KEY_AUDIO_COEXISTENCE_MODE = "audio_coexistence_mode"
     private const val KEY_DYNAMIC_LYRIC_BACKGROUND = "dynamic_lyric_background"
-    private const val KEY_PLAYER_COVER_LINKAGE = "player_cover_linkage"
     private const val KEY_PLAYER_INTERFACE_STYLE = "player_interface_style"
     private const val KEY_APPLE_MUSIC_LYRICS_EXPANDED = "apple_music_lyrics_expanded"
     private const val KEY_APPLE_MUSIC_REMAINING_TIME_MODE = "apple_music_remaining_time_mode"
@@ -423,13 +422,6 @@ object SettingsPrefs {
 
     fun setDynamicLyricBackgroundEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_DYNAMIC_LYRIC_BACKGROUND, enabled).apply()
-    }
-
-    fun isPlayerCoverLinkageEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_PLAYER_COVER_LINKAGE, true)
-
-    fun setPlayerCoverLinkageEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_PLAYER_COVER_LINKAGE, enabled).apply()
     }
 
     fun clampHeaderFeatherHeightDp(valueDp: Int): Int =

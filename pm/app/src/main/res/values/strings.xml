@@ -1175,8 +1175,6 @@
     <string name="settings_auto_next_no_source_summary">无可用音源时自动跳过</string>
     <string name="settings_audio_coexistence">与其他应用同时播放</string>
     <string name="settings_dynamic_lyric_background">动态歌词背景</string>
-    <string name="settings_player_cover_linkage">封面联动</string>
-    <string name="settings_player_cover_linkage_summary">封面平滑过渡</string>
     <string name="settings_auto_switch_off">关闭（默认）</string>
     <string name="settings_auto_switch_local">本地歌曲</string>
     <string name="settings_auto_switch_cached">已缓存歌曲</string>
@@ -1807,7 +1805,6 @@
 
     <!-- 播放器外观与主题中心 -->
     <string name="settings_player_appearance_title">播放器外观</string>
-    <string name="settings_player_cover_linkage_vinyl_paused">当前使用黑胶封面，联动已自动暂停</string>
 
     <string name="player_theme_center_title">播放器外观</string>
     <string name="player_theme_tab_refreshed">焕新</string>
@@ -1833,10 +1830,10 @@
     <string name="player_theme_store_hint">独立于全局焕新界面：点卡片进入沉浸式实时预览，或点「基于此自定义」保存到个人搭配库。</string>
 
     <string name="player_theme_classic_intro_title">经典播放页模式</string>
-    <string name="player_theme_classic_intro_desc">保留原有方封+CD、原生进度条与封面联动转场；切回焕新时无损恢复原配置。</string>
+    <string name="player_theme_classic_intro_desc">保留原有方封+CD与原生进度条；切回焕新时无损恢复原配置。</string>
     <string name="player_theme_classic_flow_title">动态流光</string>
     <string name="player_theme_classic_flow_tag">默认推荐</string>
-    <string name="player_theme_classic_flow_desc">提取封面色板并平滑流动渲染，保留原有流光高级参数与封面联动。</string>
+    <string name="player_theme_classic_flow_desc">提取封面色板并平滑流动渲染，保留原有流光高级参数。</string>
     <string name="player_theme_classic_blur_title">动态封面</string>
     <string name="player_theme_classic_blur_tag">低功耗</string>
     <string name="player_theme_classic_blur_desc">高斯模糊封面静态底盘，切歌时柔和过渡，视觉克制专注歌词。</string>
@@ -1856,7 +1853,7 @@
     <string name="player_theme_custom_hint">多套搭配独立保存：点击首个虚线 + 卡片可进入内置自定义工坊，自由混搭背景、黑胶封面、粒子、玻璃按钮与进度条。</string>
 
     <string name="player_theme_active_prefix">正在使用：%1$s</string>
-    <string name="player_theme_active_classic_sub">原生进度条 · 已启用封面联动</string>
+    <string name="player_theme_active_classic_sub">原生进度条 · 经典播放页</string>
     <string name="player_theme_active_refreshed_sub">焕新主题 · %1$s</string>
     <string name="player_theme_active_custom_sub">自定义搭配 · %1$s</string>
     <string name="player_theme_cta_browse_refreshed">去逛焕新</string>
@@ -1872,8 +1869,6 @@
     <string name="player_theme_editor_rename_title">重命名搭配</string>
     <string name="player_theme_editor_rename_hint">请输入搭配名称（最多 24 字）</string>
     <string name="player_theme_editor_rename_empty">搭配名称不能为空</string>
-    <string name="player_theme_editor_linkage_enabled">默认方封 · 保留迷你播放器封面联动</string>
-    <string name="player_theme_editor_linkage_disabled">黑胶唱片机 · 已自动禁用迷你播放器封面联动</string>
     <string name="player_theme_editor_cat_bg">背景</string>
     <string name="player_theme_editor_cat_cover">封面</string>
     <string name="player_theme_editor_cat_particles">粒子</string>
@@ -2052,7 +2047,7 @@
     <!-- 播放界面样式与类 Apple Music 播放页 -->
     <string name="settings_player_interface_style_title">播放界面样式</string>
     <string name="settings_player_interface_style_classic">经典</string>
-    <string name="settings_player_interface_style_classic_summary">支持经典与焕新主题、封面联动及横屏沉浸式</string>
+    <string name="settings_player_interface_style_classic_summary">支持经典与焕新主题及横屏沉浸式</string>
     <string name="settings_player_interface_style_apple_music">类 AM</string>
     <string name="settings_player_interface_style_apple_music_summary">流光背景、大字歌词与纯歌词模式</string>
     <string name="settings_player_apple_side_buttons_title">大控件</string>
@@ -2060,7 +2055,6 @@
     <string name="player_apple_music_collapse_cd">收起播放界面</string>
     <string name="settings_player_apple_music_bg_locked_value">已锁定</string>
     <string name="settings_player_apple_music_bg_locked_summary">点击调整背景参数</string>
-    <string name="settings_player_cover_linkage_apple_music_disabled">当前样式暂不支持</string>
     <string name="player_apple_music_flow_bg_action">流光背景</string>
     <string name="player_apple_music_toggle_lyrics">歌词显示</string>
     <string name="player_apple_music_toggle_gallery">画廊切歌模式</string>

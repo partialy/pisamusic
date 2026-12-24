@@ -175,11 +175,6 @@ internal class PlayerThemeController(
 
     fun currentPlan(): ResolvedThemePlan = currentPlan
 
-    fun isCoverLinkageAllowed(): Boolean =
-        currentPlan.withUserCoverLinkageSetting(
-            SettingsPrefs.isPlayerCoverLinkageEnabled(activity),
-        ).isCoverLinkageAllowed
-
     fun onStart() {
         if (released) return
         started = true
@@ -346,9 +341,7 @@ internal class PlayerThemeController(
     }
 
     private fun applyProfile(profile: PlayerThemeProfile) {
-        val userLinkage = SettingsPrefs.isPlayerCoverLinkageEnabled(activity)
         val plan = ThemeConfigRepository.resolvePlan(activity)
-            .withUserCoverLinkageSetting(userLinkage)
         if (planApplied && plan == currentPlan) {
             syncSessionStateAndInvalidate()
             syncSchedulerState()
