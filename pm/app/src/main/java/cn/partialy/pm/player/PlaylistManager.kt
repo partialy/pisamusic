@@ -27,6 +27,8 @@ import kotlinx.coroutines.withContext
 
 data class PlaylistAppendResult(val added: List<SongInfo>, val existing: List<SongInfo>, val failed: List<SongInfo>)
 
+internal data class CdQueueSwap(val currentKey: String, val revision: Long)
+
 sealed interface PlaylistSetResult {
     data class Applied(val songs: List<SongInfo>, val startIndex: Int) : PlaylistSetResult
     data object SameSource : PlaylistSetResult
@@ -376,14 +378,29 @@ class PlaylistManager(private val factory: MediaItemFactory) {
         }
     }
 
+    /** 检查拟真换碟所需的当前曲目、队列版本与真实媒体项。 */
+    internal fun canSwapAndPlayCd(currentKey: String, targetKey: String, revision: Long): Boolean {
+        if (revision != queueRevision || preparationMutex.isLocked || isApplyingPlaylistReplacement) return false
+        val player = exoPlayer ?: return false
+        val songs = _playList.value
+        val current = _currentIndex.value
+        val target = songs.indexOfFirst { factory.keyOf(it) == targetKey }
+        return current != target && target in songs.indices && current in songs.indices &&
+            songs[current].let(factory::keyOf) == currentKey && _currentSong.value?.let(factory::keyOf) == currentKey &&
+            player.currentMediaItemIndex == current && player.mediaItemCount == songs.size &&
+            player.getMediaItemAt(current).mediaId == currentKey && player.getMediaItemAt(target).mediaId == targetKey
+    }
+
     /**
      * Resolve first, then atomically apply the song on the main thread.
      * [isLatest] prevents a late URL response from an older request replacing a newer song.
      */
-    suspend fun playSingleLatest(
+    internal suspend fun playSingleLatest(
         song: SongInfo,
         autoPlay: Boolean,
         isLatest: () -> Boolean,
+        cdSwap: CdQueueSwap? = null,
+        onApplied: () -> Unit = {},
     ): Boolean {
         if (!song.availableForPlayback) return false
         restoreGate.invalidate()
@@ -410,7 +427,24 @@ class PlaylistManager(private val factory: MediaItemFactory) {
                 var index = _playList.value.indexOfFirst {
                     it.type == song.type && it.id == song.id
                 }
-                if (index < 0) {
+                if (cdSwap != null) {
+                    if (!canSwapAndPlayCd(cdSwap.currentKey, factory.keyOf(song), cdSwap.revision)) return@withContext false
+                    val current = _currentIndex.value
+                    val target = index
+                    val swapped = _playList.value.toMutableList().apply {
+                        val previous = this[current]
+                        this[current] = this[target]
+                        this[target] = previous
+                    }
+                    _sourceId = "list_updated"
+                    _playList.value = swapped
+                    player.moveMediaItem(target, current)
+                    // 第一次移动使原曲索引向目标方向偏移一位，再将其移回目标原位置。
+                    val shiftedCurrent = current + if (target > current) 1 else -1
+                    if (shiftedCurrent != target) player.moveMediaItem(shiftedCurrent, target)
+                    player.replaceMediaItem(current, mediaItem)
+                    index = current
+                } else if (index < 0) {
                     if (_playList.value.isEmpty()) startQueueSession(QueueOriginMetadata())
                     _sourceId = "list_updated"
                     val newList = _playList.value + song
@@ -434,6 +468,8 @@ class PlaylistManager(private val factory: MediaItemFactory) {
                 }
                 player.prepare()
                 if (autoPlay) player.play() else player.pause()
+                if (cdSwap != null) changed()
+                onApplied()
                 true
             }
         } finally {

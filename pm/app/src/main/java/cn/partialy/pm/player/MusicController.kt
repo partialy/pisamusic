@@ -449,11 +449,36 @@ class MusicController @Inject constructor(
         songInfo: SongInfo,
         autoPlay: Boolean = true,
         source: PlaybackControlSource = PlaybackControlSource.APP_UI,
+        onApplied: () -> Unit = {},
         canApply: () -> Boolean = { true },
     ): Boolean = if (songInfo.availableForPlayback && canApply()) {
-        performLatestPlay(songInfo, autoPlay, source, canApply)
+        performLatestPlay(songInfo, autoPlay, source, canApply, onApplied = onApplied)
     } else {
         false
+    }
+
+    internal fun requestSwapAndPlayCd(
+        currentSong: SongInfo,
+        targetSong: SongInfo,
+        onResult: (Boolean) -> Unit,
+    ): Boolean {
+        if (roomActive || replacementPending || engine.queueMoveBusy || !targetSong.availableForPlayback) return false
+        val currentKey = factory.keyOf(currentSong)
+        val revision = queueRevision
+        if (!playlistManager.canSwapAndPlayCd(currentKey, factory.keyOf(targetSong), revision)) return false
+        playbackScope.launch {
+            var applied = false
+            try {
+                applied = performLatestPlay(
+                    targetSong, autoPlay = true, source = PlaybackControlSource.APP_UI,
+                    canApply = { !roomActive && !replacementPending && queueRevision == revision },
+                    cdSwap = CdQueueSwap(currentKey, revision),
+                )
+            } finally {
+                onResult(applied)
+            }
+        }
+        return true
     }
 
     private suspend fun performLatestPlay(
@@ -461,6 +486,8 @@ class MusicController @Inject constructor(
         autoPlay: Boolean,
         source: PlaybackControlSource,
         canApply: () -> Boolean = { true },
+        cdSwap: CdQueueSwap? = null,
+        onApplied: () -> Unit = {},
     ): Boolean {
         historyRestoreGate.invalidate()
         engine.onManualPlayRequested(source)
@@ -481,6 +508,8 @@ class MusicController @Inject constructor(
                 isLatest = {
                     playRequestGate.isLatest(token) && engine.isMediaRefreshCurrent(mediaToken) && currentJob.isActive && canApply()
                 },
+                cdSwap = cdSwap,
+                onApplied = onApplied,
             )
             if (applied) {
                 engine.publishActiveSourceStateIfReady()
