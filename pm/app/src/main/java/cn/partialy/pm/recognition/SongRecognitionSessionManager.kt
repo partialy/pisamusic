@@ -30,8 +30,8 @@ enum class RecognitionPhase {
 data class SongRecognitionSessionSnapshot(
     val phase: RecognitionPhase = RecognitionPhase.IDLE,
     val elapsedSec: Double = 0.0,
-    val statusTitle: String = "轻触开始听歌识曲",
-    val statusSubtitle: String = "支持 3s 极速指纹与 10s 双源深度匹配 · 切后台也可识别",
+    val statusTitle: String = "点击上方按钮开始识别",
+    val statusSubtitle: String = "",
     val wyState: ProbeChipState = ProbeChipState.IDLE,
     val kgState: ProbeChipState = ProbeChipState.IDLE,
     val pendingCandidates: List<AudioMatchTrackDto> = emptyList(),
@@ -116,8 +116,8 @@ class SongRecognitionSessionManager @Inject constructor(
         _state.value = SongRecognitionSessionSnapshot(
             phase = RecognitionPhase.LISTENING,
             elapsedSec = 0.0,
-            statusTitle = "正在聆听周围音乐 0.0s",
-            statusSubtitle = "支持后台识别 · 第 3s 发起 Y 极速指纹，第 7.5s 匹配 K",
+            statusTitle = "正在识别 0.0s",
+            statusSubtitle = "正在识别周围音乐",
             wyState = ProbeChipState.ACTIVE,
             kgState = ProbeChipState.IDLE,
             historyVersion = _state.value.historyVersion,
@@ -130,9 +130,14 @@ class SongRecognitionSessionManager @Inject constructor(
         sessionJob = scope.launch {
             while (isActive && sessionGeneration == gen && _state.value.phase == RecognitionPhase.LISTENING) {
                 val elapsedSec = (SystemClock.elapsedRealtime() - startedAt) / 1000.0
+                val hitCount = buildMergedSessionCandidates().size
                 _state.value = _state.value.copy(
                     elapsedSec = elapsedSec,
-                    statusTitle = String.format(Locale.US, "正在聆听周围音乐 %.1fs", elapsedSec),
+                    statusTitle = if (hitCount > 0) {
+                        String.format(Locale.US, "正在识别 %.1fs · 已识别 %d 首", elapsedSec, hitCount)
+                    } else {
+                        String.format(Locale.US, "正在识别 %.1fs", elapsedSec)
+                    },
                 )
 
                 if (!wyTriggered && elapsedSec >= 3.0) {
@@ -140,7 +145,7 @@ class SongRecognitionSessionManager @Inject constructor(
                     val pcm = recorder?.snapshotBytes() ?: ByteArray(0)
                     if (pcm.size >= PcmAudioRecorder.BYTES_PER_SEC) {
                         _state.value = _state.value.copy(
-                            statusSubtitle = "正在匹配 Y 极速指纹 · 同时继续采样 K...",
+                            statusSubtitle = "正在识别周围音乐",
                             wyState = ProbeChipState.ACTIVE,
                             kgState = ProbeChipState.ACTIVE,
                         )
@@ -150,7 +155,7 @@ class SongRecognitionSessionManager @Inject constructor(
                             absorbMatchResult(res)
                             if (sessionWyTracks.isNotEmpty()) {
                                 _state.value = _state.value.copy(
-                                    statusSubtitle = "Y 已命中并列于候选区 · 正在继续匹配 K...",
+                                    statusSubtitle = "已识别到候选，正在继续识别",
                                     wyState = ProbeChipState.HIT,
                                     kgState = ProbeChipState.ACTIVE,
                                     pendingCandidates = buildMergedSessionCandidates(),
@@ -171,10 +176,10 @@ class SongRecognitionSessionManager @Inject constructor(
                     if (pcm.size >= PcmAudioRecorder.BYTES_PER_SEC) {
                         val mode = if (sessionWyTracks.isNotEmpty()) "kg" else "dual"
                         _state.value = _state.value.copy(
-                            statusSubtitle = if (mode == "kg") {
-                                "Y 已命中 · 正在深度检索 K 源..."
+                            statusSubtitle = if (sessionWyTracks.isNotEmpty()) {
+                                "已识别到候选，正在继续识别"
                             } else {
-                                "正在并发检索 Y + K 双源候选..."
+                                "正在深度识别"
                             },
                             wyState = if (sessionWyTracks.isNotEmpty()) ProbeChipState.HIT else ProbeChipState.ACTIVE,
                             kgState = ProbeChipState.ACTIVE,
@@ -187,7 +192,7 @@ class SongRecognitionSessionManager @Inject constructor(
                                 finalizeSession(gen)
                             } else if (sessionWyTracks.isNotEmpty()) {
                                 _state.value = _state.value.copy(
-                                    statusSubtitle = "Y 已命中并列于候选区 · 继续补齐 K 采样...",
+                                    statusSubtitle = "已识别到候选，正在继续识别",
                                     wyState = ProbeChipState.HIT,
                                     kgState = ProbeChipState.ACTIVE,
                                     pendingCandidates = buildMergedSessionCandidates(),
@@ -203,8 +208,8 @@ class SongRecognitionSessionManager @Inject constructor(
                     recorder = null
                     _amplitude.value = 0f
                     _state.value = _state.value.copy(
-                        statusTitle = "正在汇总双源识别结果...",
-                        statusSubtitle = "等待 K 源最终匹配完成...",
+                        statusTitle = "正在整理识别结果...",
+                        statusSubtitle = "正在整理识别结果",
                     )
 
                     wyMatchJob?.join()
@@ -226,7 +231,6 @@ class SongRecognitionSessionManager @Inject constructor(
                         _state.value = SongRecognitionSessionSnapshot(
                             phase = RecognitionPhase.UNMATCHED,
                             statusTitle = "暂未识别出这首歌",
-                            statusSubtitle = "周围环境噪音较大或音乐片段较短，建议靠近音源后重试",
                             wyState = ProbeChipState.MISS,
                             kgState = ProbeChipState.MISS,
                             historyVersion = _state.value.historyVersion,
@@ -281,7 +285,6 @@ class SongRecognitionSessionManager @Inject constructor(
         _state.value = SongRecognitionSessionSnapshot(
             phase = RecognitionPhase.SUCCESS,
             statusTitle = "已为你找到这首歌",
-            statusSubtitle = "点击下方按钮可重新开始识别",
             wyState = if (sessionWyTracks.isNotEmpty()) ProbeChipState.HIT else ProbeChipState.MISS,
             kgState = if (sessionKgTracks.isNotEmpty()) ProbeChipState.HIT else ProbeChipState.MISS,
             pendingCandidates = emptyList(),

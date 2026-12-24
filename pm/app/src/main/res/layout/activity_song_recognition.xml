@@ -168,27 +168,18 @@
                         android:id="@+id/radarStatusTitle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:text="轻触开始听歌识曲"
-                        android:textColor="@color/search_text_primary"
-                        android:textSize="17sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/radarStatusSubtitle"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
+                        android:layout_marginTop="12dp"
                         android:gravity="center"
-                        android:text="支持 3s 极速指纹与 10s 双源深度匹配"
-                        android:textColor="@color/search_text_secondary"
-                        android:textSize="12.5sp" />
+                        android:text="点击上方按钮开始识别"
+                        android:textColor="@color/search_text_primary"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
 
                     <LinearLayout
                         android:id="@+id/probeChipRow"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
+                        android:layout_marginTop="12dp"
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
@@ -199,7 +190,7 @@
                             android:background="@drawable/bg_settings_pill_btn_muted"
                             android:gravity="center"
                             android:paddingHorizontal="12dp"
-                            android:text="Y · 3s 极速"
+                            android:text="快速匹配"
                             android:textColor="@color/search_text_secondary"
                             android:textSize="11.5sp"
                             android:textStyle="bold" />
@@ -212,7 +203,7 @@
                             android:background="@drawable/bg_settings_pill_btn_muted"
                             android:gravity="center"
                             android:paddingHorizontal="12dp"
-                            android:text="K · 10s 兜底"
+                            android:text="深度匹配"
                             android:textColor="@color/search_text_secondary"
                             android:textSize="11.5sp"
                             android:textStyle="bold" />
@@ -443,6 +434,7 @@
                     android:id="@+id/historyContainer"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
                     android:orientation="vertical"
                     android:visibility="gone">
 

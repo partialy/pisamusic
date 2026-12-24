@@ -122,7 +122,7 @@ class SongRecognitionForegroundService : Service() {
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val subtitle = snap.statusSubtitle.ifBlank { "切到其他应用播放歌曲也能继续识别" }
+        val subtitle = snap.statusSubtitle.ifBlank { "正在识别周围音乐" }
         return NotificationCompat.Builder(this, CHANNEL_ID_LIVE)
             .setSmallIcon(R.drawable.ic_pm_icon)
             .setContentTitle("正在后台听歌识曲")

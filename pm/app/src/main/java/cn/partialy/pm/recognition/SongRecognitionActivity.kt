@@ -70,6 +70,7 @@ class SongRecognitionActivity : BaseActivity() {
     private var showingHistory: Boolean = false
     private var showingPermissionCard: Boolean = false
     private var currentPrimary: AudioMatchTrackDto? = null
+    private var cachedHistoryItems: List<SongRecognitionHistoryItem> = emptyList()
     private var lastHistoryVersion: Long = -1L
     private var lastBoundPrimaryKey: String? = null
     private var lastShownErrorMessage: String? = null
@@ -384,7 +385,7 @@ class SongRecognitionActivity : BaseActivity() {
             binding.historyContainer.isVisible = true
             binding.bottomRestartBar.isVisible = false
         } else {
-            binding.historyContainer.isVisible = false
+            refreshHistoryList()
             if (showingPermissionCard) {
                 showPermissionGuideCard(
                     openSettings = PmPermissionManager.status(this, PmPermission.MICROPHONE) ==
@@ -423,7 +424,7 @@ class SongRecognitionActivity : BaseActivity() {
     private fun renderSessionSnapshot(snap: SongRecognitionSessionSnapshot) {
         currentPrimary = snap.primary
         binding.radarStatusTitle.text = snap.statusTitle
-        binding.radarStatusSubtitle.text = snap.statusSubtitle
+        binding.probeChipRow.isVisible = snap.phase == RecognitionPhase.LISTENING
         updateProbeChips(wyState = snap.wyState, kgState = snap.kgState)
 
         val listening = snap.phase == RecognitionPhase.LISTENING
@@ -447,7 +448,7 @@ class SongRecognitionActivity : BaseActivity() {
                 binding.radarStageContainer.isVisible = true
                 binding.matchResultContainer.isVisible = false
                 binding.stateCardContainer.isVisible = false
-                binding.historyContainer.isVisible = false
+                updateRecentPreviewVisibility()
                 binding.bottomRestartBar.isVisible = false
             }
 
@@ -622,30 +623,43 @@ class SongRecognitionActivity : BaseActivity() {
     }
 
     private fun renderHistoryItems(items: List<SongRecognitionHistoryItem>) {
-        binding.historyTitleText.text = "最近识别（${items.size} / ${SongRecognitionHistoryStore.MAX_ITEMS}）"
-        binding.historyClearButton.isVisible = items.isNotEmpty()
-        binding.historyEmptyView.isVisible = items.isEmpty()
-        historyAdapter.submitHistory(items)
+        cachedHistoryItems = items
+        val displayItems = if (showingHistory) items else items.take(RECENT_PREVIEW_LIMIT)
+        binding.historyTitleText.text = if (showingHistory) {
+            "最近识别（${items.size} / ${SongRecognitionHistoryStore.MAX_ITEMS}）"
+        } else {
+            "最近识别"
+        }
+        binding.historyClearButton.isVisible = showingHistory && items.isNotEmpty()
+        binding.historyEmptyView.isVisible = showingHistory && items.isEmpty()
+        historyAdapter.submitHistory(displayItems)
+        updateRecentPreviewVisibility()
+    }
+
+    private fun updateRecentPreviewVisibility() {
+        binding.historyContainer.isVisible = !showingHistory &&
+            sessionManager.state.value.phase == RecognitionPhase.IDLE &&
+            cachedHistoryItems.isNotEmpty()
     }
 
     private fun updateProbeChips(wyState: ProbeChipState, kgState: ProbeChipState) {
         applyChipStyle(
             binding.probeWyChip,
             when (wyState) {
-                ProbeChipState.IDLE -> "Y · 3s 极速"
-                ProbeChipState.ACTIVE -> "Y · 指纹匹配中"
-                ProbeChipState.HIT -> "Y · 已命中"
-                ProbeChipState.MISS -> "Y · 未命中"
+                ProbeChipState.IDLE -> "快速匹配"
+                ProbeChipState.ACTIVE -> "快速匹配中"
+                ProbeChipState.HIT -> "快速已命中"
+                ProbeChipState.MISS -> "快速未命中"
             },
             wyState,
         )
         applyChipStyle(
             binding.probeKgChip,
             when (kgState) {
-                ProbeChipState.IDLE -> "K · 10s 兜底"
-                ProbeChipState.ACTIVE -> "K · 深度检索中"
-                ProbeChipState.HIT -> "K · 已补齐"
-                ProbeChipState.MISS -> "K · 未命中"
+                ProbeChipState.IDLE -> "深度匹配"
+                ProbeChipState.ACTIVE -> "深度匹配中"
+                ProbeChipState.HIT -> "深度已补齐"
+                ProbeChipState.MISS -> "深度未命中"
             },
             kgState,
         )
@@ -730,6 +744,7 @@ class SongRecognitionActivity : BaseActivity() {
     }
 
     companion object {
+        private const val RECENT_PREVIEW_LIMIT = 5
         private val TIME_FMT = ThreadLocal.withInitial {
             SimpleDateFormat("MM-dd HH:mm", Locale.CHINA)
         }
