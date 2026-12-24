@@ -72,6 +72,16 @@ class CompactDiscView @JvmOverloads constructor(
         }
     }
 
+    fun setArtworkWithTint(bitmap: android.graphics.Bitmap?, tint: Int?) {
+        artworkGeneration++
+        paletteJob?.cancel()
+        artwork = null
+        renderer.setArtwork(bitmap)
+        renderer.setSurfaceTint(tint)
+        angle = 0f
+        invalidate()
+    }
+
     fun setPlayback(playing: Boolean) { this.playing = playing; updateFrames() }
     fun setActive(active: Boolean) { this.active = active; updateFrames() }
     private fun canAnimate() = active && playing && isAttachedToWindow && isShown && ValueAnimator.areAnimatorsEnabled()

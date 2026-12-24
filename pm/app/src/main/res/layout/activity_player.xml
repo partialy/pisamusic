@@ -501,6 +501,13 @@
         android:layout_height="match_parent"
         android:visibility="gone" />
 
+    <!-- Classic Cover Long-Press CD Switcher Overlay (Portrait Only, No Dim Mask) -->
+    <include
+        android:id="@+id/classicCdSwitcherOverlay"
+        layout="@layout/layout_classic_cd_switcher_overlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
     <!-- BottomSheet dimOverlay -->
     <View
         android:id="@+id/dimOverlay"

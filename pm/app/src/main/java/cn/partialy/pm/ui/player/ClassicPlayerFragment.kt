@@ -22,12 +22,14 @@ import cn.partialy.pm.R
 import cn.partialy.pm.activity.PlayerActivity
 import cn.partialy.pm.activity.PlayerThemeActivity
 import cn.partialy.pm.databinding.ActivityPlayerBinding
+import cn.partialy.pm.listen.toSongInfo
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.player.songIdentityKey
 import cn.partialy.pm.ui.dialog.PmBottomSheet
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.message.PmMessage
+import cn.partialy.pm.ui.player.cdswitcher.ClassicCoverCdSwitcherController
 import cn.partialy.pm.ui.player.controller.PlayerControlsController
 import cn.partialy.pm.ui.player.controller.PlayerLandscapeImmersiveController
 import cn.partialy.pm.ui.player.controller.PlayerListenTogetherController
@@ -62,6 +64,7 @@ internal class ClassicPlayerFragment : Fragment(), PlayerPageHostFragment {
     private lateinit var lyricsController: PlayerLyricsController
     private lateinit var listenTogetherController: PlayerListenTogetherController
     private lateinit var controlsController: PlayerControlsController
+    private var cdSwitcherController: ClassicCoverCdSwitcherController? = null
     private var landscapeImmersiveController: PlayerLandscapeImmersiveController? = null
     private var themeQuickSheet: Dialog? = null
 
@@ -82,7 +85,12 @@ internal class ClassicPlayerFragment : Fragment(), PlayerPageHostFragment {
         val listenTogetherManager = host.hostListenTogetherManager
         val viewScope = viewLifecycleOwner.lifecycleScope
 
-        pages = PlayerPagesController(binding, savedInstanceState?.getInt("player_page"), ::showThemeQuickSheet)
+        pages = PlayerPagesController(
+            host = binding,
+            restoredPage = savedInstanceState?.getInt("player_page"),
+            onOpenThemeQuickSheet = ::showThemeQuickSheet,
+            onClassicCoverLongPress = ::openCdSwitcherFromCover,
+        )
         pages.cover.compactLyrics.positionProvider = ::currentPlaybackPositionMs
         pages.lyrics.karaokeLyricsView.positionProvider = ::currentPlaybackPositionMs
         pages.accompanistLyrics.readPositionMs = ::currentPlaybackPositionMs
@@ -143,7 +151,10 @@ internal class ClassicPlayerFragment : Fragment(), PlayerPageHostFragment {
             onClosePlayer = { host.requestClosePlayer() },
             onToggleOrientation = { host.requestToggleScreenOrientation() },
             onOpenListenTogether = { listenTogetherController.showSheet() },
-            onOpenQueue = { queueController.open() },
+            onOpenQueue = {
+                cdSwitcherController?.close(animated = false)
+                queueController.open()
+            },
             onDownloadSong = { song -> host.requestDownloadSong(song) },
             onLyricSettingsChanged = { lyricsController.onLyricSettingsChanged() },
             onKeepScreenOnChanged = { host.requestUpdateKeepScreenOn() },
@@ -162,6 +173,30 @@ internal class ClassicPlayerFragment : Fragment(), PlayerPageHostFragment {
             },
             scope = viewScope,
         ).apply { setup() }
+
+        if (!pages.isLandscapeSplit) {
+            binding.classicCdSwitcherOverlay?.let { overlayBinding ->
+                cdSwitcherController = ClassicCoverCdSwitcherController(
+                    binding = overlayBinding,
+                    coverStage = pages.cover.coverStage,
+                    coverImage = pages.cover.coverImage,
+                    compactDisc = pages.cover.compactDisc,
+                    localMediaCovers = host.hostLocalMediaCovers,
+                    scope = viewScope,
+                    canSwitchTrack = ::canSwitchTrackFromCdSwitcher,
+                    onCommitSong = ::commitCdSwitcherSongSelection,
+                    onSwitchDenied = {
+                        PmMessage.warning(
+                            activity,
+                            getString(R.string.player_apple_music_gallery_no_permission),
+                        )
+                    },
+                    onVisibilityChanged = { visible ->
+                        landscapeImmersiveController?.onOverlayBlockingChanged(visible || hasAnyBlockingOverlay())
+                    },
+                ).apply { setup() }
+            }
+        }
 
         if (pages.isLandscapeSplit) {
             landscapeImmersiveController = PlayerLandscapeImmersiveController(
@@ -269,6 +304,8 @@ internal class ClassicPlayerFragment : Fragment(), PlayerPageHostFragment {
     override fun onDestroyView() {
         themeQuickSheet?.dismiss()
         themeQuickSheet = null
+        cdSwitcherController?.release()
+        cdSwitcherController = null
         landscapeImmersiveController?.release()
         landscapeImmersiveController = null
         if (::controlsController.isInitialized) controlsController.release()
@@ -305,9 +342,11 @@ internal class ClassicPlayerFragment : Fragment(), PlayerPageHostFragment {
     }
 
     override fun onHostBackPressed(): Boolean =
-        ::queueController.isInitialized && queueController.handleBackPressed()
+        (cdSwitcherController?.handleBackPressed() == true) ||
+            (::queueController.isInitialized && queueController.handleBackPressed())
 
     override fun onHostPauseActiveRendering() {
+        cdSwitcherController?.onHostStopped()
         if (::themeController.isInitialized) themeController.onStop()
         if (::pages.isInitialized) pages.setStarted(false)
         if (::controlsController.isInitialized) controlsController.setProgressActive(false)
@@ -329,6 +368,7 @@ internal class ClassicPlayerFragment : Fragment(), PlayerPageHostFragment {
                     controlsController.renderPlaybackState(playbackState, isPlaying)
                     landscapeImmersiveController?.renderPlaybackState(playbackState, isPlaying)
                     pages.setPlayback(isPlaying)
+                    cdSwitcherController?.setPlaybackState(isPlaying)
                     themeController.onPlaybackStateChanged(
                         isPlaying = isPlaying,
                         isBuffering = playbackState == Player.STATE_BUFFERING,
@@ -380,6 +420,31 @@ internal class ClassicPlayerFragment : Fragment(), PlayerPageHostFragment {
                     active.isSwitched
             }.collect { switched ->
                 pages.bindSourceSwitch(switched)
+            }
+        }
+
+        cdSwitcherController?.let { switcher ->
+            viewLifecycleOwner.lifecycleScope.launch {
+                combine(
+                    musicController.playList,
+                    musicController.currentIndex,
+                    musicController.currentSong,
+                    host.hostListenTogetherManager.state,
+                ) { playList, currentIdx, currentSong, ltState ->
+                    val queueSongs = if (ltState.enabled && ltState.room != null) {
+                        ltState.queue.items.mapNotNull { it.song.toSongInfo() }
+                    } else {
+                        playList
+                    }
+                    Triple(queueSongs, currentSong?.let(::songIdentityKey), currentIdx)
+                }.collect { (queueSongs, currentKey, currentIdx) ->
+                    switcher.submitQueue(queueSongs, currentKey, currentIdx)
+                }
+            }
+            viewLifecycleOwner.lifecycleScope.launch {
+                localMediaCovers.versions.collect { versions ->
+                    switcher.onLocalCoverVersionsChanged(versions)
+                }
             }
         }
 
@@ -441,11 +506,44 @@ internal class ClassicPlayerFragment : Fragment(), PlayerPageHostFragment {
         )
     }
 
+    private fun openCdSwitcherFromCover(): Boolean {
+        if (pages.isLandscapeSplit || pages.currentPage != 0) return false
+        if (hasAnyBlockingOverlay()) return false
+        return cdSwitcherController?.open() == true
+    }
+
+    private fun canSwitchTrackFromCdSwitcher(): Boolean {
+        if (host.hostMusicController.currentSong.value == null) return false
+        if (!binding.previousButton.isEnabled || !binding.nextButton.isEnabled) return false
+        val ltState = host.hostListenTogetherManager.state.value
+        if (ltState.enabled) {
+            val room = ltState.room ?: return false
+            if (!ltState.socketConnected) return false
+            if (room.hostUserId != ltState.currentUserId && !room.memberOperation) return false
+        }
+        return true
+    }
+
+    private fun commitCdSwitcherSongSelection(song: SongInfo) {
+        val ltState = host.hostListenTogetherManager.state.value
+        if (ltState.enabled && ltState.room != null) {
+            val queueItemId = ltState.queue.items.firstOrNull {
+                it.song.toSongInfo()?.let(::songIdentityKey) == songIdentityKey(song)
+            }?.queueItemId
+            if (queueItemId != null) {
+                host.hostListenTogetherManager.requestPlayQueueItem(queueItemId)
+            }
+        } else {
+            host.hostListenTogetherManager.requestPlaySong(song)
+        }
+    }
+
     private fun hasAnyBlockingOverlay(): Boolean {
         val queueOpen = ::queueController.isInitialized && queueController.isOpen
         val controlsOpen = ::controlsController.isInitialized && controlsController.hasOpenDialogs()
         val themeOpen = themeQuickSheet?.isShowing == true
-        return queueOpen || controlsOpen || themeOpen
+        val cdSwitcherOpen = cdSwitcherController?.isOpen == true
+        return queueOpen || controlsOpen || themeOpen || cdSwitcherOpen
     }
 
     private fun currentPlaybackPositionMs(): Long =
@@ -488,6 +586,7 @@ internal class ClassicPlayerFragment : Fragment(), PlayerPageHostFragment {
                 bottomMargin = insets.bottom + labelBottomGap
             }
             binding.standardBottomSheet.updatePadding(bottom = insets.bottom)
+            cdSwitcherController?.applyBottomInset(insets.bottom)
         }
     }
 }
