@@ -404,6 +404,17 @@
                     android:visibility="gone"
                     app:tint="@color/search_text_secondary"
                     tools:visibility="visible" />
+
+                <ImageButton
+                    android:id="@+id/songRecognitionButton"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="听歌识曲"
+                    android:padding="6dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_microphone_24"
+                    app:tint="@color/search_text_secondary" />
             </LinearLayout>
 
             <TextView

@@ -15,6 +15,8 @@
     <string name="permission_bluetooth_summary">用于车载蓝牙歌词读取已配对设备及判断媒体输出，不进行蓝牙扫描。</string>
     <string name="permission_camera">相机权限</string>
     <string name="permission_camera_summary">用于扫码及拍摄头像。</string>
+    <string name="permission_microphone">麦克风权限</string>
+    <string name="permission_microphone_summary">仅在听歌识曲期间采集音频指纹，不保存录音文件。</string>
     <string name="permission_photos">照片访问权限</string>
     <string name="permission_photos_summary">通过系统图片选择器选择头像、封面等，仅访问所选图片，无需额外授权整个图库。</string>
     <string name="permission_overlay">悬浮窗权限</string>

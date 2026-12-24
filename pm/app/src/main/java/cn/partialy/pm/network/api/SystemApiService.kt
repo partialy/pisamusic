@@ -155,6 +155,11 @@ interface SystemApiService {
         @Body body: KgLitePlayLinkRequest,
     ): Response<JsonObject>
 
+    @POST("api/audio/match")
+    suspend fun matchAudio(
+        @Body body: cn.partialy.pm.recognition.AudioMatchRequest,
+    ): cn.partialy.pm.recognition.AudioMatchResponse
+
     @GET("api/music/v2/{source}/song/download-qualities")
     suspend fun getDownloadSongQualities(
         @Path("source") source: String,

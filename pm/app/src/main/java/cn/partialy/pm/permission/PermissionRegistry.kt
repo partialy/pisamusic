@@ -23,6 +23,7 @@ object PermissionRegistry {
             PmPermission.AUDIO -> arrayOf(audioPermission(sdk))
             PmPermission.FILES -> if (sdk < 30) legacyStoragePermissions() else emptyArray()
             PmPermission.CAMERA -> arrayOf(Manifest.permission.CAMERA)
+            PmPermission.MICROPHONE -> arrayOf(Manifest.permission.RECORD_AUDIO)
             PmPermission.BLUETOOTH -> if (sdk >= 31) arrayOf(Manifest.permission.BLUETOOTH_CONNECT) else emptyArray()
             // 现有图片选择器使用 URI 授权，不额外申请全图库。
             PmPermission.PHOTOS, PmPermission.OVERLAY, PmPermission.INSTALL -> emptyArray()

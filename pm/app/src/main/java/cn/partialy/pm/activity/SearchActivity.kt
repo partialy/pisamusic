@@ -364,6 +364,10 @@ class SearchActivity : BaseDownloadActivity() {
 
     private fun setupHeader() {
         binding.searchBackButton.setOnClickListener { finish() }
+        binding.songRecognitionButton.setOnClickListener {
+            PmImeActions.hide(binding.searchEditText)
+            cn.partialy.pm.recognition.SongRecognitionActivity.start(this)
+        }
         binding.clearInputButton.setOnClickListener {
             setSearchKeywordText("", triggerSuggestions = false)
             showInitialContent()
