@@ -1,0 +1,226 @@
+name: Build Android APK
+
+on:
+  push:
+    tags:
+      - "android-v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build signed Release APK
+    runs-on: ubuntu-latest
+    environment: android-release
+    timeout-minutes: 45
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      version_code: ${{ steps.version.outputs.version_code }}
+      tag: ${{ steps.version.outputs.tag }}
+      commit: ${{ steps.version.outputs.commit }}
+      apk_name: ${{ steps.version.outputs.apk_name }}
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Read and validate Android version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)"[[:space:]]*$/\1/p' pm/app/build.gradle.kts)
+          version_code=$(sed -nE 's/^[[:space:]]*versionCode[[:space:]]*=[[:space:]]*([0-9]+)[[:space:]]*$/\1/p' pm/app/build.gradle.kts)
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || ! "$version_code" =~ ^[0-9]+$ ]]; then
+            echo "::error::无法从 Gradle 读取有效的 Android 版本号"
+            exit 1
+          fi
+          tag="android-v$version"
+          commit=$(git rev-parse HEAD)
+
+          if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" != "$tag" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME 与 Android 版本 $tag 不一致"
+            exit 1
+          fi
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            existing_commit=$(git rev-parse "refs/tags/$tag^{commit}")
+            if [[ "$existing_commit" != "$commit" ]]; then
+              echo "::error::Tag $tag 已指向其他提交，请先确认版本号"
+              exit 1
+            fi
+          fi
+
+          {
+            echo "version=$version"
+            echo "version_code=$version_code"
+            echo "tag=$tag"
+            echo "commit=$commit"
+            echo "apk_name=PisaMusic-Android-v$version.apk"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+          cache-dependency-path: |
+            pm/*.gradle.kts
+            pm/app/build.gradle.kts
+            pm/gradle.properties
+            pm/gradle/libs.versions.toml
+            pm/gradle/wrapper/gradle-wrapper.properties
+
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          # 与 pm/app/build.gradle.kts 的 compileSdk 保持一致。
+          (set +o pipefail; yes | sdkmanager --licenses > /dev/null)
+          sdkmanager --install "platforms;android-37.2" "build-tools;37.0.0"
+
+      - name: Decode keystore and assemble signed APK
+        working-directory: pm
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PM_RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          PM_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          PM_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$ANDROID_KEYSTORE_BASE64" || -z "$PM_RELEASE_STORE_PASSWORD" || -z "$PM_RELEASE_KEY_ALIAS" || -z "$PM_RELEASE_KEY_PASSWORD" ]]; then
+            echo "::error::请配置 ANDROID_KEYSTORE_BASE64、ANDROID_KEYSTORE_PASSWORD、ANDROID_KEY_ALIAS 和 ANDROID_KEY_PASSWORD 四个 Secrets"
+            exit 1
+          fi
+
+          umask 077
+          export PM_RELEASE_STORE_FILE="$RUNNER_TEMP/pm-release.jks"
+          trap 'rm -f -- "$PM_RELEASE_STORE_FILE"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$PM_RELEASE_STORE_FILE"
+          if [[ ! -s "$PM_RELEASE_STORE_FILE" ]]; then
+            echo "::error::签名文件解码失败"
+            exit 1
+          fi
+          unset ANDROID_KEYSTORE_BASE64
+
+          bash ./gradlew :app:assembleRelease --no-daemon --no-configuration-cache --no-build-cache --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process
+
+      - name: Verify APK signature and version
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          APK_NAME: ${{ steps.version.outputs.apk_name }}
+        run: |
+          set -euo pipefail
+          apk="pm/app/build/outputs/apk/release/app-release.apk"
+          if [[ ! -s "$apk" ]]; then
+            echo "::error::未找到签名后的 Release APK"
+            exit 1
+          fi
+
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose "$apk"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$apk" > "$RUNNER_TEMP/pm-apk-badging.txt"
+          grep -F "package: name='cn.partialy.pm' versionCode='$VERSION_CODE' versionName='$VERSION'" "$RUNNER_TEMP/pm-apk-badging.txt"
+
+          mkdir -p "$RUNNER_TEMP/android-release"
+          cp "$apk" "$RUNNER_TEMP/android-release/$APK_NAME"
+
+      - name: Upload verified APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-signed-apk
+          path: ${{ runner.temp }}/android-release/${{ steps.version.outputs.apk_name }}
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+
+  release:
+    name: Create tag and draft Release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout exact built commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.build.outputs.commit }}
+          fetch-depth: 0
+
+      - name: Download signed APK
+        uses: actions/download-artifact@v4
+        with:
+          name: android-signed-apk
+          path: ${{ runner.temp }}/android-release
+
+      - name: Create or validate version tag
+        shell: bash
+        env:
+          TAG: ${{ needs.build.outputs.tag }}
+          COMMIT: ${{ needs.build.outputs.commit }}
+        run: |
+          set -euo pipefail
+          remote_tag=$(git ls-remote --refs origin "refs/tags/$TAG")
+          if [[ -z "$remote_tag" ]]; then
+            if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+              echo "::error::触发流水线的 Tag 已被删除"
+              exit 1
+            fi
+            git push origin "$COMMIT:refs/tags/$TAG"
+          fi
+
+          git fetch --no-tags origin "refs/tags/$TAG"
+          if [[ "$(git rev-parse 'FETCH_HEAD^{commit}')" != "$COMMIT" ]]; then
+            echo "::error::远程 Tag $TAG 与已打包的提交不一致"
+            exit 1
+          fi
+
+      - name: Save APK to draft Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+          VERSION: ${{ needs.build.outputs.version }}
+          APK_NAME: ${{ needs.build.outputs.apk_name }}
+        run: |
+          set -euo pipefail
+          apk="$RUNNER_TEMP/android-release/$APK_NAME"
+          test -s "$apk"
+
+          notes="$RUNNER_TEMP/android-release-notes.md"
+          awk -v heading="## v$VERSION（" '
+            index($0, heading) == 1 { found=1; next }
+            /^## / && found { exit }
+            found { print }
+            END { if (!found) exit 1 }
+          ' pm/RELEASE_NOTES.md > "$notes"
+
+          if release=$(gh release view "$TAG" --json isDraft,assets); then
+            if [[ "$(jq -r '.isDraft' <<< "$release")" != "true" ]]; then
+              echo "::error::Release $TAG 已正式发布，请使用新的版本号"
+              exit 1
+            fi
+            if jq -e --arg name "$APK_NAME" '.assets | any(.name == $name)' <<< "$release" > /dev/null; then
+              echo "同名 APK 已暂存于草稿，无需重复上传。"
+            else
+              gh release upload "$TAG" "$apk"
+            fi
+          else
+            gh release create "$TAG" "$apk" --verify-tag --draft \
+              --title "Pisa Music Android v$VERSION" --notes-file "$notes"
+          fi
+
+          gh release view "$TAG" --json url,isDraft --jq '.url'

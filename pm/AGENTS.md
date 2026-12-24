@@ -17,6 +17,7 @@
 ## 构建与验证
 
 - 在 `pm/` 使用 `.\gradlew.bat :app:assembleDebug` 或 `.\gradlew.bat :app:compileDebugKotlin`。macOS 和 Linux 使用 `./gradlew`。
+- Android Release APK 自动打包及草稿发布使用 [GitHub Actions 流水线](../.github/workflows/README.md)，支持 `android-v*` Tag 与手动触发。
 - 用 `.\gradlew.bat :app:testDebugUnitTest --tests "<类名>"` 执行专项。轻提示与品牌加载已挂 `preBuild`。实际编码和输入法使用 `androidTest`。
 - 构建版本见 [Wrapper](gradle/wrapper/gradle-wrapper.properties)、[依赖版本表](gradle/libs.versions.toml)和[应用配置](app/build.gradle.kts)。应用版本见[发布说明](RELEASE_NOTES.md)。
 
