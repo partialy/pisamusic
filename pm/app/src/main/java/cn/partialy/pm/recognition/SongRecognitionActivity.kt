@@ -84,7 +84,11 @@ class SongRecognitionActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivitySongRecognitionBinding.inflate(layoutInflater)
-        setDrawerContentView(binding.root, savedInstanceState)
+        setDrawerContentView(
+            binding.root,
+            savedInstanceState,
+            drawerWidth = PmAdaptiveMetrics.ActivityDrawerWidth.FixedDp(780f),
+        )
 
         val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
