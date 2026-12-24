@@ -215,6 +215,41 @@
           </template>
         </template>
 
+        <template v-else-if="pendingTracks.length">
+          <div class="status-banner">
+            <span class="live-dot" />
+            <span>Y 已命中并列于候选区 · 正在继续匹配 K...</span>
+          </div>
+          <div class="panel-head">
+            <span>已命中候选 ({{ pendingTracks.length }})</span>
+            <span class="panel-tip">等待 K 源完成</span>
+          </div>
+          <div class="track-list">
+            <div
+              v-for="(cand, idx) in pendingTracks"
+              :key="`pending-${cand.source}-${cand.id}-${idx}`"
+              class="track-row"
+              @click="handlePlayTrack(cand)"
+            >
+              <img :src="resolveCover(cand)" class="track-cover sm" alt="" />
+              <div class="track-info">
+                <div class="track-name-line">
+                  <span class="track-name">{{ cand.name }}</span>
+                  <span class="src-badge" :class="cand.source === 'kg' ? 'k' : 'y'">
+                    {{ cand.source === "kg" ? "K" : "Y" }}
+                  </span>
+                </div>
+                <div class="track-sub">{{ formatTrackSub(cand) }}</div>
+              </div>
+              <div class="track-actions" @click.stop>
+                <button type="button" class="mini-icon-btn" title="播放" @click="handlePlayTrack(cand)">
+                  <PlayIcon :size="15" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </template>
+
         <template v-else-if="unmatched">
           <div class="empty-card">
             <div class="empty-title">暂未识别出这首歌</div>
@@ -338,6 +373,7 @@ const errorMessage = ref("");
 
 const primaryTrack = ref<AudioMatchTrack | null>(null);
 const candidateTracks = ref<AudioMatchTrack[]>([]);
+const pendingTracks = ref<AudioMatchTrack[]>([]);
 const historyList = ref<AudioMatchHistoryItem[]>([]);
 
 type ProbeState = "idle" | "active" | "done" | "miss";
@@ -348,6 +384,8 @@ const radarCanvas = ref<HTMLCanvasElement | null>(null);
 const recorder = new DesktopPcmRecorder();
 
 let sessionGeneration = 0;
+let sessionWyTracks: AudioMatchTrack[] = [];
+let sessionKgTracks: AudioMatchTrack[] = [];
 let tickTimer: ReturnType<typeof setInterval> | null = null;
 let rafId: number | null = null;
 let targetAmplitude = 0;
@@ -369,6 +407,9 @@ const statusTitle = computed(() => {
 const statusSubtitle = computed(() => {
   if (isListening.value) {
     const srcText = captureSource.value === "system" ? "系统声音 (WASAPI)" : "麦克风";
+    if (pendingTracks.value.length > 0) {
+      return "Y 已命中并列于候选区 · 正在继续匹配 K...";
+    }
     return elapsedSec.value < 3.0
       ? `正在采集${srcText} · 3s 发起 Y 极速指纹`
       : "Y 指纹已提交 · 正在补齐 K 双源候选...";
@@ -477,26 +518,65 @@ function stopListening(resetProbes = false) {
   }
 }
 
-function applyMatchSuccess(gen: number, result: AudioMatchResult) {
-  if (gen !== sessionGeneration || !result.primary) return;
+function mergeUniqueTracks(list: AudioMatchTrack[]): AudioMatchTrack[] {
+  const seen = new Set<string>();
+  const out: AudioMatchTrack[] = [];
+  for (const item of list) {
+    const key = `${item.source}:${item.id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(item);
+  }
+  return out;
+}
+
+function absorbMatchResult(result: AudioMatchResult | null | undefined) {
+  if (!result) return;
+  const all = [
+    ...(result.primary ? [result.primary] : []),
+    ...(Array.isArray(result.candidates) ? result.candidates : []),
+  ];
+  const wyList = all.filter((item) => item.source === "wy");
+  const kgList = all.filter((item) => item.source === "kg");
+  if (wyList.length > 0) {
+    sessionWyTracks = mergeUniqueTracks([...sessionWyTracks, ...wyList]);
+  }
+  if (kgList.length > 0) {
+    sessionKgTracks = mergeUniqueTracks([...sessionKgTracks, ...kgList]);
+  }
+}
+
+function buildMergedSessionCandidates(): AudioMatchTrack[] {
+  const ordered: AudioMatchTrack[] = [];
+  if (sessionWyTracks.length > 0) ordered.push(sessionWyTracks[0]);
+  if (sessionKgTracks.length > 0) ordered.push(sessionKgTracks[0]);
+  if (sessionWyTracks.length > 1) ordered.push(...sessionWyTracks.slice(1));
+  if (sessionKgTracks.length > 1) ordered.push(...sessionKgTracks.slice(1));
+  return mergeUniqueTracks(ordered);
+}
+
+function finalizeRecognitionSession(gen: number) {
+  if (gen !== sessionGeneration) return;
+  const merged = buildMergedSessionCandidates();
+  const primary = merged[0];
+  if (!primary) return;
   stopListening(false);
-  primaryTrack.value = result.primary;
-  candidateTracks.value = result.candidates.slice(1);
+  pendingTracks.value = [];
+  primaryTrack.value = primary;
+  candidateTracks.value = merged.slice(1);
   unmatched.value = false;
   errorMessage.value = "";
   rightTab.value = "result";
-  wyProbeState.value =
-    result.sources?.wy?.matched || result.primary.source === "wy" ? "done" : "idle";
-  kgProbeState.value =
-    result.sources?.kg?.matched || result.primary.source === "kg" ? "done" : "idle";
+  wyProbeState.value = sessionWyTracks.length > 0 ? "done" : "miss";
+  kgProbeState.value = sessionKgTracks.length > 0 ? "done" : "miss";
 
   void electronAPI
-    .addAudioMatchHistory(result.primary)
+    .addAudioMatchHistory(primary)
     .then((list) => {
       historyList.value = list;
     })
     .catch(() => {});
-  window.$message?.success?.(`识别成功：${result.primary.name}`);
+  window.$message?.success?.(`识别成功：${primary.name}`);
 }
 
 async function startListening() {
@@ -504,6 +584,9 @@ async function startListening() {
   const gen = ++sessionGeneration;
   primaryTrack.value = null;
   candidateTracks.value = [];
+  pendingTracks.value = [];
+  sessionWyTracks = [];
+  sessionKgTracks = [];
   unmatched.value = false;
   errorMessage.value = "";
   rightTab.value = "result";
@@ -551,8 +634,11 @@ async function startListening() {
         .matchAudioPcm({ pcmBase64, mode: "wy" })
         .then((res) => {
           if (gen !== sessionGeneration || !isListening.value) return;
-          if (res.primary) {
-            applyMatchSuccess(gen, res);
+          absorbMatchResult(res);
+          if (sessionWyTracks.length > 0) {
+            wyProbeState.value = "done";
+            kgProbeState.value = "active";
+            pendingTracks.value = buildMergedSessionCandidates();
           } else {
             wyProbeState.value = "miss";
           }
@@ -566,15 +652,20 @@ async function startListening() {
 
     if (!dualTriggered && elapsedSec.value >= 7.5 && recorder.getByteLength() >= 16000) {
       dualTriggered = true;
-      wyProbeState.value = "active";
+      const mode = sessionWyTracks.length > 0 ? "kg" : "dual";
+      wyProbeState.value = sessionWyTracks.length > 0 ? "done" : "active";
       kgProbeState.value = "active";
       const pcmBase64 = recorder.snapshotBase64();
       dualPromise = electronAPI
-        .matchAudioPcm({ pcmBase64, mode: "dual" })
+        .matchAudioPcm({ pcmBase64, mode })
         .then((res) => {
           if (gen !== sessionGeneration || !isListening.value) return;
-          if (res.primary) {
-            applyMatchSuccess(gen, res);
+          absorbMatchResult(res);
+          if (sessionKgTracks.length > 0) {
+            finalizeRecognitionSession(gen);
+          } else if (sessionWyTracks.length > 0) {
+            wyProbeState.value = "done";
+            pendingTracks.value = buildMergedSessionCandidates();
           }
         })
         .catch(() => {});
@@ -596,20 +687,25 @@ async function finalizeSession(gen: number, finalBase64: string) {
   await Promise.allSettled([wyPromise, dualPromise]);
   if (gen !== sessionGeneration || !isListening.value) return;
 
-  if (!dualTriggered && finalBase64) {
+  if (sessionKgTracks.length === 0 && finalBase64) {
     try {
-      const res = await electronAPI.matchAudioPcm({ pcmBase64: finalBase64, mode: "dual" });
+      const finalMode = sessionWyTracks.length > 0 ? "kg" : "dual";
+      const res = await electronAPI.matchAudioPcm({ pcmBase64: finalBase64, mode: finalMode });
       if (gen !== sessionGeneration || !isListening.value) return;
-      if (res.primary) {
-        applyMatchSuccess(gen, res);
-        return;
-      }
+      absorbMatchResult(res);
     } catch (err) {
       errorMessage.value = err instanceof Error ? err.message : "听歌识曲请求失败";
     }
   }
   if (gen !== sessionGeneration || !isListening.value) return;
+
+  if (sessionWyTracks.length > 0 || sessionKgTracks.length > 0) {
+    finalizeRecognitionSession(gen);
+    return;
+  }
+
   stopListening(false);
+  pendingTracks.value = [];
   wyProbeState.value = "miss";
   kgProbeState.value = "miss";
   unmatched.value = true;
@@ -617,9 +713,14 @@ async function finalizeSession(gen: number, finalBase64: string) {
 
 function toggleListening() {
   if (isListening.value) {
-    sessionGeneration++;
-    stopListening(true);
-    window.$message?.info?.("已停止识曲");
+    if (sessionWyTracks.length > 0 || sessionKgTracks.length > 0) {
+      finalizeRecognitionSession(sessionGeneration);
+    } else {
+      sessionGeneration++;
+      stopListening(true);
+      pendingTracks.value = [];
+      window.$message?.info?.("已停止识曲");
+    }
   } else {
     void startListening();
   }

@@ -51,19 +51,16 @@
                 android:textSize="18sp"
                 android:textStyle="bold" />
 
-            <TextView
+            <ImageButton
                 android:id="@+id/recognitionHistoryToggle"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:background="@drawable/bg_settings_pill_btn_muted"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:paddingHorizontal="14dp"
-                android:text="识别历史"
-                android:textColor="@color/search_text_primary"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="识别历史"
+                android:padding="10dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_history_recent_24"
+                app:tint="@color/search_text_primary" />
         </LinearLayout>
 
         <View
@@ -220,7 +217,7 @@
                             android:id="@+id/matchHeroCard"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:background="@drawable/bg_settings_pill_btn_muted"
+                            android:background="@drawable/bg_settings_pane_surface"
                             android:orientation="vertical"
                             android:padding="18dp">
 
@@ -377,7 +374,7 @@
                         android:id="@+id/stateCardContainer"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:background="@drawable/bg_settings_pill_btn_muted"
+                        android:background="@drawable/bg_settings_pane_surface"
                         android:gravity="center_horizontal"
                         android:orientation="vertical"
                         android:padding="24dp"

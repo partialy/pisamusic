@@ -4,7 +4,7 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginBottom="6dp"
-    android:background="@drawable/bg_settings_pill_btn_muted"
+    android:background="@drawable/bg_song_recognition_row"
     android:clickable="true"
     android:focusable="true"
     android:gravity="center_vertical"

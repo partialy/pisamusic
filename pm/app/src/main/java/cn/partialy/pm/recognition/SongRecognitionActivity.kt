@@ -8,7 +8,9 @@ import android.content.res.Configuration
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
@@ -73,6 +75,8 @@ class SongRecognitionActivity : BaseActivity() {
     private var showingHistory: Boolean = false
     private var currentPrimary: AudioMatchTrackDto? = null
     private var currentCandidates: List<AudioMatchTrackDto> = emptyList()
+    private var sessionWyTracks: List<AudioMatchTrackDto> = emptyList()
+    private var sessionKgTracks: List<AudioMatchTrackDto> = emptyList()
 
     private val requestMicPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -132,16 +136,31 @@ class SongRecognitionActivity : BaseActivity() {
     }
 
     private fun setupViews() {
-        binding.recognitionBackButton.setOnClickListener { finish() }
+        binding.recognitionBackButton.setOnClickListener { handleBackNavigation() }
+
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    handleBackNavigation()
+                }
+            },
+        )
 
         binding.recognitionHistoryToggle.setOnClickListener {
-            toggleHistoryView(!showingHistory)
+            if (!showingHistory) {
+                toggleHistoryView(true)
+            }
         }
 
         binding.radarOrbButton.setOnClickListener {
             if (isListening) {
-                stopListeningSession(resetUi = true)
-                PmMessage.info(this, "已停止识曲")
+                if (sessionWyTracks.isNotEmpty() || sessionKgTracks.isNotEmpty()) {
+                    finalizeRecognitionSession(sessionGeneration)
+                } else {
+                    stopListeningSession(resetUi = true)
+                    PmMessage.info(this, "已停止识曲")
+                }
             } else {
                 ensurePermissionAndStart()
             }
@@ -205,8 +224,22 @@ class SongRecognitionActivity : BaseActivity() {
 
     private fun isTabletSplitLayout(): Boolean = PmAdaptiveMetrics.isTablet(this)
 
-    private fun toggleHistoryView(showHistory: Boolean) {
+    private fun handleBackNavigation() {
+        if (showingHistory) {
+            toggleHistoryView(false)
+        } else {
+            finish()
+        }
+    }
+
+    private fun updateHistoryChrome(showHistory: Boolean) {
         showingHistory = showHistory
+        binding.recognitionTitle.text = if (showHistory) "识别历史" else "听歌识曲"
+        binding.recognitionHistoryToggle.visibility = if (showHistory) View.INVISIBLE else View.VISIBLE
+    }
+
+    private fun toggleHistoryView(showHistory: Boolean) {
+        updateHistoryChrome(showHistory)
         val tablet = isTabletSplitLayout()
         if (showHistory) {
             refreshHistoryList()
@@ -214,11 +247,9 @@ class SongRecognitionActivity : BaseActivity() {
             binding.matchResultContainer.isVisible = false
             binding.stateCardContainer.isVisible = false
             binding.historyContainer.isVisible = true
-            binding.recognitionHistoryToggle.text = if (tablet) "识别结果" else "返回识曲"
         } else {
             binding.radarStageContainer.isVisible = true
             binding.historyContainer.isVisible = false
-            binding.recognitionHistoryToggle.text = if (tablet) "识别历史" else "历史"
             if (currentPrimary != null) {
                 binding.matchResultContainer.isVisible = true
                 binding.stateCardContainer.isVisible = false
@@ -241,7 +272,7 @@ class SongRecognitionActivity : BaseActivity() {
 
     private fun showPermissionGuideCard(openSettings: Boolean = false) {
         stopListeningSession(resetUi = false)
-        showingHistory = false
+        updateHistoryChrome(false)
         binding.radarStageContainer.isVisible = isTabletSplitLayout()
         binding.matchResultContainer.isVisible = false
         binding.historyContainer.isVisible = false
@@ -262,7 +293,7 @@ class SongRecognitionActivity : BaseActivity() {
     }
 
     private fun showUnmatchedCard() {
-        showingHistory = false
+        updateHistoryChrome(false)
         binding.radarStageContainer.isVisible = isTabletSplitLayout()
         binding.matchResultContainer.isVisible = false
         binding.historyContainer.isVisible = false
@@ -290,6 +321,8 @@ class SongRecognitionActivity : BaseActivity() {
         showingHistory = false
         currentPrimary = null
         currentCandidates = emptyList()
+        sessionWyTracks = emptyList()
+        sessionKgTracks = emptyList()
 
         if (musicController.isPlaying.value) {
             musicController.pauseCurrent()
@@ -316,11 +349,11 @@ class SongRecognitionActivity : BaseActivity() {
 
         recorder = rec
         isListening = true
+        updateHistoryChrome(false)
         binding.radarStageContainer.isVisible = true
         binding.matchResultContainer.isVisible = false
         binding.stateCardContainer.isVisible = false
         binding.historyContainer.isVisible = false
-        binding.recognitionHistoryToggle.text = if (isTabletSplitLayout()) "识别历史" else "历史"
 
         binding.radarView.setListening(true)
         binding.radarOrbIcon.setImageResource(R.drawable.ic_close_24dp)
@@ -342,14 +375,16 @@ class SongRecognitionActivity : BaseActivity() {
                     wyTriggered = true
                     val pcm = recorder?.snapshotBytes() ?: ByteArray(0)
                     if (pcm.size >= PcmAudioRecorder.BYTES_PER_SEC) {
-                        binding.radarStatusSubtitle.text = "正在匹配 Y 极速指纹 · 同时继续采样..."
+                        binding.radarStatusSubtitle.text = "正在匹配 Y 极速指纹 · 同时继续采样 K..."
                         updateProbeChips(wyState = ProbeChipState.ACTIVE, kgState = ProbeChipState.ACTIVE)
                         wyMatchJob = launch {
                             val res = runCatching { repository.matchPcm(pcm, "wy") }.getOrNull()
                             if (sessionGeneration != gen || !isListening) return@launch
-                            val primary = res?.primary
-                            if (primary != null) {
-                                handleMatchSuccess(gen, res)
+                            absorbMatchResult(res)
+                            if (sessionWyTracks.isNotEmpty()) {
+                                binding.radarStatusSubtitle.text = "Y 已命中并列于候选区 · 正在继续匹配 K..."
+                                updateProbeChips(wyState = ProbeChipState.HIT, kgState = ProbeChipState.ACTIVE)
+                                renderPendingCandidates()
                             } else {
                                 updateProbeChips(wyState = ProbeChipState.MISS, kgState = ProbeChipState.ACTIVE)
                             }
@@ -361,13 +396,27 @@ class SongRecognitionActivity : BaseActivity() {
                     dualTriggered = true
                     val pcm = recorder?.snapshotBytes() ?: ByteArray(0)
                     if (pcm.size >= PcmAudioRecorder.BYTES_PER_SEC) {
-                        binding.radarStatusSubtitle.text = "正在并发检索 Y + K 双源候选..."
-                        updateProbeChips(wyState = ProbeChipState.ACTIVE, kgState = ProbeChipState.ACTIVE)
+                        val mode = if (sessionWyTracks.isNotEmpty()) "kg" else "dual"
+                        binding.radarStatusSubtitle.text = if (mode == "kg") {
+                            "Y 已命中 · 正在深度检索 K 源..."
+                        } else {
+                            "正在并发检索 Y + K 双源候选..."
+                        }
+                        updateProbeChips(
+                            wyState = if (sessionWyTracks.isNotEmpty()) ProbeChipState.HIT else ProbeChipState.ACTIVE,
+                            kgState = ProbeChipState.ACTIVE,
+                        )
                         dualMatchJob = launch {
-                            val res = runCatching { repository.matchPcm(pcm, "dual") }.getOrNull()
+                            val res = runCatching { repository.matchPcm(pcm, mode) }.getOrNull()
                             if (sessionGeneration != gen || !isListening) return@launch
-                            if (res?.primary != null) {
-                                handleMatchSuccess(gen, res)
+                            absorbMatchResult(res)
+                            if (sessionKgTracks.isNotEmpty()) {
+                                // K 也匹配到了，双源完成，立即停下并展示完整结果
+                                finalizeRecognitionSession(gen)
+                            } else if (sessionWyTracks.isNotEmpty()) {
+                                binding.radarStatusSubtitle.text = "Y 已命中并列于候选区 · 继续补齐 K 采样..."
+                                updateProbeChips(wyState = ProbeChipState.HIT, kgState = ProbeChipState.ACTIVE)
+                                renderPendingCandidates()
                             }
                         }
                     }
@@ -378,21 +427,22 @@ class SongRecognitionActivity : BaseActivity() {
                     recorder?.stop()
                     recorder = null
                     binding.radarStatusTitle.text = "正在汇总双源识别结果..."
-                    binding.radarStatusSubtitle.text = "即将完成匹配"
+                    binding.radarStatusSubtitle.text = "等待 K 源最终匹配完成..."
 
                     wyMatchJob?.join()
                     dualMatchJob?.join()
                     if (sessionGeneration != gen || !isListening) return@launch
 
-                    val finalResult = if (!dualTriggered && finalPcm.size >= PcmAudioRecorder.BYTES_PER_SEC) {
-                        runCatching { repository.matchPcm(finalPcm, "dual") }.getOrNull()
-                    } else {
-                        null
+                    // 若 K 尚未命中，使用完整 10 秒采样做最后一次 K（或双源）匹配
+                    if (sessionKgTracks.isEmpty() && finalPcm.size >= PcmAudioRecorder.BYTES_PER_SEC) {
+                        val finalMode = if (sessionWyTracks.isNotEmpty()) "kg" else "dual"
+                        val finalRes = runCatching { repository.matchPcm(finalPcm, finalMode) }.getOrNull()
+                        if (sessionGeneration != gen || !isListening) return@launch
+                        absorbMatchResult(finalRes)
                     }
-                    if (sessionGeneration != gen || !isListening) return@launch
 
-                    if (finalResult?.primary != null) {
-                        handleMatchSuccess(gen, finalResult)
+                    if (sessionWyTracks.isNotEmpty() || sessionKgTracks.isNotEmpty()) {
+                        finalizeRecognitionSession(gen)
                     } else {
                         stopListeningSession(resetUi = true)
                         updateProbeChips(wyState = ProbeChipState.MISS, kgState = ProbeChipState.MISS)
@@ -406,13 +456,63 @@ class SongRecognitionActivity : BaseActivity() {
         }
     }
 
-    private fun handleMatchSuccess(gen: Long, result: AudioMatchResultDto) {
+    private fun absorbMatchResult(result: AudioMatchResultDto?) {
+        if (result == null) return
+        val all = buildList {
+            result.primary?.let(::add)
+            addAll(result.candidates)
+        }
+        val wyList = all.filter { it.source.equals("wy", ignoreCase = true) }
+        val kgList = all.filter { it.source.equals("kg", ignoreCase = true) }
+        if (wyList.isNotEmpty()) {
+            sessionWyTracks = mergeUniqueTracks(sessionWyTracks + wyList)
+        }
+        if (kgList.isNotEmpty()) {
+            sessionKgTracks = mergeUniqueTracks(sessionKgTracks + kgList)
+        }
+    }
+
+    private fun mergeUniqueTracks(list: List<AudioMatchTrackDto>): List<AudioMatchTrackDto> {
+        val seen = LinkedHashSet<String>()
+        val out = ArrayList<AudioMatchTrackDto>(list.size)
+        for (item in list) {
+            val key = "${item.source.lowercase(Locale.US)}:${item.id}"
+            if (seen.add(key)) out.add(item)
+        }
+        return out
+    }
+
+    private fun buildMergedSessionCandidates(): List<AudioMatchTrackDto> {
+        val ordered = ArrayList<AudioMatchTrackDto>()
+        if (sessionWyTracks.isNotEmpty()) ordered.add(sessionWyTracks[0])
+        if (sessionKgTracks.isNotEmpty()) ordered.add(sessionKgTracks[0])
+        if (sessionWyTracks.size > 1) ordered.addAll(sessionWyTracks.drop(1))
+        if (sessionKgTracks.size > 1) ordered.addAll(sessionKgTracks.drop(1))
+        return mergeUniqueTracks(ordered)
+    }
+
+    private fun renderPendingCandidates() {
+        val merged = buildMergedSessionCandidates()
+        if (merged.isEmpty()) return
+        updateHistoryChrome(false)
+        binding.radarStageContainer.isVisible = true
+        binding.stateCardContainer.isVisible = false
+        binding.historyContainer.isVisible = false
+        binding.matchResultContainer.isVisible = true
+        binding.matchHeroCard.isVisible = false
+        binding.candidatesHeader.isVisible = true
+        binding.candidatesHeader.text = "已命中候选（${merged.size}）· 继续匹配 K 中"
+        candidateAdapter.submitCandidates(merged)
+    }
+
+    private fun finalizeRecognitionSession(gen: Long) {
         if (sessionGeneration != gen) return
-        val primary = result.primary ?: return
+        val merged = buildMergedSessionCandidates()
+        val primary = merged.firstOrNull() ?: return
         stopListeningSession(resetUi = false)
 
         currentPrimary = primary
-        currentCandidates = result.candidates.drop(1)
+        currentCandidates = merged.drop(1)
         val updatedHistory = repository.saveHitToHistory(primary)
         renderHistoryItems(updatedHistory)
 
@@ -420,18 +520,10 @@ class SongRecognitionActivity : BaseActivity() {
         binding.radarOrbIcon.setImageResource(R.drawable.ic_microphone_24)
         binding.radarOrbLabel.text = "重新识别"
         binding.radarStatusTitle.text = "已为你找到这首歌"
-        binding.radarStatusSubtitle.text = "点击左侧按钮可继续识别下一首"
+        binding.radarStatusSubtitle.text = "点击按钮可继续识别下一首"
         updateProbeChips(
-            wyState = if (result.sources?.wy?.matched == true || primary.source.equals("wy", true)) {
-                ProbeChipState.HIT
-            } else {
-                ProbeChipState.IDLE
-            },
-            kgState = if (result.sources?.kg?.matched == true || primary.source.equals("kg", true)) {
-                ProbeChipState.HIT
-            } else {
-                ProbeChipState.IDLE
-            },
+            wyState = if (sessionWyTracks.isNotEmpty()) ProbeChipState.HIT else ProbeChipState.MISS,
+            kgState = if (sessionKgTracks.isNotEmpty()) ProbeChipState.HIT else ProbeChipState.MISS,
         )
 
         bindHeroResult(primary, currentCandidates)
@@ -453,11 +545,12 @@ class SongRecognitionActivity : BaseActivity() {
     }
 
     private fun bindHeroResult(primary: AudioMatchTrackDto, others: List<AudioMatchTrackDto>) {
-        showingHistory = false
+        updateHistoryChrome(false)
         binding.radarStageContainer.isVisible = isTabletSplitLayout()
         binding.stateCardContainer.isVisible = false
         binding.historyContainer.isVisible = false
         binding.matchResultContainer.isVisible = true
+        binding.matchHeroCard.isVisible = true
 
         binding.heroTitle.text = primary.name
         binding.heroArtist.text = listOf(primary.artist, primary.album)
