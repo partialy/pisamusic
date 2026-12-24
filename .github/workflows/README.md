@@ -38,7 +38,7 @@
 ## 二、Android APK 打包（`build-android.yml`）
 
 - **触发条件**：推送 `android-v*` Tag，或在 Actions 手动运行 `Build Android APK`。手动运行时可选择待打包的分支；流水线从该提交的 `pm/app/build.gradle.kts` 读取 `versionName` 和 `versionCode`，自动生成对应 Tag（例如 `android-v3.7.0`）。
-- **打包环境**：`ubuntu-latest`、JDK 17、Android SDK 37.2、Build Tools 37.0.0。使用 Gradle Wrapper 执行 `:app:assembleRelease`，并校验 APK 签名、包名及版本号。
+- **打包环境**：`ubuntu-latest`、JDK 17。流水线从 Google 官方仓库下载并校验 Command-Line Tools 19.0，在独立 SDK 目录安装 Android SDK 37.2 和 Build Tools 37.0.0。使用 Gradle Wrapper 执行 `:app:assembleRelease`，并校验 APK 签名、包名及版本号。
 - **发布流程**：构建通过后将已签名的 APK 交给发布 Job，为实际打包提交创建 Tag，提取 `pm/RELEASE_NOTES.md` 对应版本日志并暂存至 GitHub Draft Release。同版本 Tag 已存在时必须指向同一提交，重复运行保留已有草稿和同名资产。正式发布在 Release 页面手动完成。
 - **产物名称**：`PisaMusic-Android-v<version>.apk`，同时在 Actions 保留 3 天构建产物。
 
