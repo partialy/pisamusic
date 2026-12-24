@@ -5,7 +5,7 @@ import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.graphics.drawable.BitmapDrawable
-import android.graphics.drawable.TransitionDrawable
+import android.graphics.drawable.Drawable
 import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -26,18 +26,18 @@ import cn.partialy.pm.utils.SettingsPrefs
 import com.google.android.material.imageview.ShapeableImageView
 import kotlinx.coroutines.CoroutineScope
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
 /**
  * 经典播放页竖屏「长按封面弹出 40% 圆形唱片切歌卡片」控制器：
  * - 无全屏暗遮罩，保持上方原封面区域完全亮堂；
  * - 卡片高度约占可用屏幕 40%，包含「播放队列 (x/N)」、通用 [cn.partialy.pm.ui.widget.PmSwitch] 自动收起开关、
  *   5 槽位动态复用（3 可见 + ±2 预载）的 0° 正向圆形唱片舞台及底部歌名/歌手展示；
- * - 居中唱片上滑松手触发三段式联动动画：
- *   1. 旧 CD 左移收起 + 原封面右移居中 + 缺口闭合，同时下方 CD 沿柔和弧线上飞贴合；
- *   2. 飞盘贴合居中封面后渐隐消失，封面交叉切换为目标曲目并提交切歌；
- *   3. 新封面左移回经典位、缺口打开、新取色 CD 从右侧抽出。
+ * - 居中唱片上滑松手触发联动动画：
+ *   1. 旧 CD 左移收起 + 原封面右移居中 + 缺口闭合，同时下方 CD 上飞并从封面底边被吞入背后；
+ *   2. CD 刚进入封面底边时，封面实时同步线性放大并微顶起，随 CD 深入在完全没入时恰好平滑缩小还原，零半拍割裂感；
+ *   3. 吞入完成后，封面平滑淡入切换为目标曲目并提交切歌，同时新封面左移回经典位、新取色 CD 从右侧抽出。
  */
 internal class ClassicCoverCdSwitcherController(
     private val binding: LayoutClassicCdSwitcherOverlayBinding,
@@ -47,6 +47,7 @@ internal class ClassicCoverCdSwitcherController(
     localMediaCovers: LocalMediaCoverRepository,
     private val scope: CoroutineScope,
     private val canSwitchTrack: () -> Boolean,
+    private val onCrossfadeCoverPreview: (Drawable, Long) -> Unit,
     private val onCommitSong: (SongInfo) -> Unit,
     private val onSwitchDenied: () -> Unit,
     private val onVisibilityChanged: (Boolean) -> Unit = {},
@@ -55,6 +56,8 @@ internal class ClassicCoverCdSwitcherController(
     private val density = context.resources.displayMetrics.density
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
     private val smoothInterpolator = PathInterpolator(0.22f, 1f, 0.36f, 1f)
+    private val flightInterpolator = PathInterpolator(0.22f, 0.68f, 0.36f, 1f)
+    private val flyingBaseElevationPx = 14f * density
     private val artworkLoader = ClassicCdArtworkLoader(context, localMediaCovers)
 
     private val baseFooterBottomPadPx = (18f * density).roundToInt()
@@ -73,7 +76,7 @@ internal class ClassicCoverCdSwitcherController(
 
     private var sheetAnimator: ValueAnimator? = null
     private var flightAnimator: ValueAnimator? = null
-    private var fadeAnimator: ValueAnimator? = null
+    private var pendingCommitSongRunnable: Runnable? = null
     private var lastRootHeightPx = 0
 
     val isOpen: Boolean
@@ -334,6 +337,7 @@ internal class ClassicCoverCdSwitcherController(
             height = targetDiameter
         }
         flying.bindArtwork(launch.bitmap, launch.tint)
+        flying.setOccluder(coverImage, cornerRadiusDp = 12f)
 
         val halfTarget = targetDiameter * 0.5f
         val startScale = (launch.visualDiameterPx / targetDiameter.toFloat()).coerceIn(0.6f, 1.35f)
@@ -346,6 +350,7 @@ internal class ClassicCoverCdSwitcherController(
         flying.scaleY = startScale
         flying.translationX = startX - halfTarget
         flying.translationY = startY - halfTarget
+        flying.elevation = flyingBaseElevationPx
         flying.alpha = 1f
         flying.visibility = View.VISIBLE
 
@@ -362,7 +367,7 @@ internal class ClassicCoverCdSwitcherController(
             close(animated = true)
         }
 
-        // 抑制内置 3 秒切歌动画，改由本次三段式抛飞链路接管
+        // 抑制内置 3 秒切歌动画，改由本次三段式抛飞吞入链路接管
         coverStage.setSongChangeAnimationSuppressed(true)
 
         if (!ValueAnimator.areAnimatorsEnabled()) {
@@ -375,23 +380,72 @@ internal class ClassicCoverCdSwitcherController(
             return
         }
 
-        // 阶段 1：并行执行「顶部旧 CD 左移收起 + 封面居中」与「下方 CD 弧线上飞贴合」
-        coverStage.animateCloseToCenter(durationMs = FLIGHT_DURATION_MS)
-        val arcLiftPx = 18f * density
+        // 阶段 1：旧 CD 左移收起 + 封面居中（提前到位）与下方 CD 上飞吞入并行。
+        // 飞行后半程放慢拉长，让 CD 刚触及封面底边（penetration >= 2%）就开始舒缓呼吸式放大与微顶起，
+        // 深入至 ~48% 达柔和峰值，后半段优雅缓慢缩小，至 CD 完全没入（100%）时封面恰好稳稳还原。
+        coverStage.animateCloseToCenter(durationMs = COVER_CLOSE_DURATION_MS)
+        val coverHeight = coverImage.height.takeIf { it > 0 }?.toFloat()
+            ?: (targetDiameter / 0.90f)
+        val coverBottomY = targetY + coverHeight * 0.5f
+        val swallowEndY = (targetY + (coverHeight - targetDiameter) * 0.5f - 2f * density)
+            .coerceAtMost(targetY)
+        val swallowLiftPx = -6.0f * density
+        var swallowHapticTriggered = false
+
+        if (coverImage.width > 0 && coverImage.height > 0) {
+            coverImage.pivotX = coverImage.width * 0.5f
+            coverImage.pivotY = coverImage.height * 0.62f
+        }
 
         flightAnimator?.cancel()
         flightAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = FLIGHT_DURATION_MS
-            interpolator = smoothInterpolator
+            interpolator = flightInterpolator
             addUpdateListener { anim ->
                 val p = anim.animatedValue as Float
                 val curX = startX + (targetX - startX) * p
-                val curY = startY + (targetY - startY) * p - (sin(p * PI).toFloat() * arcLiftPx)
+                val curY = startY + (swallowEndY - startY) * p
                 val curScale = startScale + (1f - startScale) * p
                 flying.translationX = curX - halfTarget
                 flying.translationY = curY - halfTarget
                 flying.scaleX = curScale
                 flying.scaleY = curScale
+
+                // 实时几何穿透进度：0 = 刚触及封面底边，1 = CD 完整没入封面背后
+                val curRadius = halfTarget * curScale
+                val discTopY = curY - curRadius
+                val curDiameter = (curRadius * 2f).coerceAtLeast(1f)
+                val penetration = ((coverBottomY - discTopY) / curDiameter).coerceIn(0f, 1f)
+
+                if (penetration >= SWALLOW_START_RATIO && !swallowHapticTriggered) {
+                    swallowHapticTriggered = true
+                    coverStage.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                }
+
+                // 使用余弦半波 (1 - cos(u * π)) / 2：起点、峰值、终点三处导数均为 0，缩放圆润优雅不闪烁
+                val impactFactor = when {
+                    penetration <= SWALLOW_START_RATIO -> 0f
+                    penetration <= SWALLOW_PEAK_RATIO -> {
+                        val growU = ((penetration - SWALLOW_START_RATIO) / (SWALLOW_PEAK_RATIO - SWALLOW_START_RATIO))
+                            .coerceIn(0f, 1f)
+                        (1f - cos(growU * PI).toFloat()) * 0.5f
+                    }
+                    else -> {
+                        val shrinkU = ((penetration - SWALLOW_PEAK_RATIO) / (1f - SWALLOW_PEAK_RATIO))
+                            .coerceIn(0f, 1f)
+                        (1f + cos(shrinkU * PI).toFloat()) * 0.5f
+                    }
+                }
+                coverImage.translationY = swallowLiftPx * impactFactor
+                val coverScale = 1f + SWALLOW_MAX_SCALE_DELTA * impactFactor
+                coverImage.scaleX = coverScale
+                coverImage.scaleY = coverScale
+
+                // 刚触及封面底边起迅速衰减飞盘阴影，防止阴影浮在封面前面
+                val shadowFade = 1f - (penetration / 0.25f).coerceIn(0f, 1f)
+                flying.elevation = flyingBaseElevationPx * shadowFade
+                // 实时刷新 clipOutPath，同步跟随放大/缩小的封面边缘裁切
+                flying.invalidate()
             }
             addListener(object : AnimatorListenerAdapter() {
                 private var cancelled = false
@@ -400,49 +454,14 @@ internal class ClassicCoverCdSwitcherController(
                 }
                 override fun onAnimationEnd(animation: Animator) {
                     if (flightAnimator === animation) flightAnimator = null
-                    if (cancelled || released) return
-                    runFadeSwapAndExtract(launch, targetX - halfTarget, targetY - halfTarget)
-                }
-            })
-            start()
-        }
-    }
-
-    /** 阶段 2 + 阶段 3：飞盘贴合渐隐消失 + 封面切换目标歌曲 → 新封面左移回位、新 CD 从右侧抽出。 */
-    private fun runFadeSwapAndExtract(
-        launch: ClassicCoverCdDeckView.FlightLaunchInfo,
-        landedTx: Float,
-        landedTy: Float,
-    ) {
-        val flying = binding.classicCdFlyingDisc
-        flying.translationX = landedTx
-        flying.translationY = landedTy
-
-        commitSongAndPreviewCover(launch)
-
-        fadeAnimator?.cancel()
-        fadeAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = FADE_SWAP_DURATION_MS
-            interpolator = smoothInterpolator
-            addUpdateListener { anim ->
-                val p = anim.animatedValue as Float
-                flying.alpha = (1f - p).coerceIn(0f, 1f)
-                val settleScale = 1f - 0.04f * p
-                flying.scaleX = settleScale
-                flying.scaleY = settleScale
-            }
-            addListener(object : AnimatorListenerAdapter() {
-                private var cancelled = false
-                override fun onAnimationCancel(animation: Animator) {
-                    cancelled = true
-                }
-                override fun onAnimationEnd(animation: Animator) {
-                    if (fadeAnimator === animation) fadeAnimator = null
                     flying.visibility = View.GONE
-                    flying.alpha = 1f
+                    flying.elevation = flyingBaseElevationPx
                     flying.clearArtwork()
+                    resetCoverImpactTransform()
                     if (cancelled || released) return
 
+                    // 阶段 2：CD 完全进入且封面缩回原位后，再平滑淡入切换封面并右侧滑出新 CD
+                    commitSongAndPreviewCover(launch)
                     coverStage.markExternalSongChangeCompleted()
                     coverStage.animateOpenFromCenter(
                         durationMs = EXTRACT_DURATION_MS,
@@ -461,28 +480,38 @@ internal class ClassicCoverCdSwitcherController(
         }
     }
 
+    private fun resetCoverImpactTransform() {
+        coverImage.translationY = 0f
+        coverImage.scaleX = 1f
+        coverImage.scaleY = 1f
+        if (coverImage.width > 0 && coverImage.height > 0) {
+            coverImage.pivotX = coverImage.width * 0.5f
+            coverImage.pivotY = coverImage.height * 0.5f
+        }
+    }
+
     private fun commitSongAndPreviewCover(launch: ClassicCoverCdDeckView.FlightLaunchInfo) {
         playingIndex = launch.queueIndex
         binding.classicCdDeckView.updatePlayingIndex(playingIndex)
 
-        // 利用卡片里已解码的目标封面与主色立即交叉换面，避免等待网络高清图期间出现旧图停顿
+        // 先通过 SongCoverRequestBinder 发起统一平滑淡入，避免与后续 Coil 高清回调冲突重启过渡
         val targetBitmap = launch.bitmap
         if (targetBitmap != null) {
             val nextDrawable = BitmapDrawable(context.resources, targetBitmap)
-            val prevDrawable = coverImage.drawable
-            if (prevDrawable != null) {
-                val transition = TransitionDrawable(arrayOf(prevDrawable, nextDrawable)).apply {
-                    isCrossFadeEnabled = true
-                }
-                coverImage.setImageDrawable(transition)
-                transition.startTransition(220)
-            } else {
-                coverImage.setImageDrawable(nextDrawable)
-            }
+            onCrossfadeCoverPreview(nextDrawable, COVER_CROSSFADE_DURATION_MS)
             compactDisc.setArtworkWithTint(targetBitmap, launch.tint)
         }
 
-        onCommitSong(launch.song)
+        // 将切歌提交放到下一帧，避免与封面淡入首帧争抢主线程导致起手掉帧
+        pendingCommitSongRunnable?.let { binding.root.removeCallbacks(it) }
+        val commitRunnable = Runnable {
+            pendingCommitSongRunnable = null
+            if (!released) {
+                onCommitSong(launch.song)
+            }
+        }
+        pendingCommitSongRunnable = commitRunnable
+        binding.root.post(commitRunnable)
     }
 
     private fun finishFlightState() {
@@ -494,13 +523,15 @@ internal class ClassicCoverCdSwitcherController(
     }
 
     private fun cancelFlightAndRestoreStage() {
+        pendingCommitSongRunnable?.let { binding.root.removeCallbacks(it) }
+        pendingCommitSongRunnable = null
         flightAnimator?.cancel()
         flightAnimator = null
-        fadeAnimator?.cancel()
-        fadeAnimator = null
+        resetCoverImpactTransform()
         if (flightRunning) {
             flightRunning = false
             binding.classicCdFlyingDisc.visibility = View.GONE
+            binding.classicCdFlyingDisc.elevation = flyingBaseElevationPx
             binding.classicCdFlyingDisc.clearArtwork()
             coverStage.setSongChangeAnimationSuppressed(false)
             coverStage.resetTransition()
@@ -658,9 +689,13 @@ internal class ClassicCoverCdSwitcherController(
         private const val SHEET_HEIGHT_FRACTION = 0.40f
         private const val SHEET_OPEN_DURATION_MS = 300L
         private const val SHEET_CLOSE_DURATION_MS = 240L
-        private const val FLIGHT_DURATION_MS = 440L
-        private const val FADE_SWAP_DURATION_MS = 260L
-        private const val EXTRACT_HOLD_DELAY_MS = 100L
-        private const val EXTRACT_DURATION_MS = 480L
+        private const val COVER_CLOSE_DURATION_MS = 260L
+        private const val FLIGHT_DURATION_MS = 860L
+        private const val SWALLOW_START_RATIO = 0.02f
+        private const val SWALLOW_PEAK_RATIO = 0.48f
+        private const val SWALLOW_MAX_SCALE_DELTA = 0.056f
+        private const val COVER_CROSSFADE_DURATION_MS = 400L
+        private const val EXTRACT_HOLD_DELAY_MS = 80L
+        private const val EXTRACT_DURATION_MS = 500L
     }
 }

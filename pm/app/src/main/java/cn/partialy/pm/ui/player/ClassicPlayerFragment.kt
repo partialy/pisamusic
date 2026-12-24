@@ -184,6 +184,7 @@ internal class ClassicPlayerFragment : Fragment(), PlayerPageHostFragment {
                     localMediaCovers = host.hostLocalMediaCovers,
                     scope = viewScope,
                     canSwitchTrack = ::canSwitchTrackFromCdSwitcher,
+                    onCrossfadeCoverPreview = pages::crossfadeCoverPreview,
                     onCommitSong = ::commitCdSwitcherSongSelection,
                     onSwitchDenied = {
                         PmMessage.warning(
