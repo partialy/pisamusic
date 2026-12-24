@@ -32,18 +32,36 @@ internal class PlaybackSettingsControls(
                     accentValue = true,
                 ),
             )
-            if (isAppleMusic) {
-                add(
-                    SubSettingsItem.Switch(
-                        id = APPLE_SIDE_TRANSPORT_BUTTONS,
-                        title = context.getString(R.string.settings_player_apple_side_buttons_title),
-                        summary = context.getString(R.string.settings_player_apple_side_buttons_summary),
-                        checked = !SettingsPrefs.isAppleMusicSideTransportButtonsEnabled(context),
-                        iconRes = R.drawable.ic_play_24,
-                        iconTone = SettingsTone.SKY,
-                    ),
-                )
-            }
+        }
+        add(
+            SubSettingsItem.Option(
+                id = AUTO_SWITCH_LIST,
+                title = context.getString(R.string.settings_playback_switch),
+                value = failureOptions.getValue(SettingsPrefs.getAutoSwitchListMode(context)).label,
+                iconRes = R.drawable.ic_shuffle_24,
+                iconTone = SettingsTone.VIOLET,
+            ),
+        )
+        add(
+            SubSettingsItem.Option(
+                id = AUDIO_COEXISTENCE,
+                title = context.getString(R.string.settings_audio_coexistence),
+                value = coexistenceOptions.getValue(SettingsPrefs.getAudioCoexistenceMode(context)).label,
+                iconRes = R.drawable.ic_listen_together_equalizer,
+                iconTone = SettingsTone.EMERALD,
+            ),
+        )
+        if (includePlayerInterfaceStyle && isAppleMusic) {
+            add(
+                SubSettingsItem.Switch(
+                    id = APPLE_SIDE_TRANSPORT_BUTTONS,
+                    title = context.getString(R.string.settings_player_apple_side_buttons_title),
+                    summary = context.getString(R.string.settings_player_apple_side_buttons_summary),
+                    checked = !SettingsPrefs.isAppleMusicSideTransportButtonsEnabled(context),
+                    iconRes = R.drawable.ic_play_24,
+                    iconTone = SettingsTone.SKY,
+                ),
+            )
         }
         add(
             SubSettingsItem.Switch(
@@ -78,15 +96,6 @@ internal class PlaybackSettingsControls(
             )
         }
         add(
-            SubSettingsItem.Option(
-                id = AUTO_SWITCH_LIST,
-                title = context.getString(R.string.settings_playback_switch),
-                value = failureOptions.getValue(SettingsPrefs.getAutoSwitchListMode(context)).label,
-                iconRes = R.drawable.ic_shuffle_24,
-                iconTone = SettingsTone.VIOLET,
-            ),
-        )
-        add(
             SubSettingsItem.Switch(
                 id = AUTO_NEXT_NO_SOURCE,
                 title = context.getString(R.string.settings_auto_next_no_source),
@@ -94,15 +103,6 @@ internal class PlaybackSettingsControls(
                 checked = SettingsPrefs.isAutoNextNoSourceEnabled(context),
                 iconRes = R.drawable.ic_next_new_24,
                 iconTone = SettingsTone.SKY,
-            ),
-        )
-        add(
-            SubSettingsItem.Option(
-                id = AUDIO_COEXISTENCE,
-                title = context.getString(R.string.settings_audio_coexistence),
-                value = coexistenceOptions.getValue(SettingsPrefs.getAudioCoexistenceMode(context)).label,
-                iconRes = R.drawable.ic_listen_together_equalizer,
-                iconTone = SettingsTone.EMERALD,
             ),
         )
     }
