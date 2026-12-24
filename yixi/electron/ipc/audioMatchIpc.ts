@@ -5,6 +5,7 @@ import { requestSystem } from "../system/systemClient";
 import type {
   AudioMatchHistoryItem,
   AudioMatchMode,
+  AudioMatchRequest,
   AudioMatchResult,
   AudioMatchTrack,
 } from "../../src/types/audioMatch";
@@ -56,7 +57,7 @@ export function setupAudioMatchIpc() {
     "audio-match:match",
     async (
       _event,
-      payload: { pcmBase64: string; mode?: AudioMatchMode },
+      payload: AudioMatchRequest,
     ): Promise<AudioMatchResult> => {
       const pcmBase64 = typeof payload?.pcmBase64 === "string" ? payload.pcmBase64.trim() : "";
       if (!pcmBase64) {
@@ -64,10 +65,14 @@ export function setupAudioMatchIpc() {
       }
       const mode: AudioMatchMode =
         payload?.mode === "wy" || payload?.mode === "kg" ? payload.mode : "dual";
+      const timeoutMs = typeof payload.timeoutMs === "number" && Number.isFinite(payload.timeoutMs)
+        ? Math.min(15_000, Math.max(1, Math.floor(payload.timeoutMs)))
+        : undefined;
       const response = await requestSystem<AudioMatchResult>("/api/audio/match", {
         method: "POST",
         body: { pcmBase64, mode },
         recordFailure: false,
+        signal: timeoutMs === undefined ? undefined : AbortSignal.timeout(timeoutMs),
       });
       if (!response.success && response.code !== 0) {
         throw new Error(response.msg || "听歌识曲失败");

@@ -1695,10 +1695,7 @@ type ElectronIpcApi = {
   onLyricFontDownloadProgress: (
     callback: (payload: { fontId: string; progress: number }) => void,
   ) => () => void;
-  matchAudioPcm: (payload: {
-    pcmBase64: string;
-    mode?: import("./audioMatch").AudioMatchMode;
-  }) => Promise<import("./audioMatch").AudioMatchResult>;
+  matchAudioPcm: (payload: import("./audioMatch").AudioMatchRequest) => Promise<import("./audioMatch").AudioMatchResult>;
   listAudioMatchHistory: () => Promise<import("./audioMatch").AudioMatchHistoryItem[]>;
   addAudioMatchHistory: (
     track: import("./audioMatch").AudioMatchTrack,

@@ -1022,7 +1022,7 @@ const lyricFontIpc = {
 };
 
 const audioMatchIpc = {
-  matchAudioPcm: (payload: { pcmBase64: string; mode?: import("../src/types/audioMatch").AudioMatchMode }) =>
+  matchAudioPcm: (payload: import("../src/types/audioMatch").AudioMatchRequest) =>
     ipcRenderer.invoke("audio-match:match", cloneIpcPayload(payload)),
   listAudioMatchHistory: () => ipcRenderer.invoke("audio-match:history-list"),
   addAudioMatchHistory: (track: import("../src/types/audioMatch").AudioMatchTrack) =>

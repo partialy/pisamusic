@@ -1,5 +1,11 @@
 export type AudioMatchMode = "wy" | "kg" | "dual";
 
+export interface AudioMatchRequest {
+  pcmBase64: string;
+  mode?: AudioMatchMode;
+  timeoutMs?: number;
+}
+
 export interface AudioMatchTrack {
   source: "wy" | "kg";
   id: string;

@@ -12,7 +12,7 @@
           type="button"
           class="rec-seg-btn"
           :class="{ active: captureSource === 'system' }"
-          :disabled="isListening"
+          :disabled="isListening || isStarting"
           @click="selectCaptureSource('system')"
         >
           系统声音 (默认)
@@ -21,7 +21,7 @@
           type="button"
           class="rec-seg-btn"
           :class="{ active: captureSource === 'mic' }"
-          :disabled="isListening"
+          :disabled="isListening || isStarting"
           @click="selectCaptureSource('mic')"
         >
           麦克风
@@ -57,11 +57,12 @@
             type="button"
             class="radar-orb"
             :class="{ listening: isListening }"
+            :disabled="isStarting"
             @click="toggleListening"
           >
             <component :is="isListening ? SquareIcon : MicIcon" :size="26" />
             <span class="radar-orb-text">
-              {{ isListening ? "停止" : primaryTrack ? "重新识别" : "开始识曲" }}
+              {{ isStarting ? "准备中" : isListening ? "停止" : primaryTrack ? "重新识别" : "开始识曲" }}
             </span>
           </button>
         </div>
@@ -218,11 +219,11 @@
         <template v-else-if="pendingTracks.length">
           <div class="status-banner">
             <span class="live-dot" />
-            <span>Y 已命中并列于候选区 · 正在继续匹配 K...</span>
+            <span>{{ pendingStatus }}</span>
           </div>
           <div class="panel-head">
             <span>已命中候选 ({{ pendingTracks.length }})</span>
-            <span class="panel-tip">等待 K 源完成</span>
+            <span class="panel-tip">等待 {{ pendingSource }} 源完成</span>
           </div>
           <div class="track-list">
             <div
@@ -341,7 +342,7 @@ import {
 } from "lucide-vue-next";
 import AppModal from "@/components/common/AppModal.vue";
 import electronAPI from "@/utils/electron";
-import { DesktopPcmRecorder, type DesktopCaptureSource } from "@/utils/audioMatchRecorder";
+import { DesktopPcmRecorder, PCM_BYTES_PER_SECOND, type DesktopCaptureSource } from "@/utils/audioMatchRecorder";
 import { getKgImageUrl, getWyCoverSizeUrl } from "@/utils/songCoverUrl";
 import { useAudioStore, useCollectStore } from "@/store";
 import defaultCover from "@/assets/pisamusic_icon_1024.png";
@@ -366,6 +367,7 @@ const collectStore = useCollectStore();
 
 const captureSource = ref<DesktopCaptureSource>("system");
 const rightTab = ref<"result" | "history">("result");
+const isStarting = ref(false);
 const isListening = ref(false);
 const elapsedSec = ref(0);
 const unmatched = ref(false);
@@ -381,24 +383,51 @@ const wyProbeState = ref<ProbeState>("idle");
 const kgProbeState = ref<ProbeState>("idle");
 
 const radarCanvas = ref<HTMLCanvasElement | null>(null);
-const recorder = new DesktopPcmRecorder();
+let recorder: DesktopPcmRecorder | null = null;
+
+type SourceProbe = {
+  source: "wy" | "kg";
+  windowSeconds: number;
+  state: typeof wyProbeState;
+  tracks: AudioMatchTrack[];
+  lastAttemptSecond: number;
+  inFlight: boolean;
+};
+const wyProbe: SourceProbe = {
+  source: "wy",
+  windowSeconds: 3,
+  state: wyProbeState,
+  tracks: [],
+  lastAttemptSecond: 0,
+  inFlight: false,
+};
+const kgProbe: SourceProbe = {
+  source: "kg",
+  windowSeconds: 10,
+  state: kgProbeState,
+  tracks: [],
+  lastAttemptSecond: 0,
+  inFlight: false,
+};
+const probes = [wyProbe, kgProbe];
+const PROBE_SECONDS = [12, 10, 8, 5, 3];
+const PROBE_TIMEOUT_MS = 4_000;
+const RECOGNITION_TIMEOUT_MS = 15_000;
 
 let sessionGeneration = 0;
-let sessionWyTracks: AudioMatchTrack[] = [];
-let sessionKgTracks: AudioMatchTrack[] = [];
 let tickTimer: ReturnType<typeof setInterval> | null = null;
 let rafId: number | null = null;
 let targetAmplitude = 0;
 let smoothedAmplitude = 0;
-let wyTriggered = false;
-let dualTriggered = false;
-let wyPromise: Promise<void> | null = null;
-let dualPromise: Promise<void> | null = null;
+
+const pendingSource = computed(() => wyProbeState.value === "done" ? "K" : "Y");
+const pendingStatus = computed(() => `${pendingSource.value === "K" ? "Y" : "K"} 已命中 · 正在继续匹配 ${pendingSource.value}`);
 
 const statusTitle = computed(() => {
   if (isListening.value) {
     return `正在聆听音乐 ${elapsedSec.value.toFixed(1)}s`;
   }
+  if (isStarting.value) return "正在准备音频采集";
   if (primaryTrack.value) return "已为你找到这首歌";
   if (unmatched.value) return "暂未识别出歌曲";
   return "轻触开始听歌识曲";
@@ -408,27 +437,27 @@ const statusSubtitle = computed(() => {
   if (isListening.value) {
     const srcText = captureSource.value === "system" ? "系统声音 (WASAPI)" : "麦克风";
     if (pendingTracks.value.length > 0) {
-      return "Y 已命中并列于候选区 · 正在继续匹配 K...";
+      return pendingStatus.value;
     }
     return elapsedSec.value < 3.0
-      ? `正在采集${srcText} · 3s 发起 Y 极速指纹`
-      : "Y 指纹已提交 · 正在补齐 K 双源候选...";
+      ? `正在采集${srcText} · 3 秒后双源识别`
+      : "正在双源识别";
   }
-  return "支持 3s 极速指纹与 10s 双源深度匹配";
+  return "3 秒发起双源识别，最多识别 15 秒";
 });
 
 const wyProbeLabel = computed(() => {
-  if (wyProbeState.value === "active") return "3s 匹配中";
+  if (wyProbeState.value === "active") return "匹配中";
   if (wyProbeState.value === "done") return "已命中";
   if (wyProbeState.value === "miss") return "未命中";
-  return "3s 极速";
+  return "待识别";
 });
 
 const kgProbeLabel = computed(() => {
-  if (kgProbeState.value === "active") return "深度检索中";
-  if (kgProbeState.value === "done") return "已补齐";
+  if (kgProbeState.value === "active") return "匹配中";
+  if (kgProbeState.value === "done") return "已命中";
   if (kgProbeState.value === "miss") return "未命中";
-  return "10s 兜底";
+  return "待识别";
 });
 
 const formattedPrimaryOffset = computed(() => formatOffsetMs(primaryTrack.value?.startTimeMs));
@@ -498,21 +527,25 @@ async function loadHistory() {
 }
 
 function selectCaptureSource(next: DesktopCaptureSource) {
-  if (isListening.value) return;
+  if (isStarting.value || isListening.value) return;
   captureSource.value = next;
 }
 
 function stopListening(resetProbes = false) {
+  isStarting.value = false;
   isListening.value = false;
   targetAmplitude = 0;
   if (tickTimer) {
     clearInterval(tickTimer);
     tickTimer = null;
   }
-  recorder.stop();
-  wyPromise = null;
-  dualPromise = null;
+  recorder?.stop();
+  recorder = null;
+  for (const probe of probes) {
+    probe.inFlight = false;
+  }
   if (resetProbes) {
+    pendingTracks.value = [];
     wyProbeState.value = "idle";
     kgProbeState.value = "idle";
   }
@@ -530,23 +563,9 @@ function mergeUniqueTracks(list: AudioMatchTrack[]): AudioMatchTrack[] {
   return out;
 }
 
-function absorbMatchResult(result: AudioMatchResult | null | undefined) {
-  if (!result) return;
-  const all = [
-    ...(result.primary ? [result.primary] : []),
-    ...(Array.isArray(result.candidates) ? result.candidates : []),
-  ];
-  const wyList = all.filter((item) => item.source === "wy");
-  const kgList = all.filter((item) => item.source === "kg");
-  if (wyList.length > 0) {
-    sessionWyTracks = mergeUniqueTracks([...sessionWyTracks, ...wyList]);
-  }
-  if (kgList.length > 0) {
-    sessionKgTracks = mergeUniqueTracks([...sessionKgTracks, ...kgList]);
-  }
-}
-
 function buildMergedSessionCandidates(): AudioMatchTrack[] {
+  const sessionWyTracks = wyProbe.tracks;
+  const sessionKgTracks = kgProbe.tracks;
   const ordered: AudioMatchTrack[] = [];
   if (sessionWyTracks.length > 0) ordered.push(sessionWyTracks[0]);
   if (sessionKgTracks.length > 0) ordered.push(sessionKgTracks[0]);
@@ -556,7 +575,7 @@ function buildMergedSessionCandidates(): AudioMatchTrack[] {
 }
 
 function finalizeRecognitionSession(gen: number) {
-  if (gen !== sessionGeneration) return;
+  if (!isCurrentSession(gen)) return;
   const merged = buildMergedSessionCandidates();
   const primary = merged[0];
   if (!primary) return;
@@ -567,8 +586,8 @@ function finalizeRecognitionSession(gen: number) {
   unmatched.value = false;
   errorMessage.value = "";
   rightTab.value = "result";
-  wyProbeState.value = sessionWyTracks.length > 0 ? "done" : "miss";
-  kgProbeState.value = sessionKgTracks.length > 0 ? "done" : "miss";
+  wyProbeState.value = wyProbe.tracks.length > 0 ? "done" : "miss";
+  kgProbeState.value = kgProbe.tracks.length > 0 ? "done" : "miss";
 
   void electronAPI
     .addAudioMatchHistory(primary)
@@ -579,32 +598,98 @@ function finalizeRecognitionSession(gen: number) {
   window.$message?.success?.(`识别成功：${primary.name}`);
 }
 
+function isCurrentSession(gen: number): boolean {
+  return gen === sessionGeneration && isListening.value;
+}
+
+async function launchProbe(
+  probe: SourceProbe,
+  stage: number,
+  pcmBase64: string,
+  gen: number,
+  deadline: number,
+) {
+  probe.lastAttemptSecond = stage;
+  probe.inFlight = true;
+  probe.state.value = "active";
+  let result: AudioMatchResult | null = null;
+  try {
+    result = await electronAPI.matchAudioPcm({
+      pcmBase64,
+      mode: probe.source,
+      timeoutMs: Math.min(PROBE_TIMEOUT_MS, Math.max(1, Math.ceil(deadline - performance.now()))),
+    });
+  } catch {
+    // 本轮请求失败后仍可在下一采样阶段重试。
+  }
+  if (!isCurrentSession(gen)) return;
+  probe.inFlight = false;
+  if (performance.now() >= deadline) {
+    finishAtDeadline(gen);
+    return;
+  }
+
+  const candidates = [
+    ...(result?.primary ? [result.primary] : []),
+    ...(Array.isArray(result?.candidates) ? result.candidates : []),
+  ];
+  probe.tracks = mergeUniqueTracks(candidates.filter((item) => item.source === probe.source));
+  probe.state.value = probe.tracks.length > 0 ? "done" : "miss";
+  pendingTracks.value = buildMergedSessionCandidates();
+  if (probes.every((item) => item.tracks.length > 0)) {
+    finalizeRecognitionSession(gen);
+  }
+}
+
+function finishAtDeadline(gen: number) {
+  if (!isCurrentSession(gen)) return;
+  if (probes.some((probe) => probe.tracks.length > 0)) {
+    finalizeRecognitionSession(gen);
+    return;
+  }
+  stopListening(false);
+  pendingTracks.value = [];
+  wyProbeState.value = "miss";
+  kgProbeState.value = "miss";
+  unmatched.value = true;
+  errorMessage.value = "15 秒内未识别出歌曲，请靠近音源或切换采集源后重试。";
+  rightTab.value = "result";
+}
+
 async function startListening() {
+  if (isStarting.value) return;
   stopListening(true);
   const gen = ++sessionGeneration;
   primaryTrack.value = null;
   candidateTracks.value = [];
   pendingTracks.value = [];
-  sessionWyTracks = [];
-  sessionKgTracks = [];
+  for (const probe of probes) {
+    probe.tracks = [];
+    probe.lastAttemptSecond = 0;
+  }
   unmatched.value = false;
   errorMessage.value = "";
   rightTab.value = "result";
   elapsedSec.value = 0;
-  wyTriggered = false;
-  dualTriggered = false;
 
   if (audioStore.isPlaying) {
     audioStore.pause();
   }
 
+  const capture = new DesktopPcmRecorder();
+  recorder = capture;
+  isStarting.value = true;
   try {
-    await recorder.start(captureSource.value, (amp) => {
-      if (gen === sessionGeneration && isListening.value) {
+    await capture.start(captureSource.value, (amp) => {
+      if (isCurrentSession(gen)) {
         targetAmplitude = amp;
       }
     });
   } catch (err) {
+    capture.stop();
+    if (gen !== sessionGeneration) return;
+    recorder = null;
+    isStarting.value = false;
     const msg = err instanceof Error ? err.message : "音频采集启动失败";
     errorMessage.value = msg;
     unmatched.value = true;
@@ -613,112 +698,43 @@ async function startListening() {
   }
 
   if (gen !== sessionGeneration) {
-    recorder.stop();
+    capture.stop();
     return;
   }
 
+  isStarting.value = false;
   isListening.value = true;
-  wyProbeState.value = "active";
-  kgProbeState.value = "idle";
   const startedAt = performance.now();
+  const deadline = startedAt + RECOGNITION_TIMEOUT_MS;
 
   tickTimer = setInterval(() => {
-    if (gen !== sessionGeneration || !isListening.value) return;
-    elapsedSec.value = Math.max(0, (performance.now() - startedAt) / 1000);
-
-    if (!wyTriggered && elapsedSec.value >= 3.0 && recorder.getByteLength() >= 16000) {
-      wyTriggered = true;
-      kgProbeState.value = "active";
-      const pcmBase64 = recorder.snapshotBase64();
-      wyPromise = electronAPI
-        .matchAudioPcm({ pcmBase64, mode: "wy" })
-        .then((res) => {
-          if (gen !== sessionGeneration || !isListening.value) return;
-          absorbMatchResult(res);
-          if (sessionWyTracks.length > 0) {
-            wyProbeState.value = "done";
-            kgProbeState.value = "active";
-            pendingTracks.value = buildMergedSessionCandidates();
-          } else {
-            wyProbeState.value = "miss";
-          }
-        })
-        .catch(() => {
-          if (gen === sessionGeneration && isListening.value) {
-            wyProbeState.value = "miss";
-          }
-        });
+    if (!isCurrentSession(gen)) return;
+    const now = performance.now();
+    if (now >= deadline) {
+      finishAtDeadline(gen);
+      return;
     }
-
-    if (!dualTriggered && elapsedSec.value >= 7.5 && recorder.getByteLength() >= 16000) {
-      dualTriggered = true;
-      const mode = sessionWyTracks.length > 0 ? "kg" : "dual";
-      wyProbeState.value = sessionWyTracks.length > 0 ? "done" : "active";
-      kgProbeState.value = "active";
-      const pcmBase64 = recorder.snapshotBase64();
-      dualPromise = electronAPI
-        .matchAudioPcm({ pcmBase64, mode })
-        .then((res) => {
-          if (gen !== sessionGeneration || !isListening.value) return;
-          absorbMatchResult(res);
-          if (sessionKgTracks.length > 0) {
-            finalizeRecognitionSession(gen);
-          } else if (sessionWyTracks.length > 0) {
-            wyProbeState.value = "done";
-            pendingTracks.value = buildMergedSessionCandidates();
-          }
-        })
-        .catch(() => {});
-    }
-
-    if (elapsedSec.value >= 10.5) {
-      const finalBase64 = recorder.snapshotBase64();
-      if (tickTimer) {
-        clearInterval(tickTimer);
-        tickTimer = null;
-      }
-      recorder.stop();
-      void finalizeSession(gen, finalBase64);
+    elapsedSec.value = Math.max(0, (now - startedAt) / 1000);
+    const byteLength = capture.getByteLength();
+    const stage = PROBE_SECONDS.find((second) =>
+      elapsedSec.value >= second && byteLength >= second * PCM_BYTES_PER_SECOND,
+    );
+    if (stage === undefined) return;
+    for (const probe of probes) {
+      if (probe.tracks.length > 0 || probe.inFlight || probe.lastAttemptSecond >= stage) continue;
+      const pcmBase64 = capture.snapshotBase64(probe.windowSeconds);
+      void launchProbe(probe, stage, pcmBase64, gen, deadline);
     }
   }, 100);
 }
 
-async function finalizeSession(gen: number, finalBase64: string) {
-  await Promise.allSettled([wyPromise, dualPromise]);
-  if (gen !== sessionGeneration || !isListening.value) return;
-
-  if (sessionKgTracks.length === 0 && finalBase64) {
-    try {
-      const finalMode = sessionWyTracks.length > 0 ? "kg" : "dual";
-      const res = await electronAPI.matchAudioPcm({ pcmBase64: finalBase64, mode: finalMode });
-      if (gen !== sessionGeneration || !isListening.value) return;
-      absorbMatchResult(res);
-    } catch (err) {
-      errorMessage.value = err instanceof Error ? err.message : "听歌识曲请求失败";
-    }
-  }
-  if (gen !== sessionGeneration || !isListening.value) return;
-
-  if (sessionWyTracks.length > 0 || sessionKgTracks.length > 0) {
-    finalizeRecognitionSession(gen);
-    return;
-  }
-
-  stopListening(false);
-  pendingTracks.value = [];
-  wyProbeState.value = "miss";
-  kgProbeState.value = "miss";
-  unmatched.value = true;
-}
-
 function toggleListening() {
   if (isListening.value) {
-    if (sessionWyTracks.length > 0 || sessionKgTracks.length > 0) {
+    if (probes.some((probe) => probe.tracks.length > 0)) {
       finalizeRecognitionSession(sessionGeneration);
     } else {
       sessionGeneration++;
       stopListening(true);
-      pendingTracks.value = [];
       window.$message?.info?.("已停止识曲");
     }
   } else {

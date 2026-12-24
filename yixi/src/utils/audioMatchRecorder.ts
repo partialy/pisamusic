@@ -1,7 +1,8 @@
 export type DesktopCaptureSource = "system" | "mic";
 
 const TARGET_SAMPLE_RATE = 8000;
-const MAX_SAMPLES = TARGET_SAMPLE_RATE * 11; // 最多缓存 11 秒 8 kHz 单声道样本
+export const PCM_BYTES_PER_SECOND = TARGET_SAMPLE_RATE * 2;
+const MAX_SAMPLES = TARGET_SAMPLE_RATE * 15;
 
 /**
  * 桌面端音频采集器：
@@ -50,16 +51,16 @@ export class DesktopPcmRecorder {
       });
     }
 
+    this.stream = stream;
     const AudioCtx =
       window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     const ctx = new AudioCtx();
+    this.audioCtx = ctx;
     const sourceNode = ctx.createMediaStreamSource(stream);
     const processor = ctx.createScriptProcessor(4096, 1, 1);
     const silentGain = ctx.createGain();
     silentGain.gain.value = 0;
 
-    this.stream = stream;
-    this.audioCtx = ctx;
     this.sourceNode = sourceNode;
     this.processorNode = processor;
     this.silentGain = silentGain;
@@ -102,13 +103,14 @@ export class DesktopPcmRecorder {
     return this.samples.length * 2;
   }
 
-  snapshotBase64(): string {
-    const count = this.samples.length;
+  snapshotBase64(windowSeconds: number): string {
+    const count = Math.min(this.samples.length, windowSeconds * TARGET_SAMPLE_RATE);
     if (count === 0) return "";
+    const startIndex = this.samples.length - count;
     const buffer = new ArrayBuffer(count * 2);
     const view = new DataView(buffer);
     for (let i = 0; i < count; i++) {
-      const s = this.samples[i];
+      const s = this.samples[startIndex + i];
       const int16 = s < 0 ? Math.round(s * 32768) : Math.round(s * 32767);
       view.setInt16(i * 2, Math.max(-32768, Math.min(32767, int16)), true);
     }
@@ -149,5 +151,6 @@ export class DesktopPcmRecorder {
     this.silentGain = null;
     this.stream = null;
     this.audioCtx = null;
+    this.samples = [];
   }
 }
