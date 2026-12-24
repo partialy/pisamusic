@@ -52,6 +52,7 @@ class App : Application(), coil.ImageLoaderFactory {
     @Inject lateinit var imSessionCoordinator: cn.partialy.pm.im.ImSessionCoordinator
     @Inject lateinit var notificationRepository: cn.partialy.pm.notification.NotificationRepository
     @Inject lateinit var musicController: cn.partialy.pm.player.MusicController
+    @Inject lateinit var songRecognitionFloatingOverlayController: cn.partialy.pm.recognition.SongRecognitionFloatingOverlayController
 
     private var startedActivityCount = 0
     private var appLaunchBroadcastRequested = false
@@ -68,6 +69,7 @@ class App : Application(), coil.ImageLoaderFactory {
         configManager.restoreCachedRuntimeIfNeeded()
         loveManager.preloadFromDiskAsync()
         PmMessage.init(this)
+        songRecognitionFloatingOverlayController.init()
         registerPlaybackForegroundLifecycle()
         cn.partialy.pm.conceptvip.ui.ConceptVipBannerDispatcher.install(this)
         cn.partialy.pm.ui.im.ImMessageBannerDispatcher.install(this, imSessionCoordinator)
@@ -141,11 +143,15 @@ class App : Application(), coil.ImageLoaderFactory {
                     val coldLaunch = !appLaunchBroadcastRequested
                     appLaunchBroadcastRequested = true
                     musicController.onAppForeground(isColdLaunch = coldLaunch)
+                    songRecognitionFloatingOverlayController.onAppForegroundChanged(true)
                 }
             }
 
             override fun onActivityStopped(activity: android.app.Activity) {
                 startedActivityCount = (startedActivityCount - 1).coerceAtLeast(0)
+                if (startedActivityCount == 0) {
+                    songRecognitionFloatingOverlayController.onAppForegroundChanged(false)
+                }
             }
 
             override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) = Unit

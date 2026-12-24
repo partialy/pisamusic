@@ -63,6 +63,38 @@
                 app:tint="@color/search_text_primary" />
         </LinearLayout>
 
+        <!-- 识曲浮窗控制条（无外层卡片，左标题右通用分段器） -->
+        <LinearLayout
+            android:id="@+id/floatingControlStrip"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="20dp"
+            android:paddingTop="2dp"
+            android:paddingBottom="10dp">
+
+            <View
+                android:id="@+id/floatingStatusDot"
+                android:layout_width="7dp"
+                android:layout_height="7dp" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="7dp"
+                android:layout_weight="1"
+                android:text="识曲浮窗"
+                android:textColor="@color/search_text_primary"
+                android:textSize="13.5sp"
+                android:textStyle="bold" />
+
+            <cn.partialy.pm.ui.widget.PmSegmentedControl
+                android:id="@+id/floatingModeSegment"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+        </LinearLayout>
+
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"

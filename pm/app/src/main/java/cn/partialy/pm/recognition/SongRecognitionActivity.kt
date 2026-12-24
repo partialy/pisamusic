@@ -5,7 +5,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -38,6 +40,8 @@ import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.message.PmMessage
+import cn.partialy.pm.ui.widget.PmSegmentItem
+import cn.partialy.pm.ui.widget.PmSegmentStyle
 import cn.partialy.pm.ui.widget.SongSourceTagBinder
 import cn.partialy.pm.utils.SongCoverUrl
 import cn.partialy.pm.utils.loveUtil.LoveManager
@@ -55,6 +59,7 @@ class SongRecognitionActivity : BaseActivity() {
 
     @Inject lateinit var repository: SongRecognitionRepository
     @Inject lateinit var sessionManager: SongRecognitionSessionManager
+    @Inject lateinit var floatingOverlayController: SongRecognitionFloatingOverlayController
     @Inject lateinit var songLoveManager: LoveManager
     @Inject lateinit var playlistCollectionManager: PlaylistCollectionManager
 
@@ -68,6 +73,8 @@ class SongRecognitionActivity : BaseActivity() {
     private var lastHistoryVersion: Long = -1L
     private var lastBoundPrimaryKey: String? = null
     private var lastShownErrorMessage: String? = null
+    private var pendingFloatingMode: RecognitionFloatingMode? = null
+    private var syncingFloatingSegment: Boolean = false
 
     private val requestMicPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -134,6 +141,13 @@ class SongRecognitionActivity : BaseActivity() {
         binding.recognitionBackdrop.isVisible = true
         binding.root.setBackgroundColor(ContextCompat.getColor(this, R.color.pm_glass_fallback_surface))
         currentPrimary?.toSongInfo()?.let { updateHeroLoveIcon(songLoveManager.isSongInLoveList(it)) }
+        pendingFloatingMode?.let { target ->
+            pendingFloatingMode = null
+            if (Settings.canDrawOverlays(this)) {
+                applyFloatingMode(target)
+            }
+        }
+        floatingOverlayController.refreshVisibility()
     }
 
     override fun onPause() {
@@ -142,7 +156,8 @@ class SongRecognitionActivity : BaseActivity() {
     }
 
     override fun onDestroy() {
-        if (isFinishing && sessionManager.isListening) {
+        val floatingEnabled = floatingOverlayController.modeFlow.value != RecognitionFloatingMode.OFF
+        if (isFinishing && sessionManager.isListening && !floatingEnabled) {
             sessionManager.cancelSession()
         }
         super.onDestroy()
@@ -167,6 +182,11 @@ class SongRecognitionActivity : BaseActivity() {
                         binding.radarView.updateAmplitude(amp)
                     }
                 }
+                launch {
+                    floatingOverlayController.modeFlow.collect { mode ->
+                        syncFloatingModeUi(mode)
+                    }
+                }
             }
         }
     }
@@ -188,6 +208,8 @@ class SongRecognitionActivity : BaseActivity() {
                 toggleHistoryView(true)
             }
         }
+
+        setupFloatingControl()
 
         binding.radarOrbButton.setOnClickListener {
             if (sessionManager.isListening) {
@@ -270,10 +292,85 @@ class SongRecognitionActivity : BaseActivity() {
         }
     }
 
+    private fun setupFloatingControl() {
+        binding.floatingModeSegment.setStyle(
+            PmSegmentStyle(
+                heightDp = 30f,
+                textSizeSp = 12f,
+                labelPaddingDp = 12f,
+                equalWidth = false,
+            ),
+        )
+        val initialMode = floatingOverlayController.modeFlow.value
+        syncingFloatingSegment = true
+        binding.floatingModeSegment.submitItems(
+            listOf(
+                PmSegmentItem(RecognitionFloatingMode.OFF.id, "关闭"),
+                PmSegmentItem(RecognitionFloatingMode.EXTERNAL_ONLY.id, "仅外部"),
+                PmSegmentItem(RecognitionFloatingMode.ALL.id, "全部"),
+            ),
+            selectedId = initialMode.id,
+            animate = false,
+        )
+        syncingFloatingSegment = false
+        updateFloatingStatusDot(initialMode != RecognitionFloatingMode.OFF)
+
+        binding.floatingModeSegment.onItemSelected = { item ->
+            if (!syncingFloatingSegment) {
+                val target = RecognitionFloatingMode.fromId(item.id)
+                if (target != RecognitionFloatingMode.OFF && !Settings.canDrawOverlays(this)) {
+                    pendingFloatingMode = target
+                    syncFloatingModeUi(floatingOverlayController.modeFlow.value)
+                    PmMessage.warning(this, "需要开启悬浮窗权限才能显示识曲浮窗")
+                    openOverlayPermissionSettings()
+                } else {
+                    pendingFloatingMode = null
+                    applyFloatingMode(target)
+                }
+            }
+        }
+    }
+
+    private fun applyFloatingMode(mode: RecognitionFloatingMode) {
+        floatingOverlayController.setMode(mode)
+        when (mode) {
+            RecognitionFloatingMode.OFF -> PmMessage.info(this, "已关闭识曲浮窗")
+            RecognitionFloatingMode.EXTERNAL_ONLY -> PmMessage.success(this, "切到外部应用后将自动显示识曲浮窗")
+            RecognitionFloatingMode.ALL -> PmMessage.success(this, "已开启全局识曲浮窗")
+        }
+    }
+
+    private fun syncFloatingModeUi(mode: RecognitionFloatingMode) {
+        syncingFloatingSegment = true
+        binding.floatingModeSegment.setSelectedId(mode.id, animate = true)
+        syncingFloatingSegment = false
+        updateFloatingStatusDot(mode != RecognitionFloatingMode.OFF)
+    }
+
+    private fun updateFloatingStatusDot(enabled: Boolean) {
+        val color = ContextCompat.getColor(
+            this,
+            if (enabled) R.color.search_brand else R.color.search_text_tertiary,
+        )
+        binding.floatingStatusDot.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(color)
+        }
+    }
+
+    private fun openOverlayPermissionSettings() {
+        val intent = PermissionRegistry.settingsIntents(this, PmPermission.OVERLAY)
+            .firstOrNull { it.resolveActivity(packageManager) != null }
+        if (intent != null) {
+            startActivity(intent)
+        }
+    }
+
     private fun updateHistoryChrome(showHistory: Boolean) {
         showingHistory = showHistory
         binding.recognitionTitle.text = if (showHistory) "识别历史" else "听歌识曲"
         binding.recognitionHistoryToggle.visibility = if (showHistory) View.INVISIBLE else View.VISIBLE
+        binding.floatingControlStrip.isVisible = !showHistory
     }
 
     private fun toggleHistoryView(showHistory: Boolean) {
