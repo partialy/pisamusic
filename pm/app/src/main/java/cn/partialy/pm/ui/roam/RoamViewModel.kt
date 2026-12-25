@@ -249,6 +249,7 @@ class RoamViewModel internal constructor(
     )
 
     private var fetchJob: Job? = null
+    private var appliedDeckBatchId: Long = 0L
     private var initialLoadTriggered = false
     private var offlineHintShown = false
     private val dismissedKeysInCurrentBatch = HashSet<String>()
@@ -482,17 +483,20 @@ class RoamViewModel internal constructor(
         }
 
         val wasOffline = currentState.isOfflineLocalMode
-        val hadDeckSongs = currentState.deckSongs.isNotEmpty()
-        val mergedDeck = if (hadDeckSongs) {
+        val isSameBatchFill = appliedDeckBatchId == emission.batchId && currentState.deckSongs.isNotEmpty()
+        val nextDeck = if (isSameBatchFill) {
             val existingKeys = currentState.deckSongs.mapTo(HashSet()) { songIdentityKey(it) }
             val extras = filteredDeck.filterNot { songIdentityKey(it) in existingKeys }
-            if (extras.isEmpty()) currentState.deckSongs else currentState.deckSongs + extras
+            val merged = if (extras.isEmpty()) currentState.deckSongs else currentState.deckSongs + extras
+            merged.take(RoamFeedRepository.TARGET_BATCH_SIZE)
         } else {
-            filteredDeck
+            // 新批次整批替换，始终保持最多 100 首在选碟台可挑选
+            filteredDeck.take(RoamFeedRepository.TARGET_BATCH_SIZE)
         }
+        appliedDeckBatchId = emission.batchId
         _uiState.update {
             it.copy(
-                deckSongs = mergedDeck,
+                deckSongs = nextDeck,
                 isInitialLoading = false,
                 isRefreshingBatch = false,
                 isFillingToTarget = emission.isFilling,
@@ -508,8 +512,7 @@ class RoamViewModel internal constructor(
 
         // 若本批已作为当前播放队列生效，后台补满阶段静默追加尾部新曲。
         val roamSourceId = roamSourceIdOf(emission.batchId)
-        val isBackgroundFillUpdate = hadDeckSongs && filteredAppended.isNotEmpty() &&
-            filteredAppended.size < filteredDeck.size
+        val isBackgroundFillUpdate = isSameBatchFill && filteredAppended.isNotEmpty()
         if (isBackgroundFillUpdate &&
             !playbackGateway.isInListenTogetherRoom() &&
             playbackGateway.isPlaylistSource(roamSourceId)

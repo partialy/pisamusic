@@ -127,7 +127,7 @@
                     android:layout_height="18dp"
                     android:layout_gravity="center"
                     android:importantForAccessibility="no"
-                    android:src="@drawable/ic_roam_skin_24"
+                    android:src="@drawable/ic_settings_24"
                     app:tint="@android:color/white" />
             </FrameLayout>
         </androidx.constraintlayout.widget.ConstraintLayout>

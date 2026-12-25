@@ -155,6 +155,26 @@ class RoamViewModelTest {
     }
 
     @Test
+    fun `刷新始终整批替换为 100 首而不是追加到列表`() {
+        val gateway = FakeRoamPlaybackGateway()
+        val vm = createViewModel(
+            repo = createSingleSourceRepo(countPerRound = 100, maxRounds = 1),
+            gateway = gateway,
+        )
+
+        vm.ensureInitialBatchLoaded()
+        val batch1Ids = vm.uiState.value.deckSongs.map { it.id }.toSet()
+        assertEquals(100, batch1Ids.size)
+
+        vm.refreshBatch()
+        val batch2Songs = vm.uiState.value.deckSongs
+        assertEquals("刷新后选碟台必须仍为 100 首", 100, batch2Songs.size)
+        val batch2Ids = batch2Songs.map { it.id }.toSet()
+        assertEquals(100, batch2Ids.size)
+        assertTrue("新批次应整批替换为新歌曲", (batch1Ids intersect batch2Ids).isEmpty())
+    }
+
+    @Test
     fun `一起听活跃时拦截上滑并在确认退房后先退房再接管队列`() = runBlocking {
         val gateway = FakeRoamPlaybackGateway().apply { inRoom = true }
         val vm = createViewModel(

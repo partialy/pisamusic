@@ -253,9 +253,52 @@ class RoamFeedRepositoryTest {
         val second = repo.loadBatchFlow(batchId = 2L).toList().last()
 
         assertEquals(10, first.songs.size)
-        // 第二批全命中历史池时应清空历史池保底输出，绝不空屏
+        // 第二批全命中池时应从洗牌袋轮换保底输出，绝不空屏
         assertEquals(10, second.songs.size)
         assertNull(second.failure)
+    }
+
+    @Test
+    fun `累计满 1000 首后不再请求网络并在 10 次刷新内全覆盖随机轮换 100 首`() = runBlocking {
+        var kgSeq = 0
+        var networkCalls = 0
+        val fake = FakeRoamFeedDataSource(
+            kgHandler = {
+                networkCalls++
+                val songs = (0 until 100).map {
+                    val id = kgSeq++
+                    makeSong(SongType.KG, "pool_$id", "池歌_$id", "池歌手_$id")
+                }
+                Result.success(RoamSourcePage(songs, songs.size, hasMore = false))
+            },
+            wyHandler = { _, _, _ -> Result.failure(RuntimeException("skip")) },
+            qqHandler = { Result.failure(RuntimeException("skip")) },
+        )
+        val repo = RoamFeedRepository(fake, testNormalizer, Dispatchers.Unconfined, Random(42))
+
+        // 先拉 10 批将缓存池填满 1000 首
+        val allLoadedIds = HashSet<String>()
+        for (batch in 1L..10L) {
+            val res = repo.loadBatchFlow(batch).toList().last()
+            assertEquals(100, res.songs.size)
+            res.songs.forEach { allLoadedIds.add(it.id) }
+        }
+        assertEquals(1000, allLoadedIds.size)
+        val callsWhenFull = networkCalls
+        assertEquals(10, callsWhenFull)
+
+        // 满 1000 首后再刷新 10 次：零新增网络请求，每次 100 首，10 次完整覆盖全部 1000 首
+        val coveredIds = HashSet<String>()
+        for (batch in 11L..20L) {
+            val res = repo.loadBatchFlow(batch).toList().last()
+            assertFalse(res.isFilling)
+            assertEquals(100, res.songs.size)
+            assertEquals(100, res.songs.map { it.id }.toSet().size)
+            res.songs.forEach { coveredIds.add(it.id) }
+        }
+        assertEquals("满 1000 首后不应再发起任何网络请求", callsWhenFull, networkCalls)
+        assertEquals("连续 10 次轮换应完整覆盖全部 1000 首", 1000, coveredIds.size)
+        assertEquals(allLoadedIds, coveredIds)
     }
 
     private fun makeSong(type: SongType, id: String, name: String, artist: String) = SongInfo(

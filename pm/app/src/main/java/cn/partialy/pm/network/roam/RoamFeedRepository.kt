@@ -120,7 +120,10 @@ private class DefaultRoamFeedDataSource(
 }
 
 /**
- * 随听三源混搭推荐仓库（策略 A：首屏 ~60 首秒出 + 后台静默补满 100 首 + 跨源去重 + 本地兜底）。
+ * 随听三源混搭推荐仓库：
+ * - 策略 A：未满池前首屏 ~60 首秒出 + 后台静默补满 100 首 + 跨源去重；
+ * - 最多缓存 [maxPoolSize] 首（默认 1000 首），满池后不再请求网络，使用洗牌袋全覆盖随机轮换 100 首；
+ * - 本地模式或三源全挂且缓存池为空时自动回退本地曲库。
  */
 @Singleton
 class RoamFeedRepository internal constructor(
@@ -128,6 +131,7 @@ class RoamFeedRepository internal constructor(
     private val normalizer: PlaybackSourceNormalizer,
     private val ioDispatcher: CoroutineDispatcher,
     private val random: Random,
+    private val maxPoolSize: Int = MAX_POOL_SIZE,
 ) {
     @Inject
     constructor(
@@ -147,11 +151,19 @@ class RoamFeedRepository internal constructor(
         normalizer = PlaybackSourceNormalizer(),
         ioDispatcher = Dispatchers.IO,
         random = Random.Default,
+        maxPoolSize = MAX_POOL_SIZE,
     )
 
     private val cursorMutex = Mutex()
+    private val poolMutex = Mutex()
     private val historyPool = RoamRecentHistoryPool(RECENT_HISTORY_LIMIT)
     private val deduplicator = RoamBatchDeduplicator(normalizer, historyPool)
+
+    private val poolSongs = ArrayList<SongInfo>(maxPoolSize.coerceAtLeast(1))
+    private val poolKeys = HashSet<String>(maxPoolSize.coerceAtLeast(1) * 2)
+    private val poolSignatures = HashSet<String>(maxPoolSize.coerceAtLeast(1) * 2)
+    private val rotationBag = ArrayDeque<SongInfo>()
+    private var lastServedKeys: Set<String> = emptySet()
 
     private var wyTagIndex: Int = 0
     private var wyCursor: Int = 0
@@ -163,55 +175,98 @@ class RoamFeedRepository internal constructor(
             return@flow
         }
 
+        // 已满 1000 首上限：不再发起任何线上请求，直接从洗牌袋全覆盖随机轮换 100 首
+        val poolSnapshotSize = poolMutex.withLock { poolSongs.size }
+        if (poolSnapshotSize >= maxPoolSize) {
+            val rotated = poolMutex.withLock { drawFromRotationBagLocked(TARGET_BATCH_SIZE) }
+            emit(
+                RoamBatchEmission(
+                    batchId = batchId,
+                    songs = rotated,
+                    appendedSongs = rotated,
+                    isFilling = false,
+                    isOfflineLocalMode = false,
+                ),
+            )
+            return@flow
+        }
+
         val kgAvailable = dataSource.canUseSource(SongType.KG)
         val wyAvailable = dataSource.canUseSource(SongType.WY)
         val qqAvailable = dataSource.canUseSource(SongType.QQ)
         if (!kgAvailable && !wyAvailable && !qqAvailable) {
-            emit(loadLocalFallback(batchId, IllegalStateException("暂无可用推荐音源")))
+            if (poolSnapshotSize > 0) {
+                val rotated = poolMutex.withLock { drawFromRotationBagLocked(TARGET_BATCH_SIZE) }
+                emit(
+                    RoamBatchEmission(
+                        batchId = batchId,
+                        songs = rotated,
+                        appendedSongs = rotated,
+                        isFilling = false,
+                        isOfflineLocalMode = false,
+                    ),
+                )
+            } else {
+                emit(loadLocalFallback(batchId, IllegalStateException("暂无可用推荐音源")))
+            }
             return@flow
         }
 
+        val fetchLimit = (maxPoolSize - poolSnapshotSize).coerceAtMost(TARGET_BATCH_SIZE)
         val accumulated = ArrayList<SongInfo>(TARGET_BATCH_SIZE)
-        val existingKeys = HashSet<String>(TARGET_BATCH_SIZE * 2)
-        val existingSignatures = HashSet<String>(TARGET_BATCH_SIZE * 2)
+        val existingKeys = HashSet<String>(maxPoolSize * 2)
+        val existingSignatures = HashSet<String>(maxPoolSize * 2)
+        poolMutex.withLock {
+            existingKeys.addAll(poolKeys)
+            existingSignatures.addAll(poolSignatures)
+        }
 
-        // Round 1：并行首屏快速产出约 60 首
+        // Round 1：并行首屏快速产出新歌
         val round1 = fetchRound(kgAvailable, wyAvailable, qqAvailable)
         val round1Candidates = RoamBatchDeduplicator.interleaveSources(round1.buckets)
-        var initialSongs = deduplicator.filterBatch(
+        val initialSongs = deduplicator.filterBatch(
             candidates = round1Candidates,
             existingKeys = existingKeys,
             existingSignatures = existingSignatures,
-            ignoreHistory = false,
-            limit = TARGET_BATCH_SIZE,
+            ignoreHistory = true,
+            limit = fetchLimit,
         )
-        // 若接口确实返回了歌曲但全部被历史池过滤为空，重置历史池并重新取用
-        if (initialSongs.isEmpty() && round1Candidates.isNotEmpty()) {
-            historyPool.clear()
-            existingKeys.clear()
-            existingSignatures.clear()
-            initialSongs = deduplicator.filterBatch(
-                candidates = round1Candidates,
-                existingKeys = existingKeys,
-                existingSignatures = existingSignatures,
-                ignoreHistory = true,
-                limit = TARGET_BATCH_SIZE,
-            )
-        }
+
         if (initialSongs.isEmpty()) {
-            emit(loadLocalFallback(batchId, round1.firstError ?: IllegalStateException("推荐数据为空")))
+            val rotated = poolMutex.withLock {
+                if (poolSongs.isNotEmpty()) drawFromRotationBagLocked(TARGET_BATCH_SIZE) else emptyList()
+            }
+            if (rotated.isNotEmpty()) {
+                emit(
+                    RoamBatchEmission(
+                        batchId = batchId,
+                        songs = rotated,
+                        appendedSongs = rotated,
+                        isFilling = false,
+                        isOfflineLocalMode = false,
+                    ),
+                )
+            } else {
+                emit(loadLocalFallback(batchId, round1.firstError ?: IllegalStateException("推荐数据为空")))
+            }
             return@flow
         }
 
-        accumulated.addAll(initialSongs)
-        val shouldFill = accumulated.size < TARGET_BATCH_SIZE && (round1.kgHasMore || round1.wyHasMore || round1.qqHasMore)
+        val addedRound1 = poolMutex.withLock { addSongsToPoolLocked(initialSongs) }
+        accumulated.addAll(addedRound1)
+
+        var poolFullNow = poolMutex.withLock { poolSongs.size >= maxPoolSize }
+        val shouldFill = !poolFullNow &&
+            accumulated.size < TARGET_BATCH_SIZE &&
+            (round1.kgHasMore || round1.wyHasMore || round1.qqHasMore)
+
         if (!shouldFill) {
-            historyPool.recordAll(accumulated.map(::songIdentityKey))
+            val finalBatch = finalizeBatchWithPoolFill(accumulated, poolFullNow)
             emit(
                 RoamBatchEmission(
                     batchId = batchId,
-                    songs = accumulated.toList(),
-                    appendedSongs = accumulated.toList(),
+                    songs = finalBatch,
+                    appendedSongs = finalBatch,
                     isFilling = false,
                     isOfflineLocalMode = false,
                 ),
@@ -229,14 +284,15 @@ class RoamFeedRepository internal constructor(
             ),
         )
 
-        // Round 2+：后台静默补满 100 首
+        // Round 2+：后台静默补满 100 首（或直到池满 1000 首）
         var canKg = kgAvailable && round1.kgHasMore
         var canWy = wyAvailable && round1.wyHasMore
         var canQq = qqAvailable && round1.qqHasMore
         var fillRounds = 0
         var consecutiveEmptyRounds = 0
 
-        while (accumulated.size < TARGET_BATCH_SIZE &&
+        while (!poolFullNow &&
+            accumulated.size < TARGET_BATCH_SIZE &&
             fillRounds < MAX_FILL_ROUNDS &&
             consecutiveEmptyRounds < MAX_CONSECUTIVE_EMPTY_ROUNDS &&
             (canKg || canWy || canQq)
@@ -248,28 +304,41 @@ class RoamFeedRepository internal constructor(
             canQq = canQq && round.qqHasMore
 
             val interleaved = RoamBatchDeduplicator.interleaveSources(round.buckets)
-            val remaining = TARGET_BATCH_SIZE - accumulated.size
-            val added = deduplicator.filterBatch(
+            val remainingPool = poolMutex.withLock { maxPoolSize - poolSongs.size }
+            val remaining = minOf(TARGET_BATCH_SIZE - accumulated.size, remainingPool)
+            if (remaining <= 0) {
+                poolFullNow = true
+                break
+            }
+            val addedCandidates = deduplicator.filterBatch(
                 candidates = interleaved,
                 existingKeys = existingKeys,
                 existingSignatures = existingSignatures,
-                ignoreHistory = false,
+                ignoreHistory = true,
                 limit = remaining,
             )
-            if (added.isEmpty()) {
+            if (addedCandidates.isEmpty()) {
                 consecutiveEmptyRounds++
                 continue
             }
             consecutiveEmptyRounds = 0
+            val added = poolMutex.withLock { addSongsToPoolLocked(addedCandidates) }
+            poolFullNow = poolMutex.withLock { poolSongs.size >= maxPoolSize }
             accumulated.addAll(added)
-            val done = accumulated.size >= TARGET_BATCH_SIZE
+
+            val done = poolFullNow || accumulated.size >= TARGET_BATCH_SIZE
             if (done) {
-                historyPool.recordAll(accumulated.map(::songIdentityKey))
+                val finalBatch = finalizeBatchWithPoolFill(accumulated, poolFullNow)
+                val finalAppended = if (finalBatch.size > accumulated.size) {
+                    added + finalBatch.subList(accumulated.size, finalBatch.size)
+                } else {
+                    added
+                }
                 emit(
                     RoamBatchEmission(
                         batchId = batchId,
-                        songs = accumulated.toList(),
-                        appendedSongs = added,
+                        songs = finalBatch,
+                        appendedSongs = finalAppended,
                         isFilling = false,
                         isOfflineLocalMode = false,
                     ),
@@ -287,17 +356,120 @@ class RoamFeedRepository internal constructor(
             )
         }
 
-        historyPool.recordAll(accumulated.map(::songIdentityKey))
+        val finalBatch = finalizeBatchWithPoolFill(accumulated, poolFullNow)
         emit(
             RoamBatchEmission(
                 batchId = batchId,
-                songs = accumulated.toList(),
+                songs = finalBatch,
                 appendedSongs = emptyList(),
                 isFilling = false,
                 isOfflineLocalMode = false,
             ),
         )
     }.flowOn(ioDispatcher)
+
+    private fun addSongsToPoolLocked(songs: List<SongInfo>): List<SongInfo> {
+        val added = ArrayList<SongInfo>(songs.size)
+        for (song in songs) {
+            if (poolSongs.size >= maxPoolSize) break
+            val key = songIdentityKey(song)
+            val sig = RoamBatchDeduplicator.crossSourceSignature(song, normalizer)
+            if (!poolKeys.add(key)) continue
+            if (sig != null) poolSignatures.add(sig)
+            poolSongs.add(song)
+            added.add(song)
+        }
+        return added
+    }
+
+    private suspend fun finalizeBatchWithPoolFill(
+        accumulated: List<SongInfo>,
+        poolFull: Boolean,
+    ): List<SongInfo> = poolMutex.withLock {
+        val finalBatch = if (poolFull && accumulated.size < TARGET_BATCH_SIZE) {
+            val excludeKeys = accumulated.mapTo(HashSet()) { songIdentityKey(it) }
+            val extra = drawFromRotationBagLocked(
+                count = TARGET_BATCH_SIZE - accumulated.size,
+                excludeKeys = excludeKeys,
+                updateLastServed = false,
+            )
+            accumulated + extra
+        } else {
+            accumulated.toList()
+        }
+        val keys = finalBatch.mapTo(HashSet()) { songIdentityKey(it) }
+        lastServedKeys = keys
+        historyPool.recordAll(keys)
+        finalBatch
+    }
+
+    /**
+     * 洗牌袋全覆盖随机轮换：每次弹出 100 首不重复歌曲，袋空后全池重洗并把上一批曲目移至袋尾，
+     * 保证每 10 次刷新完整覆盖全部 1000 首且相邻两批几乎零重叠。
+     */
+    private fun drawFromRotationBagLocked(
+        count: Int,
+        excludeKeys: Set<String> = emptySet(),
+        updateLastServed: Boolean = true,
+    ): List<SongInfo> {
+        if (poolSongs.isEmpty() || count <= 0) return emptyList()
+        val eligibleCount = if (excludeKeys.isEmpty()) {
+            poolSongs.size
+        } else {
+            poolSongs.count { songIdentityKey(it) !in excludeKeys }
+        }
+        val targetCount = minOf(count, eligibleCount)
+        if (targetCount <= 0) return emptyList()
+
+        val result = ArrayList<SongInfo>(targetCount)
+        val pickedKeys = HashSet<String>(targetCount * 2)
+        var refills = 0
+
+        while (result.size < targetCount && refills < 3) {
+            if (rotationBag.isEmpty()) {
+                refillRotationBagLocked(excludeKeys + pickedKeys)
+                refills++
+            }
+            val bagSize = rotationBag.size
+            var checked = 0
+            while (result.size < targetCount && rotationBag.isNotEmpty() && checked < bagSize) {
+                checked++
+                val candidate = rotationBag.removeFirst()
+                val key = songIdentityKey(candidate)
+                if (key in excludeKeys || key in pickedKeys) {
+                    continue
+                }
+                pickedKeys.add(key)
+                result.add(candidate)
+            }
+        }
+
+        if (updateLastServed && result.isNotEmpty()) {
+            lastServedKeys = pickedKeys
+        }
+        return result
+    }
+
+    private fun refillRotationBagLocked(avoidFirstKeys: Set<String>) {
+        if (poolSongs.isEmpty()) return
+        val shuffled = poolSongs.toMutableList().apply { shuffle(random) }
+        val avoid = if (avoidFirstKeys.isEmpty()) lastServedKeys else avoidFirstKeys
+        if (avoid.isNotEmpty() && shuffled.size > avoid.size) {
+            val fresh = ArrayList<SongInfo>(shuffled.size)
+            val deferred = ArrayList<SongInfo>(avoid.size)
+            for (song in shuffled) {
+                if (songIdentityKey(song) in avoid) {
+                    deferred.add(song)
+                } else {
+                    fresh.add(song)
+                }
+            }
+            fresh.addAll(deferred)
+            rotationBag.addAll(fresh)
+        } else {
+            rotationBag.addAll(shuffled)
+        }
+    }
 
     private suspend fun loadLocalFallback(batchId: Long, fallbackError: Throwable?): RoamBatchEmission {
         val localSongs = runCatching {
@@ -422,6 +594,7 @@ class RoamFeedRepository internal constructor(
 
     companion object {
         const val TARGET_BATCH_SIZE = 100
+        const val MAX_POOL_SIZE = 1000
         const val RECENT_HISTORY_LIMIT = 300
         const val WY_PAGE_SIZE = 20
         val WY_STYLE_TAG_IDS = listOf(1000, 1008, 1003, 1017)
