@@ -24,6 +24,7 @@ export default function MusicCacheManagementPage() {
     useMusicSourcesDraft("musicCache");
   const [overviewToken, setOverviewToken] = useState(0);
   const [entryToken, setEntryToken] = useState(0);
+  const [nodeRole, setNodeRole] = useState<"standalone" | "master" | "worker" | undefined>();
   useAdminConfigSection(Boolean(baseline));
 
   const refreshAll = useCallback(() => {
@@ -96,6 +97,7 @@ export default function MusicCacheManagementPage() {
         <div id="admin-config-cache-policy">
           <MusicCacheConfigCard
             policy={draft?.linkCache}
+            nodeRole={nodeRole}
             saving={saving}
             dirty={dirty && !loading}
             onChange={(linkCache) => setDraft((current) => current && { ...current, linkCache })}
@@ -110,7 +112,11 @@ export default function MusicCacheManagementPage() {
         </section>
       ) : null}
 
-      <MusicCacheRuntimeCard reloadToken={entryToken} onMutated={() => setEntryToken(value => value + 1)} />
+      <MusicCacheRuntimeCard
+        reloadToken={entryToken}
+        onMutated={() => setEntryToken(value => value + 1)}
+        onRuntimeLoaded={(runtime) => setNodeRole(runtime.memory.role)}
+      />
       <MusicCacheOverviewCard
         themeColor={themeColor}
         reloadToken={overviewToken}
