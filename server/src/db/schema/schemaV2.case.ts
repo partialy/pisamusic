@@ -87,7 +87,7 @@ test("SQLite V52 upgrades to V53 and keeps existing lyric fonts", async () => {
     await db.execute("UPDATE schema_migrations SET version=52,fingerprint=?", [schemaFingerprintV52]);
     await db.execute(`INSERT INTO lyric_fonts VALUES ('old-font','旧字体','','','','','file','sha',16,'ttf','','',0,'',1,0,1,1)`);
     await boot();
-    assert.equal((await readLatestLedger(db))?.version, 53);
+    assert.equal((await readLatestLedger(db))?.version, SCHEMA_VERSION);
     assert.equal((await db.queryOne<{ id: string }>("SELECT id FROM lyric_fonts"))?.id, "old-font");
     assert.deepEqual(await db.query("SELECT id FROM lyric_font_submissions"), []);
   } finally { await db.close(); }

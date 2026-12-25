@@ -126,7 +126,7 @@
 }
 ```
 
-- `data.update` 除版本与下载地址外，按当前版本从 `update_history` 合并下发 `appName`、`appIconUrl`、`previewImages`（字符串数组，无图时为 `[]`），以及备用下载代理字段；这些字段为新增可选字段，旧客户端忽略未知字段即可兼容。
+- `data.update` 除版本与下载地址外，按当前版本从 `update_history` 合并下发 `appName`、`appIconUrl`、`previewImages`（字符串数组，无图时为 `[]`）、可选按钮文案与颜色，以及备用下载代理字段。展示字段详见[检查更新](checkUpdate.md)，旧客户端可忽略未知字段。
 - `data.userPermissions.downloadEnabled`（同时写入 `data.bootstrap.userPermissions`）表示当前登录账号（或未登录游客）的最终下载权限：优先取账号单独配置（允许/禁止），未配置时跟随后台全局默认开关；为 `false` 时覆盖所有音源（含 `cloud` 网盘），同时在本次响应副本的 `bootstrap.musicSources.sources[*].capabilities` 中移除 `"download"`。
 - `data.sidebarMenu` 与 [GET /api/config/sidebar-menu](./getSidebarMenu.md) 的 `data` 结构一致（`schemaVersion = 2` 时内含横栏与宫格 item）。每个 item 均下发 `badgeRule` 定时红点规则（`mode` / `period` / `startMinute` / `endMinute`，UTC+8 口径）：周期起点显示、本周期点击后隐藏、下个周期自动重现，判定与入口业务无关；旧客户端忽略未知字段即可兼容。字段说明见该文档。
 

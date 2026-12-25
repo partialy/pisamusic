@@ -48,6 +48,7 @@ import { imTableNames } from "./imSchema";
 import { notificationTables } from "./notificationSchema";
 import { upgradeSqliteMusicLinkLogsV50 } from "./musicLinkLogsV50Migration";
 import { upgradeSqliteUpdateHistoryV54 } from "./updateHistoryV54Migration";
+import { upgradeSqliteUpdateHistoryV55 } from "./updateHistoryV55Migration";
 import { upgradeSqliteFaqV2 } from './faqV2Migration';
 import { listeningCoverTables, upgradeSqliteListeningCovers } from './listeningCoverMigration';
 import { SCHEMA_VERSION, schemaFingerprint, tablesV17 } from "./version";
@@ -159,6 +160,7 @@ export async function initializeSqliteSchemaMetadata(client: DbClient): Promise<
     await upgradeSqliteListeningCovers(tx);
     await upgradeSqliteMusicLinkLogsV50(tx);
     await upgradeSqliteUpdateHistoryV54(tx);
+    await upgradeSqliteUpdateHistoryV55(tx);
     if (!latest || Number(latest.version) < 41) await upgradeSqliteFaqV2(tx);
     if ((!latest || Number(latest.version) < 37) && await tx.queryOne("SELECT name FROM sqlite_master WHERE type='table' AND name='music_contributor_growth'") && await tx.queryOne("SELECT user_id FROM music_contributors LIMIT 1")) await migrateContributorGrowth(tx);
     if (!latest || Number(latest.version) < SCHEMA_VERSION) await tx.execute("INSERT INTO schema_migrations(version,fingerprint,status,started_at,completed_at) VALUES(?,?,?,?,?)", [SCHEMA_VERSION, schemaFingerprint, "applied", Date.now(), Date.now()]);
