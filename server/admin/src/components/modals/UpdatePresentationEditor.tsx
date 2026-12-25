@@ -17,6 +17,44 @@ const { Text } = Typography;
 const DEFAULT_ICON_PREVIEW = "/pisamusic_icon_1024.png";
 const MAX_PREVIEW_IMAGES = 12;
 
+function normalizeHexPreview(value: string): string | null {
+  const raw = value.trim();
+  if (!raw) return null;
+  const hex = raw.startsWith("#") ? raw.slice(1) : raw;
+  if (/^[0-9a-fA-F]{3}$/.test(hex)) {
+    return `#${hex.split("").map((c) => c + c).join("").toUpperCase()}`;
+  }
+  if (/^[0-9a-fA-F]{6}$/.test(hex)) {
+    return `#${hex.toUpperCase()}`;
+  }
+  return null;
+}
+
+function mixHex(hex: string, target: number, ratio: number): string {
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  const clamp = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
+  const nr = clamp(r + (target - r) * ratio);
+  const ng = clamp(g + (target - g) * ratio);
+  const nb = clamp(b + (target - b) * ratio);
+  return `#${[nr, ng, nb].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+}
+
+function buildSingleColorGradient(hex: string | null, fallbackGradient: string): { background: string; color: string } {
+  if (!hex) return { background: fallbackGradient, color: "#FFFFFF" };
+  const start = mixHex(hex, 255, 0.24);
+  const end = mixHex(hex, 0, 0.12);
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return {
+    background: `linear-gradient(135deg, ${start} 0%, ${end} 100%)`,
+    color: luminance > 0.72 ? "#111827" : "#FFFFFF",
+  };
+}
+
 type Props = {
   draft: UpdateFormDraft;
   onChange: (next: UpdateFormDraft) => void;
@@ -288,6 +326,123 @@ export default function UpdatePresentationEditor({ draft, onChange }: Props) {
             </div>
           </Image.PreviewGroup>
         )}
+      </Card>
+
+      <Card
+        size="small"
+        className="pisa-panel"
+        title={
+          <span className="text-xs font-semibold pisa-text-primary">
+            按钮文案与颜色（留空走客户端默认；填单色自动渲染渐变）
+          </span>
+        }
+      >
+        <div className="space-y-3">
+          {(
+            [
+              {
+                key: "update",
+                label: "立即更新按钮",
+                textKey: "updateButtonText" as const,
+                colorKey: "updateButtonColor" as const,
+                defaultText: "立即更新",
+                defaultColor: "#2F80ED",
+                fallbackGradient: "linear-gradient(135deg, #56CCF2 0%, #2F80ED 100%)",
+              },
+              {
+                key: "backup",
+                label: "加速下载按钮",
+                textKey: "backupButtonText" as const,
+                colorKey: "backupButtonColor" as const,
+                defaultText: "加速下载",
+                defaultColor: "#10B981",
+                fallbackGradient: "linear-gradient(135deg, #34D399 0%, #059669 100%)",
+              },
+              {
+                key: "skip",
+                label: "跳过更新按钮",
+                textKey: "skipButtonText" as const,
+                colorKey: "skipButtonColor" as const,
+                defaultText: "跳过更新",
+                defaultColor: "#2F80ED",
+                fallbackGradient: "linear-gradient(135deg, #56CCF2 0%, #2F80ED 100%)",
+              },
+            ] as const
+          ).map((item) => {
+            const textVal = draft[item.textKey] ?? "";
+            const colorVal = draft[item.colorKey] ?? "";
+            const validHex = normalizeHexPreview(colorVal);
+            const previewStyle = buildSingleColorGradient(validHex, item.fallbackGradient);
+            const hasCustom = Boolean(textVal.trim() || colorVal.trim());
+            return (
+              <div
+                key={item.key}
+                className="rounded-lg border border-[var(--pisa-page-line)] bg-[var(--pisa-page-subtle)] p-2.5 space-y-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <Text strong className="text-xs pisa-text-primary">
+                    {item.label}
+                  </Text>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="inline-flex h-6 items-center rounded-full px-3 text-[11px] font-bold shadow-sm"
+                      style={previewStyle}
+                    >
+                      {textVal.trim() || item.defaultText}
+                    </span>
+                    {hasCustom && (
+                      <Tooltip title="恢复默认文案和颜色">
+                        <Button
+                          size="small"
+                          type="text"
+                          icon={<UndoOutlined className="text-[11px]" />}
+                          onClick={() =>
+                            onChange({
+                              ...draft,
+                              [item.textKey]: "",
+                              [item.colorKey]: "",
+                            })
+                          }
+                        />
+                      </Tooltip>
+                    )}
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <Input
+                    size="small"
+                    maxLength={32}
+                    value={textVal}
+                    placeholder={`默认：${item.defaultText}`}
+                    onChange={(e) => onChange({ ...draft, [item.textKey]: e.target.value })}
+                  />
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="color"
+                      aria-label={`${item.label}颜色`}
+                      value={validHex || item.defaultColor}
+                      onChange={(e) =>
+                        onChange({
+                          ...draft,
+                          [item.colorKey]: e.target.value.toUpperCase(),
+                        })
+                      }
+                      className="h-6 w-8 shrink-0 cursor-pointer rounded border border-[var(--pisa-page-line)] bg-transparent p-0.5"
+                    />
+                    <Input
+                      size="small"
+                      maxLength={16}
+                      value={colorVal}
+                      placeholder={`单色 Hex，如 ${item.defaultColor}`}
+                      status={colorVal.trim() && !validHex ? "error" : undefined}
+                      onChange={(e) => onChange({ ...draft, [item.colorKey]: e.target.value })}
+                    />
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </Card>
     </div>
   );
