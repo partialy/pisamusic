@@ -251,6 +251,7 @@ class PlaylistManager(private val factory: MediaItemFactory) {
         restore: QueueRestoreOptions? = null,
         canApply: () -> Boolean = { true },
         forceReplace: Boolean = false,
+        archivePrevious: Boolean = true,
         onResult: (PlaylistSetResult) -> Unit = {},
     ) {
         restoreGate.invalidate()
@@ -299,7 +300,7 @@ class PlaylistManager(private val factory: MediaItemFactory) {
                 val appliedSongs = prepared.values
                 val appliedIndex = prepared.currentIndex
                 val startPosition = if (restore != null && prepared.selectedOriginalIndex == idx) restore.positionMs.coerceAtLeast(0L) else 0L
-                val archive = if (restore?.sessionId != queueSessionId) captureArchive?.invoke() else null
+                val archive = if (archivePrevious && restore?.sessionId != queueSessionId) captureArchive?.invoke() else null
 
                 isApplyingPlaylistReplacement = true
                 try {

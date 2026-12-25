@@ -65,7 +65,7 @@
                     android:id="@+id/tabRecommendContainer"
                     android:layout_width="wrap_content"
                     android:layout_height="match_parent"
-                    android:layout_marginEnd="18dp"
+                    android:layout_marginEnd="14dp"
                     android:clickable="true"
                     android:focusable="true">
 
@@ -83,10 +83,30 @@
                 </FrameLayout>
 
                 <FrameLayout
+                    android:id="@+id/tabFmContainer"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:layout_marginEnd="14dp"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <TextView
+                        android:id="@+id/tabFmLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center_vertical"
+                        android:includeFontPadding="false"
+                        android:paddingBottom="4dp"
+                        android:text="@string/home_tab_fm"
+                        android:textColor="@color/mine_refreshed_text_tertiary"
+                        android:textSize="20sp" />
+                </FrameLayout>
+
+                <FrameLayout
                     android:id="@+id/tabCloudContainer"
                     android:layout_width="wrap_content"
                     android:layout_height="match_parent"
-                    android:layout_marginEnd="18dp"
+                    android:layout_marginEnd="14dp"
                     android:clickable="true"
                     android:focusable="true">
 

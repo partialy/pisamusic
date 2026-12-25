@@ -793,8 +793,12 @@ class PlayerEngine(
             val endedAfterRecentSeek = SystemClock.elapsedRealtime() - lastSeekDiscontinuityAtMs <
                 MANUAL_END_SEEK_GUARD_MS
             if (playbackState == Player.STATE_ENDED && !endedAfterRecentSeek) {
+                val activePlayer = exoPlayer
+                if (playlistManager.isApplyingPlaylistReplacement || activePlayer == null || activePlayer.mediaItemCount == 0) {
+                    return
+                }
                 if (recoverFromPrematureEnded()) return
-                if (onSongEnded()) exoPlayer?.pause()
+                if (onSongEnded()) activePlayer.pause()
             }
         }
     }
