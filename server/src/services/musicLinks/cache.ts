@@ -11,14 +11,37 @@ const PREFIX = "pisa:music-links:v1:";
 const LOCK_MS = 20_000;
 const RENEW_IF_CURRENT = "if redis.call('GET',KEYS[1]) == ARGV[1] then return redis.call('PEXPIRE',KEYS[1],ARGV[2]) else return 0 end";
 const REMOVE_IF_CURRENT = "if redis.call('GET',KEYS[1]) == ARGV[1] then return redis.call('DEL',KEYS[1]) else return 0 end";
-type HotEntry = { entry: MusicLinkEntry; until: number; bytes: number };
+type HotEntry = { entry: MusicLinkEntry; until: number; bytes: number; epoch?: string; revision: number };
 
 const local = new Map<string, HotEntry>();
 let maxEntries = 3000;
 let maxBytes = 32 * 1024 * 1024;
+let policyMemoryEnabled = true;
 let enabled = true;
+let localRevision = 1;
 let cleanupSeconds = 60;
 let localBytes = 0;
+
+function currentRole(): "standalone" | "master" | "worker" {
+  return process.env.SERVER_ROLE === "master"
+    ? "master"
+    : process.env.SERVER_ROLE === "worker"
+      ? "worker"
+      : "standalone";
+}
+function isWorkerRole(): boolean {
+  return process.env.SERVER_ROLE === "worker";
+}
+function isClusterRole(): boolean {
+  return process.env.SERVER_ROLE === "master" || process.env.SERVER_ROLE === "worker";
+}
+export function getLocalMusicLinkRevision(): number {
+  return localRevision;
+}
+export function bumpLocalMusicLinkRevision(): number {
+  localRevision += 1;
+  return localRevision;
+}
 let redisSoftMaxEntries = 0;
 let redisAdmissionCount: number | undefined;
 let redisAdmissionSampleAt = 0;
@@ -66,7 +89,8 @@ export function configureLocalMusicLinks(policy: MusicLinkCachePolicy): void {
   const nextSeconds = policy.memoryCleanupIntervalSeconds ?? 60;
   const nextEntries = policy.memoryMaxEntries ?? 3000;
   const nextBytes = (policy.memoryMaxSizeMB ?? 32) * 1024 * 1024;
-  const nextEnabled = policy.memoryEnabled !== false && process.env.SERVER_ROLE!=="master" && process.env.SERVER_ROLE!=="worker";
+  policyMemoryEnabled = policy.memoryEnabled !== false;
+  const nextEnabled = policyMemoryEnabled && !isWorkerRole();
   const changed = enabled !== nextEnabled || maxEntries !== nextEntries || maxBytes !== nextBytes;
   enabled = nextEnabled; maxEntries = nextEntries; maxBytes = nextBytes;
   if (!cleanupTimer || cleanupSeconds !== nextSeconds) {
@@ -82,7 +106,9 @@ export function localMusicLinkRuntime() {
   const now = Date.now();
   let expired = 0;
   for (const item of local.values()) if (item.until <= now) expired++;
-  return { size: local.size, capacity: maxEntries, enabled, valid: local.size - expired, expired,
+  const role = currentRole();
+  const disabledReason = enabled ? null : (isWorkerRole() ? "worker_role" : "policy_disabled");
+  return { size: local.size, capacity: maxEntries, enabled, role, disabledReason, valid: local.size - expired, expired,
     estimatedBytes: localBytes, maxEstimatedBytes: maxBytes, cleanupSeconds,
     instance: process.pid, process: process.memoryUsage(), counters: { ...metrics } };
 }
@@ -192,13 +218,14 @@ export async function writeSharedCacheValue(key: string, value: string, ttlMs: n
   else if (redis) metrics.redisWriteFailures++;
 }
 
-export function populateLocalMusicLink(key: string, entry: MusicLinkEntry, ttlMs: number): void {
-  if (!enabled || ttlMs <= 0 || process.env.SERVER_ROLE==="master" || process.env.SERVER_ROLE==="worker") return;
+export function populateLocalMusicLink(key: string, entry: MusicLinkEntry, ttlMs: number, epoch?: string, expectedRevision?: number): void {
+  if (!enabled || ttlMs <= 0 || isWorkerRole()) return;
+  if (expectedRevision !== undefined && expectedRevision !== localRevision) return;
   deleteLocal(key);
   // 序列化字节数是预算估算，不等同于 V8 对象真实堆占用。
   const bytes = Buffer.byteLength(key) + Buffer.byteLength(JSON.stringify(entry)) + 128;
   if (bytes > maxBytes) return;
-  local.set(key, { entry, until: Date.now() + ttlMs, bytes });
+  local.set(key, { entry, until: Date.now() + ttlMs, bytes, epoch, revision: localRevision });
   localBytes += bytes;
   if (local.size > maxEntries || localBytes > maxBytes) {
     if (Date.now() - lastPurge >= 1000) purgeExpiredLocalMusicLinks();
@@ -206,40 +233,142 @@ export function populateLocalMusicLink(key: string, entry: MusicLinkEntry, ttlMs
   }
 }
 
-export async function readHotMusicLink(key: string, onHit?: (tier: "redis" | "memory") => void): Promise<MusicLinkEntry | undefined> {
+export async function readHotMusicLink(
+  key: string,
+  onHit?: (tier: "redis" | "memory") => void,
+  options?: { epoch?: string; populateTtl?: (entry: MusicLinkEntry) => number },
+): Promise<MusicLinkEntry | undefined> {
+  if (isClusterRole() && !sharedMusicCacheReady()) {
+    throw new MusicLinkError(503, "共享 Redis 不可用");
+  }
+  // 步骤 1：查 L1 内存缓存（校验 TTL + 本地失效代次 + 控制面 epoch）
+  if (enabled && !isWorkerRole()) {
+    const now = Date.now();
+    const cached = local.get(key);
+    if (cached) {
+      const expired = cached.until <= now;
+      const staleRevision = cached.revision !== localRevision;
+      const staleEpoch = options?.epoch !== undefined && cached.epoch !== options.epoch;
+      if (expired || staleRevision || staleEpoch) {
+        if (deleteLocal(key) && expired) metrics.expired++;
+      } else {
+        local.delete(key); local.set(key, cached); // LRU，不延长 TTL
+        onHit?.("memory");
+        return cached.entry;
+      }
+    }
+  }
+  // 步骤 2：未命中查 Redis 共享缓存，命中后按需回填 L1
+  const readRevision = localRevision;
   const remote = await readSharedCacheValue(PREFIX + key);
   if (typeof remote === "string") {
-    try { const entry=JSON.parse(remote) as MusicLinkEntry; onHit?.("redis"); return entry; }
-    catch { return; }
+    try {
+      const entry = JSON.parse(remote) as MusicLinkEntry;
+      if (enabled && !isWorkerRole() && options?.populateTtl) {
+        const fillTtl = options.populateTtl(entry);
+        if (fillTtl > 0) populateLocalMusicLink(key, entry, fillTtl, options.epoch, readRevision);
+      }
+      onHit?.("redis");
+      return entry;
+    } catch { return; }
   }
-  // Redis 正常返回未命中包括其他实例已失效的情况。
+  // Redis 正常返回未命中
   if (remote === null) return;
-  if(process.env.SERVER_ROLE==="master"||process.env.SERVER_ROLE==="worker") throw new MusicLinkError(503,"共享 Redis 不可用");
-  const cached = local.get(key);
-  if (cached && cached.until > Date.now()) {
-    local.delete(key); local.set(key, cached); // LRU，不延长 TTL
-    onHit?.("memory"); return cached.entry;
-  }
-  if (cached && deleteLocal(key)) metrics.expired++;
+  if (isClusterRole()) throw new MusicLinkError(503, "共享 Redis 不可用");
 }
 
-export async function writeHotMusicLink(key: string, entry: MusicLinkEntry, ttlMs: number): Promise<void> {
+export async function writeHotMusicLink(
+  key: string,
+  entry: MusicLinkEntry,
+  ttlMs: number,
+  options?: { epoch?: string; revision?: number },
+): Promise<void> {
   if (ttlMs <= 0) return;
   await assertMusicLinkRefreshLease();
-  populateLocalMusicLink(key, entry, ttlMs);
   const value = JSON.stringify(entry);
-  const lease=refreshLease.getStore();
-  if(lease && (process.env.SERVER_ROLE==="master"||process.env.SERVER_ROLE==="worker")){
-    // Lua 同时校验所有权并写入，避免过期持有者覆盖新缓存。
+  const lease = refreshLease.getStore();
+  if (isClusterRole()) {
+    if (lease) {
+      // Lua 同时校验所有权并写入，避免过期持有者覆盖新缓存。
+      refreshRedisAdmission();
+      const full = redisSoftMaxEntries > 0 && redisAdmissionCount !== undefined && redisAdmissionCount >= redisSoftMaxEntries;
+      const result = await redisCommand(client => client.eval("if redis.call('GET',KEYS[1])~=ARGV[1] then return -1 end local exists=redis.call('EXISTS',KEYS[2]) if ARGV[4]=='1' and exists==0 then return 0 end redis.call('SET',KEYS[2],ARGV[2],'PX',ARGV[3]) if exists==0 then return 2 end return 1", { keys: [lease.key, PREFIX + key], arguments: [lease.token, value, String(ttlMs), full ? "1" : "0"] }));
+      if (result === 1 || result === 2) {
+        if (result === 2 && redisAdmissionCount !== undefined) redisAdmissionCount++;
+        metrics.redisWrites++;
+        populateLocalMusicLink(key, entry, ttlMs, options?.epoch, options?.revision);
+        return;
+      }
+      if (result === 0) {
+        metrics.redisAdmissionSkipped++;
+        return;
+      }
+      metrics.redisWriteFailures++;
+      throw new MusicLinkError(503, "共享缓存刷新锁失效或 Redis 不可用");
+    }
+    // 无租约写路径（如单测或非锁回填）：仍必须确认 Redis 写入成功后再写 L1。
+    if (!redis?.isReady) {
+      metrics.redisWriteFailures++;
+      throw new MusicLinkError(503, "共享 Redis 不可用");
+    }
+    if (!redisSoftMaxEntries) {
+      const result = await redisCommand(client => client.set(PREFIX + key, value, { expiration: { type: "PX", value: ttlMs } }));
+      if (result !== "OK") {
+        metrics.redisWriteFailures++;
+        throw new MusicLinkError(503, "共享缓存写入失败或 Redis 不可用");
+      }
+      metrics.redisWrites++;
+      populateLocalMusicLink(key, entry, ttlMs, options?.epoch, options?.revision);
+      return;
+    }
     refreshRedisAdmission();
-    const full=redisSoftMaxEntries>0 && redisAdmissionCount!==undefined && redisAdmissionCount>=redisSoftMaxEntries;
-    const result=await redisCommand(client=>client.eval("if redis.call('GET',KEYS[1])~=ARGV[1] then return -1 end local exists=redis.call('EXISTS',KEYS[2]) if ARGV[4]=='1' and exists==0 then return 0 end redis.call('SET',KEYS[2],ARGV[2],'PX',ARGV[3]) if exists==0 then return 2 end return 1",{keys:[lease.key,PREFIX+key],arguments:[lease.token,value,String(ttlMs),full?"1":"0"]}));
-    if(result===1||result===2){if(result===2&&redisAdmissionCount!==undefined)redisAdmissionCount++;metrics.redisWrites++;return;}
-    if(result===0){metrics.redisAdmissionSkipped++;return;}
-    metrics.redisWriteFailures++;throw new MusicLinkError(503,"共享缓存刷新锁失效或 Redis 不可用");
+    const limit = redisSoftMaxEntries;
+    const full = redisAdmissionCount !== undefined && redisAdmissionCount >= limit;
+    if (!full) {
+      const inserted = await redisCommand(client => client.set(PREFIX + key, value, { condition: "NX", expiration: { type: "PX", value: ttlMs } }));
+      if (inserted === "OK") {
+        if (redisAdmissionCount !== undefined) redisAdmissionCount++;
+        metrics.redisWrites++;
+        populateLocalMusicLink(key, entry, ttlMs, options?.epoch, options?.revision);
+        return;
+      }
+      if (inserted === undefined) {
+        metrics.redisWriteFailures++;
+        throw new MusicLinkError(503, "共享缓存写入失败或 Redis 不可用");
+      }
+    }
+    const updated = await redisCommand(client => client.set(PREFIX + key, value, { condition: "XX", expiration: { type: "PX", value: ttlMs } }));
+    if (updated === "OK") {
+      metrics.redisWrites++;
+      populateLocalMusicLink(key, entry, ttlMs, options?.epoch, options?.revision);
+      return;
+    }
+    if (updated === null && full) {
+      metrics.redisAdmissionSkipped++;
+      return;
+    }
+    if (updated === null) {
+      const fallback = await redisCommand(client => client.set(PREFIX + key, value, { expiration: { type: "PX", value: ttlMs } }));
+      if (fallback !== "OK") {
+        metrics.redisWriteFailures++;
+        throw new MusicLinkError(503, "共享缓存写入失败或 Redis 不可用");
+      }
+      if (redisAdmissionCount !== undefined) redisAdmissionCount++;
+      metrics.redisWrites++;
+      populateLocalMusicLink(key, entry, ttlMs, options?.epoch, options?.revision);
+      return;
+    }
+    metrics.redisWriteFailures++;
+    throw new MusicLinkError(503, "共享缓存写入失败或 Redis 不可用");
   }
-  if (!redisSoftMaxEntries || !redis?.isReady) {
+  // 单机模式：无 Redis 或未连接时使用本地缓存兜底；软上限跳过写 Redis 时不写 L1。
+  if (!redis || !redis.isReady) {
+    populateLocalMusicLink(key, entry, ttlMs, undefined, options?.revision);
+    return;
+  }
+  if (!redisSoftMaxEntries) {
     await writeSharedCacheValue(PREFIX + key, value, ttlMs);
+    populateLocalMusicLink(key, entry, ttlMs, undefined, options?.revision);
     return;
   }
   // 仅取链业务键受软上限约束，不改 Redis 全局配置或其他模块的键。
@@ -250,18 +379,31 @@ export async function writeHotMusicLink(key: string, entry: MusicLinkEntry, ttlM
     const inserted = await redisCommand(client => client.set(PREFIX + key, value, { condition: "NX", expiration: { type: "PX", value: ttlMs } }));
     if (inserted === "OK") {
       if (redisAdmissionCount !== undefined) redisAdmissionCount++;
-      metrics.redisWrites++; return;
+      metrics.redisWrites++;
+      populateLocalMusicLink(key, entry, ttlMs, undefined, options?.revision);
+      return;
     }
-    if (inserted === undefined) { metrics.redisWriteFailures++; return; }
+    if (inserted === undefined) {
+      metrics.redisWriteFailures++;
+      populateLocalMusicLink(key, entry, ttlMs, undefined, options?.revision);
+      return;
+    }
   }
   const updated = await redisCommand(client => client.set(PREFIX + key, value, { condition: "XX", expiration: { type: "PX", value: ttlMs } }));
-  if (updated === "OK") metrics.redisWrites++;
-  else if (updated === null && full) metrics.redisAdmissionSkipped++;
-  else if (updated === null) {
+  if (updated === "OK") {
+    metrics.redisWrites++;
+    populateLocalMusicLink(key, entry, ttlMs, undefined, options?.revision);
+  } else if (updated === null && full) {
+    metrics.redisAdmissionSkipped++;
+  } else if (updated === null) {
     // NX 与 XX 之间发生过期，普通写入兜底；软上限允许短时偏差。
     await writeSharedCacheValue(PREFIX + key, value, ttlMs);
     if (redisAdmissionCount !== undefined) redisAdmissionCount++;
-  } else metrics.redisWriteFailures++;
+    populateLocalMusicLink(key, entry, ttlMs, undefined, options?.revision);
+  } else {
+    metrics.redisWriteFailures++;
+    populateLocalMusicLink(key, entry, ttlMs, undefined, options?.revision);
+  }
 }
 
 export async function removeHotMusicLink(key: string, entry: MusicLinkEntry): Promise<void> {
@@ -355,6 +497,7 @@ export function clearLocalMusicLinks(): number {
   const size = local.size;
   local.clear();
   localBytes = 0;
+  localRevision += 1;
   return size;
 }
 

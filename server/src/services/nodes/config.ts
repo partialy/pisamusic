@@ -1,4 +1,5 @@
 import { isIP } from "node:net";
+export const NODE_PROTOCOL_VERSION = 2;
 export type NodeRole = "standalone" | "master" | "worker";
 export type WorkerNode = { id: string; name: string; ip: string; port: number; enabled: boolean; modules: string[] };
 export type NodeSettings = { localEnabled: boolean; heartbeatEnabled: boolean; intervalMs: number; probeTimeoutMs: number; requestTimeoutMs: number; workers: WorkerNode[]; revision: number };
