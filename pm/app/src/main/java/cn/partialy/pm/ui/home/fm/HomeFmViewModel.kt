@@ -37,9 +37,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class HomeFmUiState(
-    val activeSource: FmSource = FmSource.Y,
+    val activeSource: FmSource = FmSource.K,
     val sourceAvailable: Boolean = true,
     val isCatalogLoading: Boolean = false,
+    val availableSources: Map<FmSource, Boolean> = emptyMap(),
+    val loadingSources: Set<FmSource> = emptySet(),
     // Y 状态
     val yMood: WyFmMood = WyFmMood.DEFAULT,
     val yScene: WyFmScene? = null,
@@ -57,7 +59,13 @@ data class HomeFmUiState(
     val qSeeds: List<SongInfo> = emptyList(),
     val qSelectedSeedIndex: Int = 0,
     val qSimilarBundle: QqSimilarBundle? = null,
-)
+) {
+    fun isSourceAvailable(source: FmSource): Boolean =
+        availableSources[source] ?: if (source == activeSource) sourceAvailable else true
+
+    fun isSourceLoading(source: FmSource): Boolean =
+        source in loadingSources || (source == activeSource && isCatalogLoading)
+}
 
 sealed interface HomeFmUiEvent {
     data class ConfirmExitListenTogether(
@@ -84,7 +92,8 @@ class HomeFmViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(
         HomeFmUiState(
             activeSource = readSavedSource(),
-        ).let { s -> s.copy(sourceAvailable = feedRepository.canUseSource(s.activeSource)) },
+            availableSources = FmSource.entries.associateWith { feedRepository.canUseSource(it) },
+        ).let { s -> s.copy(sourceAvailable = s.availableSources[s.activeSource] != false) },
     )
     val uiState: StateFlow<HomeFmUiState> = _uiState.asStateFlow()
 
@@ -115,23 +124,17 @@ class HomeFmViewModel @Inject constructor(
     }
 
     /** 首次进入 FM Tab 时按需懒加载当前音源目录，绝不抢播外部队列。 */
-    fun ensureCurrentSourceLoaded() {
-        val src = _uiState.value.activeSource
-        val available = feedRepository.canUseSource(src)
-        _uiState.update { it.copy(sourceAvailable = available) }
-        if (!available) return
-        when (src) {
-            FmSource.Y -> if (!yLoaded) loadYCatalog()
-            FmSource.K -> if (!kLoaded) loadKCatalog()
-            FmSource.Q -> if (!qLoaded) loadQSeeds(autoStartFirst = false)
-        }
-    }
+    fun ensureCurrentSourceLoaded() = ensureSourceLoaded(_uiState.value.activeSource)
 
-    fun selectSource(source: FmSource) {
-        if (_uiState.value.activeSource == source) return
-        configStore.write(KEY_ACTIVE_SOURCE, source.badge, namespace = CONFIG_NAMESPACE)
+    /** 按指定音源懒加载目录，绝不抢播外部队列。 */
+    fun ensureSourceLoaded(source: FmSource) {
         val available = feedRepository.canUseSource(source)
-        _uiState.update { it.copy(activeSource = source, sourceAvailable = available) }
+        _uiState.update { state ->
+            state.copy(
+                sourceAvailable = if (state.activeSource == source) available else state.sourceAvailable,
+                availableSources = state.availableSources + (source to available),
+            )
+        }
         if (!available) return
         when (source) {
             FmSource.Y -> if (!yLoaded) loadYCatalog()
@@ -140,18 +143,32 @@ class HomeFmViewModel @Inject constructor(
         }
     }
 
+    fun selectSource(source: FmSource) {
+        val available = feedRepository.canUseSource(source)
+        if (_uiState.value.activeSource != source) {
+            configStore.write(KEY_ACTIVE_SOURCE, source.badge, namespace = CONFIG_NAMESPACE)
+            _uiState.update { state ->
+                state.copy(
+                    activeSource = source,
+                    sourceAvailable = available,
+                    availableSources = state.availableSources + (source to available),
+                )
+            }
+        }
+        ensureSourceLoaded(source)
+    }
+
     fun isFmQueueActive(): Boolean =
         musicController.playlistSourceId.value?.startsWith(FM_SOURCE_PREFIX) == true
 
-    fun onPlayPauseClicked() {
-        val src = _uiState.value.activeSource
+    fun onPlayPauseClicked(source: FmSource = _uiState.value.activeSource) {
         val active = streamController.activeSession.value
-        if (isFmQueueActive() && active?.source == src) {
+        if (isFmQueueActive() && active?.source == source) {
             musicController.togglePlayPause()
             return
         }
         // 尚未进入当前音源 FM 会话时，点击播放键直接按当前预设启动
-        when (src) {
+        when (source) {
             FmSource.Y -> {
                 val st = _uiState.value
                 when {
@@ -183,10 +200,10 @@ class HomeFmViewModel @Inject constructor(
         }
     }
 
-    fun onNextClicked() {
+    fun onNextClicked(source: FmSource = _uiState.value.activeSource) {
         val active = streamController.activeSession.value
-        if (active == null || !isFmQueueActive()) {
-            onPlayPauseClicked()
+        if (active == null || !isFmQueueActive() || active.source != source) {
+            onPlayPauseClicked(source)
             return
         }
         if (!streamController.skipToNextSingle(dislike = false)) {
@@ -194,18 +211,26 @@ class HomeFmViewModel @Inject constructor(
         }
     }
 
-    fun onSecondaryActionClicked() {
-        when (_uiState.value.activeSource) {
+    fun onSecondaryActionClicked(source: FmSource = _uiState.value.activeSource) {
+        when (source) {
             FmSource.Y -> {
-                if (streamController.skipToNextSingle(dislike = true)) {
-                    _events.tryEmit(HomeFmUiEvent.ShowInfo("已为你跳过，自动拉取下一首"))
+                if (isFmQueueActive() && streamController.activeSession.value?.source == FmSource.Y) {
+                    if (streamController.skipToNextSingle(dislike = true)) {
+                        _events.tryEmit(HomeFmUiEvent.ShowInfo("已为你跳过，自动拉取下一首"))
+                    } else {
+                        musicController.next(auto = false)
+                    }
                 } else {
-                    musicController.next(auto = false)
+                    onPlayPauseClicked(FmSource.Y)
                 }
             }
             FmSource.K -> {
-                if (!streamController.previousInStream()) {
-                    musicController.previous(auto = false)
+                if (isFmQueueActive() && streamController.activeSession.value?.source == FmSource.K) {
+                    if (!streamController.previousInStream()) {
+                        musicController.previous(auto = false)
+                    }
+                } else {
+                    onPlayPauseClicked(FmSource.K)
                 }
             }
             FmSource.Q -> {
@@ -276,13 +301,23 @@ class HomeFmViewModel @Inject constructor(
         loadQSeeds(autoStartFirst = false)
     }
 
+    private fun setSourceLoading(source: FmSource, loading: Boolean) {
+        _uiState.update { state ->
+            val next = if (loading) state.loadingSources + source else state.loadingSources - source
+            state.copy(
+                loadingSources = next,
+                isCatalogLoading = next.contains(state.activeSource),
+            )
+        }
+    }
+
     fun startQSeed(index: Int, autoPlay: Boolean = true) {
         val seed = _uiState.value.qSeeds.getOrNull(index) ?: return
         _uiState.update { it.copy(qSelectedSeedIndex = index) }
         viewModelScope.launch {
-            _uiState.update { it.copy(isCatalogLoading = true) }
+            setSourceLoading(FmSource.Q, true)
             val result = feedRepository.getQqSimilarBundle(seed)
-            _uiState.update { it.copy(isCatalogLoading = false) }
+            setSourceLoading(FmSource.Q, false)
             result.onSuccess { bundle ->
                 _uiState.update { it.copy(qSimilarBundle = bundle) }
                 if (autoPlay && bundle.songs.isNotEmpty()) {
@@ -302,9 +337,9 @@ class HomeFmViewModel @Inject constructor(
 
     fun roamFromQSong(song: SongInfo) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isCatalogLoading = true) }
+            setSourceLoading(FmSource.Q, true)
             val result = feedRepository.getQqSimilarBundle(song)
-            _uiState.update { it.copy(isCatalogLoading = false) }
+            setSourceLoading(FmSource.Q, false)
             result.onSuccess { bundle ->
                 _uiState.update { it.copy(qSimilarBundle = bundle) }
                 if (bundle.songs.isNotEmpty()) {
@@ -343,7 +378,7 @@ class HomeFmViewModel @Inject constructor(
 
     private fun loadYCatalog() {
         viewModelScope.launch {
-            _uiState.update { it.copy(isCatalogLoading = true) }
+            setSourceLoading(FmSource.Y, true)
             feedRepository.getWyDailyStyleDimensions().onSuccess { dims ->
                 if (dims.isNotEmpty()) {
                     yLoaded = true
@@ -352,14 +387,12 @@ class HomeFmViewModel @Inject constructor(
                         state.copy(
                             yStyleDimensions = dims,
                             ySelectedDimIndex = safeDim,
-                            isCatalogLoading = false,
                         )
                     }
                 } else {
                     _uiState.update { state ->
                         state.copy(
                             yStyleDimensions = state.yStyleDimensions.ifEmpty { WyDailyStyleDimension.FALLBACK_DIMENSIONS },
-                            isCatalogLoading = false,
                         )
                     }
                 }
@@ -368,51 +401,49 @@ class HomeFmViewModel @Inject constructor(
                 _uiState.update { state ->
                     state.copy(
                         yStyleDimensions = state.yStyleDimensions.ifEmpty { WyDailyStyleDimension.FALLBACK_DIMENSIONS },
-                        isCatalogLoading = false,
                     )
                 }
             }
+            setSourceLoading(FmSource.Y, false)
         }
     }
 
     private fun loadKCatalog() {
         kLoaded = true
         viewModelScope.launch {
-            _uiState.update { it.copy(isCatalogLoading = true) }
+            setSourceLoading(FmSource.K, true)
             feedRepository.getKgCatalog().onSuccess { catalog ->
                 _uiState.update { state ->
                     val safeIdx = state.kSelectedSceneIndex.coerceIn(0, (catalog.scenes.size - 1).coerceAtLeast(0))
                     state.copy(
                         kCatalog = catalog,
                         kSelectedSceneIndex = safeIdx,
-                        isCatalogLoading = false,
                     )
                 }
-            }.onFailure {
-                _uiState.update { it.copy(isCatalogLoading = false) }
             }
+            setSourceLoading(FmSource.K, false)
         }
     }
 
     private fun loadQSeeds(autoStartFirst: Boolean) {
         qLoaded = true
         viewModelScope.launch {
-            _uiState.update { it.copy(isCatalogLoading = true) }
+            setSourceLoading(FmSource.Q, true)
             val result = feedRepository.getQqGuessSeeds()
+            setSourceLoading(FmSource.Q, false)
             result.onSuccess { seeds ->
-                _uiState.update { it.copy(qSeeds = seeds, qSelectedSeedIndex = 0, isCatalogLoading = false) }
+                _uiState.update { it.copy(qSeeds = seeds, qSelectedSeedIndex = 0) }
                 if (seeds.isNotEmpty()) {
                     startQSeed(0, autoPlay = autoStartFirst)
                 }
             }.onFailure { err ->
-                _uiState.update { it.copy(isCatalogLoading = false) }
                 _events.tryEmit(HomeFmUiEvent.ShowError(err.message?.takeIf(String::isNotBlank) ?: "猜你喜欢加载失败"))
             }
         }
     }
 
     private fun readSavedSource(): FmSource =
-        FmSource.fromBadgeOrNull(configStore.read(KEY_ACTIVE_SOURCE)?.valueJson) ?: FmSource.Y
+        FmSource.fromBadgeOrNull(configStore.read(KEY_ACTIVE_SOURCE)?.valueJson) ?: FmSource.K
 
     private companion object {
         const val CONFIG_NAMESPACE = "home_fm"

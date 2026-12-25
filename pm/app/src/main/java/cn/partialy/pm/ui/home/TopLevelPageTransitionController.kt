@@ -33,11 +33,12 @@ internal object TopLevelPageTransitionPolicy {
         ROAM_EXIT,
     }
 
-    /** 对应底部导航栏从左到右的常规同级顺序：首页(0) -> 发现(1) -> 我的(2)；随听独立走暗幕过渡(-1)。 */
+    /** 对应底部导航栏从左到右的常规同级顺序：首页(0) -> FM(1) -> 发现(2) -> 我的(3)；随听独立走暗幕过渡(-1)。 */
     fun orderIndex(destination: MainTopLevelDestination): Int = when (destination) {
         MainTopLevelDestination.HOME -> 0
-        MainTopLevelDestination.DISCOVER -> 1
-        MainTopLevelDestination.MINE -> 2
+        MainTopLevelDestination.FM -> 1
+        MainTopLevelDestination.DISCOVER -> 2
+        MainTopLevelDestination.MINE -> 3
         MainTopLevelDestination.ROAM -> -1
     }
 

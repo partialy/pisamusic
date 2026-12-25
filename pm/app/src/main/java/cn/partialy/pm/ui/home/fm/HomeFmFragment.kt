@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.os.bundleOf
 import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
@@ -20,14 +21,10 @@ import cn.partialy.pm.databinding.FragmentHomeFmBinding
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.network.fm.FmSource
 import cn.partialy.pm.network.fm.WyFmMood
-import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.home.fm.radio.HomeFmRadioView
-import cn.partialy.pm.ui.home.refreshed.HomeRefreshedFragment
-import cn.partialy.pm.ui.home.refreshed.HomeRefreshedTabHost
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.widget.PmSegmentItem
 import cn.partialy.pm.ui.widget.PmSegmentStyle
-import cn.partialy.pm.ui.widget.PmSegmentTagStyle
 import cn.partialy.pm.utils.SongCoverUrl
 import coil.imageLoader
 import coil.request.Disposable
@@ -38,16 +35,23 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /**
- * 首页 FM 实体收音机 Tab（`HomeRefreshedFragment` 索引 1）：
- * - 顶部复用 `PmSegmentedControl` 切换 `Y / K / Q`；
+ * FM 单音源子页（由 [FmHostFragment] 通过 `ViewPager2` 挂载 `KG / WY / QQ` 三个实例）：
+ * - 共享宿主 [HomeFmViewModel] 与播控事件弹窗；
  * - 中部纯原生 Canvas `HomeFmRadioView`；
  * - 下方配套硬件质感控制台与 `PmAnchoredSelect` 下拉选择框；
- * - 离开页面或暂停自动停帧，零后台空转。
+ * - 非当前可见页自动停帧，零后台空转。
  */
 @AndroidEntryPoint
 class HomeFmFragment : Fragment() {
 
-    private val viewModel: HomeFmViewModel by viewModels()
+    private val viewModel: HomeFmViewModel by viewModels({ requireParentFragment() })
+
+    private val pageSource: FmSource by lazy {
+        FmSource.fromBadgeOrNull(arguments?.getString(ARG_SOURCE)) ?: FmSource.K
+    }
+
+    private val pageIndex: Int
+        get() = FmHostFragment.sourceToTabIndex(pageSource)
 
     private var _binding: FragmentHomeFmBinding? = null
     private val binding get() = _binding!!
@@ -55,6 +59,7 @@ class HomeFmFragment : Fragment() {
     private var consoleBinder: HomeFmConsoleBinder? = null
     private var coverRequestDisposable: Disposable? = null
     private var loadedCoverKey: String? = null
+    private var isActivePage = false
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -67,22 +72,25 @@ class HomeFmFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        setupSourceSegment()
+        setupYMoodSegment()
         setupRadioView()
         setupConsoleBinder()
         setupHostInsetsAndScroll()
         observeState()
-        viewModel.ensureCurrentSourceLoaded()
+        viewModel.ensureSourceLoaded(pageSource)
     }
 
     override fun onResume() {
         super.onResume()
-        _binding?.fmRadioView?.setHostActive(true)
-        viewModel.ensureCurrentSourceLoaded()
+        val hostActive = (parentFragment as? FmTabHost)?.activePageSourceFlow?.value == pageSource
+        setPageActive(hostActive)
+        if (hostActive) {
+            viewModel.ensureSourceLoaded(pageSource)
+        }
     }
 
     override fun onPause() {
-        _binding?.fmRadioView?.setHostActive(false)
+        setPageActive(false)
         super.onPause()
     }
 
@@ -97,33 +105,16 @@ class HomeFmFragment : Fragment() {
         _binding = null
     }
 
-    private fun setupSourceSegment() {
-        binding.fmSourceSegment.setStyle(PmSegmentStyle.Standard)
-        binding.fmSourceSegment.submitItems(
-            value = listOf(
-                PmSegmentItem(
-                    id = FmSource.Y.badge,
-                    label = FmSource.Y.badge,
-                    tagStyle = PmSegmentTagStyle(R.color.fm_y_primary, R.color.fm_y_soft, R.color.fm_y_border),
-                ),
-                PmSegmentItem(
-                    id = FmSource.K.badge,
-                    label = FmSource.K.badge,
-                    tagStyle = PmSegmentTagStyle(R.color.fm_k_primary, R.color.fm_k_soft, R.color.fm_k_border),
-                ),
-                PmSegmentItem(
-                    id = FmSource.Q.badge,
-                    label = FmSource.Q.badge,
-                    tagStyle = PmSegmentTagStyle(R.color.fm_q_primary, R.color.fm_q_soft, R.color.fm_q_border),
-                ),
-            ),
-            selectedId = viewModel.uiState.value.activeSource.badge,
-            animate = false,
-        )
-        binding.fmSourceSegment.onItemSelected = { item ->
-            FmSource.fromBadgeOrNull(item.id)?.let(viewModel::selectSource)
-        }
+    private fun setPageActive(active: Boolean) {
+        isActivePage = active
+        _binding?.fmRadioView?.setHostActive(active)
+    }
 
+    private fun setupYMoodSegment() {
+        if (pageSource != FmSource.Y) {
+            binding.fmYMoodSegment.isVisible = false
+            return
+        }
         // Y 右上角 4 档心态切换器：复用原生动画 PmSegmentedControl，选中胶囊为亮底深字/暗底亮字高对比
         binding.fmYMoodSegment.setStyle(
             PmSegmentStyle(
@@ -149,15 +140,17 @@ class HomeFmFragment : Fragment() {
         binding.fmYMoodSegment.onItemSelected = { item ->
             WyFmMood.entries.firstOrNull { it.wireMode == item.id }?.let(viewModel::selectYMood)
         }
+        binding.fmYMoodSegment.isVisible = true
     }
 
     private fun setupRadioView() {
         val radio = binding.fmRadioView
+        radio.setSource(pageSource)
         radio.setListener(object : HomeFmRadioView.Listener {
-            override fun onPlayPauseClicked() = viewModel.onPlayPauseClicked()
-            override fun onNextClicked() = viewModel.onNextClicked()
-            override fun onSecondaryActionClicked() = viewModel.onSecondaryActionClicked()
-            override fun onYMoodSelected(mood: cn.partialy.pm.network.fm.WyFmMood) = viewModel.selectYMood(mood)
+            override fun onPlayPauseClicked() = viewModel.onPlayPauseClicked(pageSource)
+            override fun onNextClicked() = viewModel.onNextClicked(pageSource)
+            override fun onSecondaryActionClicked() = viewModel.onSecondaryActionClicked(pageSource)
+            override fun onYMoodSelected(mood: WyFmMood) = viewModel.selectYMood(mood)
             override fun onKDropdownClicked() = showKDropdown()
             override fun onQDropdownClicked() = showQDropdown()
             override fun onKnobTapHint() {
@@ -244,7 +237,7 @@ class HomeFmFragment : Fragment() {
     }
 
     private fun setupHostInsetsAndScroll() {
-        val host = parentFragment as? HomeRefreshedTabHost ?: return
+        val host = parentFragment as? FmTabHost ?: return
         val density = resources.displayMetrics.density
         val topExtraPx = (8f * density).roundToInt()
         val baseHPx = (15f * density).roundToInt()
@@ -266,48 +259,74 @@ class HomeFmFragment : Fragment() {
                         binding.fmContentContainer.updatePadding(left = baseHPx + left, right = baseHPx + right)
                     }
                 }
+                launch {
+                    host.activePageSourceFlow.collectLatest { activeSource ->
+                        val active = activeSource == pageSource && isResumed
+                        setPageActive(active)
+                        if (active) {
+                            viewModel.ensureSourceLoaded(pageSource)
+                        }
+                    }
+                }
             }
         }
         binding.fmScrollView.setOnScrollChangeListener { _, _, scrollY, _, _ ->
-            host.onTabScrolled(HomeRefreshedFragment.TAB_FM, scrollY)
+            host.onTabScrolled(pageIndex, scrollY)
         }
     }
+
+    private fun isThisSourceSessionActive(): Boolean =
+        viewModel.isFmQueueActive() && viewModel.activeSession.value?.source == pageSource
 
     private fun observeState() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
                     viewModel.uiState.collect { st ->
-                        binding.fmSourceSegment.setSelectedId(st.activeSource.badge, animate = true)
-                        binding.fmRadioView.setSource(st.activeSource)
-                        val ySceneActive = st.yScene != null || st.yBpmActive || st.ySelectedTagId != null
-                        binding.fmRadioView.setYState(st.yMood, sceneActive = ySceneActive)
-                        binding.fmYMoodSegment.isVisible = st.activeSource == FmSource.Y
-                        binding.fmYMoodSegment.setSelectedId(
-                            id = if (ySceneActive) null else st.yMood.wireMode,
-                            animate = true,
-                        )
-                        val kScene = st.kCatalog.scenes.getOrNull(st.kSelectedSceneIndex)
-                        val kLabel = st.kActiveStation?.name ?: kScene?.name ?: "专注"
-                        val kFreq = kScene?.freqMHz ?: 96.4f
-                        binding.fmRadioView.setKDropdownLabel(kLabel, kFreq)
-                        val qSeed = st.qSeeds.getOrNull(st.qSelectedSeedIndex)
-                        val qArtist = qSeed?.artist?.takeIf(String::isNotBlank) ?: qSeed?.name ?: "推荐"
-                        binding.fmRadioView.setQDropdownLabel("相似 · $qArtist")
-                        consoleBinder?.render(st, viewModel.currentSong.value?.id)
+                        binding.fmRadioView.setSource(pageSource)
+                        when (pageSource) {
+                            FmSource.Y -> {
+                                val ySceneActive = st.yScene != null || st.yBpmActive || st.ySelectedTagId != null
+                                binding.fmRadioView.setYState(st.yMood, sceneActive = ySceneActive)
+                                binding.fmYMoodSegment.isVisible = true
+                                binding.fmYMoodSegment.setSelectedId(
+                                    id = if (ySceneActive) null else st.yMood.wireMode,
+                                    animate = true,
+                                )
+                            }
+                            FmSource.K -> {
+                                val kScene = st.kCatalog.scenes.getOrNull(st.kSelectedSceneIndex)
+                                val kLabel = st.kActiveStation?.name ?: kScene?.name ?: "专注"
+                                val kFreq = kScene?.freqMHz ?: 96.4f
+                                binding.fmRadioView.setKDropdownLabel(kLabel, kFreq)
+                            }
+                            FmSource.Q -> {
+                                val qSeed = st.qSeeds.getOrNull(st.qSelectedSeedIndex)
+                                val qArtist = qSeed?.artist?.takeIf(String::isNotBlank) ?: qSeed?.name ?: "推荐"
+                                binding.fmRadioView.setQDropdownLabel("相似 · $qArtist")
+                            }
+                        }
+                        val playingId = if (isThisSourceSessionActive()) viewModel.currentSong.value?.id else null
+                        consoleBinder?.render(st, playingId, source = pageSource)
+                        syncRadioSongDisplay()
+                    }
+                }
+                launch {
+                    viewModel.activeSession.collect {
+                        syncPlayingVisual()
                         syncRadioSongDisplay()
                     }
                 }
                 launch {
                     viewModel.currentSong.collect {
                         syncRadioSongDisplay()
-                        consoleBinder?.render(viewModel.uiState.value, it?.id)
+                        val playingId = if (isThisSourceSessionActive()) it?.id else null
+                        consoleBinder?.render(viewModel.uiState.value, playingId, source = pageSource)
                     }
                 }
                 launch {
-                    viewModel.isPlaying.collect { playing ->
-                        val active = viewModel.isFmQueueActive() && playing
-                        binding.fmRadioView.setPlaying(active)
+                    viewModel.isPlaying.collect {
+                        syncPlayingVisual()
                     }
                 }
                 launch {
@@ -317,28 +336,12 @@ class HomeFmFragment : Fragment() {
                 }
                 launch {
                     viewModel.playbackClockSnapshot.collect { snap ->
-                        binding.fmRadioView.setPlaybackSnapshot(
-                            snapshot = snap,
-                            playbackState = viewModel.playbackState.value,
-                            playWhenReady = viewModel.playWhenReadyFlow.value,
-                        )
-                    }
-                }
-                launch {
-                    viewModel.events.collect { event ->
-                        when (event) {
-                            is HomeFmUiEvent.ConfirmExitListenTogether -> {
-                                PmMinimalDialog.show(
-                                    context = requireContext(),
-                                    title = getString(R.string.fm_listen_together_confirm_title),
-                                    message = getString(R.string.fm_listen_together_confirm_message),
-                                    cancelText = getString(R.string.cancel),
-                                    confirmText = getString(R.string.fm_listen_together_confirm_action),
-                                    onConfirm = { viewModel.confirmExitListenTogether(event) },
-                                )
-                            }
-                            is HomeFmUiEvent.ShowInfo -> PmMessage.info(this@HomeFmFragment, event.message)
-                            is HomeFmUiEvent.ShowError -> PmMessage.error(this@HomeFmFragment, event.message)
+                        if (isThisSourceSessionActive()) {
+                            binding.fmRadioView.setPlaybackSnapshot(
+                                snapshot = snap,
+                                playbackState = viewModel.playbackState.value,
+                                playWhenReady = viewModel.playWhenReadyFlow.value,
+                            )
                         }
                     }
                 }
@@ -346,15 +349,21 @@ class HomeFmFragment : Fragment() {
         }
     }
 
+    private fun syncPlayingVisual() {
+        val active = isThisSourceSessionActive() && viewModel.isPlaying.value
+        _binding?.fmRadioView?.setPlaying(active)
+    }
+
     private fun syncRadioSongDisplay() {
         val b = _binding ?: return
         val st = viewModel.uiState.value
-        val activeSong = if (viewModel.isFmQueueActive()) viewModel.currentSong.value else null
-        val previewSong = activeSong ?: when (st.activeSource) {
+        val activeHere = isThisSourceSessionActive()
+        val activeSong = if (activeHere) viewModel.currentSong.value else null
+        val previewSong = activeSong ?: when (pageSource) {
             FmSource.Q -> st.qSimilarBundle?.seedSong ?: st.qSeeds.getOrNull(st.qSelectedSeedIndex)
             else -> null
         }
-        val title = previewSong?.name ?: when (st.activeSource) {
+        val title = previewSong?.name ?: when (pageSource) {
             FmSource.Y -> if (st.yBpmActive) "跑步步频 ${st.yBpm} BPM" else st.yScene?.label ?: "私人 FM · ${st.yMood.label}"
             FmSource.K -> st.kActiveStation?.name ?: st.kCatalog.scenes.getOrNull(st.kSelectedSceneIndex)?.name ?: "频道 FM"
             FmSource.Q -> "猜你喜欢"
@@ -362,13 +371,13 @@ class HomeFmFragment : Fragment() {
         val sub = when {
             previewSong != null -> {
                 val base = previewSong.artist.ifBlank { "未知歌手" }
-                if (st.activeSource == FmSource.Y && st.yBpmActive) "$base · ${st.yBpm} BPM" else base
+                if (pageSource == FmSource.Y && st.yBpmActive) "$base · ${st.yBpm} BPM" else base
             }
-            st.activeSource == FmSource.Y -> "点击播放键开启调频"
-            st.activeSource == FmSource.K -> "点击场景或频道开始收听"
+            pageSource == FmSource.Y -> "点击播放键开启调频"
+            pageSource == FmSource.K -> "点击场景或频道开始收听"
             else -> "点击种子开始相似漫游"
         }
-        b.fmRadioView.setSongInfo(title, sub, isFetching = viewModel.isFetchingNext.value)
+        b.fmRadioView.setSongInfo(title, sub, isFetching = activeHere && viewModel.isFetchingNext.value)
         loadCoverBitmap(previewSong)
     }
 
@@ -398,5 +407,13 @@ class HomeFmFragment : Fragment() {
             )
             .build()
         coverRequestDisposable = ctx.imageLoader.enqueue(request)
+    }
+
+    companion object {
+        private const val ARG_SOURCE = "arg.fm.source"
+
+        fun newInstance(source: FmSource): HomeFmFragment = HomeFmFragment().apply {
+            arguments = bundleOf(ARG_SOURCE to source.badge)
+        }
     }
 }

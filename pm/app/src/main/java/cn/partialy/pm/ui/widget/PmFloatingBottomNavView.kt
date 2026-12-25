@@ -69,7 +69,7 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
 
     enum class Tab {
         HOME,
-        ROAM,
+        FM,
         DISCOVER,
         MINE,
     }
@@ -276,12 +276,12 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
         }
 
         val singleHome = createTabItem(Tab.HOME, R.drawable.ic_nav_home_24, R.string.title_home)
-        val singleRoam = createTabItem(Tab.ROAM, R.drawable.ic_nav_roam_24, R.string.nav_roam)
+        val singleFm = createTabItem(Tab.FM, R.drawable.ic_nav_fm_24, R.string.nav_fm)
         val singleDiscover = createTabItem(Tab.DISCOVER, R.drawable.ic_nav_discover_24, R.string.home_note)
         val singleMine = createTabItem(Tab.MINE, R.drawable.ic_nav_mine_24, R.string.mine)
         singleTabViews = linkedMapOf(
             Tab.HOME to singleHome,
-            Tab.ROAM to singleRoam,
+            Tab.FM to singleFm,
             Tab.DISCOVER to singleDiscover,
             Tab.MINE to singleMine,
         )
@@ -306,7 +306,7 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
         }
 
         singleRow.addView(singleHome.container, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
-        singleRow.addView(singleRoam.container, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+        singleRow.addView(singleFm.container, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
         singleRow.addView(singleCenterSlot, LinearLayout.LayoutParams(singleCenterExpandedWidthPx, dp(52f)))
         singleRow.addView(singleDiscover.container, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
         singleRow.addView(singleMine.container, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
@@ -361,16 +361,16 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
             clipToPadding = false
         }
         val dualHome = createTabItem(Tab.HOME, R.drawable.ic_nav_home_24, R.string.title_home)
-        val dualRoam = createTabItem(Tab.ROAM, R.drawable.ic_nav_roam_24, R.string.nav_roam)
+        val dualFm = createTabItem(Tab.FM, R.drawable.ic_nav_fm_24, R.string.nav_fm)
         val dualDiscover = createTabItem(Tab.DISCOVER, R.drawable.ic_nav_discover_24, R.string.home_note)
         val dualMine = createTabItem(Tab.MINE, R.drawable.ic_nav_mine_24, R.string.mine)
         dualTabViews = linkedMapOf(
             Tab.HOME to dualHome,
-            Tab.ROAM to dualRoam,
+            Tab.FM to dualFm,
             Tab.DISCOVER to dualDiscover,
             Tab.MINE to dualMine,
         )
-        listOf(dualHome, dualRoam, dualDiscover, dualMine).forEach { holder ->
+        listOf(dualHome, dualFm, dualDiscover, dualMine).forEach { holder ->
             dualTabRow.addView(holder.container, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
         }
         dualRoamBackIcon = createRoamBackIcon()
@@ -1611,7 +1611,7 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
                             if (!indicator.releaseLiquidDrag()) animateIndicatorDragScale(active = false)
                             animateIndicatorToTab(isSingle, releaseTab)
                         }
-                        if (changed || releaseTab == Tab.ROAM) {
+                        if (changed || releaseTab == Tab.FM) {
                             onTabSelected?.invoke(releaseTab)
                         }
                     } else {

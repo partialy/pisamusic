@@ -1,8 +1,10 @@
 package cn.partialy.pm.ui.home.fm
 
+import android.annotation.SuppressLint
 import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -70,18 +72,46 @@ internal class HomeFmConsoleBinder(
         })
         binding.fmYBpmLaunchBtn.setOnClickListener { onYBpmLaunch() }
         binding.fmQRefreshSeedsBtn.setOnClickListener { onQRefreshSeeds() }
+
+        // 防止水平拖动 SeekBar 或横向滚动条时误触 ViewPager2 切页
+        disallowParentPagerIntercept(binding.fmYBpmSeekBar)
+        listOf(
+            binding.fmYStyleDimsRow.parent as? View,
+            binding.fmKSceneRow.parent as? View,
+            binding.fmKFeaturedRow.parent as? View,
+            binding.fmKCategoryRow.parent as? View,
+            binding.fmQSeedRow.parent as? View,
+        ).forEach { it?.let(::disallowParentPagerIntercept) }
     }
 
-    fun render(state: HomeFmUiState, currentPlayingId: String?) {
-        binding.fmLoadingView.isVisible = state.isCatalogLoading
-        binding.fmUnavailableHint.isVisible = !state.sourceAvailable
+    @SuppressLint("ClickableViewAccessibility")
+    private fun disallowParentPagerIntercept(target: View) {
+        target.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE ->
+                    view.parent?.requestDisallowInterceptTouchEvent(true)
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                    view.parent?.requestDisallowInterceptTouchEvent(false)
+            }
+            false
+        }
+    }
 
-        binding.fmPaneY.isVisible = state.sourceAvailable && state.activeSource == FmSource.Y
-        binding.fmPaneK.isVisible = state.sourceAvailable && state.activeSource == FmSource.K
-        binding.fmPaneQ.isVisible = state.sourceAvailable && state.activeSource == FmSource.Q
+    fun render(
+        state: HomeFmUiState,
+        currentPlayingId: String?,
+        source: FmSource = state.activeSource,
+    ) {
+        val available = state.isSourceAvailable(source)
+        binding.fmLoadingView.isVisible = state.isSourceLoading(source)
+        binding.fmUnavailableHint.isVisible = !available
 
-        if (!state.sourceAvailable) return
-        when (state.activeSource) {
+        binding.fmPaneY.isVisible = available && source == FmSource.Y
+        binding.fmPaneK.isVisible = available && source == FmSource.K
+        binding.fmPaneQ.isVisible = available && source == FmSource.Q
+
+        if (!available) return
+        when (source) {
             FmSource.Y -> renderY(state)
             FmSource.K -> renderK(state)
             FmSource.Q -> renderQ(state, currentPlayingId)

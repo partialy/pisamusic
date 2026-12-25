@@ -207,6 +207,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         topLevelPageTransition = cn.partialy.pm.ui.home.TopLevelPageTransitionController(
             containers = mapOf(
                 MainTopLevelDestination.HOME to binding.homeRefreshedContainer,
+                MainTopLevelDestination.FM to binding.fmContainer,
                 MainTopLevelDestination.ROAM to binding.roamContainer,
                 MainTopLevelDestination.DISCOVER to binding.discoverContainer,
                 MainTopLevelDestination.MINE to binding.mineContainer,
@@ -390,6 +391,9 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
                 showHomeContent()
                 request.homeTab?.let { selectHomeTab(it, true) }
             }
+            MainTopLevelDestination.FM -> {
+                showFmContent(animate = true, tab = request.fmTab)
+            }
             MainTopLevelDestination.ROAM -> {
                 showRoamContent(animate = true, tab = request.roamTab)
             }
@@ -482,7 +486,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         }
         attachClassicBottomNavTab(binding.navSearchContainer) {
             if (miniPlayerPage?.prepareNavigation() == false) return@attachClassicBottomNavTab
-            showRoamContent(animate = true)
+            showFmContent(animate = true)
         }
         attachClassicBottomNavTab(binding.navNoteContainer) {
             if (miniPlayerPage?.prepareNavigation() == false) return@attachClassicBottomNavTab
@@ -501,9 +505,9 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
                         selectHomeTab(0, smoothScroll = alreadyHome)
                     }
                 }
-                cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab.ROAM -> {
+                cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab.FM -> {
                     if (miniPlayerPage?.prepareNavigation() != false) {
-                        showRoamContent(animate = true)
+                        showFmContent(animate = true)
                     }
                 }
                 cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab.DISCOVER -> {
@@ -543,6 +547,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         }
         when (currentTopLevelDestination) {
             MainTopLevelDestination.HOME -> showHomeContent(animate = false)
+            MainTopLevelDestination.FM -> showFmContent(animate = false)
             MainTopLevelDestination.ROAM -> showRoamContent(animate = false)
             MainTopLevelDestination.DISCOVER -> showDiscoverContent(animate = false)
             MainTopLevelDestination.MINE -> showMineContent(animate = false)
@@ -650,6 +655,36 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         )
     }
 
+    private fun showFmContent(
+        animate: Boolean = true,
+        tab: Int? = null,
+    ): cn.partialy.pm.ui.home.fm.FmHostFragment? {
+        val changed = currentTopLevelDestination != MainTopLevelDestination.FM
+        if (changed) cn.partialy.pm.ui.insets.PmImeActions.hide(this, clearFocus = true)
+        currentTopLevelDestination = MainTopLevelDestination.FM
+        lastNonRoamDestination = MainTopLevelDestination.FM
+        if (::roamBackCallback.isInitialized) roamBackCallback.isEnabled = false
+        selectBottomNavigation(R.id.navSearchContainer)
+
+        var fmFragment =
+            supportFragmentManager.findFragmentById(R.id.fmContainer) as? cn.partialy.pm.ui.home.fm.FmHostFragment
+        if (fmFragment == null) {
+            val fragment = cn.partialy.pm.ui.home.fm.FmHostFragment()
+            tab?.let { fragment.selectTab(it, smoothScroll = false) }
+            supportFragmentManager.beginTransaction()
+                .replace(R.id.fmContainer, fragment)
+                .commitNowAllowingStateLoss()
+            fmFragment =
+                supportFragmentManager.findFragmentById(R.id.fmContainer) as? cn.partialy.pm.ui.home.fm.FmHostFragment
+        } else if (tab != null) {
+            fmFragment.selectTab(tab, smoothScroll = false)
+        }
+        applyHomeTabSystemBarAppearance()
+        applyTopLevelContainerVisibility(MainTopLevelDestination.FM, animate = animate)
+        fmFragment?.applyHeaderAppearanceSettings()
+        return fmFragment
+    }
+
     private fun showRoamContent(
         animate: Boolean = true,
         tab: Int? = null,
@@ -689,6 +724,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         if (currentTopLevelDestination != MainTopLevelDestination.ROAM) return
         if (::roamBackCallback.isInitialized) roamBackCallback.isEnabled = false
         when (lastNonRoamDestination) {
+            MainTopLevelDestination.FM -> showFmContent(animate = animate)
             MainTopLevelDestination.DISCOVER -> showDiscoverContent(animate = animate)
             MainTopLevelDestination.MINE -> showMineContent(animate = animate)
             else -> showHomeContent(animate = animate)
@@ -790,6 +826,8 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         animate: Boolean = false,
     ) {
         topLevelPageTransition.show(destination, animate = animate)
+        (supportFragmentManager.findFragmentById(R.id.fmContainer) as? cn.partialy.pm.ui.home.fm.FmHostFragment)
+            ?.onFmForegroundChanged(destination == MainTopLevelDestination.FM)
         bottomChromeController.sync(isDiscoverActive = destination == MainTopLevelDestination.DISCOVER)
     }
 
@@ -836,6 +874,17 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
                     ),
                 )
             }
+        } else if (currentTopLevelDestination == MainTopLevelDestination.FM) {
+            val fm =
+                supportFragmentManager.findFragmentById(R.id.fmContainer) as? cn.partialy.pm.ui.home.fm.FmHostFragment
+            fm?.transitionHeaderViews()?.forEach { view ->
+                list.add(
+                    MiniPlayerPageTransition.CompanionTarget(
+                        view,
+                        MiniPlayerPageTransition.CompanionTarget.Direction.UP,
+                    ),
+                )
+            }
         } else if (currentTopLevelDestination == MainTopLevelDestination.DISCOVER) {
             val discover =
                 supportFragmentManager.findFragmentById(R.id.discoverContainer) as? DiscoverNativeFragment
@@ -873,6 +922,13 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             ?.applyAppearanceSettings()
         bottomChromeController.sync(isDiscoverActive = isDiscoverContentActive())
         bottomChromeController.onHostResume()
+        if (currentTopLevelDestination == MainTopLevelDestination.FM) {
+            applyHomeTabSystemBarAppearance()
+            (supportFragmentManager.findFragmentById(R.id.fmContainer) as? cn.partialy.pm.ui.home.fm.FmHostFragment)?.let {
+                it.applyHeaderAppearanceSettings()
+                it.onFmForegroundChanged(true)
+            }
+        }
         if (currentTopLevelDestination == MainTopLevelDestination.ROAM) {
             applyRoamSystemBarAppearance()
             (supportFragmentManager.findFragmentById(R.id.roamContainer) as? cn.partialy.pm.ui.roam.RoamHostFragment)
@@ -900,6 +956,10 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
     }
 
     override fun onPause() {
+        if (currentTopLevelDestination == MainTopLevelDestination.FM) {
+            (supportFragmentManager.findFragmentById(R.id.fmContainer) as? cn.partialy.pm.ui.home.fm.FmHostFragment)
+                ?.onFmForegroundChanged(false)
+        }
         if (currentTopLevelDestination == MainTopLevelDestination.ROAM) {
             (supportFragmentManager.findFragmentById(R.id.roamContainer) as? cn.partialy.pm.ui.roam.RoamHostFragment)
                 ?.onRoamForegroundChanged(false)
@@ -1307,7 +1367,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             label.paint.isFakeBoldText = isSelected
         }
         val floatingTab = when (selectedContainerId) {
-            R.id.navSearchContainer -> cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab.ROAM
+            R.id.navSearchContainer -> cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab.FM
             R.id.navNoteContainer -> cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab.DISCOVER
             R.id.navMineContainer -> cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab.MINE
             else -> cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab.HOME
@@ -1381,7 +1441,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
     /** 从首页功能卡进入共享音乐空间。 */
     fun openHomeCloudTab() {
         showHomeContent()
-        selectHomeTab(2, true)
+        selectHomeTab(1, true)
     }
 
     companion object {

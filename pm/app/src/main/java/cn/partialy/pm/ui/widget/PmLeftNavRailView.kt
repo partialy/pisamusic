@@ -195,16 +195,16 @@ class PmLeftNavRailView @JvmOverloads constructor(
         }
 
         val home = createTabItem(PmFloatingBottomNavView.Tab.HOME, R.drawable.ic_nav_home_24, R.string.title_home)
-        val roam = createTabItem(PmFloatingBottomNavView.Tab.ROAM, R.drawable.ic_nav_roam_24, R.string.nav_roam)
+        val fm = createTabItem(PmFloatingBottomNavView.Tab.FM, R.drawable.ic_nav_fm_24, R.string.nav_fm)
         val discover = createTabItem(PmFloatingBottomNavView.Tab.DISCOVER, R.drawable.ic_nav_discover_24, R.string.home_note)
         val mine = createTabItem(PmFloatingBottomNavView.Tab.MINE, R.drawable.ic_nav_mine_24, R.string.mine)
         tabViews = linkedMapOf(
             PmFloatingBottomNavView.Tab.HOME to home,
-            PmFloatingBottomNavView.Tab.ROAM to roam,
+            PmFloatingBottomNavView.Tab.FM to fm,
             PmFloatingBottomNavView.Tab.DISCOVER to discover,
             PmFloatingBottomNavView.Tab.MINE to mine,
         )
-        listOf(home, roam, discover, mine).forEach { holder ->
+        listOf(home, fm, discover, mine).forEach { holder ->
             tabColumn.addView(holder.container, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, itemHeightPx))
         }
 
@@ -961,7 +961,7 @@ class PmLeftNavRailView @JvmOverloads constructor(
                             HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING,
                         )
                     }
-                    if (changed || finalTab == PmFloatingBottomNavView.Tab.HOME || finalTab == PmFloatingBottomNavView.Tab.ROAM) {
+                    if (changed || finalTab == PmFloatingBottomNavView.Tab.HOME || finalTab == PmFloatingBottomNavView.Tab.FM) {
                         onTabSelected?.invoke(finalTab)
                     }
                     return true

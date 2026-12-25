@@ -288,14 +288,14 @@ class RecommendedSongsRefreshedFragment : BaseSongFragment(), HomeRefreshedAppea
 
     private fun setupFeatureEntries() {
         binding.cardCloudSpace.setOnClickListener {
-            (parentFragment as? HomeRefreshedTabHost)?.selectTab(2, true)
+            (parentFragment as? HomeRefreshedTabHost)?.selectTab(1, true)
                 ?: (activity as? MainActivity)?.openHomeCloudTab()
         }
         binding.cardRadarPlaylist.setOnClickListener {
             HomePlaylistExploreActivity.start(requireActivity())
         }
         binding.btnMorePlaylists.setOnClickListener {
-            (parentFragment as? HomeRefreshedTabHost)?.selectTab(3, true)
+            (parentFragment as? HomeRefreshedTabHost)?.selectTab(2, true)
                 ?: HomePlaylistExploreActivity.start(requireActivity())
         }
         binding.btnPlayAllDaily.setOnClickListener { playAllDaily() }

@@ -24,11 +24,21 @@ class MainTopLevelDestinationTest {
     fun `来源落点记忆只保留非随听页面且 ROAM 回退首页`() {
         assertTrue(MainTopLevelDestination.ROAM.isRoam)
         assertFalse(MainTopLevelDestination.HOME.isRoam)
+        assertFalse(MainTopLevelDestination.FM.isRoam)
 
         assertEquals(MainTopLevelDestination.HOME, MainTopLevelDestination.restoreNonRoam("roam"))
         assertEquals(MainTopLevelDestination.HOME, MainTopLevelDestination.restoreNonRoam(null))
+        assertEquals(MainTopLevelDestination.FM, MainTopLevelDestination.restoreNonRoam("fm"))
         assertEquals(MainTopLevelDestination.DISCOVER, MainTopLevelDestination.restoreNonRoam("discover"))
         assertEquals(MainTopLevelDestination.MINE, MainTopLevelDestination.restoreNonRoam("mine"))
+
+        assertEquals(
+            MainTopLevelDestination.FM,
+            MainTopLevelDestination.nextLastNonRoam(
+                current = MainTopLevelDestination.FM,
+                previousLastNonRoam = MainTopLevelDestination.HOME,
+            ),
+        )
 
         assertEquals(
             MainTopLevelDestination.DISCOVER,

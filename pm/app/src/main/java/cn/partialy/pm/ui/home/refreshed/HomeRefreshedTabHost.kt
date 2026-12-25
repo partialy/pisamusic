@@ -18,7 +18,7 @@ internal interface HomeRefreshedTabHost {
     /** 子 Tab 内容滚动时回调当前纵向滚动偏移（用于驱动范式一顶栏清透磨砂）。 */
     fun onTabScrolled(tabIndex: Int, scrollYPx: Int)
 
-    /** 从子 Tab 内部切换首页顶部 Tab（0 推荐 / 1 FM / 2 云盘 / 3 歌单）。 */
+    /** 从子 Tab 内部切换首页顶部 Tab（0 推荐 / 1 云盘 / 2 歌单）。 */
     fun selectTab(position: Int, smoothScroll: Boolean = true)
 }
 

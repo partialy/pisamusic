@@ -146,7 +146,7 @@ class CloudMusicFragment : Fragment() {
             }
         }
         binding.cloudMusicScrollView.setOnScrollChangeListener { _, _, scrollY, _, _ ->
-            host.onTabScrolled(2, scrollY)
+            host.onTabScrolled(1, scrollY)
         }
     }
 
