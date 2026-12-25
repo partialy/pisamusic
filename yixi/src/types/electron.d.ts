@@ -327,7 +327,13 @@ type UpdaterState = {
   downloadRoute?: UpdaterDownloadRoute | null;
   appName?: string;
   appIconUrl?: string;
-  previewImages?: string[];
+  previewImages?: string[] | null;
+  skipButtonText?: string;
+  skipButtonColor?: string;
+  updateButtonText?: string;
+  updateButtonColor?: string;
+  backupButtonText?: string;
+  backupButtonColor?: string;
   officialUrl?: string;
   updateTime?: string;
 };
