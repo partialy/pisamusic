@@ -61,6 +61,7 @@ import {
   Heart,
   Home,
   ListMusic,
+  Radio,
   UserRound,
   Wrench,
 } from "lucide-vue-next";
@@ -165,6 +166,7 @@ const { accounts } = useCookieAccountStatus({ lazy: !isDev });
 
 const routeToMenuKey = (path: string): string | null => {
   if (path.startsWith("/recommend")) return "home";
+  if (path.startsWith("/fm")) return "fm";
   if (path.startsWith("/playlist")) return "playlist";
   if (path.startsWith("/favorite")) return "favorite";
   if (path.startsWith("/cloud")) return "cloud";
@@ -221,6 +223,7 @@ onBeforeUnmount(() => {
 const menuOptions = computed<MenuOption[]>(() => {
   const items: MenuOption[] = [
     { label: "推荐", key: "home", icon: renderMenuIcon(Home) },
+    { label: "FM电台", key: "fm", icon: renderMenuIcon(Radio) },
     { label: "歌单", key: "playlist", icon: renderMenuIcon(ListMusic) },
     { label: "收藏", key: "favorite", icon: renderMenuIcon(Heart) },
     { label: "云盘", key: "cloud", icon: renderMenuIcon(Cloud) },
@@ -288,6 +291,7 @@ watch(
 function handleChangeMenu(key: string) {
   const pathMap: Record<string, string> = {
     home: "/",
+    fm: "/fm",
     playlist: "/playlist",
     favorite: "/favorite",
     cloud: "/cloud",

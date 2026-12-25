@@ -18,6 +18,12 @@ const routes: Array<RouteRecordRaw> = [
         meta: { title: "PisaMusic" },
       },
       {
+        path: "fm",
+        name: "FmRadio",
+        component: () => import("../views/fm/FmRadioView.vue"),
+        meta: { title: "PisaMusic - FM电台" },
+      },
+      {
         path: "audio-analysis-lab",
         name: "AudioAnalysisLab",
         component: () => import("../views/AudioAnalysisLabView.vue"),
