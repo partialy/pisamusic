@@ -77,6 +77,7 @@ class CompactLyricsView @JvmOverloads constructor(
     private var secondaryMode = SecondaryLyricMode.OFF
     private var effectiveSecondaryMode = SecondaryLyricMode.OFF
     private var particleDisperseEnabled = true
+    private var singleLineOnly = false
 
     private var fadeShader: Shader? = null
     private var fadeLeft = Float.NaN
@@ -317,6 +318,7 @@ class CompactLyricsView @JvmOverloads constructor(
         useWordTiming: Boolean = true,
         secondaryMode: SecondaryLyricMode = SecondaryLyricMode.OFF,
         particleDisperseEnabled: Boolean = this.particleDisperseEnabled,
+        singleLineOnly: Boolean = false,
     ) = bind(
         content.displayLines,
         CompactLyricRules.currentIndex(content.displayLines, positionMs),
@@ -327,6 +329,7 @@ class CompactLyricsView @JvmOverloads constructor(
         useWordTiming,
         secondaryMode,
         particleDisperseEnabled,
+        singleLineOnly,
     )
 
     fun bind(
@@ -339,6 +342,7 @@ class CompactLyricsView @JvmOverloads constructor(
         useWordTiming: Boolean = true,
         secondaryMode: SecondaryLyricMode = SecondaryLyricMode.OFF,
         particleDisperseEnabled: Boolean = this.particleDisperseEnabled,
+        singleLineOnly: Boolean = false,
     ) {
         val nowMs = SystemClock.uptimeMillis()
         val contentChanged = this.lines !== lines
@@ -351,14 +355,20 @@ class CompactLyricsView @JvmOverloads constructor(
         val jumped = abs(predictedPosition - positionMs) > POSITION_RESYNC_THRESHOLD_MS
         val sizeChanged = this.style.textSizeSp != style.textSizeSp ||
             this.style.currentLineEnlargedDxSp != style.currentLineEnlargedDxSp ||
-            this.style.currentLineEnlarged != style.currentLineEnlarged
+            this.style.currentLineEnlarged != style.currentLineEnlarged ||
+            this.singleLineOnly != singleLineOnly
 
         this.lines = lines
         this.style = style
         this.animate = animateTransitions
         this.useWordTiming = useWordTiming
         this.secondaryMode = secondaryMode
-        this.effectiveSecondaryMode = LyricParser.resolveEffectiveSecondaryMode(lines, secondaryMode)
+        this.singleLineOnly = singleLineOnly
+        this.effectiveSecondaryMode = if (singleLineOnly) {
+            SecondaryLyricMode.OFF
+        } else {
+            LyricParser.resolveEffectiveSecondaryMode(lines, secondaryMode)
+        }
         this.particleDisperseEnabled = particleDisperseEnabled
         this.playing = isPlaying
 
@@ -552,7 +562,11 @@ class CompactLyricsView @JvmOverloads constructor(
         val drawX = mainOrigin - mainOffset
         val mainBaseline = metrics.row1CenterY - (paint.ascent() + paint.descent()) / 2f
 
-        val prevSecondary = prevLine.secondaryText(effectiveSecondaryMode)?.takeIf { it.isNotBlank() }
+        val prevSecondary = if (singleLineOnly) {
+            null
+        } else {
+            prevLine.secondaryText(effectiveSecondaryMode)?.takeIf { it.isNotBlank() }
+        }
         var subX = 0f
         if (prevSecondary != null) {
             paint.textSize = secondarySize
@@ -603,20 +617,24 @@ class CompactLyricsView @JvmOverloads constructor(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val primarySize = currentSize()
-        val secondarySize = secondaryLineSize(primarySize)
         paint.textSize = primarySize
         activeFont.applyToPaint(paint, style.currentLineBold)
         val primaryH = paint.fontMetrics.run { descent - ascent }
 
-        paint.textSize = secondarySize
-        activeFont.applyToPaint(paint, false)
-        val secondaryH = paint.fontMetrics.run { descent - ascent }
+        val desiredH = if (singleLineOnly) {
+            (dp(8f) + primaryH + dp(6f) + paddingTop + paddingBottom).roundToInt()
+        } else {
+            val secondarySize = secondaryLineSize(primarySize)
+            paint.textSize = secondarySize
+            activeFont.applyToPaint(paint, false)
+            val secondaryH = paint.fontMetrics.run { descent - ascent }
 
-        val topHeadroom = dp(14f)
-        val rowGap = max(dp(8f), primarySize * 0.30f)
-        val bottomPad = dp(6f)
-        val desiredH = (topHeadroom + primaryH + rowGap + secondaryH + bottomPad + paddingTop + paddingBottom)
-            .roundToInt()
+            val topHeadroom = dp(14f)
+            val rowGap = max(dp(8f), primarySize * 0.30f)
+            val bottomPad = dp(6f)
+            (topHeadroom + primaryH + rowGap + secondaryH + bottomPad + paddingTop + paddingBottom)
+                .roundToInt()
+        }
 
         setMeasuredDimension(
             resolveSize(suggestedMinimumWidth, widthMeasureSpec),
@@ -648,11 +666,16 @@ class CompactLyricsView @JvmOverloads constructor(
         val line = lines[currentIndex]
         val endTimeMs = lines.getOrNull(currentIndex + 1)?.startTime
             ?.takeIf { it > line.startTime } ?: line.endTime
-        val secondaryText = line.secondaryText(effectiveSecondaryMode)?.takeIf { it.isNotBlank() }
+        val secondaryText = if (singleLineOnly) {
+            null
+        } else {
+            line.secondaryText(effectiveSecondaryMode)?.takeIf { it.isNotBlank() }
+        }
         val hasSecondary = secondaryText != null
 
         val normalColor = style.resolvedNormalColor()
-        val isSeamlessStepUp = transitionActive &&
+        val isSeamlessStepUp = !singleLineOnly &&
+            transitionActive &&
             !hasSecondary &&
             !outgoingHadSecondary &&
             currentIndex == transitionFromIndex + 1
@@ -685,32 +708,34 @@ class CompactLyricsView @JvmOverloads constructor(
             normalColor = normalColor,
         )
 
-        if (hasSecondary) {
-            val subCenterY = metrics.row2CenterY + if (transitionActive) dp(12f) * (1f - ease) else 0f
-            val subAlpha = if (transitionActive) ease else 1f
-            drawCurrentSecondaryLine(
-                canvas = canvas,
-                line = line,
-                endTimeMs = endTimeMs,
-                secondaryText = secondaryText!!,
-                available = available,
-                textSize = secondarySize,
-                centerY = subCenterY,
-                alphaFactor = subAlpha,
-            )
-        } else {
-            val nextLine = lines.getOrNull(currentIndex + 1)
-            if (nextLine != null) {
-                val nextCenterY = metrics.row2CenterY + if (transitionActive) dp(10f) * (1f - ease) else 0f
-                val nextAlpha = if (transitionActive) ease else 1f
-                drawNextPreviewLine(
+        if (!singleLineOnly) {
+            if (hasSecondary) {
+                val subCenterY = metrics.row2CenterY + if (transitionActive) dp(12f) * (1f - ease) else 0f
+                val subAlpha = if (transitionActive) ease else 1f
+                drawCurrentSecondaryLine(
                     canvas = canvas,
-                    nextLine = nextLine,
+                    line = line,
+                    endTimeMs = endTimeMs,
+                    secondaryText = secondaryText!!,
                     available = available,
                     textSize = secondarySize,
-                    centerY = nextCenterY,
-                    color = withAlpha(normalColor, nextAlpha),
+                    centerY = subCenterY,
+                    alphaFactor = subAlpha,
                 )
+            } else {
+                val nextLine = lines.getOrNull(currentIndex + 1)
+                if (nextLine != null) {
+                    val nextCenterY = metrics.row2CenterY + if (transitionActive) dp(10f) * (1f - ease) else 0f
+                    val nextAlpha = if (transitionActive) ease else 1f
+                    drawNextPreviewLine(
+                        canvas = canvas,
+                        nextLine = nextLine,
+                        available = available,
+                        textSize = secondarySize,
+                        centerY = nextCenterY,
+                        color = withAlpha(normalColor, nextAlpha),
+                    )
+                }
             }
         }
 
@@ -771,7 +796,7 @@ class CompactLyricsView @JvmOverloads constructor(
             canvas.restoreToCount(layer)
         }
 
-        val oldSub = outgoingSecondary
+        val oldSub = if (singleLineOnly) null else outgoingSecondary
         if (oldSub != null) {
             val subFadeDuration = if (outgoingUseParticles) 220f else 260f
             val subAlpha = (1f - transitionElapsedMs / subFadeDuration).coerceIn(0f, 1f)
@@ -1015,6 +1040,10 @@ class CompactLyricsView @JvmOverloads constructor(
     private data class RowMetrics(val row1CenterY: Float, val row2CenterY: Float)
 
     private fun computeRowMetrics(primarySize: Float, secondarySize: Float): RowMetrics {
+        if (singleLineOnly) {
+            val center = paddingTop + (height - paddingTop - paddingBottom).coerceAtLeast(0) * 0.5f
+            return RowMetrics(center, center)
+        }
         paint.textSize = primarySize
         activeFont.applyToPaint(paint, style.currentLineBold)
         val primaryH = paint.fontMetrics.run { descent - ascent }

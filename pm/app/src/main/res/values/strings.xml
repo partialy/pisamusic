@@ -553,6 +553,35 @@
     <string name="home_tab_audiobook">听书</string>
     <string name="home_tab_midnight">午夜</string>
     <string name="home_note">发现</string>
+    <string name="nav_roam">随听</string>
+    <string name="roam_back_content_description">返回</string>
+    <string name="roam_tab_roam">随听</string>
+    <string name="roam_tab_radio">电台</string>
+    <string name="roam_tab_rank">榜单</string>
+    <string name="roam_skin_button_desc">切换唱机皮肤</string>
+    <string name="roam_refresh_batch_desc">换一批</string>
+    <string name="roam_idle_title">随听空间</string>
+    <string name="roam_idle_subtitle">挑一张唱片放上唱机</string>
+    <string name="roam_deck_swipe_up_hint">上滑放入唱机</string>
+    <string name="roam_deck_release_hint">松手放入唱机</string>
+    <string name="roam_deck_playing_hint">正在唱机上播放</string>
+    <string name="roam_deck_delete_hint">松手移除唱片</string>
+    <string name="roam_listen_together_exit_title">退出一起听</string>
+    <string name="roam_listen_together_exit_message">当前处于一起听房间，放入唱片将退出房间并开启随听</string>
+    <string name="roam_listen_together_exit_confirm">退出并随听</string>
+    <string name="roam_skin_picker_title">唱机材质皮肤</string>
+    <string name="roam_skin_picker_done">完成</string>
+    <string name="roam_fx_section_title">氛围叠层</string>
+    <string name="roam_fx_auto">自动</string>
+    <string name="roam_fx_stardust">星尘</string>
+    <string name="roam_fx_neon">霓虹环</string>
+    <string name="roam_fx_both">星尘+霓虹</string>
+    <string name="roam_fx_none">关闭</string>
+    <string name="roam_placeholder_radio_title">电台 · 即将上线</string>
+    <string name="roam_placeholder_radio_desc">已预留顶部 Tab 骨架与手势切换，后续将接入场景电台并支持一键装填至「随听」选碟台。</string>
+    <string name="roam_placeholder_rank_title">榜单 · 即将上线</string>
+    <string name="roam_placeholder_rank_desc">已预留顶部 Tab 骨架，后续可承接跨源热榜并保持统一的暗调视听语言。</string>
+    <string name="roam_lyrics_empty_hint">轻点查看完整歌词</string>
     <string name="discover_title">发现</string>
     <string name="home_mini_player_hint">选择歌曲开始播放</string>
     <string name="more">更多</string>
@@ -2157,4 +2186,10 @@
     <string name="classic_cd_switcher_hint_release">松手切歌 ↑</string>
     <string name="classic_cd_switcher_hint_playing">当前正在播放</string>
     <string name="classic_cd_switcher_swap_failed">换碟未完成，请重试</string>
+
+    <!-- 随听唱机氛围灯 -->
+    <string name="roam_ambient_light_title">氛围灯</string>
+    <string name="roam_ambient_light_subtitle">抬高唱盘，底部散发白光与封面马卡龙柔光</string>
+    <string name="roam_vinyl_translucent_title">黑胶透光</string>
+    <string name="roam_vinyl_translucent_subtitle">开启后黑胶随背光通透发光，关闭后仅保留外圈光晕</string>
 </resources>

@@ -76,6 +76,7 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
     var onLaunchSwitchRequested: ((queueIndex: Int, song: SongInfo) -> Boolean)? = null
     var onDeleteSongRequested: ((queueIndex: Int, song: SongInfo) -> Boolean)? = null
     var onSwitchBlocked: (() -> Unit)? = null
+    var onUpwardDragProgressChanged: ((Float) -> Unit)? = null
 
     private val density = resources.displayMetrics.density
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
@@ -93,6 +94,7 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
     private var songs: List<SongInfo> = emptyList()
     private var playingIndex: Int = -1
     private var realisticPresentation = false
+    private var discStyle = CompactDiscRenderer.DiscStyle.COMPACT_DISC
     private var playbackPlaying: Boolean = false
     private var overlayVisible: Boolean = false
     private var localCoverVersions: Map<String, Long> = emptyMap()
@@ -151,6 +153,69 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
 
     fun setRealisticPresentation(enabled: Boolean) {
         realisticPresentation = enabled
+    }
+
+    fun setDiscStyle(style: CompactDiscRenderer.DiscStyle) {
+        if (discStyle == style) return
+        discStyle = style
+        for (slot in slots) {
+            slot.view.setDiscStyle(style)
+        }
+    }
+
+    fun playRemoveAndShiftLeft(
+        removedIndex: Int,
+        updatedSongs: List<SongInfo>,
+        onFinished: () -> Unit = {},
+    ) {
+        verticalAnimator?.cancel()
+        verticalAnimator = null
+        shiftInAnimator?.cancel()
+        shiftInAnimator = null
+        songs = updatedSongs
+        playingIndex = -1
+        centerDragY = 0f
+        hideCenterForFlight = false
+        onUpwardDragProgressChanged?.invoke(0f)
+        if (songs.isEmpty()) {
+            rightShiftInOffset = 0f
+            hideAllSlots()
+            onFinished()
+            return
+        }
+        val nextFocus = ClassicCdDeckMath.wrapIndex(removedIndex, songs.size)
+        deckPosition = nextFocus.toFloat()
+        lastReportedAnchorInt = nextFocus
+        notifyFocusSong()
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            rightShiftInOffset = 0f
+            updateSlotsVisual(emitHaptic = false)
+            onFinished()
+            return
+        }
+        rightShiftInOffset = 1f
+        updateSlotsVisual(emitHaptic = false)
+        shiftInAnimator = ValueAnimator.ofFloat(1f, 0f).apply {
+            duration = SHIFT_LEFT_DURATION_MS
+            interpolator = shiftInInterpolator
+            addUpdateListener {
+                rightShiftInOffset = it.animatedValue as Float
+                updateSlotsVisual(emitHaptic = false)
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                private var cancelled = false
+                override fun onAnimationCancel(animation: Animator) {
+                    cancelled = true
+                }
+                override fun onAnimationEnd(animation: Animator) {
+                    if (shiftInAnimator === animation) shiftInAnimator = null
+                    rightShiftInOffset = 0f
+                    updateSlotsVisual(emitHaptic = false)
+                    if (!cancelled) onFinished()
+                }
+            })
+            start()
+        }
     }
 
     fun setCenterSlotHiddenForFlight(hidden: Boolean) {
@@ -278,6 +343,7 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
         verticalAnimator?.cancel()
         verticalAnimator = null
         centerDragY = 0f
+        onUpwardDragProgressChanged?.invoke(0f)
         if (deleteBottomReached) {
             deleteBottomReached = false
             onDeleteReadyChanged?.invoke(false)
@@ -386,6 +452,12 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
                     val isCurrent = focusIdx == playingIndex
                     val maxDown = maxDownDragPx()
                     centerDragY = ClassicCdDeckMath.computeVerticalDragY(dy, isCurrent, density, maxDown)
+                    val upProgress = if (!isCurrent && centerDragY < 0f) {
+                        (-centerDragY / (abs(ClassicCdDeckMath.THROW_TRIGGER_DP) * density)).coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    }
+                    onUpwardDragProgressChanged?.invoke(upProgress)
 
                     val atBottom = centerDragY > 0f &&
                         ClassicCdDeckMath.isAtBottomForDelete(centerDragY, maxDown, density)
@@ -682,6 +754,7 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
         verticalAnimator?.cancel()
         if (!ValueAnimator.areAnimatorsEnabled()) {
             centerDragY = 0f
+            onUpwardDragProgressChanged?.invoke(0f)
             updateSlotsVisual(emitHaptic = false)
             return
         }
@@ -691,6 +764,12 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
             interpolator = if (bounce) bounceInterpolator else decelInterpolator
             addUpdateListener {
                 centerDragY = it.animatedValue as Float
+                val upP = if (centerDragY < 0f) {
+                    (-centerDragY / (abs(ClassicCdDeckMath.THROW_TRIGGER_DP) * density)).coerceIn(0f, 1f)
+                } else {
+                    0f
+                }
+                onUpwardDragProgressChanged?.invoke(upP)
                 updateSlotsVisual(emitHaptic = false)
             }
             addListener(object : AnimatorListenerAdapter() {
@@ -698,6 +777,7 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
                     if (verticalAnimator === animation) {
                         verticalAnimator = null
                         centerDragY = 0f
+                        onUpwardDragProgressChanged?.invoke(0f)
                         updateSlotsVisual(emitHaptic = false)
                     }
                 }
@@ -943,6 +1023,11 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
 
         fun isShowingPlayingOverlay(): Boolean = showPlayingOverlay
 
+        fun setDiscStyle(style: CompactDiscRenderer.DiscStyle) {
+            renderer.setStyle(style)
+            invalidate()
+        }
+
         fun bindArtwork(bitmap: Bitmap?, tint: Int?) {
             renderer.setArtwork(bitmap)
             renderer.setSurfaceTint(tint)
@@ -1027,6 +1112,7 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
         private const val HAPTIC_MIN_INTERVAL_MS = 35L
         private const val DELETE_FLY_OUT_DURATION_MS = 220L
         private const val DELETE_SHIFT_IN_DURATION_MS = 300L
+        private const val SHIFT_LEFT_DURATION_MS = 320L
         private const val PLAYING_WAVE_DURATION_MS = 700L
         private const val MIN_BAR_RATIO = 0.36f
         private const val MAX_BAR_RATIO = 0.88f

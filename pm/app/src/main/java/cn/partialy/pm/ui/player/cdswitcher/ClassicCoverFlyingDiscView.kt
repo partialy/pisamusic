@@ -41,6 +41,11 @@ internal class ClassicCoverFlyingDiscView @JvmOverloads constructor(
         }
     }
 
+    fun setDiscStyle(style: CompactDiscRenderer.DiscStyle) {
+        renderer.setStyle(style)
+        invalidate()
+    }
+
     fun bindArtwork(bitmap: Bitmap?, tint: Int?) {
         renderer.setArtwork(bitmap)
         renderer.setSurfaceTint(tint)
