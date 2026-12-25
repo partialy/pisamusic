@@ -69,7 +69,7 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
 
     enum class Tab {
         HOME,
-        SEARCH,
+        ROAM,
         DISCOVER,
         MINE,
     }
@@ -112,6 +112,8 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
 
     private var selectedTab: Tab = Tab.HOME
     private var expandProgress: Float = 0f
+    private var roamMorphProgress: Float = 0f
+    private var roamDarkSurfaceApplied: Boolean = false
 
     private var hostActive: Boolean = false
     private var latestSongKey: String? = null
@@ -131,6 +133,7 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
     var onOpenPlayer: (() -> Unit)? = null
     var onCollapseRequested: (() -> Unit)? = null
     var onLongPressOpenStyleSettings: (() -> Unit)? = null
+    var onRoamBackClick: (() -> Unit)? = null
 
     // ===== Zero-allocation Outer Soft Shadow Paints =====
     private val shadowRect = RectF()
@@ -157,6 +160,7 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
     private val singleCoverImage: ShapeableImageView
     private val singleCoverMotion: MiniPlayerCoverMotion
     private val singleCenterExpandedWidthPx: Int = dp(58f)
+    private val singleRoamBackIcon: ImageView
 
     // ===== Dual Island Views =====
     private val dualRow: LinearLayout
@@ -166,6 +170,7 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
     private val dualLiquidDroplet: PmBottomNavLiquidDroplet
     private val dualTabRow: LinearLayout
     private val dualTabViews: Map<Tab, TabItemHolder>
+    private val dualRoamBackIcon: ImageView
     private val dualSpacer: View
     private val dualOrbCard: FrameLayout
     private val dualOrbGlassView: PmFeatheredGlassView
@@ -271,12 +276,12 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
         }
 
         val singleHome = createTabItem(Tab.HOME, R.drawable.ic_nav_home_24, R.string.title_home)
-        val singleSearch = createTabItem(Tab.SEARCH, R.drawable.ic_search_24, R.string.search)
+        val singleRoam = createTabItem(Tab.ROAM, R.drawable.ic_nav_roam_24, R.string.nav_roam)
         val singleDiscover = createTabItem(Tab.DISCOVER, R.drawable.ic_nav_discover_24, R.string.home_note)
         val singleMine = createTabItem(Tab.MINE, R.drawable.ic_nav_mine_24, R.string.mine)
         singleTabViews = linkedMapOf(
             Tab.HOME to singleHome,
-            Tab.SEARCH to singleSearch,
+            Tab.ROAM to singleRoam,
             Tab.DISCOVER to singleDiscover,
             Tab.MINE to singleMine,
         )
@@ -301,11 +306,12 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
         }
 
         singleRow.addView(singleHome.container, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
-        singleRow.addView(singleSearch.container, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+        singleRow.addView(singleRoam.container, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
         singleRow.addView(singleCenterSlot, LinearLayout.LayoutParams(singleCenterExpandedWidthPx, dp(52f)))
         singleRow.addView(singleDiscover.container, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
         singleRow.addView(singleMine.container, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
 
+        singleRoamBackIcon = createRoamBackIcon()
         singlePillCard = createPillCard(heightPx = dp(60f), isCircle = false).apply {
             addView(singleGlassView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
             addView(
@@ -315,6 +321,7 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
                 },
             )
             addView(singleRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+            addView(singleRoamBackIcon, LayoutParams(dp(24f), dp(24f), Gravity.CENTER))
         }
         singleLiquidDroplet.bindOverlayTargets(renderLayer = singlePillCard, targetCard = singlePillCard)
         singleGestureController = TabStripGestureController(
@@ -354,18 +361,19 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
             clipToPadding = false
         }
         val dualHome = createTabItem(Tab.HOME, R.drawable.ic_nav_home_24, R.string.title_home)
-        val dualSearch = createTabItem(Tab.SEARCH, R.drawable.ic_search_24, R.string.search)
+        val dualRoam = createTabItem(Tab.ROAM, R.drawable.ic_nav_roam_24, R.string.nav_roam)
         val dualDiscover = createTabItem(Tab.DISCOVER, R.drawable.ic_nav_discover_24, R.string.home_note)
         val dualMine = createTabItem(Tab.MINE, R.drawable.ic_nav_mine_24, R.string.mine)
         dualTabViews = linkedMapOf(
             Tab.HOME to dualHome,
-            Tab.SEARCH to dualSearch,
+            Tab.ROAM to dualRoam,
             Tab.DISCOVER to dualDiscover,
             Tab.MINE to dualMine,
         )
-        listOf(dualHome, dualSearch, dualDiscover, dualMine).forEach { holder ->
+        listOf(dualHome, dualRoam, dualDiscover, dualMine).forEach { holder ->
             dualTabRow.addView(holder.container, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
         }
+        dualRoamBackIcon = createRoamBackIcon()
         dualNavCard = createPillCard(heightPx = dp(58f), isCircle = false).apply {
             addView(dualNavGlassView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
             addView(
@@ -375,6 +383,7 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
                 },
             )
             addView(dualTabRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+            addView(dualRoamBackIcon, LayoutParams(dp(24f), dp(24f), Gravity.CENTER))
         }
         dualGestureController = TabStripGestureController(
             isSingle = false,
@@ -450,7 +459,7 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
         rebuildDualRowOrder()
         dualLiquidDroplet.bindOverlayTargets(renderLayer = dualRow, targetCard = dualNavCard)
 
-        addView(singlePillCard, LayoutParams(LayoutParams.MATCH_PARENT, dp(60f), Gravity.BOTTOM))
+        addView(singlePillCard, LayoutParams(LayoutParams.MATCH_PARENT, dp(60f), Gravity.BOTTOM or Gravity.START))
         addView(dualRow, LayoutParams(LayoutParams.MATCH_PARENT, dp(58f), Gravity.BOTTOM))
         // 液滴覆盖层以 0x0 加入并在 onLayout 铺满整个含留白画布，不撑大高度且彻底脱离卡片裁切
         addView(singleLiquidDroplet, LayoutParams(0, 0))
@@ -477,10 +486,143 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
         if (!isVisible) return false
         return if (currentStyle == SettingsPrefs.BottomNavStyle.DualIsland) {
             dualNavCard.drawerSwipeContains(screenX, screenY) ||
-                dualOrbCard.drawerSwipeContains(screenX, screenY)
+                (roamMorphProgress <= 0.5f && dualOrbCard.drawerSwipeContains(screenX, screenY))
         } else {
             singlePillCard.drawerSwipeContains(screenX, screenY)
         }
+    }
+
+    /**
+     * 原地将单/双岛底栏锚定左侧平滑收拢为液态玻璃返回圆岛。
+     * @param progress 0f = 正常导航栏，1f = 左侧正圆返回岛
+     */
+    fun setRoamMorphProgress(progress: Float) {
+        val p = progress.coerceIn(0f, 1f)
+        roamMorphProgress = p
+        if (p > 0.001f) {
+            cancelPendingSingleTap()
+            singleGestureController.cancel()
+            dualGestureController.cancel()
+        }
+
+        val contentW = (width - paddingLeft - paddingRight).coerceAtLeast(dp(60f))
+        val tabFade = (1f - p / 0.45f).coerceIn(0f, 1f)
+        val tabShiftX = -dpF(24f) * (1f - tabFade)
+        val backP = ((p - 0.40f) / 0.60f).coerceIn(0f, 1f)
+        val orbP = (p / 0.55f).coerceIn(0f, 1f)
+        val liquidActive = isLiquidGlassActive()
+
+        // --- Single Island ---
+        if (p <= 0.001f) {
+            if (singlePillCard.layoutParams.width != LayoutParams.MATCH_PARENT) {
+                singlePillCard.updateLayoutParams { width = LayoutParams.MATCH_PARENT }
+            }
+            singlePillCard.scaleX = 1f
+            singlePillCard.scaleY = 1f
+        } else {
+            val orbDia = dp(60f)
+            val targetW = (contentW + (orbDia - contentW) * p).roundToInt().coerceAtLeast(orbDia)
+            if (singlePillCard.layoutParams.width != targetW) {
+                singlePillCard.updateLayoutParams { width = targetW }
+            }
+        }
+        singleRow.alpha = tabFade
+        singleRow.translationX = tabShiftX
+        singleIndicator.alpha = tabFade
+        singleLiquidDroplet.alpha = tabFade
+        if (p > 0.45f) {
+            singleLiquidDroplet.visibility = GONE
+        } else if (liquidActive && currentStyle == SettingsPrefs.BottomNavStyle.SingleIsland) {
+            singleLiquidDroplet.visibility = VISIBLE
+        }
+        singleRoamBackIcon.isVisible = backP > 0.01f
+        singleRoamBackIcon.alpha = backP
+        singleRoamBackIcon.translationX = dpF(10f) * (1f - backP)
+
+        // --- Dual Island ---
+        if (p <= 0.001f) {
+            dualNavCard.updateLayoutParams<LinearLayout.LayoutParams> {
+                width = 0
+                weight = 1f
+            }
+            dualNavCard.scaleX = 1f
+            dualNavCard.scaleY = 1f
+            dualSpacer.updateLayoutParams<LinearLayout.LayoutParams> { width = dp(10f) }
+            dualOrbCard.updateLayoutParams<LinearLayout.LayoutParams> { width = dp(58f) }
+            dualOrbCard.visibility = VISIBLE
+            dualOrbCard.alpha = 1f
+            dualOrbCard.scaleX = 1f
+            dualOrbCard.scaleY = 1f
+            dualOrbCard.translationX = 0f
+        } else {
+            val dualOrbSize = dp(58f)
+            val fullNavW = (contentW - dualOrbSize - dp(10f)).coerceAtLeast(dualOrbSize)
+            val targetNavW = (fullNavW + (dualOrbSize - fullNavW) * p).roundToInt().coerceAtLeast(dualOrbSize)
+            dualNavCard.updateLayoutParams<LinearLayout.LayoutParams> {
+                width = targetNavW
+                weight = 0f
+            }
+            dualSpacer.updateLayoutParams<LinearLayout.LayoutParams> {
+                width = (dp(10f) * (1f - orbP)).roundToInt()
+            }
+            if (coverPosition == SettingsPrefs.BottomNavCoverPosition.Left) {
+                dualOrbCard.updateLayoutParams<LinearLayout.LayoutParams> {
+                    width = (dualOrbSize * (1f - orbP)).roundToInt()
+                }
+                dualOrbCard.translationX = 0f
+                dualOrbCard.isVisible = orbP < 0.98f
+            } else {
+                dualOrbCard.updateLayoutParams<LinearLayout.LayoutParams> { width = dualOrbSize }
+                dualOrbCard.translationX = -dpF(110f) * orbP
+                dualOrbCard.visibility = if (orbP >= 0.98f) INVISIBLE else VISIBLE
+            }
+            val orbScale = 1f - 0.5f * orbP
+            dualOrbCard.scaleX = orbScale
+            dualOrbCard.scaleY = orbScale
+            dualOrbCard.alpha = 1f - orbP
+        }
+        dualTabRow.alpha = tabFade
+        dualTabRow.translationX = tabShiftX
+        dualIndicator.alpha = tabFade
+        dualLiquidDroplet.alpha = tabFade
+        if (p > 0.45f) {
+            dualLiquidDroplet.visibility = GONE
+        } else if (liquidActive && currentStyle == SettingsPrefs.BottomNavStyle.DualIsland) {
+            dualLiquidDroplet.visibility = VISIBLE
+        }
+        dualRoamBackIcon.isVisible = backP > 0.01f
+        dualRoamBackIcon.alpha = backP
+        dualRoamBackIcon.translationX = dpF(10f) * (1f - backP)
+
+        // 暗底高通透折射染色
+        val wantDark = p > 0.35f
+        if (wantDark != roamDarkSurfaceApplied) {
+            roamDarkSurfaceApplied = wantDark
+            if (wantDark) {
+                listOf(singleGlassView, dualNavGlassView).forEach { glass ->
+                    glass.forceDarkSurface = true
+                    glass.setSurfaceColors(ROAM_DARK_GLASS_TINT, ROAM_DARK_FALLBACK_BG)
+                }
+            } else {
+                listOf(singleGlassView, dualNavGlassView).forEach { glass ->
+                    glass.forceDarkSurface = false
+                }
+                applyAppearanceFromPrefs(forceNotifyBackdrop = visibility == VISIBLE)
+            }
+        }
+
+        if (p <= 0.001f) {
+            post {
+                if (!singleGestureController.isDragging && !singlePhysicsRunning && singleIndicatorAnim?.isRunning != true) {
+                    snapIndicatorToSelected(isSingle = true)
+                }
+                if (!dualGestureController.isDragging && !dualPhysicsRunning && dualIndicatorAnim?.isRunning != true) {
+                    snapIndicatorToSelected(isSingle = false)
+                }
+            }
+        }
+        notifyBackdropChanged()
+        invalidate()
     }
 
     fun configure(
@@ -1357,6 +1499,10 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
 
         @SuppressLint("ClickableViewAccessibility")
         override fun onTouch(v: View, event: MotionEvent): Boolean {
+            if (roamMorphProgress > 0.5f) {
+                val card = if (isSingle) singlePillCard else dualNavCard
+                return handleRoamBackTouch(card, event)
+            }
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     val slot = excludedCenterSlot
@@ -1465,7 +1611,7 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
                             if (!indicator.releaseLiquidDrag()) animateIndicatorDragScale(active = false)
                             animateIndicatorToTab(isSingle, releaseTab)
                         }
-                        if (changed || releaseTab == Tab.SEARCH) {
+                        if (changed || releaseTab == Tab.ROAM) {
                             onTabSelected?.invoke(releaseTab)
                         }
                     } else {
@@ -1722,6 +1868,72 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
     private fun android.view.ViewPropertyAnimator.withUpdateAction(action: () -> Unit): android.view.ViewPropertyAnimator =
         setUpdateListener { action() }
 
+    private fun createRoamBackIcon(): ImageView =
+        ImageView(context).apply {
+            setImageResource(R.drawable.ic_chevron_left_24)
+            imageTintList = ColorStateList.valueOf(Color.WHITE)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            alpha = 0f
+            visibility = GONE
+        }
+
+    private fun handleRoamBackTouch(card: View, event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                if (ValueAnimator.areAnimatorsEnabled()) {
+                    card.animate().cancel()
+                    card.animate()
+                        .scaleX(0.91f)
+                        .scaleY(0.91f)
+                        .setDuration(140L)
+                        .setInterpolator(MAC_DOCK_EASE)
+                        .withUpdateAction { invalidate() }
+                        .start()
+                }
+                return true
+            }
+            MotionEvent.ACTION_UP -> {
+                if (ValueAnimator.areAnimatorsEnabled()) {
+                    card.animate().cancel()
+                    card.animate()
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .setDuration(260L)
+                        .setInterpolator(MAC_DOCK_EASE)
+                        .withUpdateAction { invalidate() }
+                        .start()
+                }
+                val inside = event.x >= -touchSlopPx && event.x <= card.width + touchSlopPx &&
+                    event.y >= -touchSlopPx && event.y <= card.height + touchSlopPx
+                if (inside) {
+                    if (tapHapticEnabled) {
+                        performHapticFeedback(
+                            HapticFeedbackConstants.CLOCK_TICK,
+                            HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING,
+                        )
+                    }
+                    onRoamBackClick?.invoke()
+                }
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                if (ValueAnimator.areAnimatorsEnabled()) {
+                    card.animate().cancel()
+                    card.animate()
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .setDuration(220L)
+                        .setInterpolator(MAC_DOCK_EASE)
+                        .withUpdateAction { invalidate() }
+                        .start()
+                }
+                return true
+            }
+        }
+        return true
+    }
+
     private fun createIslandGlassView(): PmFeatheredGlassView =
         PmFeatheredGlassView(context).apply {
             useBottomNavLiquidMaterial = true
@@ -1917,6 +2129,8 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
 
     companion object {
         const val TAB_LONG_PRESS_DURATION_MS = 300L
+        internal const val ROAM_DARK_GLASS_TINT = 0x38121622
+        internal const val ROAM_DARK_FALLBACK_BG = 0xCC151924.toInt()
 
         /** 类 macOS Dock 优雅缓动：顺滑起步 + 从容绵长收尾，无过冲。 */
         val MAC_DOCK_EASE = PathInterpolator(0.16f, 1f, 0.3f, 1f)

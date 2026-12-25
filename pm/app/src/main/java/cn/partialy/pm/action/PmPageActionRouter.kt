@@ -30,6 +30,18 @@ internal object PmPageActionRouter {
                 MainNavigationRequest(destination = MainTopLevelDestination.HOME, homeTab = tab),
             )
         },
+        "roam" to { ctx, p ->
+            val tab = when (p["tab"]) {
+                "roam", "turntable", "0" -> 0
+                "radio", "1" -> 1
+                "rank", "2" -> 2
+                else -> null
+            }
+            MainActivity.openNavigation(
+                ctx.activity,
+                MainNavigationRequest(destination = MainTopLevelDestination.ROAM, roamTab = tab),
+            )
+        },
         "discover" to { ctx, p ->
             val tab = when (p["tab"]) {
                 "feed" -> DiscoverNativeFragment.TAB_FEED

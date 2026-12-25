@@ -11,30 +11,55 @@ import kotlin.math.abs
 import kotlin.math.roundToLong
 
 /**
- * 顶层页面（首页 / 发现 / 我的）横向滑动过渡策略（纯 Kotlin，可单测）。
- * 对齐首页左上角 ViewPager2 + PmGlassSegmentedTabs 的横向推入推出手感与 MAC_DOCK_EASE 缓动。
+ * 顶层页面过渡策略（纯 Kotlin，可单测）：
+ * - HOME / DISCOVER / MINE 互切使用 320ms 横向推入推出；
+ * - 进出 ROAM 随听使用 460ms / 440ms 暗幕纵深缩放转场。
  */
 internal object TopLevelPageTransitionPolicy {
     const val DURATION_MS: Long = 320L
     const val MIN_DURATION_MS: Long = 160L
 
-    /** 对应底部导航栏从左到右的逻辑顺序：首页(0) -> 发现(1) -> 我的(2)。 */
+    const val ROAM_ENTER_DURATION_MS: Long = 460L
+    const val ROAM_EXIT_DURATION_MS: Long = 440L
+    const val ROAM_MIN_DURATION_MS: Long = 180L
+    const val ROAM_HOST_MIN_SCALE: Float = 0.955f
+    const val ROAM_HOST_MIN_ALPHA: Float = 0.12f
+    const val ROAM_LAYER_START_SCALE: Float = 1.035f
+
+    enum class TransitionMode {
+        NONE,
+        HORIZONTAL_SLIDE,
+        ROAM_ENTER,
+        ROAM_EXIT,
+    }
+
+    /** 对应底部导航栏从左到右的常规同级顺序：首页(0) -> 发现(1) -> 我的(2)；随听独立走暗幕过渡(-1)。 */
     fun orderIndex(destination: MainTopLevelDestination): Int = when (destination) {
         MainTopLevelDestination.HOME -> 0
         MainTopLevelDestination.DISCOVER -> 1
         MainTopLevelDestination.MINE -> 2
+        MainTopLevelDestination.ROAM -> -1
+    }
+
+    fun resolveMode(
+        from: MainTopLevelDestination?,
+        to: MainTopLevelDestination,
+    ): TransitionMode = when {
+        from == null || from == to -> TransitionMode.NONE
+        to == MainTopLevelDestination.ROAM -> TransitionMode.ROAM_ENTER
+        from == MainTopLevelDestination.ROAM -> TransitionMode.ROAM_EXIT
+        else -> TransitionMode.HORIZONTAL_SLIDE
     }
 
     /**
-     * 计算滑动方向：
-     * - 返回 `+1` 表示向左推（新页从右侧 +width 滑入，旧页向左侧 -width 滑出）；
-     * - 返回 `-1` 表示向右推（新页从左侧 -width 滑入，旧页向右侧 +width 滑出）；
-     * - 返回 `0` 表示同页无需切换。
+     * 计算常规同级横滑方向：
+     * - 返回 `+1` 表示向左推；`-1` 表示向右推；`0` 表示同页或随听暗幕模式。
      */
     fun resolveDirection(
         from: MainTopLevelDestination,
         to: MainTopLevelDestination,
     ): Int {
+        if (from == MainTopLevelDestination.ROAM || to == MainTopLevelDestination.ROAM) return 0
         val delta = orderIndex(to) - orderIndex(from)
         return when {
             delta > 0 -> 1
@@ -49,32 +74,51 @@ internal object TopLevelPageTransitionPolicy {
         val ratio = (abs(remainingDistancePx) / containerWidthPx.toFloat()).coerceIn(0f, 1f)
         return (DURATION_MS * ratio).roundToLong().coerceIn(MIN_DURATION_MS, DURATION_MS)
     }
+
+    /** 根据当前随听形变进度收敛进/退场剩余时长，支持中途折返接力。 */
+    fun resolveRoamDurationMs(currentProgress: Float, targetProgress: Float): Long {
+        val base = if (targetProgress >= currentProgress) ROAM_ENTER_DURATION_MS else ROAM_EXIT_DURATION_MS
+        val ratio = abs(targetProgress - currentProgress).coerceIn(0f, 1f)
+        if (ratio <= 0.001f) return ROAM_MIN_DURATION_MS
+        return (base * ratio).roundToLong().coerceIn(ROAM_MIN_DURATION_MS, base)
+    }
 }
 
 /**
- * 管理 MainActivity 三个顶层页面容器（首页 / 发现 / 我的）的横向无缝推入/推出过渡动画：
- * - 首次加载目标 Fragment 时通过 OneShotPreDrawListener 等待首帧就绪再起跑，防止首次 inflate 掉帧闪白；
- * - 支持动画中途连续点击或折返无缝接力；
- * - 每帧回调 [onFrameChanged] 驱动底部悬浮岛液态玻璃与磨砂实时重采。
+ * 管理 MainActivity 顶层页面容器（首页 / 发现 / 我的 / 随听）过渡动画。
  */
 internal class TopLevelPageTransitionController(
     private val containers: Map<MainTopLevelDestination, View>,
     private val hostContainer: View,
     private val onFrameChanged: () -> Unit,
+    private val onRoamMorphChanged: (Float) -> Unit = {},
+    private val onRoamForegroundChanged: (Boolean) -> Unit = {},
 ) {
     private var activeDestination: MainTopLevelDestination? = null
     private var animator: ValueAnimator? = null
     private var pendingPreDraw: OneShotPreDrawListener? = null
+    private var roamProgress: Float = 0f
+    private var lastForegroundActive: Boolean? = null
 
     val isTransitionRunning: Boolean
         get() = animator?.isRunning == true || pendingPreDraw != null
 
-    /**
-     * 切换到 [target] 顶层页。调用前宿主应先挂载好对应 Fragment。
-     */
     fun show(target: MainTopLevelDestination, animate: Boolean) {
         val previous = activeDestination
         activeDestination = target
+
+        val mode = TopLevelPageTransitionPolicy.resolveMode(previous, target)
+        if (mode == TopLevelPageTransitionPolicy.TransitionMode.ROAM_ENTER ||
+            mode == TopLevelPageTransitionPolicy.TransitionMode.ROAM_EXIT
+        ) {
+            showRoamTransition(
+                from = previous!!,
+                to = target,
+                entering = mode == TopLevelPageTransitionPolicy.TransitionMode.ROAM_ENTER,
+                animate = animate,
+            )
+            return
+        }
 
         val width = hostContainer.width
         val direction = if (previous != null) {
@@ -104,20 +148,22 @@ internal class TopLevelPageTransitionController(
         }
 
         cancelPending()
+        if (roamProgress != 0f) {
+            roamProgress = 0f
+            onRoamMorphChanged(0f)
+        }
+        notifyRoamForeground(false)
 
-        // 除本次参与过渡的 from/to 外，其余页面立即归位隐藏，防止三页连点残留。
         containers.forEach { (dest, view) ->
             if (dest != previous && dest != target) {
+                resetContainerVisual(view)
                 view.visibility = View.GONE
-                view.translationX = 0f
-                view.alpha = 1f
             }
         }
 
         val widthF = width.toFloat()
         val toWasVisible = toView.visibility == View.VISIBLE
         val startToX = if (toWasVisible && toView.translationX != 0f) {
-            // 中途折返：从当前视觉坐标无缝接力
             toView.translationX
         } else {
             direction * widthF
@@ -125,13 +171,13 @@ internal class TopLevelPageTransitionController(
         val startFromX = if (fromView.visibility == View.VISIBLE) fromView.translationX else 0f
         val endFromX = -direction * widthF
 
+        resetContainerVisual(fromView)
         fromView.visibility = View.VISIBLE
         fromView.translationX = startFromX
-        fromView.alpha = 1f
 
+        resetContainerVisual(toView)
         toView.visibility = View.VISIBLE
         toView.translationX = startToX
-        toView.alpha = 1f
         toView.bringToFront()
 
         val durationMs = TopLevelPageTransitionPolicy.resolveDurationMs(startToX, width)
@@ -180,7 +226,116 @@ internal class TopLevelPageTransitionController(
         }
     }
 
-    /** 仅确保容器可见性与当前目标一致；若正在播放动画则不打断。 */
+    private fun showRoamTransition(
+        from: MainTopLevelDestination,
+        to: MainTopLevelDestination,
+        entering: Boolean,
+        animate: Boolean,
+    ) {
+        if (!animate || !ValueAnimator.areAnimatorsEnabled()) {
+            snapTo(to)
+            return
+        }
+
+        val hostDest = if (entering) from else to
+        val hostView = containers[hostDest] ?: run {
+            snapTo(to)
+            return
+        }
+        val roamView = containers[MainTopLevelDestination.ROAM] ?: run {
+            snapTo(to)
+            return
+        }
+
+        cancelPending()
+
+        containers.forEach { (dest, view) ->
+            if (dest != hostDest && dest != MainTopLevelDestination.ROAM) {
+                resetContainerVisual(view)
+                view.visibility = View.GONE
+            }
+        }
+
+        val startP = roamProgress.coerceIn(0f, 1f)
+        val endP = if (entering) 1f else 0f
+        val roamWasVisible = roamView.visibility == View.VISIBLE
+        val hostWasVisible = hostView.visibility == View.VISIBLE
+
+        hostView.visibility = View.VISIBLE
+        hostView.translationX = 0f
+        roamView.visibility = View.VISIBLE
+        roamView.translationX = 0f
+        roamView.bringToFront()
+
+        applyRoamFrame(hostView, roamView, startP)
+        onRoamMorphChanged(startP)
+        onFrameChanged()
+
+        val durationMs = TopLevelPageTransitionPolicy.resolveRoamDurationMs(startP, endP)
+        val startAnim = {
+            if (activeDestination == to) {
+                if (entering) notifyRoamForeground(true)
+                val anim = ValueAnimator.ofFloat(startP, endP).apply {
+                    duration = durationMs
+                    interpolator = PmFloatingBottomNavView.MAC_DOCK_EASE
+                    addUpdateListener { va ->
+                        val p = va.animatedValue as Float
+                        roamProgress = p
+                        applyRoamFrame(hostView, roamView, p)
+                        onRoamMorphChanged(p)
+                        onFrameChanged()
+                    }
+                    addListener(object : AnimatorListenerAdapter() {
+                        private var cancelled = false
+
+                        override fun onAnimationCancel(animation: Animator) {
+                            cancelled = true
+                        }
+
+                        override fun onAnimationEnd(animation: Animator) {
+                            if (animator === animation) animator = null
+                            if (!cancelled && activeDestination == to) {
+                                settleAt(to)
+                                roamProgress = endP
+                                onRoamMorphChanged(endP)
+                                notifyRoamForeground(to == MainTopLevelDestination.ROAM)
+                                onFrameChanged()
+                            }
+                        }
+                    })
+                }
+                animator = anim
+                anim.start()
+            }
+        }
+
+        val waitTarget = if (entering) roamView else hostView
+        val alreadyReady = if (entering) (roamView.isLaidOut && roamWasVisible) else (hostView.isLaidOut && hostWasVisible)
+        if (alreadyReady) {
+            startAnim()
+        } else {
+            pendingPreDraw = OneShotPreDrawListener.add(waitTarget) {
+                pendingPreDraw = null
+                startAnim()
+            }
+        }
+    }
+
+    private fun applyRoamFrame(hostView: View, roamView: View, p: Float) {
+        val clamped = p.coerceIn(0f, 1f)
+        val hostScale = 1f + (TopLevelPageTransitionPolicy.ROAM_HOST_MIN_SCALE - 1f) * clamped
+        val hostAlpha = 1f + (TopLevelPageTransitionPolicy.ROAM_HOST_MIN_ALPHA - 1f) * clamped
+        hostView.scaleX = hostScale
+        hostView.scaleY = hostScale
+        hostView.alpha = hostAlpha
+
+        val roamScale = TopLevelPageTransitionPolicy.ROAM_LAYER_START_SCALE +
+            (1f - TopLevelPageTransitionPolicy.ROAM_LAYER_START_SCALE) * clamped
+        roamView.scaleX = roamScale
+        roamView.scaleY = roamScale
+        roamView.alpha = clamped
+    }
+
     fun syncIfIdle(target: MainTopLevelDestination) {
         if (isTransitionRunning && activeDestination == target) return
         snapTo(target)
@@ -190,6 +345,10 @@ internal class TopLevelPageTransitionController(
         cancelPending()
         activeDestination = target
         settleAt(target)
+        val isRoam = target == MainTopLevelDestination.ROAM
+        roamProgress = if (isRoam) 1f else 0f
+        onRoamMorphChanged(roamProgress)
+        notifyRoamForeground(isRoam)
         onFrameChanged()
     }
 
@@ -197,12 +356,24 @@ internal class TopLevelPageTransitionController(
         cancelPending()
     }
 
+    private fun notifyRoamForeground(active: Boolean) {
+        if (lastForegroundActive == active) return
+        lastForegroundActive = active
+        onRoamForegroundChanged(active)
+    }
+
     private fun settleAt(target: MainTopLevelDestination) {
         containers.forEach { (dest, view) ->
-            view.translationX = 0f
-            view.alpha = 1f
+            resetContainerVisual(view)
             view.visibility = if (dest == target) View.VISIBLE else View.GONE
         }
+    }
+
+    private fun resetContainerVisual(view: View) {
+        view.translationX = 0f
+        view.scaleX = 1f
+        view.scaleY = 1f
+        view.alpha = 1f
     }
 
     private fun cancelPending() {

@@ -3,8 +3,13 @@ package cn.partialy.pm.ui.home
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
+import android.annotation.SuppressLint
 import android.graphics.Color
+import android.graphics.Outline
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewOutlineProvider
 import android.view.animation.PathInterpolator
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.view.isVisible
@@ -55,6 +60,10 @@ internal class MainBottomChromeController(
     private var expandMotionPulse: Float = 0f
     private var expandMotionExpanding: Boolean = true
     private var expandAnimator: ValueAnimator? = null
+    private var roamMorphProgress: Float = 0f
+
+    var onRoamBackClick: (() -> Unit)? = null
+    val isRoamActive: Boolean get() = roamMorphProgress > 0.001f
 
     private val _bottomContentInsetFlow = MutableStateFlow(0)
     val bottomContentInsetFlow: StateFlow<Int> = _bottomContentInsetFlow.asStateFlow()
@@ -95,6 +104,7 @@ internal class MainBottomChromeController(
         binding.floatingNavView.addOnLayoutChangeListener(floatingNavLayoutListener)
         binding.mainDrawerPage.addOnLayoutChangeListener(stageLayoutListener)
         binding.homeMiniPlayer.miniPlayerCard.addOnLayoutChangeListener(miniCardLayoutListener)
+        setupClassicRoamBackOrb()
         binding.mainContentBackdrop.onBackdropContentInvalidated = { target ->
             val navGlass = binding.bottomNavGlassView
             val miniGlass = binding.homeMiniPlayer.miniPlayerGlassView
@@ -193,6 +203,189 @@ internal class MainBottomChromeController(
         }
 
         publishBottomContentInset()
+        if (roamMorphProgress > 0.001f) {
+            setRoamMorphProgress(roamMorphProgress)
+        }
+    }
+
+    /** 统一驱动随听态下的 MiniPlayer 隐藏与四形态底栏收拢。 */
+    fun setRoamMorphProgress(progress: Float) {
+        val p = progress.coerceIn(0f, 1f)
+        roamMorphProgress = p
+        if (p > 0.001f) {
+            cancelAutoCollapseCountdown()
+            expandAnimator?.cancel()
+            expandAnimator = null
+        }
+
+        val card = binding.homeMiniPlayer.miniPlayerCard
+        val classicOrb = binding.classicRoamBackOrb
+        when {
+            activeLeftRailMode -> {
+                classicOrb.visibility = View.GONE
+                classicOrb.alpha = 0f
+                binding.classicRoamBackOrbGlass.bindBackdropSource(null, null)
+                binding.leftNavRailView.setRoamMorphProgress(p)
+                binding.leftNavRailView.translationY = dp(62) * p
+                if (p > 0.001f) {
+                    card.alpha = (1f - p * 1.6f).coerceIn(0f, 1f)
+                    val s = 1f - 0.08f * p
+                    card.scaleX = s
+                    card.scaleY = s
+                    card.translationY = dp(18) * p
+                    if (p >= 0.5f) card.visibility = View.INVISIBLE
+                } else {
+                    applyLeftRailExpandProgress(expandProgress, pulse = 0f, skipCardTransform = false)
+                }
+            }
+            activeStyle.isFloating -> {
+                classicOrb.visibility = View.GONE
+                classicOrb.alpha = 0f
+                binding.classicRoamBackOrbGlass.bindBackdropSource(null, null)
+                binding.floatingNavView.setRoamMorphProgress(p)
+                if (p > 0.001f) {
+                    val baseAlpha = FloatingBottomNavMotionSpec.miniPlayerAlpha(expandProgress)
+                    val baseTy = FloatingBottomNavMotionSpec.miniPlayerTranslationY(expandProgress, dp(26).toFloat())
+                    val baseSx = FloatingBottomNavMotionSpec.miniPlayerScaleX(expandProgress)
+                    val baseSy = FloatingBottomNavMotionSpec.miniPlayerScaleY(expandProgress)
+                    val fade = (1f - p * 1.7f).coerceIn(0f, 1f)
+                    card.alpha = baseAlpha * fade
+                    card.translationY = baseTy + dp(22) * p
+                    val scaleMul = 1f - 0.08f * p
+                    card.scaleX = baseSx * scaleMul
+                    card.scaleY = baseSy * scaleMul
+                    if (p >= 0.55f || card.alpha <= 0.01f) {
+                        card.visibility = View.INVISIBLE
+                    }
+                } else {
+                    applyExpandProgress(expandProgress, skipCardTransform = false)
+                }
+            }
+            else -> {
+                // 经典通栏：整条底栏与磨砂滑出淡隐，左下角独立浮现 58dp 液态玻璃返回圆岛。
+                val slideOutY = (binding.navigationBar.height.takeIf { it > 0 } ?: dp(96)).toFloat() * p
+                val barAlpha = (1f - p * 1.4f).coerceIn(0f, 1f)
+                binding.navigationBar.translationY = slideOutY
+                binding.navigationBar.alpha = barAlpha
+                binding.bottomNavGlassView.translationY = slideOutY
+                binding.bottomNavGlassView.alpha = barAlpha
+
+                if (p > 0.001f) {
+                    card.translationY = classicMiniOverlapPx + dp(22) * p
+                    card.alpha = (1f - p * 1.7f).coerceIn(0f, 1f)
+                    val s = 1f - 0.08f * p
+                    card.scaleX = s
+                    card.scaleY = s
+                    if (p >= 0.55f) card.visibility = View.INVISIBLE
+
+                    val marginStart = latestSafeLeftPx + dp(14)
+                    val marginBottom = latestNavBarInsetBottomPx + dp(14)
+                    classicOrb.updateLayoutParams<ConstraintLayout.LayoutParams> {
+                        this.marginStart = marginStart
+                        this.bottomMargin = marginBottom
+                    }
+                    val orbP = ((p - 0.25f) / 0.75f).coerceIn(0f, 1f)
+                    if (classicOrb.visibility != View.VISIBLE) {
+                        classicOrb.visibility = View.VISIBLE
+                    }
+                    classicOrb.alpha = orbP
+                    val orbScale = 0.72f + 0.28f * orbP
+                    classicOrb.scaleX = orbScale
+                    classicOrb.scaleY = orbScale
+                    binding.classicRoamBackOrbGlass.bindBackdropSource(binding.mainDrawerPage, classicOrb)
+                    binding.classicRoamBackOrbGlass.notifyBackdropChanged()
+                } else {
+                    card.translationY = classicMiniOverlapPx
+                    card.alpha = 1f
+                    card.scaleX = 1f
+                    card.scaleY = 1f
+                    card.visibility = View.VISIBLE
+                    classicOrb.visibility = View.GONE
+                    classicOrb.alpha = 0f
+                    classicOrb.scaleX = 1f
+                    classicOrb.scaleY = 1f
+                    binding.classicRoamBackOrbGlass.bindBackdropSource(null, null)
+                }
+            }
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun setupClassicRoamBackOrb() {
+        val orb = binding.classicRoamBackOrb
+        orb.outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                val radius = (minOf(view.width, view.height) * 0.5f).coerceAtLeast(1f)
+                outline.setRoundRect(0, 0, view.width, view.height, radius)
+            }
+        }
+        orb.clipToOutline = true
+        binding.classicRoamBackOrbGlass.apply {
+            useBottomNavLiquidMaterial = true
+            liquidGlassEnabled = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU
+            frostedGlassEnabled = true
+            forceDarkSurface = true
+            featherEdge = PmFeatheredGlassView.FeatherEdge.NONE
+            edgeFeatherEnabled = false
+            glassProgress = 1f
+            setSurfaceColors(
+                PmFloatingBottomNavView.ROAM_DARK_GLASS_TINT,
+                PmFloatingBottomNavView.ROAM_DARK_FALLBACK_BG,
+            )
+        }
+        val slop = android.view.ViewConfiguration.get(orb.context).scaledTouchSlop.toFloat()
+        orb.setOnTouchListener { v, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    if (ValueAnimator.areAnimatorsEnabled()) {
+                        v.animate().cancel()
+                        v.animate()
+                            .scaleX(0.91f)
+                            .scaleY(0.91f)
+                            .setDuration(140L)
+                            .setInterpolator(PmFloatingBottomNavView.MAC_DOCK_EASE)
+                            .start()
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (ValueAnimator.areAnimatorsEnabled()) {
+                        v.animate().cancel()
+                        v.animate()
+                            .scaleX(1f)
+                            .scaleY(1f)
+                            .setDuration(260L)
+                            .setInterpolator(PmFloatingBottomNavView.MAC_DOCK_EASE)
+                            .start()
+                    }
+                    val inside = event.x >= -slop && event.x <= v.width + slop &&
+                        event.y >= -slop && event.y <= v.height + slop
+                    if (inside) {
+                        if (SettingsPrefs.isBottomNavTapHapticEnabled(v.context)) {
+                            v.performHapticFeedback(
+                                HapticFeedbackConstants.CLOCK_TICK,
+                                HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING,
+                            )
+                        }
+                        onRoamBackClick?.invoke()
+                    }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    if (ValueAnimator.areAnimatorsEnabled()) {
+                        v.animate().cancel()
+                        v.animate()
+                            .scaleX(1f)
+                            .scaleY(1f)
+                            .setDuration(220L)
+                            .setInterpolator(PmFloatingBottomNavView.MAC_DOCK_EASE)
+                            .start()
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
     }
 
     fun setSelectedTab(tab: PmFloatingBottomNavView.Tab, animate: Boolean = true) {
@@ -210,6 +403,9 @@ internal class MainBottomChromeController(
         }
         if (binding.bottomNavGlassView.visibility == View.VISIBLE && binding.bottomNavGlassView.frostedGlassEnabled) {
             binding.bottomNavGlassView.notifyBackdropChanged()
+        }
+        if (binding.classicRoamBackOrb.visibility == View.VISIBLE) {
+            binding.classicRoamBackOrbGlass.notifyBackdropChanged()
         }
         val miniGlass = binding.homeMiniPlayer.miniPlayerGlassView
         if (binding.homeMiniPlayer.root.visibility == View.VISIBLE &&
@@ -286,7 +482,7 @@ internal class MainBottomChromeController(
     }
 
     fun isMiniPlayerRestingVisible(): Boolean =
-        activeLeftRailMode || !activeStyle.isFloating || activePersistent || miniPlayerExpanded
+        !isRoamActive && (activeLeftRailMode || !activeStyle.isFloating || activePersistent || miniPlayerExpanded)
 
     fun miniPlayerRestingTranslationY(): Float =
         if (activeLeftRailMode || activeStyle.isFloating) 0f else classicMiniOverlapPx
@@ -366,6 +562,7 @@ internal class MainBottomChromeController(
         binding.bottomNavGlassView.bindBackdropSource(null)
         binding.floatingNavView.bindBackdropSource(null, null)
         binding.leftNavRailView.bindBackdropSource(null, null)
+        binding.classicRoamBackOrbGlass.bindBackdropSource(null, null)
         binding.mainContentBackdrop.onBackdropContentInvalidated = null
     }
 

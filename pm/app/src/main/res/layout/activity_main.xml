@@ -50,6 +50,12 @@
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:visibility="gone" />
+
+                <androidx.fragment.app.FragmentContainerView
+                    android:id="@+id/roamContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:visibility="gone" />
             </cn.partialy.pm.ui.widget.PmBackdropObservingLayout>
 
             <cn.partialy.pm.ui.widget.PmFeatheredGlassView
@@ -131,7 +137,7 @@
                             android:id="@+id/navSearchLabel"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="@string/search"
+                            android:text="@string/nav_roam"
                             android:textColor="@color/home_tab_unselected"
                             android:textSize="15sp" />
                     </LinearLayout>
@@ -216,6 +222,34 @@
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintWidth_max="@dimen/pm_bottom_chrome_max_width" />
+
+            <FrameLayout
+                android:id="@+id/classicRoamBackOrb"
+                android:layout_width="58dp"
+                android:layout_height="58dp"
+                android:layout_marginStart="14dp"
+                android:layout_marginBottom="14dp"
+                android:clickable="true"
+                android:contentDescription="@string/roam_back_content_description"
+                android:focusable="true"
+                android:visibility="gone"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintStart_toStartOf="parent">
+
+                <cn.partialy.pm.ui.widget.PmFeatheredGlassView
+                    android:id="@+id/classicRoamBackOrbGlass"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+
+                <ImageView
+                    android:id="@+id/classicRoamBackOrbIcon"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_chevron_left_24"
+                    app:tint="@android:color/white" />
+            </FrameLayout>
 
             <cn.partialy.pm.ui.widget.PmLeftNavRailView
                 android:id="@+id/leftNavRailView"

@@ -91,6 +91,15 @@ class PmFeatheredGlassView @JvmOverloads constructor(
             notifyBackdropChanged()
         }
 
+    internal var forceDarkSurface: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            liquidEffectDirty = true
+            cachedFallbackKey = null
+            notifyBackdropChanged()
+        }
+
     internal var useBottomNavLiquidMaterial: Boolean = false
         set(value) {
             if (field == value) return
@@ -540,7 +549,8 @@ class PmFeatheredGlassView @JvmOverloads constructor(
         }
         val nodeW = ceil(width / sampleScale).toInt().coerceAtLeast(1)
         val nodeH = ceil(captureHeightPx / sampleScale).toInt().coerceAtLeast(1)
-        val nightNow = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        val nightNow = forceDarkSurface ||
+            ((resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES)
         val nightChanged = useLiquid && liquidIsNight != nightNow
         if (nightChanged) {
             liquidIsNight = nightNow

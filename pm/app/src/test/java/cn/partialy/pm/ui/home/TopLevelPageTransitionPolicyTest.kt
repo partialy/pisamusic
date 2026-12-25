@@ -11,6 +11,7 @@ class TopLevelPageTransitionPolicyTest {
         assertEquals(0, TopLevelPageTransitionPolicy.orderIndex(MainTopLevelDestination.HOME))
         assertEquals(1, TopLevelPageTransitionPolicy.orderIndex(MainTopLevelDestination.DISCOVER))
         assertEquals(2, TopLevelPageTransitionPolicy.orderIndex(MainTopLevelDestination.MINE))
+        assertEquals(-1, TopLevelPageTransitionPolicy.orderIndex(MainTopLevelDestination.ROAM))
     }
 
     @Test
@@ -26,6 +27,8 @@ class TopLevelPageTransitionPolicyTest {
         assertEquals(0, TopLevelPageTransitionPolicy.resolveDirection(MainTopLevelDestination.HOME, MainTopLevelDestination.HOME))
         assertEquals(0, TopLevelPageTransitionPolicy.resolveDirection(MainTopLevelDestination.DISCOVER, MainTopLevelDestination.DISCOVER))
         assertEquals(0, TopLevelPageTransitionPolicy.resolveDirection(MainTopLevelDestination.MINE, MainTopLevelDestination.MINE))
+        assertEquals(0, TopLevelPageTransitionPolicy.resolveDirection(MainTopLevelDestination.HOME, MainTopLevelDestination.ROAM))
+        assertEquals(0, TopLevelPageTransitionPolicy.resolveDirection(MainTopLevelDestination.ROAM, MainTopLevelDestination.MINE))
     }
 
     @Test
@@ -45,6 +48,50 @@ class TopLevelPageTransitionPolicyTest {
         assertEquals(
             TopLevelPageTransitionPolicy.DURATION_MS,
             TopLevelPageTransitionPolicy.resolveDurationMs(500f, 0),
+        )
+    }
+
+    @Test
+    fun modeDistinguishesRoamEnterExitAndHorizontalSlide() {
+        assertEquals(
+            TopLevelPageTransitionPolicy.TransitionMode.NONE,
+            TopLevelPageTransitionPolicy.resolveMode(null, MainTopLevelDestination.HOME),
+        )
+        assertEquals(
+            TopLevelPageTransitionPolicy.TransitionMode.NONE,
+            TopLevelPageTransitionPolicy.resolveMode(MainTopLevelDestination.ROAM, MainTopLevelDestination.ROAM),
+        )
+        assertEquals(
+            TopLevelPageTransitionPolicy.TransitionMode.HORIZONTAL_SLIDE,
+            TopLevelPageTransitionPolicy.resolveMode(MainTopLevelDestination.HOME, MainTopLevelDestination.DISCOVER),
+        )
+        assertEquals(
+            TopLevelPageTransitionPolicy.TransitionMode.ROAM_ENTER,
+            TopLevelPageTransitionPolicy.resolveMode(MainTopLevelDestination.HOME, MainTopLevelDestination.ROAM),
+        )
+        assertEquals(
+            TopLevelPageTransitionPolicy.TransitionMode.ROAM_EXIT,
+            TopLevelPageTransitionPolicy.resolveMode(MainTopLevelDestination.ROAM, MainTopLevelDestination.MINE),
+        )
+    }
+
+    @Test
+    fun roamDurationScalesForEnterExitAndMidwayReversal() {
+        assertEquals(
+            TopLevelPageTransitionPolicy.ROAM_ENTER_DURATION_MS,
+            TopLevelPageTransitionPolicy.resolveRoamDurationMs(0f, 1f),
+        )
+        assertEquals(
+            TopLevelPageTransitionPolicy.ROAM_EXIT_DURATION_MS,
+            TopLevelPageTransitionPolicy.resolveRoamDurationMs(1f, 0f),
+        )
+        assertEquals(
+            220L,
+            TopLevelPageTransitionPolicy.resolveRoamDurationMs(0.5f, 0f),
+        )
+        assertEquals(
+            TopLevelPageTransitionPolicy.ROAM_MIN_DURATION_MS,
+            TopLevelPageTransitionPolicy.resolveRoamDurationMs(0.9f, 1f),
         )
     }
 }
