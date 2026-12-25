@@ -7,9 +7,9 @@ import { getDatabasePath } from "../core/appPaths";
 const HOUR = 3600000, DAY = HOUR * 24;
 export const publicCacheTtl = { songSearch: DAY, playlistSearch: DAY, categories: 7 * DAY,
   categoryList: 12 * HOUR, daily: DAY, hotSearch: HOUR / 2, newSongs: 2 * HOUR, suggest: 2 * HOUR,
-  recommended: 6 * HOUR, lyrics: 30 * DAY, metadata: 7 * DAY, comments: 5 * 60000, commentReplies: 2 * 60000, playlistDetail: DAY, playlistTracks: 12 * HOUR } as const;
+  recommended: 6 * HOUR, lyrics: 30 * DAY, metadata: 7 * DAY, comments: 5 * 60000, commentReplies: 2 * 60000, playlistDetail: DAY, playlistTracks: 12 * HOUR, fmCatalog: DAY } as const;
 export type Operation = keyof typeof publicCacheTtl;
-const maxAge: Record<Operation, number> = { songSearch: 7*DAY, playlistSearch: 7*DAY, categories: 30*DAY, categoryList: 7*DAY, daily: 2*DAY, hotSearch: DAY, newSongs: DAY, suggest: DAY, recommended: 3*DAY, lyrics: 90*DAY, metadata: 30*DAY, comments: 5*60000, commentReplies: 2*60000, playlistDetail: 7*DAY, playlistTracks: 7*DAY };
+const maxAge: Record<Operation, number> = { songSearch: 7*DAY, playlistSearch: 7*DAY, categories: 30*DAY, categoryList: 7*DAY, daily: 2*DAY, hotSearch: DAY, newSongs: DAY, suggest: DAY, recommended: 3*DAY, lyrics: 90*DAY, metadata: 30*DAY, comments: 5*60000, commentReplies: 2*60000, playlistDetail: 7*DAY, playlistTracks: 7*DAY, fmCatalog: 7*DAY };
 function transientError(error: unknown): boolean {
   if (!error || typeof error !== "object") return false;
   const e = error as { status?: number; code?: string; cause?: { code?: string } };

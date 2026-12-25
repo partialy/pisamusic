@@ -6,6 +6,11 @@ vi.mock("../cookie/cookieService", () => ({
 vi.mock("../cookie/cookieRequest", () => ({
   requestSignedGatewayWithCookie: vi.fn(),
 }));
+vi.mock("../requestCache/cacheManager", () => ({
+  publicRequestCache: {
+    load: vi.fn((_op, _ns, _params, _valid, loader) => loader()),
+  },
+}));
 vi.mock("../system/systemClient", () => ({
   getRuntimeEndpointsCached: vi.fn(),
   requestSignedGateway: vi.fn(),
@@ -218,5 +223,98 @@ describe("fmService", () => {
     expect(bundle.tags).toEqual(["巅峰榜获奖", "收藏200w+"]);
     expect(bundle.songs[0].cover).toContain("T001R300x300M000003fA5G40k6hKc.jpg");
     expect(bundle.songs[0].musicServiceExtra?.song_id).toBe("468749280");
+  });
+
+  it("calls QQ get_guess_recommend without extra query params and falls back to radar on CGI 700000", async () => {
+    const qqRequests: string[] = [];
+    const service = createFmService({
+      getKgBaseUrl: async () => `${HTTPS}kg.local`,
+      getWyBaseUrl: async () => `${HTTPS}wy.local`,
+      getQqBaseUrl: async () => `${HTTPS}ms.local`,
+      requestKg: async <T>() => ({}) as T,
+      requestWy: async <T>() => ({}) as T,
+      requestQq: async <T>(url: string) => {
+        qqRequests.push(url);
+        if (url.includes("get_guess_recommend")) {
+          throw Object.assign(new Error("CGI 请求错误 (code=700000)"), { status: 400 });
+        }
+        return {
+          code: 0,
+          data: {
+            songs: [
+              {
+                id: 255825069,
+                mid: "0031jb703zyf95",
+                name: "送亲",
+                interval: 210,
+                singer: [{ mid: "004Opxcw0bHzmu", name: "潘倩倩" }],
+                album: { mid: "0026hcna4ZqUl7", name: "潘倩倩的潘歌坊" },
+                file: { media_mid: "0031jb703zyf95" },
+              },
+            ],
+          },
+        } as T;
+      },
+      now: () => 1700000000000,
+    });
+
+    const songs = await service.getQqGuessRecommend();
+    expect(qqRequests[0]).toBe(`${HTTPS}ms.local/qq/recommend/get_guess_recommend`);
+    expect(qqRequests[0]).not.toContain("timestamp=");
+    expect(qqRequests[1]).toContain("/qq/recommend/get_radar_recommend?page=");
+    expect(songs).toHaveLength(1);
+    expect(songs[0].name).toBe("送亲");
+  });
+
+  it("caches KG scenes and FM catalog for 24 hours and refreshes after expiry", async () => {
+    let clock = 1700000000000;
+    const kgRequests: string[] = [];
+    const service = createFmService({
+      getKgBaseUrl: async () => `${HTTPS}kg.local`,
+      getWyBaseUrl: async () => `${HTTPS}wy.local`,
+      getQqBaseUrl: async () => `${HTTPS}ms.local`,
+      requestKg: async <T>(url: string) => {
+        kgRequests.push(url);
+        if (url.includes("/ai/free/scene")) {
+          return {
+            data: {
+              scenes: [{ scene_id: "focus", scene_name: "专注", tagid: 112807 }],
+            },
+          } as T;
+        }
+        if (url.includes("/fm/class")) {
+          return {
+            data: {
+              class_list: [
+                {
+                  classname: "热门",
+                  fmlist: [{ fmid: "430", fmtype: 2, fmname: "慢摇舞曲" }],
+                },
+              ],
+            },
+          } as T;
+        }
+        return { data: [] } as T;
+      },
+      requestWy: async <T>() => ({}) as T,
+      requestQq: async <T>() => ({}) as T,
+      now: () => clock,
+    });
+
+    await service.getKgConceptScenes();
+    await service.getKgFmCatalog();
+    expect(kgRequests).toHaveLength(3);
+
+    // Within 24h: should hit cache with 0 new upstream requests
+    clock += 23 * 60 * 60 * 1000;
+    await service.getKgConceptScenes();
+    await service.getKgFmCatalog();
+    expect(kgRequests).toHaveLength(3);
+
+    // Past 24h: should re-fetch
+    clock += 2 * 60 * 60 * 1000;
+    await service.getKgConceptScenes();
+    await service.getKgFmCatalog();
+    expect(kgRequests).toHaveLength(6);
   });
 });

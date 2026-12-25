@@ -1,5 +1,6 @@
 import { getUserCookie } from "../cookie/cookieService";
 import { requestSignedGatewayWithCookie } from "../cookie/cookieRequest";
+import { publicRequestCache } from "../requestCache/cacheManager";
 import {
   getRuntimeEndpointsCached,
   requestSignedGateway,
@@ -22,7 +23,7 @@ import type { Song } from "../../src/types/song";
 
 type JsonRecord = Record<string, unknown>;
 
-const KG_CATALOG_CACHE_TTL_MS = 10 * 60 * 1000;
+export const FM_CATALOG_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
 export const DEFAULT_KG_SCENES: KgConceptSceneDto[] = [
   { sceneId: "red_heart_radio", name: "红心", tagId: -1, freqMHz: 88.8, tone: "rose" },
@@ -68,6 +69,13 @@ export interface FmGatewayTransport {
   requestWy: <T>(url: string) => Promise<T>;
   requestQq: <T>(url: string) => Promise<T>;
   now: () => number;
+  loadCatalogCache?: <T>(
+    namespace: string,
+    params: readonly unknown[],
+    valid: (value: T) => boolean,
+    loader: () => Promise<T>,
+    forceRefresh?: boolean,
+  ) => Promise<T>;
 }
 
 function asRecord(value: unknown): JsonRecord {
@@ -386,33 +394,58 @@ export function mapQqFmSong(raw: unknown): Song | null {
 }
 
 export function createFmService(transport: FmGatewayTransport) {
+  let kgScenesCache: { data: KgConceptSceneDto[]; expiresAt: number } | null = null;
   let kgCatalogCache: { data: KgFmCatalogDto; expiresAt: number } | null = null;
+  let wyStyleCache: { data: WyDailyStyleDimDto[]; expiresAt: number } | null = null;
 
-  async function getKgConceptScenes(): Promise<KgConceptSceneDto[]> {
+  async function fetchKgConceptScenesRemote(baseUrl: string): Promise<KgConceptSceneDto[]> {
+    const url = buildUrl(baseUrl, "/ai/free/scene");
+    const res = asRecord(await transport.requestKg<unknown>(url));
+    const scenes = asArray(asRecord(res.data).scenes);
+    if (!scenes.length) return [];
+
+    const mapped: KgConceptSceneDto[] = [];
+    scenes.forEach((raw, idx) => {
+      const rec = asRecord(raw);
+      const sceneId = asText(rec.scene_id) || `scene_${idx}`;
+      const rawName = asText(rec.scene_name);
+      const tagId = asNumber(rec.tagid, Number.NaN);
+      if (!rawName || !Number.isFinite(tagId)) return;
+      const preset = SCENE_TONE_BY_ID[sceneId];
+      mapped.push({
+        sceneId,
+        name: preset?.shortName || rawName.replace(/Radio$/i, "").trim() || rawName,
+        tagId,
+        freqMHz: preset?.freqMHz ?? Number((88.8 + idx * 2.2).toFixed(1)),
+        tone: preset?.tone ?? SCENE_TONES[idx % SCENE_TONES.length],
+      });
+    });
+    return mapped;
+  }
+
+  async function getKgConceptScenes(forceRefresh = false): Promise<KgConceptSceneDto[]> {
+    const now = transport.now();
+    if (!forceRefresh && kgScenesCache && kgScenesCache.expiresAt > now) {
+      return kgScenesCache.data;
+    }
+
     try {
       const baseUrl = await transport.getKgBaseUrl();
-      const url = buildUrl(baseUrl, "/ai/free/scene");
-      const res = asRecord(await transport.requestKg<unknown>(url));
-      const scenes = asArray(asRecord(res.data).scenes);
-      if (!scenes.length) return DEFAULT_KG_SCENES;
-
-      const mapped: KgConceptSceneDto[] = [];
-      scenes.forEach((raw, idx) => {
-        const rec = asRecord(raw);
-        const sceneId = asText(rec.scene_id) || `scene_${idx}`;
-        const rawName = asText(rec.scene_name);
-        const tagId = asNumber(rec.tagid, Number.NaN);
-        if (!rawName || !Number.isFinite(tagId)) return;
-        const preset = SCENE_TONE_BY_ID[sceneId];
-        mapped.push({
-          sceneId,
-          name: preset?.shortName || rawName.replace(/Radio$/i, "").trim() || rawName,
-          tagId,
-          freqMHz: preset?.freqMHz ?? Number((88.8 + idx * 2.2).toFixed(1)),
-          tone: preset?.tone ?? SCENE_TONES[idx % SCENE_TONES.length],
-        });
-      });
-      return mapped.length ? mapped : DEFAULT_KG_SCENES;
+      const loader = () => fetchKgConceptScenesRemote(baseUrl);
+      const scenes = transport.loadCatalogCache
+        ? await transport.loadCatalogCache(
+            `kg|fm-scenes|${baseUrl}`,
+            ["kg_fm_scenes_v1"],
+            (rows) => Array.isArray(rows) && rows.length > 0,
+            loader,
+            forceRefresh,
+          )
+        : await loader();
+      if (scenes.length) {
+        kgScenesCache = { data: scenes, expiresAt: now + FM_CATALOG_CACHE_TTL_MS };
+        return scenes;
+      }
+      return DEFAULT_KG_SCENES;
     } catch {
       return DEFAULT_KG_SCENES;
     }
@@ -447,13 +480,7 @@ export function createFmService(transport: FmGatewayTransport) {
     return list.map(mapKgSceneOrPersonalSong).filter((s): s is Song => Boolean(s));
   }
 
-  async function getKgFmCatalog(forceRefresh = false): Promise<KgFmCatalogDto> {
-    const now = transport.now();
-    if (!forceRefresh && kgCatalogCache && kgCatalogCache.expiresAt > now) {
-      return kgCatalogCache.data;
-    }
-
-    const baseUrl = await transport.getKgBaseUrl();
+  async function fetchKgFmCatalogRemote(baseUrl: string): Promise<KgFmCatalogDto> {
     const [classResRaw, recommendResRaw] = await Promise.all([
       transport.requestKg<unknown>(buildUrl(baseUrl, "/fm/class")).catch(() => ({})),
       transport.requestKg<unknown>(buildUrl(baseUrl, "/fm/recommend")).catch(() => ({})),
@@ -525,8 +552,32 @@ export function createFmService(transport: FmGatewayTransport) {
       recommended.push(...categories[0].stations.slice(0, 10));
     }
 
-    const data: KgFmCatalogDto = { recommended, categories };
-    kgCatalogCache = { data, expiresAt: now + KG_CATALOG_CACHE_TTL_MS };
+    return { recommended, categories };
+  }
+
+  async function getKgFmCatalog(forceRefresh = false): Promise<KgFmCatalogDto> {
+    const now = transport.now();
+    if (!forceRefresh && kgCatalogCache && kgCatalogCache.expiresAt > now) {
+      return kgCatalogCache.data;
+    }
+
+    const baseUrl = await transport.getKgBaseUrl();
+    const loader = () => fetchKgFmCatalogRemote(baseUrl);
+    const data = transport.loadCatalogCache
+      ? await transport.loadCatalogCache(
+          `kg|fm-catalog|${baseUrl}`,
+          ["kg_fm_catalog_v1"],
+          (catalog) =>
+            Boolean(catalog) &&
+            (catalog.recommended.length > 0 || catalog.categories.length > 0),
+          loader,
+          forceRefresh,
+        )
+      : await loader();
+
+    if (data.recommended.length > 0 || data.categories.length > 0) {
+      kgCatalogCache = { data, expiresAt: now + FM_CATALOG_CACHE_TTL_MS };
+    }
     return data;
   }
 
@@ -607,29 +658,51 @@ export function createFmService(transport: FmGatewayTransport) {
     return rows.map(mapWyFmSong).filter((s): s is Song => Boolean(s));
   }
 
-  async function getWyDailyStyleConfigs(): Promise<WyDailyStyleDimDto[]> {
-    const baseUrl = await transport.getWyBaseUrl();
-    const url = buildUrl(baseUrl, "/recommend/category/configs");
-    const res = asRecord(await transport.requestWy<unknown>(url));
-    const categories = asArray(asRecord(res.data).categorys);
-    const result: WyDailyStyleDimDto[] = [];
+  async function getWyDailyStyleConfigs(forceRefresh = false): Promise<WyDailyStyleDimDto[]> {
+    const now = transport.now();
+    if (!forceRefresh && wyStyleCache && wyStyleCache.expiresAt > now) {
+      return wyStyleCache.data;
+    }
 
-    for (const rawCat of categories) {
-      const cat = asRecord(rawCat);
-      const categoryId = asNumber(cat.categoryId, 0);
-      const categoryName = asText(cat.categoryName);
-      if (!categoryId || !categoryName) continue;
-      const tags = asArray(cat.tagVOList)
-        .map((rawTag) => {
-          const tag = asRecord(rawTag);
-          const tagId = asNumber(tag.tagId, 0);
-          const tagName = asText(tag.tagName);
-          return tagId && tagName ? { tagId, tagName } : null;
-        })
-        .filter((t): t is { tagId: number; tagName: string } => Boolean(t));
-      if (tags.length) {
-        result.push({ categoryId, categoryName, tags });
+    const baseUrl = await transport.getWyBaseUrl();
+    const loader = async (): Promise<WyDailyStyleDimDto[]> => {
+      const url = buildUrl(baseUrl, "/recommend/category/configs");
+      const res = asRecord(await transport.requestWy<unknown>(url));
+      const categories = asArray(asRecord(res.data).categorys);
+      const result: WyDailyStyleDimDto[] = [];
+
+      for (const rawCat of categories) {
+        const cat = asRecord(rawCat);
+        const categoryId = asNumber(cat.categoryId, 0);
+        const categoryName = asText(cat.categoryName);
+        if (!categoryId || !categoryName) continue;
+        const tags = asArray(cat.tagVOList)
+          .map((rawTag) => {
+            const tag = asRecord(rawTag);
+            const tagId = asNumber(tag.tagId, 0);
+            const tagName = asText(tag.tagName);
+            return tagId && tagName ? { tagId, tagName } : null;
+          })
+          .filter((t): t is { tagId: number; tagName: string } => Boolean(t));
+        if (tags.length) {
+          result.push({ categoryId, categoryName, tags });
+        }
       }
+      return result;
+    };
+
+    const result = transport.loadCatalogCache
+      ? await transport.loadCatalogCache(
+          `wy|fm-daily-style|${baseUrl}`,
+          ["wy_daily_style_configs_v1"],
+          (rows) => Array.isArray(rows) && rows.length > 0,
+          loader,
+          forceRefresh,
+        )
+      : await loader();
+
+    if (result.length > 0) {
+      wyStyleCache = { data: result, expiresAt: now + FM_CATALOG_CACHE_TTL_MS };
     }
     return result;
   }
@@ -648,13 +721,26 @@ export function createFmService(transport: FmGatewayTransport) {
 
   async function getQqGuessRecommend(): Promise<Song[]> {
     const baseUrl = await transport.getQqBaseUrl();
-    const url = buildUrl(baseUrl, "/qq/recommend/get_guess_recommend", {
-      timestamp: transport.now(),
-    });
-    const res = asRecord(await transport.requestQq<unknown>(url));
-    const data = asRecord(res.data);
-    const rows = asArray(data.songs).length ? asArray(data.songs) : asArray(data.song);
-    return rows.map(mapQqFmSong).filter((s): s is Song => Boolean(s));
+    const parseRows = (raw: unknown): Song[] => {
+      const res = asRecord(raw);
+      const data = asRecord(res.data);
+      const rows = asArray(data.songs).length ? asArray(data.songs) : asArray(data.song);
+      return rows.map(mapQqFmSong).filter((s): s is Song => Boolean(s));
+    };
+
+    try {
+      const url = buildUrl(baseUrl, "/qq/recommend/get_guess_recommend");
+      const songs = parseRows(await transport.requestQq<unknown>(url));
+      if (songs.length) return songs;
+    } catch {
+      // Upstream QQ CGI occasionally rejects get_guess_recommend with code=700000;
+      // fall back to radar recommend so seed selection remains available.
+    }
+
+    const page = (Math.floor(transport.now() / 1000) % 3) + 1;
+    const fallbackUrl = buildUrl(baseUrl, "/qq/recommend/get_radar_recommend", { page });
+    const radarSongs = parseRows(await transport.requestQq<unknown>(fallbackUrl));
+    return radarSongs.slice(0, 5);
   }
 
   async function getQqSimilarSongs(seedSong: Song): Promise<QqSimilarBundleDto> {
@@ -755,6 +841,23 @@ const defaultFmService = createFmService({
   requestWy: <T>(url: string) => requestWithOptionalCookie<T>("wy", url),
   requestQq: <T>(url: string) => requestSignedGateway<T>(url),
   now: () => Date.now(),
+  loadCatalogCache: <T>(
+    namespace: string,
+    params: readonly unknown[],
+    valid: (value: T) => boolean,
+    loader: () => Promise<T>,
+    forceRefresh = false,
+  ) =>
+    publicRequestCache.load(
+      "fmCatalog",
+      namespace,
+      params,
+      valid,
+      loader,
+      (value) => value,
+      true,
+      forceRefresh,
+    ),
 });
 
 export const {
