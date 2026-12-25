@@ -2,12 +2,7 @@
   <SettingSection title="分项存储统计" description="下列合计含磁盘及部分内存占用，分项为估算时会标注；清理不会删除已下载歌曲或账号数据。">
     <template #actions>
       <div class="storage-actions">
-        <n-popconfirm @positive-click="clearAllCaches">
-          <template #trigger>
-            <n-button secondary type="warning" :disabled="busy || !snapshot || !hasCacheBytes">一键清理</n-button>
-          </template>
-          将清理播放媒体、请求、图片与封面、歌词与词图缓存；诊断日志、已下载歌曲和账号数据将保留。
-        </n-popconfirm>
+        <n-button secondary type="warning" :disabled="busy || !snapshot || !hasCacheBytes" @click="pendingClear='all'; clearConfirmVisible=true">一键清理</n-button>
         <n-button :loading="busy" @click="load">刷新</n-button>
       </div>
     </template>
@@ -19,28 +14,47 @@
       </div>
       <SettingRow v-for="(item,i) in snapshot.items" :key="item.id" :title="labels[item.id]+' · '+formatStorageBytes(item.bytes)" :description="item.description+(item.estimated?'（估算）':'')+' · '+(chart.percentages[i]??0).toFixed(1)+'%'">
         <n-button v-if="item.id==='media'" secondary @click="showCache=true">查看缓存歌曲</n-button>
-        <n-popconfirm v-if="item.clearable" @positive-click="clear(item.id)">
-          <template #trigger><n-button secondary :disabled="busy">清理</n-button></template>
-          确定清理{{labels[item.id]}}？已下载歌曲和账号数据将保留。
-        </n-popconfirm>
+        <n-button v-if="item.clearable" secondary :disabled="busy" @click="pendingClear=item.id; clearConfirmVisible=true">清理</n-button>
         <span v-else>受保护</span>
       </SettingRow>
     </template>
     <MediaCacheSongsModal v-model:show="showCache"/>
   </SettingSection>
+  <AppConfirmDialog
+    v-model:show="clearConfirmVisible"
+    title="清理缓存"
+    :content="clearConfirmContent"
+    confirm-text="清理"
+    confirm-type="error"
+    @confirm="confirmClear"
+  />
 </template>
 <script setup lang="ts">
 import {computed,onMounted,onUnmounted,ref} from "vue";
-import {NButton,NPopconfirm,useMessage} from "naive-ui";
-import SettingSection from "./SettingSection.vue";
-import SettingRow from "./SettingRow.vue";
-import MediaCacheSongsModal from "./basic/MediaCacheSongsModal.vue";
-const showCache=ref(false);
+import {NButton,useMessage} from "naive-ui";
 import {formatStorageBytes,storagePercentages} from "@/settings/storageMath";
 import type {StorageCategory,StorageSnapshot} from "@/settings/dataManagementTypes";
 import electronAPI from "@/utils/electron";
+import SettingSection from "./SettingSection.vue";
+import SettingRow from "./SettingRow.vue";
+import MediaCacheSongsModal from "./basic/MediaCacheSongsModal.vue";
+import AppConfirmDialog from "@/components/common/AppConfirmDialog.vue";
 const api=electronAPI,message=useMessage(),snapshot=ref<StorageSnapshot|null>(null),busy=ref(false),error=ref("");
 const labels:Record<StorageCategory,string>={media:"播放媒体缓存",request:"请求缓存",image:"图片与封面缓存",lyric:"歌词与词图缓存",logs:"诊断日志库",database:"本地数据库"};
+const showCache=ref(false);
+const clearConfirmVisible=ref(false);
+const pendingClear=ref<StorageCategory|"all"|null>(null);
+const clearConfirmContent=computed(()=>{
+  if(pendingClear.value==="all")return "将清理播放媒体、请求、图片与封面、歌词与词图缓存；诊断日志、已下载歌曲和账号数据将保留。";
+  if(pendingClear.value)return `确定清理${labels[pendingClear.value]}？已下载歌曲和账号数据将保留。`;
+  return "";
+});
+function confirmClear(){
+  const target=pendingClear.value;
+  pendingClear.value=null;
+  if(target==="all")void clearAllCaches();
+  else if(target)void clear(target);
+}
 const CACHE_CATEGORIES:ReadonlySet<StorageCategory>=new Set(["media","request","image","lyric"]);
 const chart=computed(()=>storagePercentages(snapshot.value?.items.map(item=>item.bytes)??[]));
 const hasCacheBytes=computed(()=>(snapshot.value?.items??[]).some(item=>CACHE_CATEGORIES.has(item.id)&&item.bytes>0));
