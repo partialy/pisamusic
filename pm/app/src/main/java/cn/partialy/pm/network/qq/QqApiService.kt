@@ -102,4 +102,15 @@ interface QqApiService {
         @Tag runtime: ConfigManager.RuntimeBootstrapState,
         @Query("page") page: Int = 1,
     ): QqApiResponse<cn.partialy.pm.network.roam.QqRadarRecommendData>
+
+    @GET("qq/recommend/get_guess_recommend")
+    suspend fun getGuessRecommend(
+        @Tag runtime: ConfigManager.RuntimeBootstrapState,
+    ): QqApiResponse<cn.partialy.pm.network.fm.QqGuessRecommendData>
+
+    @GET("qq/song/{songid}/similar")
+    suspend fun getSimilarSongs(
+        @Tag runtime: ConfigManager.RuntimeBootstrapState,
+        @Path("songid") songId: String,
+    ): QqApiResponse<cn.partialy.pm.network.fm.QqSimilarSongsData>
 }

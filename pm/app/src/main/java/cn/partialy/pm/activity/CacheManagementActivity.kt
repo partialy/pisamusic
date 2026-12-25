@@ -171,6 +171,7 @@ class CacheManagementActivity : BaseActivity() {
                         PublicCacheOperation.METADATA to "元数据",
                         PublicCacheOperation.PLAYLIST_DETAIL to "歌单详情",
                         PublicCacheOperation.PLAYLIST_TRACKS to "歌单曲目",
+                        PublicCacheOperation.FM_CATALOG to "FM 目录",
                     )
                     val picked = showSettingsOptionPicker(
                         context = this@CacheManagementActivity,

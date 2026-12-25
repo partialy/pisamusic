@@ -66,7 +66,7 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
     private var currentTabIndex = 0
     private var pendingTabIndex: Int? = null
     private var pagerUserDragging = false
-    private val tabScrollOffsets = IntArray(3)
+    private val tabScrollOffsets = IntArray(4)
 
     private val _topChromeInsetFlow = MutableStateFlow(0)
     override val topChromeInsetFlow: StateFlow<Int> = _topChromeInsetFlow.asStateFlow()
@@ -88,7 +88,7 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        currentTabIndex = pendingTabIndex ?: savedInstanceState?.getInt(STATE_TAB_INDEX, 0)?.coerceIn(0, 2) ?: 0
+        currentTabIndex = pendingTabIndex ?: savedInstanceState?.getInt(STATE_TAB_INDEX, 0)?.coerceIn(0, 3) ?: 0
         pendingTabIndex = null
         topChromeHeightPx = if (isTabletLayout) {
             dp(56)
@@ -147,7 +147,7 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
     }
 
     override fun selectTab(position: Int, smoothScroll: Boolean) {
-        val target = position.coerceIn(0, 2)
+        val target = position.coerceIn(0, 3)
         if (_binding == null) {
             pendingTabIndex = target
             return
@@ -257,6 +257,7 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
             tabletSegment.setTabs(
                 titles = listOf(
                     getString(R.string.home_tab_recommend),
+                    getString(R.string.home_tab_fm),
                     getString(R.string.home_tab_favorite),
                     getString(R.string.home_tab_playlist_square),
                 ),
@@ -270,9 +271,11 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
         } else {
             val strip = binding.homeTabStrip ?: return
             val tabRec = binding.tabRecommendContainer ?: return
+            val tabFm = binding.tabFmContainer ?: return
             val tabCloud = binding.tabCloudContainer ?: return
             val tabSquare = binding.tabSquareContainer ?: return
             val labelRec = binding.tabRecommendLabel ?: return
+            val labelFm = binding.tabFmLabel ?: return
             val labelCloud = binding.tabCloudLabel ?: return
             val labelSquare = binding.tabSquareLabel ?: return
 
@@ -283,8 +286,8 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
             }
             animatedTabs = PmAnimatedTextTabs(
                 strip = strip,
-                items = listOf(tabRec, tabCloud, tabSquare),
-                labels = listOf(labelRec, labelCloud, labelSquare),
+                items = listOf(tabRec, tabFm, tabCloud, tabSquare),
+                labels = listOf(labelRec, labelFm, labelCloud, labelSquare),
                 selectedColor = ContextCompat.getColor(ctx, R.color.mine_refreshed_text_primary),
                 normalColor = ContextCompat.getColor(ctx, R.color.mine_refreshed_text_tertiary),
                 normalScale = 16f / 20f,
@@ -294,9 +297,10 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
                 indicator = indicator,
                 updateWeight = true,
             )
-            tabRec.setOnClickListener { selectTab(0, true) }
-            tabCloud.setOnClickListener { selectTab(1, true) }
-            tabSquare.setOnClickListener { selectTab(2, true) }
+            tabRec.setOnClickListener { selectTab(TAB_RECOMMEND, true) }
+            tabFm.setOnClickListener { selectTab(TAB_FM, true) }
+            tabCloud.setOnClickListener { selectTab(TAB_CLOUD, true) }
+            tabSquare.setOnClickListener { selectTab(TAB_SQUARE, true) }
         }
 
         val pagerAdapter = HomeRefreshedFragmentStateAdapter(this)
@@ -440,8 +444,11 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).roundToInt()
 
-    private companion object {
+    internal companion object {
         const val STATE_TAB_INDEX = "home.refreshed.tab_index"
-        const val TAB_SQUARE = 2
+        const val TAB_RECOMMEND = 0
+        const val TAB_FM = 1
+        const val TAB_CLOUD = 2
+        const val TAB_SQUARE = 3
     }
 }

@@ -2192,4 +2192,28 @@
     <string name="roam_ambient_light_subtitle">抬高唱盘，底部散发白光与封面马卡龙柔光</string>
     <string name="roam_vinyl_translucent_title">黑胶透光</string>
     <string name="roam_vinyl_translucent_subtitle">开启后黑胶随背光通透发光，关闭后仅保留外圈光晕</string>
+
+    <!-- 首页 FM 实体收音机 -->
+    <string name="home_tab_fm">FM</string>
+    <string name="fm_knob_tap_hint">按住右侧旋钮上下摩擦调节音量</string>
+    <string name="fm_section_scene_radio">场景电台</string>
+    <string name="fm_section_bpm_tuner">跑步步频调谐</string>
+    <string name="fm_section_daily_style">每日风格</string>
+    <string name="fm_section_scene_band">场景波段</string>
+    <string name="fm_section_featured_stations">精选频道</string>
+    <string name="fm_section_category_stations">分类电台</string>
+    <string name="fm_section_guess_like">猜你喜欢</string>
+    <string name="fm_action_refresh_seeds">换 5 首</string>
+    <string name="fm_action_roam">漫游</string>
+    <string name="fm_scene_exercise">运动</string>
+    <string name="fm_scene_exercise_sub">高能节拍</string>
+    <string name="fm_scene_focus">专注</string>
+    <string name="fm_scene_focus_sub">沉心独处</string>
+    <string name="fm_scene_night">深夜</string>
+    <string name="fm_scene_night_sub">晚风微醺</string>
+    <string name="fm_listen_together_confirm_title">退出一起听？</string>
+    <string name="fm_listen_together_confirm_message">当前正在一起听房间中，开启 FM 电台将先退出房间并接管播放队列。</string>
+    <string name="fm_listen_together_confirm_action">退出并收听</string>
+    <string name="fm_skipped_toast">已为你跳过，自动拉取下一首</string>
+    <string name="fm_source_unavailable">当前音源暂不可用</string>
 </resources>

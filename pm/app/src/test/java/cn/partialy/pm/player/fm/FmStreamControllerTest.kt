@@ -1,0 +1,287 @@
+package cn.partialy.pm.player.fm
+
+import cn.partialy.pm.model.SongInfo
+import cn.partialy.pm.model.SongType
+import cn.partialy.pm.network.fm.FmFeedDataSource
+import cn.partialy.pm.network.fm.FmFeedRepository
+import cn.partialy.pm.network.fm.FmFetchSpec
+import cn.partialy.pm.network.fm.FmSongPage
+import cn.partialy.pm.network.fm.FmSource
+import cn.partialy.pm.network.fm.KgConceptScene
+import cn.partialy.pm.network.fm.KgFmCatalog
+import cn.partialy.pm.network.fm.KgFmStation
+import cn.partialy.pm.network.fm.QqSimilarBundle
+import cn.partialy.pm.network.fm.WyDailyStyleDimension
+import cn.partialy.pm.network.fm.WyFmMood
+import cn.partialy.pm.network.fm.WyFmScene
+import cn.partialy.pm.player.history.QueueOriginMetadata
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class FmStreamControllerTest {
+
+    @Test
+    fun `SINGLE_FETCH 下一曲自动拉新并支持历史回听`() = runBlocking {
+        var seq = 0
+        val dataSource = StubFmDataSource(
+            wyMoodHandler = {
+                seq++
+                FmSongPage(listOf(song("wy_$seq", SongType.WY, "Song $seq")))
+            },
+        )
+        val gateway = FakeFmPlaybackGateway()
+        val controller = FmStreamController(
+            feedRepository = FmFeedRepository(dataSource, Dispatchers.Unconfined),
+            playbackGateway = gateway,
+            mainDispatcher = Dispatchers.Unconfined,
+        )
+
+        val result = controller.startSession(FmFetchSpec.WyPersonalMood(WyFmMood.DEFAULT))
+        assertEquals(FmStartResult.Started, result)
+        assertEquals("wy_1", gateway.currentSong.value?.id)
+        assertTrue(gateway.lastArchivePrevious)
+
+        // 触发下一曲拦截
+        assertTrue(gateway.nextInterceptor?.invoke(true) == true)
+        assertEquals("wy_2", gateway.currentSong.value?.id)
+        assertFalse(gateway.lastArchivePrevious)
+        assertTrue(controller.canGoPrevious.value)
+
+        // 触发自然播完拦截
+        assertTrue(gateway.streamEndedInterceptor?.invoke() == true)
+        assertEquals("wy_3", gateway.currentSong.value?.id)
+
+        // 回听上一首
+        assertTrue(controller.previousInStream())
+        assertEquals("wy_2", gateway.currentSong.value?.id)
+    }
+
+    @Test
+    fun `外部切歌后 FM 会话自动失活不误拦播控`() = runBlocking {
+        val dataSource = StubFmDataSource(
+            wyMoodHandler = { FmSongPage(listOf(song("wy_1", SongType.WY, "Song 1"))) },
+        )
+        val gateway = FakeFmPlaybackGateway()
+        val controller = FmStreamController(
+            feedRepository = FmFeedRepository(dataSource, Dispatchers.Unconfined),
+            playbackGateway = gateway,
+            mainDispatcher = Dispatchers.Unconfined,
+        )
+
+        controller.startSession(FmFetchSpec.WyPersonalMood(WyFmMood.DEFAULT))
+        assertTrue(controller.activeSession.value != null)
+
+        // 用户从其他页面切播外部歌单
+        gateway.playlistSourceId.value = "playlist:12345"
+        assertNull(controller.activeSession.value)
+        assertFalse(gateway.nextInterceptor?.invoke(true) == true)
+        assertFalse(gateway.streamEndedInterceptor?.invoke() == true)
+    }
+
+    @Test
+    fun `BATCH_REFILL 剩余不超过 2 首时后台静默续拉追加`() = runBlocking {
+        var offsetSeen = -1
+        val station = KgFmStation("430", 2, "慢摇", "热门", null, null)
+        val dataSource = StubFmDataSource(
+            kgStationHandler = { _, offset ->
+                offsetSeen = offset
+                if (offset == 0) {
+                    FmSongPage(
+                        listOf(
+                            song("k1", SongType.KG, "K1"),
+                            song("k2", SongType.KG, "K2"),
+                            song("k3", SongType.KG, "K3"),
+                            song("k4", SongType.KG, "K4"),
+                        ),
+                        nextOffset = 4,
+                        hasMore = true,
+                    )
+                } else {
+                    FmSongPage(listOf(song("k5", SongType.KG, "K5"), song("k6", SongType.KG, "K6")), nextOffset = 6, hasMore = true)
+                }
+            },
+        )
+        val gateway = FakeFmPlaybackGateway()
+        val controller = FmStreamController(
+            feedRepository = FmFeedRepository(dataSource, Dispatchers.Unconfined),
+            playbackGateway = gateway,
+            mainDispatcher = Dispatchers.Unconfined,
+        )
+
+        controller.startSession(FmFetchSpec.KgStation(station))
+        // 初始 4 首，index=0，remaining=3 > 2，不应提前续拉
+        assertEquals(4, gateway.playList.value.size)
+
+        // 切到 index=1（remaining=2 <= 2），触发静默续拉
+        gateway.currentIndex.value = 1
+        assertEquals(4, offsetSeen)
+        assertEquals(6, gateway.playList.value.size)
+    }
+
+    @Test
+    fun `SIMILAR_SNOWBALL 剩余不超过 2 首时以当前曲目为新种子续拉`() = runBlocking {
+        val seed1 = song("q_seed_1", SongType.QQ, "Seed 1")
+        val seedUsed = mutableListOf<String>()
+        val dataSource = StubFmDataSource(
+            qqSimilarHandler = { seed ->
+                seedUsed += seed.id
+                FmSongPage(listOf(song("q_new_${seedUsed.size}", SongType.QQ, "New ${seedUsed.size}")))
+            },
+        )
+        val gateway = FakeFmPlaybackGateway()
+        val controller = FmStreamController(
+            feedRepository = FmFeedRepository(dataSource, Dispatchers.Unconfined),
+            playbackGateway = gateway,
+            mainDispatcher = Dispatchers.Unconfined,
+        )
+
+        val initial = listOf(
+            song("q1", SongType.QQ, "Q1"),
+            song("q2", SongType.QQ, "Q2"),
+            song("q3", SongType.QQ, "Q3"),
+            song("q4", SongType.QQ, "Q4"),
+        )
+        controller.startSession(FmFetchSpec.QqSimilar(seed1), initialSongs = initial, startIndex = 0)
+        assertEquals(4, gateway.playList.value.size)
+
+        // 切到 index=1（remaining=2 <= 2），以当前曲目 q2 为新种子续拉
+        gateway.currentSong.value = initial[1]
+        gateway.currentIndex.value = 1
+
+        assertTrue(seedUsed.contains("q2"))
+        assertEquals(5, gateway.playList.value.size)
+    }
+
+    @Test
+    fun `替换队列瞬间或空队列触发 STATE_ENDED 不误判为播完拉新`() = runBlocking {
+        var fetchCount = 0
+        val dataSource = StubFmDataSource(
+            wyMoodHandler = {
+                fetchCount++
+                FmSongPage(listOf(song("wy_$fetchCount", SongType.WY, "Song $fetchCount")))
+            },
+        )
+        val gateway = FakeFmPlaybackGateway()
+        val controller = FmStreamController(
+            feedRepository = FmFeedRepository(dataSource, Dispatchers.Unconfined),
+            playbackGateway = gateway,
+            mainDispatcher = Dispatchers.Unconfined,
+        )
+
+        controller.startSession(FmFetchSpec.WyPersonalMood(WyFmMood.DEFAULT))
+        assertEquals(1, fetchCount)
+
+        // 模拟 clearMediaItems() 触发的替换态 STATE_ENDED
+        gateway.isApplyingPlaylistReplacement = true
+        assertFalse(gateway.streamEndedInterceptor?.invoke() == true)
+        assertEquals(1, fetchCount)
+        gateway.isApplyingPlaylistReplacement = false
+
+        // 模拟空队列 STATE_ENDED
+        val savedList = gateway.playList.value
+        gateway.playList.value = emptyList()
+        assertFalse(gateway.streamEndedInterceptor?.invoke() == true)
+        assertEquals(1, fetchCount)
+        gateway.playList.value = savedList
+
+        // 正常播完才拉取下一首
+        assertTrue(gateway.streamEndedInterceptor?.invoke() == true)
+        assertEquals(2, fetchCount)
+    }
+
+    @Test
+    fun `一起听房间活跃时开启 FM 返回确认态`() = runBlocking {
+        val gateway = FakeFmPlaybackGateway().apply { inRoom = true }
+        val controller = FmStreamController(
+            feedRepository = FmFeedRepository(StubFmDataSource(), Dispatchers.Unconfined),
+            playbackGateway = gateway,
+            mainDispatcher = Dispatchers.Unconfined,
+        )
+
+        val result = controller.startSession(FmFetchSpec.WyPersonalMood(WyFmMood.DEFAULT))
+        assertEquals(FmStartResult.NeedsExitListenTogether, result)
+    }
+
+    private fun song(id: String, type: SongType, name: String) =
+        SongInfo(id = id, type = type, name = name, artist = "Artist", coverUrl = "")
+
+    private class FakeFmPlaybackGateway : FmPlaybackGateway {
+        override val currentSong = MutableStateFlow<SongInfo?>(null)
+        override val playList = MutableStateFlow<List<SongInfo>>(emptyList())
+        override val currentIndex = MutableStateFlow(0)
+        override val playlistSourceId = MutableStateFlow<String?>(null)
+        override var isApplyingPlaylistReplacement: Boolean = false
+        var inRoom = false
+        var lastArchivePrevious = false
+        var nextInterceptor: ((Boolean) -> Boolean)? = null
+        var streamEndedInterceptor: (() -> Boolean)? = null
+
+        override fun isInListenTogetherRoom(): Boolean = inRoom
+        override suspend fun leaveListenTogetherRoom() {
+            inRoom = false
+        }
+        override fun isPlaylistSource(sourceId: String): Boolean = playlistSourceId.value == sourceId
+        override fun replacePlaylist(
+            songs: List<SongInfo>,
+            startIndex: Int,
+            sourceId: String,
+            origin: QueueOriginMetadata,
+            forceReplace: Boolean,
+            archivePrevious: Boolean,
+        ) {
+            lastArchivePrevious = archivePrevious
+            playlistSourceId.value = sourceId
+            playList.value = songs
+            currentIndex.value = startIndex
+            currentSong.value = songs.getOrNull(startIndex)
+        }
+        override fun appendSongsIfSourceMatches(sourceId: String, songs: List<SongInfo>) {
+            if (playlistSourceId.value == sourceId) {
+                playList.value = playList.value + songs
+            }
+        }
+        override fun setNextRequestInterceptor(interceptor: ((manual: Boolean) -> Boolean)?) {
+            nextInterceptor = interceptor
+        }
+        override fun setStreamSongEndedInterceptor(interceptor: (() -> Boolean)?) {
+            streamEndedInterceptor = interceptor
+        }
+    }
+
+    private class StubFmDataSource(
+        private val wyMoodHandler: (WyFmMood) -> FmSongPage = { FmSongPage(emptyList()) },
+        private val kgStationHandler: (KgFmStation, Int) -> FmSongPage = { _, _ -> FmSongPage(emptyList()) },
+        private val qqSimilarHandler: (SongInfo) -> FmSongPage = { FmSongPage(emptyList()) },
+    ) : FmFeedDataSource {
+        override fun isLocalMode(): Boolean = false
+        override fun canUseSource(source: FmSource): Boolean = true
+        override suspend fun fetchKgCatalog(): Result<KgFmCatalog> =
+            Result.success(KgFmCatalog(emptyList(), emptyList(), emptyList()))
+        override suspend fun fetchKgSceneSongs(scene: KgConceptScene, pageSize: Int): Result<FmSongPage> =
+            Result.success(FmSongPage(emptyList()))
+        override suspend fun fetchKgStationSongs(station: KgFmStation, offset: Int, size: Int): Result<FmSongPage> =
+            Result.success(kgStationHandler(station, offset))
+        override suspend fun fetchWyMoodSongs(mood: WyFmMood): Result<FmSongPage> =
+            Result.success(wyMoodHandler(mood))
+        override suspend fun fetchWySceneSongs(scene: WyFmScene): Result<FmSongPage> =
+            Result.success(FmSongPage(emptyList()))
+        override suspend fun fetchWySportBpmSongs(bpm: Int): Result<FmSongPage> =
+            Result.success(FmSongPage(emptyList()))
+        override suspend fun fetchWyDailyStyleConfigs(): Result<List<WyDailyStyleDimension>> =
+            Result.success(emptyList())
+        override suspend fun fetchWyDailyStyleSongs(tagId: Int): Result<FmSongPage> =
+            Result.success(FmSongPage(emptyList()))
+        override suspend fun fetchQqGuessSeeds(): Result<List<SongInfo>> = Result.success(emptyList())
+        override suspend fun fetchQqSimilarBundle(seedSong: SongInfo): Result<QqSimilarBundle> {
+            val page = qqSimilarHandler(seedSong)
+            return Result.success(QqSimilarBundle(seedSong, "相似", emptyList(), page.songs))
+        }
+    }
+}

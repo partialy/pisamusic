@@ -102,6 +102,8 @@ class MusicController @Inject constructor(
     private val _playbackEvents = MutableSharedFlow<PlaybackUiEvent>(extraBufferCapacity = 1)
     private val _playerEvents = MutableSharedFlow<ExoPlayer>(extraBufferCapacity = 1)
     private var songEndedInterceptor: (() -> Boolean)? = null
+    private var streamSongEndedInterceptor: (() -> Boolean)? = null
+    private var nextRequestInterceptor: ((manual: Boolean) -> Boolean)? = null
     private var playJob: Job? = null
     private var replacementGeneration = 0L
     private var replacementPending = false
@@ -147,7 +149,9 @@ class MusicController @Inject constructor(
             onPlayerChanged = { player -> _playerEvents.tryEmit(player) },
             onPlaybackRequested = { serviceCoordinator.ensureStarted("playback") },
             onManualControl = { source -> if (source != PlaybackControlSource.NFC) nfcResolutionGate.invalidate() },
-            onSongEnded = { songEndedInterceptor?.invoke() == true },
+            onSongEnded = {
+                songEndedInterceptor?.invoke() == true || streamSongEndedInterceptor?.invoke() == true
+            },
             isSongFavorite = { song -> loveManager.isSongInLoveList(song) },
             toggleSongFavorite = { song -> loveManager.toggleLikeStatus(song) },
             playbackSourceStateStore = playbackSourceStateStore,
@@ -268,9 +272,19 @@ class MusicController @Inject constructor(
         songEndedInterceptor = interceptor
     }
 
+    /** 供 FM 流式播控使用，与定时关闭 [songEndedInterceptor] 独立共存，避免互相覆盖。 */
+    fun setStreamSongEndedInterceptor(interceptor: (() -> Boolean)?) {
+        streamSongEndedInterceptor = interceptor
+    }
+
+    fun setNextRequestInterceptor(interceptor: ((manual: Boolean) -> Boolean)?) {
+        nextRequestInterceptor = interceptor
+    }
+
     @Suppress("UNUSED_PARAMETER")
     fun next(auto: Boolean = true) {
         historyRestoreGate.invalidate()
+        if (nextRequestInterceptor?.invoke(!auto) == true) return
         engine.next(manual = !auto)
     }
 
@@ -297,6 +311,8 @@ class MusicController @Inject constructor(
         sourceId: String? = null,
         source: PlaybackControlSource = PlaybackControlSource.APP_UI,
         origin: QueueOriginMetadata = QueueOriginMetadata(sourceId = sourceId),
+        forceReplace: Boolean = false,
+        archivePrevious: Boolean = true,
     ) {
         historyRestoreGate.invalidate()
         engine.onManualPlayRequested(source)
@@ -310,7 +326,14 @@ class MusicController @Inject constructor(
             ?: 0
         val generation = ++replacementGeneration
         replacementPending = true
-        playlistManager.setPlayListLazy(playableSongs, playableStartIndex, sourceId, origin = origin) { result ->
+        playlistManager.setPlayListLazy(
+            songs = playableSongs,
+            startIndex = playableStartIndex,
+            newSourceId = sourceId,
+            origin = origin,
+            forceReplace = forceReplace,
+            archivePrevious = archivePrevious,
+        ) { result ->
             if (generation == replacementGeneration) replacementPending = false
             when (result) {
                 is PlaylistSetResult.Applied -> {
@@ -603,6 +626,7 @@ class MusicController @Inject constructor(
         sourceId == "loved_songs" -> "我的收藏"
         sourceId == "daily_recommend" -> "每日推荐"
         sourceId?.startsWith("roam:") == true -> "随听"
+        sourceId?.startsWith("home_fm:") == true -> "FM 电台"
         sourceId?.startsWith("personal_cloud_") == true -> "音乐云盘"
         else -> "临时播放队列"
     }

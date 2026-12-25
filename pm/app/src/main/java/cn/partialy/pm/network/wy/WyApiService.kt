@@ -108,4 +108,27 @@ interface WyApiService {
         @Query("realIP") realIp: String,
         @Header("Cookie") cookie: String? = null,
     ): Response<WyQrCheckEnvelope>
+
+    @GET("personal/fm/mode")
+    suspend fun getPersonalFmMode(
+        @Query("mode") mode: String,
+        @Query("submode") submode: String? = null,
+        @Query("limit") limit: Int = 10,
+        @Query("timestamp") ts: Long = System.currentTimeMillis(),
+    ): JsonObject
+
+    @GET("radio/sport/get")
+    suspend fun getSportBpmRadio(
+        @Query("bpm") bpm: Int,
+        @Query("timestamp") ts: Long = System.currentTimeMillis(),
+    ): JsonObject
+
+    @GET("recommend/category/configs")
+    suspend fun getDailyStyleConfigs(): JsonObject
+
+    @GET("recommend/category/songs")
+    suspend fun getDailyStyleSongs(
+        @Query("tagId") tagId: Int,
+        @Query("timestamp") ts: Long = System.currentTimeMillis(),
+    ): JsonObject
 }
