@@ -754,13 +754,18 @@ export const useAudioStore = defineStore("audio", () => {
     repeatMode.value = "all"; // 重置重复模式
   };
 
-  /**
-   * 播放下一首
-   */
-  const next = (): void => {
-    cancelCommentVoice();
-    const pending = consumePlayNext();
-    if (pending) { void play(pending); return; }
+  let fmNextInterceptor: (() => Promise<boolean> | boolean) | null = null;
+  let fmEndedInterceptor: (() => Promise<boolean> | boolean) | null = null;
+
+  const setFmNextInterceptor = (fn: (() => Promise<boolean> | boolean) | null): void => {
+    fmNextInterceptor = fn;
+  };
+
+  const setFmEndedInterceptor = (fn: (() => Promise<boolean> | boolean) | null): void => {
+    fmEndedInterceptor = fn;
+  };
+
+  const runDefaultNext = (): void => {
     if (!playlist.value.length) return;
     if (playlist.value.length === 1 || repeatMode.value === "single") {
       play(currentSong.value ?? playlist.value[0]);
@@ -781,6 +786,26 @@ export const useAudioStore = defineStore("audio", () => {
       ? getRandomIndex()
       : (getCurrentIndex() + 1) % playlist.value.length;
     play(playlist.value[nextIndex]);
+  };
+
+  /**
+   * 播放下一首
+   */
+  const next = (): void => {
+    cancelCommentVoice();
+    const pending = consumePlayNext();
+    if (pending) { void play(pending); return; }
+    if (fmNextInterceptor) {
+      const handled = fmNextInterceptor();
+      if (handled === true) return;
+      if (handled && typeof (handled as Promise<boolean>).then === "function") {
+        void (handled as Promise<boolean>).then((tookOver) => {
+          if (!tookOver) runDefaultNext();
+        });
+        return;
+      }
+    }
+    runDefaultNext();
   };
 
   /**
@@ -1051,18 +1076,33 @@ export const useAudioStore = defineStore("audio", () => {
       return;
     }
 
-    if (playNextQueue.value.length) {
-      next();
-    } else if (repeatMode.value === "single") {
-      // 单曲循环模式下重新播放当前歌曲
-      play(currentSong.value);
-    } else if (repeatMode.value === "all" || repeatMode.value === "random") {
-      // 列表循环或随机播放模式下播放下一首
-      next();
-    } else {
-      // 其他情况停止播放
-      isPlaying.value = false;
+    const runDefaultEnd = () => {
+      if (playNextQueue.value.length) {
+        next();
+      } else if (repeatMode.value === "single") {
+        // 单曲循环模式下重新播放当前歌曲
+        play(currentSong.value);
+      } else if (repeatMode.value === "all" || repeatMode.value === "random") {
+        // 列表循环或随机播放模式下播放下一首
+        next();
+      } else {
+        // 其他情况停止播放
+        isPlaying.value = false;
+      }
+    };
+
+    if (fmEndedInterceptor) {
+      const handled = fmEndedInterceptor();
+      if (handled === true) return;
+      if (handled && typeof (handled as Promise<boolean>).then === "function") {
+        void (handled as Promise<boolean>).then((tookOver) => {
+          if (!tookOver) runDefaultEnd();
+        });
+        return;
+      }
     }
+
+    runDefaultEnd();
   };
 
   // 销毁播放器实例
@@ -1636,6 +1676,8 @@ export const useAudioStore = defineStore("audio", () => {
     saveState,
     loadState,
     setPlaybackBridge,
+    setFmNextInterceptor,
+    setFmEndedInterceptor,
     beginCommentVoice,
     endCommentVoice,
     cancelCommentVoice,
