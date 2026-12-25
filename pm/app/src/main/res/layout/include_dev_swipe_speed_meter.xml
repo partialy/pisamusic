@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="24dp"
+    android:orientation="vertical">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/dev_swipe_speed_section"
+        android:textAppearance="@style/TextAppearance.Material3.TitleSmall"
+        android:textColor="@color/search_text_primary" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="@string/dev_swipe_speed_hint"
+        android:textColor="@color/search_text_secondary"
+        android:textSize="13sp" />
+
+    <cn.partialy.pm.ui.dev.SwipeSpeedMeterView
+        android:id="@+id/swipeSpeedMeterView"
+        android:layout_width="match_parent"
+        android:layout_height="200dp"
+        android:layout_marginTop="12dp" />
+
+    <TextView
+        android:id="@+id/swipeSpeedResultOutput"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:background="@drawable/bg_fm_hw_panel"
+        android:fontFamily="monospace"
+        android:lineSpacingMultiplier="1.25"
+        android:minHeight="112dp"
+        android:padding="12dp"
+        android:text="@string/dev_swipe_speed_empty_output"
+        android:textColor="@color/search_text_primary"
+        android:textSize="11.5sp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:orientation="horizontal">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnCopyLatestSwipeSpeed"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1.2"
+            android:minHeight="44dp"
+            android:text="@string/dev_swipe_speed_copy_latest" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnCopyAllSwipeSpeed"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="3dp"
+            android:layout_weight="1.15"
+            android:minHeight="44dp"
+            android:text="@string/dev_swipe_speed_copy_all_zero" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnClearSwipeSpeed"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:layout_weight="0.7"
+            android:minHeight="44dp"
+            android:text="@string/dev_swipe_speed_clear" />
+    </LinearLayout>
+</LinearLayout>

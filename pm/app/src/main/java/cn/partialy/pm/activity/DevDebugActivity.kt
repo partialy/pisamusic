@@ -1,5 +1,8 @@
 package cn.partialy.pm.activity
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.os.Bundle
 import androidx.annotation.StringRes
 import androidx.lifecycle.lifecycleScope
@@ -7,6 +10,8 @@ import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import android.view.ViewGroup
 import android.widget.TextView
+import cn.partialy.pm.ui.dev.SwipeSpeedMeterView
+import cn.partialy.pm.ui.dev.SwipeSpeedResult
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
 import cn.partialy.pm.ui.settings.SettingsHeaderController
@@ -54,9 +59,15 @@ class DevDebugActivity : BaseActivity() {
         val btnTestKgUserDetail: MaterialButton = root.findViewById(R.id.btnTestKgUserDetail)
         val btnTestWyAccount: MaterialButton = root.findViewById(R.id.btnTestWyAccount)
         val apiResultOutput: TextView = root.findViewById(R.id.apiResultOutput)
+        val swipeSpeedMeterView: SwipeSpeedMeterView = root.findViewById(R.id.swipeSpeedMeterView)
+        val swipeSpeedResultOutput: TextView = root.findViewById(R.id.swipeSpeedResultOutput)
+        val btnCopyLatestSwipeSpeed: MaterialButton = root.findViewById(R.id.btnCopyLatestSwipeSpeed)
+        val btnCopyAllSwipeSpeed: MaterialButton = root.findViewById(R.id.btnCopyAllSwipeSpeed)
+        val btnClearSwipeSpeed: MaterialButton = root.findViewById(R.id.btnClearSwipeSpeed)
     }
     private var loadingPreviewJob: Job? = null
     private var bannerPreview: cn.partialy.pm.ui.banner.BannerPreviewController? = null
+    private val swipeHistory = ArrayList<SwipeSpeedResult>(MAX_SWIPE_HISTORY)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         binding = DebugViews(layoutInflater.inflate(R.layout.activity_dev_debug_refreshed, null) as ViewGroup)
@@ -72,6 +83,7 @@ class DevDebugActivity : BaseActivity() {
         binding.btnPreviewFullscreenLoading.setOnClickListener { previewLoading(fullscreen = true) }
         bannerPreview = cn.partialy.pm.ui.banner.BannerPreviewController(this, binding.root).also { it.bind(binding.root) }
         setupFeatureGuidePreview()
+        setupSwipeSpeedMeter()
 
         binding.btnShowKgStoreCookie.setOnClickListener {
             showCookieState(
@@ -234,6 +246,60 @@ class DevDebugActivity : BaseActivity() {
         }
     }
 
+    private fun setupSwipeSpeedMeter() {
+        updateSwipeAllButtonText()
+        binding.swipeSpeedMeterView.onLiveUpdate = { liveText ->
+            binding.swipeSpeedResultOutput.text = liveText
+        }
+        binding.swipeSpeedMeterView.onMeasurementCompleted = { result ->
+            if (swipeHistory.size >= MAX_SWIPE_HISTORY) {
+                swipeHistory.removeAt(0)
+            }
+            swipeHistory.add(result)
+            binding.swipeSpeedResultOutput.text = result.formatDisplayText()
+            updateSwipeAllButtonText()
+        }
+        binding.btnCopyLatestSwipeSpeed.setOnClickListener {
+            val latest = swipeHistory.lastOrNull()
+            if (latest == null) {
+                PmMessage.info(this, R.string.dev_swipe_speed_need_swipe)
+                return@setOnClickListener
+            }
+            copyToClipboard("swipe_speed_latest", latest.formatCopyText(swipeHistory.size))
+            PmMessage.success(this, R.string.dev_swipe_speed_copied_latest)
+        }
+        binding.btnCopyAllSwipeSpeed.setOnClickListener {
+            if (swipeHistory.isEmpty()) {
+                PmMessage.info(this, R.string.dev_swipe_speed_need_swipe)
+                return@setOnClickListener
+            }
+            val payload = swipeHistory.mapIndexed { idx, item ->
+                item.formatCopyText(idx + 1)
+            }.joinToString(separator = "\n\n")
+            copyToClipboard("swipe_speed_all", payload)
+            PmMessage.success(this, getString(R.string.dev_swipe_speed_copied_all_fmt, swipeHistory.size))
+        }
+        binding.btnClearSwipeSpeed.setOnClickListener {
+            swipeHistory.clear()
+            binding.swipeSpeedMeterView.clearDisplay()
+            binding.swipeSpeedResultOutput.text = getString(R.string.dev_swipe_speed_empty_output)
+            updateSwipeAllButtonText()
+        }
+    }
+
+    private fun updateSwipeAllButtonText() {
+        binding.btnCopyAllSwipeSpeed.text = if (swipeHistory.isEmpty()) {
+            getString(R.string.dev_swipe_speed_copy_all_zero)
+        } else {
+            getString(R.string.dev_swipe_speed_copy_all_fmt, swipeHistory.size)
+        }
+    }
+
+    private fun copyToClipboard(label: String, text: String) {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+        cm.setPrimaryClip(ClipData.newPlainText(label, text))
+    }
+
     private fun formatHttpResult(r: CookieHttpResult): String = buildString {
         appendLine("HTTP ${r.code}  isSuccessful=${r.isSuccessful}")
         appendLine("--- body ---")
@@ -243,6 +309,10 @@ class DevDebugActivity : BaseActivity() {
             appendLine("--- cookieHeaderForNextRequest ---")
             append(r.cookieHeaderForNextRequest)
         }
+    }
+
+    private companion object {
+        const val MAX_SWIPE_HISTORY = 10
     }
 
 }
