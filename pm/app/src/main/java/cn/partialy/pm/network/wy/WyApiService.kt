@@ -60,6 +60,14 @@ interface WyApiService {
         @Query("limit") limit: Int? = null,
     ): WyPersonalizedNewSongResponse
 
+    @GET("style/song")
+    suspend fun styleSongs(
+        @Query("tagId") tagId: Int = 1000,
+        @Query("cursor") cursor: Int = 0,
+        @Query("size") size: Int = 20,
+        @Query("timestamp") timestamp: Long = System.currentTimeMillis(),
+    ): cn.partialy.pm.network.roam.WyStyleSongResponse
+
     @GET("lyric/new")
     suspend fun lyric(
         @Query("id") id: Long,

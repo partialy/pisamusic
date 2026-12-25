@@ -57,6 +57,8 @@ interface KgApiService {
     @GET("top/card")
     suspend fun getTopCard(
         @Query("card_id") cardId: Int,
+        @Query("timestamp") timestamp: Long? = null,
+        @Header("x-apicache-bypass") bypassCache: String? = null,
     ): TopCardApiResponse
 
     @GET("search")

@@ -96,4 +96,10 @@ interface QqApiService {
         @Query("page") page: Int = 1,
         @Query("num") num: Int = 20,
     ): QqApiResponse<QqRecommendPlaylistData>
+
+    @GET("qq/recommend/get_radar_recommend")
+    suspend fun getRadarRecommend(
+        @Tag runtime: ConfigManager.RuntimeBootstrapState,
+        @Query("page") page: Int = 1,
+    ): QqApiResponse<cn.partialy.pm.network.roam.QqRadarRecommendData>
 }

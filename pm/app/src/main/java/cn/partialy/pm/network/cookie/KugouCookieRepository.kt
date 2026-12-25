@@ -151,9 +151,12 @@ class KugouCookieRepository @Inject constructor(
         extraHeaders = ThirdPartyCookiePolicy.NO_CACHE_HEADERS,
     )
 
-    suspend fun getTopCard(cardId: Int): Result<TopCardApiResponse> = requestJson(
+    suspend fun getTopCard(cardId: Int, timestamp: Long? = null): Result<TopCardApiResponse> = requestJson(
         path = "top/card",
-        params = mapOf("card_id" to cardId.toString()),
+        params = buildMap {
+            put("card_id", cardId.toString())
+            if (timestamp != null) put("timestamp", timestamp.toString())
+        },
         type = TopCardApiResponse::class.java,
     )
 

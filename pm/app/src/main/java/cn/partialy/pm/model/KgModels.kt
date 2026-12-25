@@ -2,8 +2,16 @@ package cn.partialy.pm.model
 
 import com.google.gson.annotations.SerializedName
 import kotlinx.serialization.Serializable
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 // 推荐歌曲相关
+@Serializable
+data class RecommendSingerInfo(
+    val id: Long? = null,
+    val name: String? = null,
+)
+
 @Serializable
 data class RecommendSongInfo(
     val songname: String,
@@ -13,17 +21,38 @@ data class RecommendSongInfo(
     val sourceType: SongType? = null,
     val albumName: String? = null,
     val duration: Int? = null,
+    @SerializedName("mixsongid") val mixsongid: String? = null,
+    @SerializedName("album_name") val rawAlbumName: String? = null,
+    @SerializedName("time_length") val timeLength: Double? = null,
+    @SerializedName("singerinfo") val singerInfo: List<RecommendSingerInfo>? = null,
 ) {
     fun convertToSongInfo(): SongInfo {
         val source = sourceType ?: SongType.KG
+        val resolvedAlbum = albumName?.takeIf(String::isNotBlank)
+            ?: rawAlbumName?.takeIf(String::isNotBlank)
+        val resolvedDuration = duration?.takeIf { it > 0 }
+            ?: timeLength?.takeIf { it > 0.0 }?.roundToInt()
+        val resolvedDurationMs = timeLength?.takeIf { it > 0.0 }?.let { (it * 1000.0).roundToLong() }
+            ?: duration?.takeIf { it > 0 }?.toLong()?.times(1000L)
+        val resolvedArtists = if (source == SongType.KG) {
+            singerInfo.orEmpty()
+                .mapNotNull { ArtistRef.create(SongType.KG, it.id?.toString(), it.name) }
+                .distinctBy { it.key }
+                .takeIf { it.isNotEmpty() }
+        } else {
+            null
+        }
         return SongInfo(
             id = hash,
             type = source,
             name = songname,
             artist = author_name,
             coverUrl = sizable_cover,
-            album = albumName,
-            duration = duration,
+            album = resolvedAlbum,
+            duration = resolvedDuration,
+            durationMs = resolvedDurationMs,
+            kgMixSongId = if (source == SongType.KG) mixsongid?.trim()?.takeIf(String::isNotBlank) else null,
+            artists = resolvedArtists,
         )
     }
 }

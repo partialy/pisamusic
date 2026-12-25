@@ -64,6 +64,11 @@ internal fun SongInfo.qqPlaybackExtra(): Map<String, String>? {
     return merged.takeIf { it.isNotEmpty() }
 }
 
+internal fun normalizeQqPmidToMid(pmid: String?): String? {
+    val clean = pmid?.trim().orEmpty().substringBefore('_')
+    return clean.takeIf(::isValidQqMediaMid)
+}
+
 internal fun buildQqAlbumCoverUrl(albumMid: String?, size: Int = 300): String {
     val cleanMid = albumMid?.trim().orEmpty()
     if (!isValidQqMediaMid(cleanMid)) return ""
@@ -79,4 +84,40 @@ internal fun buildQqAlbumCoverUrl(albumMid: String?, size: Int = 300): String {
         normalizedSize,
         cleanMid,
     )
+}
+
+internal fun buildQqSingerCoverUrl(singerMid: String?, size: Int = 300): String {
+    val cleanMid = singerMid?.trim().orEmpty()
+    if (!isValidQqMediaMid(cleanMid)) return ""
+    val normalizedSize = when (size) {
+        150, 300, 500, 800 -> size
+        else -> 300
+    }
+    return String.format(
+        Locale.ROOT,
+        "https://%s/music/photo_new/T001R%dx%dM000%s.jpg",
+        QQ_COVER_HOST,
+        normalizedSize,
+        normalizedSize,
+        cleanMid,
+    )
+}
+
+/**
+ * 封面优先级：专辑 mid → 剥离后缀的专辑 pmid → 首个有效歌手 mid / 剥离后缀的歌手 pmid。
+ * 注意：pmid 仅用于封面构图，禁止写入取链元数据 album_mid。
+ */
+internal fun resolveQqTrackCoverUrl(
+    album: QqAlbumDto?,
+    singers: List<QqSingerDto>?,
+    size: Int = 300,
+): String {
+    album?.mid?.trim()?.takeIf(::isValidQqMediaMid)?.let { return buildQqAlbumCoverUrl(it, size) }
+    normalizeQqPmidToMid(album?.pmid)?.let { return buildQqAlbumCoverUrl(it, size) }
+    singers.orEmpty().forEach { singer ->
+        val singerMid = singer.mid?.trim()?.takeIf(::isValidQqMediaMid)
+            ?: normalizeQqPmidToMid(singer.pmid)
+        if (singerMid != null) return buildQqSingerCoverUrl(singerMid, size)
+    }
+    return ""
 }
