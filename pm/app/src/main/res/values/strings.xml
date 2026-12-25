@@ -1398,6 +1398,8 @@
     <string name="startup_update_official">官网更新</string>
     <string name="startup_update_skip">稍后再说</string>
     <string name="startup_update_no_notes">暂无更新说明</string>
+    <string name="startup_update_notes_expand">展开全部</string>
+    <string name="startup_update_notes_collapse">收起</string>
     <string name="startup_update_backup_desc">主线路采用海外存储节点，部分用户可能下载较慢。若更新较慢，点击右侧“加速下载”按钮。</string>
     <string name="startup_update_backup_action">加速下载</string>
     <string name="startup_update_backup_confirm_title">加速下载</string>

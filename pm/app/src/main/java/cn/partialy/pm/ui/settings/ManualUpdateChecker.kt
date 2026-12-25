@@ -74,7 +74,8 @@ object ManualUpdateChecker {
             }
             val localVersion = activity.packageManager.getPackageInfo(activity.packageName, 0)
                 .versionName.orEmpty()
-            if (AppVersionComparator.isServerVersionNewer(localVersion, info.latestVersion)) {
+            val serverVersion = info.latestVersion?.trim().orEmpty()
+            if (serverVersion.isNotEmpty() && AppVersionComparator.isServerVersionNewer(localVersion, serverVersion)) {
                 UpdatePresentation(activity, info).show()
             } else {
                 PmMessage.info(activity, R.string.page_update_latest)
@@ -121,9 +122,15 @@ object ManualUpdateChecker {
                 forceUpdate = info.forceUpdate,
                 appName = info.appName,
                 appIconUrl = info.appIconUrl,
-                previewImages = info.previewImages,
+                previewImages = info.safePreviewImages(),
+                skipButtonText = info.skipButtonText,
+                skipButtonColor = info.skipButtonColor,
+                updateButtonText = info.updateButtonText,
+                updateButtonColor = info.updateButtonColor,
+                backupButtonText = info.backupButtonText,
+                backupButtonColor = info.backupButtonColor,
                 backupDownloadAvailable = info.hasBackupDownload(),
-                onUpdateClick = { installer.startDownload(info.downloadUrl) },
+                onUpdateClick = { installer.startDownload(info.downloadUrl.orEmpty()) },
                 onBackupClick = if (info.hasBackupDownload()) {
                     {
                         val config = EntryPointAccessors.fromApplication(
@@ -142,7 +149,7 @@ object ManualUpdateChecker {
         }
 
         private fun openOfficial() {
-            val url = info.officialUrl.trim()
+            val url = info.officialUrl?.trim().orEmpty()
             if (!(url.startsWith("https://") || url.startsWith("http://"))) {
                 PmMessage.error(activity, R.string.startup_official_url_empty)
                 return
