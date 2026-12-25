@@ -162,38 +162,40 @@
             <span>{{ loginTooltip || "切换 / 重新登录" }}</span>
           </n-tooltip>
 
-          <n-popconfirm
-            positive-text="确认退出"
-            negative-text="取消"
-            @positive-click="emit('logout')"
+          <n-button
+            secondary
+            circle
+            size="small"
+            type="error"
+            :disabled="logoutDisabled || loading"
+            title="退出登录"
+            aria-label="退出登录"
+            @click="logoutConfirmVisible = true"
           >
-            <template #trigger>
-              <n-button
-                secondary
-                circle
-                size="small"
-                type="error"
-                :disabled="logoutDisabled || loading"
-                title="退出登录"
-                aria-label="退出登录"
-              >
-                <template #icon>
-                  <n-icon :component="LogOut" :size="14" />
-                </template>
-              </n-button>
+            <template #icon>
+              <n-icon :component="LogOut" :size="14" />
             </template>
-            {{ logoutConfirmText }}
-          </n-popconfirm>
+          </n-button>
         </template>
       </div>
     </div>
   </article>
+  <AppConfirmDialog
+    v-model:show="logoutConfirmVisible"
+    title="退出登录"
+    :content="logoutConfirmText"
+    confirm-text="确认退出"
+    cancel-text="取消"
+    confirm-type="error"
+    @confirm="emit('logout')"
+  />
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
-import { NButton, NIcon, NPopconfirm, NTag, NTooltip } from "naive-ui";
+import { computed, ref } from "vue";
+import { NButton, NIcon, NTag, NTooltip } from "naive-ui";
 import { ArrowLeftRight, LogIn, LogOut, RefreshCw } from "lucide-vue-next";
+import AppConfirmDialog from "@/components/common/AppConfirmDialog.vue";
 
 defineOptions({ name: "ThirdPartyAccountCard" });
 
@@ -245,6 +247,8 @@ const emit = defineEmits<{
   refresh: [];
   logout: [];
 }>();
+
+const logoutConfirmVisible = ref(false);
 
 const isExpired = computed(() => props.hasCookie && props.validity === "expired");
 const isValid = computed(() => props.hasCookie && props.validity === "valid");

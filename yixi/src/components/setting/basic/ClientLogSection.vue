@@ -13,8 +13,8 @@
     </div>
     <div class="tw-flex tw-flex-wrap tw-gap-2 tw-items-center tw-my-3">
       <n-tag size="small" :type="stats?.autoEnabled?'success':'default'">自动上报{{stats?.autoEnabled?'开启':'关闭'}}</n-tag>
-      <n-popconfirm @positive-click="upload"><template #trigger><n-button type="primary" size="small" :disabled="!stats?.manualEnabled||!stats?.eligible||busy">上报</n-button></template>上报本账号符合策略的诊断日志供管理员排查？</n-popconfirm>
-      <n-popconfirm @positive-click="clear"><template #trigger><n-button size="small" :disabled="busy">清理全部</n-button></template>确认清空此设备上的全部诊断日志及待上报记录？</n-popconfirm>
+      <n-button type="primary" size="small" :disabled="!stats?.manualEnabled||!stats?.eligible||busy" @click="uploadConfirmVisible=true">上报</n-button>
+      <n-button size="small" :disabled="busy" @click="clearConfirmVisible=true">清理全部</n-button>
     </div>
     <div v-if="error">{{error}}</div>
     <div v-else-if="!page?.list.length&&!busy" class="tw-py-4">暂无符合条件的日志</div>
@@ -28,11 +28,26 @@
     <ClientLogTraceModal v-model:show="showDetail" :event="selected" :timeline="timeline" :loading="detailBusy" :manual-enabled="!legacy && !!stats?.manualEnabled" @upload="uploadTrace"/>
     <details class="legacy-report"><summary>兼容旧版故障上报</summary><FaultReportSection /></details>
   </SettingSection>
+  <AppConfirmDialog
+    v-model:show="uploadConfirmVisible"
+    content="上报本账号符合策略的诊断日志供管理员排查？"
+    confirm-text="确认"
+    confirm-type="primary"
+    @confirm="upload"
+  />
+  <AppConfirmDialog
+    v-model:show="clearConfirmVisible"
+    content="确认清空此设备上的全部诊断日志及待上报记录？"
+    confirm-text="确认"
+    confirm-type="error"
+    @confirm="clear"
+  />
 </template>
 <script setup lang="ts">
 import {ref,computed,onMounted,onUnmounted} from "vue";
-import {NButton,NTag,NSelect,NInput,NPopconfirm,NPagination} from "naive-ui";
+import {NButton,NTag,NSelect,NInput,NPagination} from "naive-ui";
 import SettingSection from "../SettingSection.vue";
+import AppConfirmDialog from "@/components/common/AppConfirmDialog.vue";
 import ClientLogTraceModal from "./ClientLogTraceModal.vue";
 import FaultReportSection from "./FaultReportSection.vue";
 import {friendlyLogSummary,friendlyLogTitle} from "@/utils/clientLogDisplay";
@@ -40,7 +55,7 @@ import electronAPI from "@/utils/electron";
 import type {ClientLogCategory,ClientLogLevel,ClientLogStats,ClientLogPage,ClientLogRow,ClientLogQuery} from "@/types/clientLogs";
 const legacy=ref(false);
 const stats=ref<ClientLogStats>(),page=ref<ClientLogPage>(),category=ref<ClientLogCategory|"all">("all"),level=ref<ClientLogLevel|"all">("all"),traceId=ref(""),keyword=ref(""),currentPage=ref(1),busy=ref(false),error=ref("");
-const selected=ref<ClientLogRow>(),timeline=ref<ClientLogRow[]>([]),showDetail=ref(false),detailBusy=ref(false);
+const selected=ref<ClientLogRow>(),timeline=ref<ClientLogRow[]>([]),showDetail=ref(false),detailBusy=ref(false),uploadConfirmVisible=ref(false),clearConfirmVisible=ref(false);
 const options=[{label:"全部分类",value:"all"},{label:"网络请求",value:"network"},{label:"代码报错",value:"crash"},{label:"播放错误",value:"playback"},{label:"下载错误",value:"download"}];
 const levels=[{label:"全部级别",value:"all"},...["INFO","WARN","ERROR","FATAL"].map(value=>({label:value,value}))];
 const overview=computed(()=>[{label:"本地日志",value:stats.value?.total??0},{label:legacy.value?"历史未确认":"待上报",value:stats.value?.pending??0},{label:"范围记录占用（估算）",value:((stats.value?.usedBytes??0)/1024).toFixed(1)+" KB"},{label:"诊断库文件体积（全设备）",value:((stats.value?.diskBytes??0)/1024).toFixed(1)+" KB"},{label:"策略版本",value:stats.value?.policyRevision??0}]);

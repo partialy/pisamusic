@@ -41,28 +41,20 @@
             </template>
             资料
           </n-button>
-          <n-popconfirm
-            positive-text="退出登录"
-            negative-text="取消"
-            @positive-click="handleLogout"
+          <n-button
+            secondary
+            circle
+            size="small"
+            type="error"
+            :loading="logoutLoading"
+            title="退出登录"
+            aria-label="退出登录"
+            @click="logoutConfirmVisible = true"
           >
-            <template #trigger>
-              <n-button
-                secondary
-                circle
-                size="small"
-                type="error"
-                :loading="logoutLoading"
-                title="退出登录"
-                aria-label="退出登录"
-              >
-                <template #icon>
-                  <n-icon :component="LogOut" :size="14" />
-                </template>
-              </n-button>
+            <template #icon>
+              <n-icon :component="LogOut" :size="14" />
             </template>
-            退出当前 PisaMusic 账号？本地曲库与三方账号不受影响。
-          </n-popconfirm>
+          </n-button>
         </template>
       </div>
     </div>
@@ -80,16 +72,26 @@
 
     <ImportUnassociatedLibrary :logged-in="isLogin" embedded />
   </SettingSection>
+  <AppConfirmDialog
+    v-model:show="logoutConfirmVisible"
+    title="退出登录"
+    content="退出当前 PisaMusic 账号？本地曲库与三方账号不受影响。"
+    confirm-text="退出登录"
+    cancel-text="取消"
+    confirm-type="error"
+    @confirm="handleLogout"
+  />
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useRouter } from "vue-router";
-import { NAvatar, NButton, NIcon, NPopconfirm, NTag } from "naive-ui";
+import { NAvatar, NButton, NIcon, NTag } from "naive-ui";
 import { ExternalLink, LogIn, LogOut, RefreshCw } from "lucide-vue-next";
 import { storeToRefs } from "pinia";
 import SettingSection from "../SettingSection.vue";
 import ImportUnassociatedLibrary from "./ImportUnassociatedLibrary.vue";
+import AppConfirmDialog from "@/components/common/AppConfirmDialog.vue";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import { useSettingsDialog } from "@/composables/useSettingsDialog";
 import { useUserStore } from "@/store";
@@ -117,6 +119,7 @@ const { closeSettingsDialog } = useSettingsDialog();
 const state = ref<SyncState>({ ...emptyState });
 const loading = ref(false);
 const logoutLoading = ref(false);
+const logoutConfirmVisible = ref(false);
 let stopIdentityListener: (() => void) | null = null;
 let stopSyncListener: (() => void) | null = null;
 

@@ -71,27 +71,19 @@
             </template>
             <span>重新登录</span>
           </n-tooltip>
-          <n-popconfirm
-            positive-text="确认退出"
-            negative-text="取消"
-            @positive-click="remove(account.userid)"
+          <n-button
+            secondary
+            circle
+            size="small"
+            type="error"
+            title="退出账号"
+            aria-label="退出账号"
+            @click="askRemove(account.userid)"
           >
-            <template #trigger>
-              <n-button
-                secondary
-                circle
-                size="small"
-                type="error"
-                title="退出账号"
-                aria-label="退出账号"
-              >
-                <template #icon>
-                  <n-icon :component="LogOut" :size="14" />
-                </template>
-              </n-button>
+            <template #icon>
+              <n-icon :component="LogOut" :size="14" />
             </template>
-            仅删除三方账号副本，不影响 KLAUTO。
-          </n-popconfirm>
+          </n-button>
         </div>
       </div>
     </div>
@@ -101,28 +93,37 @@
     </div>
 
     <p v-if="error" class="kl-error" role="alert">{{ error }}</p>
-
-    <ConceptVipLoginModal
-      :show="loginShow"
-      :target="target"
-      scope="personal"
-      @close="loginShow = false"
-      @completed="loginCompleted"
-    />
-    <KlImportModal
-      :show="importShow"
-      scope="personal"
-      @close="importShow = false"
-      @imported="refresh"
-    />
   </section>
+  <ConceptVipLoginModal
+    :show="loginShow"
+    :target="target"
+    scope="personal"
+    @close="loginShow = false"
+    @completed="loginCompleted"
+  />
+  <KlImportModal
+    :show="importShow"
+    scope="personal"
+    @close="importShow = false"
+    @imported="refresh"
+  />
+  <AppConfirmDialog
+    v-model:show="removeConfirmVisible"
+    title="退出账号"
+    content="仅删除三方账号副本，不影响 KLAUTO。"
+    confirm-text="确认退出"
+    cancel-text="取消"
+    confirm-type="error"
+    @confirm="handleConfirmRemove"
+  />
 </template>
 
 <script setup lang="ts">
 import { onActivated, onMounted, ref } from "vue";
-import { NButton, NIcon, NPopconfirm, NTag, NTooltip } from "naive-ui";
+import { NButton, NIcon, NTag, NTooltip } from "naive-ui";
 import { Download, LogOut, Plus, RefreshCw } from "lucide-vue-next";
 import electronAPI from "@/utils/electron";
+import AppConfirmDialog from "@/components/common/AppConfirmDialog.vue";
 import ConceptVipLoginModal from "@/views/conceptVip/ConceptVipLoginModal.vue";
 import KlImportModal from "@/views/conceptVip/KlImportModal.vue";
 import type { ConceptVipAccountView } from "@/types/conceptVip";
@@ -138,6 +139,8 @@ const loginShow = ref(false);
 const importShow = ref(false);
 const target = ref<string>();
 const error = ref("");
+const removeConfirmVisible = ref(false);
+const pendingRemoveUid = ref("");
 
 function reportExpiredCount() {
   emit("expired-change", accounts.value.filter((a) => a.expired).length);
@@ -166,6 +169,17 @@ function openLogin(uid?: string) {
 function loginCompleted() {
   loginShow.value = false;
   void refresh();
+}
+
+function askRemove(uid: string) {
+  pendingRemoveUid.value = uid;
+  removeConfirmVisible.value = true;
+}
+
+function handleConfirmRemove() {
+  const uid = pendingRemoveUid.value;
+  pendingRemoveUid.value = "";
+  if (uid) void remove(uid);
 }
 
 async function remove(uid: string) {
