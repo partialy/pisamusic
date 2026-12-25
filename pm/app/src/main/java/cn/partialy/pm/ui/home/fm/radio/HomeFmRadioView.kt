@@ -25,6 +25,7 @@ import android.util.AttributeSet
 import android.view.Choreographer
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
+import android.view.VelocityTracker
 import android.view.View
 import androidx.core.content.ContextCompat
 import androidx.media3.common.Player
@@ -113,6 +114,8 @@ class HomeFmRadioView @JvmOverloads constructor(
     private var knobActive: Boolean = false
     private var draggingKnobPointerId: Int = MotionEvent.INVALID_POINTER_ID
     private var lastKnobTouchY: Float = 0f
+    private var lastKnobEventTimeMs: Long = 0L
+    private var knobVelocityTracker: VelocityTracker? = null
     private var pressedHitId: String? = null
 
     private var discAngleDeg: Float = 0f
@@ -327,6 +330,7 @@ class HomeFmRadioView @JvmOverloads constructor(
     override fun onDetachedFromWindow() {
         stopFrameLoop()
         unregisterVolumeReceiver()
+        recycleKnobVelocityTracker()
         cabinetRenderer.release()
         audioEngine?.release()
         audioEngine = null
@@ -691,6 +695,9 @@ class HomeFmRadioView @JvmOverloads constructor(
                     parent?.requestDisallowInterceptTouchEvent(true)
                     draggingKnobPointerId = event.getPointerId(0)
                     lastKnobTouchY = event.y
+                    lastKnobEventTimeMs = event.eventTime
+                    recycleKnobVelocityTracker()
+                    knobVelocityTracker = VelocityTracker.obtain().apply { addMovement(event) }
                     knobActive = true
                     knobPhysics.beginGesture()
                     volumeHighlightUntilMs = SystemClock.elapsedRealtime() + VOLUME_HIGHLIGHT_MS
@@ -708,10 +715,15 @@ class HomeFmRadioView @JvmOverloads constructor(
                     if (idx < 0) return true
                     val curY = event.getY(idx)
                     val dy = curY - lastKnobTouchY
+                    val dtMs = (event.eventTime - lastKnobEventTimeMs).coerceAtLeast(1L)
                     lastKnobTouchY = curY
-                    val frame = knobPhysics.onDragDelta(dy)
+                    lastKnobEventTimeMs = event.eventTime
+                    knobVelocityTracker?.addMovement(event)
+                    knobVelocityTracker?.computeCurrentVelocity(1000)
+                    val vy = knobVelocityTracker?.getYVelocity(draggingKnobPointerId)
+                    val frame = knobPhysics.onDragDelta(dy, dtMs = dtMs, velocityYPxPerSec = vy)
                     knobScrollPx += frame.scrollDeltaPx
-                    frame.events.forEach(::handleKnobEvent)
+                    handleKnobFrameEvents(frame.events)
                     volumeHighlightUntilMs = SystemClock.elapsedRealtime() + VOLUME_HIGHLIGHT_MS
                     invalidate()
                     scheduleFrameIfNeeded(SystemClock.elapsedRealtime())
@@ -724,6 +736,7 @@ class HomeFmRadioView @JvmOverloads constructor(
                     val wasTap = knobPhysics.endGesture()
                     draggingKnobPointerId = MotionEvent.INVALID_POINTER_ID
                     knobActive = false
+                    recycleKnobVelocityTracker()
                     parent?.requestDisallowInterceptTouchEvent(false)
                     if (wasTap) listener?.onKnobTapHint()
                     invalidate()
@@ -744,6 +757,7 @@ class HomeFmRadioView @JvmOverloads constructor(
                     knobPhysics.endGesture()
                     draggingKnobPointerId = MotionEvent.INVALID_POINTER_ID
                     knobActive = false
+                    recycleKnobVelocityTracker()
                     parent?.requestDisallowInterceptTouchEvent(false)
                 }
                 invalidate()
@@ -753,21 +767,42 @@ class HomeFmRadioView @JvmOverloads constructor(
         return super.onTouchEvent(event)
     }
 
-    private fun handleKnobEvent(event: KnobStepEvent) {
-        when (event) {
-            KnobStepEvent.StepUp -> adjustSystemVolume(AudioManager.ADJUST_RAISE, FmRadioKnobAudioEngine.ClickType.UP)
-            KnobStepEvent.StepDown -> adjustSystemVolume(AudioManager.ADJUST_LOWER, FmRadioKnobAudioEngine.ClickType.DOWN)
-            KnobStepEvent.LimitReached -> {
-                audioEngine?.play(FmRadioKnobAudioEngine.ClickType.LIMIT)
-                performLimitHaptic()
+    private fun handleKnobFrameEvents(events: List<KnobStepEvent>) {
+        if (events.isEmpty()) return
+        var upCount = 0
+        var downCount = 0
+        var limitHit = false
+        for (event in events) {
+            when (event) {
+                KnobStepEvent.StepUp -> upCount += 1
+                KnobStepEvent.StepDown -> downCount += 1
+                KnobStepEvent.LimitReached -> limitHit = true
             }
+        }
+        if (upCount > 0 || downCount > 0) {
+            val netSteps = upCount - downCount
+            if (netSteps > 0) {
+                adjustSystemVolumeSteps(AudioManager.ADJUST_RAISE, netSteps, FmRadioKnobAudioEngine.ClickType.UP)
+            } else if (netSteps < 0) {
+                adjustSystemVolumeSteps(AudioManager.ADJUST_LOWER, -netSteps, FmRadioKnobAudioEngine.ClickType.DOWN)
+            }
+        }
+        if (limitHit) {
+            audioEngine?.play(FmRadioKnobAudioEngine.ClickType.LIMIT)
+            performLimitHaptic()
         }
     }
 
-    private fun adjustSystemVolume(direction: Int, clickType: FmRadioKnobAudioEngine.ClickType) {
+    private fun adjustSystemVolumeSteps(
+        direction: Int,
+        steps: Int,
+        clickType: FmRadioKnobAudioEngine.ClickType,
+    ) {
         val before = runCatching { audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) }.getOrDefault(volume)
         // flags = 0：不弹出系统原生音量条遮挡收音机界面
-        runCatching { audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, 0) }
+        repeat(steps.coerceAtLeast(1)) {
+            runCatching { audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, 0) }
+        }
         val after = runCatching { audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) }.getOrDefault(before)
         volume = after
         volumeMax = runCatching { audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC) }.getOrDefault(volumeMax).coerceAtLeast(1)
@@ -779,6 +814,11 @@ class HomeFmRadioView @JvmOverloads constructor(
             audioEngine?.play(clickType)
             performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
         }
+    }
+
+    private fun recycleKnobVelocityTracker() {
+        knobVelocityTracker?.recycle()
+        knobVelocityTracker = null
     }
 
     private fun performLimitHaptic() {
