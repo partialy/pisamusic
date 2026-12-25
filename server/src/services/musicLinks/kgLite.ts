@@ -3,26 +3,27 @@ import { defaultMusicLinkCache } from "../../config/musicSources";
 import { getPlaybackQualityPolicy } from "../../config/playbackQualityPolicy";
 import { getAppDb } from "../../db/appDb";
 import { recordContributionUsage } from "../../db/musicContributionRewardStore";
-import { fetchManagedMusicLink } from "../musicCredentials/managedLink";
 import { readAppConfig, type BootstrapConfig } from "../../db/configStore";
 import { readStoredMusicSources } from "../../db/system/musicSourcesStore";
 import type { GatewaySignConfig } from "../gatewaySigner";
 import { publicProxyBody, requestProxyJson } from "../musicProxy/request";
 import {
-  combineMusicLinkRequests, deleteLocalMusicLinksBySource, readHotMusicLink, recordCacheTier, removeHotMusicLink,
-  withMusicLinkRefreshLock, writeHotMusicLink,
+  assertMusicLinkRefreshLease, combineMusicLinkRequests, deleteLocalMusicLinksBySource, getLocalMusicLinkRevision,
+  readHotMusicLink, recordCacheTier, removeHotMusicLink, withMusicLinkRefreshLock, writeHotMusicLink,
 } from "./cache";
 import { musicLinkTtl, remainingMusicLinkTtl } from "./cachePolicy";
 import {
-  buildKgLiteLinkTarget, buildKgLiteRegistrationTarget, classifyKgLiteFailure, detectKgLiteActualQuality,
+  buildKgLiteRegistrationTarget, classifyKgLiteFailure, detectKgLiteActualQuality,
   extractKgLiteExpiry, extractKgLiteMediaUrl, isKgLiteFullMedia, KG_LITE_QUALITY_RANK_MAP, planKgLiteCandidates,
   resolveKgLiteAllowedTiers, resolveKgLiteServiceBase, type KgLiteFailure,
 } from "./kgLiteProtocol";
 import { clearKgDfidMemoryCache, resolveKgDfid } from "./kgRegistration";
 import { probeMusicMediaWithPolicy, trustedMusicMediaUrl } from "./mediaProbe";
+import { executeOriginMusicLink, finalizeCredentialAttempt, mergeOriginTrace } from "./origin";
 import { recordMusicLinkStats } from "./stats";
 import { LinkOperationTrace, type MusicLinkTrace } from "./trace";
-import { MusicLinkError, type LinkPurpose, type MusicLinkEntry, type MusicLinkRequest, type MusicLinkResponse } from "./types";
+import { MusicLinkError, type LinkPurpose, type MusicLinkEntry, type MusicLinkRequest, type MusicLinkResponse, type OriginFetchResult } from "./types";
+import { assertControl } from "../nodes/controlState";
 
 export * from "./kgLiteProtocol";
 
@@ -88,7 +89,13 @@ export async function resolveKgLiteLink(
   request: MusicLinkRequest,
   vip: boolean,
   trace?: MusicLinkTrace,
-  options?: { fetcher?: typeof fetch; purpose?: LinkPurpose; contribution?: { durationMs?: number | null } },
+  options?: {
+    fetcher?: typeof fetch;
+    purpose?: LinkPurpose;
+    contribution?: { durationMs?: number | null };
+    epoch?: string;
+    fetchOrigin?: (request: MusicLinkRequest, op: LinkOperationTrace) => Promise<OriginFetchResult>;
+  },
 ): Promise<MusicLinkResponse & { probed?: boolean }> {
   const [{ bootstrap }, config] = await Promise.all([readAppConfig(), readStoredMusicSources(getAppDb())]);
   const purpose = options?.purpose ?? "play";
@@ -100,6 +107,7 @@ export async function resolveKgLiteLink(
   if (!signing?.secret) throw new MusicLinkError(503, "音源签名未配置");
   const base = resolveKgLiteServiceBase(bootstrap);
   const revision = getKgLiteRuntimeRevision();
+  const startCacheRevision = getLocalMusicLinkRevision();
   const policy = config?.linkCache ?? defaultMusicLinkCache();
   const ttl = musicLinkTtl("kg-lite", policy);
   const probeEnabled = policy.probeEnabled !== false;
@@ -136,7 +144,10 @@ export async function resolveKgLiteLink(
 
     const outcome = await combineMusicLinkRequests(cacheKey, async () => {
       let hotTier: "redis" | "memory" = "memory";
-      const cached = await readHotMusicLink(cacheKey, value => { hotTier = value; });
+      const cached = await readHotMusicLink(cacheKey, value => { hotTier = value; }, {
+        epoch: options?.epoch,
+        populateTtl: entry => remainingMusicLinkTtl(entry, ttl),
+      });
       if (cached && remainingMusicLinkTtl(cached, ttl) > 0) {
         op.add("cache_lookup", { tier: hotTier, hit: true });
         op.cacheStatus = hotTier;
@@ -157,9 +168,14 @@ export async function resolveKgLiteLink(
           throw new MusicLinkError(503, "酷狗概念版配置已更新，请重试");
         }
         let refreshedTier: "redis" | "memory" = "memory";
-        const updated = await readHotMusicLink(cacheKey, value => { refreshedTier = value; });
+        const updated = await readHotMusicLink(cacheKey, value => { refreshedTier = value; }, {
+          epoch: options?.epoch,
+          populateTtl: entry => remainingMusicLinkTtl(entry, ttl),
+        });
         if (updated && updated.version !== cached?.version && remainingMusicLinkTtl(updated, ttl) > 0) {
           if (await probeKgLiteEntry(updated, probeEnabled, op)) {
+            await assertMusicLinkRefreshLease();
+            if (process.env.SERVER_ROLE === "master") await assertControl(options?.epoch);
             op.cacheHitNoCredential = true;
             recordCacheTier(refreshedTier);
             return { ok: true as const, response: updated, effectiveQuality: tier.key, actualValue: tier.value, hit: false, probed: probeEnabled };
@@ -170,18 +186,15 @@ export async function resolveKgLiteLink(
         recordCacheTier("origin");
         op.cacheStatus = "origin";
         op.errorStage = "upstream";
-        const target = buildKgLiteLinkTarget(candidateReq, bootstrap);
-        const start = Date.now();
-        const rawReply = await fetchManagedMusicLink(getAppDb(), "kg-lite", target.url, signing, options?.fetcher, undefined,
-          {method:"GET",deferSuccess:true}, event => {
-            op.recordCredential(event.credentialId);
-            op.add("credential", event);
-          });
+        const origin = options?.fetchOrigin
+          ? await options.fetchOrigin(candidateReq, op)
+          : await executeOriginMusicLink(candidateReq, { purpose, fetcher: options?.fetcher });
+        mergeOriginTrace(op, origin.events, origin.credentialIds);
+        const rawReply = origin.response;
         let credentialSuccess = false;
         try {
         const cleanBody = publicProxyBody(rawReply.body);
-        op.captureResponse(rawReply.rawBody ?? rawReply.body, target.url.href);
-        op.add("upstream", { status: rawReply.status, durationMs: Date.now() - start, credentialId: rawReply.credentialId ?? null, host: target.url.hostname });
+        op.captureResponse(rawReply.rawBody ?? rawReply.body, origin.requestUrl ?? base.href);
 
         const mediaUrl = rawReply.status >= 200 && rawReply.status < 300 ? extractKgLiteMediaUrl(cleanBody) : undefined;
         if (!mediaUrl) {
@@ -246,18 +259,22 @@ export async function resolveKgLiteLink(
         const writeKey = actualValue === tier.value
           ? cacheKey
           : kgLiteLinkCacheKey(base.href, request.id, actualValue, request.extra, signing, revision, purpose);
+        await assertMusicLinkRefreshLease();
+        if (process.env.SERVER_ROLE === "master") await assertControl(options?.epoch);
         if (options?.contribution && rawReply.status === 200 && rawReply.contributionUsage &&
             isKgLiteFullMedia(cleanBody, mediaUrl, options.contribution.durationMs ?? request.durationMs)) {
-          await recordContributionUsage(getAppDb(),entry.version,rawReply.contributionUsage);
+          await recordContributionUsage(getAppDb(), entry.version, rawReply.contributionUsage);
         }
-        await writeHotMusicLink(writeKey, entry, remainingMusicLinkTtl(entry, ttl));
+        await assertMusicLinkRefreshLease();
+        if (process.env.SERVER_ROLE === "master") await assertControl(options?.epoch);
+        await writeHotMusicLink(writeKey, entry, remainingMusicLinkTtl(entry, ttl), { epoch: options?.epoch, revision: startCacheRevision });
         credentialSuccess = rawReply.status === 200;
         op.add("cache_write", { status: "attempted", persistent: false, quality: actualKey });
         op.url = mediaUrl;
         op.errorStage = null;
         op.errorCode = null;
         return { ok: true as const, response: entry, effectiveQuality: actualKey, actualValue, writeKey, hit: false, probed: shouldProbe && probeEnabled };
-        } finally { await rawReply.completeCredentialAttempt?.(credentialSuccess); }
+        } finally { await finalizeCredentialAttempt(rawReply, credentialSuccess); }
       });
     }, op, (shared, joined) => trace?.operation(shared, cacheKey, joined));
 
