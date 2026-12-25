@@ -1710,6 +1710,26 @@ type ElectronIpcApi = {
     recordId: string,
   ) => Promise<import("./audioMatch").AudioMatchHistoryItem[]>;
   clearAudioMatchHistory: () => Promise<import("./audioMatch").AudioMatchHistoryItem[]>;
+  fmGetKgScenes: () => Promise<import("./fm").KgConceptSceneDto[]>;
+  fmGetKgSceneSongs: (tagId: number) => Promise<import("./song").Song[]>;
+  fmGetKgCatalog: (forceRefresh?: boolean) => Promise<import("./fm").KgFmCatalogDto>;
+  fmGetKgStationSongs: (payload: {
+    fmId: string;
+    fmType?: number;
+    offset?: number;
+    size?: number;
+  }) => Promise<import("./fm").KgStationSongsPageDto>;
+  fmGetWyPersonal: (payload: {
+    mode: import("./fm").WyFmMoodKey | "SCENE_RCMD";
+    submode?: import("./fm").WyFmSceneKey;
+  }) => Promise<import("./song").Song[]>;
+  fmGetWySportBpm: (bpm: number) => Promise<import("./song").Song[]>;
+  fmGetWyStyleConfigs: () => Promise<import("./fm").WyDailyStyleDimDto[]>;
+  fmGetWyStyleSongs: (tagId: number) => Promise<import("./song").Song[]>;
+  fmGetQqGuess: () => Promise<import("./song").Song[]>;
+  fmGetQqSimilar: (
+    seedSong: import("./song").Song,
+  ) => Promise<import("./fm").QqSimilarBundleDto>;
 };
 
 declare global {
