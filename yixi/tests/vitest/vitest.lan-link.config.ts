@@ -4,11 +4,11 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   resolve: {
     alias: {
-      "@": resolve(__dirname, "src"),
+      "@": resolve(__dirname, "../../src"),
     },
   },
   test: {
-    include: ["src/theme/**/*.test.ts"],
     environment: "node",
+    include: ["electron/lanLink/**/*.test.ts", "src/utils/lanLink/**/*.test.ts"],
   },
 });

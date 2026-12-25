@@ -17,10 +17,10 @@
 
 ## 主题架构与语义化 Token 规则补充
 
-- 主题分类以[主题规范](../THEME.md)及 `src/theme/resolveThemeProfile.ts` 为准，包含颜色、图片、焕新。
+- 主题分类以[主题规范](THEME.md)及 `src/theme/resolveThemeProfile.ts` 为准，包含颜色、图片、焕新。
 - 组件样式禁止使用 `.is-image-mode` 类或 `[data-bg-mode]` 选择器分支；组件样式一律仅依赖语义化 CSS 变量（`--surface-*`, `--border-*`, `--text-*`, `--shadow-*`, `--glass-*`, `--app-bg-*`）。
 - 壁纸主色（accent）只用于文字高亮（`--text-accent`）、选中指示条与当前播放动画等点睛交互，严禁用于面板或行大面积底色。
-- 主题详细契约、Token 规范与架构测试见 `yixi/THEME.md`。静态架构守护测试通过 `pnpm --dir yixi test:theme` 执行。
+- 主题详细契约、Token 规范与架构测试见 `yixi/agents/THEME.md`。静态架构守护测试通过 `pnpm --dir yixi test:theme` 执行。
 
 ## 关于页、协议与反馈规则补充
 
@@ -99,7 +99,7 @@
 
 ## 背景模式与主题自适应规则补充
 
-- 外观保存在 SQLite settings 的 `app-theme`，运行时模式见[主题规范](../THEME.md)。
+- 外观保存在 SQLite settings 的 `app-theme`，运行时模式见[主题规范](THEME.md)。
 - 图片模式下支持 App 预置图片与本地自定义图片上传；背景模糊程度支持 0-100 调节并映射为底层高斯模糊滤镜；背景亮度支持 0-100% 调节（`themeStore.backgroundBrightness`），映射为 `--app-bg-brightness` 并作用于 `App.vue` 全屏滤镜。
 - 全屏背景层统一挂载在 `App.vue` 最外层容器（`position: fixed; inset: -24px;`），使得整个视口（包含底部 80px 的播放器 PlayerBar）共享底层唯一图片；图片模式下 PlayerBar 与主要页面层级背景保持透明（`background: transparent !important; backdrop-filter: none; box-shadow: none;`），消除割裂的独立色块。
 - 图片模式下文字、图标与悬浮颜色根据背景图片自动派生：通过离屏 Canvas 采样整图平均感知亮度（ITU-R BT.709 权重公式）与色彩通道，以阈值 165 区分深色与浅色背景。深色背景派生高级软白文字（`rgba(255, 255, 255, 0.90)`，避免 100% 刺眼死白）与半透明微亮光晕悬浮（`color-mix(in srgb, var(--color-primary) 12%, rgba(255, 255, 255, 0.08))`，壁纸通透呈现，杜绝死板黑块）；浅色背景派生柔和深炭文字（`rgba(28, 33, 44, 0.88)`，避免生硬死黑）与半透明柔和微暗悬浮（`color-mix(in srgb, var(--color-primary) 10%, rgba(0, 0, 0, 0.05))`，避免死白与黑斑）。全部悬浮配合 0.18s 平滑渐变过渡。
@@ -163,7 +163,7 @@
 
 ## 公共组件索引
 
-新增或重构组件前，先阅读 [components.md](../components.md)，优先复用通用组件，并遵循设置注册、主题变量与安全 IPC 约束。新增可复用组件时同步更新索引。
+新增或重构组件前，先阅读 [components.md](components.md)，优先复用通用组件，并遵循设置注册、主题变量与安全 IPC 约束。新增可复用组件时同步更新索引。
 
 ## 原生兑换码中心 V1（2026-12-10）
 

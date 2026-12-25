@@ -1,6 +1,6 @@
 # Pisa Music桌面端维护入口
 
-继承[根规范](../AGENTS.md)。按任务查[跨模块契约](../agents/CROSS_MODULE.md)、[主题规范](THEME.md)和[组件索引](components.md)。源码路径相对 `yixi/`。
+继承[根规范](../AGENTS.md)。按任务查[跨模块契约](../agents/CROSS_MODULE.md)、[主题规范](agents/THEME.md)和[组件索引](agents/components.md)。源码路径相对 `yixi/`。
 
 ## 强制边界
 
@@ -15,7 +15,7 @@
 ## 构建与验证
 
 - 从根目录执行 `pnpm --dir yixi dev`、`pnpm --dir yixi build`。`build:t` 包含类型检查，Windows 打包用 `build:win` 和 `verify:asar`。
-- 专项见 [package.json](package.json)。同步、IM、公共缓存分别用 `test:sync`、`test:im`、`test:request-cache`。
+- 专项见 [package.json](package.json)。Vitest 配置集中在 `tests/vitest/`，新增专项沿用该目录，测试源码随对应业务模块维护。同步、IM、公共缓存分别用 `test:sync`、`test:im`、`test:request-cache`。
 
 ## 按任务阅读
 
