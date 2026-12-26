@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.LinearLayout
 import androidx.core.os.bundleOf
 import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
@@ -100,6 +101,7 @@ class HomeFmFragment : Fragment() {
         loadedCoverKey = null
         _binding?.fmRadioView?.setHostActive(false)
         _binding?.fmRadioView?.setListener(null)
+        consoleBinder?.dispose()
         consoleBinder = null
         super.onDestroyView()
         _binding = null
@@ -242,6 +244,16 @@ class HomeFmFragment : Fragment() {
         val topExtraPx = (8f * density).roundToInt()
         val baseHPx = (15f * density).roundToInt()
         val fallbackBottomPx = (128f * density).roundToInt()
+        val contentHorizontalPadding = if (pageSource == FmSource.K) 0 else baseHPx
+        if (pageSource == FmSource.K) {
+            binding.fmContentContainer.updatePadding(left = 0, right = 0)
+            listOf(binding.fmRadioStage, binding.fmUnavailableHint).forEach { view ->
+                view.updateLayoutParams<LinearLayout.LayoutParams> {
+                    marginStart = baseHPx
+                    marginEnd = baseHPx
+                }
+            }
+        }
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
@@ -256,7 +268,10 @@ class HomeFmFragment : Fragment() {
                 }
                 launch {
                     host.horizontalSafeInsetFlow.collectLatest { (left, right) ->
-                        binding.fmContentContainer.updatePadding(left = baseHPx + left, right = baseHPx + right)
+                        binding.fmContentContainer.updatePadding(
+                            left = contentHorizontalPadding + left,
+                            right = contentHorizontalPadding + right,
+                        )
                     }
                 }
                 launch {

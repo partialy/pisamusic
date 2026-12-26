@@ -35,6 +35,12 @@
 - 「动态边缘高光」由 `SettingsPrefs.isBottomNavLiquidSensorHighlightEnabled` 控制（默认开启），外观设置与导航栏设置双入口联动，仅单/双岛 + 液态玻璃 + API 33+ 可用。`PmGlassLightController` 以引用计数共享重力传感器，仅首页前台可见时注册；切后台、省电模式或系统关闭动画时自动停用并回归默认对角光源。
 - 验收时检查两处入口的选择同步、动态边缘高光开关、浅深色、单岛与双岛、单岛穿越中央封面、经典通栏、快速滚动、播放页转场及 Android 13 以下降级。底栏材质改动使用同设备、同页面及固定光源的原始 PNG 对比弧顶接缝、背景细节和选中态边缘，并实机检查拖动形变与松手回弹。
 
+## FM 控制台
+
+- K 源场景波段使用 `HomeFmKgConsoleBinder` 和 `item_fm_k_scene.xml`，手机竖屏三列，每个场景按主题展示上游 `home_icon_url` / `home_icon_dark_url`，独立 `icon_url` 位于右下角。缺素材时显示本地文字和图标，选中态蓝色描边。
+- 精选频道复用 `HomeHorizontalStripRecyclerView`、首页推荐歌单行数及卡宽规则。方形封面、下方频道名，条带延伸至窗口安全边缘，展示完整推荐目录。
+- 分类电台复用文字 Tab 动画 `PmAnimatedTextTabs` 与内部 `ViewPager2`，每个分类完整展示双列无框频道列表，大窗口增加列数。按分类条目数计算分页高度，纵滑由外部 `NestedScrollView` 处理。`FmCategoryGestureHost` 将分类区横滑留在内部分页，即使到达首尾也不触发顶层音源切换。验证标签点击、双向滑动、长短分类切换、纵滑到底和音源 Tab 横滑。
+
 ## 原生快捷动作 V2（2026-12-13）
 
 - 快捷动作模块位于 `pm/app/src/main/java/cn/partialy/pm/action/`：`PmActionSchema.kt` 由 `shared/pm-action/generate.mjs` 生成，`PmActionProtocol.kt` 校验 `paramConstraints` 与 `valuePlatforms`，`PmActionRegistry.kt` 统一收口 `supports()` 与 `execute()`，杜绝声明支持但无运行态实现。

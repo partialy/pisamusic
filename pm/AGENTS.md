@@ -8,6 +8,7 @@
 - 听歌识曲历史在同一 Activity 内切换，最近识别预览沿用列表滑动过渡，其他识曲状态直接切换。历史页的返回键和右上角历史按钮均回到当前识曲会话，重新识别先清除上一轮结果并进入新会话。入口见 `app/src/main/java/cn/partialy/pm/recognition/` 下的 `SongRecognitionActivity.kt` 和 `SongRecognitionSessionManager.kt`。
 - 听歌识曲采用进程级会话管理器独立调度 Y/K 请求，复用[双源识曲调度](../server/apidoc/audio/match.md#调度与上游细节)。`PcmAudioRecorder.kt` 最多缓存 15 秒音频，截止时取消在途协程并释放录音。
 - 首页「底栏效果」在外观设置和导航栏设置中共用 `SettingsPrefs.BottomNavEffect`。单岛、双岛底盘与选中水滴共用玻璃轮廓及交互态高光，底栏专用材质通过 `PmFeatheredGlassView` 显式启用。导航玻璃层的按压与跟手位移由底栏弹簧驱动。兼容、采样及验收规则见[底栏效果](agents/UI.md#底栏效果)。
+- FM 的 K 源采用日夜场景小卡、精选横滑以及完整分类分页。分类区横滑由内部 ViewPager2 消费，纵滑继续由 FM 整页承接。实现与验收见 [FM 控制台](agents/UI.md#fm-控制台)。
 - 大屏横屏歌单及歌手详情、搜索、云盘投稿、「我的」资产入口和侧栏原生页面复用[透明 Activity 抽屉](agents/UI.md#大屏横屏页面抽屉)，首页保持全宽。适配新入口时先确认 Activity Embedding 规则和原页面生命周期。
 - 首页、「我的」、云盘、设置和横屏播放器按实际窗口调整布局。新增大屏布局时复用[大屏布局规则](agents/UI.md#大屏布局)。- 使用统一轻提示、品牌加载和输入法避让。短表单整卡移动，长表单只压缩正文，小屏、横屏、大字体时确认按钮保持可达。
 - 下载、播放和同步走现有仓库，异步结果校验账号和代次。媒体路径、临时授权和本机文件引用留在对应私有作用域。

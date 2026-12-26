@@ -67,6 +67,9 @@ data class KgConceptScene(
     val name: String,
     val tagId: Int,
     val freqMHz: Float,
+    val iconUrl: String? = null,
+    val homeIconUrl: String? = null,
+    val homeIconDarkUrl: String? = null,
 ) {
     companion object {
         val FALLBACK_SCENES: List<KgConceptScene> = listOf(

@@ -510,7 +510,7 @@
                 app:chipSpacingVertical="8dp" />
         </LinearLayout>
 
-        <!-- ==================== K 控制台：9 场景 + 精选海报 + 14 类双列电台 ==================== -->
+        <!-- ==================== K 控制台：场景卡片 + 精选横滑 + 分类分页 ==================== -->
         <LinearLayout
             android:id="@+id/fmPaneK"
             android:layout_width="match_parent"
@@ -522,6 +522,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="8dp"
+                android:paddingHorizontal="15dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -537,28 +538,24 @@
                     android:layout_marginStart="7dp"
                     android:text="@string/fm_section_scene_band"
                     android:textColor="@color/mine_refreshed_text_primary"
-                    android:textSize="14.5sp"
+                    android:textSize="16sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
-            <HorizontalScrollView
+            <LinearLayout
+                android:id="@+id/fmKSceneRow"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:scrollbars="none">
+                android:orientation="vertical"
+                android:paddingHorizontal="15dp" />
 
-                <LinearLayout
-                    android:id="@+id/fmKSceneRow"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:paddingVertical="2dp" />
-            </HorizontalScrollView>
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
                 android:layout_marginBottom="8dp"
+                android:paddingHorizontal="15dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -574,28 +571,26 @@
                     android:layout_marginStart="7dp"
                     android:text="@string/fm_section_featured_stations"
                     android:textColor="@color/mine_refreshed_text_primary"
-                    android:textSize="14.5sp"
+                    android:textSize="16sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
-            <HorizontalScrollView
+            <cn.partialy.pm.ui.home.HomeHorizontalStripRecyclerView
+                android:id="@+id/fmKFeaturedRow"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:scrollbars="none">
-
-                <LinearLayout
-                    android:id="@+id/fmKFeaturedRow"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:paddingVertical="2dp" />
-            </HorizontalScrollView>
+                android:layout_height="@dimen/home_recommend_playlist_rv_height"
+                android:clipToPadding="false"
+                android:nestedScrollingEnabled="false"
+                android:overScrollMode="never"
+                android:paddingStart="15dp"
+                android:paddingEnd="8dp" />
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
                 android:layout_marginBottom="8dp"
+                android:paddingHorizontal="15dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -611,29 +606,43 @@
                     android:layout_marginStart="7dp"
                     android:text="@string/fm_section_category_stations"
                     android:textColor="@color/mine_refreshed_text_primary"
-                    android:textSize="14.5sp"
+                    android:textSize="16sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
-            <HorizontalScrollView
+            <cn.partialy.pm.ui.home.fm.FmCategoryGestureHost
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="10dp"
-                android:scrollbars="none">
-
+                android:layout_height="wrap_content">
                 <LinearLayout
-                    android:id="@+id/fmKCategoryRow"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:paddingVertical="2dp" />
-            </HorizontalScrollView>
+                    android:orientation="vertical">
 
-            <LinearLayout
-                android:id="@+id/fmKStationGrid"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical" />
+                    <HorizontalScrollView
+                        android:id="@+id/fmKCategoryScroll"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="5dp"
+                        android:clipToPadding="false"
+                        android:paddingStart="15dp"
+                        android:paddingEnd="8dp"
+                        android:scrollbars="none">
+
+                        <LinearLayout
+                            android:id="@+id/fmKCategoryRow"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal" />
+                    </HorizontalScrollView>
+
+                    <androidx.viewpager2.widget.ViewPager2
+                        android:id="@+id/fmKStationPager"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:orientation="horizontal"
+                        android:saveEnabled="false" />
+                </LinearLayout>
+            </cn.partialy.pm.ui.home.fm.FmCategoryGestureHost>
         </LinearLayout>
 
         <!-- ==================== Q 控制台：5 种子胶囊 + 推荐理由 + 相似曲目 ==================== -->

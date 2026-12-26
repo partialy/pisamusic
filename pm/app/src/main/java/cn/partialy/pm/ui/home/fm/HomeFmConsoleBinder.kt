@@ -7,7 +7,6 @@ import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.widget.ImageView
-import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.core.content.ContextCompat
@@ -19,7 +18,6 @@ import cn.partialy.pm.network.fm.FmSource
 import cn.partialy.pm.network.fm.KgFmStation
 import cn.partialy.pm.network.fm.WyDailyStyleTag
 import cn.partialy.pm.network.fm.WyFmScene
-import cn.partialy.pm.utils.SongCoverUrl
 import coil.load
 import com.google.android.material.chip.Chip
 import kotlin.math.roundToInt
@@ -27,7 +25,7 @@ import kotlin.math.roundToInt
 /**
  * 首页 FM 下方三源硬件质感控制台绑定器：
  * - Y：3 场景按键（内凹图标井 + LED 灯）+ 100–180 BPM 推子 + 每日风格；
- * - K：9 场景波段胶囊 + 精选频道海报横滑卡 + 14 类双列电台卡；
+ * - K：场景卡片 + 精选频道横滑 + 分类分页；
  * - Q：猜你喜欢 5 种子圆封胶囊 + 推荐理由徽章 + 相似曲目一键漫游。
  */
 internal class HomeFmConsoleBinder(
@@ -50,9 +48,7 @@ internal class HomeFmConsoleBinder(
     private val density = context.resources.displayMetrics.density
 
     private var lastYStyleKey = ""
-    private var lastKSceneKey = ""
-    private var lastKFeaturedKey = ""
-    private var lastKCatKey = ""
+    private var kgConsoleBinder: HomeFmKgConsoleBinder? = null
     private var lastQSeedKey = ""
     private var lastQSimilarKey = ""
 
@@ -77,9 +73,6 @@ internal class HomeFmConsoleBinder(
         disallowParentPagerIntercept(binding.fmYBpmSeekBar)
         listOf(
             binding.fmYStyleDimsRow.parent as? View,
-            binding.fmKSceneRow.parent as? View,
-            binding.fmKFeaturedRow.parent as? View,
-            binding.fmKCategoryRow.parent as? View,
             binding.fmQSeedRow.parent as? View,
         ).forEach { it?.let(::disallowParentPagerIntercept) }
     }
@@ -230,105 +223,18 @@ internal class HomeFmConsoleBinder(
     }
 
     private fun renderK(state: HomeFmUiState) {
-        val kPrimary = ContextCompat.getColor(context, R.color.fm_k_primary)
-        val kLight = ContextCompat.getColor(context, R.color.fm_k_light)
-        val kSoft = ContextCompat.getColor(context, R.color.fm_k_soft)
-        val kBorder = ContextCompat.getColor(context, R.color.fm_k_border)
-
-        val sceneKey = "${state.kCatalog.scenes.size}:${state.kSelectedSceneIndex}:${state.kActiveStation?.fmId}"
-        if (sceneKey != lastKSceneKey) {
-            lastKSceneKey = sceneKey
-            binding.fmKSceneRow.removeAllViews()
-            state.kCatalog.scenes.forEachIndexed { idx, scene ->
-                val chip = inflater.inflate(R.layout.item_fm_chip, binding.fmKSceneRow, false) as TextView
-                chip.text = scene.name
-                val active = state.kActiveStation == null && state.kSelectedSceneIndex == idx
-                applyCapsuleActiveStyle(chip, active, kLight, kPrimary)
-                chip.setOnClickListener { onKSceneClick(idx) }
-                binding.fmKSceneRow.addView(chip)
-            }
-        }
-
-        val featuredKey = "${state.kCatalog.recommended.size}:${state.kCatalog.recommended.firstOrNull()?.fmId}"
-        if (featuredKey != lastKFeaturedKey) {
-            lastKFeaturedKey = featuredKey
-            binding.fmKFeaturedRow.removeAllViews()
-            state.kCatalog.recommended.take(12).forEach { station ->
-                val card = inflater.inflate(R.layout.item_fm_k_poster, binding.fmKFeaturedRow, false)
-                val cover = card.findViewById<ImageView>(R.id.fmPosterCover)
-                card.findViewById<TextView>(R.id.fmPosterTitle).text = station.name
-                card.findViewById<TextView>(R.id.fmPosterSub).text = station.previewSongName?.takeIf(String::isNotBlank) ?: station.className
-                val coverUrl = SongCoverUrl.getKgImageUrl(station.coverUrl, SongCoverUrl.SIZE_MEDIUM)
-                cover.load(coverUrl.takeIf(String::isNotBlank) ?: R.drawable.default_music_cover) {
-                    crossfade(true)
-                    placeholder(R.drawable.default_music_cover)
-                    error(R.drawable.default_music_cover)
-                }
-                card.setOnClickListener { onKStationClick(station) }
-                binding.fmKFeaturedRow.addView(card)
-            }
-        }
-
-        val catKey = "${state.kCatalog.categories.size}:${state.kSelectedCategoryIndex}:${state.kActiveStation?.fmId}"
-        if (catKey != lastKCatKey) {
-            lastKCatKey = catKey
-            binding.fmKCategoryRow.removeAllViews()
-            state.kCatalog.categories.forEachIndexed { idx, cat ->
-                val chip = inflater.inflate(R.layout.item_fm_chip, binding.fmKCategoryRow, false) as TextView
-                chip.text = cat.className
-                applyCapsuleActiveStyle(chip, idx == state.kSelectedCategoryIndex, kLight, kPrimary)
-                chip.setOnClickListener { onKCategoryClick(idx) }
-                binding.fmKCategoryRow.addView(chip)
-            }
-            binding.fmKStationGrid.removeAllViews()
-            val stations = state.kCatalog.categories.getOrNull(state.kSelectedCategoryIndex)?.stations.orEmpty().take(16)
-            val gap = (9f * density).roundToInt()
-            var i = 0
-            while (i < stations.size) {
-                val row = LinearLayout(context).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT,
-                    ).apply { bottomMargin = gap }
-                }
-                val left = buildKStationCard(stations[i], state.kActiveStation?.fmId == stations[i].fmId, kSoft, kBorder)
-                row.addView(left, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = gap / 2 })
-                val rightStation = stations.getOrNull(i + 1)
-                if (rightStation != null) {
-                    val right = buildKStationCard(rightStation, state.kActiveStation?.fmId == rightStation.fmId, kSoft, kBorder)
-                    row.addView(right, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = gap / 2 })
-                } else {
-                    row.addView(View(context), LinearLayout.LayoutParams(0, 0, 1f).apply { marginStart = gap / 2 })
-                }
-                binding.fmKStationGrid.addView(row)
-                i += 2
-            }
-        }
+        val binder = kgConsoleBinder ?: HomeFmKgConsoleBinder(
+            binding = binding,
+            onSceneClick = onKSceneClick,
+            onCategoryClick = onKCategoryClick,
+            onStationClick = onKStationClick,
+        ).also { kgConsoleBinder = it }
+        binder.render(state)
     }
 
-    private fun buildKStationCard(station: KgFmStation, active: Boolean, soft: Int, border: Int): View {
-        val card = inflater.inflate(R.layout.item_fm_k_station, binding.fmKStationGrid, false)
-        if (active) {
-            card.background = GradientDrawable().apply {
-                cornerRadius = 16f * density
-                setColor(soft)
-                setStroke((1.1f * density).roundToInt(), border)
-            }
-        } else {
-            card.setBackgroundResource(R.drawable.bg_fm_hw_panel)
-        }
-        val cover = card.findViewById<ImageView>(R.id.fmStationCover)
-        card.findViewById<TextView>(R.id.fmStationTitle).text = station.name
-        card.findViewById<TextView>(R.id.fmStationSub).text = station.previewSongName?.takeIf(String::isNotBlank) ?: station.className
-        val url = SongCoverUrl.getKgImageUrl(station.coverUrl, SongCoverUrl.SIZE_SMALL)
-        cover.load(url.takeIf(String::isNotBlank) ?: R.drawable.default_music_cover) {
-            crossfade(true)
-            placeholder(R.drawable.default_music_cover)
-            error(R.drawable.default_music_cover)
-        }
-        card.setOnClickListener { onKStationClick(station) }
-        return card
+    fun dispose() {
+        kgConsoleBinder?.dispose()
+        kgConsoleBinder = null
     }
 
     private fun renderQ(state: HomeFmUiState, currentPlayingId: String?) {

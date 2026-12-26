@@ -115,18 +115,21 @@ internal fun parseKgConceptScenes(json: JsonObject): List<KgConceptScene> {
         val cleanName = rawName.replace(Regex("\\s*Radio\\s*$", RegexOption.IGNORE_CASE), "").trim()
             .ifBlank { rawName }
         val sceneId = obj.str("scene_id") ?: "scene_$tagId"
-        Triple(sceneId, cleanName, tagId)
+        KgConceptScene(
+            sceneId = sceneId,
+            name = cleanName,
+            tagId = tagId,
+            freqMHz = 0f,
+            iconUrl = obj.str("icon_url"),
+            homeIconUrl = obj.str("home_icon_url"),
+            homeIconDarkUrl = obj.str("home_icon_dark_url"),
+        )
     }
     if (parsed.isEmpty()) return KgConceptScene.FALLBACK_SCENES
     val step = if (parsed.size > 1) (107.6f - 88.8f) / (parsed.size - 1) else 0f
-    return parsed.mapIndexed { index, (sceneId, name, tagId) ->
+    return parsed.mapIndexed { index, scene ->
         val freq = ((88.8f + step * index) * 10f).toInt() / 10f
-        KgConceptScene(
-            sceneId = sceneId,
-            name = name,
-            tagId = tagId,
-            freqMHz = freq,
-        )
+        scene.copy(freqMHz = freq)
     }
 }
 
