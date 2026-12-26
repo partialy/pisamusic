@@ -63,10 +63,18 @@ internal class HomeFmKgConsoleBinder(
     private var lastGeometryWidth = -1
     private var lastGeometryHeight = -1
     private var lastGeometryWide = false
+    private var disposed = false
+    private var geometryPostScheduled = false
+    private val pendingGeometryRunnable = Runnable {
+        geometryPostScheduled = false
+        if (!disposed) {
+            applyGeometry()
+        }
+    }
 
     private val layoutListener = View.OnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
         if (r - l != oldR - oldL || b - t != oldB - oldT) {
-            updateGeometry()
+            scheduleGeometryUpdate()
         }
     }
     private val pageCallback = object : ViewPager2.OnPageChangeCallback() {
@@ -143,6 +151,9 @@ internal class HomeFmKgConsoleBinder(
     }
 
     fun dispose() {
+        disposed = true
+        geometryPostScheduled = false
+        paneK.fmPaneK.removeCallbacks(pendingGeometryRunnable)
         paneK.fmPaneK.removeOnLayoutChangeListener(layoutListener)
         binding.root.removeOnLayoutChangeListener(layoutListener)
         pager.unregisterOnPageChangeCallback(pageCallback)
@@ -159,6 +170,21 @@ internal class HomeFmKgConsoleBinder(
     }
 
     private fun updateGeometry() {
+        if (disposed) return
+        if (paneK.fmPaneK.isInLayout || binding.root.isInLayout) {
+            scheduleGeometryUpdate()
+            return
+        }
+        applyGeometry()
+    }
+
+    private fun scheduleGeometryUpdate() {
+        if (disposed || geometryPostScheduled) return
+        geometryPostScheduled = true
+        paneK.fmPaneK.post(pendingGeometryRunnable)
+    }
+
+    private fun applyGeometry() {
         val width = paneK.fmPaneK.width.takeIf { it > 0 }
             ?: binding.root.width.takeIf { it > 0 }
             ?: return

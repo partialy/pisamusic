@@ -34,9 +34,17 @@ internal class HomeFmWyStyleBinder(
     private var isDark = isNightMode()
     private var tabs: PmAnimatedTextTabs? = null
     private var cards = emptyList<Pair<WyDailyStyleTag, TextView>>()
+    private var disposed = false
+    private var columnsPostScheduled = false
+    private val pendingColumnsRunnable = Runnable {
+        columnsPostScheduled = false
+        if (!disposed) {
+            applyColumns()
+        }
+    }
 
     private val layoutListener = View.OnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
-        if (right - left != oldRight - oldLeft) updateColumns()
+        if (right - left != oldRight - oldLeft) scheduleColumnsUpdate()
     }
 
     init {
@@ -71,6 +79,9 @@ internal class HomeFmWyStyleBinder(
     }
 
     fun dispose() {
+        disposed = true
+        columnsPostScheduled = false
+        binding.fmYStyleTagGrid.removeCallbacks(pendingColumnsRunnable)
         binding.fmYStyleTagGrid.removeOnLayoutChangeListener(layoutListener)
         tabs?.dispose()
         tabs = null
@@ -126,6 +137,21 @@ internal class HomeFmWyStyleBinder(
     }
 
     private fun updateColumns() {
+        if (disposed) return
+        if (binding.fmYStyleTagGrid.isInLayout) {
+            scheduleColumnsUpdate()
+            return
+        }
+        applyColumns()
+    }
+
+    private fun scheduleColumnsUpdate() {
+        if (disposed || columnsPostScheduled) return
+        columnsPostScheduled = true
+        binding.fmYStyleTagGrid.post(pendingColumnsRunnable)
+    }
+
+    private fun applyColumns() {
         val width = binding.fmYStyleTagGrid.width.takeIf { it > 0 } ?: return
         // Y 源的整页容器两侧各有 15dp 内边距，断点与 K 源场景卡保持一致。
         val newColumns = fmCompactCardColumns(width / density + 30)

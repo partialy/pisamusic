@@ -77,6 +77,11 @@ class HomeFmFragment : Fragment() {
     private var loadedCoverKey: String? = null
     private var isActivePage = false
     private var lastObservedSessionActive = false
+    private var alignAnchorsScheduled = false
+    private val alignAnchorsRunnable = Runnable {
+        alignAnchorsScheduled = false
+        alignDropdownAnchors()
+    }
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -133,6 +138,8 @@ class HomeFmFragment : Fragment() {
         coverRequestDisposable?.dispose()
         coverRequestDisposable = null
         loadedCoverKey = null
+        alignAnchorsScheduled = false
+        _binding?.fmRadioView?.removeCallbacks(alignAnchorsRunnable)
         _binding?.fmRadioView?.setHostActive(false)
         _binding?.fmRadioView?.setListener(null)
         wideLayoutBinder?.dispose()
@@ -201,12 +208,19 @@ class HomeFmFragment : Fragment() {
         })
         radio.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
             if (l != oldL || t != oldT || r != oldR || b != oldB) {
-                alignDropdownAnchors()
+                scheduleAlignDropdownAnchors()
             }
         }
         if (radio.isLaidOut) {
-            alignDropdownAnchors()
+            scheduleAlignDropdownAnchors()
         }
+    }
+
+    private fun scheduleAlignDropdownAnchors() {
+        val radio = _binding?.fmRadioView ?: return
+        if (alignAnchorsScheduled) return
+        alignAnchorsScheduled = true
+        radio.post(alignAnchorsRunnable)
     }
 
     private fun alignDropdownAnchors() {
@@ -230,6 +244,8 @@ class HomeFmFragment : Fragment() {
                 width = targetW
                 height = targetH
             }
+        } else if (target.width != targetW || target.height != targetH) {
+            target.requestLayout()
         }
         val targetX = radioLeft + rect.left
         val targetY = radioTop + rect.top
