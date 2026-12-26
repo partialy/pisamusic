@@ -390,17 +390,8 @@
     <string name="sleep_timer_cancel_active">取消定时</string>
     <string name="sleep_timer_wait_current_song">播完整首歌再停止</string>
     <string name="sleep_timer_wait_song_note">倒计时结束后等待当前歌曲播放完毕</string>
-    <string name="settings_sleep_timer_config">定时配置</string>
-    <string name="settings_sleep_timer_presets_value">%1$s 分钟</string>
-    <string name="sleep_timer_preset_config_title">快捷时间配置</string>
-    <string name="sleep_timer_preset_config_description">配置快捷定时按钮，1-1439分钟</string>
-    <string name="sleep_timer_preset_slot_1">档位 1</string>
-    <string name="sleep_timer_preset_slot_2">档位 2</string>
-    <string name="sleep_timer_preset_slot_3">档位 3</string>
-    <string name="sleep_timer_preset_slot_4">档位 4</string>
     <string name="sleep_timer_preset_minutes_hint">分钟</string>
     <string name="sleep_timer_preset_invalid">请输入 1～1439 分钟</string>
-    <string name="sleep_timer_preset_save">保存配置</string>
     <string name="sleep_timer_add_preset_title">添加快捷定时</string>
     <string name="sleep_timer_add_preset_range">可输入 1～1439 分钟</string>
     <string name="sleep_timer_add_preset_hint">输入分钟数</string>
