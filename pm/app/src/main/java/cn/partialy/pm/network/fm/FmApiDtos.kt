@@ -368,6 +368,14 @@ internal fun parseWyDailyStyleConfigs(json: JsonObject): List<WyDailyStyleDimens
     }
 }
 
+internal fun matchesWyDailyStyleTag(json: JsonObject, tag: WyDailyStyleTag): Boolean {
+    val returned = json.obj("data")?.obj("tags") ?: return false
+    if (returned.int("categoryId") != tag.categoryId) return false
+    val tags = returned.arr("tagVOList") ?: return false
+    val selected = tags.singleOrNull()?.takeIf(JsonElement::isJsonObject)?.asJsonObject ?: return false
+    return selected.int("tagId") == tag.tagId
+}
+
 internal fun parseQqSimilarBundle(seedSong: SongInfo, data: QqSimilarSongsData): QqSimilarBundle {
     val group = data.song?.firstOrNull()
     val template = group?.titleTemplate?.trim().orEmpty()

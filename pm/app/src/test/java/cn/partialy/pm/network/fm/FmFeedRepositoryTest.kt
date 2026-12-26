@@ -16,10 +16,48 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FmFeedRepositoryTest {
+
+    @Test
+    fun `dailyStyle 网易每日风格先设置分类和标签再取歌并校验返回标签`() {
+        val tag = WyDailyStyleTag(10009, "古典", 1000)
+        val calls = mutableListOf<Pair<String, Map<String, String?>>>()
+        val response = JsonParser.parseString(
+            """{"code":200,"data":{"tags":{"categoryId":1000,"tagVOList":[{"tagId":10009}]},"dailySongs":[{"id":101,"name":"曲目一"},{"id":102,"name":"曲目二"}]}}""",
+        ).asJsonObject
+        val page = requestWyDailyStylePage(tag) { path, params ->
+            calls += path to params
+            if (path == "recommend/category/set") JsonParser.parseString("""{"code":200}""").asJsonObject else response
+        }
+
+        assertEquals(listOf(
+            "recommend/category/set" to mapOf("category" to "1000", "tags" to "10009"),
+            "recommend/category/songs" to emptyMap(),
+        ), calls)
+        assertEquals(listOf("101", "102"), page?.songs?.map { it.id })
+        assertEquals(false, page?.hasMore)
+
+        val oldStyleResponse = response.deepCopy().apply {
+            getAsJsonObject("data").getAsJsonObject("tags").getAsJsonArray("tagVOList")
+                .get(0).asJsonObject.addProperty("tagId", 10004)
+        }
+        assertNull(requestWyDailyStylePage(tag) { _, _ -> oldStyleResponse })
+    }
+
+    @Test
+    fun `dailyStyle 网易每日风格路由保留分类 ID 和标签 ID`() = runBlocking {
+        val fake = FakeFmFeedDataSource()
+        val repo = FmFeedRepository(fake, Dispatchers.Unconfined)
+        val tag = WyDailyStyleTag(50002, "助眠", 5000)
+
+        repo.fetchPage(FmFetchSpec.WyDailyStyle(tag))
+
+        assertEquals(listOf(tag), fake.wyDailyStyleRequests)
+    }
 
     @Test
     fun `KG 负值 tagId 路由私人 FM，正值路由概念场景`() = runBlocking {
@@ -245,6 +283,7 @@ class FmFeedRepositoryTest {
         private val wyStyleFail: Boolean = false,
     ) : FmFeedDataSource {
         val kgSceneTagIds = mutableListOf<Int>()
+        val wyDailyStyleRequests = mutableListOf<WyDailyStyleTag>()
         var kgCatalogCalls = 0
         var qqGuessCalls = 0
         var qqSimilarCalls = 0
@@ -270,8 +309,10 @@ class FmFeedRepositoryTest {
         override suspend fun fetchWyDailyStyleConfigs(): Result<List<WyDailyStyleDimension>> =
             if (wyStyleFail) Result.failure(IllegalStateException("HTTP 301"))
             else Result.success(WyDailyStyleDimension.FALLBACK_DIMENSIONS)
-        override suspend fun fetchWyDailyStyleSongs(tagId: Int): Result<FmSongPage> =
-            Result.success(FmSongPage(emptyList()))
+        override suspend fun fetchWyDailyStyleSongs(tag: WyDailyStyleTag): Result<FmSongPage> {
+            wyDailyStyleRequests += tag
+            return Result.success(FmSongPage(emptyList()))
+        }
         override suspend fun fetchQqGuessSeeds(): Result<List<SongInfo>> {
             qqGuessCalls++
             return Result.success(emptyList())

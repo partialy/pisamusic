@@ -172,9 +172,12 @@ class HomeFmViewModel @Inject constructor(
         when (source) {
             FmSource.Y -> {
                 val st = _uiState.value
+                val selectedStyle = st.yStyleDimensions.flatMap { it.tags }
+                    .firstOrNull { it.tagId == st.ySelectedTagId }
                 when {
                     st.yBpmActive -> startSpec(FmFetchSpec.WySportBpm(st.yBpm))
                     st.yScene != null -> startSpec(FmFetchSpec.WyScene(st.yScene))
+                    selectedStyle != null -> startSpec(FmFetchSpec.WyDailyStyle(selectedStyle))
                     else -> startSpec(FmFetchSpec.WyPersonalMood(st.yMood))
                 }
             }
@@ -274,7 +277,6 @@ class HomeFmViewModel @Inject constructor(
     }
 
     fun selectYStyleTag(tag: WyDailyStyleTag) {
-        _uiState.update { it.copy(yScene = null, yBpmActive = false, ySelectedTagId = tag.tagId) }
         startSpec(FmFetchSpec.WyDailyStyle(tag))
     }
 
@@ -358,6 +360,7 @@ class HomeFmViewModel @Inject constructor(
         viewModelScope.launch {
             when (val res = streamController.confirmExitListenTogetherAndStart(event.spec, event.initialSongs, event.startIndex)) {
                 is FmStartResult.Failed -> _events.tryEmit(HomeFmUiEvent.ShowError(res.message))
+                FmStartResult.Started -> markDailyStyleStarted(event.spec)
                 else -> Unit
             }
         }
@@ -374,8 +377,14 @@ class HomeFmViewModel @Inject constructor(
                     _events.tryEmit(HomeFmUiEvent.ConfirmExitListenTogether(spec, initialSongs, startIndex))
                 is FmStartResult.Failed ->
                     _events.tryEmit(HomeFmUiEvent.ShowError(res.message))
-                FmStartResult.Started -> Unit
+                FmStartResult.Started -> markDailyStyleStarted(spec)
             }
+        }
+    }
+
+    private fun markDailyStyleStarted(spec: FmFetchSpec) {
+        if (spec is FmFetchSpec.WyDailyStyle) {
+            _uiState.update { it.copy(yScene = null, yBpmActive = false, ySelectedTagId = spec.tag.tagId) }
         }
     }
 

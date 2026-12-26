@@ -12,6 +12,7 @@ import cn.partialy.pm.network.config.ConfigManager
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.network.cookie.MusicCookieManager
+import cn.partialy.pm.network.cookie.MusicSessionSnapshot
 import cn.partialy.pm.network.cookie.QqMusicSessionStore
 import cn.partialy.pm.network.cookie.ThirdPartyCookiePolicy
 import cn.partialy.pm.network.kg.DfidHolder
@@ -27,6 +28,8 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 const val FM_REQUEST_FAILED_MESSAGE: String = "请求失败，请登录对应三方账号。"
@@ -36,6 +39,17 @@ internal class FmRequestException(
     val debugDetail: String? = null,
     cause: Throwable? = null,
 ) : IllegalStateException(userMessage, cause)
+
+/** 取歌接口读取账号已设置的风格，先设置并校验响应标签再返回播放队列。 */
+internal fun requestWyDailyStylePage(
+    tag: WyDailyStyleTag,
+    request: (path: String, params: Map<String, String?>) -> JsonObject,
+): FmSongPage? {
+    request("recommend/category/set", mapOf("category" to tag.categoryId.toString(), "tags" to tag.tagId.toString()))
+    val json = request("recommend/category/songs", emptyMap())
+    if (!matchesWyDailyStyleTag(json, tag)) return null
+    return FmSongPage(songs = parseWyFmSongs(json), hasMore = false)
+}
 
 /** FM 公共目录缓存契约：生产走统一 [RequestCacheManager]（24h），单测可注入假实现。 */
 internal interface FmCatalogCache {
@@ -94,7 +108,7 @@ internal interface FmFeedDataSource {
     suspend fun fetchWySceneSongs(scene: WyFmScene): Result<FmSongPage>
     suspend fun fetchWySportBpmSongs(bpm: Int): Result<FmSongPage>
     suspend fun fetchWyDailyStyleConfigs(): Result<List<WyDailyStyleDimension>>
-    suspend fun fetchWyDailyStyleSongs(tagId: Int): Result<FmSongPage>
+    suspend fun fetchWyDailyStyleSongs(tag: WyDailyStyleTag): Result<FmSongPage>
     suspend fun fetchQqGuessSeeds(): Result<List<SongInfo>>
     suspend fun fetchQqSimilarBundle(seedSong: SongInfo): Result<QqSimilarBundle>
 }
@@ -108,6 +122,7 @@ private class DefaultFmFeedDataSource(
 ) : FmFeedDataSource {
     private val kgHttp = CookieSessionHttp(MusicCookieManager.SOURCE_KG, cookieManager, dfidHolder)
     private val wyHttp = CookieSessionHttp(MusicCookieManager.SOURCE_WY, cookieManager)
+    private val wyDailyStyleMutex = Mutex()
     private val gson = Gson()
 
     override fun isLocalMode(): Boolean = configManager.isLocalMode()
@@ -278,19 +293,29 @@ private class DefaultFmFeedDataSource(
             parseWyDailyStyleConfigs(json)
         }
 
-    override suspend fun fetchWyDailyStyleSongs(tagId: Int): Result<FmSongPage> =
-        runFmRequest(FmSource.Y, "recommend/category/songs") {
-            val json = requestWyJson(
-                path = "recommend/category/songs",
-                params = mapOf(
-                    "tagId" to tagId.toString(),
-                    "timestamp" to System.currentTimeMillis().toString(),
-                ),
-                noCache = true,
-            )
-            val songs = parseWyFmSongs(json)
-            FmSongPage(songs = songs, hasMore = false)
+    override suspend fun fetchWyDailyStyleSongs(tag: WyDailyStyleTag): Result<FmSongPage> {
+        val session = cookieManager.snapshot(MusicCookieManager.SOURCE_WY)
+        return runFmRequest(FmSource.Y, "recommend/category/songs") {
+            if (!ThirdPartyCookiePolicy.hasValidSessionCredentials(session.source, session.cookie)) {
+                throw FmRequestException(FM_REQUEST_FAILED_MESSAGE, "WY daily style requires login")
+            }
+            // 先更新网易账号的每日风格偏好，再使用同一登录会话取歌，避免连续点击串风格。
+            wyDailyStyleMutex.withLock {
+                requestWyDailyStylePage(tag) { path, params ->
+                    requestWyJson(
+                        path = path,
+                        params = ThirdPartyCookiePolicy.withTimestamp(params),
+                        noCache = true,
+                        session = session,
+                    )
+                } ?: run {
+                    val detail = "WY daily style mismatch category=${tag.categoryId} tag=${tag.tagId}"
+                    logFmRequestError(FmSource.Y, "recommend/category/songs", true, null, null, detail)
+                    throw FmRequestException("每日风格尚未生效，请重试。", detail)
+                }
+            }
         }
+    }
 
     override suspend fun fetchQqGuessSeeds(): Result<List<SongInfo>> =
         runFmRequest(FmSource.Q, "qq/recommend/get_guess_recommend") {
@@ -371,13 +396,16 @@ private class DefaultFmFeedDataSource(
         path: String,
         params: Map<String, String?> = emptyMap(),
         noCache: Boolean = true,
+        session: MusicSessionSnapshot? = null,
     ): JsonObject {
-        val hasCookie = hasCookieFor(FmSource.Y)
+        val hasCookie = session?.let { ThirdPartyCookiePolicy.hasValidSessionCredentials(it.source, it.cookie) }
+            ?: hasCookieFor(FmSource.Y)
         val target = configManager.wyApiTarget(path)
         val extraHeaders = if (noCache || hasCookie) ThirdPartyCookiePolicy.NO_CACHE_HEADERS else emptyMap()
         val result = wyHttp.getBlocking(
             target = target,
             params = params,
+            session = session,
             extraHeaders = extraHeaders,
         )
         if (!result.isSuccessful) {
@@ -628,7 +656,7 @@ class FmFeedRepository internal constructor(
             is FmFetchSpec.WyPersonalMood -> dataSource.fetchWyMoodSongs(spec.mood)
             is FmFetchSpec.WyScene -> dataSource.fetchWySceneSongs(spec.scene)
             is FmFetchSpec.WySportBpm -> dataSource.fetchWySportBpmSongs(spec.bpm)
-            is FmFetchSpec.WyDailyStyle -> dataSource.fetchWyDailyStyleSongs(spec.tag.tagId)
+            is FmFetchSpec.WyDailyStyle -> dataSource.fetchWyDailyStyleSongs(spec.tag)
             is FmFetchSpec.KgScene -> dataSource.fetchKgSceneSongs(spec.scene, pageSize = 6)
             is FmFetchSpec.KgStation -> dataSource.fetchKgStationSongs(spec.station, offset = offset, size = pageSize)
             is FmFetchSpec.QqSimilar -> dataSource.fetchQqSimilarBundle(spec.seedSong).map { bundle ->

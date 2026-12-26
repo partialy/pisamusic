@@ -126,9 +126,15 @@ interface WyApiService {
     @GET("recommend/category/configs")
     suspend fun getDailyStyleConfigs(): JsonObject
 
+    @GET("recommend/category/set")
+    suspend fun setDailyStyle(
+        @Query("category") categoryId: Int,
+        @Query("tags") tags: String,
+        @Query("timestamp") ts: Long = System.currentTimeMillis(),
+    ): JsonObject
+
     @GET("recommend/category/songs")
     suspend fun getDailyStyleSongs(
-        @Query("tagId") tagId: Int,
         @Query("timestamp") ts: Long = System.currentTimeMillis(),
     ): JsonObject
 }

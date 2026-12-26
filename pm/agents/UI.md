@@ -39,6 +39,7 @@
 
 - 大屏横屏首行由 `HomeFmWideLayoutBinder` 按实际窗口安全宽度、`720dp × 500dp` 断点布局。收音机等比例缩至可用宽度约一半，最大 `500dp`，右侧复用当前源的快捷控件。K 为三列场景波段，Y 为三张纵向横排场景卡，Q 为完整猜你喜欢歌曲列表；精选、分类、BPM、每日风格和相似推荐继续在下方展示。窄窗口恢复原有顺序，保持同一套收音机、播放状态与点击回调。
 - Y 源每日风格由 `HomeFmWyStyleBinder` 展示五个维度文字 Tab 与当前维度的完整彩色文字卡网格。复用 `PmAnimatedTextTabs`、`FmCompactCardGrid` 的尺寸断点与等宽末行规则，按稳定标签 ID 配色，适配日夜主题，红色细描边标记正在收听的风格；切换维度仅改变展示，点击风格仍走现有 FM 播控。
+- 每日风格选中后需使用有效网易会话，`FmFeedRepository` 串行调用 `/recommend/category/set?category=<分类ID>&tags=<标签ID>` 和 `/recommend/category/songs`，验证响应 `data.tags` 的分类及标签再替换固定播放队列。该设置属于网易账号偏好，同账号不同服务实例共享；请求禁止缓存，账号变化或标签不匹配时停止替换。成功启动后更新选中态。
 - K 源场景波段使用 `HomeFmKgConsoleBinder` 和 `item_fm_k_scene.xml`，手机竖屏三列，每个场景按主题展示上游 `home_icon_url` / `home_icon_dark_url`，独立 `icon_url` 位于右下角。缺素材时显示本地文字和图标，选中态蓝色描边。
 - 精选频道复用 `HomeHorizontalStripRecyclerView`、首页推荐歌单行数及卡宽规则。方形封面、下方频道名，条带延伸至窗口安全边缘，展示完整推荐目录。
 - 分类电台复用文字 Tab 动画 `PmAnimatedTextTabs` 与内部 `ViewPager2`，每个分类完整展示双列无框频道列表，大窗口增加列数。按分类条目数计算分页高度，纵滑由外部 `NestedScrollView` 处理。`FmCategoryGestureHost` 将分类区横滑留在内部分页，即使到达首尾也不触发顶层音源切换。验证标签点击、双向滑动、长短分类切换、纵滑到底和音源 Tab 横滑。
