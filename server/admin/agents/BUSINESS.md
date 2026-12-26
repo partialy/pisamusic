@@ -72,7 +72,7 @@
 ## 号池配置、凭据来源与投稿人展示（2026-12-06）
 
 - 新增「号池配置」页（`/music-credential-pool`，`MusicCredentialPoolPage.tsx`），包含运行策略（自动审核/复检/奖励/预查限流）、投稿审核、校验日志（含 `ValidationDetailDrawer` 脱敏快照详情）、发放记录（失败重试）、投稿人及任务记录（`PoolTasksPanel` 手动触发复检与结算）。
-- KG/WY/QQ 待审投稿支持「手动检查」，弹窗即时展示本次投稿凭据的登录状态、VIP 结果及脱敏上游响应。关闭弹窗后通过或拒绝，点击通过会重新校验。
+- KG/WY/QQ 待审投稿支持「手动检查」，弹窗即时展示本次投稿凭据的登录状态、VIP 结果、按北京时间格式化的逐项 VIP 明细（含有效/已过期状态）及脱敏上游响应；原始响应默认全部折叠，仅供排错展开。托管账号「账号检测」弹窗在用户信息模式下同样展示 VIP 明细并默认折叠原始响应。关闭弹窗后通过或拒绝，点击通过会重新校验。
 - `ScheduledTaskDetailDrawer.tsx` 映射 `CREDENTIAL_VIP_CHECK`（投稿凭据复检）与 `CREDENTIAL_REWARD_SETTLEMENT`（投稿下载次数结算）；`MusicCredentialsPage.tsx` 支持按来源（全部/用户投稿/管理员）筛选、展示投稿者/审核/会员校验/今日调用列及重检操作；`UserManagementTab.tsx` 在 VIP 列旁展示「投稿人」纯身份标签与累计奖励 Tooltip。
 
 音源凭据「接口登录」由 CredentialLoginPanel 管理，与「平台调度与客户端参数」并排等宽展示，窄屏上下排列。酷狗音乐、酷狗概念版、网易云音乐、QQ 音乐共用音源切换栏和地址配置、扫码、短信、凭据保存表单，通过 `api/credentialLogin.ts` 对接各自接口。配置保存在服务端数据库，保存配置或切换音源时结束旧会话，未保存配置需先保存或撤销。

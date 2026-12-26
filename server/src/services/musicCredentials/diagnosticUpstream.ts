@@ -6,7 +6,8 @@ import { ensureKgCredentialDevice, isKgDeviceSource, type DeviceCredential } fro
 import { parseCookie } from "./cookie";
 import { validateKgLiteCookie } from "./fingerprint";
 import { normalizedQqCookie, qqExpired, readQqIdentity } from "./qqCredential";
-import type { CredentialDiagnosticMode, CredentialDiagnosticProfile, CredentialDiagnosticResult, CredentialDiagnosticStep } from "./diagnosticTypes";
+import type { CredentialDiagnosticMode, CredentialDiagnosticProfile, CredentialDiagnosticResult, CredentialDiagnosticStep, VipDetailItem } from "./diagnosticTypes";
+import { buildKgVipDetails, buildQqVipDetails, buildWyVipDetails, parseBeijingDateTime } from "./vipDetails";
 import type { RefreshResponse } from "./refreshResponse";
 
 export type DiagnosticSource = "kg" | "kg-lite" | "wy" | "qq";
@@ -45,25 +46,6 @@ function flag(value: unknown): boolean | null {
   return null;
 }
 
-function parseBeijingDateTime(value: unknown): number | undefined {
-  if (typeof value === "number" && Number.isFinite(value)) {
-    if (value >= 1e12) return Math.floor(value);
-    if (value >= 1e9) return Math.floor(value * 1000);
-    return undefined;
-  }
-  if (typeof value !== "string") return undefined;
-  const trimmed = value.trim();
-  if (!trimmed) return undefined;
-  if (/^\d{10,13}$/.test(trimmed)) {
-    const num = Number(trimmed);
-    return num >= 1e12 ? num : num >= 1e9 ? num * 1000 : undefined;
-  }
-  const match = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})$/.exec(trimmed);
-  if (!match) return undefined;
-  const parsed = Date.parse(`${match[1]}T${match[2]}+08:00`);
-  return Number.isFinite(parsed) && new Date(parsed + 8 * 3600000).toISOString().slice(0, 19) === `${match[1]}T${match[2]}` ? parsed : undefined;
-}
-
 function safeAppearance(source: DiagnosticSource, name: unknown, picture: unknown): Appearance {
   const nickname = typeof name === "string" ? [...name.replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, "").trim()].slice(0, 100).join("") : "";
   let avatarUrl: string | null = null;
@@ -95,9 +77,10 @@ const missing: Result = { status: "invalid", message: "凭据缺少有效的账�
 const mismatched: Result = { status: "invalid", message: "上游返回的账号与当前凭据不匹配" };
 
 function finishProfile(accountId: string, appearance: Appearance, isVip: boolean | null,
-  extra?: { vipExpiresAt?: number; detail?: Record<string, unknown> }): Result {
+  extra?: { vipExpiresAt?: number; vipDetails?: VipDetailItem[]; detail?: Record<string, unknown> }): Result {
   const profile: CredentialDiagnosticProfile = { accountId, ...appearance, isVip };
   if (extra?.vipExpiresAt !== undefined) profile.vipExpiresAt = extra.vipExpiresAt;
+  if (extra?.vipDetails !== undefined) profile.vipDetails = extra.vipDetails;
   if (extra?.detail !== undefined) profile.detail = extra.detail;
   return profile.nickname && profile.avatarUrl && isVip !== null
     ? { status: "valid", message: "已获取用户信息", profile }
@@ -153,6 +136,7 @@ async function checkQq(read: Read, cookies: Map<string, string>, mode: Credentia
     const vipExpiresAt = hugeVip === true && hugeVipEnd !== undefined && hugeVipEnd > now ? hugeVipEnd : undefined;
     return finishProfile(accountId, { nickname: null, avatarUrl: null }, isVip, {
       vipExpiresAt,
+      vipDetails: buildQqVipDetails(member, now),
       detail: { svip, vip, hugeVip, hugeVipEnd: hugeVipEnd ?? null },
     });
   }
@@ -181,7 +165,7 @@ async function checkQq(read: Read, cookies: Map<string, string>, mode: Credentia
       if (appearance.nickname && appearance.avatarUrl) break;
     }
   }
-  return finishProfile(accountId, appearance, isVip);
+  return finishProfile(accountId, appearance, isVip, { vipDetails: buildQqVipDetails(member, Date.now()) });
 }
 
 async function checkKg(read: Read, cookies: Map<string, string>, mode: CredentialDiagnosticMode, lite = false): Promise<Result> {
@@ -231,6 +215,7 @@ async function checkKg(read: Read, cookies: Map<string, string>, mode: Credentia
       const appearance = mode === "profile" ? safeAppearance("kg-lite", profile.nickname ?? profile.username, profile.pic ?? profile.avatar) : { nickname: null, avatarUrl: null };
       return finishProfile(accountId, appearance, isVip, {
         vipExpiresAt: active.length ? Math.max(...active.map(p => p.end!)) : undefined,
+        vipDetails: buildKgVipDetails(data, now),
         detail: { products, sourceEndpoint: "user/vip/detail", membershipType: "concept" },
       });
     }
@@ -244,6 +229,7 @@ async function checkKg(read: Read, cookies: Map<string, string>, mode: Credentia
     else if (isVipFlag === false && vipEnd !== undefined && vipEnd > now) isVip = null;
     return finishProfile(accountId, mode === "profile" ? safeAppearance("kg", profile.nickname ?? profile.username ?? data.nickname, profile.pic ?? profile.avatar ?? data.pic) : { nickname: null, avatarUrl: null }, isVip, {
       vipExpiresAt: isVip === true ? vipEnd : undefined,
+      vipDetails: buildKgVipDetails(data, now),
       detail: { isVip: isVipFlag, vipType: data.vip_type ?? null, vipEnd: vipEnd ?? null },
     });
   }
@@ -293,6 +279,7 @@ async function checkWy(read: Read, cookies: Map<string, string>, mode: Credentia
     const membership = confirmed && end > now ? true : confirmed && !usedV1 && knownProductStatuses ? false : null;
     return finishProfile(id, { nickname: null, avatarUrl: null }, membership, {
       vipExpiresAt: membership ? end : undefined,
+      vipDetails: buildWyVipDetails(activeData, Date.now()),
       detail: { sourceEndpoint: usedV1 ? "v1" : "v2", vipEnd: end || null },
     });
   }
@@ -301,7 +288,7 @@ async function checkWy(read: Read, cookies: Map<string, string>, mode: Credentia
   const expiry = productKeys.map(key => !Object.hasOwn(data,key) ? null : data[key] === null ? 0 : objectValue(data[key]).expireTime);
   const now = typeof data.now === "number" && Number.isFinite(data.now) && data.now >= 1e12 ? data.now : Date.now();
   const isVip = !v2Confirmed ? null : expiry.some(value => typeof value === "number" && Number.isFinite(value) && value > now) ? true : expiry.every(value => typeof value === "number" && Number.isFinite(value) && value >= 0) ? false : null;
-  return finishProfile(id, safeAppearance("wy", profile.nickname, profile.avatarUrl), isVip);
+  return finishProfile(id, safeAppearance("wy", profile.nickname, profile.avatarUrl), isVip, { vipDetails: buildWyVipDetails(data, Date.now()) });
 }
 
 export async function diagnoseCredential(source: DiagnosticSource, mode: CredentialDiagnosticMode, cookie: string, bootstrap: BootstrapConfig,

@@ -111,6 +111,15 @@ export const saveCredentialRefreshTask = (id: string, body: unknown) =>
 export const replaceCredentialCookie = (id: string, body: unknown) => request<CredentialRow>("/" + encodeURIComponent(id) + "/cookie", { method: "PUT", body: JSON.stringify(body) });
 
 export type CredentialDeviceSummary = {source:"kg"|"kg-lite";dfid?:string;maskedDfid:string;registeredAt:number;lastUsedAt:number;revision:number};
+export type VipDetailStatus = "active" | "expired" | "inactive" | "unknown";
+export interface VipDetailItem {
+  label: string;
+  status: VipDetailStatus;
+  startAt?: number;
+  expiresAt: number | null;
+  rawExpire?: string | number | null;
+  note?: string;
+}
 export type CredentialDiagnosticMode = "login" | "profile";
 export interface CredentialDiagnosticResult {
   mode: CredentialDiagnosticMode;
@@ -118,7 +127,7 @@ export interface CredentialDiagnosticResult {
   message: string;
   checkedAt: number;
   httpStatus?: number;
-  profile?: { accountId: string; nickname: string | null; avatarUrl: string | null; isVip: boolean | null };
+  profile?: { accountId: string; nickname: string | null; avatarUrl: string | null; isVip: boolean | null; vipDetails?: VipDetailItem[] };
 }
 export const getCredentialDiagnostic = (id: string, signal?: AbortSignal) =>
   request<{ lastResult: CredentialDiagnosticResult | null; device?:CredentialDeviceSummary|null; authorization?:CredentialAuthorization|null }>("/" + encodeURIComponent(id) + "/diagnostic", { signal });
@@ -183,6 +192,7 @@ export type SubmissionDiagnostic = {
   membershipReason?: string;
   accountId: string | null;
   vipExpiresAt: number | null;
+  vipDetails: VipDetailItem[];
   durationMs: number;
   checkedAt: number;
   steps: { path: string; httpStatus: number | null; headers?: Record<string, string>; setCookies?: string[]; body: unknown; truncated: boolean; error?: string }[];

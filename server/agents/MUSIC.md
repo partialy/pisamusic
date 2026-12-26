@@ -49,7 +49,7 @@
 
 - 新增 9 张表（`contributionSchema.ts`，`music_contributors`、`music_credential_*`）及 SQLite `legacyMigrations.ts` 增量补列；`migrationEngine.ts` 纳入 v30/v31 恢复校验并兼容旧版备份。所有写入使用显式列名 `INSERT`。
 - 投稿通过授予独立投稿人身份 `PublicUser.isContributor`（由 `music_credential_contributions` 有效账号实时计算），不修改付费 VIP 等级与到期时间；任一账号有效保留身份，全部失效或撤回自动撤销。
-- `diagnosticUpstream.ts` 支持 KG/WY/QQ 会员校验与到期日解析（含 QQ `huge_vip_end` 与 12-05 `data.expired`、KG `parseBeijingDateTime` 冲突校验、WY `v1` 兜底），脱敏结果写入 `detail_json`；`fingerprint.ts` 对 QQ 按 `login_type` 规范化选 ID。
+- `diagnosticUpstream.ts` 支持 KG/WY/QQ 会员校验与到期日解析（含 QQ `huge_vip_end` 与 12-05 `data.expired`、KG `parseBeijingDateTime` 冲突校验、WY `v1` 兜底），脱敏结果写入 `detail_json`；`fingerprint.ts` 对 QQ 按 `login_type` 规范化选 ID。`vipDetails.ts` 另按三源分别提取全部可识别会员/权益项（WY 各产品与等级、KG/KL 顶层与 `busi_vip` 每项、QQ 各会员标志与起止日期），挂到 `profile.vipDetails` 供 Admin 实时核对，按服务端当前北京时间判定状态，不改变既有审核判定与 `detail_json`。
 - 网易云 `vip/info/v2` 成功返回时，允许省略部分音乐会员产品。已返回的 `associator`、`musicPackage`、`redplus` 至少有一项，且每项均明确无会员或已到期时判定 `no_vip`。缺少全部音乐产品或有效期异常且没有有效会员证据时按 `unknown` 处理，v1 兜底只确认有效会员。
 - 仅在 `musicLinks/executor.ts` 真实回源且经 `fullMedia.ts` 排除试听/切片后通过 `music_credential_usage_events` 去重计次，按北京时间每日定时任务 `CREDENTIAL_VIP_CHECK` 结算 `credential_contribution` 永久额外下载次数；失效/暂停通知使用确定性 ID 幂等发送并区分是否仍有其他有效投稿账号。
 - 用户接口见 [投稿接口](../apidoc/musicCredentials/contribute.md)，管理端新增 `/pool-settings`、`submissions`、`validation-logs/:id`、`reward-logs`、`contributors`、`pool-tasks/:kind/run` 与凭据 `origin` 筛选及 `adminUserStore` 投稿人汇总，见 [凭据管理](../apidoc/admin/musicCredentials.md)。

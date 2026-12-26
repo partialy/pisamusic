@@ -4,6 +4,7 @@ import { ExperimentOutlined } from "@ant-design/icons";
 import { runSubmissionDiagnostic, type SubmissionDiagnostic } from "../../api/musicCredentials";
 import { MODAL_BODY_SCROLL_CLASS, MODAL_WIDTH } from "../../constants/theme";
 import { ModalTitle } from "../ui/ModalTitle";
+import VipDetailTable, { formatBeijingTime } from "./VipDetailTable";
 
 const loginLabels = {
   valid: { text: "有效", color: "success" },
@@ -17,7 +18,7 @@ const membershipLabels = {
   expired: { text: "已过期", color: "error" },
   unknown: { text: "暂无法确认", color: "warning" },
 };
-const time = (value: number) => new Date(value).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai", hour12: false });
+const time = formatBeijingTime;
 
 export default function SubmissionDiagnosticModal({ id, onClose }: { id: string; onClose: () => void }) {
   const [result, setResult] = useState<SubmissionDiagnostic>();
@@ -68,14 +69,13 @@ export default function SubmissionDiagnosticModal({ id, onClose }: { id: string;
             </Descriptions.Item>
             <Descriptions.Item label="账号 ID">{result.accountId ?? "未获取"}</Descriptions.Item>
             {result.vipExpiresAt !== null && <Descriptions.Item label="会员到期">{time(result.vipExpiresAt)}</Descriptions.Item>}
+            <Descriptions.Item label="VIP 明细"><VipDetailTable items={result.vipDetails} /></Descriptions.Item>
             <Descriptions.Item label="检查时间">{time(result.checkedAt)} · {result.durationMs} ms</Descriptions.Item>
           </Descriptions>
           <section className="mt-3 space-y-2" aria-label="上游原始响应">
             <h3 className="font-semibold">上游原始响应</h3>
             {result.steps.length ? (
               <Collapse
-                defaultActiveKey={result.steps.flatMap((step, index) =>
-                  step.httpStatus === null || step.httpStatus >= 400 || result.loginStatus === "expired" ? [String(index)] : [])}
                 items={result.steps.map((step, index) => ({
                   key: String(index),
                   label: <span className="break-all">{step.path} · {step.httpStatus === null ? "未收到响应" : `HTTP ${step.httpStatus}`}</span>,
