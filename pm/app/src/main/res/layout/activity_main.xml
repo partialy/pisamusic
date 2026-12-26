@@ -37,25 +37,25 @@
                     android:id="@+id/homeRefreshedContainer"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:visibility="gone" />
+                    android:visibility="invisible" />
 
                 <androidx.fragment.app.FragmentContainerView
                     android:id="@+id/fmContainer"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:visibility="gone" />
+                    android:visibility="invisible" />
 
                 <androidx.fragment.app.FragmentContainerView
                     android:id="@+id/mineContainer"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:visibility="gone" />
+                    android:visibility="invisible" />
 
                 <androidx.fragment.app.FragmentContainerView
                     android:id="@+id/discoverContainer"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:visibility="gone" />
+                    android:visibility="invisible" />
 
                 <androidx.fragment.app.FragmentContainerView
                     android:id="@+id/roamContainer"

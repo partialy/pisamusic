@@ -127,7 +127,9 @@ class FmHostFragment : Fragment(), FmTabHost {
 
         val initialSource = tabIndexToSource(currentTabIndex)
         viewModel.selectSource(initialSource)
-        viewModel.ensureSourceLoaded(initialSource)
+        if (isHostForeground) {
+            viewModel.ensureSourceLoaded(initialSource)
+        }
         syncActivePageSource()
     }
 
@@ -197,6 +199,18 @@ class FmHostFragment : Fragment(), FmTabHost {
             val source = tabIndexToSource(currentTabIndex)
             viewModel.ensureSourceLoaded(source)
             syncHeaderGlass(notifyBackdrop = true)
+        }
+    }
+
+    fun warmUpOffscreenTabsIfNeeded() {
+        val pager = _binding?.fmViewPager ?: return
+        if (pager.offscreenPageLimit < 1) {
+            pager.post {
+                val livePager = _binding?.fmViewPager ?: return@post
+                if (isAdded && livePager.offscreenPageLimit < 1) {
+                    livePager.offscreenPageLimit = 1
+                }
+            }
         }
     }
 
@@ -364,7 +378,6 @@ class FmHostFragment : Fragment(), FmTabHost {
         }
 
         binding.fmViewPager.adapter = FmPagerAdapter(this)
-        binding.fmViewPager.offscreenPageLimit = 1
         binding.fmViewPager.setCurrentItem(currentTabIndex, false)
         animatedTabs?.setProgress(currentTabIndex.toFloat())
 

@@ -94,12 +94,14 @@ internal class TopLevelPageTransitionController(
     private val onFrameChanged: () -> Unit,
     private val onRoamMorphChanged: (Float) -> Unit = {},
     private val onRoamForegroundChanged: (Boolean) -> Unit = {},
+    private val onTransitionSettled: (MainTopLevelDestination) -> Unit = {},
 ) {
     private var activeDestination: MainTopLevelDestination? = null
     private var animator: ValueAnimator? = null
     private var pendingPreDraw: OneShotPreDrawListener? = null
     private var roamProgress: Float = 0f
     private var lastForegroundActive: Boolean? = null
+    private val hardwareLayeredViews = mutableListOf<View>()
 
     val isTransitionRunning: Boolean
         get() = animator?.isRunning == true || pendingPreDraw != null
@@ -158,7 +160,7 @@ internal class TopLevelPageTransitionController(
         containers.forEach { (dest, view) ->
             if (dest != previous && dest != target) {
                 resetContainerVisual(view)
-                view.visibility = View.GONE
+                view.visibility = hiddenVisibilityFor(dest)
             }
         }
 
@@ -175,16 +177,18 @@ internal class TopLevelPageTransitionController(
         resetContainerVisual(fromView)
         fromView.visibility = View.VISIBLE
         fromView.translationX = startFromX
+        fromView.translationZ = 0f
 
         resetContainerVisual(toView)
         toView.visibility = View.VISIBLE
         toView.translationX = startToX
-        toView.bringToFront()
+        toView.translationZ = 1f
 
         val durationMs = TopLevelPageTransitionPolicy.resolveDurationMs(startToX, width)
 
         val startSlide = {
             if (activeDestination == target) {
+                var frameCount = 0
                 val anim = ValueAnimator.ofFloat(0f, 1f).apply {
                     duration = durationMs
                     interpolator = PmFloatingBottomNavView.MAC_DOCK_EASE
@@ -192,7 +196,9 @@ internal class TopLevelPageTransitionController(
                         val f = va.animatedValue as Float
                         fromView.translationX = startFromX + (endFromX - startFromX) * f
                         toView.translationX = startToX * (1f - f)
-                        onFrameChanged()
+                        if (frameCount++ % 2 == 0) {
+                            onFrameChanged()
+                        }
                     }
                     addListener(object : AnimatorListenerAdapter() {
                         private var cancelled = false
@@ -208,6 +214,7 @@ internal class TopLevelPageTransitionController(
                             if (!cancelled && activeDestination == target) {
                                 settleAt(target)
                                 onFrameChanged()
+                                onTransitionSettled(target)
                             }
                         }
                     })
@@ -217,7 +224,7 @@ internal class TopLevelPageTransitionController(
             }
         }
 
-        if (toView.isLaidOut && toWasVisible) {
+        if (toView.isLaidOut) {
             startSlide()
         } else {
             pendingPreDraw = OneShotPreDrawListener.add(toView) {
@@ -351,10 +358,28 @@ internal class TopLevelPageTransitionController(
         onRoamMorphChanged(roamProgress)
         notifyRoamForeground(isRoam)
         onFrameChanged()
+        onTransitionSettled(target)
     }
 
     fun release() {
         cancelPending()
+    }
+
+    private fun enableHardwareLayer(view: View) {
+        if (view.layerType == View.LAYER_TYPE_NONE) {
+            view.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            hardwareLayeredViews.add(view)
+        }
+    }
+
+    private fun clearHardwareLayers() {
+        if (hardwareLayeredViews.isEmpty()) return
+        hardwareLayeredViews.forEach { view ->
+            if (view.layerType == View.LAYER_TYPE_HARDWARE) {
+                view.setLayerType(View.LAYER_TYPE_NONE, null)
+            }
+        }
+        hardwareLayeredViews.clear()
     }
 
     private fun notifyRoamForeground(active: Boolean) {
@@ -363,15 +388,20 @@ internal class TopLevelPageTransitionController(
         onRoamForegroundChanged(active)
     }
 
+    private fun hiddenVisibilityFor(dest: MainTopLevelDestination): Int =
+        if (dest == MainTopLevelDestination.ROAM) View.GONE else View.INVISIBLE
+
     private fun settleAt(target: MainTopLevelDestination) {
+        clearHardwareLayers()
         containers.forEach { (dest, view) ->
             resetContainerVisual(view)
-            view.visibility = if (dest == target) View.VISIBLE else View.GONE
+            view.visibility = if (dest == target) View.VISIBLE else hiddenVisibilityFor(dest)
         }
     }
 
     private fun resetContainerVisual(view: View) {
         view.translationX = 0f
+        view.translationZ = 0f
         view.scaleX = 1f
         view.scaleY = 1f
         view.alpha = 1f
@@ -382,5 +412,6 @@ internal class TopLevelPageTransitionController(
         pendingPreDraw = null
         animator?.cancel()
         animator = null
+        clearHardwareLayers()
     }
 }

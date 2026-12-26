@@ -80,7 +80,9 @@ class HomeFmFragment : Fragment() {
         setupHostInsetsAndScroll()
         setupWideLayout()
         observeState()
-        viewModel.ensureSourceLoaded(pageSource)
+        if ((parentFragment as? FmTabHost)?.activePageSourceFlow?.value == pageSource) {
+            viewModel.ensureSourceLoaded(pageSource)
+        }
     }
 
     override fun onResume() {

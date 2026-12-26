@@ -243,7 +243,18 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         syncResponsiveLayout(force = true)
 
         refreshAccountHeader()
-        refreshLocalMusicCount()
+    }
+
+    fun warmUpOffscreenTabsIfNeeded() {
+        val pager = _binding?.mineTabViewPager ?: return
+        if (pager.offscreenPageLimit < 1) {
+            pager.post {
+                val livePager = _binding?.mineTabViewPager ?: return@post
+                if (isAdded && livePager.offscreenPageLimit < 1) {
+                    livePager.offscreenPageLimit = 1
+                }
+            }
+        }
     }
 
     private var systemSafeLeftPx = 0
@@ -685,7 +696,6 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         appBarOffsetListener?.let(binding.mineAppBar::addOnOffsetChangedListener)
 
         binding.mineTabViewPager.adapter = MineRefreshedTabPagerAdapter(this)
-        binding.mineTabViewPager.offscreenPageLimit = 1
         pageChangeCallback = object : ViewPager2.OnPageChangeCallback() {
             override fun onPageScrolled(position: Int, positionOffset: Float, positionOffsetPixels: Int) {
                 animatedTabs?.setProgress(position + positionOffset)

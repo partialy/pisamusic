@@ -146,7 +146,10 @@ internal class MainBottomChromeController(
         latestNavBarInsetBottomPx = bottomPx.coerceAtLeast(0)
     }
 
-    fun sync(isDiscoverActive: Boolean) {
+    fun sync(isDiscoverActive: Boolean, force: Boolean = true) {
+        if (!force && initializedStyle && roamMorphProgress <= 0.001f) {
+            return
+        }
         val context = binding.root.context
         SettingsPrefs.ensureBottomNavConfigMigrated(context)
         val style = SettingsPrefs.getBottomNavStyle(context)

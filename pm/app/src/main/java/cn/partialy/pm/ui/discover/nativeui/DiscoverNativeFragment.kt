@@ -196,6 +196,18 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
         selectTab(TAB_FAQ, true)
     }
 
+    fun warmUpOffscreenTabsIfNeeded() {
+        val pager = _binding?.discoverViewPager ?: return
+        if (pager.offscreenPageLimit < 2) {
+            pager.post {
+                val livePager = _binding?.discoverViewPager ?: return@post
+                if (isAdded && livePager.offscreenPageLimit < 2) {
+                    livePager.offscreenPageLimit = 2
+                }
+            }
+        }
+    }
+
     fun applyAppearanceSettings() {
         val b = _binding ?: return
         b.headerGlassView.applyAppearanceFromPrefs()
@@ -346,7 +358,6 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
         }
 
         binding.discoverViewPager.adapter = DiscoverPagerAdapter(this)
-        binding.discoverViewPager.offscreenPageLimit = 2
         binding.discoverViewPager.setCurrentItem(currentTabIndex, false)
         animatedTabs?.setProgress(currentTabIndex.toFloat())
 
