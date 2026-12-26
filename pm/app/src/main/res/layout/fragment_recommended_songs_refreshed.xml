@@ -26,7 +26,7 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
 
-                <!-- 1 + 2 焦点入口阵列 -->
+                <!-- 焦点入口阵列（每日推荐 + 随听空间 + 音乐空间/雷达歌单） -->
                 <LinearLayout
                     android:id="@+id/featureArrayContainer"
                     android:layout_width="match_parent"
@@ -35,11 +35,17 @@
                     android:paddingHorizontal="16dp"
                     android:paddingBottom="4dp">
 
-                    <!-- 每日推荐宽幅 Lottie 动态卡片（800:250） -->
-                    <androidx.constraintlayout.widget.ConstraintLayout
-                        android:id="@+id/dailyCardContainer"
+                    <LinearLayout
+                        android:id="@+id/primaryHeroColumn"
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content">
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <!-- 每日推荐宽幅 Lottie 动态卡片（800:250） -->
+                        <androidx.constraintlayout.widget.ConstraintLayout
+                            android:id="@+id/dailyCardContainer"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content">
 
                         <androidx.constraintlayout.widget.ConstraintLayout
                             android:id="@+id/dailyRecommendCard"
@@ -209,7 +215,140 @@
                         </androidx.constraintlayout.widget.ConstraintLayout>
                     </androidx.constraintlayout.widget.ConstraintLayout>
 
-                    <!-- 下方 2 列单层 16dp 语义渐变卡：音乐空间 + 雷达歌单 -->
+                        <!-- 随听空间宽幅黑暖金 Canvas 卡片（800:250，与每日推荐等大） -->
+                        <androidx.constraintlayout.widget.ConstraintLayout
+                            android:id="@+id/roamCardContainer"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="9dp">
+
+                            <androidx.constraintlayout.widget.ConstraintLayout
+                                android:id="@+id/roamEntryCard"
+                                android:layout_width="0dp"
+                                android:layout_height="0dp"
+                                android:clickable="true"
+                                android:focusable="true"
+                                app:layout_constraintDimensionRatio="800:250"
+                                app:layout_constraintEnd_toEndOf="parent"
+                                app:layout_constraintStart_toStartOf="parent"
+                                app:layout_constraintTop_toTopOf="parent">
+
+                                <cn.partialy.pm.ui.home.refreshed.HomeRoamEntryCardView
+                                    android:id="@+id/roamEntryCardView"
+                                    android:layout_width="0dp"
+                                    android:layout_height="0dp"
+                                    android:importantForAccessibility="no"
+                                    app:layout_constraintBottom_toBottomOf="parent"
+                                    app:layout_constraintEnd_toEndOf="parent"
+                                    app:layout_constraintStart_toStartOf="parent"
+                                    app:layout_constraintTop_toTopOf="parent" />
+
+                                <androidx.constraintlayout.widget.Guideline
+                                    android:id="@+id/roamLeftGuideline"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="vertical"
+                                    app:layout_constraintGuide_percent="0.64" />
+
+                                <androidx.constraintlayout.widget.Guideline
+                                    android:id="@+id/roamSplitGuideline"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="horizontal"
+                                    app:layout_constraintGuide_percent="0.58" />
+
+                                <!-- 上 58%：左对齐标题与副标题（去左方块，留白更松弛） -->
+                                <LinearLayout
+                                    android:id="@+id/roamHeaderGroup"
+                                    android:layout_width="0dp"
+                                    android:layout_height="0dp"
+                                    android:gravity="center_vertical"
+                                    android:orientation="vertical"
+                                    android:paddingStart="16dp"
+                                    android:paddingTop="5dp"
+                                    android:paddingEnd="6dp"
+                                    app:layout_constraintBottom_toTopOf="@id/roamSplitGuideline"
+                                    app:layout_constraintEnd_toStartOf="@id/roamLeftGuideline"
+                                    app:layout_constraintStart_toStartOf="parent"
+                                    app:layout_constraintTop_toTopOf="parent">
+
+                                    <TextView
+                                        android:id="@+id/roamTitleText"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:ellipsize="end"
+                                        android:includeFontPadding="false"
+                                        android:maxLines="1"
+                                        android:text="@string/home_refreshed_roam_title"
+                                        android:textColor="#FFF5E1"
+                                        android:textSize="16.5sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:id="@+id/roamSubtitleText"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="4dp"
+                                        android:ellipsize="end"
+                                        android:includeFontPadding="false"
+                                        android:maxLines="1"
+                                        android:text="@string/roam_idle_subtitle"
+                                        android:textColor="#BDE9D4AE"
+                                        android:textSize="11.5sp" />
+                                </LinearLayout>
+
+                                <!-- 下 42%：琥珀暖金渐变药丸按钮（纯白文案与图标） -->
+                                <FrameLayout
+                                    android:id="@+id/roamBottomRow"
+                                    android:layout_width="0dp"
+                                    android:layout_height="0dp"
+                                    android:paddingStart="16dp"
+                                    android:paddingEnd="6dp"
+                                    android:paddingBottom="4dp"
+                                    app:layout_constraintBottom_toBottomOf="parent"
+                                    app:layout_constraintEnd_toStartOf="@id/roamLeftGuideline"
+                                    app:layout_constraintStart_toStartOf="parent"
+                                    app:layout_constraintTop_toBottomOf="@id/roamSplitGuideline">
+
+                                    <LinearLayout
+                                        android:id="@+id/roamActionButton"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="28dp"
+                                        android:layout_gravity="center_vertical|start"
+                                        android:clickable="true"
+                                        android:focusable="true"
+                                        android:gravity="center"
+                                        android:orientation="horizontal"
+                                        android:paddingHorizontal="13dp">
+
+                                        <ImageView
+                                            android:id="@+id/roamActionIcon"
+                                            android:layout_width="11dp"
+                                            android:layout_height="11dp"
+                                            android:contentDescription="@null"
+                                            android:importantForAccessibility="no"
+                                            android:src="@drawable/ic_play_24" />
+
+                                        <TextView
+                                            android:id="@+id/roamActionLabel"
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:layout_marginStart="5dp"
+                                            android:includeFontPadding="false"
+                                            android:shadowColor="#592A1804"
+                                            android:shadowDy="1"
+                                            android:shadowRadius="2"
+                                            android:text="@string/home_refreshed_roam_btn_idle"
+                                            android:textColor="#FFFFFFFF"
+                                            android:textSize="12sp"
+                                            android:textStyle="bold" />
+                                    </LinearLayout>
+                                </FrameLayout>
+                            </androidx.constraintlayout.widget.ConstraintLayout>
+                        </androidx.constraintlayout.widget.ConstraintLayout>
+                    </LinearLayout>
+
+                    <!-- 下方 2 列单层 16dp 语义渐变卡：音乐空间 + 雷达歌单；大屏右侧新增账号与 5 天签到整体卡 -->
                     <LinearLayout
                         android:id="@+id/subFeatureRow"
                         android:layout_width="match_parent"
@@ -217,75 +356,208 @@
                         android:layout_marginTop="9dp"
                         android:orientation="horizontal">
 
-                        <FrameLayout
-                            android:id="@+id/cardCloudSpace"
-                            android:layout_width="0dp"
-                            android:layout_height="64dp"
-                            android:layout_weight="1"
-                            android:background="@drawable/bg_mine_card_sky"
-                            android:clickable="true"
-                            android:clipChildren="true"
-                            android:focusable="true">
+                        <LinearLayout
+                            android:id="@+id/subFeatureLeftColumn"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal">
 
-                            <LinearLayout
-                                android:id="@+id/cloudSpaceContent"
-                                android:layout_width="match_parent"
-                                android:layout_height="match_parent"
-                                android:gravity="center_vertical"
-                                android:orientation="horizontal"
-                                android:paddingStart="11dp"
-                                android:paddingEnd="10dp">
-
-                                <FrameLayout
-                                    android:id="@+id/cloudSpaceIconBox"
-                                    android:layout_width="34dp"
-                                    android:layout_height="34dp"
-                                    android:background="@drawable/bg_home_icon_sky_11">
-
-                                    <ImageView
-                                        android:id="@+id/cloudSpaceIcon"
-                                        android:layout_width="18dp"
-                                        android:layout_height="18dp"
-                                        android:layout_gravity="center"
-                                        android:contentDescription="@null"
-                                        android:src="@drawable/ic_home_cloud_space_24"
-                                        app:tint="@android:color/white" />
-                                </FrameLayout>
+                            <FrameLayout
+                                android:id="@+id/cardCloudSpace"
+                                android:layout_width="0dp"
+                                android:layout_height="64dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_mine_card_sky"
+                                android:clickable="true"
+                                android:clipChildren="true"
+                                android:focusable="true">
 
                                 <LinearLayout
-                                    android:id="@+id/cloudSpaceTextBox"
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginStart="9dp"
-                                    android:layout_weight="1"
+                                    android:id="@+id/cloudSpaceRootColumn"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="match_parent"
                                     android:orientation="vertical">
 
-                                    <TextView
-                                        android:id="@+id/cloudSpaceTitle"
+                                    <LinearLayout
+                                        android:id="@+id/cloudSpaceContent"
                                         android:layout_width="match_parent"
-                                        android:layout_height="wrap_content"
-                                        android:ellipsize="end"
-                                        android:includeFontPadding="false"
-                                        android:maxLines="1"
-                                        android:text="@string/home_refreshed_cloud_title"
-                                        android:textColor="@color/mine_refreshed_text_primary"
-                                        android:textSize="13.5sp"
-                                        android:textStyle="bold" />
+                                        android:layout_height="match_parent"
+                                        android:gravity="center_vertical"
+                                        android:orientation="horizontal"
+                                        android:paddingStart="11dp"
+                                        android:paddingEnd="10dp">
 
-                                    <TextView
-                                        android:id="@+id/cloudSpaceDesc"
+                                        <FrameLayout
+                                            android:id="@+id/cloudSpaceIconBox"
+                                            android:layout_width="34dp"
+                                            android:layout_height="34dp"
+                                            android:background="@drawable/bg_home_icon_sky_11">
+
+                                            <ImageView
+                                                android:id="@+id/cloudSpaceIcon"
+                                                android:layout_width="18dp"
+                                                android:layout_height="18dp"
+                                                android:layout_gravity="center"
+                                                android:contentDescription="@null"
+                                                android:src="@drawable/ic_home_cloud_space_24"
+                                                app:tint="@android:color/white" />
+                                        </FrameLayout>
+
+                                        <LinearLayout
+                                            android:id="@+id/cloudSpaceTextBox"
+                                            android:layout_width="0dp"
+                                            android:layout_height="wrap_content"
+                                            android:layout_marginStart="9dp"
+                                            android:layout_weight="1"
+                                            android:orientation="vertical">
+
+                                            <TextView
+                                                android:id="@+id/cloudSpaceTitle"
+                                                android:layout_width="match_parent"
+                                                android:layout_height="wrap_content"
+                                                android:ellipsize="end"
+                                                android:includeFontPadding="false"
+                                                android:maxLines="1"
+                                                android:text="@string/home_refreshed_cloud_title"
+                                                android:textColor="@color/mine_refreshed_text_primary"
+                                                android:textSize="13.5sp"
+                                                android:textStyle="bold" />
+
+                                            <TextView
+                                                android:id="@+id/cloudSpaceDesc"
+                                                android:layout_width="match_parent"
+                                                android:layout_height="wrap_content"
+                                                android:layout_marginTop="2dp"
+                                                android:ellipsize="end"
+                                                android:includeFontPadding="false"
+                                                android:maxLines="1"
+                                                android:text="@string/home_refreshed_cloud_desc"
+                                                android:textColor="@color/mine_refreshed_text_secondary"
+                                                android:textSize="11sp" />
+                                        </LinearLayout>
+                                    </LinearLayout>
+
+                                    <View
+                                        android:id="@+id/cloudSpaceMetricsDivider"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="1dp"
+                                        android:layout_marginHorizontal="14dp"
+                                        android:background="@color/mine_card_sky_stroke"
+                                        android:visibility="gone" />
+
+                                    <LinearLayout
+                                        android:id="@+id/cloudSpaceMetricsRow"
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
-                                        android:layout_marginTop="2dp"
-                                        android:ellipsize="end"
-                                        android:includeFontPadding="false"
-                                        android:maxLines="1"
-                                        android:text="@string/home_refreshed_cloud_desc"
-                                        android:textColor="@color/mine_refreshed_text_secondary"
-                                        android:textSize="11sp" />
+                                        android:gravity="center_vertical"
+                                        android:orientation="horizontal"
+                                        android:paddingHorizontal="8dp"
+                                        android:paddingVertical="10dp"
+                                        android:visibility="gone">
+
+                                        <LinearLayout
+                                            android:layout_width="0dp"
+                                            android:layout_height="wrap_content"
+                                            android:layout_weight="1"
+                                            android:gravity="center"
+                                            android:orientation="vertical">
+
+                                            <TextView
+                                                android:id="@+id/cloudMetricTotalValue"
+                                                android:layout_width="wrap_content"
+                                                android:layout_height="wrap_content"
+                                                android:fontFeatureSettings="tnum"
+                                                android:includeFontPadding="false"
+                                                android:maxLines="1"
+                                                android:text="--"
+                                                android:textColor="@color/mine_refreshed_text_primary"
+                                                android:textSize="14.5sp"
+                                                android:textStyle="bold" />
+
+                                            <TextView
+                                                android:layout_width="wrap_content"
+                                                android:layout_height="wrap_content"
+                                                android:layout_marginTop="3dp"
+                                                android:includeFontPadding="false"
+                                                android:maxLines="1"
+                                                android:text="@string/home_tablet_cloud_metric_total"
+                                                android:textColor="@color/mine_refreshed_text_secondary"
+                                                android:textSize="10.5sp" />
+                                        </LinearLayout>
+
+                                        <View
+                                            android:layout_width="1dp"
+                                            android:layout_height="20dp"
+                                            android:background="@color/mine_card_sky_stroke" />
+
+                                        <LinearLayout
+                                            android:layout_width="0dp"
+                                            android:layout_height="wrap_content"
+                                            android:layout_weight="1"
+                                            android:gravity="center"
+                                            android:orientation="vertical">
+
+                                            <TextView
+                                                android:id="@+id/cloudMetricMineValue"
+                                                android:layout_width="wrap_content"
+                                                android:layout_height="wrap_content"
+                                                android:fontFeatureSettings="tnum"
+                                                android:includeFontPadding="false"
+                                                android:maxLines="1"
+                                                android:text="--"
+                                                android:textColor="@color/mine_refreshed_text_primary"
+                                                android:textSize="14.5sp"
+                                                android:textStyle="bold" />
+
+                                            <TextView
+                                                android:layout_width="wrap_content"
+                                                android:layout_height="wrap_content"
+                                                android:layout_marginTop="3dp"
+                                                android:includeFontPadding="false"
+                                                android:maxLines="1"
+                                                android:text="@string/home_tablet_cloud_metric_mine"
+                                                android:textColor="@color/mine_refreshed_text_secondary"
+                                                android:textSize="10.5sp" />
+                                        </LinearLayout>
+
+                                        <View
+                                            android:layout_width="1dp"
+                                            android:layout_height="20dp"
+                                            android:background="@color/mine_card_sky_stroke" />
+
+                                        <LinearLayout
+                                            android:layout_width="0dp"
+                                            android:layout_height="wrap_content"
+                                            android:layout_weight="1"
+                                            android:gravity="center"
+                                            android:orientation="vertical">
+
+                                            <TextView
+                                                android:id="@+id/cloudMetricUpdatedValue"
+                                                android:layout_width="wrap_content"
+                                                android:layout_height="wrap_content"
+                                                android:ellipsize="end"
+                                                android:fontFeatureSettings="tnum"
+                                                android:includeFontPadding="false"
+                                                android:maxLines="1"
+                                                android:text="--"
+                                                android:textColor="@color/mine_refreshed_text_primary"
+                                                android:textSize="13sp"
+                                                android:textStyle="bold" />
+
+                                            <TextView
+                                                android:layout_width="wrap_content"
+                                                android:layout_height="wrap_content"
+                                                android:layout_marginTop="3dp"
+                                                android:includeFontPadding="false"
+                                                android:maxLines="1"
+                                                android:text="@string/home_tablet_cloud_metric_updated"
+                                                android:textColor="@color/mine_refreshed_text_secondary"
+                                                android:textSize="10.5sp" />
+                                        </LinearLayout>
+                                    </LinearLayout>
                                 </LinearLayout>
-                            </LinearLayout>
-                        </FrameLayout>
+                            </FrameLayout>
 
                         <FrameLayout
                             android:id="@+id/cardRadarPlaylist"
@@ -357,6 +629,256 @@
                                 </LinearLayout>
                             </LinearLayout>
                         </FrameLayout>
+                        </LinearLayout>
+
+                        <!-- 大屏专属右侧整体卡：用户信息 + 5 天签到状态 + 渐变签到按钮 -->
+                        <LinearLayout
+                            android:id="@+id/cardTabletAccountCheckin"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_home_tablet_checkin_card"
+                            android:orientation="vertical"
+                            android:padding="16dp"
+                            android:visibility="gone">
+
+                            <LinearLayout
+                                android:id="@+id/tabletUserRow"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:background="?attr/selectableItemBackgroundBorderless"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal"
+                                android:paddingVertical="2dp">
+
+                                <ImageView
+                                    android:id="@+id/tabletUserAvatar"
+                                    android:layout_width="40dp"
+                                    android:layout_height="40dp"
+                                    android:contentDescription="@null"
+                                    android:src="@drawable/ic_pm_icon" />
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="10dp"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical">
+
+                                    <LinearLayout
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:gravity="center_vertical"
+                                        android:orientation="horizontal">
+
+                                        <TextView
+                                            android:id="@+id/tabletUserName"
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:ellipsize="end"
+                                            android:includeFontPadding="false"
+                                            android:maxLines="1"
+                                            android:text="@string/home_tablet_login_title"
+                                            android:textColor="@color/mine_refreshed_text_primary"
+                                            android:textSize="14.5sp"
+                                            android:textStyle="bold" />
+
+                                        <ImageView
+                                            android:id="@+id/tabletUserChevron"
+                                            android:layout_width="16dp"
+                                            android:layout_height="16dp"
+                                            android:layout_marginStart="2dp"
+                                            android:contentDescription="@null"
+                                            android:src="@drawable/ic_chevron_right_24"
+                                            app:tint="@color/mine_refreshed_text_tertiary" />
+                                    </LinearLayout>
+
+                                    <TextView
+                                        android:id="@+id/tabletUserSubtitle"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="3dp"
+                                        android:ellipsize="end"
+                                        android:includeFontPadding="false"
+                                        android:maxLines="1"
+                                        android:text="@string/home_tablet_login_subtitle"
+                                        android:textColor="@color/mine_refreshed_text_secondary"
+                                        android:textSize="11.5sp" />
+                                </LinearLayout>
+                            </LinearLayout>
+
+                            <View
+                                android:layout_width="match_parent"
+                                android:layout_height="1dp"
+                                android:layout_marginTop="12dp"
+                                android:background="@color/home_tablet_checkin_card_stroke" />
+
+                            <LinearLayout
+                                android:id="@+id/tabletPersonalMetricsRow"
+                                android:layout_width="match_parent"
+                                android:layout_height="0dp"
+                                android:layout_weight="1"
+                                android:gravity="center"
+                                android:orientation="horizontal"
+                                android:paddingVertical="6dp">
+
+                                <LinearLayout
+                                    android:id="@+id/tabletMetricLoved"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:background="?attr/selectableItemBackgroundBorderless"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:gravity="center"
+                                    android:orientation="vertical"
+                                    android:paddingVertical="4dp">
+
+                                    <TextView
+                                        android:id="@+id/tabletMetricLovedValue"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:fontFeatureSettings="tnum"
+                                        android:includeFontPadding="false"
+                                        android:maxLines="1"
+                                        android:text="0"
+                                        android:textColor="@color/mine_refreshed_text_primary"
+                                        android:textSize="15sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="3dp"
+                                        android:includeFontPadding="false"
+                                        android:maxLines="1"
+                                        android:text="@string/home_tablet_personal_metric_loved"
+                                        android:textColor="@color/mine_refreshed_text_secondary"
+                                        android:textSize="11sp" />
+                                </LinearLayout>
+
+                                <View
+                                    android:layout_width="1dp"
+                                    android:layout_height="22dp"
+                                    android:background="@color/home_tablet_checkin_card_stroke" />
+
+                                <LinearLayout
+                                    android:id="@+id/tabletMetricPlaylists"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:background="?attr/selectableItemBackgroundBorderless"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:gravity="center"
+                                    android:orientation="vertical"
+                                    android:paddingVertical="4dp">
+
+                                    <TextView
+                                        android:id="@+id/tabletMetricPlaylistsValue"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:fontFeatureSettings="tnum"
+                                        android:includeFontPadding="false"
+                                        android:maxLines="1"
+                                        android:text="0"
+                                        android:textColor="@color/mine_refreshed_text_primary"
+                                        android:textSize="15sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="3dp"
+                                        android:includeFontPadding="false"
+                                        android:maxLines="1"
+                                        android:text="@string/home_tablet_personal_metric_playlists"
+                                        android:textColor="@color/mine_refreshed_text_secondary"
+                                        android:textSize="11sp" />
+                                </LinearLayout>
+
+                                <View
+                                    android:layout_width="1dp"
+                                    android:layout_height="22dp"
+                                    android:background="@color/home_tablet_checkin_card_stroke" />
+
+                                <LinearLayout
+                                    android:id="@+id/tabletMetricListening"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:background="?attr/selectableItemBackgroundBorderless"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:gravity="center"
+                                    android:orientation="vertical"
+                                    android:paddingVertical="4dp">
+
+                                    <TextView
+                                        android:id="@+id/tabletMetricListeningValue"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:ellipsize="end"
+                                        android:fontFeatureSettings="tnum"
+                                        android:includeFontPadding="false"
+                                        android:maxLines="1"
+                                        android:text="--"
+                                        android:textColor="@color/mine_refreshed_text_primary"
+                                        android:textSize="14sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="3dp"
+                                        android:includeFontPadding="false"
+                                        android:maxLines="1"
+                                        android:text="@string/home_tablet_personal_metric_listening"
+                                        android:textColor="@color/mine_refreshed_text_secondary"
+                                        android:textSize="11sp" />
+                                </LinearLayout>
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:id="@+id/tabletCheckinSection"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="bottom"
+                                android:orientation="vertical">
+
+                                <LinearLayout
+                                    android:id="@+id/tabletCheckinDaysRow"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:gravity="center"
+                                    android:orientation="horizontal"
+                                    android:paddingVertical="4dp" />
+
+                                <FrameLayout
+                                    android:id="@+id/tabletCheckinButton"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="38dp"
+                                    android:layout_marginTop="10dp"
+                                    android:clickable="true"
+                                    android:focusable="true">
+
+                                    <TextView
+                                        android:id="@+id/tabletCheckinButtonLabel"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_gravity="center"
+                                        android:includeFontPadding="false"
+                                        android:text="@string/home_tablet_checkin_now"
+                                        android:textColor="#FF451A03"
+                                        android:textSize="13sp"
+                                        android:textStyle="bold" />
+                                </FrameLayout>
+                            </LinearLayout>
+                        </LinearLayout>
                     </LinearLayout>
                 </LinearLayout>
 

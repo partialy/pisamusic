@@ -485,4 +485,7 @@
     <color name="player_theme_warn_soft">#24FBBF24</color>
     <color name="player_theme_danger">#F87171</color>
     <color name="player_theme_bottom_bar_bg">#F01A1E26</color>
+    <color name="home_tablet_checkin_card_start">#FF1E222A</color>
+    <color name="home_tablet_checkin_card_end">#FF192220</color>
+    <color name="home_tablet_checkin_card_stroke">#22FFFFFF</color>
 </resources>
