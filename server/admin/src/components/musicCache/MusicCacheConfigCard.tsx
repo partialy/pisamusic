@@ -22,6 +22,7 @@ function sourceLabel(id: MusicSourceId | "cloud") {
 
 type MusicCacheConfigCardProps = {
   policy?: MusicLinkCachePolicy;
+  nodeRole?: "standalone" | "master" | "worker";
   saving: boolean;
   dirty: boolean;
   onChange: (policy: MusicLinkCachePolicy) => void;
@@ -34,11 +35,13 @@ type MusicCacheConfigCardProps = {
  */
 export default function MusicCacheConfigCard({
   policy,
+  nodeRole,
   saving,
   dirty,
   onChange,
   onSave,
 }: MusicCacheConfigCardProps) {
+  const isWorker = nodeRole === "worker";
   const current: MusicLinkCachePolicy = policy ?? {
     defaultMinutes: DEFAULT_MINUTES,
     kgRefreshMinutes: DEFAULT_PERSISTENT_MINUTES,
@@ -134,17 +137,17 @@ export default function MusicCacheConfigCard({
         <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
           <div className="space-y-1.5">
             <div className="text-sm font-medium pisa-text-primary">本地内存缓存</div>
-            <Switch checked={current.memoryEnabled !== false} onChange={memoryEnabled => onChange({ ...current, memoryEnabled })} />
+            <Switch checked={current.memoryEnabled !== false} disabled={isWorker} onChange={memoryEnabled => onChange({ ...current, memoryEnabled })} />
           </div>
           <div className="space-y-1.5">
             <div className="text-sm font-medium pisa-text-primary">最大条目数</div>
             <InputNumber min={1} max={100000} precision={0} addonAfter="条" style={{ width: "100%" }} value={current.memoryMaxEntries ?? 3000}
-              disabled={current.memoryEnabled === false} onChange={memoryMaxEntries => memoryMaxEntries !== null && onChange({ ...current, memoryMaxEntries })} />
+              disabled={isWorker || current.memoryEnabled === false} onChange={memoryMaxEntries => memoryMaxEntries !== null && onChange({ ...current, memoryMaxEntries })} />
           </div>
           <div className="space-y-1.5">
             <div className="text-sm font-medium pisa-text-primary">估算容量上限</div>
             <InputNumber min={1} max={512} precision={0} addonAfter="MiB" style={{ width: "100%" }} value={current.memoryMaxSizeMB ?? 32}
-              disabled={current.memoryEnabled === false} onChange={memoryMaxSizeMB => memoryMaxSizeMB !== null && onChange({ ...current, memoryMaxSizeMB })} />
+              disabled={isWorker || current.memoryEnabled === false} onChange={memoryMaxSizeMB => memoryMaxSizeMB !== null && onChange({ ...current, memoryMaxSizeMB })} />
           </div>
           <div className="space-y-1.5">
             <div className="text-sm font-medium pisa-text-primary">过期清理间隔</div>
@@ -152,6 +155,15 @@ export default function MusicCacheConfigCard({
               onChange={memoryCleanupIntervalSeconds => memoryCleanupIntervalSeconds !== null && onChange({ ...current, memoryCleanupIntervalSeconds })} />
           </div>
         </div>
+        {isWorker ? (
+          <Typography.Text type="secondary" className="block text-xs">
+            从机节点仅执行纯回源，本地内存缓存由运行角色强制关闭。
+          </Typography.Text>
+        ) : nodeRole === "master" ? (
+          <Typography.Text type="secondary" className="block text-xs">
+            当前为主节点：本地内存缓存由主节点集中维护并优先读取，未命中才查 Redis/数据库或派发从机回源。
+          </Typography.Text>
+        ) : null}
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div className="space-y-1.5">
             <div className="text-sm font-medium pisa-text-primary">Redis 业务键软上限</div>
@@ -160,7 +172,7 @@ export default function MusicCacheConfigCard({
           </div>
           <Typography.Text type="secondary">0 表示不限制。达到软上限后暂缓写入新键，已有键可更新；不主动删除 Redis 键。多实例及采样期间可能短时超限。</Typography.Text>
         </div>
-        <Typography.Text type="secondary" className="text-xs">容量按条数和估算字节双重限制，缩容立即淘汰，按 LRU + TTL 清理；Redis 优先读取，实例级容量仅展示。</Typography.Text>
+        <Typography.Text type="secondary" className="text-xs">本地内存优先读取，未命中依次查 Redis 与持久化层（多机模式下集中由主节点维护）；容量按条数和估算字节双重限制，缩容立即淘汰，按 LRU + TTL 清理。</Typography.Text>
         <div className="pisa-panel-grid-2">
           <div
             className="flex items-start justify-between gap-3 rounded-lg p-3"

@@ -30,7 +30,10 @@ test("QQ 个人检测走签名 Python 直连，资料兜底只读取本人歌单
   } });
   assert.deepEqual(paths, ["/music-service/qq/login/check_expired", "/music-service/qq/user/get_vip_info", "/music-service/qq/user/123/created_songlists"]);
   assert.equal(result.status, "valid");
-  assert.deepEqual(result.profile, { accountId: "123", nickname: "测试账号", avatarUrl: "https://q1.qlogo.cn/own", isVip: true });
+  assert.deepEqual(result.profile, {
+    accountId: "123", nickname: "测试账号", avatarUrl: "https://q1.qlogo.cn/own", isVip: true,
+    vipDetails: [{ label: "绿钻 SVIP", status: "active", expiresAt: null, note: "上游未提供到期时间" }],
+  });
   assert.ok(!JSON.stringify(result).includes("private"));
 });
 
@@ -56,16 +59,20 @@ test("已知 QQ 布尔信封、酷狗会员详情 502 与网易账号 301 正确
 });
 
 test("网易云资料检查使用已核对的本人 UID 查询会员期限", async () => {
+  const now = Date.now();
   const result = await diagnoseCredential("wy", "profile", "MUSIC_U=example", bootstrap, { fetcher: async target => {
     const url = new URL(String(target));
     if (url.pathname.endsWith("/user/account")) return Response.json({ code: 200, account: { id: 123 },
       profile: { userId: 123, nickname: "测试账号", avatarUrl: "http://p1.music.126.net/avatar" } });
     assert.equal(url.pathname, "/wy-service/vip/info/v2");
     assert.equal(url.searchParams.get("uid"), "123");
-    return Response.json({ code: 200, data: { now: Date.now(), musicPackage: { expireTime: Date.now() + 86400000 } } });
+    return Response.json({ code: 200, data: { now, musicPackage: { expireTime: now + 86400000 } } });
   } });
   assert.equal(result.status, "valid");
-  assert.deepEqual(result.profile, { accountId: "123", nickname: "测试账号", avatarUrl: "https://p1.music.126.net/avatar", isVip: true });
+  assert.deepEqual(result.profile, {
+    accountId: "123", nickname: "测试账号", avatarUrl: "https://p1.music.126.net/avatar", isVip: true,
+    vipDetails: [{ label: "音乐包", status: "active", expiresAt: now + 86400000, rawExpire: now + 86400000 }],
+  });
 });
 
 test("网易云投稿按已返回的音乐会员状态判定省略产品的 v2 响应", async t => {
@@ -142,7 +149,11 @@ test("酷狗从 music-service 读取昵称头像和独立原始响应", async ()
     },
   });
   assert.equal(result.status, "valid");
-  assert.deepEqual(result.profile, { accountId: "123", nickname: "测试账号", avatarUrl: "https://imge.kugou.com/avatar", isVip: true, detail:{isVip:true,vipType:null,vipEnd:null} });
+  assert.deepEqual(result.profile, {
+    accountId: "123", nickname: "测试账号", avatarUrl: "https://imge.kugou.com/avatar", isVip: true,
+    vipDetails: [{ label: "基础会员", status: "active", expiresAt: null, note: "上游未提供到期时间" }],
+    detail: { isVip: true, vipType: null, vipEnd: null },
+  });
   assert.ok(!JSON.stringify(result).includes("test-private-value"));
   assert.ok(steps[1]?.response?.body.includes("test-private-value"));
 });

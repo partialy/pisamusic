@@ -102,6 +102,7 @@ class MusicController @Inject constructor(
     private val _playbackEvents = MutableSharedFlow<PlaybackUiEvent>(extraBufferCapacity = 1)
     private val _playerEvents = MutableSharedFlow<ExoPlayer>(extraBufferCapacity = 1)
     private var songEndedInterceptor: (() -> Boolean)? = null
+    private var streamSongEndedInterceptor: (() -> Boolean)? = null
     private var playJob: Job? = null
     private var replacementGeneration = 0L
     private var replacementPending = false
@@ -147,7 +148,9 @@ class MusicController @Inject constructor(
             onPlayerChanged = { player -> _playerEvents.tryEmit(player) },
             onPlaybackRequested = { serviceCoordinator.ensureStarted("playback") },
             onManualControl = { source -> if (source != PlaybackControlSource.NFC) nfcResolutionGate.invalidate() },
-            onSongEnded = { songEndedInterceptor?.invoke() == true },
+            onSongEnded = {
+                songEndedInterceptor?.invoke() == true || streamSongEndedInterceptor?.invoke() == true
+            },
             isSongFavorite = { song -> loveManager.isSongInLoveList(song) },
             toggleSongFavorite = { song -> loveManager.toggleLikeStatus(song) },
             playbackSourceStateStore = playbackSourceStateStore,
@@ -237,6 +240,8 @@ class MusicController @Inject constructor(
 
     fun isPlayListSource(sourceId: String): Boolean = playlistManager.sourceId == sourceId
 
+    val playlistSourceId: StateFlow<String?> get() = playlistManager.sourceIdFlow
+
     val isApplyingPlaylistReplacement: Boolean get() = playlistManager.isApplyingPlaylistReplacement
 
     /** 一起听只订阅成功整列表替换，避免把普通单曲追加误认为切换歌单。 */
@@ -264,6 +269,30 @@ class MusicController @Inject constructor(
 
     fun setSongEndedInterceptor(interceptor: (() -> Boolean)?) {
         songEndedInterceptor = interceptor
+    }
+
+    /** 供 FM 流式播控使用，与定时关闭 [songEndedInterceptor] 独立共存，避免互相覆盖。 */
+    fun setStreamSongEndedInterceptor(interceptor: (() -> Boolean)?) {
+        streamSongEndedInterceptor = interceptor
+    }
+
+    val playbackContextMode: StateFlow<PlaybackContextMode> get() = engine.playbackContextMode
+
+    fun setPlaybackContextMode(mode: PlaybackContextMode) {
+        engine.setPlaybackContextMode(mode)
+    }
+
+    fun setNextRequestInterceptor(interceptor: ((manual: Boolean) -> Boolean)?) {
+        engine.setNextRequestInterceptor(interceptor)
+    }
+
+    fun setPreviousRequestInterceptor(interceptor: ((manual: Boolean) -> Boolean)?) {
+        engine.setPreviousRequestInterceptor(interceptor)
+    }
+
+    fun replayCurrent() {
+        historyRestoreGate.invalidate()
+        engine.replayCurrent()
     }
 
     @Suppress("UNUSED_PARAMETER")
@@ -295,6 +324,8 @@ class MusicController @Inject constructor(
         sourceId: String? = null,
         source: PlaybackControlSource = PlaybackControlSource.APP_UI,
         origin: QueueOriginMetadata = QueueOriginMetadata(sourceId = sourceId),
+        forceReplace: Boolean = false,
+        archivePrevious: Boolean = true,
     ) {
         historyRestoreGate.invalidate()
         engine.onManualPlayRequested(source)
@@ -308,7 +339,14 @@ class MusicController @Inject constructor(
             ?: 0
         val generation = ++replacementGeneration
         replacementPending = true
-        playlistManager.setPlayListLazy(playableSongs, playableStartIndex, sourceId, origin = origin) { result ->
+        playlistManager.setPlayListLazy(
+            songs = playableSongs,
+            startIndex = playableStartIndex,
+            newSourceId = sourceId,
+            origin = origin,
+            forceReplace = forceReplace,
+            archivePrevious = archivePrevious,
+        ) { result ->
             if (generation == replacementGeneration) replacementPending = false
             when (result) {
                 is PlaylistSetResult.Applied -> {
@@ -401,6 +439,19 @@ class MusicController @Inject constructor(
         }, canApply = valid)
     }
 
+    /** 仅当当前队列仍属于指定 [sourceId] 且非一起听/替换中时静默追加曲目。 */
+    fun appendSongsIfSourceMatches(sourceId: String, songs: List<SongInfo>) {
+        val playable = songs.filter(SongInfo::availableForPlayback)
+        if (playable.isEmpty()) return
+        val canApply = { !roomActive && !replacementPending && isPlayListSource(sourceId) }
+        if (!canApply()) return
+        playlistManager.appendSongsLazy(
+            songs = playable,
+            onApplied = { applied -> if (applied) engine.persistState(force = true) },
+            canApply = canApply,
+        )
+    }
+
     /** 追加歌曲到列表尾部 */
     fun appendSongsLazy(songs: List<SongInfo>) {
         playlistManager.appendSongsLazy(songs.filter(SongInfo::availableForPlayback), onApplied = { applied ->
@@ -461,6 +512,7 @@ class MusicController @Inject constructor(
         currentSong: SongInfo,
         targetSong: SongInfo,
         onResult: (Boolean) -> Unit,
+        preserveSourceId: Boolean = false,
     ): Boolean {
         if (roomActive || replacementPending || engine.queueMoveBusy || !targetSong.availableForPlayback) return false
         val currentKey = factory.keyOf(currentSong)
@@ -472,7 +524,7 @@ class MusicController @Inject constructor(
                 applied = performLatestPlay(
                     targetSong, autoPlay = true, source = PlaybackControlSource.APP_UI,
                     canApply = { !roomActive && !replacementPending && queueRevision == revision },
-                    cdSwap = CdQueueSwap(currentKey, revision),
+                    cdSwap = CdQueueSwap(currentKey, revision, preserveSourceId = preserveSourceId),
                 )
             } finally {
                 onResult(applied)
@@ -586,6 +638,8 @@ class MusicController @Inject constructor(
         sourceId == "download_management" || sourceId == "downloaded_music" -> "已下载歌曲"
         sourceId == "loved_songs" -> "我的收藏"
         sourceId == "daily_recommend" -> "每日推荐"
+        sourceId?.startsWith("roam:") == true -> "随听"
+        sourceId?.startsWith("home_fm:") == true -> "FM 电台"
         sourceId?.startsWith("personal_cloud_") == true -> "音乐云盘"
         else -> "临时播放队列"
     }
@@ -665,9 +719,9 @@ class MusicController @Inject constructor(
         if (!roomActive) playlistManager.clearPlayNextQueue()
     }
 
-    fun removeFromPlayList(songInfo: SongInfo) {
+    fun removeFromPlayList(songInfo: SongInfo, preserveSourceId: Boolean = false) {
         if (currentSong.value?.let { it.type == songInfo.type && it.id == songInfo.id } == true) engine.cancelCommentVoice()
-        playlistManager.removeFromPlayList(songInfo)
+        playlistManager.removeFromPlayList(songInfo, preserveSourceId)
     }
 
     fun clearPlayList() {

@@ -83,12 +83,16 @@ class PmLeftNavRailView @JvmOverloads constructor(
     private var hostActive: Boolean = false
 
     private var selectedTab: PmFloatingBottomNavView.Tab = PmFloatingBottomNavView.Tab.HOME
+    private var roamMorphProgress: Float = 0f
+    private var roamDarkSurfaceApplied: Boolean = false
+    private val totalRailHeightPx: Int = itemHeightPx * 4 + stripVerticalPadPx * 2
 
     private var backdropSource: View? = null
     private var backdropExclude: View? = null
 
     var onTabSelected: ((PmFloatingBottomNavView.Tab) -> Unit)? = null
     var onLongPressOpenStyleSettings: (() -> Unit)? = null
+    var onRoamBackClick: (() -> Unit)? = null
 
     private val shadowRect = RectF()
     private val shadowClipPath = Path()
@@ -120,6 +124,7 @@ class PmLeftNavRailView @JvmOverloads constructor(
     private val indicator: PmBottomNavIndicator
     private val liquidDroplet: PmBottomNavLiquidDroplet
     private val tabColumn: LinearLayout
+    private val roamBackIcon: ImageView
     private val tabViews: Map<PmFloatingBottomNavView.Tab, TabItemHolder>
 
     private var indicatorAnim: ValueAnimator? = null
@@ -190,20 +195,28 @@ class PmLeftNavRailView @JvmOverloads constructor(
         }
 
         val home = createTabItem(PmFloatingBottomNavView.Tab.HOME, R.drawable.ic_nav_home_24, R.string.title_home)
-        val search = createTabItem(PmFloatingBottomNavView.Tab.SEARCH, R.drawable.ic_search_24, R.string.search)
+        val fm = createTabItem(PmFloatingBottomNavView.Tab.FM, R.drawable.ic_nav_fm_24, R.string.nav_fm)
         val discover = createTabItem(PmFloatingBottomNavView.Tab.DISCOVER, R.drawable.ic_nav_discover_24, R.string.home_note)
         val mine = createTabItem(PmFloatingBottomNavView.Tab.MINE, R.drawable.ic_nav_mine_24, R.string.mine)
         tabViews = linkedMapOf(
             PmFloatingBottomNavView.Tab.HOME to home,
-            PmFloatingBottomNavView.Tab.SEARCH to search,
+            PmFloatingBottomNavView.Tab.FM to fm,
             PmFloatingBottomNavView.Tab.DISCOVER to discover,
             PmFloatingBottomNavView.Tab.MINE to mine,
         )
-        listOf(home, search, discover, mine).forEach { holder ->
+        listOf(home, fm, discover, mine).forEach { holder ->
             tabColumn.addView(holder.container, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, itemHeightPx))
         }
 
-        val totalRailHeight = itemHeightPx * 4 + stripVerticalPadPx * 2
+        roamBackIcon = ImageView(context).apply {
+            setImageResource(R.drawable.ic_chevron_left_24)
+            imageTintList = ColorStateList.valueOf(Color.WHITE)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            alpha = 0f
+            visibility = GONE
+        }
+        minimumHeight = totalRailHeightPx + shadowPadVerticalPx * 2
         pillCard = FrameLayout(context).apply {
             setBackgroundColor(Color.TRANSPARENT)
             foreground = ContextCompat.getDrawable(context, R.drawable.bg_floating_nav_pill_stroke)
@@ -218,6 +231,7 @@ class PmLeftNavRailView @JvmOverloads constructor(
                 },
             )
             addView(tabColumn, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+            addView(roamBackIcon, LayoutParams(dp(22f), dp(22f), Gravity.CENTER))
         }
         liquidDroplet.bindOverlayTargets(renderLayer = pillCard, targetCard = pillCard)
 
@@ -229,7 +243,7 @@ class PmLeftNavRailView @JvmOverloads constructor(
             }
         }
 
-        addView(pillCard, LayoutParams(railWidthPx, totalRailHeight, Gravity.CENTER))
+        addView(pillCard, LayoutParams(railWidthPx, totalRailHeightPx, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
         addView(liquidDroplet, LayoutParams(0, 0))
 
         applyTabVisualColors(highlightedTab = selectedTab, animate = false)
@@ -249,6 +263,54 @@ class PmLeftNavRailView @JvmOverloads constructor(
     fun isTouchingIsland(screenX: Float, screenY: Float): Boolean {
         if (!isVisible) return false
         return pillCard.drawerSwipeContains(screenX, screenY)
+    }
+
+    /** 锚定底部将竖排胶囊收拢为左下角 52dp 液态玻璃返回圆岛。 */
+    fun setRoamMorphProgress(progress: Float) {
+        val p = progress.coerceIn(0f, 1f)
+        roamMorphProgress = p
+        if (p > 0.001f) gestureController.cancel()
+
+        val targetH = (totalRailHeightPx + (railWidthPx - totalRailHeightPx) * p)
+            .roundToInt()
+            .coerceAtLeast(railWidthPx)
+        if (pillCard.layoutParams.height != targetH) {
+            pillCard.updateLayoutParams { height = targetH }
+        }
+        val tabFade = (1f - p / 0.45f).coerceIn(0f, 1f)
+        val backP = ((p - 0.40f) / 0.60f).coerceIn(0f, 1f)
+        tabColumn.alpha = tabFade
+        indicator.alpha = tabFade
+        liquidDroplet.alpha = tabFade
+        if (p > 0.45f) {
+            liquidDroplet.visibility = GONE
+        } else if (isLiquidGlassActive()) {
+            liquidDroplet.visibility = VISIBLE
+        }
+        roamBackIcon.isVisible = backP > 0.01f
+        roamBackIcon.alpha = backP
+        roamBackIcon.translationX = dpF(8f) * (1f - backP)
+
+        val wantDark = p > 0.35f
+        if (wantDark != roamDarkSurfaceApplied) {
+            roamDarkSurfaceApplied = wantDark
+            if (wantDark) {
+                glassView.forceDarkSurface = true
+                glassView.setSurfaceColors(
+                    PmFloatingBottomNavView.ROAM_DARK_GLASS_TINT,
+                    PmFloatingBottomNavView.ROAM_DARK_FALLBACK_BG,
+                )
+            } else {
+                glassView.forceDarkSurface = false
+                applyAppearanceFromPrefs(forceNotifyBackdrop = visibility == VISIBLE)
+            }
+        }
+        if (p <= 0.001f) {
+            pillCard.scaleX = 1f
+            pillCard.scaleY = 1f
+        }
+        notifyBackdropChanged()
+        invalidate()
     }
 
     fun configure(
@@ -725,6 +787,58 @@ class PmLeftNavRailView @JvmOverloads constructor(
 
         @SuppressLint("ClickableViewAccessibility")
         override fun onTouch(v: View, event: MotionEvent): Boolean {
+            if (roamMorphProgress > 0.5f) {
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        if (ValueAnimator.areAnimatorsEnabled()) {
+                            pillCard.animate().cancel()
+                            pillCard.animate()
+                                .scaleX(0.91f)
+                                .scaleY(0.91f)
+                                .setDuration(140L)
+                                .setInterpolator(PmFloatingBottomNavView.MAC_DOCK_EASE)
+                                .start()
+                        }
+                        return true
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        if (ValueAnimator.areAnimatorsEnabled()) {
+                            pillCard.animate().cancel()
+                            pillCard.animate()
+                                .scaleX(1f)
+                                .scaleY(1f)
+                                .setDuration(260L)
+                                .setInterpolator(PmFloatingBottomNavView.MAC_DOCK_EASE)
+                                .start()
+                        }
+                        val inside = event.x >= -touchSlopPx && event.x <= pillCard.width + touchSlopPx &&
+                            event.y >= -touchSlopPx && event.y <= pillCard.height + touchSlopPx
+                        if (inside) {
+                            if (tapHapticEnabled) {
+                                performHapticFeedback(
+                                    HapticFeedbackConstants.CLOCK_TICK,
+                                    HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING,
+                                )
+                            }
+                            onRoamBackClick?.invoke()
+                        }
+                        return true
+                    }
+                    MotionEvent.ACTION_CANCEL -> {
+                        if (ValueAnimator.areAnimatorsEnabled()) {
+                            pillCard.animate().cancel()
+                            pillCard.animate()
+                                .scaleX(1f)
+                                .scaleY(1f)
+                                .setDuration(220L)
+                                .setInterpolator(PmFloatingBottomNavView.MAC_DOCK_EASE)
+                                .start()
+                        }
+                        return true
+                    }
+                }
+                return true
+            }
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     activePointerId = event.getPointerId(0)
@@ -847,7 +961,7 @@ class PmLeftNavRailView @JvmOverloads constructor(
                             HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING,
                         )
                     }
-                    if (changed || finalTab == PmFloatingBottomNavView.Tab.HOME || finalTab == PmFloatingBottomNavView.Tab.SEARCH) {
+                    if (changed || finalTab == PmFloatingBottomNavView.Tab.HOME || finalTab == PmFloatingBottomNavView.Tab.FM) {
                         onTabSelected?.invoke(finalTab)
                     }
                     return true

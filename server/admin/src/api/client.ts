@@ -470,6 +470,7 @@ export async function uploadUpdateMediaImage(
   file: File,
   kind: "icon" | "preview",
   onProgress?: UploadProgressHandler,
+  signal?: AbortSignal,
 ): Promise<{ url: string; width: number; height: number; mimeType: string; fileSize: number }> {
   const tokenRes = await fetchWithAuth("/api/admin/update-media/upload-token", {
     method: "POST",
@@ -479,13 +480,14 @@ export async function uploadUpdateMediaImage(
       fileSize: file.size,
       mimeType: file.type,
     }),
+    signal,
   });
   const tokenBody = await parseJson<UploadTokenResponse>(tokenRes);
   if (!tokenRes.ok || !tokenBody.success || tokenBody.data == null) {
     throw new Error(tokenBody.msg || "申请图片上传凭证失败");
   }
   const ticket = tokenBody.data;
-  const uploaded = await uploadStorageFile(file, ticket, onProgress);
+  const uploaded = await uploadStorageFile(file, ticket, onProgress, signal);
   const completeRes = await fetchWithAuth("/api/admin/update-media/upload-complete", {
     method: "POST",
     body: JSON.stringify({
@@ -497,6 +499,7 @@ export async function uploadUpdateMediaImage(
       fileSize: Number(uploaded.fsize || file.size),
       mimeType: file.type,
     }),
+    signal,
   });
   const completeBody = await parseJson<{ url: string; width: number; height: number; mimeType: string; fileSize: number }>(completeRes);
   if (!completeRes.ok || !completeBody.success || completeBody.data == null) {

@@ -11,6 +11,12 @@ export type AppUpdatePayload = {
   appName?: string;
   appIconUrl?: string;
   previewImages?: string[];
+  skipButtonText?: string;
+  skipButtonColor?: string;
+  updateButtonText?: string;
+  updateButtonColor?: string;
+  backupButtonText?: string;
+  backupButtonColor?: string;
   platformLabel?: string;
   fileSizeText?: string;
   available?: boolean;
@@ -45,6 +51,12 @@ export type ReleaseInfo = {
   appName?: string;
   appIconUrl?: string;
   previewImages?: string[];
+  skipButtonText?: string;
+  skipButtonColor?: string;
+  updateButtonText?: string;
+  updateButtonColor?: string;
+  backupButtonText?: string;
+  backupButtonColor?: string;
   platformLabel: string;
   fileSizeText: string;
   available: boolean;
@@ -163,6 +175,12 @@ export type UpdateHistoryItem = {
   appName?: string;
   appIconUrl?: string;
   previewImages?: string[];
+  skipButtonText?: string;
+  skipButtonColor?: string;
+  updateButtonText?: string;
+  updateButtonColor?: string;
+  backupButtonText?: string;
+  backupButtonColor?: string;
   releaseFileId?: string | null;
   releaseFile?: ReleaseFileInfo | null;
   createdAt?: number;
@@ -360,6 +378,12 @@ export type AnnouncementReadItem = {
 
 export type AnnouncementReadPage = PaginatedListData<AnnouncementReadItem>;
 
+export type UpdatePreviewItem =
+  | { kind: "uploaded"; key: string; url: string }
+  | { kind: "pending"; key: string; file: File; previewUrl: string };
+
+export type PendingUpdateIcon = { file: File; previewUrl: string };
+
 export type UpdateFormDraft = {
   platform: ReleasePlatform;
   version: string;
@@ -371,6 +395,12 @@ export type UpdateFormDraft = {
   appName: string;
   appIconUrl: string;
   previewImages: string[];
+  skipButtonText: string;
+  skipButtonColor: string;
+  updateButtonText: string;
+  updateButtonColor: string;
+  backupButtonText: string;
+  backupButtonColor: string;
   platformLabel: string;
   fileSizeText: string;
   available: boolean;

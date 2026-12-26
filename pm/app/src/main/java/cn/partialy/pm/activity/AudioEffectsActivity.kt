@@ -96,6 +96,7 @@ class AudioEffectsActivity : BaseActivity() {
         }
 
         rb.abToggleButton.setStyle(PmSegmentStyle.Compact.copy(heightDp = 32f))
+        rb.abToggleButton.autoSelect = false
         rb.abToggleButton.onItemSelected = selection@{ item ->
             val enabled = audioEffectsManager.stateV2.value.config.enabled
             if (!enabled) {

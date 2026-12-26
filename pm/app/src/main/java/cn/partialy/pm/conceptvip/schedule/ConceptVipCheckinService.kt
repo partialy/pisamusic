@@ -24,6 +24,7 @@ import cn.partialy.pm.conceptvip.checkin.ConceptVipLogEvent
 import cn.partialy.pm.conceptvip.checkin.ConceptVipLogLevel
 import cn.partialy.pm.conceptvip.checkin.ConceptVipRunLock
 import cn.partialy.pm.conceptvip.ui.ConceptVipBannerDispatcher
+import cn.partialy.pm.ui.overlay.PmOverlayRuntime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -187,11 +188,13 @@ class ConceptVipCheckinService : Service() {
         }
         postLog(ConceptVipLogEvent.info("==== 手动领取结束 ===="))
         if (results.isNotEmpty()) {
-            val systemNotified = notifier.notifyResult(results)
+            val preferStatusBarOnly = !PmOverlayRuntime.isAppInForeground() && PmOverlayRuntime.canDrawOverlays()
+            val systemNotified = notifier.notifyResult(results, preferStatusBarOnly = preferStatusBarOnly)
             ConceptVipBannerDispatcher.publishResult(
                 results = results,
                 systemNotified = systemNotified,
                 allowHiddenFallback = !systemNotified,
+                allowBackgroundOverlay = true,
             )
         }
     }
@@ -262,11 +265,17 @@ class ConceptVipCheckinService : Service() {
         }
         postLog(ConceptVipLogEvent.info("==== ${label}结束 ===="))
         if (results.isNotEmpty()) {
-            val systemNotified = if (config.notify) notifier.notifyResult(results) else false
+            val preferStatusBarOnly = !PmOverlayRuntime.isAppInForeground() && PmOverlayRuntime.canDrawOverlays()
+            val systemNotified = if (config.notify) {
+                notifier.notifyResult(results, preferStatusBarOnly = preferStatusBarOnly)
+            } else {
+                false
+            }
             ConceptVipBannerDispatcher.publishResult(
                 results = results,
                 systemNotified = systemNotified,
                 allowHiddenFallback = config.notify && !systemNotified,
+                allowBackgroundOverlay = config.notify,
             )
         }
     }

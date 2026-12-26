@@ -27,6 +27,28 @@ class NetworkLogInterceptorTest {
         if (query.isNullOrEmpty()) listOf("https", "://", host, path).joinToString("")
         else listOf("https", "://", host, path, "?", query).joinToString("")
 
+    private fun networkResponse(
+        request: Request,
+        code: Int,
+        body: String = "{}",
+        message: String = if (code == 200) "OK" else "Error",
+    ): Response {
+        val rawNetwork = Response.Builder()
+            .request(request)
+            .protocol(Protocol.HTTP_1_1)
+            .code(code)
+            .message(message)
+            .build()
+        return Response.Builder()
+            .request(request)
+            .protocol(Protocol.HTTP_1_1)
+            .code(code)
+            .message(message)
+            .networkResponse(rawNetwork)
+            .body(body.toResponseBody("application/json".toMediaType()))
+            .build()
+    }
+
     private fun createLogger(
         recorded: CopyOnWriteArrayList<LogEvent>,
         captureMinLevel: LogLevel = LogLevel.INFO,
@@ -58,7 +80,7 @@ class NetworkLogInterceptorTest {
     }
 
     @Test
-    fun `default policy drops info responses and only records errors`() {
+    fun `default policy drops info responses and records transport and http errors`() {
         val recorded = CopyOnWriteArrayList<LogEvent>()
         val dispatcher = LogDispatcher(
             sink = object : LogBatchSink {
@@ -80,48 +102,56 @@ class NetworkLogInterceptorTest {
             val client = OkHttpClient.Builder()
                 .addInterceptor(NetworkLogInterceptor(clientName = "native_music", loggerProvider = { logger }))
                 .addInterceptor { chain ->
-                    if (chain.request().url.queryParameter("fail") == "1") {
-                        throw IOException("boom")
+                    when (chain.request().url.queryParameter("mode")) {
+                        "io" -> throw IOException("boom")
+                        "http502" -> networkResponse(chain.request(), 502, """{"msg":"bad gateway"}""")
+                        else -> networkResponse(chain.request(), 200, """{"status":1,"error_code":0}""")
                     }
-                    Response.Builder()
-                        .request(chain.request())
-                        .protocol(Protocol.HTTP_1_1)
-                        .code(200)
-                        .message("OK")
-                        .body("""{"status":1,"error_code":0}""".toResponseBody("application/json".toMediaType()))
-                        .build()
                 }
                 .build()
 
-            client.newCall(Request.Builder().url(buildUrl("gateway.kugou.local", "/v2/search/song", "keyword=稻香&page=1")).build()).execute().close()
+            client.newCall(Request.Builder().url(buildUrl("gateway.kugou.local", "/v2/search/song", "mode=ok")).build()).execute().close()
             runCatching {
-                client.newCall(Request.Builder().url(buildUrl("gateway.kugou.local", "/v2/search/song", "keyword=稻香&page=2&fail=1")).build()).execute()
+                client.newCall(Request.Builder().url(buildUrl("gateway.kugou.local", "/v2/search/song", "mode=io")).build()).execute()
             }
+            client.newCall(Request.Builder().url(buildUrl("gateway.kugou.local", "/v2/search/song", "mode=http502")).build()).execute().close()
 
             dispatcher.flush(2000L)
-            assertEquals(1, recorded.size)
-            assertEquals(LogLevel.ERROR, recorded.first().level)
-            assertEquals("http_failed", recorded.first().eventName)
+            assertEquals(2, recorded.size)
+            assertEquals(LogLevel.ERROR, recorded[0].level)
+            assertEquals("http_request", recorded[0].eventName)
+            assertEquals("transport_failed", recorded[0].outcome)
+            assertEquals("IOException", recorded[0].errorCode)
+
+            assertEquals(LogLevel.ERROR, recorded[1].level)
+            assertEquals("http_request", recorded[1].eventName)
+            assertEquals("http_502", recorded[1].outcome)
+            assertEquals("HTTP_502", recorded[1].errorCode)
         } finally {
             dispatcher.shutdown()
         }
     }
 
     @Test
-    fun `skips internal log upload endpoints to avoid recursion`() {
+    fun `skips internal log upload endpoints and cache-only responses`() {
         val recorded = CopyOnWriteArrayList<LogEvent>()
         val (logger, dispatcher) = createLogger(recorded)
         try {
             val client = OkHttpClient.Builder()
                 .addInterceptor(NetworkLogInterceptor(clientName = "system", loggerProvider = { logger }))
                 .addInterceptor { chain ->
-                    Response.Builder()
-                        .request(chain.request())
-                        .protocol(Protocol.HTTP_1_1)
-                        .code(200)
-                        .message("OK")
-                        .body("{}".toResponseBody())
-                        .build()
+                    if (chain.request().url.encodedPath == "/api/cached") {
+                        // networkResponse 为 null 的纯缓存命中响应应跳过
+                        Response.Builder()
+                            .request(chain.request())
+                            .protocol(Protocol.HTTP_1_1)
+                            .code(200)
+                            .message("OK")
+                            .body("{}".toResponseBody())
+                            .build()
+                    } else {
+                        networkResponse(chain.request(), 200, "{}")
+                    }
                 }
                 .build()
 
@@ -132,6 +162,7 @@ class NetworkLogInterceptorTest {
                     .tag(LogTraceTag::class.java, LogTraceTag(LogTrace.newTrace(), LogCategory.NETWORK, internalRequest = true))
                     .build(),
             ).execute().close()
+            client.newCall(Request.Builder().url(buildUrl("pm.demo.local", "/api/cached")).build()).execute().close()
 
             dispatcher.flush(2000L)
             assertTrue(recorded.isEmpty())
@@ -141,7 +172,7 @@ class NetworkLogInterceptorTest {
     }
 
     @Test
-    fun `preserves diagnostic query params does not consume response body and propagates trace`() {
+    fun `does not consume response body and propagates trace without leaking query params`() {
         val recorded = CopyOnWriteArrayList<LogEvent>()
         val (logger, dispatcher) = createLogger(recorded)
         try {
@@ -149,19 +180,13 @@ class NetworkLogInterceptorTest {
             val client = OkHttpClient.Builder()
                 .addInterceptor(NetworkLogInterceptor(clientName = "music_gateway", loggerProvider = { logger }))
                 .addInterceptor { chain ->
-                    Response.Builder()
-                        .request(chain.request())
-                        .protocol(Protocol.HTTP_1_1)
-                        .code(200)
-                        .message("OK")
-                        .body("""{"ok":true,"secret":"123"}""".toResponseBody())
-                        .build()
+                    networkResponse(chain.request(), 200, """{"ok":true,"secret":"123"}""")
                 }
                 .build()
 
             val resp = client.newCall(
                 Request.Builder()
-                    .url(buildUrl("api.demo.local", "/search", "page=1&keyword=周杰伦&dfid=dfid_abc&password=pw123"))
+                    .url(buildUrl("api.demo.local", "/search", "page=1&keyword=周杰伦&password=pw123"))
                     .tag(LogTraceTag::class.java, LogTraceTag(trace, LogCategory.SEARCH))
                     .build(),
             ).execute()
@@ -172,10 +197,12 @@ class NetworkLogInterceptorTest {
             dispatcher.flush(2000L)
             assertEquals(1, recorded.size)
             val event = recorded.first()
-            assertEquals(LogCategory.SEARCH, event.category)
+            assertEquals(LogCategory.NETWORK, event.category)
+            assertEquals("http_request", event.eventName)
+            assertEquals(LogLevel.INFO, event.level)
             assertEquals(trace.traceId, event.traceId)
-            assertTrue(event.payloadJson.contains("page=1"))
-            assertTrue(event.payloadJson.contains("dfid=dfid_abc"))
+            assertTrue(event.payloadJson.contains("api.demo.local"))
+            assertTrue(event.payloadJson.contains("/search"))
             assertFalse(event.payloadJson.contains("pw123"))
         } finally {
             dispatcher.shutdown()
@@ -183,129 +210,42 @@ class NetworkLogInterceptorTest {
     }
 
     @Test
-    fun `distinguishes network failure from cancellation`() {
+    fun `distinguishes transport failure from cancellation`() {
         val recorded = CopyOnWriteArrayList<LogEvent>()
         val (logger, dispatcher) = createLogger(recorded)
         try {
             val client = OkHttpClient.Builder()
-                .addInterceptor(NetworkLogInterceptor(clientName = "system", loggerProvider = { logger }))
-                .addInterceptor { throw IOException("timeout") }
+                .addInterceptor(NetworkLogInterceptor(clientName = "music_gateway", loggerProvider = { logger }))
+                .addInterceptor { chain ->
+                    when (chain.request().url.queryParameter("case")) {
+                        "dns" -> throw java.net.UnknownHostException("dns")
+                        "timeout" -> throw java.net.SocketTimeoutException("timeout")
+                        else -> {
+                            chain.call().cancel()
+                            throw IOException("Canceled")
+                        }
+                    }
+                }
                 .build()
 
-            try {
-                client.newCall(Request.Builder().url(buildUrl("api.demo.local", "/ping")).build()).execute()
-            } catch (_: IOException) {
+            for (caseName in listOf("dns", "timeout", "cancel")) {
+                runCatching {
+                    client.newCall(Request.Builder().url(buildUrl("demo.local", "/qq/search", "case=$caseName")).build()).execute()
+                }
             }
 
             dispatcher.flush(2000L)
-            assertEquals(1, recorded.size)
-            assertEquals("http_failed", recorded.first().eventName)
-            assertEquals(LogLevel.ERROR, recorded.first().level)
-        } finally {
-            dispatcher.shutdown()
-        }
-    }
-
-    @Test
-    fun failureDetailsKeepDiagnosticFieldsAndOnlyRedactPassword() {
-        val recorded = CopyOnWriteArrayList<LogEvent>()
-        val (logger, dispatcher) = createLogger(recorded)
-        try {
-            val json = """{"code":500,"message":"upstream unavailable","data":{"dfid":"dfid123","password":"secretPassword"}}"""
-            val client = OkHttpClient.Builder()
-                .addInterceptor(NetworkLogInterceptor(clientName = "native_music", loggerProvider = { logger }))
-                .addInterceptor { chain ->
-                    Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
-                        .code(chain.request().url.queryParameter("page")!!.toInt()).message("test")
-                        .header("x-router", "complexsearch.kugou.local")
-                        .body(json.toResponseBody("application/json".toMediaType())).build()
-                }.build()
-            for (code in listOf(200, 429, 500)) {
-                val request = Request.Builder()
-                    .url(buildUrl("gateway.kugou.local", "/v2/search/song", "page=$code&keyword=稻香&dfid=testDfid&password=reqPassword"))
-                    .header("kg-rc", "1")
-                    .header("x-router", "complexsearch.kugou.local")
-                    .build()
-                client.newCall(request).execute().use { assertEquals(json, it.body!!.string()) }
-            }
-            dispatcher.flush(2000)
             assertEquals(3, recorded.size)
-            assertEquals("http_business_failed", recorded[0].eventName)
-            for (event in recorded) {
-                val payload = event.payloadJson
-                assertTrue(payload.contains("request_headers"))
-                assertTrue(payload.contains("complexsearch.kugou.local"))
-                assertTrue(payload.contains("稻香"))
-                assertTrue(payload.contains("testDfid"))
-                assertTrue(payload.contains("dfid123"))
-                assertTrue(payload.contains("response_body"))
-                assertTrue(payload.contains("business_code"))
-                assertFalse(payload.contains("secretPassword"))
-                assertFalse(payload.contains("reqPassword"))
-            }
-        } finally {
-            dispatcher.shutdown()
-        }
-    }
+            assertEquals(LogLevel.ERROR, recorded[0].level)
+            assertEquals("transport_failed", recorded[0].outcome)
+            assertEquals("UnknownHostException", recorded[0].errorCode)
 
-    @Test
-    fun sourceSpecificSuccessAndBusinessFailure() {
-        val recorded = CopyOnWriteArrayList<LogEvent>()
-        val (logger, dispatcher) = createLogger(recorded)
-        try {
-            val client = OkHttpClient.Builder()
-                .addInterceptor(NetworkLogInterceptor(clientName = "music_gateway", loggerProvider = { logger }))
-                .addInterceptor { chain ->
-                    val path = chain.request().url.encodedPath
-                    val json = when {
-                        path.contains("wy-service") -> """{"code":200}"""
-                        path.contains("kg-service") -> """{"status":1,"error_code":0}"""
-                        path.contains("qq") -> """{"code":0}"""
-                        else -> """{"success":false,"message":"realFailureMsg","data":"detailBody"}"""
-                    }
-                    Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
-                        .code(200).message("OK").body(json.toResponseBody("application/json".toMediaType())).build()
-                }.build()
-            for (path in listOf("/wy-service/search", "/kg-service/search", "/qq/search", "/auth/login")) {
-                client.newCall(Request.Builder().url(buildUrl("demo.local", path)).build()).execute().close()
-            }
-            dispatcher.flush(2000)
-            assertEquals(4, recorded.size)
-            recorded.take(3).forEach {
-                assertEquals("http_ok", it.outcome)
-                assertFalse(it.payloadJson.contains("request_headers"))
-                assertFalse(it.payloadJson.contains("response_body"))
-            }
-            assertEquals("http_business_failed", recorded.last().eventName)
-            assertTrue(recorded.last().payloadJson.contains("realFailureMsg"))
-            assertTrue(recorded.last().payloadJson.contains("detailBody"))
-        } finally {
-            dispatcher.shutdown()
-        }
-    }
+            assertEquals(LogLevel.ERROR, recorded[1].level)
+            assertEquals("transport_failed", recorded[1].outcome)
+            assertEquals("SocketTimeoutException", recorded[1].errorCode)
 
-    @Test
-    fun timeoutDnsCancellationAreDistinct() {
-        val recorded = CopyOnWriteArrayList<LogEvent>()
-        val (logger, dispatcher) = createLogger(recorded)
-        try {
-            val client = OkHttpClient.Builder()
-                .addInterceptor(NetworkLogInterceptor(clientName = "music_gateway", loggerProvider = { logger }))
-                .addInterceptor { chain ->
-                    when (chain.request().url.queryParameter("page")) {
-                        "1" -> throw java.net.UnknownHostException("dns")
-                        "2" -> throw java.net.SocketTimeoutException("timeout")
-                        else -> { chain.call().cancel(); throw IOException("Canceled") }
-                    }
-                }.build()
-            for (i in 1..3) {
-                runCatching { client.newCall(Request.Builder().url(buildUrl("demo.local", "/qq/search", "page=$i")).build()).execute() }
-            }
-            dispatcher.flush(2000)
-            assertEquals(3, recorded.size)
-            assertTrue(recorded[0].payloadJson.contains("dns"))
-            assertEquals("timeout", recorded[1].outcome)
-            assertEquals("http_cancelled", recorded[2].eventName)
+            assertEquals(LogLevel.INFO, recorded[2].level)
+            assertEquals("cancelled", recorded[2].outcome)
         } finally {
             dispatcher.shutdown()
         }
@@ -319,9 +259,10 @@ class NetworkLogInterceptorTest {
             val client = OkHttpClient.Builder()
                 .addInterceptor(NetworkLogInterceptor(clientName = "music_gateway", loggerProvider = { logger }))
                 .addInterceptor { chain ->
-                    Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
-                        .code(200).message("OK").body("""{"code":0}""".toResponseBody("application/json".toMediaType())).build()
-                }.build().traced()
+                    networkResponse(chain.request(), 200, """{"code":0}""")
+                }
+                .build()
+                .traced()
             val roots = (1..8).map { LogTrace.newTrace() }
             kotlinx.coroutines.coroutineScope {
                 roots.forEachIndexed { index, root ->
@@ -358,13 +299,7 @@ class NetworkLogInterceptorTest {
                 .addInterceptor(NetworkLogInterceptor(clientName = "music_gateway", loggerProvider = { logger }))
                 .addInterceptor { chain ->
                     val code = if (chain.request().url.pathSegments.last() == "ok") 200 else 400
-                    Response.Builder()
-                        .request(chain.request())
-                        .protocol(Protocol.HTTP_1_1)
-                        .code(code)
-                        .message(if (code == 200) "OK" else "Bad Request")
-                        .body(errorBody.toResponseBody("application/json".toMediaType()))
-                        .build()
+                    networkResponse(chain.request(), code, errorBody)
                 }
                 .build()
 
@@ -374,8 +309,11 @@ class NetworkLogInterceptorTest {
             failed.close()
 
             dispatcher.flush(2000L)
-            assertEquals(1, recorded.size)
-            val payload = recorded.first().payloadJson
+            assertEquals(2, recorded.size)
+            assertFalse(recorded[0].payloadJson.contains("response_body"))
+
+            val payload = recorded[1].payloadJson
+            assertEquals(LogLevel.ERROR, recorded[1].level)
             assertTrue(payload.contains("response_body"))
             assertTrue(payload.contains("invalid"))
             assertTrue(payload.contains("50012"))

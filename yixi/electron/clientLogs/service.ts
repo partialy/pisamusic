@@ -68,7 +68,30 @@ function flush(){
 }
 function installCaptureSink() {
  const generation=logGeneration;
-setDiagnosticSink({scope:accountScope,write(scope,event){if(generation!==logGeneration||stopped||!canCapture(policy(),event.category,event.level))return;if(pending.length>=1000)pending.shift();pending.push({scope,event});if(!drainTimer)drainTimer=setTimeout(flush,100);const p=policy();if(event.level==="ERROR"&&p.autoUploadEnabled&&p.upload.mode!=="periodic"&&p.modules[event.category].trigger==="error_and_periodic"&&!errorTimer){errorTimer=setTimeout(()=>{errorTimer=undefined;void tick(true).catch(()=>{});},30000);}}});
+ setDiagnosticSink({
+  scope:accountScope,
+  write(scope,event){
+   if(generation!==logGeneration||stopped||!canCapture(policy(),event.category,event.level))return;
+   if(pending.length>=1000)pending.shift();
+   pending.push({scope,event});
+   if(!drainTimer)drainTimer=setTimeout(flush,100);
+   const p=policy();
+   const mod=p.modules[event.category];
+   if(
+    (event.level==="ERROR"||event.level==="FATAL") &&
+    p.enabled &&
+    p.autoUploadEnabled &&
+    p.expiresAt>Date.now() &&
+    p.upload.mode!=="periodic" &&
+    mod?.enabled &&
+    mod.autoUploadEnabled &&
+    mod.trigger!=="periodic" &&
+    !errorTimer
+   ){
+    errorTimer=setTimeout(()=>{errorTimer=undefined;void tick(true).catch(()=>{});},30000);
+   }
+  },
+ });
 }
 export function startClientLogs(){
  if(!stopped)return;stopped=false;
@@ -129,8 +152,7 @@ export function getClientLogTrace(traceId:string,legacy=false){
 export function uploadClientLogTrace(traceId:string){if(typeof traceId!=="string"||!traceId.trim()||traceId.length>128)throw new Error("无效链路标识");return uploadClientLogs("manual",false,false,traceId);}
 function autoConditions(p:ReturnType<typeof policy>){
  if(getStartupServiceState().localMode||!getStartupServiceState().deviceId||!net.isOnline())return false;
- // Electron 不提供可信 Wi-Fi/剩余电量检测，未知网络或电池状态时保守阻止受限自动上报。
- if(p.upload.network!=="any")return false;
+ // Electron 不提供可信 Wi-Fi 检测，桌面端默认以在线状态视为满足网络条件，避免 wifi_only 一刀切阻断自动上报。
  if(p.upload.requireBatteryNotLow){try{if(powerMonitor.isOnBatteryPower())return false;}catch{return false;}}
  return true;
 }
@@ -141,8 +163,14 @@ async function tick(errorTriggered=false){
  if(stopped||!repo)return;
  const p=policy(true);
  repo.prune(p);
- if(!p.autoUploadEnabled||!autoConditions(p)||Date.now()-lastAuto<p.upload.intervalMinutes*60000)return;
- lastAuto=Date.now();await uploadClientLogs("auto",false,errorTriggered);
+ if(accountScope()==="guest")return;
+ if(!p.enabled||!p.autoUploadEnabled||p.expiresAt<=Date.now()||!autoConditions(p))return;
+ if(!errorTriggered){
+  if(p.upload.mode==="error_only")return;
+  if(Date.now()-lastAuto<p.upload.intervalMinutes*60000)return;
+  lastAuto=Date.now();
+ }
+ await uploadClientLogs("auto",false,errorTriggered);
 }
 export function uploadClientLogs(mode:"manual"|"auto"="manual",feedback=false,errorTriggered=false,traceId?:string):Promise<ClientLogUploadResult>{
  if(inFlight){if(mode==="auto")return inFlight;return Promise.reject(new Error("日志正在上报，请稍后重试"));}
@@ -163,7 +191,7 @@ async function doUpload(mode:"manual"|"auto",feedback:boolean,errorTriggered:boo
  const p=policy(true),r=requireRepo();flush();
  if(!p.enabled||p.expiresAt<=Date.now()||(mode==="manual"?!p.manualUploadEnabled:!p.autoUploadEnabled))throw new Error("服务端诊断上报策略未开启或已过期");
  if(mode==="auto"&&!autoConditions(p))return empty;
- let eligible=r.eligible(s.scope,p,mode,Date.now(),false,traceId).filter(event=>!errorTriggered||(p.modules[event.category].trigger==="error_and_periodic"&&["ERROR","FATAL"].includes(event.level)));
+ let eligible=r.eligible(s.scope,p,mode,Date.now(),false,traceId).filter(event=>!errorTriggered||(p.modules[event.category].trigger!=="periodic"&&["ERROR","FATAL"].includes(event.level)));
  const result:ClientLogUploadResult={...empty};
  while(eligible.length){
   if(!sameScope(s))throw new Error("账号状态已变化");

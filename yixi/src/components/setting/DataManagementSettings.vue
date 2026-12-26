@@ -15,16 +15,24 @@
     </div>
   </SettingSection>
   <SettingSection title="清空本机音乐库" description="不删除已下载文件或云端数据。清理本机独有内容不可撤销，请先备份；已同步内容可能再次拉取。">
-    <n-popconfirm @positive-click="clear"><template #trigger><n-button type="error" secondary :disabled="busy || !counts">清空本机库</n-button></template>确定进入二次清空确认？</n-popconfirm>
+    <n-button type="error" secondary :disabled="busy || !counts" @click="clearConfirmVisible=true">清空本机库</n-button>
   </SettingSection>
+  <AppConfirmDialog
+    v-model:show="clearConfirmVisible"
+    content="确定进入二次清空确认？"
+    confirm-text="确认"
+    confirm-type="error"
+    @confirm="clear"
+  />
 </template>
 <script setup lang="ts">
 import {ref,onMounted,onUnmounted} from "vue";
-import {NButton,NPopconfirm,NSpace,useMessage} from "naive-ui";
+import {NButton,NSpace,useMessage} from "naive-ui";
 import SettingSection from "./SettingSection.vue";
+import AppConfirmDialog from "@/components/common/AppConfirmDialog.vue";
 import type {LibraryBackupPreview,LibraryBackupCounts} from "@/settings/dataManagementTypes";
 import electronAPI from "@/utils/electron";
-const message=useMessage(),api=electronAPI,busy=ref(false),error=ref(""),preview=ref<LibraryBackupPreview|null>(null),counts=ref<(LibraryBackupCounts&{identityRevision:number})|null>(null);
+const message=useMessage(),api=electronAPI,busy=ref(false),error=ref(""),preview=ref<LibraryBackupPreview|null>(null),counts=ref<(LibraryBackupCounts&{identityRevision:number})|null>(null),clearConfirmVisible=ref(false);
 let generation=0,stop:(()=>void)|undefined;
 async function load(){const g=++generation;try{const next=await api.getLibraryBackupCounts();if(g===generation)counts.value=next;}catch{if(g===generation){counts.value=null;error.value="无法读取本地音乐库统计";}}}
 async function run(action:()=>Promise<void>){if(busy.value)return;busy.value=true;error.value="";try{await action();}catch{error.value="操作失败：请确认当前账号、备份格式及文件权限；清理前需要完成同步。";message.error(error.value);}finally{busy.value=false;}}

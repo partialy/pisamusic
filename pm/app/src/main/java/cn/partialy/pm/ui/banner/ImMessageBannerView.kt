@@ -75,6 +75,7 @@ internal class ImMessageBannerView(context: Context) : FrameLayout(context), PmB
     private val previewView = content.findViewById<TextView>(R.id.imBannerPreview)
     private val countView = content.findViewById<TextView>(R.id.imBannerCount)
 
+    private var overlayMode = false
     private var spec: BannerSpec? = null
     override var onActivate: (() -> Unit)? = null
     override var onSwipe: (() -> Unit)? = null
@@ -111,6 +112,12 @@ internal class ImMessageBannerView(context: Context) : FrameLayout(context), PmB
     }
 
     private fun syncGlassMode(samplingEnabled: Boolean) {
+        if (overlayMode) {
+            glass.liquidGlassEnabled = false
+            glass.frostedGlassEnabled = false
+            strokeOverlay.isVisible = true
+            return
+        }
         val prefEnabled = SettingsPrefs.isHeaderFrostedGlassEnabled(context)
         val frosted = samplingEnabled && prefEnabled
         val liquid = frosted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
@@ -157,8 +164,15 @@ internal class ImMessageBannerView(context: Context) : FrameLayout(context), PmB
     }
 
     override fun bindBackdrop(source: FrameLayout, exclude: View) {
+        if (overlayMode) return
         glass.bindBackdropSource(source, exclude)
         glass.notifyBackdropChanged()
+    }
+
+    override fun setOverlayMode(enabled: Boolean) {
+        overlayMode = enabled
+        if (enabled) glass.bindBackdropSource(null)
+        syncGlassMode(samplingEnabled = !enabled)
     }
 
     override fun syncSamplingPosition() {
@@ -166,6 +180,7 @@ internal class ImMessageBannerView(context: Context) : FrameLayout(context), PmB
     }
 
     override fun setSamplingEnabled(enabled: Boolean) {
+        if (overlayMode) return
         syncGlassMode(samplingEnabled = enabled)
         if (enabled && SettingsPrefs.isHeaderFrostedGlassEnabled(context)) glass.notifyBackdropChanged()
     }

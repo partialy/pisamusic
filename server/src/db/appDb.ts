@@ -199,6 +199,12 @@ CREATE TABLE IF NOT EXISTS update_history (
     app_name        TEXT,
     app_icon_url    TEXT,
     preview_images_json TEXT,
+    skip_button_text TEXT,
+    skip_button_color TEXT,
+    update_button_text TEXT,
+    update_button_color TEXT,
+    backup_button_text TEXT,
+    backup_button_color TEXT,
     created_at      INTEGER NOT NULL,
     deleted_at      INTEGER
 );

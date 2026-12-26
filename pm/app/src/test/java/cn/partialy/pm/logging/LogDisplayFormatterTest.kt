@@ -62,6 +62,53 @@ class LogDisplayFormatterTest {
     }
 
     @Test
+    fun hidesHostAndPathInHttpRequestSummaryAndExport() {
+        val detail = """
+            {
+              "kind": "log_event",
+              "eventName": "http_request",
+              "outcome": "http_502",
+              "source": "wy",
+              "durationMs": 280,
+              "errorCode": "HTTP_502",
+              "message": "GET $sampleHost$samplePath · http_502",
+              "payload": {
+                "method": "GET",
+                "host": "$sampleHost",
+                "path": "$samplePath",
+                "status": 502
+              }
+            }
+        """.trimIndent()
+        val item = UnifiedLogItem(
+            kind = UnifiedLogKind.LOG_EVENT,
+            stableKey = "1:evt-http-1",
+            id = "evt-http-1",
+            occurredAt = 1700000000000L,
+            category = LogCategory.NETWORK,
+            level = LogLevel.ERROR,
+            title = "http_request",
+            summary = "GET $sampleHost$samplePath · http_502",
+            source = "wy",
+            traceId = "trace-http-1",
+            uploaded = false,
+            detailJson = detail,
+        )
+        val summary = LogDisplayFormatter.formatSummary(item)
+        assertTrue(summary.contains("HTTP 502"))
+        assertTrue(summary.contains("WY"))
+        assertFalse(summary.contains(sampleHost))
+        assertFalse(summary.contains(samplePath))
+        assertFalse(summary.contains("GET"))
+
+        val exported = cn.partialy.pm.logging.export.LogExporter.serializeSafeItem(item)
+        assertTrue(exported.contains("HTTP 502"))
+        assertFalse(exported.contains(sampleHost))
+        assertFalse(exported.contains(samplePath))
+        assertFalse(exported.contains("detailJson"))
+    }
+
+    @Test
     fun formatsSourceTraceClearlyWithoutTechnicalPaths() {
         val detail = """{"kind":"playback_source_trace","originSource":"kg","actualSource":"wy","finalOutcome":"switched_success","totalDurationMs":310}"""
         val item = UnifiedLogItem(

@@ -58,10 +58,21 @@ test("隔离 Redis：业务内存统计、软上限、更新已有键、正常 m
     assert.ok(stats.usedMemory && stats.usedMemory > 0);
     assert.equal(stats.sampledKeys, 1);
     assert.ok(stats.estimatedBytes && stats.estimatedBytes > 0);
+    // 写入后优先命中 L1；清空本地后命中 Redis 并自动回填 L1。
+    let hitTier = "";
+    assert.equal((await readHotMusicLink(a, tier => { hitTier = tier; }))?.version, "v1");
+    assert.equal(hitTier, "memory");
+    clearLocalMusicLinks();
+    hitTier = "";
+    assert.equal((await readHotMusicLink(a, tier => { hitTier = tier; }, { populateTtl: () => 60000 }))?.version, "v1");
+    assert.equal(hitTier, "redis");
+    hitTier = "";
+    assert.equal((await readHotMusicLink(a, tier => { hitTier = tier; }))?.version, "v1");
+    assert.equal(hitTier, "memory");
     configureLocalMusicLinks({ ...policy, redisSoftMaxEntries: 1 });
     await until(async () => (await sharedMusicLinkRuntime([])).observedEntries === 1);
     await writeHotMusicLink(b, entry, 60000);
-    assert.equal(await readHotMusicLink(b), undefined); // Redis 正常 miss 不读取兜底副本
+    assert.equal(await readHotMusicLink(b), undefined); // 软上限跳过写 Redis 时不写 L1
     assert.equal(localMusicLinkRuntime().counters.redisAdmissionSkipped, 1);
     await writeHotMusicLink(a, { ...entry, version: "v2" }, 60000);
     assert.equal((await readHotMusicLink(a))?.version, "v2");
@@ -69,7 +80,7 @@ test("隔离 Redis：业务内存统计、软上限、更新已有键、正常 m
     assert.equal((await clearSharedMusicLinks()).deleted, 1);
     assert.equal(await readSharedCacheValue("test:unrelated"), "keep");
     stopMusicLinkCache();
-    assert.equal((await readHotMusicLink(b))?.version, "v1"); // 断连才使用本地
+    assert.equal((await readHotMusicLink(a))?.version, "v2"); // 断连后单机仍可读 L1
   } finally {
     stopMusicLinkCache();
     clearLocalMusicLinks();

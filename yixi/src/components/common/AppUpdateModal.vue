@@ -19,9 +19,10 @@
           type="button"
           class="btn-skip"
           :class="isForceUpdate ? 'is-locked' : 'is-skippable'"
+          :style="!isForceUpdate ? skipButtonStyle : undefined"
           @click="handleSkipClick"
         >
-          跳过更新
+          {{ skipButtonLabel }}
         </button>
       </div>
     </template>
@@ -59,6 +60,7 @@
             'is-downloading': isDownloading,
             'is-high-fill': isDownloading && downloadPercent >= 54,
           }"
+          :style="!isDownloading ? updateButtonStyle : undefined"
           :disabled="isPrimaryDisabled"
           @click="handlePrimaryAction"
         >
@@ -82,11 +84,12 @@
             v-if="showBackupButton"
             type="button"
             class="btn-half-pill btn-accel"
+            :style="backupButtonStyle"
             :disabled="isBackupDisabled"
             @click="handleBackupDownload"
           >
             <n-icon :component="Zap" :size="15" />
-            <span>加速下载</span>
+            <span>{{ backupButtonLabel }}</span>
           </button>
 
           <button
@@ -211,6 +214,65 @@ const isBackupDisabled = computed(
     (updateDownloadPending.value && updateDownloadRoute.value === "backup"),
 );
 
+function normalizeHexColor(raw?: string | null): string | null {
+  const trimmed = typeof raw === "string" ? raw.trim() : "";
+  if (!trimmed) return null;
+  const hex = trimmed.startsWith("#") ? trimmed.slice(1) : trimmed;
+  if (/^[0-9a-fA-F]{3}$/.test(hex)) {
+    return `#${hex.split("").map((c) => c + c).join("").toUpperCase()}`;
+  }
+  if (/^[0-9a-fA-F]{6}$/.test(hex)) {
+    return `#${hex.toUpperCase()}`;
+  }
+  return null;
+}
+
+function mixHexColor(hex: string, target: number, ratio: number): string {
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  const clamp = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
+  return `#${[
+    clamp(r + (target - r) * ratio),
+    clamp(g + (target - g) * ratio),
+    clamp(b + (target - b) * ratio),
+  ]
+    .map((v) => v.toString(16).padStart(2, "0"))
+    .join("")}`;
+}
+
+function buildGradientButtonStyle(rawColor?: string | null): Record<string, string> | undefined {
+  const hex = normalizeHexColor(rawColor);
+  if (!hex) return undefined;
+  const start = mixHexColor(hex, 255, 0.24);
+  const end = mixHexColor(hex, 0, 0.12);
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return {
+    background: `linear-gradient(135deg, ${start} 0%, ${end} 100%)`,
+    color: luminance > 0.72 ? "#111827" : "#FFFFFF",
+    boxShadow: `0 4px 12px rgba(${r}, ${g}, ${b}, 0.28)`,
+  };
+}
+
+const skipButtonLabel = computed(
+  () => updateModalState.value?.skipButtonText?.trim() || "跳过更新",
+);
+const skipButtonStyle = computed(() =>
+  buildGradientButtonStyle(updateModalState.value?.skipButtonColor),
+);
+const updateButtonStyle = computed(() =>
+  buildGradientButtonStyle(updateModalState.value?.updateButtonColor),
+);
+const backupButtonLabel = computed(
+  () => updateModalState.value?.backupButtonText?.trim() || "加速下载",
+);
+const backupButtonStyle = computed(() =>
+  buildGradientButtonStyle(updateModalState.value?.backupButtonColor),
+);
+
 const primaryButtonLabel = computed(() => {
   if (isDownloaded.value) return "下载完成 · 立即重启安装";
   if (isDownloading.value) {
@@ -220,7 +282,7 @@ const primaryButtonLabel = computed(() => {
         : "正在下载";
     return `${prefix} ${downloadPercent.value}%`;
   }
-  return "立即更新";
+  return updateModalState.value?.updateButtonText?.trim() || "立即更新";
 });
 
 const changelogLines = computed(() => {
@@ -233,7 +295,7 @@ const changelogLines = computed(() => {
 
 const previewImages = computed(() =>
   Array.isArray(updateModalState.value?.previewImages)
-    ? updateModalState.value.previewImages
+    ? updateModalState.value.previewImages.map((item) => String(item ?? "").trim()).filter(Boolean)
     : [],
 );
 

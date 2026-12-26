@@ -243,9 +243,38 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         syncResponsiveLayout(force = true)
 
         refreshAccountHeader()
-        refreshLocalMusicCount()
     }
 
+    fun warmUpOffscreenTabsIfNeeded() {
+        val pager = _binding?.mineTabViewPager ?: return
+        if (pager.offscreenPageLimit >= 1 || offscreenWarmupIdleHandler != null) return
+        val handler = android.os.MessageQueue.IdleHandler {
+            offscreenWarmupIdleHandler = null
+            val livePager = _binding?.mineTabViewPager
+            if (isAdded && livePager != null && livePager.offscreenPageLimit < 1) {
+                livePager.offscreenPageLimit = 1
+            }
+            false
+        }
+        offscreenWarmupIdleHandler = handler
+        android.os.Looper.myQueue().addIdleHandler(handler)
+    }
+
+    fun onMineForegroundChanged(active: Boolean) {
+        isHostForeground = active
+        if (!active || _binding == null || !isResumed) return
+        refreshDeferredContent()
+    }
+
+    private fun refreshDeferredContent() {
+        refreshLocalMusicCount()
+        viewLifecycleOwner.lifecycleScope.launch {
+            thirdPartyFavoritesRepository.refreshSummariesFromDisk()
+        }
+    }
+
+    private var isHostForeground = false
+    private var offscreenWarmupIdleHandler: android.os.MessageQueue.IdleHandler? = null
     private var systemSafeLeftPx = 0
     private var leftRailInsetPx = 0
 
@@ -254,19 +283,22 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         safeLeftPx = systemSafeLeftPx + leftRailInsetPx
         _horizontalSafeInsetFlow.value = safeLeftPx to safeRightPx
         if (isTabletLayout) {
-            binding.headerBar.updatePadding(left = dp(36) + safeLeftPx, right = dp(36) + safeRightPx)
-            binding.stickyPlaylistShell.updatePadding(left = safeLeftPx, right = safeRightPx)
-            binding.profileHeroStage.updatePadding(left = dp(36) + safeLeftPx, right = dp(36) + safeRightPx)
-            binding.mineSheetBody.updatePadding(left = dp(36) + safeLeftPx, right = dp(36) + safeRightPx)
+            updateHorizontalPaddingIfChanged(binding.headerBar, dp(36) + safeLeftPx, dp(36) + safeRightPx)
+            updateHorizontalPaddingIfChanged(binding.stickyPlaylistShell, safeLeftPx, safeRightPx)
+            updateHorizontalPaddingIfChanged(binding.profileHeroStage, dp(36) + safeLeftPx, dp(36) + safeRightPx)
+            updateHorizontalPaddingIfChanged(binding.mineSheetBody, dp(36) + safeLeftPx, dp(36) + safeRightPx)
         } else {
-            binding.headerBar.updatePadding(left = safeLeftPx, right = safeRightPx)
-            binding.stickyPlaylistShell.updatePadding(left = safeLeftPx, right = safeRightPx)
-            binding.mineSheetBody.updatePadding(
-                left = dp(16) + safeLeftPx,
-                right = dp(16) + safeRightPx,
-            )
+            updateHorizontalPaddingIfChanged(binding.headerBar, safeLeftPx, safeRightPx)
+            updateHorizontalPaddingIfChanged(binding.stickyPlaylistShell, safeLeftPx, safeRightPx)
+            updateHorizontalPaddingIfChanged(binding.mineSheetBody, dp(16) + safeLeftPx, dp(16) + safeRightPx)
         }
         syncResponsiveLayout(force = true)
+    }
+
+    private fun updateHorizontalPaddingIfChanged(target: View, left: Int, right: Int) {
+        if (target.paddingLeft != left || target.paddingRight != right) {
+            target.updatePadding(left = left, right = right)
+        }
     }
 
     private fun observeBottomInset() {
@@ -295,9 +327,8 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         applyHeaderAppearanceSettings()
         refreshProfileBackground()
         refreshAccountHeader()
-        refreshLocalMusicCount()
-        viewLifecycleOwner.lifecycleScope.launch {
-            thirdPartyFavoritesRepository.refreshSummariesFromDisk()
+        if (isHostForeground) {
+            refreshDeferredContent()
         }
         if ((activity as? MainActivity)?.isMineContentActive() == true) {
             restoreSystemBarStyleForCurrentHeader()
@@ -318,6 +349,8 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
     }
 
     override fun onDestroyView() {
+        offscreenWarmupIdleHandler?.let { android.os.Looper.myQueue().removeIdleHandler(it) }
+        offscreenWarmupIdleHandler = null
         backgroundController?.close()
         backgroundController = null
         appBarOffsetListener?.let { binding.mineAppBar.removeOnOffsetChangedListener(it) }
@@ -668,14 +701,16 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
     }
 
     private fun setupAppBarAndPager() {
-        binding.profileHeroStage.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
+        binding.profileHeroStage.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
             val heroH = (bottom - top).coerceAtLeast(0)
-            if (heroH > 0) {
+            if (heroH > 0 && heroH != (oldBottom - oldTop)) {
                 syncSheetBodyOverlap(heroH)
             }
         }
-        binding.mineAppBar.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            syncHeaderChrome(notifyBackdrop = true)
+        binding.mineAppBar.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
+            if (l != oldL || t != oldT || r != oldR || b != oldB) {
+                syncHeaderChrome(notifyBackdrop = true)
+            }
         }
 
         appBarOffsetListener = AppBarLayout.OnOffsetChangedListener { _, verticalOffset ->
@@ -685,7 +720,6 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         appBarOffsetListener?.let(binding.mineAppBar::addOnOffsetChangedListener)
 
         binding.mineTabViewPager.adapter = MineRefreshedTabPagerAdapter(this)
-        binding.mineTabViewPager.offscreenPageLimit = 1
         pageChangeCallback = object : ViewPager2.OnPageChangeCallback() {
             override fun onPageScrolled(position: Int, positionOffset: Float, positionOffsetPixels: Int) {
                 animatedTabs?.setProgress(position + positionOffset)

@@ -72,11 +72,25 @@ class SleepTimerManager @Inject constructor(
     }
 
     fun setPresets(values: List<Int>) {
-        val normalized = SleepTimerRules.normalizePresets(values)
+        val normalized = SleepTimerRules.normalizePresets(values, fallbackToDefaultsIfEmpty = false)
         preferences.edit()
             .putString(KEY_PRESETS, normalized.joinToString(PRESET_SEPARATOR))
             .apply()
         mutablePresets.value = normalized
+    }
+
+    /** 新增快捷定时槽位：已存在或超上限时返回 false 且不做改动，新增成功返回 true。 */
+    fun addPreset(minutes: Int): Boolean {
+        val current = mutablePresets.value
+        val next = SleepTimerRules.addPreset(current, minutes) ?: return false
+        if (next == current) return false
+        setPresets(next)
+        return true
+    }
+
+    fun removePreset(minutes: Int) {
+        val next = SleepTimerRules.removePreset(mutablePresets.value, minutes)
+        setPresets(next)
     }
 
     fun cancelTimer() {
@@ -161,11 +175,14 @@ class SleepTimerManager @Inject constructor(
     }
 
     private fun loadPresets(): List<Int> {
-        val storedValues = preferences.getString(KEY_PRESETS, null)
-            ?.split(PRESET_SEPARATOR)
-            ?.map { it.toIntOrNull() ?: Int.MIN_VALUE }
-            .orEmpty()
-        return SleepTimerRules.normalizePresets(storedValues)
+        if (!preferences.contains(KEY_PRESETS)) {
+            return SleepTimerRules.DEFAULT_PRESETS_MINUTES
+        }
+        val raw = preferences.getString(KEY_PRESETS, "").orEmpty().trim()
+        if (raw.isEmpty()) return emptyList()
+        val storedValues = raw.split(PRESET_SEPARATOR)
+            .mapNotNull { it.trim().toIntOrNull() }
+        return SleepTimerRules.normalizePresets(storedValues, fallbackToDefaultsIfEmpty = false)
     }
 
     private fun clearPersistedTimer() {

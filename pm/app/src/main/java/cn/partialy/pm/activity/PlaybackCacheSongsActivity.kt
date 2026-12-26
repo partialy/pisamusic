@@ -101,7 +101,6 @@ class PlaybackCacheSongsActivity : BaseActivity() {
             "all",
         )
         binding.cacheFilter.onItemSelected = {
-            binding.cacheFilter.setSelectedId(it.id)
             filter = when (it.id) {
                 "ready" -> PlaybackCacheStatus.READY
                 "partial" -> PlaybackCacheStatus.PARTIAL

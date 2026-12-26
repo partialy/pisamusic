@@ -319,7 +319,6 @@ internal object LyricStyleParamsBottomSheet {
                     PmSegmentItem(index.toString(), context.getString(title))
                 }, options.indexOfFirst { it.first == selected }.toString())
                 onItemSelected = { item ->
-                    setSelectedId(item.id)
                     options.getOrNull(item.id.toInt())?.first?.let(onSelected)
                 }
             }

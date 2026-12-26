@@ -201,15 +201,21 @@ data class DiscoverInfo(
 )
 
 data class UpdateInfo(
-    val latestVersion: String,
-    val updateTime: String,
-    val forceUpdate: Boolean,
-    val downloadUrl: String,
-    val officialUrl: String,
-    val updateContent: String,
+    val latestVersion: String? = null,
+    val updateTime: String? = null,
+    val forceUpdate: Boolean = false,
+    val downloadUrl: String? = null,
+    val officialUrl: String? = null,
+    val updateContent: String? = null,
     val appName: String? = null,
     val appIconUrl: String? = null,
-    val previewImages: List<String> = emptyList(),
+    val previewImages: List<String>? = null,
+    val skipButtonText: String? = null,
+    val skipButtonColor: String? = null,
+    val updateButtonText: String? = null,
+    val updateButtonColor: String? = null,
+    val backupButtonText: String? = null,
+    val backupButtonColor: String? = null,
     val backupDownloadAvailable: Boolean = false,
     val backupDownloadUrl: String? = null,
     val backupDownloadResolveUrl: String? = null,
@@ -217,6 +223,9 @@ data class UpdateInfo(
     fun hasBackupDownload(): Boolean =
         backupDownloadAvailable &&
             (!backupDownloadResolveUrl.isNullOrBlank() || !backupDownloadUrl.isNullOrBlank())
+
+    fun safePreviewImages(): List<String> =
+        previewImages.orEmpty().mapNotNull { it?.trim()?.takeIf(String::isNotEmpty) }.distinct()
 }
 
 data class BackupDownloadUrlResponse(

@@ -26,7 +26,7 @@ function verifyTestEntries() {
       if (!/^(test|verify|check)(:|$)/.test(name)) continue;
       commands++;
       const label = module + " " + name;
-      const vitestConfig = command.match(/\bvitest run --config ([\w.-]+)/)?.[1];
+      const vitestConfig = command.match(/\bvitest run --config ([\w./-]+)/)?.[1];
       if (vitestConfig) {
         const config = module + "/" + vitestConfig;
         if (!requireFile(config, label)) continue;

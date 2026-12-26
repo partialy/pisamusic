@@ -37,6 +37,7 @@ internal class DspBasicTuningBinder(
     init {
         abButton.visibility = View.VISIBLE
         abButton.setStyle(PmSegmentStyle.Compact.copy(heightDp = 32f))
+        abButton.autoSelect = false
         abButton.onItemSelected = selection@{ item ->
             val enabled = manager.stateV2.value.config.enabled
             if (!enabled) {

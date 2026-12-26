@@ -107,7 +107,6 @@ internal object DynamicBackgroundSettingsSheet {
         binding.colorModeGroup.onItemSelected = selection@{ item ->
             if (syncing) return@selection
             val checkedId = item.id
-            binding.colorModeGroup.setSelectedId(checkedId)
             if (!syncing) {
                 draft = draft.copy(colorMode = when (checkedId) {
                     "modeSoft" -> PlayerFlowColorMode.SOFT

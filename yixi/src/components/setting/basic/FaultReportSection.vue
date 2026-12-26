@@ -36,31 +36,31 @@
             仅上传经过脱敏的请求地址、参数、响应摘要和系统版本，不包含 Cookie、账号密码和本地文件。
           </p>
         </div>
-        <n-popconfirm
-          positive-text="确认上报"
-          negative-text="取消"
-          :disabled="!canSubmit"
-          @positive-click="submitReport">
-          <template #trigger>
-            <n-button type="primary" :loading="submitting" :disabled="!canSubmit">
-              <template #icon>
-                <n-icon :component="CloudUpload" />
-              </template>
-              {{ submitText }}
-            </n-button>
+        <n-button type="primary" :loading="submitting" :disabled="!canSubmit" @click="reportConfirmVisible=true">
+          <template #icon>
+            <n-icon :component="CloudUpload" />
           </template>
-          将上报当前待处理的脱敏故障信息，单次最多 300 条。是否继续？
-        </n-popconfirm>
+          {{ submitText }}
+        </n-button>
       </div>
     </template>
   </SettingSection>
+  <AppConfirmDialog
+    v-model:show="reportConfirmVisible"
+    content="将上报当前待处理的脱敏故障信息，单次最多 300 条。是否继续？"
+    confirm-text="确认上报"
+    cancel-text="取消"
+    confirm-type="primary"
+    @confirm="submitReport"
+  />
 </template>
 
 <script setup lang="ts">
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import SettingSection from "../SettingSection.vue";
+import AppConfirmDialog from "@/components/common/AppConfirmDialog.vue";
 import { computed, onMounted, onUnmounted, ref } from "vue";
-import { NButton, NIcon, NPopconfirm } from "naive-ui";
+import { NButton, NIcon } from "naive-ui";
 import { CloudUpload, LockKeyhole } from "lucide-vue-next";
 import electronAPI from "@/utils/electron";
 
@@ -70,6 +70,7 @@ const loggedIn=ref(false);
 let accountCleanup:(()=>void)|undefined;
 const loading = ref(false);
 const submitting = ref(false);
+const reportConfirmVisible = ref(false);
 const loadError = ref("");
 type FaultReportStats = Awaited<ReturnType<typeof window.electronAPI.getFaultReportStats>>;
 const stats = ref<FaultReportStats | null>(null);

@@ -80,7 +80,6 @@ open class BaseActivity : AppCompatActivity() {
         miniPlayerPageId = savedInstanceState?.getString(STATE_MINI_PLAYER_PAGE)
         syncLandscapeImmersiveFullscreen()
         observePlaybackUiEvents()
-        observePlaybackSourceLoading()
     }
 
     protected fun setDrawerContentView(
@@ -253,26 +252,6 @@ open class BaseActivity : AppCompatActivity() {
                     report = startupData.device,
                     message = startupData.device.lockedMessage(this@BaseActivity),
                 )
-            }
-        }
-    }
-
-    private fun observePlaybackSourceLoading() {
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                musicController.playbackSourceLoading.collectLatest { request ->
-                    if (request == null) return@collectLatest
-                    delay(200L)
-                    if (musicController.playbackSourceLoading.value?.id != request.id) return@collectLatest
-                    val handle = cn.partialy.pm.ui.message.PmMessage.loading(
-                        this@BaseActivity, getText(R.string.pm_source_loading_message),
-                    )
-                    try {
-                        awaitCancellation()
-                    } finally {
-                        handle.dismiss()
-                    }
-                }
             }
         }
     }

@@ -24,11 +24,26 @@ class SleepTimerRulesTest {
     }
 
     @Test
-    fun presetSlotsUseFourDefaultsAndRepairInvalidValuesByPosition() {
+    fun presetSlotsSupportUpToEightSortedUniqueAndAllowEmpty() {
         assertEquals(listOf(5, 15, 30, 60), SleepTimerRules.normalizePresets(emptyList()))
+        assertEquals(emptyList<Int>(), SleepTimerRules.normalizePresets(emptyList(), fallbackToDefaultsIfEmpty = false))
         assertEquals(
-            listOf(90, 15, 1439, 60),
-            SleepTimerRules.normalizePresets(listOf(90, 0, 1439, 1440)),
+            listOf(15, 60, 90, 1439),
+            SleepTimerRules.normalizePresets(listOf(90, 0, 1439, 15, 60, 15, 1440)),
         )
+        assertEquals(
+            listOf(5, 15, 20, 30, 60),
+            SleepTimerRules.addPreset(listOf(5, 15, 30, 60), 20),
+        )
+        // 已存在时保持不变
+        assertEquals(
+            listOf(5, 15, 30, 60),
+            SleepTimerRules.addPreset(listOf(5, 15, 30, 60), 30),
+        )
+        // 超过 8 个上限时不再新增
+        val full = listOf(5, 10, 15, 20, 30, 45, 60, 90)
+        assertEquals(full, SleepTimerRules.addPreset(full, 120))
+        // 支持全部删完
+        assertEquals(emptyList<Int>(), SleepTimerRules.removePreset(listOf(15), 15))
     }
 }

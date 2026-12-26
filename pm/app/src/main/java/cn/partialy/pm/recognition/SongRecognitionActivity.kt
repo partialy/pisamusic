@@ -325,6 +325,7 @@ class SongRecognitionActivity : BaseActivity() {
         syncingFloatingSegment = false
         updateFloatingStatusDot(initialMode != RecognitionFloatingMode.OFF)
 
+        binding.floatingModeSegment.autoSelect = false
         binding.floatingModeSegment.onItemSelected = { item ->
             if (!syncingFloatingSegment) {
                 val target = RecognitionFloatingMode.fromId(item.id)

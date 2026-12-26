@@ -1,0 +1,427 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="24dp"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:orientation="vertical">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/dev_cover_flow_section"
+        android:textAppearance="@style/TextAppearance.Material3.TitleSmall"
+        android:textColor="@color/search_text_primary" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:lineSpacingMultiplier="1.2"
+        android:text="@string/dev_cover_flow_hint"
+        android:textColor="@color/search_text_secondary"
+        android:textSize="13sp" />
+
+    <!-- 主交互调试台 -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:background="@drawable/bg_fm_hw_panel"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:paddingVertical="10dp">
+
+        <cn.partialy.pm.ui.widget.coverflow.PmCoverFlowBannerView
+            android:id="@+id/devCoverFlowLab"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/devCoverFlowStatus"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="@string/dev_cover_flow_status_init"
+        android:textColor="@color/search_text_primary"
+        android:textSize="13sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/devCoverFlowSwipeDiag"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:background="@drawable/bg_fm_hw_panel"
+        android:fontFamily="monospace"
+        android:lineSpacingMultiplier="1.2"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="8dp"
+        android:text="@string/dev_cover_flow_swipe_init"
+        android:textColor="@color/search_text_secondary"
+        android:textSize="11.5sp" />
+
+    <!-- 参数控制面板 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:background="@drawable/bg_fm_hw_panel"
+        android:orientation="vertical"
+        android:padding="12dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="72dp"
+                android:layout_height="wrap_content"
+                android:text="@string/dev_cover_flow_label_shape"
+                android:textColor="@color/search_text_primary"
+                android:textSize="13sp" />
+
+            <cn.partialy.pm.ui.widget.PmSegmentedControl
+                android:id="@+id/devCoverFlowShapeSeg"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="72dp"
+                android:layout_height="wrap_content"
+                android:text="@string/dev_cover_flow_label_radius"
+                android:textColor="@color/search_text_primary"
+                android:textSize="13sp" />
+
+            <cn.partialy.pm.ui.widget.PmSegmentedControl
+                android:id="@+id/devCoverFlowRadiusSeg"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="72dp"
+                android:layout_height="wrap_content"
+                android:text="@string/dev_cover_flow_label_loop"
+                android:textColor="@color/search_text_primary"
+                android:textSize="13sp" />
+
+            <cn.partialy.pm.ui.widget.PmSegmentedControl
+                android:id="@+id/devCoverFlowLoopSeg"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="72dp"
+                android:layout_height="wrap_content"
+                android:text="@string/dev_cover_flow_label_interval"
+                android:textColor="@color/search_text_primary"
+                android:textSize="13sp" />
+
+            <cn.partialy.pm.ui.widget.PmSegmentedControl
+                android:id="@+id/devCoverFlowIntervalSeg"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="72dp"
+                android:layout_height="wrap_content"
+                android:text="@string/dev_cover_flow_label_count"
+                android:textColor="@color/search_text_primary"
+                android:textSize="13sp" />
+
+            <cn.partialy.pm.ui.widget.PmSegmentedControl
+                android:id="@+id/devCoverFlowCountSeg"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="72dp"
+                android:layout_height="wrap_content"
+                android:text="@string/dev_cover_flow_label_indicator_style"
+                android:textColor="@color/search_text_primary"
+                android:textSize="13sp" />
+
+            <cn.partialy.pm.ui.widget.PmSegmentedControl
+                android:id="@+id/devCoverFlowIndicatorStyleSeg"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/dev_cover_flow_switch_cd"
+                android:textColor="@color/search_text_primary"
+                android:textSize="13sp" />
+
+            <cn.partialy.pm.ui.widget.PmSwitch
+                android:id="@+id/devCoverFlowSwitchCd"
+                style="@style/Widget.Pm.SettingsSwitch"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:checked="false" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/dev_cover_flow_switch_auto"
+                android:textColor="@color/search_text_primary"
+                android:textSize="13sp" />
+
+            <cn.partialy.pm.ui.widget.PmSwitch
+                android:id="@+id/devCoverFlowSwitchAuto"
+                style="@style/Widget.Pm.SettingsSwitch"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:checked="true" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/dev_cover_flow_switch_reflection"
+                android:textColor="@color/search_text_primary"
+                android:textSize="13sp" />
+
+            <cn.partialy.pm.ui.widget.PmSwitch
+                android:id="@+id/devCoverFlowSwitchReflection"
+                style="@style/Widget.Pm.SettingsSwitch"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:checked="true" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/dev_cover_flow_switch_indicator"
+                android:textColor="@color/search_text_primary"
+                android:textSize="13sp" />
+
+            <cn.partialy.pm.ui.widget.PmSwitch
+                android:id="@+id/devCoverFlowSwitchIndicator"
+                style="@style/Widget.Pm.SettingsSwitch"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:checked="true" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/dev_cover_flow_switch_glow"
+                android:textColor="@color/search_text_primary"
+                android:textSize="13sp" />
+
+            <cn.partialy.pm.ui.widget.PmSwitch
+                android:id="@+id/devCoverFlowSwitchGlow"
+                style="@style/Widget.Pm.SettingsSwitch"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:checked="true" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/dev_cover_flow_switch_haptic"
+                android:textColor="@color/search_text_primary"
+                android:textSize="13sp" />
+
+            <cn.partialy.pm.ui.widget.PmSwitch
+                android:id="@+id/devCoverFlowSwitchHaptic"
+                style="@style/Widget.Pm.SettingsSwitch"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:checked="false" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/dev_cover_flow_switch_long_press_haptic"
+                android:textColor="@color/search_text_primary"
+                android:textSize="13sp" />
+
+            <cn.partialy.pm.ui.widget.PmSwitch
+                android:id="@+id/devCoverFlowSwitchLongPressHaptic"
+                style="@style/Widget.Pm.SettingsSwitch"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:checked="true" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- 多形态 XML 预设直览 -->
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="18dp"
+        android:text="@string/dev_cover_flow_preset_default"
+        android:textColor="@color/search_text_secondary"
+        android:textSize="12.5sp" />
+
+    <cn.partialy.pm.ui.widget.coverflow.PmCoverFlowBannerView
+        android:id="@+id/devCoverFlowPresetDefault"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:text="@string/dev_cover_flow_preset_rect"
+        android:textColor="@color/search_text_secondary"
+        android:textSize="12.5sp" />
+
+    <cn.partialy.pm.ui.widget.coverflow.PmCoverFlowBannerView
+        android:id="@+id/devCoverFlowPresetRect"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        app:pmcf_autoScrollEnabled="false"
+        app:pmcf_shape="rectangle" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:text="@string/dev_cover_flow_preset_cd"
+        android:textColor="@color/search_text_secondary"
+        android:textSize="12.5sp" />
+
+    <cn.partialy.pm.ui.widget.coverflow.PmCoverFlowBannerView
+        android:id="@+id/devCoverFlowPresetCd"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        app:pmcf_autoScrollEnabled="false"
+        app:pmcf_isCd="true" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:text="@string/dev_cover_flow_preset_plain_circle"
+        android:textColor="@color/search_text_secondary"
+        android:textSize="12.5sp" />
+
+    <cn.partialy.pm.ui.widget.coverflow.PmCoverFlowBannerView
+        android:id="@+id/devCoverFlowPresetPlainCircle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        app:pmcf_autoScrollEnabled="false"
+        app:pmcf_loopEnabled="false"
+        app:pmcf_reflectionEnabled="false"
+        app:pmcf_shape="circle" />
+</LinearLayout>

@@ -62,15 +62,7 @@
           @update:value="handleCacheLimitChange">
           <template #suffix>GB</template>
         </n-input-number>
-        <n-popconfirm
-          positive-text="清理"
-          negative-text="取消"
-          @positive-click="handleClearCache">
-          <template #trigger>
-            <n-button secondary type="warning" :loading="clearingCache">清理缓存</n-button>
-          </template>
-          只清理播放缓存，不会删除下载歌曲、收藏或账号数据。
-        </n-popconfirm>
+        <n-button secondary type="warning" :loading="clearingCache" @click="clearCacheConfirmVisible=true">清理缓存</n-button>
       </div>
     </div>
 
@@ -90,10 +82,7 @@
           <div class="setting-desc">{{ requestStatus ? formatBytes(requestStatus.bytes) + ' / ' + requestStatus.entries + ' 条，累计命中 ' + requestStatus.hits + ' 次，过期兜底 ' + requestStatus.staleHits + ' 次' : '--' }}</div>
         </div>
         <n-select class="naming-select" v-model:value="requestClearScope" :options="requestClearOptions" :disabled="requestBusy" />
-        <n-popconfirm positive-text="清空" negative-text="取消" @positive-click="clearRequestCache">
-          <template #trigger><n-button secondary type="warning" :loading="requestBusy">清空缓存</n-button></template>
-          不会删除下载、收藏或音频缓存。
-        </n-popconfirm>
+        <n-button secondary type="warning" :loading="requestBusy" @click="clearRequestCacheConfirmVisible=true">清空缓存</n-button>
       </div>
     </SettingSection>
 
@@ -175,6 +164,23 @@
         @update:value="settingStore.updateDownloadLyricsMode" />
     </div>
     </SettingSection>
+
+    <AppConfirmDialog
+      v-model:show="clearCacheConfirmVisible"
+      title="清理播放缓存"
+      content="只清理播放缓存，不会删除下载歌曲、收藏或账号数据。"
+      confirm-text="清理"
+      confirm-type="error"
+      @confirm="handleClearCache"
+    />
+    <AppConfirmDialog
+      v-model:show="clearRequestCacheConfirmVisible"
+      title="清空请求缓存"
+      content="不会删除下载、收藏或音频缓存。"
+      confirm-text="清空"
+      confirm-type="error"
+      @confirm="clearRequestCache"
+    />
   </div>
 </template>
 
@@ -182,8 +188,11 @@
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import SettingSection from "../SettingSection.vue";
 import MediaCacheSongsModal from "./MediaCacheSongsModal.vue";
+import AppConfirmDialog from "@/components/common/AppConfirmDialog.vue";
 const showCacheSongs=ref(false);
-import { NButton, NInput, NInputNumber, NPopconfirm, NSelect, NSwitch, useMessage } from "naive-ui";
+const clearCacheConfirmVisible=ref(false);
+const clearRequestCacheConfirmVisible=ref(false);
+import { NButton, NInput, NInputNumber, NSelect, NSwitch, useMessage } from "naive-ui";
 import { computed, onMounted, ref } from "vue";
 import { useSettingStore, type SongNamingMode } from "@/store/settingStore";
 import electronAPI from "@/utils/electron";

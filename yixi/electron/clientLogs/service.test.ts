@@ -2,7 +2,7 @@ import {afterEach,beforeEach,describe,expect,it,vi} from "vitest";
 import {mkdtemp,rm} from "node:fs/promises";
 import {DatabaseSync} from "node:sqlite";
 import path from "node:path";
-const r=vi.hoisted(()=>({root:"",user:"",attempt:0,legacyCleared:false,request:vi.fn()}));
+const r=vi.hoisted(()=>({root:"",user:"",attempt:0,legacyCleared:false,uploadNetwork:"any" as "wifi_only"|"any",request:vi.fn()}));
 vi.mock("electron",()=>({app:{getVersion:()=>"test"},net:{isOnline:()=>true},powerMonitor:{isOnBatteryPower:()=>false}}));
 vi.mock("../core/appPaths",()=>({getDatabasePath:(name:string)=>path.join(r.root,name),getAppDataPath:(name:string)=>path.join(r.root,name)}));
 vi.mock("../account/accountIdentity",()=>({currentAuthAttempt:()=>r.attempt}));
@@ -10,14 +10,14 @@ const historicalId="10000000-0000-4000-8000-000000000001";
 vi.mock("../database",()=>({getAppDatabase:()=>({clearLegacyDiagnosticLogs:()=>{r.legacyCleared=true;},listLegacyNetworkSummaries:()=>r.legacyCleared?[]:[{clientLogId:"10000000-0000-4000-8000-000000000001",requestScope:"gateway",httpStatus:502,occurredAt:Date.now(),uploaded:false}],playbackTraces:{listLegacyTraceSummaries:()=>[]}})}));
 vi.mock("../system/systemClient",()=>({
  getAccountSession:()=>({loggedIn:!!r.user,user:{id:r.user},token:r.user?"token-"+r.user:""}),
- getCachedBootstrapSync:()=>({loggingPolicy:{schemaVersion:1,revision:1,expiresAt:Date.now()+60000,enabled:true,manualUploadEnabled:true,autoUploadEnabled:true,upload:{network:"any",requireBatteryNotLow:false,batchMaxEvents:2,batchMaxBytes:524288,dailyMaxEvents:100,dailyMaxBytes:2097152},modules:{network:{enabled:true,manualUploadEnabled:true,autoUploadEnabled:true},playback:{enabled:true,manualUploadEnabled:true,autoUploadEnabled:true}}}}),
+ getCachedBootstrapSync:()=>({loggingPolicy:{schemaVersion:1,revision:1,expiresAt:Date.now()+60000,enabled:true,manualUploadEnabled:true,autoUploadEnabled:true,upload:{mode:"error_and_periodic",intervalMinutes:60,network:r.uploadNetwork,requireBatteryNotLow:false,batchMaxEvents:2,batchMaxBytes:524288,dailyMaxEvents:100,dailyMaxBytes:2097152},modules:{network:{enabled:true,manualUploadEnabled:true,autoUploadEnabled:true,trigger:"error_and_periodic"},playback:{enabled:true,manualUploadEnabled:true,autoUploadEnabled:true,trigger:"error_and_periodic"}}}}),
  getDesktopDeviceClientId:()=>"test-device",getStartupServiceState:()=>({localMode:false,deviceId:"test-device"}),refreshBootstrap:async()=>{},requestSystem:r.request,unwrapResponse:(response:any)=>response
 }));
 import {startClientLogs,stopClientLogs,getClientLogStats,listClientLogs,getClientLogDetail,getClientLogTrace,clearClientLogs,uploadClientLogTrace,uploadClientLogs,acknowledgeLegacyReport,collectClientLogExport} from "./service";
 import {withDiagnosticTrace,beginDiagnostic,currentDiagnosticTraceId} from "./capture";
 function login(user:string){r.user=user;r.attempt++;}
 function produce(n:number){return withDiagnosticTrace(()=>{const id=currentDiagnosticTraceId()!;for(let i=0;i<n;i++)beginDiagnostic("network_gateway")("failed",{status:502});return id;});}
-beforeEach(async()=>{r.root=await mkdtemp(path.join(process.cwd(),".yixi-log-it-"));r.user="";r.attempt=0;r.legacyCleared=false;r.request.mockReset();r.request.mockImplementation(async(_url:string,options:any)=>({batchId:options.body.batchId,acceptedIds:options.body.events.map((e:any)=>e.eventId),duplicateIds:[],rejectedIds:[]}));startClientLogs();});
+beforeEach(async()=>{r.root=await mkdtemp(path.join(process.cwd(),".yixi-log-it-"));r.user="";r.attempt=0;r.legacyCleared=false;r.uploadNetwork="any";r.request.mockReset();r.request.mockImplementation(async(_url:string,options:any)=>({batchId:options.body.batchId,acceptedIds:options.body.events.map((e:any)=>e.eventId),duplicateIds:[],rejectedIds:[]}));startClientLogs();});
 afterEach(async()=>{stopClientLogs();await rm(r.root,{recursive:true,force:true,maxRetries:5,retryDelay:100});});
 describe("diagnostic service integration",()=>{
  it("limits client queries and exports while retaining network details for upload",async()=>{
@@ -95,5 +95,13 @@ describe("diagnostic service integration",()=>{
   login("a");const chosen=produce(5);
   r.request.mockImplementationOnce(async(_url:string,options:any)=>{login("b");return {batchId:options.body.batchId,acceptedIds:options.body.events.map((e:any)=>e.eventId),duplicateIds:[],rejectedIds:[]};});
   await expect(uploadClientLogTrace(chosen)).rejects.toThrow("账号状态已变化");expect(r.request).toHaveBeenCalledTimes(1);expect(getClientLogTrace(chosen).total).toBe(0);
+ });
+ it("allows desktop auto-upload under default wifi_only policy and triggers on ERROR events",async()=>{
+  r.uploadNetwork="wifi_only";
+  login("a");
+  produce(1);
+  const res=await uploadClientLogs("auto",false,true);
+  expect(res).toMatchObject({acceptedCount:1,remainingCount:0});
+  expect(r.request).toHaveBeenCalledTimes(1);
  });
 });

@@ -37,7 +37,8 @@ enum class PublicCacheOperation(val policyKey: String, val ttl: Long, val maxAge
     COMMENT_REPLIES("commentReplies", 120000, 120000),
     METADATA("metadata", 604800000, 2592000000),
     PLAYLIST_DETAIL("playlistDetail", 86400000, 604800000),
-    PLAYLIST_TRACKS("playlistTracks", 43200000, 604800000)
+    PLAYLIST_TRACKS("playlistTracks", 43200000, 604800000),
+    FM_CATALOG("fmCatalog", 86400000, 604800000)
 }
 
 @Singleton

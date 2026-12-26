@@ -27,7 +27,11 @@ import kotlinx.coroutines.withContext
 
 data class PlaylistAppendResult(val added: List<SongInfo>, val existing: List<SongInfo>, val failed: List<SongInfo>)
 
-internal data class CdQueueSwap(val currentKey: String, val revision: Long)
+internal data class CdQueueSwap(
+    val currentKey: String,
+    val revision: Long,
+    val preserveSourceId: Boolean = false,
+)
 
 sealed interface PlaylistSetResult {
     data class Applied(val songs: List<SongInfo>, val startIndex: Int) : PlaylistSetResult
@@ -82,7 +86,13 @@ class PlaylistManager(private val factory: MediaItemFactory) {
     }
 
     /** 当前播放列表的来源标识，用于同源检测避免重复替换 */
+    private val _sourceIdFlow = MutableStateFlow<String?>(null)
+    val sourceIdFlow = _sourceIdFlow.asStateFlow()
     private var _sourceId: String? = null
+        set(value) {
+            field = value
+            _sourceIdFlow.value = value
+        }
     val sourceId: String? get() = _sourceId
 
     /** 插播队列内部存储（FIFO），同一音源的同一首歌只保留一次 */
@@ -241,6 +251,7 @@ class PlaylistManager(private val factory: MediaItemFactory) {
         restore: QueueRestoreOptions? = null,
         canApply: () -> Boolean = { true },
         forceReplace: Boolean = false,
+        archivePrevious: Boolean = true,
         onResult: (PlaylistSetResult) -> Unit = {},
     ) {
         restoreGate.invalidate()
@@ -289,7 +300,7 @@ class PlaylistManager(private val factory: MediaItemFactory) {
                 val appliedSongs = prepared.values
                 val appliedIndex = prepared.currentIndex
                 val startPosition = if (restore != null && prepared.selectedOriginalIndex == idx) restore.positionMs.coerceAtLeast(0L) else 0L
-                val archive = if (restore?.sessionId != queueSessionId) captureArchive?.invoke() else null
+                val archive = if (archivePrevious && restore?.sessionId != queueSessionId) captureArchive?.invoke() else null
 
                 isApplyingPlaylistReplacement = true
                 try {
@@ -436,7 +447,9 @@ class PlaylistManager(private val factory: MediaItemFactory) {
                         this[current] = this[target]
                         this[target] = previous
                     }
-                    _sourceId = "list_updated"
+                    if (!cdSwap.preserveSourceId) {
+                        _sourceId = "list_updated"
+                    }
                     _playList.value = swapped
                     player.moveMediaItem(target, current)
                     // 第一次移动使原曲索引向目标方向偏移一位，再将其移回目标原位置。
@@ -479,7 +492,7 @@ class PlaylistManager(private val factory: MediaItemFactory) {
     }
 
     /** 从列表移除歌曲，同步 ExoPlayer 并修正索引 */
-    fun removeFromPlayList(song: SongInfo) {
+    fun removeFromPlayList(song: SongInfo, preserveSourceId: Boolean = false) {
         restoreGate.invalidate()
         preparationGate.invalidate()
         val list = _playList.value.toMutableList()
@@ -487,7 +500,7 @@ class PlaylistManager(private val factory: MediaItemFactory) {
         if (index == -1) return
         val wasCurrent = index == _currentIndex.value
 
-        _sourceId = "list_updated"
+        if (!preserveSourceId) _sourceId = "list_updated"
         list.removeAt(index)
         val key = factory.keyOf(song)
         playNextQueueInternal.removeAll { factory.keyOf(it) == key }

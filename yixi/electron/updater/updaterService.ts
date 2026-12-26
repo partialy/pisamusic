@@ -27,7 +27,13 @@ type DesktopReleaseInfo = {
   officialUrl?: string;
   appName?: string;
   appIconUrl?: string;
-  previewImages?: string[];
+  previewImages?: string[] | null;
+  skipButtonText?: string;
+  skipButtonColor?: string;
+  updateButtonText?: string;
+  updateButtonColor?: string;
+  backupButtonText?: string;
+  backupButtonColor?: string;
   backupDownloadAvailable?: boolean;
 };
 
@@ -40,7 +46,13 @@ type UpdateHistoryEntry = {
   officialUrl?: string;
   appName?: string;
   appIconUrl?: string;
-  previewImages?: string[];
+  previewImages?: string[] | null;
+  skipButtonText?: string;
+  skipButtonColor?: string;
+  updateButtonText?: string;
+  updateButtonColor?: string;
+  backupButtonText?: string;
+  backupButtonColor?: string;
 };
 
 export type UpdaterDownloadRoute = "primary" | "backup";
@@ -69,6 +81,12 @@ export type UpdaterState = {
   appName?: string;
   appIconUrl?: string;
   previewImages?: string[];
+  skipButtonText?: string;
+  skipButtonColor?: string;
+  updateButtonText?: string;
+  updateButtonColor?: string;
+  backupButtonText?: string;
+  backupButtonColor?: string;
   officialUrl?: string;
   updateTime?: string;
 };
@@ -249,23 +267,39 @@ async function resolveDesktopReleaseMetadata(
   appName?: string;
   appIconUrl?: string;
   previewImages: string[];
+  skipButtonText?: string;
+  skipButtonColor?: string;
+  updateButtonText?: string;
+  updateButtonColor?: string;
+  backupButtonText?: string;
+  backupButtonColor?: string;
   officialUrl?: string;
 }> {
   const release = await getDesktopReleaseInfo(forceRefresh);
   const targetVer = normalizeVersionKey(info.version);
   const releaseVer = normalizeVersionKey(release?.latestVersion);
-  const normalizeImages = (list?: string[]) =>
+  const normalizeImages = (list?: string[] | null) =>
     Array.isArray(list) ? list.map((item) => String(item ?? "").trim()).filter(Boolean) : [];
+  const trimOpt = (value?: string | null) => {
+    const trimmed = typeof value === "string" ? value.trim() : "";
+    return trimmed || undefined;
+  };
 
   if (release && (!targetVer || !releaseVer || releaseVer === targetVer)) {
     return {
       releaseNotes: release.updateContent?.trim() || extractRawReleaseNotes(info.releaseNotes),
       forceUpdate: Boolean(release.forceUpdate),
       releaseDate: release.updateTime?.trim() || info.releaseDate,
-      appName: release.appName?.trim() || undefined,
-      appIconUrl: release.appIconUrl?.trim() || undefined,
+      appName: trimOpt(release.appName),
+      appIconUrl: trimOpt(release.appIconUrl),
       previewImages: normalizeImages(release.previewImages),
-      officialUrl: release.officialUrl?.trim() || undefined,
+      skipButtonText: trimOpt(release.skipButtonText),
+      skipButtonColor: trimOpt(release.skipButtonColor),
+      updateButtonText: trimOpt(release.updateButtonText),
+      updateButtonColor: trimOpt(release.updateButtonColor),
+      backupButtonText: trimOpt(release.backupButtonText),
+      backupButtonColor: trimOpt(release.backupButtonColor),
+      officialUrl: trimOpt(release.officialUrl),
     };
   }
 
@@ -278,10 +312,16 @@ async function resolveDesktopReleaseMetadata(
         extractRawReleaseNotes(info.releaseNotes),
       forceUpdate: Boolean(matchedHistory.forceUpdate ?? release?.forceUpdate),
       releaseDate: matchedHistory.updateTime?.trim() || info.releaseDate,
-      appName: matchedHistory.appName?.trim() || release?.appName?.trim() || undefined,
-      appIconUrl: matchedHistory.appIconUrl?.trim() || release?.appIconUrl?.trim() || undefined,
+      appName: trimOpt(matchedHistory.appName) || trimOpt(release?.appName),
+      appIconUrl: trimOpt(matchedHistory.appIconUrl) || trimOpt(release?.appIconUrl),
       previewImages: normalizeImages(matchedHistory.previewImages ?? release?.previewImages),
-      officialUrl: matchedHistory.officialUrl?.trim() || release?.officialUrl?.trim() || undefined,
+      skipButtonText: trimOpt(matchedHistory.skipButtonText) || trimOpt(release?.skipButtonText),
+      skipButtonColor: trimOpt(matchedHistory.skipButtonColor) || trimOpt(release?.skipButtonColor),
+      updateButtonText: trimOpt(matchedHistory.updateButtonText) || trimOpt(release?.updateButtonText),
+      updateButtonColor: trimOpt(matchedHistory.updateButtonColor) || trimOpt(release?.updateButtonColor),
+      backupButtonText: trimOpt(matchedHistory.backupButtonText) || trimOpt(release?.backupButtonText),
+      backupButtonColor: trimOpt(matchedHistory.backupButtonColor) || trimOpt(release?.backupButtonColor),
+      officialUrl: trimOpt(matchedHistory.officialUrl) || trimOpt(release?.officialUrl),
     };
   }
 
@@ -289,10 +329,16 @@ async function resolveDesktopReleaseMetadata(
     releaseNotes: release?.updateContent?.trim() || extractRawReleaseNotes(info.releaseNotes),
     forceUpdate: Boolean(release?.forceUpdate),
     releaseDate: release?.updateTime?.trim() || info.releaseDate,
-    appName: release?.appName?.trim() || undefined,
-    appIconUrl: release?.appIconUrl?.trim() || undefined,
+    appName: trimOpt(release?.appName),
+    appIconUrl: trimOpt(release?.appIconUrl),
     previewImages: normalizeImages(release?.previewImages),
-    officialUrl: release?.officialUrl?.trim() || undefined,
+    skipButtonText: trimOpt(release?.skipButtonText),
+    skipButtonColor: trimOpt(release?.skipButtonColor),
+    updateButtonText: trimOpt(release?.updateButtonText),
+    updateButtonColor: trimOpt(release?.updateButtonColor),
+    backupButtonText: trimOpt(release?.backupButtonText),
+    backupButtonColor: trimOpt(release?.backupButtonColor),
+    officialUrl: trimOpt(release?.officialUrl),
   };
 }
 
@@ -603,6 +649,12 @@ export function setupUpdaterIpc(getMainWindow: () => BrowserWindow | null) {
           appName: meta.appName,
           appIconUrl: meta.appIconUrl,
           previewImages: meta.previewImages,
+          skipButtonText: meta.skipButtonText,
+          skipButtonColor: meta.skipButtonColor,
+          updateButtonText: meta.updateButtonText,
+          updateButtonColor: meta.updateButtonColor,
+          backupButtonText: meta.backupButtonText,
+          backupButtonColor: meta.backupButtonColor,
           officialUrl: meta.officialUrl,
           updateTime: meta.releaseDate,
         });

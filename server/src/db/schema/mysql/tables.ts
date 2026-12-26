@@ -63,6 +63,7 @@ import { imTables, imTablesV45, imTablesV46 } from "../imSchema";
 import { notificationTables, notificationActionStateTables } from "../notificationSchema";
 import { lyricFontSubmissionTables, lyricFontTables } from "../lyricFontSchema";
 import { withUpdateHistoryV54Columns } from "../updateHistoryV54Migration";
+import { withUpdateHistoryV55Columns } from "../updateHistoryV55Migration";
 export const MYSQL_TABLES_V45: readonly SchemaTable[] = [...MYSQL_TABLES_V44, ...imTablesV45];
 export const MYSQL_TABLES_V46: readonly SchemaTable[] = [...MYSQL_TABLES_V44, ...imTablesV46];
 export const MYSQL_TABLES_V47: readonly SchemaTable[] = [...MYSQL_TABLES_V44, ...imTables];
@@ -71,4 +72,5 @@ export const MYSQL_TABLES_V50: readonly SchemaTable[] = MYSQL_TABLES_V49.map(tab
 export const MYSQL_TABLES_V51: readonly SchemaTable[] = [...MYSQL_TABLES_V50, ...notificationActionStateTables];
 export const MYSQL_TABLES_V52: readonly SchemaTable[] = [...MYSQL_TABLES_V51, ...lyricFontTables];
 export const MYSQL_TABLES_V53: readonly SchemaTable[] = [...MYSQL_TABLES_V52, ...lyricFontSubmissionTables];
-export const MYSQL_TABLES: readonly SchemaTable[] = MYSQL_TABLES_V53.map(withUpdateHistoryV54Columns);
+export const MYSQL_TABLES_V54: readonly SchemaTable[] = MYSQL_TABLES_V53.map(withUpdateHistoryV54Columns);
+export const MYSQL_TABLES: readonly SchemaTable[] = MYSQL_TABLES_V54.map(withUpdateHistoryV55Columns);

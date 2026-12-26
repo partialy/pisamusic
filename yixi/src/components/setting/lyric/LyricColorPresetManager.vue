@@ -1,5 +1,5 @@
 <template>
-  <div class="preset-manager">
+  <div class="preset-manager" v-bind="$attrs">
     <SettingRow title="歌词配色预设" description="仅保存颜色，不改变字号、动画与其他样式参数。">
       <n-button size="small" @click="restoreDefault">恢复内置配色</n-button>
     </SettingRow>
@@ -24,24 +24,33 @@
       <template v-else>
         <n-button size="tiny" @click="emit('apply', applyPreset(styleId, preset))">应用</n-button>
         <n-button size="tiny" @click="editing = preset.id; rename = preset.name">重命名</n-button>
-        <n-popconfirm @positive-click="remove(preset.id)">
-          <template #trigger><n-button size="tiny" :disabled="store.saving">删除</n-button></template>
-          确定删除此配色预设？
-        </n-popconfirm>
+        <n-button size="tiny" :disabled="store.saving" @click="askRemove(preset.id)">删除</n-button>
       </template>
     </div>
   </div>
+  <AppConfirmDialog
+    v-model:show="removeConfirmVisible"
+    title="删除配色预设"
+    content="确定删除此配色预设？"
+    confirm-text="删除"
+    cancel-text="取消"
+    confirm-type="error"
+    @confirm="handleConfirmRemove"
+  />
 </template>
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import { NButton, NCheckbox, NInput, NPopconfirm } from "naive-ui";
+import { NButton, NCheckbox, NInput } from "naive-ui";
 import SettingRow from "@/components/setting/SettingRow.vue";
+import AppConfirmDialog from "@/components/common/AppConfirmDialog.vue";
 import { useLyricColorPresetsStore } from "@/store/lyricColorPresets";
 import { applyPreset, captureColors, colorPatch, createPreset, renamePreset, type ColorStyle } from "@/settings/lyricColorPresets";
+defineOptions({ inheritAttrs: false });
 const props = defineProps<{ styleId: ColorStyle; config: object; defaults: object }>();
 const emit = defineEmits<{ apply: [patch: Record<string, string>] }>();
 const store = useLyricColorPresetsStore();
 const name = ref(""), common = ref(false), error = ref(""), editing = ref(""), rename = ref("");
+const removeConfirmVisible = ref(false), pendingRemoveId = ref("");
 const available = computed(() => store.items.filter(item => item.style === "common" || item.style === props.styleId));
 const report = (e: unknown) => { error.value = e instanceof Error ? e.message : String(e); };
 async function load() { error.value = ""; try { await store.loadPresets(); } catch (e) { report(e); } }
@@ -56,6 +65,8 @@ async function renameOne(id: string) {
   error.value = "";
   try { await store.save(renamePreset(store.items, id, rename.value)); editing.value = ""; } catch (e) { report(e); }
 }
+function askRemove(id: string) { pendingRemoveId.value = id; removeConfirmVisible.value = true; }
+function handleConfirmRemove() { const id = pendingRemoveId.value; pendingRemoveId.value = ""; if (id) void remove(id); }
 async function remove(id: string) { error.value = ""; try { await store.save(store.items.filter(item => item.id !== id)); } catch (e) { report(e); } }
 function restoreDefault() { try { emit("apply", colorPatch(props.styleId, captureColors(props.styleId, props.defaults))); } catch (e) { report(e); } }
 onMounted(load);

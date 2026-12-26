@@ -39,6 +39,12 @@ export type AppUpdate = {
   appName?: string;
   appIconUrl?: string;
   previewImages?: string[];
+  skipButtonText?: string;
+  skipButtonColor?: string;
+  updateButtonText?: string;
+  updateButtonColor?: string;
+  backupButtonText?: string;
+  backupButtonColor?: string;
   backupDownloadAvailable?: boolean;
   backupDownloadUrl?: string;
   backupDownloadResolveUrl?: string;
@@ -350,7 +356,103 @@ export function normalizePreviewImages(value: unknown): string[] {
   return result;
 }
 
+export function normalizeButtonText(value: unknown, maxLen = 32): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim().slice(0, maxLen);
+  return trimmed || undefined;
+}
+
+export function normalizeHexColor(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const raw = value.trim();
+  if (!raw) return undefined;
+  const hex = raw.startsWith("#") ? raw.slice(1) : raw;
+  if (/^[0-9a-fA-F]{3}$/.test(hex)) {
+    const expanded = hex
+      .split("")
+      .map((ch) => ch + ch)
+      .join("");
+    return `#${expanded.toUpperCase()}`;
+  }
+  if (/^[0-9a-fA-F]{6}$/.test(hex)) {
+    return `#${hex.toUpperCase()}`;
+  }
+  return undefined;
+}
+
+function parseStoredPreviewImages(raw: string | null | undefined): string[] {
+  if (!raw || !raw.trim()) return [];
+  try {
+    return normalizePreviewImages(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+}
+
+type UpdatePresentationFields = Pick<
+  AppUpdate,
+  | "appName"
+  | "appIconUrl"
+  | "previewImages"
+  | "skipButtonText"
+  | "skipButtonColor"
+  | "updateButtonText"
+  | "updateButtonColor"
+  | "backupButtonText"
+  | "backupButtonColor"
+>;
+
+// 从 V54/V55 更新历史读取当前版本的展示元数据；表结构缺失或查询异常时降级为空，不阻断配置加载。
+async function readUpdatePresentation(
+  db: DbTransaction,
+  platform: ReleasePlatform,
+  version: string,
+): Promise<UpdatePresentationFields> {
+  if (!version) return { previewImages: [] };
+  try {
+    const row = (await db.queryOne(
+      `SELECT app_name, app_icon_url, preview_images_json,
+              skip_button_text, skip_button_color,
+              update_button_text, update_button_color,
+              backup_button_text, backup_button_color
+       FROM update_history WHERE platform = ? AND version = ? ORDER BY created_at DESC LIMIT 1`,
+      [platform, version],
+    )) as
+      | {
+          app_name?: string | null;
+          app_icon_url?: string | null;
+          preview_images_json?: string | null;
+          skip_button_text?: string | null;
+          skip_button_color?: string | null;
+          update_button_text?: string | null;
+          update_button_color?: string | null;
+          backup_button_text?: string | null;
+          backup_button_color?: string | null;
+        }
+      | undefined;
+    return {
+      appName: row?.app_name?.trim() || undefined,
+      appIconUrl: row?.app_icon_url?.trim() || undefined,
+      previewImages: parseStoredPreviewImages(row?.preview_images_json),
+      skipButtonText: normalizeButtonText(row?.skip_button_text),
+      skipButtonColor: normalizeHexColor(row?.skip_button_color),
+      updateButtonText: normalizeButtonText(row?.update_button_text),
+      updateButtonColor: normalizeHexColor(row?.update_button_color),
+      backupButtonText: normalizeButtonText(row?.backup_button_text),
+      backupButtonColor: normalizeHexColor(row?.backup_button_color),
+    };
+  } catch {
+    return { previewImages: [] };
+  }
+}
+
 export function appUpdateFromRelease(release: ReleaseInfo): AppUpdate {
+  const skipButtonText = normalizeButtonText(release.skipButtonText);
+  const skipButtonColor = normalizeHexColor(release.skipButtonColor);
+  const updateButtonText = normalizeButtonText(release.updateButtonText);
+  const updateButtonColor = normalizeHexColor(release.updateButtonColor);
+  const backupButtonText = normalizeButtonText(release.backupButtonText);
+  const backupButtonColor = normalizeHexColor(release.backupButtonColor);
   return {
     latestVersion: release.latestVersion,
     updateTime: release.updateTime,
@@ -361,6 +463,12 @@ export function appUpdateFromRelease(release: ReleaseInfo): AppUpdate {
     appName: release.appName?.trim() || undefined,
     appIconUrl: release.appIconUrl?.trim() || undefined,
     previewImages: normalizePreviewImages(release.previewImages),
+    ...(skipButtonText ? { skipButtonText } : {}),
+    ...(skipButtonColor ? { skipButtonColor } : {}),
+    ...(updateButtonText ? { updateButtonText } : {}),
+    ...(updateButtonColor ? { updateButtonColor } : {}),
+    ...(backupButtonText ? { backupButtonText } : {}),
+    ...(backupButtonColor ? { backupButtonColor } : {}),
   };
 }
 
@@ -377,6 +485,12 @@ export function normalizeRelease(
   const appName = typeof next.appName === "string" ? next.appName.trim() : "";
   const appIconUrl = typeof next.appIconUrl === "string" ? next.appIconUrl.trim() : "";
   const previewImages = normalizePreviewImages(next.previewImages);
+  const skipButtonText = normalizeButtonText(next.skipButtonText);
+  const skipButtonColor = normalizeHexColor(next.skipButtonColor);
+  const updateButtonText = normalizeButtonText(next.updateButtonText);
+  const updateButtonColor = normalizeHexColor(next.updateButtonColor);
+  const backupButtonText = normalizeButtonText(next.backupButtonText);
+  const backupButtonColor = normalizeHexColor(next.backupButtonColor);
   return {
     latestVersion: next.latestVersion ?? "",
     updateTime: next.updateTime ?? "",
@@ -387,6 +501,12 @@ export function normalizeRelease(
     ...(appName ? { appName } : {}),
     ...(appIconUrl ? { appIconUrl } : {}),
     previewImages,
+    ...(skipButtonText ? { skipButtonText } : {}),
+    ...(skipButtonColor ? { skipButtonColor } : {}),
+    ...(updateButtonText ? { updateButtonText } : {}),
+    ...(updateButtonColor ? { updateButtonColor } : {}),
+    ...(backupButtonText ? { backupButtonText } : {}),
+    ...(backupButtonColor ? { backupButtonColor } : {}),
     platformLabel: next.platformLabel || DEFAULT_APP_CONFIG.releases[platform].platformLabel,
     fileSizeText: next.fileSizeText ?? "",
     available: Boolean(next.available) && Boolean(next.downloadUrl),
@@ -856,7 +976,7 @@ export async function readAppConfigWithDb(db: DbTransaction): Promise<AppConfig>
       }
     | undefined;
   const pageByCode = new Map(pages.map((page) => [page.code, page]));
-  const currentUpdate: AppUpdate = update
+  const fallbackUpdate: AppUpdate = update
     ? {
         latestVersion: update.latest_version,
         updateTime: update.update_time,
@@ -866,13 +986,28 @@ export async function readAppConfigWithDb(db: DbTransaction): Promise<AppConfig>
         updateContent: update.update_content,
       }
     : DEFAULT_APP_CONFIG.update;
+  const androidPresentation = await readUpdatePresentation(db, "android", fallbackUpdate.latestVersion);
+  // 与 releases 对齐，保证启动/检查更新接口始终下发 previewImages 数组，并携带 Admin 发布时的完整展示信息。
+  const currentUpdate: AppUpdate = appUpdateFromRelease(
+    normalizeRelease(
+      "android",
+      {
+        ...androidPresentation,
+      },
+      fallbackUpdate,
+    ),
+  );
   const releases: ReleaseConfig = {
     android: normalizeRelease("android", undefined, currentUpdate),
     desktop: normalizeRelease("desktop"),
   };
   for (const row of releaseRows) {
     if (row.platform !== "android" && row.platform !== "desktop") continue;
+    const presentation = row.platform === "android"
+      ? androidPresentation
+      : await readUpdatePresentation(db, "desktop", row.latest_version);
     releases[row.platform] = normalizeRelease(row.platform, {
+      ...presentation,
       latestVersion: row.latest_version,
       updateTime: row.update_time,
       forceUpdate: boolFromDb(row.force_update),

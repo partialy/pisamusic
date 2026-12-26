@@ -48,11 +48,32 @@ class ConceptVipBannerDispatcherTest {
             ConceptVipBannerDispatcher.decideBannerAction(hasForegroundActivity = true, systemNotified = false),
         )
         assertEquals(
+            ConceptVipBannerAction.SHOW_BACKGROUND_OVERLAY,
+            ConceptVipBannerDispatcher.decideBannerAction(
+                hasForegroundActivity = false,
+                systemNotified = true,
+                allowHiddenFallback = false,
+                canDrawOverlays = true,
+                allowBackgroundOverlay = true,
+            ),
+        )
+        assertEquals(
+            ConceptVipBannerAction.SKIP,
+            ConceptVipBannerDispatcher.decideBannerAction(
+                hasForegroundActivity = false,
+                systemNotified = true,
+                allowHiddenFallback = false,
+                canDrawOverlays = true,
+                allowBackgroundOverlay = false,
+            ),
+        )
+        assertEquals(
             ConceptVipBannerAction.QUEUE_FOR_RESUME,
             ConceptVipBannerDispatcher.decideBannerAction(
                 hasForegroundActivity = false,
                 systemNotified = false,
                 allowHiddenFallback = true,
+                canDrawOverlays = false,
             ),
         )
         assertEquals(

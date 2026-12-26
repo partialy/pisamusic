@@ -596,6 +596,7 @@ class SongCommentsActivity : BaseActivity() {
             add(PmSegmentItem(CommentSort.HOT.name, getString(R.string.song_comment_hot)))
             add(PmSegmentItem(CommentSort.LATEST.name, getString(R.string.song_comment_latest)))
         }, sort.name)
+        binding.sortTabsContainer.autoSelect = false
         binding.sortTabsContainer.onItemSelected = { item ->
             val tabSort = CommentSort.valueOf(item.id)
             if (writeBusy) binding.sortTabsContainer.setSelectedId(sort.name)

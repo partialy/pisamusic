@@ -1,7 +1,7 @@
 import { controlBusy,readControl } from "./controlState";
 import { readInstallation } from "../../db/installationStore";
 import { configManager } from "../../config/configManager";
-import { defaults, parseSettings, workerNode, origin, internalToken, role, type NodeSettings, type WorkerNode } from "./config";
+import { defaults, parseSettings, workerNode, origin, internalToken, role, NODE_PROTOCOL_VERSION, type NodeSettings, type WorkerNode } from "./config";
 import type { ConfigJsonValue } from "../../config/configTypes";
 import { isMaintenanceMode } from "../../operations/maintenance";
 type Health = { online: boolean; checkedAt: number; latencyMs: number; active?:number; mysqlReady?:boolean; redisReady?:boolean; reason?: string };
@@ -19,7 +19,7 @@ export async function register(raw:unknown, peer:string) {
   const node=workerNode({...raw as object,enabled:false});
   const registration=raw as {epoch?:unknown;installationId?:unknown;protocol?:unknown};
   const [gate,installation]=await Promise.all([readControl(),readInstallation()]);
-  if(gate.paused||registration.epoch!==gate.epoch||registration.protocol!==1||!installation?.initialized_at||registration.installationId!==installation.installation_id)throw new Error("节点共享服务或协议不匹配");
+  if(gate.paused||registration.epoch!==gate.epoch||registration.protocol!==NODE_PROTOCOL_VERSION||!installation?.initialized_at||registration.installationId!==installation.installation_id)throw new Error("节点共享服务或协议不匹配");
   if(peer.replace(/^::ffff:/,"")!==node.ip) throw new Error("注册 IP 与连接地址不一致");
   if(node.id===(process.env.SERVER_NODE_ID||"master")) throw new Error("节点 ID 与主机重复");
   await mutate(old=>{
@@ -56,7 +56,7 @@ export async function probe(node:WorkerNode) {
     const result=await callWorker(node,"/internal/health",undefined,settings().probeTimeoutMs);
     const data=result.data?.data;
     const gate=await readControl();
-    if(result.status!==200 || data?.nodeId!==node.id || data?.protocol!==1 || data?.epoch!==gate.epoch || !data.modules?.includes("music-link")) throw new Error("节点身份或协议不匹配");
+    if(result.status!==200 || data?.nodeId!==node.id || data?.protocol!==NODE_PROTOCOL_VERSION || data?.epoch!==gate.epoch || !data.modules?.includes("music-link")) throw new Error("节点身份或协议不匹配");
     if(data.ready!==true){
       health.set(node.id,{online:false,checkedAt:Date.now(),latencyMs:Date.now()-start,active:typeof data.active==="number"?data.active:undefined,mysqlReady:data.mysqlReady===true,redisReady:data.redisReady===true,reason:"节点未就绪"});
       return health.get(node.id);

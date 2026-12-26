@@ -38,13 +38,15 @@ class NetworkLogInterceptor(
                     NetworkLogPolicy.isStreamingMedia(response.body?.contentType()) ||
                     NetworkLogPolicy.shouldSkipRequest(response.request))) return
             val status = response?.networkResponse?.code ?: response?.code
-            val failed = status != null && status >= 400
+            val httpFailed = status != null && status >= 400
             val cancelled = error != null && call.isCanceled()
+            val transportFailed = error != null && !cancelled
+            val failed = httpFailed || transportFailed
             val duration = (System.nanoTime() - started) / 1_000_000L
             val outcome = when {
-                failed -> "http_$status"
+                httpFailed -> "http_$status"
                 cancelled -> "cancelled"
-                error != null -> "transport_failed"
+                transportFailed -> "transport_failed"
                 else -> "http_$status"
             }
             runCatching {
@@ -58,7 +60,7 @@ class NetworkLogInterceptor(
                     outcome = outcome,
                     source = source,
                     durationMs = duration,
-                    errorCode = if (failed) "HTTP_$status" else error?.javaClass?.simpleName,
+                    errorCode = if (httpFailed) "HTTP_$status" else error?.javaClass?.simpleName,
                     accountScope = accountScope,
                     captureGeneration = generation,
                     fields = buildMap {
@@ -67,7 +69,7 @@ class NetworkLogInterceptor(
                         put("path", request.url.encodedPath)
                         put("status", status)
                         put("client", clientName)
-                        if (failed) {
+                        if (httpFailed) {
                             response?.let { HttpFailureDetails.responseBody(it) }?.let { put("response_body", it) }
                         }
                         put("ttfb_ms", timing?.ttfbMs)

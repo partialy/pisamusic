@@ -26,4 +26,8 @@
     <string name="status_lyric_position_value">%1$s：%2$d</string>
     <string name="status_lyric_width_value">显示宽度：%1$d%%</string>
     <string name="status_lyric_line_transition">切换动画</string>
+    <string name="status_lyric_secondary">副歌词</string>
+    <string name="status_lyric_secondary_off">关闭</string>
+    <string name="status_lyric_secondary_translation">翻译</string>
+    <string name="status_lyric_secondary_romanization">音译</string>
 </resources>

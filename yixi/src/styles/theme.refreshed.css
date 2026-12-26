@@ -1,6 +1,6 @@
 /**
  * 焕新背景模式主题适配器（data-bg-mode="refreshed"）
- * 严格遵循 THEME.md 中性通透毛玻璃规范：
+ * 严格遵循 yixi/agents/THEME.md 中性通透毛玻璃规范：
  * 表面色值全部采用纯净中性 RGBA，禁止使用 color-mix 或 var(--color-primary) 脏染卡片与列表底色；
  * 主题点睛色由 --refreshed-tint 与 --color-primary 供给文字高亮、选中指示与控件点睛。
  */

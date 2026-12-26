@@ -77,7 +77,7 @@ Server 六条缺源命令为 `test`、`test:fault-reports`、`test:analytics`、
 | C01 账号与设备 | 接口、模拟时钟 | 验证码各用途共用限额，429 返回等待时间且倒计时可恢复。单码只成功一次，注册限制不拦已有账号登录 | **用例**　`authGuard`、`deviceInstance`。补两端倒计时与重启 |
 | C02 安装和会话 | 集成 | 跨独立库拒旧会话，未安装仅允许安装流程。设备封禁拦截，服务不可用进本地模式。账号封禁按到期时间生效，兼容旧端状态 | **用例**　`userAccount`、`schemaV2`。补冷启动、HTTP 和实时连接对照 |
 | C03 资料与权益 | 契约 | 省略字段保留，显式 null 清除。公开分享、房间、H5 不泄露私有资料。系统 VIP 到期立即失效，与三方会员分离 | **待补**　同一账号在本人、公开、宿主三种响应中的字段集合 |
-| C04 同步游标 | 状态机、双客户端 | 增量按实际消费版本推进。快照未齐不删除，版本变化 409 从头收集，保留 pending。push 返回版本不推进 pull，旧端能结束 | **用例**　`FavoriteSyncRulesTest`、`syncService.test.ts`。桌面端需单独选 `vitest.sync.config.ts` |
+| C04 同步游标 | 状态机、双客户端 | 增量按实际消费版本推进。快照未齐不删除，版本变化 409 从头收集，保留 pending。push 返回版本不推进 pull，旧端能结束 | **用例**　`FavoriteSyncRulesTest`、`syncService.test.ts`。桌面端需单独选 `tests/vitest/vitest.sync.config.ts` |
 | C05 冲突与删除 | 事务、乱序 | 同时提交父删除和子更新，交换顺序结果相同。迟到子项不能复活，重复 opId 不重复生效。登出不清另一账号待推送项 | **用例**　`librarySortSync`、`playlistSourceSync`。补两端离线重放 |
 | C06 排序与收藏 | 共享样本 | 按账号、列表隔离，手动序移除失效键并追加新键，中文、同名与同歌手稳定排序，收藏时间不变，当前播放队列不重排 | **用例**　`librarySort.test.ts`、`LibrarySortUploadTest`。补两端同输入同输出 |
 | C07 排序分块 | 事务 | 未协商不推，缺块不发布，重传和最后确认幂等，设备间不串块。旧客户端拉取能越过新实体 | **用例**　`librarySortSync`。补中断重启后再提交 |
@@ -130,7 +130,7 @@ Server 六条缺源命令为 `test`、`test:fault-reports`、`test:analytics`、
 
 ### Pisa Music桌面端
 
-行号指 [yixi/AGENTS.md](../yixi/AGENTS.md)，另见 [THEME.md](../yixi/THEME.md)、[组件索引](../yixi/components.md)和[音频分析](../yixi/docs/audio-analysis-v1.md)。
+行号指 [yixi/AGENTS.md](../yixi/AGENTS.md)，另见 [THEME.md](../yixi/agents/THEME.md)、[组件索引](../yixi/agents/components.md)和[音频分析](../yixi/docs/audio-analysis-v1.md)。
 
 | 编号与出处 | 方法 | 可观察结果 | 依据与缺口 |
 | --- | --- | --- | --- |

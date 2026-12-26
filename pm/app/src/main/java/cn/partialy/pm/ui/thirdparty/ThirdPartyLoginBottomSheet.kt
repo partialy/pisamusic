@@ -91,6 +91,7 @@ internal class ThirdPartyLoginBottomSheet(
         binding.sourceGroup.isVisible = false
         binding.methodGroup.isVisible = true
         binding.methodGroup.setStyle(FireflySourceSegments.sheetStyle)
+        binding.methodGroup.autoSelect = false
         binding.methodGroup.onItemSelected = { item ->
             if (!busy && item.id != method) {
                 switchMethod(item.id)

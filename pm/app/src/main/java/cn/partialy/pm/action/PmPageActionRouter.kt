@@ -19,15 +19,46 @@ internal object PmPageActionRouter {
 
     private val pages: Map<String, (PmActionDispatcher.Context, Map<String, String>) -> Unit> = mapOf(
         "home" to { ctx, p ->
+            if (p["tab"] == "fm") {
+                MainActivity.openNavigation(
+                    ctx.activity,
+                    MainNavigationRequest(destination = MainTopLevelDestination.FM),
+                )
+            } else {
+                val tab = when (p["tab"]) {
+                    "cloud" -> 1
+                    "playlist_square" -> 2
+                    "recommend" -> 0
+                    else -> null
+                }
+                MainActivity.openNavigation(
+                    ctx.activity,
+                    MainNavigationRequest(destination = MainTopLevelDestination.HOME, homeTab = tab),
+                )
+            }
+        },
+        "fm" to { ctx, p ->
             val tab = when (p["tab"]) {
-                "cloud" -> 1
-                "playlist_square" -> 2
-                "recommend" -> 0
+                "kg", "k", "0" -> 0
+                "wy", "y", "1" -> 1
+                "qq", "q", "2" -> 2
                 else -> null
             }
             MainActivity.openNavigation(
                 ctx.activity,
-                MainNavigationRequest(destination = MainTopLevelDestination.HOME, homeTab = tab),
+                MainNavigationRequest(destination = MainTopLevelDestination.FM, fmTab = tab),
+            )
+        },
+        "roam" to { ctx, p ->
+            val tab = when (p["tab"]) {
+                "roam", "turntable", "0" -> 0
+                "radio", "1" -> 1
+                "rank", "2" -> 2
+                else -> null
+            }
+            MainActivity.openNavigation(
+                ctx.activity,
+                MainNavigationRequest(destination = MainTopLevelDestination.ROAM, roamTab = tab),
             )
         },
         "discover" to { ctx, p ->

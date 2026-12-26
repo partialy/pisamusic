@@ -65,7 +65,7 @@
                     android:id="@+id/tabRecommendContainer"
                     android:layout_width="wrap_content"
                     android:layout_height="match_parent"
-                    android:layout_marginEnd="18dp"
+                    android:layout_marginEnd="14dp"
                     android:clickable="true"
                     android:focusable="true">
 
@@ -86,7 +86,7 @@
                     android:id="@+id/tabCloudContainer"
                     android:layout_width="wrap_content"
                     android:layout_height="match_parent"
-                    android:layout_marginEnd="18dp"
+                    android:layout_marginEnd="14dp"
                     android:clickable="true"
                     android:focusable="true">
 

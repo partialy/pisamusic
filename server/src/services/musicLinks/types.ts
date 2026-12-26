@@ -34,6 +34,23 @@ export type MusicLinkResponse = {
   contributionUsage?: import("../../db/musicContributionRewardStore").ContributionUsage;
   /** 仅回源内部使用，最终校验前不得写入缓存或响应。 */
   completeCredentialAttempt?: (success: boolean) => Promise<void>;
+  /** 可序列化延迟凭据计次元信息，供从机纯回源后由主节点收口，不得写入缓存或下发客户端。 */
+  deferredCredentialAttempt?: { credentialId: string; revision: number };
+};
+
+export type OriginTraceEvent = {
+  type: string;
+  at: number;
+  data: Record<string, string | number | boolean | null | string[]>;
+};
+
+export type OriginFetchResult = {
+  response: MusicLinkResponse;
+  requestUrl?: string;
+  qqContext?: { expectedMid: string; qualityValue: string };
+  events?: OriginTraceEvent[];
+  credentialIds?: string[];
+  nodeId?: string;
 };
 
 export type MusicLinkEntry = MusicLinkResponse & {

@@ -104,7 +104,7 @@
 - 快照/增量应用前读取全部 SQLite outbox key，保留未推送本地新增、删除与元数据；未推送歌单曲目同时保护父歌单免于级联删除。快照收集中途失败或账号/token 变化时不应用旧快照；退出/清理同步状态通过 generation 防止旧请求回写。
 - 增量游标只推进至实际收到的最大 `change.version`，不使用服务端全局版本或推送返回版本；旧服务端没有分页标记时拉到空页。outbox 按 200 条连续排空，推送完成后从本轮原始游标重新拉取，恢复此前因 pending 保护而跳过的远端权威数据。
 - 推送任何一批返回 `skipped > 0` 时，排空后改为 `since=0` 拉完整权威快照，恢复因 LWW 过期而被拒绝、且远端胜出版本已落在起始游标之前的本地状态。
-- 同步聚焦检查：`pnpm --dir yixi exec vitest run --config vitest.sync.config.ts`；main 类型检查：`pnpm --dir yixi exec tsc -p tsconfig.node.json --noEmit`。
+- 同步聚焦检查：`pnpm --dir yixi exec vitest run --config tests/vitest/vitest.sync.config.ts`；main 类型检查：`pnpm --dir yixi exec tsc -p tsconfig.node.json --noEmit`。
 
 ## 共享云盘模块规则补充
 

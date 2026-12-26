@@ -149,12 +149,12 @@ export async function clearMusicCacheLayer(layer: unknown) {
   if (layer === "memory") return { removed: clearLocalMusicLinks(), truncated: false };
   if (layer === "redis") {
     if (!sharedMusicCacheReady()) throw new MusicCacheRequestError("Redis 当前未连接");
-    // 当前实例同时清除兜底副本，避免断连后读到旧值；其他实例仍可能保留。
-    clearLocalMusicLinks();
-    return withCacheMutation(async()=>{
-      const result=await clearSharedMusicLinks();
+    return withCacheMutation(async () => {
+      // 排空后同步清空主节点 L1（递增失效代次）与 Redis 业务键，防止在途写入把旧值填回 L1。
+      clearLocalMusicLinks();
+      const result = await clearSharedMusicLinks();
       invalidateSharedSummary();
-      return {removed:result.deleted,truncated:result.truncated};
+      return { removed: result.deleted, truncated: result.truncated };
     });
   }
   throw new MusicCacheRequestError("无效缓存层");

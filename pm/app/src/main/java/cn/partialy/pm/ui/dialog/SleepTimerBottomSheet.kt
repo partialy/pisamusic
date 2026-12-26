@@ -1,38 +1,69 @@
 package cn.partialy.pm.ui.dialog
 
+import android.app.Dialog
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
-import android.util.TypedValue
-import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.TextView
+import android.view.animation.OvershootInterpolator
+import android.view.inputmethod.EditorInfo
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.graphics.ColorUtils
+import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import cn.partialy.pm.ui.insets.PmImeActions
-import cn.partialy.pm.ui.insets.PmImeWindowMode
-import cn.partialy.pm.ui.message.PmMessage
+import androidx.recyclerview.widget.DefaultItemAnimator
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.ListAdapter
+import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.BottomSheetSleepTimerBinding
+import cn.partialy.pm.databinding.DialogSleepTimerAddPresetBinding
+import cn.partialy.pm.databinding.ItemSleepTimerPresetBinding
 import cn.partialy.pm.player.SleepTimerManager
 import cn.partialy.pm.player.SleepTimerRules
 import cn.partialy.pm.player.SleepTimerState
+import cn.partialy.pm.ui.insets.PmImeActions
+import cn.partialy.pm.ui.insets.PmImeWindowMode
+import cn.partialy.pm.ui.message.PmMessage
 import com.google.android.material.color.MaterialColors
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 object SleepTimerBottomSheet {
-    private data class PresetButton(
-        val root: LinearLayout,
-        val number: TextView,
-        val unit: TextView,
+
+    private val GRADIENT_PALETTES: List<IntArray> = listOf(
+        intArrayOf(Color.parseColor("#56CCF2"), Color.parseColor("#2F80ED")), // 晴空蓝
+        intArrayOf(Color.parseColor("#A18CD1"), Color.parseColor("#6E72FC")), // 薰衣草紫
+        intArrayOf(Color.parseColor("#FF8A80"), Color.parseColor("#FF5E7E")), // 珊瑚蜜桃
+        intArrayOf(Color.parseColor("#38D39F"), Color.parseColor("#11998E")), // 薄荷青翠
+        intArrayOf(Color.parseColor("#FFB75E"), Color.parseColor("#F2994A")), // 落日琥珀
+        intArrayOf(Color.parseColor("#F093FB"), Color.parseColor("#F5576C")), // 樱花粉紫
+        intArrayOf(Color.parseColor("#4FACFE"), Color.parseColor("#00B4DB")), // 湖光碧蓝
+        intArrayOf(Color.parseColor("#667EEA"), Color.parseColor("#764BA2")), // 暮光靛蓝
     )
+
+    private sealed interface PresetGridItem {
+        data class Preset(
+            val minutes: Int,
+            val selected: Boolean,
+            val editing: Boolean,
+        ) : PresetGridItem
+
+        data object AddButton : PresetGridItem
+    }
+
+    private fun paletteForMinutes(minutes: Int): IntArray {
+        val defaultIdx = SleepTimerRules.DEFAULT_PRESETS_MINUTES.indexOf(minutes)
+        if (defaultIdx >= 0) return GRADIENT_PALETTES[defaultIdx % GRADIENT_PALETTES.size]
+        val hash = ((minutes * 31 + 7) and 0x7fffffff) % GRADIENT_PALETTES.size
+        return GRADIENT_PALETTES[hash]
+    }
 
     fun show(
         activity: AppCompatActivity,
@@ -42,33 +73,7 @@ object SleepTimerBottomSheet {
         val dialog = PmBottomSheet.createAdaptiveDialog(activity)
         val binding = BottomSheetSleepTimerBinding.inflate(dialog.layoutInflater)
         var updatingInputs = false
-        val presetButtons = mutableListOf<Pair<Int, PresetButton>>()
-        val primaryColor = MaterialColors.getColor(
-            activity,
-            com.google.android.material.R.attr.colorPrimary,
-            Color.BLUE,
-        )
-        val defaultTextColor = MaterialColors.getColor(
-            activity,
-            com.google.android.material.R.attr.colorOnSurfaceVariant,
-            Color.DKGRAY,
-        )
-        val density = activity.resources.displayMetrics.density
-        val circleSizePx = (60f * density).roundToInt()
-        val borderWidthPx = density.roundToInt().coerceAtLeast(1)
-        val selectedBackgroundColor = ColorUtils.setAlphaComponent(primaryColor, 28)
-
-        fun renderPresetButton(button: PresetButton, selected: Boolean) {
-            val contentColor = if (selected) primaryColor else defaultTextColor
-            button.root.isSelected = selected
-            button.root.background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(if (selected) selectedBackgroundColor else Color.TRANSPARENT)
-                setStroke(borderWidthPx, contentColor)
-            }
-            button.number.setTextColor(contentColor)
-            button.unit.setTextColor(contentColor)
-        }
+        var editingPresets = false
 
         fun inputValue(text: CharSequence?, maxValue: Int): Int =
             text?.toString()?.toIntOrNull()?.coerceIn(0, maxValue) ?: 0
@@ -78,11 +83,46 @@ object SleepTimerBottomSheet {
             minutes = inputValue(binding.sleepTimerMinutesInput.text, 59),
         )
 
+        lateinit var presetAdapter: PresetGridAdapter
+
+        fun submitPresetGrid() {
+            val presets = sleepTimerManager.presets.value
+            if (presets.isEmpty() && editingPresets) {
+                editingPresets = false
+            }
+            binding.sleepTimerEditDone.isVisible = editingPresets && presets.isNotEmpty()
+            val totalMinutes = selectedMinutes()
+            val activeState = sleepTimerManager.state.value
+            val highlightedMinutes = if (activeState.active) activeState.durationMinutes else totalMinutes
+            val items = buildList<PresetGridItem> {
+                presets.forEach { minutes ->
+                    add(
+                        PresetGridItem.Preset(
+                            minutes = minutes,
+                            selected = minutes == highlightedMinutes,
+                            editing = editingPresets,
+                        ),
+                    )
+                }
+                if (presets.size < SleepTimerRules.MAX_PRESET_SLOTS) {
+                    add(PresetGridItem.AddButton)
+                }
+            }
+            presetAdapter.submitList(items)
+        }
+
+        fun exitEditMode() {
+            if (!editingPresets) return
+            editingPresets = false
+            submitPresetGrid()
+        }
+
         fun renderSelection() {
             if (updatingInputs) return
             val totalMinutes = selectedMinutes()
             val (hours, minutes) = SleepTimerRules.splitMinutes(totalMinutes)
-            binding.sleepTimerSelectionSummary.text = activity.getString(R.string.sleep_timer_selection_minutes, totalMinutes)
+            binding.sleepTimerSelectionSummary.text =
+                activity.getString(R.string.sleep_timer_selection_minutes, totalMinutes)
             binding.sleepTimerWaitCurrentSongNote.visibility =
                 if (binding.sleepTimerWaitCurrentSongSwitch.isChecked) View.VISIBLE else View.GONE
             fun updateButton(view: View, enabled: Boolean) {
@@ -93,9 +133,7 @@ object SleepTimerBottomSheet {
             updateButton(binding.sleepTimerHoursPlus, hours < 23)
             updateButton(binding.sleepTimerMinutesMinus, minutes > 0 && totalMinutes > 1)
             updateButton(binding.sleepTimerMinutesPlus, minutes < 59)
-            presetButtons.forEach { (presetMinutes, button) ->
-                renderPresetButton(button, selected = presetMinutes == totalMinutes)
-            }
+            submitPresetGrid()
         }
 
         fun setSelection(totalMinutes: Int) {
@@ -107,68 +145,126 @@ object SleepTimerBottomSheet {
             renderSelection()
         }
 
+        fun showAddPresetDialog() {
+            exitEditMode()
+            var addBinding: DialogSleepTimerAddPresetBinding? = null
+            fun submitAdd(addDialog: Dialog) {
+                val b = addBinding ?: return
+                val raw = b.sleepTimerAddInput.text?.toString()?.trim()
+                val value = raw?.toIntOrNull()
+                if (value == null || value !in SleepTimerRules.MIN_MINUTES..SleepTimerRules.MAX_MINUTES) {
+                    b.sleepTimerAddInputLayout.error =
+                        activity.getString(R.string.sleep_timer_preset_invalid)
+                    return
+                }
+                b.sleepTimerAddInputLayout.error = null
+                PmImeActions.hide(b.sleepTimerAddInput, clearFocus = true)
+                // 已存在时直接关闭对话框且无其他反应；不存在时添加并自动从小到大排序
+                if (value !in sleepTimerManager.presets.value) {
+                    presetAdapter.markPopIn(value)
+                    sleepTimerManager.addPreset(value)
+                }
+                addDialog.dismiss()
+            }
+
+            PmSlotDialog.Builder(activity)
+                .setContentLayout(R.layout.dialog_sleep_timer_add_preset) { contentView, addDialog ->
+                    val b = DialogSleepTimerAddPresetBinding.bind(contentView)
+                    addBinding = b
+                    b.sleepTimerAddInput.doAfterTextChanged {
+                        if (b.sleepTimerAddInputLayout.error != null) {
+                            b.sleepTimerAddInputLayout.error = null
+                        }
+                    }
+                    b.sleepTimerAddInput.setOnEditorActionListener { _, actionId, _ ->
+                        if (actionId == EditorInfo.IME_ACTION_DONE) {
+                            submitAdd(addDialog)
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    b.sleepTimerAddInput.post {
+                        b.sleepTimerAddInput.requestFocus()
+                        PmImeActions.show(b.sleepTimerAddInput)
+                    }
+                }
+                .setCancelButton(activity.getString(R.string.cancel)) { addDialog ->
+                    addBinding?.sleepTimerAddInput?.let { PmImeActions.hide(it, clearFocus = true) }
+                    addDialog.dismiss()
+                }
+                .setConfirmButton(
+                    text = activity.getString(R.string.dialog_ok),
+                    dismissOnConfirm = false,
+                ) { addDialog ->
+                    submitAdd(addDialog)
+                }
+                .show()
+        }
+
+        presetAdapter = PresetGridAdapter(
+            activity = activity,
+            onPresetClick = { minutes ->
+                if (editingPresets) {
+                    exitEditMode()
+                } else {
+                    setSelection(minutes)
+                    sleepTimerManager.startTimer(
+                        minutes = minutes,
+                        waitCurrentSong = binding.sleepTimerWaitCurrentSongSwitch.isChecked,
+                    )
+                }
+            },
+            onPresetLongClick = { view ->
+                if (!editingPresets && sleepTimerManager.presets.value.isNotEmpty()) {
+                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    editingPresets = true
+                    submitPresetGrid()
+                }
+            },
+            onDeleteClick = { view, minutes ->
+                view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                sleepTimerManager.removePreset(minutes)
+            },
+            onAddClick = { showAddPresetDialog() },
+        )
+
+        binding.sleepTimerPresetGrid.apply {
+            layoutManager = GridLayoutManager(activity, 4)
+            adapter = presetAdapter
+            itemAnimator = DefaultItemAnimator().apply {
+                supportsChangeAnimations = false
+                removeDuration = 180L
+                moveDuration = 220L
+                addDuration = 200L
+            }
+        }
+
+        binding.sleepTimerEditDone.setOnClickListener { exitEditMode() }
+        binding.sleepTimerBodyContainer.setOnClickListener { exitEditMode() }
+
         fun adjustHours(delta: Int) {
+            exitEditMode()
             val hours = (inputValue(binding.sleepTimerHoursInput.text, 23) + delta).coerceIn(0, 23)
             val minutes = inputValue(binding.sleepTimerMinutesInput.text, 59)
             setSelection(SleepTimerRules.toMinutes(hours, minutes))
         }
 
         fun adjustMinutes(delta: Int) {
+            exitEditMode()
             val hours = inputValue(binding.sleepTimerHoursInput.text, 23)
             val minutes = (inputValue(binding.sleepTimerMinutesInput.text, 59) + delta)
                 .coerceIn(0, 59)
             setSelection(SleepTimerRules.toMinutes(hours, minutes))
         }
 
-        sleepTimerManager.presets.value.forEach { presetMinutes ->
-            val numberView = TextView(activity).apply {
-                text = presetMinutes.toString()
-                gravity = Gravity.CENTER
-                includeFontPadding = false
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
-            }
-            val unitView = TextView(activity).apply {
-                setText(R.string.sleep_timer_preset_min_unit)
-                gravity = Gravity.CENTER
-                includeFontPadding = false
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
-            }
-            val circle = LinearLayout(activity).apply {
-                id = View.generateViewId()
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                isClickable = true
-                isFocusable = true
-                contentDescription = activity.getString(
-                    R.string.sleep_timer_preset_minutes,
-                    presetMinutes,
-                )
-                addView(numberView)
-                addView(unitView)
-                setOnClickListener { setSelection(presetMinutes) }
-            }
-            val slot = FrameLayout(activity).apply {
-                layoutParams = LinearLayout.LayoutParams(
-                    0,
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    1f,
-                )
-                addView(
-                    circle,
-                    FrameLayout.LayoutParams(circleSizePx, circleSizePx, Gravity.CENTER),
-                )
-            }
-            val button = PresetButton(circle, numberView, unitView)
-            renderPresetButton(button, selected = false)
-            presetButtons += presetMinutes to button
-            binding.sleepTimerPresetContainer.addView(slot)
-        }
-
         val initialState = sleepTimerManager.state.value
         val initialMinutes = if (initialState.active) {
             initialState.durationMinutes
         } else {
-            sleepTimerManager.presets.value.getOrElse(1) { 15 }
+            sleepTimerManager.presets.value.getOrElse(1) {
+                sleepTimerManager.presets.value.firstOrNull() ?: 15
+            }
         }
         setSelection(initialMinutes)
         binding.sleepTimerWaitCurrentSongSwitch.isChecked =
@@ -177,14 +273,20 @@ object SleepTimerBottomSheet {
         binding.sleepTimerMinutesInput.doAfterTextChanged { renderSelection() }
         // 允许编辑期间的中间状态，失焦/确认后规范化至 1..1439 分钟。
         fun normalizeInputs() = setSelection(selectedMinutes())
-        binding.sleepTimerHoursInput.setOnFocusChangeListener { _, focused -> if (!focused) normalizeInputs() }
-        binding.sleepTimerMinutesInput.setOnFocusChangeListener { _, focused -> if (!focused) normalizeInputs() }
+        binding.sleepTimerHoursInput.setOnFocusChangeListener { _, focused ->
+            if (focused) exitEditMode() else normalizeInputs()
+        }
+        binding.sleepTimerMinutesInput.setOnFocusChangeListener { _, focused ->
+            if (focused) exitEditMode() else normalizeInputs()
+        }
         binding.sleepTimerMinutesInput.setOnEditorActionListener { _, actionId, _ ->
-            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) {
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
                 normalizeInputs()
                 PmImeActions.hide(binding.sleepTimerMinutesInput, clearFocus = true)
                 true
-            } else false
+            } else {
+                false
+            }
         }
         binding.sleepTimerWaitCurrentSongSwitch.setOnCheckedChangeListener { _, _ -> renderSelection() }
         renderSelection()
@@ -192,10 +294,33 @@ object SleepTimerBottomSheet {
         binding.sleepTimerHoursPlus.setOnClickListener { adjustHours(1) }
         binding.sleepTimerMinutesMinus.setOnClickListener { adjustMinutes(-1) }
         binding.sleepTimerMinutesPlus.setOnClickListener { adjustMinutes(1) }
+        binding.sleepTimerSaveCustomPreset.setOnClickListener { view ->
+            exitEditMode()
+            normalizeInputs()
+            val minutes = selectedMinutes()
+            val current = sleepTimerManager.presets.value
+            when {
+                minutes in current -> {
+                    PmMessage.info(activity, R.string.sleep_timer_preset_duplicate, dialog = dialog)
+                }
+                current.size >= SleepTimerRules.MAX_PRESET_SLOTS -> {
+                    PmMessage.info(activity, R.string.sleep_timer_preset_limit_reached, dialog = dialog)
+                }
+                else -> {
+                    view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    presetAdapter.markPopIn(minutes)
+                    sleepTimerManager.addPreset(minutes)
+                }
+            }
+        }
 
         binding.sleepTimerDismiss.setOnClickListener { dialog.dismiss() }
-        binding.sleepTimerCancelActive.setOnClickListener { sleepTimerManager.cancelTimer() }
+        binding.sleepTimerCancelActive.setOnClickListener {
+            exitEditMode()
+            sleepTimerManager.cancelTimer()
+        }
         binding.sleepTimerConfirm.setOnClickListener {
+            exitEditMode()
             normalizeInputs()
             sleepTimerManager.startTimer(
                 minutes = selectedMinutes(),
@@ -220,12 +345,14 @@ object SleepTimerBottomSheet {
                     remaining,
                 )
             }
+            submitPresetGrid()
         }
 
         renderState(initialState)
         val observationJob = activity.lifecycleScope.launch {
             activity.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                sleepTimerManager.state.collect(::renderState)
+                launch { sleepTimerManager.state.collect(::renderState) }
+                launch { sleepTimerManager.presets.collect { submitPresetGrid() } }
             }
         }
 
@@ -247,5 +374,171 @@ object SleepTimerBottomSheet {
         dialog.setCancelable(true)
         dialog.show()
         PmMessage.register(dialog)
+    }
+
+    private class PresetGridAdapter(
+        private val activity: AppCompatActivity,
+        private val onPresetClick: (Int) -> Unit,
+        private val onPresetLongClick: (View) -> Unit,
+        private val onDeleteClick: (View, Int) -> Unit,
+        private val onAddClick: () -> Unit,
+    ) : ListAdapter<PresetGridItem, PresetGridAdapter.ViewHolder>(DIFF_CALLBACK) {
+
+        private val density = activity.resources.displayMetrics.density
+        private var pendingPopInMinutes: Int? = null
+        private val popInInterpolator = OvershootInterpolator(1.35f)
+        private val dashedBorderColor = ColorUtils.setAlphaComponent(
+            MaterialColors.getColor(
+                activity,
+                com.google.android.material.R.attr.colorOnSurfaceVariant,
+                Color.GRAY,
+            ),
+            128,
+        )
+
+        fun markPopIn(minutes: Int) {
+            pendingPopInMinutes = minutes
+        }
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
+            val binding = ItemSleepTimerPresetBinding.inflate(
+                LayoutInflater.from(parent.context),
+                parent,
+                false,
+            )
+            return ViewHolder(binding)
+        }
+
+        override fun onBindViewHolder(holder: ViewHolder, position: Int) {
+            holder.bind(getItem(position))
+        }
+
+        inner class ViewHolder(
+            private val binding: ItemSleepTimerPresetBinding,
+        ) : RecyclerView.ViewHolder(binding.root) {
+
+            fun bind(item: PresetGridItem) {
+                when (item) {
+                    is PresetGridItem.Preset -> bindPreset(item)
+                    PresetGridItem.AddButton -> bindAddButton()
+                }
+            }
+
+            private fun bindPreset(item: PresetGridItem.Preset) {
+                binding.sleepTimerAddCircle.isVisible = false
+                binding.sleepTimerPresetCircle.isVisible = true
+                binding.sleepTimerPresetNumber.text = item.minutes.toString()
+                binding.sleepTimerPresetCircle.contentDescription =
+                    activity.getString(R.string.sleep_timer_preset_minutes, item.minutes)
+
+                // 无边框渐变圆形背景
+                binding.sleepTimerPresetCircle.background = GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    paletteForMinutes(item.minutes),
+                ).apply {
+                    shape = GradientDrawable.OVAL
+                }
+
+                val targetScale = if (item.selected && !item.editing) 1.07f else 1f
+                binding.sleepTimerPresetCircle.animate().cancel()
+                if (pendingPopInMinutes == item.minutes) {
+                    pendingPopInMinutes = null
+                    binding.sleepTimerPresetCircle.scaleX = 0.35f
+                    binding.sleepTimerPresetCircle.scaleY = 0.35f
+                    binding.sleepTimerPresetCircle.alpha = 0f
+                    binding.sleepTimerPresetCircle.animate()
+                        .scaleX(targetScale)
+                        .scaleY(targetScale)
+                        .alpha(1f)
+                        .setDuration(260L)
+                        .setInterpolator(popInInterpolator)
+                        .start()
+                } else {
+                    binding.sleepTimerPresetCircle.scaleX = targetScale
+                    binding.sleepTimerPresetCircle.scaleY = targetScale
+                    binding.sleepTimerPresetCircle.alpha = 1f
+                }
+                binding.sleepTimerPresetCircle.elevation = (if (item.selected) 6f else 2f) * density
+
+                binding.sleepTimerPresetCircle.setOnClickListener {
+                    onPresetClick(item.minutes)
+                }
+                binding.sleepTimerPresetCircle.setOnLongClickListener { view ->
+                    onPresetLongClick(view)
+                    true
+                }
+
+                val badge = binding.sleepTimerDeleteBadge
+                badge.background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.parseColor("#FF4D4F"))
+                }
+                badge.contentDescription =
+                    activity.getString(R.string.sleep_timer_delete_preset_cd, item.minutes)
+                badge.setOnClickListener { view ->
+                    onDeleteClick(view, item.minutes)
+                }
+
+                if (item.editing) {
+                    if (!badge.isVisible) {
+                        badge.visibility = View.VISIBLE
+                        badge.scaleX = 0.2f
+                        badge.scaleY = 0.2f
+                        badge.alpha = 0f
+                        badge.animate()
+                            .scaleX(1f)
+                            .scaleY(1f)
+                            .alpha(1f)
+                            .setDuration(160L)
+                            .start()
+                    } else {
+                        badge.animate().cancel()
+                        badge.scaleX = 1f
+                        badge.scaleY = 1f
+                        badge.alpha = 1f
+                    }
+                } else {
+                    badge.animate().cancel()
+                    badge.visibility = View.GONE
+                }
+            }
+
+            private fun bindAddButton() {
+                binding.sleepTimerPresetCircle.isVisible = false
+                binding.sleepTimerDeleteBadge.animate().cancel()
+                binding.sleepTimerDeleteBadge.isVisible = false
+                binding.sleepTimerAddCircle.isVisible = true
+                binding.sleepTimerAddCircle.background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.TRANSPARENT)
+                    setStroke(
+                        (1.5f * density).roundToInt().coerceAtLeast(1),
+                        dashedBorderColor,
+                        5f * density,
+                        4f * density,
+                    )
+                }
+                binding.sleepTimerAddCircle.setOnClickListener { onAddClick() }
+            }
+        }
+
+        private companion object {
+            val DIFF_CALLBACK = object : DiffUtil.ItemCallback<PresetGridItem>() {
+                override fun areItemsTheSame(
+                    oldItem: PresetGridItem,
+                    newItem: PresetGridItem,
+                ): Boolean = when {
+                    oldItem is PresetGridItem.Preset && newItem is PresetGridItem.Preset ->
+                        oldItem.minutes == newItem.minutes
+                    oldItem is PresetGridItem.AddButton && newItem is PresetGridItem.AddButton -> true
+                    else -> false
+                }
+
+                override fun areContentsTheSame(
+                    oldItem: PresetGridItem,
+                    newItem: PresetGridItem,
+                ): Boolean = oldItem == newItem
+            }
+        }
     }
 }

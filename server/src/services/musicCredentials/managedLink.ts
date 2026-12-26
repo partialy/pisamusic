@@ -146,6 +146,7 @@ export async function fetchManagedMusicLink(db: DbClient, source: CredentialSour
     const safe: MusicLinkResponse = { status: reply.status, body: safeBody, rawBody: reply.body, credentialId: secret.row.id };
     if (result === "success" && options.deferSuccess) {
       let completed = false;
+      safe.deferredCredentialAttempt = { credentialId: secret.row.id, revision: Number(secret.row.revision) };
       safe.completeCredentialAttempt = async success => {
         if (completed) return;
         completed = true;

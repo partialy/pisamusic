@@ -69,12 +69,15 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
 
     private var animatedTabs: PmAnimatedTextTabs? = null
     private var pageChangeCallback: ViewPager2.OnPageChangeCallback? = null
+    private var offscreenWarmupIdleHandler: android.os.MessageQueue.IdleHandler? = null
 
     private var statusBarTopPx: Int = 0
     private var topChromeHeightPx: Int = 0
     private var currentTabIndex: Int = TAB_FEED
     private var pendingTabIndex: Int? = null
     private var pagerUserDragging: Boolean = false
+    private var isHostForeground: Boolean = false
+    private var lastForegroundRefreshAtMs: Long = 0L
     private val tabScrollOffsets = IntArray(3)
 
     private val _topChromeInsetFlow = MutableStateFlow(0)
@@ -87,6 +90,7 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
     override val horizontalSafeInsetFlow: StateFlow<Pair<Int, Int>> = _horizontalSafeInsetFlow.asStateFlow()
 
     private val accountChangedListener: () -> Unit = {
+        lastForegroundRefreshAtMs = 0L
         viewLifecycleOwner.lifecycleScope.launch {
             viewModel.onAccountChanged()
             faqViewModel.onAccountChanged()
@@ -133,8 +137,9 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
         super.onResume()
         _binding?.discoverTabletSegmentedTabs?.setHostActive(true)
         applyAppearanceSettings()
-        viewModel.recomputeBadges()
-        viewModel.refreshAll(initial = true)
+        if (isHostForeground) {
+            refreshForegroundIfStale()
+        }
     }
 
     override fun onPause() {
@@ -148,6 +153,8 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
     }
 
     override fun onDestroyView() {
+        offscreenWarmupIdleHandler?.let { android.os.Looper.myQueue().removeIdleHandler(it) }
+        offscreenWarmupIdleHandler = null
         AccountSessionStore.removeLibraryAccountChangedListener(accountChangedListener)
         pageChangeCallback?.let { _binding?.discoverViewPager?.unregisterOnPageChangeCallback(it) }
         pageChangeCallback = null
@@ -194,6 +201,40 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
     override fun openFaqSheet(sheet: cn.partialy.pm.activity.MainFaqSheetTarget) {
         faqViewModel.requestOpenFaqSheet(sheet)
         selectTab(TAB_FAQ, true)
+    }
+
+    fun onDiscoverForegroundChanged(active: Boolean) {
+        isHostForeground = active
+        if (!active || _binding == null || !isResumed) return
+        refreshForegroundIfStale()
+        syncHeaderGlass(notifyBackdrop = true)
+    }
+
+    private fun refreshForegroundIfStale() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (lastForegroundRefreshAtMs != 0L &&
+            now - lastForegroundRefreshAtMs < FOREGROUND_REFRESH_MIN_INTERVAL_MS
+        ) {
+            return
+        }
+        lastForegroundRefreshAtMs = now
+        viewModel.recomputeBadges()
+        viewModel.refreshAll(initial = true)
+    }
+
+    fun warmUpOffscreenTabsIfNeeded() {
+        val pager = _binding?.discoverViewPager ?: return
+        if (pager.offscreenPageLimit >= 1 || offscreenWarmupIdleHandler != null) return
+        val handler = android.os.MessageQueue.IdleHandler {
+            offscreenWarmupIdleHandler = null
+            val livePager = _binding?.discoverViewPager
+            if (isAdded && livePager != null && livePager.offscreenPageLimit < 1) {
+                livePager.offscreenPageLimit = 1
+            }
+            false
+        }
+        offscreenWarmupIdleHandler = handler
+        android.os.Looper.myQueue().addIdleHandler(handler)
     }
 
     fun applyAppearanceSettings() {
@@ -346,7 +387,6 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
         }
 
         binding.discoverViewPager.adapter = DiscoverPagerAdapter(this)
-        binding.discoverViewPager.offscreenPageLimit = 2
         binding.discoverViewPager.setCurrentItem(currentTabIndex, false)
         animatedTabs?.setProgress(currentTabIndex.toFloat())
 
@@ -536,5 +576,6 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
         const val TAB_CHECKIN = 1
         const val TAB_FAQ = 2
         private const val STATE_TAB_INDEX = "discover.native.tab_index"
+        private const val FOREGROUND_REFRESH_MIN_INTERVAL_MS = 60_000L
     }
 }

@@ -1032,7 +1032,27 @@ const audioMatchIpc = {
   clearAudioMatchHistory: () => ipcRenderer.invoke("audio-match:history-clear"),
 };
 
+const fmApiIpc = {
+  fmGetKgScenes: () => ipcRenderer.invoke("fm:kg-scenes"),
+  fmGetKgSceneSongs: (tagId: number) => ipcRenderer.invoke("fm:kg-scene-songs", tagId),
+  fmGetKgCatalog: (forceRefresh?: boolean) => ipcRenderer.invoke("fm:kg-catalog", forceRefresh),
+  fmGetKgStationSongs: (payload: { fmId: string; fmType?: number; offset?: number; size?: number }) =>
+    ipcRenderer.invoke("fm:kg-station-songs", cloneIpcPayload(payload)),
+  fmGetWyPersonal: (payload: {
+    mode: import("../src/types/fm").WyFmMoodKey | "SCENE_RCMD";
+    submode?: import("../src/types/fm").WyFmSceneKey;
+  }) => ipcRenderer.invoke("fm:wy-personal", cloneIpcPayload(payload)),
+  fmGetWySportBpm: (bpm: number) => ipcRenderer.invoke("fm:wy-sport-bpm", bpm),
+  fmGetWyStyleConfigs: () => ipcRenderer.invoke("fm:wy-style-configs"),
+  fmGetWyStyleSongs: (payload: { categoryId: number; tagId: number }) =>
+    ipcRenderer.invoke("fm:wy-style-songs", cloneIpcPayload(payload)),
+  fmGetQqGuess: () => ipcRenderer.invoke("fm:qq-guess"),
+  fmGetQqSimilar: (seedSong: import("../src/types/song").Song) =>
+    ipcRenderer.invoke("fm:qq-similar", cloneIpcPayload(seedSong)),
+};
+
 contextBridge.exposeInMainWorld("electronAPI", {
+  ...fmApiIpc,
   ...audioMatchIpc,
   ...lyricFontIpc,
   ...customSourceIpc,

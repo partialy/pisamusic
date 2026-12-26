@@ -11,25 +11,36 @@
       <n-empty v-if="!choices.length && !loading" :description="error || '暂无可导入账号'" />
       <div v-for="item in choices" :key="item.userid" class="choice">
         <div><strong>{{ item.nickname || 'KL 账号' }}</strong><p>UID {{ item.userid }}</p></div>
-        <n-popconfirm :disabled="busy" @positive-click="submit(item)">
-          <template #trigger><n-button size="small" :disabled="busy">{{ item.targetRevision ? '覆盖' : '导入' }}</n-button></template>
-          {{ item.targetRevision ? '确认覆盖当前库同 UID 的完整凭据？' : '确认导入当前账号库？' }}
-        </n-popconfirm>
+        <n-button size="small" :disabled="busy" @click="pendingImport=item; importConfirmVisible=true">{{ item.targetRevision ? '覆盖' : '导入' }}</n-button>
       </div>
     </n-spin>
     <p v-if="error && choices.length" role="alert" class="hint">{{ error }}</p>
   </AppModal>
+  <AppConfirmDialog
+    v-model:show="importConfirmVisible"
+    :title="pendingImport?.targetRevision ? '覆盖导入' : '导入账号'"
+    :content="pendingImport?.targetRevision ? '确认覆盖当前库同 UID 的完整凭据？' : '确认导入当前账号库？'"
+    :confirm-type="pendingImport?.targetRevision ? 'error' : 'primary'"
+    @confirm="confirmImport"
+  />
 </template>
 <script setup lang="ts">
 import {computed,ref,watch} from "vue";
-import {NButton,NEmpty,NPopconfirm,NSpin} from "naive-ui";
+import {NButton,NEmpty,NSpin} from "naive-ui";
 import AppModal from "@/components/common/AppModal.vue";
+import AppConfirmDialog from "@/components/common/AppConfirmDialog.vue";
 import electronAPI from "@/utils/electron";
 import type {KlImportChoice} from "@/types/conceptVip";
 const props=defineProps<{show:boolean;scope:"auto"|"personal"}>();
 const emit=defineEmits<{close:[];imported:[]}>();
-const visible=computed({get:()=>props.show,set:v=>{if(!v&&!busy.value)emit("close");}});
+const visible=computed({get:()=>props.show,set:v=>{if(!v){importConfirmVisible.value=false;pendingImport.value=null;if(!busy.value)emit("close");}}});
 const choices=ref<KlImportChoice[]>([]),loading=ref(false),busy=ref(false),error=ref("");
+const importConfirmVisible=ref(false),pendingImport=ref<KlImportChoice|null>(null);
+function confirmImport(){
+  const item=pendingImport.value;
+  pendingImport.value=null;
+  if(item)void submit(item);
+}
 let generation=0;
 async function load(){
   const gen=++generation;loading.value=true;error.value="";choices.value=[];
@@ -48,7 +59,7 @@ async function submit(item:KlImportChoice){
   }catch{error.value="导入失败，请检查设备凭据";}
   finally{busy.value=false;}
 }
-watch(()=>props.show,show=>{if(show)void load();else generation++;},{immediate:true});
+watch(()=>props.show,show=>{if(show)void load();else{generation++;importConfirmVisible.value=false;pendingImport.value=null;}},{immediate:true});
 </script>
 <style scoped>
 .hint{font-size:13px;color:var(--text-secondary);margin:0 0 12px;}

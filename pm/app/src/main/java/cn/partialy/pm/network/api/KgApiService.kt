@@ -57,6 +57,8 @@ interface KgApiService {
     @GET("top/card")
     suspend fun getTopCard(
         @Query("card_id") cardId: Int,
+        @Query("timestamp") timestamp: Long? = null,
+        @Header("x-apicache-bypass") bypassCache: String? = null,
     ): TopCardApiResponse
 
     @GET("search")
@@ -162,4 +164,37 @@ interface KgApiService {
         @Query("id") id: String,
         @retrofit2.http.Tag runtime: cn.partialy.pm.network.config.ConfigManager.RuntimeBootstrapState? = null,
     ): KgArtistDetailResponse
+
+    @GET("ai/free/scene")
+    suspend fun getConceptScenes(): com.google.gson.JsonObject
+
+    @GET("ai/free/scene/song")
+    suspend fun getConceptSceneSongs(
+        @Query("tagid") tagId: Int,
+        @Query("pagesize") pageSize: Int = 6,
+        @Query("timestamp") ts: Long = System.currentTimeMillis(),
+    ): com.google.gson.JsonObject
+
+    @GET("personal/fm")
+    suspend fun getPersonalFm(
+        @Query("action") action: String = "login",
+        @Query("platform") platform: String = "android",
+        @Query("mode") mode: String = "normal",
+        @Query("remain_songcnt") remain: Int = 0,
+        @Query("timestamp") ts: Long = System.currentTimeMillis(),
+    ): com.google.gson.JsonObject
+
+    @GET("fm/class")
+    suspend fun getFmClasses(): com.google.gson.JsonObject
+
+    @GET("fm/recommend")
+    suspend fun getFmRecommend(): com.google.gson.JsonObject
+
+    @GET("fm/songs")
+    suspend fun getFmStationSongs(
+        @Query("fmid") fmId: String,
+        @Query("fmtype") fmType: Int = 2,
+        @Query("fmoffset") offset: Int = 0,
+        @Query("fmsize") size: Int = 20,
+    ): com.google.gson.JsonObject
 }

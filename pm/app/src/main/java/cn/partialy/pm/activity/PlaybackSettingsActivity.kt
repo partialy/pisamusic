@@ -10,14 +10,12 @@ import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.model.toPlaybackQualityKey
 import cn.partialy.pm.ui.player.background.DynamicBackgroundSettingsSheet
-import cn.partialy.pm.ui.dialog.SleepTimerPresetSettingsBottomSheet
 import cn.partialy.pm.ui.dialog.displayPlaybackQualityChoice
 import cn.partialy.pm.ui.dialog.effectivePlaybackQualityChoice
 import cn.partialy.pm.ui.dialog.formatQualityOptionLabel
 import cn.partialy.pm.ui.dialog.qualitySourceDisplayName
 import cn.partialy.pm.ui.dialog.readMusicQualityAccessState
 import cn.partialy.pm.ui.dialog.showDownloadQualityPicker
-import cn.partialy.pm.player.SleepTimerManager
 import cn.partialy.pm.ui.settings.PlaybackSettingsControls
 import cn.partialy.pm.ui.settings.SettingsSearchIndex
 import cn.partialy.pm.ui.settings.SettingsTone
@@ -25,14 +23,10 @@ import cn.partialy.pm.ui.settings.SubSettingsItem
 import cn.partialy.pm.ui.settings.SubSettingsSection
 import cn.partialy.pm.utils.SettingsPrefs
 import dagger.hilt.android.AndroidEntryPoint
-import javax.inject.Inject
 import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
 class PlaybackSettingsActivity : SubSettingsActivity() {
-    @Inject
-    lateinit var sleepTimerManager: SleepTimerManager
-
     override val settingsPageTitle: CharSequence by lazy { getString(R.string.settings_playback_title) }
     private val playbackControls by lazy { PlaybackSettingsControls(this, musicController) }
 
@@ -58,18 +52,7 @@ class PlaybackSettingsActivity : SubSettingsActivity() {
                     iconTone = SettingsTone.ROSE,
                     accentValue = true,
                 ),
-            ).plus(playbackControls.items()).plus(
-                SubSettingsItem.Navigation(
-                    id = ITEM_SLEEP_TIMER_CONFIG,
-                    title = getString(R.string.settings_sleep_timer_config),
-                    value = getString(
-                        R.string.settings_sleep_timer_presets_value,
-                        sleepTimerManager.presets.value.joinToString(" / "),
-                    ),
-                    iconRes = R.drawable.ic_alarm_24,
-                    iconTone = SettingsTone.AMBER,
-                ),
-            ).filter { item ->
+            ).plus(playbackControls.items()).filter { item ->
                 val type = (item as? SubSettingsItem.Option)?.sourceTag
                 type == null || MusicSourceRuntime.can(type, MusicCapability.QUALITY)
             },
@@ -80,11 +63,6 @@ class PlaybackSettingsActivity : SubSettingsActivity() {
         when (item.id) {
             ITEM_PLAYBACK_QUALITY_KG -> showDefaultPlaybackQualityPicker(SongType.KG)
             ITEM_PLAYBACK_QUALITY_WY -> showDefaultPlaybackQualityPicker(SongType.WY)
-            ITEM_SLEEP_TIMER_CONFIG -> SleepTimerPresetSettingsBottomSheet.show(
-                activity = this,
-                sleepTimerManager = sleepTimerManager,
-                onSaved = ::refreshSettings,
-            )
             else -> lifecycleScope.launch { playbackControls.pickOption(item, ::refreshSettings) }
         }
     }
@@ -127,7 +105,6 @@ class PlaybackSettingsActivity : SubSettingsActivity() {
     companion object {
         private const val ITEM_PLAYBACK_QUALITY_KG = "playback_quality_kg"
         private const val ITEM_PLAYBACK_QUALITY_WY = "playback_quality_wy"
-        private const val ITEM_SLEEP_TIMER_CONFIG = "sleep_timer_config"
 
         fun start(context: Context, highlightFailureHandling: Boolean = false) {
             val target = Intent(context, PlaybackSettingsActivity::class.java)

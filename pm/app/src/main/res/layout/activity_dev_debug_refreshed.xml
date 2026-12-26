@@ -33,6 +33,10 @@
             android:paddingTop="4dp"
             android:paddingBottom="24dp">
 
+            <include layout="@layout/include_dev_cover_flow_preview" />
+
+            <include layout="@layout/include_dev_swipe_speed_meter" />
+
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

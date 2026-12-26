@@ -25,6 +25,7 @@ import { useCustomSourceStore } from "./customSourceStore";
 import { useImStore } from "./im";
 import { useNotificationStore } from "./notifications";
 import { useLyricFontStore } from "./lyricFont";
+import { useFmStore } from "./fm";
 
 export {
   useSettingStore,
@@ -54,4 +55,5 @@ export {
   useImStore,
   useNotificationStore,
   useLyricFontStore,
+  useFmStore,
 };

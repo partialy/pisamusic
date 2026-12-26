@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { defaultMusicLinkCache, migrateMusicSources, normalizeMusicSources, restoreMusicSourceDefaults } from "../../config/musicSources";
-import { clearLocalMusicLinks, configureLocalMusicLinks, localMusicLinkRuntime, populateLocalMusicLink, purgeExpiredLocalMusicLinks, readHotMusicLink, snapshotLocalMusicLinks, stopMusicLinkCache, deleteLocalMusicLinks } from "./cache";
+import {
+  clearLocalMusicLinks, configureLocalMusicLinks, deleteLocalMusicLinks, getLocalMusicLinkRevision,
+  localMusicLinkRuntime, populateLocalMusicLink, purgeExpiredLocalMusicLinks, readHotMusicLink,
+  snapshotLocalMusicLinks, stopMusicLinkCache,
+} from "./cache";
 import type { MusicLinkEntry } from "./types";
 
 const entry: MusicLinkEntry = { status: 200, body: {}, mediaUrl: "https://example.com/audio", fetchedAt: Date.now(), version: "v1" };
@@ -31,7 +35,43 @@ test("本地缓存 LRU、缩容、过期清理、关闭和字节记账", async (
     populateLocalMusicLink("b", entry, 60_000);
     assert.equal(localMusicLinkRuntime().size, 0);
     assert.equal(localMusicLinkRuntime().estimatedBytes, 0);
+    assert.equal(localMusicLinkRuntime().disabledReason, "policy_disabled");
   } finally { clearLocalMusicLinks(); configureLocalMusicLinks(policy); stopMusicLinkCache(); }
+});
+
+test("角色门控与失效代次：master 启用 L1，worker 禁用 L1，clear 拦截旧修订回填", () => {
+  const policy = defaultMusicLinkCache();
+  const prevRole = process.env.SERVER_ROLE;
+  try {
+    process.env.SERVER_ROLE = "master";
+    configureLocalMusicLinks({ ...policy, memoryEnabled: true });
+    assert.equal(localMusicLinkRuntime().enabled, true);
+    assert.equal(localMusicLinkRuntime().role, "master");
+    assert.equal(localMusicLinkRuntime().disabledReason, null);
+    const revBefore = getLocalMusicLinkRevision();
+    populateLocalMusicLink("m1", entry, 60_000, "epoch-1", revBefore);
+    assert.equal(localMusicLinkRuntime().size, 1);
+    clearLocalMusicLinks();
+    assert.equal(localMusicLinkRuntime().size, 0);
+    assert.ok(getLocalMusicLinkRevision() > revBefore);
+    // 清理前开始的旧任务不得把旧结果写回 L1。
+    populateLocalMusicLink("stale", entry, 60_000, "epoch-1", revBefore);
+    assert.equal(localMusicLinkRuntime().size, 0);
+
+    process.env.SERVER_ROLE = "worker";
+    configureLocalMusicLinks({ ...policy, memoryEnabled: true });
+    assert.equal(localMusicLinkRuntime().enabled, false);
+    assert.equal(localMusicLinkRuntime().role, "worker");
+    assert.equal(localMusicLinkRuntime().disabledReason, "worker_role");
+    populateLocalMusicLink("w1", entry, 60_000, "epoch-1");
+    assert.equal(localMusicLinkRuntime().size, 0);
+  } finally {
+    if (prevRole === undefined) delete process.env.SERVER_ROLE;
+    else process.env.SERVER_ROLE = prevRole;
+    clearLocalMusicLinks();
+    configureLocalMusicLinks(policy);
+    stopMusicLinkCache();
+  }
 });
 
 test("旧配置兼容、软上限及容量边界验证", () => {

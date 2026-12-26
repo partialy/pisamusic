@@ -165,7 +165,6 @@ class LocalMediaMatchActivity : BaseActivity() {
             submitItems(Filter.entries.map { PmSegmentItem(it.name, it.label) }, filter.name)
             onItemSelected = { item ->
                 filter = Filter.valueOf(item.id)
-                setSelectedId(item.id)
                 count = 60
                 b.taskList.scrollToPosition(0)
                 refresh()

@@ -444,7 +444,9 @@ async function bootstrap(): Promise<void> {
       benefitWorker.start();
       startFaqImageCleanup();
       startFileMigrationWorker();
-      void warmPersistentMusicLinks().catch(() => console.warn("[music-link] 启动预热失败"));
+      if (role() !== "master") {
+        void warmPersistentMusicLinks().catch(() => console.warn("[music-link] 启动预热失败"));
+      }
     });
   };
   registerResumeHook(resumeBusiness);
@@ -472,6 +474,9 @@ async function bootstrap(): Promise<void> {
     if(!sharedMusicCacheReady())throw new Error("共享 Redis 未就绪");
     if(!configManager.isInitialized())await configManager.initialize(true);
     await initializeNodeControl(maintenance);
+    if (!maintenance && await isInstallationReady()) {
+      void warmPersistentMusicLinks().catch(() => console.warn("[music-link] 启动预热失败"));
+    }
     registerQuiesceHook(pauseNodesForMaintenance);
     registerResumeHook(resumeNodesAfterMaintenance);
   }

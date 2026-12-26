@@ -35,6 +35,15 @@
 - 「动态边缘高光」由 `SettingsPrefs.isBottomNavLiquidSensorHighlightEnabled` 控制（默认开启），外观设置与导航栏设置双入口联动，仅单/双岛 + 液态玻璃 + API 33+ 可用。`PmGlassLightController` 以引用计数共享重力传感器，仅首页前台可见时注册；切后台、省电模式或系统关闭动画时自动停用并回归默认对角光源。
 - 验收时检查两处入口的选择同步、动态边缘高光开关、浅深色、单岛与双岛、单岛穿越中央封面、经典通栏、快速滚动、播放页转场及 Android 13 以下降级。底栏材质改动使用同设备、同页面及固定光源的原始 PNG 对比弧顶接缝、背景细节和选中态边缘，并实机检查拖动形变与松手回弹。
 
+## FM 控制台
+
+- 大屏横屏首行由 `HomeFmWideLayoutBinder` 按实际窗口安全宽度、`720dp × 500dp` 断点布局。收音机等比例缩至可用宽度约一半，最大 `500dp`，右侧复用当前源的快捷控件。K 为三列场景波段，Y 为三张纵向横排场景卡，Q 为完整猜你喜欢歌曲列表；精选、分类、BPM、每日风格和相似推荐继续在下方展示。窄窗口恢复原有顺序，保持同一套收音机、播放状态与点击回调。
+- Y 源每日风格由 `HomeFmWyStyleBinder` 展示五个维度文字 Tab 与当前维度的完整彩色文字卡网格。复用 `PmAnimatedTextTabs`、`FmCompactCardGrid` 的尺寸断点与等宽末行规则，按稳定标签 ID 配色，适配日夜主题，红色细描边标记正在收听的风格；切换维度仅改变展示，点击风格仍走现有 FM 播控。
+- 每日风格选中后需使用有效网易会话，`FmFeedRepository` 串行调用 `/recommend/category/set?category=<分类ID>&tags=<标签ID>` 和 `/recommend/category/songs`，验证响应 `data.tags` 的分类及标签再替换固定播放队列。该设置属于网易账号偏好，同账号不同服务实例共享；请求禁止缓存，账号变化或标签不匹配时停止替换。成功启动后更新选中态。
+- K 源场景波段使用 `HomeFmKgConsoleBinder` 和 `item_fm_k_scene.xml`，手机竖屏三列，每个场景按主题展示上游 `home_icon_url` / `home_icon_dark_url`，独立 `icon_url` 位于右下角。缺素材时显示本地文字和图标，选中态蓝色描边。
+- 精选频道复用 `HomeHorizontalStripRecyclerView`、首页推荐歌单行数及卡宽规则。方形封面、下方频道名，条带延伸至窗口安全边缘，展示完整推荐目录。
+- 分类电台复用文字 Tab 动画 `PmAnimatedTextTabs` 与内部 `ViewPager2`，每个分类完整展示双列无框频道列表，大窗口增加列数。按分类条目数计算分页高度，纵滑由外部 `NestedScrollView` 处理。`FmCategoryGestureHost` 将分类区横滑留在内部分页，即使到达首尾也不触发顶层音源切换。验证标签点击、双向滑动、长短分类切换、纵滑到底和音源 Tab 横滑。
+
 ## 原生快捷动作 V2（2026-12-13）
 
 - 快捷动作模块位于 `pm/app/src/main/java/cn/partialy/pm/action/`：`PmActionSchema.kt` 由 `shared/pm-action/generate.mjs` 生成，`PmActionProtocol.kt` 校验 `paramConstraints` 与 `valuePlatforms`，`PmActionRegistry.kt` 统一收口 `supports()` 与 `execute()`，杜绝声明支持但无运行态实现。
@@ -57,7 +66,7 @@
 
 本文件用于指导 Codex / Claude Code 在 `pm/` 手机端 App 项目内协作。外层总规则见 `../AGENTS.md`。
 
-- 少量固定互斥选项需要滑动选中胶囊时必须复用 `PmSegmentedControl`；与横向独立筛选胶囊 `PmCapsuleStripView` 区分，尺寸及主题资源使用 `PmSegmentStyle` 配置，可选 `PmSegmentTagStyle` 彩色短标签，状态由业务单向驱动。保留原版选中胶囊样式与 240ms 滑移过渡，并支持按住当前选中胶囊横向拖动跟手切项（松手严格交由业务决定是否切换，否则吸附回原项）。萤火授权使用 44dp 全宽、明细筛选 32dp，KG/WY/QQ 标签及列表共用 `FireflySourceSegments`。统一使用 Compact 28dp、Standard 32dp、Large 44dp 样式；多项或大字体采用横向滚动自然宽度；禁止新增独立 MaterialButtonToggleGroup 或手动选中背景分段器，页面级 ViewPager2 文字 Tab 及独立筛选条继续使用原组件。
+- 少量固定互斥选项需要滑动选中胶囊时必须复用 `PmSegmentedControl`；与横向独立筛选胶囊 `PmCapsuleStripView` 区分，尺寸及主题资源使用 `PmSegmentStyle` 配置，可选 `PmSegmentTagStyle` 彩色短标签。默认 `autoSelect = true`（点击或拖动松手后由组件自动调用 `setSelectedId` 驱动动画并回调 `onItemSelected`）；需要业务校验、权限检查、异步拦截或状态单向驱动时显式设置 `autoSelect = false` 并由业务决定是否调用 `setSelectedId`（未变更时拖动自动吸附回原项）。保留原版选中胶囊样式与 240ms 滑移过渡，并支持按住当前选中胶囊横向拖动跟手切项。萤火授权使用 44dp 全宽、明细筛选 32dp，KG/WY/QQ 标签及列表共用 `FireflySourceSegments`。统一使用 Compact 28dp、Standard 32dp、Large 44dp 样式；多项或大字体采用横向滚动自然宽度；禁止新增独立 MaterialButtonToggleGroup 或手动选中背景分段器，页面级 ViewPager2 文字 Tab 及独立筛选条继续使用原组件。
 
 ## BottomSheet 高度与确认交互（强制）
 - 带固定确认、保存、取消等操作栏且内容可能超高的 Sheet 统一使用 `PmSheetLayout`，直接滚动子项标记 `android:tag="pm_sheet_body"`，其余直接子项先测量并保留自然高度；底部胶囊按钮保持 44dp。短内容仍 wrap_content，长内容只收缩滚动区。不得在 post/GlobalLayout 中读取已被裁切的底栏高度反推列表高度。
@@ -69,7 +78,7 @@
 ## 品牌加载动画（强制）
 - 所有 PM 原生业务等待态（首屏、列表、分页、投稿、登录、弹窗、请求、图片加载及按钮等待）统一复用 `ui/widget/PmLoadingAnimationView`，资源为昼夜同名 `raw/pisamusic_loading.json` / `raw-night/pisamusic_loading.json`。轻加载用 `PmMessage.loading()`，阻塞任务用 `PmLoadingDialog.show()`；不得再新增不确定进度的系统 ProgressBar、CircularProgressIndicator、旋转 loading 图标或自造普通转圈。
 - 动画仅在可见时加载、循环；不可见、离屏、宿主销毁时停止，系统动画关闭或解析失败使用静态回退。列表保留原有空态、错误态与分页行为。真实百分比（下载、上传、配额、容量、播放进度）及播放控件自身状态不当作普通页面加载；下拉刷新必须使用 PmBrandSwipeRefreshLayout，保留系统手势及刷新位置契约。
-- 换源解析使用 `PlaybackSourceStateStore.loading` + `MusicController.playbackSourceLoading` + `BaseActivity` 的 Message（正在获取数据...），延迟 200ms、请求 ID 隔离、finally 清理；不为启动静默恢复和后台缓存弹提示。
+- 换源解析使用 `PlaybackSourceStateStore.loading` + `MusicController.playbackSourceLoading` + `App.observePlaybackSourceLoading()` 进程级监听并调用 `PmMessage.loading(R.string.pm_source_loading_message)`，延迟 200ms、请求 ID 隔离、finally 清理；已授悬浮窗权限时跨 Activity 切换持续展示不闪烁，切后台隐藏、回前台自动恢复；不为启动静默恢复和后台缓存弹提示。
 - 新增或重构加载 UI 后必须全局检索 ProgressBar、CircularProgressIndicator、ic_loading_loop_24、旋转动画及 CSS spinner，按用途确认是否为业务等待态；业务等待态不得引入非品牌转圈。Gradle preBuild 执行 verifyBrandLoadingUsage 检查原生普通进度圈。内置 H5 的 Message 加载统一使用 assets/shared/brand-loading.js 与离线 Lottie Web；更新原生品牌 JSON 时同步生成 brand-loading-data.js，不使用 CDN。
 
 ## 开发规范
@@ -101,7 +110,7 @@
 - 一起听房间二维码使用 `ListenTogetherQrDialog`，内容承载在 `PmSlotDialog` 中，二维码编码官网加入链接并提供房间号复制。
 - 带头像/封面信息头部、左侧图标和右侧文案的操作菜单使用 `cn.partialy.pm.ui.dialog.ActionMenuBottomSheet`；菜单动作在 Sheet 关闭后执行，歌曲更多菜单和一起听成员管理菜单复用该容器。
 - 已移除旧 `ModernDialog` 及其废弃布局，居中确认弹窗统一使用 `PmMinimalDialog` / `PmSlotDialog`，底部弹窗统一使用 `PmBottomSheet`。
-- 原生业务轻提示统一使用 `ui/message/PmMessage.info/success/warning/error`，接收 Activity、Fragment 和文本/字符串资源；旧 `BaseActivity.showMessage` 已移除。四态图标配半透明黑色胶囊，安全区/IME 上方居中、最多三行、点击透传；同窗同类型同文本 800ms 去重，Error/Warning 优先于 Success/Info，低优先级直接丢弃，不排队。返回 `MessageHandle.dismiss()`，0ms 常驻也可被替换，旧 Handle 不会关闭新提示。
+- 原生业务轻提示统一使用 `ui/message/PmMessage.info/success/warning/error`（支持 Activity、Fragment 及进程级无宿主重载）；旧 `BaseActivity.showMessage` 已移除。通过 `ui/overlay/PmOverlayRuntime` 检测权限：已授悬浮窗权限时走进程级 `TYPE_APPLICATION_OVERLAY` 跨 Activity 零闪烁展示，普通消息支持在 App 外显示，Loading（`PmMessage.loading` 与 `PmLoadingDialog`）严格限制仅在 App 内显示（切后台隐藏、回前台自动恢复），息屏/锁屏禁止弹出并自动隐藏；未授权限或挂载失败自动回退原 Activity/Dialog `TYPE_APPLICATION_PANEL`。消息卡片 `ui/banner/PmNotificationBanner` 同样支持悬浮窗优先（`PmBannerOverlayHost`，仅包裹顶部区域透传下方触摸）+ 无权限回退；后台 IM / KLAUTO 在有悬浮窗权限时弹出悬浮窗卡片并发送系统状态栏通知留痕（`IMPORTANCE_DEFAULT`），无悬浮窗权限时降级为系统横幅通知（`IMPORTANCE_HIGH`）。四态图标配半透明黑色胶囊，安全区/IME 上方居中、最多三行、点击透传；同窗同类型同文本 800ms 去重，Error/Warning 优先于 Success/Info，低优先级直接丢弃，不排队。返回 `MessageHandle.dismiss()`，0ms 常驻也可被替换，旧 Handle 不会关闭新提示。
 - Dialog/BottomSheet 在 `show()` 后调用 `PmMessage.register(dialog)`，通用弹窗封装已注册；独立窗口同样显式注册，detach 自动注销。消息仅在有效前台宿主展示，Activity 暂停、Fragment View 销毁、Dialog 关闭时清理，不跨页携带。WebView JS Message、确认 Dialog、带操作 Snackbar、后台通知保持各自职责。
 - 所有 `BottomSheetDialog` 统一通过 `cn.partialy.pm.ui.dialog.PmBottomSheet` 与 `R.style.ThemeOverlay_Pm_BottomSheetDialog` 创建（已在 `Theme.Pm` 通过 `bottomSheetDialogTheme` 设成默认，并绑定 `Widget.Pm.BottomSheet.Modal` 透明外壳与 260ms/240ms 平移动画）；全站 Sheet 统一使用 `bg_bottom_sheet.xml`（24dp 顶部大圆角 + 1dp 顶描边，浅 `#FFFFFF` / 深 `#1A1D24`）。可下拉关闭的 Sheet 顶部居中显示 `include_pm_bottom_sheet_handle.xml`（`36dp × 4dp`）且不显示右上角 `×`；禁止关闭的 Sheet（`SplashActionBottomSheet`、`AnnouncementDetailBottomSheet(automatic = true)`）隐藏手柄并保留顶部留白；底部提交/关闭按钮统一使用 `44dp` 高度全圆角胶囊（`Widget.Pm.SheetButton.Primary` 固定 315° `#38BDF8 → #0077FF` 渐变 / `Widget.Pm.SheetButton.Secondary` 灰底）。单选 Sheet（`showSettingsOptionPicker`、播放/默认下载音质及头像选择）采用无确认按钮的即时单选样式（左对齐标题、`13dp` 圆角淡蓝选中底、紧跟名称后的胶囊 `badge`、右侧 `ic_check_24` 圆角对勾；点击已选直接关闭、未选立即应用）；下载歌曲前音质选择（`showDownloadQualityConfirmDialog`）采用底部 Sheet（歌曲头 + 新版选项行 + 底部 44dp 取消/渐变确认）。播放队列 Sheet 标题左对齐、搜索/清空按钮靠右。
 - 保存/提交成功紧接关闭或导航时统一使用 `PmMessageFlow.showSuccessThenFinish/showSuccessThenNavigate`，成功提示后等待 800ms；STOP/DESTROY 取消、检查 finishing/destroyed/STARTED，调用方消费成功事件并禁止重复提交。登录必须等待 800ms 后再完成专属消息流程，最终有效时关闭。Android 13+ 复制使用系统反馈，低版本用 Success，失败仍 Error。

@@ -16,7 +16,9 @@ import {
   fetchDesktopUploadBatch,
   uploadDesktopUpdateAsset,
   uploadReleasePackage,
+  uploadUpdateMediaImage,
 } from "../api/client";
+import { compressManagedImage } from "../utils/fileImageCompression";
 import type {
   DesktopUpdateAssetInfo,
   DesktopUpdateAssetType,
@@ -34,6 +36,7 @@ import { useAdminConfigWorkspace } from "./AdminConfigWorkspaceContext";
 export type ReleasePublishTaskState = "queued" | "running" | "completed" | "failed";
 export type ReleasePublishTaskPhase =
   | "waiting"
+  | "compressing"
   | "uploading"
   | "activating"
   | "publishing"
@@ -43,6 +46,18 @@ export type ReleasePublishTaskPhase =
 export type ReleasePublishProgressSlots = Partial<
   Record<"package" | DesktopUpdateAssetType, number>
 >;
+
+export type ReleasePublishMediaInput = {
+  key: string;
+  kind: "icon" | "preview";
+  file: File;
+};
+
+export type ReleasePreviewSlot =
+  | { kind: "uploaded"; url: string }
+  | { kind: "media"; key: string };
+
+export type UploadedReleaseMedia = { url: string; fileSize: number };
 
 export type ReleasePublishTaskItem = {
   id: string;
@@ -55,6 +70,11 @@ export type ReleasePublishTaskItem = {
   existingDesktopAssets?: Partial<Record<DesktopUpdateAssetType, DesktopUpdateAssetInfo>>;
   uploadedAndroidFile?: ReleaseFileInfo;
   uploadedDesktopAssets?: Partial<Record<DesktopUpdateAssetType, DesktopUpdateAssetInfo>>;
+  mediaFiles?: ReleasePublishMediaInput[];
+  previewSequence?: ReleasePreviewSlot[];
+  compressedMedia?: Record<string, File>;
+  uploadedMedia?: Record<string, UploadedReleaseMedia>;
+  mediaProgress?: Record<string, number>;
   fileProgress: ReleasePublishProgressSlots;
   state: ReleasePublishTaskState;
   phase: ReleasePublishTaskPhase;
@@ -72,6 +92,8 @@ export type EnqueueReleasePublishInput = {
   androidFile?: File | null;
   desktopFiles?: DesktopStagedFiles;
   existingDesktopAssets?: Partial<Record<DesktopUpdateAssetType, DesktopUpdateAssetInfo>>;
+  mediaFiles?: ReleasePublishMediaInput[];
+  previewSequence?: ReleasePreviewSlot[];
 };
 
 type ReleasePublishQueueContextValue = {
@@ -114,6 +136,23 @@ function computeWeightedUploadPercent(
   return Math.min(90, Math.round((uploadedBytes / totalBytes) * 90));
 }
 
+const MEDIA_COMPRESSION = {
+  icon: { maxBytes: 2 * 1024 * 1024, maxEdge: 1024, label: "应用图标" },
+  preview: { maxBytes: 5 * 1024 * 1024, maxEdge: 1920, label: "新功能截图" },
+} as const;
+
+function computeOverallPercent(
+  files: Array<{ key: "package" | DesktopUpdateAssetType; file: File }>,
+  progressMap: ReleasePublishProgressSlots,
+  mediaTotalBytes: number,
+  mediaUploadedBytes: number,
+): number {
+  const filePart = computeWeightedUploadPercent(files, progressMap);
+  if (mediaTotalBytes <= 0) return filePart;
+  const mediaPart = Math.min(100, (mediaUploadedBytes / mediaTotalBytes) * 100);
+  return Math.min(90, Math.round(filePart * 0.8 + mediaPart * 0.2));
+}
+
 export function ReleasePublishQueueProvider({ children }: { children: ReactNode }) {
   const { refreshRemote } = useAdminConfigWorkspace();
   const [tasks, setTasks] = useState<ReleasePublishTaskItem[]>([]);
@@ -154,20 +193,72 @@ export function ReleasePublishQueueProvider({ children }: { children: ReactNode 
       }
 
       const localProgress: ReleasePublishProgressSlots = { ...task.fileProgress };
+      const mediaFiles = task.mediaFiles ?? [];
+      const compressedMedia: Record<string, File> = { ...(task.compressedMedia ?? {}) };
+      const uploadedMedia: Record<string, UploadedReleaseMedia> = { ...(task.uploadedMedia ?? {}) };
+      const localMediaProgress: Record<string, number> = {};
+      for (const item of mediaFiles) {
+        if (uploadedMedia[item.key]) localMediaProgress[item.key] = 100;
+      }
+      const mediaSizes = mediaFiles.map(item => Math.max(1, (compressedMedia[item.key] ?? item.file).size));
+      const mediaTotalBytes = mediaSizes.reduce((sum, size) => sum + size, 0);
       let uploadedAndroid = task.uploadedAndroidFile;
       const uploadedDesktop: Partial<Record<DesktopUpdateAssetType, DesktopUpdateAssetInfo>> = {
         ...(task.uploadedDesktopAssets ?? {}),
       };
 
-      const updateUploadProgress = (key: "package" | DesktopUpdateAssetType, pct: number) => {
-        localProgress[key] = pct;
-        const overallPercent = computeWeightedUploadPercent(pendingUploads, localProgress);
+      const syncOverallPercent = () => {
+        let mediaUploadedBytes = 0;
+        mediaFiles.forEach((item, index) => {
+          mediaUploadedBytes += mediaSizes[index] * (localMediaProgress[item.key] ?? 0) / 100;
+        });
+        const overallPercent = computeOverallPercent(pendingUploads, localProgress, mediaTotalBytes, mediaUploadedBytes);
         patchTask(taskId, (cur) => ({
           ...cur,
-          fileProgress: { ...cur.fileProgress, [key]: pct },
           overallPercent: Math.max(cur.overallPercent, overallPercent),
         }));
       };
+
+      const updateUploadProgress = (key: "package" | DesktopUpdateAssetType, pct: number) => {
+        localProgress[key] = pct;
+        patchTask(taskId, (cur) => ({
+          ...cur,
+          fileProgress: { ...cur.fileProgress, [key]: pct },
+        }));
+        syncOverallPercent();
+      };
+
+      const pendingCompression = mediaFiles.filter(item => !compressedMedia[item.key]);
+      if (pendingCompression.length > 0) {
+        patchTask(taskId, (cur) => ({
+          ...cur,
+          state: "running",
+          phase: "compressing",
+          errorMessage: undefined,
+        }));
+        for (let index = 0; index < pendingCompression.length; index += 1) {
+          const item = pendingCompression[index];
+          const settings = MEDIA_COMPRESSION[item.kind];
+          try {
+            const compressed = await compressManagedImage(
+              item.file,
+              { mimeType: "image/webp", quality: 90 },
+              settings.maxBytes,
+              settings.maxEdge,
+              signal,
+            );
+            compressedMedia[item.key] = compressed.file;
+          } catch (error) {
+            if (signal.aborted) throw error;
+            throw new Error(`${settings.label}压缩失败：${error instanceof Error ? error.message : "无法输出 WebP 图片"}`);
+          }
+          patchTask(taskId, (cur) => ({
+            ...cur,
+            compressedMedia: { ...cur.compressedMedia, [item.key]: compressedMedia[item.key] },
+            overallPercent: Math.max(cur.overallPercent, 2 + Math.round(((index + 1) / pendingCompression.length) * 8)),
+          }));
+        }
+      }
 
       if (pendingUploads.length > 0) {
         patchTask(taskId, (cur) => ({
@@ -221,6 +312,41 @@ export function ReleasePublishQueueProvider({ children }: { children: ReactNode 
           );
           const failed = results.find(result => result.status === "rejected");
           if (failed) throw failed.reason;
+        }
+      }
+
+      const pendingMedia = mediaFiles.filter(item => !uploadedMedia[item.key]);
+      if (pendingMedia.length > 0) {
+        patchTask(taskId, (cur) => ({
+          ...cur,
+          state: "running",
+          phase: "uploading",
+          errorMessage: undefined,
+        }));
+        for (const item of pendingMedia) {
+          const compressed = compressedMedia[item.key];
+          if (!compressed) throw new Error("待上传图片缺少压缩结果");
+          const result = await uploadUpdateMediaImage(
+            compressed,
+            item.kind,
+            (pct) => {
+              localMediaProgress[item.key] = pct;
+              patchTask(taskId, (cur) => ({
+                ...cur,
+                mediaProgress: { ...cur.mediaProgress, [item.key]: pct },
+              }));
+              syncOverallPercent();
+            },
+            signal,
+          );
+          uploadedMedia[item.key] = { url: result.url, fileSize: result.fileSize };
+          localMediaProgress[item.key] = 100;
+          patchTask(taskId, (cur) => ({
+            ...cur,
+            uploadedMedia: { ...cur.uploadedMedia, [item.key]: uploadedMedia[item.key] },
+            mediaProgress: { ...cur.mediaProgress, [item.key]: 100 },
+          }));
+          syncOverallPercent();
         }
       }
 
@@ -280,6 +406,18 @@ export function ReleasePublishQueueProvider({ children }: { children: ReactNode 
         }
       }
 
+      if (task.previewSequence?.length) {
+        const previewImages: string[] = [];
+        for (const slot of task.previewSequence) {
+          const url = slot.kind === "uploaded" ? slot.url : uploadedMedia[slot.key]?.url;
+          if (url) previewImages.push(url);
+        }
+        finalPayload = { ...finalPayload, previewImages };
+      }
+      if (uploadedMedia.icon?.url) {
+        finalPayload = { ...finalPayload, appIconUrl: uploadedMedia.icon.url };
+      }
+
       patchTask(taskId, (cur) => ({
         ...cur,
         phase: "publishing",
@@ -322,7 +460,7 @@ export function ReleasePublishQueueProvider({ children }: { children: ReactNode 
     patchTask(nextTask.id, (cur) => ({
       ...cur,
       state: "running",
-      phase: "uploading",
+      phase: nextTask.mediaFiles?.length ? "compressing" : "uploading",
       overallPercent: Math.max(cur.overallPercent, 2),
       errorMessage: undefined,
     }));
@@ -331,7 +469,7 @@ export function ReleasePublishQueueProvider({ children }: { children: ReactNode 
       try {
         await runTask(nextTask, controller.signal);
       } catch (err) {
-        const msg = controller.signal.aborted ? "上传已取消" : err instanceof Error ? err.message : "发布任务执行失败";
+        const msg = controller.signal.aborted ? "任务已取消" : err instanceof Error ? err.message : "发布任务执行失败";
         patchTask(nextTask.id, (cur) => ({
           ...cur,
           state: "failed",
@@ -402,6 +540,8 @@ export function ReleasePublishQueueProvider({ children }: { children: ReactNode 
       androidFile: input.androidFile,
       desktopFiles: input.desktopFiles,
       existingDesktopAssets: input.existingDesktopAssets,
+      mediaFiles: input.mediaFiles,
+      previewSequence: input.previewSequence,
       fileProgress: {},
       state: "queued",
       phase: "waiting",

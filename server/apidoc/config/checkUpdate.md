@@ -45,3 +45,12 @@
 | `platformLabel` | `string` | 平台显示名称（如 `Android`） |
 | `fileSizeText` | `string` | 安装包文件大小文本 |
 | `available` | `boolean` | 下载通道是否开放 |
+| `appName` | `string` | 可选，Admin 发布时填写的应用展示名称 |
+| `appIconUrl` | `string` | 可选，Admin 发布时填写的应用图标地址 |
+| `previewImages` | `string[]` | 新功能截图地址数组，始终下发（无图时为 `[]`），按当前版本从 `update_history` 读取 |
+| `skipButtonText` / `skipButtonColor` | `string` | 可选，跳过更新按钮文案与颜色 |
+| `updateButtonText` / `updateButtonColor` | `string` | 可选，立即更新按钮文案与颜色 |
+| `backupButtonText` / `backupButtonColor` | `string` | 可选，加速下载按钮文案与颜色 |
+
+新增展示字段均兼容旧版客户端（未知字段忽略）。
+按钮文案最多 32 字符，颜色接受三位或六位 Hex 并规范化为 `#RRGGBB`。留空时客户端使用默认展示。

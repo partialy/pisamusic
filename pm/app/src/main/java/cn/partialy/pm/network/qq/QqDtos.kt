@@ -86,6 +86,7 @@ data class QqSingerDto(
     val id: Long? = null,
     val mid: String? = null,
     val name: String? = null,
+    val pmid: String? = null,
 )
 
 @Keep
@@ -94,6 +95,7 @@ data class QqAlbumDto(
     val mid: String? = null,
     val name: String? = null,
     val title: String? = null,
+    val pmid: String? = null,
 )
 
 @Keep

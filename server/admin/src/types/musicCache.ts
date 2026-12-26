@@ -81,7 +81,10 @@ export type MusicCacheClearResult = {
 
 export type MusicCacheRuntime = {
   memory: {
-    size: number; capacity: number; enabled: boolean; valid: number; expired: number;
+    size: number; capacity: number; enabled: boolean;
+    role?: "standalone" | "master" | "worker";
+    disabledReason?: "policy_disabled" | "worker_role" | null;
+    valid: number; expired: number;
     estimatedBytes: number; maxEstimatedBytes: number; cleanupSeconds: number; instance: number;
     process: { rss: number; heapUsed: number; heapTotal: number; external: number };
     counters: { expired: number; evicted: number; redisCommands: number; redisErrors: number; redisTimeouts: number;

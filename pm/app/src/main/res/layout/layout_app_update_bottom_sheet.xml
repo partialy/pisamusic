@@ -225,11 +225,30 @@
                     android:textSize="15sp"
                     android:textStyle="bold" />
 
-                <LinearLayout
-                    android:id="@+id/updateSheetNotesContainer"
+                <TextView
+                    android:id="@+id/updateSheetNotesText"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical" />
+                    android:ellipsize="end"
+                    android:lineSpacingExtra="4dp"
+                    android:maxLines="6"
+                    android:textColor="@color/pm_dialog_title"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/updateSheetNotesToggle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:paddingVertical="2dp"
+                    android:text="@string/startup_update_notes_expand"
+                    android:textColor="@color/pm_sheet_primary_button_start"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    android:visibility="gone"
+                    tools:visibility="visible" />
             </LinearLayout>
 
             <!-- 2e. 新功能截图：独立横向滚动图片画廊组件 -->

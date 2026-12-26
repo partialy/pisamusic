@@ -37,8 +37,12 @@ function formatPhaseText(task: ReleasePublishTaskItem): string {
   switch (task.phase) {
     case "waiting":
       return "排队等待执行...";
+    case "compressing":
+      return "正在压缩图标与截图为 WebP（90% 质量）...";
     case "uploading":
-      return `正在上传发布文件 (${task.overallPercent}%)...`;
+      return task.mediaFiles?.length
+        ? `正在上传发布文件与展示图片 (${task.overallPercent}%)...`
+        : `正在上传发布文件 (${task.overallPercent}%)...`;
     case "activating":
       return "正在校验并启用 PC 自动更新资产...";
     case "publishing":
@@ -178,8 +182,8 @@ export default function ReleasePublishQueueModal() {
                     </div>
 
                     <Space size={6}>
-                      {task.state === "running" && task.phase === "uploading" && (
-                        <Button size="small" type="link" onClick={() => cancelUpload(task.id)}>取消上传</Button>
+                      {task.state === "running" && (task.phase === "compressing" || task.phase === "uploading") && (
+                        <Button size="small" type="link" onClick={() => cancelUpload(task.id)}>取消任务</Button>
                       )}
                       {task.state === "failed" && (
                         <Button
@@ -295,6 +299,33 @@ export default function ReleasePublishQueueModal() {
                                 }
                               />
                             )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {Boolean(task.mediaFiles?.length) && (
+                    <div className="space-y-1.5 rounded-md border border-[var(--pisa-page-line)] bg-[var(--pisa-page-subtle)] px-3 py-2 text-[11px]">
+                      <div className="font-semibold pisa-text-primary">应用图标与新功能截图（WebP 90%）</div>
+                      {task.mediaFiles?.map((item) => {
+                        const uploaded = task.uploadedMedia?.[item.key];
+                        const compressed = task.compressedMedia?.[item.key];
+                        const pct = uploaded ? 100 : (task.mediaProgress?.[item.key] ?? 0);
+                        return (
+                          <div key={item.key} className="flex items-center justify-between gap-2">
+                            <span className="truncate pisa-text-secondary">
+                              {item.kind === "icon" ? "应用图标" : "截图"}：{item.file.name}
+                            </span>
+                            <span className="font-mono pisa-text-secondary shrink-0">
+                              {uploaded
+                                ? "已登记"
+                                : compressed
+                                ? `上传 ${pct}%`
+                                : task.phase === "compressing"
+                                ? "压缩中"
+                                : "待压缩"}
+                            </span>
                           </div>
                         );
                       })}

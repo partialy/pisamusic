@@ -63,21 +63,35 @@
       <time v-if="isReply && displayTime" class="reply-time">{{ displayTime }}</time>
       <div v-if="interactive" class="comment-write-actions">
         <button type="button" :disabled="busy" @click="emit('reply')">回复</button>
-        <n-popconfirm v-if="comment.ownedByMe === true" @positive-click="emit('delete')">
-          <template #trigger><button type="button" :disabled="busy" class="comment-delete">删除</button></template>
-          确定删除这条本人评论？
-        </n-popconfirm>
+        <button
+          v-if="comment.ownedByMe === true"
+          type="button"
+          :disabled="busy"
+          class="comment-delete"
+          @click="deleteConfirmVisible = true"
+        >
+          删除
+        </button>
       </div>
       <slot />
     </div>
+    <AppConfirmDialog
+      v-if="interactive && comment.ownedByMe === true"
+      v-model:show="deleteConfirmVisible"
+      title="删除评论"
+      content="确定删除这条本人评论？"
+      confirm-text="确认"
+      confirm-type="error"
+      @confirm="emit('delete')"
+    />
   </article>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { NPopconfirm } from "naive-ui";
 import { ThumbsUp, Play, Pause, LoaderCircle } from "lucide-vue-next";
 import CommentMediaImage from "./CommentMediaImage.vue";
+import AppConfirmDialog from "@/components/common/AppConfirmDialog.vue";
 import type { SongComment, CommentVoiceState } from "@/types/songComments";
 import {
   formatCommentLikes,
@@ -110,6 +124,7 @@ const props = withDefaults(
 const emit = defineEmits<{ voice: []; reply: []; delete: [] }>();
 
 const imageFailed = ref(false);
+const deleteConfirmVisible = ref(false);
 watch(() => props.comment.avatar, () => { imageFailed.value = false; });
 
 const isOp = computed(() => props.isReply && isByThreadOwner(props.comment, props.parentComment));

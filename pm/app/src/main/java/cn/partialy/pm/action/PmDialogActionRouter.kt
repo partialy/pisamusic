@@ -59,7 +59,7 @@ internal object PmDialogActionRouter {
         if (dialog.isNullOrBlank()) return false
         return when (dialog) {
             "feedback", "my_questions", "ask_question" -> true
-            "sleep_timer", "sleep_timer_settings", "theme" -> ctx.activity is AppCompatActivity
+            "sleep_timer", "theme" -> ctx.activity is AppCompatActivity
             "listen_together" -> ctx.activity is BaseActivity
             "link_import", "play_queue" -> ctx.activity is BaseActivity
             "redemption_history", "checkin_history", "extra_quota_history",
@@ -78,10 +78,6 @@ internal object PmDialogActionRouter {
             "sleep_timer" -> {
                 val host = activity as? AppCompatActivity ?: unavailable()
                 SleepTimerBottomSheet.show(host, d.sleepTimer(), ctx.onOverlayDismiss)
-            }
-            "sleep_timer_settings" -> {
-                val host = activity as? AppCompatActivity ?: unavailable()
-                SleepTimerPresetSettingsBottomSheet.show(host, d.sleepTimer(), {}, ctx.onOverlayDismiss)
             }
             "link_import" -> {
                 val host = activity as? BaseActivity ?: unavailable()

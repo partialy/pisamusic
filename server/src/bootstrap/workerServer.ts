@@ -6,7 +6,7 @@ import { invalidateAppConfigCache } from "../services/appConfigCache";
 import { startMusicLinkCache, stopMusicLinkCache, sharedMusicCacheReady, configureLocalMusicLinks } from "../services/musicLinks/cache";
 import { readStoredMusicSources } from "../db/system/musicSourcesStore";
 import { defaultMusicLinkCache } from "../config/musicSources";
-import { internalToken, nodeId, origin, privateIp } from "../services/nodes/config";
+import { internalToken, nodeId, origin, privateIp, NODE_PROTOCOL_VERSION } from "../services/nodes/config";
 import { assertControl } from "../services/nodes/controlState";
 import { createWorkerHttp } from "./workerHttp";
 import { setTimeout as delay } from "node:timers/promises";
@@ -43,7 +43,7 @@ export async function startWorker() {
   const server=worker.app.listen(port,ip);
   await once(server,"listening");
   try {
-    const response=await fetch(master+"/internal/nodes/register",{method:"POST",headers:{"X-Internal-Token":internalToken(),"Content-Type":"application/json"},body:JSON.stringify({id,name:process.env.SERVER_NODE_NAME||id,ip,port,modules:["music-link"],protocol:1,epoch:initialGate.epoch,installationId:installation.installation_id}),redirect:"error",signal:AbortSignal.timeout(5000)});
+    const response=await fetch(master+"/internal/nodes/register",{method:"POST",headers:{"X-Internal-Token":internalToken(),"Content-Type":"application/json"},body:JSON.stringify({id,name:process.env.SERVER_NODE_NAME||id,ip,port,modules:["music-link"],protocol:NODE_PROTOCOL_VERSION,epoch:initialGate.epoch,installationId:installation.installation_id}),redirect:"error",signal:AbortSignal.timeout(5000)});
     if(!response.ok || !(await response.json()).success) throw new Error("主机拒绝节点注册");
     worker.setReady(true);
   }catch(e){server.close();stopMusicLinkCache();await db.close();throw e;}

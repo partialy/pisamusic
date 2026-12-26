@@ -28,6 +28,8 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
@@ -198,6 +200,8 @@ class ListenTogetherManager @Inject constructor(
         connectAndEnter(session, targetRoom.roomId, targetRoom)
     }
 
+    val isInRoom: Boolean get() = _state.value.enabled
+
     fun leaveRoom() {
         val roomId = _state.value.room?.roomId
         if (roomId == null) {
@@ -210,6 +214,24 @@ class ListenTogetherManager @Inject constructor(
                 emitMessage(text(R.string.listen_together_left), ListenTogetherMessageType.SUCCESS)
             }
         }
+    }
+
+    /** 等待退房确认（或超时兜底清理），确保 roomActive 复位后再接管本地队列。 */
+    suspend fun leaveRoomAndAwait(timeoutMs: Long = 3_000L) {
+        val roomId = _state.value.room?.roomId
+        if (roomId == null) {
+            clearState()
+            return
+        }
+        withTimeoutOrNull(timeoutMs) {
+            suspendCancellableCoroutine<Unit> { continuation ->
+                socketClient.emitLeave(roomId) {
+                    if (continuation.isActive) continuation.resume(Unit)
+                }
+            }
+        }
+        clearState()
+        emitMessage(text(R.string.listen_together_left), ListenTogetherMessageType.SUCCESS)
     }
 
     fun requestTogglePlayPause() {

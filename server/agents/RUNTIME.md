@@ -52,7 +52,7 @@
 - MySQL 迁移绑定专用连接与 GET_LOCK，SQLite 写事务覆盖迁移和账本；复制目标不继承源库可信标记。诊断不得自动修复或修改版本。
 - 详见 [Schema V2](../apidoc/databaseMigration/schema.md)。当前真实 MySQL 5.7 与跨库恢复仍需隔离实库验收，禁止仅凭模拟测试直接上线。
 
-- 功能分离部署 V1：入口按 SERVER_ROLE 分离，worker 禁止业务路由、定时任务和 Schema 迁移；共享 MySQL 与 Redis，主机统一鉴权、配额及调度。详见 [节点管理](../apidoc/admin/nodes.md)。
+- 功能分离部署 V2（取链缓存集中主节点）：入口按 `SERVER_ROLE` 分离，内部协议升级为 `protocol=2`；`master` 集中维护 L1/Redis/DB 三级缓存（L1 优先、保留入口 `assertControl` 校验、先写 Redis 再写 L1）、媒体探测、锁、统计与贡献入账，仅缓存未命中时派发 `worker` 纯回源；`worker` 强制禁用 L1，禁止业务路由、定时任务、缓存读写、统计写入与 Schema 迁移。详见 [节点管理](../apidoc/admin/nodes.md)。
 
 - 原始记录支持已登记的单列主键，由实际表结构生成字段。查询方式与可见性以[接口说明](../apidoc/admin/rawRecords.md)为准。
 

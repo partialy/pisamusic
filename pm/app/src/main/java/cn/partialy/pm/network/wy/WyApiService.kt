@@ -60,6 +60,14 @@ interface WyApiService {
         @Query("limit") limit: Int? = null,
     ): WyPersonalizedNewSongResponse
 
+    @GET("style/song")
+    suspend fun styleSongs(
+        @Query("tagId") tagId: Int = 1000,
+        @Query("cursor") cursor: Int = 0,
+        @Query("size") size: Int = 20,
+        @Query("timestamp") timestamp: Long = System.currentTimeMillis(),
+    ): cn.partialy.pm.network.roam.WyStyleSongResponse
+
     @GET("lyric/new")
     suspend fun lyric(
         @Query("id") id: Long,
@@ -100,4 +108,33 @@ interface WyApiService {
         @Query("realIP") realIp: String,
         @Header("Cookie") cookie: String? = null,
     ): Response<WyQrCheckEnvelope>
+
+    @GET("personal/fm/mode")
+    suspend fun getPersonalFmMode(
+        @Query("mode") mode: String,
+        @Query("submode") submode: String? = null,
+        @Query("limit") limit: Int = 10,
+        @Query("timestamp") ts: Long = System.currentTimeMillis(),
+    ): JsonObject
+
+    @GET("radio/sport/get")
+    suspend fun getSportBpmRadio(
+        @Query("bpm") bpm: Int,
+        @Query("timestamp") ts: Long = System.currentTimeMillis(),
+    ): JsonObject
+
+    @GET("recommend/category/configs")
+    suspend fun getDailyStyleConfigs(): JsonObject
+
+    @GET("recommend/category/set")
+    suspend fun setDailyStyle(
+        @Query("category") categoryId: Int,
+        @Query("tags") tags: String,
+        @Query("timestamp") ts: Long = System.currentTimeMillis(),
+    ): JsonObject
+
+    @GET("recommend/category/songs")
+    suspend fun getDailyStyleSongs(
+        @Query("timestamp") ts: Long = System.currentTimeMillis(),
+    ): JsonObject
 }

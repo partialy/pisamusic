@@ -123,7 +123,6 @@ internal object BottomNavStyleSettingsBottomSheet {
                 STYLE_DUAL -> SettingsPrefs.BottomNavStyle.DualIsland
                 else -> SettingsPrefs.BottomNavStyle.Classic
             }
-            binding.styleSegment.setSelectedId(item.id, animate = true)
             if (currentStyle != next) {
                 currentStyle = next
                 SettingsPrefs.setBottomNavStyle(activity, next)
@@ -148,7 +147,6 @@ internal object BottomNavStyleSettingsBottomSheet {
             } else {
                 SettingsPrefs.LandscapeNavPosition.Bottom
             }
-            binding.landscapeNavPositionSegment.setSelectedId(item.id, animate = true)
             if (currentLandscapePosition != next) {
                 currentLandscapePosition = next
                 SettingsPrefs.setLandscapeNavPosition(activity, next)
@@ -182,7 +180,6 @@ internal object BottomNavStyleSettingsBottomSheet {
             val nextEffect = effects.first { it.name == item.id }
             currentEffect = nextEffect
             SettingsPrefs.setBottomNavEffect(activity, nextEffect)
-            binding.effectSegment.setSelectedId(item.id, animate = true)
             renderLiquidSensorVisibility(animateLayout = true)
             onChanged()
         }
@@ -216,7 +213,6 @@ internal object BottomNavStyleSettingsBottomSheet {
             } else {
                 SettingsPrefs.BottomNavCoverPosition.Right
             }
-            binding.coverPositionSegment.setSelectedId(item.id, animate = true)
             if (SettingsPrefs.getBottomNavCoverPosition(activity) != next) {
                 SettingsPrefs.setBottomNavCoverPosition(activity, next)
                 onChanged()
@@ -254,6 +250,7 @@ internal object BottomNavStyleSettingsBottomSheet {
             selectedId = openModeToId(currentOpenMode),
             animate = false,
         )
+        binding.openPlayerModeSegment.autoSelect = false
         binding.openPlayerModeSegment.onItemSelected = { item ->
             if (currentPersistent) {
                 PmMessage.info(activity, R.string.settings_appearance_bottom_nav_open_player_persistent_tip)

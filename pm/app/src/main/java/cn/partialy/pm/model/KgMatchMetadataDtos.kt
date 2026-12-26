@@ -62,6 +62,8 @@ data class KgKrmAuthorBase(
 data class KgKrmAlbumInfo(
     @SerializedName("album_id") val albumId: String? = null,
     @SerializedName("album_name") val albumName: String? = null,
+    val cover: String? = null,
+    @SerializedName("sizable_cover") val sizableCover: String? = null,
 )
 
 data class KgArtistDetailResponse(

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   getHowlerFormatHint,
   MAX_CONSECUTIVE_PLAYBACK_FAILURES,
+  PlayUrlFailureCounter,
   shouldAutoSkipPlaybackFailure,
 } from "./audioPlaybackPolicy";
 
@@ -18,5 +19,27 @@ describe("audio playback policy", () => {
     expect(shouldAutoSkipPlaybackFailure(1, 2)).toBe(true);
     expect(shouldAutoSkipPlaybackFailure(2, 2)).toBe(false);
     expect(shouldAutoSkipPlaybackFailure(1, 1)).toBe(false);
+  });
+
+  it("连续取链失败前三次允许跳过，第四次停止", () => {
+    const failures = new PlayUrlFailureCounter();
+    expect(failures.recordFailure()).toBe(true);
+    expect(failures.recordFailure()).toBe(true);
+    expect(failures.recordFailure()).toBe(true);
+    expect(failures.recordFailure()).toBe(false);
+    expect(failures.recordFailure()).toBe(false);
+  });
+
+  it("取链成功后清零，之后再次失败重新允许三次跳过", () => {
+    const failures = new PlayUrlFailureCounter();
+    failures.recordFailure();
+    failures.recordFailure();
+    failures.reset();
+    expect(failures.recordFailure()).toBe(true);
+    expect(failures.recordFailure()).toBe(true);
+    expect(failures.recordFailure()).toBe(true);
+    expect(failures.recordFailure()).toBe(false);
+    failures.reset();
+    expect(failures.recordFailure()).toBe(true);
   });
 });

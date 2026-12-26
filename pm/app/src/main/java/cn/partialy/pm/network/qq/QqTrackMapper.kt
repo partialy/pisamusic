@@ -40,7 +40,7 @@ object QqTrackMapper {
             if (albumMid != null) put("album_mid", albumMid)
         }.qqPlaybackFields()
 
-        val coverUrl = buildQqAlbumCoverUrl(albumMid, 300)
+        val coverUrl = resolveQqTrackCoverUrl(dto.album, dto.singer, 300)
         val durationSec = dto.interval?.takeIf { it > 0 }
 
         return SearchTrackRow(

@@ -27,20 +27,28 @@
     <template #footer>
       <n-button v-if="event?.traceId" @click="copyTraceId" :disabled="!event?.traceId">复制关联编号</n-button>
       <n-button @click="emit('update:show',false)">关闭</n-button>
-      <n-popconfirm @positive-click="emit('upload')"><template #trigger><n-button type="primary" :loading="loading" :disabled="!manualEnabled||!event?.traceId||loading">上报此链路</n-button></template>仅上报该链路符合策略及预算的日志？</n-popconfirm>
+      <n-button type="primary" :loading="loading" :disabled="!manualEnabled||!event?.traceId||loading" @click="uploadConfirmVisible=true">上报此链路</n-button>
     </template>
   </AppModal>
+  <AppConfirmDialog
+    v-model:show="uploadConfirmVisible"
+    content="仅上报该链路符合策略及预算的日志？"
+    confirm-text="确认"
+    confirm-type="primary"
+    @confirm="emit('upload')"
+  />
 </template>
 <script setup lang="ts">
 import {computed,ref,watch} from "vue";
-import {NButton,NTag,NPopconfirm} from "naive-ui";
+import {NButton,NTag} from "naive-ui";
 import AppModal from "@/components/common/AppModal.vue";
+import AppConfirmDialog from "@/components/common/AppConfirmDialog.vue";
 import {categoryLabel,friendlyLogFields,friendlyLogSummary,friendlyLogTitle} from "@/utils/clientLogDisplay";
 import type {ClientLogRow} from "@/types/clientLogs";
 const props=defineProps<{show:boolean;event?:ClientLogRow;timeline:ClientLogRow[];loading:boolean;manualEnabled:boolean}>();
 const emit=defineEmits<{(e:"update:show",value:boolean):void;(e:"upload"):void}>();
-const selectedId=ref<string>();
-watch(()=>[props.show,props.event?.eventId],()=>{selectedId.value=props.event?.eventId;});
+const selectedId=ref<string>(),uploadConfirmVisible=ref(false);
+watch(()=>[props.show,props.event?.eventId],()=>{selectedId.value=props.event?.eventId;if(!props.show)uploadConfirmVisible.value=false;});
 const selectedEvent=computed(()=>props.timeline.find(row=>row.eventId===selectedId.value)??props.event);
 const fields=computed(()=>selectedEvent.value?friendlyLogFields(selectedEvent.value):[]);
 async function copyTraceId(){

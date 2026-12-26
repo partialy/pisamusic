@@ -1,6 +1,6 @@
 {
   "name": "server",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "",
   "main": "dist/index.js",
   "scripts": {
@@ -22,7 +22,7 @@
     "test:download-quota": "pnpm build && node --test dist/services/musicLinks/finalization.case.js dist/db/songDownloadDailyHardLimit.case.js dist/services/userPermissionService.case.js",
     "test:pm-doc": "pnpm build && node --test dist/services/pmDocService.case.js dist/db/schema/pmDocV48Migration.case.js",
     "test:api-rules": "pnpm build && node --test dist/routes/apiRules.case.js",
-    "test:nodes": "pnpm build && node --test dist/bootstrap/startup.case.js dist/services/nodes/config.case.js dist/services/nodes/integration.case.js dist/services/musicLinks/cacheRedisRuntime.case.js",
+    "test:nodes": "pnpm build && node --test dist/bootstrap/startup.case.js dist/services/nodes/config.case.js dist/services/musicLinks/centralizedCache.case.js dist/services/nodes/integration.case.js dist/services/musicLinks/cacheRedisRuntime.case.js",
     "dev": "ts-node-dev --respawn --transpile-only src/index.ts",
     "dev-all": "concurrently --kill-others --names server,admin,h5 \"pnpm dev\" \"pnpm --dir admin dev --strictPort\" \"pnpm --dir app-h5 dev --strictPort\"",
     "copy:audio-match-vendor": "node -e \"const fs=require('fs'),p=require('path');const src=p.resolve('src/services/audioMatch/vendor'),dst=p.resolve('dist/services/audioMatch/vendor');fs.mkdirSync(dst,{recursive:true});for(const f of ['afp.js','afp.wasm.js'])fs.copyFileSync(p.join(src,f),p.join(dst,f));\"",

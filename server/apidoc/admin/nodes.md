@@ -1,6 +1,6 @@
-# Server 功能分离部署 V1
+# Server 功能分离部署 V2（取链缓存集中主节点）
 
-默认 standalone；master 是唯一公开业务入口，worker 仅运行 music-link。所有节点使用同一个 MySQL、Redis、凭据加密密钥与内部 Token，不需要新的数据库表或 Schema 升级。组网地址支持 RFC1918 私有 IPv4 和 100.64/10 CGNAT IPv4；V1 不接受公网 IP、主机名、任意代理 URL。
+默认 standalone；master 是唯一公开业务入口并集中维护 L1 内存、Redis 共享缓存与 MySQL 持久层，worker 仅执行纯上游取链回源（`protocol=2`）。所有节点使用同一个 MySQL、Redis、凭据加密密钥与内部 Token，不需要新的数据库表或 Schema 升级。组网地址支持 RFC1918 私有 IPv4 和 100.64/10 CGNAT IPv4；不接受公网 IP、主机名、任意代理 URL。
 
 ## 环境配置
 
@@ -43,7 +43,7 @@ INTERNAL_API_TOKEN=<同一内部Token>
 
 系统与安全 → 应用基础 → 节点管理（/system/nodes）。
 
-启用从机并关闭主机取链后，第三方播放、下载候选、官网和定时新取链经主机轮询调度；云盘签名仍在主机。主机独占接管一次性启用主机并停用所有从机，不依赖页面草稿 revision，无需重启；已发出的请求自然完成。全部节点不可用返回 503，不自动回退主机。心跳默认 10 秒，探测超时 2 秒，取链超时 20 秒，可动态修改。关闭心跳后不使用探测结果筛选，按启用节点轮询；可手动探测。请求超时或结果不确定时不自动重复执行，也不继续自动下载换源。配置保存在 runtime_configs 的 nodes.deployment。
+启用从机并关闭主机取链后，仅**缓存未命中需要回源**的第三方播放、下载候选、官网和定时新取链经主机轮询调度到从机纯回源；缓存命中（L1 / Redis / DB）直接由主机返回，不转发从机。云盘签名仍在主机。主机独占接管一次性启用主机并停用所有从机，不依赖页面草稿 revision，无需重启；已发出的请求自然完成。全部节点不可用时，已缓存请求仍可命中，未命中回源返回 503，不自动回退主机。心跳默认 10 秒，探测超时 2 秒，取链超时 20 秒，可动态修改。关闭心跳后不使用探测结果筛选，按启用节点轮询；可手动探测。请求超时或结果不确定时不自动重复执行，也不继续自动下载换源。配置保存在 runtime_configs 的 nodes.deployment。
 
 | Method | 路径 | 说明 |
 | --- | --- | --- |
@@ -60,16 +60,16 @@ INTERNAL_API_TOKEN=<同一内部Token>
 
 | Method | 路径 | 说明 |
 | --- | --- | --- |
-| POST | /internal/nodes/register | id、name、ip、port、modules、protocol=1、epoch、installationId |
-| GET | /internal/health | nodeId、protocol、modules、ready、mysqlReady、redisReady、active、epoch、paused |
-| POST | /internal/music/link | request、purpose、contribution、epoch、deadline |
-| POST | /internal/music/link/fresh | 同上，支持 credentialId 指定凭据 |
+| POST | /internal/nodes/register | id、name、ip、port、modules、protocol=2、epoch、installationId |
+| GET | /internal/health | nodeId、protocol(=2)、modules、ready、mysqlReady、redisReady、active、epoch、paused |
+| POST | /internal/music/link | 纯上游回源：request、purpose、epoch、deadline（不查/写缓存、不持锁、不探测、不记统计/贡献） |
+| POST | /internal/music/link/fresh | 同上，支持 credentialId 指定凭据，健康检测绕过一切缓存 |
 
-内部响应包含 result、nodeId 和脱敏执行 trace；主机合并取链日志，保留原有配额和凭据计次规则。禁止从机执行公开业务鉴权、重复扣次或数据库迁移。
+内部 `/internal/music/link` 响应包含 `result`（含上游响应与可序列化 `deferredCredentialAttempt` 延迟计次元信息）、`events`、`credentialIds` 与 `nodeId`；主机统一校验 `epoch`/租约、执行媒体探测、合并取链日志、入账贡献与凭据计次，并按「DB → Redis → L1」顺序回写缓存。禁止从机执行公开业务鉴权、重复扣次、缓存读写或数据库迁移。
 
 ## Redis 与维护
 
-- 复用 pisa:music-links:v1: 缓存、MySQL 持久缓存、原有音源 TTL 及媒体探测策略。多机模式禁用进程内热缓存兜底；Redis 不可用时返回 503，不无锁回源。
+- 复用 pisa:music-links:v1: 缓存、MySQL 持久缓存、原有音源 TTL 及媒体探测策略。Redis 为多机模式必需依赖（既是共享缓存，也是控制面）；master 启用 L1 内存加速并按「L1 优先 → Redis → DB」读取，entry 携带本地失效代次与控制面 `epoch`，Redis 不可用时返回 503 且不返回旧 L1、不无锁回源。worker 强制关闭 L1，仅执行纯上游回源。
 - 凭据轮询游标原子递增；刷新锁续租，写共享缓存时 Lua 原子验证所有权，持久缓存事务提交前复核租约。单机模式保留原缓存行为。
 - Redis 控制键 pisa:nodes:v1:control 保存暂停状态和请求代次，避免已经超时或延迟到达的旧请求在清理结束后重新执行。该键不应被人工清理或主动淘汰；若 Redis 重启丢失控制状态，先恢复 Redis，然后从 Admin 执行主机独占接管恢复本机调度。
 - 全层或 Redis 缓存清理及数据库维护先暂停新取链，等待主机执行及所有已注册从机在途任务（含统计提交）结束；即使心跳关闭也执行独立排空探测。任何从机无法确认排空则拒绝清理/维护，不能把断网视为任务结束。维护失败后通过既有数据库管理恢复入口恢复，停用并确认停机后移除离线节点，再重试。

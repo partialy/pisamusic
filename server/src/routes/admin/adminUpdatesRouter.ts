@@ -4,7 +4,11 @@ import { getAdminAuth } from "../../middleware/requireAdminJwt";
 import { validateDesktopUpdateManifest } from "../../services/storage/desktopUpdateValidation";
 import { completeDesktopUpload, completeReleaseUpload, prepareDesktopUpload, prepareDesktopUploadBatch, prepareReleaseUpload } from "../../services/storage/releaseUploads";
 import { completeUpdateMediaUpload, prepareUpdateMediaUpload, type UpdateMediaKind } from "../../services/storage/updateMediaUploads";
-import { normalizePreviewImages } from "../../db/system/systemConfigStore";
+import {
+  normalizeButtonText,
+  normalizeHexColor,
+  normalizePreviewImages,
+} from "../../db/system/systemConfigStore";
 import {
   type DesktopUpdateAssetType,
   type ReleaseInfo,
@@ -65,6 +69,12 @@ function normalizePayload(
   const appName = typeof b.appName === "string" ? b.appName.trim().slice(0, 64) : "";
   const appIconUrl = typeof b.appIconUrl === "string" ? b.appIconUrl.trim().slice(0, 1024) : "";
   const previewImages = normalizePreviewImages(b.previewImages);
+  const skipButtonText = normalizeButtonText(b.skipButtonText);
+  const skipButtonColor = normalizeHexColor(b.skipButtonColor);
+  const updateButtonText = normalizeButtonText(b.updateButtonText);
+  const updateButtonColor = normalizeHexColor(b.updateButtonColor);
+  const backupButtonText = normalizeButtonText(b.backupButtonText);
+  const backupButtonColor = normalizeHexColor(b.backupButtonColor);
 
   if (!latestVersion || !updateTime || !officialUrl || !updateContent || !platformLabel) return null;
   if (available && !downloadUrl) return null;
@@ -82,6 +92,12 @@ function normalizePayload(
       ...(appName ? { appName } : {}),
       ...(appIconUrl ? { appIconUrl } : {}),
       previewImages,
+      ...(skipButtonText ? { skipButtonText } : {}),
+      ...(skipButtonColor ? { skipButtonColor } : {}),
+      ...(updateButtonText ? { updateButtonText } : {}),
+      ...(updateButtonColor ? { updateButtonColor } : {}),
+      ...(backupButtonText ? { backupButtonText } : {}),
+      ...(backupButtonColor ? { backupButtonColor } : {}),
       platformLabel,
       fileSizeText,
       available,

@@ -77,7 +77,6 @@ internal object ConceptVipAutoSettingsSheet {
 
         binding.scheduleModeControl.onItemSelected = { item ->
             draft = draft.copy(mode = item.id)
-            binding.scheduleModeControl.setSelectedId(item.id, animate = true)
             syncModeViews()
         }
 

@@ -79,6 +79,9 @@ internal class ContributionAuthBottomSheet(
         binding.loginModeGroup.setStyle(FireflySourceSegments.sheetStyle)
         binding.sourceGroup.setStyle(FireflySourceSegments.sheetStyle)
         binding.methodGroup.setStyle(FireflySourceSegments.sheetStyle)
+        binding.loginModeGroup.autoSelect = false
+        binding.sourceGroup.autoSelect = false
+        binding.methodGroup.autoSelect = false
         binding.loginModeGroup.onItemSelected = { item ->
             pickerDialog?.dismiss()
             pickerDialog = null

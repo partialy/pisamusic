@@ -96,4 +96,27 @@ interface QqApiService {
         @Query("page") page: Int = 1,
         @Query("num") num: Int = 20,
     ): QqApiResponse<QqRecommendPlaylistData>
+
+    @GET("qq/recommend/get_radar_recommend")
+    suspend fun getRadarRecommend(
+        @Tag runtime: ConfigManager.RuntimeBootstrapState,
+        @Query("page") page: Int = 1,
+    ): QqApiResponse<cn.partialy.pm.network.roam.QqRadarRecommendData>
+
+    @GET("qq/recommend/get_guess_recommend")
+    suspend fun getGuessRecommend(
+        @Tag runtime: ConfigManager.RuntimeBootstrapState,
+        @Header("X-Music-Credential") credential: String? = null,
+        @Header("X-ApiCache-Bypass") bypassCache: String? = if (credential != null) "1" else null,
+        @Header("Cache-Control") cacheControl: String? = if (credential != null) "no-store" else null,
+    ): QqApiResponse<cn.partialy.pm.network.fm.QqGuessRecommendData>
+
+    @GET("qq/song/{songid}/similar")
+    suspend fun getSimilarSongs(
+        @Tag runtime: ConfigManager.RuntimeBootstrapState,
+        @Path("songid") songId: String,
+        @Header("X-Music-Credential") credential: String? = null,
+        @Header("X-ApiCache-Bypass") bypassCache: String? = if (credential != null) "1" else null,
+        @Header("Cache-Control") cacheControl: String? = if (credential != null) "no-store" else null,
+    ): QqApiResponse<cn.partialy.pm.network.fm.QqSimilarSongsData>
 }

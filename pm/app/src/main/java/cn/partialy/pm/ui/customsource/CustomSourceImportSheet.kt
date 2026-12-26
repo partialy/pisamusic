@@ -60,6 +60,7 @@ internal class CustomSourceImportSheet(
             animate = false,
         )
         viewBinding.importMethodSegment.isVisible = !lockMethod
+        viewBinding.importMethodSegment.autoSelect = false
         viewBinding.importMethodSegment.onItemSelected = onSelect@{ item ->
             val ui = lastState ?: return@onSelect
             if (lockMethod || ui.previewLoading || ui.confirming || ui.activePreview != null) return@onSelect

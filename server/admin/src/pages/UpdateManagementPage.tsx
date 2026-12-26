@@ -9,6 +9,8 @@ import type {
   UpdateFormDraft,
   UpdateHistoryDeletionPreview,
   UpdateHistoryItem,
+  PendingUpdateIcon,
+  UpdatePreviewItem,
 } from "../types/config";
 import { getCurrentPlus8Time } from "../utils/date";
 import { DEFAULT_UPDATE_APP_NAME, draftToPayload, historyItemToDraft } from "../utils/updatePayload";
@@ -34,7 +36,7 @@ import {
   saveUpdateDownloadProxyConfig,
 } from "../api/client";
 import { useAdminConfigWorkspace } from "../state/AdminConfigWorkspaceContext";
-import { useReleasePublishQueue } from "../state/ReleasePublishQueueContext";
+import { useReleasePublishQueue, type ReleasePublishMediaInput, type ReleasePreviewSlot } from "../state/ReleasePublishQueueContext";
 import { useAdminLayout } from "../layouts/AdminLayoutContext";
 import { useAdminWorkspaceStore } from "../hooks/useAdminWorkspaceStore";
 import UpdateTab, { type UpdateHistoryPlatformFilter } from "../components/tabs/UpdateTab";
@@ -68,6 +70,8 @@ type Editor = {
   androidFile?: File;
   desktopFiles: DesktopStagedFiles;
   existingAssets: Partial<Record<DesktopUpdateAssetType, DesktopUpdateAssetInfo>>;
+  pendingIcon?: PendingUpdateIcon | null;
+  previewItems: UpdatePreviewItem[];
   loadingAssets?: boolean;
   assetsError?: string;
   readingVersion?: boolean;
@@ -78,11 +82,37 @@ type Workspace = {
   editor?: Editor;
 };
 
+const MAX_UPDATE_PREVIEWS = 12;
+const UPDATE_MEDIA_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
+const MAX_UPDATE_MEDIA_SOURCE_BYTES = 32 * 1024 * 1024;
+
 function hasChanges(editor?: Editor) {
   return Boolean(editor && (
-    editor.androidFile || Object.values(editor.desktopFiles).some(Boolean)
+    editor.androidFile || editor.pendingIcon || editor.previewItems.some(item => item.kind === "pending")
+    || Object.values(editor.desktopFiles).some(Boolean)
     || JSON.stringify(editor.draft) !== JSON.stringify(editor.initial)
   ));
+}
+
+function releaseMedium(item: UpdatePreviewItem | PendingUpdateIcon | null | undefined) {
+  if (item && "previewUrl" in item) URL.revokeObjectURL(item.previewUrl);
+}
+
+function releaseEditorMedia(editor?: Editor) {
+  if (!editor) return;
+  releaseMedium(editor.pendingIcon);
+  for (const item of editor.previewItems) releaseMedium(item);
+}
+
+function applyPreviewItems(editor: Editor, previewItems: UpdatePreviewItem[]): Editor {
+  return {
+    ...editor,
+    previewItems,
+    draft: {
+      ...editor.draft,
+      previewImages: previewItems.flatMap(item => item.kind === "uploaded" ? [item.url] : []),
+    },
+  };
 }
 
 export default function UpdateManagementPage() {
@@ -153,9 +183,10 @@ export default function UpdateManagementPage() {
   }, [read]);
 
   const refresh = useCallback(async () => {
+    releaseEditorMedia(read().editor);
     setEditor();
     await Promise.all([refreshRemote(), loadHistoryPage(), loadProxyConfig(true)]);
-  }, [loadHistoryPage, loadProxyConfig, refreshRemote, setEditor]);
+  }, [loadHistoryPage, loadProxyConfig, read, refreshRemote, setEditor]);
 
   useEffect(() => {
     void loadProxyConfig(true);
@@ -187,9 +218,14 @@ export default function UpdateManagementPage() {
     [appConfigServer.releases],
   );
 
+  function discardEditor() {
+    releaseEditorMedia(read().editor);
+    setEditor();
+  }
+
   function closeEditor() {
     if (!hasChanges(read().editor)) {
-      setEditor();
+      discardEditor();
       return;
     }
     modal.confirm({
@@ -198,7 +234,7 @@ export default function UpdateManagementPage() {
       okText: "放弃草稿",
       cancelText: "继续编辑",
       autoFocusButton: "cancel",
-      onOk: () => setEditor(),
+      onOk: discardEditor,
     });
   }
 
@@ -215,6 +251,12 @@ export default function UpdateManagementPage() {
       appName: DEFAULT_UPDATE_APP_NAME,
       appIconUrl: "",
       previewImages: [],
+      skipButtonText: "",
+      skipButtonColor: "",
+      updateButtonText: "",
+      updateButtonColor: "",
+      backupButtonText: "",
+      backupButtonColor: "",
       platformLabel: "Android",
       fileSizeText: "",
       available: true,
@@ -229,6 +271,10 @@ export default function UpdateManagementPage() {
       isCurrent: item && isCurrentReleaseHistory(item),
       desktopFiles: {},
       existingAssets: {},
+      pendingIcon: null,
+      previewItems: draft.previewImages.map((url, index) => ({
+        kind: "uploaded", key: `url:${index}:${url}`, url,
+      })),
     };
     setEditor(next);
     if (item?.platform === "desktop" && item.version) void loadAssets();
@@ -349,6 +395,75 @@ export default function UpdateManagementPage() {
     });
   }
 
+  function handleSelectIcon(file: File) {
+    const current = read().editor;
+    if (!current) return;
+    if (!UPDATE_MEDIA_TYPES.has(file.type)) {
+      void message.error("仅支持 PNG、JPG、WebP 格式的应用图标");
+      return;
+    }
+    if (file.size > MAX_UPDATE_MEDIA_SOURCE_BYTES) {
+      void message.error("应用图标原图不能超过 32MB");
+      return;
+    }
+    releaseMedium(current.pendingIcon);
+    setEditor({ ...current, pendingIcon: { file, previewUrl: URL.createObjectURL(file) } });
+  }
+
+  function handleRestoreDefaultIcon() {
+    const current = read().editor;
+    if (!current) return;
+    releaseMedium(current.pendingIcon);
+    setEditor({ ...current, pendingIcon: null, draft: { ...current.draft, appIconUrl: "" } });
+  }
+
+  function handleSelectPreviews(files: File[]) {
+    const current = read().editor;
+    if (!current || !files.length) return;
+    const supported = files.filter(file => UPDATE_MEDIA_TYPES.has(file.type));
+    if (supported.length !== files.length) {
+      void message.warning("已忽略不支持的图片格式（仅支持 PNG / JPG / WebP）");
+    }
+    const candidates = supported.filter(file => file.size <= MAX_UPDATE_MEDIA_SOURCE_BYTES);
+    if (candidates.length < supported.length) {
+      void message.warning("已忽略超过 32MB 的原图");
+    }
+    const remaining = MAX_UPDATE_PREVIEWS - current.previewItems.length;
+    if (remaining <= 0) {
+      void message.warning(`最多选择 ${MAX_UPDATE_PREVIEWS} 张新功能截图`);
+      return;
+    }
+    const batch = candidates.slice(0, remaining);
+    if (candidates.length > remaining) void message.info(`已自动截取前 ${remaining} 张截图`);
+    if (!batch.length) return;
+    const added: UpdatePreviewItem[] = batch.map(file => ({
+      kind: "pending",
+      key: `pending:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`,
+      file,
+      previewUrl: URL.createObjectURL(file),
+    }));
+    setEditor(applyPreviewItems(current, [...current.previewItems, ...added]));
+  }
+
+  function handleRemovePreview(key: string) {
+    const current = read().editor;
+    if (!current) return;
+    const target = current.previewItems.find(item => item.key === key);
+    if (!target) return;
+    releaseMedium(target);
+    setEditor(applyPreviewItems(current, current.previewItems.filter(item => item.key !== key)));
+  }
+
+  function handleMovePreview(index: number, delta: -1 | 1) {
+    const current = read().editor;
+    if (!current) return;
+    const target = index + delta;
+    if (target < 0 || target >= current.previewItems.length) return;
+    const next = [...current.previewItems];
+    [next[index], next[target]] = [next[target], next[index]];
+    setEditor(applyPreviewItems(current, next));
+  }
+
   function handleContinue() {
     const current = read().editor;
     if (!current || current.readingVersion || current.loadingAssets || current.assetsError) return;
@@ -375,6 +490,15 @@ export default function UpdateManagementPage() {
       setEditor({ ...current, step: 1 });
       return;
     }
+    const mediaFiles: ReleasePublishMediaInput[] = [];
+    if (current.pendingIcon) {
+      mediaFiles.push({ key: "icon", kind: "icon", file: current.pendingIcon.file });
+    }
+    const previewSequence: ReleasePreviewSlot[] = current.previewItems.map(item => {
+      if (item.kind === "uploaded") return { kind: "uploaded", url: item.url };
+      mediaFiles.push({ key: item.key, kind: "preview", file: item.file });
+      return { kind: "media", key: item.key };
+    });
     enqueuePublish({
       mode: current.historyId ? "edit" : "create",
       historyId: current.historyId,
@@ -383,7 +507,10 @@ export default function UpdateManagementPage() {
       androidFile: current.androidFile,
       desktopFiles: current.desktopFiles,
       existingDesktopAssets: current.existingAssets,
+      mediaFiles,
+      previewSequence,
     });
+    releaseEditorMedia(current);
     setEditor();
     void message.info("已加入发布队列，可在发布队列和任务中心查看进度");
   }
@@ -498,6 +625,13 @@ export default function UpdateManagementPage() {
       {editor && (
         <UpdateModal
           draft={editor.draft}
+          pendingIcon={editor.pendingIcon}
+          previewItems={editor.previewItems}
+          onSelectIcon={handleSelectIcon}
+          onRestoreDefaultIcon={handleRestoreDefaultIcon}
+          onSelectPreviews={handleSelectPreviews}
+          onRemovePreview={handleRemovePreview}
+          onMovePreview={handleMovePreview}
           isNew={!editor.historyId}
           isCurrent={Boolean(editor.isCurrent)}
           step={editor.step}

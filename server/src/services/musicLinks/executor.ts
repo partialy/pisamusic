@@ -10,32 +10,35 @@ import {
 } from "../../db/musicLinkCacheStore";
 import { createPublicPlayUrl, getPublicAudioFile } from "../cloudMusic/cloudMusicPublicService";
 import { buildMusicLinkTarget, objectValue } from "./adapter";
-import { signGatewayUrl } from "../gatewaySigner";
 import { fetchManagedMusicLink } from "../musicCredentials/managedLink";
-import { publicProxyBody, requestProxyJson } from "../musicProxy/request";
-import { isCredentialSource } from "../musicCredentials/pool";
+import { publicProxyBody } from "../musicProxy/request";
 import {
   configureLocalMusicLinks, recordCacheTier, combineMusicLinkRequests, populateLocalMusicLink, readHotMusicLink, removeHotMusicLink,
-  withMusicLinkRefreshLock, writeHotMusicLink, assertMusicLinkRefreshLease,
+  withMusicLinkRefreshLock, writeHotMusicLink, assertMusicLinkRefreshLease, getLocalMusicLinkRevision,
 } from "./cache";
 import { musicLinkTtl, musicLinkUsesPersistentCache, remainingMusicLinkTtl } from "./cachePolicy";
 import { configuredKgDfid } from "./kgRegistration";
 import { extractKgLiteMediaUrl, resolveKgLiteLink } from "./kgLite";
 import { probeMusicMediaWithPolicy, trustedMusicMediaUrl } from "./mediaProbe";
+import { executeOriginMusicLink, fetchUpstream, finalizeCredentialAttempt, mergeOriginTrace } from "./origin";
 import { enrichQqRequest, normalizeQqPublicResponse, parseQqLinkResponse } from "./qq";
 import { fullMusicMediaUrl } from "./fullMedia";
 import { recordMusicLinkStats } from "./stats";
 import { LinkOperationTrace, type MusicLinkTrace } from "./trace";
-import { MusicLinkError, type LinkPurpose, type LinkSource, type MusicLinkEntry, type MusicLinkRequest, type MusicLinkResponse } from "./types";
+import { MusicLinkError, type LinkPurpose, type LinkSource, type MusicLinkEntry, type MusicLinkRequest, type MusicLinkResponse, type OriginFetchResult } from "./types";
+import { assertControl, readControl } from "../nodes/controlState";
 export { MusicLinkError } from "./types";
 
 const MINUTE = 60_000;
 const DAY = 1440 * MINUTE;
-const MAX_UPSTREAM_CONCURRENCY = 8;
-const upstreamInFlight = new Map<LinkSource, number>();
-const backoffUntil = new Map<LinkSource, number>();
 
 const responseRecord = objectValue;
+const isClusterRole = () => process.env.SERVER_ROLE === "master" || process.env.SERVER_ROLE === "worker";
+
+export type MusicLinkExecutionOptions = {
+  epoch?: string;
+  fetchOrigin?: (request: MusicLinkRequest, op: LinkOperationTrace) => Promise<OriginFetchResult>;
+};
 
 function firstUrl(value: unknown): string | undefined {
   if (typeof value === "string") return value.trim() || undefined;
@@ -89,12 +92,18 @@ export async function warmPersistentMusicLinks(): Promise<void> {
   const config = await readStoredMusicSources(getAppDb());
   const policy = config?.linkCache ?? defaultMusicLinkCache();
   configureLocalMusicLinks(policy);
+  let epoch: string | undefined;
+  if (process.env.SERVER_ROLE === "master") {
+    const gate = await readControl().catch(() => undefined);
+    if (!gate || gate.paused) return;
+    epoch = gate.epoch;
+  }
   const rows = await recentPersistentMusicLinks(100);
   for (const { key, entry } of rows) {
     // 历史持久化记录只有酷狗，尚未写入音源字段。
     const source = entry.source ?? "kg";
     if (musicLinkUsesPersistentCache(source)) {
-      populateLocalMusicLink(key, entry, remainingMusicLinkTtl(entry, musicLinkTtl(source, policy)));
+      populateLocalMusicLink(key, entry, remainingMusicLinkTtl(entry, musicLinkTtl(source, policy)), epoch);
     }
   }
 }
@@ -123,54 +132,6 @@ function extractExpiry(source: LinkSource, body: unknown): number | undefined {
   if (epoch >= 1_000_000_000) return epoch * 1000;
 }
 
-async function fetchUpstream(source: LinkSource, target: ReturnType<typeof buildMusicLinkTarget>, signing: Parameters<typeof signGatewayUrl>[3], managed = false, credentialId?: string, trace?: LinkOperationTrace, qqContext?: { expectedMid: string; qualityValue: string }): Promise<MusicLinkResponse> {
-  const now = Date.now();
-  const count = upstreamInFlight.get(source) ?? 0;
-  if (count >= MAX_UPSTREAM_CONCURRENCY || now < (backoffUntil.get(source) ?? 0)) {
-    throw new MusicLinkError(503, "音源服务繁忙，请稍后重试");
-  }
-  upstreamInFlight.set(source, count + 1);
-  try {
-    if (managed && isCredentialSource(source)) {
-      const reply = await fetchManagedMusicLink(
-        getAppDb(),
-        source,
-        target.url,
-        signing,
-        undefined,
-        credentialId,
-        { method: target.method, body: target.body, expectedMid: qqContext?.expectedMid, qualityValue: qqContext?.qualityValue, deferSuccess: true },
-        data => {
-          trace?.recordCredential(data.credentialId);
-          trace?.add('credential', data);
-        },
-      );
-      log("upstream", source, { status: reply.status, durationMs: Date.now() - now });
-      if (reply.status === 429 || reply.status === 503) backoffUntil.set(source, Date.now() + 15_000);
-      return reply;
-    }
-    const signed = signGatewayUrl(target.method, target.url.href, target.body, signing);
-    const response = await fetch(signed.url, { method: target.method, headers: { ...signed.headers, ...(target.body ? { "content-type": "application/json" } : {}) }, body: target.body || undefined, signal: AbortSignal.timeout(5500), redirect: "manual" });
-    log("upstream", source, { status: response.status, durationMs: Date.now() - now });
-    const verificationPage = response.headers.get("content-type")?.startsWith("text/html");
-    if (response.status === 429 || response.status === 503 || verificationPage) backoffUntil.set(source, Date.now() + 15_000);
-    if (verificationPage) {
-      await response.body?.cancel().catch(() => {});
-      throw new MusicLinkError(502, "音源暂时需要验证");
-    }
-    if (response.status >= 300 && response.status < 400) throw new MusicLinkError(502, "音源返回异常跳转");
-    const body = response.status === 204 ? null : await response.json() as unknown;
-    return { status: response.status, body };
-  } catch (error) {
-    trace?.add('upstream',{status:'failure',host:target.url.hostname,durationMs:Date.now()-now});
-    if (error instanceof MusicLinkError) throw error;
-    log("upstream", source, { status: "failure", durationMs: Date.now() - now });
-    throw new MusicLinkError(502, "音源取链请求失败");
-  } finally {
-    upstreamInFlight.set(source, (upstreamInFlight.get(source) ?? 1) - 1);
-  }
-}
-
 function loggedMediaUrl(_source: LinkSource, value: string): string {
   return value;
 }
@@ -179,12 +140,23 @@ function loggedLinkBody(_source: LinkSource, body: unknown): unknown {
   return body;
 }
 
-export async function executeMusicLink(request: MusicLinkRequest, purpose: LinkPurpose = "play", trace?: MusicLinkTrace, contribution?: { durationMs?: number | null }): Promise<MusicLinkResponse & {
+export async function executeMusicLink(
+  request: MusicLinkRequest,
+  purpose: LinkPurpose = "play",
+  trace?: MusicLinkTrace,
+  contribution?: { durationMs?: number | null },
+  options?: MusicLinkExecutionOptions,
+): Promise<MusicLinkResponse & {
   probed?: boolean;
   assetVersion?: string;
 }> {
   if (request.source === "kg-lite") {
-    return resolveKgLiteLink(request, request.kgLiteVip === true, trace, { purpose, contribution });
+    return resolveKgLiteLink(request, request.kgLiteVip === true, trace, {
+      purpose,
+      contribution,
+      epoch: options?.epoch,
+      fetchOrigin: options?.fetchOrigin,
+    });
   }
   const [{ bootstrap }, config] = await Promise.all([readAppConfig(), readStoredMusicSources(getAppDb())]);
   const source = request.source;
@@ -209,17 +181,15 @@ export async function executeMusicLink(request: MusicLinkRequest, purpose: LinkP
   op.add("probe_policy",{enabled:probeEnabled});
   const usePersistent = musicLinkUsesPersistentCache(source);
   const ttl = musicLinkTtl(source, policy);
+  const startRevision = getLocalMusicLinkRevision();
   let requestUrl = target?.url.href ?? "";
-
-  async function fetchLink(upstream: NonNullable<typeof target>, qqContext?: { expectedMid: string; qualityValue: string }) {
-    requestUrl = upstream.url.href;
-    op.captureResponse(null, requestUrl);
-    return fetchUpstream(source, upstream, signing!, true, undefined, op, qqContext);
-  }
 
   async function lookup() {
     let tier: "redis" | "memory" = "memory";
-    const hot = await readHotMusicLink(key, value => { tier=value; });
+    const hot = await readHotMusicLink(key, value => { tier = value; }, {
+      epoch: options?.epoch,
+      populateTtl: entry => remainingMusicLinkTtl(entry, ttl),
+    });
     if (hot && remainingMusicLinkTtl(hot, ttl) > 0) { op.add("cache_lookup",{tier,hit:true}); return { entry: hot, tier }; }
     op.add("cache_lookup",{tier:"hot",hit:false});
     if (!usePersistent) return;
@@ -233,12 +203,12 @@ export async function executeMusicLink(request: MusicLinkRequest, purpose: LinkP
     const result = await combineMusicLinkRequests(key, async () => {
       const cached = await lookup();
       if (cached) { op.cacheStatus=cached.tier; if(trustedMusicMediaUrl(cached.entry.mediaUrl,source)) op.url=loggedMediaUrl(source,cached.entry.mediaUrl); op.captureResponse(loggedLinkBody(source,cached.entry.body), requestUrl); }
-      if (cached && (cached.tier!=="db" || (process.env.SERVER_ROLE!=="master"&&process.env.SERVER_ROLE!=="worker")) && await probeEntry(source, cached.entry, probeEnabled, op)) {
+      if (cached && (cached.tier!=="db" || !isClusterRole()) && await probeEntry(source, cached.entry, probeEnabled, op)) {
         op.cacheHitNoCredential = true;
         recordCacheTier(cached.tier);
         log("hit", source, { tier: cached.tier });
-        if(cached.tier==="db")await writeHotMusicLink(key,cached.entry,remainingMusicLinkTtl(cached.entry,ttl));
-         return { response: cached.entry, hit: true, probed: probeEnabled };
+        if (cached.tier === "db") await writeHotMusicLink(key, cached.entry, remainingMusicLinkTtl(cached.entry, ttl), { epoch: options?.epoch, revision: startRevision });
+        return { response: cached.entry, hit: true, probed: probeEnabled };
       }
       const lockStart=Date.now();
       return withMusicLinkRefreshLock(key, async () => {
@@ -249,8 +219,9 @@ export async function executeMusicLink(request: MusicLinkRequest, purpose: LinkP
           if(trustedMusicMediaUrl(updated.entry.mediaUrl,source)) op.url=loggedMediaUrl(source,updated.entry.mediaUrl);
           if (await probeEntry(source, updated.entry, probeEnabled, op)) {
             await assertMusicLinkRefreshLease();
+            if (process.env.SERVER_ROLE === "master") await assertControl(options?.epoch);
             op.cacheHitNoCredential = true;
-            if(updated.tier==="db")await writeHotMusicLink(key,updated.entry,remainingMusicLinkTtl(updated.entry,ttl));
+            if (updated.tier === "db") await writeHotMusicLink(key, updated.entry, remainingMusicLinkTtl(updated.entry, ttl), { epoch: options?.epoch, revision: startRevision });
             recordCacheTier(updated.tier); return { response: updated.entry, hit: true, probed: probeEnabled };
           }
         }
@@ -262,22 +233,24 @@ export async function executeMusicLink(request: MusicLinkRequest, purpose: LinkP
         }
         recordCacheTier("origin");
         op.cacheStatus="origin"; op.url=null; op.errorStage="upstream"; op.errorCode=null;
-        const upstreamStart=Date.now();
-        let activeTarget = target;
         let qqContext: { expectedMid: string; qualityValue: string } | undefined;
         let qqParsedExpiry: number | undefined;
-        if (source === "qq") {
-          const enriched = await enrichQqRequest(request, bootstrap, signing!, op);
-          const qualityValue = enriched.value || "standard";
-          qqContext = { expectedMid: enriched.id, qualityValue };
-          activeTarget = buildMusicLinkTarget(enriched, bootstrap);
+        let rawReply: MusicLinkResponse;
+        if (audioFile) {
+          rawReply = { status: 200, body: await createPublicPlayUrl(request.id, audioFile) };
+          op.captureResponse(loggedLinkBody(source, rawReply.rawBody ?? rawReply.body), "");
+          op.add("upstream", { status: rawReply.status, durationMs: 0, credentialId: null, host: null });
+        } else {
+          const origin = options?.fetchOrigin
+            ? await options.fetchOrigin(request, op)
+            : await executeOriginMusicLink(request, { purpose });
+          mergeOriginTrace(op, origin.events, origin.credentialIds);
+          rawReply = origin.response;
+          qqContext = origin.qqContext;
+          if (origin.requestUrl) requestUrl = origin.requestUrl;
+          op.captureResponse(loggedLinkBody(source, rawReply.rawBody ?? rawReply.body), requestUrl);
         }
-        const rawReply: MusicLinkResponse = audioFile
-          ? { status: 200, body: await createPublicPlayUrl(request.id, audioFile) }
-          : await fetchLink(activeTarget!, qqContext);
-        op.captureResponse(loggedLinkBody(source, rawReply.rawBody ?? rawReply.body), audioFile ? "" : requestUrl);
-        op.add("upstream",{status:rawReply.status,durationMs:Date.now()-upstreamStart,credentialId:rawReply.credentialId??null,host:activeTarget?.url.hostname??null});
-        let { contributionUsage, completeCredentialAttempt, rawBody: _rawBody, ...response }: MusicLinkResponse = rawReply;
+        let { contributionUsage, completeCredentialAttempt: _complete, deferredCredentialAttempt: _deferred, rawBody: _rawBody, ...response }: MusicLinkResponse = rawReply;
         let credentialSuccess = false;
         try {
         if (source === "qq" && qqContext) {
@@ -320,6 +293,7 @@ export async function executeMusicLink(request: MusicLinkRequest, purpose: LinkP
         if (shouldProbe && !await probeEntry(source, entry, probeEnabled, op)) throw new MusicLinkError(502, "音源未返回可访问的链接");
         if (!shouldProbe) op.add("media_probe",{status:"skipped",reason:source==="qq"?"qq_disabled":probeEnabled?"not_required":"disabled"});
         await assertMusicLinkRefreshLease();
+        if (process.env.SERVER_ROLE === "master") await assertControl(options?.epoch);
         if (contribution && contributionUsage && request.value !== "preview" &&
             fullMusicMediaUrl(source, response.body, mediaUrl, contribution.durationMs)) {
           const db = getAppDb();
@@ -335,13 +309,14 @@ export async function executeMusicLink(request: MusicLinkRequest, purpose: LinkP
         }
         op.errorStage=null; op.errorCode=null;
         await assertMusicLinkRefreshLease();
-        if (usePersistent) await persistent("write", () => writePersistentMusicLink(key, entry,assertMusicLinkRefreshLease));
-        await writeHotMusicLink(key, entry, remainingMusicLinkTtl(entry, ttl));
+        if (process.env.SERVER_ROLE === "master") await assertControl(options?.epoch);
+        if (usePersistent) await persistent("write", () => writePersistentMusicLink(key, entry, assertMusicLinkRefreshLease));
+        await writeHotMusicLink(key, entry, remainingMusicLinkTtl(entry, ttl), { epoch: options?.epoch, revision: startRevision });
         op.add("cache_write",{status:"attempted",persistent:usePersistent});
         credentialSuccess = response.status === 200;
         return { response, hit: false, probed: shouldProbe && probeEnabled };
         } finally {
-          await completeCredentialAttempt?.(credentialSuccess);
+          await finalizeCredentialAttempt(rawReply, credentialSuccess);
         }
       });
     },op,(shared,joined)=>trace?.operation(shared,key,joined));

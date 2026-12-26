@@ -144,12 +144,14 @@ class KgRepository @Inject constructor(
         }
     }
 
-    suspend fun getTopCardSongs(cardId: Int): Result<TopCardData> {
+    suspend fun getTopCardSongs(cardId: Int, bypassCache: Boolean = false): Result<TopCardData> {
         return try {
             check(MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAY))
             val ticket = configManager.musicApiRouteTicket()
             val decision = MusicApiRoutePolicy.decide(ticket, "kg", MusicApiOperation.HOME)
-            val anonymousPublic = cardId in 3..5
+            val anonymousPublic = cardId in 3..5 && !bypassCache
+            val ts = if (bypassCache) System.currentTimeMillis() else null
+            val bypassHeader = if (bypassCache) "1" else null
             val response = if (anonymousPublic) {
                 logMusicApiRoute(ticket, "kg", MusicApiOperation.HOME, decision.route)
                 val result = if (decision.route == MusicApiRoute.DIRECT) native.kgPublicTopCard(cardId)
@@ -158,9 +160,9 @@ class KgRepository @Inject constructor(
                 result
             } else cookieFirst(
                 operationName = "kg top/card",
-                cookieCall = { cookieRepository.getTopCard(cardId) },
+                cookieCall = { cookieRepository.getTopCard(cardId, timestamp = ts) },
                 isValid = { it.errorCode == 0 && it.status == 1 && it.data != null },
-                anonymousCall = { api.getTopCard(cardId = cardId) },
+                anonymousCall = { api.getTopCard(cardId = cardId, timestamp = ts, bypassCache = bypassHeader) },
             )
             val data = response.data
             if (response.errorCode != 0 || response.status != 1 || data == null) {

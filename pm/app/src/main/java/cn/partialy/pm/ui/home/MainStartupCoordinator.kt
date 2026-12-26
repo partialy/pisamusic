@@ -457,8 +457,10 @@ class MainStartupCoordinator(
 
     private suspend fun presentUpdateIfNewer(updateInfo: UpdateInfo): Boolean {
         val localVersion = activity.packageManager.getPackageInfo(activity.packageName, 0).versionName.orEmpty()
+        val serverVersion = updateInfo.latestVersion?.trim().orEmpty()
         val shouldPromptUpdate = !BuildConfig.DEBUG &&
-            AppVersionComparator.isServerVersionNewer(localVersion, updateInfo.latestVersion)
+            serverVersion.isNotEmpty() &&
+            AppVersionComparator.isServerVersionNewer(localVersion, serverVersion)
         if (!shouldPromptUpdate) return true
         return awaitUpdateSheet(updateInfo)
     }
@@ -471,8 +473,8 @@ class MainStartupCoordinator(
             }
 
             fun presentSheet(info: UpdateInfo) {
-                latestDownloadUrl = info.downloadUrl
-                latestOfficialUrl = info.officialUrl
+                latestDownloadUrl = info.downloadUrl.orEmpty()
+                latestOfficialUrl = info.officialUrl.orEmpty()
                 updateSheetHandle?.dismiss()
                 val handle = SplashActionBottomSheet.showUpdate(
                     activity = activity,
@@ -482,7 +484,13 @@ class MainStartupCoordinator(
                     forceUpdate = info.forceUpdate,
                     appName = info.appName,
                     appIconUrl = info.appIconUrl,
-                    previewImages = info.previewImages,
+                    previewImages = info.safePreviewImages(),
+                    skipButtonText = info.skipButtonText,
+                    skipButtonColor = info.skipButtonColor,
+                    updateButtonText = info.updateButtonText,
+                    updateButtonColor = info.updateButtonColor,
+                    backupButtonText = info.backupButtonText,
+                    backupButtonColor = info.backupButtonColor,
                     backupDownloadAvailable = info.hasBackupDownload(),
                     onUpdateClick = {
                         appUpdateInstaller.startDownload(latestDownloadUrl)
@@ -508,8 +516,10 @@ class MainStartupCoordinator(
                                 onSuccess = { latest ->
                                     val localVersion = activity.packageManager
                                         .getPackageInfo(activity.packageName, 0).versionName.orEmpty()
+                                    val latestVer = latest.latestVersion?.trim().orEmpty()
                                     val stillNewer = !BuildConfig.DEBUG &&
-                                        AppVersionComparator.isServerVersionNewer(localVersion, latest.latestVersion)
+                                        latestVer.isNotEmpty() &&
+                                        AppVersionComparator.isServerVersionNewer(localVersion, latestVer)
                                     if (stillNewer && latest.forceUpdate) {
                                         presentSheet(latest.copy(forceUpdate = true))
                                         return@fold

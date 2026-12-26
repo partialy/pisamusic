@@ -158,6 +158,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
     private var skipFeatureGuideForLaunchAction = false
     private var isDrawerActive = false
 
+    private lateinit var roamBackCallback: OnBackPressedCallback
     private lateinit var drawerBackCallback: OnBackPressedCallback
 
     private var drawerContentBinding: MainDrawerContentBinding? = null
@@ -171,6 +172,11 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
     private var localModeReason: String? = null
     private var reconnectInProgress = false
     private var currentTopLevelDestination = MainTopLevelDestination.HOME
+    private var lastNonRoamDestination = MainTopLevelDestination.HOME
+    private var topLevelPrewarmScheduled = false
+    private var topLevelPrewarmRunnable: Runnable? = null
+    private var topLevelPrewarmIdleHandler: android.os.MessageQueue.IdleHandler? = null
+    private val pendingPrewarmDestinations = ArrayDeque<MainTopLevelDestination>()
 
     private val drawerScanLauncher = registerForActivityResult(ScanContract()) { result ->
         val contents = result.contents
@@ -188,6 +194,9 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         currentTopLevelDestination = MainTopLevelDestination.restore(
             savedInstanceState?.getString(STATE_TOP_LEVEL_DESTINATION),
         )
+        lastNonRoamDestination = MainTopLevelDestination.restoreNonRoam(
+            savedInstanceState?.getString(STATE_LAST_NON_ROAM_DESTINATION),
+        )
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         bottomChromeController = MainBottomChromeController(
@@ -196,16 +205,50 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             isPageTransitionActive = { miniPlayerPage?.isTransitionActive == true },
             onStructureChanged = { miniPlayerPage?.prepareNavigation() },
         ).apply {
+            onRoamBackClick = { exitRoamContent(animate = true) }
             attach()
         }
         topLevelPageTransition = cn.partialy.pm.ui.home.TopLevelPageTransitionController(
             containers = mapOf(
                 MainTopLevelDestination.HOME to binding.homeRefreshedContainer,
+                MainTopLevelDestination.FM to binding.fmContainer,
+                MainTopLevelDestination.ROAM to binding.roamContainer,
                 MainTopLevelDestination.DISCOVER to binding.discoverContainer,
                 MainTopLevelDestination.MINE to binding.mineContainer,
             ),
             hostContainer = binding.mainContentBackdrop,
             onFrameChanged = { bottomChromeController.notifyBottomChromeBackdropChanged() },
+            onRoamMorphChanged = { progress -> bottomChromeController.setRoamMorphProgress(progress) },
+            onRoamForegroundChanged = { active ->
+                (supportFragmentManager.findFragmentById(R.id.roamContainer) as? cn.partialy.pm.ui.roam.RoamHostFragment)
+                    ?.onRoamForegroundChanged(active)
+            },
+            roamTransitionLayersProvider = {
+                (supportFragmentManager.findFragmentById(R.id.roamContainer) as? cn.partialy.pm.ui.roam.RoamHostFragment)
+                    ?.transitionLayers()
+            },
+            onTransitionSettled = { destination ->
+                if (destination == currentTopLevelDestination &&
+                    lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                ) {
+                    when (destination) {
+                        MainTopLevelDestination.FM -> {
+                            (supportFragmentManager.findFragmentById(R.id.fmContainer) as? cn.partialy.pm.ui.home.fm.FmHostFragment)
+                                ?.onFmForegroundChanged(true)
+                        }
+                        MainTopLevelDestination.DISCOVER -> {
+                            (supportFragmentManager.findFragmentById(R.id.discoverContainer) as? DiscoverNativeFragment)
+                                ?.onDiscoverForegroundChanged(true)
+                        }
+                        MainTopLevelDestination.MINE -> {
+                            (supportFragmentManager.findFragmentById(R.id.mineContainer) as? MineRefreshedFragment)
+                                ?.onMineForegroundChanged(true)
+                        }
+                        else -> Unit
+                    }
+                }
+                warmUpOffscreenTabsFor(destination)
+            },
         )
         applyTopLevelContainerVisibility(currentTopLevelDestination, animate = false)
         super.onCreate(savedInstanceState)
@@ -300,6 +343,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString(STATE_TOP_LEVEL_DESTINATION, currentTopLevelDestination.savedValue)
+        outState.putString(STATE_LAST_NON_ROAM_DESTINATION, lastNonRoamDestination.savedValue)
         outState.putBoolean(STATE_STARTUP_NOTICES_FINISHED, startupNoticesFinished)
         super.onSaveInstanceState(outState)
     }
@@ -377,6 +421,12 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
                 showHomeContent()
                 request.homeTab?.let { selectHomeTab(it, true) }
             }
+            MainTopLevelDestination.FM -> {
+                showFmContent(animate = true, tab = request.fmTab)
+            }
+            MainTopLevelDestination.ROAM -> {
+                showRoamContent(animate = true, tab = request.roamTab)
+            }
             MainTopLevelDestination.DISCOVER -> {
                 val tab = if (!request.faqId.isNullOrBlank() || request.faqSheet != null) {
                     DiscoverNativeFragment.TAB_FAQ
@@ -411,6 +461,16 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
     }
 
     private fun setupDrawerBackCallbackIfNeeded() {
+        if (!::roamBackCallback.isInitialized) {
+            roamBackCallback = object : OnBackPressedCallback(currentTopLevelDestination == MainTopLevelDestination.ROAM) {
+                override fun handleOnBackPressed() {
+                    val handled = (supportFragmentManager.findFragmentById(R.id.roamContainer) as? cn.partialy.pm.ui.roam.RoamHostFragment)
+                        ?.handleBackPressed() == true
+                    if (!handled) exitRoamContent(animate = true)
+                }
+            }
+            onBackPressedDispatcher.addCallback(this, roamBackCallback)
+        }
         if (::drawerBackCallback.isInitialized) return
         drawerBackCallback = object : OnBackPressedCallback(false) {
             override fun handleOnBackPressed() {
@@ -422,7 +482,6 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
 
     internal fun openSearchFromHome() {
         SearchActivity.start(this)
-        selectBottomNavigation(R.id.navSearchContainer)
     }
 
     private fun ensureHomeMountedForCurrentLayoutMode() {
@@ -457,9 +516,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         }
         attachClassicBottomNavTab(binding.navSearchContainer) {
             if (miniPlayerPage?.prepareNavigation() == false) return@attachClassicBottomNavTab
-            showHomeContent(animate = false)
-            selectBottomNavigation(R.id.navSearchContainer)
-            SearchActivity.start(this)
+            showFmContent(animate = true)
         }
         attachClassicBottomNavTab(binding.navNoteContainer) {
             if (miniPlayerPage?.prepareNavigation() == false) return@attachClassicBottomNavTab
@@ -478,11 +535,9 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
                         selectHomeTab(0, smoothScroll = alreadyHome)
                     }
                 }
-                cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab.SEARCH -> {
+                cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab.FM -> {
                     if (miniPlayerPage?.prepareNavigation() != false) {
-                        showHomeContent(animate = false)
-                        selectBottomNavigation(R.id.navSearchContainer)
-                        SearchActivity.start(this)
+                        showFmContent(animate = true)
                     }
                 }
                 cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab.DISCOVER -> {
@@ -499,6 +554,8 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         }
         binding.floatingNavView.onTabSelected = handleFloatingTabSelected
         binding.leftNavRailView.onTabSelected = handleFloatingTabSelected
+        binding.floatingNavView.onRoamBackClick = { exitRoamContent(animate = true) }
+        binding.leftNavRailView.onRoamBackClick = { exitRoamContent(animate = true) }
         binding.floatingNavView.onToggleMiniPlayer = {
             if (miniPlayerPage?.prepareNavigation() != false) {
                 bottomChromeController.toggleMiniPlayer()
@@ -520,6 +577,8 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         }
         when (currentTopLevelDestination) {
             MainTopLevelDestination.HOME -> showHomeContent(animate = false)
+            MainTopLevelDestination.FM -> showFmContent(animate = false)
+            MainTopLevelDestination.ROAM -> showRoamContent(animate = false)
             MainTopLevelDestination.DISCOVER -> showDiscoverContent(animate = false)
             MainTopLevelDestination.MINE -> showMineContent(animate = false)
         }
@@ -607,6 +666,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
     }
 
     private fun tryShowBottomNavGuideIfReady() {
+        if (currentTopLevelDestination == MainTopLevelDestination.ROAM) return
         cn.partialy.pm.ui.home.BottomNavFeatureGuide.tryShow(
             activity = this,
             floatingNavView = binding.floatingNavView,
@@ -625,10 +685,96 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         )
     }
 
+    private fun showFmContent(
+        animate: Boolean = true,
+        tab: Int? = null,
+    ): cn.partialy.pm.ui.home.fm.FmHostFragment? {
+        val changed = currentTopLevelDestination != MainTopLevelDestination.FM
+        if (changed) cn.partialy.pm.ui.insets.PmImeActions.hide(this, clearFocus = true)
+        currentTopLevelDestination = MainTopLevelDestination.FM
+        lastNonRoamDestination = MainTopLevelDestination.FM
+        if (::roamBackCallback.isInitialized) roamBackCallback.isEnabled = false
+        selectBottomNavigation(R.id.navSearchContainer)
+
+        var fmFragment =
+            supportFragmentManager.findFragmentById(R.id.fmContainer) as? cn.partialy.pm.ui.home.fm.FmHostFragment
+        if (fmFragment == null) {
+            val fragment = cn.partialy.pm.ui.home.fm.FmHostFragment()
+            tab?.let { fragment.selectTab(it, smoothScroll = false) }
+            supportFragmentManager.beginTransaction()
+                .replace(R.id.fmContainer, fragment)
+                .commitNowAllowingStateLoss()
+            fmFragment =
+                supportFragmentManager.findFragmentById(R.id.fmContainer) as? cn.partialy.pm.ui.home.fm.FmHostFragment
+        } else {
+            promoteTopLevelFragmentToResumed(fmFragment)
+            if (tab != null) {
+                fmFragment.selectTab(tab, smoothScroll = false)
+            }
+        }
+        applyHomeTabSystemBarAppearance()
+        applyTopLevelContainerVisibility(MainTopLevelDestination.FM, animate = animate)
+        fmFragment?.applyHeaderAppearanceSettings()
+        return fmFragment
+    }
+
+    private fun showRoamContent(
+        animate: Boolean = true,
+        tab: Int? = null,
+    ): cn.partialy.pm.ui.roam.RoamHostFragment? {
+        val changed = currentTopLevelDestination != MainTopLevelDestination.ROAM
+        if (changed) {
+            lastNonRoamDestination = MainTopLevelDestination.nextLastNonRoam(
+                current = currentTopLevelDestination,
+                previousLastNonRoam = lastNonRoamDestination,
+            )
+            cn.partialy.pm.ui.insets.PmImeActions.hide(this, clearFocus = true)
+        }
+        currentTopLevelDestination = MainTopLevelDestination.ROAM
+
+        var roamFragment =
+            supportFragmentManager.findFragmentById(R.id.roamContainer) as? cn.partialy.pm.ui.roam.RoamHostFragment
+        if (roamFragment == null) {
+            val fragment = cn.partialy.pm.ui.roam.RoamHostFragment()
+            tab?.let { fragment.selectTab(it, smoothScroll = false) }
+            supportFragmentManager.beginTransaction()
+                .replace(R.id.roamContainer, fragment)
+                .commitNowAllowingStateLoss()
+            roamFragment =
+                supportFragmentManager.findFragmentById(R.id.roamContainer) as? cn.partialy.pm.ui.roam.RoamHostFragment
+        } else if (tab != null) {
+            roamFragment.selectTab(tab, smoothScroll = false)
+        }
+
+        applyRoamSystemBarAppearance()
+        if (::roamBackCallback.isInitialized) roamBackCallback.isEnabled = true
+        applyTopLevelContainerVisibility(MainTopLevelDestination.ROAM, animate = animate)
+        return roamFragment
+    }
+
+    internal fun exitRoamContent(animate: Boolean = true) {
+        if (currentTopLevelDestination != MainTopLevelDestination.ROAM) return
+        if (::roamBackCallback.isInitialized) roamBackCallback.isEnabled = false
+        when (lastNonRoamDestination) {
+            MainTopLevelDestination.FM -> showFmContent(animate = animate)
+            MainTopLevelDestination.DISCOVER -> showDiscoverContent(animate = animate)
+            MainTopLevelDestination.MINE -> showMineContent(animate = animate)
+            else -> showHomeContent(animate = animate)
+        }
+    }
+
+    private fun applyRoamSystemBarAppearance() {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.isAppearanceLightStatusBars = false
+        controller.isAppearanceLightNavigationBars = false
+    }
+
     private fun showHomeContent(animate: Boolean = true) {
         val changed = currentTopLevelDestination != MainTopLevelDestination.HOME
         if (changed) cn.partialy.pm.ui.insets.PmImeActions.hide(this, clearFocus = true)
         currentTopLevelDestination = MainTopLevelDestination.HOME
+        lastNonRoamDestination = MainTopLevelDestination.HOME
+        if (::roamBackCallback.isInitialized) roamBackCallback.isEnabled = false
         selectBottomNavigation(R.id.navHomeContainer)
         applyHomeTabSystemBarAppearance()
         applyTopLevelContainerVisibility(currentTopLevelDestination, animate = animate)
@@ -655,25 +801,30 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         val changed = currentTopLevelDestination != MainTopLevelDestination.MINE
         if (changed) cn.partialy.pm.ui.insets.PmImeActions.hide(this, clearFocus = true)
         currentTopLevelDestination = MainTopLevelDestination.MINE
+        lastNonRoamDestination = MainTopLevelDestination.MINE
+        if (::roamBackCallback.isInitialized) roamBackCallback.isEnabled = false
         selectBottomNavigation(R.id.navMineContainer)
 
-        val mineHost = ensureMineFragmentForCurrentLayoutMode()
+        val (mineHost, justResumed) = ensureMineFragmentForCurrentLayoutMode()
         applyTopLevelContainerVisibility(currentTopLevelDestination, animate = animate)
-        mineHost?.refreshProfileBackground()
-        mineHost?.refreshAccountHeader()
-        mineHost?.restoreSystemBarStyleForCurrentHeader()
+        if (!justResumed) {
+            mineHost?.refreshProfileBackground()
+            mineHost?.refreshAccountHeader()
+            mineHost?.restoreSystemBarStyleForCurrentHeader()
+        }
         return mineHost
     }
 
-    private fun ensureMineFragmentForCurrentLayoutMode(): MinePageHost? {
+    private fun ensureMineFragmentForCurrentLayoutMode(): Pair<MinePageHost?, Boolean> {
         val existing = supportFragmentManager.findFragmentById(R.id.mineContainer)
         if (existing is MineRefreshedFragment) {
-            return existing
+            val promoted = promoteTopLevelFragmentToResumed(existing)
+            return existing to promoted
         }
         supportFragmentManager.beginTransaction()
             .replace(R.id.mineContainer, MineRefreshedFragment())
             .commitNowAllowingStateLoss()
-        return supportFragmentManager.findFragmentById(R.id.mineContainer) as? MinePageHost
+        return (supportFragmentManager.findFragmentById(R.id.mineContainer) as? MinePageHost) to true
     }
 
     private fun showDiscoverContent(
@@ -683,10 +834,13 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         val changed = currentTopLevelDestination != MainTopLevelDestination.DISCOVER
         if (changed) cn.partialy.pm.ui.insets.PmImeActions.hide(this, clearFocus = true)
         currentTopLevelDestination = MainTopLevelDestination.DISCOVER
+        lastNonRoamDestination = MainTopLevelDestination.DISCOVER
+        if (::roamBackCallback.isInitialized) roamBackCallback.isEnabled = false
         selectBottomNavigation(R.id.navNoteContainer)
 
         var discoverFragment =
             supportFragmentManager.findFragmentById(R.id.discoverContainer) as? DiscoverNativeFragment
+        val justResumed: Boolean
         if (discoverFragment == null) {
             val fragment = DiscoverNativeFragment()
             tab?.let { fragment.selectTab(it, smoothScroll = false) }
@@ -695,20 +849,169 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
                 .commitNowAllowingStateLoss()
             discoverFragment =
                 supportFragmentManager.findFragmentById(R.id.discoverContainer) as? DiscoverNativeFragment
-        } else if (tab != null) {
-            discoverFragment.selectTab(tab, smoothScroll = false)
+            justResumed = true
+        } else {
+            justResumed = promoteTopLevelFragmentToResumed(discoverFragment)
+            if (tab != null) {
+                discoverFragment.selectTab(tab, smoothScroll = false)
+            }
         }
         applyTopLevelContainerVisibility(currentTopLevelDestination, animate = animate)
-        discoverFragment?.applyAppearanceSettings()
+        if (!justResumed) {
+            discoverFragment?.applyAppearanceSettings()
+        }
         return discoverFragment
+    }
+
+    private fun promoteTopLevelFragmentToResumed(fragment: androidx.fragment.app.Fragment): Boolean {
+        if (fragment.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return false
+        supportFragmentManager.beginTransaction()
+            .setMaxLifecycle(fragment, Lifecycle.State.RESUMED)
+            .commitNowAllowingStateLoss()
+        return true
+    }
+
+    private fun warmUpOffscreenTabsFor(destination: MainTopLevelDestination) {
+        when (destination) {
+            MainTopLevelDestination.HOME -> {
+                (supportFragmentManager.findFragmentById(R.id.homeRefreshedContainer) as? HomeRefreshedFragment)
+                    ?.warmUpOffscreenTabsIfNeeded()
+            }
+            MainTopLevelDestination.FM -> {
+                (supportFragmentManager.findFragmentById(R.id.fmContainer) as? cn.partialy.pm.ui.home.fm.FmHostFragment)
+                    ?.warmUpOffscreenTabsIfNeeded()
+            }
+            MainTopLevelDestination.DISCOVER -> {
+                (supportFragmentManager.findFragmentById(R.id.discoverContainer) as? DiscoverNativeFragment)
+                    ?.warmUpOffscreenTabsIfNeeded()
+            }
+            MainTopLevelDestination.MINE -> {
+                (supportFragmentManager.findFragmentById(R.id.mineContainer) as? MineRefreshedFragment)
+                    ?.warmUpOffscreenTabsIfNeeded()
+            }
+            else -> Unit
+        }
+    }
+
+    private fun scheduleTopLevelPrewarmIfNeeded() {
+        if (topLevelPrewarmScheduled || isFinishing || isDestroyed) return
+        topLevelPrewarmScheduled = true
+        pendingPrewarmDestinations.clear()
+        listOf(
+            MainTopLevelDestination.FM,
+            MainTopLevelDestination.DISCOVER,
+            MainTopLevelDestination.MINE,
+        ).forEach { dest ->
+            if (dest != currentTopLevelDestination) {
+                pendingPrewarmDestinations.addLast(dest)
+            }
+        }
+        if (pendingPrewarmDestinations.isEmpty()) return
+        scheduleNextTopLevelPrewarmStep(delayMs = TOP_LEVEL_PREWARM_INITIAL_DELAY_MS)
+    }
+
+    private fun scheduleNextTopLevelPrewarmStep(delayMs: Long) {
+        cancelPendingTopLevelPrewarmCallbacks()
+        if (pendingPrewarmDestinations.isEmpty() || isFinishing || isDestroyed) return
+        val runnable = Runnable {
+            topLevelPrewarmRunnable = null
+            if (isFinishing || isDestroyed || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return@Runnable
+            val idleHandler = android.os.MessageQueue.IdleHandler {
+                topLevelPrewarmIdleHandler = null
+                performOneTopLevelPrewarmStep()
+                false
+            }
+            topLevelPrewarmIdleHandler = idleHandler
+            android.os.Looper.myQueue().addIdleHandler(idleHandler)
+        }
+        topLevelPrewarmRunnable = runnable
+        binding.root.postDelayed(runnable, delayMs)
+    }
+
+    private fun performOneTopLevelPrewarmStep() {
+        if (isFinishing || isDestroyed || supportFragmentManager.isStateSaved) return
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+        if (topLevelPageTransition.isTransitionRunning) {
+            scheduleNextTopLevelPrewarmStep(delayMs = TOP_LEVEL_PREWARM_STEP_DELAY_MS)
+            return
+        }
+        val next = pendingPrewarmDestinations.removeFirstOrNull() ?: return
+        when (next) {
+            MainTopLevelDestination.FM -> {
+                if (supportFragmentManager.findFragmentById(R.id.fmContainer) == null) {
+                    val fragment = cn.partialy.pm.ui.home.fm.FmHostFragment()
+                    supportFragmentManager.beginTransaction()
+                        .add(R.id.fmContainer, fragment)
+                        .setMaxLifecycle(fragment, Lifecycle.State.STARTED)
+                        .commitNowAllowingStateLoss()
+                }
+            }
+            MainTopLevelDestination.DISCOVER -> {
+                if (supportFragmentManager.findFragmentById(R.id.discoverContainer) == null) {
+                    val fragment = DiscoverNativeFragment()
+                    supportFragmentManager.beginTransaction()
+                        .add(R.id.discoverContainer, fragment)
+                        .setMaxLifecycle(fragment, Lifecycle.State.STARTED)
+                        .commitNowAllowingStateLoss()
+                }
+            }
+            MainTopLevelDestination.MINE -> {
+                if (supportFragmentManager.findFragmentById(R.id.mineContainer) == null) {
+                    val fragment = MineRefreshedFragment()
+                    supportFragmentManager.beginTransaction()
+                        .add(R.id.mineContainer, fragment)
+                        .setMaxLifecycle(fragment, Lifecycle.State.STARTED)
+                        .commitNowAllowingStateLoss()
+                }
+            }
+            else -> Unit
+        }
+        if (pendingPrewarmDestinations.isNotEmpty()) {
+            scheduleNextTopLevelPrewarmStep(delayMs = TOP_LEVEL_PREWARM_STEP_DELAY_MS)
+        } else if (currentTopLevelDestination == MainTopLevelDestination.HOME) {
+            warmUpOffscreenTabsFor(MainTopLevelDestination.HOME)
+        }
+    }
+
+    private fun cancelPendingTopLevelPrewarmCallbacks() {
+        topLevelPrewarmRunnable?.let { binding.root.removeCallbacks(it) }
+        topLevelPrewarmRunnable = null
+        topLevelPrewarmIdleHandler?.let { android.os.Looper.myQueue().removeIdleHandler(it) }
+        topLevelPrewarmIdleHandler = null
     }
 
     private fun applyTopLevelContainerVisibility(
         destination: MainTopLevelDestination,
         animate: Boolean = false,
     ) {
+        val fmFragment =
+            supportFragmentManager.findFragmentById(R.id.fmContainer) as? cn.partialy.pm.ui.home.fm.FmHostFragment
+        val discoverFragment =
+            supportFragmentManager.findFragmentById(R.id.discoverContainer) as? DiscoverNativeFragment
+        val mineFragment =
+            supportFragmentManager.findFragmentById(R.id.mineContainer) as? MineRefreshedFragment
+        if (destination != MainTopLevelDestination.FM) {
+            fmFragment?.onFmForegroundChanged(false)
+        }
+        if (destination != MainTopLevelDestination.DISCOVER) {
+            discoverFragment?.onDiscoverForegroundChanged(false)
+        }
+        if (destination != MainTopLevelDestination.MINE) {
+            mineFragment?.onMineForegroundChanged(false)
+        }
         topLevelPageTransition.show(destination, animate = animate)
-        bottomChromeController.sync(isDiscoverActive = destination == MainTopLevelDestination.DISCOVER)
+        if (!topLevelPageTransition.isTransitionRunning) {
+            when (destination) {
+                MainTopLevelDestination.FM -> fmFragment?.onFmForegroundChanged(true)
+                MainTopLevelDestination.DISCOVER -> discoverFragment?.onDiscoverForegroundChanged(true)
+                MainTopLevelDestination.MINE -> mineFragment?.onMineForegroundChanged(true)
+                else -> Unit
+            }
+        }
+        bottomChromeController.sync(
+            isDiscoverActive = destination == MainTopLevelDestination.DISCOVER,
+            force = false,
+        )
     }
 
     fun isMineContentActive(): Boolean =
@@ -754,6 +1057,17 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
                     ),
                 )
             }
+        } else if (currentTopLevelDestination == MainTopLevelDestination.FM) {
+            val fm =
+                supportFragmentManager.findFragmentById(R.id.fmContainer) as? cn.partialy.pm.ui.home.fm.FmHostFragment
+            fm?.transitionHeaderViews()?.forEach { view ->
+                list.add(
+                    MiniPlayerPageTransition.CompanionTarget(
+                        view,
+                        MiniPlayerPageTransition.CompanionTarget.Direction.UP,
+                    ),
+                )
+            }
         } else if (currentTopLevelDestination == MainTopLevelDestination.DISCOVER) {
             val discover =
                 supportFragmentManager.findFragmentById(R.id.discoverContainer) as? DiscoverNativeFragment
@@ -791,6 +1105,26 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             ?.applyAppearanceSettings()
         bottomChromeController.sync(isDiscoverActive = isDiscoverContentActive())
         bottomChromeController.onHostResume()
+        if (currentTopLevelDestination == MainTopLevelDestination.FM) {
+            applyHomeTabSystemBarAppearance()
+            (supportFragmentManager.findFragmentById(R.id.fmContainer) as? cn.partialy.pm.ui.home.fm.FmHostFragment)?.let {
+                it.applyHeaderAppearanceSettings()
+                it.onFmForegroundChanged(true)
+            }
+        }
+        if (currentTopLevelDestination == MainTopLevelDestination.DISCOVER) {
+            (supportFragmentManager.findFragmentById(R.id.discoverContainer) as? DiscoverNativeFragment)
+                ?.onDiscoverForegroundChanged(true)
+        }
+        if (currentTopLevelDestination == MainTopLevelDestination.MINE) {
+            (supportFragmentManager.findFragmentById(R.id.mineContainer) as? MineRefreshedFragment)
+                ?.onMineForegroundChanged(true)
+        }
+        if (currentTopLevelDestination == MainTopLevelDestination.ROAM) {
+            applyRoamSystemBarAppearance()
+            (supportFragmentManager.findFragmentById(R.id.roamContainer) as? cn.partialy.pm.ui.roam.RoamHostFragment)
+                ?.onRoamForegroundChanged(true)
+        }
         ViewCompat.requestApplyInsets(binding.root)
     }
 
@@ -807,18 +1141,37 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         if (hasFocus) {
             permissionGuide.refresh()
             tryShowBottomNavGuideIfReady()
+            scheduleTopLevelPrewarmIfNeeded()
         } else {
             permissionGuide.pause()
         }
     }
 
     override fun onPause() {
+        if (currentTopLevelDestination == MainTopLevelDestination.FM) {
+            (supportFragmentManager.findFragmentById(R.id.fmContainer) as? cn.partialy.pm.ui.home.fm.FmHostFragment)
+                ?.onFmForegroundChanged(false)
+        }
+        if (currentTopLevelDestination == MainTopLevelDestination.DISCOVER) {
+            (supportFragmentManager.findFragmentById(R.id.discoverContainer) as? DiscoverNativeFragment)
+                ?.onDiscoverForegroundChanged(false)
+        }
+        if (currentTopLevelDestination == MainTopLevelDestination.MINE) {
+            (supportFragmentManager.findFragmentById(R.id.mineContainer) as? MineRefreshedFragment)
+                ?.onMineForegroundChanged(false)
+        }
+        if (currentTopLevelDestination == MainTopLevelDestination.ROAM) {
+            (supportFragmentManager.findFragmentById(R.id.roamContainer) as? cn.partialy.pm.ui.roam.RoamHostFragment)
+                ?.onRoamForegroundChanged(false)
+        }
         bottomChromeController.onHostPause()
         permissionGuide.pause()
         super.onPause()
     }
 
     override fun onDestroy() {
+        cancelPendingTopLevelPrewarmCallbacks()
+        pendingPrewarmDestinations.clear()
         permissionGuide.release()
         topLevelPageTransition.release()
         bottomChromeController.release()
@@ -1216,7 +1569,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             label.paint.isFakeBoldText = isSelected
         }
         val floatingTab = when (selectedContainerId) {
-            R.id.navSearchContainer -> cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab.SEARCH
+            R.id.navSearchContainer -> cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab.FM
             R.id.navNoteContainer -> cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab.DISCOVER
             R.id.navMineContainer -> cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab.MINE
             else -> cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab.HOME
@@ -1287,6 +1640,13 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
 
     }
 
+    /** 从首页「随听空间」卡片进入随听空间。 */
+    internal fun openRoamFromHome() {
+        if (currentTopLevelDestination == MainTopLevelDestination.ROAM) return
+        if (miniPlayerPage?.prepareNavigation() == false) return
+        showRoamContent(animate = true)
+    }
+
     /** 从首页功能卡进入共享音乐空间。 */
     fun openHomeCloudTab() {
         showHomeContent()
@@ -1294,7 +1654,10 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
     }
 
     companion object {
+        private const val TOP_LEVEL_PREWARM_INITIAL_DELAY_MS = 450L
+        private const val TOP_LEVEL_PREWARM_STEP_DELAY_MS = 140L
         private const val STATE_TOP_LEVEL_DESTINATION = "main.top_level_destination"
+        private const val STATE_LAST_NON_ROAM_DESTINATION = "main.last_non_roam_destination"
         private const val STATE_STARTUP_NOTICES_FINISHED = "main.startup_notices_finished"
         const val EXTRA_SETTINGS_ACTION = "cn.partialy.pm.extra.SETTINGS_ACTION"
         private const val EXTRA_LOCAL_MODE_REASON = "cn.partialy.pm.extra.LOCAL_MODE_REASON"

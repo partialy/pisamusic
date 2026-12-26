@@ -144,10 +144,6 @@ object LogDisplayFormatter {
             json?.longOrNull("totalDurationMs")?.let { parts += "${it} ms" }
             return parts.joinToString(" · ").ifBlank { "换源记录" }
         }
-        if (item.title == "http_request") {
-            val location = listOfNotNull(payload?.stringOrNull("method"), payload?.stringOrNull("host"), payload?.stringOrNull("path"))
-            if (location.isNotEmpty()) parts += location.joinToString(" ")
-        }
         val outcome = outcomeLabel(json?.stringOrNull("outcome"))
         if (outcome.isNotBlank()) parts += outcome
         val httpStatus = payload?.intOrNull("status") ?: json?.intOrNull("responseCode")

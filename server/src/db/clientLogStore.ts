@@ -141,12 +141,30 @@ export function normalizeClientLogBatchInput(
       throw new ClientLogValidationError(`不支持的日志等级: ${level}`);
     }
     const payloadJson = sanitizePayloadJson(row.payloadJson);
+    const outcome = optStr(row.outcome, 32);
     let normalizedLevel = level;
     if (category === "network" && eventName === "http_request") {
-      const payload = JSON.parse(payloadJson || "{}") as { status?: unknown } | null;
+      const payload = JSON.parse(payloadJson || "{}") as {
+        status?: unknown;
+        businessCode?: unknown;
+        business_code?: unknown;
+        biz_code?: unknown;
+      } | null;
       const status = payload?.status;
-      normalizedLevel = typeof status === "number" && Number.isInteger(status) && status >= 400
-        ? "ERROR" : "INFO";
+      const bizCode = payload?.businessCode ?? payload?.business_code ?? payload?.biz_code;
+      const hasHttpError = typeof status === "number" && Number.isInteger(status) && status >= 400;
+      const hasBizError =
+        (typeof bizCode === "number" && Number.isFinite(bizCode) && bizCode !== 0 && bizCode !== 200) ||
+        (typeof bizCode === "string" && bizCode.trim() !== "" && bizCode.trim() !== "0" && bizCode.trim() !== "200");
+      const lowerOutcome = outcome?.toLowerCase() ?? "";
+      const isTransportOrExplicitError =
+        (level === "ERROR" || level === "FATAL") &&
+        (status === undefined ||
+          status === null ||
+          lowerOutcome === "transport_failed" ||
+          lowerOutcome === "failed" ||
+          lowerOutcome.startsWith("biz_"));
+      normalizedLevel = hasHttpError || hasBizError || isTransportOrExplicitError ? "ERROR" : "INFO";
     }
     return {
       eventId,
@@ -159,7 +177,7 @@ export function normalizeClientLogBatchInput(
       category,
       level: normalizedLevel,
       eventName,
-      outcome: optStr(row.outcome, 32),
+      outcome,
       source: optStr(row.source, 32),
       durationMs: typeof row.durationMs === "number" && Number.isFinite(row.durationMs) ? Math.floor(row.durationMs) : null,
       errorCode: optStr(row.errorCode, 64),

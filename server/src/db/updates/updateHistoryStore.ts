@@ -28,6 +28,8 @@ import {
   normalizePreviewImages,
   normalizeRelease,
   readAppConfig,
+  normalizeButtonText,
+  normalizeHexColor,
   replaceCurrentUpdate,
   replaceReleases,
   type AppUpdate,
@@ -47,6 +49,12 @@ export type UpdateHistoryItem = {
   appName?: string;
   appIconUrl?: string;
   previewImages?: string[];
+  skipButtonText?: string;
+  skipButtonColor?: string;
+  updateButtonText?: string;
+  updateButtonColor?: string;
+  backupButtonText?: string;
+  backupButtonColor?: string;
   releaseFileId?: string | null;
   releaseFile?: ReleaseFileInfo | null;
 };
@@ -324,6 +332,12 @@ export async function publishUpdate(
     appName: release.appName,
     appIconUrl: release.appIconUrl,
     previewImages: release.previewImages ?? [],
+    skipButtonText: release.skipButtonText,
+    skipButtonColor: release.skipButtonColor,
+    updateButtonText: release.updateButtonText,
+    updateButtonColor: release.updateButtonColor,
+    backupButtonText: release.backupButtonText,
+    backupButtonColor: release.backupButtonColor,
     releaseFileId: releaseFile?.id ?? null,
     releaseFile: releaseFile ? { ...releaseFile, historyId } : null,
   };
@@ -402,7 +416,9 @@ export async function updatePublishedUpdate(
     await tx.execute(
       `UPDATE update_history
        SET version = ?, update_time = ?, force_update = ?, download_url = ?, official_url = ?, update_content = ?,
-           release_file_id = ?, app_name = ?, app_icon_url = ?, preview_images_json = ?
+           release_file_id = ?, app_name = ?, app_icon_url = ?, preview_images_json = ?,
+           skip_button_text = ?, skip_button_color = ?, update_button_text = ?, update_button_color = ?,
+           backup_button_text = ?, backup_button_color = ?
        WHERE id = ?`,
       [
         release.latestVersion,
@@ -415,6 +431,12 @@ export async function updatePublishedUpdate(
         release.appName?.trim() || null,
         release.appIconUrl?.trim() || null,
         serializePreviewImagesJson(release.previewImages),
+        normalizeButtonText(release.skipButtonText) ?? null,
+        normalizeHexColor(release.skipButtonColor) ?? null,
+        normalizeButtonText(release.updateButtonText) ?? null,
+        normalizeHexColor(release.updateButtonColor) ?? null,
+        normalizeButtonText(release.backupButtonText) ?? null,
+        normalizeHexColor(release.backupButtonColor) ?? null,
         historyId,
       ],
     );
@@ -533,12 +555,16 @@ export async function insertUpdateHistory(db: DbTransaction, item: UpdateHistory
     db.dialect === "mysql"
       ? `INSERT INTO update_history (
           id, platform, version, update_time, force_update, download_url, official_url, update_content,
-          release_file_id, app_name, app_icon_url, preview_images_json, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE id = id`
+          release_file_id, app_name, app_icon_url, preview_images_json,
+          skip_button_text, skip_button_color, update_button_text, update_button_color,
+          backup_button_text, backup_button_color, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE id = id`
       : `INSERT OR IGNORE INTO update_history (
           id, platform, version, update_time, force_update, download_url, official_url, update_content,
-          release_file_id, app_name, app_icon_url, preview_images_json, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          release_file_id, app_name, app_icon_url, preview_images_json,
+          skip_button_text, skip_button_color, update_button_text, update_button_color,
+          backup_button_text, backup_button_color, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       item.id,
       item.platform,
@@ -552,6 +578,12 @@ export async function insertUpdateHistory(db: DbTransaction, item: UpdateHistory
       item.appName?.trim() || null,
       item.appIconUrl?.trim() || null,
       serializePreviewImagesJson(item.previewImages),
+      normalizeButtonText(item.skipButtonText) ?? null,
+      normalizeHexColor(item.skipButtonColor) ?? null,
+      normalizeButtonText(item.updateButtonText) ?? null,
+      normalizeHexColor(item.updateButtonColor) ?? null,
+      normalizeButtonText(item.backupButtonText) ?? null,
+      normalizeHexColor(item.backupButtonColor) ?? null,
       createdAt,
     ],
   );
@@ -592,6 +624,12 @@ export async function readUpdateHistory(db: DbTransaction = getAppDb()): Promise
     app_name?: string | null;
     app_icon_url?: string | null;
     preview_images_json?: string | null;
+    skip_button_text?: string | null;
+    skip_button_color?: string | null;
+    update_button_text?: string | null;
+    update_button_color?: string | null;
+    backup_button_text?: string | null;
+    backup_button_color?: string | null;
     file_id: string | null;
     usage_type: string | null;
     owner_type: string | null;
@@ -656,6 +694,12 @@ export async function readUpdateHistory(db: DbTransaction = getAppDb()): Promise
       appName: row.app_name?.trim() || undefined,
       appIconUrl: row.app_icon_url?.trim() || undefined,
       previewImages: parsePreviewImagesJson(row.preview_images_json),
+      skipButtonText: normalizeButtonText(row.skip_button_text),
+      skipButtonColor: normalizeHexColor(row.skip_button_color),
+      updateButtonText: normalizeButtonText(row.update_button_text),
+      updateButtonColor: normalizeHexColor(row.update_button_color),
+      backupButtonText: normalizeButtonText(row.backup_button_text),
+      backupButtonColor: normalizeHexColor(row.backup_button_color),
       releaseFileId: row.release_file_id ?? null,
       releaseFile: releaseFile ? { ...releaseFile, historyId: row.id } : null,
     };

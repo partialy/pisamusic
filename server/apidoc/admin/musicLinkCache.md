@@ -56,11 +56,11 @@
 | memoryCleanupIntervalSeconds | 60 | 1～3600 秒 |
 | redisSoftMaxEntries | 0 | 0～50000，0 不限制 |
 
-本地容量按 UTF-8 序列化 key + entry + 128 字节固定开销估算，不等同 V8 堆占用。过期清理不延长 TTL；缩容即时淘汰，关闭本地缓存即时清空。当前实例保存配置后即时生效，其他实例每 15 秒读取配置。Redis 优先读取，正常 miss 不回退本地；Redis 不可用才读取本地。Redis 软上限按每实例每 60 秒有界 SCAN 的近似计数和本地新增键更新，达到上限只允许更新已有键（XX），不强制删除；采样、并发或不可用时允许偏差，不能作为硬性全局容量约束。此配置不修改实例 maxmemory 或其他业务键。
+本地容量按 UTF-8 序列化 key + entry + 128 字节固定开销估算，不等同 V8 堆占用。过期清理不延长 TTL；缩容即时淘汰，关闭本地缓存即时清空并递增失效代次（拦截并发在途旧写入回填）。当前实例保存配置后即时生效，其他实例每 15 秒读取配置。主节点与单机统一采用 **L1 优先 → Redis → DB** 读取（Redis 命中自动回填 L1，写入时先写 Redis 成功再写 L1）；多机模式下 Redis 断连立即返回 503 且不读旧 L1、不无锁回源；单机无 Redis 或断连时保留本地兜底。从机（`worker`）强制禁用 L1，仅负责纯上游回源。Redis 软上限按每实例每 60 秒有界 SCAN 的近似计数和本地新增键更新，达到上限只允许更新已有键（XX），暂缓写入新键时不写 L1。此配置不修改实例 maxmemory 或其他业务键。
 
 ### GET /api/admin/music-sources/cache-runtime
 
-返回 memory、redis、generatedAt。memory 包含 size/capacity/enabled/valid/expired/estimatedBytes/maxEstimatedBytes/cleanupSeconds/instance（PID）、process（Node process.memoryUsage 字节值）及 counters（本进程累计过期/淘汰、Redis 命令/异常/超时/写入/暂缓写入、各层命中和回源尝试，重启归零）。实际共享取链任务计数不等同于原请求级持久化命中率。Redis 字段包含 configured/ready、keys/truncated/sampledAt、usedMemory/maxMemory/policy、sampledKeys/estimatedBytes、softMaxEntries/observedEntries。INFO MEMORY 为实例级、包含其他业务；业务前缀计数上限 5000，最多抽样 32 键估算占用，截断时仅代表扫描子集；缺失值为 null。Redis 采样最多每 60 秒更新。
+返回 memory、redis、generatedAt。memory 包含 size/capacity/enabled/role（`standalone`/`master`/`worker`）/disabledReason（`null`/`worker_role`/`policy_disabled`）/valid/expired/estimatedBytes/maxEstimatedBytes/cleanupSeconds/instance（PID）、process（Node process.memoryUsage 字节值）及 counters（本进程累计过期/淘汰、Redis 命令/异常/超时/写入/暂缓写入、各层命中和回源尝试，重启归零）。实际共享取链任务计数不等同于原请求级持久化命中率。Redis 字段包含 configured/ready、keys/truncated/sampledAt、usedMemory/maxMemory/policy、sampledKeys/estimatedBytes、softMaxEntries/observedEntries。INFO MEMORY 为实例级、包含其他业务；业务前缀计数上限 5000，最多抽样 32 键估算占用，截断时仅代表扫描子集；缺失值为 null。Redis 采样最多每 60 秒更新。
 
 ### GET /api/admin/music-sources/cache-entries/v2
 
@@ -68,4 +68,4 @@ offset（缺省 0）、limit（缺省 20，最多 200）、keyword（可选，�
 
 ### POST /api/admin/music-sources/cache-entries/clear-layer
 
-请求 { layer: "expired" | "memory" | "redis" }，返回 { removed, truncated }。expired 和 memory 只影响当前实例；redis 仅删除取链业务前缀键，并清空当前实例本地兜底缓存，不删除数据库持久层或其他业务键。其他实例本地副本仍可能存在至 TTL 到期；持久层和在途请求可回填。Redis 未连接时返回 400，部分清理须展示 truncated。原全层清空和逐键失效接口保留。
+请求 { layer: "expired" | "memory" | "redis" }，返回 { removed, truncated }。expired 和 memory 只影响当前实例；redis 在多机主节点模式下会先排空再同步清空主节点 L1（递增失效代次）并删除取链业务前缀键，不删除数据库持久层或其他业务键。持久层和后续请求可回填。Redis 未连接时返回 400，部分清理须展示 truncated。原全层清空和逐键失效接口保留。

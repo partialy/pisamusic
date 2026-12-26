@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 亮色：硬件控制台通用材质 -->
+    <color name="fm_hw_panel_top">#FFFFFFFF</color>
+    <color name="fm_hw_panel_bottom">#FFF6F8FC</color>
+    <color name="fm_hw_panel_stroke">#120F172A</color>
+    <color name="fm_hw_well_bg">#0D0F172A</color>
+    <color name="fm_hw_well_stroke">#170F172A</color>
+
+    <!-- 三源纯净单色（亮色） -->
+    <color name="fm_y_primary">#FFEF6B7E</color>
+    <color name="fm_y_light">#FFFCA9B6</color>
+    <color name="fm_y_soft">#1CEF6B7E</color>
+    <color name="fm_y_border">#4DEF6B7E</color>
+
+    <color name="fm_k_primary">#FF2B8CFF</color>
+    <color name="fm_k_light">#FF86CAFF</color>
+    <color name="fm_k_soft">#1C2B8CFF</color>
+    <color name="fm_k_border">#4D2B8CFF</color>
+
+    <color name="fm_q_primary">#FF34BE89</color>
+    <color name="fm_q_light">#FF83E4BD</color>
+    <color name="fm_q_soft">#1C34BE89</color>
+    <color name="fm_q_border">#4D34BE89</color>
+
+    <color name="fm_led_inactive">#4D959DAA</color>
+    <color name="fm_fader_thumb_top">#FFFFFFFF</color>
+    <color name="fm_fader_thumb_bottom">#FFE5EBF5</color>
+
+    <!-- Y 场景电台三张独立渐变卡片（亮色） -->
+    <color name="fm_scene_exercise_start">#FFFF9457</color>
+    <color name="fm_scene_exercise_end">#FFFF5E62</color>
+    <color name="fm_scene_focus_start">#FF4FACFE</color>
+    <color name="fm_scene_focus_end">#FF2B7BFF</color>
+    <color name="fm_scene_night_start">#FF8B6CE8</color>
+    <color name="fm_scene_night_end">#FF5B43B8</color>
+    <color name="fm_scene_icon_well">#33FFFFFF</color>
+    <color name="fm_scene_icon_well_active">#4DFFFFFF</color>
+    <color name="fm_scene_stroke_active">#CCFFFFFF</color>
+    <color name="fm_scene_led_off">#66FFFFFF</color>
+</resources>

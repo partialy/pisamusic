@@ -79,12 +79,7 @@
         >
           <n-button secondary :disabled="busy">更多</n-button>
         </n-dropdown>
-        <n-popconfirm @positive-click="remove(account.userid)">
-          <template #trigger>
-            <n-button secondary type="error" :disabled="busy || runState.running">删除</n-button>
-          </template>
-          仅删除本地账号及本机领取记录。
-        </n-popconfirm>
+        <n-button secondary type="error" :disabled="busy || runState.running" @click="pendingRemoveUid=account.userid; removeConfirmVisible=true">删除</n-button>
       </n-space>
     </article>
 
@@ -133,13 +128,22 @@
       @completed="onLoginCompleted"
     />
   </section>
+  <AppConfirmDialog
+    v-model:show="removeConfirmVisible"
+    title="删除账号"
+    content="仅删除本地账号及本机领取记录。"
+    confirm-text="确认"
+    confirm-type="error"
+    @confirm="confirmRemove"
+  />
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import KlImportModal from "./KlImportModal.vue";
 const importShow=ref(false);
-import { NAlert, NButton, NDropdown, NEmpty, NPopconfirm, NSpace, NTag } from "naive-ui";
+import { NAlert, NButton, NDropdown, NEmpty, NSpace, NTag } from "naive-ui";
+import AppConfirmDialog from "@/components/common/AppConfirmDialog.vue";
 import electronAPI from "@/utils/electron";
 import type {
   ConceptVipAccountView,
@@ -173,6 +177,14 @@ const busy = ref(false);
 const error = ref("");
 const showLoginModal = ref(false);
 const target = ref<string>();
+const removeConfirmVisible = ref(false);
+const pendingRemoveUid = ref("");
+
+function confirmRemove() {
+  const uid = pendingRemoveUid.value;
+  pendingRemoveUid.value = "";
+  if (uid) void remove(uid);
+}
 
 let disposed = false;
 const unsubscribers: (() => void)[] = [];

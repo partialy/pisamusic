@@ -23,6 +23,7 @@ import cn.partialy.pm.lyric.LyricLine
 import cn.partialy.pm.lyric.LyricParser
 import cn.partialy.pm.lyric.LyricRepository
 import cn.partialy.pm.lyric.LocalLyricMatchRepository
+import cn.partialy.pm.lyric.SecondaryLyricMode
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.player.MusicController
 import cn.partialy.pm.ui.player.LyricPreviewSamples
@@ -56,6 +57,8 @@ class StatusBarLyricOverlayController @Inject constructor(
     private var overlayView: StatusBarLyricView? = null
     private var latestLines: List<LyricLine> = emptyList()
     private var latestInterludes: List<KaraokeInterlude> = emptyList()
+    private var latestEffectiveSecondaryMode = SecondaryLyricMode.OFF
+    private var previewEffectiveSecondaryMode = SecondaryLyricMode.OFF
     private var latestSongKey: String? = null
     private var lyricRevision = 0L
     private var resumeGeneration = 0L
@@ -78,8 +81,14 @@ class StatusBarLyricOverlayController @Inject constructor(
 
     private data class WindowSpec(val width: Int, val height: Int, val x: Int, val y: Int)
 
+    private fun recomputeSecondaryModes() {
+        latestEffectiveSecondaryMode = LyricParser.resolveEffectiveSecondaryMode(latestLines, config.secondaryMode)
+        previewEffectiveSecondaryMode = LyricParser.resolveEffectiveSecondaryMode(LyricPreviewSamples.lines, config.secondaryMode)
+    }
+
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
         config = StatusBarLyricPrefs.read(context)
+        recomputeSecondaryModes()
         scheduleConfigRender()
     }
     private val effectListener: (LyricEffectConfig) -> Unit = {
@@ -135,6 +144,7 @@ class StatusBarLyricOverlayController @Inject constructor(
         if (scope != null) return
         config = StatusBarLyricPrefs.read(context)
         effects = StatusBarLyricEffectConfigRepository.read(context)
+        recomputeSecondaryModes()
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         StatusBarLyricPrefs.prefs(context).registerOnSharedPreferenceChangeListener(prefListener)
         StatusBarLyricEffectConfigRepository.addListener(effectListener)
@@ -171,6 +181,8 @@ class StatusBarLyricOverlayController @Inject constructor(
         scope = null
         latestLines = emptyList()
         latestInterludes = emptyList()
+        latestEffectiveSecondaryMode = SecondaryLyricMode.OFF
+        previewEffectiveSecondaryMode = SecondaryLyricMode.OFF
         latestSongKey = null
         latestPlaying = false
         removeOverlay()
@@ -186,6 +198,7 @@ class StatusBarLyricOverlayController @Inject constructor(
                     latestSongKey = songKey(song)
                     latestLines = emptyList()
                     latestInterludes = emptyList()
+                    latestEffectiveSecondaryMode = SecondaryLyricMode.OFF
                     lyricRevision++
                     loadJob?.cancel()
                     removeOverlay()
@@ -220,6 +233,7 @@ class StatusBarLyricOverlayController @Inject constructor(
             if (key != latestSongKey || requestRevision != lyricRevision) return@launch
             latestLines = if (content.hasLyrics) content.lines else emptyList()
             latestInterludes = if (content.hasLyrics) KaraokeInterlude.build(content.lines, content.format) else emptyList()
+            recomputeSecondaryModes()
             render()
         }
     }
@@ -234,13 +248,26 @@ class StatusBarLyricOverlayController @Inject constructor(
             val epoch = StatusBarLyricEpoch(latestSongKey, lyricRevision, clock.mediaGeneration,
                 clock.discontinuityGeneration, resumeGeneration = resumeGeneration)
             val advancing = clock.isAdvancingAt(now)
+            val effectiveSecondary = latestEffectiveSecondaryMode
+            val reserveSecondary = effectiveSecondary != SecondaryLyricMode.OFF
             latestInterludes.firstOrNull { it.contains(position) }?.let {
-                return StatusBarLyricPlaybackState.Interlude(it, position, epoch, advancing, clock.playbackSpeed)
+                return StatusBarLyricPlaybackState.Interlude(
+                    it, position, epoch, advancing, clock.playbackSpeed, reserveSecondaryRow = reserveSecondary,
+                )
             }
             val line = LyricParser.findCurrentLine(latestLines, position)
             if (line != null && line.line.lineText.isNotBlank()) {
-                return StatusBarLyricPlaybackState.Line(line, position, epoch, word && line.line.hasWordTiming,
-                    advancing, clock.playbackSpeed, nextStartMs = latestLines.getOrNull(line.index + 1)?.startTime)
+                return StatusBarLyricPlaybackState.Line(
+                    current = line,
+                    positionMs = position,
+                    epoch = epoch,
+                    wordMode = word && line.line.hasWordTiming,
+                    advancing = advancing,
+                    speed = clock.playbackSpeed,
+                    nextStartMs = latestLines.getOrNull(line.index + 1)?.startTime,
+                    secondaryText = line.line.secondaryText(effectiveSecondary),
+                    reserveSecondaryRow = reserveSecondary,
+                )
             }
         }
         if (!settingsPreviewActive) return null
@@ -249,11 +276,20 @@ class StatusBarLyricOverlayController @Inject constructor(
         val position = if (animate) LyricPreviewSamples.positionAt(elapsed) else 3800L
         val lines = LyricPreviewSamples.lines
         val line = LyricParser.findCurrentLine(lines, position) ?: return null
-        return StatusBarLyricPlaybackState.Line(line, position,
-            StatusBarLyricEpoch(null, 0L, 0L, 0L, previewSession, resumeGeneration),
-            word && line.line.hasWordTiming, animate, 1f, preview = true,
+        val effectiveSecondary = previewEffectiveSecondaryMode
+        return StatusBarLyricPlaybackState.Line(
+            current = line,
+            positionMs = position,
+            epoch = StatusBarLyricEpoch(null, 0L, 0L, 0L, previewSession, resumeGeneration),
+            wordMode = word && line.line.hasWordTiming,
+            advancing = animate,
+            speed = 1f,
+            preview = true,
             previewCycle = elapsed / LyricPreviewSamples.DURATION_MS,
-            nextStartMs = lines.getOrNull(line.index + 1)?.startTime ?: LyricPreviewSamples.DURATION_MS)
+            nextStartMs = lines.getOrNull(line.index + 1)?.startTime ?: LyricPreviewSamples.DURATION_MS,
+            secondaryText = line.line.secondaryText(effectiveSecondary),
+            reserveSecondaryRow = effectiveSecondary != SecondaryLyricMode.OFF,
+        )
     }
 
     /** 持续播放期间的轻量 160ms 进度刷新：跳过权限/屏幕/窗口测量等系统服务查询。 */
@@ -265,6 +301,10 @@ class StatusBarLyricOverlayController @Inject constructor(
         }
         val state = frameState() ?: run {
             removeOverlay()
+            return
+        }
+        if (state.reserveSecondaryRow != view.reservesSecondaryRow()) {
+            render()
             return
         }
         view.refresh(state)
@@ -290,7 +330,7 @@ class StatusBarLyricOverlayController @Inject constructor(
         }
         val padding = dp(4)
         if (view.paddingLeft != padding) view.setPadding(padding, 0, padding, 0)
-        val geo = view.configure(config, effects, windowHeight, frameProvider)
+        val geo = view.configure(config, effects, windowHeight, state.reserveSecondaryRow, frameProvider)
         val width = (windowWidth * config.widthPercent / 100f).roundToInt()
             .coerceIn(minOf(dp(120), windowWidth), windowWidth)
         val spec = WindowSpec(width, geo.height, ((windowWidth - width) * config.xPercent / 100f).roundToInt(), geo.windowY)
