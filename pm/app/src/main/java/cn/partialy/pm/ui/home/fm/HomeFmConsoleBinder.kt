@@ -2,6 +2,7 @@ package cn.partialy.pm.ui.home.fm
 
 import android.annotation.SuppressLint
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.drawable.GradientDrawable
 import android.view.LayoutInflater
 import android.view.MotionEvent
@@ -13,6 +14,9 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.FragmentHomeFmBinding
+import cn.partialy.pm.databinding.LayoutFmPaneKBinding
+import cn.partialy.pm.databinding.LayoutFmPaneQBinding
+import cn.partialy.pm.databinding.LayoutFmPaneYBinding
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.network.fm.FmSource
 import cn.partialy.pm.network.fm.KgFmStation
@@ -30,6 +34,10 @@ import kotlin.math.roundToInt
  */
 internal class HomeFmConsoleBinder(
     private val binding: FragmentHomeFmBinding,
+    private val pageSource: FmSource,
+    private val paneY: LayoutFmPaneYBinding?,
+    private val paneK: LayoutFmPaneKBinding?,
+    private val paneQ: LayoutFmPaneQBinding?,
     private val onYSceneClick: (WyFmScene) -> Unit,
     private val onYBpmChanged: (Int) -> Unit,
     private val onYBpmLaunch: () -> Unit,
@@ -52,35 +60,40 @@ internal class HomeFmConsoleBinder(
     private var wideLayout = false
     private var lastQSeedKey = ""
     private var lastQSimilarKey = ""
+    private var lastYSceneRenderedKey: Int = Int.MIN_VALUE
 
     fun bindControls() {
-        binding.fmYSceneExercise.setOnClickListener { onYSceneClick(WyFmScene.EXERCISE) }
-        binding.fmYSceneFocus.setOnClickListener { onYSceneClick(WyFmScene.FOCUS) }
-        binding.fmYSceneNight.setOnClickListener { onYSceneClick(WyFmScene.NIGHT_EMO) }
+        paneY?.let { y ->
+            y.fmYSceneExercise.setOnClickListener { onYSceneClick(WyFmScene.EXERCISE) }
+            y.fmYSceneFocus.setOnClickListener { onYSceneClick(WyFmScene.FOCUS) }
+            y.fmYSceneNight.setOnClickListener { onYSceneClick(WyFmScene.NIGHT_EMO) }
 
-        binding.fmYBpmSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                val bpm = 100 + progress * 5
-                binding.fmYBpmValue.text = bpm.toString()
-                if (fromUser) onYBpmChanged(bpm)
-            }
-            override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
-            override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
-        })
-        binding.fmYBpmLaunchBtn.setOnClickListener { onYBpmLaunch() }
-        binding.fmQRefreshSeedsBtn.setOnClickListener { onQRefreshSeeds() }
-
-        // 防止水平拖动 SeekBar 或横向滚动条时误触 ViewPager2 切页
-        disallowParentPagerIntercept(binding.fmYBpmSeekBar)
-        disallowParentPagerIntercept(binding.fmQSeedScroll)
+            y.fmYBpmSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    val bpm = 100 + progress * 5
+                    y.fmYBpmValue.text = bpm.toString()
+                    if (fromUser) onYBpmChanged(bpm)
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+            })
+            y.fmYBpmLaunchBtn.setOnClickListener { onYBpmLaunch() }
+            disallowParentPagerIntercept(y.fmYBpmSeekBar)
+        }
+        paneQ?.let { q ->
+            q.fmQRefreshSeedsBtn.setOnClickListener { onQRefreshSeeds() }
+            disallowParentPagerIntercept(q.fmQSeedScroll)
+        }
     }
 
     fun setWideLayout(wide: Boolean) {
         if (wideLayout == wide) return
         wideLayout = wide
         kgConsoleBinder?.setWideLayout(wide)
-        if (wide) binding.fmQSeedScroll.setOnTouchListener(null)
-        else disallowParentPagerIntercept(binding.fmQSeedScroll)
+        paneQ?.fmQSeedScroll?.let { scroll ->
+            if (wide) scroll.setOnTouchListener(null)
+            else disallowParentPagerIntercept(scroll)
+        }
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -99,15 +112,15 @@ internal class HomeFmConsoleBinder(
     fun render(
         state: HomeFmUiState,
         currentPlayingId: String?,
-        source: FmSource = state.activeSource,
+        source: FmSource = pageSource,
     ) {
         val available = state.isSourceAvailable(source)
         binding.fmLoadingView.isVisible = state.isSourceLoading(source)
         binding.fmUnavailableHint.isVisible = !available
 
-        binding.fmPaneY.isVisible = available && source == FmSource.Y
-        binding.fmPaneK.isVisible = available && source == FmSource.K
-        binding.fmPaneQ.isVisible = available && source == FmSource.Q
+        paneY?.fmPaneY?.isVisible = available && source == FmSource.Y
+        paneK?.fmPaneK?.isVisible = available && source == FmSource.K
+        paneQ?.fmPaneQ?.isVisible = available && source == FmSource.Q
 
         if (!available) return
         when (source) {
@@ -118,42 +131,52 @@ internal class HomeFmConsoleBinder(
     }
 
     private fun renderY(state: HomeFmUiState) {
-        bindSceneKey(
-            container = binding.fmYSceneExercise,
-            well = binding.fmYExerciseIconWell,
-            icon = binding.fmYExerciseIcon,
-            led = binding.fmYExerciseLed,
-            active = state.yScene == WyFmScene.EXERCISE,
-            startColor = ContextCompat.getColor(context, R.color.fm_scene_exercise_start),
-            endColor = ContextCompat.getColor(context, R.color.fm_scene_exercise_end),
-        )
-        bindSceneKey(
-            container = binding.fmYSceneFocus,
-            well = binding.fmYFocusIconWell,
-            icon = binding.fmYFocusIcon,
-            led = binding.fmYFocusLed,
-            active = state.yScene == WyFmScene.FOCUS,
-            startColor = ContextCompat.getColor(context, R.color.fm_scene_focus_start),
-            endColor = ContextCompat.getColor(context, R.color.fm_scene_focus_end),
-        )
-        bindSceneKey(
-            container = binding.fmYSceneNight,
-            well = binding.fmYNightIconWell,
-            icon = binding.fmYNightIcon,
-            led = binding.fmYNightLed,
-            active = state.yScene == WyFmScene.NIGHT_EMO,
-            startColor = ContextCompat.getColor(context, R.color.fm_scene_night_start),
-            endColor = ContextCompat.getColor(context, R.color.fm_scene_night_end),
-        )
+        val y = paneY ?: return
+        val isDark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        val sceneKey = ((state.yScene?.ordinal ?: -1) shl 1) or (if (isDark) 1 else 0)
+        if (sceneKey != lastYSceneRenderedKey) {
+            lastYSceneRenderedKey = sceneKey
+            bindSceneKey(
+                container = y.fmYSceneExercise,
+                well = y.fmYExerciseIconWell,
+                icon = y.fmYExerciseIcon,
+                led = y.fmYExerciseLed,
+                active = state.yScene == WyFmScene.EXERCISE,
+                startColor = ContextCompat.getColor(context, R.color.fm_scene_exercise_start),
+                endColor = ContextCompat.getColor(context, R.color.fm_scene_exercise_end),
+            )
+            bindSceneKey(
+                container = y.fmYSceneFocus,
+                well = y.fmYFocusIconWell,
+                icon = y.fmYFocusIcon,
+                led = y.fmYFocusLed,
+                active = state.yScene == WyFmScene.FOCUS,
+                startColor = ContextCompat.getColor(context, R.color.fm_scene_focus_start),
+                endColor = ContextCompat.getColor(context, R.color.fm_scene_focus_end),
+            )
+            bindSceneKey(
+                container = y.fmYSceneNight,
+                well = y.fmYNightIconWell,
+                icon = y.fmYNightIcon,
+                led = y.fmYNightLed,
+                active = state.yScene == WyFmScene.NIGHT_EMO,
+                startColor = ContextCompat.getColor(context, R.color.fm_scene_night_start),
+                endColor = ContextCompat.getColor(context, R.color.fm_scene_night_end),
+            )
+        }
 
         val expectedProgress = ((state.yBpm - 100) / 5).coerceIn(0, 16)
-        if (binding.fmYBpmSeekBar.progress != expectedProgress) {
-            binding.fmYBpmSeekBar.progress = expectedProgress
+        if (y.fmYBpmSeekBar.progress != expectedProgress) {
+            y.fmYBpmSeekBar.progress = expectedProgress
         }
-        binding.fmYBpmValue.text = state.yBpm.toString()
+        val bpmText = state.yBpm.toString()
+        if (y.fmYBpmValue.text.toString() != bpmText) {
+            y.fmYBpmValue.text = bpmText
+        }
 
         val binder = wyStyleBinder ?: HomeFmWyStyleBinder(
-            binding = binding,
+            binding = y,
             onDimensionClick = onYStyleDimClick,
             onTagClick = onYStyleTagClick,
         ).also { wyStyleBinder = it }
@@ -194,8 +217,10 @@ internal class HomeFmConsoleBinder(
     }
 
     private fun renderK(state: HomeFmUiState) {
+        val k = paneK ?: return
         val binder = kgConsoleBinder ?: HomeFmKgConsoleBinder(
             binding = binding,
+            paneK = k,
             onSceneClick = onKSceneClick,
             onCategoryClick = onKCategoryClick,
             onStationClick = onKStationClick,
@@ -214,6 +239,7 @@ internal class HomeFmConsoleBinder(
     }
 
     private fun renderQ(state: HomeFmUiState, currentPlayingId: String?) {
+        val q = paneQ ?: return
         val qPrimary = ContextCompat.getColor(context, R.color.fm_q_primary)
         val qLight = ContextCompat.getColor(context, R.color.fm_q_light)
         val qSoft = ContextCompat.getColor(context, R.color.fm_q_soft)
@@ -222,10 +248,10 @@ internal class HomeFmConsoleBinder(
         val seedKey = "${state.qSeeds.joinToString(",") { it.id }}:${state.qSelectedSeedIndex}:$wideLayout"
         if (seedKey != lastQSeedKey) {
             lastQSeedKey = seedKey
-            binding.fmQSeedRow.removeAllViews()
+            q.fmQSeedRow.removeAllViews()
             state.qSeeds.forEachIndexed { idx, song ->
                 val layout = if (wideLayout) R.layout.item_fm_q_seed_wide else R.layout.item_fm_q_seed_chip
-                val chip = inflater.inflate(layout, binding.fmQSeedRow, false)
+                val chip = inflater.inflate(layout, q.fmQSeedRow, false)
                 val active = idx == state.qSelectedSeedIndex
                 val label = chip.findViewById<TextView>(R.id.fmSeedLabel)
                 label.text = song.name
@@ -253,16 +279,16 @@ internal class HomeFmConsoleBinder(
                     label.setTextColor(ContextCompat.getColor(context, R.color.mine_refreshed_text_secondary))
                 }
                 chip.setOnClickListener { onQSeedClick(idx) }
-                binding.fmQSeedRow.addView(chip)
+                q.fmQSeedRow.addView(chip)
             }
         }
 
         val bundle = state.qSimilarBundle
-        binding.fmQReasonTitle.text = bundle?.reasonTitle ?: "相似推荐"
+        q.fmQReasonTitle.text = bundle?.reasonTitle ?: "相似推荐"
         val similarKey = "${bundle?.seedSong?.id}:${bundle?.songs?.size}:$currentPlayingId"
         if (similarKey != lastQSimilarKey) {
             lastQSimilarKey = similarKey
-            binding.fmQReasonTagsGroup.removeAllViews()
+            q.fmQReasonTagsGroup.removeAllViews()
             bundle?.tags.orEmpty().forEach { tagText ->
                 val tag = Chip(context).apply {
                     text = tagText
@@ -275,12 +301,12 @@ internal class HomeFmConsoleBinder(
                     chipStrokeColor = ColorStateList.valueOf(qBorder)
                     setTextColor(qPrimary)
                 }
-                binding.fmQReasonTagsGroup.addView(tag)
+                q.fmQReasonTagsGroup.addView(tag)
             }
 
-            binding.fmQSimilarList.removeAllViews()
+            q.fmQSimilarList.removeAllViews()
             bundle?.songs.orEmpty().forEachIndexed { idx, song ->
-                val row = inflater.inflate(R.layout.item_fm_q_song, binding.fmQSimilarList, false)
+                val row = inflater.inflate(R.layout.item_fm_q_song, q.fmQSimilarList, false)
                 val playing = currentPlayingId != null && currentPlayingId == song.id
                 val titleView = row.findViewById<TextView>(R.id.fmQSongTitle)
                 titleView.text = song.name
@@ -305,9 +331,8 @@ internal class HomeFmConsoleBinder(
                 }
                 row.setOnClickListener { onQSongClick(idx) }
                 row.findViewById<View>(R.id.fmQRoamBtn).setOnClickListener { onQRoamClick(song) }
-                binding.fmQSimilarList.addView(row)
+                q.fmQSimilarList.addView(row)
             }
         }
     }
-
 }

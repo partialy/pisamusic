@@ -12,7 +12,7 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import cn.partialy.pm.R
-import cn.partialy.pm.databinding.FragmentHomeFmBinding
+import cn.partialy.pm.databinding.LayoutFmPaneYBinding
 import cn.partialy.pm.network.fm.WyDailyStyleDimension
 import cn.partialy.pm.network.fm.WyDailyStyleTag
 import cn.partialy.pm.ui.widget.PmAnimatedTextTabs
@@ -20,7 +20,7 @@ import kotlin.math.roundToInt
 
 /** 每日风格使用文字维度 Tab 和等宽彩色标签卡片。 */
 internal class HomeFmWyStyleBinder(
-    private val binding: FragmentHomeFmBinding,
+    private val binding: LayoutFmPaneYBinding,
     private val onDimensionClick: (Int) -> Unit,
     private val onTagClick: (WyDailyStyleTag) -> Unit,
 ) {

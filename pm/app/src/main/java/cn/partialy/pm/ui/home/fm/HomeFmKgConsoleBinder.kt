@@ -22,6 +22,7 @@ import androidx.viewpager2.widget.ViewPager2
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.FragmentHomeFmBinding
 import cn.partialy.pm.databinding.ItemFmKSceneBinding
+import cn.partialy.pm.databinding.LayoutFmPaneKBinding
 import cn.partialy.pm.network.fm.KgConceptScene
 import cn.partialy.pm.network.fm.KgFmCategory
 import cn.partialy.pm.network.fm.KgFmStation
@@ -33,6 +34,7 @@ import kotlin.math.roundToInt
 /** 酷狗 FM 的场景、精选及分类分页展示。 */
 internal class HomeFmKgConsoleBinder(
     private val binding: FragmentHomeFmBinding,
+    private val paneK: LayoutFmPaneKBinding,
     private val onSceneClick: (Int) -> Unit,
     private val onCategoryClick: (Int) -> Unit,
     private val onStationClick: (KgFmStation) -> Unit,
@@ -44,7 +46,7 @@ internal class HomeFmKgConsoleBinder(
     private val featuredAdapter = FmKgFeaturedAdapter(onStationClick)
     private val featuredManager = GridLayoutManager(context, 2, RecyclerView.HORIZONTAL, false)
     private val categoryAdapter = FmKgCategoryPagerAdapter(rowHeight, onStationClick)
-    private val pager = binding.fmKStationPager
+    private val pager = paneK.fmKStationPager
     private var categoryTabs: PmAnimatedTextTabs? = null
     private var scenes = emptyList<KgConceptScene>()
     private var categories = emptyList<KgFmCategory>()
@@ -58,8 +60,15 @@ internal class HomeFmKgConsoleBinder(
     private var isDark = isNightMode()
     private var updatingCatalog = false
     private var resetCategoryScroll = false
+    private var lastGeometryWidth = -1
+    private var lastGeometryHeight = -1
+    private var lastGeometryWide = false
 
-    private val layoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateGeometry() }
+    private val layoutListener = View.OnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
+        if (r - l != oldR - oldL || b - t != oldB - oldT) {
+            updateGeometry()
+        }
+    }
     private val pageCallback = object : ViewPager2.OnPageChangeCallback() {
         override fun onPageScrolled(position: Int, positionOffset: Float, positionOffsetPixels: Int) {
             categoryTabs?.setProgress(position + positionOffset)
@@ -82,12 +91,12 @@ internal class HomeFmKgConsoleBinder(
     }
 
     init {
-        binding.fmKFeaturedRow.layoutManager = featuredManager
-        binding.fmKFeaturedRow.adapter = featuredAdapter
-        binding.fmKFeaturedRow.itemAnimator = null
+        paneK.fmKFeaturedRow.layoutManager = featuredManager
+        paneK.fmKFeaturedRow.adapter = featuredAdapter
+        paneK.fmKFeaturedRow.itemAnimator = null
         pager.adapter = categoryAdapter
         pager.registerOnPageChangeCallback(pageCallback)
-        binding.fmPaneK.addOnLayoutChangeListener(layoutListener)
+        paneK.fmPaneK.addOnLayoutChangeListener(layoutListener)
         binding.root.addOnLayoutChangeListener(layoutListener)
         updateGeometry()
     }
@@ -134,13 +143,13 @@ internal class HomeFmKgConsoleBinder(
     }
 
     fun dispose() {
-        binding.fmPaneK.removeOnLayoutChangeListener(layoutListener)
+        paneK.fmPaneK.removeOnLayoutChangeListener(layoutListener)
         binding.root.removeOnLayoutChangeListener(layoutListener)
         pager.unregisterOnPageChangeCallback(pageCallback)
         categoryTabs?.dispose()
         categoryTabs = null
         pager.adapter = null
-        binding.fmKFeaturedRow.adapter = null
+        paneK.fmKFeaturedRow.adapter = null
     }
 
     fun setWideLayout(wide: Boolean) {
@@ -150,9 +159,17 @@ internal class HomeFmKgConsoleBinder(
     }
 
     private fun updateGeometry() {
-        val width = binding.fmPaneK.width.takeIf { it > 0 }
+        val width = paneK.fmPaneK.width.takeIf { it > 0 }
             ?: binding.root.width.takeIf { it > 0 }
             ?: return
+        val windowHeight = binding.root.height.takeIf { it > 0 } ?: context.resources.displayMetrics.heightPixels
+        if (width == lastGeometryWidth && windowHeight == lastGeometryHeight && wideLayout == lastGeometryWide) {
+            return
+        }
+        lastGeometryWidth = width
+        lastGeometryHeight = windowHeight
+        lastGeometryWide = wideLayout
+
         val widthDp = width / density
         val newSceneColumns = if (wideLayout) 3 else fmCompactCardColumns(widthDp)
         if (sceneColumns != newSceneColumns) {
@@ -173,25 +190,25 @@ internal class HomeFmKgConsoleBinder(
         val landscape = PmAdaptiveMetrics.isLandscape(context)
         val tablet = PmAdaptiveMetrics.isTablet(context)
         val spanCount = PmAdaptiveMetrics.computeHomeRecommendPlaylistSpanCount(
-            windowHeightPx = binding.root.height.takeIf { it > 0 } ?: context.resources.displayMetrics.heightPixels,
+            windowHeightPx = windowHeight,
             isLandscape = landscape,
             density = density,
         )
         if (featuredManager.spanCount != spanCount) {
             featuredManager.spanCount = spanCount
-            binding.fmKFeaturedRow.recycledViewPool.clear()
+            paneK.fmKFeaturedRow.recycledViewPool.clear()
         }
         val cardWidth = PmAdaptiveMetrics.computeHomeRecommendPlaylistCardWidthPx(width, landscape, tablet, density)
         featuredAdapter.updateCardWidth(cardWidth)
         val stripHeight = PmAdaptiveMetrics.computeHomeRecommendPlaylistStripHeightPx(cardWidth, spanCount, density)
-        if (binding.fmKFeaturedRow.layoutParams.height != stripHeight) {
-            binding.fmKFeaturedRow.updateLayoutParams { height = stripHeight }
+        if (paneK.fmKFeaturedRow.layoutParams.height != stripHeight) {
+            paneK.fmKFeaturedRow.updateLayoutParams { height = stripHeight }
         }
     }
 
     private fun rebuildScenes() {
         val cards = mutableListOf<ItemFmKSceneBinding>()
-        binding.fmKSceneRow.replaceFmCompactCards(scenes.size, sceneColumns, dp(64), dp(8)) { index, row ->
+        paneK.fmKSceneRow.replaceFmCompactCards(scenes.size, sceneColumns, dp(64), dp(8)) { index, row ->
             val card = ItemFmKSceneBinding.inflate(inflater, row, false)
             bindSceneArt(card, scenes[index])
             card.root.setOnClickListener { onSceneClick(index) }
@@ -217,11 +234,15 @@ internal class HomeFmKgConsoleBinder(
         val artUrl = if (isDark) scene.homeIconDarkUrl else scene.homeIconUrl
         if (artUrl.isNullOrBlank()) return
         // 首页素材是正方形，顶部标题与底部波纹分别裁切，保证小卡片中的字形等比。
-        card.fmSceneHomeArt.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            updateSceneArtMatrix(card.fmSceneHomeArt, alignBottom = false)
+        card.fmSceneHomeArt.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
+            if (r - l != oldR - oldL || b - t != oldB - oldT) {
+                updateSceneArtMatrix(card.fmSceneHomeArt, alignBottom = false)
+            }
         }
-        card.fmSceneWaveArt.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            updateSceneArtMatrix(card.fmSceneWaveArt, alignBottom = true)
+        card.fmSceneWaveArt.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
+            if (r - l != oldR - oldL || b - t != oldB - oldT) {
+                updateSceneArtMatrix(card.fmSceneWaveArt, alignBottom = true)
+            }
         }
         card.fmSceneHomeArt.load(artUrl) {
             size(dp(240))
@@ -274,7 +295,7 @@ internal class HomeFmKgConsoleBinder(
     private fun rebuildCategoryTabs() {
         categoryTabs?.dispose()
         categoryTabs = null
-        val row = binding.fmKCategoryRow
+        val row = paneK.fmKCategoryRow
         row.removeAllViews()
         if (categories.isEmpty()) return
         val labels = categories.mapIndexed { index, category ->
@@ -313,10 +334,10 @@ internal class HomeFmKgConsoleBinder(
     }
 
     private fun ensureTabVisible(index: Int) {
-        val scroll = binding.fmKCategoryScroll
-        val tab = binding.fmKCategoryRow.getChildAt(index) ?: return
+        val scroll = paneK.fmKCategoryScroll
+        val tab = paneK.fmKCategoryRow.getChildAt(index) ?: return
         scroll.post {
-            if (tab.parent == binding.fmKCategoryRow && selectedCategoryIndex == index) {
+            if (tab.parent == paneK.fmKCategoryRow && selectedCategoryIndex == index) {
                 val center = tab.left + tab.width / 2 + scroll.paddingLeft
                 scroll.smoothScrollTo((center - scroll.width / 2).coerceAtLeast(0), 0)
             }
@@ -330,8 +351,8 @@ internal class HomeFmKgConsoleBinder(
             resetCategoryScroll = false
             val scroll = binding.fmScrollView
             val rect = Rect()
-            binding.fmKCategoryScroll.getDrawingRect(rect)
-            scroll.offsetDescendantRectToMyCoords(binding.fmKCategoryScroll, rect)
+            paneK.fmKCategoryScroll.getDrawingRect(rect)
+            scroll.offsetDescendantRectToMyCoords(paneK.fmKCategoryScroll, rect)
             val categoryTop = (rect.top - scroll.paddingTop).coerceAtLeast(0)
             if (scroll.scrollY > categoryTop) scroll.scrollTo(0, categoryTop)
         }

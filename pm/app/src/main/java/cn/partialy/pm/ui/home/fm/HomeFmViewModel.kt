@@ -144,7 +144,7 @@ class HomeFmViewModel @Inject constructor(
         }
     }
 
-    fun selectSource(source: FmSource) {
+    fun selectSource(source: FmSource, autoLoad: Boolean = true) {
         val available = feedRepository.canUseSource(source)
         if (_uiState.value.activeSource != source) {
             configStore.write(KEY_ACTIVE_SOURCE, source.badge, namespace = CONFIG_NAMESPACE)
@@ -156,7 +156,9 @@ class HomeFmViewModel @Inject constructor(
                 )
             }
         }
-        ensureSourceLoaded(source)
+        if (autoLoad) {
+            ensureSourceLoaded(source)
+        }
     }
 
     fun isFmQueueActive(): Boolean =

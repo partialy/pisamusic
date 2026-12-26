@@ -24,7 +24,6 @@ internal class FmRadioCabinetRenderer {
     private var bakedSource: FmSource? = null
     private var bakedDark: Boolean = false
 
-    private val noiseBitmap: Bitmap by lazy { createNoiseTile() }
     private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -34,6 +33,17 @@ internal class FmRadioCabinetRenderer {
     }
     private val rect = RectF()
     private val knobRect = RectF(KNOB_X, KNOB_Y, KNOB_X + KNOB_W, KNOB_Y + KNOB_H)
+    private val knobClipPath = android.graphics.Path().apply {
+        addRoundRect(knobRect, 5f, 5f, android.graphics.Path.Direction.CW)
+    }
+
+    private var cachedKnobShaderKey: Int = Int.MIN_VALUE
+    private var knobFillShader: LinearGradient? = null
+    private var knobActiveStrokeShader: LinearGradient? = null
+    private var cachedNameplateVolume: Int = Int.MIN_VALUE
+    private var cachedNameplateMax: Int = Int.MIN_VALUE
+    private var cachedNameplateSource: FmSource? = null
+    private var cachedNameplateText: String = ""
 
     val knobHitRect: RectF = RectF(KNOB_X - 12f, KNOB_Y - 14f, KNOB_X + KNOB_W + 14f, KNOB_Y + KNOB_H + 14f)
 
@@ -74,15 +84,26 @@ internal class FmRadioCabinetRenderer {
         volumeMax: Int,
         volumeHighlightActive: Boolean,
     ) {
+        val shaderKey = (source.ordinal shl 1) or (if (pal.isDark) 1 else 0)
+        if (cachedKnobShaderKey != shaderKey || knobFillShader == null || knobActiveStrokeShader == null) {
+            cachedKnobShaderKey = shaderKey
+            knobFillShader = LinearGradient(
+                KNOB_X, KNOB_Y, KNOB_X, KNOB_Y + KNOB_H,
+                intArrayOf(pal.metalC, pal.metalA, pal.metalB, pal.metalC, pal.metalB),
+                floatArrayOf(0f, 0.22f, 0.54f, 0.84f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+            knobActiveStrokeShader = LinearGradient(
+                KNOB_X, KNOB_Y, KNOB_X, KNOB_Y + KNOB_H,
+                pal.accentLight, pal.accent,
+                Shader.TileMode.CLAMP,
+            )
+        }
+
         // 1. 右侧滚花音量旋钮
         canvas.save()
         paint.style = Paint.Style.FILL
-        paint.shader = LinearGradient(
-            KNOB_X, KNOB_Y, KNOB_X, KNOB_Y + KNOB_H,
-            intArrayOf(pal.metalC, pal.metalA, pal.metalB, pal.metalC, pal.metalB),
-            floatArrayOf(0f, 0.22f, 0.54f, 0.84f, 1f),
-            Shader.TileMode.CLAMP,
-        )
+        paint.shader = knobFillShader
         paint.setShadowLayer(
             if (knobActive) 10f else 5f,
             2f,
@@ -95,8 +116,7 @@ internal class FmRadioCabinetRenderer {
 
         // 滚花防滑齿纹
         canvas.save()
-        val clipPath = android.graphics.Path().apply { addRoundRect(knobRect, 5f, 5f, android.graphics.Path.Direction.CW) }
-        canvas.clipPath(clipPath)
+        canvas.clipPath(knobClipPath)
         val pitch = 5.4f
         val phase = ((knobScrollPx % pitch) + pitch) % pitch
         paint.style = Paint.Style.STROKE
@@ -114,7 +134,7 @@ internal class FmRadioCabinetRenderer {
         if (knobActive) {
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = 2f
-            paint.shader = LinearGradient(KNOB_X, KNOB_Y, KNOB_X, KNOB_Y + KNOB_H, pal.accentLight, pal.accent, Shader.TileMode.CLAMP)
+            paint.shader = knobActiveStrokeShader
             rect.set(KNOB_X + 0.5f, KNOB_Y + 0.5f, KNOB_X + KNOB_W - 0.5f, KNOB_Y + KNOB_H - 0.5f)
             canvas.drawRoundRect(rect, 5f, 5f, paint)
             paint.shader = null
@@ -123,9 +143,15 @@ internal class FmRadioCabinetRenderer {
         canvas.restore()
 
         // 2. 右下角铭牌
+        if (cachedNameplateVolume != volume || cachedNameplateMax != volumeMax || cachedNameplateSource != source) {
+            cachedNameplateVolume = volume
+            cachedNameplateMax = volumeMax
+            cachedNameplateSource = source
+            cachedNameplateText = "VOL $volume/$volumeMax  ·  FM ${source.badge}"
+        }
         textPaint.color = if (volumeHighlightActive) pal.accent else pal.sub
         canvas.drawText(
-            "VOL $volume/$volumeMax  ·  FM ${source.badge}",
+            cachedNameplateText,
             BODY_X + BODY_W - 20f,
             BODY_Y + BODY_H - 2.6f,
             textPaint,
@@ -216,7 +242,7 @@ internal class FmRadioCabinetRenderer {
             Shader.TileMode.CLAMP,
         )
         c.drawRect(rect, paint)
-        paint.shader = BitmapShader(noiseBitmap, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+        paint.shader = BitmapShader(sharedNoiseBitmap, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
         paint.alpha = if (pal.isDark) 132 else 76
         c.drawRect(rect, paint)
         paint.alpha = 255
@@ -258,26 +284,28 @@ internal class FmRadioCabinetRenderer {
         return bmp
     }
 
-    private fun createNoiseTile(): Bitmap {
-        val size = 96
-        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val pixels = IntArray(size * size)
-        var seed = 42197
-        for (i in pixels.indices) {
-            seed = seed * 1664525 + 1013904223
-            val v = (seed ushr 24) and 0xFF
-            val a = when {
-                v > 230 -> 24
-                v < 25 -> 20
-                else -> 9
-            }
-            pixels[i] = Color.argb(a, v, v, v)
-        }
-        bmp.setPixels(pixels, 0, size, 0, 0, size, size)
-        return bmp
-    }
-
     companion object {
+        private val sharedNoiseBitmap: Bitmap by lazy { createNoiseTile() }
+
+        private fun createNoiseTile(): Bitmap {
+            val size = 96
+            val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val pixels = IntArray(size * size)
+            var seed = 42197
+            for (i in pixels.indices) {
+                seed = seed * 1664525 + 1013904223
+                val v = (seed ushr 24) and 0xFF
+                val a = when {
+                    v > 230 -> 24
+                    v < 25 -> 20
+                    else -> 9
+                }
+                pixels[i] = Color.argb(a, v, v, v)
+            }
+            bmp.setPixels(pixels, 0, size, 0, 0, size, size)
+            return bmp
+        }
+
         const val LOGICAL_W = 348f
         const val LOGICAL_H = 224f
         const val BODY_X = 8f

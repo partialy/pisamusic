@@ -1,6 +1,7 @@
 package cn.partialy.pm.ui.home.fm
 
 import android.graphics.Bitmap
+import android.graphics.RectF
 import android.graphics.drawable.BitmapDrawable
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -8,7 +9,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import androidx.core.os.bundleOf
-import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
@@ -19,9 +19,17 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.FragmentHomeFmBinding
+import cn.partialy.pm.databinding.LayoutFmPaneKBinding
+import cn.partialy.pm.databinding.LayoutFmPaneQBinding
+import cn.partialy.pm.databinding.LayoutFmPaneYBinding
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.network.fm.FmSource
+import cn.partialy.pm.network.fm.KgFmCatalog
+import cn.partialy.pm.network.fm.KgFmStation
+import cn.partialy.pm.network.fm.QqSimilarBundle
+import cn.partialy.pm.network.fm.WyDailyStyleDimension
 import cn.partialy.pm.network.fm.WyFmMood
+import cn.partialy.pm.network.fm.WyFmScene
 import cn.partialy.pm.ui.home.fm.radio.HomeFmRadioView
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.widget.PmSegmentItem
@@ -33,14 +41,16 @@ import coil.request.ImageRequest
 import dagger.hilt.android.AndroidEntryPoint
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
  * FM 单音源子页（由 [FmHostFragment] 通过 `ViewPager2` 挂载 `KG / WY / QQ` 三个实例）：
  * - 共享宿主 [HomeFmViewModel] 与播控事件弹窗；
  * - 中部纯原生 Canvas `HomeFmRadioView`；
- * - 下方配套硬件质感控制台与 `PmAnchoredSelect` 下拉选择框；
- * - 非当前可见页自动停帧，零后台空转。
+ * - 下方按 [pageSource] 通过 ViewStub 仅 inflate 对应一套控制台；
+ * - 按音源切片订阅 UI 状态，非当前可见页自动停帧，零后台空转。
  */
 @AndroidEntryPoint
 class HomeFmFragment : Fragment() {
@@ -57,11 +67,16 @@ class HomeFmFragment : Fragment() {
     private var _binding: FragmentHomeFmBinding? = null
     private val binding get() = _binding!!
 
+    private var paneYBinding: LayoutFmPaneYBinding? = null
+    private var paneKBinding: LayoutFmPaneKBinding? = null
+    private var paneQBinding: LayoutFmPaneQBinding? = null
+
     private var consoleBinder: HomeFmConsoleBinder? = null
     private var wideLayoutBinder: HomeFmWideLayoutBinder? = null
     private var coverRequestDisposable: Disposable? = null
     private var loadedCoverKey: String? = null
     private var isActivePage = false
+    private var lastObservedSessionActive = false
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -74,6 +89,7 @@ class HomeFmFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        inflateActiveSourcePane()
         setupYMoodSegment()
         setupRadioView()
         setupConsoleBinder()
@@ -82,6 +98,20 @@ class HomeFmFragment : Fragment() {
         observeState()
         if ((parentFragment as? FmTabHost)?.activePageSourceFlow?.value == pageSource) {
             viewModel.ensureSourceLoaded(pageSource)
+        }
+    }
+
+    private fun inflateActiveSourcePane() {
+        when (pageSource) {
+            FmSource.Y -> {
+                paneYBinding = LayoutFmPaneYBinding.bind(binding.fmPaneYStub.inflate())
+            }
+            FmSource.K -> {
+                paneKBinding = LayoutFmPaneKBinding.bind(binding.fmPaneKStub.inflate())
+            }
+            FmSource.Q -> {
+                paneQBinding = LayoutFmPaneQBinding.bind(binding.fmPaneQStub.inflate())
+            }
         }
     }
 
@@ -109,6 +139,9 @@ class HomeFmFragment : Fragment() {
         wideLayoutBinder = null
         consoleBinder?.dispose()
         consoleBinder = null
+        paneYBinding = null
+        paneKBinding = null
+        paneQBinding = null
         super.onDestroyView()
         _binding = null
     }
@@ -166,8 +199,14 @@ class HomeFmFragment : Fragment() {
                 PmMessage.info(this@HomeFmFragment, getString(R.string.fm_knob_tap_hint))
             }
         })
-        radio.doOnLayout { alignDropdownAnchors() }
-        radio.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> alignDropdownAnchors() }
+        radio.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
+            if (l != oldL || t != oldT || r != oldR || b != oldB) {
+                alignDropdownAnchors()
+            }
+        }
+        if (radio.isLaidOut) {
+            alignDropdownAnchors()
+        }
     }
 
     private fun alignDropdownAnchors() {
@@ -175,29 +214,27 @@ class HomeFmFragment : Fragment() {
         val radioLeft = b.fmRadioView.left
         val radioTop = b.fmRadioView.top
 
-        val yRect = b.fmRadioView.getYMoodSegmentRect()
-        b.fmYMoodSegment.updateLayoutParams {
-            width = yRect.width().roundToInt().coerceAtLeast(1)
-            height = yRect.height().roundToInt().coerceAtLeast(1)
+        when (pageSource) {
+            FmSource.Y -> syncOverlayBounds(b.fmYMoodSegment, b.fmRadioView.getYMoodSegmentRect(), radioLeft, radioTop)
+            FmSource.K -> syncOverlayBounds(b.fmKDropdownAnchor, b.fmRadioView.getKDropdownAnchorRect(), radioLeft, radioTop)
+            FmSource.Q -> syncOverlayBounds(b.fmQDropdownAnchor, b.fmRadioView.getQDropdownAnchorRect(), radioLeft, radioTop)
         }
-        b.fmYMoodSegment.x = radioLeft + yRect.left
-        b.fmYMoodSegment.y = radioTop + yRect.top
+    }
 
-        val kRect = b.fmRadioView.getKDropdownAnchorRect()
-        b.fmKDropdownAnchor.updateLayoutParams {
-            width = kRect.width().roundToInt().coerceAtLeast(1)
-            height = kRect.height().roundToInt().coerceAtLeast(1)
+    private fun syncOverlayBounds(target: View, rect: RectF, radioLeft: Int, radioTop: Int) {
+        val targetW = rect.width().roundToInt().coerceAtLeast(1)
+        val targetH = rect.height().roundToInt().coerceAtLeast(1)
+        val lp = target.layoutParams
+        if (lp.width != targetW || lp.height != targetH) {
+            target.updateLayoutParams {
+                width = targetW
+                height = targetH
+            }
         }
-        b.fmKDropdownAnchor.x = radioLeft + kRect.left
-        b.fmKDropdownAnchor.y = radioTop + kRect.top
-
-        val qRect = b.fmRadioView.getQDropdownAnchorRect()
-        b.fmQDropdownAnchor.updateLayoutParams {
-            width = qRect.width().roundToInt().coerceAtLeast(1)
-            height = qRect.height().roundToInt().coerceAtLeast(1)
-        }
-        b.fmQDropdownAnchor.x = radioLeft + qRect.left
-        b.fmQDropdownAnchor.y = radioTop + qRect.top
+        val targetX = radioLeft + rect.left
+        val targetY = radioTop + rect.top
+        if (target.x != targetX) target.x = targetX
+        if (target.y != targetY) target.y = targetY
     }
 
     private fun showKDropdown() {
@@ -230,6 +267,10 @@ class HomeFmFragment : Fragment() {
     private fun setupConsoleBinder() {
         consoleBinder = HomeFmConsoleBinder(
             binding = binding,
+            pageSource = pageSource,
+            paneY = paneYBinding,
+            paneK = paneKBinding,
+            paneQ = paneQBinding,
             onYSceneClick = viewModel::selectYScene,
             onYBpmChanged = viewModel::updateYBpm,
             onYBpmLaunch = viewModel::startYBpmRadio,
@@ -265,22 +306,31 @@ class HomeFmFragment : Fragment() {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
                     host.topChromeInsetFlow.collectLatest { inset ->
-                        binding.fmScrollView.updatePadding(top = inset + topExtraPx)
-                        wideLayoutBinder?.updateGeometry()
+                        val nextTop = inset + topExtraPx
+                        if (binding.fmScrollView.paddingTop != nextTop) {
+                            binding.fmScrollView.updatePadding(top = nextTop)
+                            wideLayoutBinder?.updateGeometry()
+                        }
                     }
                 }
                 launch {
                     host.bottomChromeInsetFlow.collectLatest { inset ->
-                        binding.fmContentContainer.updatePadding(bottom = if (inset > 0) inset else fallbackBottomPx)
-                        wideLayoutBinder?.updateGeometry()
+                        val nextBottom = if (inset > 0) inset else fallbackBottomPx
+                        if (binding.fmContentContainer.paddingBottom != nextBottom) {
+                            binding.fmContentContainer.updatePadding(bottom = nextBottom)
+                            wideLayoutBinder?.updateGeometry()
+                        }
                     }
                 }
                 launch {
                     host.horizontalSafeInsetFlow.collectLatest { (left, right) ->
-                        binding.fmContentContainer.updatePadding(
-                            left = contentHorizontalPadding + left,
-                            right = contentHorizontalPadding + right,
-                        )
+                        val nextLeft = contentHorizontalPadding + left
+                        val nextRight = contentHorizontalPadding + right
+                        if (binding.fmContentContainer.paddingLeft != nextLeft ||
+                            binding.fmContentContainer.paddingRight != nextRight
+                        ) {
+                            binding.fmContentContainer.updatePadding(left = nextLeft, right = nextRight)
+                        }
                     }
                 }
                 launch {
@@ -300,7 +350,13 @@ class HomeFmFragment : Fragment() {
     }
 
     private fun setupWideLayout() {
-        wideLayoutBinder = HomeFmWideLayoutBinder(binding, pageSource) { wide ->
+        wideLayoutBinder = HomeFmWideLayoutBinder(
+            binding = binding,
+            source = pageSource,
+            paneY = paneYBinding,
+            paneK = paneKBinding,
+            paneQ = paneQBinding,
+        ) { wide ->
             val binder = consoleBinder ?: return@HomeFmWideLayoutBinder
             binder.setWideLayout(wide)
             val playingId = if (isThisSourceSessionActive()) viewModel.currentSong.value?.id else null
@@ -315,47 +371,64 @@ class HomeFmFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
-                    viewModel.uiState.collect { st ->
-                        wideLayoutBinder?.setSourceAvailable(st.isSourceAvailable(pageSource))
-                        binding.fmRadioView.setSource(pageSource)
-                        when (pageSource) {
-                            FmSource.Y -> {
-                                val ySceneActive = st.yScene != null || st.yBpmActive || st.ySelectedTagId != null
-                                binding.fmRadioView.setYState(st.yMood, sceneActive = ySceneActive)
-                                binding.fmYMoodSegment.isVisible = true
-                                binding.fmYMoodSegment.setSelectedId(
-                                    id = if (ySceneActive) null else st.yMood.wireMode,
-                                    animate = true,
-                                )
+                    viewModel.uiState
+                        .map { st -> sliceForSource(st) }
+                        .distinctUntilChanged()
+                        .collect {
+                            val st = viewModel.uiState.value
+                            wideLayoutBinder?.setSourceAvailable(st.isSourceAvailable(pageSource))
+                            binding.fmRadioView.setSource(pageSource)
+                            when (pageSource) {
+                                FmSource.Y -> {
+                                    val ySceneActive = st.yScene != null || st.yBpmActive || st.ySelectedTagId != null
+                                    binding.fmRadioView.setYState(st.yMood, sceneActive = ySceneActive)
+                                    binding.fmYMoodSegment.isVisible = true
+                                    binding.fmYMoodSegment.setSelectedId(
+                                        id = if (ySceneActive) null else st.yMood.wireMode,
+                                        animate = true,
+                                    )
+                                }
+                                FmSource.K -> {
+                                    val kScene = st.kCatalog.scenes.getOrNull(st.kSelectedSceneIndex)
+                                    val kLabel = st.kActiveStation?.name ?: kScene?.name ?: "专注"
+                                    val kFreq = kScene?.freqMHz ?: 96.4f
+                                    binding.fmRadioView.setKDropdownLabel(kLabel, kFreq)
+                                }
+                                FmSource.Q -> {
+                                    val qSeed = st.qSeeds.getOrNull(st.qSelectedSeedIndex)
+                                    val qArtist = qSeed?.artist?.takeIf(String::isNotBlank) ?: qSeed?.name ?: "推荐"
+                                    binding.fmRadioView.setQDropdownLabel("相似 · $qArtist")
+                                }
                             }
-                            FmSource.K -> {
-                                val kScene = st.kCatalog.scenes.getOrNull(st.kSelectedSceneIndex)
-                                val kLabel = st.kActiveStation?.name ?: kScene?.name ?: "专注"
-                                val kFreq = kScene?.freqMHz ?: 96.4f
-                                binding.fmRadioView.setKDropdownLabel(kLabel, kFreq)
-                            }
-                            FmSource.Q -> {
-                                val qSeed = st.qSeeds.getOrNull(st.qSelectedSeedIndex)
-                                val qArtist = qSeed?.artist?.takeIf(String::isNotBlank) ?: qSeed?.name ?: "推荐"
-                                binding.fmRadioView.setQDropdownLabel("相似 · $qArtist")
-                            }
+                            val playingId = if (isThisSourceSessionActive()) viewModel.currentSong.value?.id else null
+                            consoleBinder?.render(st, playingId, source = pageSource)
+                            syncRadioSongDisplay()
                         }
-                        val playingId = if (isThisSourceSessionActive()) viewModel.currentSong.value?.id else null
-                        consoleBinder?.render(st, playingId, source = pageSource)
-                        syncRadioSongDisplay()
-                    }
                 }
                 launch {
                     viewModel.activeSession.collect {
-                        syncPlayingVisual()
-                        syncRadioSongDisplay()
+                        val activeNow = isThisSourceSessionActive()
+                        if (activeNow || lastObservedSessionActive) {
+                            lastObservedSessionActive = activeNow
+                            syncPlayingVisual()
+                            syncRadioSongDisplay()
+                            if (pageSource == FmSource.Q) {
+                                val playingId = if (activeNow) viewModel.currentSong.value?.id else null
+                                consoleBinder?.render(viewModel.uiState.value, playingId, source = pageSource)
+                            }
+                        }
                     }
                 }
                 launch {
                     viewModel.currentSong.collect {
+                        val activeNow = isThisSourceSessionActive()
+                        if (!activeNow && !lastObservedSessionActive) return@collect
+                        lastObservedSessionActive = activeNow
                         syncRadioSongDisplay()
-                        val playingId = if (isThisSourceSessionActive()) it?.id else null
-                        consoleBinder?.render(viewModel.uiState.value, playingId, source = pageSource)
+                        if (pageSource == FmSource.Q) {
+                            val playingId = if (activeNow) it?.id else null
+                            consoleBinder?.render(viewModel.uiState.value, playingId, source = pageSource)
+                        }
                     }
                 }
                 launch {
@@ -365,7 +438,9 @@ class HomeFmFragment : Fragment() {
                 }
                 launch {
                     viewModel.isFetchingNext.collect {
-                        syncRadioSongDisplay()
+                        if (isThisSourceSessionActive()) {
+                            syncRadioSongDisplay()
+                        }
                     }
                 }
                 launch {
@@ -381,6 +456,66 @@ class HomeFmFragment : Fragment() {
                 }
             }
         }
+    }
+
+    private fun sliceForSource(st: HomeFmUiState): SourceUiSlice = when (pageSource) {
+        FmSource.Y -> SourceUiSlice.Y(
+            available = st.isSourceAvailable(FmSource.Y),
+            loading = st.isSourceLoading(FmSource.Y),
+            mood = st.yMood,
+            scene = st.yScene,
+            bpm = st.yBpm,
+            bpmActive = st.yBpmActive,
+            styleDimensions = st.yStyleDimensions,
+            selectedDimIndex = st.ySelectedDimIndex,
+            selectedTagId = st.ySelectedTagId,
+        )
+        FmSource.K -> SourceUiSlice.K(
+            available = st.isSourceAvailable(FmSource.K),
+            loading = st.isSourceLoading(FmSource.K),
+            catalog = st.kCatalog,
+            selectedSceneIndex = st.kSelectedSceneIndex,
+            selectedCategoryIndex = st.kSelectedCategoryIndex,
+            activeStation = st.kActiveStation,
+        )
+        FmSource.Q -> SourceUiSlice.Q(
+            available = st.isSourceAvailable(FmSource.Q),
+            loading = st.isSourceLoading(FmSource.Q),
+            seeds = st.qSeeds,
+            selectedSeedIndex = st.qSelectedSeedIndex,
+            similarBundle = st.qSimilarBundle,
+        )
+    }
+
+    private sealed interface SourceUiSlice {
+        data class Y(
+            val available: Boolean,
+            val loading: Boolean,
+            val mood: WyFmMood,
+            val scene: WyFmScene?,
+            val bpm: Int,
+            val bpmActive: Boolean,
+            val styleDimensions: List<WyDailyStyleDimension>,
+            val selectedDimIndex: Int,
+            val selectedTagId: Int?,
+        ) : SourceUiSlice
+
+        data class K(
+            val available: Boolean,
+            val loading: Boolean,
+            val catalog: KgFmCatalog,
+            val selectedSceneIndex: Int,
+            val selectedCategoryIndex: Int,
+            val activeStation: KgFmStation?,
+        ) : SourceUiSlice
+
+        data class Q(
+            val available: Boolean,
+            val loading: Boolean,
+            val seeds: List<SongInfo>,
+            val selectedSeedIndex: Int,
+            val similarBundle: QqSimilarBundle?,
+        ) : SourceUiSlice
     }
 
     private fun syncPlayingVisual() {

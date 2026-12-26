@@ -224,6 +224,13 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
                     ?.onRoamForegroundChanged(active)
             },
             onTransitionSettled = { destination ->
+                if (destination == MainTopLevelDestination.FM &&
+                    currentTopLevelDestination == MainTopLevelDestination.FM &&
+                    lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                ) {
+                    (supportFragmentManager.findFragmentById(R.id.fmContainer) as? cn.partialy.pm.ui.home.fm.FmHostFragment)
+                        ?.onFmForegroundChanged(true)
+                }
                 warmUpOffscreenTabsFor(destination)
             },
         )
@@ -952,9 +959,15 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         destination: MainTopLevelDestination,
         animate: Boolean = false,
     ) {
+        val fmFragment =
+            supportFragmentManager.findFragmentById(R.id.fmContainer) as? cn.partialy.pm.ui.home.fm.FmHostFragment
+        if (destination != MainTopLevelDestination.FM) {
+            fmFragment?.onFmForegroundChanged(false)
+        }
         topLevelPageTransition.show(destination, animate = animate)
-        (supportFragmentManager.findFragmentById(R.id.fmContainer) as? cn.partialy.pm.ui.home.fm.FmHostFragment)
-            ?.onFmForegroundChanged(destination == MainTopLevelDestination.FM)
+        if (destination == MainTopLevelDestination.FM && !topLevelPageTransition.isTransitionRunning) {
+            fmFragment?.onFmForegroundChanged(true)
+        }
         bottomChromeController.sync(
             isDiscoverActive = destination == MainTopLevelDestination.DISCOVER,
             force = false,

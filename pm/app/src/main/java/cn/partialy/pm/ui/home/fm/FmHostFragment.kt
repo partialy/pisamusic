@@ -126,10 +126,7 @@ class FmHostFragment : Fragment(), FmTabHost {
         renderNotificationEntry()
 
         val initialSource = tabIndexToSource(currentTabIndex)
-        viewModel.selectSource(initialSource)
-        if (isHostForeground) {
-            viewModel.ensureSourceLoaded(initialSource)
-        }
+        viewModel.selectSource(initialSource, autoLoad = isHostForeground)
         syncActivePageSource()
     }
 
@@ -185,8 +182,7 @@ class FmHostFragment : Fragment(), FmTabHost {
             binding.fmViewPager.setCurrentItem(target, smoothScroll)
         } else {
             val source = tabIndexToSource(target)
-            viewModel.selectSource(source)
-            viewModel.ensureSourceLoaded(source)
+            viewModel.selectSource(source, autoLoad = isHostForeground)
             syncActivePageSource()
         }
     }
@@ -415,8 +411,7 @@ class FmHostFragment : Fragment(), FmTabHost {
                     _binding?.fmTabletSegmentedTabs?.setSelectedIndex(position, animate = true)
                 }
                 val source = tabIndexToSource(position)
-                viewModel.selectSource(source)
-                viewModel.ensureSourceLoaded(source)
+                viewModel.selectSource(source, autoLoad = isHostForeground)
                 syncActivePageSource()
                 syncHeaderGlass(notifyBackdrop = true)
             }
