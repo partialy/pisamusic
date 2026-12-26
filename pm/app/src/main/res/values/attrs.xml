@@ -4,4 +4,25 @@
         <attr name="customToolbarBackground" format="color|reference" />
         <attr name="colorBackground" format="color|reference" />
     </declare-styleable>
-</resources> 
+
+    <declare-styleable name="PmCoverFlowBannerView">
+        <attr name="pmcf_shape" format="enum">
+            <enum name="square" value="0" />
+            <enum name="rectangle" value="1" />
+            <enum name="circle" value="2" />
+        </attr>
+        <attr name="pmcf_cornerRadius" format="dimension" />
+        <attr name="pmcf_rectangleAspectRatio" format="float" />
+        <attr name="pmcf_isCd" format="boolean" />
+        <attr name="pmcf_loopEnabled" format="boolean" />
+        <attr name="pmcf_autoScrollEnabled" format="boolean" />
+        <attr name="pmcf_autoScrollIntervalMs" format="integer" />
+        <attr name="pmcf_reflectionEnabled" format="boolean" />
+        <attr name="pmcf_showIndicator" format="boolean" />
+        <attr name="pmcf_showAmbientGlow" format="boolean" />
+        <attr name="pmcf_fastScrollEnabled" format="boolean" />
+        <attr name="pmcf_maxFlingSteps" format="integer" />
+        <attr name="pmcf_switchHapticEnabled" format="boolean" />
+        <attr name="pmcf_longPressHapticEnabled" format="boolean" />
+    </declare-styleable>
+</resources>
