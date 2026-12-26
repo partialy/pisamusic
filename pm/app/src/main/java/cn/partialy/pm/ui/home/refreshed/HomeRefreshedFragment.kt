@@ -60,6 +60,7 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
 
     private var animatedTabs: PmAnimatedTextTabs? = null
     private var pageChangeCallback: ViewPager2.OnPageChangeCallback? = null
+    private var offscreenWarmupRunnable: Runnable? = null
 
     private var statusBarTopPx = 0
     private var topChromeHeightPx = 0
@@ -126,6 +127,8 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
     }
 
     override fun onDestroyView() {
+        offscreenWarmupRunnable?.let { binding.homeRefreshedViewPager.removeCallbacks(it) }
+        offscreenWarmupRunnable = null
         pageChangeCallback?.let(binding.homeRefreshedViewPager::unregisterOnPageChangeCallback)
         pageChangeCallback = null
         animatedTabs?.dispose()
@@ -136,6 +139,20 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
         ViewCompat.setOnApplyWindowInsetsListener(binding.root, null)
         super.onDestroyView()
         _binding = null
+    }
+
+    fun warmUpOffscreenTabsIfNeeded() {
+        val pager = _binding?.homeRefreshedViewPager ?: return
+        if (pager.offscreenPageLimit >= 1 || offscreenWarmupRunnable != null) return
+        val task = Runnable {
+            offscreenWarmupRunnable = null
+            val livePager = _binding?.homeRefreshedViewPager
+            if (isAdded && livePager != null && livePager.offscreenPageLimit < 1) {
+                livePager.offscreenPageLimit = 1
+            }
+        }
+        offscreenWarmupRunnable = task
+        pager.postDelayed(task, HOME_OFFSCREEN_WARMUP_DELAY_MS)
     }
 
     override fun onTabScrolled(tabIndex: Int, scrollYPx: Int) {
@@ -184,11 +201,15 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
         val baseHeaderStartPx = if (isTabletLayout) dp(36) else dp(18)
         val baseHeaderEndPx = if (isTabletLayout) dp(36) else dp(10)
         val effectiveLeft = systemSafeLeftPx + leftRailInsetPx
-        b.headerBar.updatePadding(
-            left = baseHeaderStartPx + effectiveLeft,
-            right = baseHeaderEndPx + systemSafeRightPx,
-        )
-        _horizontalSafeInsetFlow.value = effectiveLeft to systemSafeRightPx
+        val nextLeft = baseHeaderStartPx + effectiveLeft
+        val nextRight = baseHeaderEndPx + systemSafeRightPx
+        if (b.headerBar.paddingLeft != nextLeft || b.headerBar.paddingRight != nextRight) {
+            b.headerBar.updatePadding(left = nextLeft, right = nextRight)
+        }
+        val nextSafe = effectiveLeft to systemSafeRightPx
+        if (_horizontalSafeInsetFlow.value != nextSafe) {
+            _horizontalSafeInsetFlow.value = nextSafe
+        }
     }
 
     private fun observeBottomInset() {
@@ -224,7 +245,9 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
             statusBarTopPx = maxOf(bars.top, cutout.top)
             systemSafeLeftPx = maxOf(bars.left, cutout.left)
             systemSafeRightPx = maxOf(bars.right, cutout.right)
-            binding.statusBarSpacer.updateLayoutParams { height = statusBarTopPx }
+            if (binding.statusBarSpacer.layoutParams.height != statusBarTopPx) {
+                binding.statusBarSpacer.updateLayoutParams { height = statusBarTopPx }
+            }
             applyHorizontalSafeInsets()
             topChromeHeightPx = statusBarTopPx + baseHeaderHeightPx
             _topChromeInsetFlow.value = topChromeHeightPx
@@ -301,7 +324,6 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
 
         val pagerAdapter = HomeRefreshedFragmentStateAdapter(this)
         binding.homeRefreshedViewPager.adapter = pagerAdapter
-        binding.homeRefreshedViewPager.offscreenPageLimit = 1
         binding.homeRefreshedViewPager.setCurrentItem(currentTabIndex, false)
         animatedTabs?.setProgress(currentTabIndex.toFloat())
 
@@ -441,6 +463,7 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).roundToInt()
 
     internal companion object {
+        private const val HOME_OFFSCREEN_WARMUP_DELAY_MS = 500L
         const val STATE_TAB_INDEX = "home.refreshed.tab_index"
         const val TAB_RECOMMEND = 0
         const val TAB_CLOUD = 1

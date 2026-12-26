@@ -224,12 +224,24 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
                     ?.onRoamForegroundChanged(active)
             },
             onTransitionSettled = { destination ->
-                if (destination == MainTopLevelDestination.FM &&
-                    currentTopLevelDestination == MainTopLevelDestination.FM &&
+                if (destination == currentTopLevelDestination &&
                     lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
                 ) {
-                    (supportFragmentManager.findFragmentById(R.id.fmContainer) as? cn.partialy.pm.ui.home.fm.FmHostFragment)
-                        ?.onFmForegroundChanged(true)
+                    when (destination) {
+                        MainTopLevelDestination.FM -> {
+                            (supportFragmentManager.findFragmentById(R.id.fmContainer) as? cn.partialy.pm.ui.home.fm.FmHostFragment)
+                                ?.onFmForegroundChanged(true)
+                        }
+                        MainTopLevelDestination.DISCOVER -> {
+                            (supportFragmentManager.findFragmentById(R.id.discoverContainer) as? DiscoverNativeFragment)
+                                ?.onDiscoverForegroundChanged(true)
+                        }
+                        MainTopLevelDestination.MINE -> {
+                            (supportFragmentManager.findFragmentById(R.id.mineContainer) as? MineRefreshedFragment)
+                                ?.onMineForegroundChanged(true)
+                        }
+                        else -> Unit
+                    }
                 }
                 warmUpOffscreenTabsFor(destination)
             },
@@ -825,6 +837,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
 
         var discoverFragment =
             supportFragmentManager.findFragmentById(R.id.discoverContainer) as? DiscoverNativeFragment
+        val justResumed: Boolean
         if (discoverFragment == null) {
             val fragment = DiscoverNativeFragment()
             tab?.let { fragment.selectTab(it, smoothScroll = false) }
@@ -833,14 +846,17 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
                 .commitNowAllowingStateLoss()
             discoverFragment =
                 supportFragmentManager.findFragmentById(R.id.discoverContainer) as? DiscoverNativeFragment
+            justResumed = true
         } else {
-            promoteTopLevelFragmentToResumed(discoverFragment)
+            justResumed = promoteTopLevelFragmentToResumed(discoverFragment)
             if (tab != null) {
                 discoverFragment.selectTab(tab, smoothScroll = false)
             }
         }
         applyTopLevelContainerVisibility(currentTopLevelDestination, animate = animate)
-        discoverFragment?.applyAppearanceSettings()
+        if (!justResumed) {
+            discoverFragment?.applyAppearanceSettings()
+        }
         return discoverFragment
     }
 
@@ -854,6 +870,10 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
 
     private fun warmUpOffscreenTabsFor(destination: MainTopLevelDestination) {
         when (destination) {
+            MainTopLevelDestination.HOME -> {
+                (supportFragmentManager.findFragmentById(R.id.homeRefreshedContainer) as? HomeRefreshedFragment)
+                    ?.warmUpOffscreenTabsIfNeeded()
+            }
             MainTopLevelDestination.FM -> {
                 (supportFragmentManager.findFragmentById(R.id.fmContainer) as? cn.partialy.pm.ui.home.fm.FmHostFragment)
                     ?.warmUpOffscreenTabsIfNeeded()
@@ -945,6 +965,8 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         }
         if (pendingPrewarmDestinations.isNotEmpty()) {
             scheduleNextTopLevelPrewarmStep(delayMs = TOP_LEVEL_PREWARM_STEP_DELAY_MS)
+        } else if (currentTopLevelDestination == MainTopLevelDestination.HOME) {
+            warmUpOffscreenTabsFor(MainTopLevelDestination.HOME)
         }
     }
 
@@ -961,12 +983,27 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
     ) {
         val fmFragment =
             supportFragmentManager.findFragmentById(R.id.fmContainer) as? cn.partialy.pm.ui.home.fm.FmHostFragment
+        val discoverFragment =
+            supportFragmentManager.findFragmentById(R.id.discoverContainer) as? DiscoverNativeFragment
+        val mineFragment =
+            supportFragmentManager.findFragmentById(R.id.mineContainer) as? MineRefreshedFragment
         if (destination != MainTopLevelDestination.FM) {
             fmFragment?.onFmForegroundChanged(false)
         }
+        if (destination != MainTopLevelDestination.DISCOVER) {
+            discoverFragment?.onDiscoverForegroundChanged(false)
+        }
+        if (destination != MainTopLevelDestination.MINE) {
+            mineFragment?.onMineForegroundChanged(false)
+        }
         topLevelPageTransition.show(destination, animate = animate)
-        if (destination == MainTopLevelDestination.FM && !topLevelPageTransition.isTransitionRunning) {
-            fmFragment?.onFmForegroundChanged(true)
+        if (!topLevelPageTransition.isTransitionRunning) {
+            when (destination) {
+                MainTopLevelDestination.FM -> fmFragment?.onFmForegroundChanged(true)
+                MainTopLevelDestination.DISCOVER -> discoverFragment?.onDiscoverForegroundChanged(true)
+                MainTopLevelDestination.MINE -> mineFragment?.onMineForegroundChanged(true)
+                else -> Unit
+            }
         }
         bottomChromeController.sync(
             isDiscoverActive = destination == MainTopLevelDestination.DISCOVER,
@@ -1072,6 +1109,14 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
                 it.onFmForegroundChanged(true)
             }
         }
+        if (currentTopLevelDestination == MainTopLevelDestination.DISCOVER) {
+            (supportFragmentManager.findFragmentById(R.id.discoverContainer) as? DiscoverNativeFragment)
+                ?.onDiscoverForegroundChanged(true)
+        }
+        if (currentTopLevelDestination == MainTopLevelDestination.MINE) {
+            (supportFragmentManager.findFragmentById(R.id.mineContainer) as? MineRefreshedFragment)
+                ?.onMineForegroundChanged(true)
+        }
         if (currentTopLevelDestination == MainTopLevelDestination.ROAM) {
             applyRoamSystemBarAppearance()
             (supportFragmentManager.findFragmentById(R.id.roamContainer) as? cn.partialy.pm.ui.roam.RoamHostFragment)
@@ -1103,6 +1148,14 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         if (currentTopLevelDestination == MainTopLevelDestination.FM) {
             (supportFragmentManager.findFragmentById(R.id.fmContainer) as? cn.partialy.pm.ui.home.fm.FmHostFragment)
                 ?.onFmForegroundChanged(false)
+        }
+        if (currentTopLevelDestination == MainTopLevelDestination.DISCOVER) {
+            (supportFragmentManager.findFragmentById(R.id.discoverContainer) as? DiscoverNativeFragment)
+                ?.onDiscoverForegroundChanged(false)
+        }
+        if (currentTopLevelDestination == MainTopLevelDestination.MINE) {
+            (supportFragmentManager.findFragmentById(R.id.mineContainer) as? MineRefreshedFragment)
+                ?.onMineForegroundChanged(false)
         }
         if (currentTopLevelDestination == MainTopLevelDestination.ROAM) {
             (supportFragmentManager.findFragmentById(R.id.roamContainer) as? cn.partialy.pm.ui.roam.RoamHostFragment)
