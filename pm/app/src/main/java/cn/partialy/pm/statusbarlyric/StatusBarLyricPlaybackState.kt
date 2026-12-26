@@ -17,6 +17,7 @@ internal sealed interface StatusBarLyricPlaybackState {
     val advancing: Boolean
     val speed: Float
     val epoch: StatusBarLyricEpoch
+    val reserveSecondaryRow: Boolean
 
     data class Line(
         val current: CurrentLyricLine,
@@ -28,6 +29,8 @@ internal sealed interface StatusBarLyricPlaybackState {
         val preview: Boolean = false,
         val previewCycle: Long = 0L,
         val nextStartMs: Long? = null,
+        val secondaryText: String? = null,
+        override val reserveSecondaryRow: Boolean = false,
     ) : StatusBarLyricPlaybackState
 
     data class Interlude(
@@ -36,5 +39,6 @@ internal sealed interface StatusBarLyricPlaybackState {
         override val epoch: StatusBarLyricEpoch,
         override val advancing: Boolean,
         override val speed: Float,
+        override val reserveSecondaryRow: Boolean = false,
     ) : StatusBarLyricPlaybackState
 }

@@ -19,6 +19,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.LayoutStatusBarLyricControlsBinding
+import cn.partialy.pm.lyric.SecondaryLyricMode
 import cn.partialy.pm.statusbarlyric.StatusBarLyricEffectConfigRepository
 import cn.partialy.pm.statusbarlyric.StatusBarLyricConfig
 import cn.partialy.pm.ui.player.lyricstyle.LyricEffectStyleId
@@ -104,6 +105,18 @@ internal class StatusBarLyricControls(
         binding.statusLyricLineTransitionSwitch.setOnCheckedChangeListener { _, enabled ->
             if (!rendering) update { it.copy(lineTransitionEnabled = enabled) }
         }
+        binding.statusLyricSecondarySegment.setStyle(PmSegmentStyle.Standard)
+        binding.statusLyricSecondarySegment.submitItems(listOf(
+            PmSegmentItem(SecondaryLyricMode.OFF.prefValue, activity.getString(R.string.status_lyric_secondary_off)),
+            PmSegmentItem(SecondaryLyricMode.TRANSLATION.prefValue, activity.getString(R.string.status_lyric_secondary_translation)),
+            PmSegmentItem(SecondaryLyricMode.ROMANIZATION.prefValue, activity.getString(R.string.status_lyric_secondary_romanization)),
+        ), StatusBarLyricPrefs.read(activity).secondaryMode.prefValue, animate = false)
+        binding.statusLyricSecondarySegment.onItemSelected = { item ->
+            if (!rendering) {
+                val mode = StatusBarLyricPrefs.parseSecondaryMode(item.id)
+                update { it.copy(secondaryMode = mode) }
+            }
+        }
         binding.statusLyricFpsRow.setOnClickListener {
             val options = LyricStyleParamsMeta.fpsOptions(activity)
             val current = StatusBarLyricEffectConfigRepository.read(activity)
@@ -167,6 +180,7 @@ internal class StatusBarLyricControls(
             binding.statusLyricY.progress = config.yDp
             binding.statusLyricWidth.progress = config.widthPercent - 30
             binding.statusLyricLineTransitionSwitch.isChecked = config.lineTransitionEnabled
+            binding.statusLyricSecondarySegment.setSelectedId(config.secondaryMode.prefValue, animate = false)
             binding.statusLyricStyleValue.text = LyricStyleParamsMeta.styleLabel(activity, effects.styleId)
             binding.statusLyricFpsValue.text = LyricStyleParamsMeta.fpsShortLabel(activity, effects.fps)
             val defaultStyle = effects.styleId == LyricEffectStyleId.DEFAULT

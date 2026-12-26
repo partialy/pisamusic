@@ -426,3 +426,88 @@ internal data class StatusBarStyleColors(val sung: Int, val unsung: Int, val sta
         }
     }
 }
+
+/**
+ * 状态栏副歌词渲染器：单 Pass 双色 LinearGradient Shader（零 saveLayer），
+ * 轻量低功耗地跟随主歌词行进度柔和扫光。
+ */
+internal class StatusBarSecondaryLyricRenderer {
+    private val matrix = Matrix()
+    private var cachedShader: LinearGradient? = null
+    private var cachedFade = -1f
+    private var cachedSung = 0
+    private var cachedUnsung = 0
+
+    fun draw(
+        canvas: Canvas,
+        text: String,
+        width: Float,
+        baselineY: Float,
+        paint: TextPaint,
+        progress: Float,
+        sung: Int,
+        unsung: Int,
+        layerAlpha: Float = 1f,
+    ) {
+        val alpha = layerAlpha.coerceIn(0f, 1f)
+        if (alpha <= 0.004f || text.isEmpty() || width <= 0f) return
+        val p = progress.coerceIn(0f, 1f)
+        val softSung = colorWithAlpha(sung, SUNG_ALPHA_FACTOR)
+        val softUnsung = colorWithAlpha(unsung, UNSUNG_ALPHA_FACTOR)
+        paint.shader = null
+        paint.clearShadowLayer()
+        try {
+            when {
+                p <= 0f -> {
+                    paint.color = colorWithAlpha(softUnsung, alpha)
+                    canvas.drawText(text, 0f, baselineY, paint)
+                }
+                p >= 1f -> {
+                    paint.color = colorWithAlpha(softSung, alpha)
+                    canvas.drawText(text, 0f, baselineY, paint)
+                }
+                else -> {
+                    val fade = paint.measureText("M").coerceAtLeast(1f)
+                    val half = fade * 0.5f
+                    val focus = -half + (width + fade) * p
+                    val shader = obtainShader(fade, softSung, softUnsung)
+                    matrix.setTranslate(focus, 0f)
+                    shader.setLocalMatrix(matrix)
+                    paint.color = Color.WHITE
+                    paint.alpha = (alpha * 255f).roundToInt().coerceIn(0, 255)
+                    paint.shader = shader
+                    canvas.drawText(text, 0f, baselineY, paint)
+                }
+            }
+        } finally {
+            paint.shader = null
+            paint.alpha = 255
+        }
+    }
+
+    private fun obtainShader(fade: Float, sung: Int, unsung: Int): LinearGradient {
+        val current = cachedShader
+        if (current != null && cachedFade == fade && cachedSung == sung && cachedUnsung == unsung) {
+            return current
+        }
+        val half = max(fade * 0.5f, 0.5f)
+        return LinearGradient(-half, 0f, half, 0f, sung, unsung, Shader.TileMode.CLAMP).also {
+            cachedShader = it
+            cachedFade = fade
+            cachedSung = sung
+            cachedUnsung = unsung
+        }
+    }
+
+    fun release() {
+        cachedShader = null
+        cachedFade = -1f
+        cachedSung = 0
+        cachedUnsung = 0
+    }
+
+    private companion object {
+        const val SUNG_ALPHA_FACTOR = 0.92f
+        const val UNSUNG_ALPHA_FACTOR = 0.72f
+    }
+}

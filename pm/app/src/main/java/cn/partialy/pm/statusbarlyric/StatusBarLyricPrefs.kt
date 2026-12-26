@@ -3,6 +3,7 @@ package cn.partialy.pm.statusbarlyric
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Color
+import cn.partialy.pm.lyric.SecondaryLyricMode
 
 data class StatusBarLyricConfig(
     val enabled: Boolean,
@@ -13,6 +14,7 @@ data class StatusBarLyricConfig(
     val sungColorArgb: Int,
     val unsungColorArgb: Int,
     val lineTransitionEnabled: Boolean = true,
+    val secondaryMode: SecondaryLyricMode = SecondaryLyricMode.OFF,
 )
 
 object StatusBarLyricPrefs {
@@ -26,6 +28,7 @@ object StatusBarLyricPrefs {
     private const val KEY_SUNG_COLOR = "sung_color"
     private const val KEY_UNSUNG_COLOR = "unsung_color"
     private const val KEY_LINE_TRANSITION = "line_transition_enabled"
+    private const val KEY_SECONDARY_MODE = "secondary_mode"
 
     val DEFAULT = StatusBarLyricConfig(
         enabled = false,
@@ -35,7 +38,14 @@ object StatusBarLyricPrefs {
         fontSizeLevel = 1,
         sungColorArgb = Color.parseColor("#FFFF5BA8").toInt(),
         unsungColorArgb = Color.parseColor("#FFFFFFFF").toInt(),
+        secondaryMode = SecondaryLyricMode.OFF,
     )
+
+    fun parseSecondaryMode(raw: String?): SecondaryLyricMode = when (raw) {
+        SecondaryLyricMode.TRANSLATION.prefValue -> SecondaryLyricMode.TRANSLATION
+        SecondaryLyricMode.ROMANIZATION.prefValue -> SecondaryLyricMode.ROMANIZATION
+        else -> SecondaryLyricMode.OFF
+    }
 
     fun prefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -51,6 +61,7 @@ object StatusBarLyricPrefs {
             sungColorArgb = p.getInt(KEY_SUNG_COLOR, DEFAULT.sungColorArgb),
             unsungColorArgb = p.getInt(KEY_UNSUNG_COLOR, DEFAULT.unsungColorArgb),
             lineTransitionEnabled = p.getBoolean(KEY_LINE_TRANSITION, true),
+            secondaryMode = parseSecondaryMode(p.getString(KEY_SECONDARY_MODE, null)),
         )
     }
 
@@ -64,6 +75,7 @@ object StatusBarLyricPrefs {
             .putInt(KEY_SUNG_COLOR, config.sungColorArgb)
             .putInt(KEY_UNSUNG_COLOR, config.unsungColorArgb)
             .putBoolean(KEY_LINE_TRANSITION, config.lineTransitionEnabled)
+            .putString(KEY_SECONDARY_MODE, config.secondaryMode.prefValue)
             .apply()
     }
 
