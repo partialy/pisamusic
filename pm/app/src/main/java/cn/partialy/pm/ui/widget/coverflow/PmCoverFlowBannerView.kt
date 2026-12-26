@@ -183,6 +183,16 @@ class PmCoverFlowBannerView @JvmOverloads constructor(
                     R.styleable.PmCoverFlowBannerView_pmcf_maxFlingSteps,
                     PmCoverFlowMath.DEFAULT_MAX_FLING_STEPS,
                 ).coerceAtLeast(2)
+                val indicatorStyleValue = ta.getInt(R.styleable.PmCoverFlowBannerView_pmcf_indicatorStyle, 0)
+                val indicatorStyle = if (indicatorStyleValue == 1) {
+                    PmCoverFlowIndicatorStyle.NUMBER
+                } else {
+                    PmCoverFlowIndicatorStyle.DOTS
+                }
+                val maxIndicators = ta.getInt(
+                    R.styleable.PmCoverFlowBannerView_pmcf_maxVisibleIndicators,
+                    PmCoverFlowMath.DEFAULT_MAX_VISIBLE_INDICATORS,
+                ).coerceAtLeast(PmCoverFlowMath.MIN_VISIBLE_INDICATORS)
                 config = PmCoverFlowConfig(
                     shape = shape,
                     cornerRadiusDp = cornerRadiusDp.coerceAtLeast(0f),
@@ -193,9 +203,11 @@ class PmCoverFlowBannerView @JvmOverloads constructor(
                     autoScrollIntervalMs = intervalMs,
                     reflectionEnabled = ta.getBoolean(R.styleable.PmCoverFlowBannerView_pmcf_reflectionEnabled, true),
                     showIndicator = ta.getBoolean(R.styleable.PmCoverFlowBannerView_pmcf_showIndicator, true),
+                    indicatorStyle = indicatorStyle,
                     showAmbientGlow = ta.getBoolean(R.styleable.PmCoverFlowBannerView_pmcf_showAmbientGlow, true),
                     fastScrollEnabled = ta.getBoolean(R.styleable.PmCoverFlowBannerView_pmcf_fastScrollEnabled, true),
                     maxFlingSteps = maxSteps,
+                    maxVisibleIndicators = maxIndicators,
                     switchHapticEnabled = ta.getBoolean(R.styleable.PmCoverFlowBannerView_pmcf_switchHapticEnabled, false),
                     longPressHapticEnabled = ta.getBoolean(R.styleable.PmCoverFlowBannerView_pmcf_longPressHapticEnabled, true),
                 )
@@ -204,12 +216,14 @@ class PmCoverFlowBannerView @JvmOverloads constructor(
             }
         }
 
-        slots = SLOT_OFFSETS.map { offset ->
+        slots = List(SLOT_POOL_SIZE) {
             val card = PmCoverFlowCardView(context)
             addView(card, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL or Gravity.TOP))
-            SlotHolder(slotOffset = offset, view = card)
+            SlotHolder(view = card)
         }
 
+        indicatorView.setIndicatorStyle(config.indicatorStyle)
+        indicatorView.setMaxVisibleIndicators(config.maxVisibleIndicators)
         indicatorView.onDotClick = { index -> scrollToIndex(index, smooth = true) }
         addView(
             indicatorView,
@@ -228,10 +242,13 @@ class PmCoverFlowBannerView @JvmOverloads constructor(
             rectangleAspectRatio = newConfig.rectangleAspectRatio.coerceIn(0.6f, 4f),
             autoScrollIntervalMs = newConfig.autoScrollIntervalMs.coerceAtLeast(PmCoverFlowConfig.MIN_AUTO_SCROLL_INTERVAL_MS),
             maxFlingSteps = newConfig.maxFlingSteps.coerceAtLeast(2),
+            maxVisibleIndicators = newConfig.maxVisibleIndicators.coerceAtLeast(PmCoverFlowMath.MIN_VISIBLE_INDICATORS),
         )
         if (sanitized == config) return
         val prev = config
         config = sanitized
+        indicatorView.setIndicatorStyle(sanitized.indicatorStyle)
+        indicatorView.setMaxVisibleIndicators(sanitized.maxVisibleIndicators)
 
         val loopChanged = prev.loopEnabled != sanitized.loopEnabled
         if (loopChanged && !sanitized.loopEnabled && items.isNotEmpty()) {
@@ -244,11 +261,13 @@ class PmCoverFlowBannerView @JvmOverloads constructor(
             stoppedAtEnd = false
         }
 
-        if (prev.isCd != sanitized.isCd ||
+        if (loopChanged ||
+            prev.isCd != sanitized.isCd ||
             prev.effectiveCircular != sanitized.effectiveCircular ||
             prev.reflectionEnabled != sanitized.reflectionEnabled
         ) {
             for (slot in slots) {
+                slot.assignedVirtualIndex = Int.MIN_VALUE
                 slot.boundKey = null
             }
         }
@@ -288,9 +307,11 @@ class PmCoverFlowBannerView @JvmOverloads constructor(
     fun setAutoScrollIntervalMs(intervalMs: Long) = updateConfig { it.copy(autoScrollIntervalMs = intervalMs) }
     fun setReflectionEnabled(enabled: Boolean) = updateConfig { it.copy(reflectionEnabled = enabled) }
     fun setIndicatorVisible(visible: Boolean) = updateConfig { it.copy(showIndicator = visible) }
+    fun setIndicatorStyle(style: PmCoverFlowIndicatorStyle) = updateConfig { it.copy(indicatorStyle = style) }
     fun setAmbientGlowVisible(visible: Boolean) = updateConfig { it.copy(showAmbientGlow = visible) }
     fun setSwitchHapticEnabled(enabled: Boolean) = updateConfig { it.copy(switchHapticEnabled = enabled) }
     fun setLongPressHapticEnabled(enabled: Boolean) = updateConfig { it.copy(longPressHapticEnabled = enabled) }
+    fun setMaxVisibleIndicators(count: Int) = updateConfig { it.copy(maxVisibleIndicators = count) }
 
     fun setPlaceholderRes(@DrawableRes resId: Int) {
         placeholderRes = resId
@@ -331,6 +352,7 @@ class PmCoverFlowBannerView @JvmOverloads constructor(
 
         if (listChanged) {
             for (slot in slots) {
+                slot.assignedVirtualIndex = Int.MIN_VALUE
                 slot.boundKey = null
             }
         }
@@ -392,6 +414,7 @@ class PmCoverFlowBannerView @JvmOverloads constructor(
         for (slot in slots) {
             slot.loadJob?.cancel()
             slot.loadJob = null
+            slot.assignedVirtualIndex = Int.MIN_VALUE
             slot.boundKey = null
             slot.loaded = null
             slot.view.clearArtwork()
@@ -901,28 +924,53 @@ class PmCoverFlowBannerView @JvmOverloads constructor(
         val camDist = PmCoverFlowMath.computeCameraDistancePx(cardWidthPx.toFloat(), density)
         val count = items.size
 
-        for (slot in slots) {
-            val virtualIdx = anchorInt + slot.slotOffset
-            if (!config.loopEnabled && virtualIdx !in 0 until count) {
-                slot.view.visibility = INVISIBLE
-                continue
-            }
-            if (count == 1 && slot.slotOffset != 0) {
-                slot.view.visibility = INVISIBLE
-                continue
-            }
+        // 收集当前 anchorInt 周围有效的虚拟索引（最多 5 个：anchorInt - 2 .. anchorInt + 2）
+        val desiredIndices = ArrayList<Int>(SLOT_POOL_SIZE)
+        for (offset in -2..2) {
+            val virtualIdx = anchorInt + offset
+            if (!config.loopEnabled && virtualIdx !in 0 until count) continue
+            if (count == 1 && offset != 0) continue
             // 两张图循环时避免左右同时出现重复卡片
             if (count == 2 && config.loopEnabled &&
-                slot.slotOffset == if (currentPos < anchorInt) 1 else -1
+                offset == if (currentPos < anchorInt) 1 else -1
             ) {
-                slot.view.visibility = INVISIBLE
                 continue
             }
+            desiredIndices.add(virtualIdx)
+        }
 
+        // 第一趟（原地保留）：已在有效集合内的槽位保持不变，零重绑零倒影重建
+        val keptIndices = HashSet<Int>(SLOT_POOL_SIZE)
+        val freeSlots = ArrayList<SlotHolder>(SLOT_POOL_SIZE)
+        for (slot in slots) {
+            if (slot.assignedVirtualIndex in desiredIndices && keptIndices.add(slot.assignedVirtualIndex)) {
+                continue
+            }
+            freeSlots.add(slot)
+        }
+
+        // 第二趟（仅回收离场槽位）：为新进入窗口的虚拟索引分配离场槽位
+        var freeCursor = 0
+        for (virtualIdx in desiredIndices) {
+            if (virtualIdx in keptIndices) continue
+            if (freeCursor >= freeSlots.size) break
+            val slot = freeSlots[freeCursor++]
+            slot.assignedVirtualIndex = virtualIdx
             val itemIdx = PmCoverFlowMath.wrapIndex(virtualIdx, count)
-            val item = items[itemIdx]
-            bindSlotArtworkIfNeeded(slot, item)
+            bindSlotArtworkIfNeeded(slot, items[itemIdx])
+        }
+        while (freeCursor < freeSlots.size) {
+            val unused = freeSlots[freeCursor++]
+            unused.assignedVirtualIndex = Int.MIN_VALUE
+            if (unused.view.visibility != INVISIBLE) {
+                unused.view.visibility = INVISIBLE
+            }
+        }
 
+        // 统一更新已分配槽位的 3D 变换（稳态下 ±2 仍保持 INVISIBLE，仅绘制 3 张可见卡）
+        for (slot in slots) {
+            val virtualIdx = slot.assignedVirtualIndex
+            if (virtualIdx == Int.MIN_VALUE) continue
             val rel = virtualIdx - currentPos
             val tf = PmCoverFlowMath.computeCardTransform(rel)
             if (!tf.visible) {
@@ -952,11 +1000,12 @@ class PmCoverFlowBannerView @JvmOverloads constructor(
         slot.loadJob = null
 
         val cached = artworkCache.get(cacheKeyFor(item))
+        val centerVirtual = currentPos.roundToInt()
         if (cached != null) {
             slot.loaded = cached
             val tint = item.accentColor ?: cached.extractedColor
             slot.view.bindArtwork(cached.bitmap, tint, item.contentDescription ?: item.title)
-            if (slot.slotOffset == 0) updateGlowColorForActive(animate = true)
+            if (slot.assignedVirtualIndex == centerVirtual) updateGlowColorForActive(animate = true)
             return
         }
 
@@ -968,7 +1017,7 @@ class PmCoverFlowBannerView @JvmOverloads constructor(
             slot.view.bindArtwork(directBitmap, item.accentColor, item.contentDescription ?: item.title)
             if (item.accentColor != null) {
                 artworkCache.put(cacheKeyFor(item), quick)
-                if (slot.slotOffset == 0) updateGlowColorForActive(animate = true)
+                if (slot.assignedVirtualIndex == centerVirtual) updateGlowColorForActive(animate = true)
                 return
             }
         } else {
@@ -991,7 +1040,7 @@ class PmCoverFlowBannerView @JvmOverloads constructor(
             slot.loaded = loaded
             val tint = item.accentColor ?: loaded.extractedColor
             slot.view.bindArtwork(loaded.bitmap, tint, item.contentDescription ?: item.title)
-            if (slot.slotOffset == 0) {
+            if (slot.assignedVirtualIndex == currentPos.roundToInt()) {
                 updateGlowColorForActive(animate = true)
             }
         }
@@ -1051,7 +1100,7 @@ class PmCoverFlowBannerView @JvmOverloads constructor(
     private fun updateGlowColorForActive(animate: Boolean) {
         if (!config.showAmbientGlow || items.isEmpty() || activeIndex !in items.indices) return
         val activeItem = items[activeIndex]
-        val centerLoaded = slots.firstOrNull { it.slotOffset == 0 }?.loaded
+        val centerLoaded = slots.firstOrNull { it.assignedVirtualIndex == currentPos.roundToInt() }?.loaded
         val nextColor = activeItem.accentColor
             ?: centerLoaded?.extractedColor
             ?: artworkCache.get(cacheKeyFor(activeItem))?.extractedColor
@@ -1196,8 +1245,8 @@ class PmCoverFlowBannerView @JvmOverloads constructor(
     )
 
     private data class SlotHolder(
-        val slotOffset: Int,
         val view: PmCoverFlowCardView,
+        var assignedVirtualIndex: Int = Int.MIN_VALUE,
         var boundKey: String? = null,
         var loadGeneration: Int = 0,
         var loadJob: Job? = null,
@@ -1205,7 +1254,7 @@ class PmCoverFlowBannerView @JvmOverloads constructor(
     )
 
     companion object {
-        private val SLOT_OFFSETS = intArrayOf(-2, -1, 0, 1, 2)
+        private const val SLOT_POOL_SIZE = 5
         private const val AXIS_NONE = 0
         private const val AXIS_HORIZONTAL = 1
         private const val AXIS_YIELD_VERTICAL = 2

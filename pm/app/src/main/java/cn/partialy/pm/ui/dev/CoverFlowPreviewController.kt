@@ -18,6 +18,7 @@ import cn.partialy.pm.ui.widget.PmSegmentStyle
 import cn.partialy.pm.ui.widget.PmSegmentedControl
 import cn.partialy.pm.ui.widget.PmSwitch
 import cn.partialy.pm.ui.widget.coverflow.PmCoverFlowBannerView
+import cn.partialy.pm.ui.widget.coverflow.PmCoverFlowIndicatorStyle
 import cn.partialy.pm.ui.widget.coverflow.PmCoverFlowItem
 import cn.partialy.pm.ui.widget.coverflow.PmCoverFlowShape
 import java.util.Locale
@@ -38,6 +39,8 @@ internal class CoverFlowPreviewController(
     private val radiusSeg: PmSegmentedControl = root.findViewById(R.id.devCoverFlowRadiusSeg)
     private val loopSeg: PmSegmentedControl = root.findViewById(R.id.devCoverFlowLoopSeg)
     private val intervalSeg: PmSegmentedControl = root.findViewById(R.id.devCoverFlowIntervalSeg)
+    private val countSeg: PmSegmentedControl = root.findViewById(R.id.devCoverFlowCountSeg)
+    private val indicatorStyleSeg: PmSegmentedControl = root.findViewById(R.id.devCoverFlowIndicatorStyleSeg)
 
     private val switchCd: PmSwitch = root.findViewById(R.id.devCoverFlowSwitchCd)
     private val switchAuto: PmSwitch = root.findViewById(R.id.devCoverFlowSwitchAuto)
@@ -54,11 +57,12 @@ internal class CoverFlowPreviewController(
 
     private val sampleBitmaps = ArrayList<Bitmap>(SAMPLE_SPECS.size)
     private val allBanners = listOf(labBanner, presetDefault, presetRect, presetCd, presetPlainCircle)
+    private var labItemCount = SAMPLE_SPECS.size
 
     fun bind() {
-        val items = buildSampleItems()
+        val baseItems = buildSampleItems(SAMPLE_SPECS.size)
         allBanners.forEach { banner ->
-            banner.setItems(items, resetPosition = true)
+            banner.setItems(baseItems, resetPosition = true)
             banner.onItemClick = { index, item ->
                 PmMessage.info(activity, "单击第 ${index + 1} 张：${item.title.orEmpty()}")
             }
@@ -73,7 +77,7 @@ internal class CoverFlowPreviewController(
 
         labBanner.onActiveIndexChanged = { index, item, stoppedAtEnd ->
             val endTag = if (stoppedAtEnd) " · 已到末尾" else ""
-            statusText.text = "当前：${index + 1} / ${items.size} · ${item.title.orEmpty()}$endTag"
+            statusText.text = "当前：${index + 1} / $labItemCount · ${item.title.orEmpty()}$endTag"
         }
         labBanner.onFlingPlanned = { plan ->
             val mode = if (plan.isFling) "快滑多张" else "常规单张"
@@ -160,6 +164,40 @@ internal class CoverFlowPreviewController(
         intervalSeg.onItemSelected = { item ->
             labBanner.setAutoScrollIntervalMs(item.id.toLongOrNull() ?: 5_000L)
         }
+
+        countSeg.setStyle(PmSegmentStyle.Standard)
+        countSeg.submitItems(
+            listOf(
+                PmSegmentItem("10", "10张"),
+                PmSegmentItem("30", "30张"),
+                PmSegmentItem("100", "100张"),
+            ),
+            selectedId = "10",
+            animate = false,
+        )
+        countSeg.onItemSelected = { item ->
+            val count = item.id.toIntOrNull() ?: SAMPLE_SPECS.size
+            labItemCount = count
+            labBanner.setItems(buildSampleItems(count), resetPosition = true)
+        }
+
+        indicatorStyleSeg.setStyle(PmSegmentStyle.Standard)
+        indicatorStyleSeg.submitItems(
+            listOf(
+                PmSegmentItem("dots", "圆点"),
+                PmSegmentItem("number", "数字"),
+            ),
+            selectedId = "dots",
+            animate = false,
+        )
+        indicatorStyleSeg.onItemSelected = { item ->
+            val style = if (item.id == "number") {
+                PmCoverFlowIndicatorStyle.NUMBER
+            } else {
+                PmCoverFlowIndicatorStyle.DOTS
+            }
+            labBanner.setIndicatorStyle(style)
+        }
     }
 
     private fun setupSwitches() {
@@ -172,15 +210,22 @@ internal class CoverFlowPreviewController(
         switchLongPressHaptic.setOnCheckedChangeListener { _, isChecked -> labBanner.setLongPressHapticEnabled(isChecked) }
     }
 
-    private fun buildSampleItems(): List<PmCoverFlowItem> {
-        return SAMPLE_SPECS.mapIndexed { idx, spec ->
-            val bmp = createArtworkBitmap(idx, spec)
-            sampleBitmaps.add(bmp)
+    private fun buildSampleItems(count: Int): List<PmCoverFlowItem> {
+        if (sampleBitmaps.isEmpty()) {
+            SAMPLE_SPECS.forEachIndexed { idx, spec ->
+                sampleBitmaps.add(createArtworkBitmap(idx, spec))
+            }
+        }
+        val baseSize = SAMPLE_SPECS.size
+        return List(count.coerceAtLeast(1)) { idx ->
+            val specIdx = idx % baseSize
+            val spec = SAMPLE_SPECS[specIdx]
+            val title = if (count > baseSize) "${spec.title} #${idx + 1}" else spec.title
             PmCoverFlowItem(
                 id = "sample_$idx",
-                imageModel = bmp,
-                title = spec.title,
-                contentDescription = spec.title,
+                imageModel = sampleBitmaps[specIdx],
+                title = title,
+                contentDescription = title,
                 // 奇数索引留空 accentColor，验证组件内部 CoverFlowPaletteExtractor 自动取色
                 accentColor = if (idx % 2 == 0) spec.accentColor else null,
             )

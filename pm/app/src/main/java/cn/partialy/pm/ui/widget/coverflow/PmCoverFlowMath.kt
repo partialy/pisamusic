@@ -32,6 +32,16 @@ object PmCoverFlowMath {
     const val FAST_SCORE_MIN_DP_PER_SEC = 2500f
     const val FAST_SCORE_MAX_DP_PER_SEC = 5600f
     const val DEFAULT_MAX_FLING_STEPS = 10
+    const val DEFAULT_MAX_VISIBLE_INDICATORS = 10
+    const val MIN_VISIBLE_INDICATORS = 3
+
+    data class IndicatorWindow(
+        val windowStart: Int,
+        val windowCount: Int,
+        val activeSlotInWindow: Int,
+        val hasLeftMore: Boolean,
+        val hasRightMore: Boolean,
+    )
 
     private const val MAX_ROTATION_Y_DEG = 24f
     private const val CLAMPED_ROTATION_Y_DEG = 30f
@@ -265,5 +275,48 @@ object PmCoverFlowMath {
         val clamped = t.coerceIn(0f, 1f)
         val inv = 1f - clamped
         return 1f - inv.pow(3.8f)
+    }
+
+    /**
+     * 计算底部滑动窗口指示器展示范围：
+     * - totalCount <= maxVisible 时全量展示，两侧不显示微缩省略点；
+     * - totalCount > maxVisible 时，选中点到达第 `maxVisible/2 + 1` 位（默认 10 时即第 6 位）后保持居中，
+     *   窗口随滚动滑动并按需在左右两侧显示渐缩省略点；进入最后一段时窗口贴底并让选中点滑至末尾。
+     */
+    fun computeIndicatorWindow(
+        totalCount: Int,
+        activeIndex: Int,
+        maxVisible: Int = DEFAULT_MAX_VISIBLE_INDICATORS,
+    ): IndicatorWindow {
+        val safeTotal = totalCount.coerceAtLeast(0)
+        if (safeTotal == 0) {
+            return IndicatorWindow(
+                windowStart = 0,
+                windowCount = 0,
+                activeSlotInWindow = 0,
+                hasLeftMore = false,
+                hasRightMore = false,
+            )
+        }
+        val safeMax = maxVisible.coerceAtLeast(MIN_VISIBLE_INDICATORS)
+        val safeIndex = activeIndex.coerceIn(0, safeTotal - 1)
+        if (safeTotal <= safeMax) {
+            return IndicatorWindow(
+                windowStart = 0,
+                windowCount = safeTotal,
+                activeSlotInWindow = safeIndex,
+                hasLeftMore = false,
+                hasRightMore = false,
+            )
+        }
+        val anchorSlot = safeMax / 2
+        val windowStart = (safeIndex - anchorSlot).coerceIn(0, safeTotal - safeMax)
+        return IndicatorWindow(
+            windowStart = windowStart,
+            windowCount = safeMax,
+            activeSlotInWindow = safeIndex - windowStart,
+            hasLeftMore = windowStart > 0,
+            hasRightMore = windowStart + safeMax < safeTotal,
+        )
     }
 }

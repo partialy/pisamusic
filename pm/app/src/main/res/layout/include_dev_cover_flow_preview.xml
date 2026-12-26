@@ -159,6 +159,48 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="72dp"
+                android:layout_height="wrap_content"
+                android:text="@string/dev_cover_flow_label_count"
+                android:textColor="@color/search_text_primary"
+                android:textSize="13sp" />
+
+            <cn.partialy.pm.ui.widget.PmSegmentedControl
+                android:id="@+id/devCoverFlowCountSeg"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="72dp"
+                android:layout_height="wrap_content"
+                android:text="@string/dev_cover_flow_label_indicator_style"
+                android:textColor="@color/search_text_primary"
+                android:textSize="13sp" />
+
+            <cn.partialy.pm.ui.widget.PmSegmentedControl
+                android:id="@+id/devCoverFlowIndicatorStyleSeg"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">

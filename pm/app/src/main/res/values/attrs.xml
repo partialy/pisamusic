@@ -19,9 +19,14 @@
         <attr name="pmcf_autoScrollIntervalMs" format="integer" />
         <attr name="pmcf_reflectionEnabled" format="boolean" />
         <attr name="pmcf_showIndicator" format="boolean" />
+        <attr name="pmcf_indicatorStyle" format="enum">
+            <enum name="dots" value="0" />
+            <enum name="number" value="1" />
+        </attr>
         <attr name="pmcf_showAmbientGlow" format="boolean" />
         <attr name="pmcf_fastScrollEnabled" format="boolean" />
         <attr name="pmcf_maxFlingSteps" format="integer" />
+        <attr name="pmcf_maxVisibleIndicators" format="integer" />
         <attr name="pmcf_switchHapticEnabled" format="boolean" />
         <attr name="pmcf_longPressHapticEnabled" format="boolean" />
     </declare-styleable>

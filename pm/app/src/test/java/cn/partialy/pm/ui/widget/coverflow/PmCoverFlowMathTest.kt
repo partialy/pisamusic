@@ -190,9 +190,59 @@ class PmCoverFlowMathTest {
         assertEquals(5_000L, cfg.autoScrollIntervalMs)
         assertTrue(cfg.reflectionEnabled)
         assertTrue(cfg.showIndicator)
+        assertEquals(PmCoverFlowIndicatorStyle.DOTS, cfg.indicatorStyle)
         assertTrue(cfg.showAmbientGlow)
         assertTrue(cfg.fastScrollEnabled)
+        assertEquals(10, cfg.maxVisibleIndicators)
         assertFalse(cfg.switchHapticEnabled)
         assertTrue(cfg.longPressHapticEnabled)
+    }
+
+    @Test
+    fun computeIndicatorWindow_handlesSmallMidAndTailRanges() {
+        // <= 10 张：全量展示，无左右微缩点
+        val small = PmCoverFlowMath.computeIndicatorWindow(totalCount = 10, activeIndex = 5, maxVisible = 10)
+        assertEquals(0, small.windowStart)
+        assertEquals(10, small.windowCount)
+        assertEquals(5, small.activeSlotInWindow)
+        assertFalse(small.hasLeftMore)
+        assertFalse(small.hasRightMore)
+
+        // 100 张前段（第 6 张，index=5）：尚未滚动窗口，左侧无点右侧有点
+        val start = PmCoverFlowMath.computeIndicatorWindow(totalCount = 100, activeIndex = 5, maxVisible = 10)
+        assertEquals(0, start.windowStart)
+        assertEquals(10, start.windowCount)
+        assertEquals(5, start.activeSlotInWindow)
+        assertFalse(start.hasLeftMore)
+        assertTrue(start.hasRightMore)
+
+        // 100 张中段（第 7 张，index=6）：窗口后移，选中点锚定在第 6 位（slot=5），两侧均有点
+        val mid1 = PmCoverFlowMath.computeIndicatorWindow(totalCount = 100, activeIndex = 6, maxVisible = 10)
+        assertEquals(1, mid1.windowStart)
+        assertEquals(5, mid1.activeSlotInWindow)
+        assertTrue(mid1.hasLeftMore)
+        assertTrue(mid1.hasRightMore)
+
+        val mid2 = PmCoverFlowMath.computeIndicatorWindow(totalCount = 100, activeIndex = 50, maxVisible = 10)
+        assertEquals(45, mid2.windowStart)
+        assertEquals(5, mid2.activeSlotInWindow)
+        assertTrue(mid2.hasLeftMore)
+        assertTrue(mid2.hasRightMore)
+
+        // 100 张末段（最后 1 张，index=99）：窗口贴底（90..99），左侧有点右侧无点，选中点滑至末尾（slot=9）
+        val tail = PmCoverFlowMath.computeIndicatorWindow(totalCount = 100, activeIndex = 99, maxVisible = 10)
+        assertEquals(90, tail.windowStart)
+        assertEquals(10, tail.windowCount)
+        assertEquals(9, tail.activeSlotInWindow)
+        assertTrue(tail.hasLeftMore)
+        assertFalse(tail.hasRightMore)
+
+        // 自定义 maxVisible=6
+        val custom = PmCoverFlowMath.computeIndicatorWindow(totalCount = 20, activeIndex = 8, maxVisible = 6)
+        assertEquals(5, custom.windowStart)
+        assertEquals(6, custom.windowCount)
+        assertEquals(3, custom.activeSlotInWindow)
+        assertTrue(custom.hasLeftMore)
+        assertTrue(custom.hasRightMore)
     }
 }

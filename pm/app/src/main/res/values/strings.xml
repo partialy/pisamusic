@@ -896,6 +896,8 @@
     <string name="dev_cover_flow_label_radius">圆角</string>
     <string name="dev_cover_flow_label_loop">滚动方式</string>
     <string name="dev_cover_flow_label_interval">自动间隔</string>
+    <string name="dev_cover_flow_label_count">图片数量</string>
+    <string name="dev_cover_flow_label_indicator_style">指示器样式</string>
     <string name="dev_cover_flow_switch_cd">CD 盘面（强制圆形并复用播放器 CD 渲染）</string>
     <string name="dev_cover_flow_switch_auto">自动滚动</string>
     <string name="dev_cover_flow_switch_reflection">底部悬浮倒影</string>

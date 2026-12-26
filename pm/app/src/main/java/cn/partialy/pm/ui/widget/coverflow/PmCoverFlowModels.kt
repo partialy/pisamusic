@@ -12,6 +12,17 @@ enum class PmCoverFlowShape {
 }
 
 /**
+ * 底部指示器样式。
+ */
+enum class PmCoverFlowIndicatorStyle {
+    /** 滑动窗口圆点 + 动态胶囊进度条。 */
+    DOTS,
+
+    /** 纯数字计数（例如 `1/30`）。 */
+    NUMBER,
+}
+
+/**
  * 通用 Cover Flow 图片条目。
  * [imageModel] 支持 Coil 通用图片源（URL String、`@DrawableRes Int`、Uri、File、Bitmap、Drawable、ByteArray）。
  */
@@ -47,9 +58,11 @@ data class PmCoverFlowConfig(
     val autoScrollIntervalMs: Long = DEFAULT_AUTO_SCROLL_INTERVAL_MS,
     val reflectionEnabled: Boolean = true,
     val showIndicator: Boolean = true,
+    val indicatorStyle: PmCoverFlowIndicatorStyle = PmCoverFlowIndicatorStyle.DOTS,
     val showAmbientGlow: Boolean = true,
     val fastScrollEnabled: Boolean = true,
     val maxFlingSteps: Int = PmCoverFlowMath.DEFAULT_MAX_FLING_STEPS,
+    val maxVisibleIndicators: Int = PmCoverFlowMath.DEFAULT_MAX_VISIBLE_INDICATORS,
     val switchHapticEnabled: Boolean = false,
     val longPressHapticEnabled: Boolean = true,
 ) {
