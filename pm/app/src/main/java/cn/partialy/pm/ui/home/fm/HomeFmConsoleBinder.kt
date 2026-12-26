@@ -24,7 +24,7 @@ import kotlin.math.roundToInt
 
 /**
  * 首页 FM 下方三源硬件质感控制台绑定器：
- * - Y：3 场景按键（内凹图标井 + LED 灯）+ 100–180 BPM 推子 + 每日风格；
+ * - Y：3 场景按键（内凹图标井 + LED 灯）+ 100–180 BPM 推子 + 每日风格小卡片；
  * - K：场景卡片 + 精选频道横滑 + 分类分页；
  * - Q：猜你喜欢 5 种子圆封胶囊 + 推荐理由徽章 + 相似曲目一键漫游。
  */
@@ -47,7 +47,7 @@ internal class HomeFmConsoleBinder(
     private val inflater = LayoutInflater.from(context)
     private val density = context.resources.displayMetrics.density
 
-    private var lastYStyleKey = ""
+    private var wyStyleBinder: HomeFmWyStyleBinder? = null
     private var kgConsoleBinder: HomeFmKgConsoleBinder? = null
     private var lastQSeedKey = ""
     private var lastQSimilarKey = ""
@@ -72,7 +72,6 @@ internal class HomeFmConsoleBinder(
         // 防止水平拖动 SeekBar 或横向滚动条时误触 ViewPager2 切页
         disallowParentPagerIntercept(binding.fmYBpmSeekBar)
         listOf(
-            binding.fmYStyleDimsRow.parent as? View,
             binding.fmQSeedRow.parent as? View,
         ).forEach { it?.let(::disallowParentPagerIntercept) }
     }
@@ -112,11 +111,6 @@ internal class HomeFmConsoleBinder(
     }
 
     private fun renderY(state: HomeFmUiState) {
-        val yPrimary = ContextCompat.getColor(context, R.color.fm_y_primary)
-        val yLight = ContextCompat.getColor(context, R.color.fm_y_light)
-        val yBorder = ContextCompat.getColor(context, R.color.fm_y_border)
-        val ySoft = ContextCompat.getColor(context, R.color.fm_y_soft)
-
         bindSceneKey(
             container = binding.fmYSceneExercise,
             well = binding.fmYExerciseIconWell,
@@ -151,42 +145,12 @@ internal class HomeFmConsoleBinder(
         }
         binding.fmYBpmValue.text = state.yBpm.toString()
 
-        val dimSig = state.yStyleDimensions.joinToString(",") { "${it.categoryId}:${it.tags.size}" }
-        val styleKey = "$dimSig|${state.ySelectedDimIndex}|${state.ySelectedTagId}"
-        if (styleKey != lastYStyleKey) {
-            lastYStyleKey = styleKey
-            binding.fmYStyleDimsRow.removeAllViews()
-            state.yStyleDimensions.forEachIndexed { idx, dim ->
-                val chip = inflater.inflate(R.layout.item_fm_chip, binding.fmYStyleDimsRow, false) as TextView
-                chip.text = dim.categoryName
-                applyCapsuleActiveStyle(chip, idx == state.ySelectedDimIndex, yLight, yPrimary)
-                chip.setOnClickListener { onYStyleDimClick(idx) }
-                binding.fmYStyleDimsRow.addView(chip)
-            }
-            binding.fmYStyleTagsGroup.removeAllViews()
-            val tags = state.yStyleDimensions.getOrNull(state.ySelectedDimIndex)?.tags.orEmpty()
-            tags.forEach { tag ->
-                val active = state.ySelectedTagId == tag.tagId
-                val chip = Chip(context).apply {
-                    text = tag.tagName
-                    isCheckable = false
-                    textSize = 12f
-                    chipCornerRadius = 12f * density
-                    chipStrokeWidth = 1f * density
-                    chipBackgroundColor = ColorStateList.valueOf(
-                        if (active) ySoft else ContextCompat.getColor(context, R.color.fm_hw_panel_top),
-                    )
-                    chipStrokeColor = ColorStateList.valueOf(
-                        if (active) yBorder else ContextCompat.getColor(context, R.color.fm_hw_panel_stroke),
-                    )
-                    setTextColor(
-                        if (active) yPrimary else ContextCompat.getColor(context, R.color.mine_refreshed_text_primary),
-                    )
-                    setOnClickListener { onYStyleTagClick(tag) }
-                }
-                binding.fmYStyleTagsGroup.addView(chip)
-            }
-        }
+        val binder = wyStyleBinder ?: HomeFmWyStyleBinder(
+            binding = binding,
+            onDimensionClick = onYStyleDimClick,
+            onTagClick = onYStyleTagClick,
+        ).also { wyStyleBinder = it }
+        binder.render(state)
     }
 
     private fun bindSceneKey(
@@ -233,6 +197,8 @@ internal class HomeFmConsoleBinder(
     }
 
     fun dispose() {
+        wyStyleBinder?.dispose()
+        wyStyleBinder = null
         kgConsoleBinder?.dispose()
         kgConsoleBinder = null
     }
@@ -324,14 +290,4 @@ internal class HomeFmConsoleBinder(
         }
     }
 
-    private fun applyCapsuleActiveStyle(view: TextView, active: Boolean, light: Int, primary: Int) {
-        if (active) {
-            view.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(light, primary))
-                .apply { cornerRadius = 999f * density }
-            view.setTextColor(android.graphics.Color.WHITE)
-        } else {
-            view.setBackgroundResource(R.drawable.bg_fm_hw_chip)
-            view.setTextColor(ContextCompat.getColor(context, R.color.mine_refreshed_text_secondary))
-        }
-    }
 }

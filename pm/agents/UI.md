@@ -37,6 +37,7 @@
 
 ## FM 控制台
 
+- Y 源每日风格由 `HomeFmWyStyleBinder` 展示五个维度文字 Tab 与当前维度的完整彩色文字卡网格。复用 `PmAnimatedTextTabs`、`FmCompactCardGrid` 的尺寸断点与等宽末行规则，按稳定标签 ID 配色，适配日夜主题，红色细描边标记正在收听的风格；切换维度仅改变展示，点击风格仍走现有 FM 播控。
 - K 源场景波段使用 `HomeFmKgConsoleBinder` 和 `item_fm_k_scene.xml`，手机竖屏三列，每个场景按主题展示上游 `home_icon_url` / `home_icon_dark_url`，独立 `icon_url` 位于右下角。缺素材时显示本地文字和图标，选中态蓝色描边。
 - 精选频道复用 `HomeHorizontalStripRecyclerView`、首页推荐歌单行数及卡宽规则。方形封面、下方频道名，条带延伸至窗口安全边缘，展示完整推荐目录。
 - 分类电台复用文字 Tab 动画 `PmAnimatedTextTabs` 与内部 `ViewPager2`，每个分类完整展示双列无框频道列表，大窗口增加列数。按分类条目数计算分页高度，纵滑由外部 `NestedScrollView` 处理。`FmCategoryGestureHost` 将分类区横滑留在内部分页，即使到达首尾也不触发顶层音源切换。验证标签点击、双向滑动、长短分类切换、纵滑到底和音源 Tab 横滑。

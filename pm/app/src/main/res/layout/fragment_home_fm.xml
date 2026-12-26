@@ -484,30 +484,35 @@
                     android:layout_marginStart="7dp"
                     android:text="@string/fm_section_daily_style"
                     android:textColor="@color/mine_refreshed_text_primary"
-                    android:textSize="14.5sp"
+                    android:textSize="16sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
-            <HorizontalScrollView
+            <cn.partialy.pm.ui.home.fm.FmCategoryGestureHost
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
-                android:scrollbars="none">
+                android:layout_marginBottom="9dp">
 
-                <LinearLayout
-                    android:id="@+id/fmYStyleDimsRow"
-                    android:layout_width="wrap_content"
+                <HorizontalScrollView
+                    android:id="@+id/fmYStyleDimsScroll"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:paddingVertical="2dp" />
-            </HorizontalScrollView>
+                    android:fillViewport="true"
+                    android:scrollbars="none">
 
-            <com.google.android.material.chip.ChipGroup
-                android:id="@+id/fmYStyleTagsGroup"
+                    <LinearLayout
+                        android:id="@+id/fmYStyleDimsRow"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal" />
+                </HorizontalScrollView>
+            </cn.partialy.pm.ui.home.fm.FmCategoryGestureHost>
+
+            <LinearLayout
+                android:id="@+id/fmYStyleTagGrid"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                app:chipSpacingHorizontal="8dp"
-                app:chipSpacingVertical="8dp" />
+                android:orientation="vertical" />
         </LinearLayout>
 
         <!-- ==================== K 控制台：场景卡片 + 精选横滑 + 分类分页 ==================== -->
