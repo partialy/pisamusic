@@ -58,6 +58,7 @@ class HomeFmFragment : Fragment() {
     private val binding get() = _binding!!
 
     private var consoleBinder: HomeFmConsoleBinder? = null
+    private var wideLayoutBinder: HomeFmWideLayoutBinder? = null
     private var coverRequestDisposable: Disposable? = null
     private var loadedCoverKey: String? = null
     private var isActivePage = false
@@ -77,6 +78,7 @@ class HomeFmFragment : Fragment() {
         setupRadioView()
         setupConsoleBinder()
         setupHostInsetsAndScroll()
+        setupWideLayout()
         observeState()
         viewModel.ensureSourceLoaded(pageSource)
     }
@@ -101,6 +103,8 @@ class HomeFmFragment : Fragment() {
         loadedCoverKey = null
         _binding?.fmRadioView?.setHostActive(false)
         _binding?.fmRadioView?.setListener(null)
+        wideLayoutBinder?.dispose()
+        wideLayoutBinder = null
         consoleBinder?.dispose()
         consoleBinder = null
         super.onDestroyView()
@@ -247,7 +251,7 @@ class HomeFmFragment : Fragment() {
         val contentHorizontalPadding = if (pageSource == FmSource.K) 0 else baseHPx
         if (pageSource == FmSource.K) {
             binding.fmContentContainer.updatePadding(left = 0, right = 0)
-            listOf(binding.fmRadioStage, binding.fmUnavailableHint).forEach { view ->
+            listOf(binding.fmTopRow, binding.fmUnavailableHint).forEach { view ->
                 view.updateLayoutParams<LinearLayout.LayoutParams> {
                     marginStart = baseHPx
                     marginEnd = baseHPx
@@ -259,11 +263,13 @@ class HomeFmFragment : Fragment() {
                 launch {
                     host.topChromeInsetFlow.collectLatest { inset ->
                         binding.fmScrollView.updatePadding(top = inset + topExtraPx)
+                        wideLayoutBinder?.updateGeometry()
                     }
                 }
                 launch {
                     host.bottomChromeInsetFlow.collectLatest { inset ->
                         binding.fmContentContainer.updatePadding(bottom = if (inset > 0) inset else fallbackBottomPx)
+                        wideLayoutBinder?.updateGeometry()
                     }
                 }
                 launch {
@@ -290,6 +296,15 @@ class HomeFmFragment : Fragment() {
         }
     }
 
+    private fun setupWideLayout() {
+        wideLayoutBinder = HomeFmWideLayoutBinder(binding, pageSource) { wide ->
+            val binder = consoleBinder ?: return@HomeFmWideLayoutBinder
+            binder.setWideLayout(wide)
+            val playingId = if (isThisSourceSessionActive()) viewModel.currentSong.value?.id else null
+            binder.render(viewModel.uiState.value, playingId, source = pageSource)
+        }.also { it.setSourceAvailable(viewModel.uiState.value.isSourceAvailable(pageSource)) }
+    }
+
     private fun isThisSourceSessionActive(): Boolean =
         viewModel.isFmQueueActive() && viewModel.activeSession.value?.source == pageSource
 
@@ -298,6 +313,7 @@ class HomeFmFragment : Fragment() {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
                     viewModel.uiState.collect { st ->
+                        wideLayoutBinder?.setSourceAvailable(st.isSourceAvailable(pageSource))
                         binding.fmRadioView.setSource(pageSource)
                         when (pageSource) {
                             FmSource.Y -> {

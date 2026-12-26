@@ -50,6 +50,7 @@ internal class HomeFmKgConsoleBinder(
     private var categories = emptyList<KgFmCategory>()
     private var sceneCards = emptyList<ItemFmKSceneBinding>()
     private var sceneColumns = 3
+    private var wideLayout = false
     private var categoryColumns = 2
     private var selectedSceneIndex = -1
     private var selectedCategoryIndex = 0
@@ -142,12 +143,18 @@ internal class HomeFmKgConsoleBinder(
         binding.fmKFeaturedRow.adapter = null
     }
 
+    fun setWideLayout(wide: Boolean) {
+        if (wideLayout == wide) return
+        wideLayout = wide
+        updateGeometry()
+    }
+
     private fun updateGeometry() {
         val width = binding.fmPaneK.width.takeIf { it > 0 }
             ?: binding.root.width.takeIf { it > 0 }
             ?: return
         val widthDp = width / density
-        val newSceneColumns = fmCompactCardColumns(widthDp)
+        val newSceneColumns = if (wideLayout) 3 else fmCompactCardColumns(widthDp)
         if (sceneColumns != newSceneColumns) {
             sceneColumns = newSceneColumns
             rebuildScenes()

@@ -16,45 +16,64 @@
         android:paddingHorizontal="15dp"
         android:paddingBottom="128dp">
 
-        <!-- 中部 Canvas 实体收音机 + K/Q 透明锚点（供 PmAnchoredSelect 精准弹出） -->
-        <FrameLayout
-            android:id="@+id/fmRadioStage"
+        <!-- 大屏横屏时右侧承载当前音源的快捷区，窄窗口仅显示收音机。 -->
+        <LinearLayout
+            android:id="@+id/fmTopRow"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="14dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
             android:clipChildren="false"
             android:clipToPadding="false">
 
-            <cn.partialy.pm.ui.home.fm.radio.HomeFmRadioView
-                android:id="@+id/fmRadioView"
+            <FrameLayout
+                android:id="@+id/fmRadioStage"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_gravity="center_horizontal" />
+                android:clipChildren="false"
+                android:clipToPadding="false">
 
-            <cn.partialy.pm.ui.widget.PmSegmentedControl
-                android:id="@+id/fmYMoodSegment"
-                android:layout_width="164dp"
-                android:layout_height="28dp"
+                <cn.partialy.pm.ui.home.fm.radio.HomeFmRadioView
+                    android:id="@+id/fmRadioView"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal" />
+
+                <cn.partialy.pm.ui.widget.PmSegmentedControl
+                    android:id="@+id/fmYMoodSegment"
+                    android:layout_width="164dp"
+                    android:layout_height="28dp"
+                    android:visibility="gone" />
+
+                <View
+                    android:id="@+id/fmKDropdownAnchor"
+                    android:layout_width="90dp"
+                    android:layout_height="24dp"
+                    android:clickable="false"
+                    android:focusable="false"
+                    android:importantForAccessibility="no"
+                    android:visibility="invisible" />
+
+                <View
+                    android:id="@+id/fmQDropdownAnchor"
+                    android:layout_width="114dp"
+                    android:layout_height="24dp"
+                    android:clickable="false"
+                    android:focusable="false"
+                    android:importantForAccessibility="no"
+                    android:visibility="invisible" />
+            </FrameLayout>
+
+            <LinearLayout
+                android:id="@+id/fmTopQuickSlot"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="20dp"
+                android:layout_weight="1"
+                android:orientation="vertical"
                 android:visibility="gone" />
-
-            <View
-                android:id="@+id/fmKDropdownAnchor"
-                android:layout_width="90dp"
-                android:layout_height="24dp"
-                android:clickable="false"
-                android:focusable="false"
-                android:importantForAccessibility="no"
-                android:visibility="invisible" />
-
-            <View
-                android:id="@+id/fmQDropdownAnchor"
-                android:layout_width="114dp"
-                android:layout_height="24dp"
-                android:clickable="false"
-                android:focusable="false"
-                android:importantForAccessibility="no"
-                android:visibility="invisible" />
-        </FrameLayout>
+        </LinearLayout>
 
         <!-- 加载指示器（统一品牌 Lottie） -->
         <cn.partialy.pm.ui.widget.PmLoadingAnimationView
@@ -89,224 +108,241 @@
             android:visibility="visible">
 
             <LinearLayout
+                android:id="@+id/fmYSceneSection"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="10dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:orientation="vertical">
 
-                <View
-                    android:layout_width="6dp"
-                    android:layout_height="6dp"
-                    android:background="@drawable/bg_fm_led_dot"
-                    android:backgroundTint="@color/fm_y_primary" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="7dp"
-                    android:text="@string/fm_section_scene_radio"
-                    android:textColor="@color/mine_refreshed_text_primary"
-                    android:textSize="14.5sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal">
-
-                <!-- 运动 -->
                 <LinearLayout
-                    android:id="@+id/fmYSceneExercise"
-                    android:layout_width="0dp"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_fm_hw_panel"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:orientation="vertical"
-                    android:padding="12dp">
+                    android:layout_marginBottom="10dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
 
-                    <LinearLayout
-                        android:layout_width="match_parent"
+                    <View
+                        android:layout_width="6dp"
+                        android:layout_height="6dp"
+                        android:background="@drawable/bg_fm_led_dot"
+                        android:backgroundTint="@color/fm_y_primary" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginBottom="10dp"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                        android:layout_marginStart="7dp"
+                        android:text="@string/fm_section_scene_radio"
+                        android:textColor="@color/mine_refreshed_text_primary"
+                        android:textSize="14.5sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
 
-                        <FrameLayout
-                            android:id="@+id/fmYExerciseIconWell"
-                            android:layout_width="30dp"
-                            android:layout_height="30dp"
-                            android:background="@drawable/bg_fm_hw_well">
+                <LinearLayout
+                    android:id="@+id/fmYScenesRow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+                    <!-- 运动 -->
+                    <FrameLayout
+                        android:id="@+id/fmYSceneExercise"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_fm_hw_panel"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:padding="12dp">
 
-                            <ImageView
-                                android:id="@+id/fmYExerciseIcon"
-                                android:layout_width="16dp"
-                                android:layout_height="16dp"
-                                android:layout_gravity="center"
-                                android:contentDescription="@null"
-                                android:src="@drawable/ic_fm_bolt_24"
-                                app:tint="@color/mine_refreshed_text_primary" />
-                        </FrameLayout>
+                        <LinearLayout
+                            android:id="@+id/fmYExerciseContent"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical">
 
-                        <View
-                            android:layout_width="0dp"
-                            android:layout_height="0dp"
-                            android:layout_weight="1" />
+                            <FrameLayout
+                                android:id="@+id/fmYExerciseIconWell"
+                                android:layout_width="30dp"
+                                android:layout_height="30dp"
+                                android:layout_marginBottom="10dp"
+                                android:background="@drawable/bg_fm_hw_well">
+
+                                <ImageView
+                                    android:id="@+id/fmYExerciseIcon"
+                                    android:layout_width="16dp"
+                                    android:layout_height="16dp"
+                                    android:layout_gravity="center"
+                                    android:contentDescription="@null"
+                                    android:src="@drawable/ic_fm_bolt_24"
+                                    app:tint="@color/mine_refreshed_text_primary" />
+                            </FrameLayout>
+
+                            <LinearLayout
+                                android:id="@+id/fmYExerciseText"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/fm_scene_exercise"
+                                    android:textColor="#FFFFFFFF"
+                                    android:textSize="14sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/fm_scene_exercise_sub"
+                                    android:textColor="#E6FFFFFF"
+                                    android:textSize="11sp" />
+                            </LinearLayout>
+                        </LinearLayout>
 
                         <View
                             android:id="@+id/fmYExerciseLed"
                             android:layout_width="6dp"
                             android:layout_height="6dp"
+                            android:layout_gravity="top|end"
+                            android:layout_marginTop="12dp"
                             android:background="@drawable/bg_fm_led_dot" />
-                    </LinearLayout>
+                    </FrameLayout>
 
-                    <TextView
-                        android:layout_width="wrap_content"
+                    <!-- 专注 -->
+                    <FrameLayout
+                        android:id="@+id/fmYSceneFocus"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:text="@string/fm_scene_exercise"
-                        android:textColor="#FFFFFFFF"
-                        android:textSize="14sp"
-                        android:textStyle="bold" />
+                        android:layout_marginHorizontal="9dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_fm_hw_panel"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:padding="12dp">
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="@string/fm_scene_exercise_sub"
-                        android:textColor="#E6FFFFFF"
-                        android:textSize="11sp" />
-                </LinearLayout>
+                        <LinearLayout
+                            android:id="@+id/fmYFocusContent"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical">
 
-                <!-- 专注 -->
-                <LinearLayout
-                    android:id="@+id/fmYSceneFocus"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginHorizontal="9dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_fm_hw_panel"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:orientation="vertical"
-                    android:padding="12dp">
+                            <FrameLayout
+                                android:id="@+id/fmYFocusIconWell"
+                                android:layout_width="30dp"
+                                android:layout_height="30dp"
+                                android:layout_marginBottom="10dp"
+                                android:background="@drawable/bg_fm_hw_well">
 
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginBottom="10dp"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                                <ImageView
+                                    android:id="@+id/fmYFocusIcon"
+                                    android:layout_width="16dp"
+                                    android:layout_height="16dp"
+                                    android:layout_gravity="center"
+                                    android:contentDescription="@null"
+                                    android:src="@drawable/ic_fm_focus_24"
+                                    app:tint="@color/mine_refreshed_text_primary" />
+                            </FrameLayout>
 
-                        <FrameLayout
-                            android:id="@+id/fmYFocusIconWell"
-                            android:layout_width="30dp"
-                            android:layout_height="30dp"
-                            android:background="@drawable/bg_fm_hw_well">
+                            <LinearLayout
+                                android:id="@+id/fmYFocusText"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical">
 
-                            <ImageView
-                                android:id="@+id/fmYFocusIcon"
-                                android:layout_width="16dp"
-                                android:layout_height="16dp"
-                                android:layout_gravity="center"
-                                android:contentDescription="@null"
-                                android:src="@drawable/ic_fm_focus_24"
-                                app:tint="@color/mine_refreshed_text_primary" />
-                        </FrameLayout>
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/fm_scene_focus"
+                                    android:textColor="#FFFFFFFF"
+                                    android:textSize="14sp"
+                                    android:textStyle="bold" />
 
-                        <View
-                            android:layout_width="0dp"
-                            android:layout_height="0dp"
-                            android:layout_weight="1" />
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/fm_scene_focus_sub"
+                                    android:textColor="#E6FFFFFF"
+                                    android:textSize="11sp" />
+                            </LinearLayout>
+                        </LinearLayout>
 
                         <View
                             android:id="@+id/fmYFocusLed"
                             android:layout_width="6dp"
                             android:layout_height="6dp"
+                            android:layout_gravity="top|end"
+                            android:layout_marginTop="12dp"
                             android:background="@drawable/bg_fm_led_dot" />
-                    </LinearLayout>
+                    </FrameLayout>
 
-                    <TextView
-                        android:layout_width="wrap_content"
+                    <!-- 深夜 -->
+                    <FrameLayout
+                        android:id="@+id/fmYSceneNight"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:text="@string/fm_scene_focus"
-                        android:textColor="#FFFFFFFF"
-                        android:textSize="14sp"
-                        android:textStyle="bold" />
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_fm_hw_panel"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:padding="12dp">
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="@string/fm_scene_focus_sub"
-                        android:textColor="#E6FFFFFF"
-                        android:textSize="11sp" />
-                </LinearLayout>
+                        <LinearLayout
+                            android:id="@+id/fmYNightContent"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical">
 
-                <!-- 深夜 -->
-                <LinearLayout
-                    android:id="@+id/fmYSceneNight"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_fm_hw_panel"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:orientation="vertical"
-                    android:padding="12dp">
+                            <FrameLayout
+                                android:id="@+id/fmYNightIconWell"
+                                android:layout_width="30dp"
+                                android:layout_height="30dp"
+                                android:layout_marginBottom="10dp"
+                                android:background="@drawable/bg_fm_hw_well">
 
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginBottom="10dp"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                                <ImageView
+                                    android:id="@+id/fmYNightIcon"
+                                    android:layout_width="16dp"
+                                    android:layout_height="16dp"
+                                    android:layout_gravity="center"
+                                    android:contentDescription="@null"
+                                    android:src="@drawable/ic_sider_moon_24"
+                                    app:tint="@color/mine_refreshed_text_primary" />
+                            </FrameLayout>
 
-                        <FrameLayout
-                            android:id="@+id/fmYNightIconWell"
-                            android:layout_width="30dp"
-                            android:layout_height="30dp"
-                            android:background="@drawable/bg_fm_hw_well">
+                            <LinearLayout
+                                android:id="@+id/fmYNightText"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical">
 
-                            <ImageView
-                                android:id="@+id/fmYNightIcon"
-                                android:layout_width="16dp"
-                                android:layout_height="16dp"
-                                android:layout_gravity="center"
-                                android:contentDescription="@null"
-                                android:src="@drawable/ic_sider_moon_24"
-                                app:tint="@color/mine_refreshed_text_primary" />
-                        </FrameLayout>
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/fm_scene_night"
+                                    android:textColor="#FFFFFFFF"
+                                    android:textSize="14sp"
+                                    android:textStyle="bold" />
 
-                        <View
-                            android:layout_width="0dp"
-                            android:layout_height="0dp"
-                            android:layout_weight="1" />
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/fm_scene_night_sub"
+                                    android:textColor="#E6FFFFFF"
+                                    android:textSize="11sp" />
+                            </LinearLayout>
+                        </LinearLayout>
 
                         <View
                             android:id="@+id/fmYNightLed"
                             android:layout_width="6dp"
                             android:layout_height="6dp"
+                            android:layout_gravity="top|end"
+                            android:layout_marginTop="12dp"
                             android:background="@drawable/bg_fm_led_dot" />
-                    </LinearLayout>
+                    </FrameLayout>
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/fm_scene_night"
-                        android:textColor="#FFFFFFFF"
-                        android:textSize="14sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="@string/fm_scene_night_sub"
-                        android:textColor="#E6FFFFFF"
-                        android:textSize="11sp" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -524,36 +560,41 @@
             android:visibility="gone">
 
             <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
-                android:paddingHorizontal="15dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <View
-                    android:layout_width="6dp"
-                    android:layout_height="6dp"
-                    android:background="@drawable/bg_fm_led_dot"
-                    android:backgroundTint="@color/fm_k_primary" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="7dp"
-                    android:text="@string/fm_section_scene_band"
-                    android:textColor="@color/mine_refreshed_text_primary"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/fmKSceneRow"
+                android:id="@+id/fmKSceneSection"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:paddingHorizontal="15dp" />
+                android:paddingHorizontal="15dp">
 
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <View
+                        android:layout_width="6dp"
+                        android:layout_height="6dp"
+                        android:background="@drawable/bg_fm_led_dot"
+                        android:backgroundTint="@color/fm_k_primary" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="7dp"
+                        android:text="@string/fm_section_scene_band"
+                        android:textColor="@color/mine_refreshed_text_primary"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/fmKSceneRow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+            </LinearLayout>
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -659,55 +700,63 @@
             android:visibility="gone">
 
             <LinearLayout
+                android:id="@+id/fmQSeedSection"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <View
-                    android:layout_width="6dp"
-                    android:layout_height="6dp"
-                    android:background="@drawable/bg_fm_led_dot"
-                    android:backgroundTint="@color/fm_q_primary" />
-
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="7dp"
-                    android:layout_weight="1"
-                    android:text="@string/fm_section_guess_like"
-                    android:textColor="@color/mine_refreshed_text_primary"
-                    android:textSize="14.5sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/fmQRefreshSeedsBtn"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/bg_fm_hw_chip"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:paddingHorizontal="12dp"
-                    android:paddingVertical="5dp"
-                    android:text="@string/fm_action_refresh_seeds"
-                    android:textColor="@color/mine_refreshed_text_primary"
-                    android:textSize="11.5sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <HorizontalScrollView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:scrollbars="none">
+                android:orientation="vertical">
 
                 <LinearLayout
-                    android:id="@+id/fmQSeedRow"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:paddingVertical="2dp" />
-            </HorizontalScrollView>
+                    android:layout_marginBottom="8dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <View
+                        android:layout_width="6dp"
+                        android:layout_height="6dp"
+                        android:background="@drawable/bg_fm_led_dot"
+                        android:backgroundTint="@color/fm_q_primary" />
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="7dp"
+                        android:layout_weight="1"
+                        android:text="@string/fm_section_guess_like"
+                        android:textColor="@color/mine_refreshed_text_primary"
+                        android:textSize="14.5sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/fmQRefreshSeedsBtn"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_fm_hw_chip"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:paddingHorizontal="12dp"
+                        android:paddingVertical="5dp"
+                        android:text="@string/fm_action_refresh_seeds"
+                        android:textColor="@color/mine_refreshed_text_primary"
+                        android:textSize="11.5sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <HorizontalScrollView
+                    android:id="@+id/fmQSeedScroll"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:id="@+id/fmQSeedRow"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:paddingVertical="2dp" />
+                </HorizontalScrollView>
+            </LinearLayout>
 
             <LinearLayout
                 android:layout_width="match_parent"

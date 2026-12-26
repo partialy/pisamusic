@@ -49,6 +49,7 @@ internal class HomeFmConsoleBinder(
 
     private var wyStyleBinder: HomeFmWyStyleBinder? = null
     private var kgConsoleBinder: HomeFmKgConsoleBinder? = null
+    private var wideLayout = false
     private var lastQSeedKey = ""
     private var lastQSimilarKey = ""
 
@@ -71,9 +72,15 @@ internal class HomeFmConsoleBinder(
 
         // 防止水平拖动 SeekBar 或横向滚动条时误触 ViewPager2 切页
         disallowParentPagerIntercept(binding.fmYBpmSeekBar)
-        listOf(
-            binding.fmQSeedRow.parent as? View,
-        ).forEach { it?.let(::disallowParentPagerIntercept) }
+        disallowParentPagerIntercept(binding.fmQSeedScroll)
+    }
+
+    fun setWideLayout(wide: Boolean) {
+        if (wideLayout == wide) return
+        wideLayout = wide
+        kgConsoleBinder?.setWideLayout(wide)
+        if (wide) binding.fmQSeedScroll.setOnTouchListener(null)
+        else disallowParentPagerIntercept(binding.fmQSeedScroll)
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -192,7 +199,10 @@ internal class HomeFmConsoleBinder(
             onSceneClick = onKSceneClick,
             onCategoryClick = onKCategoryClick,
             onStationClick = onKStationClick,
-        ).also { kgConsoleBinder = it }
+        ).also {
+            kgConsoleBinder = it
+            it.setWideLayout(wideLayout)
+        }
         binder.render(state)
     }
 
@@ -209,12 +219,13 @@ internal class HomeFmConsoleBinder(
         val qSoft = ContextCompat.getColor(context, R.color.fm_q_soft)
         val qBorder = ContextCompat.getColor(context, R.color.fm_q_border)
 
-        val seedKey = "${state.qSeeds.joinToString(",") { it.id }}:${state.qSelectedSeedIndex}"
+        val seedKey = "${state.qSeeds.joinToString(",") { it.id }}:${state.qSelectedSeedIndex}:$wideLayout"
         if (seedKey != lastQSeedKey) {
             lastQSeedKey = seedKey
             binding.fmQSeedRow.removeAllViews()
             state.qSeeds.forEachIndexed { idx, song ->
-                val chip = inflater.inflate(R.layout.item_fm_q_seed_chip, binding.fmQSeedRow, false)
+                val layout = if (wideLayout) R.layout.item_fm_q_seed_wide else R.layout.item_fm_q_seed_chip
+                val chip = inflater.inflate(layout, binding.fmQSeedRow, false)
                 val active = idx == state.qSelectedSeedIndex
                 val label = chip.findViewById<TextView>(R.id.fmSeedLabel)
                 label.text = song.name
@@ -224,7 +235,16 @@ internal class HomeFmConsoleBinder(
                     placeholder(R.drawable.default_music_cover)
                     error(R.drawable.default_music_cover)
                 }
-                if (active) {
+                if (wideLayout) {
+                    chip.findViewById<TextView>(R.id.fmSeedArtist).text = song.artist.ifBlank { "未知歌手" }
+                    chip.isSelected = active
+                    chip.background = if (active) GradientDrawable().apply {
+                        cornerRadius = 10f * density
+                        setColor(qSoft)
+                        setStroke((1f * density).roundToInt(), qBorder)
+                    } else null
+                    label.setTextColor(if (active) qPrimary else ContextCompat.getColor(context, R.color.mine_refreshed_text_primary))
+                } else if (active) {
                     chip.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(qLight, qPrimary))
                         .apply { cornerRadius = 999f * density }
                     label.setTextColor(android.graphics.Color.WHITE)
