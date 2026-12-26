@@ -13,8 +13,10 @@ import cn.partialy.pm.network.fm.KgFmCatalog
 import cn.partialy.pm.network.fm.KgFmStation
 import cn.partialy.pm.network.fm.QqSimilarBundle
 import cn.partialy.pm.network.fm.WyDailyStyleDimension
+import cn.partialy.pm.network.fm.WyDailyStyleTag
 import cn.partialy.pm.network.fm.WyFmMood
 import cn.partialy.pm.network.fm.WyFmScene
+import cn.partialy.pm.player.PlaybackContextMode
 import cn.partialy.pm.player.history.QueueOriginMetadata
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +29,31 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FmStreamControllerTest {
+
+    @Test
+    fun `dailyStyle 切换网易每日风格整批替换固定播放队列`() = runBlocking {
+        val classical = WyDailyStyleTag(10009, "古典", 1000)
+        val sleep = WyDailyStyleTag(50002, "助眠", 5000)
+        val source = StubFmDataSource(wyDailyStyleHandler = { tag ->
+            FmSongPage(listOf(
+                song("${tag.tagId}_1", SongType.WY, "曲目一"),
+                song("${tag.tagId}_2", SongType.WY, "曲目二"),
+            ), hasMore = false)
+        })
+        val gateway = FakeFmPlaybackGateway()
+        val controller = FmStreamController(
+            feedRepository = FmFeedRepository(source, Dispatchers.Unconfined),
+            playbackGateway = gateway,
+            mainDispatcher = Dispatchers.Unconfined,
+        )
+
+        assertEquals(FmStartResult.Started, controller.startSession(FmFetchSpec.WyDailyStyle(classical)))
+        assertEquals(listOf("10009_1", "10009_2"), gateway.playList.value.map { it.id })
+        assertEquals(FmStartResult.Started, controller.startSession(FmFetchSpec.WyDailyStyle(sleep)))
+        assertEquals(listOf("50002_1", "50002_2"), gateway.playList.value.map { it.id })
+        assertEquals("50002_1", gateway.currentSong.value?.id)
+        assertFalse(controller.skipToNextSingle(dislike = false))
+    }
 
     @Test
     fun `SINGLE_FETCH 下一曲自动拉新并支持历史回听`() = runBlocking {
@@ -243,6 +270,60 @@ class FmStreamControllerTest {
         assertEquals(FM_REQUEST_FAILED_MESSAGE, controller.lastError.value)
     }
 
+    @Test
+    fun `FM 启动与切出同步通用播放场景枚举，网易单曲流上一曲无历史重播当前有历史回听`() = runBlocking {
+        var seq = 0
+        val dataSource = StubFmDataSource(
+            wyMoodHandler = {
+                seq++
+                FmSongPage(listOf(song("wy_$seq", SongType.WY, "Song $seq")))
+            },
+            kgStationHandler = { _, _ ->
+                FmSongPage(listOf(song("kg_1", SongType.KG, "KG 1")))
+            },
+            qqSimilarHandler = {
+                FmSongPage(listOf(song("qq_1", SongType.QQ, "QQ 1")))
+            },
+        )
+        val gateway = FakeFmPlaybackGateway()
+        val controller = FmStreamController(
+            feedRepository = FmFeedRepository(dataSource, Dispatchers.Unconfined),
+            playbackGateway = gateway,
+            mainDispatcher = Dispatchers.Unconfined,
+        )
+
+        // 网易 FM：标记 FM_WY，无历史点上一曲重播当前曲目
+        controller.startSession(FmFetchSpec.WyPersonalMood(WyFmMood.DEFAULT))
+        assertEquals(PlaybackContextMode.FM_WY, gateway.currentContextMode)
+        assertEquals(0, gateway.replayCurrentCount)
+        assertTrue(gateway.previousInterceptor?.invoke(true) == true)
+        assertEquals(1, gateway.replayCurrentCount)
+        assertEquals("wy_1", gateway.currentSong.value?.id)
+
+        // 切下一首后有历史，点上一曲回听 wy_1 而非重播 wy_2
+        assertTrue(gateway.nextInterceptor?.invoke(true) == true)
+        assertEquals("wy_2", gateway.currentSong.value?.id)
+        assertTrue(gateway.previousInterceptor?.invoke(true) == true)
+        assertEquals("wy_1", gateway.currentSong.value?.id)
+        assertEquals(1, gateway.replayCurrentCount)
+
+        // 酷狗 FM：标记 FM_KG，不拦截上一曲
+        val station = KgFmStation("430", 2, "慢摇", "热门", null, null)
+        controller.startSession(FmFetchSpec.KgStation(station))
+        assertEquals(PlaybackContextMode.FM_KG, gateway.currentContextMode)
+        assertFalse(gateway.previousInterceptor?.invoke(true) == true)
+
+        // QQ FM：标记 FM_QQ，不拦截上一曲
+        val seed = song("qq_seed", SongType.QQ, "Seed")
+        controller.startSession(FmFetchSpec.QqSimilar(seed))
+        assertEquals(PlaybackContextMode.FM_QQ, gateway.currentContextMode)
+        assertFalse(gateway.previousInterceptor?.invoke(true) == true)
+
+        // 切回普通歌单后重置为 NORMAL
+        gateway.playlistSourceId.value = "playlist:999"
+        assertEquals(PlaybackContextMode.NORMAL, gateway.currentContextMode)
+    }
+
     private fun song(id: String, type: SongType, name: String) =
         SongInfo(id = id, type = type, name = name, artist = "Artist", coverUrl = "")
 
@@ -254,7 +335,10 @@ class FmStreamControllerTest {
         override var isApplyingPlaylistReplacement: Boolean = false
         var inRoom = false
         var lastArchivePrevious = false
+        var currentContextMode: PlaybackContextMode = PlaybackContextMode.NORMAL
+        var replayCurrentCount = 0
         var nextInterceptor: ((Boolean) -> Boolean)? = null
+        var previousInterceptor: ((Boolean) -> Boolean)? = null
         var streamEndedInterceptor: (() -> Boolean)? = null
 
         override fun isInListenTogetherRoom(): Boolean = inRoom
@@ -281,11 +365,20 @@ class FmStreamControllerTest {
                 playList.value = playList.value + songs
             }
         }
+        override fun setPlaybackContextMode(mode: PlaybackContextMode) {
+            currentContextMode = mode
+        }
         override fun setNextRequestInterceptor(interceptor: ((manual: Boolean) -> Boolean)?) {
             nextInterceptor = interceptor
         }
+        override fun setPreviousRequestInterceptor(interceptor: ((manual: Boolean) -> Boolean)?) {
+            previousInterceptor = interceptor
+        }
         override fun setStreamSongEndedInterceptor(interceptor: (() -> Boolean)?) {
             streamEndedInterceptor = interceptor
+        }
+        override fun replayCurrentTrack() {
+            replayCurrentCount++
         }
     }
 
@@ -293,6 +386,7 @@ class FmStreamControllerTest {
         private val wyMoodHandler: (WyFmMood) -> FmSongPage = { FmSongPage(emptyList()) },
         private val kgStationHandler: (KgFmStation, Int) -> FmSongPage = { _, _ -> FmSongPage(emptyList()) },
         private val qqSimilarHandler: (SongInfo) -> FmSongPage = { FmSongPage(emptyList()) },
+        private val wyDailyStyleHandler: (WyDailyStyleTag) -> FmSongPage = { FmSongPage(emptyList()) },
     ) : FmFeedDataSource {
         override fun isLocalMode(): Boolean = false
         override fun canUseSource(source: FmSource): Boolean = true
@@ -310,8 +404,8 @@ class FmStreamControllerTest {
             Result.success(FmSongPage(emptyList()))
         override suspend fun fetchWyDailyStyleConfigs(): Result<List<WyDailyStyleDimension>> =
             Result.success(emptyList())
-        override suspend fun fetchWyDailyStyleSongs(tagId: Int): Result<FmSongPage> =
-            Result.success(FmSongPage(emptyList()))
+        override suspend fun fetchWyDailyStyleSongs(tag: WyDailyStyleTag): Result<FmSongPage> =
+            Result.success(wyDailyStyleHandler(tag))
         override suspend fun fetchQqGuessSeeds(): Result<List<SongInfo>> = Result.success(emptyList())
         override suspend fun fetchQqSimilarBundle(seedSong: SongInfo): Result<QqSimilarBundle> {
             val page = qqSimilarHandler(seedSong)

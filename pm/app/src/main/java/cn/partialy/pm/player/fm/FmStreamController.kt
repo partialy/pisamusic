@@ -9,8 +9,10 @@ import cn.partialy.pm.network.fm.FM_SOURCE_PREFIX
 import cn.partialy.pm.network.fm.FmFeedRepository
 import cn.partialy.pm.network.fm.FmFetchSpec
 import cn.partialy.pm.network.fm.FmSessionDescriptor
+import cn.partialy.pm.network.fm.FmSource
 import cn.partialy.pm.network.fm.FmStreamMode
 import cn.partialy.pm.player.MusicController
+import cn.partialy.pm.player.PlaybackContextMode
 import cn.partialy.pm.player.history.QueueOriginMetadata
 import cn.partialy.pm.player.songIdentityKey
 import javax.inject.Inject
@@ -51,8 +53,11 @@ internal interface FmPlaybackGateway {
         archivePrevious: Boolean,
     )
     fun appendSongsIfSourceMatches(sourceId: String, songs: List<SongInfo>)
+    fun setPlaybackContextMode(mode: PlaybackContextMode)
     fun setNextRequestInterceptor(interceptor: ((manual: Boolean) -> Boolean)?)
+    fun setPreviousRequestInterceptor(interceptor: ((manual: Boolean) -> Boolean)?)
     fun setStreamSongEndedInterceptor(interceptor: (() -> Boolean)?)
+    fun replayCurrentTrack()
 }
 
 @OptIn(UnstableApi::class)
@@ -97,12 +102,24 @@ private class DefaultFmPlaybackGateway(
         musicController.appendSongsIfSourceMatches(sourceId, songs)
     }
 
+    override fun setPlaybackContextMode(mode: PlaybackContextMode) {
+        musicController.setPlaybackContextMode(mode)
+    }
+
     override fun setNextRequestInterceptor(interceptor: ((manual: Boolean) -> Boolean)?) {
         musicController.setNextRequestInterceptor(interceptor)
     }
 
+    override fun setPreviousRequestInterceptor(interceptor: ((manual: Boolean) -> Boolean)?) {
+        musicController.setPreviousRequestInterceptor(interceptor)
+    }
+
     override fun setStreamSongEndedInterceptor(interceptor: (() -> Boolean)?) {
         musicController.setStreamSongEndedInterceptor(interceptor)
+    }
+
+    override fun replayCurrentTrack() {
+        musicController.replayCurrent()
     }
 }
 
@@ -159,6 +176,7 @@ class FmStreamController internal constructor(
 
     init {
         playbackGateway.setNextRequestInterceptor(::handleNextRequest)
+        playbackGateway.setPreviousRequestInterceptor(::handlePreviousRequest)
         playbackGateway.setStreamSongEndedInterceptor(::handleSongEnded)
         scope.launch {
             playbackGateway.playlistSourceId.collect { sourceId ->
@@ -253,6 +271,7 @@ class FmStreamController internal constructor(
         activeSpec = spec
         pendingStartSourceId = if (playbackGateway.playlistSourceId.value == descriptor.sourceId) null else descriptor.sourceId
         _activeSession.value = descriptor
+        playbackGateway.setPlaybackContextMode(spec.source.toPlaybackContextMode())
 
         val safeSongs = if (spec.mode == FmStreamMode.SINGLE_FETCH) {
             listOf(songs[startIndex.coerceIn(0, songs.lastIndex)])
@@ -339,6 +358,7 @@ class FmStreamController internal constructor(
         activeSpec = null
         _activeSession.value = null
         _isFetchingNext.value = false
+        playbackGateway.setPlaybackContextMode(PlaybackContextMode.NORMAL)
     }
 
     private fun handleNextRequest(manual: Boolean): Boolean {
@@ -351,6 +371,26 @@ class FmStreamController internal constructor(
         if (session.mode != FmStreamMode.SINGLE_FETCH) return false
         fetchNextSingleInternal(session, spec, pushHistory = true)
         return true
+    }
+
+    private fun handlePreviousRequest(manual: Boolean): Boolean {
+        val session = _activeSession.value ?: return false
+        if (!playbackGateway.isPlaylistSource(session.sourceId) && pendingStartSourceId != session.sourceId) {
+            deactivateSession()
+            return false
+        }
+        // 当前仅网易 FM 单曲流（SINGLE_FETCH）需要拦截上一曲：有历史回听，无历史从头重播当前曲目。
+        if (session.source != FmSource.Y || session.mode != FmStreamMode.SINGLE_FETCH) return false
+        if (!previousInStream()) {
+            playbackGateway.replayCurrentTrack()
+        }
+        return true
+    }
+
+    private fun FmSource.toPlaybackContextMode(): PlaybackContextMode = when (this) {
+        FmSource.K -> PlaybackContextMode.FM_KG
+        FmSource.Y -> PlaybackContextMode.FM_WY
+        FmSource.Q -> PlaybackContextMode.FM_QQ
     }
 
     private fun handleSongEnded(): Boolean {

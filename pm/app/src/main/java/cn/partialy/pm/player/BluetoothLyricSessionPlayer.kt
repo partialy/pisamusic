@@ -8,9 +8,17 @@ import cn.partialy.pm.bluetoothlyric.BluetoothLyricOutput
 
 /** 保留真实 Timeline，为 Session 提供蓝牙歌词元数据和应用的手动切歌能力。 */
 @UnstableApi
-internal class BluetoothLyricSessionPlayer(player: Player) : ForwardingSimpleBasePlayer(player) {
+internal class BluetoothLyricSessionPlayer(
+    player: Player,
+    private val playbackContextModeProvider: () -> PlaybackContextMode = { PlaybackContextMode.NORMAL },
+) : ForwardingSimpleBasePlayer(player) {
     private var output: BluetoothLyricOutput? = null
     private var windowUid: Any? = null
+
+    /** 播放场景切换（如进入/退出网易 FM）时通知 MediaSession 刷新可用控制命令。 */
+    fun notifyPlaybackContextModeChanged() {
+        invalidateState()
+    }
 
     private fun currentUid(): Any? {
         val player = getPlayer()
@@ -46,17 +54,25 @@ internal class BluetoothLyricSessionPlayer(player: Player) : ForwardingSimpleBas
     override fun getState(): State {
         var state = super.getState()
         val commands = state.availableCommands
-        // MediaSession 的两种下一曲命令都由 PlayerEngine 处理，队尾可以手动回到队首。
-        if (!state.timeline.isEmpty && !getPlayer().isPlayingAd &&
-            (!commands.contains(Player.COMMAND_SEEK_TO_NEXT) ||
-                !commands.contains(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM))
-        ) {
-            state = state.buildUpon().setAvailableCommands(
-                commands.buildUpon()
-                    .add(Player.COMMAND_SEEK_TO_NEXT)
-                    .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
-                    .build()
-            ).build()
+        if (!state.timeline.isEmpty && !getPlayer().isPlayingAd) {
+            val isWyFm = playbackContextModeProvider() == PlaybackContextMode.FM_WY
+            val needNext = !commands.contains(Player.COMMAND_SEEK_TO_NEXT) ||
+                !commands.contains(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+            val needPrevious = isWyFm && (!commands.contains(Player.COMMAND_SEEK_TO_PREVIOUS) ||
+                !commands.contains(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM))
+            // MediaSession 的下一曲命令始终由 PlayerEngine 处理；网易 FM 单曲流时同时强制放开上一曲命令。
+            if (needNext || needPrevious) {
+                val builder = commands.buildUpon()
+                if (needNext) {
+                    builder.add(Player.COMMAND_SEEK_TO_NEXT)
+                        .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+                }
+                if (needPrevious) {
+                    builder.add(Player.COMMAND_SEEK_TO_PREVIOUS)
+                        .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+                }
+                state = state.buildUpon().setAvailableCommands(builder.build()).build()
+            }
         }
         val value = output ?: return state
         if (getPlayer().currentMediaItem?.mediaId != value.mediaId || windowUid != currentUid()) {

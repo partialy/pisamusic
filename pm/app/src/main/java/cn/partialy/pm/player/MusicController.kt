@@ -103,7 +103,6 @@ class MusicController @Inject constructor(
     private val _playerEvents = MutableSharedFlow<ExoPlayer>(extraBufferCapacity = 1)
     private var songEndedInterceptor: (() -> Boolean)? = null
     private var streamSongEndedInterceptor: (() -> Boolean)? = null
-    private var nextRequestInterceptor: ((manual: Boolean) -> Boolean)? = null
     private var playJob: Job? = null
     private var replacementGeneration = 0L
     private var replacementPending = false
@@ -277,14 +276,28 @@ class MusicController @Inject constructor(
         streamSongEndedInterceptor = interceptor
     }
 
+    val playbackContextMode: StateFlow<PlaybackContextMode> get() = engine.playbackContextMode
+
+    fun setPlaybackContextMode(mode: PlaybackContextMode) {
+        engine.setPlaybackContextMode(mode)
+    }
+
     fun setNextRequestInterceptor(interceptor: ((manual: Boolean) -> Boolean)?) {
-        nextRequestInterceptor = interceptor
+        engine.setNextRequestInterceptor(interceptor)
+    }
+
+    fun setPreviousRequestInterceptor(interceptor: ((manual: Boolean) -> Boolean)?) {
+        engine.setPreviousRequestInterceptor(interceptor)
+    }
+
+    fun replayCurrent() {
+        historyRestoreGate.invalidate()
+        engine.replayCurrent()
     }
 
     @Suppress("UNUSED_PARAMETER")
     fun next(auto: Boolean = true) {
         historyRestoreGate.invalidate()
-        if (nextRequestInterceptor?.invoke(!auto) == true) return
         engine.next(manual = !auto)
     }
 

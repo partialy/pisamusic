@@ -66,6 +66,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -204,8 +205,26 @@ class PlayerEngine(
     private var lastHitRecordedToken: String? = null
     @Volatile
     private var preCachedHitRoundKey: String? = null
+    private val _playbackContextMode = MutableStateFlow(PlaybackContextMode.NORMAL)
+    val playbackContextMode: StateFlow<PlaybackContextMode> = _playbackContextMode.asStateFlow()
+    private var nextRequestInterceptor: ((manual: Boolean) -> Boolean)? = null
+    private var previousRequestInterceptor: ((manual: Boolean) -> Boolean)? = null
     val isVoiceTakeoverActive: Boolean get() = commentVoiceTakeover.active
     internal fun cancelCommentVoice() = commentVoiceTakeover.invalidate()
+
+    fun setPlaybackContextMode(mode: PlaybackContextMode) {
+        if (_playbackContextMode.value == mode) return
+        _playbackContextMode.value = mode
+        (mediaSession?.player as? BluetoothLyricSessionPlayer)?.notifyPlaybackContextModeChanged()
+    }
+
+    fun setNextRequestInterceptor(interceptor: ((manual: Boolean) -> Boolean)?) {
+        nextRequestInterceptor = interceptor
+    }
+
+    fun setPreviousRequestInterceptor(interceptor: ((manual: Boolean) -> Boolean)?) {
+        previousRequestInterceptor = interceptor
+    }
 
     internal fun beginCommentVoice(pending: Boolean, cancel: () -> Unit): CommentVoiceTakeover.Token? {
         if (commentVoiceBlocked) return null
@@ -446,7 +465,10 @@ class PlayerEngine(
         )
         // 会话 id 固定，不随播放器重建变化，避免系统侧把它当成新会话而丢失媒体卡片和续播状态；
         // 通知封面由 Media3 按 MediaMetadata.artworkUri 加载，不再依赖通知适配器单独取图。
-        val sessionPlayer = BluetoothLyricSessionPlayer(requireNotNull(externalControlPlayer))
+        val sessionPlayer = BluetoothLyricSessionPlayer(
+            player = requireNotNull(externalControlPlayer),
+            playbackContextModeProvider = { _playbackContextMode.value },
+        )
         if (oldSession == null) {
             mediaSession = MediaLibrarySession.Builder(context, sessionPlayer, sessionCallback)
                 .setId(SESSION_ID)
@@ -1057,14 +1079,15 @@ class PlayerEngine(
         ): Int {
             if (playerCommand in setOf(Player.COMMAND_PLAY_PAUSE, Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,
                     Player.COMMAND_SEEK_TO_MEDIA_ITEM, Player.COMMAND_SEEK_BACK, Player.COMMAND_SEEK_FORWARD,
-                    Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_STOP)) cancelCommentVoice()
+                    Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+                    Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM, Player.COMMAND_STOP)) cancelCommentVoice()
             return when (playerCommand) {
                 Player.COMMAND_SET_SPEED_AND_PITCH -> SessionResult.RESULT_ERROR_PERMISSION_DENIED
                 Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> {
                     next(manual = true)
                     SessionResult.RESULT_INFO_SKIPPED
                 }
-                Player.COMMAND_SEEK_TO_PREVIOUS -> {
+                Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> {
                     previous(manual = true)
                     SessionResult.RESULT_INFO_SKIPPED
                 }
@@ -1086,7 +1109,9 @@ class PlayerEngine(
             }
             val playerCommands = MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
                 .add(Player.COMMAND_SEEK_TO_NEXT)
+                .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
                 .add(Player.COMMAND_SEEK_TO_PREVIOUS)
+                .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
                 .add(Player.COMMAND_PLAY_PAUSE)
                 .remove(Player.COMMAND_CHANGE_MEDIA_ITEMS)
                 .remove(Player.COMMAND_SET_SPEED_AND_PITCH)
@@ -1237,13 +1262,14 @@ class PlayerEngine(
 
     // ==================== 播放控制 ====================
 
-    /** 下一曲：优先消费插播队列，其次走 shuffle / 顺序逻辑 */
+    /** 下一曲：优先命中场景拦截器（如网易 FM 单曲流），其次消费插播队列与常规队列逻辑 */
     fun next(manual: Boolean = false) {
         cancelCommentVoice()
         val player = exoPlayer ?: return
         if (playlistManager.playList.value.isEmpty() || player.mediaItemCount == 0) return
         if (manual && shouldIgnoreManualNavigation(next = true)) return
         if (manual) onManualPlayRequested(PlaybackControlSource.APP_UI)
+        if (nextRequestInterceptor?.invoke(manual) == true) return
 
         CoroutineScope(Dispatchers.Main).launch {
             try {
@@ -1269,13 +1295,14 @@ class PlayerEngine(
         }
     }
 
-    /** 上一曲 */
+    /** 上一曲：优先命中场景拦截器（如网易 FM 单曲流回听历史或重播当前曲目） */
     fun previous(manual: Boolean = false) {
         cancelCommentVoice()
         val player = exoPlayer ?: return
         if (playlistManager.playList.value.isEmpty() || player.mediaItemCount == 0) return
         if (manual && shouldIgnoreManualNavigation(next = false)) return
         if (manual) onManualPlayRequested(PlaybackControlSource.APP_UI)
+        if (previousRequestInterceptor?.invoke(manual) == true) return
 
         CoroutineScope(Dispatchers.Main).launch {
             try {
@@ -1291,6 +1318,17 @@ class PlayerEngine(
                 e.printStackTrace()
             }
         }
+    }
+
+    /** 从头重播当前曲目（如网易 FM 历史栈为空时点击上一曲） */
+    fun replayCurrent(source: PlaybackControlSource = PlaybackControlSource.APP_UI) {
+        cancelCommentVoice()
+        val player = exoPlayer ?: return
+        if (playlistManager.playList.value.isEmpty() || player.mediaItemCount == 0) return
+        onManualPlayRequested(source)
+        player.seekTo(0L)
+        _currentPosition.value = 0L
+        playCurrent(source = source)
     }
 
     /** 播放/暂停切换 */
