@@ -32,7 +32,6 @@ export async function executeDialogAction(
       useFeedbackDialog().openFeedbackDialog("bug");
       return;
     case "sleep_timer":
-    case "sleep_timer_settings":
       dialogs.openSleepTimer();
       return;
     case "link_import":

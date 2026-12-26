@@ -16,7 +16,6 @@ internal object PmSettingActionRouter {
         ("playback" to "auto_switch_list") to Entry("自动切换播放列表", "播放设置", destination = PlaybackSettingsActivity::class.java, itemId = "auto_switch_list"),
         ("playback" to "playback_quality_kg") to Entry("酷狗播放音质", "播放设置", destination = PlaybackSettingsActivity::class.java, itemId = "playback_quality_kg"),
         ("playback" to "playback_quality_wy") to Entry("网易云播放音质", "播放设置", destination = PlaybackSettingsActivity::class.java, itemId = "playback_quality_wy"),
-        ("playback" to "sleep_timer_config") to Entry("定时关闭配置", "播放设置", destination = PlaybackSettingsActivity::class.java, itemId = "sleep_timer_config"),
 
         // download
         ("download" to "download_location") to Entry("下载目录", "下载设置", destination = DownloadSettingsActivity::class.java, itemId = "download_location"),

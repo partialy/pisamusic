@@ -3,7 +3,6 @@ import { parseAction, selectAction, type ActionBinding } from "./protocol";
 
 const ACTION_DIALOGS_MANAGED = new Set([
   "sleep_timer",
-  "sleep_timer_settings",
   "link_import",
   "theme",
   "listen_together",
