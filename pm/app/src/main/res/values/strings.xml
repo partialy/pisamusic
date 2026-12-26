@@ -401,6 +401,15 @@
     <string name="sleep_timer_preset_minutes_hint">分钟</string>
     <string name="sleep_timer_preset_invalid">请输入 1～1439 分钟</string>
     <string name="sleep_timer_preset_save">保存配置</string>
+    <string name="sleep_timer_add_preset_title">添加快捷定时</string>
+    <string name="sleep_timer_add_preset_range">可输入 1～1439 分钟</string>
+    <string name="sleep_timer_add_preset_hint">输入分钟数</string>
+    <string name="sleep_timer_add_preset_cd">添加快捷定时</string>
+    <string name="sleep_timer_delete_preset_cd">删除 %1$d 分钟快捷定时</string>
+    <string name="sleep_timer_edit_done">完成</string>
+    <string name="sleep_timer_save_custom_preset">保存</string>
+    <string name="sleep_timer_preset_duplicate">已存在相同定时</string>
+    <string name="sleep_timer_preset_limit_reached">最多支持保存 8 个快捷定时</string>
     <string name="scan_back">返回</string>
     <string name="scan_torch">手电筒</string>
     <string name="scan_album">从相册选择</string>
