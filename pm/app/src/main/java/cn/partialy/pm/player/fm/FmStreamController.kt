@@ -4,6 +4,7 @@ import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import cn.partialy.pm.listen.ListenTogetherManager
 import cn.partialy.pm.model.SongInfo
+import cn.partialy.pm.network.fm.FM_REQUEST_FAILED_MESSAGE
 import cn.partialy.pm.network.fm.FM_SOURCE_PREFIX
 import cn.partialy.pm.network.fm.FmFeedRepository
 import cn.partialy.pm.network.fm.FmFetchSpec
@@ -226,7 +227,7 @@ class FmStreamController internal constructor(
             }
             val page = pageResult.getOrElse { error ->
                 if (error is CancellationException) throw error
-                val msg = error.message?.takeIf(String::isNotBlank) ?: "电台加载失败"
+                val msg = error.message?.takeIf(String::isNotBlank) ?: FM_REQUEST_FAILED_MESSAGE
                 _lastError.value = msg
                 return FmStartResult.Failed(msg)
             }
@@ -385,8 +386,13 @@ class FmStreamController internal constructor(
             try {
                 var picked: SongInfo? = null
                 var fallback: SongInfo? = null
+                var lastFailure: Throwable? = null
                 for (attempt in 0..SINGLE_DEDUP_RETRIES) {
-                    val page = feedRepository.fetchPage(spec, offset = 0).getOrNull()
+                    val pageResult = feedRepository.fetchPage(spec, offset = 0)
+                    val page = pageResult.getOrElse { err ->
+                        lastFailure = err
+                        null
+                    }
                     val candidate = page?.songs?.firstOrNull()
                     if (candidate != null) {
                         if (fallback == null) fallback = candidate
@@ -399,7 +405,8 @@ class FmStreamController internal constructor(
                 val nextSong = picked ?: fallback
                 if (generation != sessionGeneration) return@launch
                 if (nextSong == null) {
-                    _lastError.value = "暂未拉取到下一首"
+                    _lastError.value = lastFailure?.message?.takeIf(String::isNotBlank)
+                        ?: if (lastFailure != null) FM_REQUEST_FAILED_MESSAGE else "暂未拉取到下一首"
                     return@launch
                 }
                 if (pushHistory && current != null) {
@@ -423,7 +430,7 @@ class FmStreamController internal constructor(
                 throw cancelled
             } catch (error: Throwable) {
                 if (generation == sessionGeneration) {
-                    _lastError.value = error.message?.takeIf(String::isNotBlank) ?: "拉取下一首失败"
+                    _lastError.value = error.message?.takeIf(String::isNotBlank) ?: FM_REQUEST_FAILED_MESSAGE
                 }
             } finally {
                 if (generation == sessionGeneration) {

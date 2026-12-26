@@ -2,6 +2,7 @@ package cn.partialy.pm.player.fm
 
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.network.fm.FM_REQUEST_FAILED_MESSAGE
 import cn.partialy.pm.network.fm.FmFeedDataSource
 import cn.partialy.pm.network.fm.FmFeedRepository
 import cn.partialy.pm.network.fm.FmFetchSpec
@@ -207,6 +208,39 @@ class FmStreamControllerTest {
 
         val result = controller.startSession(FmFetchSpec.WyPersonalMood(WyFmMood.DEFAULT))
         assertEquals(FmStartResult.NeedsExitListenTogether, result)
+    }
+
+    @Test
+    fun `请求失败时返回登录对应三方账号提示并同步 lastError`() = runBlocking {
+        var callCount = 0
+        val dataSource = object : FmFeedDataSource by StubFmDataSource() {
+            override suspend fun fetchWyMoodSongs(mood: WyFmMood): Result<FmSongPage> {
+                callCount++
+                return if (callCount == 1) {
+                    Result.failure(IllegalStateException(FM_REQUEST_FAILED_MESSAGE))
+                } else if (callCount == 2) {
+                    Result.success(FmSongPage(listOf(song("wy_ok", SongType.WY, "OK"))))
+                } else {
+                    Result.failure(IllegalStateException(FM_REQUEST_FAILED_MESSAGE))
+                }
+            }
+        }
+        val gateway = FakeFmPlaybackGateway()
+        val controller = FmStreamController(
+            feedRepository = FmFeedRepository(dataSource, Dispatchers.Unconfined),
+            playbackGateway = gateway,
+            mainDispatcher = Dispatchers.Unconfined,
+        )
+
+        val failedStart = controller.startSession(FmFetchSpec.WyPersonalMood(WyFmMood.DEFAULT))
+        assertEquals(FmStartResult.Failed(FM_REQUEST_FAILED_MESSAGE), failedStart)
+        assertEquals(FM_REQUEST_FAILED_MESSAGE, controller.lastError.value)
+
+        // 第二次启动成功，切下一首时失败应同步暴露统一错误提示
+        val started = controller.startSession(FmFetchSpec.WyPersonalMood(WyFmMood.DEFAULT))
+        assertEquals(FmStartResult.Started, started)
+        assertTrue(controller.skipToNextSingle(dislike = false))
+        assertEquals(FM_REQUEST_FAILED_MESSAGE, controller.lastError.value)
     }
 
     private fun song(id: String, type: SongType, name: String) =

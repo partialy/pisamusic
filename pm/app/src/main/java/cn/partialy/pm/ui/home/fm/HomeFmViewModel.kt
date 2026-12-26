@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.util.UnstableApi
 import cn.partialy.pm.model.SongInfo
+import cn.partialy.pm.network.fm.FM_REQUEST_FAILED_MESSAGE
 import cn.partialy.pm.network.fm.FM_SOURCE_PREFIX
 import cn.partialy.pm.network.fm.FmFeedRepository
 import cn.partialy.pm.network.fm.FmFetchSpec
@@ -287,7 +288,9 @@ class HomeFmViewModel @Inject constructor(
     }
 
     fun selectKCategory(index: Int) {
-        _uiState.update { it.copy(kSelectedCategoryIndex = index.coerceAtLeast(0)) }
+        _uiState.update { state ->
+            state.copy(kSelectedCategoryIndex = index.coerceIn(0, state.kCatalog.categories.lastIndex.coerceAtLeast(0)))
+        }
     }
 
     fun selectKStation(station: KgFmStation) {
@@ -324,7 +327,7 @@ class HomeFmViewModel @Inject constructor(
                     startSpec(FmFetchSpec.QqSimilar(seed), initialSongs = bundle.songs, startIndex = 0)
                 }
             }.onFailure { err ->
-                _events.tryEmit(HomeFmUiEvent.ShowError(err.message?.takeIf(String::isNotBlank) ?: "相似推荐加载失败"))
+                _events.tryEmit(HomeFmUiEvent.ShowError(err.message?.takeIf(String::isNotBlank) ?: FM_REQUEST_FAILED_MESSAGE))
             }
         }
     }
@@ -346,7 +349,7 @@ class HomeFmViewModel @Inject constructor(
                     startSpec(FmFetchSpec.QqSimilar(song), initialSongs = bundle.songs, startIndex = 0)
                 }
             }.onFailure { err ->
-                _events.tryEmit(HomeFmUiEvent.ShowError(err.message?.takeIf(String::isNotBlank) ?: "相似漫游失败"))
+                _events.tryEmit(HomeFmUiEvent.ShowError(err.message?.takeIf(String::isNotBlank) ?: FM_REQUEST_FAILED_MESSAGE))
             }
         }
     }
@@ -418,6 +421,7 @@ class HomeFmViewModel @Inject constructor(
                     state.copy(
                         kCatalog = catalog,
                         kSelectedSceneIndex = safeIdx,
+                        kSelectedCategoryIndex = state.kSelectedCategoryIndex.coerceIn(0, catalog.categories.lastIndex.coerceAtLeast(0)),
                     )
                 }
             }
@@ -437,7 +441,7 @@ class HomeFmViewModel @Inject constructor(
                     startQSeed(0, autoPlay = autoStartFirst)
                 }
             }.onFailure { err ->
-                _events.tryEmit(HomeFmUiEvent.ShowError(err.message?.takeIf(String::isNotBlank) ?: "猜你喜欢加载失败"))
+                _events.tryEmit(HomeFmUiEvent.ShowError(err.message?.takeIf(String::isNotBlank) ?: FM_REQUEST_FAILED_MESSAGE))
             }
         }
     }

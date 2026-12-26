@@ -106,11 +106,17 @@ interface QqApiService {
     @GET("qq/recommend/get_guess_recommend")
     suspend fun getGuessRecommend(
         @Tag runtime: ConfigManager.RuntimeBootstrapState,
+        @Header("X-Music-Credential") credential: String? = null,
+        @Header("X-ApiCache-Bypass") bypassCache: String? = if (credential != null) "1" else null,
+        @Header("Cache-Control") cacheControl: String? = if (credential != null) "no-store" else null,
     ): QqApiResponse<cn.partialy.pm.network.fm.QqGuessRecommendData>
 
     @GET("qq/song/{songid}/similar")
     suspend fun getSimilarSongs(
         @Tag runtime: ConfigManager.RuntimeBootstrapState,
         @Path("songid") songId: String,
+        @Header("X-Music-Credential") credential: String? = null,
+        @Header("X-ApiCache-Bypass") bypassCache: String? = if (credential != null) "1" else null,
+        @Header("Cache-Control") cacheControl: String? = if (credential != null) "no-store" else null,
     ): QqApiResponse<cn.partialy.pm.network.fm.QqSimilarSongsData>
 }
