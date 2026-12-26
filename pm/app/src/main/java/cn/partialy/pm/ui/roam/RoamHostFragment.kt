@@ -1,9 +1,7 @@
 package cn.partialy.pm.ui.roam
 
 import android.graphics.Bitmap
-import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -19,7 +17,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.util.UnstableApi
-import androidx.viewpager2.widget.ViewPager2
 import cn.partialy.pm.databinding.FragmentRoamHostBinding
 import cn.partialy.pm.localmedia.LocalMediaCoverRepository
 import cn.partialy.pm.model.SongInfo
@@ -30,14 +27,15 @@ import cn.partialy.pm.ui.player.background.CoverFlowPaletteExtractor
 import cn.partialy.pm.ui.player.background.CoverFlowPaletteRules
 import cn.partialy.pm.ui.player.cdswitcher.ClassicCoverFlyingDiscView
 import cn.partialy.pm.ui.roam.skin.RoamSkinPickerBarController
-import cn.partialy.pm.ui.widget.PmAnimatedTextTabs
 import cn.partialy.pm.utils.SongCoverUrl
 import coil.imageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
 import dagger.hilt.android.AndroidEntryPoint
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 import javax.inject.Inject
-import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -46,7 +44,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * 随听空间顶层宿主：
- * 底层硬件加速动态流光 + 顶栏 PmAnimatedTextTabs 三 Tab + 右上换肤按钮 + ViewPager2 + 非遮挡换肤预览条。
+ * 底层硬件加速动态流光 + 左上日期星期 + 右上换肤按钮 + 单页 ViewPager2 + 非遮挡换肤预览条。
  */
 @OptIn(UnstableApi::class)
 @AndroidEntryPoint
@@ -62,9 +60,7 @@ class RoamHostFragment : Fragment() {
     var isRoamForeground: Boolean = false
         private set
 
-    private var pendingTab: Int = RoamPagerAdapter.TAB_ROAM
-    private var currentTab: Int = RoamPagerAdapter.TAB_ROAM
-    private var animatedTabs: PmAnimatedTextTabs? = null
+    private var lastFormattedDateKey: String? = null
     private var skinPickerController: RoamSkinPickerBarController? = null
     private var coverJob: Job? = null
     private var coverGeneration = 0L
@@ -72,21 +68,6 @@ class RoamHostFragment : Fragment() {
     private var lastCoverBitmap: Bitmap? = null
     private var lastAccentColor: Int? = null
     private val paletteExtractor = CoverFlowPaletteExtractor()
-
-    private val pageChangeCallback = object : ViewPager2.OnPageChangeCallback() {
-        override fun onPageScrolled(position: Int, positionOffset: Float, positionOffsetPixels: Int) {
-            animatedTabs?.setProgress(position + positionOffset)
-        }
-
-        override fun onPageSelected(position: Int) {
-            currentTab = position
-            _binding?.roamSkinButton?.isVisible = position == RoamPagerAdapter.TAB_ROAM
-            if (position != RoamPagerAdapter.TAB_ROAM) {
-                skinPickerController?.dismiss()
-            }
-            syncChildForeground()
-        }
-    }
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -109,7 +90,8 @@ class RoamHostFragment : Fragment() {
         }
         ViewCompat.requestApplyInsets(binding.roamHostRoot)
 
-        setupTabsAndPager()
+        setupPager()
+        updateTopBarDate()
         setupSkinPicker()
         observeCoverAndSkin()
         syncBackgroundMotion()
@@ -117,8 +99,10 @@ class RoamHostFragment : Fragment() {
 
     fun ambientBackdropView(): View? = _binding?.roamFlowingBackground
 
-    fun isTurntableTabForeground(): Boolean =
-        isRoamForeground && isResumed && currentTab == RoamPagerAdapter.TAB_ROAM
+    internal fun transitionLayers(): Pair<View, View>? =
+        _binding?.let { it.roamBackdropLayer to it.roamContentLayer }
+
+    fun isTurntableTabForeground(): Boolean = isRoamForeground && isResumed
 
     internal fun flightOverlayHost(): Triple<View, ClassicCoverFlyingDiscView, ClassicCoverFlyingDiscView>? {
         val b = _binding ?: return null
@@ -128,23 +112,17 @@ class RoamHostFragment : Fragment() {
     fun cachedCoverArtwork(): Pair<Bitmap?, Int?> = lastCoverBitmap to lastAccentColor
 
     fun selectTab(tab: Int, smoothScroll: Boolean = false) {
-        val clamped = tab.coerceIn(0, 2)
-        pendingTab = clamped
-        currentTab = clamped
-        _binding?.roamViewPager?.setCurrentItem(clamped, smoothScroll)
-        if (smoothScroll) {
-            animatedTabs?.animateTo(clamped)
-        } else {
-            animatedTabs?.setProgress(clamped.toFloat())
-        }
-        _binding?.roamSkinButton?.isVisible = clamped == RoamPagerAdapter.TAB_ROAM
+        _binding?.roamViewPager?.setCurrentItem(RoamPagerAdapter.TAB_ROAM, smoothScroll)
+        _binding?.roamSkinButton?.isVisible = true
         syncChildForeground()
     }
 
     fun onRoamForegroundChanged(active: Boolean) {
         if (isRoamForeground == active) return
         isRoamForeground = active
-        if (!active) {
+        if (active) {
+            updateTopBarDate()
+        } else {
             skinPickerController?.dismiss()
         }
         syncBackgroundMotion()
@@ -160,42 +138,28 @@ class RoamHostFragment : Fragment() {
 
     fun handleBackPressed(): Boolean = dismissSkinPickerIfOpen()
 
-    private fun setupTabsAndPager() {
-        val density = resources.displayMetrics.density
-        val indicator = GradientDrawable(
-            GradientDrawable.Orientation.LEFT_RIGHT,
-            intArrayOf(Color.parseColor("#38BDF8"), Color.WHITE),
-        ).apply {
-            cornerRadius = 2f * density
-        }
-        animatedTabs = PmAnimatedTextTabs(
-            strip = binding.roamTabsStrip,
-            items = listOf(binding.roamTabRoam, binding.roamTabRadio, binding.roamTabRank),
-            labels = listOf(binding.roamTabRoamLabel, binding.roamTabRadioLabel, binding.roamTabRankLabel),
-            selectedColor = Color.WHITE,
-            normalColor = Color.argb(118, 255, 255, 255),
-            normalScale = 16f / 19f,
-            indicatorWidth = (20f * density).roundToInt(),
-            indicatorHeight = (3f * density).roundToInt(),
-            indicatorBottom = (6f * density).roundToInt(),
-            indicator = indicator,
-            updateWeight = true,
-        )
-
-        binding.roamTabRoam.setOnClickListener { selectTab(RoamPagerAdapter.TAB_ROAM, smoothScroll = true) }
-        binding.roamTabRadio.setOnClickListener { selectTab(RoamPagerAdapter.TAB_RADIO, smoothScroll = true) }
-        binding.roamTabRank.setOnClickListener { selectTab(RoamPagerAdapter.TAB_RANK, smoothScroll = true) }
-
+    private fun setupPager() {
         binding.roamViewPager.adapter = RoamPagerAdapter(this)
-        binding.roamViewPager.offscreenPageLimit = 1
-        binding.roamViewPager.registerOnPageChangeCallback(pageChangeCallback)
-        if (pendingTab != RoamPagerAdapter.TAB_ROAM) {
-            binding.roamViewPager.setCurrentItem(pendingTab, false)
-            animatedTabs?.setProgress(pendingTab.toFloat())
-            binding.roamSkinButton.isVisible = pendingTab == RoamPagerAdapter.TAB_ROAM
-        } else {
-            animatedTabs?.setProgress(0f)
+        binding.roamViewPager.isUserInputEnabled = false
+        binding.roamSkinButton.isVisible = true
+    }
+
+    private fun updateTopBarDate(now: Calendar = Calendar.getInstance()) {
+        val b = _binding ?: return
+        val dateText = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(now.time)
+        if (dateText == lastFormattedDateKey) return
+        lastFormattedDateKey = dateText
+        val weekday = when (now.get(Calendar.DAY_OF_WEEK)) {
+            Calendar.SUNDAY -> "SUN"
+            Calendar.MONDAY -> "MON"
+            Calendar.TUESDAY -> "TUE"
+            Calendar.WEDNESDAY -> "WED"
+            Calendar.THURSDAY -> "THU"
+            Calendar.FRIDAY -> "FRI"
+            else -> "SAT"
         }
+        b.roamDateText.text = dateText
+        b.roamWeekdayText.text = weekday
     }
 
     private fun setupSkinPicker() {
@@ -205,6 +169,7 @@ class RoamHostFragment : Fragment() {
             onSkinSelected = { skinId -> viewModel.selectSkin(skinId) },
             onAmbientLightToggled = { enabled -> viewModel.setAmbientLightEnabled(enabled) },
             onVinylTranslucentToggled = { enabled -> viewModel.setVinylTranslucentEnabled(enabled) },
+            onLyricPositionChanged = { position -> viewModel.setLyricPosition(position) },
         )
         binding.roamSkinButton.setOnClickListener {
             val picker = skinPickerController ?: return@setOnClickListener
@@ -212,7 +177,7 @@ class RoamHostFragment : Fragment() {
                 picker.dismiss()
             } else {
                 val s = viewModel.uiState.value
-                picker.show(s.activeSkinId, s.ambientLightEnabled, s.vinylTranslucentEnabled)
+                picker.show(s.activeSkinId, s.ambientLightEnabled, s.vinylTranslucentEnabled, s.lyricPosition)
             }
         }
     }
@@ -227,6 +192,7 @@ class RoamHostFragment : Fragment() {
                                 state.activeSkinId,
                                 state.ambientLightEnabled,
                                 state.vinylTranslucentEnabled,
+                                state.lyricPosition,
                             )
                         }
                     }
@@ -326,7 +292,7 @@ class RoamHostFragment : Fragment() {
     }
 
     private fun syncChildForeground() {
-        val active = isRoamForeground && isResumed && currentTab == RoamPagerAdapter.TAB_ROAM
+        val active = isRoamForeground && isResumed
         findTurntableFragment()?.apply {
             onTabForegroundChanged(active)
             if (lastCoverBitmap != null || lastAccentColor != null) {
@@ -340,6 +306,7 @@ class RoamHostFragment : Fragment() {
 
     override fun onResume() {
         super.onResume()
+        updateTopBarDate()
         syncBackgroundMotion()
         syncChildForeground()
     }
@@ -353,9 +320,7 @@ class RoamHostFragment : Fragment() {
     override fun onDestroyView() {
         coverJob?.cancel()
         coverJob = null
-        binding.roamViewPager.unregisterOnPageChangeCallback(pageChangeCallback)
-        animatedTabs?.dispose()
-        animatedTabs = null
+        lastFormattedDateKey = null
         skinPickerController?.release()
         skinPickerController = null
         binding.roamFlowingBackground.release()

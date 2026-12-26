@@ -18,27 +18,29 @@
         android:paddingHorizontal="20dp"
         android:paddingBottom="12dp">
 
-        <!-- 左栏：48% 在播歌名 + 大尺寸黑胶唱机 + 双行歌词 -->
-        <LinearLayout
+        <!-- 左栏：48% 在播歌名 + 大尺寸黑胶唱机 + 双行歌词（支持上下原位动画切换） -->
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:id="@+id/roamLeftColumn"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="48"
             android:clipChildren="false"
             android:clipToPadding="false"
-            android:gravity="center"
-            android:orientation="vertical"
             android:paddingEnd="12dp">
 
             <LinearLayout
                 android:id="@+id/roamNowPlayingBar"
-                android:layout_width="match_parent"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center_horizontal"
                 android:orientation="vertical"
                 android:paddingHorizontal="12dp"
-                android:paddingBottom="6dp">
+                android:paddingBottom="6dp"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent">
 
                 <TextView
                     android:id="@+id/roamNowPlayingTitle"
@@ -90,11 +92,14 @@
 
             <FrameLayout
                 android:id="@+id/roamTurntableStage"
-                android:layout_width="match_parent"
+                android:layout_width="0dp"
                 android:layout_height="0dp"
-                android:layout_weight="1"
                 android:clipChildren="false"
-                android:clipToPadding="false">
+                android:clipToPadding="false"
+                app:layout_constraintBottom_toTopOf="@id/roamLyricsHost"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/roamNowPlayingBar">
 
                 <cn.partialy.pm.ui.roam.turntable.TurntableAcrylicBackdropView
                     android:id="@+id/roamAcrylicBackdrop"
@@ -111,13 +116,17 @@
 
             <FrameLayout
                 android:id="@+id/roamLyricsHost"
-                android:layout_width="match_parent"
+                android:layout_width="0dp"
                 android:layout_height="44dp"
+                android:layout_marginBottom="18dp"
                 android:clickable="true"
                 android:clipChildren="false"
                 android:clipToPadding="false"
                 android:focusable="true"
-                android:paddingHorizontal="12dp">
+                android:paddingHorizontal="12dp"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent">
 
                 <cn.partialy.pm.ui.player.CompactLyricsView
                     android:id="@+id/roamCompactLyrics"
@@ -134,7 +143,7 @@
                     android:textSize="12sp"
                     android:visibility="gone" />
             </FrameLayout>
-        </LinearLayout>
+        </androidx.constraintlayout.widget.ConstraintLayout>
 
         <!-- 右栏：52% 选碟台 + 聚焦信息 + 换一批圆岛 -->
         <LinearLayout

@@ -567,6 +567,7 @@
     <string name="roam_idle_title">随听空间</string>
     <string name="roam_idle_subtitle">挑一张唱片放上唱机</string>
     <string name="roam_deck_swipe_up_hint">上滑放入唱机</string>
+    <string name="roam_deck_swipe_left_hint">左滑放入唱机</string>
     <string name="roam_deck_release_hint">松手放入唱机</string>
     <string name="roam_deck_playing_hint">正在唱机上播放</string>
     <string name="roam_deck_delete_hint">松手移除唱片</string>
@@ -1767,10 +1768,28 @@
 
     <!-- 焕新首页 -->
     <string name="home_refreshed_daily_title">每日推荐</string>
+    <string name="home_refreshed_roam_title">随听空间</string>
+    <string name="home_refreshed_roam_btn_idle">进入唱机</string>
+    <string name="home_refreshed_roam_btn_playing">继续漫游</string>
+    <string name="home_refreshed_roam_playing_subtitle">正在唱机上播放 · %1$s</string>
     <string name="home_refreshed_cloud_title">音乐空间</string>
     <string name="home_refreshed_cloud_desc">宝藏歌曲共享</string>
     <string name="home_refreshed_radar_title">雷达歌单</string>
     <string name="home_refreshed_radar_desc">同频好歌探索</string>
+    <string name="home_tablet_login_title">点击登录</string>
+    <string name="home_tablet_login_subtitle">登录后同步歌单与每日签到</string>
+    <string name="home_tablet_profile_subtitle">查看个人信息</string>
+    <string name="home_tablet_checkin_now">立即签到</string>
+    <string name="home_tablet_checkin_done">已签到</string>
+    <string name="home_tablet_checkin_submitting">签到中…</string>
+    <string name="home_tablet_checkin_disabled">暂未开放</string>
+    <string name="home_tablet_checkin_login_cta">登录后签到</string>
+    <string name="home_tablet_cloud_metric_total">总数</string>
+    <string name="home_tablet_cloud_metric_mine">我的</string>
+    <string name="home_tablet_cloud_metric_updated">更新</string>
+    <string name="home_tablet_personal_metric_loved">收藏</string>
+    <string name="home_tablet_personal_metric_playlists">歌单</string>
+    <string name="home_tablet_personal_metric_listening">听歌</string>
     <string name="home_refreshed_play_all">播放全部</string>
     <string name="home_week_mon">周一</string>
     <string name="home_week_tue">周二</string>
@@ -2228,6 +2247,9 @@
     <string name="roam_ambient_light_subtitle">抬高唱盘，底部散发白光与封面马卡龙柔光</string>
     <string name="roam_vinyl_translucent_title">黑胶透光</string>
     <string name="roam_vinyl_translucent_subtitle">开启后黑胶随背光通透发光，关闭后仅保留外圈光晕</string>
+    <string name="roam_lyric_position_title">歌词位置</string>
+    <string name="roam_lyric_position_top">上</string>
+    <string name="roam_lyric_position_bottom">下</string>
 
     <!-- 首页 FM 实体收音机 -->
     <string name="home_tab_fm">FM</string>

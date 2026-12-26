@@ -223,6 +223,10 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
                 (supportFragmentManager.findFragmentById(R.id.roamContainer) as? cn.partialy.pm.ui.roam.RoamHostFragment)
                     ?.onRoamForegroundChanged(active)
             },
+            roamTransitionLayersProvider = {
+                (supportFragmentManager.findFragmentById(R.id.roamContainer) as? cn.partialy.pm.ui.roam.RoamHostFragment)
+                    ?.transitionLayers()
+            },
             onTransitionSettled = { destination ->
                 if (destination == currentTopLevelDestination &&
                     lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
@@ -727,7 +731,6 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             cn.partialy.pm.ui.insets.PmImeActions.hide(this, clearFocus = true)
         }
         currentTopLevelDestination = MainTopLevelDestination.ROAM
-        selectBottomNavigation(R.id.navSearchContainer)
 
         var roamFragment =
             supportFragmentManager.findFragmentById(R.id.roamContainer) as? cn.partialy.pm.ui.roam.RoamHostFragment
@@ -1635,6 +1638,13 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
     /** 「我的」关于 / 原菜单「关于」 */
     fun showAboutDialog() {
 
+    }
+
+    /** 从首页「随听空间」卡片进入随听空间。 */
+    internal fun openRoamFromHome() {
+        if (currentTopLevelDestination == MainTopLevelDestination.ROAM) return
+        if (miniPlayerPage?.prepareNavigation() == false) return
+        showRoamContent(animate = true)
     }
 
     /** 从首页功能卡进入共享音乐空间。 */

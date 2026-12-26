@@ -1,5 +1,7 @@
 package cn.partialy.pm.ui.roam.turntable
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
@@ -14,9 +16,12 @@ import android.util.AttributeSet
 import android.view.Choreographer
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
+import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.view.animation.AccelerateInterpolator
+import android.view.animation.PathInterpolator
 import cn.partialy.pm.audioanalysis.AudioAnalysisManager
 import cn.partialy.pm.audioanalysis.model.AudioAnalysisCapability
 import cn.partialy.pm.ui.home.MiniPlayerCoverMotionState
@@ -45,6 +50,11 @@ internal class RoamTurntableView @JvmOverloads constructor(
         val centerYInAncestor: Float,
         val diameterPx: Float,
     )
+
+    enum class SkinSwipeAxis {
+        HORIZONTAL,
+        VERTICAL,
+    }
 
     private val density = resources.displayMetrics.density
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
@@ -111,9 +121,23 @@ internal class RoamTurntableView @JvmOverloads constructor(
 
     private var downX = 0f
     private var downY = 0f
+    private var skinSwipeAxis: SkinSwipeAxis = SkinSwipeAxis.HORIZONTAL
+    private var skinDragging = false
+    private var skinAnimating = false
+    private var skinVelocityTracker: VelocityTracker? = null
+    private var skinAnimator: ValueAnimator? = null
+    private val skinExitInterpolator = AccelerateInterpolator(1.3f)
+    private val skinEnterInterpolator = PathInterpolator(0.22f, 1f, 0.36f, 1f)
 
     var onPlatterTap: (() -> Unit)? = null
     var onChassisTap: (() -> Unit)? = null
+    var onSkinSwipeRequested: ((step: Int) -> Unit)? = null
+
+    fun setSkinSwipeAxis(axis: SkinSwipeAxis) {
+        if (skinSwipeAxis == axis) return
+        skinSwipeAxis = axis
+        resetSkinTransform()
+    }
 
     private val lightListener = PmGlassLightController.Listener { lx, ly ->
         lightDirX = lx
@@ -468,28 +492,217 @@ internal class RoamTurntableView @JvmOverloads constructor(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                if (skinAnimating) return true
                 downX = event.x
                 downY = event.y
+                skinDragging = false
+                skinVelocityTracker?.recycle()
+                skinVelocityTracker = VelocityTracker.obtain().apply { addMovement(event) }
                 return true
             }
-            MotionEvent.ACTION_UP -> {
-                val moved = hypot((event.x - downX).toDouble(), (event.y - downY).toDouble())
-                if (moved <= touchSlop * 1.6f) {
-                    val a = skinSpec.anchors
-                    val cx = a.platterCx * width
-                    val cy = a.platterCy * height
-                    val r = a.vinylRadiusNorm * a.shortEdge(width.toFloat(), height.toFloat())
-                    val dist = hypot((event.x - cx).toDouble(), (event.y - cy).toDouble())
-                    if (dist <= r * 1.04 && hasRecordOnPlatter) {
-                        onPlatterTap?.invoke()
+            MotionEvent.ACTION_MOVE -> {
+                if (skinAnimating) return true
+                skinVelocityTracker?.addMovement(event)
+                val dx = event.x - downX
+                val dy = event.y - downY
+                val isVertical = skinSwipeAxis == SkinSwipeAxis.VERTICAL
+                val primaryDelta = if (isVertical) dy else dx
+                val crossDelta = if (isVertical) dx else dy
+                if (!skinDragging && abs(primaryDelta) > touchSlop && abs(primaryDelta) > abs(crossDelta) * 1.15f) {
+                    skinDragging = true
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                }
+                if (skinDragging) {
+                    val maxOffset = 72f * density
+                    val damped = (primaryDelta * 0.45f).coerceIn(-maxOffset, maxOffset)
+                    val ratio = (abs(damped) / maxOffset).coerceIn(0f, 1f)
+                    applySkinTransform(
+                        offsetPx = damped,
+                        scale = 1f - 0.06f * ratio,
+                        alpha = 1f - 0.35f * ratio,
+                    )
+                }
+                return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                val cancelled = event.actionMasked == MotionEvent.ACTION_CANCEL
+                if (skinAnimating) {
+                    skinVelocityTracker?.recycle()
+                    skinVelocityTracker = null
+                    skinDragging = false
+                    return true
+                }
+                skinVelocityTracker?.addMovement(event)
+                skinVelocityTracker?.computeCurrentVelocity(1000)
+                val primaryVel = if (skinSwipeAxis == SkinSwipeAxis.VERTICAL) {
+                    skinVelocityTracker?.yVelocity ?: 0f
+                } else {
+                    skinVelocityTracker?.xVelocity ?: 0f
+                }
+                skinVelocityTracker?.recycle()
+                skinVelocityTracker = null
+                val wasDragging = skinDragging
+                skinDragging = false
+                parent?.requestDisallowInterceptTouchEvent(false)
+
+                if (wasDragging) {
+                    val primaryDelta = if (skinSwipeAxis == SkinSwipeAxis.VERTICAL) event.y - downY else event.x - downX
+                    val shouldSwitch = !cancelled &&
+                        (abs(primaryDelta) >= 56f * density || abs(primaryVel) >= 650f * density)
+                    if (shouldSwitch) {
+                        val step = if (primaryDelta < 0f) 1 else -1
+                        triggerSkinSwipeTransition(step)
                     } else {
-                        onChassisTap?.invoke()
+                        animateSkinBackToRest()
+                    }
+                    return true
+                }
+
+                if (!cancelled) {
+                    val moved = hypot((event.x - downX).toDouble(), (event.y - downY).toDouble())
+                    if (moved <= touchSlop * 1.6f) {
+                        val a = skinSpec.anchors
+                        val cx = a.platterCx * width
+                        val cy = a.platterCy * height
+                        val r = a.vinylRadiusNorm * a.shortEdge(width.toFloat(), height.toFloat())
+                        val dist = hypot((event.x - cx).toDouble(), (event.y - cy).toDouble())
+                        if (dist <= r * 1.04 && hasRecordOnPlatter) {
+                            onPlatterTap?.invoke()
+                        } else {
+                            onChassisTap?.invoke()
+                        }
                     }
                 }
                 return true
             }
         }
         return super.onTouchEvent(event)
+    }
+
+    private fun applySkinTransform(offsetPx: Float, scale: Float, alpha: Float) {
+        val tx = if (skinSwipeAxis == SkinSwipeAxis.HORIZONTAL) offsetPx else 0f
+        val ty = if (skinSwipeAxis == SkinSwipeAxis.VERTICAL) offsetPx else 0f
+        translationX = tx
+        translationY = ty
+        scaleX = scale
+        scaleY = scale
+        this.alpha = alpha
+        acrylicBackdrop?.let { glass ->
+            glass.translationX = tx
+            glass.translationY = ty
+            glass.scaleX = scale
+            glass.scaleY = scale
+            glass.alpha = alpha
+        }
+    }
+
+    private fun resetSkinTransform() {
+        skinAnimator?.cancel()
+        skinAnimator = null
+        skinAnimating = false
+        applySkinTransform(0f, 1f, 1f)
+    }
+
+    private fun animateSkinBackToRest() {
+        skinAnimator?.cancel()
+        val startOffset = if (skinSwipeAxis == SkinSwipeAxis.VERTICAL) translationY else translationX
+        val startScale = scaleX
+        val startAlpha = alpha
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            applySkinTransform(0f, 1f, 1f)
+            return
+        }
+        skinAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 220L
+            interpolator = skinEnterInterpolator
+            addUpdateListener { va ->
+                val f = va.animatedValue as Float
+                applySkinTransform(
+                    offsetPx = startOffset * (1f - f),
+                    scale = startScale + (1f - startScale) * f,
+                    alpha = startAlpha + (1f - startAlpha) * f,
+                )
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (skinAnimator === animation) skinAnimator = null
+                    applySkinTransform(0f, 1f, 1f)
+                    acrylicBackdrop?.notifyBackdropChanged()
+                }
+            })
+            start()
+        }
+    }
+
+    private fun triggerSkinSwipeTransition(step: Int) {
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            onSkinSwipeRequested?.invoke(step)
+            applySkinTransform(0f, 1f, 1f)
+            acrylicBackdrop?.notifyBackdropChanged()
+            return
+        }
+        skinAnimator?.cancel()
+        skinAnimating = true
+        val exitSign = if (step > 0) -1f else 1f
+        val travelPx = 88f * density
+        val startOffset = if (skinSwipeAxis == SkinSwipeAxis.VERTICAL) translationY else translationX
+        val startScale = scaleX
+        val startAlpha = alpha
+        val exitTarget = exitSign * travelPx
+
+        skinAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 150L
+            interpolator = skinExitInterpolator
+            addUpdateListener { va ->
+                val f = va.animatedValue as Float
+                applySkinTransform(
+                    offsetPx = startOffset + (exitTarget - startOffset) * f,
+                    scale = startScale + (0.90f - startScale) * f,
+                    alpha = startAlpha * (1f - f),
+                )
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                private var cancelled = false
+                override fun onAnimationCancel(animation: Animator) {
+                    cancelled = true
+                }
+                override fun onAnimationEnd(animation: Animator) {
+                    if (cancelled) {
+                        skinAnimator = null
+                        skinAnimating = false
+                        applySkinTransform(0f, 1f, 1f)
+                        return
+                    }
+                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    onSkinSwipeRequested?.invoke(step)
+                    val enterStart = -exitSign * travelPx
+                    applySkinTransform(enterStart, 0.92f, 0f)
+                    skinAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+                        duration = 260L
+                        interpolator = skinEnterInterpolator
+                        addUpdateListener { va ->
+                            val f = va.animatedValue as Float
+                            applySkinTransform(
+                                offsetPx = enterStart * (1f - f),
+                                scale = 0.92f + 0.08f * f,
+                                alpha = f,
+                            )
+                        }
+                        addListener(object : AnimatorListenerAdapter() {
+                            override fun onAnimationEnd(inner: Animator) {
+                                if (skinAnimator === inner) skinAnimator = null
+                                skinAnimating = false
+                                applySkinTransform(0f, 1f, 1f)
+                                acrylicBackdrop?.notifyBackdropChanged()
+                            }
+                        })
+                        start()
+                    }
+                }
+            })
+            start()
+        }
     }
 
     override fun onAttachedToWindow() {
@@ -499,6 +712,10 @@ internal class RoamTurntableView @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
+        skinVelocityTracker?.recycle()
+        skinVelocityTracker = null
+        skinDragging = false
+        resetSkinTransform()
         cancelFrame()
         if (sensorRegistered) {
             sensorRegistered = false

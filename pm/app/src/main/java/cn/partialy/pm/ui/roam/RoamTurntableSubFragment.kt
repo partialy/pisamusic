@@ -1,5 +1,6 @@
 package cn.partialy.pm.ui.roam
 
+import android.animation.ValueAnimator
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Bundle
@@ -7,6 +8,8 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.annotation.OptIn
+import androidx.constraintlayout.widget.ConstraintLayout
+import androidx.core.view.OneShotPreDrawListener
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
@@ -36,6 +39,8 @@ import cn.partialy.pm.ui.player.LyricAlignment
 import cn.partialy.pm.ui.player.LyricDisplayStyle
 import cn.partialy.pm.ui.player.cdswitcher.ClassicCdArtworkLoader
 import cn.partialy.pm.ui.roam.skin.BuiltinTurntableSkins
+import cn.partialy.pm.ui.roam.skin.RoamLyricPosition
+import cn.partialy.pm.ui.widget.PmFloatingBottomNavView
 import cn.partialy.pm.ui.widget.SongSourceTagBinder
 import cn.partialy.pm.utils.SettingsPrefs
 import dagger.hilt.android.AndroidEntryPoint
@@ -70,6 +75,7 @@ class RoamTurntableSubFragment : Fragment() {
     private var lastAppliedDeckSize: Int = -1
     private var tabForegroundActive: Boolean = false
     private var pendingArtwork: Pair<Bitmap?, Int?>? = null
+    private var appliedLargeScreenLyricPosition: RoamLyricPosition? = null
 
     private val roamLyricStyle = LyricDisplayStyle(
         textSizeSp = 15f,
@@ -97,12 +103,28 @@ class RoamTurntableSubFragment : Fragment() {
         val host = parentFragment as? RoamHostFragment
         val hostBackdrop = host?.ambientBackdropView()
 
+        val isLargeScreenSplit =
+            binding.roamContentColumn.orientation == android.widget.LinearLayout.HORIZONTAL
+
         binding.roamTurntableView.attachAudioAnalysisManager(audioAnalysisManager)
         binding.roamTurntableView.bindAcrylicBackdrop(
             view = binding.roamAcrylicBackdrop,
             backdropSource = hostBackdrop,
             excludeBranch = binding.roamTurntableStage,
         )
+        binding.roamTurntableView.setSkinSwipeAxis(
+            if (isLargeScreenSplit) {
+                cn.partialy.pm.ui.roam.turntable.RoamTurntableView.SkinSwipeAxis.VERTICAL
+            } else {
+                cn.partialy.pm.ui.roam.turntable.RoamTurntableView.SkinSwipeAxis.HORIZONTAL
+            },
+        )
+        binding.roamTurntableView.onSkinSwipeRequested = { step ->
+            val skins = BuiltinTurntableSkins.ALL_SKINS
+            val currentIdx = skins.indexOfFirst { it.id == viewModel.uiState.value.activeSkinId }.coerceAtLeast(0)
+            val nextIdx = (currentIdx + step + skins.size) % skins.size
+            viewModel.selectSkin(skins[nextIdx].id)
+        }
         binding.roamTurntableView.onPlatterTap = {
             viewModel.togglePlayPause()
         }
@@ -147,6 +169,7 @@ class RoamTurntableSubFragment : Fragment() {
                 onRequestCommitPlayback = { index, song -> viewModel.commitDiscPlayback(index, song) },
                 onRequestDismissDisc = { song -> viewModel.dismissDisc(song) },
                 onRequestRefreshBatch = { viewModel.refreshBatch() },
+                isVerticalDeck = isLargeScreenSplit,
             ).also { controller ->
                 controller.attach(hostBackdrop)
             }
@@ -232,6 +255,10 @@ class RoamTurntableSubFragment : Fragment() {
                             enabled = state.ambientLightEnabled,
                             vinylTranslucent = state.vinylTranslucentEnabled,
                         )
+                        applyLargeScreenLyricPosition(
+                            position = state.lyricPosition,
+                            animate = appliedLargeScreenLyricPosition != null,
+                        )
 
                         b.roamDeckLoadingView.isVisible = state.isInitialLoading && state.deckSongs.isEmpty()
                         if (state.errorKind != null && state.deckSongs.isEmpty()) {
@@ -307,6 +334,86 @@ class RoamTurntableSubFragment : Fragment() {
                     }
                 }
             }
+        }
+    }
+
+    private fun applyLargeScreenLyricPosition(position: RoamLyricPosition, animate: Boolean) {
+        val b = _binding ?: return
+        val leftColumn = b.root.findViewById<ConstraintLayout>(R.id.roamLeftColumn) ?: return
+        if (appliedLargeScreenLyricPosition == position) return
+        appliedLargeScreenLyricPosition = position
+
+        val lyrics = b.roamLyricsHost
+        val stage = b.roamTurntableStage
+        val lyricsLp = lyrics.layoutParams as? ConstraintLayout.LayoutParams ?: return
+        val stageLp = stage.layoutParams as? ConstraintLayout.LayoutParams ?: return
+
+        val density = resources.displayMetrics.density
+        val dp = { v: Int -> (v * density).toInt() }
+        val oldLyricsTop = lyrics.top.toFloat()
+        val oldStageTop = stage.top.toFloat()
+        val canAnimate = animate && lyrics.isLaidOut && stage.isLaidOut && ValueAnimator.areAnimatorsEnabled()
+
+        if (position == RoamLyricPosition.TOP) {
+            lyricsLp.topToBottom = R.id.roamNowPlayingBar
+            lyricsLp.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
+            lyricsLp.topMargin = dp(4)
+            lyricsLp.bottomMargin = dp(4)
+
+            stageLp.topToBottom = R.id.roamLyricsHost
+            stageLp.bottomToTop = ConstraintLayout.LayoutParams.UNSET
+            stageLp.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
+            stageLp.bottomMargin = dp(18)
+        } else {
+            lyricsLp.topToBottom = ConstraintLayout.LayoutParams.UNSET
+            lyricsLp.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
+            lyricsLp.topMargin = 0
+            lyricsLp.bottomMargin = dp(18)
+
+            stageLp.topToBottom = R.id.roamNowPlayingBar
+            stageLp.bottomToTop = R.id.roamLyricsHost
+            stageLp.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
+            stageLp.bottomMargin = 0
+        }
+
+        lyrics.layoutParams = lyricsLp
+        stage.layoutParams = stageLp
+
+        if (canAnimate) {
+            OneShotPreDrawListener.add(leftColumn) {
+                if (_binding == null) return@add
+                val dyLyrics = oldLyricsTop - lyrics.top.toFloat()
+                val dyStage = oldStageTop - stage.top.toFloat()
+                lyrics.animate().cancel()
+                stage.animate().cancel()
+                lyrics.translationY = dyLyrics
+                lyrics.elevation = 12f * density
+                stage.translationY = dyStage
+                lyrics.animate()
+                    .translationY(0f)
+                    .setDuration(420L)
+                    .setInterpolator(PmFloatingBottomNavView.MAC_DOCK_EASE)
+                    .withEndAction {
+                        if (_binding != null) {
+                            lyrics.elevation = 0f
+                        }
+                    }
+                    .start()
+                stage.animate()
+                    .translationY(0f)
+                    .setDuration(420L)
+                    .setInterpolator(PmFloatingBottomNavView.MAC_DOCK_EASE)
+                    .withEndAction {
+                        _binding?.roamAcrylicBackdrop?.notifyBackdropChanged()
+                    }
+                    .start()
+            }
+        } else {
+            lyrics.animate().cancel()
+            stage.animate().cancel()
+            lyrics.translationY = 0f
+            lyrics.elevation = 0f
+            stage.translationY = 0f
         }
     }
 

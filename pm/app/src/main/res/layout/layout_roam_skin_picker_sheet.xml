@@ -170,6 +170,40 @@
                     android:layout_height="wrap_content"
                     android:contentDescription="@string/roam_vinyl_translucent_title" />
             </LinearLayout>
+
+            <View
+                android:id="@+id/roamLyricPositionDivider"
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginHorizontal="12dp"
+                android:background="#18FFFFFF"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:id="@+id/roamLyricPositionRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="10dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="10dp"
+                    android:layout_weight="1"
+                    android:text="@string/roam_lyric_position_title"
+                    android:textColor="@android:color/white"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <cn.partialy.pm.ui.widget.PmSegmentedControl
+                    android:id="@+id/roamLyricPositionSegment"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
         </LinearLayout>
     </LinearLayout>
 </FrameLayout>

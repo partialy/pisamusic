@@ -254,6 +254,14 @@ object BuiltinTurntableSkins {
 }
 
 /**
+ * 随听唱机大屏歌词位置偏好。
+ */
+enum class RoamLyricPosition {
+    TOP,
+    BOTTOM,
+}
+
+/**
  * 随听唱机皮肤与氛围配置持久化（复用现有 AppConfigStore，零新增数据库表）。
  */
 class RoamTurntablePrefsRepository(
@@ -320,6 +328,22 @@ class RoamTurntablePrefsRepository(
         return enabled
     }
 
+    fun readLyricPosition(): RoamLyricPosition {
+        val raw = store.read(KEY_LYRIC_POSITION)?.valueJson?.let(::decodeString)
+            ?: return RoamLyricPosition.BOTTOM
+        return RoamLyricPosition.entries.firstOrNull { it.name == raw } ?: RoamLyricPosition.BOTTOM
+    }
+
+    fun writeLyricPosition(position: RoamLyricPosition): RoamLyricPosition {
+        store.write(
+            key = KEY_LYRIC_POSITION,
+            valueJson = json.encodeToString(position.name),
+            namespace = NAMESPACE,
+            schemaVersion = 1,
+        )
+        return position
+    }
+
     private fun decodeBoolean(valueJson: String, defaultValue: Boolean): Boolean =
         runCatching { json.decodeFromString<Boolean>(valueJson) }
             .getOrElse {
@@ -340,6 +364,7 @@ class RoamTurntablePrefsRepository(
         const val KEY_FX_PRESET = "roam_turntable.fx_preset"
         const val KEY_AMBIENT_LIGHT = "roam_turntable.ambient_light"
         const val KEY_VINYL_TRANSLUCENT = "roam_turntable.vinyl_translucent"
+        const val KEY_LYRIC_POSITION = "roam_turntable.lyric_position"
 
         private val json = Json { ignoreUnknownKeys = true }
     }

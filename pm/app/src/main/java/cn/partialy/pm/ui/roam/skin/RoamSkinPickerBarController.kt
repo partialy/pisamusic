@@ -18,6 +18,9 @@ import androidx.core.view.isVisible
 import cn.partialy.pm.R
 import cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics
 import cn.partialy.pm.ui.widget.PmFloatingBottomNavView
+import cn.partialy.pm.ui.widget.PmSegmentItem
+import cn.partialy.pm.ui.widget.PmSegmentStyle
+import cn.partialy.pm.ui.widget.PmSegmentedControl
 import cn.partialy.pm.ui.widget.PmSwitch
 import kotlin.math.roundToInt
 
@@ -32,6 +35,7 @@ internal class RoamSkinPickerBarController(
     private val onSkinSelected: (String) -> Unit,
     private val onAmbientLightToggled: (Boolean) -> Unit,
     private val onVinylTranslucentToggled: (Boolean) -> Unit,
+    private val onLyricPositionChanged: (RoamLyricPosition) -> Unit = {},
 ) {
     private val context: Context = overlayContainer.context
     private val density = context.resources.displayMetrics.density
@@ -43,6 +47,7 @@ internal class RoamSkinPickerBarController(
     private var activeSkinId: String = BuiltinTurntableSkins.ID_OBSIDIAN
     private var activeAmbientLight: Boolean = false
     private var activeVinylTranslucent: Boolean = true
+    private var activeLyricPosition: RoamLyricPosition = RoamLyricPosition.BOTTOM
     private var updatingSwitches: Boolean = false
 
     private var overlayRoot: FrameLayout? = null
@@ -51,20 +56,25 @@ internal class RoamSkinPickerBarController(
     private var ambientLightSwitch: PmSwitch? = null
     private var vinylTranslucentRow: LinearLayout? = null
     private var vinylTranslucentSwitch: PmSwitch? = null
+    private var lyricPositionDivider: View? = null
+    private var lyricPositionRow: LinearLayout? = null
+    private var lyricPositionSegment: PmSegmentedControl? = null
     private val skinCardViews = LinkedHashMap<String, LinearLayout>()
 
     fun show(
         currentSkinId: String,
         ambientLightEnabled: Boolean,
         vinylTranslucentEnabled: Boolean,
+        lyricPosition: RoamLyricPosition = activeLyricPosition,
     ) {
         activeSkinId = currentSkinId
         activeAmbientLight = ambientLightEnabled
         activeVinylTranslucent = vinylTranslucentEnabled
+        activeLyricPosition = lyricPosition
         val root = ensureOverlayBuilt()
         val panel = panelView ?: return
         applyPanelWidthPolicy(panel)
-        updateSelection(currentSkinId, ambientLightEnabled, vinylTranslucentEnabled)
+        updateSelection(currentSkinId, ambientLightEnabled, vinylTranslucentEnabled, lyricPosition)
         ViewCompat.requestApplyInsets(root)
 
         if (isShowing) return
@@ -91,10 +101,12 @@ internal class RoamSkinPickerBarController(
         skinId: String,
         ambientLightEnabled: Boolean = activeAmbientLight,
         vinylTranslucentEnabled: Boolean = activeVinylTranslucent,
+        lyricPosition: RoamLyricPosition = activeLyricPosition,
     ) {
         activeSkinId = skinId
         activeAmbientLight = ambientLightEnabled
         activeVinylTranslucent = vinylTranslucentEnabled
+        activeLyricPosition = lyricPosition
         skinCardViews.forEach { (id, card) ->
             val selected = id == skinId
             card.background = GradientDrawable().apply {
@@ -113,6 +125,7 @@ internal class RoamSkinPickerBarController(
         vinylTranslucentSwitch?.isEnabled = ambientLightEnabled
         vinylTranslucentRow?.isEnabled = ambientLightEnabled
         vinylTranslucentRow?.alpha = if (ambientLightEnabled) 1f else 0.42f
+        lyricPositionSegment?.setSelectedId(lyricPosition.name, animate = false)
         updatingSwitches = false
     }
 
@@ -150,6 +163,9 @@ internal class RoamSkinPickerBarController(
         ambientLightSwitch = null
         vinylTranslucentRow = null
         vinylTranslucentSwitch = null
+        lyricPositionDivider = null
+        lyricPositionRow = null
+        lyricPositionSegment = null
         skinCardViews.clear()
         isShowing = false
     }
@@ -172,6 +188,8 @@ internal class RoamSkinPickerBarController(
             lp.gravity = Gravity.BOTTOM
             lp.marginEnd = 0
         }
+        lyricPositionDivider?.isVisible = isWideLandscape
+        lyricPositionRow?.isVisible = isWideLandscape
         panel.layoutParams = lp
     }
 
@@ -188,6 +206,9 @@ internal class RoamSkinPickerBarController(
         val ambientSw = root.findViewById<PmSwitch>(R.id.roamAmbientLightSwitch)
         val translucentRow = root.findViewById<LinearLayout>(R.id.roamVinylTranslucentRow)
         val translucentSw = root.findViewById<PmSwitch>(R.id.roamVinylTranslucentSwitch)
+        val lyricPosDivider = root.findViewById<View>(R.id.roamLyricPositionDivider)
+        val lyricPosRow = root.findViewById<LinearLayout>(R.id.roamLyricPositionRow)
+        val lyricPosSegment = root.findViewById<PmSegmentedControl>(R.id.roamLyricPositionSegment)
 
         backdrop.setOnClickListener { dismiss() }
         doneBtn.setOnClickListener { dismiss() }
@@ -264,6 +285,37 @@ internal class RoamSkinPickerBarController(
             }
         }
 
+        lyricPosSegment.setStyle(
+            PmSegmentStyle(
+                heightDp = 30f,
+                labelPaddingDp = 16f,
+                textSizeSp = 12f,
+                equalWidth = true,
+                trackBackgroundRes = R.drawable.bg_roam_segment_track,
+                indicatorBackgroundRes = R.drawable.bg_roam_segment_indicator,
+                selectedTextColorRes = android.R.color.white,
+                normalTextColorRes = R.color.roam_segment_normal_text,
+            ),
+        )
+        lyricPosSegment.submitItems(
+            listOf(
+                PmSegmentItem(RoamLyricPosition.TOP.name, context.getString(R.string.roam_lyric_position_top)),
+                PmSegmentItem(RoamLyricPosition.BOTTOM.name, context.getString(R.string.roam_lyric_position_bottom)),
+            ),
+            selectedId = activeLyricPosition.name,
+            animate = false,
+        )
+        lyricPosSegment.onItemSelected = { item ->
+            if (!updatingSwitches) {
+                val target = RoamLyricPosition.entries.firstOrNull { it.name == item.id }
+                    ?: RoamLyricPosition.BOTTOM
+                if (target != activeLyricPosition) {
+                    activeLyricPosition = target
+                    onLyricPositionChanged(target)
+                }
+            }
+        }
+
         // 适配系统底部导航栏安全区，避免开关贴边或被手势条遮挡
         val baseBottomPad = dp(22f)
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
@@ -282,6 +334,9 @@ internal class RoamSkinPickerBarController(
         ambientLightSwitch = ambientSw
         vinylTranslucentRow = translucentRow
         vinylTranslucentSwitch = translucentSw
+        lyricPositionDivider = lyricPosDivider
+        lyricPositionRow = lyricPosRow
+        lyricPositionSegment = lyricPosSegment
         return root
     }
 }

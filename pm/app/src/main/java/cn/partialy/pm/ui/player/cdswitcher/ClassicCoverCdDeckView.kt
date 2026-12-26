@@ -60,6 +60,11 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
         CURRENT_PLAYING,
     }
 
+    enum class Orientation {
+        HORIZONTAL,
+        VERTICAL,
+    }
+
     data class FlightLaunchInfo(
         val song: SongInfo,
         val queueIndex: Int,
@@ -94,6 +99,7 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
     private var songs: List<SongInfo> = emptyList()
     private var playingIndex: Int = -1
     private var realisticPresentation = false
+    private var orientation = Orientation.HORIZONTAL
     private var discStyle = CompactDiscRenderer.DiscStyle.COMPACT_DISC
     private var playbackPlaying: Boolean = false
     private var overlayVisible: Boolean = false
@@ -153,6 +159,15 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
 
     fun setRealisticPresentation(enabled: Boolean) {
         realisticPresentation = enabled
+    }
+
+    fun setOrientation(mode: Orientation) {
+        if (orientation == mode) return
+        orientation = mode
+        if (width > 0 && height > 0) {
+            updateLayoutMetrics(width, height)
+        }
+        updateSlotsVisual(emitHaptic = false)
     }
 
     fun setDiscStyle(style: CompactDiscRenderer.DiscStyle) {
@@ -323,11 +338,17 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
         bottomTravelExtensionPx = safe
     }
 
-    /** 计算居中唱片向下拉到底部时的最大行程，使唱片下缘刚好接触卡片/屏幕底部。 */
+    /** 计算居中唱片向删除侧拉到底部时的最大行程，横排为向下，竖排为向右。 */
     fun maxDownDragPx(): Float {
-        val deckH = height.takeIf { it > 0 }?.toFloat() ?: (176f * density)
-        val raw = (deckH - discSizePx) * 0.5f + bottomTravelExtensionPx - 6f * density
-        return raw.coerceIn(66f * density, 148f * density)
+        return if (orientation == Orientation.VERTICAL) {
+            val deckW = width.takeIf { it > 0 }?.toFloat() ?: (240f * density)
+            val raw = (deckW - discSizePx) * 0.5f + 48f * density
+            raw.coerceIn(66f * density, 148f * density)
+        } else {
+            val deckH = height.takeIf { it > 0 }?.toFloat() ?: (176f * density)
+            val raw = (deckH - discSizePx) * 0.5f + bottomTravelExtensionPx - 6f * density
+            raw.coerceIn(66f * density, 148f * density)
+        }
     }
 
     /** 触底时红色删除叉号在舞台容器中的建议顶部 Y 坐标（紧贴下拉后 CD 上方）。 */
@@ -368,17 +389,35 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (w <= 0 || h <= 0) return
+        updateLayoutMetrics(w, h)
+        updateSlotsVisual(emitHaptic = false)
+    }
 
-        // 仅裁切左右边缘，上方和下方留足溢出空间让居中唱片可完全跟手上抛飞出或向下飞出屏幕外
-        val topOverflowPx = (520f * density).roundToInt()
-        val bottomOverflowPx = (420f * density).roundToInt()
-        clipBounds = Rect(0, -topOverflowPx, w, h + bottomOverflowPx)
+    private fun updateLayoutMetrics(w: Int, h: Int) {
+        val newDiscSize: Int
+        if (orientation == Orientation.VERTICAL) {
+            // 竖排选碟台：仅裁切上下边缘，左右留足向左抛入唱机与向右拖出删除的溢出空间
+            val leftOverflowPx = (640f * density).roundToInt()
+            val rightOverflowPx = (420f * density).roundToInt()
+            clipBounds = Rect(-leftOverflowPx, 0, w + rightOverflowPx, h)
 
-        val maxByHeight = (h - (22f * density)).roundToInt()
-        val maxByWidth = (w * 0.39f).roundToInt()
-        val newDiscSize = min(maxByHeight, maxByWidth)
-            .coerceIn((116f * density).roundToInt(), (158f * density).roundToInt())
-        spacingPx = (w * 0.382f).coerceIn(newDiscSize * 0.94f, newDiscSize * 1.12f)
+            val maxByWidth = (w - (24f * density)).roundToInt()
+            val maxByHeight = (h * 0.39f).roundToInt()
+            newDiscSize = min(maxByWidth, maxByHeight)
+                .coerceIn((116f * density).roundToInt(), (168f * density).roundToInt())
+            spacingPx = (h * 0.36f).coerceIn(newDiscSize * 0.92f, newDiscSize * 1.12f)
+        } else {
+            // 仅裁切左右边缘，上方和下方留足溢出空间让居中唱片可完全跟手上抛飞出或向下飞出屏幕外
+            val topOverflowPx = (520f * density).roundToInt()
+            val bottomOverflowPx = (420f * density).roundToInt()
+            clipBounds = Rect(0, -topOverflowPx, w, h + bottomOverflowPx)
+
+            val maxByHeight = (h - (22f * density)).roundToInt()
+            val maxByWidth = (w * 0.39f).roundToInt()
+            newDiscSize = min(maxByHeight, maxByWidth)
+                .coerceIn((116f * density).roundToInt(), (158f * density).roundToInt())
+            spacingPx = (w * 0.382f).coerceIn(newDiscSize * 0.94f, newDiscSize * 1.12f)
+        }
 
         if (newDiscSize != discSizePx) {
             discSizePx = newDiscSize
@@ -391,7 +430,6 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
                 }
             }
         }
-        updateSlotsVisual(emitHaptic = false)
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -427,10 +465,13 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
                 velocityTracker?.addMovement(event)
                 val dx = event.x - downX
                 val dy = event.y - downY
+                val isVertical = orientation == Orientation.VERTICAL
+                val carouselDelta = if (isVertical) dy else dx
+                val crossDelta = if (isVertical) dx else dy
 
                 if (gestureAxis == AXIS_NONE) {
-                    if (abs(dx) < touchSlop && abs(dy) < touchSlop) return true
-                    if (abs(dy) > abs(dx) * 1.15f) {
+                    if (abs(carouselDelta) < touchSlop && abs(crossDelta) < touchSlop) return true
+                    if (abs(crossDelta) > abs(carouselDelta) * 1.15f) {
                         gestureAxis = AXIS_VERTICAL
                         deckPosition = deckPosition.roundToInt().toFloat()
                     } else {
@@ -441,9 +482,9 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
                 if (gestureAxis == AXIS_HORIZONTAL) {
                     if (songs.size <= 1) {
                         // 单曲队列提供轻柔橡胶阻尼
-                        deckPosition = (-dx / (spacingPx * 3.8f)).coerceIn(-0.22f, 0.22f)
+                        deckPosition = (-carouselDelta / (spacingPx * 3.8f)).coerceIn(-0.22f, 0.22f)
                     } else {
-                        val rawDelta = -dx / (spacingPx * 1.06f)
+                        val rawDelta = -carouselDelta / (spacingPx * 1.06f)
                         deckPosition = startDeckPos + ClassicCdDeckMath.applyHorizontalDamping(rawDelta)
                     }
                     updateSlotsVisual(emitHaptic = true)
@@ -451,7 +492,7 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
                     val focusIdx = currentFocusedIndex()
                     val isCurrent = focusIdx == playingIndex
                     val maxDown = maxDownDragPx()
-                    centerDragY = ClassicCdDeckMath.computeVerticalDragY(dy, isCurrent, density, maxDown)
+                    centerDragY = ClassicCdDeckMath.computeVerticalDragY(crossDelta, isCurrent, density, maxDown)
                     val upProgress = if (!isCurrent && centerDragY < 0f) {
                         (-centerDragY / (abs(ClassicCdDeckMath.THROW_TRIGGER_DP) * density)).coerceIn(0f, 1f)
                     } else {
@@ -502,6 +543,9 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
                 velocityTracker?.computeCurrentVelocity(1000, maxFlingVelocity)
                 val vx = velocityTracker?.xVelocity ?: 0f
                 val vy = velocityTracker?.yVelocity ?: 0f
+                val isVertical = orientation == Orientation.VERTICAL
+                val carouselVel = if (isVertical) vy else vx
+                val crossVel = if (isVertical) vx else vy
                 velocityTracker?.recycle()
                 velocityTracker = null
                 gestureActive = false
@@ -515,7 +559,7 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
                                 // 惯性滚动中途按停后直接松手：就近稳稳吸附回当前张
                                 animateDeckTo(nearest, durationMs = 220L, isFling = false)
                             } else {
-                                handleSideDiscTap(event.x)
+                                handleSideDiscTap(if (isVertical) event.y else event.x)
                             }
                         }
                     }
@@ -528,7 +572,7 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
                             val plan = ClassicCdDeckMath.planHorizontalSnap(
                                 currentDeckPos = deckPosition,
                                 startDeckPos = startDeckPos,
-                                velocityPxPerSec = vx,
+                                velocityPxPerSec = carouselVel,
                                 density = density,
                                 queueSize = songs.size,
                             )
@@ -558,7 +602,7 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
                         } else {
                             val launch = !cancelled &&
                                 focusIdx in songs.indices &&
-                                ClassicCdDeckMath.shouldLaunchThrow(centerDragY, vy, isCurrent, density)
+                                ClassicCdDeckMath.shouldLaunchThrow(centerDragY, crossVel, isCurrent, density)
 
                             if (launch) {
                                 val accepted = onLaunchSwitchRequested?.invoke(focusIdx, songs[focusIdx]) == true
@@ -585,12 +629,12 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
         return super.onTouchEvent(event)
     }
 
-    private fun handleSideDiscTap(tapX: Float) {
-        val center = width * 0.5f
+    private fun handleSideDiscTap(tapPos: Float) {
+        val center = (if (orientation == Orientation.VERTICAL) height else width) * 0.5f
         val deadZone = discSizePx * 0.45f
         when {
-            tapX < center - deadZone -> animateDeckTo(deckPosition.roundToInt() - 1)
-            tapX > center + deadZone -> animateDeckTo(deckPosition.roundToInt() + 1)
+            tapPos < center - deadZone -> animateDeckTo(deckPosition.roundToInt() - 1)
+            tapPos > center + deadZone -> animateDeckTo(deckPosition.roundToInt() + 1)
         }
     }
 
@@ -649,8 +693,11 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
         shiftInAnimator?.cancel()
         shiftInAnimator = null
 
-        val deckH = height.takeIf { it > 0 }?.toFloat() ?: (176f * density)
-        val flyOutTargetY = deckH + discSizePx + 140f * density
+        val flyOutTarget = if (orientation == Orientation.VERTICAL) {
+            (width.takeIf { it > 0 }?.toFloat() ?: (240f * density)) + discSizePx + 140f * density
+        } else {
+            (height.takeIf { it > 0 }?.toFloat() ?: (176f * density)) + discSizePx + 140f * density
+        }
 
         fun finishFlyOutAndShift() {
             onFlyOutFinished()
@@ -722,7 +769,7 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
         }
 
         val startY = centerDragY
-        deleteFlyAnimator = ValueAnimator.ofFloat(startY, flyOutTargetY).apply {
+        deleteFlyAnimator = ValueAnimator.ofFloat(startY, flyOutTarget).apply {
             duration = DELETE_FLY_OUT_DURATION_MS
             interpolator = accelInterpolator
             addUpdateListener {
@@ -853,8 +900,13 @@ internal class ClassicCoverCdDeckView @JvmOverloads constructor(
             if (slot.view.visibility != VISIBLE) {
                 slot.view.visibility = VISIBLE
             }
-            slot.view.translationX = transform.translationX
-            slot.view.translationY = transform.translationY
+            if (orientation == Orientation.VERTICAL) {
+                slot.view.translationX = transform.translationY
+                slot.view.translationY = transform.translationX
+            } else {
+                slot.view.translationX = transform.translationX
+                slot.view.translationY = transform.translationY
+            }
             slot.view.scaleX = transform.scale
             slot.view.scaleY = transform.scale
             slot.view.alpha = transform.alpha
