@@ -37,8 +37,10 @@ export const getWySportBpm = (bpm: number): Promise<Song[]> =>
 export const getWyDailyStyleConfigs = (): Promise<WyDailyStyleDimDto[]> =>
   electronAPI.fmGetWyStyleConfigs();
 
-export const getWyDailyStyleSongs = (tagId: number): Promise<Song[]> =>
-  electronAPI.fmGetWyStyleSongs(tagId);
+export const getWyDailyStyleSongs = (params: {
+  categoryId: number;
+  tagId: number;
+}): Promise<Song[]> => electronAPI.fmGetWyStyleSongs(params);
 
 export const getQqGuessRecommend = (): Promise<Song[]> =>
   electronAPI.fmGetQqGuess();

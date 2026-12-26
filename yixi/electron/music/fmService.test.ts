@@ -32,7 +32,11 @@ vi.mock("./musicServiceClient", () => ({
   resolveMusicServiceBaseUrl: vi.fn(),
 }));
 
-import { createFmService, FM_REQUEST_FAILED_MESSAGE } from "./fmService";
+import {
+  createFmService,
+  FM_DAILY_STYLE_MISMATCH_MESSAGE,
+  FM_REQUEST_FAILED_MESSAGE,
+} from "./fmService";
 import type { Song } from "../../src/types/song";
 
 const HTTP = "http:" + "//";
@@ -374,5 +378,70 @@ describe("fmService", () => {
       "failed",
       expect.objectContaining({ source: "qq", businessCode: 1000 }),
     );
+  });
+
+  it("sets WY daily style before fetching songs, verifies returned tag, and requires WY login", async () => {
+    recordDiagnosticMock.mockClear();
+    const wyRequests: string[] = [];
+    let returnedTagId = 10009;
+    let loggedIn = true;
+
+    const service = createFmService({
+      getKgBaseUrl: async () => `${HTTPS}kg.local`,
+      getWyBaseUrl: async () => `${HTTPS}wy.local`,
+      getQqBaseUrl: async () => `${HTTPS}ms.local`,
+      requestKg: async <T>() => ({}) as T,
+      requestWy: async <T>(url: string) => {
+        wyRequests.push(url);
+        if (url.includes("/recommend/category/set")) {
+          return { code: 200 } as T;
+        }
+        return {
+          code: 200,
+          data: {
+            tags: {
+              categoryId: 1000,
+              tagVOList: [{ tagId: returnedTagId }],
+            },
+            dailySongs: [
+              {
+                id: 101,
+                name: "古典曲目一",
+                dt: 210000,
+                ar: [{ id: 1, name: "演奏家" }],
+                al: { id: 2, name: "古典专辑", picUrl: `${HTTP}cdn.local/c.jpg` },
+              },
+            ],
+          },
+        } as T;
+      },
+      requestQq: async <T>() => ({}) as T,
+      hasWyCookie: () => loggedIn,
+      now: () => 1700000000000,
+    });
+
+    const songs = await service.getWyDailyStyleSongs(1000, 10009);
+    expect(wyRequests).toHaveLength(2);
+    expect(wyRequests[0]).toContain("/recommend/category/set?");
+    expect(wyRequests[0]).toContain("category=1000");
+    expect(wyRequests[0]).toContain("tags=10009");
+    expect(wyRequests[1]).toContain("/recommend/category/songs?");
+    expect(wyRequests[1]).not.toContain("tagId=");
+    expect(songs).toHaveLength(1);
+    expect(songs[0].name).toBe("古典曲目一");
+
+    // Mismatched returned tag rejects with retry prompt
+    returnedTagId = 10004;
+    await expect(service.getWyDailyStyleSongs(1000, 10009)).rejects.toThrow(
+      FM_DAILY_STYLE_MISMATCH_MESSAGE,
+    );
+
+    // Missing WY cookie rejects with login prompt without calling upstream
+    loggedIn = false;
+    const countBefore = wyRequests.length;
+    await expect(service.getWyDailyStyleSongs(1000, 10009)).rejects.toThrow(
+      FM_REQUEST_FAILED_MESSAGE,
+    );
+    expect(wyRequests).toHaveLength(countBefore);
   });
 });

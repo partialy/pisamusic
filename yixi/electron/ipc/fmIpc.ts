@@ -58,8 +58,10 @@ export function registerFmIpc(): void {
 
   ipcMain.handle("fm:wy-style-configs", () => getWyDailyStyleConfigs());
 
-  ipcMain.handle("fm:wy-style-songs", (_event, tagId: number) =>
-    getWyDailyStyleSongs(Number(tagId)),
+  ipcMain.handle(
+    "fm:wy-style-songs",
+    (_event, payload: { categoryId: number; tagId: number }) =>
+      getWyDailyStyleSongs(Number(payload?.categoryId), Number(payload?.tagId)),
   );
 
   ipcMain.handle("fm:qq-guess", () => getQqGuessRecommend());

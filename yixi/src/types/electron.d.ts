@@ -1725,7 +1725,10 @@ type ElectronIpcApi = {
   }) => Promise<import("./song").Song[]>;
   fmGetWySportBpm: (bpm: number) => Promise<import("./song").Song[]>;
   fmGetWyStyleConfigs: () => Promise<import("./fm").WyDailyStyleDimDto[]>;
-  fmGetWyStyleSongs: (tagId: number) => Promise<import("./song").Song[]>;
+  fmGetWyStyleSongs: (payload: {
+    categoryId: number;
+    tagId: number;
+  }) => Promise<import("./song").Song[]>;
   fmGetQqGuess: () => Promise<import("./song").Song[]>;
   fmGetQqSimilar: (
     seedSong: import("./song").Song,

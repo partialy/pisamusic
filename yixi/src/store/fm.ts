@@ -61,10 +61,15 @@ const FALLBACK_KG_SCENES: KgConceptSceneDto[] = [
 
 const FM_SOURCE_STORAGE_KEY = "pisa-fm-active-source";
 const FM_REQUEST_FAILED_MESSAGE = "请求失败，请登录对应三方账号。";
+const FM_DAILY_STYLE_MISMATCH_MESSAGE = "每日风格尚未生效，请重试。";
 
-function reportFmRequestError(target: { value: string }): void {
-  target.value = FM_REQUEST_FAILED_MESSAGE;
-  window.$message?.error(FM_REQUEST_FAILED_MESSAGE);
+function reportFmRequestError(target: { value: string }, err?: unknown): void {
+  const msg =
+    err instanceof Error && err.message.includes(FM_DAILY_STYLE_MISMATCH_MESSAGE)
+      ? FM_DAILY_STYLE_MISMATCH_MESSAGE
+      : FM_REQUEST_FAILED_MESSAGE;
+  target.value = msg;
+  window.$message?.error(msg);
 }
 
 function loadSavedSource(): FmSource {
@@ -383,26 +388,34 @@ export const useFmStore = defineStore("fm", () => {
     }
   }
 
-  async function startWyStyleTag(tagId: number, tagName: string): Promise<void> {
+  async function startWyStyleTag(
+    categoryId: number,
+    tagId: number,
+    tagName: string,
+  ): Promise<void> {
     if (!isSourceAvailable("Y")) return;
     if (!(await confirmExitListenTogetherIfNeeded())) return;
     activeSource.value = "Y";
-    ySelectedTagId.value = tagId;
-    yScene.value = tagName;
-    targetFreq.value = Number((91 + (tagName.length % 10) * 1.5).toFixed(1));
     errorMessage.value = "";
 
     const session: FmSessionMeta = {
-      sessionKey: `Y:style:${tagId}`,
+      sessionKey: `Y:style:${categoryId}:${tagId}`,
       source: "Y",
       mode: "fixed_batch",
       title: `每日风格 · ${tagName}`,
     };
     try {
-      const songs = await getWyDailyStyleSongs(tagId);
-      await engine.startSession(session, songs, null);
-    } catch {
-      reportFmRequestError(errorMessage);
+      const songs = await getWyDailyStyleSongs({ categoryId, tagId });
+      const started = await engine.startSession(session, songs, null);
+      if (started) {
+        ySelectedTagId.value = tagId;
+        yScene.value = tagName;
+        targetFreq.value = Number((91 + (tagName.length % 10) * 1.5).toFixed(1));
+      } else {
+        reportFmRequestError(errorMessage);
+      }
+    } catch (err) {
+      reportFmRequestError(errorMessage, err);
     }
   }
 
@@ -566,6 +579,16 @@ export const useFmStore = defineStore("fm", () => {
         yScene.value === "NIGHT_EMO"
       ) {
         await startWyScene(yScene.value);
+      } else if (ySelectedTagId.value !== null) {
+        const matchedDim = yStyleDims.value.find((dim) =>
+          dim.tags.some((t) => t.tagId === ySelectedTagId.value),
+        );
+        const matchedTag = matchedDim?.tags.find((t) => t.tagId === ySelectedTagId.value);
+        if (matchedDim && matchedTag) {
+          await startWyStyleTag(matchedDim.categoryId, matchedTag.tagId, matchedTag.tagName);
+        } else {
+          await startWyMood(yMode.value);
+        }
       } else {
         await startWyMood(yMode.value);
       }

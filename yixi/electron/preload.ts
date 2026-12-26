@@ -1044,7 +1044,8 @@ const fmApiIpc = {
   }) => ipcRenderer.invoke("fm:wy-personal", cloneIpcPayload(payload)),
   fmGetWySportBpm: (bpm: number) => ipcRenderer.invoke("fm:wy-sport-bpm", bpm),
   fmGetWyStyleConfigs: () => ipcRenderer.invoke("fm:wy-style-configs"),
-  fmGetWyStyleSongs: (tagId: number) => ipcRenderer.invoke("fm:wy-style-songs", tagId),
+  fmGetWyStyleSongs: (payload: { categoryId: number; tagId: number }) =>
+    ipcRenderer.invoke("fm:wy-style-songs", cloneIpcPayload(payload)),
   fmGetQqGuess: () => ipcRenderer.invoke("fm:qq-guess"),
   fmGetQqSimilar: (seedSong: import("../src/types/song").Song) =>
     ipcRenderer.invoke("fm:qq-similar", cloneIpcPayload(seedSong)),

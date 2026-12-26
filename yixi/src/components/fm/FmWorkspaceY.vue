@@ -100,7 +100,7 @@
                 type="button"
                 class="hw-tag-key"
                 :class="{ active: fmStore.ySelectedTagId === tag.tagId }"
-                @click="fmStore.startWyStyleTag(tag.tagId, tag.tagName)"
+                @click="fmStore.startWyStyleTag(activeDimCategoryId, tag.tagId, tag.tagName)"
               >
                 {{ tag.tagName }}
               </button>
@@ -124,12 +124,15 @@ const fmStore = useFmStore();
 
 const pulseDuration = computed(() => `${((60 / Math.max(100, fmStore.yBpm)) * 2).toFixed(2)}s`);
 
-const activeDimTags = computed(() => {
-  const dim =
+const activeDim = computed(
+  () =>
     fmStore.yStyleDims.find((d) => d.categoryId === fmStore.ySelectedDimId) ??
-    fmStore.yStyleDims[0];
-  return dim?.tags ?? [];
-});
+    fmStore.yStyleDims[0],
+);
+
+const activeDimCategoryId = computed(() => activeDim.value?.categoryId ?? 0);
+
+const activeDimTags = computed(() => activeDim.value?.tags ?? []);
 </script>
 
 <style scoped lang="scss">

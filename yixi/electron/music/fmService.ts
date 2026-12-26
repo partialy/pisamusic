@@ -28,6 +28,7 @@ type JsonRecord = Record<string, unknown>;
 
 export const FM_CATALOG_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 export const FM_REQUEST_FAILED_MESSAGE = "请求失败，请登录对应三方账号。";
+export const FM_DAILY_STYLE_MISMATCH_MESSAGE = "每日风格尚未生效，请重试。";
 
 export const DEFAULT_KG_SCENES: KgConceptSceneDto[] = [
   { sceneId: "red_heart_radio", name: "红心", tagId: -1, freqMHz: 88.8, tone: "rose" },
@@ -72,6 +73,7 @@ export interface FmGatewayTransport {
   requestKg: <T>(url: string) => Promise<T>;
   requestWy: <T>(url: string) => Promise<T>;
   requestQq: <T>(url: string) => Promise<T>;
+  hasWyCookie?: () => boolean;
   now: () => number;
   loadCatalogCache?: <T>(
     namespace: string,
@@ -456,10 +458,28 @@ function assertQqResponseOk(res: JsonRecord, url: string): JsonRecord {
   return res;
 }
 
+function matchesWyDailyStyleTag(res: JsonRecord, categoryId: number, tagId: number): boolean {
+  const returned = asRecord(asRecord(res.data).tags);
+  if (optionalNumber(returned.categoryId) !== categoryId) return false;
+  const tagList = asArray(returned.tagVOList);
+  if (tagList.length !== 1) return false;
+  return optionalNumber(asRecord(tagList[0]).tagId) === tagId;
+}
+
 export function createFmService(transport: FmGatewayTransport) {
   let kgScenesCache: { data: KgConceptSceneDto[]; expiresAt: number } | null = null;
   let kgCatalogCache: { data: KgFmCatalogDto; expiresAt: number } | null = null;
   let wyStyleCache: { data: WyDailyStyleDimDto[]; expiresAt: number } | null = null;
+  let wyDailyStyleChain: Promise<unknown> = Promise.resolve();
+
+  function runWyDailyStyleSerialized<T>(task: () => Promise<T>): Promise<T> {
+    const next = wyDailyStyleChain.then(task, task);
+    wyDailyStyleChain = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
+  }
 
   async function requestKgChecked(url: string): Promise<JsonRecord> {
     try {
@@ -808,16 +828,39 @@ export function createFmService(transport: FmGatewayTransport) {
     return result;
   }
 
-  async function getWyDailyStyleSongs(tagId: number): Promise<Song[]> {
+  async function getWyDailyStyleSongs(categoryId: number, tagId: number): Promise<Song[]> {
     const baseUrl = await transport.getWyBaseUrl();
-    const url = buildUrl(baseUrl, "/recommend/category/songs", {
-      tagId,
-      timestamp: transport.now(),
+    if (transport.hasWyCookie && !transport.hasWyCookie()) {
+      const songsUrl = buildUrl(baseUrl, "/recommend/category/songs");
+      recordFmBusinessError("wy", songsUrl, undefined, "WY daily style requires login");
+      throw new Error(FM_REQUEST_FAILED_MESSAGE);
+    }
+
+    return runWyDailyStyleSerialized(async () => {
+      const setUrl = buildUrl(baseUrl, "/recommend/category/set", {
+        category: categoryId,
+        tags: tagId,
+        timestamp: transport.now(),
+      });
+      await requestWyChecked(setUrl);
+
+      const songsUrl = buildUrl(baseUrl, "/recommend/category/songs", {
+        timestamp: transport.now(),
+      });
+      const res = await requestWyChecked(songsUrl);
+      if (!matchesWyDailyStyleTag(res, categoryId, tagId)) {
+        recordFmBusinessError(
+          "wy",
+          songsUrl,
+          undefined,
+          `WY daily style mismatch category=${categoryId} tag=${tagId}`,
+        );
+        throw new Error(FM_DAILY_STYLE_MISMATCH_MESSAGE);
+      }
+      const data = asRecord(res.data);
+      const rows = asArray(data.dailySongs).length ? asArray(data.dailySongs) : asArray(data.songs);
+      return rows.map(mapWyFmSong).filter((s): s is Song => Boolean(s));
     });
-    const res = await requestWyChecked(url);
-    const data = asRecord(res.data);
-    const rows = asArray(data.dailySongs).length ? asArray(data.dailySongs) : asArray(data.songs);
-    return rows.map(mapWyFmSong).filter((s): s is Song => Boolean(s));
   }
 
   async function getQqGuessRecommend(): Promise<Song[]> {
@@ -964,6 +1007,7 @@ const defaultFmService = createFmService({
   requestKg: <T>(url: string) => requestWithOptionalCookie<T>("kg", url),
   requestWy: <T>(url: string) => requestWithOptionalCookie<T>("wy", url),
   requestQq: <T>(url: string) => requestQqWithOptionalCredential<T>(url),
+  hasWyCookie: () => Boolean(getUserCookie("wy")?.trim()),
   now: () => Date.now(),
   loadCatalogCache: <T>(
     namespace: string,
