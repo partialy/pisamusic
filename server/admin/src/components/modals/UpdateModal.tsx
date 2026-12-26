@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import {
   Alert,
   Button,
@@ -41,6 +41,7 @@ import {
   type DesktopStagedFiles,
 } from "../../utils/releaseFormHelpers";
 import { DEFAULT_UPDATE_APP_NAME } from "../../utils/updatePayload";
+import type { PendingUpdateIcon, UpdatePreviewItem } from "../../types/config";
 
 const { Text } = Typography;
 const { TextArea } = Input;
@@ -48,6 +49,13 @@ const DEFAULT_ICON_PREVIEW = "/pisamusic_icon_1024.png";
 
 type Props = {
   draft: UpdateFormDraft;
+  pendingIcon?: PendingUpdateIcon | null;
+  previewItems: UpdatePreviewItem[];
+  onSelectIcon: (file: File) => void;
+  onRestoreDefaultIcon: () => void;
+  onSelectPreviews: (files: File[]) => void;
+  onRemovePreview: (key: string) => void;
+  onMovePreview: (index: number, delta: -1 | 1) => void;
   isNew: boolean;
   isCurrent: boolean;
   step: 0 | 1;
@@ -70,6 +78,13 @@ type Props = {
 
 export default function UpdateModal({
   draft,
+  pendingIcon,
+  previewItems,
+  onSelectIcon,
+  onRestoreDefaultIcon,
+  onSelectPreviews,
+  onRemovePreview,
+  onMovePreview,
   isNew,
   isCurrent,
   step,
@@ -90,6 +105,30 @@ export default function UpdateModal({
   onSubmit,
 }: Props) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const onSelectPreviewsRef = useRef(onSelectPreviews);
+  onSelectPreviewsRef.current = onSelectPreviews;
+
+  useEffect(() => {
+    if (step !== 0) return;
+    const handlePaste = (event: ClipboardEvent) => {
+      const items = Array.from(event.clipboardData?.items ?? [])
+        .filter(item => item.kind === "file" && item.type.startsWith("image/"));
+      if (!items.length) return;
+      const files = items.flatMap((item, index) => {
+        const blob = item.getAsFile();
+        if (!blob) return [];
+        const ext = item.type.split("/")[1]?.replace("jpeg", "jpg") || "png";
+        const name = blob.name || `pasted-${Date.now()}-${index + 1}.${ext}`;
+        return [blob.name && blob.type ? blob : new File([blob], name, { type: blob.type || item.type })];
+      });
+      if (!files.length) return;
+      event.preventDefault();
+      onSelectPreviewsRef.current(files);
+    };
+    document.addEventListener("paste", handlePaste);
+    return () => document.removeEventListener("paste", handlePaste);
+  }, [step]);
+
   const isDesktop = draft.platform === "desktop";
   const acceptTypes = isDesktop ? ".exe,.yml,.yaml,.blockmap" : ".apk,.aab";
   const missingDesktopSlots = isDesktop
@@ -457,7 +496,17 @@ export default function UpdateModal({
 
               {/* 右栏：弹窗展示配置（应用图标、应用名称、新功能截图 OSS 直传） */}
               <div className="lg:col-span-5">
-                <UpdatePresentationEditor draft={draft} onChange={onChange} />
+                <UpdatePresentationEditor
+                  draft={draft}
+                  pendingIcon={pendingIcon}
+                  previewItems={previewItems}
+                  onChange={onChange}
+                  onSelectIcon={onSelectIcon}
+                  onRestoreDefaultIcon={onRestoreDefaultIcon}
+                  onSelectPreviews={onSelectPreviews}
+                  onRemovePreview={onRemovePreview}
+                  onMovePreview={onMovePreview}
+                />
               </div>
             </div>
           </div>
@@ -493,14 +542,18 @@ export default function UpdateModal({
                 children: (
                   <div className="flex items-center gap-3">
                     <Image
-                      src={draft.appIconUrl.trim() || DEFAULT_ICON_PREVIEW}
+                      src={pendingIcon?.previewUrl || draft.appIconUrl.trim() || DEFAULT_ICON_PREVIEW}
                       alt="应用图标"
                       width={36}
                       height={36}
                       className="rounded-lg object-cover"
                     />
                     <span>{draft.appName.trim() || DEFAULT_UPDATE_APP_NAME}</span>
-                    {!draft.appIconUrl.trim() && <Tag className="!mr-0">默认图标</Tag>}
+                    {pendingIcon ? (
+                      <Tag color="processing" className="!mr-0">待后台压缩上传</Tag>
+                    ) : !draft.appIconUrl.trim() ? (
+                      <Tag className="!mr-0">默认图标</Tag>
+                    ) : null}
                   </div>
                 ),
               },
@@ -528,18 +581,24 @@ export default function UpdateModal({
                 key: "previews",
                 label: "新功能截图",
                 span: 2,
-                children: draft.previewImages.length > 0 ? (
+                children: previewItems.length > 0 ? (
                   <Image.PreviewGroup>
                     <div className="flex flex-wrap gap-2">
-                      {draft.previewImages.map((url, idx) => (
-                        <Image
-                          key={`${url}-${idx}`}
-                          src={url}
-                          alt={`截图 ${idx + 1}`}
-                          width={72}
-                          height={54}
-                          className="rounded object-cover"
-                        />
+                      {previewItems.map((item, idx) => (
+                        <div key={item.key} className="relative">
+                          <Image
+                            src={item.kind === "uploaded" ? item.url : item.previewUrl}
+                            alt={`截图 ${idx + 1}`}
+                            width={72}
+                            height={54}
+                            className="rounded object-cover"
+                          />
+                          {item.kind === "pending" && (
+                            <span className="pointer-events-none absolute right-0 top-0 rounded-bl bg-blue-600/85 px-1 text-[10px] text-white">
+                              待上传
+                            </span>
+                          )}
+                        </div>
                       ))}
                     </div>
                   </Image.PreviewGroup>
