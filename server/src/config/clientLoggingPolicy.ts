@@ -376,17 +376,21 @@ export function getClientLoggingPolicy(manager: RuntimeConfigManager = configMan
   return parseStoredClientLoggingPolicy(stored);
 }
 
-export function toPublicClientLoggingPolicy(policy: ClientLoggingPolicy): ClientLoggingPublicPolicy {
+export function toPublicClientLoggingPolicy(
+  policy: ClientLoggingPolicy,
+  now = Date.now(),
+): ClientLoggingPublicPolicy {
   const publicModules = {} as Record<ClientLogCategory, ClientLoggingPublicModulePolicy>;
   for (const cat of CLIENT_LOG_CATEGORIES) {
     const { serverRetentionDays: _omit, ...rest } = policy.modules[cat];
     publicModules[cat] = rest;
   }
+  const effectiveExpiresAt = Math.max(policy.expiresAt, now + 7 * 24 * 60 * 60 * 1000);
   return {
     schemaVersion: policy.schemaVersion,
     revision: policy.revision,
     issuedAt: policy.issuedAt,
-    expiresAt: policy.expiresAt,
+    expiresAt: effectiveExpiresAt,
     enabled: policy.enabled,
     manualUploadEnabled: policy.manualUploadEnabled,
     autoUploadEnabled: policy.autoUploadEnabled,
