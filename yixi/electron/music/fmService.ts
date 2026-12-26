@@ -1,5 +1,8 @@
+import { recordDiagnostic } from "../clientLogs/capture";
 import { getUserCookie } from "../cookie/cookieService";
 import { requestSignedGatewayWithCookie } from "../cookie/cookieRequest";
+import { readQqMusicSession } from "../cookie/qqWebLogin";
+import { qqPythonCredential } from "../cookie/qqWebLoginPolicy";
 import { publicRequestCache } from "../requestCache/cacheManager";
 import {
   getRuntimeEndpointsCached,
@@ -24,6 +27,7 @@ import type { Song } from "../../src/types/song";
 type JsonRecord = Record<string, unknown>;
 
 export const FM_CATALOG_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+export const FM_REQUEST_FAILED_MESSAGE = "请求失败，请登录对应三方账号。";
 
 export const DEFAULT_KG_SCENES: KgConceptSceneDto[] = [
   { sceneId: "red_heart_radio", name: "红心", tagId: -1, freqMHz: 88.8, tone: "rose" },
@@ -393,14 +397,111 @@ export function mapQqFmSong(raw: unknown): Song | null {
   };
 }
 
+function optionalNumber(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim()) {
+    const parsed = Number(value.trim());
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return null;
+}
+
+function recordFmBusinessError(
+  source: "kg" | "wy" | "qq",
+  url: string,
+  businessCode: number | undefined,
+  errorMessage: string,
+): void {
+  try {
+    recordDiagnostic("network_gateway", "failed", {
+      source,
+      status: 200,
+      businessCode,
+      errorMessage,
+      httpFailure: { url, method: "GET" },
+    });
+  } catch {
+    // 诊断日志不影响业务主流程
+  }
+}
+
+function assertKgResponseOk(res: JsonRecord, url: string): JsonRecord {
+  const status = optionalNumber(res.status);
+  const errorCode = optionalNumber(res.error_code) ?? optionalNumber(res.errcode);
+  if ((status !== null && status !== 1) || (errorCode !== null && errorCode !== 0)) {
+    const bizCode = errorCode ?? status ?? -1;
+    recordFmBusinessError("kg", url, bizCode, `KG FM status=${status} error_code=${errorCode}`);
+    throw new Error(FM_REQUEST_FAILED_MESSAGE);
+  }
+  return res;
+}
+
+function assertWyResponseOk(res: JsonRecord, url: string): JsonRecord {
+  const code = optionalNumber(res.code);
+  if (code !== null && code !== 200) {
+    const msg = asText(res.msg || res.message);
+    recordFmBusinessError("wy", url, code, `WY FM code=${code}${msg ? ` ${msg.slice(0, 120)}` : ""}`);
+    throw new Error(FM_REQUEST_FAILED_MESSAGE);
+  }
+  return res;
+}
+
+function assertQqResponseOk(res: JsonRecord, url: string): JsonRecord {
+  const code = optionalNumber(res.code);
+  if (code !== null && code !== 0) {
+    const msg = asText(res.message || res.msg);
+    recordFmBusinessError("qq", url, code, `QQ FM code=${code}${msg ? ` ${msg.slice(0, 120)}` : ""}`);
+    throw new Error(FM_REQUEST_FAILED_MESSAGE);
+  }
+  return res;
+}
+
 export function createFmService(transport: FmGatewayTransport) {
   let kgScenesCache: { data: KgConceptSceneDto[]; expiresAt: number } | null = null;
   let kgCatalogCache: { data: KgFmCatalogDto; expiresAt: number } | null = null;
   let wyStyleCache: { data: WyDailyStyleDimDto[]; expiresAt: number } | null = null;
 
+  async function requestKgChecked(url: string): Promise<JsonRecord> {
+    try {
+      const raw = asRecord(await transport.requestKg<unknown>(url));
+      return assertKgResponseOk(raw, url);
+    } catch (err) {
+      if (err instanceof Error && err.message === FM_REQUEST_FAILED_MESSAGE) throw err;
+      const msg = err instanceof Error ? err.message : String(err);
+      recordFmBusinessError("kg", url, undefined, msg.slice(0, 160));
+      throw new Error(FM_REQUEST_FAILED_MESSAGE);
+    }
+  }
+
+  async function requestWyChecked(url: string): Promise<JsonRecord> {
+    try {
+      const raw = asRecord(await transport.requestWy<unknown>(url));
+      return assertWyResponseOk(raw, url);
+    } catch (err) {
+      if (err instanceof Error && err.message === FM_REQUEST_FAILED_MESSAGE) throw err;
+      const msg = err instanceof Error ? err.message : String(err);
+      recordFmBusinessError("wy", url, undefined, msg.slice(0, 160));
+      throw new Error(FM_REQUEST_FAILED_MESSAGE);
+    }
+  }
+
+  async function requestQqChecked(url: string, suppressLog = false): Promise<JsonRecord> {
+    try {
+      const raw = asRecord(await transport.requestQq<unknown>(url));
+      return assertQqResponseOk(raw, url);
+    } catch (err) {
+      if (err instanceof Error && err.message === FM_REQUEST_FAILED_MESSAGE) throw err;
+      if (!suppressLog) {
+        const msg = err instanceof Error ? err.message : String(err);
+        recordFmBusinessError("qq", url, undefined, msg.slice(0, 160));
+      }
+      throw new Error(FM_REQUEST_FAILED_MESSAGE);
+    }
+  }
+
   async function fetchKgConceptScenesRemote(baseUrl: string): Promise<KgConceptSceneDto[]> {
     const url = buildUrl(baseUrl, "/ai/free/scene");
-    const res = asRecord(await transport.requestKg<unknown>(url));
+    const res = await requestKgChecked(url);
     const scenes = asArray(asRecord(res.data).scenes);
     if (!scenes.length) return [];
 
@@ -464,7 +565,7 @@ export function createFmService(transport: FmGatewayTransport) {
         remain_songcnt: 0,
         timestamp: ts,
       });
-      const res = asRecord(await transport.requestKg<unknown>(url));
+      const res = await requestKgChecked(url);
       const data = asRecord(res.data);
       const list = asArray(data.song_list).length ? asArray(data.song_list) : asArray(data.list);
       return list.map(mapKgSceneOrPersonalSong).filter((s): s is Song => Boolean(s));
@@ -475,15 +576,15 @@ export function createFmService(transport: FmGatewayTransport) {
       pagesize: 6,
       timestamp: ts,
     });
-    const res = asRecord(await transport.requestKg<unknown>(url));
+    const res = await requestKgChecked(url);
     const list = asArray(asRecord(res.data).list);
     return list.map(mapKgSceneOrPersonalSong).filter((s): s is Song => Boolean(s));
   }
 
   async function fetchKgFmCatalogRemote(baseUrl: string): Promise<KgFmCatalogDto> {
     const [classResRaw, recommendResRaw] = await Promise.all([
-      transport.requestKg<unknown>(buildUrl(baseUrl, "/fm/class")).catch(() => ({})),
-      transport.requestKg<unknown>(buildUrl(baseUrl, "/fm/recommend")).catch(() => ({})),
+      requestKgChecked(buildUrl(baseUrl, "/fm/class")).catch(() => ({})),
+      requestKgChecked(buildUrl(baseUrl, "/fm/recommend")).catch(() => ({})),
     ]);
 
     const classRes = asRecord(classResRaw);
@@ -594,7 +695,7 @@ export function createFmService(transport: FmGatewayTransport) {
       fmoffset: offset,
       fmsize: size,
     });
-    const songsRes = asRecord(await transport.requestKg<unknown>(songsUrl));
+    const songsRes = await requestKgChecked(songsUrl);
     const firstBucket = asRecord(asArray(songsRes.data)[0]);
     const rawSongs = asArray(firstBucket.songs);
     if (!rawSongs.length) {
@@ -612,7 +713,7 @@ export function createFmService(transport: FmGatewayTransport) {
           album_audio_id: albumAudioIds.join(","),
           fields: "base,album_info,authors.base,audio_info",
         });
-        const krmRes = asRecord(await transport.requestKg<unknown>(krmUrl));
+        const krmRes = await requestKgChecked(krmUrl);
         krmDetails = asArray(krmRes.data);
       } catch {
         krmDetails = [];
@@ -641,7 +742,7 @@ export function createFmService(transport: FmGatewayTransport) {
       limit: 10,
       timestamp: transport.now(),
     });
-    const res = asRecord(await transport.requestWy<unknown>(url));
+    const res = await requestWyChecked(url);
     const rows = asArray(res.data);
     return rows.map(mapWyFmSong).filter((s): s is Song => Boolean(s));
   }
@@ -653,7 +754,7 @@ export function createFmService(transport: FmGatewayTransport) {
       bpm: clampedBpm,
       timestamp: transport.now(),
     });
-    const res = asRecord(await transport.requestWy<unknown>(url));
+    const res = await requestWyChecked(url);
     const rows = asArray(res.data);
     return rows.map(mapWyFmSong).filter((s): s is Song => Boolean(s));
   }
@@ -667,7 +768,7 @@ export function createFmService(transport: FmGatewayTransport) {
     const baseUrl = await transport.getWyBaseUrl();
     const loader = async (): Promise<WyDailyStyleDimDto[]> => {
       const url = buildUrl(baseUrl, "/recommend/category/configs");
-      const res = asRecord(await transport.requestWy<unknown>(url));
+      const res = await requestWyChecked(url);
       const categories = asArray(asRecord(res.data).categorys);
       const result: WyDailyStyleDimDto[] = [];
 
@@ -713,7 +814,7 @@ export function createFmService(transport: FmGatewayTransport) {
       tagId,
       timestamp: transport.now(),
     });
-    const res = asRecord(await transport.requestWy<unknown>(url));
+    const res = await requestWyChecked(url);
     const data = asRecord(res.data);
     const rows = asArray(data.dailySongs).length ? asArray(data.dailySongs) : asArray(data.songs);
     return rows.map(mapWyFmSong).filter((s): s is Song => Boolean(s));
@@ -730,7 +831,7 @@ export function createFmService(transport: FmGatewayTransport) {
 
     try {
       const url = buildUrl(baseUrl, "/qq/recommend/get_guess_recommend");
-      const songs = parseRows(await transport.requestQq<unknown>(url));
+      const songs = parseRows(await requestQqChecked(url, true));
       if (songs.length) return songs;
     } catch {
       // Upstream QQ CGI occasionally rejects get_guess_recommend with code=700000;
@@ -739,7 +840,7 @@ export function createFmService(transport: FmGatewayTransport) {
 
     const page = (Math.floor(transport.now() / 1000) % 3) + 1;
     const fallbackUrl = buildUrl(baseUrl, "/qq/recommend/get_radar_recommend", { page });
-    const radarSongs = parseRows(await transport.requestQq<unknown>(fallbackUrl));
+    const radarSongs = parseRows(await requestQqChecked(fallbackUrl));
     return radarSongs.slice(0, 5);
   }
 
@@ -747,7 +848,7 @@ export function createFmService(transport: FmGatewayTransport) {
     const baseUrl = await transport.getQqBaseUrl();
     const querySongId = seedSong.musicServiceExtra?.song_id || seedSong.id;
     const url = buildUrl(baseUrl, `/qq/song/${encodeURIComponent(querySongId)}/similar`);
-    const res = asRecord(await transport.requestQq<unknown>(url));
+    const res = await requestQqChecked(url);
     const data = asRecord(res.data);
 
     const tags: string[] = [];
@@ -814,7 +915,30 @@ export function createFmService(transport: FmGatewayTransport) {
 async function requestWithOptionalCookie<T>(source: "kg" | "wy", url: string): Promise<T> {
   const cookie = getUserCookie(source);
   if (cookie) {
-    return (await requestSignedGatewayWithCookie<T>(url, { cookie })).data;
+    return (await requestSignedGatewayWithCookie<T>(url, { cookie, bypassCache: true })).data;
+  }
+  return requestSignedGateway<T>(url);
+}
+
+async function requestQqWithOptionalCredential<T>(url: string): Promise<T> {
+  const session = readQqMusicSession();
+  if (session) {
+    let credential = "";
+    try {
+      credential = qqPythonCredential(session);
+    } catch {
+      credential = "";
+    }
+    if (credential) {
+      return (
+        await requestSignedGatewayWithCookie<T>(url, {
+          cookie: credential,
+          credentialHeader: "X-Music-Credential",
+          privateRequest: true,
+          bypassCache: true,
+        })
+      ).data;
+    }
   }
   return requestSignedGateway<T>(url);
 }
@@ -839,7 +963,7 @@ const defaultFmService = createFmService({
   },
   requestKg: <T>(url: string) => requestWithOptionalCookie<T>("kg", url),
   requestWy: <T>(url: string) => requestWithOptionalCookie<T>("wy", url),
-  requestQq: <T>(url: string) => requestSignedGateway<T>(url),
+  requestQq: <T>(url: string) => requestQqWithOptionalCredential<T>(url),
   now: () => Date.now(),
   loadCatalogCache: <T>(
     namespace: string,

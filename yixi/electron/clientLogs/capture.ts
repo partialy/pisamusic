@@ -36,8 +36,10 @@ function safeNumber(v:unknown){return typeof v==="number"&&Number.isFinite(v)&&v
 export function createDiagnosticEvent(name:EventName,outcome:Outcome,details:Details={},durationMs:number|null=null,traceId:string=randomUUID()):ClientLogEvent {
  const def=eventDefs[name];
  const httpStatus = safeNumber(details.status);
+ const extra=safeSearchDetails(details);
+ const hasFailedBusinessCode = outcome === "failed" && extra.businessCode !== undefined && ![0, 200].includes(extra.businessCode);
  const level: ClientLogLevel = def.category === "network"
-  ? httpStatus !== null && httpStatus >= 400 ? "ERROR" : "INFO"
+  ? (httpStatus !== null && httpStatus >= 400) || hasFailedBusinessCode ? "ERROR" : "INFO"
   : outcome === "failed" ? "ERROR" : outcome === "unavailable" ? "WARN" : "INFO";
  const source=typeof details.source==="string"&&SOURCES.has(details.source.toLowerCase())?details.source.toLowerCase():null;
  if(name==="custom_source_operation"){
@@ -45,7 +47,6 @@ export function createDiagnosticEvent(name:EventName,outcome:Outcome,details:Det
   return {eventId:randomUUID(),traceId,spanId:randomUUID(),parentSpanId:null,sessionId,occurredAt:Date.now(),elapsedMs:Date.now()-started,category:"system",level,eventName:name,outcome,source,durationMs:safeNumber(durationMs),...safe,message:def.message,schemaVersion:1};
  }
  const status=safeNumber(details.status),count=safeNumber(details.count);
- const extra=safeSearchDetails(details);
  const routeFields=name==="music_api_route"?{
   routeMode:details.routeMode==="direct"||details.routeMode==="proxy"?details.routeMode:undefined,
   apiRoute:typeof details.apiRoute==="string"&&["direct","proxy","direct-with-search-fallback","legacy","server"].includes(details.apiRoute)?details.apiRoute:undefined,

@@ -60,6 +60,12 @@ const FALLBACK_KG_SCENES: KgConceptSceneDto[] = [
 ];
 
 const FM_SOURCE_STORAGE_KEY = "pisa-fm-active-source";
+const FM_REQUEST_FAILED_MESSAGE = "请求失败，请登录对应三方账号。";
+
+function reportFmRequestError(target: { value: string }): void {
+  target.value = FM_REQUEST_FAILED_MESSAGE;
+  window.$message?.error(FM_REQUEST_FAILED_MESSAGE);
+}
 
 function loadSavedSource(): FmSource {
   try {
@@ -253,8 +259,8 @@ export const useFmStore = defineStore("fm", () => {
             if (!ySelectedDimId.value) {
               ySelectedDimId.value = dims[0].categoryId;
             }
+            yStyleLoaded.value = true;
           }
-          yStyleLoaded.value = true;
         }
       } else if (source === "K") {
         const tasks: Promise<unknown>[] = [];
@@ -273,7 +279,9 @@ export const useFmStore = defineStore("fm", () => {
                 if (!kSelectedCategory.value && cat.categories.length) {
                   kSelectedCategory.value = cat.categories[0].className;
                 }
-                kCatalogLoaded.value = true;
+                if (cat.recommended.length || cat.categories.length) {
+                  kCatalogLoaded.value = true;
+                }
               })
               .catch(() => {}),
           );
@@ -284,8 +292,8 @@ export const useFmStore = defineStore("fm", () => {
           await refreshQqGuessSeeds(false);
         }
       }
-    } catch (err) {
-      errorMessage.value = err instanceof Error ? err.message : "加载 FM 数据失败";
+    } catch {
+      reportFmRequestError(errorMessage);
     } finally {
       loadingSource.value = false;
     }
@@ -323,8 +331,8 @@ export const useFmStore = defineStore("fm", () => {
     };
     try {
       await engine.startSession(session, [], () => getWyPersonalFm({ mode }));
-    } catch (err) {
-      errorMessage.value = err instanceof Error ? err.message : "拉取私人 FM 失败";
+    } catch {
+      reportFmRequestError(errorMessage);
     }
   }
 
@@ -347,8 +355,8 @@ export const useFmStore = defineStore("fm", () => {
       await engine.startSession(session, [], () =>
         getWyPersonalFm({ mode: "SCENE_RCMD", submode: scene }),
       );
-    } catch (err) {
-      errorMessage.value = err instanceof Error ? err.message : "拉取场景电台失败";
+    } catch {
+      reportFmRequestError(errorMessage);
     }
   }
 
@@ -370,8 +378,8 @@ export const useFmStore = defineStore("fm", () => {
     };
     try {
       await engine.startSession(session, [], () => getWySportBpm(yBpm.value));
-    } catch (err) {
-      errorMessage.value = err instanceof Error ? err.message : "拉取步频电台失败";
+    } catch {
+      reportFmRequestError(errorMessage);
     }
   }
 
@@ -393,8 +401,8 @@ export const useFmStore = defineStore("fm", () => {
     try {
       const songs = await getWyDailyStyleSongs(tagId);
       await engine.startSession(session, songs, null);
-    } catch (err) {
-      errorMessage.value = err instanceof Error ? err.message : "拉取每日风格失败";
+    } catch {
+      reportFmRequestError(errorMessage);
     }
   }
 
@@ -416,8 +424,8 @@ export const useFmStore = defineStore("fm", () => {
     };
     try {
       await engine.startSession(session, [], () => getKgSceneSongs(scene.tagId));
-    } catch (err) {
-      errorMessage.value = err instanceof Error ? err.message : "拉取场景波段失败";
+    } catch {
+      reportFmRequestError(errorMessage);
     }
   }
 
@@ -448,8 +456,8 @@ export const useFmStore = defineStore("fm", () => {
         kStationOffset = page.nextOffset;
         return page.songs;
       });
-    } catch (err) {
-      errorMessage.value = err instanceof Error ? err.message : "拉取频道曲目失败";
+    } catch {
+      reportFmRequestError(errorMessage);
     }
   }
 
@@ -466,8 +474,8 @@ export const useFmStore = defineStore("fm", () => {
         qSelectedSeedId.value = target.id;
         await loadQqSimilarForSeed(target, autoSelectFirst);
       }
-    } catch (err) {
-      errorMessage.value = err instanceof Error ? err.message : "拉取猜你喜欢失败";
+    } catch {
+      reportFmRequestError(errorMessage);
     } finally {
       qLoadingSeeds.value = false;
     }
@@ -501,8 +509,8 @@ export const useFmStore = defineStore("fm", () => {
           return nextBundle.songs;
         });
       }
-    } catch (err) {
-      errorMessage.value = err instanceof Error ? err.message : "拉取相似歌曲失败";
+    } catch {
+      reportFmRequestError(errorMessage);
     } finally {
       qLoadingSimilar.value = false;
     }
@@ -586,7 +594,11 @@ export const useFmStore = defineStore("fm", () => {
 
   async function nextTrack(reason: "next" | "skip" = "next"): Promise<void> {
     if (fmSessionActive.value && activeSession.value?.source === activeSource.value) {
-      await engine.playNext(reason);
+      try {
+        await engine.playNext(reason);
+      } catch {
+        reportFmRequestError(errorMessage);
+      }
       return;
     }
     await togglePlay();

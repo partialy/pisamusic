@@ -1,10 +1,23 @@
 import { describe, expect, it, vi } from "vitest";
 
+const { recordDiagnosticMock } = vi.hoisted(() => ({
+  recordDiagnosticMock: vi.fn(),
+}));
+
+vi.mock("../clientLogs/capture", () => ({
+  recordDiagnostic: recordDiagnosticMock,
+}));
 vi.mock("../cookie/cookieService", () => ({
   getUserCookie: vi.fn(() => undefined),
 }));
 vi.mock("../cookie/cookieRequest", () => ({
   requestSignedGatewayWithCookie: vi.fn(),
+}));
+vi.mock("../cookie/qqWebLogin", () => ({
+  readQqMusicSession: vi.fn(() => null),
+}));
+vi.mock("../cookie/qqWebLoginPolicy", () => ({
+  qqPythonCredential: vi.fn(() => ""),
 }));
 vi.mock("../requestCache/cacheManager", () => ({
   publicRequestCache: {
@@ -19,7 +32,7 @@ vi.mock("./musicServiceClient", () => ({
   resolveMusicServiceBaseUrl: vi.fn(),
 }));
 
-import { createFmService } from "./fmService";
+import { createFmService, FM_REQUEST_FAILED_MESSAGE } from "./fmService";
 import type { Song } from "../../src/types/song";
 
 const HTTP = "http:" + "//";
@@ -316,5 +329,50 @@ describe("fmService", () => {
     await service.getKgConceptScenes();
     await service.getKgFmCatalog();
     expect(kgRequests).toHaveLength(6);
+  });
+
+  it("logs error and throws unified login prompt on WY 301, KG error_code, and QQ non-zero code", async () => {
+    recordDiagnosticMock.mockClear();
+    const service = createFmService({
+      getKgBaseUrl: async () => `${HTTPS}kg.local`,
+      getWyBaseUrl: async () => `${HTTPS}wy.local`,
+      getQqBaseUrl: async () => `${HTTPS}ms.local`,
+      requestKg: async <T>() => ({ status: 0, error_code: 200103 }) as T,
+      requestWy: async <T>() => ({ code: 301, msg: "需要登录" }) as T,
+      requestQq: async <T>() => ({ code: 1000, message: "not login" }) as T,
+      now: () => 1700000000000,
+    });
+
+    await expect(service.getWyPersonalFm("DEFAULT")).rejects.toThrow(FM_REQUEST_FAILED_MESSAGE);
+    await expect(service.getKgSceneSongs(-1)).rejects.toThrow(FM_REQUEST_FAILED_MESSAGE);
+    await expect(
+      service.getQqSimilarSongs({
+        id: "001",
+        urlParam: "001",
+        name: "Seed",
+        singer: "Singer",
+        album: "",
+        cover: "",
+        duration: 200000,
+        source: "qq",
+      }),
+    ).rejects.toThrow(FM_REQUEST_FAILED_MESSAGE);
+
+    expect(recordDiagnosticMock).toHaveBeenCalledTimes(3);
+    expect(recordDiagnosticMock).toHaveBeenCalledWith(
+      "network_gateway",
+      "failed",
+      expect.objectContaining({ source: "wy", businessCode: 301 }),
+    );
+    expect(recordDiagnosticMock).toHaveBeenCalledWith(
+      "network_gateway",
+      "failed",
+      expect.objectContaining({ source: "kg", businessCode: 200103 }),
+    );
+    expect(recordDiagnosticMock).toHaveBeenCalledWith(
+      "network_gateway",
+      "failed",
+      expect.objectContaining({ source: "qq", businessCode: 1000 }),
+    );
   });
 });
