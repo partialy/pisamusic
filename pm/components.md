@@ -30,7 +30,7 @@
 
 ## 弹窗与底部面板
 
-- 通用阻塞加载层 `PmLoadingDialog.show(activity, message, timeoutMs)` 返回支持更新文案和主动关闭的句柄，默认 15 秒超时并显示「加载超时」。三方账号贡献与所有阻塞加载统一显示随主题切换的居中卡片、64dp 品牌动画和文案。`ImageUploadController` 通过 `updateMessage()` 切换图片处理、上传阶段，超时由业务任务管理。退出前台暂停动画，关闭时清理动画和计时器。位置见 `ui/dialog/PmLoadingDialog.kt`、`res/layout/dialog_pm_loading.xml`。
+- 通用阻塞加载层 `PmLoadingDialog.show(activity, message, timeoutMs)`（亦支持进程级无 Activity 重载）返回支持更新文案和主动关闭的句柄，默认 15 秒超时并显示「加载超时」。已授悬浮窗权限时使用进程级 `TYPE_APPLICATION_OVERLAY` 跨 Activity 零闪烁展示并拦截返回键与触摸，切后台/锁屏移除窗口并暂停动画、回前台自动恢复；未授权限或挂载失败自动回退 `Dialog(activity)`。三方账号贡献与所有阻塞加载统一显示随主题切换的居中卡片、64dp 品牌动画和文案。`ImageUploadController` 通过 `updateMessage()` 切换图片处理、上传阶段，超时由业务任务管理。关闭时清理动画和计时器。位置见 `ui/dialog/PmLoadingDialog.kt`、`ui/overlay/PmOverlayRuntime.kt`、`res/layout/dialog_pm_loading.xml`。
 - 启动流程使用的升级、网络异常等 `SplashActionBottomSheet` 必须禁止遮罩点击、返回及下滑关闭，通过面板按钮继续、重试或退出；启动错误和协议弹窗同样不可取消，生命周期仍可主动释放。
 
 | UI 类型 | 用途 | 优先参考位置 | 相关封装 / 样式 | 备注 |

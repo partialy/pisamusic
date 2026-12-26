@@ -10,23 +10,27 @@ import androidx.activity.ComponentActivity
 import cn.partialy.pm.activity.AppActivityTransitions
 import cn.partialy.pm.activity.ConceptVipActivity
 import cn.partialy.pm.conceptvip.checkin.ConceptVipCheckinOutcome
+import cn.partialy.pm.conceptvip.schedule.ConceptVipNotifier
 import cn.partialy.pm.ui.banner.BannerPriority
 import cn.partialy.pm.ui.banner.BannerSpec
 import cn.partialy.pm.ui.banner.PmNotificationBanner
+import cn.partialy.pm.ui.overlay.PmOverlayRuntime
 import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicBoolean
 
 internal enum class ConceptVipBannerAction {
     SHOW_NOW,
+    SHOW_BACKGROUND_OVERLAY,
     QUEUE_FOR_RESUME,
     SKIP,
 }
 
 /**
- * KLAUTO 领取完成 App 内消息卡片全局分发器：
- * - App 在前台：立即在当前前台页面弹出卡片，点击跳转 KLAUTO 页面查看日志
- * - App 在后台且系统通知未开启/未发出：暂存结果，回到前台时补弹一次
- * - App 在后台且系统通知已发出：不再重复补弹
+ * KLAUTO 领取完成 App 内外消息卡片全局分发器：
+ * - App 在前台：立即在当前前台页面弹出卡片（有悬浮窗权限走悬浮窗，无权限走当前 Activity）；
+ * - App 在后台 + 有悬浮窗权限：弹出悬浮窗卡片（与系统通知栏留痕配合）；
+ * - App 在后台 + 无悬浮窗权限且系统通知未发出：暂存结果，回到前台时补弹一次；
+ * - App 在后台 + 无悬浮窗权限且系统通知已发出：不再重复补弹。
  */
 internal object ConceptVipBannerDispatcher {
     private val installed = AtomicBoolean(false)
@@ -68,8 +72,11 @@ internal object ConceptVipBannerDispatcher {
         hasForegroundActivity: Boolean,
         systemNotified: Boolean,
         allowHiddenFallback: Boolean = !systemNotified,
+        canDrawOverlays: Boolean = false,
+        allowBackgroundOverlay: Boolean = true,
     ): ConceptVipBannerAction = when {
         hasForegroundActivity -> ConceptVipBannerAction.SHOW_NOW
+        canDrawOverlays && allowBackgroundOverlay -> ConceptVipBannerAction.SHOW_BACKGROUND_OVERLAY
         allowHiddenFallback && !systemNotified -> ConceptVipBannerAction.QUEUE_FOR_RESUME
         else -> ConceptVipBannerAction.SKIP
     }
@@ -111,15 +118,35 @@ internal object ConceptVipBannerDispatcher {
         results: List<ConceptVipCheckinOutcome>,
         systemNotified: Boolean,
         allowHiddenFallback: Boolean = !systemNotified,
+        allowBackgroundOverlay: Boolean = true,
     ) {
         if (results.isEmpty()) return
         val spec = buildBannerSpec(results)
         val postBlock = Runnable {
             val activity = foregroundRef.get()?.takeIf { !it.isFinishing && !it.isDestroyed }
-            when (decideBannerAction(activity != null, systemNotified, allowHiddenFallback)) {
+                ?: PmOverlayRuntime.currentForegroundComponentActivity()
+            when (
+                decideBannerAction(
+                    hasForegroundActivity = activity != null,
+                    systemNotified = systemNotified,
+                    allowHiddenFallback = allowHiddenFallback,
+                    canDrawOverlays = PmOverlayRuntime.canDrawOverlays(),
+                    allowBackgroundOverlay = allowBackgroundOverlay,
+                )
+            ) {
                 ConceptVipBannerAction.SHOW_NOW -> {
                     pendingSpec = null
                     showBannerOn(requireNotNull(activity), spec)
+                }
+                ConceptVipBannerAction.SHOW_BACKGROUND_OVERLAY -> {
+                    if (PmOverlayRuntime.isScreenInteractiveAndUnlocked()) {
+                        pendingSpec = null
+                        showBackgroundOverlay(spec)
+                    } else if (allowHiddenFallback && !systemNotified) {
+                        pendingSpec = spec
+                    } else {
+                        pendingSpec = null
+                    }
                 }
                 ConceptVipBannerAction.QUEUE_FOR_RESUME -> {
                     pendingSpec = spec
@@ -134,6 +161,22 @@ internal object ConceptVipBannerDispatcher {
         } else {
             mainHandler.post(postBlock)
         }
+    }
+
+    private fun showBackgroundOverlay(spec: BannerSpec) {
+        PmNotificationBanner.show(
+            spec = spec,
+            onClick = {
+                val app = PmOverlayRuntime.application() ?: return@show
+                ConceptVipNotifier(app).cancelResultNotification()
+                val launchContext = PmOverlayRuntime.currentForegroundActivity() ?: app
+                AppActivityTransitions.startDrawerPage(
+                    launchContext,
+                    Intent(launchContext, ConceptVipActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                )
+            },
+        )
     }
 
     private fun showBannerOn(activity: ComponentActivity, spec: BannerSpec) {

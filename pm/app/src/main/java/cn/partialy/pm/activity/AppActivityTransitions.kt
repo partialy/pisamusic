@@ -31,6 +31,11 @@ object AppActivityTransitions {
         @AnimRes enterAnimation: Int = R.anim.slide_to_left,
         useMiniPlayerTransition: Boolean = false,
     ) {
+        if (context.findActivity() == null) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+            return
+        }
         if (canOpenDrawer(context)) {
             val still = R.anim.pm_drawer_window_still
             val options = ActivityOptions.makeCustomAnimation(context, still, still)
@@ -59,6 +64,11 @@ object AppActivityTransitions {
 
     @Suppress("DEPRECATION")
     fun startConfiguredPage(context: Context, intent: Intent, animate: Boolean = true) {
+        if (context.findActivity() == null) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+            return
+        }
         val component = intent.component
         val usesDrawerTheme = component?.let {
             try {

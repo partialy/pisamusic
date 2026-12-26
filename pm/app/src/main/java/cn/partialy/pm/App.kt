@@ -1,7 +1,10 @@
 package cn.partialy.pm
 
 import android.app.Application
+import cn.partialy.pm.ui.banner.PmNotificationBanner
+import cn.partialy.pm.ui.dialog.PmLoadingDialog
 import cn.partialy.pm.ui.message.PmMessage
+import cn.partialy.pm.ui.overlay.PmOverlayRuntime
 import androidx.appcompat.app.AppCompatDelegate
 import cn.partialy.pm.logging.PmLogger
 import cn.partialy.pm.logging.PmLoggerRuntime
@@ -68,9 +71,13 @@ class App : Application(), coil.ImageLoaderFactory {
         serviceDiscoveryManager.prepareCachedOriginSync()
         configManager.restoreCachedRuntimeIfNeeded()
         loveManager.preloadFromDiskAsync()
+        PmOverlayRuntime.init(this)
         PmMessage.init(this)
+        PmNotificationBanner.init(this)
+        PmLoadingDialog.init(this)
         songRecognitionFloatingOverlayController.init()
         registerPlaybackForegroundLifecycle()
+        observePlaybackSourceLoading()
         cn.partialy.pm.conceptvip.ui.ConceptVipBannerDispatcher.install(this)
         cn.partialy.pm.ui.im.ImMessageBannerDispatcher.install(this, imSessionCoordinator)
         cn.partialy.pm.ui.player.theme.pkg.ThemePackageRepository.install(this)
@@ -129,6 +136,22 @@ class App : Application(), coil.ImageLoaderFactory {
             runCatching { localMediaMatchScheduler.restore() }.onFailure {
                 if (it is kotlinx.coroutines.CancellationException) throw it
                 android.util.Log.w("LocalMediaMatch", "词图任务恢复调度失败: ${it.javaClass.simpleName}")
+            }
+        }
+    }
+
+    private fun observePlaybackSourceLoading() {
+        appScope.launch(Dispatchers.Main.immediate) {
+            musicController.playbackSourceLoading.collectLatest { request ->
+                if (request == null) return@collectLatest
+                kotlinx.coroutines.delay(200L)
+                if (musicController.playbackSourceLoading.value?.id != request.id) return@collectLatest
+                val handle = PmMessage.loading(R.string.pm_source_loading_message)
+                try {
+                    kotlinx.coroutines.awaitCancellation()
+                } finally {
+                    handle.dismiss()
+                }
             }
         }
     }

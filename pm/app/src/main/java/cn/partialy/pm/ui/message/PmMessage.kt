@@ -27,14 +27,22 @@ object PmMessage {
         PmMessageHost.onMain {
             val attachedView = view.get()
             if (requiresView && attachedView?.isAttachedToWindow != true) return@onMain
-            owner.get()?.let { PmMessageHost.show(it, type, message, durationMs, window.get(), handle, attachedView) }
+            PmMessageHost.show(owner.get(), type, message, durationMs, window.get(), handle, attachedView)
         }
         return handle
     }
 
+    fun loading(text: CharSequence): MessageHandle =
+        show(null, MessageType.LOADING, text, 0L, null)
+    fun loading(@StringRes text: Int): MessageHandle =
+        PmMessageHost.resolveText(text)?.let { loading(it) } ?: MessageHandle(-1)
     fun loading(activity: Activity, text: CharSequence = activity.getText(R.string.pm_loading_message), dialog: Dialog? = null): MessageHandle =
         show(activity, MessageType.LOADING, text, 0L, dialog)
 
+    fun info(text: CharSequence, durationMs: Long = 2_000L): MessageHandle =
+        show(null, MessageType.INFO, text, durationMs, null)
+    fun info(@StringRes text: Int, durationMs: Long = 2_000L): MessageHandle =
+        PmMessageHost.resolveText(text)?.let { info(it, durationMs) } ?: MessageHandle(-1)
     fun info(activity: Activity, text: CharSequence, durationMs: Long = 2_000L, dialog: Dialog? = null): MessageHandle =
         show(activity, MessageType.INFO, text, durationMs, dialog)
     fun info(activity: Activity, @StringRes text: Int, durationMs: Long = 2_000L, dialog: Dialog? = null): MessageHandle =
@@ -43,6 +51,10 @@ object PmMessage {
         if (fragment.isAdded && fragment.view != null) show(fragment.activity, MessageType.INFO, text, durationMs, dialog, fragment.view) else MessageHandle(-1)
     fun info(fragment: Fragment, @StringRes text: Int, durationMs: Long = 2_000L, dialog: Dialog? = null): MessageHandle =
         fragment.context?.let { info(fragment, it.getText(text), durationMs, dialog) } ?: MessageHandle(-1)
+    fun success(text: CharSequence, durationMs: Long = 2_000L): MessageHandle =
+        show(null, MessageType.SUCCESS, text, durationMs, null)
+    fun success(@StringRes text: Int, durationMs: Long = 2_000L): MessageHandle =
+        PmMessageHost.resolveText(text)?.let { success(it, durationMs) } ?: MessageHandle(-1)
     fun success(activity: Activity, text: CharSequence, durationMs: Long = 2_000L, dialog: Dialog? = null): MessageHandle =
         show(activity, MessageType.SUCCESS, text, durationMs, dialog)
     fun success(activity: Activity, @StringRes text: Int, durationMs: Long = 2_000L, dialog: Dialog? = null): MessageHandle =
@@ -51,6 +63,10 @@ object PmMessage {
         if (fragment.isAdded && fragment.view != null) show(fragment.activity, MessageType.SUCCESS, text, durationMs, dialog, fragment.view) else MessageHandle(-1)
     fun success(fragment: Fragment, @StringRes text: Int, durationMs: Long = 2_000L, dialog: Dialog? = null): MessageHandle =
         fragment.context?.let { success(fragment, it.getText(text), durationMs, dialog) } ?: MessageHandle(-1)
+    fun warning(text: CharSequence, durationMs: Long? = null): MessageHandle =
+        show(null, MessageType.WARNING, text, durationMs ?: if (text.length > 40) 3_000L else 2_000L, null)
+    fun warning(@StringRes text: Int, durationMs: Long? = null): MessageHandle =
+        PmMessageHost.resolveText(text)?.let { warning(it, durationMs) } ?: MessageHandle(-1)
     fun warning(activity: Activity, text: CharSequence, durationMs: Long? = null, dialog: Dialog? = null): MessageHandle =
         show(activity, MessageType.WARNING, text, durationMs ?: if (text.length > 40) 3_000L else 2_000L, dialog)
     fun warning(activity: Activity, @StringRes text: Int, durationMs: Long? = null, dialog: Dialog? = null): MessageHandle =
@@ -59,6 +75,10 @@ object PmMessage {
         if (fragment.isAdded && fragment.view != null) show(fragment.activity, MessageType.WARNING, text, durationMs ?: if (text.length > 40) 3_000L else 2_000L, dialog, fragment.view) else MessageHandle(-1)
     fun warning(fragment: Fragment, @StringRes text: Int, durationMs: Long? = null, dialog: Dialog? = null): MessageHandle =
         fragment.context?.let { warning(fragment, it.getText(text), durationMs, dialog) } ?: MessageHandle(-1)
+    fun error(text: CharSequence, durationMs: Long? = null): MessageHandle =
+        show(null, MessageType.ERROR, text, durationMs ?: if (text.length > 40) 3_000L else 2_000L, null)
+    fun error(@StringRes text: Int, durationMs: Long? = null): MessageHandle =
+        PmMessageHost.resolveText(text)?.let { error(it, durationMs) } ?: MessageHandle(-1)
     fun error(activity: Activity, text: CharSequence, durationMs: Long? = null, dialog: Dialog? = null): MessageHandle =
         show(activity, MessageType.ERROR, text, durationMs ?: if (text.length > 40) 3_000L else 2_000L, dialog)
     fun error(activity: Activity, @StringRes text: Int, durationMs: Long? = null, dialog: Dialog? = null): MessageHandle =
