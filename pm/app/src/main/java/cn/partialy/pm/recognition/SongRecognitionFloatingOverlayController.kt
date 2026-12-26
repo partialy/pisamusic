@@ -289,6 +289,10 @@ class SongRecognitionFloatingOverlayController @Inject constructor(
         override fun onCollapseClick() {
             setExpandedState(false)
         }
+
+        override fun onCloseClick() {
+            setMode(RecognitionFloatingMode.OFF)
+        }
     }
 
     private fun setExpandedState(expand: Boolean) {

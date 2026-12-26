@@ -31,7 +31,7 @@ import kotlin.math.roundToInt
 /**
  * 听歌识曲系统悬浮窗 View（黑色透明底）：
  * - 收起态：48dp 圆形浮球，支持上下左右自由拖动、松手自动贴边、点击展开；
- * - 展开态：248dp 紧凑卡片，顶栏支持上下拖动调位，右侧提供「返回 APP 弯曲箭头」与「收起」按钮，
+ * - 展开态：248dp 紧凑卡片，顶栏支持上下拖动调位，状态文案后提供红色关闭叉，右侧提供「返回 APP 弯曲箭头」与「收起」按钮，
  *   结果态仅展示最匹配一条的歌名与歌手，右侧复用 [R.drawable.ic_microphone_24] 重新识别。
  */
 internal class SongRecognitionFloatingView(
@@ -49,6 +49,7 @@ internal class SongRecognitionFloatingView(
         fun onStopClick()
         fun onReturnAppClick()
         fun onCollapseClick()
+        fun onCloseClick()
     }
 
     private val density = resources.displayMetrics.density
@@ -161,9 +162,27 @@ internal class SongRecognitionFloatingView(
             setTextColor(COLOR_TEXT_SECONDARY)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+            maxWidth = dp(112)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply {
                 marginStart = dp(6)
             }
+        }
+
+        // 状态文案后的红色关闭叉（复用已有 close 图标）
+        val closeBtn = createHeaderIconButton(
+            iconRes = R.drawable.ic_close_24dp,
+            cd = "关闭浮窗",
+            tint = COLOR_CLOSE_ICON,
+            paddingDp = 3,
+            marginStartDp = 4,
+        ) { callbacks.onCloseClick() }
+
+        // 撑开文案与右侧按钮组之间的间距
+        val headerSpacer = View(context).apply {
+            layoutParams = LinearLayout.LayoutParams(0, 0, 1f)
         }
 
         // 返回 APP 按钮（放在收起按钮左边，复用图片编辑撤回图标）
@@ -180,6 +199,8 @@ internal class SongRecognitionFloatingView(
 
         panelHeader.addView(statusDot)
         panelHeader.addView(statusText)
+        panelHeader.addView(closeBtn)
+        panelHeader.addView(headerSpacer)
         panelHeader.addView(returnBtn)
         panelHeader.addView(collapseBtn)
         bindPanelHeaderTouch(panelHeader)
@@ -448,7 +469,14 @@ internal class SongRecognitionFloatingView(
         super.onDetachedFromWindow()
     }
 
-    private fun createHeaderIconButton(iconRes: Int, cd: String, onClick: () -> Unit): ImageButton {
+    private fun createHeaderIconButton(
+        iconRes: Int,
+        cd: String,
+        tint: Int = COLOR_HEADER_ICON,
+        paddingDp: Int = 6,
+        marginStartDp: Int = 2,
+        onClick: () -> Unit,
+    ): ImageButton {
         val bg = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(Color.TRANSPARENT)
@@ -456,10 +484,10 @@ internal class SongRecognitionFloatingView(
         return ImageButton(context).apply {
             background = bg
             contentDescription = cd
-            setImageDrawable(tintedIcon(iconRes, COLOR_HEADER_ICON))
+            setImageDrawable(tintedIcon(iconRes, tint))
             scaleType = ImageView.ScaleType.FIT_CENTER
-            setPadding(dp(6), dp(6), dp(6), dp(6))
-            layoutParams = LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginStart = dp(2) }
+            setPadding(dp(paddingDp), dp(paddingDp), dp(paddingDp), dp(paddingDp))
+            layoutParams = LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginStart = dp(marginStartDp) }
             setOnClickListener { onClick() }
         }
     }
@@ -637,6 +665,7 @@ internal class SongRecognitionFloatingView(
         private const val COLOR_TEXT_PRIMARY = 0xFFF8FAFC.toInt()
         private const val COLOR_TEXT_SECONDARY = 0xA8F8FAFC.toInt()
         private const val COLOR_HEADER_ICON = 0xD8F8FAFC.toInt()
+        private const val COLOR_CLOSE_ICON = 0xFFEF4444.toInt()
         private const val COLOR_DOT_IDLE = 0x66FFFFFF
         private const val COLOR_BRAND = 0xFF0077FF.toInt()
         private const val COLOR_BRAND_LIGHT = 0xFF38BDF8.toInt()
