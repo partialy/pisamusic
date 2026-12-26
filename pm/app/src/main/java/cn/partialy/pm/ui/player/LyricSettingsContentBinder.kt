@@ -500,8 +500,6 @@ internal object LyricSettingsContentBinder {
         binding.lyricSettingsAlignGroup.onItemSelected = selection@{ item ->
             if (syncing) return@selection
             val checkedId = item.id
-            binding.lyricSettingsAlignGroup.setSelectedId(checkedId)
-            if (syncing) return@selection
             val align = when (checkedId) {
                 "lyricSettingsAlignStart" -> LyricAlignment.START
                 "lyricSettingsAlignEnd" -> LyricAlignment.END

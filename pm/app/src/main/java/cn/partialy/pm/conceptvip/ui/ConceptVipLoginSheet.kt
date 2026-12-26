@@ -396,7 +396,6 @@ internal object ConceptVipLoginSheet {
         }
 
         binding.loginModeControl.onItemSelected = { item ->
-            binding.loginModeControl.setSelectedId(item.id, animate = true)
             applyModeSwitch(item.id)
         }
 

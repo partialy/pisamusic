@@ -145,6 +145,7 @@ class HomeFmFragment : Fragment() {
             selectedId = viewModel.uiState.value.yMood.wireMode,
             animate = false,
         )
+        binding.fmYMoodSegment.autoSelect = false
         binding.fmYMoodSegment.onItemSelected = { item ->
             WyFmMood.entries.firstOrNull { it.wireMode == item.id }?.let(viewModel::selectYMood)
         }

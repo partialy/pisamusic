@@ -408,7 +408,6 @@ internal object MiniPlayerWaterSettingsBottomSheet {
         binding.tintModeGroup.onItemSelected = selection@{ item ->
             if (syncing) return@selection
             val checkedId = item.id
-            binding.tintModeGroup.setSelectedId(checkedId)
             if (!syncing) {
                 val nextTint = when (checkedId) {
                     "tintMintSoda" -> MiniPlayerWaterTintMode.MINT_SODA
@@ -466,7 +465,6 @@ internal object MiniPlayerWaterSettingsBottomSheet {
         binding.fpsGroup.onItemSelected = selection@{ item ->
             if (syncing) return@selection
             val checkedId = item.id
-            binding.fpsGroup.setSelectedId(checkedId)
             if (!syncing) {
                 val fps = when (checkedId) {
                     "fps60" -> 60
@@ -490,7 +488,6 @@ internal object MiniPlayerWaterSettingsBottomSheet {
         binding.autoRippleGroup.onItemSelected = selection@{ item ->
             if (syncing) return@selection
             val checkedId = item.id
-            binding.autoRippleGroup.setSelectedId(checkedId)
             if (!syncing) {
                 val freq = when (checkedId) {
                     "autoRippleFast" -> MiniPlayerAutoRippleFrequency.FAST

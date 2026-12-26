@@ -66,7 +66,7 @@
 
 本文件用于指导 Codex / Claude Code 在 `pm/` 手机端 App 项目内协作。外层总规则见 `../AGENTS.md`。
 
-- 少量固定互斥选项需要滑动选中胶囊时必须复用 `PmSegmentedControl`；与横向独立筛选胶囊 `PmCapsuleStripView` 区分，尺寸及主题资源使用 `PmSegmentStyle` 配置，可选 `PmSegmentTagStyle` 彩色短标签，状态由业务单向驱动。保留原版选中胶囊样式与 240ms 滑移过渡，并支持按住当前选中胶囊横向拖动跟手切项（松手严格交由业务决定是否切换，否则吸附回原项）。萤火授权使用 44dp 全宽、明细筛选 32dp，KG/WY/QQ 标签及列表共用 `FireflySourceSegments`。统一使用 Compact 28dp、Standard 32dp、Large 44dp 样式；多项或大字体采用横向滚动自然宽度；禁止新增独立 MaterialButtonToggleGroup 或手动选中背景分段器，页面级 ViewPager2 文字 Tab 及独立筛选条继续使用原组件。
+- 少量固定互斥选项需要滑动选中胶囊时必须复用 `PmSegmentedControl`；与横向独立筛选胶囊 `PmCapsuleStripView` 区分，尺寸及主题资源使用 `PmSegmentStyle` 配置，可选 `PmSegmentTagStyle` 彩色短标签。默认 `autoSelect = true`（点击或拖动松手后由组件自动调用 `setSelectedId` 驱动动画并回调 `onItemSelected`）；需要业务校验、权限检查、异步拦截或状态单向驱动时显式设置 `autoSelect = false` 并由业务决定是否调用 `setSelectedId`（未变更时拖动自动吸附回原项）。保留原版选中胶囊样式与 240ms 滑移过渡，并支持按住当前选中胶囊横向拖动跟手切项。萤火授权使用 44dp 全宽、明细筛选 32dp，KG/WY/QQ 标签及列表共用 `FireflySourceSegments`。统一使用 Compact 28dp、Standard 32dp、Large 44dp 样式；多项或大字体采用横向滚动自然宽度；禁止新增独立 MaterialButtonToggleGroup 或手动选中背景分段器，页面级 ViewPager2 文字 Tab 及独立筛选条继续使用原组件。
 
 ## BottomSheet 高度与确认交互（强制）
 - 带固定确认、保存、取消等操作栏且内容可能超高的 Sheet 统一使用 `PmSheetLayout`，直接滚动子项标记 `android:tag="pm_sheet_body"`，其余直接子项先测量并保留自然高度；底部胶囊按钮保持 44dp。短内容仍 wrap_content，长内容只收缩滚动区。不得在 post/GlobalLayout 中读取已被裁切的底栏高度反推列表高度。

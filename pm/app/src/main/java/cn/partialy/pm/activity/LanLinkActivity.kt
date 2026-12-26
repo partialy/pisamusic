@@ -216,6 +216,7 @@ class LanLinkActivity : BaseActivity() {
         binding.moreButton.setOnClickListener { showMoreMenu() }
 
         binding.roleSegment.setStyle(FireflySourceSegments.sheetStyle)
+        binding.roleSegment.autoSelect = false
         binding.roleSegment.onItemSelected = { item ->
             if (item.id != selectedTab) {
                 val currentSnap = LanLinkManager.stateFlow.value

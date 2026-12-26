@@ -855,7 +855,6 @@ class CustomThemeEditorView @JvmOverloads constructor(
             setStyle(PmSegmentStyle.Large)
             submitItems(values.map { (id, title) -> PmSegmentItem(id, title) }, selected)
             onItemSelected = { item ->
-                setSelectedId(item.id)
                 change(item.id)
                 syncAll()
                 optionsSheet?.refresh()

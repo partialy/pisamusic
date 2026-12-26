@@ -114,6 +114,9 @@ class PmSegmentedControl @JvmOverloads constructor(
     private var pendingFromLeft = 0f
     private var pendingFromRight = 0f
 
+    /** 是否在点击或拖动松手后由组件自动更新选中态；需要业务校验或拦截时设为 false 并手动调用 setSelectedId。 */
+    var autoSelect: Boolean = true
+
     var onItemSelected: ((PmSegmentItem) -> Unit)? = null
 
     init {
@@ -242,7 +245,9 @@ class PmSegmentedControl @JvmOverloads constructor(
                 setOnClickListener {
                     val current = items.getOrNull(i) ?: return@setOnClickListener
                     if (current.enabled && isEnabled && this@PmSegmentedControl.isEnabled && selectedId != current.id) {
-                        // 业务接受后由 setSelectedId 驱动动画，不抢占业务状态。
+                        if (autoSelect) {
+                            setSelectedId(current.id, animate = true)
+                        }
                         onItemSelected?.invoke(current)
                     }
                 }
@@ -455,11 +460,17 @@ class PmSegmentedControl @JvmOverloads constructor(
                     hasPendingReleaseOrigin = true
                     pendingFromLeft = fromLeft
                     pendingFromRight = fromRight
-                    onItemSelected?.invoke(item)
-                    hasPendingReleaseOrigin = false
-                    // 业务未变更 selectedId（如拦截或拒绝）时，平滑吸附回原选中项
-                    if (selectedId == prevSelectedId) {
-                        settleBackToCurrentSelection(fromLeft, fromRight)
+                    if (autoSelect) {
+                        setSelectedId(item.id, animate = true)
+                        hasPendingReleaseOrigin = false
+                        onItemSelected?.invoke(item)
+                    } else {
+                        onItemSelected?.invoke(item)
+                        hasPendingReleaseOrigin = false
+                        // 业务未变更 selectedId（如拦截或拒绝）时，平滑吸附回原选中项
+                        if (selectedId == prevSelectedId) {
+                            settleBackToCurrentSelection(fromLeft, fromRight)
+                        }
                     }
                 } else {
                     settleBackToCurrentSelection(fromLeft, fromRight)
