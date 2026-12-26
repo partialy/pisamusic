@@ -5,4 +5,5 @@ describe("no-source traversal",()=>{
  it("respects end of ordered queue",()=>expect(new NoSourceSkipGuard().nextIndex(["a","b"],"b","none")).toBe(-1));
  it("excludes failed tracks in random mode",()=>{const g=new NoSourceSkipGuard();g.markFailed("b");expect(g.nextIndex(["a","b","c"],"a","random",()=>0)).toBe(2);expect(g.nextIndex(["a","b","c"],"c","random")).toBe(-1);});
  it("does not loop one unavailable track",()=>expect(new NoSourceSkipGuard().nextIndex(["a"],"a","single")).toBe(-1));
+ it("advances from the failed song even in single repeat",()=>{const g=new NoSourceSkipGuard();expect(g.nextIndex(["a","b","c","d"],"b","single")).toBe(2);expect(g.hasFailed("b")).toBe(true);expect(g.nextIndex(["a","b","c","d"],"c","single")).toBe(3);});
 });

@@ -4,6 +4,7 @@ export class NoSourceSkipGuard {
   private failed = new Set<string>();
   reset() { this.failed.clear(); }
   markFailed(key: string) { this.failed.add(key); }
+  hasFailed(key: string) { return this.failed.has(key); }
   nextIndex(keys: readonly string[], failedKey: string, mode: SkipMode, random: () => number = Math.random): number {
     this.markFailed(failedKey);
     const start = keys.indexOf(failedKey);

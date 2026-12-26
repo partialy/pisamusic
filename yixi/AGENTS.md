@@ -7,6 +7,7 @@
 - 文件、数据库、凭据与签名由 main 管理。renderer 只经声明过的 preload IPC 访问，新增能力同步维护调用类型、注册和权限。
 - **IPC 跨 `contextBridge` 去代理（强制）**：Electron `contextBridge` 会在进入 `preload` 之前执行 HTML Structured Clone，`preload` 侧 `cloneIpcPayload` 以及浅层 `toRaw()` / 浅拷贝 `{ ...obj }` 均无法防止嵌套 Vue 3 响应式 `Proxy` 触发 `DataCloneError`。renderer 业务代码调用 IPC 统一使用 `@/utils/electron` 导出的 `electronAPI`（已自动深度去代理并保留二进制与顶层回调），禁止随意新增裸 `window.electronAPI.*` 调用；若确需直调 `window.electronAPI` 或其他 `contextBridge` 桥，传入对象/数组前必须通过 `cloneForIpc()` 深度去代理或构造显式纯 DTO，严禁直接传入 `ref` / `reactive` / Pinia 状态或浅层 `toRaw()`。
 - 使用现有账号、启动、媒体和下载服务。启动支持本地模式，受保护资源先校验权限，异步结果按身份和代次消费。
+- 普通模式取链失败按实际失败曲目自动跳过，内存计数允许连续 3 次跳过、第 4 次失败暂停，取链成功清零；特殊播放场景与队列边界见[播放规则](agents/PLAYBACK.md)。
 - 听歌识曲复用[双源识曲调度](../server/apidoc/audio/match.md#调度与上游细节)。`src/components/recognition/SongRecognitionModal.vue` 管理会话和独立音源重试，`src/utils/audioMatchRecorder.ts` 最多缓存 15 秒音频，`electron/ipc/audioMatchIpc.ts` 服从客户端请求时限。
 - 文件操作校验归属，移动和删除使用受管路径及确认流程。开发与打包的数据目录隔离。
 - 用户图片按根规范处理。IM 默认压缩并有原图选项，原图同样受附件限制。凭证、实传字节和元数据以预处理结果为准。

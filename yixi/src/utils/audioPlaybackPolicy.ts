@@ -1,6 +1,21 @@
 const MEDIA_CACHE_PROTOCOL = "pisacache://";
 
 export const MAX_CONSECUTIVE_PLAYBACK_FAILURES = 3;
+const MAX_CONSECUTIVE_PLAY_URL_SKIPS = 3;
+
+/** 取链失败连续跳过三次，第四次失败停止，成功取链后重新计数。 */
+export class PlayUrlFailureCounter {
+  private consecutiveFailures = 0;
+
+  recordFailure(): boolean {
+    this.consecutiveFailures = Math.min(this.consecutiveFailures + 1, MAX_CONSECUTIVE_PLAY_URL_SKIPS + 1);
+    return this.consecutiveFailures <= MAX_CONSECUTIVE_PLAY_URL_SKIPS;
+  }
+
+  reset(): void {
+    this.consecutiveFailures = 0;
+  }
+}
 
 const KNOWN_AUDIO_EXTENSIONS = /\.(mp3|m4a|mp4|flac|aac|ogg|opus|wav|webm|wma|aiff)$/i;
 

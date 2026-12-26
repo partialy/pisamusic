@@ -27,6 +27,7 @@ import { showLimitedWarning } from "@/utils/limitedMessage";
 import {
   getHowlerFormatHint,
   MAX_CONSECUTIVE_PLAYBACK_FAILURES,
+  PlayUrlFailureCounter,
   shouldAutoSkipPlaybackFailure,
 } from "@/utils/audioPlaybackPolicy";
 import {
@@ -156,6 +157,7 @@ export const useAudioStore = defineStore("audio", () => {
   let loadStatePromise: Promise<void> | null = null;
   let handlingPlaybackFailure = false;
   let failureSkipCount = 0;
+  const playUrlFailures = new PlayUrlFailureCounter();
   let playbackBridge: PlaybackBridge | null = null;
   let playRequestGeneration = 0;
   let pendingStart = false;
@@ -321,6 +323,7 @@ export const useAudioStore = defineStore("audio", () => {
         }
         pendingStart = false;
         failureSkipCount = 0;
+        playUrlFailures.reset();
         resetNoSourceGuard();
         handlingPlaybackFailure = false;
         isPlaying.value = true;
@@ -506,7 +509,7 @@ export const useAudioStore = defineStore("audio", () => {
         }
         if (resolvedTrack.noAvailableSource) {
           activeSourceSwitch.value = null;
-          stopAfterNoAvailableSource(resolvedTrack.message || "该歌曲无可用源", song, resolvedTrack.originExhausted);
+          stopAfterNoAvailableSource(resolvedTrack.message || "该歌曲无可用源", song, resolvedTrack.originExhausted, canApply);
           return;
         }
         const effectiveKey = resolvedTrack.qualityKey;
@@ -514,6 +517,8 @@ export const useAudioStore = defineStore("audio", () => {
         if (!song.url) {
           throw new Error("play url is empty");
         }
+        playUrlFailures.reset();
+        resetNoSourceGuard();
         if (resolvedTrack.isSwitched && resolvedTrack.actualSource && resolvedTrack.actualSongId) {
           activeSourceSwitch.value = {
             songKey: nextSongKey,
@@ -577,7 +582,7 @@ export const useAudioStore = defineStore("audio", () => {
         source: song?.source || currentSong.value?.source,
       });
       if (error instanceof Error && error.message === "play url is empty") {
-        stopAfterEmptyPlayUrl();
+        handlePlayUrlFailure(song ?? currentSong.value, "播放地址获取失败", canApply);
         return;
       }
       handlePlaybackFailure();
@@ -737,6 +742,7 @@ export const useAudioStore = defineStore("audio", () => {
    */
   const reset = (): void => {
     resetNoSourceGuard();
+    playUrlFailures.reset();
     cancelCommentVoice();
     playRequestGeneration++;
     listeningPlaybackAdapter.terminal(currentSong.value, duration.value * 1000, "stop");
@@ -788,24 +794,34 @@ export const useAudioStore = defineStore("audio", () => {
     play(playlist.value[nextIndex]);
   };
 
-  /**
-   * 播放下一首
-   */
-  const next = (): void => {
-    cancelCommentVoice();
-    const pending = consumePlayNext();
-    if (pending) { void play(pending); return; }
+  const runNextWithFm = (fallback: () => void, onHandled?: () => void): void => {
     if (fmNextInterceptor) {
       const handled = fmNextInterceptor();
-      if (handled === true) return;
-      if (handled && typeof (handled as Promise<boolean>).then === "function") {
-        void (handled as Promise<boolean>).then((tookOver) => {
-          if (!tookOver) runDefaultNext();
+      if (handled === true) {
+        onHandled?.();
+        return;
+      }
+      if (handled) {
+        void handled.then((tookOver) => {
+          if (tookOver) onHandled?.();
+          else fallback();
+        }, error => {
+          void reportError(error, { scope: "audio", action: "fmNext" });
+          fallback();
         });
         return;
       }
     }
-    runDefaultNext();
+    fallback();
+  };
+
+  /** 播放下一首 */
+  const next = (): void => {
+    cancelCommentVoice();
+    resetNoSourceGuard();
+    const pending = consumePlayNext();
+    if (pending) { void play(pending); return; }
+    runNextWithFm(runDefaultNext);
   };
 
   /**
@@ -1282,44 +1298,83 @@ export const useAudioStore = defineStore("audio", () => {
     }
   };
 
-  const stopAfterEmptyPlayUrl = (): void => {
+  const handlePlayUrlFailure = (
+    failedSong: Song | null | undefined,
+    message: string,
+    canAutoSkip: () => boolean = () => true,
+  ): void => {
     listeningPlaybackAdapter.terminal(currentSong.value, duration.value * 1000, "error");
-    failureSkipCount = 0;
     handlingPlaybackFailure = false;
     loading.value = false;
     isPlaying.value = false;
     destroyPlayer();
     if (currentSong.value?.source === "local") electronAPI.releaseLocalPlayback({ id: currentSong.value.id, source: "local", url: currentSong.value.url });
     electronAPI.isPlaying(false);
-    showLimitedWarning("播放地址获取失败，已暂停播放");
-  };
-
-  const stopAfterNoAvailableSource = (message = "该歌曲无可用源", failedSong?: Song, originExhausted = false): void => {
-    listeningPlaybackAdapter.terminal(currentSong.value, duration.value * 1000, "error");
-    failureSkipCount = 0;
-    handlingPlaybackFailure = false;
-    loading.value = false;
-    isPlaying.value = false;
-    destroyPlayer();
-    electronAPI.isPlaying(false);
-    showLimitedWarning(message);
-    if (!originExhausted || !failedSong || !settingStore.basic.autoSkipNoSource || runtimeConfig.localMode || navigator.onLine === false || playbackBridge?.onPlaybackFailureAutoSkip()) {
+    if (!failedSong || playbackBridge?.onPlaybackFailureAutoSkip()) {
+      showLimitedWarning(message);
       resetNoSourceGuard();
       return;
     }
-    const queue = playlist.value;
-    const keys = queue.map(getSongQueueKey);
-    const key = getSongQueueKey(failedSong);
-    const index = noSourceGuard.nextIndex(keys,key,repeatMode.value);
-    if (index < 0 && !playNextQueue.value.length) { showLimitedWarning("没有其他可用歌曲，已停止自动切歌"); return; }
+
+    // 取链失败时 currentSong 仍可能是上一首，需要以本次失败曲目定位队列。
+    currentSong.value = { ...failedSong, url: "" };
+    activeSourceSwitch.value = null;
+    currentTime.value = 0;
+    duration.value = 0;
+    electronAPI.changeCurrentSong({ ...normalizeSong(currentSong.value), url: "" });
+    const withinLimit = playUrlFailures.recordFailure();
+    if (!canAutoSkip()) {
+      showLimitedWarning(message);
+      resetNoSourceGuard();
+      return;
+    }
+    if (!withinLimit) {
+      showLimitedWarning("连续 4 首歌曲获取播放地址失败，已暂停播放");
+      resetNoSourceGuard();
+      return;
+    }
+
     const generation = playRequestGeneration;
     const skipRevision = noSourceSkipRevision;
+    const failedKey = getSongQueueKey(failedSong);
+    noSourceGuard.markFailed(failedKey);
+    const canContinue = () =>
+      skipRevision === noSourceSkipRevision && generation === playRequestGeneration &&
+      pendingPlaybackIntents === 0 && canAutoSkip() && !playbackBridge?.onPlaybackFailureAutoSkip();
+    const notifySkip = () => showLimitedWarning(`${message}，已自动跳过`);
+    const playFromQueue = () => {
+      if (!canContinue()) return;
+      const queue = playlist.value;
+      const index = noSourceGuard.nextIndex(queue.map(getSongQueueKey), failedKey, repeatMode.value);
+      if (index < 0) {
+        showLimitedWarning(`${message}，没有其他可用歌曲，已暂停播放`);
+        return;
+      }
+      notifySkip();
+      void play(queue[index], true);
+    };
     setTimeout(() => {
-      if (skipRevision !== noSourceSkipRevision || generation !== playRequestGeneration || pendingPlaybackIntents > 0 || queue !== playlist.value || !settingStore.basic.autoSkipNoSource || runtimeConfig.localMode || navigator.onLine === false || playbackBridge?.onPlaybackFailureAutoSkip()) return;
-      if (keys.length !== playlist.value.length || keys.some((key,i) => key !== getSongQueueKey(playlist.value[i]))) return;
-      const pending = consumePlayNext();
-      if(pending || index>=0)void play(pending ?? queue[index],true);
-    },300);
+      if (!canContinue()) return;
+      let pending = consumePlayNext();
+      while (pending && noSourceGuard.hasFailed(getSongQueueKey(pending))) pending = consumePlayNext();
+      if (pending) {
+        notifySkip();
+        void play(pending, true);
+        return;
+      }
+      runNextWithFm(playFromQueue, notifySkip);
+    }, 300);
+  };
+
+  const stopAfterNoAvailableSource = (
+    message = "该歌曲无可用源",
+    failedSong?: Song,
+    originExhausted = false,
+    canApply: () => boolean = () => true,
+  ): void => {
+    handlePlayUrlFailure(failedSong, message, () =>
+      canApply() && originExhausted && settingStore.basic.autoSkipNoSource && !runtimeConfig.localMode && navigator.onLine !== false,
+    );
   };
 
   const tryFallbackContinuation = (): boolean => {
@@ -1385,8 +1440,11 @@ export const useAudioStore = defineStore("audio", () => {
           return;
         }
         if (!resolved.url) {
-          throw new Error("play url is empty");
+          handlePlayUrlFailure(song, "播放地址获取失败");
+          return;
         }
+        playUrlFailures.reset();
+        resetNoSourceGuard();
         if (resolved.isSwitched && resolved.actualSource && resolved.actualSongId) {
           activeSourceSwitch.value = {
             songKey,
@@ -1462,6 +1520,8 @@ export const useAudioStore = defineStore("audio", () => {
         stopAfterNoAvailableSource(resolved.message || resolved.errorMessage || "原音源播放地址获取失败");
         return false;
       }
+      playUrlFailures.reset();
+      resetNoSourceGuard();
       activeSourceSwitch.value = null;
       currentTime.value = 0;
       duration.value = 0;
