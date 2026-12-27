@@ -106,6 +106,32 @@ export const linkLogStage: Record<string, string> = {
 export const logLabel = (map: Record<string, string>, value?: string | null) =>
   value ? map[value] || value : "—";
 
+type ParsedResponseEnvelope = {
+  req?: string;
+  method?: string;
+  params?: unknown;
+  upstreamStatus?: number;
+  upstreamRequestId?: string;
+  clientInput?: unknown;
+  res?: unknown;
+};
+
+function parseResponseEnvelope(raw: string | null): ParsedResponseEnvelope | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      const obj = parsed as Record<string, unknown>;
+      if ("req" in obj || "res" in obj || "upstreamRequestId" in obj || "clientInput" in obj || "params" in obj) {
+        return obj as ParsedResponseEnvelope;
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 function pretty(raw: string | null) {
   try {
     return raw ? JSON.stringify(JSON.parse(raw), null, 2) : "—";
@@ -168,6 +194,7 @@ export default function MusicLinkLogDetail({
   }, [id, revision]);
 
   const trace = parseTrace(data?.trace_json ?? null);
+  const envelope = parseResponseEnvelope(data?.response_json ?? null);
   const canDownloadRaw = Boolean(
     data && (data.has_raw_response ?? Boolean(data.response_json)),
   );
@@ -253,11 +280,26 @@ export default function MusicLinkLogDetail({
                   bordered
                   column={{ xxl: 2, xl: 2, lg: 2, md: 2, sm: 1, xs: 1 }}
                 >
-                  <Descriptions.Item label="日志 ID" span={2}>
+                  <Descriptions.Item label="日志 ID / Request ID" span={2}>
                     <Typography.Text copyable className="pisa-mono">
                       {data.id}
                     </Typography.Text>
                   </Descriptions.Item>
+                  {envelope?.upstreamRequestId ? (
+                    <Descriptions.Item label="上游追踪 ID" span={2}>
+                      <Typography.Text copyable code className="pisa-mono">
+                        {envelope.upstreamRequestId}
+                      </Typography.Text>
+                    </Descriptions.Item>
+                  ) : null}
+                  {envelope?.req ? (
+                    <Descriptions.Item label="请求上游路径" span={2}>
+                      <Typography.Text copyable className="pisa-mono break-all text-xs">
+                        {envelope.method ? `${envelope.method} ` : ""}
+                        {envelope.req}
+                      </Typography.Text>
+                    </Descriptions.Item>
+                  ) : null}
                   <Descriptions.Item label="结果">
                     <Tag
                       color={linkLogStatusColor[data.status]}
@@ -510,7 +552,7 @@ export default function MusicLinkLogDetail({
 
             <section className="pisa-panel">
               <div className="pisa-panel-head">
-                <h3 className="pisa-panel-title">上游原始响应</h3>
+                <h3 className="pisa-panel-title">上游请求与原始响应</h3>
                 {canDownloadRaw ? (
                   <Button
                     size="small"
@@ -522,20 +564,66 @@ export default function MusicLinkLogDetail({
                   </Button>
                 ) : null}
               </div>
-              <div className="pisa-panel-body">
-                <div
-                  className="max-h-72 overflow-auto rounded-md p-2.5"
-                  style={{
-                    border: "1px solid var(--pisa-page-line)",
-                    background: "var(--pisa-page-subtle)",
-                  }}
-                >
-                  <Typography.Paragraph
-                    copyable={!!data.response_json}
-                    className="!mb-0 whitespace-pre-wrap break-all pisa-mono"
+              <div className="pisa-panel-body space-y-3">
+                {envelope?.params !== undefined ? (
+                  <div>
+                    <Typography.Text strong className="text-xs">请求上游参数</Typography.Text>
+                    <div
+                      className="mt-1.5 max-h-48 overflow-auto rounded-md p-2.5"
+                      style={{
+                        border: "1px solid var(--pisa-page-line)",
+                        background: "var(--pisa-page-subtle)",
+                      }}
+                    >
+                      <Typography.Paragraph
+                        copyable
+                        className="!mb-0 whitespace-pre-wrap break-all pisa-mono"
+                      >
+                        {typeof envelope.params === "string" ? envelope.params : JSON.stringify(envelope.params, null, 2)}
+                      </Typography.Paragraph>
+                    </div>
+                  </div>
+                ) : null}
+
+                {envelope?.clientInput !== undefined ? (
+                  <div>
+                    <Typography.Text strong className="text-xs">客户端入参</Typography.Text>
+                    <div
+                      className="mt-1.5 max-h-48 overflow-auto rounded-md p-2.5"
+                      style={{
+                        border: "1px solid var(--pisa-page-line)",
+                        background: "var(--pisa-page-subtle)",
+                      }}
+                    >
+                      <Typography.Paragraph
+                        copyable
+                        className="!mb-0 whitespace-pre-wrap break-all pisa-mono"
+                      >
+                        {typeof envelope.clientInput === "string" ? envelope.clientInput : JSON.stringify(envelope.clientInput, null, 2)}
+                      </Typography.Paragraph>
+                    </div>
+                  </div>
+                ) : null}
+
+                <div>
+                  <Typography.Text strong className="text-xs">
+                    完整原始记录
+                    {envelope?.upstreamStatus != null ? ` (上游 HTTP ${envelope.upstreamStatus})` : ""}
+                  </Typography.Text>
+                  <div
+                    className="mt-1.5 max-h-72 overflow-auto rounded-md p-2.5"
+                    style={{
+                      border: "1px solid var(--pisa-page-line)",
+                      background: "var(--pisa-page-subtle)",
+                    }}
                   >
-                    {pretty(data.response_json)}
-                  </Typography.Paragraph>
+                    <Typography.Paragraph
+                      copyable={!!data.response_json}
+                      className="!mb-0 whitespace-pre-wrap break-all pisa-mono"
+                    >
+                      {pretty(data.response_json)}
+                    </Typography.Paragraph>
+                  </div>
                 </div>
               </div>
             </section>
