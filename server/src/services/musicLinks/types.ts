@@ -16,8 +16,23 @@ export type MusicLinkRequest = {
   kgLiteVip?: boolean;
 };
 
+export type UpstreamFailureDetail = {
+  requestUrl?: string;
+  requestMethod?: string;
+  requestBody?: unknown;
+  upstreamStatus?: number | null;
+  upstreamBody?: unknown;
+  upstreamRequestId?: string | null;
+};
+
 export class MusicLinkError extends Error {
-  constructor(public readonly status: number, message: string) { super(message); }
+  constructor(
+    public readonly status: number,
+    message: string,
+    public readonly upstreamDetail?: UpstreamFailureDetail,
+  ) {
+    super(message);
+  }
 }
 
 /** 远端已发送但执行结果不确定，调用方不得继续自动换源重试。 */
@@ -29,6 +44,8 @@ export type MusicLinkResponse = {
   body: unknown;
   /** 上游原始响应，仅用于服务端取链日志落库，不得下发客户端或写入缓存。 */
   rawBody?: unknown;
+  /** 上游响应头返回的追踪 ID（x-music-request-id / x-request-id），仅用于服务端取链日志落库。 */
+  upstreamRequestId?: string | null;
   effectiveQuality?: string;
   credentialId?: string;
   contributionUsage?: import("../../db/musicContributionRewardStore").ContributionUsage;
@@ -47,6 +64,9 @@ export type OriginTraceEvent = {
 export type OriginFetchResult = {
   response: MusicLinkResponse;
   requestUrl?: string;
+  requestMethod?: string;
+  requestBody?: unknown;
+  upstreamRequestId?: string | null;
   qqContext?: { expectedMid: string; qualityValue: string };
   events?: OriginTraceEvent[];
   credentialIds?: string[];

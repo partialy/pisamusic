@@ -20,7 +20,7 @@ import { musicLinkTtl, musicLinkUsesPersistentCache, remainingMusicLinkTtl } fro
 import { configuredKgDfid } from "./kgRegistration";
 import { extractKgLiteMediaUrl, resolveKgLiteLink } from "./kgLite";
 import { probeMusicMediaWithPolicy, trustedMusicMediaUrl } from "./mediaProbe";
-import { executeOriginMusicLink, fetchUpstream, finalizeCredentialAttempt, mergeOriginTrace } from "./origin";
+import { executeOriginMusicLink, fetchUpstream, finalizeCredentialAttempt, mergeOriginTrace, OriginMusicLinkError } from "./origin";
 import { enrichQqRequest, normalizeQqPublicResponse, parseQqLinkResponse } from "./qq";
 import { fullMusicMediaUrl } from "./fullMedia";
 import { recordMusicLinkStats } from "./stats";
@@ -241,14 +241,39 @@ export async function executeMusicLink(
           op.captureResponse(loggedLinkBody(source, rawReply.rawBody ?? rawReply.body), "");
           op.add("upstream", { status: rawReply.status, durationMs: 0, credentialId: null, host: null });
         } else {
-          const origin = options?.fetchOrigin
-            ? await options.fetchOrigin(request, op)
-            : await executeOriginMusicLink(request, { purpose });
+          let origin: OriginFetchResult;
+          try {
+            origin = options?.fetchOrigin
+              ? await options.fetchOrigin(request, op)
+              : await executeOriginMusicLink(request, { purpose });
+          } catch (error) {
+            if (error instanceof OriginMusicLinkError) {
+              mergeOriginTrace(op, error.events, error.credentialIds);
+              if (error.upstreamDetail) {
+                op.captureResponse(
+                  error.upstreamDetail.upstreamBody ?? { error: error.message },
+                  error.upstreamDetail.requestUrl ?? requestUrl,
+                  {
+                    method: error.upstreamDetail.requestMethod,
+                    params: error.upstreamDetail.requestBody,
+                    upstreamStatus: error.upstreamDetail.upstreamStatus,
+                    upstreamRequestId: error.upstreamDetail.upstreamRequestId,
+                  },
+                );
+              }
+            }
+            throw error;
+          }
           mergeOriginTrace(op, origin.events, origin.credentialIds);
           rawReply = origin.response;
           qqContext = origin.qqContext;
           if (origin.requestUrl) requestUrl = origin.requestUrl;
-          op.captureResponse(loggedLinkBody(source, rawReply.rawBody ?? rawReply.body), requestUrl);
+          op.captureResponse(loggedLinkBody(source, rawReply.rawBody ?? rawReply.body), requestUrl, {
+            method: origin.requestMethod,
+            params: origin.requestBody,
+            upstreamStatus: rawReply.status,
+            upstreamRequestId: origin.upstreamRequestId ?? rawReply.upstreamRequestId ?? null,
+          });
         }
         let { contributionUsage, completeCredentialAttempt: _complete, deferredCredentialAttempt: _deferred, rawBody: _rawBody, ...response }: MusicLinkResponse = rawReply;
         let credentialSuccess = false;

@@ -6,6 +6,7 @@ import { readStoredMusicSources } from "../../db/system/musicSourcesStore";
 import { signGatewayUrl } from "../gatewaySigner";
 import { fetchManagedMusicLink } from "../musicCredentials/managedLink";
 import { isCredentialSource } from "../musicCredentials/pool";
+import { extractUpstreamRequestId } from "../musicProxy/request";
 import { buildMusicLinkTarget } from "./adapter";
 import { buildKgLiteLinkTarget } from "./kgLiteProtocol";
 import { configuredKgDfid } from "./kgRegistration";
@@ -19,6 +20,7 @@ import {
   type MusicLinkResponse,
   type OriginFetchResult,
   type OriginTraceEvent,
+  type UpstreamFailureDetail,
 } from "./types";
 
 const MAX_UPSTREAM_CONCURRENCY = 8;
@@ -29,15 +31,22 @@ function logUpstream(source: LinkSource, fields: Record<string, unknown>) {
   console.info("[music-link]", { event: "upstream", source, ...fields });
 }
 
+function parseBodyForLog(raw: string | undefined): unknown {
+  if (!raw) return undefined;
+  try { return JSON.parse(raw); } catch { return raw.slice(0, 4096); }
+}
+
 export class OriginMusicLinkError extends Error {
   readonly status: number;
   readonly events?: OriginTraceEvent[];
   readonly credentialIds?: string[];
-  constructor(cause: unknown, events?: OriginTraceEvent[], credentialIds?: string[]) {
+  readonly upstreamDetail?: UpstreamFailureDetail;
+  constructor(cause: unknown, events?: OriginTraceEvent[], credentialIds?: string[], fallbackDetail?: UpstreamFailureDetail) {
     super(cause instanceof Error ? cause.message : "音源取链请求失败");
     this.status = cause instanceof MusicLinkError ? cause.status : 502;
     this.events = events;
     this.credentialIds = credentialIds;
+    this.upstreamDetail = cause instanceof MusicLinkError && cause.upstreamDetail ? cause.upstreamDetail : fallbackDetail;
   }
 }
 
@@ -108,6 +117,7 @@ export async function fetchUpstream(
       return reply;
     }
     const signed = signGatewayUrl(target.method, target.url.href, target.body, signing);
+    const reqBodyForLog = parseBodyForLog(target.body);
     const response = await (fetcher ?? fetch)(signed.url, {
       method: target.method,
       headers: { ...signed.headers, ...(target.body ? { "content-type": "application/json" } : {}) },
@@ -115,21 +125,48 @@ export async function fetchUpstream(
       signal: AbortSignal.timeout(5500),
       redirect: "manual",
     });
-    logUpstream(source, { status: response.status, durationMs: Date.now() - now });
+    const upstreamRequestId = extractUpstreamRequestId(response.headers);
+    logUpstream(source, { status: response.status, durationMs: Date.now() - now, upstreamRequestId });
     const verificationPage = response.headers.get("content-type")?.startsWith("text/html");
     if (response.status === 429 || response.status === 503 || verificationPage) backoffUntil.set(source, Date.now() + 15_000);
     if (verificationPage) {
       await response.body?.cancel().catch(() => {});
-      throw new MusicLinkError(502, "音源暂时需要验证");
+      throw new MusicLinkError(502, "音源暂时需要验证", {
+        requestUrl: target.url.href,
+        requestMethod: target.method,
+        requestBody: reqBodyForLog,
+        upstreamStatus: response.status,
+        upstreamBody: { contentType: "text/html" },
+        upstreamRequestId,
+      });
     }
-    if (response.status >= 300 && response.status < 400) throw new MusicLinkError(502, "音源返回异常跳转");
-    const body = response.status === 204 ? null : await response.json() as unknown;
-    return { status: response.status, body };
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get("location");
+      throw new MusicLinkError(502, "音源返回异常跳转", {
+        requestUrl: target.url.href,
+        requestMethod: target.method,
+        requestBody: reqBodyForLog,
+        upstreamStatus: response.status,
+        upstreamBody: location ? { location } : null,
+        upstreamRequestId,
+      });
+    }
+    const rawText = response.status === 204 ? "" : await response.text();
+    let body: unknown = null;
+    if (rawText) {
+      try { body = JSON.parse(rawText); } catch { body = rawText.slice(0, 4096); }
+    }
+    return { status: response.status, body, rawBody: body, upstreamRequestId };
   } catch (error) {
     trace?.add("upstream", { status: "failure", host: target.url.hostname, durationMs: Date.now() - now });
     if (error instanceof MusicLinkError) throw error;
     logUpstream(source, { status: "failure", durationMs: Date.now() - now });
-    throw new MusicLinkError(502, "音源取链请求失败");
+    throw new MusicLinkError(502, "音源取链请求失败", {
+      requestUrl: target.url.href,
+      requestMethod: target.method,
+      requestBody: parseBodyForLog(target.body),
+      upstreamBody: { error: error instanceof Error ? error.message : String(error) },
+    });
   } finally {
     upstreamInFlight.set(source, (upstreamInFlight.get(source) ?? 1) - 1);
   }
@@ -156,9 +193,14 @@ export async function executeOriginMusicLink(
   if (!signing?.secret) throw new MusicLinkError(503, "音源签名未配置");
   const op = new LinkOperationTrace();
   const started = Date.now();
+  let lastTargetUrl: string | undefined;
+  let lastTargetMethod: string | undefined;
+  let lastTargetBody: unknown;
   try {
     if (source === "kg-lite") {
       const target = buildKgLiteLinkTarget(request, bootstrap);
+      lastTargetUrl = target.url.href;
+      lastTargetMethod = "GET";
       const reply = await fetchManagedMusicLink(
         getAppDb(),
         "kg-lite",
@@ -177,10 +219,13 @@ export async function executeOriginMusicLink(
         durationMs: Date.now() - started,
         credentialId: reply.credentialId ?? null,
         host: target.url.hostname,
+        upstreamRequestId: reply.upstreamRequestId ?? null,
       });
       return {
         response: reply,
         requestUrl: target.url.href,
+        requestMethod: "GET",
+        upstreamRequestId: reply.upstreamRequestId ?? null,
         events: op.events,
         credentialIds: op.credentialIds,
       };
@@ -197,24 +242,36 @@ export async function executeOriginMusicLink(
     } else {
       activeTarget = buildMusicLinkTarget(request, bootstrap, kgDfid);
     }
+    lastTargetUrl = activeTarget.url.href;
+    lastTargetMethod = activeTarget.method;
+    lastTargetBody = parseBodyForLog(activeTarget.body);
     const reply = await fetchUpstream(source, activeTarget, signing, true, undefined, op, qqContext, options?.fetcher);
     op.add("upstream", {
       status: reply.status,
       durationMs: Date.now() - started,
       credentialId: reply.credentialId ?? null,
       host: activeTarget.url.hostname,
+      upstreamRequestId: reply.upstreamRequestId ?? null,
     });
     return {
       response: reply,
       requestUrl: activeTarget.url.href,
+      requestMethod: activeTarget.method,
+      requestBody: lastTargetBody,
+      upstreamRequestId: reply.upstreamRequestId ?? null,
       qqContext,
       events: op.events,
       credentialIds: op.credentialIds,
     };
   } catch (error) {
-    if (error instanceof MusicLinkError) {
-      throw new OriginMusicLinkError(error, op.events, op.credentialIds);
-    }
-    throw new OriginMusicLinkError(error, op.events, op.credentialIds);
+    const fallbackDetail: UpstreamFailureDetail | undefined = lastTargetUrl
+      ? {
+          requestUrl: lastTargetUrl,
+          requestMethod: lastTargetMethod,
+          requestBody: lastTargetBody,
+          upstreamBody: { error: error instanceof Error ? error.message : String(error) },
+        }
+      : undefined;
+    throw new OriginMusicLinkError(error, op.events, op.credentialIds, fallbackDetail);
   }
 }

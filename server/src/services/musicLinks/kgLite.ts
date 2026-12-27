@@ -19,7 +19,7 @@ import {
 } from "./kgLiteProtocol";
 import { clearKgDfidMemoryCache, resolveKgDfid } from "./kgRegistration";
 import { probeMusicMediaWithPolicy, trustedMusicMediaUrl } from "./mediaProbe";
-import { executeOriginMusicLink, finalizeCredentialAttempt, mergeOriginTrace } from "./origin";
+import { executeOriginMusicLink, finalizeCredentialAttempt, mergeOriginTrace, OriginMusicLinkError } from "./origin";
 import { recordMusicLinkStats } from "./stats";
 import { LinkOperationTrace, type MusicLinkTrace } from "./trace";
 import { MusicLinkError, type LinkPurpose, type MusicLinkEntry, type MusicLinkRequest, type MusicLinkResponse, type OriginFetchResult } from "./types";
@@ -186,15 +186,40 @@ export async function resolveKgLiteLink(
         recordCacheTier("origin");
         op.cacheStatus = "origin";
         op.errorStage = "upstream";
-        const origin = options?.fetchOrigin
-          ? await options.fetchOrigin(candidateReq, op)
-          : await executeOriginMusicLink(candidateReq, { purpose, fetcher: options?.fetcher });
+        let origin: OriginFetchResult;
+        try {
+          origin = options?.fetchOrigin
+            ? await options.fetchOrigin(candidateReq, op)
+            : await executeOriginMusicLink(candidateReq, { purpose, fetcher: options?.fetcher });
+        } catch (error) {
+          if (error instanceof OriginMusicLinkError) {
+            mergeOriginTrace(op, error.events, error.credentialIds);
+            if (error.upstreamDetail) {
+              op.captureResponse(
+                error.upstreamDetail.upstreamBody ?? { error: error.message },
+                error.upstreamDetail.requestUrl ?? base.href,
+                {
+                  method: error.upstreamDetail.requestMethod,
+                  params: error.upstreamDetail.requestBody,
+                  upstreamStatus: error.upstreamDetail.upstreamStatus,
+                  upstreamRequestId: error.upstreamDetail.upstreamRequestId,
+                },
+              );
+            }
+          }
+          throw error;
+        }
         mergeOriginTrace(op, origin.events, origin.credentialIds);
         const rawReply = origin.response;
         let credentialSuccess = false;
         try {
         const cleanBody = publicProxyBody(rawReply.body);
-        op.captureResponse(rawReply.rawBody ?? rawReply.body, origin.requestUrl ?? base.href);
+        op.captureResponse(rawReply.rawBody ?? rawReply.body, origin.requestUrl ?? base.href, {
+          method: origin.requestMethod ?? "GET",
+          params: origin.requestBody,
+          upstreamStatus: rawReply.status,
+          upstreamRequestId: origin.upstreamRequestId ?? rawReply.upstreamRequestId ?? null,
+        });
 
         const mediaUrl = rawReply.status >= 200 && rawReply.status < 300 ? extractKgLiteMediaUrl(cleanBody) : undefined;
         if (!mediaUrl) {

@@ -108,6 +108,28 @@ test("保留时间口径及完整上游响应透传",()=>{
   hugeOp.captureResponse({ data: "x".repeat(70 * 1024) }, reqUrl);
   assert.ok(hugeOp.response);
   assert.deepEqual(JSON.parse(hugeOp.response), { req: reqUrl, res: { truncated: true, reason: "超过日志存储上限" } });
+
+  // 验证携带请求方法、上游参数、上游追踪 ID 与客户端入参的完整信封
+  const richTrace = new MusicLinkTrace("kg-lite", "play", "192.0.2.9", "android", "11111111-2222-4333-8444-555555555555");
+  assert.equal(richTrace.id, "11111111-2222-4333-8444-555555555555");
+  richTrace.setClientInput({ method: "POST", query: { purpose: "play" }, body: { id: "hash1", quality: "high" } });
+  const richOp = new LinkOperationTrace();
+  richOp.captureResponse(
+    { status: 3, msg: "missing meta" },
+    "https://gateway.example.test/music-service/api/v1/song/url",
+    {
+      method: "POST",
+      params: { id: "hash1", quality: "high" },
+      upstreamStatus: 400,
+      upstreamRequestId: "ms-req-998877",
+    },
+  );
+  richTrace.operation(richOp, "k-1", false);
+  const parsedRich = JSON.parse(richTrace.row.response_json!);
+  assert.equal(parsedRich.method, "POST");
+  assert.equal(parsedRich.upstreamRequestId, "ms-req-998877");
+  assert.equal(parsedRich.upstreamStatus, 400);
+  assert.deepEqual(parsedRich.params, { id: "hash1", quality: "high" });
 });
 
 test("任意合法 HTTP(S) 媒体链接（含域名与高位端口）均放行，非 HTTP(S) 协议拒绝",()=>{

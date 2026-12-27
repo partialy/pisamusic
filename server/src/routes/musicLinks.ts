@@ -3,6 +3,7 @@ import { MusicLinkTrace, safeLogText } from "../services/musicLinks/trace";
 import { extractMediaUrl } from "../services/musicLinks/service";
 import { Router, type Request, type Response } from "express";
 import { getClientIp } from "../middleware/clientIp";
+import { getClientTraceId, getRequestId } from "../middleware/requestId";
 import { resolveDeviceCaller } from "../middleware/resolveDeviceCaller";
 import { objectValue, parseLinkRequest } from "../services/musicLinks/adapter";
 import { getPreparedDownloadLink, MusicDownloadQuotaError } from "../services/musicLinks/downloads";
@@ -28,12 +29,27 @@ function parseSource(source: unknown): LinkSource {
 function linkRoute(variant?: LinkVariant) {
   return async (req: Request, res: Response) => {
     res.set("Cache-Control", "private, no-store");
-    const trace=new MusicLinkTrace(req.params.source, req.query.purpose === 'play' || req.query.purpose === 'download' ? req.query.purpose : 'unknown', getClientIp(req));
+    const requestId = getRequestId(req, res);
+    const clientTraceId = getClientTraceId(req);
+    const trace = new MusicLinkTrace(
+      req.params.source,
+      req.query.purpose === "play" || req.query.purpose === "download" ? req.query.purpose : "unknown",
+      getClientIp(req),
+      null,
+      requestId,
+    );
+    trace.setClientInput({
+      method: req.method,
+      path: req.originalUrl,
+      query: req.query,
+      ...(req.method === "POST" && req.body !== undefined ? { body: req.body } : {}),
+      ...(clientTraceId ? { clientTraceId } : {}),
+    });
     let resultStatus: 'success' | 'failed' | 'rejected' = 'failed';
     let failureMessage: string | undefined;
     let unexpected=false;
     await trace.begin();
-    trace.add('request',{method:req.method});
+    trace.add('request',{method:req.method, ...(clientTraceId ? { clientTraceId } : {})});
     try {
       const source = parseSource(req.params.source);
       const purpose = req.query.purpose;
