@@ -162,6 +162,24 @@ const routes: Array<RouteRecordRaw> = [
         meta: { title: "PisaMusic - 歌单" },
       },
       {
+        path: "ranking",
+        name: "Ranking",
+        component: () => import("../views/ranking/RankingView.vue"),
+        meta: { title: "PisaMusic - 排行榜" },
+      },
+      {
+        path: "ranking/albums",
+        name: "RankingNewAlbums",
+        component: () => import("../views/ranking/RankingNewAlbumsView.vue"),
+        meta: { title: "PisaMusic - 新碟上架" },
+      },
+      {
+        path: "ranking/detail",
+        name: "RankingDetail",
+        component: () => import("../views/ranking/RankingDetailView.vue"),
+        meta: { title: "PisaMusic - 榜单详情" },
+      },
+      {
         path: "recommend/playlists",
         name: "RecommendPlaylists",
         component: () => import("../views/recommend/RecommendPlaylistPage.vue"),

@@ -23,6 +23,7 @@ export const DESKTOP_SUPPORTED_OPERATIONS: ReadonlySet<Operation> = new Set([
 
 export const DESKTOP_SUPPORTED_PAGES: ReadonlySet<string> = new Set([
   "home",
+  "ranking",
   "discover",
   "mine",
   "library",

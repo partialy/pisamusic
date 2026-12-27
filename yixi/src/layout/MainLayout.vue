@@ -56,6 +56,7 @@ import { computed, h, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch
 import { useRoute, useRouter } from "vue-router";
 import { NIcon, NImage, NLayout, NLayoutSider, NMenu, NSpace, type MenuOption } from "naive-ui";
 import {
+  BarChart3,
   Cloud,
   Compass,
   Heart,
@@ -131,6 +132,7 @@ const NON_CACHED_VIEWS = [
   "ArtistProfileView",
   "AlbumDetailView",
   "AudioAnalysisLabView",
+  "RankingDetailView",
 ];
 
 function getPageScopeKey(targetRoute = route) {
@@ -166,6 +168,7 @@ const { accounts } = useCookieAccountStatus({ lazy: !isDev });
 
 const routeToMenuKey = (path: string): string | null => {
   if (path.startsWith("/recommend")) return "home";
+  if (path.startsWith("/ranking")) return "ranking";
   if (path.startsWith("/fm")) return "fm";
   if (path.startsWith("/playlist")) return "playlist";
   if (path.startsWith("/favorite")) return "favorite";
@@ -223,6 +226,7 @@ onBeforeUnmount(() => {
 const menuOptions = computed<MenuOption[]>(() => {
   const items: MenuOption[] = [
     { label: "推荐", key: "home", icon: renderMenuIcon(Home) },
+    { label: "排行", key: "ranking", icon: renderMenuIcon(BarChart3) },
     { label: "FM电台", key: "fm", icon: renderMenuIcon(Radio) },
     { label: "歌单", key: "playlist", icon: renderMenuIcon(ListMusic) },
     { label: "收藏", key: "favorite", icon: renderMenuIcon(Heart) },
@@ -291,6 +295,7 @@ watch(
 function handleChangeMenu(key: string) {
   const pathMap: Record<string, string> = {
     home: "/",
+    ranking: "/ranking",
     fm: "/fm",
     playlist: "/playlist",
     favorite: "/favorite",
