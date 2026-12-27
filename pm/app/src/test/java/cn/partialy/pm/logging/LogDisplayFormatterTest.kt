@@ -129,4 +129,53 @@ class LogDisplayFormatterTest {
         assertTrue(LogDisplayFormatter.formatSummary(item).contains("KG → WY"))
         assertTrue(LogDisplayFormatter.formatSummary(item).contains("310 ms"))
     }
+
+    @Test
+    fun extractsCrashStackTraceAndPreservesJavaClassNamesWhileStrippingUrls() {
+        val detail = """
+            {
+              "kind": "log_event",
+              "eventName": "uncaught_main_crash",
+              "outcome": "crashed",
+              "errorCode": "NullPointerException",
+              "message": "Null object ref at $sampleUrl",
+              "payload": {
+                "thread": "main",
+                "is_main_thread": true,
+                "method_name": "PlayerActivity.render:88",
+                "error_type": "java.lang.NullPointerException",
+                "stack_trace": "java.lang.NullPointerException: boom\n    at cn.partialy.pm.activity.PlayerActivity.render(PlayerActivity.kt:88)"
+              }
+            }
+        """.trimIndent()
+        val item = UnifiedLogItem(
+            kind = UnifiedLogKind.LOG_EVENT,
+            stableKey = "1:crash-1",
+            id = "crash-1",
+            occurredAt = 1700000000000L,
+            category = LogCategory.CRASH,
+            level = LogLevel.FATAL,
+            title = "uncaught_main_crash",
+            summary = "Null object ref",
+            source = null,
+            traceId = "crash-1",
+            uploaded = true,
+            detailJson = detail,
+        )
+        assertEquals("主线程异常", LogDisplayFormatter.formatTitle(item))
+        val summary = LogDisplayFormatter.formatSummary(item)
+        assertTrue(summary.contains("NullPointerException"))
+        assertTrue(summary.contains("PlayerActivity.render:88"))
+        assertFalse(summary.contains(sampleHost))
+
+        val fields = LogDisplayFormatter.formatDetailFields(item, "2026-12-27 12:00:00").toMap()
+        assertEquals("java.lang.NullPointerException", fields["异常类型"])
+        assertEquals("PlayerActivity.render:88", fields["触发位置"])
+        assertEquals("main（主线程）", fields["线程"])
+        assertEquals("已上报", fields["上报状态"])
+        assertFalse((fields["错误信息"] ?: "").contains(sampleHost))
+
+        val stack = LogDisplayFormatter.extractStackTrace(item)
+        assertTrue(stack?.contains("PlayerActivity.kt:88") == true)
+    }
 }

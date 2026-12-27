@@ -2,13 +2,11 @@ package cn.partialy.pm.activity
 
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
 import android.os.Bundle
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.TextView
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
@@ -19,6 +17,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import cn.partialy.pm.BuildConfig
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityLogCenterRefreshedBinding
@@ -32,18 +31,13 @@ import cn.partialy.pm.ui.dialog.SettingsOption
 import cn.partialy.pm.ui.dialog.showSettingsOptionPicker
 import cn.partialy.pm.ui.insets.PmImeAnimationStrategy
 import cn.partialy.pm.ui.insets.PmImeTarget
-import cn.partialy.pm.ui.insets.applySystemBarsInsets
-import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.settings.SettingsHeaderController
 import cn.partialy.pm.ui.widget.PmPageErrorView
 import cn.partialy.pm.ui.widget.PmStateKind
 import cn.partialy.pm.ui.widget.PmStateMessageView
-import cn.partialy.pm.utils.SettingsPrefs
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 @AndroidEntryPoint
@@ -70,30 +64,8 @@ class LogCenterActivity : BaseActivity() {
         get() = checkNotNull(refreshedBinding).traceSearchInput
     private val btnClearLogs: View
         get() = checkNotNull(refreshedBinding).btnClearLogs
-    private val btnExportLogs: View
-        get() = checkNotNull(refreshedBinding).btnExportLogs
     private val btnUploadLogs: View
         get() = checkNotNull(refreshedBinding).btnUploadLogs
-
-    private val exportZipLauncher = registerForActivityResult(
-        ActivityResultContracts.CreateDocument("application/zip"),
-    ) { uri ->
-        if (uri == null) return@registerForActivityResult
-        lifecycleScope.launch {
-            runCatching {
-                contentResolver.openOutputStream(uri)?.use { stream ->
-                    viewModel.exportZip(stream)
-                } ?: 0
-            }.onSuccess { count ->
-                PmMessage.success(
-                    this@LogCenterActivity,
-                    getString(R.string.log_center_export_success, count),
-                )
-            }.onFailure {
-                PmMessage.error(this@LogCenterActivity, R.string.log_center_export_failed)
-            }
-        }
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val rb = ActivityLogCenterRefreshedBinding.inflate(layoutInflater)
@@ -102,8 +74,11 @@ class LogCenterActivity : BaseActivity() {
         super.onCreate(savedInstanceState)
 
         setupChrome()
-        setupFilters()
-        setupRecyclerView()
+        applyInspectVisibilityGate()
+        if (BuildConfig.DEBUG) {
+            setupFilters()
+            setupRecyclerView()
+        }
         setupActions()
         observeState()
     }
@@ -135,6 +110,21 @@ class LogCenterActivity : BaseActivity() {
             imeStrategy = PmImeAnimationStrategy.TRANSLATE_DEFERRED,
             imeTargets = listOf(PmImeTarget(rb.bottomActionsBar)),
         )
+    }
+
+    /** 仅 Debug 模式允许查看日志列表与详情；发行版只展示统计信息并保留清理/上报入口。 */
+    private fun applyInspectVisibilityGate() {
+        val rb = checkNotNull(refreshedBinding)
+        val canInspect = BuildConfig.DEBUG
+        rb.categoryFilterBar.isVisible = canInspect
+        rb.searchFilterBar.isVisible = canInspect
+        rb.logListHeaderBar.isVisible = canInspect
+        rb.releaseNoticeText.isVisible = !canInspect
+        if (!canInspect) {
+            rb.logRecyclerView.isVisible = false
+            rb.emptyStateView.isVisible = false
+            rb.errorStateView.isVisible = false
+        }
     }
 
     private fun setupFilters() {
@@ -203,6 +193,7 @@ class LogCenterActivity : BaseActivity() {
 
     private fun setupRecyclerView() {
         adapter = LogListAdapter { item ->
+            if (!BuildConfig.DEBUG) return@LogListAdapter
             lifecycleScope.launch {
                 val timeline = item.traceId?.let { viewModel.loadTraceTimeline(it) }.orEmpty()
                 LogDetailBottomSheet.show(
@@ -266,8 +257,6 @@ class LogCenterActivity : BaseActivity() {
             )
         }
 
-        btnExportLogs.isVisible = false
-
         btnUploadLogs.setOnClickListener {
             if (!viewModel.uiState.value.isLoggedIn) {
                 PmMessage.warning(this, R.string.log_center_guest_upload_disabled)
@@ -318,6 +307,13 @@ class LogCenterActivity : BaseActivity() {
                         state.summary.droppedCount,
                     )
 
+                    btnUploadLogs.isEnabled = !state.uploading
+                    btnUploadLogs.alpha = if (state.uploading) 0.5f else 1f
+
+                    if (!BuildConfig.DEBUG) {
+                        return@collect
+                    }
+
                     val levelLabel = state.minLevel?.let {
                         getString(R.string.log_center_filter_level, it.wireName)
                     } ?: getString(R.string.log_center_filter_level_all)
@@ -337,8 +333,6 @@ class LogCenterActivity : BaseActivity() {
                         }
                     }
 
-                    btnUploadLogs.isEnabled = !state.uploading
-                    btnUploadLogs.alpha = if (state.uploading) 0.5f else 1f
                     adapter.submitList(state.items)
 
                     if (state.errorMessage != null && state.items.isEmpty()) {

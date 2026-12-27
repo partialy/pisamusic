@@ -534,25 +534,37 @@ class LegacyLogMigrator(
             putNull("uploaded_at")
         }
 
-        internal fun CrashSpoolRecord.toLogEvent(appVersion: String) = LogEvent(
-            eventId = eventId,
-            accountScope = accountScope,
-            occurredAt = occurredAt,
-            elapsedMs = elapsedMs,
-            category = LogCategory.CRASH,
-            level = LogLevel.FATAL,
-            eventName = "app_crash",
-            outcome = "crashed",
-            errorCode = errorType,
-            message = LogSanitizer.sanitizeText(errorMessage, 1024),
-            payloadJson = LogSanitizer.sanitizePayloadMap(
-                mapOf(
-                    "scene" to scene,
-                    "error_type" to errorType,
-                    "stack_trace" to stackTrace,
-                ),
-            ),
-            appVersion = appVersion,
-        )
+        internal fun CrashSpoolRecord.toLogEvent(appVersion: String): LogEvent {
+            val resolvedEventName = eventName.takeIf { it.isNotBlank() } ?: "app_crash"
+            val resolvedLevel = when (resolvedEventName) {
+                "handled_exception", "uncaught_bg_crash" -> LogLevel.ERROR
+                else -> LogLevel.FATAL
+            }
+            val resolvedTraceId = traceId?.takeIf { it.isNotBlank() } ?: eventId
+            val payload = buildMap<String, Any?> {
+                put("scene", scene)
+                put("error_type", errorType)
+                put("stack_trace", stackTrace)
+                if (threadName.isNotBlank()) put("thread", threadName)
+                put("is_main_thread", isMainThread)
+                if (methodName.isNotBlank()) put("method_name", methodName)
+            }
+            return LogEvent(
+                eventId = eventId,
+                traceId = resolvedTraceId,
+                spanId = resolvedTraceId,
+                accountScope = accountScope,
+                occurredAt = occurredAt,
+                elapsedMs = elapsedMs,
+                category = LogCategory.CRASH,
+                level = resolvedLevel,
+                eventName = resolvedEventName,
+                outcome = "crashed",
+                errorCode = errorType,
+                message = LogSanitizer.sanitizeText(errorMessage, 1024),
+                payloadJson = LogSanitizer.sanitizePayloadMap(payload),
+                appVersion = appVersion,
+            )
+        }
     }
 }

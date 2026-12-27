@@ -15,13 +15,15 @@ class LogSanitizerTest {
         listOf("https", "://", host, path, "?", query).joinToString("")
 
     @Test
-    fun `only password keys are redacted while diagnostic fields remain intact`() {
+    fun `credential keys are redacted while keeping field names and diagnostic fields`() {
         val json = LogSanitizer.sanitizePayloadMap(
             mapOf(
                 "password" to "my-secret-pw",
                 "password_hash" to "bcrypt-hash",
                 "Authorization" to "Bearer jwt-123",
+                "token" to "tk-abc",
                 "DFID" to "dfid-val",
+                "businessCode" to 20017,
                 "keyword" to "晴天",
                 "source" to "KG",
                 "page" to 1,
@@ -30,24 +32,32 @@ class LogSanitizerTest {
         val obj = JsonParser.parseString(json).asJsonObject
         assertEquals(LogFieldPolicy.REDACTED, obj.get("password").asString)
         assertEquals(LogFieldPolicy.REDACTED, obj.get("password_hash").asString)
-        assertEquals("Bearer jwt-123", obj.get("Authorization").asString)
-        assertEquals("dfid-val", obj.get("DFID").asString)
+        assertEquals(LogFieldPolicy.REDACTED, obj.get("Authorization").asString)
+        assertEquals(LogFieldPolicy.REDACTED, obj.get("token").asString)
+        assertEquals(LogFieldPolicy.REDACTED, obj.get("DFID").asString)
+        assertEquals(20017, obj.get("businessCode").asInt)
         assertEquals("晴天", obj.get("keyword").asString)
         assertEquals("KG", obj.get("source").asString)
         assertEquals(1, obj.get("page").asInt)
         assertFalse(json.contains("my-secret-pw"))
         assertFalse(json.contains("bcrypt-hash"))
+        assertFalse(json.contains("jwt-123"))
+        assertFalse(json.contains("tk-abc"))
+        assertFalse(json.contains("dfid-val"))
     }
 
     @Test
-    fun `url preserves diagnostic query params and only redacts inline password`() {
-        val url = buildTestUrl("gateway.demo.local", "/v2/search/song", "keyword=周杰伦&dfid=abc123&page=2&password=secret_pw")
+    fun `url preserves diagnostic query params and redacts credential params`() {
+        val url = buildTestUrl("gateway.demo.local", "/v2/search/song", "keyword=周杰伦&dfid=abc123&page=2&password=secret_pw&token=tk999")
         val sanitized = LogSanitizer.sanitizeUrl(url)
         assertTrue(sanitized.contains("keyword=周杰伦"))
-        assertTrue(sanitized.contains("dfid=abc123"))
         assertTrue(sanitized.contains("page=2"))
         assertFalse(sanitized.contains("secret_pw"))
+        assertFalse(sanitized.contains("abc123"))
+        assertFalse(sanitized.contains("tk999"))
         assertTrue(sanitized.contains("password=${LogFieldPolicy.REDACTED}"))
+        assertTrue(sanitized.contains("dfid=${LogFieldPolicy.REDACTED}"))
+        assertTrue(sanitized.contains("token=${LogFieldPolicy.REDACTED}"))
     }
 
     @Test
@@ -82,14 +92,18 @@ class LogSanitizerTest {
     }
 
     @Test
-    fun `throwable message and stack trace keep diagnostic details and redact password`() {
+    fun `throwable message and stack trace keep class names and redact credentials`() {
         val url = buildTestUrl("api.demo.local", "/v1/search", "keyword=晴天&page=1")
-        val err = IllegalStateException("Request failed at $url password=my_pw")
+        val err = IllegalStateException("Unexpected token '<' at $url password=my_pw Authorization: Bearer eyJsecret")
         val msg = LogSanitizer.sanitizeThrowableMessage(err)
         val stack = LogSanitizer.sanitizeStackTrace(err)
+        assertTrue(msg.contains("Unexpected token '<'"))
         assertTrue(msg.contains("keyword=晴天"))
         assertTrue(msg.contains("page=1"))
+        assertTrue(msg.contains("Bearer ${LogFieldPolicy.REDACTED}"))
         assertFalse(msg.contains("my_pw"))
+        assertFalse(msg.contains("eyJsecret"))
         assertFalse(stack.contains("my_pw"))
+        assertTrue(stack.contains("IllegalStateException"))
     }
 }
