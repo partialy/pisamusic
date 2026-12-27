@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@android:color/transparent">
+
+    <!-- 顶部固定透明区：单行（左分组滚动锚点胶囊 + 右紧凑 K/Y/Q 分段器） -->
+    <LinearLayout
+        android:id="@+id/rankingTopFilterBar"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="16dp"
+        android:paddingTop="6dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="6dp"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <cn.partialy.pm.ui.widget.PmCapsuleStripView
+            android:id="@+id/rankingAnchorStrip"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:clipToPadding="false"
+            android:paddingEnd="10dp"
+            android:requiresFadingEdge="horizontal"
+            android:visibility="invisible" />
+
+        <!-- 手机端通用下拉切源按钮 -->
+        <LinearLayout
+            android:id="@+id/rankingSourceSelectButton"
+            android:layout_width="wrap_content"
+            android:layout_height="30dp"
+            android:layout_marginStart="6dp"
+            android:background="@drawable/bg_playlist_cat_anchor_inactive"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="10dp"
+            android:paddingEnd="8dp">
+
+            <View
+                android:id="@+id/rankingSourceSelectDot"
+                android:layout_width="6dp"
+                android:layout_height="6dp"
+                android:layout_marginEnd="5dp" />
+
+            <TextView
+                android:id="@+id/rankingSourceSelectLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="@string/ranking_source_kg"
+                android:textColor="@color/playlist_cat_anchor_inactive_text"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <ImageView
+                android:id="@+id/rankingSourceSelectArrow"
+                android:layout_width="15dp"
+                android:layout_height="15dp"
+                android:layout_marginStart="3dp"
+                android:contentDescription="@null"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_chevron_down_24"
+                app:tint="@color/playlist_cat_anchor_inactive_text" />
+        </LinearLayout>
+
+        <!-- 平板宽屏加宽分段器（~150%） -->
+        <cn.partialy.pm.ui.widget.PmSegmentedControl
+            android:id="@+id/rankingSourceSegment"
+            android:layout_width="176dp"
+            android:layout_height="32dp"
+            android:layout_marginStart="8dp"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <cn.partialy.pm.ui.widget.PmBrandSwipeRefreshLayout
+        android:id="@+id/rankingSwipeRefresh"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/rankingTopFilterBar">
+
+        <cn.partialy.pm.ui.widget.PmTopFadingRecyclerView
+            android:id="@+id/rankingRecyclerView"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:paddingStart="0dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="0dp"
+            android:paddingBottom="128dp" />
+    </cn.partialy.pm.ui.widget.PmBrandSwipeRefreshLayout>
+
+    <cn.partialy.pm.ui.widget.PmStateMessageView
+        android:id="@+id/rankingEmptyView"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/ranking_empty"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="@id/rankingSwipeRefresh"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="@id/rankingSwipeRefresh"
+        app:pmStateKind="listEmpty" />
+
+    <cn.partialy.pm.ui.widget.PmPageErrorView
+        android:id="@+id/rankingErrorView"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="@id/rankingSwipeRefresh"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="@id/rankingSwipeRefresh" />
+
+    <cn.partialy.pm.ui.widget.PmLoadingAnimationView
+        android:id="@+id/rankingLoadingView"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="@id/rankingSwipeRefresh"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="@id/rankingSwipeRefresh" />
+
+</androidx.constraintlayout.widget.ConstraintLayout>

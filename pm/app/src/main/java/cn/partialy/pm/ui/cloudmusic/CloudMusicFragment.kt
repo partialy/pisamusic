@@ -31,6 +31,7 @@ import cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics
 import cn.partialy.pm.ui.cloudmusic.submission.CloudMusicSubmissionSection
 import cn.partialy.pm.ui.dialog.SongMoreMenu
 import cn.partialy.pm.ui.dialog.SongMoreMenuDependencies
+import cn.partialy.pm.ui.home.refreshed.HomeRefreshedFragment
 import cn.partialy.pm.ui.home.refreshed.HomeRefreshedTabHost
 import cn.partialy.pm.ui.widget.SongListItemActions
 import cn.partialy.pm.ui.widget.SongListItemBinder
@@ -146,7 +147,7 @@ class CloudMusicFragment : Fragment() {
             }
         }
         binding.cloudMusicScrollView.setOnScrollChangeListener { _, _, scrollY, _, _ ->
-            host.onTabScrolled(1, scrollY)
+            host.onTabScrolled(HomeRefreshedFragment.TAB_CLOUD, scrollY)
         }
     }
 

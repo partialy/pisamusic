@@ -38,7 +38,10 @@ enum class PublicCacheOperation(val policyKey: String, val ttl: Long, val maxAge
     METADATA("metadata", 604800000, 2592000000),
     PLAYLIST_DETAIL("playlistDetail", 86400000, 604800000),
     PLAYLIST_TRACKS("playlistTracks", 43200000, 604800000),
-    FM_CATALOG("fmCatalog", 86400000, 604800000)
+    FM_CATALOG("fmCatalog", 86400000, 604800000),
+    RANKING_FAST("rankingFast", 300000, 86400000),        // 5m / maxAge 24h
+    RANKING_MEDIUM("rankingMedium", 1200000, 86400000),   // 20m / maxAge 24h
+    RANKING_SLOW("rankingSlow", 3600000, 604800000)       // 60m / maxAge 7d
 }
 
 @Singleton
