@@ -527,13 +527,16 @@ internal class PlayerControlsController(
         val lyricActions = if (song.availableForPlayback) {
             val matched = hasLyricMatch(song)
             val isLocal = song.type == SongType.LOCAL
+            val localMode = MusicSourceRuntime.isLocalMode()
             buildList {
-                add(
-                    PlayerActionGrid.Item(
-                        R.drawable.ic_search_24,
-                        if (isLocal || matched) R.string.lyric_match_rematch else R.string.lyric_match_title,
-                    ) { onOpenLyricMatch(song) },
-                )
+                if (!localMode) {
+                    add(
+                        PlayerActionGrid.Item(
+                            R.drawable.ic_search_24,
+                            if (isLocal || matched) R.string.lyric_match_rematch else R.string.lyric_match_title,
+                        ) { onOpenLyricMatch(song) },
+                    )
+                }
                 if (matched) {
                     add(
                         PlayerActionGrid.Item(

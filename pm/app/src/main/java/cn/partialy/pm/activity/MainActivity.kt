@@ -170,7 +170,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
     @javax.inject.Inject lateinit var nfcCoordinator: cn.partialy.pm.nfc.NfcActionCoordinator
 
     private var localModeReason: String? = null
-    private var reconnectInProgress = false
+    private var switchingToLocalMode = false
     private var currentTopLevelDestination = MainTopLevelDestination.HOME
     private var lastNonRoamDestination = MainTopLevelDestination.HOME
     private var topLevelPrewarmScheduled = false
@@ -333,7 +333,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         setIntent(intent)
         applyLocalModeFromIntent(intent)
         if (isLocalMode() && !configManager.isLocalMode()) configManager.enterLocalMode()
-        updateDrawerReconnectButton()
+        updateDrawerSwitchLocalButton()
         handlePendingDiscover(intent)
         handlePendingNavigation(intent)
         handlePendingSettingsAction(intent)
@@ -355,13 +355,11 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
 
     private fun isLocalMode(): Boolean = configManager.isLocalMode() || !localModeReason.isNullOrBlank()
 
-    private fun updateDrawerReconnectButton() {
+    private fun updateDrawerSwitchLocalButton() {
         val drawer = drawerContentBinding ?: return
-        val showReconnect = isLocalMode()
-        val wasVisible = drawer.drawerReconnectButton.isVisible
-        drawer.drawerReconnectButton.isVisible = showReconnect
-        drawer.drawerReconnectButton.isEnabled = !reconnectInProgress
-        if (showReconnect != wasVisible) updateDrawerFooterWidths(drawer)
+        drawer.drawerSwitchLocalButton.isVisible = true
+        drawer.drawerSwitchLocalButton.isEnabled = !switchingToLocalMode
+        updateDrawerFooterWidths(drawer)
     }
 
     private fun updateDrawerFooterWidths(drawer: MainDrawerContentBinding) {
@@ -372,7 +370,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             drawer.drawerSettingsButton,
             drawer.drawerScanButton,
             drawer.drawerFeedbackButton,
-            drawer.drawerReconnectButton,
+            drawer.drawerSwitchLocalButton,
         )
         val preferredWidth = resources.getDimensionPixelSize(R.dimen.main_drawer_footer_action_width)
         val actionWidth = preferredWidth.coerceAtMost(available / actions.count { it.isVisible })
@@ -383,12 +381,12 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         }
     }
 
-    private fun reconnectFromLocalMode() {
-        if (!isLocalMode() || reconnectInProgress || isFinishing || isDestroyed) return
-        reconnectInProgress = true
-        updateDrawerReconnectButton()
-        // 重走现有冷启动，不结束进程或播放器服务；旧 Main 必须退出，避免 SINGLE_TOP 复用本地模式状态。
-        SplashActivity.startReconnect(this)
+    private fun switchToLocalMode() {
+        if (switchingToLocalMode || isFinishing || isDestroyed) return
+        switchingToLocalMode = true
+        drawerContentBinding?.drawerSwitchLocalButton?.isEnabled = false
+        configManager.enterLocalMode()
+        LocalMainActivity.start(this, localModeReason = null)
         finish()
     }
 
@@ -1094,7 +1092,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         startupCoordinator?.onResume()
         drawerQuickActions?.refresh()
         bindDrawerThirdPartyUi()
-        updateDrawerReconnectButton()
+        updateDrawerSwitchLocalButton()
         // 回前台立即按当前时间重算侧栏红点规则（跨小时/天/周/月边界）并同步未读数字角标
         sidebarMenuRepository.recomputeForNow()
         syncImSidebarRedDot(sidebarMenuRepository.state.value, imSessionCoordinator.unreadState.value)
@@ -1233,7 +1231,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         inflated.drawerFeedbackButton.setOnClickListener {
             runDrawerAction { FeedbackActivity.start(this) }
         }
-        inflated.drawerReconnectButton.setOnClickListener { runDrawerAction(::reconnectFromLocalMode) }
+        inflated.drawerSwitchLocalButton.setOnClickListener { runDrawerAction(::switchToLocalMode) }
         inflated.drawerBottomBar.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
             if (right - left != oldRight - oldLeft) updateDrawerFooterWidths(inflated)
         }
@@ -1283,7 +1281,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             )
         }
         drawerContentBinding = inflated
-        updateDrawerReconnectButton()
+        updateDrawerSwitchLocalButton()
         bindDrawerAccountUi()
         bindDrawerThirdPartyUi()
         bindDrawerSleepTimer(sleepTimerManager.state.value)
@@ -1440,7 +1438,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
                         drawerDynamicMenusController?.render(state)
                         syncImSidebarRedDot(state, imSessionCoordinator.unreadState.value)
                         syncNotificationSidebarUnread()
-                        updateDrawerReconnectButton()
+                        updateDrawerSwitchLocalButton()
                     }
                 }
                 launch {

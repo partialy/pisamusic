@@ -756,7 +756,7 @@ class SongCommentsActivity : BaseActivity() {
         private const val DEFAULT_SONG_CARD_HEIGHT_DP = 80f
         private val COMMENT_SOURCES = setOf(SongType.KG, SongType.KGL, SongType.WY, SongType.QQ)
 
-        fun supports(song: SongInfo?) = song?.type in COMMENT_SOURCES
+        fun supports(song: SongInfo?) = !cn.partialy.pm.network.config.MusicSourceRuntime.isLocalMode() && song?.type in COMMENT_SOURCES
 
         fun start(activity: BaseActivity, song: SongInfo) {
             if (!supports(song)) return

@@ -68,7 +68,9 @@ class SettingAboutActivity : BaseActivity() {
 
         bindLocalDefaults()
         setupListeners()
-        loadAboutInfoAsync()
+        if (!configManager.isLocalMode()) {
+            loadAboutInfoAsync()
+        }
     }
 
     override fun onResume() {
@@ -152,6 +154,7 @@ class SettingAboutActivity : BaseActivity() {
 
     private suspend fun ensureAboutInfo(): AboutInfo? {
         aboutInfo?.let { return it }
+        if (configManager.isLocalMode()) return null
         val loading = PmMessage.loading(this)
         return try {
             loadAboutInfoAsync().await()

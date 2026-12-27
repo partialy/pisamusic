@@ -66,7 +66,10 @@ class DiagnosticsSettingsActivity : BaseActivity() {
         band = SettingsBandController(this, rb.root, rb.scrollView, rb.statusBarSpacer)
         rb.toolbar.setTitle(R.string.settings_diagnostics_title)
         rb.toolbar.setNavigationOnClickListener { finish() }
-        rb.btnExportDiagnostics.visibility = View.GONE
+        val localMode = runtimeConfigManager.isLocalMode()
+        rb.reportNowButton.visibility = if (localMode) View.GONE else View.VISIBLE
+        rb.btnExportDiagnostics.visibility = if (localMode) View.VISIBLE else View.GONE
+        rb.btnExportDiagnostics.setOnClickListener { startExportDiagnostics() }
         rb.reportNowButton.setOnClickListener { confirmFaultReport() }
         rb.openLogCenterButton.setOnClickListener { LogCenterActivity.start(this) }
     }
@@ -134,7 +137,9 @@ class DiagnosticsSettingsActivity : BaseActivity() {
         } else {
             getString(R.string.fault_report_last_time, formattedLast)
         }
-        val canSubmit = (stats.pendingCount + stats.pendingTraceCount) > 0 && !submittingFaultReport
+        val localMode = runtimeConfigManager.isLocalMode()
+        rb.reportNowButton.visibility = if (localMode) View.GONE else View.VISIBLE
+        val canSubmit = !localMode && (stats.pendingCount + stats.pendingTraceCount) > 0 && !submittingFaultReport
         rb.faultPendingSubText.setText(
             if (canSubmit) R.string.settings_diag_stat_pending_wait else R.string.settings_diag_stat_pending_done,
         )

@@ -80,6 +80,7 @@ class DataManagementActivity : BaseActivity() {
         rb.btnDeleteAll.setOnClickListener { confirmDeleteAll() }
         rb.btnExportBackup.setOnClickListener { startExport() }
         rb.btnImportBackup.setOnClickListener { startImport() }
+        rb.syncEntry.visibility = if (runtimeConfigManager.isLocalMode()) View.GONE else View.VISIBLE
         rb.syncEntry.setOnClickListener { FavoritesSyncSettingsActivity.start(this) }
         rb.btnQuickSync.setOnClickListener { performQuickSync() }
 
@@ -105,12 +106,14 @@ class DataManagementActivity : BaseActivity() {
     // ==================== 数据概览与云同步状态 ====================
 
     private fun loadDataOverview() {
+        val localMode = runtimeConfigManager.isLocalMode()
+        refreshedBinding?.syncEntry?.visibility = if (localMode) View.GONE else View.VISIBLE
         lifecycleScope.launch {
             val session = AccountSessionStore.read(this@DataManagementActivity)
             val syncState = syncManager.state()
             val (stats, pendingOps) = withContext(Dispatchers.IO) {
                 val s = calculateDataStats()
-                val pending = if (session.loggedIn) {
+                val pending = if (!localMode && session.loggedIn) {
                     SyncOutboxStore(this@DataManagementActivity).listPending(session.user.id).size
                 } else {
                     0
@@ -119,8 +122,10 @@ class DataManagementActivity : BaseActivity() {
             }
 
             bindOverviewNumbers(stats)
-            refreshedBinding?.let { rb ->
-                bindSyncHero(rb, session.loggedIn, syncState, pendingOps)
+            if (!localMode) {
+                refreshedBinding?.let { rb ->
+                    bindSyncHero(rb, session.loggedIn, syncState, pendingOps)
+                }
             }
         }
     }

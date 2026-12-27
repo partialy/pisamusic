@@ -254,7 +254,40 @@ class SplashActivity : AppCompatActivity() {
         configManager.enterLocalMode()
         bootstrapJob?.cancel()
         if (!isFinishing && !isDestroyed) {
-            startMainActivity(localModeReason, skipMinDisplay = skipMinDisplay)
+            startLocalMainActivity(localModeReason, skipMinDisplay = skipMinDisplay)
+        }
+    }
+
+    private fun startLocalMainActivity(
+        localModeReason: String,
+        skipMinDisplay: Boolean = false,
+    ) {
+        if (openingMain) return
+        openingMain = true
+        lifecycleScope.launch {
+            try {
+                loveManager.awaitPreloaded()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                openingMain = false
+                hasNavigated = false
+                showErrorDialog(e.message ?: "收藏数据读取失败")
+                return@launch
+            }
+            if (!skipMinDisplay && ValueAnimator.areAnimatorsEnabled()) {
+                val elapsedMs = SystemClock.elapsedRealtime() - refreshedShownAtElapsedMs
+                val remainingMs = REFRESHED_MIN_DISPLAY_MS - elapsedMs
+                if (remainingMs > 0L) {
+                    delay(remainingMs)
+                }
+            }
+            LocalMainActivity.start(
+                context = this@SplashActivity,
+                localModeReason = localModeReason,
+            )
+            pendingScanLink = null
+            finish()
         }
     }
 

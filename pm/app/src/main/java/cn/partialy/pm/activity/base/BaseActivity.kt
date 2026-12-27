@@ -212,7 +212,7 @@ open class BaseActivity : AppCompatActivity() {
     }
 
     private fun revalidateRestoredRuntimeIfNeeded() {
-        if (this is ServiceInterceptActivity) return
+        if (this is ServiceInterceptActivity || this is cn.partialy.pm.activity.LocalMainActivity) return
         if (runtimeConfigManager.isLocalMode() || runtimeConfigManager.hasFreshBootstrapInProcess()) return
         lifecycleScope.launch {
             val startupData = try {

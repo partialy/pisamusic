@@ -330,6 +330,7 @@
     <string name="drawer_settings">设置</string>
     <string name="drawer_feedback">反馈</string>
     <string name="drawer_reconnect">重连</string>
+    <string name="drawer_switch_local">切换本地</string>
     <string name="drawer_import_playlists">导入歌单</string>
     <string name="drawer_kl_auto">KLAUTO</string>
     <string name="drawer_import_playlists_login_required">登录后可导入歌单</string>

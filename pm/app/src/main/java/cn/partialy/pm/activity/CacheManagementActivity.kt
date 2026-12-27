@@ -143,7 +143,7 @@ class CacheManagementActivity : BaseActivity() {
         localMediaRow.apply {
             title.text = getString(R.string.cache_category_local_media)
             desc.text = "持久化的匹配歌词与封面，不属于普通缓存；清理仅删除所选自动资源，保留手动匹配及原音乐文件。"
-            btnManage.visibility = if (ReleaseFeatures.LOCAL_MEDIA_BATCH_MATCH) View.VISIBLE else View.GONE
+            btnManage.visibility = if (ReleaseFeatures.LOCAL_MEDIA_BATCH_MATCH && !runtimeConfigManager.isLocalMode()) View.VISIBLE else View.GONE
             btnManage.text = "任务"
             btnManage.setOnClickListener { LocalMediaMatchActivity.open(this@CacheManagementActivity) }
             btnClean.setOnClickListener { chooseLocalMediaCleanup() }

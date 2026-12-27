@@ -2709,12 +2709,15 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
             if (song.availableForPlayback) {
                 val matched = lyricsController.hasLyricMatch(song)
                 val isLocal = song.type == SongType.LOCAL
-                add(
-                    PlayerActionGrid.Item(
-                        R.drawable.ic_search_24,
-                        if (isLocal || matched) R.string.lyric_match_rematch else R.string.lyric_match_title,
-                    ) { lyricsController.openLyricMatch(song) },
-                )
+                val localMode = MusicSourceRuntime.isLocalMode()
+                if (!localMode) {
+                    add(
+                        PlayerActionGrid.Item(
+                            R.drawable.ic_search_24,
+                            if (isLocal || matched) R.string.lyric_match_rematch else R.string.lyric_match_title,
+                        ) { lyricsController.openLyricMatch(song) },
+                    )
+                }
                 if (matched) {
                     add(
                         PlayerActionGrid.Item(

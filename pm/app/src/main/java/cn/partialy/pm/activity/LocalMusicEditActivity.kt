@@ -197,7 +197,7 @@ class LocalMusicEditActivity : BaseActivity() {
                     iconRes = R.drawable.ic_add_to_playlist_24,
                     onClick = { addSelectedToPlaylist() },
                 ))
-                if (ReleaseFeatures.LOCAL_MEDIA_BATCH_MATCH) add(PmAnchoredMenuItem(
+                if (ReleaseFeatures.LOCAL_MEDIA_BATCH_MATCH && !runtimeConfigManager.isLocalMode()) add(PmAnchoredMenuItem(
                     title = "批量词图",
                     iconRes = R.drawable.ic_lyric_setting,
                     onClick = { openSelectedMediaMatch() },
