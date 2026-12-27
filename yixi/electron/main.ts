@@ -60,7 +60,6 @@ import { setupShareIpc } from "./ipc/shareIpc";
 import { setupSyncIpc } from "./ipc/syncIpc";
 import { setupMediaCacheIpc } from "./ipc/mediaCacheIpc";
 import { setupImageCacheIpc } from "./ipc/imageCacheIpc";
-import { setupFaultReportIpc } from "./ipc/faultReportIpc";
 import { setupCloudMusicIpc } from "./ipc/cloudMusicIpc";
 import { setupListeningIpc } from "./ipc/listeningIpc";
 import { setupAudioMatchIpc } from "./ipc/audioMatchIpc";
@@ -302,7 +301,6 @@ function setupAppIpc() {
   setupUpdaterIpc(() => mainWindow);
   setupMediaCacheIpc();
   setupImageCacheIpc();
-  setupFaultReportIpc();
   setupCloudMusicIpc();
   setupListeningIpc();
   setupAudioMatchIpc();

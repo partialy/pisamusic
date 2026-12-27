@@ -29,7 +29,6 @@ function policy(force=false){
 }
 function accountScope(){const s=getAccountSession();return s.loggedIn&&s.user?.id?"account:"+createHash("sha256").update(String(s.user.id)).digest("hex"):"guest";}
 export function recordCrashSpool(kind:"main_error"|"renderer_error"){try{let scope="guest";try{scope=accountScope();}catch{}return new CrashSpool(getAppDataPath("crash-spool")).write(kind,scope);}catch{return false;}}
-export function acknowledgeLegacyReport(networkIds:string[],traceIds:string[]){try{if(!repo)return;flush();repo.markUploaded(LEGACY_SCOPE,networkIds);for(const traceId of traceIds)repo.markTraceUploaded(LEGACY_SCOPE,traceId);}catch{}}
 function selectedScope(legacy=false){return legacy===true?LEGACY_SCOPE:accountScope();}
 function actualDiskBytes(){const file=getDatabasePath("client-diagnostics.db");return ["","-wal","-shm"].reduce((n,suffix)=>{try{return n+statSync(file+suffix).size;}catch{return n;}},0);}
 function importLegacy(r: ClientLogRepository) {

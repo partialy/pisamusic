@@ -926,7 +926,7 @@ export const SETTING_REGISTRY: readonly SettingEntry[] = [
   {
     "id": "logs",
     "group": "lab",
-    "title": "诊断日志中心与故障上报",
+    "title": "诊断日志中心",
     "keywords": [
       "换源",
       "调试",

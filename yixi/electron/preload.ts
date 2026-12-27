@@ -829,15 +829,9 @@ const listenTogetherIpc = {
 const debugIpc = {
   isDevelopmentRuntime: () => ipcRenderer.invoke("debug:is-development-runtime"),
   getProcessMetrics: () => ipcRenderer.invoke("debug:process-metrics"),
-  listNetworkErrors: (payload?: { page?: number; pageSize?: number }) =>
-    ipcRenderer.invoke("debug:network-errors:list", cloneIpcPayload(payload)),
-  getNetworkErrorDetail: (id: number) => ipcRenderer.invoke("debug:network-errors:detail", id),
-  exportNetworkErrors: (limit: 10 | 100) =>
-    ipcRenderer.invoke("debug:network-errors:export", limit),
 };
 
-const faultReportIpc = {
-  getFaultReportStats: () => ipcRenderer.invoke("fault-report:stats"),
+const clientLogsIpc = {
   getClientLogStats: (legacy?:boolean) => ipcRenderer.invoke("client-logs:stats",legacy),
   listClientLogs: (query?: import("../src/types/clientLogs").ClientLogQuery) => ipcRenderer.invoke("client-logs:list",cloneIpcPayload(query??{})),
   uploadClientLogs: () => ipcRenderer.invoke("client-logs:upload"),
@@ -846,7 +840,6 @@ const faultReportIpc = {
   getClientLogTrace:(id:string,legacy?:boolean)=>ipcRenderer.invoke("client-logs:trace",id,legacy),
   uploadClientLogTrace:(id:string)=>ipcRenderer.invoke("client-logs:upload-trace",id),
   exportClientLogs: (format?:"json"|"zip",query?:import("../src/types/clientLogs").ClientLogQuery) => ipcRenderer.invoke("client-logs:export",format,cloneIpcPayload(query??{})),
-  submitPendingFaultReport: () => ipcRenderer.invoke("fault-report:submit-pending"),
 };
 
 const cloudMusicIpc = {
@@ -1124,7 +1117,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   ...listenTogetherIpc,
   ...lanLinkIpc,
   ...debugIpc,
-  ...faultReportIpc,
+  ...clientLogsIpc,
   ...cloudMusicIpc,
   ...listeningIpc,
   ...playerControlsIpc,

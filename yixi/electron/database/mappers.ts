@@ -9,10 +9,6 @@ import type {
   FavoriteSongRow,
   LocalSongItem,
   LocalSongRow,
-  NetworkErrorDetailRow,
-  NetworkErrorRecordDetail,
-  NetworkErrorRecordSummary,
-  NetworkErrorSummaryRow,
   PlaylistSnapshot,
   TrackSnapshot,
   UserCloudSongItem,
@@ -22,28 +18,6 @@ import type {
   UserPlaylistTrackItem,
   UserPlaylistTrackRow,
 } from "./types";
-
-export function toNetworkErrorSummary(row: NetworkErrorSummaryRow): NetworkErrorRecordSummary {
-  return {
-    id: row.id,
-    requestScope: row.request_scope,
-    method: row.method,
-    requestPath: row.request_path,
-    httpStatus: row.http_status,
-    businessCode: row.business_code,
-    errorMessage: row.error_message,
-    createdAt: row.created_at,
-  };
-}
-
-export function toNetworkErrorDetail(row: NetworkErrorDetailRow): NetworkErrorRecordDetail {
-  return {
-    ...toNetworkErrorSummary(row),
-    requestUrl: row.request_url,
-    requestParams: parseJson<unknown>(row.request_params_json, null),
-    response: parseJson<unknown>(row.response_json, null),
-  };
-}
 
 export function toDownloadRecord(row: DownloadRecordRow): DownloadRecordItem {
   return {
