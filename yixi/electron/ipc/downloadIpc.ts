@@ -1,4 +1,5 @@
 import { ipcMain } from "electron";
+import { logger } from "../utils/logger";
 import { previewDownloadDelete, deleteDownloads, getDownloadFileDetail, revealDownloadFile, openDownloadDirectory } from "../download/downloadFileService";
 import { repairDownloadFile, repairDownloadFiles } from "../download/downloadRepairService";
 import type { DownloadFileTarget } from "../../src/types/download";
@@ -14,7 +15,7 @@ function taskId(value: unknown) { if (typeof value !== "string" || !/^[a-f0-9-]{
 export function setupDownloadIpc() {
   if (registered) return;
   registered = true;
-  void initializeDownloadService().catch(error => console.error("下载恢复失败",error));
+  void initializeDownloadService().catch(error => logger.error("下载恢复失败", error));
   ipcMain.handle("download:start", (_event, payload: DownloadEnqueueItem) => startDownloadTask(payload));
   ipcMain.handle("download:enqueue", (_event, items: DownloadEnqueueItem[], options?: DownloadEnqueueOptions) => enqueueDownloads(items,options));
   ipcMain.handle("download:tasks", () => listDownloadTasks());

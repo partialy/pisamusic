@@ -1,4 +1,5 @@
 import { beginDiagnostic,withDiagnosticTrace,withDiagnostic } from "../clientLogs/capture";
+import { logger } from "../utils/logger";
 import { diagnosticErrorDetails } from "../clientLogs/searchDetails";
 import { identityRevision } from "../account/accountIdentity";
 import { assertDownloadIdle, stopDownloadFileOperations } from "./downloadOperationGuard";
@@ -293,7 +294,7 @@ function concurrency() {
 function schedule(delay=0) {
   if (!accepting) return;
   if (timer) clearTimeout(timer);
-  timer=setTimeout(() => { timer=undefined; void pump().catch(error => console.error("下载调度失败",error)); },delay);
+  timer=setTimeout(() => { timer=undefined; void pump().catch(error => logger.error("下载调度失败", error)); },delay);
 }
 async function pump() {
   if (scheduling || !accepting) return; scheduling=true;
@@ -306,7 +307,7 @@ async function pump() {
       const run: Active = { controller: new AbortController(), action: null, promise: Promise.resolve() };
       active.set(task.taskId,run);
       run.promise=execute(task,run).finally(() => { active.delete(task.taskId); schedule(); });
-      void run.promise.catch(error => console.error("下载任务检查点失败",error));
+      void run.promise.catch(error => logger.error("下载任务检查点失败", error));
     }
     const next=repo().tasks().filter(item => item.status === "queued" && item.retryAt > Date.now()).sort((a,b)=>a.retryAt-b.retryAt)[0];
     if (next && active.size < concurrency()) schedule(Math.max(1,next.retryAt-Date.now()));
@@ -436,7 +437,7 @@ async function finalize(task: PersistedDownloadTask) {
   try { await finalizeOwned(task); }
   finally { partLease.release(); }
   try { await removeManagedPart(task); task.partPath=""; checkpoint(task); }
-  catch (error) { console.warn("已完成任务临时文件清理失败",error); }
+  catch (error) { logger.warn("已完成任务临时文件清理失败", error); }
 }
 async function finalizeOwned(task: PersistedDownloadTask) {
   const part=managedPartPath(task.taskId);

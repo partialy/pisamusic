@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { logger } from "../utils/logger";
 import { clampDeviceOffsetMs, clampSyncConfig, type LanLinkSyncConfig } from "./protocol";
 
 const KEY = "lan-link-setting";
@@ -91,7 +92,7 @@ export class LanLinkPreferences {
         ...(this.lastClientOffset !== undefined ? { lastClientOffset: this.lastClientOffset } : {}),
       } satisfies SavedSettings);
     } catch (error) {
-      console.warn("内网组播配置保存失败", error);
+      logger.warn("内网组播配置保存失败", error);
     }
   }
 }

@@ -13,6 +13,7 @@ import { ClientLogRepository } from "./repository";
 import { normalizeDiagnosticPolicy,canCapture } from "./policy";
 import { setDiagnosticSink } from "./capture";
 import { chooseLogBatch,acknowledgedIds } from "./batch";
+import { flushAndCloseAppLogFile } from "./appLogFile";
 let repo:ClientLogRepository|undefined,timer:ReturnType<typeof setInterval>|undefined,drainTimer:ReturnType<typeof setTimeout>|undefined;
 let pending:{scope:string;event:ClientLogEvent}[]=[];
 let lastPrune=0,lastRefresh=0,lastAuto=0,stopped=true;
@@ -104,7 +105,7 @@ export function startClientLogs(){
   timer=setInterval(()=>void tick().catch(()=>{}),60000);timer.unref?.();
  }catch{repo=undefined;setDiagnosticSink(undefined);}
 }
-export function stopClientLogs(){stopped=true;if(timer)clearInterval(timer);if(errorTimer)clearTimeout(errorTimer);errorTimer=undefined;timer=undefined;setDiagnosticSink(undefined);flush();try{repo?.close();}catch{}repo=undefined;}
+export function stopClientLogs(){stopped=true;if(timer)clearInterval(timer);if(errorTimer)clearTimeout(errorTimer);errorTimer=undefined;timer=undefined;setDiagnosticSink(undefined);flush();try{repo?.close();}catch{}repo=undefined;flushAndCloseAppLogFile();}
 function scopeSnapshot(){const account=getAccountSession();return {account,scope:accountScope(),attempt:currentAuthAttempt(),logGeneration};}
 function sameScope(s:ReturnType<typeof scopeSnapshot>){return !stopped&&s.logGeneration===logGeneration&&currentAuthAttempt()===s.attempt&&accountScope()===s.scope;}
 export function getClientLogStats(legacy=false):ClientLogStats{
