@@ -86,6 +86,7 @@ type Details = SearchHttpDetails & {
   switched?: unknown;
   legacyLogId?: unknown;
   httpFailure?: HttpFailureInput;
+  serverRequestId?: string;
   responseBody?: string;
   responseBodyTruncated?: boolean;
   cacheKey?: unknown;
@@ -380,6 +381,9 @@ export function createDiagnosticEvent(
     try {
       const url = new URL(request.url);
       networkFields = { method: request.method, host: url.host, path: redactSensitiveText(url.pathname, 256) };
+      if (typeof details.serverRequestId === "string" && /^[A-Za-z0-9_.:-]{6,64}$/.test(details.serverRequestId.trim())) {
+        networkFields.server_request_id = details.serverRequestId.trim();
+      }
       if (outcome === "failed" && details.responseBody) {
         networkFields.response_body = boundedResponseBody(details.responseBody, details.responseBodyTruncated === true);
       }

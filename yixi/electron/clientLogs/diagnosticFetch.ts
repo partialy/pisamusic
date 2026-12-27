@@ -66,6 +66,7 @@ export async function diagnosticFetch(url: string | URL, options: RequestInit = 
   const request = {url: address.toString(), method: options.method ?? "GET"};
   try {
     const response = await fetch(url, options);
+    const serverRequestId = response.headers.get("x-request-id")?.trim() || undefined;
     const type = response.headers.get("content-type") ?? "";
     if (!/^(audio|video|image)\//i.test(type) && !/^(application\/vnd.apple.mpegurl|application\/x-mpegurl)/i.test(type)) {
       if (response.status >= 400) {
@@ -73,11 +74,12 @@ export async function diagnosticFetch(url: string | URL, options: RequestInit = 
         finish("failed", {
           status: response.status,
           httpFailure: request,
+          serverRequestId,
           responseBody: failureBody?.text,
           responseBodyTruncated: failureBody?.truncated,
         });
       } else {
-        finish("ok", {status: response.status, httpFailure: request});
+        finish("ok", {status: response.status, httpFailure: request, serverRequestId});
       }
     }
     return response;
