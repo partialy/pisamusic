@@ -323,4 +323,40 @@ class NetworkLogInterceptorTest {
             dispatcher.shutdown()
         }
     }
+
+    @Test
+    fun `captures server X-Request-Id header and forwards X-PM-Trace-Id on system client`() {
+        val recorded = CopyOnWriteArrayList<LogEvent>()
+        val (logger, dispatcher) = createLogger(recorded)
+        var capturedTraceHeader: String? = null
+        try {
+            val trace = LogTrace.newTrace("sess-req-id")
+            val serverReqId = "11111111-2222-4333-8444-555555555555"
+            val client = OkHttpClient.Builder()
+                .addInterceptor(NetworkLogInterceptor(clientName = "system", loggerProvider = { logger }))
+                .addInterceptor { chain ->
+                    capturedTraceHeader = chain.request().header("X-PM-Trace-Id")
+                    networkResponse(chain.request(), 400, """{"code":400,"msg":"缺少专辑或音频元数据"}""")
+                        .newBuilder()
+                        .header("X-Request-Id", serverReqId)
+                        .build()
+                }
+                .build()
+
+            client.newCall(
+                Request.Builder()
+                    .url(buildUrl("pm.demo.local", "/api/music/v2/kg-lite/song/url"))
+                    .tag(LogTraceTag::class.java, LogTraceTag(trace, LogCategory.NETWORK))
+                    .build(),
+            ).execute().close()
+
+            dispatcher.flush(2000L)
+            assertEquals(trace.traceId, capturedTraceHeader)
+            assertEquals(1, recorded.size)
+            assertTrue(recorded[0].payloadJson.contains(serverReqId))
+            assertTrue(recorded[0].payloadJson.contains("server_request_id"))
+        } finally {
+            dispatcher.shutdown()
+        }
+    }
 }
