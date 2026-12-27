@@ -374,7 +374,6 @@ export const schema = {
             "auto_switch_list": "自动切换播放列表",
             "playback_quality_kg": "酷狗播放音质",
             "playback_quality_wy": "网易云播放音质",
-            "sleep_timer_config": "定时关闭配置",
             "source_policy": "自动换源策略",
             "tuning": "变速变调",
             "download_location": "下载目录",
@@ -446,7 +445,6 @@ export const schema = {
               "auto_switch_list",
               "playback_quality_kg",
               "playback_quality_wy",
-              "sleep_timer_config",
               "source_policy",
               "tuning"
             ],
@@ -527,9 +525,6 @@ export const schema = {
                 "android"
               ],
               "playback_quality_wy": [
-                "android"
-              ],
-              "sleep_timer_config": [
                 "android"
               ],
               "source_policy": [
@@ -670,7 +665,6 @@ export const schema = {
           "options": {
             "play_queue": "播放队列",
             "sleep_timer": "定时关闭",
-            "sleep_timer_settings": "定时关闭预设",
             "theme": "主题",
             "lyric_style": "歌词样式",
             "dynamic_background_settings": "动态背景设置",
@@ -698,7 +692,6 @@ export const schema = {
           "播放与外观": [
             "play_queue",
             "sleep_timer",
-            "sleep_timer_settings",
             "theme",
             "lyric_style",
             "dynamic_background_settings",

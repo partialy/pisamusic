@@ -7,14 +7,19 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 
 /**
- * 客户端日志中心安全展示格式化器：
- * 仅向客户端展示用户可读的事件摘要与状态，隐藏域名、URL、接口路径与原始技术 JSON；
- * 完整诊断数据仍保留在本地库中，并在上报后供管理后台排查查看。
+ * 客户端日志中心安全展示格式化器（仅 Debug 可见）：
+ * - 程序报错（CRASH / 程序告警）：展示线程、报错方法/行号、异常类型、错误消息与完整脱敏调用堆栈；
+ * - 业务/网络日志：严格隐藏域名、URL、IP 与接口路径，仅展示安全摘要字段；详细请求体上报后供管理员排查。
  */
 object LogDisplayFormatter {
 
-    private val urlOrHostRegex = Regex(
-        """(?:https?|file)://[^\s"'<>]+|(?:\b[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+){1,}(?::\d+)?(?:/[^\s"'<>]*)?)""",
+    private val schemeUrlRegex = Regex(
+        """(?:https?|wss?|file|ftp)://[^\s"'<>]+""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val ipv4PortRegex = Regex("""\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?(?:/[^\s"'<>]*)?""")
+    private val domainOrHostRegex = Regex(
+        """\b(?!java\.|javax\.|kotlin\.|kotlinx\.|android\.|androidx\.|cn\.partialy\.|okhttp3\.|okio\.|retrofit2\.|com\.google\.|dalvik\.|sun\.)[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+){1,}(?::\d+)?(?:/[^\s"'<>]*)?""",
         RegexOption.IGNORE_CASE,
     )
     private val apiPathRegex = Regex(
@@ -58,7 +63,11 @@ object LogDisplayFormatter {
         "music_api_route" to "音乐服务调度",
         "network_system" to "系统网络请求",
         "network_gateway" to "音源网络请求",
-        "app_crash" to "应用异常退出",
+        "app_crash" to "应用异常崩溃",
+        "uncaught_main_crash" to "主线程异常",
+        "uncaught_bg_crash" to "后台线程异常",
+        "handled_exception" to "捕获异常",
+        "app_runtime_warn" to "程序告警",
     )
 
     private val outcomeLabels = mapOf(
@@ -68,6 +77,7 @@ object LogDisplayFormatter {
         "queued" to "排队中", "playing" to "播放中", "stopped" to "已停止",
         "unavailable" to "暂不可用", "switched_success" to "换源成功",
         "origin_success" to "原音源成功", "all_failed" to "全部失败", "skipped" to "已跳过",
+        "crashed" to "已拦截", "handled" to "已捕获",
     )
 
     private val failureStageLabels = mapOf(
@@ -75,6 +85,10 @@ object LogDisplayFormatter {
         "http" to "服务响应", "decrypt" to "数据解密", "parse" to "数据解析", "business" to "业务校验",
         "open" to "打开音频流", "read" to "读取音频流", "close" to "关闭音频流",
     )
+
+    fun isProgramError(item: UnifiedLogItem): Boolean =
+        item.category == LogCategory.CRASH ||
+            (item.category == LogCategory.SYSTEM && item.title.lowercase() == "app_runtime_warn")
 
     fun categoryZh(category: LogCategory): String = when (category) {
         LogCategory.PLAYBACK -> "播放"
@@ -84,13 +98,16 @@ object LogDisplayFormatter {
         LogCategory.SOURCE_MATCH -> "换源"
         LogCategory.SYSTEM -> "系统"
         LogCategory.WEBVIEW -> "网页"
-        LogCategory.CRASH -> "崩溃"
+        LogCategory.CRASH -> "代码报错"
     }
 
+    /** 剥离 URL、域名、IP 与接口路径，同时保留 Java/Kotlin 异常类名。 */
     fun stripTechnicalLocation(raw: String?): String {
         if (raw.isNullOrBlank()) return ""
         return raw
-            .replace(urlOrHostRegex, "")
+            .replace(schemeUrlRegex, "")
+            .replace(ipv4PortRegex, "")
+            .replace(domainOrHostRegex, "")
             .replace(apiPathRegex, "")
             .replace(standaloneMethodRegex, "")
             .replace(Regex("""\s*->\s*"""), " ")
@@ -115,7 +132,10 @@ object LogDisplayFormatter {
         val rawTitle = item.title.trim()
         eventLabels[rawTitle.lowercase()]?.let { return it }
         return when {
-            rawTitle.startsWith("crash:") -> "应用异常崩溃"
+            rawTitle.startsWith("crash:") -> {
+                val suffix = rawTitle.removePrefix("crash:").lowercase()
+                eventLabels[suffix] ?: "应用异常崩溃"
+            }
             rawTitle.startsWith("fault:") -> "播放故障记录"
             rawTitle.startsWith("diag:") -> "播放状态诊断"
             rawTitle.startsWith("source_match:") -> {
@@ -133,6 +153,18 @@ object LogDisplayFormatter {
         val json = parseObject(item.detailJson)
         val payload = json?.getAsJsonObjectOrNull("payload")
         val parts = mutableListOf<String>()
+
+        if (isProgramError(item)) {
+            val errType = (payload?.stringOrNull("error_type") ?: json?.stringOrNull("errorType") ?: json?.stringOrNull("errorCode"))
+                ?.substringAfterLast('.')
+            if (!errType.isNullOrBlank()) parts += errType
+            val method = payload?.stringOrNull("method_name") ?: json?.stringOrNull("methodName")
+            if (!method.isNullOrBlank()) parts += method
+            val msg = stripTechnicalLocation(json?.stringOrNull("message") ?: json?.stringOrNull("errorMessage"))
+            if (msg.isNotBlank()) parts += if (msg.length > 72) msg.take(72) + "…" else msg
+            return parts.joinToString(" · ").ifBlank { "已记录堆栈" }
+        }
+
         if (item.kind == UnifiedLogKind.PLAYBACK_SOURCE_TRACE) {
             val origin = json?.stringOrNull("originSource")?.uppercase()
             val actual = json?.stringOrNull("actualSource")?.uppercase()
@@ -144,6 +176,7 @@ object LogDisplayFormatter {
             json?.longOrNull("totalDurationMs")?.let { parts += "${it} ms" }
             return parts.joinToString(" · ").ifBlank { "换源记录" }
         }
+
         val outcome = outcomeLabel(json?.stringOrNull("outcome"))
         if (outcome.isNotBlank()) parts += outcome
         val httpStatus = payload?.intOrNull("status") ?: json?.intOrNull("responseCode")
@@ -154,7 +187,7 @@ object LogDisplayFormatter {
         item.source?.trim()?.takeIf { it.isNotBlank() }?.let { parts += it.uppercase() }
         val durationMs = json?.longOrNull("durationMs") ?: payload?.longOrNull("total_ms")
         if (durationMs != null && durationMs >= 0L) parts += "${durationMs} ms"
-        if (parts.isEmpty()) {
+        if (parts.isEmpty() && item.category != LogCategory.NETWORK) {
             val cleaned = stripTechnicalLocation(item.summary)
             if (cleaned.isNotBlank() && !technicalEventKeyRegex.matches(cleaned)) parts += cleaned
         }
@@ -169,6 +202,25 @@ object LogDisplayFormatter {
         fields += "分类" to categoryZh(item.category)
         fields += "等级" to item.level.wireName
         fields += "时间" to formattedTime
+
+        if (isProgramError(item)) {
+            val thread = payload?.stringOrNull("thread")
+            val isMain = payload?.booleanOrNull("is_main_thread")
+            if (!thread.isNullOrBlank()) {
+                val mainTag = if (isMain == true) "（主线程）" else if (isMain == false) "（后台线程）" else ""
+                fields += "线程" to "$thread$mainTag"
+            }
+            val method = payload?.stringOrNull("method_name") ?: json?.stringOrNull("methodName")
+            if (!method.isNullOrBlank()) fields += "触发位置" to method
+            val errType = payload?.stringOrNull("error_type") ?: json?.stringOrNull("errorType") ?: json?.stringOrNull("errorCode")
+            if (!errType.isNullOrBlank()) fields += "异常类型" to errType
+            val msg = stripTechnicalLocation(json?.stringOrNull("message") ?: json?.stringOrNull("errorMessage"))
+            if (msg.isNotBlank()) fields += "错误信息" to msg
+            item.traceId?.takeIf { it.isNotBlank() }?.let { fields += "关联编号" to it }
+            fields += "上报状态" to if (item.uploaded) "已上报" else "未上报（本地）"
+            return fields
+        }
+
         item.source?.trim()?.takeIf { it.isNotBlank() }?.let { fields += "音源" to it.uppercase() }
         if (item.kind == UnifiedLogKind.PLAYBACK_SOURCE_TRACE) {
             json?.stringOrNull("originSource")?.uppercase()?.let { fields += "原音源" to it }
@@ -202,10 +254,23 @@ object LogDisplayFormatter {
         return fields
     }
 
+    /** 提取程序报错的调用堆栈（仅对 CRASH / 程序告警返回，并剔除其中偶发的 URL）。 */
+    fun extractStackTrace(item: UnifiedLogItem): String? {
+        if (!isProgramError(item)) return null
+        val json = parseObject(item.detailJson) ?: return null
+        val payload = json.getAsJsonObjectOrNull("payload")
+        val raw = payload?.stringOrNull("stack_trace")
+            ?: json.stringOrNull("stackTrace")
+            ?: return null
+        val cleaned = raw.replace(schemeUrlRegex, "[URL]")
+        return cleaned.takeIf { it.isNotBlank() }
+    }
+
     private fun parseObject(raw: String?): JsonObject? =
         if (raw.isNullOrBlank()) null else runCatching { JsonParser.parseString(raw).takeIf { it.isJsonObject }?.asJsonObject }.getOrNull()
     private fun JsonObject.getAsJsonObjectOrNull(key: String): JsonObject? = get(key)?.takeIf { it.isJsonObject }?.asJsonObject
     private fun JsonObject.stringOrNull(key: String): String? = get(key)?.takeIf { it.isJsonPrimitive }?.asString?.trim()?.takeIf { it.isNotBlank() }
     private fun JsonObject.intOrNull(key: String): Int? = get(key)?.takeIf { it.isJsonPrimitive }?.let { runCatching { it.asInt }.getOrNull() }
     private fun JsonObject.longOrNull(key: String): Long? = get(key)?.takeIf { it.isJsonPrimitive }?.let { runCatching { it.asLong }.getOrNull() }
+    private fun JsonObject.booleanOrNull(key: String): Boolean? = get(key)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }?.asBoolean
 }

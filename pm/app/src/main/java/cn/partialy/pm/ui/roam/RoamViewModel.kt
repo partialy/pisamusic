@@ -14,6 +14,7 @@ import cn.partialy.pm.player.PlaybackClockSnapshot
 import cn.partialy.pm.player.history.QueueOriginMetadata
 import cn.partialy.pm.player.songIdentityKey
 import cn.partialy.pm.ui.roam.skin.BuiltinTurntableSkins
+import cn.partialy.pm.ui.roam.skin.RoamLyricPosition
 import cn.partialy.pm.ui.roam.skin.RoamTurntablePrefsRepository
 import cn.partialy.pm.ui.roam.skin.TurntableFxPreset
 import cn.partialy.pm.ui.widget.PmStateKind
@@ -51,6 +52,7 @@ data class RoamUiState(
     val fxMode: TurntableFxPreset = TurntableFxPreset.AUTO,
     val ambientLightEnabled: Boolean = false,
     val vinylTranslucentEnabled: Boolean = true,
+    val lyricPosition: RoamLyricPosition = RoamLyricPosition.BOTTOM,
 )
 
 enum class RoamMessageType {
@@ -178,6 +180,7 @@ class RoamViewModel internal constructor(
             fxMode = prefsRepository.readFxPreset(),
             ambientLightEnabled = prefsRepository.readAmbientLightEnabled(),
             vinylTranslucentEnabled = prefsRepository.readVinylTranslucentEnabled(),
+            lyricPosition = prefsRepository.readLyricPosition(),
         ),
     )
     val uiState: StateFlow<RoamUiState> = _uiState.asStateFlow()
@@ -360,6 +363,11 @@ class RoamViewModel internal constructor(
     fun setVinylTranslucentEnabled(enabled: Boolean) {
         val saved = prefsRepository.writeVinylTranslucentEnabled(enabled)
         _uiState.update { it.copy(vinylTranslucentEnabled = saved) }
+    }
+
+    fun setLyricPosition(position: RoamLyricPosition) {
+        val saved = prefsRepository.writeLyricPosition(position)
+        _uiState.update { it.copy(lyricPosition = saved) }
     }
 
     fun togglePlayPause() {

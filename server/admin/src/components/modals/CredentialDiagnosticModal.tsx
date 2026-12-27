@@ -14,6 +14,7 @@ import {
 } from "../../api/musicCredentials";
 import { MODAL_BODY_SCROLL_CLASS, MODAL_WIDTH } from "../../constants/theme";
 import { ModalTitle } from "../ui/ModalTitle";
+import VipDetailTable, { formatBeijingTime } from "../musicCredentials/VipDetailTable";
 
 const labels: Record<CredentialDiagnosticResult["status"], { text: string; color: string }> = {
   valid: { text: "有效", color: "success" },
@@ -112,7 +113,7 @@ export function CredentialDiagnosticModal({ row, onClose }: { row: CredentialRow
         {error && <Alert type="error" showIcon message={error} />}
         {loading ? <Skeleton active paragraph={{ rows: 2 }} /> : result ? (
           <Descriptions size="small" column={1} bordered title="上次检测结果">
-            <Descriptions.Item label="检测时间">{new Date(result.checkedAt).toLocaleString("zh-CN", { hour12: false })}</Descriptions.Item>
+            <Descriptions.Item label="检测时间">{formatBeijingTime(result.checkedAt)}</Descriptions.Item>
             <Descriptions.Item label="检测项目">{result.mode === "login" ? "登录状态" : "用户信息"}</Descriptions.Item>
             <Descriptions.Item label="结果"><Tag color={labels[result.status].color}>{labels[result.status].text}</Tag>{result.message}</Descriptions.Item>
             {result.httpStatus !== undefined && <Descriptions.Item label="上游状态码">{result.httpStatus}</Descriptions.Item>}
@@ -124,6 +125,7 @@ export function CredentialDiagnosticModal({ row, onClose }: { row: CredentialRow
                   {profile.avatarUrl ? <Avatar icon={<UserOutlined />} src={<img alt="账号头像" referrerPolicy="no-referrer" src={profile.avatarUrl} />} /> : "未获取"}
                 </Descriptions.Item>
                 <Descriptions.Item label="音乐会员">{profile.isVip === null ? "未确认" : profile.isVip ? "VIP" : "非 VIP"}</Descriptions.Item>
+                <Descriptions.Item label="VIP 明细"><VipDetailTable items={profile.vipDetails} /></Descriptions.Item>
               </>
             )}
           </Descriptions>
@@ -153,7 +155,6 @@ export function CredentialDiagnosticModal({ row, onClose }: { row: CredentialRow
             ) : raw.steps.length ? (
               <Collapse
                 key={checkedAt}
-                defaultActiveKey={raw.steps.flatMap((step, index) => !step.response || step.response.status >= 400 ? [String(index)] : [])}
                 items={raw.steps.map((step, index) => ({
                   key: String(index),
                   label: <span className="break-all">{step.path} · {step.response ? `HTTP ${step.response.status}` : "未收到响应"}</span>,

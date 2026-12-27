@@ -3,6 +3,7 @@ package cn.partialy.pm.ui.banner
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Outline
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.view.MotionEvent
 import android.view.VelocityTracker
@@ -12,6 +13,8 @@ import android.view.ViewOutlineProvider
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.TextView
+import androidx.core.content.ContextCompat
+import androidx.core.view.isVisible
 import cn.partialy.pm.R
 import cn.partialy.pm.ui.widget.PmFeatheredGlassView
 import kotlin.math.abs
@@ -23,6 +26,7 @@ internal interface PmBannerCard {
     var onTouching: ((Boolean) -> Unit)?
     fun bind(value: BannerSpec, clickable: Boolean)
     fun bindBackdrop(source: FrameLayout, exclude: View)
+    fun setOverlayMode(enabled: Boolean)
     fun syncSamplingPosition()
     fun setSamplingEnabled(enabled: Boolean)
     fun release()
@@ -38,6 +42,15 @@ internal class PmNotificationBannerView(context: Context) : FrameLayout(context)
             outline.alpha = 1f
         }
     }
+    private val strokeOverlay = View(context).apply {
+        isClickable = false
+        isFocusable = false
+        isVisible = false
+        background = GradientDrawable().apply {
+            cornerRadius = corner
+            setStroke(dp(1), ContextCompat.getColor(context, R.color.im_banner_stroke))
+        }
+    }
     private val card = object : FrameLayout(context) {
         // 磨砂是背景，不得参与 wrap_content 高度计算。
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -47,10 +60,10 @@ internal class PmNotificationBannerView(context: Context) : FrameLayout(context)
                 resolveSize(foreground.measuredWidth, widthMeasureSpec),
                 resolveSize(foreground.measuredHeight, heightMeasureSpec),
             )
-            getChildAt(0).measure(
-                MeasureSpec.makeMeasureSpec(measuredWidth, MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(measuredHeight, MeasureSpec.EXACTLY),
-            )
+            val wSpec = MeasureSpec.makeMeasureSpec(measuredWidth, MeasureSpec.EXACTLY)
+            val hSpec = MeasureSpec.makeMeasureSpec(measuredHeight, MeasureSpec.EXACTLY)
+            getChildAt(0).measure(wSpec, hSpec)
+            getChildAt(2).measure(wSpec, hSpec)
         }
     }.apply {
         outlineProvider = roundedOutline
@@ -61,6 +74,7 @@ internal class PmNotificationBannerView(context: Context) : FrameLayout(context)
     private val title = content.findViewById<TextView>(R.id.bannerTitle)
     private val body = content.findViewById<TextView>(R.id.bannerContent)
     private val badge = content.findViewById<TextView>(R.id.bannerBadge)
+    private var overlayMode = false
     private var spec: BannerSpec? = null
     override var onActivate: (() -> Unit)? = null
     override var onSwipe: (() -> Unit)? = null
@@ -87,6 +101,7 @@ internal class PmNotificationBannerView(context: Context) : FrameLayout(context)
         }
         card.addView(glass, LayoutParams(-1, -1))
         card.addView(content, LayoutParams(-1, -2))
+        card.addView(strokeOverlay, LayoutParams(-1, -1))
         isFocusable = true
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
         accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
@@ -104,8 +119,27 @@ internal class PmNotificationBannerView(context: Context) : FrameLayout(context)
     }
 
     override fun bindBackdrop(source: FrameLayout, exclude: View) {
+        if (overlayMode) return
         glass.bindBackdropSource(source, exclude)
         glass.notifyBackdropChanged()
+    }
+
+    override fun setOverlayMode(enabled: Boolean) {
+        overlayMode = enabled
+        if (enabled) {
+            glass.bindBackdropSource(null)
+            glass.liquidGlassEnabled = false
+            glass.frostedGlassEnabled = false
+            glass.setSurfaceColors(
+                ContextCompat.getColor(context, R.color.im_banner_glass_tint),
+                ContextCompat.getColor(context, R.color.im_banner_fallback_bg),
+            )
+            strokeOverlay.isVisible = true
+        } else {
+            glass.liquidGlassEnabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+            glass.frostedGlassEnabled = true
+            strokeOverlay.isVisible = false
+        }
     }
 
     override fun syncSamplingPosition() {
@@ -113,6 +147,7 @@ internal class PmNotificationBannerView(context: Context) : FrameLayout(context)
     }
 
     override fun setSamplingEnabled(enabled: Boolean) {
+        if (overlayMode) return
         glass.liquidGlassEnabled = enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
         glass.frostedGlassEnabled = enabled
         if (enabled) glass.notifyBackdropChanged()

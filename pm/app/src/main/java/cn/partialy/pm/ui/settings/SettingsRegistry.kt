@@ -73,7 +73,6 @@ internal object SettingsRegistry {
         item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, PlaybackSettingsControls.AUTO_NEXT_NO_SOURCE, R.string.settings_auto_next_no_source, summary = R.string.settings_auto_next_no_source_summary, aliases = "无源 换源 自动下一曲")
         item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, PlaybackSettingsControls.AUDIO_COEXISTENCE, R.string.settings_audio_coexistence, aliases = "音频焦点 混音")
         item(PlayerSettingsActivity::class.java, R.string.settings_player_title, "player_appearance", R.string.settings_player_appearance_title, aliases = "播放器主题 播放页皮肤 背景 黑胶 按钮 动态流光 气泡水 星球 冬日")
-        item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, "sleep_timer_config", R.string.settings_sleep_timer_config, aliases = "睡眠 定时 停止")
         item(DownloadSettingsActivity::class.java, R.string.settings_download_title, "folder_access", R.string.settings_folder_access_title, summary = if (DownloadStorageRollout.enabled) R.string.download_storage_legacy_permission_summary else R.string.settings_folder_access_summary)
         if (DownloadStorageRollout.enabled) item(DownloadSettingsActivity::class.java, R.string.settings_download_title, "storage_mode", R.string.download_storage_mode, summary = R.string.download_storage_mode_summary)
         item(DownloadSettingsActivity::class.java, R.string.settings_download_title, "download_location", R.string.download_location, aliases = "保存路径 目录 文件夹")

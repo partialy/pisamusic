@@ -98,17 +98,23 @@ internal class ImSystemNotifier(context: Context) {
         conversationUnreadCount: Int,
         totalUnreadCount: Int,
         config: ImSystemNotificationConfig,
+        forceStatusBarOnly: Boolean = false,
     ): Boolean {
         if (!config.enabled || conversationId.isBlank() || !canPostNotifications()) return false
 
-        val channelId = resolveChannelId(config)
+        val effectiveConfig = if (forceStatusBarOnly) {
+            config.copy(style = ImSystemNotificationStyle.STATUS_BAR)
+        } else {
+            config
+        }
+        val channelId = resolveChannelId(effectiveConfig)
         val notifyId = notificationIdFor(conversationId)
-        val isHeadsUp = ImSystemNotificationStyle.normalize(config.style) == ImSystemNotificationStyle.HEADS_UP
+        val isHeadsUp = ImSystemNotificationStyle.normalize(effectiveConfig.style) == ImSystemNotificationStyle.HEADS_UP
         val (title, body) = buildNotificationText(
             peerDisplayName = peerDisplayName,
             preview = preview,
             conversationUnread = conversationUnreadCount,
-            hideContent = config.hideContent,
+            hideContent = effectiveConfig.hideContent,
         )
 
         val chatIntent = Intent(app, ImChatActivity::class.java).apply {

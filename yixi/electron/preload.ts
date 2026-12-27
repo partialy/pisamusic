@@ -33,9 +33,15 @@ function on(channel: string, callback: (...args: any[]) => void): Unsubscribe {
   return () => ipcRenderer.removeListener(channel, listener);
 }
 
-function cloneIpcPayload<T>(payload: T): T {
+function cloneIpcPayload<T>(payload: T, channel?: string): T {
   if (payload === undefined || payload === null) return payload;
-  return JSON.parse(JSON.stringify(payload));
+  try {
+    return JSON.parse(JSON.stringify(payload));
+  } catch (error) {
+    const suffix = channel ? ` (channel=${channel})` : "";
+    const msg = error instanceof Error ? error.message : String(error);
+    throw new Error(`IPC payload serialize failed${suffix}: ${msg}`);
+  }
 }
 
 const windowIpc = {
@@ -99,8 +105,14 @@ const updaterIpc = {
 
 const logIpc = {
   log: (message: unknown) => ipcRenderer.invoke("app:log", message),
-  reportError: (error: unknown, context?: Record<string, unknown>) =>
-    ipcRenderer.invoke("app:log-error", normalizeError(error, context)),
+  reportError: (error: unknown, context?: Record<string, unknown>) => {
+    try {
+      ipcRenderer.send("app:log-error", normalizeError(error, context));
+      return Promise.resolve(true);
+    } catch {
+      return Promise.resolve(false);
+    }
+  },
   getLogs: (date?: Date | string) => ipcRenderer.invoke("logs:list", date),
   getRecentLogs: (limit?: number) => ipcRenderer.invoke("logs:recent", limit),
   exportRecentLog: () => ipcRenderer.invoke("logs:export"),
@@ -729,33 +741,62 @@ const downloadApiIpc = {
 };
 
 function normalizeError(error: unknown, context?: Record<string, unknown>) {
+  const safeContext = context ? safeCloneForLog(context) : undefined;
   const fallback = String(error);
   if (error instanceof Error) {
     return {
       name: error.name,
       message: error.message,
       stack: error.stack,
-      context,
+      context: safeContext,
       time: new Date().toISOString(),
     };
   }
   if (typeof error === "object" && error !== null) {
     const value = error as Record<string, unknown>;
+    // 已是结构化 RendererErrorReportPayload 时完整透传所有定位字段
+    const mergedContext =
+      value.context && typeof value.context === "object" && !Array.isArray(value.context)
+        ? safeCloneForLog({ ...(value.context as Record<string, unknown>), ...(safeContext ?? {}) })
+        : safeContext;
     return {
+      ...(typeof value.process === "string" ? { process: value.process } : {}),
+      ...(typeof value.event === "string" ? { event: value.event } : {}),
+      ...(typeof value.level === "string" ? { level: value.level } : {}),
       name: String(value.name || "Error"),
       message: String(value.message || fallback),
-      stack: String(value.stack || ""),
-      context,
-      time: new Date().toISOString(),
+      stack: typeof value.stack === "string" ? value.stack : "",
+      ...(typeof value.code === "string" || typeof value.code === "number" ? { code: value.code } : {}),
+      ...(typeof value.status === "number" ? { status: value.status } : {}),
+      ...(value.cause && typeof value.cause === "object" ? { cause: safeCloneForLog(value.cause) } : {}),
+      ...(typeof value.ipcMethod === "string" ? { ipcMethod: value.ipcMethod } : {}),
+      ...(typeof value.ipcChannel === "string" ? { ipcChannel: value.ipcChannel } : {}),
+      ...(Array.isArray(value.uncloneableArgs) ? { uncloneableArgs: safeCloneForLog(value.uncloneableArgs) } : {}),
+      ...(typeof value.route === "string" ? { route: value.route } : {}),
+      ...(typeof value.component === "string" ? { component: value.component } : {}),
+      ...(typeof value.vueInfo === "string" ? { vueInfo: value.vueInfo } : {}),
+      ...(typeof value.filename === "string" ? { filename: value.filename } : {}),
+      ...(typeof value.lineno === "number" ? { lineno: value.lineno } : {}),
+      ...(typeof value.colno === "number" ? { colno: value.colno } : {}),
+      context: mergedContext,
+      time: typeof value.time === "string" ? value.time : new Date().toISOString(),
     };
   }
   return {
     name: "Error",
     message: fallback,
     stack: "",
-    context,
+    context: safeContext,
     time: new Date().toISOString(),
   };
+}
+
+function safeCloneForLog<T>(value: T): T | undefined {
+  try {
+    return JSON.parse(JSON.stringify(value));
+  } catch {
+    return undefined;
+  }
 }
 
 const utilsIpc = {
@@ -788,15 +829,9 @@ const listenTogetherIpc = {
 const debugIpc = {
   isDevelopmentRuntime: () => ipcRenderer.invoke("debug:is-development-runtime"),
   getProcessMetrics: () => ipcRenderer.invoke("debug:process-metrics"),
-  listNetworkErrors: (payload?: { page?: number; pageSize?: number }) =>
-    ipcRenderer.invoke("debug:network-errors:list", cloneIpcPayload(payload)),
-  getNetworkErrorDetail: (id: number) => ipcRenderer.invoke("debug:network-errors:detail", id),
-  exportNetworkErrors: (limit: 10 | 100) =>
-    ipcRenderer.invoke("debug:network-errors:export", limit),
 };
 
-const faultReportIpc = {
-  getFaultReportStats: () => ipcRenderer.invoke("fault-report:stats"),
+const clientLogsIpc = {
   getClientLogStats: (legacy?:boolean) => ipcRenderer.invoke("client-logs:stats",legacy),
   listClientLogs: (query?: import("../src/types/clientLogs").ClientLogQuery) => ipcRenderer.invoke("client-logs:list",cloneIpcPayload(query??{})),
   uploadClientLogs: () => ipcRenderer.invoke("client-logs:upload"),
@@ -805,7 +840,6 @@ const faultReportIpc = {
   getClientLogTrace:(id:string,legacy?:boolean)=>ipcRenderer.invoke("client-logs:trace",id,legacy),
   uploadClientLogTrace:(id:string)=>ipcRenderer.invoke("client-logs:upload-trace",id),
   exportClientLogs: (format?:"json"|"zip",query?:import("../src/types/clientLogs").ClientLogQuery) => ipcRenderer.invoke("client-logs:export",format,cloneIpcPayload(query??{})),
-  submitPendingFaultReport: () => ipcRenderer.invoke("fault-report:submit-pending"),
 };
 
 const cloudMusicIpc = {
@@ -1118,7 +1152,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   ...listenTogetherIpc,
   ...lanLinkIpc,
   ...debugIpc,
-  ...faultReportIpc,
+  ...clientLogsIpc,
   ...cloudMusicIpc,
   ...listeningIpc,
   ...playerControlsIpc,

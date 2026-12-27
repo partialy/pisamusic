@@ -45,11 +45,30 @@ function isResponseEnvelope(value: unknown): value is { req: unknown; res: unkno
   const keys = Object.keys(value);
   return keys.length === 2 && keys.includes("req") && keys.includes("res");
 }
-function boundedResponseEnvelope(body: unknown, req?: string): string {
-  if (req === undefined) return boundedJson(body);
-  const json = JSON.stringify({ req, res: body });
+export type LinkResponseCaptureMeta = {
+  method?: string;
+  params?: unknown;
+  upstreamStatus?: number | null;
+  upstreamRequestId?: string | null;
+  clientInput?: unknown;
+};
+
+function boundedResponseEnvelope(body: unknown, req?: string, meta?: LinkResponseCaptureMeta): string {
+  const hasMeta = Boolean(
+    meta && (meta.method || meta.params !== undefined || meta.upstreamStatus != null || meta.upstreamRequestId || meta.clientInput !== undefined),
+  );
+  if (req === undefined && !hasMeta) return boundedJson(body);
+  const envelope: Record<string, unknown> = {};
+  if (req !== undefined) envelope.req = req;
+  if (meta?.method) envelope.method = meta.method;
+  if (meta?.params !== undefined) envelope.params = meta.params;
+  if (meta?.upstreamStatus != null) envelope.upstreamStatus = meta.upstreamStatus;
+  if (meta?.upstreamRequestId) envelope.upstreamRequestId = meta.upstreamRequestId;
+  if (meta?.clientInput !== undefined) envelope.clientInput = meta.clientInput;
+  envelope.res = body;
+  const json = JSON.stringify(envelope);
   if (Buffer.byteLength(json, "utf8") <= MAX_JSON) return json;
-  return boundedJson({ req, res: { truncated: true, reason: "超过日志存储上限" } });
+  return boundedJson({ ...envelope, res: { truncated: true, reason: "超过日志存储上限" } });
 }
 export function sanitizeStoredResponseJson(raw: string | null): string | null {
   return raw ?? null;
@@ -82,10 +101,12 @@ export class LinkOperationTrace {
     if (this.cacheHitNoCredential) return "no";
     return null;
   }
-  captureResponse(body: unknown, req?: string) { this.response=boundedResponseEnvelope(body, req); }
+  captureResponse(body: unknown, req?: string, meta?: LinkResponseCaptureMeta) {
+    this.response = boundedResponseEnvelope(body, req, meta);
+  }
 }
 export class MusicLinkTrace {
-  readonly id = randomUUID();
+  readonly id: string;
   readonly row: LinkLogRow;
   private events: LinkTraceEvent[] = [];
   private truncated = false;
@@ -94,11 +115,16 @@ export class MusicLinkTrace {
   private release: (()=>void) | undefined;
   private stage = "request";
   private failureCode: string | null = null;
-  constructor(source: unknown, purpose: string, ip: string, deviceKind: string | null = null) {
+  private clientInput: unknown = undefined;
+  constructor(source: unknown, purpose: string, ip: string, deviceKind: string | null = null, id?: string) {
+    this.id = id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) ? id : randomUUID();
     this.row={id:this.id,created_at:Date.now(),completed_at:null,duration_ms:null,user_id:null,device_id:null,
       device_kind:deviceKind,client_ip:safeLogText(ip,128),source:safeLogId(source,32),song_id:null,purpose,
       requested_quality:null,effective_quality:null,cache_status:null,cache_hit:null,cache_key:null,operation_id:null,status:"processing",
       http_status:null,error_stage:null,error_code:null,error_message:null,media_url:null,trace_json:null,response_json:null,credential_id:null};
+  }
+  setClientInput(input: unknown) {
+    this.clientInput = input;
   }
   async begin() {
     this.release=trackBusinessRequest(); activeLogIds.add(this.id);
@@ -165,7 +191,9 @@ export class MusicLinkTrace {
       this.truncated ||= Boolean(decoded.truncated);
     }catch {}
   }
-  captureResponse(body: unknown, req?: string) { this.row.response_json=boundedResponseEnvelope(body, req); }
+  captureResponse(body: unknown, req?: string, meta?: LinkResponseCaptureMeta) {
+    this.row.response_json = boundedResponseEnvelope(body, req, meta);
+  }
   error(error: unknown) {
     this.row.error_message=error instanceof Error ? safeLogText(error.message) : safeLogText(String(error)) ?? "取链处理异常";
     this.row.error_stage=this.stage;
@@ -181,6 +209,22 @@ export class MusicLinkTrace {
       this.row.error_stage??=this.stage; this.row.error_code??=this.failureCode;
       this.row.error_message??=safeLogText(message??"取链未成功");
     } else { this.row.error_stage=null; this.row.error_code=null; this.row.error_message=null; }
+    if (this.clientInput !== undefined) {
+      if (!this.row.response_json) {
+        this.row.response_json = boundedResponseEnvelope(null, undefined, { clientInput: this.clientInput });
+      } else {
+        try {
+          const parsed = JSON.parse(this.row.response_json);
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed) && parsed.clientInput === undefined) {
+            const merged = { ...parsed, clientInput: this.clientInput };
+            const json = JSON.stringify(merged);
+            if (Buffer.byteLength(json, "utf8") <= MAX_JSON) this.row.response_json = json;
+          }
+        } catch {
+          // 保留原 response_json
+        }
+      }
+    }
     this.add("finish",{status,httpStatus,durationMs:this.row.duration_ms});
     this.row.trace_json=boundedJson({events:this.events,truncated:this.truncated});
     try { if (this.inserted) await finishMusicLinkLog(this.row); } catch { writeFailed(); } finally { activeLogIds.delete(this.id); this.release?.(); }

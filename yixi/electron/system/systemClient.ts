@@ -58,7 +58,6 @@ import {
   registerTrustedH5OriginsFromAnnouncements,
   registerTrustedH5OriginsFromSidebarMenu,
 } from "../webHost/webHostService";
-import type { FaultReportRequest, FaultReportSubmitData } from "../faultReport/types";
 
 const DEFAULT_GATEWAY_SIGN: GatewaySignConfig = {
   secret: "partialypartialypartialypartialy",
@@ -756,84 +755,6 @@ export async function submitFeedback(payload: FeedbackPayload) {
       feedback_type: payload.feedback_type, description: payload.description, remark: payload.remark,
       device: JSON.stringify(payload.device ?? {}), imageSessionIds,
     },
-  });
-  return unwrapResponse(response);
-}
-
-export async function submitDesktopFaultReport(body: FaultReportRequest) {
-  const session = getAccountSession();
-  const response = await requestSystem<FaultReportSubmitData>("/api/fault-reports", {
-    method: "POST",
-    token: session.loggedIn ? session.token : undefined,
-    body,
-    recordFailure: false,
-  });
-  return unwrapResponse(response);
-}
-
-export type PlaybackSourceTraceUploadRequest = {
-  environment: {
-    platform: "desktop";
-    deviceId?: string | null;
-    appVersion: string;
-    appVersionCode: number;
-    osVersion: string;
-    deviceModel: string;
-    networkType: string;
-  };
-  traces: Array<{
-    traceId: string;
-    occurredAt: number;
-    triggerReason: string;
-    policyRevision: number;
-    policyMode: string;
-    enteredFallback: boolean;
-    skipReason: string | null;
-    tryOrder: string;
-    originSource: string;
-    originSongId: string;
-    originTitle: string;
-    originArtist: string;
-    originDurationSec: number | null;
-    originInfoJson: string;
-    kwInfoJson: string | null;
-    wyInfoJson: string | null;
-    qqInfoJson: string | null;
-    kgInfoJson: string | null;
-    extraSourcesJson: string | null;
-    finalOutcome: string;
-    actualSource: string | null;
-    actualSongId: string | null;
-    actualQualityKey: string | null;
-    isSwitched: boolean;
-    fromMatchCache: boolean;
-    fromPhysicalCache: boolean;
-    failedStage: string | null;
-    errorSummary: string | null;
-    totalDurationMs: number;
-    timelineJson: string;
-  }>;
-};
-
-export type PlaybackSourceTraceUploadResult = {
-  receivedCount: number;
-  acceptedCount: number;
-  duplicateCount: number;
-  acceptedTraceIds: string[];
-};
-
-export async function submitPlaybackSourceTraces(
-  body: PlaybackSourceTraceUploadRequest,
-  deviceId?: string | null,
-) {
-  const session = getAccountSession();
-  const resolvedDeviceId = deviceId?.trim() || getDesktopDeviceClientId();
-  const response = await requestSystem<PlaybackSourceTraceUploadResult>("/api/playback-source-traces", {
-    method: "POST",
-    token: session.loggedIn ? session.token : undefined,
-    headers: resolvedDeviceId ? { "x-pm-device-id": resolvedDeviceId } : undefined,
-    body,
-    recordFailure: false,
   });
   return unwrapResponse(response);
 }

@@ -8,8 +8,6 @@ import { normalizeLimit, parseJson, stringifyJson } from "./json";
 import {
   toDownloadRecord,
   toLocalSong,
-  toNetworkErrorDetail,
-  toNetworkErrorSummary,
   toUserCloudSong,
 } from "./mappers";
 import {
@@ -18,7 +16,6 @@ import {
   toStringValue,
 } from "./normalizers";
 import { migrateDatabase } from "./schema";
-import { sanitizeNetworkErrorInput } from "../faultReport/sanitizer";
 import { ListeningStore } from "../listening/listeningStore";
 import { PlaybackSourceTraceRepository } from "./playbackSourceTraceRepository";
 import { LocalLyricMatchRepository } from "./localLyricMatchRepository";
@@ -32,13 +29,6 @@ import type {
   LocalLibraryScanMetaRow,
   LocalSongItem,
   LocalSongRow,
-  NetworkErrorDetailRow,
-  NetworkErrorRecordInput,
-  NetworkErrorRecordDetail,
-  NetworkErrorRecordPage,
-  DesktopFaultReportStats,
-  PendingNetworkErrorRecord,
-  NetworkErrorSummaryRow,
   PlayHistoryItem,
   PlayHistoryRow,
   PlaylistSnapshot,
@@ -65,12 +55,6 @@ export type {
   FavoriteSongItem,
   LocalLibraryScanMeta,
   LocalSongItem,
-  NetworkErrorRecordDetail,
-  NetworkErrorRecordInput,
-  NetworkErrorRecordPage,
-  NetworkErrorRecordSummary,
-  DesktopFaultReportStats,
-  PendingNetworkErrorRecord,
   PlayHistoryItem,
   PlaylistSnapshot,
   PlaylistSource,
@@ -604,157 +588,9 @@ export class AppDatabase {
     return true;
   }
 
-  addNetworkErrorRecord(input: NetworkErrorRecordInput) {
-    const now = new Date().toISOString();
-    const clientLogId = randomUUID();
-    const sanitized = sanitizeNetworkErrorInput(input);
-    this.db
-      .prepare(
-        `INSERT INTO network_error_records (
-           client_log_id, request_scope, method, request_url, request_path, request_params_json,
-           http_status, business_code, response_json, error_message, created_at, is_uploaded, uploaded_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL)`
-      )
-      .run(
-        clientLogId,
-        sanitized.requestScope,
-        sanitized.method,
-        sanitized.requestUrl,
-        sanitized.requestPath,
-        stringifyJson(sanitized.requestParams ?? null),
-        sanitized.httpStatus ?? null,
-        sanitized.businessCode === undefined || sanitized.businessCode === null ? null : String(sanitized.businessCode),
-        stringifyJson(sanitized.response ?? null),
-        sanitized.errorMessage,
-        now
-      );
-
-    this.db.prepare(
-      `DELETE FROM network_error_records
-       WHERE id NOT IN (
-         SELECT id
-         FROM network_error_records
-         ORDER BY created_at DESC, id DESC
-         LIMIT 1000
-       )`
-    ).run();
-    return clientLogId;
-  }
-
-  getNetworkErrorFaultStats(): DesktopFaultReportStats {
-    const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
-    const row = this.db
-      .prepare(
-        `SELECT
-           COUNT(*) AS total_count,
-           SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS recent_count,
-           SUM(CASE WHEN is_uploaded = 0 THEN 1 ELSE 0 END) AS pending_count,
-           MAX(created_at) AS latest_at,
-           MAX(uploaded_at) AS last_reported_at
-         FROM network_error_records`
-      )
-      .get(cutoff) as {
-        total_count: number;
-        recent_count: number | null;
-        pending_count: number | null;
-        latest_at: string | null;
-        last_reported_at: string | null;
-      };
-    return {
-      totalCount: Number(row.total_count) || 0,
-      recentSevenDaysCount: Number(row.recent_count) || 0,
-      pendingCount: Number(row.pending_count) || 0,
-      latestOccurredAt: toTimestamp(row.latest_at),
-      lastReportedAt: toTimestamp(row.last_reported_at),
-    };
-  }
-
   listLegacyNetworkSummaries(){
     const rows=this.db.prepare("SELECT client_log_id,request_scope,http_status,created_at,is_uploaded FROM network_error_records ORDER BY id ASC LIMIT 1000").all() as {client_log_id:string;request_scope:string;http_status:number|null;created_at:string;is_uploaded:number}[];
     return rows.map(row=>({clientLogId:row.client_log_id,requestScope:row.request_scope,httpStatus:row.http_status,occurredAt:Date.parse(row.created_at),uploaded:row.is_uploaded===1}));
-  }
-
-  listPendingNetworkErrors(limit = 300): PendingNetworkErrorRecord[] {
-    const safeLimit = Math.min(300, Math.max(1, Math.floor(Number(limit) || 300)));
-    const rows = this.db
-      .prepare(
-        `SELECT id, client_log_id, request_scope, method, request_url, request_path,
-                request_params_json, http_status, business_code, response_json,
-                error_message, created_at, is_uploaded, uploaded_at
-         FROM network_error_records
-         WHERE is_uploaded = 0
-         ORDER BY created_at ASC, id ASC
-         LIMIT ?`
-      )
-      .all(safeLimit) as NetworkErrorDetailRow[];
-    return rows.map((row) => ({
-      ...toNetworkErrorDetail(row),
-      clientLogId: row.client_log_id ?? "",
-    })).filter((row) => Boolean(row.clientLogId));
-  }
-
-  markNetworkErrorsUploaded(clientLogIds: string[], uploadedAt = new Date().toISOString()) {
-    const ids = [...new Set(clientLogIds.filter(Boolean))];
-    if (ids.length === 0) return 0;
-    const placeholders = ids.map(() => "?").join(",");
-    const result = this.db
-      .prepare(
-        `UPDATE network_error_records
-         SET is_uploaded = 1, uploaded_at = ?
-         WHERE client_log_id IN (${placeholders})`
-      )
-      .run(uploadedAt, ...ids);
-    return Number(result.changes) || 0;
-  }
-
-  listNetworkErrorRecords(page = 1, pageSize = 10): NetworkErrorRecordPage {
-    const normalizedPageSize = normalizeLimit(pageSize);
-    const normalizedPage = Math.max(Math.floor(Number(page) || 1), 1);
-    const offset = (normalizedPage - 1) * normalizedPageSize;
-    const totalRow = this.db
-      .prepare("SELECT COUNT(*) AS total FROM network_error_records")
-      .get() as { total: number } | undefined;
-    const rows = this.db
-      .prepare(
-        `SELECT id, request_scope, method, request_path, http_status, business_code, error_message, created_at
-         FROM network_error_records
-         ORDER BY created_at DESC, id DESC
-         LIMIT ? OFFSET ?`
-      )
-      .all(normalizedPageSize, offset) as NetworkErrorSummaryRow[];
-
-    return {
-      items: rows.map((row) => toNetworkErrorSummary(row)),
-      total: totalRow?.total ?? 0,
-      page: normalizedPage,
-      pageSize: normalizedPageSize,
-    };
-  }
-
-  getNetworkErrorRecord(id: number): NetworkErrorRecordDetail | null {
-    const row = this.db
-      .prepare(
-        `SELECT id, request_scope, method, request_url, request_path, request_params_json,
-                http_status, business_code, response_json, error_message, created_at
-         FROM network_error_records
-         WHERE id = ?`
-      )
-      .get(id) as NetworkErrorDetailRow | undefined;
-    if (!row) return null;
-    return toNetworkErrorDetail(row);
-  }
-
-  exportNetworkErrorRecords(limit = 10): NetworkErrorRecordDetail[] {
-    const rows = this.db
-      .prepare(
-        `SELECT id, request_scope, method, request_url, request_path, request_params_json,
-                http_status, business_code, response_json, error_message, created_at
-         FROM network_error_records
-         ORDER BY created_at DESC, id DESC
-         LIMIT ?`
-      )
-      .all(normalizeLimit(limit)) as NetworkErrorDetailRow[];
-    return rows.map((row) => toNetworkErrorDetail(row));
   }
 
   private getDownloadRecord(source: string, songId: string, qualityKey: string) {
@@ -775,10 +611,4 @@ export class AppDatabase {
     return this.listFavoriteSongs().find(item => item.source === source && item.trackId === id) ?? null;
   }
 
-}
-
-function toTimestamp(value: string | null) {
-  if (!value) return null;
-  const timestamp = Date.parse(value);
-  return Number.isFinite(timestamp) ? timestamp : null;
 }

@@ -3,14 +3,10 @@ import { useNavigate } from "react-router-dom";
 import {
   Alert,
   Button,
-  Card,
-  Col,
   Empty,
   Input,
-  Row,
   Select,
   Space,
-  Statistic,
   Table,
   Tag,
   Typography,
@@ -21,7 +17,6 @@ import {
   CopyOutlined,
   ReloadOutlined,
   SettingOutlined,
-  SoundOutlined,
 } from "@ant-design/icons";
 import {
   fetchQualityCatalogOverview,
@@ -30,7 +25,6 @@ import {
   type QualityCatalogTierOverview,
   type QualityQueryMode,
 } from "../api/qualityCatalog";
-import { adminCardClasses } from "../constants/theme";
 import { useAdminLayout } from "../layouts/AdminLayoutContext";
 
 type QualityCatalogRow = QualityCatalogTierOverview & {
@@ -288,127 +282,156 @@ export default function QualityCatalogPage() {
   ];
 
   return (
-    <div className="space-y-4">
-      <Card variant="borderless" className={adminCardClasses}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="pisa-page-title flex items-center gap-2">
-              <SoundOutlined />
-              <span>音质目录</span>
-            </h1>
-            <Typography.Text type="secondary">
-              只读汇总全系统所有音源支持的音质名称、协议键、枚举值及官方直连/服务端查询方式，便于排查与后续扩展。
-            </Typography.Text>
+    <div className="pisa-page">
+      <header className="pisa-page-header">
+        <div>
+          <div className="pisa-page-title-row">
+            <h1 className="pisa-page-title">音质目录</h1>
+            <Tag style={{ marginInlineEnd: 0 }}>资源与文件</Tag>
           </div>
-          <Space wrap>
-            <Button icon={<CopyOutlined />} onClick={() => void handleCopyMarkdown()}>
-              复制 Markdown
-            </Button>
-            <Button icon={<CopyOutlined />} onClick={() => void handleCopyJson()}>
-              复制 JSON
-            </Button>
-            <Button icon={<SettingOutlined />} onClick={() => navigate("/music-sources")}>
-              前往音源配置
-            </Button>
-            <Button type="primary" icon={<ReloadOutlined />} loading={loading} onClick={() => void load()}>
-              刷新
-            </Button>
-          </Space>
+          <p className="pisa-page-desc">
+            只读汇总全系统所有音源支持的音质名称、协议键、枚举值及官方直连/服务端查询方式，便于排查与后续扩展。
+          </p>
         </div>
-      </Card>
+        <div className="pisa-page-actions">
+          <Button icon={<CopyOutlined />} onClick={() => void handleCopyMarkdown()}>
+            复制 Markdown
+          </Button>
+          <Button icon={<CopyOutlined />} onClick={() => void handleCopyJson()}>
+            复制 JSON
+          </Button>
+          <Button icon={<SettingOutlined />} onClick={() => navigate("/music-sources")}>
+            前往音源配置
+          </Button>
+          <Button type="primary" icon={<ReloadOutlined />} loading={loading} onClick={() => void load()}>
+            刷新
+          </Button>
+        </div>
+      </header>
 
       {data && (
-        <Row gutter={[12, 12]}>
-          <Col xs={12} sm={6}>
-            <Card variant="borderless" className={adminCardClasses}>
-              <Statistic title="登记音源总数" value={data.summary.totalSources} suffix="个" />
-            </Card>
-          </Col>
-          <Col xs={12} sm={6}>
-            <Card variant="borderless" className={adminCardClasses}>
-              <Statistic title="直连动态查询音源" value={data.summary.dynamicSources} suffix="个" />
-            </Card>
-          </Col>
-          <Col xs={12} sm={6}>
-            <Card variant="borderless" className={adminCardClasses}>
-              <Statistic title="总音质枚举数" value={data.summary.totalTiers} suffix="档" />
-            </Card>
-          </Col>
-          <Col xs={12} sm={6}>
-            <Card variant="borderless" className={adminCardClasses}>
-              <Statistic title="支持下载枚举" value={data.summary.downloadableTiers} suffix="档" />
-            </Card>
-          </Col>
-        </Row>
+        <div className="pisa-kpi-row">
+          <div className="pisa-kpi-card">
+            <div className="pisa-kpi-head">
+              <span className="pisa-kpi-label">登记音源总数</span>
+              <Tag style={{ marginInlineEnd: 0 }}>全量</Tag>
+            </div>
+            <div className="pisa-kpi-value">
+              {data.summary.totalSources}
+              <span className="ml-1 text-sm font-normal pisa-text-tertiary">个</span>
+            </div>
+            <p className="pisa-kpi-sub">全系统已登记的音源数量</p>
+          </div>
+          <div className="pisa-kpi-card">
+            <div className="pisa-kpi-head">
+              <span className="pisa-kpi-label">直连动态查询音源</span>
+              <Tag color="blue" style={{ marginInlineEnd: 0 }}>
+                直连
+              </Tag>
+            </div>
+            <div className="pisa-kpi-value">
+              {data.summary.dynamicSources}
+              <span className="ml-1 text-sm font-normal pisa-text-tertiary">个</span>
+            </div>
+            <p className="pisa-kpi-sub">按客户端能力动态查询音质档位</p>
+          </div>
+          <div className="pisa-kpi-card">
+            <div className="pisa-kpi-head">
+              <span className="pisa-kpi-label">总音质枚举数</span>
+              <Tag style={{ marginInlineEnd: 0 }}>目录</Tag>
+            </div>
+            <div className="pisa-kpi-value">
+              {data.summary.totalTiers}
+              <span className="ml-1 text-sm font-normal pisa-text-tertiary">档</span>
+            </div>
+            <p className="pisa-kpi-sub">含全部音源的音质档位汇总</p>
+          </div>
+          <div className="pisa-kpi-card">
+            <div className="pisa-kpi-head">
+              <span className="pisa-kpi-label">支持下载枚举</span>
+              <Tag color="success" style={{ marginInlineEnd: 0 }}>
+                下载
+              </Tag>
+            </div>
+            <div className="pisa-kpi-value">
+              {data.summary.downloadableTiers}
+              <span className="ml-1 text-sm font-normal pisa-text-tertiary">档</span>
+            </div>
+            <p className="pisa-kpi-sub">音质与音源下载开关均允许</p>
+          </div>
+        </div>
       )}
 
-      <Card variant="borderless" className={adminCardClasses}>
-        <div className="flex flex-wrap items-center gap-3 mb-4">
-          <Select
-            style={{ width: 220 }}
-            value={selectedSource}
-            onChange={setSelectedSource}
-            options={[
-              { label: `全部音源（${data?.summary.totalTiers ?? 0} 档）`, value: "all" },
-              ...(data?.sources ?? []).map((s) => ({
-                label: `${s.name} (${s.shortTag}) · ${s.tiers.length} 档`,
-                value: s.id,
-              })),
-            ]}
-          />
-          <Select
-            style={{ width: 170 }}
-            value={queryModeFilter}
-            onChange={setQueryModeFilter}
-            options={[
-              { label: "全部查询方式", value: "all" },
-              { label: "官方直连动态", value: "native_dynamic" },
-              { label: "服务端目录", value: "server_catalog" },
-              { label: "仅试听", value: "preview_only" },
-            ]}
-          />
-          <Input.Search
-            allowClear
-            style={{ width: 280 }}
-            placeholder="搜索名称、key、枚举值或上游字段"
-            value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
-          />
-          <Typography.Text type="secondary" className="ml-auto">
-            当前展示 {rows.length} 条枚举
-          </Typography.Text>
-        </div>
+      <section className="pisa-panel">
+        <div className="pisa-panel-body space-y-3">
+          <div className="pisa-toolbar" style={{ marginBottom: 0 }}>
+            <div className="pisa-toolbar-filters">
+              <Select
+                style={{ width: 220 }}
+                value={selectedSource}
+                onChange={setSelectedSource}
+                options={[
+                  { label: `全部音源（${data?.summary.totalTiers ?? 0} 档）`, value: "all" },
+                  ...(data?.sources ?? []).map((s) => ({
+                    label: `${s.name} (${s.shortTag}) · ${s.tiers.length} 档`,
+                    value: s.id,
+                  })),
+                ]}
+              />
+              <Select
+                style={{ width: 170 }}
+                value={queryModeFilter}
+                onChange={setQueryModeFilter}
+                options={[
+                  { label: "全部查询方式", value: "all" },
+                  { label: "官方直连动态", value: "native_dynamic" },
+                  { label: "服务端目录", value: "server_catalog" },
+                  { label: "仅试听", value: "preview_only" },
+                ]}
+              />
+              <Input.Search
+                allowClear
+                style={{ width: 280 }}
+                placeholder="搜索名称、key、枚举值或上游字段"
+                value={keyword}
+                onChange={(e) => setKeyword(e.target.value)}
+              />
+            </div>
+            <div className="pisa-toolbar-extra pisa-text-secondary text-xs">
+              当前展示 {rows.length} 条枚举
+            </div>
+          </div>
 
-        {activeSourceMeta && (
-          <Alert
-            className="mb-4"
-            type="info"
-            showIcon
-            message={`${activeSourceMeta.name}（${activeSourceMeta.id}）— ${QUERY_MODE_META[activeSourceMeta.queryMode].label}`}
-            description={
-              <div className="space-y-1 text-xs">
-                <div>
-                  <span className="font-medium">查询接口：</span>
-                  <Typography.Text code>{activeSourceMeta.queryEndpoint}</Typography.Text>
+          {activeSourceMeta && (
+            <Alert
+              type="info"
+              showIcon
+              message={`${activeSourceMeta.name}（${activeSourceMeta.id}）— ${QUERY_MODE_META[activeSourceMeta.queryMode].label}`}
+              description={
+                <div className="space-y-1 text-xs">
+                  <div>
+                    <span className="font-medium">查询接口：</span>
+                    <Typography.Text code>{activeSourceMeta.queryEndpoint}</Typography.Text>
+                  </div>
+                  <div>{activeSourceMeta.notes}</div>
                 </div>
-                <div>{activeSourceMeta.notes}</div>
-              </div>
-            }
-          />
-        )}
+              }
+            />
+          )}
 
-        <Table<QualityCatalogRow>
-          size="middle"
-          bordered
-          loading={loading}
-          rowKey="rowKey"
-          columns={columns}
-          dataSource={rows}
-          pagination={{ pageSize: 50, showSizeChanger: true, pageSizeOptions: ["20", "50", "100"] }}
-          scroll={{ x: 1180 }}
-          locale={{ emptyText: <Empty description="暂无匹配的音质枚举" /> }}
-        />
-      </Card>
+          <Table<QualityCatalogRow>
+            size="middle"
+            bordered
+            loading={loading}
+            rowKey="rowKey"
+            columns={columns}
+            dataSource={rows}
+            pagination={{ pageSize: 50, showSizeChanger: true, pageSizeOptions: ["20", "50", "100"] }}
+            scroll={{ x: 1180 }}
+            locale={{ emptyText: <Empty description="暂无匹配的音质枚举" /> }}
+          />
+        </div>
+      </section>
     </div>
   );
 }

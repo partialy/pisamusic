@@ -42,10 +42,12 @@ class PmLogger(
         accountScope: String = LogEvent.ACCOUNT_SCOPE_GUEST,
         throwable: Throwable? = null,
         captureGeneration: Long = dispatcher.generation(),
+        eventId: String? = null,
     ): Boolean {
         val acceptedEvent = when (category) {
             LogCategory.NETWORK -> eventName == "http_request"
             LogCategory.CRASH, LogCategory.PLAYBACK, LogCategory.DOWNLOAD -> level.priority >= LogLevel.ERROR.priority
+            LogCategory.SYSTEM -> level.priority >= LogLevel.WARN.priority
             else -> false
         }
         if (!acceptedEvent) return false
@@ -58,12 +60,13 @@ class PmLogger(
                 fields
             } else {
                 fields.toMutableMap().apply {
-                    putIfAbsent("error_type", throwable::class.java.simpleName)
-                    putIfAbsent("stack_trace", LogSanitizer.sanitizeStackTrace(throwable))
+                    putIfAbsent("error_type", throwable::class.java.name)
+                    putIfAbsent("stack_trace", LogSanitizer.sanitizeStackTrace(throwable, maxLength = 12_000))
                 }
             }
             val payloadJson = LogSanitizer.sanitizePayloadMap(safeFields)
             val event = LogEvent(
+                eventId = eventId?.takeIf { it.isNotBlank() } ?: java.util.UUID.randomUUID().toString(),
                 traceId = trace?.traceId,
                 spanId = trace?.spanId,
                 parentSpanId = trace?.parentSpanId,

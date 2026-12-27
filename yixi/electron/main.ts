@@ -19,6 +19,8 @@ import { closeImSocket } from "./im/imSocketManager";
 import { setupLogIpc } from "./ipc/logIpc";
 import { setupClientLogsIpc } from "./ipc/clientLogsIpc";
 import { startClientLogs,stopClientLogs,recordCrashSpool } from "./clientLogs/service";
+import { installIpcErrorGuard } from "./clientLogs/ipcGuard";
+import { recordAppLog } from "./clientLogs/appLog";
 import { setupMusicApiIpc } from "./ipc/musicIpc";
 import { setupCustomSourceIpc } from "./ipc/customSourceIpc";
 import { setupArtistIpc } from "./ipc/artistIpc";
@@ -59,7 +61,6 @@ import { setupShareIpc } from "./ipc/shareIpc";
 import { setupSyncIpc } from "./ipc/syncIpc";
 import { setupMediaCacheIpc } from "./ipc/mediaCacheIpc";
 import { setupImageCacheIpc } from "./ipc/imageCacheIpc";
-import { setupFaultReportIpc } from "./ipc/faultReportIpc";
 import { setupCloudMusicIpc } from "./ipc/cloudMusicIpc";
 import { setupListeningIpc } from "./ipc/listeningIpc";
 import { setupAudioMatchIpc } from "./ipc/audioMatchIpc";
@@ -266,6 +267,7 @@ function handleRuntimeServiceBlocked(message: string) {
 }
 
 function setupAppIpc() {
+  installIpcErrorGuard();
   initSystemRuntimeHooks({ onBlocked: handleRuntimeServiceBlocked });
   setupWindowIpc(() => mainWindow);
   setupDiscoverIpc(() => mainWindow);
@@ -301,7 +303,6 @@ function setupAppIpc() {
   setupUpdaterIpc(() => mainWindow);
   setupMediaCacheIpc();
   setupImageCacheIpc();
-  setupFaultReportIpc();
   setupCloudMusicIpc();
   setupListeningIpc();
   setupAudioMatchIpc();
@@ -673,7 +674,7 @@ if (!hasSingleInstanceLock) {
         if (!settled) { app.exit(0); return; } // 异常有界退出不先关 DB；下次启动按检查点恢复。
         downloadShutdownComplete = true;
         app.quit();
-      }).catch((error) => { console.error("下载退出检查点失败", error); app.exit(1); });
+      }).catch((error) => { logger.error("下载退出检查点失败", error); app.exit(1); });
       return;
     }
     isQuitting = true;
@@ -701,21 +702,59 @@ if (!hasSingleInstanceLock) {
   });
 }
 
-app.on("render-process-gone", (_event, _contents, details) => {
-  if (details.reason !== "clean-exit" && details.reason !== "killed") recordCrashSpool("renderer_error");
+app.on("render-process-gone", (_event, contents, details) => {
+  if (details.reason !== "clean-exit" && details.reason !== "killed") {
+    recordCrashSpool("renderer_error");
+    recordAppLog({
+      level: "FATAL",
+      process: "renderer",
+      event: "renderer_process_gone",
+      message: `渲染进程异常退出: ${details.reason} (exitCode=${details.exitCode})`,
+      context: {
+        reason: details.reason,
+        exitCode: details.exitCode,
+        webContentsId: contents?.id,
+      },
+    });
+  }
+});
+
+app.on("child-process-gone", (_event, details) => {
+  if (details.reason !== "clean-exit" && details.reason !== "killed") {
+    recordAppLog({
+      level: "ERROR",
+      process: "main",
+      event: "main_runtime_error",
+      message: `子进程异常退出: ${details.type} ${details.reason} (exitCode=${details.exitCode})`,
+      context: {
+        type: details.type,
+        reason: details.reason,
+        exitCode: details.exitCode,
+        serviceName: details.serviceName,
+        name: details.name,
+      },
+    });
+  }
 });
 
 process.on("uncaughtException", (error) => {
   recordCrashSpool("main_error");
-  logger.error("main uncaught exception", {
-    message: error.message,
-    stack: error.stack,
+  recordAppLog({
+    level: "FATAL",
+    process: "main",
+    event: "main_uncaught_exception",
+    message: `主进程未捕获异常: ${error instanceof Error ? error.message : String(error)}`,
+    error,
   });
 });
 
 process.on("unhandledRejection", (reason) => {
   recordCrashSpool("main_error");
-  logger.error("main unhandled rejection", {
-    reason,
+  recordAppLog({
+    level: "ERROR",
+    process: "main",
+    event: "main_unhandled_rejection",
+    message: `主进程未处理 Promise 拒绝: ${reason instanceof Error ? reason.message : String(reason)}`,
+    error: reason,
   });
 });

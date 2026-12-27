@@ -90,7 +90,42 @@ class HomeFmRadioView @JvmOverloads constructor(
     }
     private val tempRect = RectF()
     private val tempPath = Path()
-    private val hitRegions = ArrayList<HitRegion>(10)
+    private val hitRegions = ArrayList<HitRegion>(6)
+    private val hitKnob = HitRegion(HIT_VOLUME_KNOB, cabinetRenderer.knobHitRect)
+    private val hitKDropdown = HitRegion(HIT_K_DROPDOWN, RectF(226f, 33f, 316f, 57f))
+    private val hitQDropdown = HitRegion(HIT_Q_DROPDOWN, RectF(164f, 33f, 278f, 57f))
+    private val hitSecondary = HitRegion(HIT_SECONDARY, RectF(142f + 19f - 21f, 158f - 21f, 142f + 19f + 21f, 158f + 21f))
+    private val hitPlay = HitRegion(HIT_PLAY, RectF(142f + 84f - 25f, 158f - 25f, 142f + 84f + 25f, 158f + 25f))
+    private val hitNext = HitRegion(HIT_NEXT, RectF(142f + 149f - 21f, 158f - 21f, 142f + 149f + 21f, 158f + 21f))
+
+    private var cachedStageShaderKey: Int = Int.MIN_VALUE
+    private var playBtnShader: LinearGradient? = null
+    private var fetchingWaveShader: LinearGradient? = null
+    private val primarySpecularShader = LinearGradient(
+        142f + 84f, 158f - 23f, 142f + 84f, 158f + 23f,
+        intArrayOf(Color.argb(86, 255, 255, 255), Color.TRANSPARENT, Color.argb(24, 0, 0, 0)),
+        floatArrayOf(0f, 0.5f, 1f),
+        Shader.TileMode.CLAMP,
+    )
+    private val secondarySpecularShader = LinearGradient(
+        142f + 19f, 158f - 19f, 142f + 19f, 158f + 19f,
+        intArrayOf(Color.argb(118, 255, 255, 255), Color.TRANSPARENT, Color.argb(24, 0, 0, 0)),
+        floatArrayOf(0f, 0.5f, 1f),
+        Shader.TileMode.CLAMP,
+    )
+    private val nextSpecularShader = LinearGradient(
+        142f + 149f, 158f - 19f, 142f + 149f, 158f + 19f,
+        intArrayOf(Color.argb(118, 255, 255, 255), Color.TRANSPARENT, Color.argb(24, 0, 0, 0)),
+        floatArrayOf(0f, 0.5f, 1f),
+        Shader.TileMode.CLAMP,
+    )
+    private var cachedFittedTitleSrc: String? = null
+    private var cachedFittedTitle: String = ""
+    private var cachedFittedSubSrc: String? = null
+    private var cachedFittedSub: String = ""
+    private var cachedDropdownLabelSrc: String? = null
+    private var cachedDropdownWidth: Float = -1f
+    private var cachedDropdownFitted: String = ""
 
     private var listener: Listener? = null
     private var source: FmSource = FmSource.Y
@@ -173,20 +208,19 @@ class HomeFmRadioView @JvmOverloads constructor(
     init {
         isClickable = true
         isFocusable = true
-        syncSystemVolume()
     }
 
     fun setListener(l: Listener?) {
         listener = l
     }
 
+    private fun ensureAudioEngine(): FmRadioKnobAudioEngine =
+        audioEngine ?: FmRadioKnobAudioEngine().also { audioEngine = it }
+
     fun setHostActive(active: Boolean) {
         if (hostActive == active) return
         hostActive = active
         if (active) {
-            if (audioEngine == null) {
-                audioEngine = FmRadioKnobAudioEngine()
-            }
             syncSystemVolume()
             registerVolumeReceiver()
             lastFrameMs = 0L
@@ -321,7 +355,6 @@ class HomeFmRadioView @JvmOverloads constructor(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         if (hostActive) {
-            if (audioEngine == null) audioEngine = FmRadioKnobAudioEngine()
             registerVolumeReceiver()
             scheduleFrameIfNeeded(SystemClock.elapsedRealtime())
         }
@@ -359,7 +392,7 @@ class HomeFmRadioView @JvmOverloads constructor(
         canvas.save()
         canvas.scale(currentScale, currentScale)
         hitRegions.clear()
-        hitRegions.add(HitRegion(HIT_VOLUME_KNOB, cabinetRenderer.knobHitRect))
+        hitRegions.add(hitKnob)
 
         // 2. 动态滚花旋钮与右下铭牌（无遮罩、无抖动）
         cabinetRenderer.drawDynamicForeground(
@@ -392,7 +425,7 @@ class HomeFmRadioView @JvmOverloads constructor(
         )
 
         // 5. 歌曲文字与 3 枚实体圆钮
-        drawSongStage(canvas, pal, nowMs)
+        drawSongStage(canvas, pal, sourceKey, nowMs)
 
         canvas.restore()
     }
@@ -439,7 +472,7 @@ class HomeFmRadioView @JvmOverloads constructor(
                 val pX = 226f
                 val pW = 90f
                 val pH = 24f
-                hitRegions.add(HitRegion(HIT_K_DROPDOWN, RectF(pX, sy, pX + pW, sy + pH)))
+                hitRegions.add(hitKDropdown)
                 drawDropdownCapsule(canvas, pal, pX, sy, pW, pH, kDropdownLabel)
             }
             FmSource.Q -> {
@@ -450,7 +483,7 @@ class HomeFmRadioView @JvmOverloads constructor(
                 val pX = 164f
                 val pW = 114f
                 val pH = 24f
-                hitRegions.add(HitRegion(HIT_Q_DROPDOWN, RectF(pX, sy, pX + pW, sy + pH)))
+                hitRegions.add(hitQDropdown)
                 drawDropdownCapsule(canvas, pal, pX, sy, pW, pH, qDropdownLabel)
 
                 // 4 格清浅绿信号柱
@@ -493,8 +526,12 @@ class HomeFmRadioView @JvmOverloads constructor(
         labelPaint.textSize = 11f
         labelPaint.textAlign = Paint.Align.LEFT
         labelPaint.color = pal.text
-        val fitted = TextUtils.ellipsize(label, labelPaint, w - 32f, TextUtils.TruncateAt.END).toString()
-        canvas.drawText(fitted, x + 17f, y + 16f, labelPaint)
+        if (cachedDropdownLabelSrc != label || cachedDropdownWidth != w) {
+            cachedDropdownLabelSrc = label
+            cachedDropdownWidth = w
+            cachedDropdownFitted = TextUtils.ellipsize(label, labelPaint, w - 32f, TextUtils.TruncateAt.END).toString()
+        }
+        canvas.drawText(cachedDropdownFitted, x + 17f, y + 16f, labelPaint)
         labelPaint.textSize = oldSize
 
         paint.style = Paint.Style.STROKE
@@ -509,9 +546,16 @@ class HomeFmRadioView @JvmOverloads constructor(
         canvas.drawPath(tempPath, paint)
     }
 
-    private fun drawSongStage(canvas: Canvas, pal: FmRadioPalette, nowMs: Long) {
+    private fun drawSongStage(canvas: Canvas, pal: FmRadioPalette, sourceKey: Int, nowMs: Long) {
         val tx = 142f
         val maxW = 172f
+        val cy = 158f
+
+        if (cachedStageShaderKey != sourceKey || playBtnShader == null || fetchingWaveShader == null) {
+            cachedStageShaderKey = sourceKey
+            playBtnShader = LinearGradient(tx + 62f, cy - 23f, tx + 108f, cy + 23f, pal.accentLight, pal.accent, Shader.TileMode.CLAMP)
+            fetchingWaveShader = LinearGradient(tx, 110f, tx + 130f, 122f, pal.accentLight, pal.accent, Shader.TileMode.CLAMP)
+        }
 
         if (isFetchingNext) {
             titlePaint.color = pal.text
@@ -519,7 +563,7 @@ class HomeFmRadioView @JvmOverloads constructor(
             canvas.drawText("正在调频拉取下一首…", tx, 97f, titlePaint)
             titlePaint.textSize = 16.5f
             paint.style = Paint.Style.FILL
-            paint.shader = LinearGradient(tx, 110f, tx + 130f, 122f, pal.accentLight, pal.accent, Shader.TileMode.CLAMP)
+            paint.shader = fetchingWaveShader
             paint.alpha = 166
             for (i in 0 until 12) {
                 val bh = 3f + abs(sin(nowMs * 0.011 + i * 0.55)).toFloat() * 8f
@@ -530,32 +574,34 @@ class HomeFmRadioView @JvmOverloads constructor(
             paint.shader = null
         } else {
             titlePaint.color = pal.text
-            val fittedTitle = TextUtils.ellipsize(songTitle, titlePaint, maxW, TextUtils.TruncateAt.END).toString()
-            canvas.drawText(fittedTitle, tx, 96f, titlePaint)
+            if (cachedFittedTitleSrc != songTitle) {
+                cachedFittedTitleSrc = songTitle
+                cachedFittedTitle = TextUtils.ellipsize(songTitle, titlePaint, maxW, TextUtils.TruncateAt.END).toString()
+            }
+            canvas.drawText(cachedFittedTitle, tx, 96f, titlePaint)
 
             subPaint.color = pal.sub
-            val fittedSub = TextUtils.ellipsize(songSubtitle, subPaint, maxW, TextUtils.TruncateAt.END).toString()
-            canvas.drawText(fittedSub, tx, 117f, subPaint)
+            if (cachedFittedSubSrc != songSubtitle) {
+                cachedFittedSubSrc = songSubtitle
+                cachedFittedSub = TextUtils.ellipsize(songSubtitle, subPaint, maxW, TextUtils.TruncateAt.END).toString()
+            }
+            canvas.drawText(cachedFittedSub, tx, 117f, subPaint)
         }
 
-        val cy = 158f
-        val playShader = LinearGradient(tx + 62f, cy - 23f, tx + 108f, cy + 23f, pal.accentLight, pal.accent, Shader.TileMode.CLAMP)
-        val secondaryId = when (source) {
-            FmSource.Y -> HIT_SECONDARY
-            FmSource.K -> HIT_SECONDARY
-            FmSource.Q -> HIT_SECONDARY
-        }
-        drawCircleButton(canvas, secondaryId, tx + 19f, cy, 19f, pal.keyBg, null, pal.keyFg, isPrimary = false, shadowColor = 0) { c, cx, by ->
+        hitRegions.add(hitSecondary)
+        drawCircleButton(canvas, HIT_SECONDARY, tx + 19f, cy, 19f, pal.keyBg, null, secondarySpecularShader, pal.keyFg, isPrimary = false, shadowColor = 0) { c, cx, by ->
             when (source) {
                 FmSource.Y -> drawBrokenHeartGlyph(c, cx, by, pal)
                 FmSource.K -> drawPrevGlyph(c, cx, by)
                 FmSource.Q -> drawRefreshGlyph(c, cx, by)
             }
         }
-        drawCircleButton(canvas, HIT_PLAY, tx + 84f, cy, 23f, 0, playShader, Color.WHITE, isPrimary = true, shadowColor = pal.btnShadow) { c, cx, by ->
+        hitRegions.add(hitPlay)
+        drawCircleButton(canvas, HIT_PLAY, tx + 84f, cy, 23f, 0, playBtnShader, primarySpecularShader, Color.WHITE, isPrimary = true, shadowColor = pal.btnShadow) { c, cx, by ->
             drawPlayPauseGlyph(c, cx, by, isPlaying)
         }
-        drawCircleButton(canvas, HIT_NEXT, tx + 149f, cy, 19f, pal.accentSoft, null, pal.accent, isPrimary = false, shadowColor = 0) { c, cx, by ->
+        hitRegions.add(hitNext)
+        drawCircleButton(canvas, HIT_NEXT, tx + 149f, cy, 19f, pal.accentSoft, null, nextSpecularShader, pal.accent, isPrimary = false, shadowColor = 0) { c, cx, by ->
             drawNextGlyph(c, cx, by)
         }
     }
@@ -568,12 +614,12 @@ class HomeFmRadioView @JvmOverloads constructor(
         r: Float,
         bgColor: Int,
         bgShader: Shader?,
+        specularShader: Shader,
         fgColor: Int,
         isPrimary: Boolean,
         shadowColor: Int,
         glyph: (Canvas, Float, Float) -> Unit,
     ) {
-        hitRegions.add(HitRegion(id, RectF(cx - r - 2f, cy - r - 2f, cx + r + 2f, cy + r + 2f)))
         canvas.save()
         if (pressedHitId == id) {
             canvas.scale(0.91f, 0.91f, cx, cy)
@@ -589,16 +635,7 @@ class HomeFmRadioView @JvmOverloads constructor(
         paint.shader = null
 
         // 物理球面顶光高光
-        paint.shader = LinearGradient(
-            cx, cy - r, cx, cy + r,
-            intArrayOf(
-                Color.argb(if (isPrimary) 86 else 118, 255, 255, 255),
-                Color.TRANSPARENT,
-                Color.argb(24, 0, 0, 0),
-            ),
-            floatArrayOf(0f, 0.5f, 1f),
-            Shader.TileMode.CLAMP,
-        )
+        paint.shader = specularShader
         canvas.drawCircle(cx, cy, r, paint)
         paint.shader = null
 
@@ -692,6 +729,7 @@ class HomeFmRadioView @JvmOverloads constructor(
             MotionEvent.ACTION_DOWN -> {
                 val hit = hitRegions.firstOrNull { it.rect.contains(lx, ly) } ?: return false
                 if (hit.id == HIT_VOLUME_KNOB) {
+                    ensureAudioEngine()
                     parent?.requestDisallowInterceptTouchEvent(true)
                     draggingKnobPointerId = event.getPointerId(0)
                     lastKnobTouchY = event.y
@@ -788,7 +826,7 @@ class HomeFmRadioView @JvmOverloads constructor(
             }
         }
         if (limitHit) {
-            audioEngine?.play(FmRadioKnobAudioEngine.ClickType.LIMIT)
+            ensureAudioEngine().play(FmRadioKnobAudioEngine.ClickType.LIMIT)
             performLimitHaptic()
         }
     }
@@ -808,10 +846,10 @@ class HomeFmRadioView @JvmOverloads constructor(
         volumeMax = runCatching { audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC) }.getOrDefault(volumeMax).coerceAtLeast(1)
         volumeHighlightUntilMs = SystemClock.elapsedRealtime() + VOLUME_HIGHLIGHT_MS
         if (after == before) {
-            audioEngine?.play(FmRadioKnobAudioEngine.ClickType.LIMIT)
+            ensureAudioEngine().play(FmRadioKnobAudioEngine.ClickType.LIMIT)
             performLimitHaptic()
         } else {
-            audioEngine?.play(clickType)
+            ensureAudioEngine().play(clickType)
             performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
         }
     }

@@ -16,7 +16,6 @@ internal object PmActionOverlayCoordinator {
 
     private val OVERLAY_DIALOGS = setOf(
         "sleep_timer",
-        "sleep_timer_settings",
         "link_import",
         "theme",
         "listen_together",

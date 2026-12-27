@@ -68,6 +68,7 @@ class FmHostFragment : Fragment(), FmTabHost {
 
     private var animatedTabs: PmAnimatedTextTabs? = null
     private var pageChangeCallback: ViewPager2.OnPageChangeCallback? = null
+    private var offscreenWarmupIdleHandler: android.os.MessageQueue.IdleHandler? = null
 
     private var statusBarTopPx = 0
     private var topChromeHeightPx = 0
@@ -126,10 +127,7 @@ class FmHostFragment : Fragment(), FmTabHost {
         renderNotificationEntry()
 
         val initialSource = tabIndexToSource(currentTabIndex)
-        viewModel.selectSource(initialSource)
-        if (isHostForeground) {
-            viewModel.ensureSourceLoaded(initialSource)
-        }
+        viewModel.selectSource(initialSource, autoLoad = isHostForeground)
         syncActivePageSource()
     }
 
@@ -152,6 +150,8 @@ class FmHostFragment : Fragment(), FmTabHost {
     }
 
     override fun onDestroyView() {
+        offscreenWarmupIdleHandler?.let { android.os.Looper.myQueue().removeIdleHandler(it) }
+        offscreenWarmupIdleHandler = null
         pageChangeCallback?.let(binding.fmViewPager::unregisterOnPageChangeCallback)
         pageChangeCallback = null
         animatedTabs?.dispose()
@@ -185,8 +185,7 @@ class FmHostFragment : Fragment(), FmTabHost {
             binding.fmViewPager.setCurrentItem(target, smoothScroll)
         } else {
             val source = tabIndexToSource(target)
-            viewModel.selectSource(source)
-            viewModel.ensureSourceLoaded(source)
+            viewModel.selectSource(source, autoLoad = isHostForeground)
             syncActivePageSource()
         }
     }
@@ -204,14 +203,17 @@ class FmHostFragment : Fragment(), FmTabHost {
 
     fun warmUpOffscreenTabsIfNeeded() {
         val pager = _binding?.fmViewPager ?: return
-        if (pager.offscreenPageLimit < 1) {
-            pager.post {
-                val livePager = _binding?.fmViewPager ?: return@post
-                if (isAdded && livePager.offscreenPageLimit < 1) {
-                    livePager.offscreenPageLimit = 1
-                }
+        if (pager.offscreenPageLimit >= 1 || offscreenWarmupIdleHandler != null) return
+        val handler = android.os.MessageQueue.IdleHandler {
+            offscreenWarmupIdleHandler = null
+            val livePager = _binding?.fmViewPager
+            if (isAdded && livePager != null && livePager.offscreenPageLimit < 1) {
+                livePager.offscreenPageLimit = 1
             }
+            false
         }
+        offscreenWarmupIdleHandler = handler
+        android.os.Looper.myQueue().addIdleHandler(handler)
     }
 
     fun applyHeaderAppearanceSettings() {
@@ -415,8 +417,7 @@ class FmHostFragment : Fragment(), FmTabHost {
                     _binding?.fmTabletSegmentedTabs?.setSelectedIndex(position, animate = true)
                 }
                 val source = tabIndexToSource(position)
-                viewModel.selectSource(source)
-                viewModel.ensureSourceLoaded(source)
+                viewModel.selectSource(source, autoLoad = isHostForeground)
                 syncActivePageSource()
                 syncHeaderGlass(notifyBackdrop = true)
             }

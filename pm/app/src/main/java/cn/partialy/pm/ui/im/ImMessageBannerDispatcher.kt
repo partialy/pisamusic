@@ -14,6 +14,7 @@ import cn.partialy.pm.ui.banner.BannerPriority
 import cn.partialy.pm.ui.banner.BannerSpec
 import cn.partialy.pm.ui.banner.ImMessageBannerSpec
 import cn.partialy.pm.ui.banner.PmNotificationBanner
+import cn.partialy.pm.ui.overlay.PmOverlayRuntime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -26,6 +27,7 @@ import java.util.concurrent.atomic.AtomicInteger
 internal enum class ImNotificationDeliveryTarget {
     NONE,
     FOREGROUND_BANNER,
+    BACKGROUND_OVERLAY_AND_STATUS_NOTIFICATION,
     BACKGROUND_SYSTEM_NOTIFICATION,
 }
 
@@ -138,6 +140,7 @@ object ImMessageBannerDispatcher {
         currentActiveChatId: String?,
         isAppInForeground: Boolean,
         systemNotificationEnabled: Boolean,
+        canDrawOverlays: Boolean = false,
     ): ImNotificationDeliveryTarget {
         if (isFromSelf || conversationId.isBlank()) return ImNotificationDeliveryTarget.NONE
         if (isAppInForeground) {
@@ -147,10 +150,11 @@ object ImMessageBannerDispatcher {
                 ImNotificationDeliveryTarget.FOREGROUND_BANNER
             }
         }
-        return if (systemNotificationEnabled) {
-            ImNotificationDeliveryTarget.BACKGROUND_SYSTEM_NOTIFICATION
+        if (!systemNotificationEnabled) return ImNotificationDeliveryTarget.NONE
+        return if (canDrawOverlays) {
+            ImNotificationDeliveryTarget.BACKGROUND_OVERLAY_AND_STATUS_NOTIFICATION
         } else {
-            ImNotificationDeliveryTarget.NONE
+            ImNotificationDeliveryTarget.BACKGROUND_SYSTEM_NOTIFICATION
         }
     }
 
@@ -160,7 +164,8 @@ object ImMessageBannerDispatcher {
     ) {
         mainHandler.post {
             val activity = foregroundRef.get()?.takeIf { !it.isFinishing && !it.isDestroyed }
-            val isAppInForeground = startedActivityCount.get() > 0 && activity != null
+                ?: PmOverlayRuntime.currentForegroundComponentActivity()
+            val isAppInForeground = (startedActivityCount.get() > 0 || PmOverlayRuntime.isAppInForeground()) && activity != null
             val unreadSnap = coordinator.unreadState.value
             val notifyConfig = unreadSnap.notificationConfig
             val target = decideDelivery(
@@ -169,6 +174,7 @@ object ImMessageBannerDispatcher {
                 currentActiveChatId = activeChatConversationId,
                 isAppInForeground = isAppInForeground,
                 systemNotificationEnabled = notifyConfig.enabled,
+                canDrawOverlays = PmOverlayRuntime.canDrawOverlays(),
             )
 
             when (target) {
@@ -177,11 +183,90 @@ object ImMessageBannerDispatcher {
                     val hostActivity = activity ?: return@post
                     showForegroundBanner(coordinator, hostActivity, event)
                 }
+                ImNotificationDeliveryTarget.BACKGROUND_OVERLAY_AND_STATUS_NOTIFICATION -> {
+                    // 优先用我们自己的悬浮窗弹出，同时在系统通知栏留痕（不弹系统横幅避免重叠）。
+                    showBackgroundSystemNotification(coordinator, event, forceStatusBarOnly = true)
+                    showBackgroundOverlayBanner(coordinator, event, hideContent = notifyConfig.hideContent)
+                }
                 ImNotificationDeliveryTarget.BACKGROUND_SYSTEM_NOTIFICATION -> {
-                    showBackgroundSystemNotification(coordinator, event)
+                    showBackgroundSystemNotification(coordinator, event, forceStatusBarOnly = false)
                 }
             }
         }
+    }
+
+    private fun showBackgroundOverlayBanner(
+        coordinator: ImSessionCoordinator,
+        event: ImRealtimeUiEvent.MessageReceived,
+        hideContent: Boolean,
+    ) {
+        if (!PmOverlayRuntime.isScreenInteractiveAndUnlocked()) return
+        val convId = event.conversationId
+        val existingHandle = activeHandles[convId]?.takeIf { it.isShowing() }
+        val nextCount = if (existingHandle != null) {
+            (pendingCounts[convId] ?: 1) + 1
+        } else {
+            val convUnread = coordinator.conversations.value
+                .firstOrNull { it.id == convId }
+                ?.unreadCount
+                ?: 0
+            maxOf(1, convUnread)
+        }
+        pendingCounts[convId] = nextCount
+
+        val rawPreview = event.message.displayPreview()
+        val displayName = if (hideContent) "联系作者" else event.peerDisplayName.ifBlank { "作者" }
+        val preview = if (hideContent) "收到 $nextCount 条新消息" else rawPreview
+        val imSpec = ImMessageBannerSpec(
+            conversationId = convId,
+            peerDisplayName = displayName,
+            peerAvatarUrl = if (hideContent) "" else event.peerAvatarUrl,
+            isOfficial = if (hideContent) false else event.isOfficialPeer,
+            preview = preview,
+            timestampMs = event.message.createdAt.takeIf { it > 0L } ?: System.currentTimeMillis(),
+            count = nextCount,
+        )
+        val spec = BannerSpec(
+            id = "im-msg:$convId",
+            title = imSpec.peerDisplayName,
+            content = preview,
+            badgeCount = nextCount,
+            durationMs = BANNER_DURATION_MS,
+            priority = BannerPriority.HIGH,
+            swipeDismissible = true,
+            dismissOnClick = true,
+            imMessage = imSpec,
+        )
+
+        val handle = PmNotificationBanner.show(
+            spec = spec,
+            onClick = {
+                pendingCounts.remove(convId)
+                backgroundCounts.remove(convId)
+                activeHandles.remove(convId)
+                systemNotifier?.cancelConversation(convId)
+                val conv = coordinator.conversations.value.firstOrNull { it.id == convId }
+                val launchContext = PmOverlayRuntime.currentForegroundActivity()
+                    ?: PmOverlayRuntime.application()
+                    ?: return@show
+                ImChatActivity.start(
+                    context = launchContext,
+                    conversationId = convId,
+                    peerUserId = conv?.safePeerProfile?.userId.orEmpty(),
+                    peerName = event.peerDisplayName.ifBlank { "作者" },
+                    peerAvatar = event.peerAvatarUrl,
+                    isOfficial = event.isOfficialPeer,
+                    archived = conv?.archived == true,
+                    peerOnline = conv?.safePresence?.online ?: event.isOfficialPeer,
+                )
+            },
+            onDismiss = {
+                // 上滑或超时自动关闭绝不标已读，仅清理本地临时计数
+                pendingCounts.remove(convId)
+                activeHandles.remove(convId)
+            },
+        )
+        activeHandles[convId] = handle
     }
 
     private fun showForegroundBanner(
@@ -254,6 +339,7 @@ object ImMessageBannerDispatcher {
     private fun showBackgroundSystemNotification(
         coordinator: ImSessionCoordinator,
         event: ImRealtimeUiEvent.MessageReceived,
+        forceStatusBarOnly: Boolean = false,
     ) {
         val notifier = systemNotifier ?: return
         val convId = event.conversationId
@@ -279,6 +365,7 @@ object ImMessageBannerDispatcher {
             conversationUnreadCount = convUnread,
             totalUnreadCount = totalUnread,
             config = snap.notificationConfig,
+            forceStatusBarOnly = forceStatusBarOnly,
         )
     }
 }

@@ -2,6 +2,7 @@ package cn.partialy.pm.ui.home
 
 import cn.partialy.pm.activity.MainTopLevelDestination
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TopLevelPageTransitionPolicyTest {
@@ -97,12 +98,59 @@ class TopLevelPageTransitionPolicyTest {
             TopLevelPageTransitionPolicy.resolveRoamDurationMs(1f, 0f),
         )
         assertEquals(
-            220L,
+            260L,
             TopLevelPageTransitionPolicy.resolveRoamDurationMs(0.5f, 0f),
         )
         assertEquals(
             TopLevelPageTransitionPolicy.ROAM_MIN_DURATION_MS,
             TopLevelPageTransitionPolicy.resolveRoamDurationMs(0.9f, 1f),
         )
+    }
+
+    @Test
+    fun roamFrameEvaluatesBlackHoleEnterAndReverseExitMonotonically() {
+        val start = TopLevelPageTransitionPolicy.evaluateRoamFrame(0f)
+        assertEquals(1f, start.hostScale, 0.0001f)
+        assertEquals(1f, start.hostAlpha, 0.0001f)
+        assertEquals(0f, start.backdropAlpha, 0.0001f)
+        assertEquals(TopLevelPageTransitionPolicy.ROAM_CONTENT_MIN_SCALE, start.roamContentScale, 0.0001f)
+        assertEquals(0f, start.roamContentAlpha, 0.0001f)
+        assertEquals(0f, start.bottomMorphProgress, 0.0001f)
+
+        val end = TopLevelPageTransitionPolicy.evaluateRoamFrame(1f)
+        assertEquals(TopLevelPageTransitionPolicy.ROAM_HOST_MAX_SCALE, end.hostScale, 0.0001f)
+        assertEquals(0f, end.hostAlpha, 0.0001f)
+        assertEquals(1f, end.backdropAlpha, 0.0001f)
+        assertEquals(1f, end.roamContentScale, 0.0001f)
+        assertEquals(1f, end.roamContentAlpha, 0.0001f)
+        assertEquals(1f, end.bottomMorphProgress, 0.0001f)
+
+        val early = TopLevelPageTransitionPolicy.evaluateRoamFrame(0.25f)
+        assertTrue(early.hostScale > 1f)
+        assertTrue(early.hostAlpha in 0.01f..0.99f)
+        assertTrue(early.backdropAlpha in 0.01f..0.99f)
+        assertEquals(0f, early.roamContentAlpha, 0.0001f)
+
+        val mid = TopLevelPageTransitionPolicy.evaluateRoamFrame(0.50f)
+        assertTrue(mid.roamContentAlpha in 0.01f..0.99f)
+        assertTrue(mid.roamContentScale > TopLevelPageTransitionPolicy.ROAM_CONTENT_MIN_SCALE)
+        assertTrue(mid.roamContentScale < 1f)
+
+        val late = TopLevelPageTransitionPolicy.evaluateRoamFrame(0.75f)
+        assertEquals(0f, late.hostAlpha, 0.0001f)
+        assertEquals(1f, late.backdropAlpha, 0.0001f)
+        assertTrue(late.roamContentAlpha > mid.roamContentAlpha)
+
+        var prev = start
+        for (i in 1..20) {
+            val cur = TopLevelPageTransitionPolicy.evaluateRoamFrame(i / 20f)
+            assertTrue(cur.hostScale >= prev.hostScale)
+            assertTrue(cur.hostAlpha <= prev.hostAlpha)
+            assertTrue(cur.backdropAlpha >= prev.backdropAlpha)
+            assertTrue(cur.roamContentScale >= prev.roamContentScale)
+            assertTrue(cur.roamContentAlpha >= prev.roamContentAlpha)
+            assertTrue(cur.bottomMorphProgress >= prev.bottomMorphProgress)
+            prev = cur
+        }
     }
 }

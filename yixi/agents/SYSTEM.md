@@ -118,9 +118,10 @@
 ## 媒体缓存与诊断日志中心（2026-12-09）
 
 - 2026-12-22 起，客户端诊断只采集网络请求、代码报错、播放错误和下载错误。业务请求经主进程 `diagnosticFetch` 统一记录，INFO 保存实际请求摘要，ERROR 仅 HTTP >=400。图片、CDN 和文件传输走原始客户端。日志中心全量清理覆盖所有账号、旧库诊断表、崩溃暂存、写入队列和上报状态，逐表确认归零。
+- 2026-12-27 日志体系归一化：本地运行日志与诊断日志中心合并为由主进程唯一接管的双下沉通道——`electron/clientLogs/appLog.ts` + `appLogFile.ts` 将所有程序日志/程序报错按单行 NDJSON 轮转写入 `data/logs/application-YYYY-MM-DD.log`（不含业务网络请求日志，避免污染 `.log`），并将 `WARN`/`ERROR`/`FATAL` 同步写入 `client-diagnostics.db`（`crash` 细分 `main_uncaught_exception`、`main_unhandled_rejection`、`main_ipc_error`、`main_runtime_error`、`renderer_vue_error`、`renderer_window_error`、`renderer_unhandled_rejection`、`renderer_ipc_clone_error`、`desktop_lyric_error`、`renderer_process_gone`；`system` 细分 `main_ipc_warn`、`app_runtime_warn`）参与服务端上报。脱敏规则收口至 `electron/clientLogs/sanitizer.ts`：敏感凭据（`authorization`/`Bearer`/`Basic`/`cookie`/`MUSIC_U`/`token`/`password`/`secret`/`signature`/`dfid` 等）保留字段名并打码为 `[REDACTED]`，本机路径用户名局部替换为 `<USER>`，不再因关键字、换行、`{}`/`<>`、数字 ID 或歌曲 FileHash 误杀整句报错与调用堆栈。本地可见性按方案 A 区分：`toPublicClientLogRow` 对程序报错保留脱敏后的错误消息、IPC 方法/通道、不可克隆参数路径与完整堆栈，业务网络请求在本地继续隐藏上游真实域名与 URL（上报后由管理员排查）。设置页 `ClientLogSection.vue` 对齐手机端查看门禁：仅开发环境（`import.meta.env.DEV && isDev` 且主进程 `!app.isPackaged`）开放「诊断记录（可上报）」明细列表/详情弹窗与「本地程序日志（.log）」双视图（支持按进程/级别/关键词筛选、展开与复制堆栈、打开日志目录及导出 `.log`）；发行版不查询也不展示任何明细与 `.log` 内容，仅保留数量/容量统计、自动上报状态、手动上报与全量清理，主进程 `client-logs:list/detail/trace/upload-trace/export` 与 `logs:list/recent/export/open-dir` 在打包态统一拒绝。
 - 媒体缓存仅对可缓存在线源启用；复用主进程取链、音质权限和媒体请求头，私有/共享云盘及本地文件不落入此缓存。后台补齐可信总长的缺失区间，单飞、限额检查、身份/音质/切歌/退出取消；分片先写临时文件，长度校验后入库。提前 EOF 按已交付字节续拉，坏分片单独失效，保留预期总长。
 - 下载使用真实容器头及 music-metadata 双重校验选择后缀，OGG 元数据在同目录副本写入、回读后替换，失败保留原文件及既有侧车降级路径。
-- 诊断日志独立库按账号范围查询，异步操作共用 TraceId，旧网络错误 ID 只作关联；CrashSpool 原子应急落盘、下次启动幂等导入，仅固定事件字段。旧 fault-report 协议和调试 IPC 门禁保留，历史无账号归属记录仅以脱敏摘要迁入设备历史范围（不参与新协议自动/手动上报），同 TraceId 已有归属的换源阶段补入对应范围；访客禁止上报。
+- 诊断日志独立库按账号范围查询，异步操作共用 TraceId，旧网络错误 ID 只作关联；CrashSpool 原子应急落盘、下次启动幂等导入。历史无账号归属记录仅以脱敏摘要迁入设备历史范围（不参与新协议自动/手动上报），同 TraceId 已有归属的换源阶段补入对应范围；访客禁止上报。旧版 `fault-report:*`、`debug:network-errors:*` 及 `FaultReportSection.vue` 已于 2026-12-27 彻底下线。
 - 日志中心支持分类/级别/TraceId/关键词、结构化详情和时间线、单链路按策略及预算上报、全量清理、摘要 JSON/ZIP 导出（最多10000条）。列表、详情、时间线和导出的诊断字段只保留错误码与耗时。请求域名、路径及原始技术信息留在主进程诊断和管理员上报链路。占用体积为当前账号逻辑记录估算，不是 SQLite/WAL 实际文件大小。
 - 验证：test:media-cache、test:download-metadata、test:client-logs、test:theme、build:t。真实音源弱网、正式包上报及桌面交互仍需实机验收。
 

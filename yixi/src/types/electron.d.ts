@@ -497,56 +497,6 @@ type PlayHistoryItem = {
   playedAt: string;
 };
 
-type NetworkErrorRecordSummary = {
-  id: number;
-  requestScope: string;
-  method: string;
-  requestPath: string;
-  httpStatus: number | null;
-  businessCode: string | null;
-  errorMessage: string;
-  createdAt: string;
-};
-
-type NetworkErrorRecordDetail = NetworkErrorRecordSummary & {
-  requestUrl: string;
-  requestParams: unknown;
-  response: unknown;
-};
-
-type NetworkErrorRecordPage = {
-  items: NetworkErrorRecordSummary[];
-  total: number;
-  page: number;
-  pageSize: number;
-};
-
-type NetworkErrorExportResult = {
-  exported: boolean;
-  filePath: string | null;
-  count: number;
-};
-
-type DesktopFaultReportStats = {
-  totalCount: number;
-  recentSevenDaysCount: number;
-  pendingCount: number;
-  latestOccurredAt: number | null;
-  lastReportedAt: number | null;
-  pendingTraceCount?: number;
-};
-
-type DesktopFaultReportSubmitResult = {
-  reportId: string | null;
-  acceptedCount: number;
-  duplicateCount: number;
-  receivedCount: number;
-  createdAt: number;
-  remainingCount: number;
-  uploadedTraceCount?: number;
-  remainingTraceCount?: number;
-};
-
 type LogReadResult = {
   error: string | null;
   filePath: string | null;
@@ -1411,10 +1361,6 @@ type ElectronIpcApi = {
       memoryMB: number;
     }>;
   }>;
-  listNetworkErrors: (payload?: { page?: number; pageSize?: number }) => Promise<NetworkErrorRecordPage>;
-  getNetworkErrorDetail: (id: number) => Promise<NetworkErrorRecordDetail | null>;
-  exportNetworkErrors: (limit: 10 | 100) => Promise<NetworkErrorExportResult>;
-  getFaultReportStats: () => Promise<DesktopFaultReportStats>;
   getClientLogStats: (legacy?:boolean) => Promise<import("./clientLogs").ClientLogStats>;
   listClientLogs: (query?:import("./clientLogs").ClientLogQuery) => Promise<import("./clientLogs").ClientLogPage>;
   uploadClientLogs: () => Promise<import("./clientLogs").ClientLogUploadResult>;
@@ -1423,7 +1369,6 @@ type ElectronIpcApi = {
   getClientLogTrace:(id:string,legacy?:boolean)=>Promise<import("./clientLogs").ClientLogPage>;
   uploadClientLogTrace:(id:string)=>Promise<import("./clientLogs").ClientLogUploadResult>;
   exportClientLogs: (format?:"json"|"zip",query?:import("./clientLogs").ClientLogQuery) => Promise<boolean>;
-  submitPendingFaultReport: () => Promise<DesktopFaultReportSubmitResult>;
 
   getCloudMusicSummary: () => Promise<import("./cloudMusic").CloudMusicSummary>;
   searchCloudMusic: (input?: {

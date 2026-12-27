@@ -69,7 +69,7 @@ Admin 删除投稿账号为永久删除，释放账号指纹、清理待审核�
 
 KG、WY、QQ 支持按账号检测，停用的账号也可测试。服务端读取该行现有凭据，通过签名网关查询本人。QQ 使用 music-service 的 `/qq/login/check_expired`、`/qq/user/get_vip_info` 和本人主页，主页资料不足时尝试读取本人歌单的创建者资料。KG 会员状态使用 `kg-service/user/vip/detail`，昵称和头像优先使用 `music-service/kg/user/info`，必要时兼容已提供 `/user/info` 的旧端点。WY 使用 `user/account` 与 `vip/info/v2`。检测不刷新 Cookie，不修改账号池启用状态、健康状态或取链统计。
 
-测试摘要返回 `mode`、`status`、`message`、`checkedAt`，以及可用时的 `httpStatus` 和 `profile`。`status` 支持 `valid`、`expired`、`invalid`、`partial`、`unavailable`。`profile` 只含 `accountId`、`nickname`、`avatarUrl`、`isVip`，无法确认的昵称、头像、会员状态为 `null`。无法匹配已知契约的响应和网络异常归为 `unavailable`。
+测试摘要返回 `mode`、`status`、`message`、`checkedAt`，以及可用时的 `httpStatus` 和 `profile`。`status` 支持 `valid`、`expired`、`invalid`、`partial`、`unavailable`。`profile` 含 `accountId`、`nickname`、`avatarUrl`、`isVip`，无法确认的昵称、头像、会员状态为 `null`；`profile` 模式额外返回 `vipDetails`，逐项列出已开通或带时间信息的会员/权益项（名称、状态、北京时间起止毫秒、原始到期值与备注），仅用于核对，不参与会员判定。无法匹配已知契约的响应和网络异常归为 `unavailable`。
 
 原始响应接口按检测时间关联最近记录。每步包含请求路径（无查询参数）、HTTP 状态、响应头和正文，连接失败时保留失败步骤。每步原始正文保存最多 64 KiB，超过时显示截断标记。原始响应复用凭据密钥加密，按账号、凭据版本和检测时间绑定，不进入摘要或普通日志。旧检测记录无原始响应时返回空数组，检测时间不匹配返回 `409`。
 
@@ -98,7 +98,7 @@ QQ 刷新使用 QQMusicApi-py。优先使用 Admin 已配置的 QQ 登录服务�
 ## 号池自动审核、复检与贡献奖励（Schema v31）
 
 - 支持 KG / WY / QQ 自动校验会员身份及到期时间，其他音源保持人工审核；命中已过期或非 VIP 立即拒绝或停用，异常状态按策略重试。
-- 待审投稿的手动检查按投稿 ID 读取当前候选 Cookie，并且只进行实时探测。返回 `loginStatus`、`membershipStatus`、`accountId`、`vipExpiresAt`、`durationMs`、`checkedAt` 及 `steps`。响应步骤保留路径、HTTP 状态、白名单 JSON 字段与截断标记。候选变更或投稿处理后返回 409；点击通过仍照常校验。
+- 待审投稿的手动检查按投稿 ID 读取当前候选 Cookie，并且只进行实时探测。返回 `loginStatus`、`membershipStatus`、`accountId`、`vipExpiresAt`、`vipDetails`、`durationMs`、`checkedAt` 及 `steps`。`vipDetails` 逐项列出 WY / KG / KL / QQ 可识别的会员与权益项，到期状态按服务端当前北京时间判定，仅供管理员核对，不改变 `membershipStatus` 判定。响应步骤保留路径、HTTP 状态、白名单 JSON 字段与截断标记，弹窗默认折叠原始响应。候选变更或投稿处理后返回 409；点击通过仍照常校验。
 - 一键创建任务按游标逐批扫描，每批最多检查 4 个账号。返回 `created`、`invalid`（本次确认失效）、`unavailable`、`unsupported`、`skipped`（检查期间有变更）与 `nextCursor`。`nextCursor` 为 `null` 时完成，其他值用于下一批的 `after`。创建时在事务内二次检查凭证版本、启用状态和绑定任务，已有任务保留其状态与周期。
 - 审核通过后授予用户独立投稿人身份（`PublicUser.isContributor`），不修改付费 VIP 等级与到期时间；任一投稿账号有效即保留身份，全部撤回或失效后自动撤销。
 - 仅统计业务真实回源成功且非试听/片段的调用，通过 `music_credential_usage_events` 去重并按北京时间每日结算永久额外下载次数（`sourceType: "credential_contribution"`）。

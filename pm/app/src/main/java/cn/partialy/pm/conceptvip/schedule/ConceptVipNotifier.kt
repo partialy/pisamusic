@@ -39,6 +39,15 @@ internal class ConceptVipNotifier(context: Context) {
         )
         mgr.createNotificationChannel(
             NotificationChannel(
+                CHANNEL_RESULT_STATUS_BAR,
+                "KLAUTO 领取结果（通知栏）",
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                description = "使用应用悬浮窗展示卡片时，在通知栏保留的 KLAUTO 领取结果"
+            }
+        )
+        mgr.createNotificationChannel(
+            NotificationChannel(
                 CHANNEL_INFO,
                 "KLAUTO 定时提醒",
                 NotificationManager.IMPORTANCE_LOW,
@@ -74,7 +83,10 @@ internal class ConceptVipNotifier(context: Context) {
         return "$mark ${outcome.nickname}：广告 ${outcome.adClaimCount}/${outcome.adClaimTotal}，$tail"
     }
 
-    fun notifyResult(results: List<ConceptVipCheckinOutcome>): Boolean {
+    fun notifyResult(
+        results: List<ConceptVipCheckinOutcome>,
+        preferStatusBarOnly: Boolean = false,
+    ): Boolean {
         if (!canPostNotifications() || results.isEmpty()) return false
         val ok = results.count { it.success }
         val fail = results.size - ok
@@ -84,19 +96,25 @@ internal class ConceptVipNotifier(context: Context) {
             else -> "KLAUTO 领取完成：成功 $ok 个，失败 $fail 个"
         }
         val body = results.joinToString("\n") { detailLine(it) }
-        val notification = NotificationCompat.Builder(app, CHANNEL_RESULT)
+        val channelId = if (preferStatusBarOnly) CHANNEL_RESULT_STATUS_BAR else CHANNEL_RESULT
+        val priority = if (preferStatusBarOnly) NotificationCompat.PRIORITY_DEFAULT else NotificationCompat.PRIORITY_HIGH
+        val notification = NotificationCompat.Builder(app, channelId)
             .setSmallIcon(R.drawable.ic_pm_icon)
             .setContentTitle(title)
             .setContentText(results.firstOrNull()?.let { detailLine(it) } ?: title)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setContentIntent(openActivityIntent())
             .setAutoCancel(true)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(priority)
             .build()
         return runCatching {
             NotificationManagerCompat.from(app).notify(NOTIFY_RESULT_ID, notification)
             true
         }.getOrDefault(false)
+    }
+
+    fun cancelResultNotification() {
+        runCatching { NotificationManagerCompat.from(app).cancel(NOTIFY_RESULT_ID) }
     }
 
     fun notifySkipped(message: String) {
@@ -132,6 +150,7 @@ internal class ConceptVipNotifier(context: Context) {
     companion object {
         const val CHANNEL_PROGRESS = "concept_vip_checkin_progress"
         private const val CHANNEL_RESULT = "concept_vip_checkin_result"
+        private const val CHANNEL_RESULT_STATUS_BAR = "concept_vip_checkin_result_status_bar"
         private const val CHANNEL_INFO = "concept_vip_checkin_info"
         private const val NOTIFY_RESULT_ID = 8612
         private const val NOTIFY_INFO_ID = 8614

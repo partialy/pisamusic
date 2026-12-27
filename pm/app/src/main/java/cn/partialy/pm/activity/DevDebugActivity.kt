@@ -67,6 +67,7 @@ class DevDebugActivity : BaseActivity() {
     }
     private var loadingPreviewJob: Job? = null
     private var bannerPreview: cn.partialy.pm.ui.banner.BannerPreviewController? = null
+    private var coverFlowPreview: cn.partialy.pm.ui.dev.CoverFlowPreviewController? = null
     private val swipeHistory = ArrayList<SwipeSpeedResult>(MAX_SWIPE_HISTORY)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -82,6 +83,7 @@ class DevDebugActivity : BaseActivity() {
         binding.btnPreviewLightLoading.setOnClickListener { previewLoading(fullscreen = false) }
         binding.btnPreviewFullscreenLoading.setOnClickListener { previewLoading(fullscreen = true) }
         bannerPreview = cn.partialy.pm.ui.banner.BannerPreviewController(this, binding.root).also { it.bind(binding.root) }
+        coverFlowPreview = cn.partialy.pm.ui.dev.CoverFlowPreviewController(this, binding.root).also { it.bind() }
         setupFeatureGuidePreview()
         setupSwipeSpeedMeter()
 
@@ -112,6 +114,8 @@ class DevDebugActivity : BaseActivity() {
     }
 
     override fun onDestroy() {
+        coverFlowPreview?.release()
+        coverFlowPreview = null
         bannerPreview?.release()
         bannerPreview = null
         header?.release()

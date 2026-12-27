@@ -71,7 +71,7 @@ class ImUiHelpersTest {
 
     @Test
     fun decideDelivery_routesForegroundBannerVsBackgroundSystemNotification() {
-        // 后台 + 通知开关开 -> 发系统通知
+        // 后台 + 通知开关开 + 无悬浮窗权限 -> 降级发系统通知（含横幅）
         assertEquals(
             ImNotificationDeliveryTarget.BACKGROUND_SYSTEM_NOTIFICATION,
             ImMessageBannerDispatcher.decideDelivery(
@@ -80,6 +80,19 @@ class ImUiHelpersTest {
                 currentActiveChatId = null,
                 isAppInForeground = false,
                 systemNotificationEnabled = true,
+                canDrawOverlays = false,
+            ),
+        )
+        // 后台 + 通知开关开 + 有悬浮窗权限 -> 悬浮窗卡片 + 通知栏留痕
+        assertEquals(
+            ImNotificationDeliveryTarget.BACKGROUND_OVERLAY_AND_STATUS_NOTIFICATION,
+            ImMessageBannerDispatcher.decideDelivery(
+                isFromSelf = false,
+                conversationId = "conv-1",
+                currentActiveChatId = null,
+                isAppInForeground = false,
+                systemNotificationEnabled = true,
+                canDrawOverlays = true,
             ),
         )
         // 后台 + 通知开关关 -> 不打扰

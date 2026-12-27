@@ -9,6 +9,9 @@ import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePaddingRelative
 import cn.partialy.pm.databinding.FragmentHomeFmBinding
+import cn.partialy.pm.databinding.LayoutFmPaneKBinding
+import cn.partialy.pm.databinding.LayoutFmPaneQBinding
+import cn.partialy.pm.databinding.LayoutFmPaneYBinding
 import cn.partialy.pm.network.fm.FmSource
 import cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics
 import cn.partialy.pm.ui.home.fm.radio.FmRadioCabinetRenderer
@@ -18,21 +21,41 @@ import kotlin.math.roundToInt
 internal class HomeFmWideLayoutBinder(
     private val binding: FragmentHomeFmBinding,
     private val source: FmSource,
+    private val paneY: LayoutFmPaneYBinding?,
+    private val paneK: LayoutFmPaneKBinding?,
+    private val paneQ: LayoutFmPaneQBinding?,
     private val onWideModeChanged: (Boolean) -> Unit,
 ) {
     private val context = binding.root.context
     private val density = context.resources.displayMetrics.density
-    private val quickSection = when (source) {
-        FmSource.K -> binding.fmKSceneSection
-        FmSource.Y -> binding.fmYSceneSection
-        FmSource.Q -> binding.fmQSeedSection
+    private val quickSection: LinearLayout = when (source) {
+        FmSource.K -> requireNotNull(paneK).fmKSceneSection
+        FmSource.Y -> requireNotNull(paneY).fmYSceneSection
+        FmSource.Q -> requireNotNull(paneQ).fmQSeedSection
     }
     private val originalParent = quickSection.parent as LinearLayout
     private val originalIndex = originalParent.indexOfChild(quickSection)
     private val originalParams = LinearLayout.LayoutParams(quickSection.layoutParams as LinearLayout.LayoutParams)
     private var isWide = false
     private var sourceAvailable = true
-    private val layoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateGeometry() }
+    private var lastTopRowWidth = -1
+    private var lastRootWidth = -1
+    private var lastRootHeight = -1
+    private var lastPaddingTop = -1
+    private var lastPaddingBottom = -1
+    private var disposed = false
+    private var geometryPostScheduled = false
+    private val pendingGeometryRunnable = Runnable {
+        geometryPostScheduled = false
+        if (!disposed) {
+            applyGeometry()
+        }
+    }
+    private val layoutListener = View.OnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
+        if (r - l != oldR - oldL || b - t != oldB - oldT) {
+            scheduleGeometryUpdate()
+        }
+    }
 
     init {
         binding.root.addOnLayoutChangeListener(layoutListener)
@@ -41,32 +64,69 @@ internal class HomeFmWideLayoutBinder(
     }
 
     fun setSourceAvailable(available: Boolean) {
+        if (sourceAvailable == available) return
         sourceAvailable = available
         updateSlotVisibility()
     }
 
     fun dispose() {
+        disposed = true
+        geometryPostScheduled = false
+        binding.fmTopRow.removeCallbacks(pendingGeometryRunnable)
         binding.root.removeOnLayoutChangeListener(layoutListener)
         binding.fmTopRow.removeOnLayoutChangeListener(layoutListener)
     }
 
     fun updateGeometry() {
+        if (disposed) return
+        if (binding.root.isInLayout || binding.fmTopRow.isInLayout) {
+            scheduleGeometryUpdate()
+            return
+        }
+        applyGeometry()
+    }
+
+    private fun scheduleGeometryUpdate() {
+        if (disposed || geometryPostScheduled) return
+        geometryPostScheduled = true
+        binding.fmTopRow.post(pendingGeometryRunnable)
+    }
+
+    private fun applyGeometry() {
         val width = binding.fmTopRow.width.takeIf { it > 0 } ?: return
+        val rootWidth = binding.root.width.takeIf { it > 0 } ?: (width + dp(30))
         val height = binding.root.height.takeIf { it > 0 } ?: return
-        // 首行已扣除常规左右 15dp，断点仍按窗口安全可用宽度判断。
+        val padTop = binding.fmScrollView.paddingTop
+        val padBottom = binding.fmContentContainer.paddingBottom
+        if (width == lastTopRowWidth &&
+            rootWidth == lastRootWidth &&
+            height == lastRootHeight &&
+            padTop == lastPaddingTop &&
+            padBottom == lastPaddingBottom
+        ) {
+            return
+        }
+        lastTopRowWidth = width
+        lastRootWidth = rootWidth
+        lastRootHeight = height
+        lastPaddingTop = padTop
+        lastPaddingBottom = padBottom
+
+        // 宽屏断点与 layout-w720dp-h500dp-land 对齐，直接按宿主可用宽度判定。
         val wide = PmAdaptiveMetrics.shouldUseTabletWideHorizontalPadding(
-            containerWidthPx = width + dp(30),
+            containerWidthPx = rootWidth,
             windowHeightPx = height,
             isLandscape = PmAdaptiveMetrics.isLandscape(context),
             density = density,
         )
+        var layoutMutated = false
         if (wide != isWide) {
             isWide = wide
             moveQuickSection(wide)
             when (source) {
                 FmSource.K -> {
                     val padding = if (wide) 0 else dp(15)
-                    binding.fmKSceneSection.updatePaddingRelative(start = padding, end = padding)
+                    requireNotNull(paneK).fmKSceneSection.updatePaddingRelative(start = padding, end = padding)
                 }
                 FmSource.Y -> updateYSceneCards(wide)
                 FmSource.Q -> updateQSeedLayout(wide)
@@ -76,11 +136,12 @@ internal class HomeFmWideLayoutBinder(
             }
             updateSlotVisibility()
             onWideModeChanged(wide)
+            layoutMutated = true
         }
 
         val radioWidth = if (wide) {
             val availableWidth = (width - dp(20)).coerceAtLeast(1)
-            val usableHeight = (height - binding.fmScrollView.paddingTop - binding.fmContentContainer.paddingBottom)
+            val usableHeight = (height - padTop - padBottom)
                 .coerceAtLeast(dp(220))
             val widthByHeight = (usableHeight * FmRadioCabinetRenderer.LOGICAL_W / FmRadioCabinetRenderer.LOGICAL_H).roundToInt()
             minOf((availableWidth * .52f).roundToInt(), dp(500), widthByHeight, availableWidth - dp(280))
@@ -88,6 +149,12 @@ internal class HomeFmWideLayoutBinder(
         } else ViewGroup.LayoutParams.MATCH_PARENT
         if (binding.fmRadioStage.layoutParams.width != radioWidth) {
             binding.fmRadioStage.updateLayoutParams { this.width = radioWidth }
+            layoutMutated = true
+        }
+        if (layoutMutated || (wide && binding.fmRadioStage.width != radioWidth)) {
+            binding.fmRadioStage.requestLayout()
+            binding.fmTopQuickSlot.requestLayout()
+            binding.fmTopRow.requestLayout()
         }
     }
 
@@ -108,11 +175,12 @@ internal class HomeFmWideLayoutBinder(
     }
 
     private fun updateYSceneCards(wide: Boolean) {
-        binding.fmYScenesRow.orientation = if (wide) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        val y = paneY ?: return
+        y.fmYScenesRow.orientation = if (wide) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
         val scenes = listOf(
-            YSceneViews(binding.fmYSceneExercise, binding.fmYExerciseContent, binding.fmYExerciseIconWell, binding.fmYExerciseText, binding.fmYExerciseLed),
-            YSceneViews(binding.fmYSceneFocus, binding.fmYFocusContent, binding.fmYFocusIconWell, binding.fmYFocusText, binding.fmYFocusLed),
-            YSceneViews(binding.fmYSceneNight, binding.fmYNightContent, binding.fmYNightIconWell, binding.fmYNightText, binding.fmYNightLed),
+            YSceneViews(y.fmYSceneExercise, y.fmYExerciseContent, y.fmYExerciseIconWell, y.fmYExerciseText, y.fmYExerciseLed),
+            YSceneViews(y.fmYSceneFocus, y.fmYFocusContent, y.fmYFocusIconWell, y.fmYFocusText, y.fmYFocusLed),
+            YSceneViews(y.fmYSceneNight, y.fmYNightContent, y.fmYNightIconWell, y.fmYNightText, y.fmYNightLed),
         )
         scenes.forEachIndexed { index, scene ->
             scene.card.layoutParams = LinearLayout.LayoutParams(
@@ -149,16 +217,17 @@ internal class HomeFmWideLayoutBinder(
     }
 
     private fun updateQSeedLayout(wide: Boolean) {
-        val row = binding.fmQSeedRow
+        val q = paneQ ?: return
+        val row = q.fmQSeedRow
         (row.parent as ViewGroup).removeView(row)
         row.orientation = if (wide) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-        binding.fmQSeedScroll.isVisible = !wide
+        q.fmQSeedScroll.isVisible = !wide
         if (wide) {
-            binding.fmQSeedSection.addView(row, LinearLayout.LayoutParams(
+            q.fmQSeedSection.addView(row, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
             ))
         } else {
-            binding.fmQSeedScroll.addView(row, FrameLayout.LayoutParams(
+            q.fmQSeedScroll.addView(row, FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
             ))
         }

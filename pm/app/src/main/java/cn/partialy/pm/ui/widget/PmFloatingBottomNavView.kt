@@ -39,6 +39,7 @@ import androidx.core.view.updateLayoutParams
 import androidx.media3.common.Player
 import cn.partialy.pm.R
 import cn.partialy.pm.player.PlaybackClockSnapshot
+import cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics
 import cn.partialy.pm.ui.home.FloatingBottomNavMotionSpec
 import cn.partialy.pm.ui.home.FloatingNavCoverTapStateMachine
 import cn.partialy.pm.ui.home.MiniPlayerCoverMotion
@@ -322,6 +323,9 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
             )
             addView(singleRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
             addView(singleRoamBackIcon, LayoutParams(dp(24f), dp(24f), Gravity.CENTER))
+            setOnTouchListener { v, event ->
+                if (roamMorphProgress > 0.5f) handleRoamBackTouch(v, event) else false
+            }
         }
         singleLiquidDroplet.bindOverlayTargets(renderLayer = singlePillCard, targetCard = singlePillCard)
         singleGestureController = TabStripGestureController(
@@ -384,6 +388,9 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
             )
             addView(dualTabRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
             addView(dualRoamBackIcon, LayoutParams(dp(24f), dp(24f), Gravity.CENTER))
+            setOnTouchListener { v, event ->
+                if (roamMorphProgress > 0.5f) handleRoamBackTouch(v, event) else false
+            }
         }
         dualGestureController = TabStripGestureController(
             isSingle = false,
@@ -503,6 +510,7 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
             cancelPendingSingleTap()
             singleGestureController.cancel()
             dualGestureController.cancel()
+            stopDropletPhysicsLoops()
         }
 
         val contentW = (width - paddingLeft - paddingRight).coerceAtLeast(dp(60f))
@@ -511,6 +519,12 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
         val backP = ((p - 0.40f) / 0.60f).coerceIn(0f, 1f)
         val orbP = (p / 0.55f).coerceIn(0f, 1f)
         val liquidActive = isLiquidGlassActive()
+        val landscapeShift = PmAdaptiveMetrics.isLandscape(context)
+        val clipCard = !liquidActive || p > 0.45f
+        singlePillCard.clipToOutline = clipCard
+        singlePillCard.clipChildren = clipCard
+        dualNavCard.clipToOutline = clipCard
+        dualNavCard.clipChildren = clipCard
 
         // --- Single Island ---
         if (p <= 0.001f) {
@@ -519,15 +533,22 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
             }
             singlePillCard.scaleX = 1f
             singlePillCard.scaleY = 1f
+            singlePillCard.translationX = 0f
         } else {
             val orbDia = dp(60f)
             val targetW = (contentW + (orbDia - contentW) * p).roundToInt().coerceAtLeast(orbDia)
             if (singlePillCard.layoutParams.width != targetW) {
                 singlePillCard.updateLayoutParams { width = targetW }
             }
+            singlePillCard.translationX = if (landscapeShift) {
+                ((contentW - orbDia) * 0.5f).coerceAtLeast(0f) * p
+            } else {
+                0f
+            }
         }
         singleRow.alpha = tabFade
         singleRow.translationX = tabShiftX
+        singleRow.visibility = if (tabFade <= 0.001f) INVISIBLE else VISIBLE
         singleIndicator.alpha = tabFade
         singleLiquidDroplet.alpha = tabFade
         if (p > 0.45f) {
@@ -547,6 +568,7 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
             }
             dualNavCard.scaleX = 1f
             dualNavCard.scaleY = 1f
+            dualNavCard.translationX = 0f
             dualSpacer.updateLayoutParams<LinearLayout.LayoutParams> { width = dp(10f) }
             dualOrbCard.updateLayoutParams<LinearLayout.LayoutParams> { width = dp(58f) }
             dualOrbCard.visibility = VISIBLE
@@ -562,27 +584,35 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
                 width = targetNavW
                 weight = 0f
             }
+            dualNavCard.translationX = if (landscapeShift) {
+                ((contentW - dualOrbSize) * 0.5f).coerceAtLeast(0f) * p
+            } else {
+                0f
+            }
             dualSpacer.updateLayoutParams<LinearLayout.LayoutParams> {
                 width = (dp(10f) * (1f - orbP)).roundToInt()
             }
             if (coverPosition == SettingsPrefs.BottomNavCoverPosition.Left) {
+                val leftOrbFade = (1f - orbP * 1.35f).coerceIn(0f, 1f)
                 dualOrbCard.updateLayoutParams<LinearLayout.LayoutParams> {
                     width = (dualOrbSize * (1f - orbP)).roundToInt()
                 }
                 dualOrbCard.translationX = 0f
-                dualOrbCard.isVisible = orbP < 0.98f
+                dualOrbCard.isVisible = orbP < 0.74f
+                dualOrbCard.alpha = leftOrbFade
             } else {
                 dualOrbCard.updateLayoutParams<LinearLayout.LayoutParams> { width = dualOrbSize }
                 dualOrbCard.translationX = -dpF(110f) * orbP
                 dualOrbCard.visibility = if (orbP >= 0.98f) INVISIBLE else VISIBLE
+                dualOrbCard.alpha = 1f - orbP
             }
             val orbScale = 1f - 0.5f * orbP
             dualOrbCard.scaleX = orbScale
             dualOrbCard.scaleY = orbScale
-            dualOrbCard.alpha = 1f - orbP
         }
         dualTabRow.alpha = tabFade
         dualTabRow.translationX = tabShiftX
+        dualTabRow.visibility = if (tabFade <= 0.001f) INVISIBLE else VISIBLE
         dualIndicator.alpha = tabFade
         dualLiquidDroplet.alpha = tabFade
         if (p > 0.45f) {
@@ -618,6 +648,21 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
                 }
                 if (!dualGestureController.isDragging && !dualPhysicsRunning && dualIndicatorAnim?.isRunning != true) {
                     snapIndicatorToSelected(isSingle = false)
+                }
+            }
+        } else if (p >= 0.999f) {
+            if (singlePillCard.isVisible) {
+                singlePillCard.invalidateOutline()
+                singleGlassView.invalidateOutline()
+            }
+            if (dualRow.isVisible) {
+                dualNavCard.invalidateOutline()
+                dualNavGlassView.invalidateOutline()
+            }
+            post {
+                if (roamMorphProgress >= 0.999f) {
+                    notifyBackdropChanged()
+                    invalidate()
                 }
             }
         }
@@ -915,6 +960,7 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
     ) {
         refreshShadowPaints()
         lastEffect = effect
+        roamDarkSurfaceApplied = false
         val liquidActive = effect == SettingsPrefs.BottomNavEffect.LiquidGlass &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
         val night = isNightTheme()
@@ -1101,7 +1147,7 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
             if (dualNavCard.width > 0 && dualNavCard.height > 0) {
                 drawOuterSoftShadow(canvas, dualNavCard, dualNavGlassView, offsetX = rowX, offsetY = rowY)
             }
-            if (dualOrbCard.width > 0 && dualOrbCard.height > 0) {
+            if (dualOrbCard.isVisible && dualOrbCard.alpha > 0.01f && dualOrbCard.width > 0 && dualOrbCard.height > 0) {
                 drawOuterSoftShadow(canvas, dualOrbCard, dualOrbGlassView, offsetX = rowX, offsetY = rowY)
             }
         }

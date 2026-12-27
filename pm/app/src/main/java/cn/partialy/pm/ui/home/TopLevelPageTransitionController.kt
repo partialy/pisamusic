@@ -3,7 +3,9 @@ package cn.partialy.pm.ui.home
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
+import android.os.Build
 import android.view.View
+import android.view.animation.LinearInterpolator
 import androidx.core.view.OneShotPreDrawListener
 import cn.partialy.pm.activity.MainTopLevelDestination
 import cn.partialy.pm.ui.widget.PmFloatingBottomNavView
@@ -13,18 +15,67 @@ import kotlin.math.roundToLong
 /**
  * 顶层页面过渡策略（纯 Kotlin，可单测）：
  * - HOME / DISCOVER / MINE 互切使用 320ms 横向推入推出；
- * - 进出 ROAM 随听使用 460ms / 440ms 暗幕纵深缩放转场。
+ * - 进出 ROAM 随听使用 580ms / 520ms 黑洞纵深暗幕转场。
  */
 internal object TopLevelPageTransitionPolicy {
     const val DURATION_MS: Long = 320L
     const val MIN_DURATION_MS: Long = 160L
 
-    const val ROAM_ENTER_DURATION_MS: Long = 460L
-    const val ROAM_EXIT_DURATION_MS: Long = 440L
+    const val ROAM_ENTER_DURATION_MS: Long = 580L
+    const val ROAM_EXIT_DURATION_MS: Long = 520L
     const val ROAM_MIN_DURATION_MS: Long = 180L
-    const val ROAM_HOST_MIN_SCALE: Float = 0.955f
-    const val ROAM_HOST_MIN_ALPHA: Float = 0.12f
-    const val ROAM_LAYER_START_SCALE: Float = 1.035f
+    const val ROAM_HOST_MAX_SCALE: Float = 1.46f
+    const val ROAM_CONTENT_MIN_SCALE: Float = 0.86f
+    const val ROAM_HOST_END_PROGRESS: Float = 0.56f
+    const val ROAM_BACKDROP_END_PROGRESS: Float = 0.62f
+    const val ROAM_CONTENT_START_PROGRESS: Float = 0.40f
+
+    internal data class RoamTransitionFrame(
+        val hostScale: Float,
+        val hostAlpha: Float,
+        val backdropAlpha: Float,
+        val roamContentScale: Float,
+        val roamContentAlpha: Float,
+        val bottomMorphProgress: Float,
+    )
+
+    fun evaluateRoamFrame(progress: Float): RoamTransitionFrame {
+        val p = progress.coerceIn(0f, 1f)
+        val uHost = (p / ROAM_HOST_END_PROGRESS).coerceIn(0f, 1f)
+        val hostScale = 1f + (ROAM_HOST_MAX_SCALE - 1f) * easePortalIn(uHost)
+        val hostAlpha = 1f - smoothstep(uHost)
+
+        val uBackdrop = (p / ROAM_BACKDROP_END_PROGRESS).coerceIn(0f, 1f)
+        val backdropAlpha = smoothstep(uBackdrop)
+
+        val uRoam = ((p - ROAM_CONTENT_START_PROGRESS) / (1f - ROAM_CONTENT_START_PROGRESS)).coerceIn(0f, 1f)
+        val roamEased = easePortalOut(uRoam)
+        val roamContentScale = ROAM_CONTENT_MIN_SCALE + (1f - ROAM_CONTENT_MIN_SCALE) * roamEased
+        val roamContentAlpha = smoothstep(uRoam)
+
+        return RoamTransitionFrame(
+            hostScale = hostScale,
+            hostAlpha = hostAlpha,
+            backdropAlpha = backdropAlpha,
+            roamContentScale = roamContentScale,
+            roamContentAlpha = roamContentAlpha,
+            bottomMorphProgress = smoothstep(p),
+        )
+    }
+
+    private fun smoothstep(t: Float): Float {
+        val x = t.coerceIn(0f, 1f)
+        return x * x * (3f - 2f * x)
+    }
+
+    /** 0 端柔和（首页稳态起势与退场聚拢减速）、1 端加速（吸入黑洞）。 */
+    private fun easePortalIn(t: Float): Float {
+        val x = t.coerceIn(0f, 1f)
+        return 0.22f * x + 0.78f * x * x
+    }
+
+    /** 0 端加速（深空吐出 / 退场向内吸入）、1 端柔和（随听稳态落位）。 */
+    private fun easePortalOut(t: Float): Float = 1f - easePortalIn(1f - t.coerceIn(0f, 1f))
 
     enum class TransitionMode {
         NONE,
@@ -95,6 +146,7 @@ internal class TopLevelPageTransitionController(
     private val onRoamMorphChanged: (Float) -> Unit = {},
     private val onRoamForegroundChanged: (Boolean) -> Unit = {},
     private val onTransitionSettled: (MainTopLevelDestination) -> Unit = {},
+    private val roamTransitionLayersProvider: () -> Pair<View, View>? = { null },
 ) {
     private var activeDestination: MainTopLevelDestination? = null
     private var animator: ValueAnimator? = null
@@ -275,22 +327,24 @@ internal class TopLevelPageTransitionController(
         roamView.translationX = 0f
         roamView.bringToFront()
 
-        applyRoamFrame(hostView, roamView, startP)
-        onRoamMorphChanged(startP)
+        val initialFrame = applyRoamFrame(hostView, roamView, startP)
+        onRoamMorphChanged(initialFrame.bottomMorphProgress)
         onFrameChanged()
 
         val durationMs = TopLevelPageTransitionPolicy.resolveRoamDurationMs(startP, endP)
         val startAnim = {
             if (activeDestination == to) {
                 if (entering) notifyRoamForeground(true)
+                val readyFrame = applyRoamFrame(hostView, roamView, startP)
+                onRoamMorphChanged(readyFrame.bottomMorphProgress)
                 val anim = ValueAnimator.ofFloat(startP, endP).apply {
                     duration = durationMs
-                    interpolator = PmFloatingBottomNavView.MAC_DOCK_EASE
+                    interpolator = LinearInterpolator()
                     addUpdateListener { va ->
                         val p = va.animatedValue as Float
                         roamProgress = p
-                        applyRoamFrame(hostView, roamView, p)
-                        onRoamMorphChanged(p)
+                        val frame = applyRoamFrame(hostView, roamView, p)
+                        onRoamMorphChanged(frame.bottomMorphProgress)
                         onFrameChanged()
                     }
                     addListener(object : AnimatorListenerAdapter() {
@@ -308,6 +362,7 @@ internal class TopLevelPageTransitionController(
                                 onRoamMorphChanged(endP)
                                 notifyRoamForeground(to == MainTopLevelDestination.ROAM)
                                 onFrameChanged()
+                                onTransitionSettled(to)
                             }
                         }
                     })
@@ -329,19 +384,55 @@ internal class TopLevelPageTransitionController(
         }
     }
 
-    private fun applyRoamFrame(hostView: View, roamView: View, p: Float) {
-        val clamped = p.coerceIn(0f, 1f)
-        val hostScale = 1f + (TopLevelPageTransitionPolicy.ROAM_HOST_MIN_SCALE - 1f) * clamped
-        val hostAlpha = 1f + (TopLevelPageTransitionPolicy.ROAM_HOST_MIN_ALPHA - 1f) * clamped
-        hostView.scaleX = hostScale
-        hostView.scaleY = hostScale
-        hostView.alpha = hostAlpha
+    private fun applyRoamFrame(
+        hostView: View,
+        roamView: View,
+        p: Float,
+    ): TopLevelPageTransitionPolicy.RoamTransitionFrame {
+        val frame = TopLevelPageTransitionPolicy.evaluateRoamFrame(p)
+        centerPivot(hostView)
+        hostView.scaleX = frame.hostScale
+        hostView.scaleY = frame.hostScale
+        hostView.alpha = frame.hostAlpha
 
-        val roamScale = TopLevelPageTransitionPolicy.ROAM_LAYER_START_SCALE +
-            (1f - TopLevelPageTransitionPolicy.ROAM_LAYER_START_SCALE) * clamped
-        roamView.scaleX = roamScale
-        roamView.scaleY = roamScale
-        roamView.alpha = clamped
+        val layers = roamTransitionLayersProvider()
+        if (layers != null) {
+            val (backdropLayer, contentLayer) = layers
+            roamView.scaleX = 1f
+            roamView.scaleY = 1f
+            roamView.alpha = 1f
+
+            backdropLayer.scaleX = 1f
+            backdropLayer.scaleY = 1f
+            backdropLayer.alpha = frame.backdropAlpha
+
+            centerPivot(contentLayer)
+            contentLayer.scaleX = frame.roamContentScale
+            contentLayer.scaleY = frame.roamContentScale
+            contentLayer.alpha = frame.roamContentAlpha
+        } else {
+            centerPivot(roamView)
+            roamView.scaleX = frame.roamContentScale
+            roamView.scaleY = frame.roamContentScale
+            roamView.alpha = frame.backdropAlpha
+        }
+        return frame
+    }
+
+    private fun centerPivot(view: View) {
+        if (view.width > 0 && view.height > 0) {
+            view.pivotX = view.width * 0.5f
+            view.pivotY = view.height * 0.5f
+        }
+    }
+
+    private fun resetPivotCompat(view: View) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            view.resetPivot()
+        } else if (view.width > 0 && view.height > 0) {
+            view.pivotX = view.width * 0.5f
+            view.pivotY = view.height * 0.5f
+        }
     }
 
     fun syncIfIdle(target: MainTopLevelDestination) {
@@ -397,6 +488,15 @@ internal class TopLevelPageTransitionController(
             resetContainerVisual(view)
             view.visibility = if (dest == target) View.VISIBLE else hiddenVisibilityFor(dest)
         }
+        roamTransitionLayersProvider()?.let { (backdropLayer, contentLayer) ->
+            backdropLayer.alpha = 1f
+            backdropLayer.scaleX = 1f
+            backdropLayer.scaleY = 1f
+            contentLayer.alpha = 1f
+            contentLayer.scaleX = 1f
+            contentLayer.scaleY = 1f
+            resetPivotCompat(contentLayer)
+        }
     }
 
     private fun resetContainerVisual(view: View) {
@@ -405,6 +505,7 @@ internal class TopLevelPageTransitionController(
         view.scaleX = 1f
         view.scaleY = 1f
         view.alpha = 1f
+        resetPivotCompat(view)
     }
 
     private fun cancelPending() {

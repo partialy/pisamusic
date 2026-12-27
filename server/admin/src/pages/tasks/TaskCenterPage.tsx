@@ -70,7 +70,8 @@ const CLOUD_PHASE_LABEL: Record<CloudMusicUploadTaskPhase, string> = {
 
 const RELEASE_PHASE_LABEL: Record<ReleasePublishTaskPhase, string> = {
   waiting: "排队等待",
-  uploading: "直传安装包资产",
+  compressing: "压缩 WebP 图片",
+  uploading: "直传发布文件",
   activating: "激活桌面端更新",
   publishing: "写入版本配置",
   done: "发布完成",

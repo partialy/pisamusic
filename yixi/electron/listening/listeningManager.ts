@@ -9,6 +9,7 @@ import type {
   ListeningTrackSnapshot,
 } from "../../src/types/listening";
 import { getAppDatabase } from "../database";
+import { logger } from "../utils/logger";
 import { getAccountSession, getDesktopDeviceClientId } from "../system/systemClient";
 import { fetchListeningSummary, uploadListeningFragments } from "./listeningClient";
 import {
@@ -364,7 +365,7 @@ export class ListeningManager {
         }
       }
     } catch (error) {
-      console.warn(`[ListeningManager] flush failed (${reason}):`, error);
+      logger.warn(`[ListeningManager] flush failed (${reason})`, error);
     } finally {
       this.isFlushing = false;
     }

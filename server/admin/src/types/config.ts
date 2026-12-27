@@ -378,6 +378,12 @@ export type AnnouncementReadItem = {
 
 export type AnnouncementReadPage = PaginatedListData<AnnouncementReadItem>;
 
+export type UpdatePreviewItem =
+  | { kind: "uploaded"; key: string; url: string }
+  | { kind: "pending"; key: string; file: File; previewUrl: string };
+
+export type PendingUpdateIcon = { file: File; previewUrl: string };
+
 export type UpdateFormDraft = {
   platform: ReleasePlatform;
   version: string;

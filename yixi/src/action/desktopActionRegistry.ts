@@ -102,7 +102,6 @@ export const DESKTOP_SUPPORTED_PAGES: ReadonlySet<string> = new Set([
 export const DESKTOP_SUPPORTED_DIALOGS: ReadonlySet<string> = new Set([
   "feedback",
   "sleep_timer",
-  "sleep_timer_settings",
   "link_import",
   "theme",
   "listen_together",

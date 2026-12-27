@@ -74,7 +74,7 @@ function outcome(source: CredentialSource, reply: MusicLinkResponse, options?: M
   return media ? "success" : "failure";
 }
 
-export async function fetchManagedMusicLink(db: DbClient, source: CredentialSource, target: URL, signing: GatewaySignConfig, fetcher?: typeof fetch, credentialId?: string, bodyOrOptions?: string | ManagedLinkOptions, observe?: (data: { credentialId: string | null; outcome: string; durationMs: number; status?: number }) => void): Promise<MusicLinkResponse & { credentialId?: string }> {
+export async function fetchManagedMusicLink(db: DbClient, source: CredentialSource, target: URL, signing: GatewaySignConfig, fetcher?: typeof fetch, credentialId?: string, bodyOrOptions?: string | ManagedLinkOptions, observe?: (data: { credentialId: string | null; outcome: string; durationMs: number; status?: number; upstreamRequestId?: string | null }) => void): Promise<MusicLinkResponse & { credentialId?: string }> {
   const options: ManagedLinkOptions = typeof bodyOrOptions === "string" ? { body: bodyOrOptions } : (bodyOrOptions ?? {});
   const store = new MusicCredentialStore(db);
   const [settings, rows, contributions] = await Promise.all([readCredentialSettings(db), store.list(source),
@@ -142,8 +142,8 @@ export async function fetchManagedMusicLink(db: DbClient, source: CredentialSour
         throw new MusicLinkError(502, "音源返回不安全的响应");
       }
     }
-    observe?.({credentialId:candidate.id,outcome:result,status:reply.status,durationMs:Date.now()-started});
-    const safe: MusicLinkResponse = { status: reply.status, body: safeBody, rawBody: reply.body, credentialId: secret.row.id };
+    observe?.({credentialId:candidate.id,outcome:result,status:reply.status,durationMs:Date.now()-started,upstreamRequestId:reply.upstreamRequestId ?? null});
+    const safe: MusicLinkResponse = { status: reply.status, body: safeBody, rawBody: reply.body, upstreamRequestId: reply.upstreamRequestId ?? null, credentialId: secret.row.id };
     if (result === "success" && options.deferSuccess) {
       let completed = false;
       safe.deferredCredentialAttempt = { credentialId: secret.row.id, revision: Number(secret.row.revision) };
@@ -180,7 +180,7 @@ export async function fetchManagedMusicLink(db: DbClient, source: CredentialSour
     const anonymousDfid = isKgDeviceSource(source) ? (source==="kg"?configuredKgDfid(target.searchParams.get("dfid")??""):undefined) ?? await resolveKgDfid(
       buildProxyTarget(source,registrationBase,"register"),signing,()=>requestProxyJson(buildProxyTarget(source,registrationBase,"register"),signing,{fetcher,bypassCache:true}),source) : undefined;
     const reply = await requestProxyJson(attemptTarget(anonymousDfid), signing, { ...requestOptions, cookie: anonymousDfid?"dfid="+anonymousDfid:makeCookie(), fetcher });
-    observe?.({credentialId:null,outcome:outcome(source,reply,options),status:reply.status,durationMs:Date.now()-started});
-    return { status: reply.status, body: publicProxyBody(reply.body) };
+    observe?.({credentialId:null,outcome:outcome(source,reply,options),status:reply.status,durationMs:Date.now()-started,upstreamRequestId:reply.upstreamRequestId ?? null});
+    return { status: reply.status, body: publicProxyBody(reply.body), rawBody: reply.body, upstreamRequestId: reply.upstreamRequestId ?? null };
   } catch(error) { observe?.({credentialId:null,outcome:'failure',durationMs:Date.now()-started}); throw error; }
 }

@@ -1,4 +1,5 @@
 import { LanLinkPreferences, type PreferenceStorage } from "./preferences";
+import { logger } from "../utils/logger";
 import os from "node:os";
 import { EventEmitter } from "node:events";
 import { nowMonotonicUs } from "./clockSync";
@@ -148,7 +149,7 @@ export class LanLinkManager extends EventEmitter {
       try {
         await action();
       } catch (error) {
-        console.warn("内网组播操作失败", error);
+        logger.warn("内网组播操作失败", error);
         await this.shutdown();
         this.errorMessage = "内网组播启动失败，请检查网络和端口占用";
       } finally {

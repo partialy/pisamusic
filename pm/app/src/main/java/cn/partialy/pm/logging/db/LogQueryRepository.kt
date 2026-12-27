@@ -280,7 +280,13 @@ class LogQueryRepository @Inject constructor(
         val sql = """
             SELECT event_id, trace_id, span_id, session_id, occurred_at, category, level, event_name,
                    outcome, source, duration_ms, error_code, message, payload_json,
-                   parent_span_id, account_scope, elapsed_ms, app_version, schema_version
+                   parent_span_id, account_scope, elapsed_ms, app_version, schema_version,
+                   EXISTS (
+                       SELECT 1 FROM log_upload_items i
+                       WHERE i.event_kind = 'log_event'
+                         AND i.event_id = log_events.event_id
+                         AND i.state = 'acked'
+                   ) AS is_uploaded
             FROM log_events
             $where
             ORDER BY occurred_at DESC, ('1:' || event_id) DESC
@@ -303,6 +309,7 @@ class LogQueryRepository @Inject constructor(
                     val errCode = if (c.isNull(11)) null else c.getString(11)
                     val msg = if (c.isNull(12)) "" else c.getString(12)
                     val payload = if (c.isNull(13)) "{}" else c.getString(13)
+                    val uploaded = c.getInt(19) == 1
                     val detail = gson.toJson(
                         linkedMapOf(
                             "kind" to "log_event",
@@ -341,7 +348,7 @@ class LogQueryRepository @Inject constructor(
                             summary = msg.ifBlank { listOfNotNull(outcome, errCode).joinToString(" · ") },
                             source = src,
                             traceId = tId,
-                            uploaded = false,
+                            uploaded = uploaded,
                             detailJson = detail,
                         ),
                     )
@@ -394,8 +401,8 @@ class LogQueryRepository @Inject constructor(
         }
         val where = if (clauses.isEmpty()) "" else "WHERE ${clauses.joinToString(" AND ")}"
         val sql = """
-            SELECT id, scene, failure_type, occurred_at, method_name, request_method, request_url,
-                   response_code, error_type, error_message, song_source, quality, is_upload
+            SELECT id, scene, failure_type, occurred_at, method_name, request_method,
+                   response_code, error_type, error_message, song_source, quality, is_upload, stack_trace
             FROM playback_fault_logs
             $where
             ORDER BY occurred_at DESC, ('2:' || id) DESC
@@ -410,13 +417,13 @@ class LogQueryRepository @Inject constructor(
                     val occurredAt = c.getLong(3)
                     val methodName = c.getString(4)
                     val reqMethod = c.getString(5)
-                    val reqUrl = LogSanitizer.sanitizeUrl(c.getString(6))
-                    val code = if (c.isNull(7)) null else c.getInt(7)
-                    val errType = c.getString(8)
-                    val errMsg = LogSanitizer.sanitizeText(c.getString(9), 512)
-                    val songSource = c.getString(10).ifBlank { null }
-                    val quality = c.getString(11)
-                    val uploaded = c.getInt(12) == 1
+                    val code = if (c.isNull(6)) null else c.getInt(6)
+                    val errType = c.getString(7)
+                    val errMsg = LogSanitizer.sanitizeText(c.getString(8), 512)
+                    val songSource = c.getString(9).ifBlank { null }
+                    val quality = c.getString(10)
+                    val uploaded = c.getInt(11) == 1
+                    val stackTrace = if (c.isNull(12)) "" else LogSanitizer.sanitizeText(c.getString(12), 12_000)
                     val isCrash = scene == "app_crash"
                     val detail = gson.toJson(
                         linkedMapOf(
@@ -426,10 +433,10 @@ class LogQueryRepository @Inject constructor(
                             "failureType" to failureType,
                             "methodName" to methodName,
                             "requestMethod" to reqMethod,
-                            "requestUrl" to reqUrl,
                             "responseCode" to code,
                             "errorType" to errType,
                             "errorMessage" to errMsg,
+                            "stackTrace" to if (isCrash) stackTrace else "",
                             "songSource" to songSource,
                             "quality" to quality,
                             "uploaded" to uploaded,

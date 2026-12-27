@@ -27,7 +27,7 @@ export async function runSubmissionDiagnostic(id: string, actor?: string) {
   const steps: CredentialDiagnosticStep[] = [];
   let deviceCookie:string;
   try { deviceCookie=await preparePendingKgDevice(row,cookie); }
-  catch { await addContributionValidationLog(db, {credentialId:row.credential_id,userId:row.user_id,source:row.source,trigger:"manual_recheck",result:"unknown",reason:"账号设备注册暂不可用",actor,detail:{submissionId:id,upstreamSteps:steps},now:Date.now()}); return {loginStatus:"unavailable",loginMessage:"账号设备注册暂不可用",membershipStatus:"unknown",membershipReason:"账号设备注册暂不可用",accountId:null,vipExpiresAt:null,durationMs:Date.now()-startedAt,checkedAt:Date.now(),steps:[]}; }
+  catch { await addContributionValidationLog(db, {credentialId:row.credential_id,userId:row.user_id,source:row.source,trigger:"manual_recheck",result:"unknown",reason:"账号设备注册暂不可用",actor,detail:{submissionId:id,upstreamSteps:steps},now:Date.now()}); return {loginStatus:"unavailable",loginMessage:"账号设备注册暂不可用",membershipStatus:"unknown",membershipReason:"账号设备注册暂不可用",accountId:null,vipExpiresAt:null,vipDetails:[],durationMs:Date.now()-startedAt,checkedAt:Date.now(),steps:[]}; }
   const login = await diagnoseCredential(row.source, "membership", deviceCookie, bootstrap, { onStep: step => steps.push(step) });
   const checkedAt = Date.now();
   const durationMs = checkedAt - startedAt;
@@ -52,6 +52,7 @@ export async function runSubmissionDiagnostic(id: string, actor?: string) {
     membershipReason: check.reason,
     accountId: login.profile?.accountId ?? null,
     vipExpiresAt: login.profile?.vipExpiresAt ?? null,
+    vipDetails: login.profile?.vipDetails ?? [],
     durationMs,
     checkedAt,
     steps: steps.map(publicSubmissionDiagnosticStep),

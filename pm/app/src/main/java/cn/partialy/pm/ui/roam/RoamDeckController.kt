@@ -56,6 +56,7 @@ internal class RoamDeckController(
     private val onRequestCommitPlayback: (index: Int, song: SongInfo) -> Boolean,
     private val onRequestDismissDisc: (song: SongInfo) -> Boolean,
     private val onRequestRefreshBatch: () -> Unit,
+    private val isVerticalDeck: Boolean = false,
 ) {
     private val context = overlayRoot.context
     private val density = context.resources.displayMetrics.density
@@ -80,6 +81,13 @@ internal class RoamDeckController(
     fun attach(backdropSource: View?) {
         deckView.attachDependencies(artworkLoader, scope)
         deckView.setRealisticPresentation(true)
+        deckView.setOrientation(
+            if (isVerticalDeck) {
+                ClassicCoverCdDeckView.Orientation.VERTICAL
+            } else {
+                ClassicCoverCdDeckView.Orientation.HORIZONTAL
+            },
+        )
         deckView.setDiscStyle(CompactDiscRenderer.DiscStyle.VINYL)
         flyingDiscView.setDiscStyle(CompactDiscRenderer.DiscStyle.VINYL)
         ejectedDiscView.setDiscStyle(CompactDiscRenderer.DiscStyle.VINYL)
@@ -99,7 +107,9 @@ internal class RoamDeckController(
                     hintPill.isVisible = false
                 }
                 ClassicCoverCdDeckView.DragHintMode.SWIPE_UP -> {
-                    hintPill.setText(R.string.roam_deck_swipe_up_hint)
+                    hintPill.setText(
+                        if (isVerticalDeck) R.string.roam_deck_swipe_left_hint else R.string.roam_deck_swipe_up_hint,
+                    )
                     hintPill.isVisible = true
                 }
                 ClassicCoverCdDeckView.DragHintMode.RELEASE_READY -> {
@@ -437,8 +447,8 @@ internal class RoamDeckController(
         val startY = launchA.centerYInAncestor
         val endX = target.centerXInAncestor
         val endY = target.centerYInAncestor
-        val ctrlX = (startX + endX) * 0.5f + 24f * density
-        val ctrlY = minOf(startY, endY) - 36f * density
+        val ctrlX = if (isVerticalDeck) (startX + endX) * 0.5f else (startX + endX) * 0.5f + 24f * density
+        val ctrlY = if (isVerticalDeck) minOf(startY, endY) - 42f * density else minOf(startY, endY) - 36f * density
         val endScale = targetSize / startSize
         val targetKey = songIdentityKey(songA)
 
@@ -500,14 +510,19 @@ internal class RoamDeckController(
         ejectedDiscView.elevation = 0f
         ejectedDiscView.isVisible = true
 
-        val startY = platterTarget.centerYInAncestor
-        val endY = -radius - 32f * density
+        val startPos = if (isVerticalDeck) platterTarget.centerXInAncestor else platterTarget.centerYInAncestor
+        val endPos = -radius - 32f * density
         ejectAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = EJECT_UP_DURATION_MS
             interpolator = ejectOutInterpolator
             addUpdateListener { va ->
                 val p = va.animatedValue as Float
-                ejectedDiscView.y = startY + (endY - startY) * p - radius
+                val cur = startPos + (endPos - startPos) * p - radius
+                if (isVerticalDeck) {
+                    ejectedDiscView.x = cur
+                } else {
+                    ejectedDiscView.y = cur
+                }
                 ejectedDiscView.elevation = 14f * density * ((p - 0.12f) / 0.28f).coerceIn(0f, 1f)
             }
             addListener(object : AnimatorListenerAdapter() {
@@ -536,9 +551,19 @@ internal class RoamDeckController(
         val diameter = platterTarget.diameterPx.coerceAtLeast(1f)
         val radius = diameter * 0.5f
         val targetScale = (destination.visualDiameterPx / diameter).coerceIn(0.4f, 1.4f)
-        val startY = overlayRoot.height + radius + 32f * density
-        ejectedDiscView.x = destination.centerXInAncestor - radius
-        ejectedDiscView.y = startY - radius
+        val startPos = if (isVerticalDeck) {
+            overlayRoot.width + radius + 32f * density
+        } else {
+            overlayRoot.height + radius + 32f * density
+        }
+        val endPos = if (isVerticalDeck) destination.centerXInAncestor else destination.centerYInAncestor
+        if (isVerticalDeck) {
+            ejectedDiscView.x = startPos - radius
+            ejectedDiscView.y = destination.centerYInAncestor - radius
+        } else {
+            ejectedDiscView.x = destination.centerXInAncestor - radius
+            ejectedDiscView.y = startPos - radius
+        }
         ejectedDiscView.scaleX = 1f
         ejectedDiscView.scaleY = 1f
         ejectedDiscView.elevation = 26f * density
@@ -552,7 +577,12 @@ internal class RoamDeckController(
                 val s = 1f + (targetScale - 1f) * p
                 ejectedDiscView.scaleX = s
                 ejectedDiscView.scaleY = s
-                ejectedDiscView.y = startY + (destination.centerYInAncestor - startY) * p - radius
+                val cur = startPos + (endPos - startPos) * p - radius
+                if (isVerticalDeck) {
+                    ejectedDiscView.x = cur
+                } else {
+                    ejectedDiscView.y = cur
+                }
             }
             addListener(object : AnimatorListenerAdapter() {
                 private var cancelled = false
