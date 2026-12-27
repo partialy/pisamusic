@@ -13,8 +13,8 @@
 - WY 歌词获取统一只调用 `/lyric/new`，该接口响应中的 `yrc.lyric`、`lrc.lyric` 与 `tlyric`/`romalrc`/`ytlrc`/`yromalrc` 分别作为逐字/普通原文与翻译/音译来源；不要再为同一首歌额外请求 `/lyric`。
 - 歌词翻译与音译共用主歌词下方槽位（互斥展示 `translation` / `romanization` / `off`，缺失所选项时自动回退到可用项）：KG 从 KRC 头部 `[language:<base64>]` 解码 `type === 1`（翻译）与 `type === 0`（音译）并按原始计时行同步，WY 通过时间戳（50ms 精确优先 + 800ms 回退）对齐；主播放器全样式（`AMLyric`、`default` 及 6 款特效样式）与桌面歌词全样式（`default` 及 7 款特效样式）均已适配（副歌词字号比主词小 `1px`、宽松间距；主播放器 7 款自研样式当前行副歌词通过 `PlayerSecondaryLyricLine.vue` + `secondaryLyricEffects.ts` 接入与 `pm/` 对齐的 Canvas2D 逐风格推进动效：默认 V2 软边遮罩、打字机弹出与光标、水墨三色羽化、弹跳、聚光灯、霓虹流光软边与海浪余弦起伏，不叠加底部丝带），播放页右侧与桌面歌词悬浮窗顶部控制栏均提供药丸/圆形快捷切换按钮；底栏 `PlayerBar` 保持仅显示主词。
 - Naive UI `2.42.0` 中 `n-tabs` 仅作分段切换且无面板内容时，必须使用 `<n-tab>` 插槽文本，禁止使用自闭合 `<n-tab-pane tab="..." />`（会触发 `normalizeSlots(undefined)` 导致标签文字消失）。
-- Electron 主进程网络请求失败统一写入 SQLite `network_error_records`，当前覆盖 `systemClient.ts` 内的系统接口、反馈提交和签名网关请求；默认只保留最近 1000 条。`electron/faultReport/` 为正式故障上报边界，负责递归脱敏、DTO 映射、最多 300 条批次提交和按 `client_log_id` 精确回写；上报使用 `scene=desktop_network` 的加密 `/api/fault-reports`，不得上传完整应用日志、Cookie、本地文件或主机名，上报请求自身失败也不得再次写入错误记录。
-- “高级设置”在开发和打包环境都显示，故障汇总与上报入口始终可用；Cookie 调试、原始网络错误列表、详情和导出只允许未打包环境展示。`debug:network-errors:*` 除 renderer 条件渲染外，还必须由 main IPC 检查 `app.isPackaged` 并拒绝正式版调用；正式 IPC 只允许 `fault-report:stats` 和 `fault-report:submit-pending`，不得向 renderer 暴露原始错误明细。
+- 2026-12-27：旧版 `electron/faultReport/`、`FaultReportSection.vue`、`fault-report:*` 与 `debug:network-errors:*`（Debug 网络错误记录）已彻底下线并收口至诊断日志中心（`electron/clientLogs/` + `ClientLogSection.vue`）；`pisamusic.db` 保留旧表结构以兼容历史库迁移与一键全量清理。
+- “高级设置”在开发和打包环境均展示诊断日志中心与音频分析实验室；Cookie 调试仅未打包开发环境展示。诊断日志中心对齐手机端门禁：仅开发环境（`import.meta.env.DEV && isDev` 且主进程 `!app.isPackaged`）允许查看诊断记录明细、详情弹窗、本地 `.log` 文件视图及打开目录/导出；发行版只展示统计信息、自动上报状态、手动上报与全量清理，主进程 `client-logs:list/detail/trace/upload-trace/export` 与 `logs:list/recent/export/open-dir` 在 `app.isPackaged` 时直接拒绝。
 
 ## 用户错误提示
 
