@@ -185,15 +185,18 @@ class RankingRepository @Inject constructor(
         RankingMapper.mapWyNewSongs(raw)
     }
 
-    suspend fun loadWyArtists(forceRefresh: Boolean = false): List<RankingArtistItem> =
+    suspend fun loadWyArtists(
+        type: Int = 1,
+        forceRefresh: Boolean = false,
+    ): List<RankingArtistItem> =
         requestCacheManager.load(
             operation = PublicCacheOperation.RANKING_SLOW,
             namespace = "ranking|wy",
-            params = listOf("wy_artists"),
+            params = listOf("wy_artists", type),
             valid = { it.isNotEmpty() },
             forceRefresh = forceRefresh,
         ) {
-            val raw = wyApi.getToplistArtist(type = 1)
+            val raw = wyApi.getToplistArtist(type = type)
             RankingMapper.mapWyArtists(raw)
         }
 

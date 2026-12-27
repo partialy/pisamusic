@@ -26,6 +26,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.util.UnstableApi
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.LinearSmoothScroller
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseDownloadActivity
@@ -52,6 +53,8 @@ import cn.partialy.pm.ui.ranking.RankingFooterState
 import cn.partialy.pm.ui.ranking.RankingHeroState
 import cn.partialy.pm.ui.search.SearchHeaderScrollPolicy
 import cn.partialy.pm.ui.widget.PmSearchExpandController
+import cn.partialy.pm.ui.widget.coverflow.PmCoverFlowBannerView
+import cn.partialy.pm.ui.widget.coverflow.PmCoverFlowItem
 import cn.partialy.pm.ui.widget.observeSongListPlaybackState
 import cn.partialy.pm.ui.widget.pmPageFailureKind
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
@@ -142,6 +145,10 @@ class RankingDetailActivity : BaseDownloadActivity() {
     override fun onDestroy() {
         searchExpandController?.dispose()
         searchExpandController = null
+        binding.rankingDetailRecyclerView.findViewHolderForAdapterPosition(0)
+            ?.itemView
+            ?.findViewById<PmCoverFlowBannerView>(R.id.heroCoverFlow)
+            ?.release()
         binding.rankingDetailGlassView.bindBackdropSource(null)
         super.onDestroy()
     }
@@ -203,9 +210,32 @@ class RankingDetailActivity : BaseDownloadActivity() {
             scrollYPx = scrollYPx.toFloat(),
             density = resources.displayMetrics.density,
         )
-        val pastHero = scrollYPx > dp(148)
+        val lm = binding.rankingDetailRecyclerView.layoutManager as? LinearLayoutManager
+        val stickyTriggerY = topChromeHeightPx + (if (searchOpen) dp(46) else 0)
+        val (pastHero, headerTitleAlpha) = if (lm != null && lm.findFirstVisibleItemPosition() > 0) {
+            true to 1f
+        } else {
+            val heroView = lm?.findViewByPosition(0)
+            val heroActionBar = heroView?.findViewById<View>(R.id.heroActionBar)
+            val heroTitleView = heroView?.findViewById<View>(R.id.heroTitle)
+            val isPast = if (heroView != null && heroActionBar != null) {
+                heroView.top + heroActionBar.top <= stickyTriggerY
+            } else {
+                false
+            }
+            val titleAlpha = if (isPast) {
+                1f
+            } else if (heroView != null && heroTitleView != null) {
+                val titleBottomInRv = heroView.top + heroTitleView.bottom
+                val startFade = stickyTriggerY + dp(48)
+                ((startFade - titleBottomInRv).toFloat() / dp(48).toFloat()).coerceIn(0f, 1f)
+            } else {
+                0f
+            }
+            isPast to titleAlpha
+        }
         binding.rankingDetailStickyBar.isVisible = pastHero && adapter.currentSongs.isNotEmpty()
-        binding.rankingDetailHeaderTitle.alpha = if (pastHero) 1f else (scrollYPx / dp(148).toFloat()).coerceIn(0f, 1f)
+        binding.rankingDetailHeaderTitle.alpha = headerTitleAlpha
         binding.rankingDetailGlassView.glassProgress = if (pastHero || searchOpen) 1f else state.glassProgress
         updateGlassBounds()
         if (binding.rankingDetailGlassView.glassProgress > 0.001f) {
@@ -268,6 +298,7 @@ class RankingDetailActivity : BaseDownloadActivity() {
             onMultiSelectClick = { openMultiSelect(null) },
             onIssuePillClick = ::showKgVolBottomSheet,
             onRulePillClick = ::showQqRuleBottomSheet,
+            onBannerTrackClick = ::scrollToTrack,
             onSongClick = ::playFromSong,
             onSongLongClick = { song -> openMultiSelect(playlistSongKey(song)) },
             isSongLiked = { loveManager.isSongInLoveList(it) },
@@ -343,7 +374,8 @@ class RankingDetailActivity : BaseDownloadActivity() {
                 launch { viewModel.issueText.collectLatest { updateHeroState() } }
                 launch { viewModel.intro.collectLatest { updateHeroState() } }
                 launch { viewModel.total.collectLatest { updateHeroState(); renderTracks() } }
-                launch { viewModel.tracks.collectLatest { renderTracks() } }
+                launch { viewModel.tracks.collectLatest { updateHeroState(); renderTracks() } }
+                launch { viewModel.bannerResetToken.collectLatest { updateHeroState() } }
                 launch { viewModel.hasMore.collectLatest { renderTracks() } }
                 launch { viewModel.isLoadingMore.collectLatest { renderTracks() } }
                 launch { viewModel.loadMoreError.collectLatest { renderTracks() } }
@@ -368,7 +400,7 @@ class RankingDetailActivity : BaseDownloadActivity() {
                 }
                 launch {
                     loveManager.loveListFlow.collect {
-                        if (::adapter.isInitialized) adapter.notifyDataSetChanged()
+                        if (::adapter.isInitialized) adapter.notifyAllTracksChanged()
                     }
                 }
             }
@@ -384,6 +416,27 @@ class RankingDetailActivity : BaseDownloadActivity() {
             }
         }
         val total = viewModel.total.value
+        val fallbackCover = viewModel.coverUrl.value.takeIf { it.isNotBlank() }
+        val bannerTracks = viewModel.tracks.value.take(RankingDetailAdapter.MAX_BANNER_TRACKS)
+        val bannerItems = if (bannerTracks.isNotEmpty()) {
+            bannerTracks.map { item ->
+                PmCoverFlowItem(
+                    id = "${item.song.type.name}_${item.song.id}_${item.rank}",
+                    imageModel = item.song.coverUrl.takeIf { it.isNotBlank() } ?: fallbackCover,
+                    title = item.song.name,
+                    contentDescription = "${item.song.name} - ${item.song.artist}",
+                )
+            }
+        } else {
+            listOf(
+                PmCoverFlowItem(
+                    id = "chart_fallback_cover",
+                    imageModel = fallbackCover,
+                    title = viewModel.title.value,
+                    contentDescription = viewModel.title.value,
+                ),
+            )
+        }
         binding.stickyCountText.text = if (total > 0) getString(R.string.ranking_total_count_format, total) else ""
         adapter.updateHero(
             RankingHeroState(
@@ -395,8 +448,38 @@ class RankingDetailActivity : BaseDownloadActivity() {
                 issueLabel = viewModel.issueText.value,
                 showRulePill = source == RankingSource.QQ && viewModel.intro.value.isNotBlank(),
                 topPaddingPx = topChromeHeightPx + dp(6),
+                bannerItems = bannerItems,
+                bannerTracks = bannerTracks,
+                isCdMode = isWyNewSongsMode,
+                bannerResetToken = viewModel.bannerResetToken.value,
             ),
         )
+    }
+
+    private fun scrollToTrack(target: RankingTrackItem) {
+        var songIdx = adapter.currentSongs.indexOfFirst {
+            it.id == target.song.id && it.type == target.song.type
+        }
+        if (songIdx < 0 && searchOpen) {
+            setSearchOpen(false)
+            songIdx = adapter.currentSongs.indexOfFirst {
+                it.id == target.song.id && it.type == target.song.type
+            }
+        }
+        if (songIdx < 0) return
+        val adapterPos = songIdx + 1
+        val lm = binding.rankingDetailRecyclerView.layoutManager as? LinearLayoutManager ?: return
+        val topOffsetPx = topChromeHeightPx + dp(44) + (if (searchOpen) dp(46) else 0) + dp(4)
+        val scroller = object : LinearSmoothScroller(this) {
+            override fun getVerticalSnapPreference(): Int = SNAP_TO_START
+            override fun calculateDyToMakeVisible(view: View?, snapPreference: Int): Int =
+                super.calculateDyToMakeVisible(view, snapPreference) + topOffsetPx
+        }
+        scroller.targetPosition = adapterPos
+        lm.startSmoothScroll(scroller)
+        binding.rankingDetailRecyclerView.postDelayed({
+            adapter.pulseHighlightSong(target.song)
+        }, 280L)
     }
 
     private fun renderTracks() {

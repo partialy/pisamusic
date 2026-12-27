@@ -1,7 +1,6 @@
 package cn.partialy.pm.ui.ranking
 
 import android.graphics.Color
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -17,22 +16,18 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.LinearSmoothScroller
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.ArtistAlbumDetailActivity
-import cn.partialy.pm.activity.ArtistProfileActivity
 import cn.partialy.pm.activity.RankingDetailActivity
 import cn.partialy.pm.activity.RankingNewAlbumsActivity
+import cn.partialy.pm.activity.RankingWyArtistActivity
 import cn.partialy.pm.databinding.FragmentHomeRankingBinding
-import cn.partialy.pm.databinding.ItemRankingArtistSheetRowBinding
 import cn.partialy.pm.model.ArtistAlbum
 import cn.partialy.pm.model.ArtistAlbumKey
-import cn.partialy.pm.model.ArtistRef
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
-import cn.partialy.pm.model.ranking.RankingArtistItem
 import cn.partialy.pm.model.ranking.RankingHubData
 import cn.partialy.pm.model.ranking.RankingNewAlbumItem
 import cn.partialy.pm.model.ranking.RankingSectionDisplayMode
@@ -42,7 +37,6 @@ import cn.partialy.pm.network.ranking.RankingRepository
 import cn.partialy.pm.player.MusicController
 import cn.partialy.pm.player.history.QueueOriginMetadata
 import cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics
-import cn.partialy.pm.ui.dialog.PmBottomSheet
 import cn.partialy.pm.ui.dialog.SongMoreMenu
 import cn.partialy.pm.ui.dialog.SongMoreMenuDependencies
 import cn.partialy.pm.ui.home.refreshed.HomeRefreshedAppearanceObserver
@@ -61,7 +55,6 @@ import cn.partialy.pm.ui.widget.observeSongListPlaybackState
 import cn.partialy.pm.ui.widget.pmPageFailureKind
 import cn.partialy.pm.utils.loveUtil.LoveManager
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
-import coil.load
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlin.math.roundToInt
@@ -344,7 +337,7 @@ class HomeRankingFragment : Fragment(), HomeRefreshedAppearanceObserver {
                 adapter.notifySongChanged(song)
             },
             onMoreClick = ::openSongMoreMenu,
-            onWyArtistEntryClick = ::showWyArtistBottomSheet,
+            onWyArtistEntryClick = ::openWyArtistDetail,
             onWyNewSongsEntryClick = ::openWyNewSongsDetail,
             onWyAlbumClick = ::openWyAlbumDetail,
             onOpenAllWyAlbums = { RankingNewAlbumsActivity.start(requireActivity()) },
@@ -653,104 +646,11 @@ class HomeRankingFragment : Fragment(), HomeRefreshedAppearanceObserver {
         )
     }
 
-    private fun showWyArtistBottomSheet() {
-        val hostActivity = activity ?: return
-        viewModel.loadWyArtistsForSheet()
-
-        val dialog = PmBottomSheet.createAdaptiveDialog(hostActivity, cancelable = true, draggable = true)
-        val density = resources.displayMetrics.density
-        val rootLayout = android.widget.LinearLayout(hostActivity).apply {
-            orientation = android.widget.LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.bg_bottom_sheet)
-            val padTop = (10f * density).roundToInt()
-            val padBottom = (20f * density).roundToInt()
-            setPadding(0, padTop, 0, padBottom)
-        }
-        val handle = View(hostActivity).apply {
-            setBackgroundResource(R.drawable.bg_pm_sheet_handle)
-            layoutParams = android.widget.LinearLayout.LayoutParams(
-                (36f * density).roundToInt(),
-                (4f * density).roundToInt(),
-            ).apply {
-                gravity = android.view.Gravity.CENTER_HORIZONTAL
-                bottomMargin = (12f * density).roundToInt()
-            }
-        }
-        val titleView = android.widget.TextView(hostActivity).apply {
-            text = getString(R.string.ranking_wy_artist_sheet_title)
-            textSize = 16.5f
-            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
-            setTextColor(ContextCompat.getColor(hostActivity, R.color.mine_refreshed_text_primary))
-            val padH = (18f * density).roundToInt()
-            val padB = (10f * density).roundToInt()
-            setPadding(padH, 0, padH, padB)
-        }
-        val recycler = RecyclerView(hostActivity).apply {
-            layoutManager = LinearLayoutManager(hostActivity)
-            val maxH = (resources.displayMetrics.heightPixels * 0.56f).roundToInt()
-            layoutParams = android.widget.LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                maxH,
-            )
-        }
-        val sheetAdapter = ArtistSheetAdapter { artist ->
-            dialog.dismiss()
-            val ref = ArtistRef.create(SongType.WY, artist.id, artist.name, artist.picUrl)
-            if (ref != null) {
-                ArtistProfileActivity.start(hostActivity, ref)
-            }
-        }
-        recycler.adapter = sheetAdapter
-        rootLayout.addView(handle)
-        rootLayout.addView(titleView)
-        rootLayout.addView(recycler)
-        dialog.setContentView(rootLayout)
-        PmBottomSheet.applyAdaptiveNavigationBarInsetPadding(dialog, rootLayout)
-
-        val collectJob = viewLifecycleOwner.lifecycleScope.launch {
-            viewModel.wyArtists.collectLatest { list ->
-                sheetAdapter.submit(list)
-            }
-        }
-        dialog.setOnDismissListener { collectJob.cancel() }
-        dialog.show()
-    }
-
-    private class ArtistSheetAdapter(
-        private val onClick: (RankingArtistItem) -> Unit,
-    ) : RecyclerView.Adapter<ArtistSheetAdapter.VH>() {
-
-        private var items: List<RankingArtistItem> = emptyList()
-
-        fun submit(next: List<RankingArtistItem>) {
-            items = next
-            notifyDataSetChanged()
-        }
-
-        override fun getItemCount(): Int = items.size
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH =
-            VH(ItemRankingArtistSheetRowBinding.inflate(LayoutInflater.from(parent.context), parent, false))
-
-        override fun onBindViewHolder(holder: VH, position: Int) {
-            holder.bind(items[position])
-        }
-
-        inner class VH(private val binding: ItemRankingArtistSheetRowBinding) : RecyclerView.ViewHolder(binding.root) {
-            fun bind(artist: RankingArtistItem) = with(binding) {
-                RankingHubAdapter.bindRankBadge(artistRankText, artist.rank)
-                artistNameText.text = artist.name
-                artistScoreText.text = artist.scoreText
-                artistScoreText.isVisible = artist.scoreText.isNotBlank()
-                artistAvatar.load(artist.picUrl) {
-                    crossfade(true)
-                    placeholder(R.drawable.default_music_cover)
-                    error(R.drawable.default_music_cover)
-                    fallback(R.drawable.default_music_cover)
-                }
-                root.setOnClickListener { onClick(artist) }
-            }
-        }
+    private fun openWyArtistDetail() {
+        RankingWyArtistActivity.start(
+            context = requireActivity(),
+            updateText = viewModel.hubData.value?.wyArtistUpdateText.orEmpty(),
+        )
     }
 
     private fun resolveSectionDotColorRes(key: String, index: Int): Int = when {

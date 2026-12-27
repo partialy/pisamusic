@@ -2,7 +2,6 @@ package cn.partialy.pm.ui.ranking
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import cn.partialy.pm.model.ranking.RankingArtistItem
 import cn.partialy.pm.model.ranking.RankingHubData
 import cn.partialy.pm.model.ranking.RankingNewAlbumItem
 import cn.partialy.pm.model.ranking.RankingSource
@@ -18,7 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
- * 排行 Hub 页面状态管理：负责三源（KG / WY / QQ）榜单分组加载、KG 5 语种新歌速递与 WY 歌手榜拉取。
+ * 排行 Hub 页面状态管理：负责三源（KG / WY / QQ）榜单分组加载与 KG 5 语种新歌速递。
  */
 @HiltViewModel
 class RankingViewModel @Inject constructor(
@@ -50,12 +49,6 @@ class RankingViewModel @Inject constructor(
     private val _kgNewSongsLoading = MutableStateFlow(false)
     val kgNewSongsLoading: StateFlow<Boolean> = _kgNewSongsLoading.asStateFlow()
 
-    private val _wyArtists = MutableStateFlow<List<RankingArtistItem>>(emptyList())
-    val wyArtists: StateFlow<List<RankingArtistItem>> = _wyArtists.asStateFlow()
-
-    private val _wyArtistsLoading = MutableStateFlow(false)
-    val wyArtistsLoading: StateFlow<Boolean> = _wyArtistsLoading.asStateFlow()
-
     private val _wyNewAlbums = MutableStateFlow<List<RankingNewAlbumItem>>(emptyList())
     val wyNewAlbums: StateFlow<List<RankingNewAlbumItem>> = _wyNewAlbums.asStateFlow()
 
@@ -66,7 +59,6 @@ class RankingViewModel @Inject constructor(
     private val kgNewSongsCache = mutableMapOf<String, List<RankingTrackItem>>()
     private var loadHubJob: Job? = null
     private var loadKgNewSongsJob: Job? = null
-    private var loadWyArtistsJob: Job? = null
     private var loadWyAlbumsJob: Job? = null
     private var initialized = false
 
@@ -87,13 +79,8 @@ class RankingViewModel @Inject constructor(
             if (target == RankingSource.KG && _kgNewSongs.value.isEmpty()) {
                 loadKgNewSongs(_kgNewSongTab.value, forceRefresh = false)
             }
-            if (target == RankingSource.WY) {
-                if (cached.wyArtists.isNotEmpty() && _wyArtists.value.isEmpty()) {
-                    _wyArtists.value = cached.wyArtists
-                }
-                if (_wyNewAlbums.value.isEmpty()) {
-                    loadWyNewAlbumsAsync(forceRefresh = false)
-                }
+            if (target == RankingSource.WY && _wyNewAlbums.value.isEmpty()) {
+                loadWyNewAlbumsAsync(forceRefresh = false)
             }
             return
         }
@@ -108,9 +95,6 @@ class RankingViewModel @Inject constructor(
         if (current == RankingSource.KG) {
             kgNewSongsCache.clear()
         }
-        if (current == RankingSource.WY && _wyArtists.value.isNotEmpty()) {
-            loadWyArtistsForSheet(forceRefresh = true)
-        }
         loadSource(current, forceRefresh = true, isRefreshGesture = true)
     }
 
@@ -118,28 +102,6 @@ class RankingViewModel @Inject constructor(
         if (_kgNewSongTab.value == tab && _kgNewSongs.value.isNotEmpty()) return
         _kgNewSongTab.value = tab
         loadKgNewSongs(tab, forceRefresh = false)
-    }
-
-    fun loadWyArtistsForSheet(forceRefresh: Boolean = false) {
-        val hubArtists = _hubData.value?.takeIf { it.source == RankingSource.WY }?.wyArtists.orEmpty()
-        if (!forceRefresh && _wyArtists.value.isNotEmpty()) return
-        if (!forceRefresh && hubArtists.isNotEmpty()) {
-            _wyArtists.value = hubArtists
-            return
-        }
-        loadWyArtistsJob?.cancel()
-        loadWyArtistsJob = viewModelScope.launch {
-            _wyArtistsLoading.value = true
-            try {
-                _wyArtists.value = rankingRepository.loadWyArtists(forceRefresh = forceRefresh)
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (_: Throwable) {
-                // 保持已有数据，由调用方按需提示
-            } finally {
-                _wyArtistsLoading.value = false
-            }
-        }
     }
 
     private fun loadSource(
@@ -161,9 +123,6 @@ class RankingViewModel @Inject constructor(
                 if (_source.value == target) {
                     _hubData.value = data
                     if (target == RankingSource.WY) {
-                        if (data.wyArtists.isNotEmpty()) {
-                            _wyArtists.value = data.wyArtists
-                        }
                         loadWyNewAlbumsAsync(forceRefresh = forceRefresh)
                     }
                     if (target == RankingSource.KG) {

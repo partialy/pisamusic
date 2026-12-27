@@ -1,7 +1,11 @@
 package cn.partialy.pm.ui.ranking
 
+import android.animation.ValueAnimator
+import android.graphics.Color
 import android.view.LayoutInflater
 import android.view.ViewGroup
+import androidx.core.graphics.ColorUtils
+import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
 import androidx.recyclerview.widget.RecyclerView
@@ -16,7 +20,10 @@ import cn.partialy.pm.ui.widget.SongListItemBinder
 import cn.partialy.pm.ui.widget.SongListItemOptions
 import cn.partialy.pm.ui.widget.SongListPlaybackState
 import cn.partialy.pm.ui.widget.SongListPlaybackStateTarget
-import coil.load
+import cn.partialy.pm.ui.widget.coverflow.PmCoverFlowConfig
+import cn.partialy.pm.ui.widget.coverflow.PmCoverFlowIndicatorStyle
+import cn.partialy.pm.ui.widget.coverflow.PmCoverFlowItem
+import cn.partialy.pm.ui.widget.coverflow.PmCoverFlowShape
 
 /**
  * 榜单详情顶部 Hero 展示状态。
@@ -30,6 +37,10 @@ data class RankingHeroState(
     val issueLabel: String = "",
     val showRulePill: Boolean = false,
     val topPaddingPx: Int = 0,
+    val bannerItems: List<PmCoverFlowItem> = emptyList(),
+    val bannerTracks: List<RankingTrackItem> = emptyList(),
+    val isCdMode: Boolean = false,
+    val bannerResetToken: Int = 0,
 )
 
 /**
@@ -44,13 +55,14 @@ enum class RankingFooterState {
 }
 
 /**
- * 榜单详情适配器：Hero（0）+ 歌曲行（复用 `item_song_list.xml` + `SongListItemBinder`）+ 可选分页底栏。
+ * 榜单详情适配器：Hero（0，全宽 CoverFlow）+ 歌曲行（复用 `item_song_list.xml` + `SongListItemBinder`）+ 可选分页底栏。
  */
 class RankingDetailAdapter(
     private val onPlayAllClick: () -> Unit,
     private val onMultiSelectClick: () -> Unit,
     private val onIssuePillClick: () -> Unit,
     private val onRulePillClick: () -> Unit,
+    private val onBannerTrackClick: (RankingTrackItem) -> Unit,
     private val onSongClick: (SongInfo) -> Unit,
     private val onSongLongClick: (SongInfo) -> Unit,
     private val isSongLiked: (SongInfo) -> Boolean,
@@ -64,24 +76,40 @@ class RankingDetailAdapter(
     private var footerState = RankingFooterState.HIDDEN
     private var footerTotalCount = 0
     private var playbackState = SongListPlaybackState()
+    private var highlightedSongKey: String? = null
+    private var highlightToken: Int = 0
 
     val currentSongs: List<SongInfo>
         get() = tracks.map { it.song }
 
     fun updateHero(next: RankingHeroState) {
+        if (heroState == next) return
         heroState = next
-        notifyItemChanged(0)
+        notifyItemChanged(0, PAYLOAD_HERO_UPDATE)
     }
 
+    /**
+     * 仅更新歌曲与底栏区间，避免重绑 position 0 的 CoverFlow 造成滚动进度重置或闪烁。
+     */
     fun submitTracks(
         nextTracks: List<RankingTrackItem>,
         nextFooterState: RankingFooterState,
         totalCount: Int,
     ) {
+        val oldTailCount = tracks.size + if (footerState == RankingFooterState.HIDDEN) 0 else 1
         tracks = nextTracks
         footerState = nextFooterState
         footerTotalCount = totalCount
-        notifyDataSetChanged()
+        val newTailCount = tracks.size + if (footerState == RankingFooterState.HIDDEN) 0 else 1
+
+        val commonCount = minOf(oldTailCount, newTailCount)
+        if (commonCount > 0) {
+            notifyItemRangeChanged(1, commonCount)
+        }
+        when {
+            newTailCount > oldTailCount -> notifyItemRangeInserted(1 + oldTailCount, newTailCount - oldTailCount)
+            newTailCount < oldTailCount -> notifyItemRangeRemoved(1 + newTailCount, oldTailCount - newTailCount)
+        }
     }
 
     fun notifySongChanged(song: SongInfo) {
@@ -89,6 +117,22 @@ class RankingDetailAdapter(
             if (item.song.id == song.id && item.song.type == song.type) {
                 notifyItemChanged(idx + 1)
             }
+        }
+    }
+
+    fun notifyAllTracksChanged() {
+        if (tracks.isNotEmpty()) {
+            notifyItemRangeChanged(1, tracks.size)
+        }
+    }
+
+    fun pulseHighlightSong(song: SongInfo) {
+        val key = songKey(song)
+        highlightedSongKey = key
+        highlightToken += 1
+        val idx = tracks.indexOfFirst { songKey(it.song) == key }
+        if (idx >= 0) {
+            notifyItemChanged(idx + 1, PAYLOAD_HIGHLIGHT)
         }
     }
 
@@ -132,20 +176,67 @@ class RankingDetailAdapter(
         }
     }
 
+    override fun onBindViewHolder(
+        holder: RecyclerView.ViewHolder,
+        position: Int,
+        payloads: MutableList<Any>,
+    ) {
+        if (payloads.isEmpty()) {
+            super.onBindViewHolder(holder, position, payloads)
+            return
+        }
+        when (holder) {
+            is HeroVH -> holder.bind(heroState)
+            is TrackVH -> {
+                val track = tracks[position - 1]
+                if (payloads.contains(PAYLOAD_HIGHLIGHT) && songKey(track.song) == highlightedSongKey) {
+                    holder.triggerHighlightPulse()
+                } else {
+                    holder.bind(track)
+                }
+            }
+            is FooterVH -> holder.bind(footerState, footerTotalCount)
+        }
+    }
+
+    override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
+        when (holder) {
+            is HeroVH -> holder.onRecycled()
+            is TrackVH -> holder.clearHighlight()
+        }
+        super.onViewRecycled(holder)
+    }
+
     private inner class HeroVH(
         private val binding: ItemRankingDetailHeroBinding,
     ) : RecyclerView.ViewHolder(binding.root) {
+        private var configuredCdMode: Boolean? = null
+        private var lastBoundItems: List<PmCoverFlowItem>? = null
+        private var lastResetToken: Int = -1
+        private var lastHadRealTracks: Boolean = false
+        private var currentBannerTracks: List<RankingTrackItem> = emptyList()
+
+        init {
+            binding.heroCoverFlow.onActiveIndexChanged = { index, _, _ ->
+                updateActiveTrackCaption(index)
+            }
+            binding.heroCoverFlow.onItemClick = { index, _ ->
+                currentBannerTracks.getOrNull(index)?.let(onBannerTrackClick)
+            }
+            binding.heroActiveTrackContainer.setOnClickListener {
+                currentBannerTracks.getOrNull(binding.heroCoverFlow.getCurrentIndex())?.let(onBannerTrackClick)
+            }
+            binding.heroIssuePill.setOnClickListener { onIssuePillClick() }
+            binding.heroRulePill.setOnClickListener { onRulePillClick() }
+            binding.heroPlayAllBtn.setOnClickListener { onPlayAllClick() }
+            binding.heroMultiSelectBtn.setOnClickListener { onMultiSelectClick() }
+        }
+
         fun bind(state: RankingHeroState) = with(binding) {
             root.updatePadding(top = state.topPaddingPx)
             heroTitle.text = state.title
             heroMeta.text = state.metaText
             heroMeta.isVisible = state.metaText.isNotBlank()
-            heroCover.load(state.coverUrl) {
-                crossfade(true)
-                placeholder(R.drawable.default_music_cover)
-                error(R.drawable.default_music_cover)
-                fallback(R.drawable.default_music_cover)
-            }
             heroIssuePill.isVisible = state.showIssuePill
             heroIssueText.text = state.issueLabel.ifBlank {
                 root.context.getString(R.string.ranking_issue_button)
@@ -156,10 +247,67 @@ class RankingDetailAdapter(
             } else {
                 ""
             }
-            heroIssuePill.setOnClickListener { onIssuePillClick() }
-            heroRulePill.setOnClickListener { onRulePillClick() }
-            heroPlayAllBtn.setOnClickListener { onPlayAllClick() }
-            heroMultiSelectBtn.setOnClickListener { onMultiSelectClick() }
+
+            if (configuredCdMode != state.isCdMode) {
+                configuredCdMode = state.isCdMode
+                heroCoverFlow.setConfig(buildBannerConfig(state.isCdMode))
+            }
+
+            currentBannerTracks = state.bannerTracks
+            val itemsChanged = state.bannerItems != lastBoundItems
+            val tokenChanged = state.bannerResetToken != lastResetToken
+            if (itemsChanged || tokenChanged) {
+                val shouldReset = tokenChanged || (!lastHadRealTracks && state.bannerTracks.isNotEmpty())
+                lastBoundItems = state.bannerItems
+                lastResetToken = state.bannerResetToken
+                lastHadRealTracks = state.bannerTracks.isNotEmpty()
+                heroCoverFlow.setItems(state.bannerItems, resetPosition = shouldReset)
+            }
+            updateActiveTrackCaption(heroCoverFlow.getCurrentIndex())
+        }
+
+        private fun updateActiveTrackCaption(index: Int) = with(binding) {
+            val track = currentBannerTracks.getOrNull(index)
+            if (track == null) {
+                heroActiveTrackContainer.isVisible = false
+                return@with
+            }
+            heroActiveTrackContainer.isVisible = true
+            heroActiveTrackTitle.text = track.song.name
+            heroActiveTrackArtist.text = track.song.artist
+            heroActiveTrackArtist.isVisible = track.song.artist.isNotBlank()
+        }
+
+        fun onRecycled() {
+            // 仅暂停自动滚动，不销毁资源，滑回顶部后可秒恢复
+            binding.heroCoverFlow.pauseAutoScroll()
+        }
+
+        private fun buildBannerConfig(isCdMode: Boolean): PmCoverFlowConfig = if (isCdMode) {
+            PmCoverFlowConfig(
+                shape = PmCoverFlowShape.CIRCLE,
+                isCd = true,
+                loopEnabled = true,
+                autoScrollEnabled = true,
+                autoScrollIntervalMs = 3_000L,
+                reflectionEnabled = true,
+                showIndicator = true,
+                indicatorStyle = PmCoverFlowIndicatorStyle.DOTS,
+                showAmbientGlow = false,
+            )
+        } else {
+            PmCoverFlowConfig(
+                shape = PmCoverFlowShape.SQUARE,
+                cornerRadiusDp = 18f,
+                isCd = false,
+                loopEnabled = true,
+                autoScrollEnabled = true,
+                autoScrollIntervalMs = 3_000L,
+                reflectionEnabled = true,
+                showIndicator = true,
+                indicatorStyle = PmCoverFlowIndicatorStyle.DOTS,
+                showAmbientGlow = false,
+            )
         }
     }
 
@@ -167,8 +315,11 @@ class RankingDetailAdapter(
         private val binding: ItemRankingTrackRowBinding,
     ) : RecyclerView.ViewHolder(binding.root) {
         private val songBinder = SongListItemBinder(binding.songRow)
+        private var highlightAnimator: ValueAnimator? = null
+        private var appliedHighlightToken: Int = 0
 
         fun bind(track: RankingTrackItem) {
+            clearHighlight()
             RankingHubAdapter.bindRankBadge(binding.rankingTrackRankText, track.rank)
             songBinder.bind(
                 song = track.song,
@@ -182,6 +333,32 @@ class RankingDetailAdapter(
                     onMoreClick = onMoreClick,
                 ),
             )
+            if (songKey(track.song) == highlightedSongKey && appliedHighlightToken != highlightToken) {
+                appliedHighlightToken = highlightToken
+                triggerHighlightPulse()
+            }
+        }
+
+        fun triggerHighlightPulse() {
+            highlightAnimator?.cancel()
+            appliedHighlightToken = highlightToken
+            val brandColor = ContextCompat.getColor(binding.root.context, R.color.mine_refreshed_brand)
+            val peakColor = ColorUtils.setAlphaComponent(brandColor, 44)
+            highlightAnimator = ValueAnimator.ofFloat(0f, 1f, 0f).apply {
+                duration = 900L
+                addUpdateListener { anim ->
+                    val frac = anim.animatedValue as Float
+                    binding.root.setBackgroundColor(ColorUtils.blendARGB(Color.TRANSPARENT, peakColor, frac))
+                }
+                start()
+            }
+            highlightedSongKey = null
+        }
+
+        fun clearHighlight() {
+            highlightAnimator?.cancel()
+            highlightAnimator = null
+            binding.root.setBackgroundColor(Color.TRANSPARENT)
         }
     }
 
@@ -224,9 +401,14 @@ class RankingDetailAdapter(
         }
     }
 
+    private fun songKey(song: SongInfo): String = "${song.type.name}_${song.id}"
+
     companion object {
         private const val TYPE_HERO = 0
         private const val TYPE_TRACK = 1
         private const val TYPE_FOOTER = 2
+        private const val PAYLOAD_HERO_UPDATE = "payload_hero_update"
+        private const val PAYLOAD_HIGHLIGHT = "payload_highlight"
+        const val MAX_BANNER_TRACKS = 100
     }
 }

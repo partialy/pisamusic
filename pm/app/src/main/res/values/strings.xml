@@ -2309,6 +2309,9 @@
     <string name="ranking_wy_artist_entry_sub">实时热度排行</string>
     <string name="ranking_wy_artist_sheet_title">云音乐歌手榜</string>
     <string name="ranking_wy_artist_empty">暂无歌手榜数据</string>
+    <string name="ranking_wy_artist_search_hint">搜索歌手名称</string>
+    <string name="ranking_wy_artist_search_empty">未找到匹配的歌手</string>
+    <string name="ranking_wy_artist_count_format">共 %1$d 位歌手</string>
     <string name="ranking_wy_new_songs_entry_title">新歌速递</string>
     <string name="ranking_wy_new_songs_entry_sub">精选最新单曲</string>
     <string name="ranking_wy_new_albums_title">新碟上架</string>

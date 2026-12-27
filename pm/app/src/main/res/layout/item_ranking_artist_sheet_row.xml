@@ -2,13 +2,13 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="56dp"
+    android:layout_height="60dp"
     android:clickable="true"
     android:focusable="true"
     android:foreground="?attr/selectableItemBackground"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingHorizontal="18dp">
+    android:paddingHorizontal="16dp">
 
     <TextView
         android:id="@+id/artistRankText"
@@ -22,8 +22,8 @@
 
     <com.google.android.material.imageview.ShapeableImageView
         android:id="@+id/artistAvatar"
-        android:layout_width="38dp"
-        android:layout_height="38dp"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
         android:layout_marginStart="8dp"
         android:scaleType="centerCrop"
         android:src="@drawable/default_music_cover"
@@ -39,7 +39,7 @@
         android:includeFontPadding="false"
         android:maxLines="1"
         android:textColor="@color/mine_refreshed_text_primary"
-        android:textSize="14sp"
+        android:textSize="14.5sp"
         android:textStyle="bold" />
 
     <TextView
@@ -51,4 +51,12 @@
         android:includeFontPadding="false"
         android:textColor="@color/mine_refreshed_text_tertiary"
         android:textSize="12sp" />
+
+    <ImageView
+        android:layout_width="16dp"
+        android:layout_height="16dp"
+        android:layout_marginStart="4dp"
+        android:contentDescription="@null"
+        android:src="@drawable/ic_chevron_right_24"
+        app:tint="@color/mine_refreshed_text_tertiary" />
 </LinearLayout>

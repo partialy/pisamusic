@@ -512,6 +512,12 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".activity.RankingWyArtistActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Pm.ActivityDrawer"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".activity.RankingNewAlbumsActivity"
             android:exported="false"
             android:theme="@style/Theme.Pm.ActivityDrawer"

@@ -82,6 +82,10 @@ class RankingDetailViewModel @Inject constructor(
     private val _selectedVolId = MutableStateFlow<Long?>(null)
     val selectedVolId: StateFlow<Long?> = _selectedVolId.asStateFlow()
 
+    /** 仅在切换期数或手动重试重新拉取首屏时递增，用于通知 CoverFlow 重置回第 0 项。 */
+    private val _bannerResetToken = MutableStateFlow(0)
+    val bannerResetToken: StateFlow<Int> = _bannerResetToken.asStateFlow()
+
     private var initialJob: Job? = null
     private var loadMoreJob: Job? = null
     private var loadVolsJob: Job? = null
@@ -116,6 +120,7 @@ class RankingDetailViewModel @Inject constructor(
     }
 
     fun retryInitial() {
+        _bannerResetToken.value += 1
         loadFirstPage(overrideVolId = _selectedVolId.value, forceRefresh = true)
     }
 
@@ -124,6 +129,7 @@ class RankingDetailViewModel @Inject constructor(
         if (_selectedVolId.value == option.volId) return
         _selectedVolId.value = option.volId
         _issueText.value = option.label
+        _bannerResetToken.value += 1
         loadFirstPage(overrideVolId = option.volId)
     }
 

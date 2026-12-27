@@ -77,6 +77,7 @@ import cn.partialy.pm.activity.PlaylistManagementActivity
 import cn.partialy.pm.activity.PortraitCaptureActivity
 import cn.partialy.pm.activity.RankingDetailActivity
 import cn.partialy.pm.activity.RankingNewAlbumsActivity
+import cn.partialy.pm.activity.RankingWyArtistActivity
 import cn.partialy.pm.activity.SearchActivity
 import cn.partialy.pm.activity.ServiceInterceptActivity
 import cn.partialy.pm.activity.SettingsActivity
@@ -187,6 +188,7 @@ object PmActivityEmbedding {
             HomePlaylistExploreActivity::class.java,
             HomePlaylistListActivity::class.java,
             RankingDetailActivity::class.java,
+            RankingWyArtistActivity::class.java,
             RankingNewAlbumsActivity::class.java,
             CloudMusicSearchActivity::class.java,
             CloudMusicSubmissionActivity::class.java,
