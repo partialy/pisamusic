@@ -341,4 +341,51 @@ describe("public request cache", () => {
       expect(await cache.load("daily", "kg", [], valid, async () => ["unexpected"])).toEqual(["today"]);
     } finally { cache.close(); }
   });
+  it("resolves TTL priority as sourceTtlSec > ttlSec(>=0) > tierTtlSec > default and supports artist-v4", async () => {
+    let now = 100_000;
+    const cache = new PublicRequestCache(() => ":memory:", () => now);
+    cache.configure({
+      tierTtlSec: { semiStatic: 10 },
+      ttlSec: { songSearch: -1, playlistSearch: 5 },
+      sourceTtlSec: { "kg.songSearch": 2 },
+    });
+    const loader = vi.fn(async () => ["song"]);
+    try {
+      await cache.load("songSearch", "artist-v4|KG|https://host|direct", ["a"], valid, loader);
+      await cache.load("songSearch", "wy|https://host", ["b"], valid, loader);
+      await cache.load("playlistSearch", "wy|https://host", ["c"], valid, loader);
+      now += 3000;
+      await cache.load("songSearch", "artist-v4|KG|https://host|direct", ["a"], valid, loader);
+      await cache.load("songSearch", "wy|https://host", ["b"], valid, loader);
+      await cache.load("playlistSearch", "wy|https://host", ["c"], valid, loader);
+      expect(loader).toHaveBeenCalledTimes(4);
+      now += 3000;
+      await cache.load("songSearch", "wy|https://host", ["b"], valid, loader);
+      await cache.load("playlistSearch", "wy|https://host", ["c"], valid, loader);
+      expect(loader).toHaveBeenCalledTimes(5);
+      now += 5000;
+      await cache.load("songSearch", "wy|https://host", ["b"], valid, loader);
+      expect(loader).toHaveBeenCalledTimes(6);
+    } finally { cache.close(); }
+  });
+  it("warms up only preloadable hot entries and cleans expired entries during maintenance", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "request-cache-warmup-"));
+    const filename = () => join(dir, "request_cache.db");
+    let now = 100_000;
+    let cache = new PublicRequestCache(filename, () => now);
+    try {
+      await cache.load("hotSearch", "kg", ["hot"], valid, async () => ["hot-data"]);
+      await cache.load("songSearch", "kg", ["cold"], valid, async () => ["cold-data"]);
+      await cache.load("comments", "kg", ["c1"], valid, async () => ["comment-data"]);
+      cache.close();
+
+      cache = new PublicRequestCache(filename, () => now);
+      expect(cache.warmupHotEntries()).toBe(1);
+
+      // 推进时间使 comments 过期（volatile staleMs = 5m）
+      now += 6 * 60_000;
+      cache.runMaintenance(true);
+      expect(cache.status().entries).toBe(2);
+    } finally { cache.close(); rmSync(dir, { recursive: true, force: true }); }
+  });
 });

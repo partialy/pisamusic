@@ -97,6 +97,7 @@ import {
   registerImageCacheScheme,
   setupImageCacheProtocol,
 } from "./imageCache";
+import { publicRequestCache } from "./requestCache/cacheManager";
 import {
   disposePlayerControlsIpc,
   setPlayerControlsTrackingSuspended,
@@ -649,6 +650,7 @@ if (!hasSingleInstanceLock) {
     setupPlayerStateBridge();
     setupStartupBridge();
     startupWindow.setupIpc();
+    publicRequestCache.startLifecycleMaintenance();
 
     startupAgreementApproved = startupWindow.hasAcceptedAgreement();
     resetStartupGate();
@@ -684,6 +686,7 @@ if (!hasSingleInstanceLock) {
     closeImSocket();
     closeMediaCache();
     closeImageCache();
+    publicRequestCache.close();
     startupWindow?.destroy();
     desktopLyric?.destroy();
     playerTray?.destroy();
