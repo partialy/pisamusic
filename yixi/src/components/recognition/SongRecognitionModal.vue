@@ -913,9 +913,11 @@ onBeforeUnmount(() => {
 
 .rec-body {
   display: grid;
-  grid-template-columns: 296px 1fr;
-  min-height: 416px;
-  max-height: 468px;
+  grid-template-columns: 296px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: min(468px, calc(100vh - 220px));
+  min-height: 360px;
+  overflow: hidden;
 }
 
 .rec-left {
@@ -923,6 +925,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  min-height: 0;
   padding: 16px 18px 8px 4px;
   border-right: 1px solid var(--border-color, rgba(128, 128, 128, 0.14));
 }
@@ -1057,10 +1060,20 @@ onBeforeUnmount(() => {
 }
 
 .rec-right {
-  padding: 14px 4px 8px 18px;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  padding: 14px 8px 12px 18px;
   overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
+
+  > * {
+    flex-shrink: 0;
+  }
 }
 
 .status-banner {
