@@ -1,4 +1,4 @@
-import { normalizeCoverOriginal } from "./songCoverUrl";
+import { normalizeCoverOriginal, sanitizeDynamicCoverUrl } from "./songCoverUrl";
 import {
   ALL_SONG_SOURCES,
   sanitizeMusicServiceExtra,
@@ -46,7 +46,7 @@ export function normalizeSong(input: SongInput): Song {
   const kgMixSongId = toStringValue(raw.kgMixSongId);
   if (source === "kg" && /^[1-9][0-9]{0,18}$/.test(kgMixSongId)) song.kgMixSongId = kgMixSongId;
 
-  const dCover = toStringValue(raw.d_cover);
+  const dCover = sanitizeDynamicCoverUrl(raw.d_cover);
   if (dCover) song.d_cover = dCover;
 
   const lyric = toStringValue(raw.lyric);

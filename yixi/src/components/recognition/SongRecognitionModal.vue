@@ -509,7 +509,6 @@ function toDesktopSong(track: AudioMatchTrack): Song {
     singer: track.artist || track.artists.join(" / ") || "未知歌手",
     album: track.album || "",
     cover,
-    d_cover: cover,
     duration: track.durationMs ?? 0,
     durationMs: track.durationMs ?? undefined,
     source: track.source,

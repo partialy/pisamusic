@@ -102,6 +102,53 @@ export function getSongCoverCandidates(song: SongCoverInput, size = 1024): strin
   return [...new Set(candidates.filter(Boolean))];
 }
 
+const DYNAMIC_COVER_IMAGE_EXT_RE = /\.(?:jpe?g|png|webp|gif|bmp|avif|svg|ico|heic|heif)$/i;
+const DYNAMIC_COVER_VIDEO_EXT_RE = /\.(?:mp4|m4v|webm|mov|ogv|ogg|m3u8|mkv)$/i;
+const DYNAMIC_COVER_IMAGE_QUERY_RE = /(?:^|\/)(?:jpe?g|png|webp|gif|bmp|avif|svg|ico|heic|heif)$|^image\//i;
+const DYNAMIC_COVER_VIDEO_QUERY_RE = /(?:^|\/)(?:mp4|m4v|webm|mov|ogv|ogg|m3u8|mkv)$|^video\//i;
+const DYNAMIC_COVER_FORMAT_PARAMS = ["format", "mime", "type", "ext"] as const;
+
+export function isDynamicCoverVideoUrl(url?: unknown): boolean {
+  if (typeof url !== "string") return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  if (/^data:video\//i.test(trimmed)) return true;
+  if (/^data:image\//i.test(trimmed)) return false;
+
+  const candidate = trimmed.startsWith("//") ? `https:${trimmed}` : trimmed;
+  let pathname = candidate.split(/[?#]/, 1)[0] || "";
+  let searchParams: URLSearchParams | null = null;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:" && parsed.protocol !== "file:") {
+      return false;
+    }
+    pathname = parsed.pathname;
+    searchParams = parsed.searchParams;
+  } catch {
+    if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) return false;
+  }
+
+  if (DYNAMIC_COVER_IMAGE_EXT_RE.test(pathname)) return false;
+  if (DYNAMIC_COVER_VIDEO_EXT_RE.test(pathname)) return true;
+
+  if (searchParams) {
+    for (const key of DYNAMIC_COVER_FORMAT_PARAMS) {
+      const value = searchParams.get(key)?.trim();
+      if (!value) continue;
+      if (DYNAMIC_COVER_IMAGE_QUERY_RE.test(value)) return false;
+      if (DYNAMIC_COVER_VIDEO_QUERY_RE.test(value)) return true;
+    }
+  }
+
+  return false;
+}
+
+export function sanitizeDynamicCoverUrl(url?: unknown): string | undefined {
+  if (!isDynamicCoverVideoUrl(url)) return undefined;
+  return (url as string).trim();
+}
+
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   if (value && typeof value === "object" && !Array.isArray(value)) {
     return value as Record<string, unknown>;

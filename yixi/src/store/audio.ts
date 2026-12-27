@@ -8,6 +8,7 @@ import { GuestPlaybackQuotaError, presentGuestPlaybackQuota } from "@/composable
 import { getDynamicCover, getPlayableUrlByMusicApi, resolvePlayableTrackByMusicApi } from "@/utils/api/musicAPI";
 import electronAPI from "@/utils/electron";
 import { normalizeSong } from "@/utils/song";
+import { sanitizeDynamicCoverUrl } from "@/utils/songCoverUrl";
 import {onLibraryIdentityChanged,captureLibraryRevision,isCurrentLibraryRevision} from "@/utils/libraryIdentity";
 import { useLibraryStore } from "./library";
 import { useSettingStore } from "./settingStore";
@@ -1169,14 +1170,18 @@ export const useAudioStore = defineStore("audio", () => {
   );
 
   const fetchWYCover = async () => {
-    if (lowPowerStore.active) return;
     const song = currentSong.value;
-    if (!song || song.source != "wy" || /^pc:(kg|wy):/.test(song.id)) return;
+    if (!song) return;
+    if (song.d_cover && !sanitizeDynamicCoverUrl(song.d_cover)) {
+      song.d_cover = undefined;
+    }
+    if (lowPowerStore.active) return;
+    if (song.source != "wy" || /^pc:(kg|wy):/.test(song.id)) return;
 
     try {
       const res: any = await getDynamicCover(song.id);
       if (currentSong.value?.id !== song.id) return;
-      currentSong.value.d_cover = res?.data?.videoPlayUrl || undefined;
+      currentSong.value.d_cover = sanitizeDynamicCoverUrl(res?.data?.videoPlayUrl);
     } catch (error) {
       void reportError(error, {
         scope: "audio",
@@ -1202,7 +1207,7 @@ export const useAudioStore = defineStore("audio", () => {
       }
       if (!isLowPower) {
         attachAudioAnalyserIfNeeded();
-        if (currentSong.value?.source === "wy" && !currentSong.value.d_cover) {
+        if (currentSong.value?.source === "wy" && !sanitizeDynamicCoverUrl(currentSong.value.d_cover)) {
           void fetchWYCover();
         }
       }
@@ -1598,7 +1603,14 @@ export const useAudioStore = defineStore("audio", () => {
       const state = JSON.parse(saved) as AudioStateSnapshot;
       volume.value = state.volume ?? volume.value;
       repeatMode.value = state.repeatMode ?? repeatMode.value;
-      playlist.value = state.playlist ?? [];
+      playlist.value = (state.playlist ?? []).map((song) => {
+        if (!song || typeof song !== "object" || !("d_cover" in song) || !song.d_cover) {
+          return song;
+        }
+        const safeDynamicCover = sanitizeDynamicCoverUrl(song.d_cover);
+        if (safeDynamicCover === song.d_cover) return song;
+        return { ...song, d_cover: safeDynamicCover };
+      });
       if (state.currentSongId) {
         // 从播放列表中查找当前歌曲
         currentSong.value =

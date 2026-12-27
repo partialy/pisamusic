@@ -58,13 +58,15 @@
                 <div class="glass-cover-glow"></div>
                 <div class="glass-cover-frame">
                     <video
-                        v-if="currentSong?.d_cover"
+                        v-if="dynamicCoverUrl"
                         autoplay
                         loop
                         muted
                         playsinline
                         class="cover-media"
-                        :src="currentSong.d_cover"
+                        :poster="coverUrl"
+                        :src="dynamicCoverUrl"
+                        @error="handleDynamicCoverError"
                     />
                     <img
                         v-else
@@ -279,6 +281,7 @@ import { AMLyric, CommonLyric } from '.';
 import { LyricIcon, CloseIcon, MiniWindowIcon, RestoreIcon, ScaleIcon } from '@/icons';
 import electronAPI from '@/utils/electron';
 import { useSongCoverUrl } from '@/composables/useSongCoverUrl';
+import { sanitizeDynamicCoverUrl } from '@/utils/songCoverUrl';
 import PlayerBackground from './PlayerBackground.vue';
 import MainPlayerThemeStage from './MainPlayerThemeStage.vue';
 import { computeGlassLightAngleDeg } from '@/theme/refreshed/liquidGlassLens';
@@ -505,6 +508,23 @@ const singleSecondaryTitle = computed(() => {
 })
 
 const { coverUrl, onCoverError } = useSongCoverUrl(currentSong, 1024)
+
+const failedDynamicCoverUrl = ref("");
+const dynamicCoverUrl = computed(() => {
+    const url = sanitizeDynamicCoverUrl(currentSong.value?.d_cover);
+    return url && url !== failedDynamicCoverUrl.value ? url : "";
+});
+watch(
+    () => [currentSong.value?.source, currentSong.value?.id, currentSong.value?.d_cover],
+    () => {
+        failedDynamicCoverUrl.value = "";
+    },
+);
+const handleDynamicCoverError = () => {
+    if (dynamicCoverUrl.value) {
+        failedDynamicCoverUrl.value = dynamicCoverUrl.value;
+    }
+};
 
 const songName = computed(() => {
     if (currentSong.value?.name && currentSong.value.name.includes(' - ')) {
