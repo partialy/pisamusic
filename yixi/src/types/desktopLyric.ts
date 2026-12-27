@@ -192,4 +192,5 @@ export interface DesktopLyricWindowBridge {
   onLowPower(callback: (active: boolean) => void): () => void;
   getActiveLyricFont(): Promise<import("./lyricFont").ActiveLyricFontBinaryPayload>;
   onLyricFontChanged(callback: () => void): () => void;
+  reportError?(payload: import("./clientLogs").RendererErrorReportPayload): void;
 }
