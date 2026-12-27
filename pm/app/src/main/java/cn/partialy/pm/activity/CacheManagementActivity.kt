@@ -172,6 +172,9 @@ class CacheManagementActivity : BaseActivity() {
                         PublicCacheOperation.PLAYLIST_DETAIL to "歌单详情",
                         PublicCacheOperation.PLAYLIST_TRACKS to "歌单曲目",
                         PublicCacheOperation.FM_CATALOG to "FM 目录",
+                        PublicCacheOperation.DISCOVER_LAYOUT to "发现页布局",
+                        PublicCacheOperation.CLOUD_SEARCH to "云盘搜索",
+                        PublicCacheOperation.CLOUD_TRACK to "云盘曲目详情",
                     )
                     val picked = showSettingsOptionPicker(
                         context = this@CacheManagementActivity,

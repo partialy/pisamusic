@@ -1,45 +1,39 @@
 package cn.partialy.pm.network.cache
 
 import android.content.Context
-import android.database.sqlite.SQLiteDatabase
-import android.database.sqlite.SQLiteOpenHelper
+import cn.partialy.pm.logging.trace.RequestTraceContext
+import cn.partialy.pm.model.ClientRequestCachePolicy
+import cn.partialy.pm.network.config.ConfigManager
+import cn.partialy.pm.ui.message.PmMessageHost
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.security.MessageDigest
+import kotlinx.coroutines.withContext
+import retrofit2.HttpException
 import java.net.ConnectException
+import java.net.NoRouteToHostException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
-import java.net.NoRouteToHostException
-import retrofit2.HttpException
-import java.util.LinkedHashMap
+import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Provider
-import cn.partialy.pm.network.config.ConfigManager
-import cn.partialy.pm.model.ClientRequestCachePolicy
 import javax.inject.Singleton
-
-enum class PublicCacheOperation(val policyKey: String, val ttl: Long, val maxAge: Long) {
-    SONG_SEARCH("songSearch", 86400000, 604800000),
-    PLAYLIST_SEARCH("playlistSearch", 86400000, 604800000),
-    CATEGORIES("categories", 604800000, 2592000000),
-    CATEGORY_LIST("categoryList", 43200000, 604800000),
-    DAILY("daily", 86400000, 172800000),
-    HOT_SEARCH("hotSearch", 1800000, 86400000),
-    NEW_SONGS("newSongs", 7200000, 86400000),
-    SUGGEST("suggest", 7200000, 86400000),
-    RECOMMENDED("recommended", 21600000, 259200000),
-    LYRICS("lyrics", 2592000000, 7776000000),
-    COMMENTS("comments", 300000, 300000),
-    COMMENT_REPLIES("commentReplies", 120000, 120000),
-    METADATA("metadata", 604800000, 2592000000),
-    PLAYLIST_DETAIL("playlistDetail", 86400000, 604800000),
-    PLAYLIST_TRACKS("playlistTracks", 43200000, 604800000),
-    FM_CATALOG("fmCatalog", 86400000, 604800000)
-}
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.coroutines.coroutineContext
 
 @Singleton
 class RequestCacheManager internal constructor(
@@ -47,216 +41,287 @@ class RequestCacheManager internal constructor(
     private val policyProvider: () -> ClientRequestCachePolicy,
     private val databaseName: String,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val staleNotifier: (PublicCacheOperation) -> Unit = { operation ->
+        if (operation != PublicCacheOperation.LYRICS && operation != PublicCacheOperation.METADATA) {
+            PmMessageHost.notifyStaleRequestCache()
+        }
+    },
 ) {
-    @Inject constructor(@ApplicationContext context: Context, config: Provider<ConfigManager>) :
-        this(context, { config.get().getRuntimeBootstrapState().clientRequestCache ?: ClientRequestCachePolicy() }, "request_cache.db")
-    internal fun closeForTest() { scope.cancel(); db.close() }
-    private data class Entry(val payload: String, val created: Long, val expires: Long, val stale: Long, var lastTouched: Long = created)
-    private val db = object : SQLiteOpenHelper(context, databaseName, null, 1) {
-        init {
-            setWriteAheadLoggingEnabled(true)
-        }
-        override fun onCreate(db: SQLiteDatabase) {
-            db.execSQL("CREATE TABLE entries (k TEXT PRIMARY KEY, payload TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL, stale INTEGER NOT NULL, accessed INTEGER NOT NULL, bytes INTEGER NOT NULL)")
-            db.execSQL("CREATE INDEX entries_accessed ON entries(accessed)")
-        }
-        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-            db.execSQL("DROP TABLE entries")
-            onCreate(db)
-        }
-    }
-    private var lastMaintenance = 0L
-    private var writesSincePrune = 0
-    private fun diskBytes(): Long {
-        val file = context.getDatabasePath(databaseName)
-        return listOf("", "-wal", "-shm").sumOf { java.io.File(file.path + it).length() }
-    }
-    private fun maintain(sql: SQLiteDatabase, force: Boolean = false) {
-        val now = clock()
-        if (!force && now - lastMaintenance < 60_000) return
-        lastMaintenance = now
-        val budget = policy().pmDiskMb.coerceIn(10, 500).toLong() * 1024 * 1024
-        sql.rawQuery("PRAGMA wal_checkpoint(PASSIVE)", null).use { it.moveToFirst() }
-        val free = sql.rawQuery("PRAGMA freelist_count", null).use { it.moveToFirst(); it.getLong(0) }
-        val page = sql.pageSize
-        if (force || free * page >= 4L * 1024 * 1024 || diskBytes() > budget) {
-            sql.execSQL("VACUUM")
-            sql.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
-        }
-        while (diskBytes() > budget) {
-            val rows = sql.delete("entries", "k IN (SELECT k FROM entries ORDER BY accessed LIMIT 100)", null)
-            if (rows == 0) break
-            sql.execSQL("VACUUM")
-            sql.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
-        }
-    }
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+        config: Provider<ConfigManager>,
+    ) : this(
+        context = context,
+        policyProvider = { config.get().getRuntimeBootstrapState().clientRequestCache ?: ClientRequestCachePolicy() },
+        databaseName = DEFAULT_DB_NAME,
+    )
+
     private val gson = Gson()
-    private val memory = LinkedHashMap<String, Entry>(16, 0.75f, true)
-    private var memoryBytes = 0L
-    private val mutex = Mutex()
+    private val l1 = MemoryJsonCache()
+    private val l2 = SqliteJsonCacheStore(context, databaseName)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    // 轻量 flight / generation 锁，不与 L1 命中或 SQLite 清理互相阻塞。
+    private val flightMutex = Mutex()
+    private val maintenanceMutex = Mutex()
     private val flights = mutableMapOf<String, Deferred<Any>>()
-    private var generation = 0L
-    private var flightSequence = 0L
     private val latestWrite = mutableMapOf<String, Long>()
-    private val prefs = context.getSharedPreferences(if (databaseName == "request_cache.db") "request_cache_settings" else databaseName + "_settings", Context.MODE_PRIVATE)
-    private var hits = prefs.getLong("hits", 0)
-    private var misses = prefs.getLong("misses", 0)
-    private var coalesced = prefs.getLong("coalesced", 0)
-    private var staleHits = prefs.getLong("staleHits", 0)
-    private fun persistCounters() {
-        prefs.edit().putLong("hits", hits).putLong("misses", misses)
-            .putLong("coalesced", coalesced).putLong("staleHits", staleHits).apply()
+    private val generation = AtomicLong(0L)
+    private var flightSequence = 0L
+
+    private val prefs = context.getSharedPreferences(
+        if (databaseName == DEFAULT_DB_NAME) "request_cache_settings" else "${databaseName}_settings",
+        Context.MODE_PRIVATE,
+    )
+    private val hits = AtomicLong(prefs.getLong(KEY_HITS, 0L))
+    private val misses = AtomicLong(prefs.getLong(KEY_MISSES, 0L))
+    private val coalesced = AtomicLong(prefs.getLong(KEY_COALESCED, 0L))
+    private val staleHits = AtomicLong(prefs.getLong(KEY_STALE_HITS, 0L))
+    private val flushScheduled = AtomicBoolean(false)
+
+    data class Status(
+        val enabled: Boolean,
+        val localEnabled: Boolean,
+        val bytes: Long,
+        val entries: Long,
+        val hits: Long,
+        val misses: Long,
+        val coalesced: Long,
+        val staleHits: Long,
+    )
+
+    private fun policy(): ClientRequestCachePolicy = policyProvider()
+    private fun localEnabled(): Boolean = prefs.getBoolean(KEY_ENABLED, true)
+
+    fun currentCleanupIntervalMinutes(): Int =
+        policy().cleanupIntervalMin
+            .takeIf { it > 0 }
+            ?.coerceIn(
+                RequestCachePolicyResolver.MIN_CLEANUP_INTERVAL_MIN,
+                RequestCachePolicyResolver.MAX_CLEANUP_INTERVAL_MIN,
+            )
+            ?: RequestCachePolicyResolver.DEFAULT_CLEANUP_INTERVAL_MIN
+
+    private fun scheduleMetadataFlush() {
+        if (!flushScheduled.compareAndSet(false, true)) return
+        scope.launch {
+            delay(FLUSH_DEBOUNCE_MS)
+            flushScheduled.set(false)
+            flushPendingMetadata()
+        }
     }
-    data class Status(val enabled: Boolean, val localEnabled: Boolean, val bytes: Long, val entries: Long, val hits: Long, val misses: Long, val coalesced: Long, val staleHits: Long)
+
+    private fun persistCountersNow() {
+        prefs.edit()
+            .putLong(KEY_HITS, hits.get())
+            .putLong(KEY_MISSES, misses.get())
+            .putLong(KEY_COALESCED, coalesced.get())
+            .putLong(KEY_STALE_HITS, staleHits.get())
+            .apply()
+    }
+
+    fun flushPendingMetadata() {
+        persistCountersNow()
+        val updates = l1.snapshotAndResetTouches()
+        if (updates.isNotEmpty()) {
+            l2.flushTouches(updates)
+        }
+    }
+
     suspend fun status(): Status = withContext(Dispatchers.IO) {
-        mutex.withLock {
-            val p = policy()
-            val counts = runCatching {
-                db.readableDatabase.rawQuery("SELECT COALESCE(SUM(bytes),0), COUNT(*) FROM entries", null).use {
-                    it.moveToFirst()
-                    it.getLong(0) to it.getLong(1)
-                }
-            }.getOrDefault(0L to 0L)
-            val local = prefs.getBoolean("enabled", true)
-            Status(p.enabled && p.pmEnabled && local, local, diskBytes(), counts.second, hits, misses, coalesced, staleHits)
-        }
+        val p = policy()
+        val local = localEnabled()
+        val counts = l2.counts()
+        Status(
+            enabled = p.enabled && p.pmEnabled && local,
+            localEnabled = local,
+            bytes = l2.diskBytes(),
+            entries = counts.second,
+            hits = hits.get(),
+            misses = misses.get(),
+            coalesced = coalesced.get(),
+            staleHits = staleHits.get(),
+        )
     }
+
     suspend fun setEnabled(enabled: Boolean) = withContext(Dispatchers.IO) {
-        mutex.withLock {
-            prefs.edit().putBoolean("enabled", enabled).apply()
-            generation++
-        }
-    }
-    private fun policy() = policyProvider()
-    private fun source(namespace: String): String {
-        val parts = namespace.split('|', limit = 3)
-        return if (parts.first() in setOf("true", "false", "ms", "music-service", "local", "online")) parts.getOrNull(1).orEmpty() else parts.first()
-    }
-    private fun ttl(op: PublicCacheOperation, policy: ClientRequestCachePolicy, namespace: String): Long =
-        if (op == PublicCacheOperation.DAILY) op.ttl else
-            ((policy.sourceTtlSec?.get(source(namespace) + "." + op.policyKey) ?: policy.ttlSec?.get(op.policyKey))
-                ?.takeIf { it in 0..7776000 }?.times(1000) ?: op.ttl)
-    private fun allowed(op: PublicCacheOperation, p: ClientRequestCachePolicy, namespace: String) = p.enabled && p.pmEnabled && prefs.getBoolean("enabled", true) &&
-        (if (op == PublicCacheOperation.DAILY) p.dailyEnabled && p.sourceTtlSec?.get(source(namespace) + ".daily") != 0L else ttl(op, p, namespace) > 0)
-    fun canCache(operation: PublicCacheOperation, namespace: String): Boolean = allowed(operation, policy(), namespace)
-    private fun expiry(op: PublicCacheOperation, created: Long, p: ClientRequestCachePolicy, namespace: String): Long =
-        if (op == PublicCacheOperation.DAILY) ((created + offset) / day + 1) * day - offset else created + ttl(op, p, namespace)
-    private val day = 86400000L
-    private val offset = 8 * 3600000L
-
-    private fun staleAllowed(operation: PublicCacheOperation, p: ClientRequestCachePolicy) =
-        p.staleOnError && operation !in setOf(PublicCacheOperation.DAILY, PublicCacheOperation.PLAYLIST_DETAIL, PublicCacheOperation.PLAYLIST_TRACKS, PublicCacheOperation.COMMENTS, PublicCacheOperation.COMMENT_REPLIES)
-    private fun isTransient(error: Throwable): Boolean =
-        error is ConnectException || error is SocketTimeoutException || error is UnknownHostException ||
-            error is NoRouteToHostException || (error is HttpException && error.code() in setOf(502, 503, 504)) ||
-            (error is CacheHttpStatusException && error.status in setOf(502, 503, 504))
-
-    private fun key(operation: PublicCacheOperation, namespace: String, params: List<Any?>, epoch: Int): String =
-        operation.policyKey + "|" + MessageDigest.getInstance("SHA-256").digest(gson.toJson(listOf(3, epoch, operation.name, namespace, params)).toByteArray())
-            .joinToString("") { "%02x".format(it.toInt() and 255) }
-
-    private fun remember(key: String, entry: Entry) {
-        memoryBytes -= memory.remove(key)?.payload?.toByteArray()?.size ?: 0
-        memory[key] = entry
-        memoryBytes += entry.payload.toByteArray().size
-        while ((memoryBytes > 8L * 1024 * 1024 || memory.size > 5000) && memory.isNotEmpty()) {
-            val oldest = memory.entries.iterator().next()
-            memoryBytes -= oldest.value.payload.toByteArray().size
-            memory.remove(oldest.key)
+        flightMutex.withLock {
+            prefs.edit().putBoolean(KEY_ENABLED, enabled).apply()
+            generation.incrementAndGet()
         }
     }
 
-    private fun read(key: String): Entry? {
-        memory[key]?.let { entry ->
+    fun canCache(operation: PublicCacheOperation, namespace: String, source: String? = null): Boolean =
+        RequestCachePolicyResolver.isAllowed(operation, policy(), localEnabled(), namespace, source)
+
+    /**
+     * 启动时后台异步加载热点缓存（L2 -> L1），不覆盖运行期已写入的新条目。
+     */
+    suspend fun warmupHotEntries(): Int = withContext(Dispatchers.IO) {
+        val p = policy()
+        if (!p.enabled || !p.pmEnabled || !localEnabled()) return@withContext 0
+        val hotEntries = l2.loadHotEntries(clock())
+        var loaded = 0
+        for (entry in hotEntries) {
+            if (l1.putIfAbsent(entry)) loaded++
+        }
+        loaded
+    }
+
+    /**
+     * 清理 L1 内存与 L2 SQLite 中已过期的数据，并按磁盘配额裁剪。
+     * 非强制模式下按服务端/默认 cleanupIntervalMin（默认 120 分钟）节流。
+     */
+    suspend fun runMaintenance(force: Boolean = false) = withContext(Dispatchers.IO) {
+        maintenanceMutex.withLock {
             val now = clock()
-            if (now - entry.lastTouched >= 60_000L) {
-                entry.lastTouched = now
-                runCatching { db.writableDatabase.execSQL("UPDATE entries SET accessed=? WHERE k=?", arrayOf<Any>(now, key)) }
+            val p = policy()
+            val lastCleanup = prefs.getLong(KEY_LAST_CLEANUP_AT, 0L)
+            val intervalMs = RequestCachePolicyResolver.cleanupIntervalMs(p)
+            if (!force && lastCleanup > 0L && now >= lastCleanup && now - lastCleanup < intervalMs) {
+                return@withLock
             }
-            return entry
+            flushPendingMetadata()
+            val opsByKey = PublicCacheOperation.entries.associateBy { it.policyKey }
+            l1.evictExpired(now) { opKey ->
+                val op = opsByKey[opKey]
+                op != null && RequestCachePolicyResolver.isStaleAllowed(op, p)
+            }
+            l2.cleanupExpiredAndTrim(
+                nowMs = now,
+                budgetBytes = RequestCachePolicyResolver.diskBudgetBytes(p),
+                forceVacuum = force,
+            )
+            prefs.edit().putLong(KEY_LAST_CLEANUP_AT, now).apply()
         }
-        return runCatching {
-            val now = clock()
-            val entry = db.readableDatabase.rawQuery("SELECT payload, created, expires, stale FROM entries WHERE k=?", arrayOf(key)).use {
-                if (!it.moveToFirst()) null else Entry(it.getString(0), it.getLong(1), it.getLong(2), it.getLong(3))
-            }
-            if (entry != null) {
-                db.writableDatabase.execSQL("UPDATE entries SET accessed=? WHERE k=?", arrayOf<Any>(now, key))
-                entry.lastTouched = now
-                remember(key, entry)
-            }
-            entry
-        }.getOrNull()
     }
 
-    private fun write(key: String, operation: PublicCacheOperation, payload: String, now: Long, policy: ClientRequestCachePolicy, namespace: String, negative: Boolean = false) {
-        val size = payload.toByteArray().size
-        if (size > 2 * 1024 * 1024) return
-        val expires = if (negative) now + minOf(120000L, ttl(operation, policy, namespace)) else expiry(operation, now, policy, namespace)
-        val entry = Entry(payload, now, expires, if (negative) expires else now + maxOf(operation.maxAge, ttl(operation, policy, namespace)))
-        remember(key, entry)
-        runCatching {
-            val sql = db.writableDatabase
-            sql.execSQL("INSERT OR REPLACE INTO entries VALUES(?,?,?,?,?,?,?)", arrayOf<Any>(key, payload, now, expires, entry.stale, now, size))
-            writesSincePrune++
-            if (writesSincePrune >= 25) {
-                writesSincePrune = 0
-                sql.execSQL("DELETE FROM entries WHERE stale<=?", arrayOf(now))
-                sql.execSQL("DELETE FROM entries WHERE k IN (SELECT k FROM entries ORDER BY accessed DESC LIMIT -1 OFFSET 5000)")
-                val budgetBytes = policy.pmDiskMb.coerceIn(10, 500).toLong() * 1024 * 1024
-                var total = sql.rawQuery("SELECT COALESCE(SUM(bytes),0) FROM entries", null).use { it.moveToFirst(); it.getLong(0) }
-                while (total > budgetBytes) {
-                    sql.execSQL("DELETE FROM entries WHERE k IN (SELECT k FROM entries ORDER BY accessed LIMIT 100)")
-                    total = sql.rawQuery("SELECT COALESCE(SUM(bytes),0) FROM entries", null).use { it.moveToFirst(); it.getLong(0) }
-                }
-                maintain(sql, diskBytes() > budgetBytes)
-            }
-        }
+    /**
+     * 同步读取 L1/L2 缓存的 JSON payload（仅限轻量配置类如发现页首屏兜底使用）。
+     */
+    internal fun <T : Any> peekCached(
+        operation: PublicCacheOperation,
+        namespace: String,
+        params: List<Any?>,
+        type: java.lang.reflect.Type,
+        source: String? = null,
+    ): T? {
+        val p = policy()
+        if (!RequestCachePolicyResolver.isAllowed(operation, p, localEnabled(), namespace, source)) return null
+        val key = buildKey(operation, namespace, params, p.epoch)
+        val now = clock()
+        val entry = readTwoLevel(key, now) ?: return null
+        val expiry = RequestCachePolicyResolver.resolveExpiryMs(operation, entry.createdAt, p, namespace, source)
+        if (now < entry.createdAt || now >= expiry) return null
+        return runCatching { gson.fromJson<T>(entry.payload, type) }.getOrNull()
     }
+
+    internal inline fun <reified T : Any> peek(
+        operation: PublicCacheOperation,
+        namespace: String,
+        params: List<Any?>,
+        source: String? = null,
+    ): T? = peekCached(operation, namespace, params, object : TypeToken<T>() {}.type, source)
 
     suspend fun <T : Any> getOrLoad(
-        operation: PublicCacheOperation, namespace: String, params: List<Any?>,
-        type: java.lang.reflect.Type, valid: (T) -> Boolean, loader: suspend () -> T, coalesce: Boolean = true, forceRefresh: Boolean = false, negative: (T) -> Boolean = { false }
+        operation: PublicCacheOperation,
+        namespace: String,
+        params: List<Any?>,
+        type: java.lang.reflect.Type,
+        valid: (T) -> Boolean,
+        loader: suspend () -> T,
+        coalesce: Boolean = true,
+        forceRefresh: Boolean = false,
+        negative: (T) -> Boolean = { false },
+        source: String? = null,
     ): T = withContext(Dispatchers.IO) {
         val policy = policy()
-        if (!allowed(operation, policy, namespace)) return@withContext loader()
-        val key = key(operation, namespace, params, policy.epoch)
+        val resolvedSource = RequestCachePolicyResolver.resolveSource(namespace, source)
+        if (!RequestCachePolicyResolver.isAllowed(operation, policy, localEnabled(), namespace, resolvedSource)) {
+            return@withContext loader()
+        }
+        val key = buildKey(operation, namespace, params, policy.epoch)
         val now = clock()
-        val deferred = mutex.withLock {
-            val flightKey = key + "|" + generation + (if (forceRefresh && operation != PublicCacheOperation.DAILY) "|refresh" else "") + (if (operation == PublicCacheOperation.DAILY) "|" + ((now + offset) / day) else "") + (if (coalesce) "" else "|private-probe|" + (++flightSequence))
-            val entry = read(key)
-            if ((!forceRefresh || operation == PublicCacheOperation.DAILY) && entry != null && now >= entry.created && now < expiry(operation, entry.created, policy, namespace)) {
+
+        // 1. 先走无阻塞 L1 命中检查；未命中再读 L2 并回填 L1。
+        val entry = readTwoLevel(key, now)
+        if ((!forceRefresh || operation == PublicCacheOperation.DAILY) && entry != null) {
+            val expiry = RequestCachePolicyResolver.resolveExpiryMs(operation, entry.createdAt, policy, namespace, resolvedSource)
+            if (now >= entry.createdAt && now < expiry) {
                 val decoded = runCatching { gson.fromJson<T>(entry.payload, type) }.getOrNull()
-                if (decoded != null && runCatching { valid(decoded) || (negative(decoded) && now < minOf(entry.expires, entry.created + 120000L)) }.getOrDefault(false)) { hits++; persistCounters(); return@withContext decoded }
+                val ok = decoded != null && runCatching {
+                    valid(decoded) ||
+                        (negative(decoded) && now < minOf(entry.expiresAt, entry.createdAt + RequestCachePolicyResolver.MAX_NEGATIVE_CACHE_MS))
+                }.getOrDefault(false)
+                if (ok) {
+                    hits.incrementAndGet()
+                    scheduleMetadataFlush()
+                    return@withContext decoded!!
+                }
             }
-            misses++; persistCounters()
-            flights[flightKey]?.let { coalesced++; persistCounters(); return@withLock it }
-            val refreshPrefix = key + "|" + generation + "|refresh"
+        }
+
+        // 2. Single-flight 并发合并与防旧响应回写。
+        val deferred = flightMutex.withLock {
+            val currentGen = generation.get()
+            val flightKey = buildFlightKey(key, currentGen, operation, forceRefresh, now, coalesce)
+            misses.incrementAndGet()
+            scheduleMetadataFlush()
+
+            flights[flightKey]?.let {
+                coalesced.incrementAndGet()
+                return@withLock it
+            }
+
+            val refreshPrefix = "$key|$currentGen|refresh"
             val refreshInProgress = operation != PublicCacheOperation.DAILY && !forceRefresh &&
-                flights.keys.any { it == refreshPrefix || it.startsWith(refreshPrefix + "|") }
+                flights.keys.any { it == refreshPrefix || it.startsWith("$refreshPrefix|") }
             if (refreshInProgress && coalesce) {
-                flights[refreshPrefix]?.let { coalesced++; persistCounters(); return@withLock it }
+                flights[refreshPrefix]?.let {
+                    coalesced.incrementAndGet()
+                    return@withLock it
+                }
             }
-            val startedGeneration = generation
+
             val writeId = ++flightSequence
             if (!refreshInProgress) latestWrite[key] = writeId
-            scope.async(context = kotlin.coroutines.coroutineContext[cn.partialy.pm.logging.trace.RequestTraceContext] ?: kotlin.coroutines.EmptyCoroutineContext, start = CoroutineStart.LAZY) {
+
+            scope.async(
+                context = coroutineContext[RequestTraceContext] ?: EmptyCoroutineContext,
+                start = CoroutineStart.LAZY,
+            ) {
                 try {
                     val result = loader()
                     val positive = runCatching { valid(result) }.getOrDefault(false)
                     val empty = !positive && runCatching { negative(result) }.getOrDefault(false)
-                    val serializedPayload = if (positive || empty) runCatching { gson.toJson(result, type) }.getOrNull() else null
-                    if (positive || empty || forceRefresh) mutex.withLock {
-                        // A response that crosses midnight must not populate the next day's cache.
+                    val payload = if (positive || empty) runCatching { gson.toJson(result, type) }.getOrNull() else null
+                    if (positive || empty || forceRefresh) {
                         val completed = clock()
                         val currentPolicy = policy()
-                        if (generation == startedGeneration && latestWrite[key] == writeId && currentPolicy.epoch == policy.epoch && allowed(operation, currentPolicy, namespace) &&
-                            (operation != PublicCacheOperation.DAILY || (now + offset) / day == (completed + offset) / day)) {
-                            if ((positive || empty) && serializedPayload != null) runCatching { write(key, operation, serializedPayload, completed, currentPolicy, namespace, empty) }
-                            else if (forceRefresh && operation in setOf(PublicCacheOperation.PLAYLIST_DETAIL, PublicCacheOperation.PLAYLIST_TRACKS)) {
-                                memoryBytes -= memory.remove(key)?.payload?.toByteArray()?.size ?: 0
-                                runCatching { db.writableDatabase.delete("entries", "k=?", arrayOf(key)) }
+                        val stillValid = flightMutex.withLock {
+                            generation.get() == currentGen &&
+                                latestWrite[key] == writeId &&
+                                currentPolicy.epoch == policy.epoch &&
+                                RequestCachePolicyResolver.isAllowed(operation, currentPolicy, localEnabled(), namespace, resolvedSource) &&
+                                (operation != PublicCacheOperation.DAILY ||
+                                    RequestCachePolicyResolver.shanghaiDayIndex(now) == RequestCachePolicyResolver.shanghaiDayIndex(completed))
+                        }
+                        if (stillValid) {
+                            if ((positive || empty) && payload != null) {
+                                writeTwoLevel(
+                                    key = key,
+                                    operation = operation,
+                                    source = resolvedSource,
+                                    payload = payload,
+                                    nowMs = completed,
+                                    policy = currentPolicy,
+                                    namespace = namespace,
+                                    negative = empty,
+                                )
+                            } else if (forceRefresh && operation in setOf(PublicCacheOperation.PLAYLIST_DETAIL, PublicCacheOperation.PLAYLIST_TRACKS)) {
+                                l1.remove(key)
+                                l2.delete(key)
                             }
                         }
                     }
@@ -264,58 +329,217 @@ class RequestCacheManager internal constructor(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    val fallback = mutex.withLock {
-                        val currentPolicy = policy()
-                        val time = clock()
-                        if (generation != startedGeneration || currentPolicy.epoch != policy.epoch ||
-                            !allowed(operation, currentPolicy, namespace) || !staleAllowed(operation, currentPolicy) ||
-                            !isTransient(e) || entry == null || time < entry.created ||
-                            time >= minOf(entry.stale, entry.created + maxOf(operation.maxAge, ttl(operation, currentPolicy, namespace))) ||
-                            forceRefresh) null
-                        else runCatching { gson.fromJson<T>(entry.payload, type) }.getOrNull()
-                            ?.takeIf { runCatching { valid(it) }.getOrDefault(false) }
-                            ?.also {
-                                staleHits++; persistCounters()
-                                if (operation != PublicCacheOperation.LYRICS && operation != PublicCacheOperation.METADATA)
-                                    cn.partialy.pm.ui.message.PmMessageHost.notifyStaleRequestCache()
-                            }
-                    }
+                    val fallback = resolveStaleFallback<T>(
+                        operation = operation,
+                        type = type,
+                        valid = valid,
+                        error = e,
+                        entry = entry,
+                        startedGen = currentGen,
+                        startedEpoch = policy.epoch,
+                        namespace = namespace,
+                        source = resolvedSource,
+                        forceRefresh = forceRefresh,
+                    )
                     fallback ?: throw e
                 } finally {
-                    mutex.withLock {
+                    flightMutex.withLock {
                         flights.remove(flightKey)
-                        if (flights.keys.none { it.startsWith(key + "|") }) latestWrite.remove(key)
+                        if (flights.keys.none { it.startsWith("$key|") }) {
+                            latestWrite.remove(key)
+                        }
                     }
                 }
-            }.also { flights[flightKey] = it; it.start() }
+            }.also {
+                flights[flightKey] = it
+                it.start()
+            }
         }
+
         @Suppress("UNCHECKED_CAST")
         (deferred.await() as T)
     }
 
     suspend fun clear(operation: PublicCacheOperation? = null) = withContext(Dispatchers.IO) {
-        mutex.withLock {
-            generation++
-            if (operation == null) {
-                memory.clear()
-                memoryBytes = 0
-                db.writableDatabase.execSQL("DELETE FROM entries")
-            } else {
-                val prefix = operation.policyKey + "|"
-                val keys = memory.keys.filter { it.startsWith(prefix) }
-                keys.forEach { memoryBytes -= memory.remove(it)?.payload?.toByteArray()?.size ?: 0 }
-                db.writableDatabase.execSQL("DELETE FROM entries WHERE k LIKE ?", arrayOf(prefix + "%"))
-            }
+        flightMutex.withLock {
+            generation.incrementAndGet()
             flights.clear()
             latestWrite.clear()
-            runCatching { maintain(db.writableDatabase, true) }
         }
+        val budget = RequestCachePolicyResolver.diskBudgetBytes(policy())
+        if (operation == null) {
+            l1.clear()
+            l2.clear(null, budget)
+        } else {
+            l1.removeByOperation(operation.policyKey)
+            l2.clear(operation.policyKey, budget)
+        }
+        persistCountersNow()
     }
 
     suspend fun clearAll() = clear()
 
     suspend inline fun <reified T : Any> load(
-        operation: PublicCacheOperation, namespace: String, params: List<Any?>,
-        noinline valid: (T) -> Boolean, coalesce: Boolean = true, forceRefresh: Boolean = false, noinline negative: (T) -> Boolean = { false }, noinline loader: suspend () -> T
-    ): T = getOrLoad(operation, namespace, params, object : TypeToken<T>() {}.type, valid, loader, coalesce, forceRefresh, negative)
+        operation: PublicCacheOperation,
+        namespace: String,
+        params: List<Any?>,
+        noinline valid: (T) -> Boolean,
+        coalesce: Boolean = true,
+        forceRefresh: Boolean = false,
+        noinline negative: (T) -> Boolean = { false },
+        source: String? = null,
+        noinline loader: suspend () -> T,
+    ): T = getOrLoad(
+        operation = operation,
+        namespace = namespace,
+        params = params,
+        type = object : TypeToken<T>() {}.type,
+        valid = valid,
+        loader = loader,
+        coalesce = coalesce,
+        forceRefresh = forceRefresh,
+        negative = negative,
+        source = source,
+    )
+
+    internal fun closeForTest() {
+        flushPendingMetadata()
+        scope.cancel()
+        l2.close()
+    }
+
+    private fun readTwoLevel(key: String, nowMs: Long): CachedJsonEntry? {
+        l1.get(key, nowMs)?.let { return it }
+        val disk = l2.read(key) ?: return null
+        disk.lastAccessedAt = nowMs
+        disk.pendingHits = 1
+        l1.put(disk)
+        return disk
+    }
+
+    private fun writeTwoLevel(
+        key: String,
+        operation: PublicCacheOperation,
+        source: String,
+        payload: String,
+        nowMs: Long,
+        policy: ClientRequestCachePolicy,
+        namespace: String,
+        negative: Boolean,
+    ) {
+        val bytes = payload.toByteArray(Charsets.UTF_8).size
+        if (bytes > MAX_ENTRY_BYTES) return
+        val ttlMs = RequestCachePolicyResolver.resolveTtlMs(operation, policy, namespace, source)
+        val expiresAt = if (negative) {
+            nowMs + minOf(RequestCachePolicyResolver.MAX_NEGATIVE_CACHE_MS, ttlMs)
+        } else {
+            RequestCachePolicyResolver.resolveExpiryMs(operation, nowMs, policy, namespace, source)
+        }
+        val staleUntil = if (negative) {
+            expiresAt
+        } else {
+            RequestCachePolicyResolver.resolveStaleUntilMs(operation, nowMs, policy, namespace, source)
+        }
+        val entry = CachedJsonEntry(
+            key = key,
+            opKey = operation.policyKey,
+            source = source,
+            payload = payload,
+            byteSize = bytes,
+            createdAt = nowMs,
+            expiresAt = expiresAt,
+            staleUntil = staleUntil,
+            preloadable = operation.preloadable && !negative,
+            lastAccessedAt = nowMs,
+        )
+        l1.put(entry)
+        l2.write(entry)
+    }
+
+    private fun <T : Any> resolveStaleFallback(
+        operation: PublicCacheOperation,
+        type: java.lang.reflect.Type,
+        valid: (T) -> Boolean,
+        error: Throwable,
+        entry: CachedJsonEntry?,
+        startedGen: Long,
+        startedEpoch: Int,
+        namespace: String,
+        source: String,
+        forceRefresh: Boolean,
+    ): T? {
+        val currentPolicy = policy()
+        val time = clock()
+        if (forceRefresh ||
+            entry == null ||
+            generation.get() != startedGen ||
+            currentPolicy.epoch != startedEpoch ||
+            !RequestCachePolicyResolver.isAllowed(operation, currentPolicy, localEnabled(), namespace, source) ||
+            !RequestCachePolicyResolver.isStaleAllowed(operation, currentPolicy) ||
+            !isTransient(error)
+        ) {
+            return null
+        }
+        val maxStale = minOf(
+            entry.staleUntil,
+            RequestCachePolicyResolver.resolveStaleUntilMs(operation, entry.createdAt, currentPolicy, namespace, source),
+        )
+        if (time < entry.createdAt || time >= maxStale) return null
+        return runCatching { gson.fromJson<T>(entry.payload, type) }.getOrNull()
+            ?.takeIf { runCatching { valid(it) }.getOrDefault(false) }
+            ?.also {
+                staleHits.incrementAndGet()
+                scheduleMetadataFlush()
+                staleNotifier(operation)
+            }
+    }
+
+    private fun buildFlightKey(
+        key: String,
+        currentGen: Long,
+        operation: PublicCacheOperation,
+        forceRefresh: Boolean,
+        nowMs: Long,
+        coalesce: Boolean,
+    ): String = buildString {
+        append(key).append('|').append(currentGen)
+        if (forceRefresh && operation != PublicCacheOperation.DAILY) append("|refresh")
+        if (operation == PublicCacheOperation.DAILY) {
+            append('|').append(RequestCachePolicyResolver.shanghaiDayIndex(nowMs))
+        }
+        if (!coalesce) append("|private-probe|").append(++flightSequence)
+    }
+
+    private fun buildKey(
+        operation: PublicCacheOperation,
+        namespace: String,
+        params: List<Any?>,
+        epoch: Int,
+    ): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(gson.toJson(listOf(3, epoch, operation.name, namespace, params)).toByteArray(Charsets.UTF_8))
+        val hex = digest.joinToString("") { "%02x".format(it.toInt() and 255) }
+        return "${operation.policyKey}|$hex"
+    }
+
+    private fun isTransient(error: Throwable): Boolean =
+        error is ConnectException ||
+            error is SocketTimeoutException ||
+            error is UnknownHostException ||
+            error is NoRouteToHostException ||
+            (error is HttpException && error.code() in TRANSIENT_HTTP_CODES) ||
+            (error is CacheHttpStatusException && error.status in TRANSIENT_HTTP_CODES)
+
+    companion object {
+        const val DEFAULT_DB_NAME = "request_cache.db"
+        private const val MAX_ENTRY_BYTES = 2 * 1024 * 1024
+        private const val FLUSH_DEBOUNCE_MS = 30_000L
+        private const val KEY_ENABLED = "enabled"
+        private const val KEY_HITS = "hits"
+        private const val KEY_MISSES = "misses"
+        private const val KEY_COALESCED = "coalesced"
+        private const val KEY_STALE_HITS = "staleHits"
+        private const val KEY_LAST_CLEANUP_AT = "last_cleanup_at"
+        private val TRANSIENT_HTTP_CODES = setOf(502, 503, 504)
+    }
 }
