@@ -539,6 +539,9 @@ export function createFmService(transport: FmGatewayTransport) {
         tagId,
         freqMHz: preset?.freqMHz ?? Number((88.8 + idx * 2.2).toFixed(1)),
         tone: preset?.tone ?? SCENE_TONES[idx % SCENE_TONES.length],
+        iconUrl: normalizeHttpUrl(rec.icon_url) || undefined,
+        homeIconUrl: normalizeHttpUrl(rec.home_icon_url) || undefined,
+        homeIconDarkUrl: normalizeHttpUrl(rec.home_icon_dark_url) || undefined,
       });
     });
     return mapped;
@@ -556,7 +559,7 @@ export function createFmService(transport: FmGatewayTransport) {
       const scenes = transport.loadCatalogCache
         ? await transport.loadCatalogCache(
             `kg|fm-scenes|${baseUrl}`,
-            ["kg_fm_scenes_v1"],
+            ["kg_fm_scenes_v2"],
             (rows) => Array.isArray(rows) && rows.length > 0,
             loader,
             forceRefresh,
