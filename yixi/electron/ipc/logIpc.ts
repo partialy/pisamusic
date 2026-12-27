@@ -1,4 +1,4 @@
-import { ipcMain, shell } from "electron";
+import { app, ipcMain, shell } from "electron";
 import type { RendererErrorReportPayload } from "../../src/types/clientLogs";
 import { logRendererErrorPayload, recordAppLog } from "../clientLogs/appLog";
 import {
@@ -9,6 +9,12 @@ import {
 } from "../clientLogs/appLogFile";
 
 let registered = false;
+
+function assertDevelopmentRuntime() {
+  if (app.isPackaged) {
+    throw new Error("仅开发环境可查看本地程序日志");
+  }
+}
 
 export function setupLogIpc() {
   if (registered) return;
@@ -39,19 +45,24 @@ export function setupLogIpc() {
     return true;
   });
 
+  // 仅开发环境允许读取、导出或打开本地 .log 目录
   ipcMain.handle("logs:list", (_event, dateInput?: string | Date) => {
+    assertDevelopmentRuntime();
     return readAppLogFileByDate(dateInput);
   });
 
   ipcMain.handle("logs:recent", (_event, limit?: number) => {
+    assertDevelopmentRuntime();
     return readRecentAppLogFile(limit);
   });
 
   ipcMain.handle("logs:export", async () => {
+    assertDevelopmentRuntime();
     return exportRecentAppLogFile();
   });
 
   ipcMain.handle("logs:open-dir", async () => {
+    assertDevelopmentRuntime();
     await shell.openPath(resolveAppLogDir());
     return true;
   });
