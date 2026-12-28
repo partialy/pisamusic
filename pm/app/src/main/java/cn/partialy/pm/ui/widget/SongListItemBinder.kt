@@ -20,6 +20,7 @@ import cn.partialy.pm.network.personalcloud.isPersonalCloud
 import cn.partialy.pm.ui.local.LocalTrackBadges
 import cn.partialy.pm.utils.SongCoverUrl
 import coil.load
+import coil.request.CachePolicy
 import cn.partialy.pm.ui.local.LocalCoverViewBinding
 
 /** 歌曲行中可按页面需要隐藏或禁用的操作。 */
@@ -100,11 +101,13 @@ class SongListItemBinder(private val binding: ItemSongListBinding) {
             PmLocalBadgeBinder.bindGrade(localGradeTag, options.localBadges?.grade)
             PmLocalBadgeBinder.bindLyric(localLyricTag, options.localBadges?.hasLyrics == true)
         }
-        LocalCoverViewBinding.clear(coverImageView)
         if (song.type == SongType.LOCAL && !options.localPresentation) {
-            LocalCoverViewBinding.bind(coverImageView, song.id)
+            val fallback = song.embeddedCoverArt ?: SongCoverUrl.getRawRemoteCover(song.coverUrl).takeIf { it.isNotEmpty() }
+            LocalCoverViewBinding.bind(coverImageView, song.id, fallback)
         } else {
+            LocalCoverViewBinding.clear(coverImageView)
             coverImageView.load(SongCoverUrl.getSongCoverData(song, SongCoverUrl.SIZE_SMALL)) {
+                if (MusicSourceRuntime.isLocalMode()) networkCachePolicy(CachePolicy.DISABLED)
                 crossfade(true)
                 placeholder(R.drawable.default_music_cover)
                 error(R.drawable.default_music_cover)
