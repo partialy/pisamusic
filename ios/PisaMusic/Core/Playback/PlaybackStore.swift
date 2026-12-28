@@ -13,10 +13,24 @@ final class PlaybackStore {
     }
 
     var currentTrack: TrackSummary? { snapshot.currentTrack }
+    var currentIndex: Int { snapshot.index ?? 0 }
     var queue: [TrackSummary] { snapshot.queue }
     var isPlaying: Bool { snapshot.isPlaying }
     var canTogglePlayback: Bool { currentTrack != nil }
     var canPlayNext: Bool { queue.count > 1 }
+    var playMode: PlayMode { snapshot.playMode }
+    var selectedQuality: AudioQualityOption { snapshot.selectedQuality }
+    var tuning: PlaybackTuning { snapshot.tuning }
+    var sleepTimerMinutes: Int? { snapshot.sleepTimerMinutes }
+    var volume: Double { snapshot.volume }
+    var flowBackgroundConfig: FlowBackgroundConfig { snapshot.flowBackgroundConfig }
+    var lastSwitchDirection: TrackSwitchDirection { snapshot.lastSwitchDirection }
+    var switchRevision: Int { snapshot.switchRevision }
+
+    func isFavorite(_ track: TrackSummary?) -> Bool {
+        guard let track else { return false }
+        return snapshot.favoriteTrackIDs.contains(track.id)
+    }
 
     func position(at date: Date = Date()) -> TimeInterval {
         snapshot.position(at: date)
@@ -24,6 +38,11 @@ final class PlaybackStore {
 
     func play(_ track: TrackSummary, queue: [TrackSummary]) {
         service.play(track, queue: queue)
+        snapshot = service.snapshot
+    }
+
+    func selectTrack(at index: Int) {
+        service.selectTrack(at: index)
         snapshot = service.snapshot
     }
 
@@ -49,6 +68,42 @@ final class PlaybackStore {
 
     func enqueueNext(_ track: TrackSummary) {
         service.enqueueNext(track)
+        snapshot = service.snapshot
+    }
+
+    func togglePlayMode() {
+        service.togglePlayMode()
+        snapshot = service.snapshot
+    }
+
+    func toggleFavoriteCurrent() {
+        guard let id = currentTrack?.id else { return }
+        service.toggleFavorite(id)
+        snapshot = service.snapshot
+    }
+
+    func selectQuality(_ option: AudioQualityOption) {
+        service.selectQuality(option)
+        snapshot = service.snapshot
+    }
+
+    func updateTuning(_ tuning: PlaybackTuning) {
+        service.updateTuning(tuning)
+        snapshot = service.snapshot
+    }
+
+    func setSleepTimer(_ minutes: Int?) {
+        service.setSleepTimer(minutes)
+        snapshot = service.snapshot
+    }
+
+    func setVolume(_ volume: Double) {
+        service.setVolume(volume)
+        snapshot = service.snapshot
+    }
+
+    func updateFlowBackgroundConfig(_ config: FlowBackgroundConfig) {
+        service.updateFlowBackgroundConfig(config)
         snapshot = service.snapshot
     }
 

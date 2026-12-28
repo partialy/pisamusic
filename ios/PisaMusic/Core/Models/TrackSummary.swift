@@ -7,4 +7,7 @@ struct TrackSummary: Identifiable, Hashable {
     let album: String
     let artwork: String
     let duration: TimeInterval
+    var qualityLabel: String = "SQ 无损"
+    var sourceTag: String? = nil
+    var lyrics: [LyricLine] = []
 }
