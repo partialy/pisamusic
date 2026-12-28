@@ -29,6 +29,7 @@ raw
 *.sw?
 
 userData/
+native/pm-crypto-desktop/target/
 
 # 测试源码和构建入口随项目维护
 !/electron/**/*.test.ts
