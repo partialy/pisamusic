@@ -38,6 +38,8 @@ struct SearchView: View {
                 .padding(.vertical, 10)
                 .frame(maxWidth: .infinity)
             }
+            .contentMargins(.bottom, 76, for: .scrollContent)
+            .scrollEdgeEffectStyle(.soft, for: .bottom)
             .scrollDismissesKeyboard(.interactively)
         }
         .foregroundStyle(PisaTheme.text)

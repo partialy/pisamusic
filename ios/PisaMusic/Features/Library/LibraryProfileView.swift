@@ -13,6 +13,8 @@ struct LibraryProfileView: View {
                 LabeledContent("听歌时长", value: "\(profile.listeningMinutes) 分钟")
             }
         }
+        .contentMargins(.bottom, 76, for: .scrollContent)
+        .scrollEdgeEffectStyle(.soft, for: .bottom)
         .navigationTitle("我的资料")
         .navigationBarTitleDisplayMode(.inline)
     }

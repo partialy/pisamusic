@@ -11,12 +11,8 @@ struct ContentView: View {
     #endif
     @Environment(\.horizontalSizeClass) private var sizeClass
 
-    private var usesFloatingDock: Bool {
+    private var usesCompactDockLayout: Bool {
         UIDevice.current.userInterfaceIdiom == .phone || sizeClass == .compact
-    }
-
-    private var tabBarVisibility: Visibility {
-        usesFloatingDock ? .hidden : .automatic
     }
 
     var body: some View {
@@ -25,25 +21,25 @@ struct ContentView: View {
         PlayerPresentationHost {
             TabView(selection: $router.selectedTab) {
                 Tab(AppTab.home.title, systemImage: AppTab.home.symbol, value: AppTab.home) {
-                    TabNavigationStack(path: $router.homePath, catalog: catalog, tabBarVisibility: tabBarVisibility) {
+                    TabNavigationStack(path: $router.homePath, catalog: catalog) {
                         HomeView(feed: catalog.home)
                     }
                 }
 
                 Tab(AppTab.radio.title, systemImage: AppTab.radio.symbol, value: AppTab.radio) {
-                    TabNavigationStack(path: $router.radioPath, catalog: catalog, tabBarVisibility: tabBarVisibility) {
+                    TabNavigationStack(path: $router.radioPath, catalog: catalog) {
                         RadioView()
                     }
                 }
 
                 Tab(AppTab.discover.title, systemImage: AppTab.discover.symbol, value: AppTab.discover) {
-                    TabNavigationStack(path: $router.discoverPath, catalog: catalog, tabBarVisibility: tabBarVisibility) {
+                    TabNavigationStack(path: $router.discoverPath, catalog: catalog) {
                         DiscoverView()
                     }
                 }
 
                 Tab(AppTab.library.title, systemImage: AppTab.library.symbol, value: AppTab.library) {
-                    TabNavigationStack(path: $router.libraryPath, catalog: catalog, tabBarVisibility: tabBarVisibility) {
+                    TabNavigationStack(path: $router.libraryPath, catalog: catalog) {
                         LibraryView(library: catalog.library)
                     }
                 }
@@ -51,16 +47,15 @@ struct ContentView: View {
             .tabViewStyle(.sidebarAdaptable)
             .defaultAdaptableTabBarPlacement(.sidebar)
             .tabBarMinimizeBehavior(.never)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if usesFloatingDock {
-                    FloatingBottomDock(selection: Binding(get: { router.selectedTab }, set: { router.select($0) }))
-                } else {
+            .overlay(alignment: .bottom) {
+                // 使用 overlay 悬浮在原生液态玻璃 TabBar 之上，杜绝 safeAreaInset 截断内容露白条。
+                GlassEffectContainer(spacing: 8) {
                     FloatingMiniPlayerCard()
-                        .frame(maxWidth: 560)
-                        .padding(.horizontal, 24)
-                        .padding(.vertical, 8)
-                        .frame(maxWidth: .infinity)
+                        .frame(maxWidth: usesCompactDockLayout ? 460 : 520)
+                        .padding(.horizontal, usesCompactDockLayout ? 16 : 24)
+                        .padding(.bottom, usesCompactDockLayout ? 60 : 12)
                 }
+                .frame(maxWidth: .infinity)
             }
         }
         .environment(router)

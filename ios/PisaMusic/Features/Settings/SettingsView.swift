@@ -19,6 +19,8 @@ struct SettingsView: View {
                 LabeledContent("版本", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0")
             }
         }
+        .contentMargins(.bottom, 76, for: .scrollContent)
+        .scrollEdgeEffectStyle(.soft, for: .bottom)
         .navigationTitle("设置")
         .navigationBarTitleDisplayMode(.inline)
     }

@@ -26,7 +26,7 @@ struct DailyRecommendationCard: View {
                             .foregroundStyle(theme.foreground)
                     }
                     .frame(width: 45, height: 45)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 11))
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .accessibilityElement(children: .combine)
 
                     VStack(alignment: .leading, spacing: 3) {
@@ -65,7 +65,7 @@ struct DailyRecommendationCard: View {
                 }
             }
             .background(FeatureTone.sky.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)

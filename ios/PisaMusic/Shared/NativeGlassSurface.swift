@@ -13,16 +13,31 @@ private enum GlassRenderingSupport {
 
 private struct NativeGlassSurface<Surface: InsettableShape>: ViewModifier {
     let shape: Surface
+    var interactive: Bool = false
+    var tint: Color? = nil
 
     func body(content: Content) -> some View {
         if GlassRenderingSupport.hasLiquidGlassGPU {
-            content.glassEffect(.regular, in: shape)
+            var glass: Glass = .regular
+            if let tint {
+                glass = glass.tint(tint)
+            }
+            if interactive {
+                glass = glass.interactive()
+            }
+            content.glassEffect(glass, in: shape)
         } else {
-            // 无 Metal 的虚拟机无法合成液态玻璃，局部使用系统磨砂保证文字可读。
+            // 无 Metal 的虚拟机无法合成液态玻璃，局部使用系统超薄磨砂保证文字可读与透视感。
             content
-                .background(.regularMaterial, in: shape)
+                .background(.ultraThinMaterial, in: shape)
                 .overlay {
-                    shape.strokeBorder(.primary.opacity(0.09), lineWidth: 1)
+                    if let tint {
+                        shape.fill(tint.opacity(0.18))
+                            .allowsHitTesting(false)
+                    }
+                }
+                .overlay {
+                    shape.strokeBorder(.white.opacity(0.18), lineWidth: 0.75)
                         .allowsHitTesting(false)
                 }
         }
@@ -30,7 +45,11 @@ private struct NativeGlassSurface<Surface: InsettableShape>: ViewModifier {
 }
 
 extension View {
-    func nativeGlassSurface<Surface: InsettableShape>(in shape: Surface) -> some View {
-        modifier(NativeGlassSurface(shape: shape))
+    func nativeGlassSurface<Surface: InsettableShape>(
+        in shape: Surface,
+        interactive: Bool = false,
+        tint: Color? = nil
+    ) -> some View {
+        modifier(NativeGlassSurface(shape: shape, interactive: interactive, tint: tint))
     }
 }

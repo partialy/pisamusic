@@ -53,7 +53,7 @@ struct HomeFocusCards: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, minHeight: 142, alignment: .leading)
-            .background(tone.surface, in: RoundedRectangle(cornerRadius: 16))
+            .background(tone.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
         .buttonStyle(.plain)
     }

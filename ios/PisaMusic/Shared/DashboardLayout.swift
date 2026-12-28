@@ -14,6 +14,8 @@ struct DashboardScroll<Content: View>: View {
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity)
         }
+        .contentMargins(.bottom, 76, for: .scrollContent)
+        .scrollEdgeEffectStyle(.soft, for: .bottom)
         .background { AmbientBackdrop() }
         .foregroundStyle(PisaTheme.text)
     }
@@ -29,7 +31,7 @@ struct FeatureIcon: View {
             .font(.system(size: size * 0.5, weight: .semibold))
             .foregroundStyle(.white)
             .frame(width: size, height: size)
-            .background(tone.iconGradient, in: RoundedRectangle(cornerRadius: size * 0.30))
+            .background(tone.iconGradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .accessibilityHidden(true)
     }
 }
@@ -63,9 +65,9 @@ struct FeatureCard: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, minHeight: prominent ? 84 : 66, alignment: .leading)
-            .background(tone.surface, in: RoundedRectangle(cornerRadius: 16))
+            .background(tone.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 16)
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
                     .strokeBorder(tone.accent.opacity(0.12), lineWidth: 1)
             }
         }
@@ -134,13 +136,13 @@ struct DashboardEmptyState: View {
                         .resizable()
                         .scaledToFill()
                         .frame(width: 40, height: 40)
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 } else {
                     Image(systemName: symbol)
                         .font(.title3)
                         .foregroundStyle(PisaTheme.brand)
                         .frame(width: 40, height: 40)
-                        .background(PisaTheme.mutedSurface, in: RoundedRectangle(cornerRadius: 10))
+                        .background(PisaTheme.mutedSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
             }
             .accessibilityHidden(true)

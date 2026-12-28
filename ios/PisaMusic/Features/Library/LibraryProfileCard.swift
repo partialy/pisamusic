@@ -43,7 +43,7 @@ struct LibraryProfileCard: View {
                         .clipped()
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 18))
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         }
         .buttonStyle(.plain)
     }

@@ -3,7 +3,6 @@ import SwiftUI
 struct TabNavigationStack<Content: View>: View {
     @Binding var path: [AppRoute]
     let catalog: any MusicCatalogRepository
-    var tabBarVisibility: Visibility = .automatic
     @ViewBuilder var content: () -> Content
 
     var body: some View {
@@ -13,7 +12,6 @@ struct TabNavigationStack<Content: View>: View {
                     destination(route)
                 }
         }
-        .toolbarVisibility(tabBarVisibility, for: .tabBar)
     }
 
     @ViewBuilder
