@@ -60,6 +60,7 @@
 | Admin（管理端） | `server/admin/`，React 管理后台 | [server/admin/AGENTS.md](server/admin/AGENTS.md) |
 | 官网（Server 下独立职责） | `server/frontend-html/` | [官网规范](server/agents/WEBSITE.md) |
 | 手机端 App | `pm/`，Android / Kotlin | [pm/AGENTS.md](pm/AGENTS.md) |
+| iOS / iPadOS App | `ios/`，Swift / SwiftUI | [ios/AGENTS.md](ios/AGENTS.md) |
 | PC 端 App | `yixi/`，Electron / Vue | [yixi/AGENTS.md](yixi/AGENTS.md) |
 | 客户端待适配清单 | `pm/`、`yixi/` 后续版本需切换的新接口与契约记录 | [客户端待适配清单](CLIENT_ADAPTATION.md) |
 | 功能清单 | 2026-11-27 起已实现的功能与主要代码位置 | [功能清单](功能清单.md) |
@@ -101,6 +102,6 @@
 - 所有面向用户或管理员的 UI、FAQ、通知、说明、文档及人类可读日志，手机端统一称为「Pisa Music手机端」，桌面端统一称为「Pisa Music桌面端」。禁止使用内部模块名与平台名组合代替产品名称；无歧义的普通“手机端”“桌面端”可用于上下文简称。
 - 内部技术标识（pm/、yixi/、包名、协议字段与枚举、路由、文件路径、命令、Git 分支名）不因产品命名规则改变。新增或调整双端文案时先检查该规范，避免新旧命名混用。
 
-## iOS 客户端
+## iOS / iPadOS 客户端
 
-- 工程位于 `ios/PisaMusic.xcodeproj`，使用 Swift 和 SwiftUI。通过 Xcode 打开工程，选择 iPhone 模拟器后运行 `PisaMusic`。
+- 共用 `ios/PisaMusic.xcodeproj` 和 SwiftUI 原生框架。导航、播放展示状态、窗口适配及构建规则见 [iOS 客户端规范](ios/AGENTS.md)。

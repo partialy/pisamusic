@@ -1,0 +1,154 @@
+import SwiftUI
+
+struct DashboardScroll<Content: View>: View {
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                content()
+            }
+            .frame(maxWidth: 1120, alignment: .leading)
+            .padding(.horizontal, sizeClass == .regular ? 28 : 16)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity)
+        }
+        .background { AmbientBackdrop() }
+        .foregroundStyle(PisaTheme.text)
+    }
+}
+
+struct FeatureIcon: View {
+    let symbol: String
+    let tone: FeatureTone
+    var size: CGFloat = 34
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: size * 0.5, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(tone.iconGradient, in: RoundedRectangle(cornerRadius: size * 0.30))
+            .accessibilityHidden(true)
+    }
+}
+
+struct FeatureCard: View {
+    let route: AppRoute
+    let subtitle: String
+    let tone: FeatureTone
+    var prominent = false
+
+    var body: some View {
+        NavigationLink(value: route) {
+            HStack(spacing: 10) {
+                FeatureIcon(symbol: route.symbol, tone: tone, size: prominent ? 42 : 34)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(route.title)
+                        .font((prominent ? Font.body : .subheadline).weight(.semibold))
+                        .foregroundStyle(PisaTheme.text)
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(PisaTheme.secondary)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                if prominent {
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(tone.accent)
+                        .accessibilityHidden(true)
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, minHeight: prominent ? 84 : 66, alignment: .leading)
+            .background(tone.surface, in: RoundedRectangle(cornerRadius: 16))
+            .overlay {
+                RoundedRectangle(cornerRadius: 16)
+                    .strokeBorder(tone.accent.opacity(0.12), lineWidth: 1)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct FeatureGrid: View {
+    let routes: [AppRoute]
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var columns: [GridItem] {
+        [GridItem(dynamicTypeSize.isAccessibilitySize ? .flexible() : .adaptive(minimum: 162), spacing: 9)]
+    }
+
+    var body: some View {
+        LazyVGrid(columns: columns, alignment: .leading, spacing: 9) {
+            ForEach(routes, id: \.self) { route in
+                FeatureCard(route: route, subtitle: route.subtitle, tone: route.tone)
+            }
+        }
+    }
+}
+
+struct DashboardSectionHeader: View {
+    let title: String
+    var tone: FeatureTone = .sky
+    var destination: AppRoute? = nil
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Capsule()
+                .fill(tone.accent)
+                .frame(width: 3, height: 14)
+                .accessibilityHidden(true)
+            Text(title)
+                .font(.headline.weight(.bold))
+                .accessibilityAddTraits(.isHeader)
+            Spacer()
+            if let destination {
+                NavigationLink(value: destination) {
+                    HStack(spacing: 3) {
+                        Text("查看更多")
+                        Image(systemName: "chevron.right")
+                    }
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(PisaTheme.secondary)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+struct DashboardEmptyState: View {
+    let symbol: String
+    let message: String
+    var artwork: String? = nil
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Group {
+                if let artwork {
+                    Image(artwork)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 40, height: 40)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                } else {
+                    Image(systemName: symbol)
+                        .font(.title3)
+                        .foregroundStyle(PisaTheme.brand)
+                        .frame(width: 40, height: 40)
+                        .background(PisaTheme.mutedSurface, in: RoundedRectangle(cornerRadius: 10))
+                }
+            }
+            .accessibilityHidden(true)
+            Text(message)
+                .font(.subheadline)
+                .foregroundStyle(PisaTheme.secondary)
+            Spacer()
+        }
+        .padding(.vertical, 8)
+    }
+}
