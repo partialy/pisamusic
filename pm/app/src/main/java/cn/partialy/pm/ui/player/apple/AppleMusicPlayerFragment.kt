@@ -77,8 +77,10 @@ import cn.partialy.pm.ui.player.PlaybackTuningSheet
 import cn.partialy.pm.ui.player.PlayerActionGrid
 import cn.partialy.pm.ui.player.PlayerBehindScaleCoordinator
 import cn.partialy.pm.ui.player.PlayerHostBridge
+import cn.partialy.pm.ui.player.PlayerJellySpringMath
 import cn.partialy.pm.ui.player.PlayerPageHostFragment
 import cn.partialy.pm.ui.player.PlayerPressScale
+import cn.partialy.pm.ui.player.PlayerTargetSnapshot
 import cn.partialy.pm.ui.player.SongCoverRequestBinder
 import cn.partialy.pm.ui.player.background.DynamicBackgroundSettingsSheet
 import cn.partialy.pm.ui.player.background.PlayerBackgroundController
@@ -116,7 +118,7 @@ import kotlin.math.roundToLong
 internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
 
     private val host: PlayerHostBridge
-        get() = requireActivity() as PlayerHostBridge
+        get() = (parentFragment as? PlayerHostBridge) ?: (requireActivity() as PlayerHostBridge)
 
     private var _binding: FragmentPlayerAppleMusicBinding? = null
     private val binding get() = _binding!!
@@ -175,6 +177,8 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
     private var portraitTransitionRunning = false
     private var portraitTransitionApplier: ((Float) -> Unit)? = null
     private var portraitTransitionGeneration = 0
+    private var lastPortraitReflectionTy = 0f
+    private var morphActive = false
 
     private var actionsDialog: Dialog? = null
     private var playbackSettingsDialog: Dialog? = null
@@ -327,20 +331,25 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
             scope = viewScope,
         ).apply { startObserving() }
 
-        // 6. 整页下拉跟手收起控制器（竖屏 + 大屏横屏生效；手机横屏保持原旋转逻辑）
+        // 6. 整页下拉跟手收起控制器（独立 PlayerActivity 模式下生效；嵌入模式由外层统一交互形变手势接管）
         pullDismissController = ApplePullDismissController(
             cardView = binding.applePlayerRoot,
             backdropView = binding.pullDismissBackdrop,
-            isEnabled = { !isLandscapeLayout || PmAdaptiveMetrics.isTablet(activity) },
+            isEnabled = { !host.isEmbeddedOverlay && (!isLandscapeLayout || PmAdaptiveMetrics.isTablet(activity)) },
             canStartAt = ::canStartPullDismissAt,
             onDragStateChanged = { dragging ->
                 if (dragging) cancelPureLyricsTimer() else schedulePureLyricsTimerIfEligible()
             },
             onPullProgressChanged = { dismissProgress ->
-                PlayerBehindScaleCoordinator.applyBehindProgress(1f - dismissProgress)
+                host.onPlayerPullProgressChanged(dismissProgress)
+            },
+            onDismissRequested = { offsetY, cornerPx ->
+                host.requestPullDismissCollapse(offsetY, cornerPx)
             },
             onDismissCompleted = {
-                PlayerBehindScaleCoordinator.restoreImmediate()
+                if (!host.isEmbeddedOverlay) {
+                    PlayerBehindScaleCoordinator.restoreImmediate()
+                }
                 host.finishPlayerImmediately()
             },
         )
@@ -397,6 +406,7 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         applyTransportLayoutMode(force = true)
         applyInsets()
         val shouldAnimateCoverEntrance = savedInstanceState == null &&
+            !host.isEmbeddedOverlay &&
             ValueAnimator.areAnimatorsEnabled() &&
             musicController.isPlaying.value &&
             (isLandscapeLayout || !lyricsExpanded)
@@ -423,7 +433,7 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         val listenTogetherManager = host.hostListenTogetherManager
 
         binding.topGrabberContainer.setOnClickListener {
-            if (pullDismissController.isInteractiveEnabled()) {
+            if (!host.isEmbeddedOverlay && pullDismissController.isInteractiveEnabled()) {
                 pullDismissController.triggerDismiss()
             } else {
                 host.requestClosePlayer()
@@ -1590,7 +1600,8 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         reflection.scaleX = coverScale
         reflection.scaleY = coverScale
         reflection.translationY = coverTranslationY + coverSize * 0.5f * coverScale + reflectionH * 0.5f + gapPx
-        if (!galleryModeEnabled && !galleryTransitionRunning && !portraitTransitionRunning) {
+        lastPortraitReflectionTy = reflection.translationY
+        if (!galleryModeEnabled && !galleryTransitionRunning && !portraitTransitionRunning && !morphActive) {
             val playFraction = ((coverScale - COVER_PAUSED_SCALE) / (1f - COVER_PAUSED_SCALE)).coerceIn(0f, 1f)
             reflection.alpha = lerp(0.72f, 0.96f, playFraction)
             if (reflection.visibility != View.VISIBLE) {
@@ -2360,6 +2371,7 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
 
     override fun onStart() {
         super.onStart()
+        if (host.isEmbeddedOverlay && !host.isEmbeddedExpanded) return
         started = true
         backgroundController.onStart()
         updateLyricsRenderingActive()
@@ -2372,6 +2384,7 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
 
     override fun onResume() {
         super.onResume()
+        if (host.isEmbeddedOverlay && !host.isEmbeddedExpanded) return
         backgroundController.setConfig(SettingsPrefs.getPlayerFlowBackgroundConfig(host.hostActivity))
         lyricsController.onLyricSettingsChanged()
         listenTogetherController.onResume()
@@ -2396,8 +2409,279 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         started = false
         cancelPureLyricsTimer()
         cancelProgressFrame()
+        unregisterVolumeReceiver()
         if (::backgroundController.isInitialized) backgroundController.onStop()
         updateLyricsRenderingActive()
+    }
+
+    override fun onHostResumeActiveRendering() {
+        if (_binding == null) return
+        started = true
+        backgroundController.setConfig(SettingsPrefs.getPlayerFlowBackgroundConfig(host.hostActivity))
+        backgroundController.onStart()
+        updateLyricsRenderingActive()
+        lyricsController.onStart()
+        lyricsController.onLyricSettingsChanged()
+        listenTogetherController.onResume()
+        registerVolumeReceiver()
+        syncVolumeSliderFromSystem()
+        updatePlayModeIcon()
+        applyTransportLayoutMode()
+        renderProgress(allowSchedule = true)
+        schedulePureLyricsTimerIfEligible()
+    }
+
+    override fun canStartInteractiveMorphAt(rawX: Float, rawY: Float): Boolean {
+        if (_binding == null) return false
+        if (isLandscapeLayout && !PmAdaptiveMetrics.isTablet(host.hostActivity)) return false
+        return canStartPullDismissAt(rawX, rawY)
+    }
+
+    override fun applyMorphFrame(
+        frame: PlayerJellySpringMath.MorphFrame,
+        coverDeltaYPx: Float,
+        titleDeltaYPx: Float,
+    ) {
+        val b = _binding ?: return
+        val density = resources.displayMetrics.density
+        val isResting = frame.collapseAmount <= 0.0005f
+        val isLyricsPortrait = !isLandscapeLayout && lyricsExpanded
+        val bodyShiftY = if (isResting) 0f else frame.cardBounds.top
+
+        // 实底迷你模式下背景保持 1.0 不透明，由上层 miniSurfaceView 连续混合；仅玻璃/水波尾段让出透明度。
+        b.flowingCoverBackgroundView.alpha = frame.playerBackgroundAlpha
+        b.blurredBgImageView.alpha = frame.playerBackgroundAlpha
+        b.bgScrim.alpha = frame.playerBackgroundAlpha
+
+        // 顶部装饰跟随卡片顶边下沉。
+        b.topGrabberContainer.alpha = frame.topChromeAlpha
+        b.topGrabberContainer.translationY = bodyShiftY
+        b.galleryCounterChip?.alpha = frame.topChromeAlpha
+        b.galleryCounterChip?.translationY = bodyShiftY
+        b.listenTogetherChip.alpha = frame.topChromeAlpha
+        b.listenTogetherChip.translationY = bodyShiftY
+
+        // 右侧更多按钮与歌名区同步下移并柔和淡出，不再悬停原地。
+        b.coverMoreButton.alpha = frame.moreButtonAlpha
+        b.coverMoreButton.translationY = if (isResting) 0f else titleDeltaYPx
+        b.lyricsMoreButton?.alpha = frame.moreButtonAlpha
+        b.lyricsMoreButton?.translationY = if (isResting) 0f else titleDeltaYPx
+
+        // 画廊模式：仅隐藏居中封面本体，倒影独立淡出、两侧 3D 封面随主图自然下沉退场。
+        if (!isLandscapeLayout && galleryModeEnabled) {
+            coverGalleryController?.setMorphState(
+                morphing = !isResting,
+                sideReveal = frame.sideCoversReveal,
+                centerReflectionAlpha = frame.reflectionAlpha,
+            )
+            b.coverGalleryPager?.alpha = 1f
+            b.coverGalleryPager?.translationY = if (isResting) 0f else coverDeltaYPx * 0.72f
+        } else if (!isLandscapeLayout) {
+            b.coverReflectionView?.let { reflection ->
+                if (!galleryTransitionRunning && !portraitTransitionRunning) {
+                    val coverScale = if (isResting) b.coverCard.scaleX else frame.coverScale
+                    val playFraction = ((b.coverCard.scaleX - COVER_PAUSED_SCALE) / (1f - COVER_PAUSED_SCALE)).coerceIn(0f, 1f)
+                    val baseReflectionAlpha = lerp(0.72f, 0.96f, playFraction)
+                    reflection.alpha = baseReflectionAlpha * frame.reflectionAlpha
+                    if (isResting) {
+                        reflection.scaleX = coverScale
+                        reflection.scaleY = coverScale
+                        reflection.translationX = 0f
+                        reflection.translationY = lastPortraitReflectionTy
+                    } else {
+                        val cb = frame.coverBounds
+                        val targetCoverW = (b.coverCard.width * b.coverCard.scaleX).coerceAtLeast(1f)
+                        val targetCoverH = (b.coverCard.height * b.coverCard.scaleY).coerceAtLeast(1f)
+                        if (cb != null) {
+                            val reflW = reflection.width.takeIf { it > 0 } ?: reflection.layoutParams.width
+                            val reflH = reflection.height.takeIf { it > 0 } ?: reflection.layoutParams.height
+                            val gapPx = AppleCoverGalleryMath.REFLECTION_GAP_DP * density
+                            val baseCenterX = (b.coverCard.left + b.coverCard.width * 0.5f)
+                            val appliedScale = (cb.width / b.coverCard.width.coerceAtLeast(1)).coerceAtLeast(0.05f)
+                            reflection.pivotX = reflW * 0.5f
+                            reflection.pivotY = 0f
+                            reflection.scaleX = appliedScale
+                            reflection.scaleY = appliedScale
+                            reflection.translationX = cb.centerX - baseCenterX
+                            reflection.translationY = lastPortraitReflectionTy + coverDeltaYPx -
+                                (targetCoverH - cb.height) * 0.5f +
+                                (reflH * (appliedScale - b.coverCard.scaleY) * 0.1f) +
+                                (gapPx * (appliedScale - 1f) * 0.2f)
+                        } else {
+                            reflection.translationY = lastPortraitReflectionTy + coverDeltaYPx
+                        }
+                    }
+                }
+            }
+        }
+
+        // 竖屏歌词主体在早段退场并跟随主体下沉。
+        if (isLyricsPortrait) {
+            b.lyricsViewportContainer.alpha = frame.lyricsBodyAlpha
+            b.lyricsViewportContainer.translationY = bodyShiftY * 0.45f
+        }
+
+        // 底部控件先继承统一主体位移 bodyShiftY，再叠加轻量错峰下沉自然滑出底边，彻底杜绝文字穿插。
+        val basePanelAlpha = if (isLyricsPortrait) (1f - pureLyricsProgress).coerceIn(0f, 1f) else 1f
+        b.bottomControlsPanel.alpha = basePanelAlpha
+
+        b.bottomUtilityRow.alpha = frame.bottomUtilityAlpha
+        b.bottomUtilityRow.translationY = if (isResting) 0f else bodyShiftY + 12f * density * (1f - frame.bottomUtilityAlpha)
+
+        b.volumeRow.alpha = frame.volumeAlpha
+        b.volumeRow.translationY = if (isResting) 0f else bodyShiftY + 16f * density * (1f - frame.volumeAlpha)
+
+        b.transportRow.alpha = frame.transportAlpha
+        b.transportRow.translationY = if (isResting) 0f else bodyShiftY + 22f * density * (1f - frame.transportAlpha)
+
+        val progressShift = if (isResting) 0f else bodyShiftY + 28f * density * (1f - frame.progressBarAlpha)
+        b.appleProgressSlider.alpha = frame.progressBarAlpha
+        b.appleProgressSlider.translationY = progressShift
+        b.timeQualityRow.alpha = frame.progressBarAlpha
+        b.timeQualityRow.translationY = progressShift
+        b.playbackTuningLabel.alpha = frame.progressBarAlpha
+        b.playbackTuningLabel.translationY = progressShift
+    }
+
+    override fun provideMorphTargetSnapshot(overlayRoot: ViewGroup): PlayerTargetSnapshot? {
+        val b = _binding ?: return null
+        val density = resources.displayMetrics.density
+        val isLyricsPortrait = !isLandscapeLayout && lyricsExpanded
+        val isGalleryPortrait = !isLandscapeLayout && !lyricsExpanded && galleryModeEnabled
+
+        val coverView: View?
+        val coverCornerPx: Float
+        val coverDrawable: android.graphics.drawable.Drawable?
+        val isGalleryCenterCover: Boolean
+
+        if (isGalleryPortrait) {
+            val center = coverGalleryController?.findCenterCardSnapshot()
+            if (center != null) {
+                coverView = center.cardView
+                coverCornerPx = center.cornerRadiusPx
+                coverDrawable = center.drawable ?: b.coverImageView.drawable
+                isGalleryCenterCover = true
+            } else {
+                coverView = b.coverCard
+                coverCornerPx = 14f * density
+                coverDrawable = b.coverImageView.drawable
+                isGalleryCenterCover = false
+            }
+        } else if (isLyricsPortrait) {
+            coverView = b.lyricsSmallCover
+            coverCornerPx = 12f * density
+            coverDrawable = b.lyricsSmallCover?.drawable ?: b.coverImageView.drawable
+            isGalleryCenterCover = false
+        } else {
+            coverView = b.coverCard
+            coverCornerPx = 14f * density
+            coverDrawable = b.coverImageView.drawable
+            isGalleryCenterCover = false
+        }
+
+        val titleView: View? = if (isLyricsPortrait) b.lyricsSongTextContainer else b.coverSongTextContainer
+        val titleTextView: android.widget.TextView? = if (isLyricsPortrait) b.lyricsSongTitle else b.coverSongTitle
+        val coverBounds = coverView?.let { measureBoundsInRoot(it, overlayRoot) }
+        val titleBounds = titleView?.let { measureBoundsInRoot(it, overlayRoot) }
+        val titleTextBounds = titleTextView?.let { measureBoundsInRoot(it, overlayRoot) }
+        val titleBaselineY = if (titleTextView != null && titleTextBounds != null && titleTextView.baseline > 0) {
+            titleTextBounds.top + titleTextView.baseline * titleTextView.scaleY
+        } else if (titleTextBounds != null) {
+            titleTextBounds.bottom
+        } else {
+            0f
+        }
+
+        return PlayerTargetSnapshot(
+            coverView = coverView,
+            coverBounds = coverBounds,
+            coverCornerRadiusPx = coverCornerPx,
+            coverDrawable = coverDrawable,
+            isGalleryCenterCover = isGalleryCenterCover,
+            titleView = titleView,
+            titleBounds = titleBounds,
+            titleBaselineY = titleBaselineY,
+            titleTextSizePx = titleTextView?.textSize ?: 0f,
+            titleCentered = false,
+            backdropColor = b.flowingCoverBackgroundView.currentBaseColor(),
+        )
+    }
+
+    override fun onMorphStateChanged(morphing: Boolean) {
+        val b = _binding ?: return
+        morphActive = morphing
+        if (morphing) {
+            cancelPureLyricsTimer()
+            cancelProgressFrame()
+            if (::backgroundController.isInitialized) backgroundController.onStop()
+        } else {
+            coverGalleryController?.setMorphState(morphing = false, sideReveal = 1f, centerReflectionAlpha = 1f)
+            b.coverGalleryPager?.translationY = 0f
+            b.topGrabberContainer.translationY = 0f
+            b.galleryCounterChip?.translationY = 0f
+            b.listenTogetherChip.translationY = 0f
+            b.coverMoreButton.translationY = 0f
+            b.lyricsMoreButton?.translationY = 0f
+            b.lyricsViewportContainer.translationY = 0f
+            b.coverReflectionView?.let { reflection ->
+                if (!galleryModeEnabled && !galleryTransitionRunning && !portraitTransitionRunning) {
+                    reflection.translationX = 0f
+                    reflection.scaleX = b.coverCard.scaleX
+                    reflection.scaleY = b.coverCard.scaleY
+                    reflection.translationY = lastPortraitReflectionTy
+                    val playFraction = ((b.coverCard.scaleX - COVER_PAUSED_SCALE) / (1f - COVER_PAUSED_SCALE)).coerceIn(0f, 1f)
+                    reflection.alpha = lerp(0.72f, 0.96f, playFraction)
+                }
+            }
+            b.bottomUtilityRow.translationY = 0f
+            b.volumeRow.translationY = 0f
+            b.transportRow.translationY = 0f
+            b.appleProgressSlider.translationY = 0f
+            b.timeQualityRow.translationY = 0f
+            b.playbackTuningLabel.translationY = 0f
+            b.flowingCoverBackgroundView.alpha = 1f
+            b.blurredBgImageView.alpha = 1f
+            b.bgScrim.alpha = 1f
+            b.topGrabberContainer.alpha = 1f
+            b.galleryCounterChip?.alpha = if (galleryModeEnabled) 1f else 0f
+            b.listenTogetherChip.alpha = 1f
+            b.coverMoreButton.alpha = 1f
+            b.lyricsMoreButton?.alpha = 1f
+            b.bottomUtilityRow.alpha = 1f
+            b.volumeRow.alpha = 1f
+            b.transportRow.alpha = 1f
+            b.appleProgressSlider.alpha = 1f
+            b.timeQualityRow.alpha = 1f
+            b.playbackTuningLabel.alpha = 1f
+            if (!isLandscapeLayout && lyricsExpanded) {
+                b.lyricsViewportContainer.alpha = 1f
+                b.bottomControlsPanel.alpha = (1f - pureLyricsProgress).coerceIn(0f, 1f)
+            } else {
+                b.bottomControlsPanel.alpha = 1f
+            }
+            if (host.isEmbeddedExpanded && started) {
+                if (::backgroundController.isInitialized) backgroundController.onStart()
+                renderProgress(allowSchedule = true)
+                schedulePureLyricsTimerIfEligible()
+            }
+        }
+    }
+
+    private fun measureBoundsInRoot(
+        view: View,
+        overlayRoot: ViewGroup,
+    ): PlayerJellySpringMath.RectBounds? {
+        if (!view.isAttachedToWindow || view.width <= 0 || view.height <= 0) return null
+        val rootLoc = IntArray(2)
+        val viewLoc = IntArray(2)
+        overlayRoot.getLocationInWindow(rootLoc)
+        view.getLocationInWindow(viewLoc)
+        val w = view.width * view.scaleX
+        val h = view.height * view.scaleY
+        if (w <= 1f || h <= 1f) return null
+        val left = (viewLoc[0] - rootLoc[0]).toFloat()
+        val top = (viewLoc[1] - rootLoc[1]).toFloat()
+        return PlayerJellySpringMath.RectBounds(left, top, left + w, top + h)
     }
 
     override fun onHostWindowFocusChanged(hasFocus: Boolean) {
@@ -2436,6 +2720,7 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
     }
 
     override fun onHostFinishRequested(): Boolean {
+        if (host.isEmbeddedOverlay) return false
         if (!::pullDismissController.isInitialized) return false
         if (pullDismissController.isClosing) return true
         if (pullDismissController.isInteractiveEnabled()) {

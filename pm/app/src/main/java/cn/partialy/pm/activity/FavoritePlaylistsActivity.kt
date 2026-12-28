@@ -14,7 +14,7 @@ import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import cn.partialy.pm.R
-import cn.partialy.pm.activity.base.BaseActivity
+import cn.partialy.pm.activity.base.BaseDownloadActivity
 import cn.partialy.pm.databinding.ActivityFavoritePlaylistsRefreshedBinding
 import cn.partialy.pm.model.CollectedPlaylist
 import cn.partialy.pm.model.CollectedPlaylistType
@@ -38,7 +38,7 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint
-class FavoritePlaylistsActivity : BaseActivity() {
+class FavoritePlaylistsActivity : BaseDownloadActivity() {
 
     @Inject
     lateinit var playlistCollectionManager: PlaylistCollectionManager

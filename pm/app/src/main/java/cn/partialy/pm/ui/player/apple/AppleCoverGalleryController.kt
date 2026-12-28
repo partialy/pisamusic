@@ -68,6 +68,9 @@ internal class AppleCoverGalleryController(
     private var isGalleryActive = false
     private var hideCenterCard = false
     private var sideRevealProgress = 1f
+    private var morphActive = false
+    private var morphSideReveal = 1f
+    private var morphCenterReflectionAlpha = 1f
     private var scrollState = ViewPager2.SCROLL_STATE_IDLE
     private var suppressSettleCommit = false
     private var lastHapticPosition = -1
@@ -235,7 +238,7 @@ internal class AppleCoverGalleryController(
         if (!active) {
             cancelPendingCommit()
         }
-        pager.isUserInputEnabled = active && !hideCenterCard && sideRevealProgress >= 0.99f
+        pager.isUserInputEnabled = active && !hideCenterCard && sideRevealProgress >= 0.99f && !morphActive
         if (active && activePlayingIndex in songs.indices) {
             snapToIndex(activePlayingIndex)
             realignCurrentPage(forceScroll = true)
@@ -259,8 +262,49 @@ internal class AppleCoverGalleryController(
             cancelPendingCommit()
         }
         sideRevealProgress = sideReveal.coerceIn(0f, 1f)
-        pager.isUserInputEnabled = isGalleryActive && !hideCenterCard && sideRevealProgress >= 0.99f
+        pager.isUserInputEnabled = isGalleryActive && !hideCenterCard && sideRevealProgress >= 0.99f && !morphActive
         syncAttachedChildrenVisuals()
+    }
+
+    /** 播放器收放转场专用接口：仅隐藏居中封面本体，保留倒影独立淡出并独立驱动侧封退场。 */
+    fun setMorphState(
+        morphing: Boolean,
+        sideReveal: Float,
+        centerReflectionAlpha: Float,
+    ) {
+        val nextSide = sideReveal.coerceIn(0f, 1f)
+        val nextRefl = centerReflectionAlpha.coerceIn(0f, 1f)
+        if (morphActive == morphing &&
+            abs(morphSideReveal - nextSide) < 0.001f &&
+            abs(morphCenterReflectionAlpha - nextRefl) < 0.001f
+        ) {
+            return
+        }
+        morphActive = morphing
+        morphSideReveal = nextSide
+        morphCenterReflectionAlpha = nextRefl
+        if (morphing) {
+            cancelPendingCommit()
+        }
+        pager.isUserInputEnabled = isGalleryActive && !hideCenterCard && sideRevealProgress >= 0.99f && !morphActive
+        syncAttachedChildrenVisuals()
+    }
+
+    data class GalleryCenterSnapshot(
+        val cardView: View,
+        val cornerRadiusPx: Float,
+        val drawable: Drawable?,
+    )
+
+    /** 读取当前居中画廊卡片的真实封面 View、圆角与已解码图片。 */
+    fun findCenterCardSnapshot(): GalleryCenterSnapshot? {
+        val rv = innerRecyclerView() ?: return null
+        val lm = rv.layoutManager as? LinearLayoutManager ?: return null
+        val targetIdx = resolveDesiredIdleIndex()
+        if (targetIdx !in songs.indices) return null
+        val itemView = lm.findViewByPosition(targetIdx) ?: return null
+        val holder = rv.getChildViewHolder(itemView) as? GalleryViewHolder ?: return null
+        return holder.createCenterSnapshot()
     }
 
     fun updateGeometry(portraitCoverWidthPx: Int, viewportWidthPx: Int, viewportHeightPx: Int) {
@@ -558,19 +602,30 @@ internal class AppleCoverGalleryController(
         val isCenterItem = (holder != null && holder.bindingAdapterPosition == pager.currentItem) ||
             abs(position) < 0.05f
         if (hideCenterCard && isCenterItem) {
+            holder?.applyMorphCenterState(hideCoverOnly = false, reflectionAlpha = 1f)
             if (page.visibility != View.INVISIBLE) page.visibility = View.INVISIBLE
             return
         }
         if (page.visibility != View.VISIBLE) page.visibility = View.VISIBLE
 
+        if (isCenterItem) {
+            holder?.applyMorphCenterState(
+                hideCoverOnly = morphActive,
+                reflectionAlpha = if (morphActive) morphCenterReflectionAlpha else 1f,
+            )
+        } else {
+            holder?.applyMorphCenterState(hideCoverOnly = false, reflectionAlpha = 1f)
+        }
+
         val t = AppleCoverGalleryMath.computePageTransform(position)
         val isSide = abs(position) >= 0.05f
+        val combinedSideReveal = if (morphActive) sideRevealProgress * morphSideReveal else sideRevealProgress
         val extraOutwardTx = if (isSide) {
-            sign(position) * (1f - sideRevealProgress) * galleryCardSizePx * SIDE_SLIDE_DISTANCE_FACTOR
+            sign(position) * (1f - combinedSideReveal) * galleryCardSizePx * SIDE_SLIDE_DISTANCE_FACTOR
         } else {
             0f
         }
-        val effectiveAlpha = if (isSide) t.alpha * sideRevealProgress else t.alpha
+        val effectiveAlpha = if (isSide) t.alpha * combinedSideReveal else t.alpha
 
         page.cameraDistance = AppleCoverGalleryMath.computeCameraDistancePx(w, density)
         page.pivotX = w * 0.5f
@@ -680,6 +735,23 @@ internal class AppleCoverGalleryController(
 
         fun applyDynamicSurface(elevationPx: Float) {
             coverCard.cardElevation = elevationPx
+        }
+
+        fun applyMorphCenterState(hideCoverOnly: Boolean, reflectionAlpha: Float) {
+            val targetVis = if (hideCoverOnly) View.INVISIBLE else View.VISIBLE
+            if (coverCard.visibility != targetVis) {
+                coverCard.visibility = targetVis
+            }
+            reflectionView.alpha = reflectionAlpha
+        }
+
+        fun createCenterSnapshot(): GalleryCenterSnapshot? {
+            if (!coverCard.isAttachedToWindow || coverCard.width <= 0 || coverCard.height <= 0) return null
+            return GalleryCenterSnapshot(
+                cardView = coverCard,
+                cornerRadiusPx = coverCard.radius,
+                drawable = coverImage.drawable,
+            )
         }
 
         fun bind(song: SongInfo, localVersion: Long) {

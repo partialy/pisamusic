@@ -90,7 +90,12 @@ internal object PmPageActionRouter {
             )
         },
         "search" to { ctx, _ -> SearchActivity.start(ctx.activity) },
-        "player" to { ctx, _ -> PlayerActivity.start(ctx.activity) },
+        "player" to { ctx, _ ->
+            val baseAct = ctx.activity as? cn.partialy.pm.activity.base.BaseActivity
+            if (baseAct == null || !baseAct.openEmbeddedPlayer()) {
+                PlayerActivity.start(ctx.activity)
+            }
+        },
         "announcements" to { ctx, _ -> launch(ctx.activity, SettingAnnouncementsActivity::class.java) },
         "notifications" to { ctx, _ ->
             if (AccountSessionStore.read(ctx.activity).loggedIn) {

@@ -478,6 +478,20 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         onBackPressedDispatcher.addCallback(this, drawerBackCallback)
     }
 
+    override fun resolveDefaultEmbeddedPlayerAnchor(): View? {
+        if (!::binding.isInitialized) return super.resolveDefaultEmbeddedPlayerAnchor()
+        if (::bottomChromeController.isInitialized &&
+            bottomChromeController.isMiniPlayerRestingVisible() &&
+            binding.homeMiniPlayer.miniPlayerCard.isShown
+        ) {
+            return binding.homeMiniPlayer.miniPlayerCard
+        }
+        if (binding.floatingNavView.isShown) {
+            binding.floatingNavView.resolvePlayerAnchorView()?.let { return it }
+        }
+        return binding.homeMiniPlayer.miniPlayerCard.takeIf { it.isShown }
+    }
+
     internal fun openSearchFromHome() {
         SearchActivity.start(this)
     }
@@ -564,7 +578,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         }
         binding.floatingNavView.onOpenPlayer = {
             if (miniPlayerPage?.prepareNavigation() != false) {
-                PlayerActivity.start(this)
+                openEmbeddedPlayer(sourceAnchor = resolveDefaultEmbeddedPlayerAnchor())
             }
         }
         binding.floatingNavView.onLongPressOpenStyleSettings = {
