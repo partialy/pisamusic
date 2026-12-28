@@ -35,7 +35,9 @@ import {
   StartupServiceBlockedError,
   StartupValidationError,
   executeAndroidStartup,
+  executeAndroidStartupLegacyUpdateOnly,
   executeDesktopStartup,
+  executeDesktopStartupLegacyUpdateOnly,
   type ExecuteStartupInput,
 } from "../services/startupService";
 import { parseSidebarMenuSchemaVersion, readPublicSidebarMenu } from "../services/sidebarMenuService";
@@ -94,6 +96,30 @@ configRouter.get("/bootstrap", async (req, res) => {
     const { cfg, state } = (await blockedResponse());
     if (state.blocked) {
       res.json(fail(state.reason, -233));
+      return;
+    }
+    // 强制防泄露：无论 /api/config/bootstrap 是否仍残留在存量数据库明文白名单中，
+    // 只有通过 V2 验签的请求才返回真实端点、音源配置与网关签名密钥。
+    if (res.locals.encVersion !== 2) {
+      res.json(
+        ok({
+          version: "legacy-update-only",
+          updatedAt: Date.now(),
+          endpoints: {
+            kgBaseUrl: "",
+            wyBaseUrl: "",
+            proxyBaseUrl: "",
+            kwBaseUrl: "",
+            kgSongUrl: "",
+            wySongUrl: "",
+            wySongUrlV1: "",
+            msBaseUrl: "",
+          },
+          musicService: { enabledSources: [] },
+          gatewaySign: { secret: "", as: "" },
+          userPermissions: { downloadEnabled: false },
+        }),
+      );
       return;
     }
     const [permissions, desktopUpdater] = await Promise.all([
@@ -170,11 +196,15 @@ async function handleStartupRequest(
 }
 
 configRouter.post("/startup", async (req, res) => {
-  await handleStartupRequest(req, res, executeAndroidStartup);
+  const executor =
+    res.locals.encVersion === 1 ? executeAndroidStartupLegacyUpdateOnly : executeAndroidStartup;
+  await handleStartupRequest(req, res, executor);
 });
 
 configRouter.post("/desktop-startup", async (req, res) => {
-  await handleStartupRequest(req, res, executeDesktopStartup);
+  const executor =
+    res.locals.encVersion === 1 ? executeDesktopStartupLegacyUpdateOnly : executeDesktopStartup;
+  await handleStartupRequest(req, res, executor);
 });
 
 configRouter.get("/check-update", async (req, res) => {

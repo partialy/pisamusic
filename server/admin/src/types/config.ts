@@ -286,7 +286,6 @@ export type AppConfigSectionsPayload = Partial<
 
 export const DEFAULT_PLAINTEXT_PATHS: readonly string[] = [
   "/api/health",
-  "/api/config/bootstrap",
   "/api/config/check-update",
   "/api/config/get",
   "/api/config/releases",

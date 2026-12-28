@@ -254,6 +254,192 @@ export async function executeAndroidStartup(
 }
 
 /**
+ * 旧版 Android（V1 协议）启动更新引导最小骨架：
+ * 仅返回停服状态与真实更新配置，绝不返回音乐端点、网关签名、账号会话或业务数据，
+ * 确保老版本不会因 401 掉入本地模式而错过强制更新弹窗。
+ */
+export async function executeAndroidStartupLegacyUpdateOnly(
+  input: ExecuteAndroidStartupInput,
+): Promise<AndroidStartupResult> {
+  const cfg = await readAppConfig();
+  const blockState = shouldBlock(cfg);
+  if (blockState.blocked) {
+    throw new StartupServiceBlockedError(blockState.reason);
+  }
+  const update: AppUpdate = await decorateAppUpdateWithBackupProxy(
+    cfg.update,
+    input.absolutizeUrl,
+  );
+  const now = Date.now();
+  return {
+    bootstrap: {
+      version: "legacy-update-only",
+      updatedAt: now,
+      endpoints: {
+        kgBaseUrl: "",
+        wyBaseUrl: "",
+        proxyBaseUrl: "",
+        kwBaseUrl: "",
+        kgSongUrl: "",
+        wySongUrl: "",
+        wySongUrlV1: "",
+        msBaseUrl: "",
+      },
+      musicService: { enabledSources: [] },
+      gatewaySign: { secret: "", as: "" },
+    },
+    update,
+    agreement: {
+      version: cfg.agreement.version,
+      acceptedUpToDate: true,
+      title: "",
+      content: "",
+    },
+    device: {
+      id: "legacy-update-only",
+      messageToken: "",
+      locked: false,
+      lockEndTime: null,
+      lastActiveAt: now,
+      firstSeenAt: now,
+    },
+    announcements: [],
+    account: { status: "none", session: null },
+    unreadMessages: { items: [], hasMore: false },
+    unreadFeedbackReplies: { total: 0, limit: 20, items: [] },
+    sidebarMenu: {
+      schemaVersion: 3,
+      listSection: { enabled: false, title: "", items: [] },
+      gridSection: { enabled: false, position: "top", columns: 4, items: [] },
+      updatedAt: 0,
+    },
+    userPermissions: { downloadEnabled: false },
+    im: {
+      available: false,
+      enabled: false,
+      role: "guest",
+      author: null,
+      authorEpoch: 0,
+      configRevision: 0,
+      autoReleaseEnabled: false,
+      releaseDelaySeconds: 0,
+      maxTextLength: 0,
+      persistentWsEnabled: false,
+      systemNotificationEnabled: false,
+      systemNotificationStyle: "heads_up",
+      systemNotificationBadgeEnabled: false,
+      systemNotificationHideContent: true,
+      attachmentPolicy: {
+        imageMaxSizeBytes: 0,
+        fileMaxSizeBytes: 0,
+        filterMode: "blacklist",
+        filterTypes: [],
+      },
+      unreadCount: 0,
+      activeUnreadCount: 0,
+      archivedUnreadCount: 0,
+      unreadVersion: 0,
+    },
+    notifications: { unreadCount: 0, latestAt: null },
+  };
+}
+
+/**
+ * 旧版 PC 桌面端（V1 协议）启动更新引导最小骨架：
+ * 仅返回停服状态与真实桌面端更新配置，绝不返回音乐端点、网关签名、账号会话或业务数据。
+ */
+export async function executeDesktopStartupLegacyUpdateOnly(
+  input: ExecuteDesktopStartupInput,
+): Promise<DesktopStartupResult> {
+  const cfg = await readAppConfig();
+  const blockState = shouldBlock(cfg);
+  if (blockState.blocked) {
+    throw new StartupServiceBlockedError(blockState.reason);
+  }
+  const [update, decoratedDesktopUpdater] = await Promise.all([
+    decorateReleaseForBackupCheck(cfg.releases.desktop, input.absolutizeUrl),
+    decorateDesktopUpdaterConfigWithBackupProxy(
+      cfg.bootstrap.updater?.desktop,
+      input.absolutizeUrl,
+    ),
+  ]);
+  const now = Date.now();
+  return {
+    serverTime: now,
+    bootstrap: {
+      version: "legacy-update-only",
+      updatedAt: now,
+      endpoints: {
+        kgBaseUrl: "",
+        wyBaseUrl: "",
+        proxyBaseUrl: "",
+        kwBaseUrl: "",
+        kgSongUrl: "",
+        wySongUrl: "",
+        wySongUrlV1: "",
+        msBaseUrl: "",
+      },
+      musicService: { enabledSources: [] },
+      gatewaySign: { secret: "", as: "" },
+      ...(decoratedDesktopUpdater ? { updater: { desktop: decoratedDesktopUpdater } } : {}),
+    },
+    update,
+    agreement: {
+      version: cfg.agreement.version,
+      acceptedUpToDate: true,
+      title: "",
+      content: "",
+    },
+    device: {
+      id: "legacy-update-only",
+      messageToken: "",
+      locked: false,
+      lockEndTime: null,
+      lastActiveAt: now,
+      firstSeenAt: now,
+    },
+    announcements: [],
+    account: { status: "none", session: null },
+    unreadMessages: { items: [], hasMore: false },
+    unreadFeedbackReplies: { total: 0, limit: 20, items: [] },
+    sidebarMenu: {
+      schemaVersion: 3,
+      listSection: { enabled: false, title: "", items: [] },
+      gridSection: { enabled: false, position: "top", columns: 4, items: [] },
+      updatedAt: 0,
+    },
+    userPermissions: { downloadEnabled: false },
+    im: {
+      available: false,
+      enabled: false,
+      role: "guest",
+      author: null,
+      authorEpoch: 0,
+      configRevision: 0,
+      autoReleaseEnabled: false,
+      releaseDelaySeconds: 0,
+      maxTextLength: 0,
+      persistentWsEnabled: false,
+      systemNotificationEnabled: false,
+      systemNotificationStyle: "heads_up",
+      systemNotificationBadgeEnabled: false,
+      systemNotificationHideContent: true,
+      attachmentPolicy: {
+        imageMaxSizeBytes: 0,
+        fileMaxSizeBytes: 0,
+        filterMode: "blacklist",
+        filterTypes: [],
+      },
+      unreadCount: 0,
+      activeUnreadCount: 0,
+      archivedUnreadCount: 0,
+      unreadVersion: 0,
+    },
+    notifications: { unreadCount: 0, latestAt: null },
+  };
+}
+
+/**
  * PC 桌面端冷启动聚合服务：
  * 复用统一初始化流程并返回桌面端发布配置（releases.desktop）。
  */
