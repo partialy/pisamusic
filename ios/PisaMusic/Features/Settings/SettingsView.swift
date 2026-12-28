@@ -4,6 +4,8 @@ import SwiftUI
 struct SettingsView: View {
     @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .system
 
+    @Environment(\.dockScrollMargin) private var dockScrollMargin
+
     var body: some View {
         Form {
             Section("外观") {
@@ -16,10 +18,10 @@ struct SettingsView: View {
 
             Section("关于") {
                 LabeledContent("应用", value: "Pisa Music手机端")
-                LabeledContent("版本", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0")
+                LabeledContent("版本", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0")
             }
         }
-        .contentMargins(.bottom, 76, for: .scrollContent)
+        .contentMargins(.bottom, dockScrollMargin, for: .scrollContent)
         .scrollEdgeEffectStyle(.soft, for: .bottom)
         .navigationTitle("设置")
         .navigationBarTitleDisplayMode(.inline)

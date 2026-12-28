@@ -10,7 +10,9 @@ struct PlaybackQueueView: View {
         NavigationStack {
             Group {
                 if playback.queue.isEmpty {
-                    ContentUnavailableView("播放队列为空", systemImage: "music.note.list")
+                    ContentUnavailableView {
+                        Label { Text("播放队列为空") } icon: { PisaIcon("music.note.list", size: 42) }
+                    }
                 } else {
                     ScrollView {
                         LazyVStack(spacing: 6) {
@@ -35,8 +37,7 @@ struct PlaybackQueueView: View {
                                         }
                                         Spacer()
                                         if isCurrent {
-                                            Image(systemName: playback.isPlaying ? "waveform" : "pause.fill")
-                                                .font(.subheadline.weight(.semibold))
+                                            PisaIcon(playback.isPlaying ? "waveform" : "pause.fill", size: 22)
                                                 .foregroundStyle(PisaTheme.brand)
                                         }
                                     }
@@ -66,7 +67,7 @@ struct PlaybackQueueView: View {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         playback.togglePlayMode()
                     } label: {
-                        Label(playback.playMode.title, systemImage: playback.playMode.symbol)
+                        Label { Text(playback.playMode.title) } icon: { PisaIcon.image(for: playback.playMode.symbol) }
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 10)

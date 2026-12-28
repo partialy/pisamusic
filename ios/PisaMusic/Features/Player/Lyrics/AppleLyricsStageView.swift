@@ -133,8 +133,7 @@ struct AppleLyricsStageView: View {
     @ViewBuilder
     private var matchedMoreButton: some View {
         let base = Button(action: onMore) {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 15, weight: .bold))
+            PisaIcon("ellipsis", size: 18, weight: .bold)
                 .foregroundStyle(.white)
                 .frame(width: 34, height: 34)
                 .nativeGlassSurface(in: Circle(), interactive: true, tint: .white.opacity(0.14))

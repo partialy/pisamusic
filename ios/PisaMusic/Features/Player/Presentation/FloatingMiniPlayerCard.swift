@@ -37,7 +37,7 @@ struct FloatingMiniPlayerCard: View {
                 publishAnchor()
             }
         )
-        .nativeGlassSurface(in: Capsule(), interactive: true)
+        .nativeGlassSurface(in: Capsule(), interactive: true, fallbackFill: PisaTheme.canvas.opacity(0.72))
         .scaleEffect(isPressingOpenArea && !presentation.hidesMiniPlayer ? pressScale : 1.0)
         .animation(.spring(response: 0.22, dampingFraction: 0.72), value: isPressingOpenArea)
         .onGeometryChange(for: CGRect.self) { proxy in

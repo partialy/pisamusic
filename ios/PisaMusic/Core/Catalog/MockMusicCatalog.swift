@@ -21,14 +21,19 @@ struct MockMusicCatalog: MusicCatalogRepository {
         )
     }
 
-    func search(_ query: String) -> MusicSearchResults {
+    func search(_ query: String, source: MusicSearchSource) -> MusicSearchResults {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !term.isEmpty else { return MusicSearchResults() }
 
         func matches(_ text: String) -> Bool { text.localizedCaseInsensitiveContains(term) }
 
         let songs = tracks.filter { matches($0.title) || matches($0.artist) || matches($0.album) }
-        let artistResults = artists.filter { matches($0.title) }
+            .map { item in
+                var track = item
+                track.sourceTag = source.badge
+                return track
+            }
+        let artistResults = source.supportsArtists ? artists.filter { matches($0.title) } : []
         let albumResults = albums.filter { matches($0.title) || matches($0.subtitle) }
         let playlistResults = playlists.filter { matches($0.title) || matches($0.subtitle) }
         let suggestions = songs.map(\.title) + artistResults.map(\.title) + albumResults.map(\.title) + playlistResults.map(\.title)

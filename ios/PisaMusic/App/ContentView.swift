@@ -16,48 +16,21 @@ struct ContentView: View {
     }
 
     var body: some View {
-        @Bindable var router = router
-
         PlayerPresentationHost {
-            TabView(selection: $router.selectedTab) {
-                Tab(AppTab.home.title, systemImage: AppTab.home.symbol, value: AppTab.home) {
-                    TabNavigationStack(path: $router.homePath, catalog: catalog) {
-                        HomeView(feed: catalog.home)
+            AppTabNavigation(catalog: catalog, compact: usesCompactDockLayout)
+                .overlay(alignment: .bottom) {
+                    if usesCompactDockLayout {
+                        FloatingBottomNavigation()
+                    } else {
+                        FloatingMiniPlayerCard()
+                            .frame(maxWidth: 520)
+                            .padding(.horizontal, 24)
+                            .padding(.bottom, 12)
+                            .frame(maxWidth: .infinity)
                     }
                 }
-
-                Tab(AppTab.radio.title, systemImage: AppTab.radio.symbol, value: AppTab.radio) {
-                    TabNavigationStack(path: $router.radioPath, catalog: catalog) {
-                        RadioView()
-                    }
-                }
-
-                Tab(AppTab.discover.title, systemImage: AppTab.discover.symbol, value: AppTab.discover) {
-                    TabNavigationStack(path: $router.discoverPath, catalog: catalog) {
-                        DiscoverView()
-                    }
-                }
-
-                Tab(AppTab.library.title, systemImage: AppTab.library.symbol, value: AppTab.library) {
-                    TabNavigationStack(path: $router.libraryPath, catalog: catalog) {
-                        LibraryView(library: catalog.library)
-                    }
-                }
-            }
-            .tabViewStyle(.sidebarAdaptable)
-            .defaultAdaptableTabBarPlacement(.sidebar)
-            .tabBarMinimizeBehavior(.never)
-            .overlay(alignment: .bottom) {
-                // 使用 overlay 悬浮在原生液态玻璃 TabBar 之上，杜绝 safeAreaInset 截断内容露白条。
-                GlassEffectContainer(spacing: 8) {
-                    FloatingMiniPlayerCard()
-                        .frame(maxWidth: usesCompactDockLayout ? 460 : 520)
-                        .padding(.horizontal, usesCompactDockLayout ? 16 : 24)
-                        .padding(.bottom, usesCompactDockLayout ? 60 : 12)
-                }
-                .frame(maxWidth: .infinity)
-            }
         }
+        .environment(\.dockScrollMargin, usesCompactDockLayout ? 140 : 76)
         .environment(router)
         .environment(presentation)
         .environment(searchHistory)

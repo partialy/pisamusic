@@ -3,7 +3,7 @@ import SwiftUI
 import Metal
 #endif
 
-private enum GlassRenderingSupport {
+enum GlassRenderingSupport {
     #if targetEnvironment(simulator)
     static let hasLiquidGlassGPU = MTLCreateSystemDefaultDevice() != nil
     #else
@@ -15,21 +15,29 @@ private struct NativeGlassSurface<Surface: InsettableShape>: ViewModifier {
     let shape: Surface
     var interactive: Bool = false
     var tint: Color? = nil
+    var fallbackFill: Color? = nil
+
+    private var glass: Glass {
+        var effect: Glass = .regular
+        if let tint {
+            effect = effect.tint(tint)
+        }
+        if interactive {
+            effect = effect.interactive()
+        }
+        return effect
+    }
 
     func body(content: Content) -> some View {
         if GlassRenderingSupport.hasLiquidGlassGPU {
-            var glass: Glass = .regular
-            if let tint {
-                glass = glass.tint(tint)
-            }
-            if interactive {
-                glass = glass.interactive()
-            }
             content.glassEffect(glass, in: shape)
         } else {
             // 无 Metal 的虚拟机无法合成液态玻璃，局部使用系统超薄磨砂保证文字可读与透视感。
             content
-                .background(.ultraThinMaterial, in: shape)
+                .background {
+                    shape.fill(fallbackFill ?? .clear)
+                        .background(.ultraThinMaterial, in: shape)
+                }
                 .overlay {
                     if let tint {
                         shape.fill(tint.opacity(0.18))
@@ -48,8 +56,9 @@ extension View {
     func nativeGlassSurface<Surface: InsettableShape>(
         in shape: Surface,
         interactive: Bool = false,
-        tint: Color? = nil
+        tint: Color? = nil,
+        fallbackFill: Color? = nil
     ) -> some View {
-        modifier(NativeGlassSurface(shape: shape, interactive: interactive, tint: tint))
+        modifier(NativeGlassSurface(shape: shape, interactive: interactive, tint: tint, fallbackFill: fallbackFill))
     }
 }

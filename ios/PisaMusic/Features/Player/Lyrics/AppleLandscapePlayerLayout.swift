@@ -150,8 +150,7 @@ struct AppleLandscapePlayerLayout: View {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             action()
         } label: {
-            Image(systemName: symbol)
-                .font(.system(size: 18, weight: (active && tint == nil) ? .semibold : .medium))
+            PisaIcon(symbol, size: 21)
                 .foregroundStyle(tint ?? (active ? Color(red: 0.08, green: 0.09, blue: 0.12) : .white.opacity(0.78)))
                 .frame(width: 40, height: 38)
                 .background {

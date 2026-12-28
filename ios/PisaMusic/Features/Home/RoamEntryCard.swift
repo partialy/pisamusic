@@ -14,7 +14,7 @@ struct RoamEntryCard: View {
                     Text("挑一张唱片放上唱机")
                         .font(.caption)
                         .foregroundStyle(Color(red: 0.79, green: 0.70, blue: 0.58))
-                    Label("进入唱机", systemImage: "play.fill")
+                    Label { Text("进入唱机") } icon: { PisaIcon("play.fill", size: 20) }
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(Color(red: 0.23, green: 0.15, blue: 0.07))
                         .padding(.horizontal, 12)
