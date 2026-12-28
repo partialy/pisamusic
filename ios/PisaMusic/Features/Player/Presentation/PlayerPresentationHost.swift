@@ -1,41 +1,45 @@
 import SwiftUI
+import UIKit
 
-struct MiniPlayerAnchorKey: PreferenceKey {
-    static var defaultValue: Anchor<CGRect>? { nil }
-
-    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
-        value = nextValue() ?? value
-    }
+enum PlayerPresentationHostCoordinateSpace {
+    static let name = "PisaPlayerPresentationHost"
+    nonisolated static let expandedName = "PisaExpandedPlayer"
 }
 
-/// 让底部播放器和大播放器处于同一坐标空间，支持可逆的几何过渡。
+/// 窗口级播放器宿主：建立统一命名坐标空间，叠放单组件连续果冻形变层。
 struct PlayerPresentationHost<Content: View>: View {
     @Environment(PlayerPresentationCoordinator.self) private var presentation
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @ViewBuilder var content: () -> Content
 
     var body: some View {
-        content()
-            .allowsHitTesting(!presentation.isActive)
-            .accessibilityHidden(presentation.isActive)
-            .overlayPreferenceValue(MiniPlayerAnchorKey.self) { anchor in
-                GeometryReader { proxy in
-                    let source = anchor.map { proxy[$0] } ?? fallbackFrame(in: proxy.size)
-                    let safe = proxy.safeAreaInsets
-                    let destination = CGRect(
-                        x: -safe.leading,
-                        y: -safe.top,
-                        width: proxy.size.width + safe.leading + safe.trailing,
-                        height: proxy.size.height + safe.top + safe.bottom
-                    )
-                    PlayerTransitionOverlay(source: source, destination: destination, safeArea: safe)
-                }
-                .allowsHitTesting(presentation.isActive)
-                .accessibilityHidden(!presentation.isActive)
-            }
-    }
+        ZStack {
+            content()
+                .allowsHitTesting(!presentation.isActive)
+                .accessibilityHidden(presentation.isActive)
 
-    private func fallbackFrame(in size: CGSize) -> CGRect {
-        let width = min(460, max(1, size.width - 32))
-        return CGRect(x: (size.width - width) / 2, y: max(0, size.height - 128), width: width, height: 58)
+            GeometryReader { proxy in
+                let safe = proxy.safeAreaInsets
+                let destination = CGRect(
+                    x: 0,
+                    y: 0,
+                    width: proxy.size.width + safe.leading + safe.trailing,
+                    height: proxy.size.height + safe.top + safe.bottom
+                )
+                let compact = UIDevice.current.userInterfaceIdiom == .phone || horizontalSizeClass == .compact
+                let source = presentation.anchorGeometry
+                    ?? PlayerAnchorGeometry.fallback(in: destination.size, safeArea: safe, compact: compact)
+
+                PlayerTransitionOverlay(
+                    anchor: source,
+                    destination: destination,
+                    safeArea: safe
+                )
+            }
+            .ignoresSafeArea()
+            .allowsHitTesting(presentation.isActive)
+            .accessibilityHidden(!presentation.isActive)
+        }
+        .coordinateSpace(name: PlayerPresentationHostCoordinateSpace.name)
     }
 }
