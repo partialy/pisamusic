@@ -1,18 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="local_main_nav_library">曲库</string>
-    <string name="local_main_nav_tools">工具</string>
     <string name="local_main_tab_local">本地</string>
-    <string name="local_main_tab_downloaded">已下载</string>
     <string name="local_main_reconnect_short">重连</string>
     <string name="local_main_reconnect_cd">重新连接服务端</string>
     <string name="local_main_press_back_again">再按一次返回桌面</string>
 
-    <string name="local_main_downloaded_empty_title">暂无已下载歌曲</string>
-    <string name="local_main_downloaded_empty_hint">连接网络后下载的歌曲会保存在这里，支持纯离线播放。</string>
-    <string name="local_main_downloaded_search_hint">搜索已下载歌曲或歌手</string>
-    <string name="local_main_downloaded_search_empty">未找到匹配歌曲</string>
-    <string name="local_main_downloaded_try_reconnect">尝试重新连接</string>
     <string name="local_main_local_empty_hint">离线模式下可随时扫描设备音频或导入本地文件夹收听。</string>
 
     <string name="local_main_tools_title">离线工具</string>
@@ -39,7 +31,4 @@
     <string name="local_main_group_storage">存储与系统</string>
     <string name="local_main_setting_backup">本地数据备份</string>
     <string name="local_main_setting_logs">本地日志</string>
-    <string name="local_main_batch_done">完成</string>
-    <string name="local_main_batch_select_all">全选</string>
-    <string name="local_main_batch_invert">反选</string>
 </resources>

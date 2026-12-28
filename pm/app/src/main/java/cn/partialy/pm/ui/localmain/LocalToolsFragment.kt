@@ -60,7 +60,7 @@ import javax.inject.Inject
 import kotlin.math.ceil
 
 /**
- * 纯本地模式第二屏「离线工具」：
+ * 曲库更多菜单的「设置」打开的离线工具页：
  * - 严格范式一顶栏（淡蓝白氛围 + 滚动 >4dp 触发清透磨砂与底部 16dp 羽化）；
  * - 顶部单层晴空蓝离线 Hero 卡 + 一键重连；
  * - 2×2 单层语义功能卡（内网组播 / 定时关闭 / 音频分析 / 扫描与导入）；
@@ -206,6 +206,8 @@ class LocalToolsFragment : Fragment() {
     }
 
     private fun bindClicks() = with(binding) {
+        AnchoredPressHelper.attach(toolsBackButton, pressedScale = 0.90f, pressedAlpha = 0.78f)
+        toolsBackButton.setOnClickListener { host.setToolsOpen(false) }
         listOf(toolsReconnectPill, heroReconnectBtn).forEach { btn ->
             AnchoredPressHelper.attach(btn, pressedScale = 0.94f, pressedAlpha = 0.82f)
             btn.setOnClickListener { host.requestReconnect() }

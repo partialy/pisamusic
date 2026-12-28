@@ -439,8 +439,19 @@
             android:layout_width="match_parent"
             android:layout_height="48dp"
             android:gravity="center_vertical"
-            android:paddingStart="16dp"
+            android:paddingStart="4dp"
             android:paddingEnd="12dp">
+
+            <ImageButton
+                android:id="@+id/toolsBackButton"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="@android:color/transparent"
+                android:contentDescription="@string/local_music_back"
+                android:padding="12dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_chevron_left_24"
+                app:tint="?attr/colorOnSurface" />
 
             <TextView
                 android:layout_width="0dp"
