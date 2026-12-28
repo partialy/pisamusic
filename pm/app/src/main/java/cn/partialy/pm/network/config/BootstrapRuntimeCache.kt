@@ -61,8 +61,8 @@ class BootstrapRuntimePrefs private constructor(
             if (!endpoints.hasAllHttpUrls()) return@synchronized null
             val signObj = root.optJSONObject("gatewaySign")
             val sign = GatewaySignConfig(
-                secret = signObj?.optString("secret").orEmpty().ifBlank { DEFAULT_SECRET },
-                `as` = signObj?.optString("as").orEmpty().ifBlank { DEFAULT_AS },
+                secret = signObj?.optString("secret").orEmpty().trim(),
+                `as` = signObj?.optString("as").orEmpty().trim(),
             )
             val batchDownloadObj = root.optJSONObject("batchDownload")
             val batchDownload = batchDownloadObj?.let { obj ->
@@ -185,8 +185,8 @@ class BootstrapRuntimePrefs private constructor(
             put(
                 "gatewaySign",
                 JSONObject().apply {
-                    put("secret", data.gatewaySign.secret.ifBlank { DEFAULT_SECRET })
-                    put("as", data.gatewaySign.`as`.ifBlank { DEFAULT_AS })
+                    put("secret", data.gatewaySign.secret.trim())
+                    put("as", data.gatewaySign.`as`.trim())
                 },
             )
         }.toString()
@@ -220,7 +220,5 @@ class BootstrapRuntimePrefs private constructor(
         const val PREFS_NAME = "bootstrap_runtime_prefs"
         const val KEY_BOOTSTRAP_JSON = "bootstrap_json"
         const val KEY_EXPLICIT_LOCAL_MODE = "explicit_local_mode"
-        const val DEFAULT_SECRET = "partialypartialypartialypartialy"
-        const val DEFAULT_AS = "yixivip"
     }
 }

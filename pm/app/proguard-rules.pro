@@ -29,6 +29,7 @@
 # 4. 核心功能类
 -keep class cn.partialy.pm.player.* { *; }
 -keep class cn.partialy.pm.App { *; }
+-keep class cn.partialy.pm.network.crypto.NativeCryptoBridge { *; }
 
 # 5. Adapter类(用于RecyclerView)
 -keep class cn.partialy.pm.ui.**.adapters.** { *; }

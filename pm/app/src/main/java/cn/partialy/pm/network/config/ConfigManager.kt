@@ -1105,8 +1105,8 @@ class ConfigManager @Inject constructor(
         )
 
         private val DEFAULT_GATEWAY_SIGN = RuntimeGatewaySign(
-            secret = "partialypartialypartialypartialy",
-            asValue = "yixivip",
+            secret = "",
+            asValue = "",
         )
     }
 }
