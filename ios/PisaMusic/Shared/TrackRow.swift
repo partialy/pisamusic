@@ -3,6 +3,8 @@ import SwiftUI
 struct TrackRow: View {
     let track: TrackSummary
     let queue: [TrackSummary]
+    var showsFavorite = false
+    var showsAlbum = true
     @Environment(PlaybackStore.self) private var playback
 
     var body: some View {
@@ -18,7 +20,7 @@ struct TrackRow: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(playback.currentTrack?.id == track.id ? PisaTheme.brand : PisaTheme.text)
                             .lineLimit(1)
-                        Text("\(track.artist) · \(track.album)")
+                        Text(showsAlbum ? "\(track.artist) · \(track.album)" : track.artist)
                             .font(.caption)
                             .foregroundStyle(PisaTheme.secondary)
                             .lineLimit(1)
@@ -34,9 +36,32 @@ struct TrackRow: View {
             }
             .buttonStyle(.plain)
 
+            if showsFavorite {
+                TrackFavoriteButton(track: track)
+            }
             TrackRowMenu(track: track, queue: queue)
         }
         .padding(.vertical, 3)
+    }
+}
+
+struct TrackFavoriteButton: View {
+    let track: TrackSummary
+    @Environment(PlaybackStore.self) private var playback
+
+    private var isFavorite: Bool { playback.isFavorite(track) }
+
+    var body: some View {
+        Button {
+            playback.toggleFavorite(track)
+        } label: {
+            PisaIcon(isFavorite ? "heart.fill" : "heart", size: 23)
+                .foregroundStyle(isFavorite ? FeatureTone.rose.accent : PisaTheme.secondary)
+                .frame(width: 36, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isFavorite ? "取消收藏" : "收藏")
     }
 }
 

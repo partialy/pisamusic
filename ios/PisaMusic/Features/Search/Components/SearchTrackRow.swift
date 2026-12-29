@@ -6,7 +6,6 @@ struct SearchTrackRow: View {
     @Environment(PlaybackStore.self) private var playback
 
     private var isCurrent: Bool { playback.currentTrack?.id == track.id }
-    private var isFavorite: Bool { playback.isFavorite(track) }
 
     var body: some View {
         HStack(spacing: 3) {
@@ -47,17 +46,7 @@ struct SearchTrackRow: View {
             }
             .buttonStyle(.plain)
 
-            Button {
-                playback.toggleFavorite(track)
-            } label: {
-                PisaIcon(isFavorite ? "heart.fill" : "heart", size: 23)
-                    .foregroundStyle(isFavorite ? FeatureTone.rose.accent : PisaTheme.secondary)
-                    .frame(width: 36, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(isFavorite ? "取消收藏" : "收藏")
-
+            TrackFavoriteButton(track: track)
             TrackRowMenu(track: track, queue: queue, symbol: "ellipsis.vertical")
         }
     }

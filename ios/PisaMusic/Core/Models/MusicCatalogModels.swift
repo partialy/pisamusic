@@ -19,6 +19,7 @@ struct MusicCollectionSummary: Identifiable, Hashable {
     let subtitle: String
     let artwork: String
     let trackCount: Int
+    var playCount: Int? = nil
 
     var id: MusicCollectionReference { reference }
 }

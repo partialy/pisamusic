@@ -6,7 +6,7 @@ struct MockMusicCatalog: MusicCatalogRepository {
     var hotSearches: [String] { MockMusicCatalogData.hotSearches }
 
     var home: HomeRecommendationFeed {
-        HomeRecommendationFeed(playlists: Array(playlists.prefix(3)), tracks: Array(tracks.prefix(6)), cloudTracks: cloud.tracks)
+        HomeRecommendationFeed(playlists: recommendedPlaylists, tracks: tracks, cloudTracks: cloud.tracks)
     }
 
     var library: LibraryCatalog {
@@ -35,7 +35,7 @@ struct MockMusicCatalog: MusicCatalogRepository {
             }
         let artistResults = source.supportsArtists ? artists.filter { matches($0.title) } : []
         let albumResults = albums.filter { matches($0.title) || matches($0.subtitle) }
-        let playlistResults = playlists.filter { matches($0.title) || matches($0.subtitle) }
+        let playlistResults = recommendedPlaylists.filter { matches($0.title) || matches($0.subtitle) }
         let suggestions = songs.map(\.title) + artistResults.map(\.title) + albumResults.map(\.title) + playlistResults.map(\.title)
         var seen: Set<String> = []
         return MusicSearchResults(
@@ -50,8 +50,8 @@ struct MockMusicCatalog: MusicCatalogRepository {
     func collection(_ reference: MusicCollectionReference) -> MusicCollectionDetail? {
         switch reference {
         case .playlist(let id):
-            guard let item = MockMusicCatalogData.playlistDefinitions.first(where: { $0.id == id }) else { return nil }
-            return detail(reference, title: item.title, subtitle: item.description, artwork: item.artwork, tracks: select(item.trackIDs))
+            guard let item = allPlaylistDefinitions.first(where: { $0.id == id }) else { return nil }
+            return detail(reference, title: item.title, subtitle: item.description, artwork: item.artwork, tracks: select(item.trackIDs), playCount: item.playCount)
         case .artist(let name):
             let songs = tracks.filter { $0.artist == name }
             guard !songs.isEmpty else { return nil }
@@ -72,6 +72,14 @@ struct MockMusicCatalog: MusicCatalogRepository {
 
     private var playlists: [MusicCollectionSummary] {
         MockMusicCatalogData.playlistDefinitions.compactMap { collection(.playlist($0.id))?.summary }
+    }
+
+    private var allPlaylistDefinitions: [MockMusicCatalogData.PlaylistDefinition] {
+        MockMusicCatalogData.playlistDefinitions + MockHomeRecommendationData.playlistDefinitions
+    }
+
+    private var recommendedPlaylists: [MusicCollectionSummary] {
+        allPlaylistDefinitions.compactMap { collection(.playlist($0.id))?.summary }
     }
 
     private var artists: [MusicCollectionSummary] {
@@ -109,7 +117,7 @@ struct MockMusicCatalog: MusicCatalogRepository {
         ids.compactMap { id in tracks.first { $0.id == id } }
     }
 
-    private func detail(_ reference: MusicCollectionReference, title: String, subtitle: String, artwork: String, tracks: [TrackSummary]) -> MusicCollectionDetail {
-        MusicCollectionDetail(summary: MusicCollectionSummary(reference: reference, title: title, subtitle: subtitle, artwork: artwork, trackCount: tracks.count), tracks: tracks)
+    private func detail(_ reference: MusicCollectionReference, title: String, subtitle: String, artwork: String, tracks: [TrackSummary], playCount: Int? = nil) -> MusicCollectionDetail {
+        MusicCollectionDetail(summary: MusicCollectionSummary(reference: reference, title: title, subtitle: subtitle, artwork: artwork, trackCount: tracks.count, playCount: playCount), tracks: tracks)
     }
 }

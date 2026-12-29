@@ -8,7 +8,11 @@ struct HomeView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.isPhoneLayoutPreview) private var isPhoneLayoutPreview
     @ScaledMetric(relativeTo: .subheadline) private var segmentedControlWidth: CGFloat = 180
-    @State private var hasRoomForSections = false
+    @State private var viewportSize: CGSize = .zero
+
+    private var hasRoomForSections: Bool {
+        viewportSize.width >= minimumInlineWindowWidth
+    }
 
     private var sectionSelection: Binding<HomeSection> {
         Binding(get: { router.homeSection }, set: { router.homeSection = $0 })
@@ -27,13 +31,11 @@ struct HomeView: View {
     }
 
     var body: some View {
-        let inlineThreshold = minimumInlineWindowWidth
-
         DashboardScroll {
             switch router.homeSection {
             case .recommendation:
                 HomeFocusCards()
-                HomeRecommendationSections(feed: feed)
+                HomeRecommendationSections(feed: feed, viewportSize: viewportSize)
                 VStack(alignment: .leading, spacing: 10) {
                     DashboardSectionHeader(title: "更多音乐")
                     FeatureGrid(routes: [.history, .favorites, .localMusic, .downloads])
@@ -49,10 +51,10 @@ struct HomeView: View {
                 CollectionGrid(collections: feed.playlists)
             }
         }
-        .onGeometryChange(for: Bool.self) { proxy in
-            proxy.size.width >= inlineThreshold
-        } action: { hasRoom in
-            hasRoomForSections = hasRoom
+        .onGeometryChange(for: CGSize.self) { proxy in
+            proxy.size
+        } action: { size in
+            viewportSize = size
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
