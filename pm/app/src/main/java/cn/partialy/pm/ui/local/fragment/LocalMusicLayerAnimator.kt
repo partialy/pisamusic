@@ -4,14 +4,20 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.Color
 import android.view.View
+import android.view.ViewGroup
+import android.view.animation.LinearInterpolator
 import android.view.animation.PathInterpolator
+import android.widget.FrameLayout
 import androidx.core.view.doOnPreDraw
 import cn.partialy.pm.databinding.ActivityLocalMusicBinding
+import cn.partialy.pm.ui.navigation.HyperOsSpringSlideTransitionSpec
 import cn.partialy.pm.ui.widget.anchoredmenu.AnchoredMenuMotion
 
 /**
  * 承载「我的音乐」页内主层切换、分组详情子层与云盘浮层的滑入/滑出动画。
+ * 子层与浮层统一接入 [HyperOsSpringSlideTransitionSpec]（500ms 物理弹簧、4:1 视差、纯黑遮罩与前景圆角裁剪）。
  */
 internal class LocalMusicLayerAnimator(
     private val context: Context,
@@ -22,6 +28,10 @@ internal class LocalMusicLayerAnimator(
     private val subpageInterpolator = PathInterpolator(0.22f, 1f, 0.36f, 1f)
     private var detailAnimator: ValueAnimator? = null
     private var primarySwitchAnimator: ValueAnimator? = null
+    private var scrimView: View? = null
+    private var activeSubpageFrontView: View? = null
+    private var subpageProgress: Float = 0f
+    private var pendingStartRunnable: Runnable? = null
 
     var detailLayerShown: Boolean = false
         private set
@@ -127,115 +137,38 @@ internal class LocalMusicLayerAnimator(
         onClosed: (() -> Unit)? = null,
     ) {
         val b = bindingProvider() ?: return
-        detailAnimator?.removeAllListeners()
-        detailAnimator?.cancel()
-        detailAnimator = null
-
-        val reduceMotion = !animate || AnchoredMenuMotion.isReduceMotionEnabled(context)
         if (show) {
-            closingDetail = false
-            val wasVisible = detailLayerShown && b.detailLayer.visibility == View.VISIBLE
             detailLayerShown = true
-            b.detailLayer.visibility = View.VISIBLE
-            if (reduceMotion) {
-                b.detailLayer.translationX = 0f
-                b.mainLayer.translationX = 0f
-                b.mainLayer.alpha = 1f
-                b.mainLayer.visibility = View.INVISIBLE
-                return
-            }
-            b.mainLayer.visibility = View.VISIBLE
-            val startAnimation: () -> Unit = {
-                val live = bindingProvider()
-                if (live != null) {
-                    val width = live.localMusicRoot.width.coerceAtLeast(1).toFloat()
-                    val startDetailX = if (wasVisible) live.detailLayer.translationX else width
-                    val startMainX = live.mainLayer.translationX
-                    val startMainAlpha = live.mainLayer.alpha
-                    live.detailLayer.translationX = startDetailX
-                    detailAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-                        duration = DETAIL_ENTER_DURATION_MS
-                        interpolator = subpageInterpolator
-                        addUpdateListener { anim ->
-                            val current = bindingProvider() ?: return@addUpdateListener
-                            val f = anim.animatedValue as Float
-                            current.detailLayer.translationX = startDetailX + (0f - startDetailX) * f
-                            current.mainLayer.translationX = startMainX + (-width * MAIN_PARALLAX_RATIO - startMainX) * f
-                            current.mainLayer.alpha = startMainAlpha + (MAIN_DIM_ALPHA - startMainAlpha) * f
-                        }
-                        addListener(object : AnimatorListenerAdapter() {
-                            private var cancelled = false
-                            override fun onAnimationCancel(animation: Animator) {
-                                cancelled = true
-                            }
-                            override fun onAnimationEnd(animation: Animator) {
-                                detailAnimator = null
-                                val current = bindingProvider() ?: return
-                                if (!cancelled && detailLayerShown && !closingDetail) {
-                                    current.detailLayer.translationX = 0f
-                                    current.mainLayer.visibility = View.INVISIBLE
-                                    current.mainLayer.translationX = 0f
-                                    current.mainLayer.alpha = 1f
-                                }
-                            }
-                        })
-                        start()
-                    }
-                }
-            }
-            if (b.localMusicRoot.width > 0) startAnimation() else b.detailLayer.doOnPreDraw { startAnimation() }
+            runSubpageTransition(b.detailLayer, show = true, animate = animate) {}
         } else {
             if (!detailLayerShown && b.detailLayer.visibility != View.VISIBLE) {
                 closingDetail = false
                 onClosed?.invoke()
                 return
             }
-            closingDetail = true
-            b.mainLayer.visibility = View.VISIBLE
-            if (reduceMotion) {
-                finishCloseDetail(onClosed)
-                return
-            }
-            val width = b.localMusicRoot.width.coerceAtLeast(1).toFloat()
-            val startDetailX = b.detailLayer.translationX
-            val startMainX = if (b.mainLayer.translationX == 0f) -width * MAIN_PARALLAX_RATIO else b.mainLayer.translationX
-            val startMainAlpha = if (b.mainLayer.alpha >= 0.99f) MAIN_DIM_ALPHA else b.mainLayer.alpha
-            detailAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = DETAIL_EXIT_DURATION_MS
-                interpolator = subpageInterpolator
-                addUpdateListener { anim ->
-                    val current = bindingProvider() ?: return@addUpdateListener
-                    val f = anim.animatedValue as Float
-                    current.detailLayer.translationX = startDetailX + (width - startDetailX) * f
-                    current.mainLayer.translationX = startMainX + (0f - startMainX) * f
-                    current.mainLayer.alpha = startMainAlpha + (1f - startMainAlpha) * f
-                }
-                addListener(object : AnimatorListenerAdapter() {
-                    private var cancelled = false
-                    override fun onAnimationCancel(animation: Animator) {
-                        cancelled = true
-                    }
-                    override fun onAnimationEnd(animation: Animator) {
-                        detailAnimator = null
-                        if (!cancelled) {
-                            finishCloseDetail(onClosed)
-                        }
-                    }
-                })
-                start()
+            runSubpageTransition(b.detailLayer, show = false, animate = animate) {
+                detailLayerShown = false
+                onClosed?.invoke()
             }
         }
     }
 
     fun finishCloseDetail(onClosed: (() -> Unit)? = null) {
+        cancelPendingSubpageStart()
+        detailAnimator?.removeAllListeners()
+        detailAnimator?.cancel()
+        detailAnimator = null
+        detachScrim()
         closingDetail = false
         detailLayerShown = false
+        activeSubpageFrontView?.let(HyperOsSpringSlideTransitionSpec::resetView)
+        activeSubpageFrontView = null
+        subpageProgress = 0f
         bindingProvider()?.let { b ->
+            HyperOsSpringSlideTransitionSpec.resetView(b.detailLayer)
             b.detailLayer.visibility = View.GONE
-            b.detailLayer.translationX = 0f
+            HyperOsSpringSlideTransitionSpec.resetView(b.mainLayer)
             b.mainLayer.visibility = View.VISIBLE
-            b.mainLayer.translationX = 0f
-            b.mainLayer.alpha = 1f
         }
         onClosed?.invoke()
     }
@@ -245,126 +178,264 @@ internal class LocalMusicLayerAnimator(
         show: Boolean,
         onClosed: (() -> Unit)? = null,
     ) {
-        val b = bindingProvider() ?: return
-        detailAnimator?.removeAllListeners()
-        detailAnimator?.cancel()
-        detailAnimator = null
-        val reduceMotion = AnchoredMenuMotion.isReduceMotionEnabled(context)
-        val mainLayer = b.mainLayer
-        if (show) {
-            closingDetail = false
-            target.visibility = View.VISIBLE
-            if (reduceMotion) {
-                target.translationX = 0f
-                mainLayer.translationX = 0f
-                mainLayer.alpha = 1f
-                mainLayer.visibility = View.INVISIBLE
-                return
-            }
-            mainLayer.visibility = View.VISIBLE
-            val startAnim: () -> Unit = {
-                val live = bindingProvider()
-                if (live != null) {
-                    val width = live.localMusicRoot.width.coerceAtLeast(1).toFloat()
-                    target.translationX = width
-                    val startMainX = live.mainLayer.translationX
-                    val startMainAlpha = live.mainLayer.alpha
-                    detailAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-                        duration = DETAIL_ENTER_DURATION_MS
-                        interpolator = subpageInterpolator
-                        addUpdateListener { anim ->
-                            val current = bindingProvider() ?: return@addUpdateListener
-                            val f = anim.animatedValue as Float
-                            target.translationX = width * (1f - f)
-                            current.mainLayer.translationX = startMainX + (-width * MAIN_PARALLAX_RATIO - startMainX) * f
-                            current.mainLayer.alpha = startMainAlpha + (MAIN_DIM_ALPHA - startMainAlpha) * f
-                        }
-                        addListener(object : AnimatorListenerAdapter() {
-                            private var cancelled = false
-                            override fun onAnimationCancel(animation: Animator) { cancelled = true }
-                            override fun onAnimationEnd(animation: Animator) {
-                                detailAnimator = null
-                                val current = bindingProvider() ?: return
-                                if (!cancelled) {
-                                    target.translationX = 0f
-                                    current.mainLayer.visibility = View.INVISIBLE
-                                    current.mainLayer.translationX = 0f
-                                    current.mainLayer.alpha = 1f
-                                }
-                            }
-                        })
-                        start()
-                    }
-                }
-            }
-            if (b.localMusicRoot.width > 0) startAnim() else target.doOnPreDraw { startAnim() }
-        } else {
-            closingDetail = true
-            mainLayer.visibility = View.VISIBLE
-            if (reduceMotion) {
-                closingDetail = false
-                target.visibility = View.GONE
-                target.translationX = 0f
-                mainLayer.translationX = 0f
-                mainLayer.alpha = 1f
-                onClosed?.invoke()
-                return
-            }
-            val width = b.localMusicRoot.width.coerceAtLeast(1).toFloat()
-            val startX = target.translationX
-            val startMainX = if (mainLayer.translationX == 0f) -width * MAIN_PARALLAX_RATIO else mainLayer.translationX
-            val startMainAlpha = if (mainLayer.alpha >= 0.99f) MAIN_DIM_ALPHA else mainLayer.alpha
-            detailAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = DETAIL_EXIT_DURATION_MS
-                interpolator = subpageInterpolator
-                addUpdateListener { anim ->
-                    val current = bindingProvider() ?: return@addUpdateListener
-                    val f = anim.animatedValue as Float
-                    target.translationX = startX + (width - startX) * f
-                    current.mainLayer.translationX = startMainX + (0f - startMainX) * f
-                    current.mainLayer.alpha = startMainAlpha + (1f - startMainAlpha) * f
-                }
-                addListener(object : AnimatorListenerAdapter() {
-                    private var cancelled = false
-                    override fun onAnimationCancel(animation: Animator) { cancelled = true }
-                    override fun onAnimationEnd(animation: Animator) {
-                        detailAnimator = null
-                        if (!cancelled) {
-                            closingDetail = false
-                            target.visibility = View.GONE
-                            target.translationX = 0f
-                            bindingProvider()?.mainLayer?.let { main ->
-                                main.translationX = 0f
-                                main.alpha = 1f
-                            }
-                            onClosed?.invoke()
-                        }
-                    }
-                })
-                start()
-            }
+        runSubpageTransition(target, show = show, animate = true) {
+            onClosed?.invoke()
         }
     }
 
+    private fun runSubpageTransition(
+        target: View,
+        show: Boolean,
+        animate: Boolean,
+        onSettled: () -> Unit,
+    ) {
+        val b = bindingProvider() ?: return
+        cancelPendingSubpageStart()
+        detailAnimator?.removeAllListeners()
+        detailAnimator?.cancel()
+        detailAnimator = null
+
+        val previousFront = activeSubpageFrontView
+        if (previousFront != null && previousFront !== target) {
+            HyperOsSpringSlideTransitionSpec.resetView(previousFront)
+            subpageProgress = 0f
+        }
+
+        val width = b.localMusicRoot.width.takeIf { it > 0 }
+            ?: context.resources.displayMetrics.widthPixels
+        val skipAnim = !animate ||
+            AnchoredMenuMotion.isReduceMotionEnabled(context) ||
+            !ValueAnimator.areAnimatorsEnabled() ||
+            width <= 0
+
+        if (show) {
+            closingDetail = false
+            val startEased = if (activeSubpageFrontView === target && target.visibility == View.VISIBLE) {
+                subpageProgress.coerceIn(0f, 1f)
+            } else {
+                0f
+            }
+            activeSubpageFrontView = target
+
+            if (skipAnim) {
+                detachScrim()
+                HyperOsSpringSlideTransitionSpec.resetView(target)
+                HyperOsSpringSlideTransitionSpec.resetView(b.mainLayer)
+                target.visibility = View.VISIBLE
+                b.mainLayer.visibility = View.INVISIBLE
+                subpageProgress = 1f
+                onSettled()
+                return
+            }
+
+            b.mainLayer.visibility = View.VISIBLE
+            target.visibility = View.VISIBLE
+            attachScrimBelow(
+                b.localMusicRoot,
+                target,
+                HyperOsSpringSlideTransitionSpec.resolveScrimAlphaForEased(startEased),
+            )
+            HyperOsSpringSlideTransitionSpec.applyEasedFrame(target, b.mainLayer, startEased, width)
+            subpageProgress = startEased
+
+            val startSpring: () -> Unit = {
+                val live = bindingProvider()
+                if (live != null && activeSubpageFrontView === target) {
+                    val liveWidth = live.localMusicRoot.width.takeIf { it > 0 } ?: width
+                    val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+                        duration = HyperOsSpringSlideTransitionSpec.enterDurationMs
+                        interpolator = LinearInterpolator()
+                        addUpdateListener { anim ->
+                            val current = bindingProvider() ?: return@addUpdateListener
+                            val raw = anim.animatedValue as Float
+                            val spring = HyperOsSpringSlideTransitionSpec.evaluateSpringProgress(raw)
+                            val eased = (startEased + (1f - startEased) * spring).coerceIn(0f, 1f)
+                            subpageProgress = eased
+                            HyperOsSpringSlideTransitionSpec.applyEasedFrame(
+                                target,
+                                current.mainLayer,
+                                eased,
+                                liveWidth,
+                            )
+                            updateScrimAlpha(HyperOsSpringSlideTransitionSpec.resolveScrimAlphaForEased(eased))
+                        }
+                        addListener(object : AnimatorListenerAdapter() {
+                            private var cancelled = false
+                            override fun onAnimationCancel(animation: Animator) {
+                                cancelled = true
+                            }
+                            override fun onAnimationEnd(animation: Animator) {
+                                if (detailAnimator === animation) detailAnimator = null
+                                if (!cancelled && activeSubpageFrontView === target) {
+                                    detachScrim()
+                                    HyperOsSpringSlideTransitionSpec.resetView(target)
+                                    bindingProvider()?.mainLayer?.let { main ->
+                                        HyperOsSpringSlideTransitionSpec.resetView(main)
+                                        main.visibility = View.INVISIBLE
+                                    }
+                                    subpageProgress = 1f
+                                    onSettled()
+                                }
+                            }
+                        })
+                    }
+                    detailAnimator = animator
+                    animator.start()
+                }
+            }
+
+            if (startEased == 0f) {
+                target.invalidate()
+                target.doOnPreDraw {
+                    if (activeSubpageFrontView !== target) return@doOnPreDraw
+                    var startTask: Runnable? = null
+                    startTask = Runnable {
+                        if (pendingStartRunnable !== startTask || activeSubpageFrontView !== target) {
+                            return@Runnable
+                        }
+                        pendingStartRunnable = null
+                        startSpring()
+                    }
+                    pendingStartRunnable = startTask
+                    target.postOnAnimation(startTask)
+                }
+            } else {
+                startSpring()
+            }
+        } else {
+            closingDetail = true
+            b.mainLayer.visibility = View.VISIBLE
+            val startEased = if (activeSubpageFrontView === target) {
+                subpageProgress.coerceIn(0f, 1f)
+            } else {
+                1f
+            }
+
+            if (skipAnim || startEased <= 0f) {
+                detachScrim()
+                HyperOsSpringSlideTransitionSpec.resetView(target)
+                HyperOsSpringSlideTransitionSpec.resetView(b.mainLayer)
+                target.visibility = View.GONE
+                activeSubpageFrontView = null
+                subpageProgress = 0f
+                closingDetail = false
+                onSettled()
+                return
+            }
+
+            activeSubpageFrontView = target
+            attachScrimBelow(
+                b.localMusicRoot,
+                target,
+                HyperOsSpringSlideTransitionSpec.resolveScrimAlphaForEased(startEased),
+            )
+            HyperOsSpringSlideTransitionSpec.applyEasedFrame(target, b.mainLayer, startEased, width)
+
+            val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = HyperOsSpringSlideTransitionSpec.exitDurationMs
+                interpolator = LinearInterpolator()
+                addUpdateListener { anim ->
+                    val current = bindingProvider() ?: return@addUpdateListener
+                    val raw = anim.animatedValue as Float
+                    val spring = HyperOsSpringSlideTransitionSpec.evaluateSpringProgress(raw)
+                    val eased = (startEased * (1f - spring)).coerceIn(0f, 1f)
+                    subpageProgress = eased
+                    HyperOsSpringSlideTransitionSpec.applyEasedFrame(
+                        target,
+                        current.mainLayer,
+                        eased,
+                        width,
+                    )
+                    updateScrimAlpha(HyperOsSpringSlideTransitionSpec.resolveScrimAlphaForEased(eased))
+                }
+                addListener(object : AnimatorListenerAdapter() {
+                    private var cancelled = false
+                    override fun onAnimationCancel(animation: Animator) {
+                        cancelled = true
+                    }
+                    override fun onAnimationEnd(animation: Animator) {
+                        if (detailAnimator === animation) detailAnimator = null
+                        if (!cancelled && activeSubpageFrontView === target) {
+                            detachScrim()
+                            HyperOsSpringSlideTransitionSpec.resetView(target)
+                            bindingProvider()?.mainLayer?.let(HyperOsSpringSlideTransitionSpec::resetView)
+                            target.visibility = View.GONE
+                            activeSubpageFrontView = null
+                            subpageProgress = 0f
+                            closingDetail = false
+                            onSettled()
+                        }
+                    }
+                })
+            }
+            detailAnimator = animator
+            animator.start()
+        }
+    }
+
+    private fun attachScrimBelow(container: FrameLayout, frontView: View, initialAlpha: Float) {
+        val scrim = scrimView ?: View(context).apply {
+            setBackgroundColor(Color.BLACK)
+            isClickable = false
+            isFocusable = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }.also { scrimView = it }
+        (scrim.parent as? ViewGroup)?.removeView(scrim)
+        val frontIndex = container.indexOfChild(frontView)
+        if (frontIndex >= 0) {
+            container.addView(
+                scrim,
+                frontIndex,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                ),
+            )
+            scrim.alpha = initialAlpha.coerceIn(0f, 1f)
+            scrim.visibility = View.VISIBLE
+        }
+    }
+
+    private fun updateScrimAlpha(alpha: Float) {
+        scrimView?.alpha = alpha.coerceIn(0f, 1f)
+    }
+
+    private fun detachScrim() {
+        val scrim = scrimView ?: return
+        scrim.alpha = 0f
+        (scrim.parent as? ViewGroup)?.removeView(scrim)
+    }
+
+    private fun cancelPendingSubpageStart() {
+        val pending = pendingStartRunnable ?: return
+        pendingStartRunnable = null
+        activeSubpageFrontView?.removeCallbacks(pending)
+    }
+
     fun cancelAll() {
+        cancelPendingSubpageStart()
         detailAnimator?.removeAllListeners()
         detailAnimator?.cancel()
         detailAnimator = null
         primarySwitchAnimator?.removeAllListeners()
         primarySwitchAnimator?.cancel()
         primarySwitchAnimator = null
+        detachScrim()
+        activeSubpageFrontView?.let(HyperOsSpringSlideTransitionSpec::resetView)
+        activeSubpageFrontView = null
+        subpageProgress = 0f
         bindingProvider()?.let { b ->
+            HyperOsSpringSlideTransitionSpec.resetView(b.detailLayer)
+            HyperOsSpringSlideTransitionSpec.resetView(b.uploadQueueLayer.root)
+            HyperOsSpringSlideTransitionSpec.resetView(b.cloudBatchLayer.root)
+            HyperOsSpringSlideTransitionSpec.resetView(b.mainLayer)
             b.subTabs.animate().cancel()
             b.localTools.animate().cancel()
         }
     }
 
     private companion object {
-        const val DETAIL_ENTER_DURATION_MS = 280L
-        const val DETAIL_EXIT_DURATION_MS = 240L
         const val PRIMARY_SWITCH_DURATION_MS = 300L
         const val PRIMARY_SUBTAB_DURATION_MS = 260L
-        const val MAIN_PARALLAX_RATIO = 0.22f
-        const val MAIN_DIM_ALPHA = 0.92f
     }
 }
