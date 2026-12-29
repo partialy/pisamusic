@@ -45,8 +45,9 @@ object SettingsSectionGrouping {
             else -> SettingsTone.SKY
         }
         "appearance" -> when (bucketIndex) {
-            0 -> SettingsTone.ROSE
-            1 -> SettingsTone.SKY
+            0 -> SettingsTone.EMERALD
+            1 -> SettingsTone.ROSE
+            2 -> SettingsTone.SKY
             else -> SettingsTone.SKY
         }
         else -> SettingsTone.SKY

@@ -1257,6 +1257,15 @@
     <string name="settings_switch_failure_pause">在线歌曲播放失败时将自动暂停。</string>
     <string name="settings_switch_failure_list">在线歌曲播放失败时将自动播放对应歌曲列表。</string>
     <string name="settings_more">更多设置</string>
+    <string name="settings_appearance_local_mode_priority_title">本地模式优先</string>
+    <string name="settings_appearance_local_mode_priority_summary">每次启动均进入本地模式</string>
+    <string name="settings_appearance_screen_orientation_title">屏幕方向</string>
+    <string name="settings_appearance_screen_orientation_auto">自动</string>
+    <string name="settings_appearance_screen_orientation_auto_summary">跟随系统与重力感应自动旋转</string>
+    <string name="settings_appearance_screen_orientation_landscape">横屏</string>
+    <string name="settings_appearance_screen_orientation_landscape_summary">锁定横屏显示</string>
+    <string name="settings_appearance_screen_orientation_portrait">竖屏</string>
+    <string name="settings_appearance_screen_orientation_portrait_summary">锁定竖屏显示</string>
     <string name="settings_appearance_theme">外观主题</string>
     <string name="settings_appearance_title">外观设置</string>
     <string name="settings_appearance_splash_color_scheme_title">启动页配色</string>

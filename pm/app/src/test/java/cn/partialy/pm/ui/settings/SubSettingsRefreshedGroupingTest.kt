@@ -24,10 +24,12 @@ class SubSettingsRefreshedGroupingTest {
     }
 
     @Test
-    fun appearanceGroupingAssignsRoseAndSky() {
+    fun appearanceGroupingAssignsEmeraldRoseAndSky() {
         val section = SubSettingsSection(
             id = "appearance",
             items = listOf(
+                SubSettingsItem.Switch("local_mode_priority", "本地模式优先", false),
+                SubSettingsItem.Option("screen_orientation", "屏幕方向", "自动"),
                 SubSettingsItem.Option("theme_mode", "主题", "浅色"),
                 SubSettingsItem.Switch("header_frosted_glass", "顶栏磨砂", true),
                 SubSettingsItem.Stepper("header_feather_height", "羽化程度", 16, 10..40),
@@ -35,10 +37,12 @@ class SubSettingsRefreshedGroupingTest {
             ),
         )
         val grouped = SettingsSectionGrouping.group(listOf(section)) { "res_$it" }
-        assertEquals(3, grouped.size)
-        assertEquals(SettingsTone.ROSE, grouped[0].tone)
-        assertEquals(SettingsTone.SKY, grouped[1].tone)
-        assertEquals(listOf("future_appearance_item"), grouped[2].items.map { it.id })
+        assertEquals(4, grouped.size)
+        assertEquals(SettingsTone.EMERALD, grouped[0].tone)
+        assertEquals(listOf("local_mode_priority", "screen_orientation"), grouped[0].items.map { it.id })
+        assertEquals(SettingsTone.ROSE, grouped[1].tone)
+        assertEquals(SettingsTone.SKY, grouped[2].tone)
+        assertEquals(listOf("future_appearance_item"), grouped[3].items.map { it.id })
     }
 
     @Test

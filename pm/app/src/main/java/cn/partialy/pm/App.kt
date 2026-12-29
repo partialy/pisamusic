@@ -67,6 +67,7 @@ class App : Application(), coil.ImageLoaderFactory {
         if (android.os.Process.isIsolated()) return
         super.onCreate()
         cn.partialy.pm.ui.adaptive.PmActivityEmbedding.initialize(this)
+        cn.partialy.pm.ui.adaptive.PmScreenOrientationController.install(this)
         TagOptionSingleton.getInstance().isAndroid = true
         MusicSourceRuntime.bind(configManager::getRuntimeBootstrapState, configManager::isLocalMode)
         serviceDiscoveryManager.prepareCachedOriginSync()

@@ -123,11 +123,13 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
             embeddedExpanded = true
         } else {
             embeddedExpanded = savedInstanceState.getBoolean(STATE_EMBEDDED_EXPANDED, true)
+            orientationModified = savedInstanceState.getBoolean(STATE_ORIENTATION_MODIFIED, false)
         }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean(STATE_EMBEDDED_EXPANDED, embeddedExpanded)
+        outState.putBoolean(STATE_ORIENTATION_MODIFIED, orientationModified)
         super.onSaveInstanceState(outState)
     }
 
@@ -482,12 +484,14 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
         }
     }
 
+    internal fun hasActiveOrientationOverride(): Boolean =
+        orientationModified && isExpandedOrMorphing()
+
     private fun restoreOrientationIfNeeded() {
         if (!orientationModified) return
         orientationModified = false
-        val original = savedRequestedOrientation ?: return
         savedRequestedOrientation = null
-        activity?.requestedOrientation = original
+        activity?.let { cn.partialy.pm.ui.adaptive.PmScreenOrientationController.applyTo(it) }
     }
 
     private fun updateKeepScreenOn() {
@@ -530,6 +534,7 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
         private const val ARG_EMBEDDED = "pm_player_embedded"
         private const val ARG_LISTEN_TOGETHER_ROOM_ID = "pm_player_room_id"
         private const val STATE_EMBEDDED_EXPANDED = "pm_player_embedded_expanded"
+        private const val STATE_ORIENTATION_MODIFIED = "cn.partialy.pm.state.PLAYER_ORIENTATION_MODIFIED"
 
         fun newEmbeddedInstance(listenTogetherRoomId: String? = null): PlayerOverlayFragment =
             PlayerOverlayFragment().apply {

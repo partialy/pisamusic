@@ -208,6 +208,9 @@ open class BaseActivity : AppCompatActivity() {
 
     fun isEmbeddedPlayerOpen(): Boolean = embeddedPlayerFragment()?.isExpandedOrMorphing() == true
 
+    internal open fun hasTemporaryOrientationOverride(): Boolean =
+        embeddedPlayerFragment()?.hasActiveOrientationOverride() == true
+
     protected open fun resolveDefaultEmbeddedPlayerAnchor(): View? =
         findViewById<View>(R.id.miniPlayerCard)?.takeIf { it.isShown }
 

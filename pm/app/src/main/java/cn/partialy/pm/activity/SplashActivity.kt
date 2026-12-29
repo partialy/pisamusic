@@ -76,7 +76,12 @@ class SplashActivity : AppCompatActivity() {
 
         setupRefreshedSplash()
 
-        tryBootstrap()
+        val isReconnect = intent.getBooleanExtra(EXTRA_RECONNECT, false)
+        if (!isReconnect && SettingsPrefs.isLocalModePriorityEnabled(this)) {
+            enterLocalModeImmediately(localModeReason = null, skipMinDisplay = true)
+        } else {
+            tryBootstrap()
+        }
 
         onBackPressedDispatcher.addCallback(
             this,
@@ -244,7 +249,7 @@ class SplashActivity : AppCompatActivity() {
     }
 
     private fun enterLocalModeImmediately(
-        localModeReason: String,
+        localModeReason: String?,
         skipMinDisplay: Boolean = false,
     ) {
         if (hasNavigated) return
@@ -259,7 +264,7 @@ class SplashActivity : AppCompatActivity() {
     }
 
     private fun startLocalMainActivity(
-        localModeReason: String,
+        localModeReason: String?,
         skipMinDisplay: Boolean = false,
     ) {
         if (openingMain) return
