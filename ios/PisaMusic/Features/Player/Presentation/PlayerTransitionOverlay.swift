@@ -3,7 +3,7 @@ import UIKit
 
 /// 单组件双布局果冻弹簧连续形变覆盖层：
 /// - 展开/拖拽/收起期间由本层独占可见性（真实迷你条同帧隐藏）；
-/// - 共享封面、单一主歌名与右侧控件按高度比 d 提前收拢成单行并锚定 cardTop；
+/// - 共享封面、歌名和控件按高度比收拢到迷你播放器的布局；
 /// - 顶边 100% 跟手，底边携带惯性滞后与快甩拖尾；任意中途按下即可打断并接管拖拽。
 struct PlayerTransitionOverlay: View {
     let anchor: PlayerAnchorGeometry
@@ -17,6 +17,8 @@ struct PlayerTransitionOverlay: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.isPhoneLayoutPreview) private var isPhoneLayoutPreview
     @AppStorage(NowPlayingView.lyricsPreferenceKey) private var lyricsExpanded = false
+    @ScaledMetric(relativeTo: .subheadline) private var miniTitleFontSize: CGFloat = 15
+    @ScaledMetric(relativeTo: .caption) private var miniArtistFontSize: CGFloat = 12
 
     @State private var dragStartProgress: Double = 1.0
     @State private var dragAnchorY: CGFloat = 0
@@ -58,10 +60,11 @@ struct PlayerTransitionOverlay: View {
                 playerTitleRect: target.titleRect,
                 miniTitleRect: anchor.titleRect,
                 playerTitleFontSize: target.titleFontSize,
-                miniTitleFontSize: 15,
+                miniTitleFontSize: min(23, miniTitleFontSize),
                 controlsSize: controlsSize,
                 controlsRightInset: controlsRightInset,
                 controlsTopLocalY: controlsTopLocalY,
+                controlsGapToTitle: anchor.layout.sectionSpacing,
                 bottomProgress: inertia.bottomProgress,
                 bottomTail: inertia.bottomTail,
                 widthBreathScale: inertia.widthBreathScale,
@@ -105,17 +108,30 @@ struct PlayerTransitionOverlay: View {
                             .allowsHitTesting(false)
                     }
 
-                    // 3. 共享右侧迷你播控按钮层（锚定 cardTop，随 d 滑入）。
+                    // 3. 左右按钮组从各自的迷你条落点滑入。
                     if morphActive && frame.controlsAlpha > 0.01 {
                         let controlsX = frame.cardBounds.width - controlsRightInset - controlsSize.width + frame.controlsOffsetX
                         let controlsY = frame.controlsTopY - frame.cardBounds.minY
-                        miniControlsGhost
-                            .foregroundStyle(Color.white.mix(with: PisaTheme.text, by: frame.surfaceBlend))
+                        miniControlsGhost(anchor.layout.trailingControls, blend: frame.surfaceBlend)
                             .frame(width: controlsSize.width, height: controlsSize.height)
                             .scaleEffect(frame.controlsScale, anchor: .trailing)
                             .position(x: controlsX + controlsSize.width * 0.5, y: controlsY + controlsSize.height * 0.5)
                             .opacity(frame.controlsAlpha)
                             .allowsHitTesting(false)
+
+                        if anchor.layout == .tablet {
+                            let leading = anchor.layout.leadingControls
+                            let width = anchor.layout.controlsWidth(leading)
+                            let inset = anchor.coverRect.minX - anchor.containerRect.minX - width - anchor.layout.sectionSpacing
+                            miniControlsGhost(leading, blend: frame.surfaceBlend)
+                                .scaleEffect(frame.controlsScale, anchor: .leading)
+                                .position(
+                                    x: inset + width * 0.5 - frame.controlsOffsetX,
+                                    y: controlsY + controlsSize.height * 0.5
+                                )
+                                .opacity(frame.controlsAlpha)
+                                .allowsHitTesting(false)
+                        }
                     }
 
                     // 4. 共享封面层（形变期独占显示权，杜绝重影）。
@@ -133,34 +149,46 @@ struct PlayerTransitionOverlay: View {
                             .allowsHitTesting(false)
                     }
 
-                    // 5. 共享单一主歌名层（全程可见 + 行内歌手后缀渐显 + 安全宽度裁切）。
+                    // 5. 共享歌名，歌手按迷你条布局渐显。
                     if morphActive && frame.hasSharedTitle {
                         let titleText = playback.currentTrack?.title ?? "暂无播放"
                         let artistText = playback.currentTrack?.artist ?? ""
                         let baseFontSize = target.titleFontSize
                         let localX = frame.titleLeft - frame.cardBounds.minX
                         let localY = frame.titleCenterY - frame.cardBounds.minY
+                        let titleWidth = max(1, frame.availableTitleWidth)
+                        let artistColor = Color.white.opacity(0.72).mix(with: PisaTheme.secondary, by: frame.surfaceBlend)
+                        let artistFontSize = min(17, miniArtistFontSize)
 
                         HStack(spacing: 0) {
                             Text(titleText)
-                                .font(.system(size: baseFontSize * frame.titleScale, weight: .bold))
+                                .font(.system(size: baseFontSize * frame.titleScale, weight: frame.surfaceBlend > 0.5 ? .semibold : .bold))
                                 .foregroundStyle(Color.white.mix(with: PisaTheme.text, by: frame.surfaceBlend))
                                 .lineLimit(1)
+                                .layoutPriority(1)
 
-                            if !artistText.isEmpty && frame.artistSuffixAlpha > 0.01 {
+                            if anchor.layout == .compact && !artistText.isEmpty && frame.artistSuffixAlpha > 0.01 {
                                 Text(" - \(artistText)")
-                                    .font(.system(size: 13 * max(0.85, frame.titleScale / 0.72), weight: .regular))
-                                    .foregroundStyle(Color.white.opacity(0.72).mix(with: PisaTheme.secondary, by: frame.surfaceBlend))
+                                    .font(.system(size: artistFontSize))
+                                    .foregroundStyle(artistColor)
                                     .opacity(frame.artistSuffixAlpha)
                                     .lineLimit(1)
                             }
                         }
-                        .frame(width: max(1, frame.availableTitleWidth), alignment: .leading)
+                        .frame(width: titleWidth, alignment: .leading)
                         .clipped()
-                        .position(
-                            x: localX + max(1, frame.availableTitleWidth) * 0.5,
-                            y: localY
-                        )
+                        .overlay(alignment: .topLeading) {
+                            if anchor.layout == .tablet && !artistText.isEmpty && frame.artistSuffixAlpha > 0.01 {
+                                Text(artistText)
+                                    .font(.system(size: artistFontSize))
+                                    .foregroundStyle(artistColor)
+                                    .lineLimit(1)
+                                    .frame(width: titleWidth, alignment: .leading)
+                                    .opacity(frame.artistSuffixAlpha)
+                                    .offset(y: anchor.titleRect.height + 2)
+                            }
+                        }
+                        .position(x: localX + titleWidth * 0.5, y: localY)
                         .allowsHitTesting(false)
                     }
                 }
@@ -190,13 +218,20 @@ struct PlayerTransitionOverlay: View {
         }
     }
 
-    private var miniControlsGhost: some View {
-        HStack(spacing: 0) {
-            PlayerPlayPauseIcon(isPlaying: playback.isPlaying, size: 26)
-                .frame(width: 42, height: 42)
-            PlayerSkipIcon(direction: .next, size: 20)
-                .frame(width: 42, height: 42)
+    private func miniControlsGhost(_ items: [MiniPlayerControl], blend: Double) -> some View {
+        HStack(spacing: anchor.layout.controlSpacing) {
+            ForEach(items, id: \.self) { control in
+                control.icon(in: playback, layout: anchor.layout)
+                    .foregroundStyle(control.tint(
+                        in: playback,
+                        primary: Color.white.mix(with: PisaTheme.text, by: blend),
+                        secondary: Color.white.opacity(0.72).mix(with: PisaTheme.secondary, by: blend),
+                        disabled: Color.white.opacity(0.42).mix(with: PisaTheme.tertiary, by: blend)
+                    ))
+                    .frame(width: MiniPlayerLayout.buttonSize, height: MiniPlayerLayout.buttonSize)
+            }
         }
+        .accessibilityHidden(true)
     }
 
     private var interactiveDismissGesture: some Gesture<DragGesture.Value> {

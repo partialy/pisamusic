@@ -8,6 +8,7 @@ import UIKit
 /// - 形变转场期响应 morphFrame，隐藏自身封面/标题交由共享形变层独占渲染，杜绝双层重影。
 struct NowPlayingView: View {
     static let lyricsPreferenceKey = "pisa.player.lyricsExpanded"
+    static let translationPreferenceKey = "pisa.player.showTranslation"
 
     private enum Sheet: Hashable, Identifiable {
         case quality, tuning, sleepTimer, flowSettings
@@ -27,7 +28,7 @@ struct NowPlayingView: View {
 
     @AppStorage(NowPlayingView.lyricsPreferenceKey) private var lyricsExpanded = false
     @AppStorage("pisa.player.remainingTimeMode") private var remainingTimeMode = true
-    @AppStorage("pisa.player.showTranslation") private var showTranslation = true
+    @AppStorage(NowPlayingView.translationPreferenceKey) private var showTranslation = true
     @AppStorage("pisa.player.showRomanization") private var showRomanization = false
 
     @State private var galleryModeEnabled = false
@@ -113,6 +114,11 @@ struct NowPlayingView: View {
         .coordinateSpace(name: PlayerPresentationHostCoordinateSpace.expandedName)
         .ignoresSafeArea()
         .environment(\.colorScheme, .dark)
+        .onChange(of: presentation.isFullyExpanded, initial: true) { _, expanded in
+            if expanded, let action = presentation.takePendingMoreAction() {
+                handleMoreAction(action)
+            }
+        }
         .onChange(of: lyricsExpanded) { _, expanded in
             if expanded {
                 closeQueue()

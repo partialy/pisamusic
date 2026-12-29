@@ -40,16 +40,12 @@ struct ContentView: View {
                 AppTabNavigation(catalog: catalog, compact: usesCompactDockLayout, tabSearch: tabSearch)
                     .overlay(alignment: .bottom) {
                         if !usesCompactDockLayout {
-                            FloatingMiniPlayerCard()
-                                .frame(maxWidth: 520)
-                                .padding(.horizontal, 24)
-                                .padding(.bottom, 12)
-                                .frame(maxWidth: .infinity)
+                            tabletMiniPlayer
                         }
                     }
             }
         }
-        .environment(\.dockScrollMargin, usesCompactDockLayout ? 0 : 76)
+        .environment(\.dockScrollMargin, usesCompactDockLayout ? 0 : MiniPlayerLayout.scrollMargin)
         .environment(\.usesSearchTab, !usesCompactDockLayout)
         .environment(router)
         .environment(presentation)
@@ -82,6 +78,19 @@ struct ContentView: View {
             }
         }
         #endif
+    }
+
+    private var tabletMiniPlayer: some View {
+        GeometryReader { proxy in
+            let availableWidth = max(1, proxy.size.width - 2 * MiniPlayerLayout.overlaySideMargin)
+            let layout = MiniPlayerLayout.overlay(availableWidth: availableWidth)
+            FloatingMiniPlayerCard(layout: layout)
+                .id(layout)
+                .frame(width: min(layout.maxWidth, availableWidth))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        }
+        .frame(height: MiniPlayerLayout.tablet.height)
+        .padding(.bottom, MiniPlayerLayout.overlayBottomMargin)
     }
 
     #if DEBUG

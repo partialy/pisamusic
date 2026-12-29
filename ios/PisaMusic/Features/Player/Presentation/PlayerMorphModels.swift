@@ -3,14 +3,13 @@ import SwiftUI
 
 /// 迷你播放器在宿主窗口坐标空间中的静止几何快照。
 struct PlayerAnchorGeometry: Equatable {
+    var layout: MiniPlayerLayout
     var containerRect: CGRect
     var coverRect: CGRect
     var titleRect: CGRect
     var controlsRect: CGRect
     var cornerRadius: CGFloat
     var coverCornerRadius: CGFloat
-    var initialPressScale: CGFloat = 1.0
-
     func offsetBy(dx: CGFloat, dy: CGFloat) -> PlayerAnchorGeometry {
         var shifted = self
         shifted.containerRect = containerRect.offsetBy(dx: dx, dy: dy)
@@ -20,23 +19,43 @@ struct PlayerAnchorGeometry: Equatable {
         return shifted
     }
 
-    static func fallback(in size: CGSize, safeArea: EdgeInsets, compact: Bool) -> PlayerAnchorGeometry {
-        let width = min(compact ? 460 : 520, max(1, size.width - (compact ? 32 : 48)))
-        let height: CGFloat = 58
-        let bottomOffset: CGFloat = compact ? (60 + safeArea.bottom) : (12 + safeArea.bottom)
-        let x = (size.width - width) * 0.5
-        let y = max(0, size.height - bottomOffset - height)
-        let container = CGRect(x: x, y: y, width: width, height: height)
-        let cover = CGRect(x: x + 10, y: y + 8, width: 42, height: 42)
-        let controls = CGRect(x: container.maxX - 96, y: y + 7, width: 88, height: 44)
-        let title = CGRect(x: cover.maxX + 11, y: y + 12, width: max(40, controls.minX - cover.maxX - 18), height: 34)
+    static func fallback(in size: CGSize, safeArea: EdgeInsets, usesNativeAccessory: Bool) -> PlayerAnchorGeometry {
+        let safeWidth = size.width - safeArea.leading - safeArea.trailing
+        let sideMargin = usesNativeAccessory ? 16 : MiniPlayerLayout.overlaySideMargin
+        let availableWidth = max(1, safeWidth - sideMargin * 2)
+        let layout: MiniPlayerLayout = usesNativeAccessory ? .compact : .overlay(availableWidth: availableWidth)
+        let width = min(layout.maxWidth, availableWidth)
+        let bottomMargin = usesNativeAccessory ? 60 : MiniPlayerLayout.overlayBottomMargin
+        let x = safeArea.leading + (safeWidth - width) * 0.5
+        let y = max(0, size.height - safeArea.bottom - bottomMargin - layout.height)
+        return estimated(in: CGRect(x: x, y: y, width: width, height: layout.height), layout: layout)
+    }
+
+    static func estimated(in container: CGRect, layout: MiniPlayerLayout) -> PlayerAnchorGeometry {
+        let buttonSize = MiniPlayerLayout.buttonSize
+        let coverInset = layout.leadingInset + (layout == .tablet ? layout.controlsWidth(layout.leadingControls) + layout.sectionSpacing : 0)
+        let cover = CGRect(
+            x: container.minX + coverInset, y: container.midY - layout.coverSize / 2,
+            width: layout.coverSize, height: layout.coverSize
+        )
+        let controlsWidth = layout.controlsWidth(layout.trailingControls)
+        let controls = CGRect(
+            x: container.maxX - layout.trailingInset - controlsWidth, y: container.midY - buttonSize / 2,
+            width: controlsWidth, height: buttonSize
+        )
+        let titleX = cover.maxX + MiniPlayerLayout.artworkSpacing
+        let title = CGRect(
+            x: titleX, y: container.midY - (layout == .tablet ? 17 : 9),
+            width: max(1, controls.minX - layout.sectionSpacing - titleX), height: 18
+        )
         return PlayerAnchorGeometry(
+            layout: layout,
             containerRect: container,
             coverRect: cover,
             titleRect: title,
             controlsRect: controls,
-            cornerRadius: height * 0.5,
-            coverCornerRadius: 12
+            cornerRadius: container.height / 2,
+            coverCornerRadius: layout.coverCornerRadius
         )
     }
 }

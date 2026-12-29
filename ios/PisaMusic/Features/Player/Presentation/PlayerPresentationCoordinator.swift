@@ -13,6 +13,7 @@ final class PlayerPresentationCoordinator {
     private(set) var isDragging = false
     private(set) var inertiaSnapshot = PlayerMorphInertia.Snapshot()
     private(set) var activeInitialPressScale: CGFloat = 1.0
+    private var pendingMoreAction: PlayerMoreAction?
 
     var anchorGeometry: PlayerAnchorGeometry? = nil
     var targetGeometry: PlayerTargetGeometry? = nil
@@ -58,10 +59,11 @@ final class PlayerPresentationCoordinator {
         }
     }
 
-    func present(pressScale: CGFloat = 1.0, reduceMotion: Bool = false) {
+    func present(pressScale: CGFloat = 1.0, reduceMotion: Bool = false, moreAction: PlayerMoreAction? = nil) {
         sessionToken += 1
         let wasIdle = !isActive && !isMorphing
         if wasIdle {
+            pendingMoreAction = moreAction
             isQueuePanelPresented = false
             queueInteractionFrame = nil
             targetGeometry = nil
@@ -97,8 +99,15 @@ final class PlayerPresentationCoordinator {
         }
     }
 
+    func takePendingMoreAction() -> PlayerMoreAction? {
+        let action = pendingMoreAction
+        pendingMoreAction = nil
+        return action
+    }
+
     func dismiss(reduceMotion: Bool = false) {
         guard isActive else { return }
+        pendingMoreAction = nil
         sessionToken += 1
         activeInitialPressScale = 1.0
 
@@ -175,7 +184,8 @@ final class PlayerPresentationCoordinator {
             travelDistance: travelDistance
         )
         if target < 0.5 {
-            let miniH = anchorGeometry?.containerRect.height ?? 58
+            pendingMoreAction = nil
+            let miniH = anchorGeometry?.containerRect.height ?? MiniPlayerLayout.compact.height
             inertia.triggerBottomTailImpulse(downwardVelocity: velocityY, miniHeight: miniH)
         }
 

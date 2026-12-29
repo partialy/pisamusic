@@ -10,6 +10,7 @@ struct PlayerMoreMenu: View {
     @Environment(PlaybackStore.self) private var playback
     let showTranslation: Bool
     let onAction: (PlayerMoreAction) -> Void
+    var usesMiniPlayerTrigger = false
 
     var body: some View {
         Menu {
@@ -43,10 +44,17 @@ struct PlayerMoreMenu: View {
                 }
             }
         } label: {
-            PisaIcon("ellipsis", size: 18, weight: .bold)
-                .foregroundStyle(.white)
-                .frame(width: 34, height: 34)
-                .nativeGlassSurface(in: Circle(), tint: .white.opacity(0.14))
+            if usesMiniPlayerTrigger {
+                MiniPlayerControl.more.icon(in: playback, layout: .tablet)
+                    .foregroundStyle(playback.currentTrack == nil ? PisaTheme.tertiary : PisaTheme.text)
+                    .frame(width: MiniPlayerLayout.buttonSize, height: MiniPlayerLayout.buttonSize)
+                    .contentShape(Rectangle())
+            } else {
+                PisaIcon("ellipsis", size: 18, weight: .bold)
+                    .foregroundStyle(.white)
+                    .frame(width: 34, height: 34)
+                    .nativeGlassSurface(in: Circle(), tint: .white.opacity(0.14))
+            }
         }
         .menuStyle(.borderlessButton)
         .menuOrder(.fixed)

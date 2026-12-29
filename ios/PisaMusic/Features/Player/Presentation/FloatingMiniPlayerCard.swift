@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct FloatingMiniPlayerCard: View {
+    var layout: MiniPlayerLayout = .compact
     var usesNativeAccessory = false
     @Environment(PlaybackStore.self) private var playback
     @Environment(PlayerPresentationCoordinator.self) private var presentation
@@ -42,9 +43,9 @@ struct FloatingMiniPlayerCard: View {
     private var miniPlayer: some View {
         MiniPlayerView(
             playback: playback,
-            showInlineArtist: true,
+            layout: layout,
             openPlayer: {
-                publishAnchor(initialPressScale: pressScale)
+                publishAnchor()
                 presentation.present(pressScale: pressScale, reduceMotion: reduceMotion)
             },
             onOpenPressedChanged: { pressed in
@@ -61,23 +62,20 @@ struct FloatingMiniPlayerCard: View {
             onControlsFrame: { rect in
                 controlsRect = rect
                 publishAnchor()
+            },
+            onMoreAction: { action in
+                publishAnchor()
+                presentation.present(reduceMotion: reduceMotion, moreAction: action)
             }
         )
     }
 
-    private func publishAnchor(initialPressScale: CGFloat = 1.0) {
+    private func publishAnchor() {
         guard containerRect.width > 10, containerRect.height > 10 else { return }
-        let safeCover = coverRect.width > 1 ? coverRect : CGRect(x: containerRect.minX + 10, y: containerRect.minY + 8, width: 42, height: 42)
-        let safeControls = controlsRect.width > 1 ? controlsRect : CGRect(x: containerRect.maxX - 92, y: containerRect.minY + 8, width: 84, height: 42)
-        let safeTitle = titleRect.width > 1 ? titleRect : CGRect(x: safeCover.maxX + 11, y: containerRect.minY + 12, width: max(40, safeControls.minX - safeCover.maxX - 18), height: 34)
-        presentation.anchorGeometry = PlayerAnchorGeometry(
-            containerRect: containerRect,
-            coverRect: safeCover,
-            titleRect: safeTitle,
-            controlsRect: safeControls,
-            cornerRadius: containerRect.height * 0.5,
-            coverCornerRadius: 12,
-            initialPressScale: initialPressScale
-        )
+        var anchor = PlayerAnchorGeometry.estimated(in: containerRect, layout: layout)
+        if coverRect.width > 1 { anchor.coverRect = coverRect }
+        if controlsRect.width > 1 { anchor.controlsRect = controlsRect }
+        if titleRect.width > 1 { anchor.titleRect = titleRect }
+        presentation.anchorGeometry = anchor
     }
 }

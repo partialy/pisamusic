@@ -30,9 +30,10 @@ struct PlayerPresentationHost<Content: View>: View {
                     let origin = fullProxy.frame(in: .named(PlayerPresentationHostCoordinateSpace.name)).origin
                     let destinationSize = isPhoneLayoutPreview ? PhoneLayoutPreview.size : fullProxy.size
                     let destination = CGRect(origin: .zero, size: destinationSize)
-                    let compact = UIDevice.current.userInterfaceIdiom == .phone || horizontalSizeClass == .compact
+                    let usesNativeAccessory = isPhoneLayoutPreview
+                        || UIDevice.current.userInterfaceIdiom == .phone || horizontalSizeClass == .compact
                     let source = presentation.anchorGeometry?.offsetBy(dx: -origin.x, dy: -origin.y)
-                        ?? PlayerAnchorGeometry.fallback(in: destination.size, safeArea: safe, compact: compact)
+                        ?? PlayerAnchorGeometry.fallback(in: destination.size, safeArea: safe, usesNativeAccessory: usesNativeAccessory)
 
                     PlayerTransitionOverlay(
                         anchor: source,
