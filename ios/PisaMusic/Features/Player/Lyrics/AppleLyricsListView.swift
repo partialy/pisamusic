@@ -39,6 +39,28 @@ struct AppleLyricsListView: View {
     private let scrollCoordinateSpace = "PisaLyricsScrollViewport"
     private var lyrics: [LyricLine] { track?.lyrics ?? [] }
 
+    init(
+        track: TrackSummary?,
+        showTranslation: Binding<Bool>,
+        showRomanization: Binding<Bool>,
+        roomyTypography: Bool = false,
+        isPureLyricsMode: Bool = false,
+        onUserInteraction: (() -> Void)? = nil,
+        onRestoreFromPure: (() -> Void)? = nil,
+        onScrollStateChanged: ((Bool) -> Void)? = nil,
+        onSeek: @escaping (TimeInterval) -> Void
+    ) {
+        self.track = track
+        _showTranslation = showTranslation
+        _showRomanization = showRomanization
+        self.roomyTypography = roomyTypography
+        self.isPureLyricsMode = isPureLyricsMode
+        self.onUserInteraction = onUserInteraction
+        self.onRestoreFromPure = onRestoreFromPure
+        self.onScrollStateChanged = onScrollStateChanged
+        self.onSeek = onSeek
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             if lyrics.isEmpty {
