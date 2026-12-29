@@ -478,6 +478,21 @@ test("V2 encryptionMiddleware: Android V2, tamper/replay/DoS protection, V1 lock
     process.env.NODE_ENV = "production";
     const desktopProdDisabled = await sendV2({ url: "/api/test/echo", platform: "desktop", masterKey: desktopKey });
     assert.equal(desktopProdDisabled.res.status, 401);
+
+    // 16. Emergency rollback ENC_ALLOW_LEGACY_V1_ALL=true restores full response on legacy /bootstrap only; /v2/* stays strictly V2
+    process.env.ENC_ALLOW_LEGACY_V1_ALL = "true";
+    const rollbackLegacyBoot = await sendV1("/api/config/bootstrap");
+    assert.equal(rollbackLegacyBoot.res.status, 200);
+    assert.notEqual(
+      (rollbackLegacyBoot.decoded.data as { version?: string }).version,
+      "legacy-update-only",
+    );
+    for (const url of ["/api/config/v2/bootstrap", "/api/config/v2/check-update"]) {
+      const rollbackV2Rejected = await sendV1(url);
+      assert.equal(rollbackV2Rejected.res.status, 401, `V1 GET ${url} must remain rejected even with ENC_ALLOW_LEGACY_V1_ALL=true`);
+      assert.equal(rollbackV2Rejected.decoded.errorKey, "ENCRYPTION_UPGRADE_REQUIRED");
+    }
+    delete process.env.ENC_ALLOW_LEGACY_V1_ALL;
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await db.close();

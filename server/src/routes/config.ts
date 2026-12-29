@@ -41,6 +41,7 @@ import {
   executeDesktopStartupLegacyUpdateOnly,
   type ExecuteStartupInput,
 } from "../services/startupService";
+import { isAllowLegacyV1All } from "../crypto/encryptionV2";
 import { parseSidebarMenuSchemaVersion, readPublicSidebarMenu } from "../services/sidebarMenuService";
 import { readPublicDiscoverNativeLayout } from "../services/discoverNativeService";
 import { isDiscoverBusinessH5Url, readH5NavConfig, verifyH5PreviewToken } from "../services/businessPagesService";
@@ -167,7 +168,8 @@ configRouter.get("/v2/check-update", async (req, res) => {
 });
 
 configRouter.get("/bootstrap", async (req, res) => {
-  if (res.locals.encVersion !== 2) {
+  const allowLegacyV1Full = res.locals.encVersion === 1 && isAllowLegacyV1All();
+  if (res.locals.encVersion !== 2 && !allowLegacyV1Full) {
     try {
       const { cfg, state } = (await blockedResponse());
       if (state.blocked) {
@@ -253,13 +255,17 @@ async function handleStartupRequest(
 
 configRouter.post("/startup", async (req, res) => {
   const executor =
-    res.locals.encVersion === 1 ? executeAndroidStartupLegacyUpdateOnly : executeAndroidStartup;
+    res.locals.encVersion === 1 && !isAllowLegacyV1All()
+      ? executeAndroidStartupLegacyUpdateOnly
+      : executeAndroidStartup;
   await handleStartupRequest(req, res, executor);
 });
 
 configRouter.post("/desktop-startup", async (req, res) => {
   const executor =
-    res.locals.encVersion === 1 ? executeDesktopStartupLegacyUpdateOnly : executeDesktopStartup;
+    res.locals.encVersion === 1 && !isAllowLegacyV1All()
+      ? executeDesktopStartupLegacyUpdateOnly
+      : executeDesktopStartup;
   await handleStartupRequest(req, res, executor);
 });
 
