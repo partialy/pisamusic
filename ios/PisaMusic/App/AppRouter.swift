@@ -42,6 +42,14 @@ enum AppTab: Hashable, Identifiable {
     }
 }
 
+enum HomeSection: String, CaseIterable, Identifiable {
+    case recommendation = "推荐"
+    case cloud = "云盘"
+    case playlists = "歌单"
+
+    var id: Self { self }
+}
+
 /// 每个窗口拥有独立导航状态，切换主入口时保留各自的返回栈。
 @Observable
 final class AppRouter {
@@ -53,6 +61,7 @@ final class AppRouter {
         }
     }
     private(set) var selectedPrimaryTab: AppTab = .home
+    var homeSection: HomeSection = .recommendation
     var homePath: [AppRoute] = []
     var radioPath: [AppRoute] = []
     var discoverPath: [AppRoute] = []

@@ -5,6 +5,7 @@ import UIKit
 struct PlaybackQueueView: View {
     @Environment(PlaybackStore.self) private var playback
     @Environment(\.dismiss) private var dismiss
+    @State private var hasPositionedQueue = false
 
     var body: some View {
         NavigationStack {
@@ -19,14 +20,23 @@ struct PlaybackQueueView: View {
                             LazyVStack(spacing: 6) {
                                 ForEach(Array(playback.queue.enumerated()), id: \.offset) { index, track in
                                     queueRow(track, at: index)
+                                        .id(index)
                                 }
                             }
                             .padding(.horizontal, 14)
                             .padding(.top, 8)
                             .padding(.bottom, 16)
                         }
-                        .onAppear {
-                            proxy.scrollTo(playback.currentIndex, anchor: .center)
+                        .onScrollGeometryChange(for: Bool.self) { geometry in
+                            geometry.containerSize.height > 0 && geometry.contentSize.height > geometry.containerSize.height
+                        } action: { _, canScroll in
+                            // 半高弹层完成布局后再定位一次，避免初始高度尚未确定时定位失效。
+                            guard canScroll, !hasPositionedQueue else { return }
+                            hasPositionedQueue = true
+                            Task { @MainActor in
+                                await Task.yield()
+                                proxy.scrollTo(playback.currentIndex, anchor: .center)
+                            }
                         }
                     }
                 }

@@ -17,6 +17,7 @@ struct NowPlayingView: View {
 
     let safeArea: EdgeInsets
     var morphFrame: PlayerJellySpringMath.MorphFrame? = nil
+    var dismissDragGesture: AnyGesture<DragGesture.Value> = AnyGesture(DragGesture(minimumDistance: 8))
     let close: () -> Void
 
     @Environment(PlaybackStore.self) private var playback
@@ -225,6 +226,7 @@ struct NowPlayingView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .highPriorityGesture(dismissDragGesture)
             .accessibilityLabel("收起播放器")
             .offset(y: 8)
         }

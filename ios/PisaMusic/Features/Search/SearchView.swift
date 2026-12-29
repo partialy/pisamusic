@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct SearchView: View {
     private enum Placement {
@@ -87,6 +88,11 @@ struct SearchView: View {
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.32)) {
                 isEditingTab = focused
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
+            // iPad 键盘的收起键可能仍保留输入焦点，同步恢复顶部导航。
+            guard isSearchTab, isEditingTab else { return }
+            isSearchFocused = false
         }
         .onDisappear {
             if isSearchTab {

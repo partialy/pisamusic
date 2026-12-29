@@ -1,25 +1,27 @@
 import SwiftUI
+import UIKit
 
 struct HomeView: View {
-    private enum Section: String, CaseIterable, Identifiable {
-        case recommendation = "推荐"
-        case cloud = "云盘"
-        case playlists = "歌单"
-
-        var id: Self { self }
-    }
-
     let feed: HomeRecommendationFeed
+    @Environment(AppRouter.self) private var router
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.isPhoneLayoutPreview) private var isPhoneLayoutPreview
     @ScaledMetric(relativeTo: .subheadline) private var segmentedControlWidth: CGFloat = 180
-    @State private var section: Section = .recommendation
     @State private var hasRoomForSections = false
+
+    private var sectionSelection: Binding<HomeSection> {
+        Binding(get: { router.homeSection }, set: { router.homeSection = $0 })
+    }
 
     private var minimumInlineWindowWidth: CGFloat {
         if horizontalSizeClass == .regular {
             // 为居中的主导航预留空间，左右两侧各自保留间距。
             return 360 + 2 * (segmentedControlWidth + 24)
+        }
+        if UIDevice.current.userInterfaceIdiom == .pad && !isPhoneLayoutPreview {
+            // iPad 窄窗口还需要为窗口管理按钮预留空间。
+            return segmentedControlWidth + 220
         }
         return segmentedControlWidth + 156
     }
@@ -28,7 +30,7 @@ struct HomeView: View {
         let inlineThreshold = minimumInlineWindowWidth
 
         DashboardScroll {
-            switch section {
+            switch router.homeSection {
             case .recommendation:
                 HomeFocusCards()
                 HomeRecommendationSections(feed: feed)
@@ -66,13 +68,11 @@ struct HomeView: View {
     @ViewBuilder
     private var sectionControl: some View {
         if hasRoomForSections && !dynamicTypeSize.isAccessibilitySize {
-            ViewThatFits(in: .horizontal) {
-                SectionTabs(items: Section.allCases, selection: $section)
-                    .frame(width: horizontalSizeClass == .regular ? segmentedControlWidth : nil)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .accessibilityLabel("首页栏目")
-                sectionMenu
-            }
+            // ToolbarItem 的初次提议宽度可能比实际左侧空间小，按窗口量测选择固定宽度控件。
+            SectionTabs(items: HomeSection.allCases, selection: sectionSelection)
+                .frame(width: horizontalSizeClass == .regular ? segmentedControlWidth : nil)
+                .fixedSize(horizontal: true, vertical: false)
+                .accessibilityLabel("首页栏目")
         } else {
             sectionMenu
         }
@@ -80,23 +80,21 @@ struct HomeView: View {
 
     private var sectionMenu: some View {
         Menu {
-            Picker("首页栏目", selection: $section) {
-                ForEach(Section.allCases) { item in
+            Picker("首页栏目", selection: sectionSelection) {
+                ForEach(HomeSection.allCases) { item in
                     Text(item.rawValue).tag(item)
                 }
             }
         } label: {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 5) {
-                    Text(section.rawValue)
-                        .font(.subheadline.weight(.semibold))
-                    PisaIcon("chevron.down", size: 14)
-                }
-                .fixedSize(horizontal: true, vertical: false)
-                PisaIcon("chevron.down", size: 20)
+            HStack(spacing: 5) {
+                Text(router.homeSection.rawValue)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                PisaIcon("chevron.down", size: 14)
             }
+            .fixedSize(horizontal: true, vertical: false)
         }
         .accessibilityLabel("首页栏目")
-        .accessibilityValue(section.rawValue)
+        .accessibilityValue(router.homeSection.rawValue)
     }
 }

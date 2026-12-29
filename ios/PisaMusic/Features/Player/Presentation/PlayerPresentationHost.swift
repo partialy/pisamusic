@@ -22,13 +22,14 @@ struct PlayerPresentationHost<Content: View>: View {
                 .accessibilityHidden(presentation.isActive)
 
             GeometryReader { proxy in
-                let safe = isPhoneLayoutPreview ? PhoneLayoutPreview.safeArea : proxy.safeAreaInsets
+                let windowSafeArea = isPhoneLayoutPreview ? PhoneLayoutPreview.safeArea : proxy.safeAreaInsets
+                let safe = playerSafeArea(windowSafeArea)
                 let origin = proxy.frame(in: .named(PlayerPresentationHostCoordinateSpace.name)).origin
                 let destinationSize = isPhoneLayoutPreview
                     ? PhoneLayoutPreview.size
                     : CGSize(
-                        width: proxy.size.width + safe.leading + safe.trailing,
-                        height: proxy.size.height + safe.top + safe.bottom
+                        width: proxy.size.width + windowSafeArea.leading + windowSafeArea.trailing,
+                        height: proxy.size.height + windowSafeArea.top + windowSafeArea.bottom
                     )
                 let destination = CGRect(origin: .zero, size: destinationSize)
                 let compact = UIDevice.current.userInterfaceIdiom == .phone || horizontalSizeClass == .compact
@@ -47,5 +48,13 @@ struct PlayerPresentationHost<Content: View>: View {
             .accessibilityHidden(!presentation.isActive)
         }
         .coordinateSpace(name: PlayerPresentationHostCoordinateSpace.name)
+    }
+
+    private func playerSafeArea(_ safeArea: EdgeInsets) -> EdgeInsets {
+        guard UIDevice.current.userInterfaceIdiom == .pad, !isPhoneLayoutPreview else { return safeArea }
+        var result = safeArea
+        // 避开 iPadOS 窗口标题栏的系统拖动区域，避免收起手势被移动窗口接管。
+        result.top = max(safeArea.top, 60)
+        return result
     }
 }

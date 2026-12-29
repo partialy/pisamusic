@@ -20,6 +20,7 @@ struct PlayerTransitionOverlay: View {
 
     @State private var dragStartProgress: Double = 1.0
     @State private var dragAnchorY: CGFloat = 0
+    @GestureState private var isDismissGestureActive = false
 
     var body: some View {
         if presentation.isActive || presentation.isMorphing {
@@ -80,6 +81,7 @@ struct PlayerTransitionOverlay: View {
                     NowPlayingView(
                         safeArea: safeArea,
                         morphFrame: morphActive ? frame : nil,
+                        dismissDragGesture: AnyGesture(interactiveDismissGesture),
                         close: { presentation.dismiss(reduceMotion: reduceMotion) }
                     )
                     .frame(width: destination.width, height: destination.height)
@@ -170,9 +172,19 @@ struct PlayerTransitionOverlay: View {
                     radius: 20 * (1 - progress * 0.5),
                     y: 8 * (1 - progress * 0.5)
                 )
-                .simultaneousGesture(interactiveDismissGesture)
             }
             .frame(width: destination.width, height: destination.height, alignment: .topLeading)
+            .contentShape(Rectangle())
+            .simultaneousGesture(interactiveDismissGesture)
+            .onChange(of: isDismissGestureActive) { _, active in
+                guard !active, presentation.isDragging else { return }
+                // 形变过程中手势可能被系统取消，仍需将卡片交给弹簧收尾。
+                Task { @MainActor in
+                    await Task.yield()
+                    guard !isDismissGestureActive, presentation.isDragging else { return }
+                    finishDismissDrag(velocityY: 0)
+                }
+            }
         }
     }
 
@@ -185,8 +197,11 @@ struct PlayerTransitionOverlay: View {
         }
     }
 
-    private var interactiveDismissGesture: some Gesture {
+    private var interactiveDismissGesture: some Gesture<DragGesture.Value> {
         DragGesture(minimumDistance: 8, coordinateSpace: .named(PlayerPresentationHostCoordinateSpace.name))
+            .updating($isDismissGestureActive) { _, active, _ in
+                active = true
+            }
             .onChanged { value in
                 let blocked = presentation.isSliderInteracting
                     || presentation.isLyricsScrolling
@@ -197,27 +212,22 @@ struct PlayerTransitionOverlay: View {
                     if presentation.isSpringRunning || presentation.isMorphing {
                         guard presentation.progress > 0.02 else { return }
                         dragStartProgress = presentation.progress
-                        dragAnchorY = value.location.y
+                        dragAnchorY = value.startLocation.y
                         presentation.beginInteractiveDrag(fromInterrupt: true)
                     } else if !blocked && value.translation.height > 6 && value.translation.height > abs(value.translation.width) * 1.25 {
                         dragStartProgress = presentation.progress
-                        dragAnchorY = value.location.y
+                        dragAnchorY = value.startLocation.y
                         presentation.beginInteractiveDrag(fromInterrupt: false)
                     } else {
                         return
                     }
                 }
 
-                let travel = PlayerJellySpringMath.computeTravelDistance(
-                    fullTop: destination.minY,
-                    miniTop: anchor.containerRect.minY,
-                    containerHeight: destination.height
-                )
                 let delta = value.location.y - dragAnchorY
                 let nextProgress = PlayerJellySpringMath.progressFromFingerDrag(
                     startProgress: dragStartProgress,
                     dragDeltaY: delta,
-                    travelDistance: travel
+                    travelDistance: dismissTravelDistance
                 )
                 // 触边维持手势并重锚，反拉即刻 1:1 响应无死区。
                 if (nextProgress <= 0 && delta > 0) || (nextProgress >= 1 && delta < 0) {
@@ -228,17 +238,24 @@ struct PlayerTransitionOverlay: View {
             }
             .onEnded { value in
                 guard presentation.isDragging else { return }
-                let travel = PlayerJellySpringMath.computeTravelDistance(
-                    fullTop: destination.minY,
-                    miniTop: anchor.containerRect.minY,
-                    containerHeight: destination.height
-                )
-                let velocityY = value.velocity.height
-                presentation.finishInteractiveDrag(
-                    velocityY: velocityY,
-                    travelDistance: travel,
-                    reduceMotion: reduceMotion
-                )
+                presentation.updateInteractiveDrag(progress: PlayerJellySpringMath.progressFromFingerDrag(
+                    startProgress: dragStartProgress,
+                    dragDeltaY: value.location.y - dragAnchorY,
+                    travelDistance: dismissTravelDistance
+                ))
+                finishDismissDrag(velocityY: value.velocity.height)
             }
+    }
+
+    private var dismissTravelDistance: CGFloat {
+        PlayerJellySpringMath.computeTravelDistance(
+            fullTop: destination.minY,
+            miniTop: anchor.containerRect.minY,
+            containerHeight: destination.height
+        )
+    }
+
+    private func finishDismissDrag(velocityY: CGFloat) {
+        presentation.finishInteractiveDrag(velocityY: velocityY, travelDistance: dismissTravelDistance, reduceMotion: reduceMotion)
     }
 }
