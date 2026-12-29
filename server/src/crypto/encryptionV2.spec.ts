@@ -299,24 +299,41 @@ test("V2 encryptionMiddleware: Android V2, tamper/replay/DoS protection, V1 lock
     assert.equal(startupData.device.id, "legacy-update-only");
     assert.equal(startupData.device.locked, false);
     assert.equal(startupData.agreement.acceptedUpToDate, true);
-    assert.equal(startupData.bootstrap.endpoints.kgBaseUrl, "");
+    const placeholderUrl = "https://music-runtime.invalid/";
+    for (const field of [
+      "kgBaseUrl",
+      "wyBaseUrl",
+      "proxyBaseUrl",
+      "kwBaseUrl",
+      "kgSongUrl",
+      "wySongUrl",
+      "wySongUrlV1",
+    ] as const) {
+      assert.equal(startupData.bootstrap.endpoints[field], placeholderUrl);
+    }
+    assert.equal(startupData.bootstrap.endpoints.msBaseUrl, "");
     assert.equal(startupData.bootstrap.gatewaySign.secret, "");
     assert.equal(startupData.bootstrap.musicSources, undefined);
     assert.ok(startupData.update);
 
-    // 12. V1 GET /api/config/bootstrap returns stripped skeleton
+    // 12. V1 GET /api/config/bootstrap returns stripped placeholder endpoints + updater.desktop
     const v1Bootstrap = await sendV1("/api/config/bootstrap");
     assert.equal(v1Bootstrap.res.status, 200);
-    assert.equal(
-      (v1Bootstrap.decoded.data as { endpoints: Record<string, string> }).endpoints.kgBaseUrl,
-      "",
-    );
+    const v1BootData = v1Bootstrap.decoded.data as {
+      endpoints: Record<string, string>;
+      gatewaySign: { secret: string };
+      updater?: { desktop?: unknown };
+    };
+    assert.equal(v1BootData.endpoints.kgBaseUrl, placeholderUrl);
+    assert.equal(v1BootData.endpoints.wySongUrlV1, placeholderUrl);
+    assert.equal(v1BootData.gatewaySign.secret, "");
+    assert.ok(v1BootData.updater?.desktop, "V1 bootstrap must keep updater.desktop for 3.8 manual update check");
 
-    // 13. V1 POST /api/config/desktop-startup returns minimal update skeleton with NO sensitive endpoints/gatewaySign
+    // 13. V1 POST /api/config/desktop-startup returns minimal update skeleton with placeholder endpoints & NO sensitive config
     const v1DesktopStartup = await sendV1("/api/config/desktop-startup", "POST", { device: { clientId: "old-pc" } });
     assert.equal(v1DesktopStartup.res.status, 200);
     const desktopStartupData = v1DesktopStartup.decoded.data as {
-      bootstrap: { endpoints: Record<string, string>; gatewaySign: { secret: string; as: string }; musicSources?: unknown };
+      bootstrap: { endpoints: Record<string, string>; gatewaySign: { secret: string; as: string }; musicSources?: unknown; updater?: { desktop?: unknown } };
       device: { id: string; locked: boolean };
       update: unknown;
       agreement: { acceptedUpToDate: boolean };
@@ -324,9 +341,10 @@ test("V2 encryptionMiddleware: Android V2, tamper/replay/DoS protection, V1 lock
     assert.equal(desktopStartupData.device.id, "legacy-update-only");
     assert.equal(desktopStartupData.device.locked, false);
     assert.equal(desktopStartupData.agreement.acceptedUpToDate, true);
-    assert.equal(desktopStartupData.bootstrap.endpoints.kgBaseUrl, "");
+    assert.equal(desktopStartupData.bootstrap.endpoints.kgBaseUrl, placeholderUrl);
     assert.equal(desktopStartupData.bootstrap.gatewaySign.secret, "");
     assert.equal(desktopStartupData.bootstrap.musicSources, undefined);
+    assert.ok(desktopStartupData.bootstrap.updater?.desktop);
     assert.ok(desktopStartupData.update);
 
     // 14. Bare GET /api/config/bootstrap stays stripped even if legacy DB whitelist still lists it
@@ -336,12 +354,98 @@ test("V2 encryptionMiddleware: Android V2, tamper/replay/DoS protection, V1 lock
     const bareBootstrapJson = (await bareBootstrap.json()) as {
       data: { endpoints: Record<string, string>; gatewaySign: { secret: string; as: string } };
     };
-    assert.equal(bareBootstrapJson.data.endpoints.kgBaseUrl, "");
+    assert.equal(bareBootstrapJson.data.endpoints.kgBaseUrl, placeholderUrl);
     assert.equal(bareBootstrapJson.data.gatewaySign.secret, "");
     setPlaintextPaths(["/api/health"]);
 
+    // 14b. Pure V2 config endpoints (/api/config/v2/*) reject V1 unconditionally
+    for (const [method, url, body] of [
+      ["POST", "/api/config/v2/startup", { device: { deviceName: "old" } }],
+      ["POST", "/api/config/v2/desktop-startup", { device: { clientId: "old-pc" } }],
+      ["GET", "/api/config/v2/bootstrap", undefined],
+      ["GET", "/api/config/v2/check-update", undefined],
+    ] as const) {
+      const res = await sendV1(url, method, body);
+      assert.equal(res.res.status, 401, `${method} ${url} must reject V1`);
+      assert.equal(res.decoded.errorKey, "ENCRYPTION_UPGRADE_REQUIRED");
+    }
+
+    // 14c. Pure V2 config endpoints stay blocked even if accidentally added to plaintext whitelist
+    setPlaintextPaths(["/api/health", "/api/config/v2/bootstrap", "/api/config/v2/check-update"]);
+    for (const url of ["/api/config/v2/bootstrap", "/api/config/v2/check-update"]) {
+      const bareRes = await fetch(origin + url);
+      assert.equal(bareRes.status, 401, `bare GET ${url} must still be rejected`);
+      const bareBody = (await bareRes.json()) as { errorKey?: string };
+      assert.equal(bareBody.errorKey, "ENCRYPTION_UPGRADE_REQUIRED");
+      const v1PlainRes = await sendV1(url);
+      assert.equal(v1PlainRes.res.status, 401, `V1 GET ${url} under plaintext whitelist must still be rejected`);
+      assert.equal(v1PlainRes.decoded.errorKey, "ENCRYPTION_UPGRADE_REQUIRED");
+    }
+    setPlaintextPaths(["/api/health"]);
+
+    // 14d. Valid Android V2 & Desktop V2 succeed on /api/config/v2/*
+    const v2AndroidBoot = await sendV2({ url: "/api/config/v2/bootstrap", platform: "android" });
+    assert.equal(v2AndroidBoot.res.status, 200);
+    assert.equal(v2AndroidBoot.decoded.success, true);
+    assert.notEqual((v2AndroidBoot.decoded.data as { version?: string }).version, "legacy-update-only");
+
+    const v2AndroidCheckUpdate = await sendV2({ url: "/api/config/v2/check-update", platform: "android" });
+    assert.equal(v2AndroidCheckUpdate.res.status, 200);
+    assert.equal(v2AndroidCheckUpdate.decoded.success, true);
+
+    const v2AndroidStartup = await sendV2({
+      url: "/api/config/v2/startup",
+      method: "POST",
+      platform: "android",
+      body: {
+        device: {
+          androidId: "abcdef0123456789",
+          deviceName: "TestPhone",
+          brand: "TestBrand",
+          model: "TestModel",
+          osVersion: "15",
+          sdkVersion: 35,
+          appVersion: "3.9.0",
+          appVersionCode: 390,
+        },
+      },
+    });
+    assert.equal(v2AndroidStartup.res.status, 200);
+    assert.equal(v2AndroidStartup.decoded.success, true);
+    assert.notEqual((v2AndroidStartup.decoded.data as { device: { id: string } }).device.id, "legacy-update-only");
+
     // 15. Desktop V2 uses dev fallback in non-production when unset, disables dev default as soon as explicit pepper is set (even without NODE_ENV=production)
     const devDesktopKey = deriveDesktopMasterKey(DEFAULT_DEV_DESKTOP_PEPPER_HEX, "cn.partialy.yixi");
+    const v2DesktopStartup = await sendV2({
+      url: "/api/config/v2/desktop-startup",
+      method: "POST",
+      platform: "desktop",
+      masterKey: devDesktopKey,
+      body: {
+        device: {
+          clientId: "pc-v2-test",
+          deviceName: "TestPC",
+          hostname: "TEST-HOST",
+          osName: "Windows_NT",
+          osVersion: "10.0.22631",
+          platform: "win32",
+          arch: "x64",
+          appVersion: "3.9.0",
+        },
+      },
+    });
+    assert.equal(v2DesktopStartup.res.status, 200);
+    assert.equal(v2DesktopStartup.decoded.success, true);
+    assert.notEqual((v2DesktopStartup.decoded.data as { device: { id: string } }).device.id, "legacy-update-only");
+
+    const v2DesktopBoot = await sendV2({
+      url: "/api/config/v2/bootstrap",
+      platform: "desktop",
+      masterKey: devDesktopKey,
+    });
+    assert.equal(v2DesktopBoot.res.status, 200);
+    assert.notEqual((v2DesktopBoot.decoded.data as { version?: string }).version, "legacy-update-only");
+
     const desktopDevOk = await sendV2({ url: "/api/test/echo", platform: "desktop", masterKey: devDesktopKey });
     assert.equal(desktopDevOk.res.status, 200);
     assert.equal(desktopDevOk.res.headers.get("x-pm-enc-platform"), "desktop");

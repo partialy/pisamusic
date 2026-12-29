@@ -48,6 +48,24 @@ export class StartupServiceBlockedError extends Error {
 
 export class StartupValidationError extends Error {}
 
+/**
+ * 旧版 V1 更新引导骨架使用的不可解析占位 HTTPS 地址（RFC 2606 保留域名，与客户端 UNAVAILABLE_MUSIC_BASE 一致）。
+ * 既能通过旧版 Android 3.8 对 bootstrap.endpoints 的 URL 格式校验以确保冷启动正常弹出更新弹窗，
+ * 又绝不泄露任何真实音乐服务或上游端点。
+ */
+export const LEGACY_UNAVAILABLE_ENDPOINT = "https://music-runtime.invalid/";
+
+export const LEGACY_UPDATE_ONLY_ENDPOINTS = {
+  kgBaseUrl: LEGACY_UNAVAILABLE_ENDPOINT,
+  wyBaseUrl: LEGACY_UNAVAILABLE_ENDPOINT,
+  proxyBaseUrl: LEGACY_UNAVAILABLE_ENDPOINT,
+  kwBaseUrl: LEGACY_UNAVAILABLE_ENDPOINT,
+  kgSongUrl: LEGACY_UNAVAILABLE_ENDPOINT,
+  wySongUrl: LEGACY_UNAVAILABLE_ENDPOINT,
+  wySongUrlV1: LEGACY_UNAVAILABLE_ENDPOINT,
+  msBaseUrl: "",
+} as const;
+
 export type StartupAgreementPayload = {
   version: number;
   acceptedUpToDate: boolean;
@@ -275,16 +293,7 @@ export async function executeAndroidStartupLegacyUpdateOnly(
     bootstrap: {
       version: "legacy-update-only",
       updatedAt: now,
-      endpoints: {
-        kgBaseUrl: "",
-        wyBaseUrl: "",
-        proxyBaseUrl: "",
-        kwBaseUrl: "",
-        kgSongUrl: "",
-        wySongUrl: "",
-        wySongUrlV1: "",
-        msBaseUrl: "",
-      },
+      endpoints: { ...LEGACY_UPDATE_ONLY_ENDPOINTS },
       musicService: { enabledSources: [] },
       gatewaySign: { secret: "", as: "" },
     },
@@ -369,16 +378,7 @@ export async function executeDesktopStartupLegacyUpdateOnly(
     bootstrap: {
       version: "legacy-update-only",
       updatedAt: now,
-      endpoints: {
-        kgBaseUrl: "",
-        wyBaseUrl: "",
-        proxyBaseUrl: "",
-        kwBaseUrl: "",
-        kgSongUrl: "",
-        wySongUrl: "",
-        wySongUrlV1: "",
-        msBaseUrl: "",
-      },
+      endpoints: { ...LEGACY_UPDATE_ONLY_ENDPOINTS },
       musicService: { enabledSources: [] },
       gatewaySign: { secret: "", as: "" },
       ...(decoratedDesktopUpdater ? { updater: { desktop: decoratedDesktopUpdater } } : {}),

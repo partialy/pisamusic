@@ -63,7 +63,8 @@ interface PaginatedListData<T> {
   - 强制明文路径包括：`/api/health`、`/api/config/get`、`/api/config/releases`、`/api/config/releases/*`、`/api/config/release-files/*`、`/api/config/desktop-updates/*`、`/api/config/download/*`、`/api/config/discover`、`/api/analytics/site-visit`、`/api/listen-together/config`、`/api/shares/public/*`、`/discover/*`、`/static/*`、`/uploads/*` 等。
 - **V1 兼容范围（默认）**：
   - `/api/admin/*`（管理后台保持现有 V1 通道）；
-  - 固定更新检查必需路径：`/api/config/check-update`、`/api/config/startup`、`/api/config/bootstrap`、`/api/config/desktop-startup`；其中 `POST /api/config/startup`、`POST /api/config/desktop-startup` 与 `GET /api/config/bootstrap` 在 V1 通道下仅返回无敏感端点/网关签名的最小更新骨架；
+  - 3.8 旧版更新检查维护期路径：`/api/config/check-update`、`/api/config/startup`、`/api/config/bootstrap`、`/api/config/desktop-startup`；其中 `POST /api/config/startup`、`POST /api/config/desktop-startup` 与 `GET /api/config/bootstrap` 在非 V2 通道下仅返回不可解析占位端点（`https://music-runtime.invalid/`，不泄露真实端点/网关签名）与真实更新配置（桌面端保留 `updater.desktop`），待用户升级并开启强制升级后可整体下线；
+  - 新版本全量使用纯 V2 接口：`/api/config/v2/startup`、`/api/config/v2/desktop-startup`、`/api/config/v2/bootstrap`、`/api/config/v2/check-update`（无 V1 兼容，路由层二次校验非 V2 一律返回 `401 / ENCRYPTION_UPGRADE_REQUIRED`）；
   - 其余非白名单业务接口对 V1 一律返回 HTTP `401`（`errorKey: "ENCRYPTION_UPGRADE_REQUIRED"`）。如需紧急回滚可临时设置环境变量 `ENC_ALLOW_LEGACY_V1_ALL=true`。
 
 ### 2.2 V2 请求头与响应头

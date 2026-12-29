@@ -319,7 +319,12 @@ class ConfigManager @Inject constructor(
     private suspend fun refreshBootstrapConfigLocked() {
         val attemptGeneration = onlineRuntimeGeneration()
         val discoverySnapshot = refreshServiceDiscovery()
-        val bootstrapPath = discoverySnapshot.document.desktop.bootstrapPath.trimStart('/')
+        val rawBootstrapPath = discoverySnapshot.document.desktop.bootstrapPath.trimStart('/')
+        val bootstrapPath = if (rawBootstrapPath == "api/config/bootstrap") {
+            "api/config/v2/bootstrap"
+        } else {
+            rawBootstrapPath
+        }
         val response = systemCall("配置下发失败") {
             systemApiService.getBootstrapConfig(bootstrapPath)
         }
@@ -336,7 +341,7 @@ class ConfigManager @Inject constructor(
 
     /**
      * SWR 聚合冷启动：
-     * 1. 优先使用缓存服务发现 origin 直接发起 POST /api/config/startup（0ms 发现等待）；
+     * 1. 优先使用缓存服务发现 origin 直接发起 POST /api/config/v2/startup（0ms 发现等待）；
      * 2. 若无缓存或请求在网络层失败，同步刷新服务发现选健康节点后重试；
      * 3. 原子发布 bootstrap 运行时配置，把聚合结果暂存到 [StartupSnapshotStore]，并后台静默刷新服务发现。
      */

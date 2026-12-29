@@ -6,14 +6,14 @@
 
 ## 适配清单
 
-### 接口加密与全请求签名协议升级 V2（2026-12-27）
+### 接口加密与全请求签名协议升级 V2（2026-12-27，2026-12-29 补充配置/更新 V2 拆分）
 
 - **状态**：`[x] 三端代码与自动化测试已完成`（正式 `pm210.jks` Release 包、PC 生产 Pepper 发布打包与实机联调待老大验收）
-- **背景与原因**：旧版 V1（硬编码密钥、GET 缺失防重放与路径签名）已收口；Server 升级支持 `x-pm-enc-ver: 2` + `x-pm-enc-platform` 平台区分（`android` / `desktop` 独立密钥派生）并覆盖 GET/POST 全请求签名与 AES-128-GCM AAD 绑定。除 `/api/admin/*` 与检查更新必需接口外，业务接口默认拒绝 V1 并返回 `401 / ENCRYPTION_UPGRADE_REQUIRED`。
+- **背景与原因**：旧版 V1（硬编码密钥、GET 缺失防重放与路径签名）已收口；Server 升级支持 `x-pm-enc-ver: 2` + `x-pm-enc-platform` 平台区分（`android` / `desktop` 独立密钥派生）并覆盖 GET/POST 全请求签名与 AES-128-GCM AAD 绑定。除 `/api/admin/*` 与 3.8 旧版检查更新维护期接口外，业务接口默认拒绝 V1 并返回 `401 / ENCRYPTION_UPGRADE_REQUIRED`。2026-12-29 新增纯 V2 接口 `/api/config/v2/{startup,desktop-startup,bootstrap,check-update}`（零 V1 兼容，路由层二次校验）供新版本切换，同时修复旧 3.8 路径非 V2 更新骨架（改为占位 HTTPS 端点 `https://music-runtime.invalid/` 并在 `GET /api/config/bootstrap` 保留 `updater.desktop`）。
 - **涉及三端与源码路径**：
-  - `[x]` **Server**：`server/src/crypto/encryptionV2.ts`、`server/src/middleware/encryption.ts`、`server/src/services/startupService.ts`、`server/src/routes/config.ts`（`POST /api/config/startup` 与 `POST /api/config/desktop-startup` 在 V1 下均返回无敏感端点的最小更新骨架）
-  - `[x]` **Pisa Music手机端**：`pm/app/src/main/cpp/*`（纯 C++17 `libpm_crypto.so`）、`pm/app/src/main/java/cn/partialy/pm/network/crypto/{NativeCryptoBridge,EncryptionConstants,SystemEncryptionInterceptor}.kt`、`pm/app/src/release/res/xml/network_security_config.xml`
-  - `[x]` **Pisa Music桌面端**：`yixi/native/pm-crypto-desktop/*`（零依赖纯 Rust N-API 原生模块 `pm_crypto_desktop.node`，仅导出 `napi_register_module_v1`，编译期读取 `YIXI_ENC_V2_PEPPER_HEX` 混淆封装）、`yixi/scripts/build-native-crypto.mjs`、`yixi/electron/system/{nativeCryptoBridge,encryption,systemClient}.ts`、`yixi/electron/cookie/cookieRequest.ts`、`yixi/electron/login/proxyLoginTransport.ts`（隔离 `decryptLegacyGateway` 兼容第三方网关响应）、`yixi/electron/clientLogs/sanitizer.ts`
+  - `[x]` **Server**：`server/src/crypto/encryptionV2.ts`、`server/src/middleware/encryption.ts`、`server/src/services/startupService.ts`、`server/src/routes/config.ts`、`server/src/config/h5ApiProxyPolicy.ts`
+  - `[x]` **Pisa Music手机端**：`pm/app/src/main/cpp/*`（纯 C++17 `libpm_crypto.so`）、`pm/app/src/main/java/cn/partialy/pm/network/crypto/{NativeCryptoBridge,EncryptionConstants,SystemEncryptionInterceptor}.kt`、`pm/app/src/main/java/cn/partialy/pm/network/api/SystemApiService.kt`、`pm/app/src/main/java/cn/partialy/pm/network/config/ConfigManager.kt`、`pm/app/src/main/java/cn/partialy/pm/ui/web/WebHostApiPolicy.kt`、`pm/app/src/release/res/xml/network_security_config.xml`
+  - `[x]` **Pisa Music桌面端**：`yixi/native/pm-crypto-desktop/*`（零依赖纯 Rust N-API 原生模块 `pm_crypto_desktop.node`，仅导出 `napi_register_module_v1`，编译期读取 `YIXI_ENC_V2_PEPPER_HEX` 混淆封装）、`yixi/scripts/build-native-crypto.mjs`、`yixi/electron/system/{nativeCryptoBridge,encryption,systemClient}.ts`、`yixi/electron/webHost/webHostApiRules.ts`、`yixi/electron/cookie/cookieRequest.ts`、`yixi/electron/login/proxyLoginTransport.ts`（隔离 `decryptLegacyGateway` 兼容第三方网关响应）、`yixi/electron/clientLogs/sanitizer.ts`
 
 ### QQ 登录防缓存机制统一改造（2026-12-19）
 

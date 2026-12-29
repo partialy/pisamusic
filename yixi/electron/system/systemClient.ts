@@ -325,7 +325,8 @@ export function setStartupStateGate(promise: Promise<void> | null) {
 
 export async function refreshBootstrap() {
   const { bootstrapPath } = getServiceDiscoverySnapshot();
-  const response = await requestSystem<BootstrapConfig>(bootstrapPath);
+  const resolvedPath = bootstrapPath === "/api/config/bootstrap" ? "/api/config/v2/bootstrap" : bootstrapPath;
+  const response = await requestSystem<BootstrapConfig>(resolvedPath);
   const bootstrap = unwrapResponse(response);
   persistBootstrapCache(bootstrap);
   return bootstrap;
@@ -346,7 +347,7 @@ export async function executeDesktopStartup(options: { signal?: AbortSignal; req
   const feedbackRevision = feedbackReadRevision;
 
   const deviceReport=await buildDesktopDeviceReport();
-  const requestStartup=(device:DesktopDeviceReportRequest)=>requestSystem<DesktopStartupResult>("/api/config/desktop-startup", {
+  const requestStartup=(device:DesktopDeviceReportRequest)=>requestSystem<DesktopStartupResult>("/api/config/v2/desktop-startup", {
     method: "POST",
     token: session.loggedIn && session.token ? session.token : null,
     body: {

@@ -26,7 +26,8 @@ internal object WebHostApiRules {
     private val pathPattern = Regex("^/api/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*$")
     private val queryKey = Regex("^[A-Za-z0-9_-]{1,64}$")
     private val denied = listOf("/api/admin", "/api/auth", "/api/device", "/api/setup", "/api/config/startup",
-        "/api/config/desktop-startup", "/api/config/bootstrap", "/api/config/h5-api-proxy")
+        "/api/config/desktop-startup", "/api/config/bootstrap", "/api/config/v2/startup",
+        "/api/config/v2/desktop-startup", "/api/config/v2/bootstrap", "/api/config/h5-api-proxy")
 
     fun documentOrigin(raw: String, allowHttp: Boolean = BuildConfig.DEBUG): String? {
         if (raw.any { it.code <= 32 || it.code == 127 || it == '\\' }) return null
