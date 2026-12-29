@@ -69,7 +69,6 @@ import cn.partialy.pm.ui.home.viewModels.RecommendedSongsViewModel
 import cn.partialy.pm.ui.home.viewModels.TopCardSectionState
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.message.SongPlaybackSuccessNotifier
-import cn.partialy.pm.ui.navigation.HyperOsSpringSlideTransitionSpec
 import cn.partialy.pm.ui.widget.observeSongListPlaybackState
 import cn.partialy.pm.ui.widget.pmPageFailureKind
 import cn.partialy.pm.utils.SettingsPrefs
@@ -562,7 +561,6 @@ class RecommendedSongsRefreshedFragment : BaseSongFragment(), HomeRefreshedAppea
                         trackCount = item.trackCount,
                         storageType = CollectedPlaylistType.WY,
                         publicOnly = true,
-                        transitionSpec = HyperOsSpringSlideTransitionSpec,
                     )
                 }
                 else -> {
@@ -574,7 +572,6 @@ class RecommendedSongsRefreshedFragment : BaseSongFragment(), HomeRefreshedAppea
                         playCountLabel = item.playCountLabel,
                         trackCount = item.trackCount,
                         publicOnly = true,
-                        transitionSpec = HyperOsSpringSlideTransitionSpec,
                     )
                 }
             }

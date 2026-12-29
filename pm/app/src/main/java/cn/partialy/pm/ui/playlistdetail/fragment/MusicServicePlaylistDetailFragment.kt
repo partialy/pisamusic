@@ -37,6 +37,7 @@ import cn.partialy.pm.ui.mine.playlistSongKey
 import cn.partialy.pm.ui.navigation.ARG_HOSTED_IN_MAIN_SECONDARY
 import cn.partialy.pm.ui.navigation.PmSecondaryPageFragment
 import cn.partialy.pm.ui.navigation.PmSecondaryPageHost
+import cn.partialy.pm.ui.navigation.SecondaryEnterTransitionDeferrer
 import cn.partialy.pm.ui.navigation.findSecondaryPageHost
 import cn.partialy.pm.ui.playlistdetail.OnlinePlaylistBatchSessionStore
 import cn.partialy.pm.ui.playlistdetail.OnlinePlaylistToLocalCoordinator
@@ -82,6 +83,13 @@ class MusicServicePlaylistDetailFragment : Fragment(), PmSecondaryPageFragment {
     private val libraryGeneration = AccountSessionStore.libraryGeneration
     private var loaded = false
     private var complete = false
+    private val enterTransitionDeferrer = SecondaryEnterTransitionDeferrer()
+
+    override val enterTransitionPostponeTimeoutMs: Long
+        get() = enterTransitionDeferrer.postponeTimeoutMs(hostedInMain)
+
+    override val isSecondaryEnterContentReady: Boolean
+        get() = enterTransitionDeferrer.isContentReady
     private val sourceId get() = "${source.platform}:${playlist.id}"
 
     private val hostedInMain: Boolean
@@ -277,20 +285,26 @@ class MusicServicePlaylistDetailFragment : Fragment(), PmSecondaryPageFragment {
                 complete = true
                 playlist = playlist.copy(count = songs.size)
                 loaded = true
-                contentAdapter.setStaticSongs(songs, R.string.no_data)
-                overlay.updateSongs(songs, R.string.playlist_detail_search_empty)
-                headerController.updateHeader(
-                    trackCountText = getString(R.string.playlist_track_count_compact, songs.size),
-                    description = playlist.intro,
-                )
-                syncCollection()
+                enterTransitionDeferrer.runOrDefer(this@MusicServicePlaylistDetailFragment, secondaryHost) {
+                    if (_binding == null) return@runOrDefer
+                    contentAdapter.setStaticSongs(songs, R.string.no_data)
+                    overlay.updateSongs(songs, R.string.playlist_detail_search_empty)
+                    headerController.updateHeader(
+                        trackCountText = getString(R.string.playlist_track_count_compact, songs.size),
+                        description = playlist.intro,
+                    )
+                    syncCollection()
+                }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (error: Exception) {
                 if (_binding == null) return@launch
-                contentAdapter.setFirstPageFailed(error)
-                if (source == MusicServiceSource.QQ) {
-                    PmMessage.warning(this@MusicServicePlaylistDetailFragment, R.string.playlist_account_load_failed)
+                enterTransitionDeferrer.runOrDefer(this@MusicServicePlaylistDetailFragment, secondaryHost) {
+                    if (_binding == null) return@runOrDefer
+                    contentAdapter.setFirstPageFailed(error)
+                    if (source == MusicServiceSource.QQ) {
+                        PmMessage.warning(this@MusicServicePlaylistDetailFragment, R.string.playlist_account_load_failed)
+                    }
                 }
             }
         }
@@ -303,7 +317,12 @@ class MusicServicePlaylistDetailFragment : Fragment(), PmSecondaryPageFragment {
         interaction?.setForegroundActive(isForeground)
     }
 
+    override fun onSecondaryEnterTransitionStateChanged(isAnimating: Boolean) {
+        enterTransitionDeferrer.onTransitionStateChanged(isAnimating) { _binding != null }
+    }
+
     override fun onDestroyView() {
+        enterTransitionDeferrer.reset()
         miniPlayer?.onDestroy()
         miniPlayer = null
         searchOverlay?.dispose()

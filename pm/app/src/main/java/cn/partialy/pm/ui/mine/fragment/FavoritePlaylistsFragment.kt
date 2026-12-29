@@ -45,6 +45,7 @@ import cn.partialy.pm.ui.mine.FavoritePlaylistMenu
 import cn.partialy.pm.ui.navigation.ARG_HOSTED_IN_MAIN_SECONDARY
 import cn.partialy.pm.ui.navigation.PmSecondaryPageFragment
 import cn.partialy.pm.ui.navigation.PmSecondaryPageHost
+import cn.partialy.pm.ui.navigation.SecondaryEnterTransitionDeferrer
 import cn.partialy.pm.ui.navigation.findSecondaryPageHost
 import cn.partialy.pm.ui.widget.PmSearchExpandController
 import cn.partialy.pm.ui.widget.PmSegmentItem
@@ -83,6 +84,13 @@ class FavoritePlaylistsFragment : Fragment(), PmSecondaryPageFragment {
     private var latestSystemBottomPx: Int = 0
     private var externalBottomInsetPx: Int = 0
     private var steadyExtraImePx: Int = 0
+    private val enterTransitionDeferrer = SecondaryEnterTransitionDeferrer()
+
+    override val enterTransitionPostponeTimeoutMs: Long
+        get() = enterTransitionDeferrer.postponeTimeoutMs(hostedInMain)
+
+    override val isSecondaryEnterContentReady: Boolean
+        get() = enterTransitionDeferrer.isContentReady
 
     private val hostedInMain: Boolean
         get() = arguments?.getBoolean(ARG_HOSTED_IN_MAIN_SECONDARY, false) == true
@@ -124,6 +132,10 @@ class FavoritePlaylistsFragment : Fragment(), PmSecondaryPageFragment {
             playlistMenu?.dismiss()
             hideKeyboard()
         }
+    }
+
+    override fun onSecondaryEnterTransitionStateChanged(isAnimating: Boolean) {
+        enterTransitionDeferrer.onTransitionStateChanged(isAnimating) { _binding != null }
     }
 
     private fun applySystemBarAppearance() {
@@ -289,7 +301,14 @@ class FavoritePlaylistsFragment : Fragment(), PmSecondaryPageFragment {
                 launch {
                     playlistCollectionManager.playlistsFlow.collectLatest { list ->
                         allPlaylists = list.filter { it.type != CollectedPlaylistType.LOCAL }
-                        renderRefreshed()
+                        enterTransitionDeferrer.runOrDeferLatest(
+                            key = "playlists",
+                            fragment = this@FavoritePlaylistsFragment,
+                            host = secondaryHost,
+                            markReady = true,
+                        ) {
+                            if (_binding != null) renderRefreshed()
+                        }
                     }
                 }
                 if (useSharedMiniPlayer) {
@@ -461,6 +480,7 @@ class FavoritePlaylistsFragment : Fragment(), PmSecondaryPageFragment {
     }
 
     override fun onDestroyView() {
+        enterTransitionDeferrer.reset()
         miniPlayerLift?.reset()
         miniPlayerLift = null
         imeBindingHandle?.dispose()

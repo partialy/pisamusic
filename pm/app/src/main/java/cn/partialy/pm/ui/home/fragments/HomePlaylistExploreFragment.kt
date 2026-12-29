@@ -45,6 +45,7 @@ import cn.partialy.pm.ui.insets.PmImeWindowMode
 import cn.partialy.pm.ui.insets.bindImeInsets
 import cn.partialy.pm.ui.navigation.ARG_HOSTED_IN_MAIN_SECONDARY
 import cn.partialy.pm.ui.navigation.PmSecondaryPageFragment
+import cn.partialy.pm.ui.navigation.SecondaryEnterTransitionDeferrer
 import cn.partialy.pm.ui.navigation.findSecondaryPageHost
 import cn.partialy.pm.ui.widget.PmCapsuleItem
 import cn.partialy.pm.ui.widget.PmSearchExpandController
@@ -81,6 +82,13 @@ class HomePlaylistExploreFragment : Fragment(), PmSecondaryPageFragment {
     private var sharedBottomInsetPx = 0
     private var systemBottomInsetPx = 0
     private var isSecondaryForeground = false
+    private val enterTransitionDeferrer = SecondaryEnterTransitionDeferrer()
+
+    override val enterTransitionPostponeTimeoutMs: Long
+        get() = enterTransitionDeferrer.postponeTimeoutMs(secondaryHost != null)
+
+    override val isSecondaryEnterContentReady: Boolean
+        get() = enterTransitionDeferrer.isContentReady
 
     private val secondaryHost
         get() = if (arguments?.getBoolean(ARG_HOSTED_IN_MAIN_SECONDARY) == true) {
@@ -131,7 +139,12 @@ class HomePlaylistExploreFragment : Fragment(), PmSecondaryPageFragment {
         outState.putString(STATE_SEARCH_QUERY, currentQuery)
     }
 
+    override fun onSecondaryEnterTransitionStateChanged(isAnimating: Boolean) {
+        enterTransitionDeferrer.onTransitionStateChanged(isAnimating) { _binding != null }
+    }
+
     override fun onDestroyView() {
+        enterTransitionDeferrer.reset()
         searchExpandController?.dispose()
         searchExpandController = null
         imeBinding?.dispose()
@@ -258,15 +271,33 @@ class HomePlaylistExploreFragment : Fragment(), PmSecondaryPageFragment {
         viewLifecycleOwner.lifecycleScope.launch {
             viewModel.parentTags.collectLatest { list ->
                 allSections = list.filter { it.children.isNotEmpty() }
-                updateTotalCountBadge()
-                renderAnchors()
-                renderSections()
+                val ready = allSections.isNotEmpty() || (!viewModel.isLoading.value && viewModel.loadError != null)
+                enterTransitionDeferrer.runOrDeferLatest(
+                    key = "sections",
+                    fragment = this@HomePlaylistExploreFragment,
+                    host = secondaryHost,
+                    markReady = ready,
+                ) {
+                    if (_binding == null) return@runOrDeferLatest
+                    updateTotalCountBadge()
+                    renderAnchors()
+                    renderSections()
+                }
             }
         }
         viewLifecycleOwner.lifecycleScope.launch {
             viewModel.isLoading.collectLatest { loading ->
-                binding.progressBar.isVisible = loading
-                renderSections()
+                val ready = !loading && (allSections.isNotEmpty() || viewModel.loadError != null)
+                enterTransitionDeferrer.runOrDeferLatest(
+                    key = "loading",
+                    fragment = this@HomePlaylistExploreFragment,
+                    host = secondaryHost,
+                    markReady = ready,
+                ) {
+                    if (_binding == null) return@runOrDeferLatest
+                    binding.progressBar.isVisible = loading
+                    renderSections()
+                }
             }
         }
     }

@@ -43,6 +43,7 @@ import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.mine.playlistSongKey
 import cn.partialy.pm.ui.navigation.ARG_HOSTED_IN_MAIN_SECONDARY
 import cn.partialy.pm.ui.navigation.PmSecondaryPageFragment
+import cn.partialy.pm.ui.navigation.SecondaryEnterTransitionDeferrer
 import cn.partialy.pm.ui.navigation.findSecondaryPageHost
 import cn.partialy.pm.ui.widget.PmSearchExpandController
 import cn.partialy.pm.ui.widget.PmStateKind
@@ -78,6 +79,13 @@ internal class ArtistAlbumDetailFragment : Fragment(), PmSecondaryPageFragment {
     private var sharedBottomInsetPx: Int? = null
     private var steadyExtraImePx = 0
     private var isSecondaryForeground = false
+    private val enterTransitionDeferrer = SecondaryEnterTransitionDeferrer()
+
+    override val enterTransitionPostponeTimeoutMs: Long
+        get() = enterTransitionDeferrer.postponeTimeoutMs(secondaryHost != null)
+
+    override val isSecondaryEnterContentReady: Boolean
+        get() = enterTransitionDeferrer.isContentReady
 
     private var statusBarTopPx = 0
     private var topChromeHeightPx = 0
@@ -147,7 +155,21 @@ internal class ArtistAlbumDetailFragment : Fragment(), PmSecondaryPageFragment {
         }
 
         viewModel.start(album)
-        viewLifecycleOwner.lifecycleScope.launch { viewModel.state.collect(::render) }
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewModel.state.collect { state ->
+                val ready = state.songs.items.isNotEmpty() ||
+                    state.songs.error != null ||
+                    (!state.songs.loading && state.songs.initialized)
+                enterTransitionDeferrer.runOrDeferLatest(
+                    key = "render",
+                    fragment = this@ArtistAlbumDetailFragment,
+                    host = secondaryHost,
+                    markReady = ready,
+                ) {
+                    if (_binding != null) render(state)
+                }
+            }
+        }
         viewLifecycleOwner.lifecycleScope.launch { loveManager.loveListFlow.collect { songsAdapter.notifyDataSetChanged() } }
     }
 
@@ -184,6 +206,10 @@ internal class ArtistAlbumDetailFragment : Fragment(), PmSecondaryPageFragment {
         }
     }
 
+    override fun onSecondaryEnterTransitionStateChanged(isAnimating: Boolean) {
+        enterTransitionDeferrer.onTransitionStateChanged(isAnimating) { _binding != null }
+    }
+
     private fun closePage() {
         hideKeyboard()
         val host = secondaryHost
@@ -195,6 +221,7 @@ internal class ArtistAlbumDetailFragment : Fragment(), PmSecondaryPageFragment {
     }
 
     override fun onDestroyView() {
+        enterTransitionDeferrer.reset()
         if (::queue.isInitialized) queue.cancel()
         miniPlayerLift?.reset()
         miniPlayerLift = null

@@ -30,6 +30,7 @@ import cn.partialy.pm.ui.mine.playlistSongKey
 import cn.partialy.pm.ui.navigation.ARG_HOSTED_IN_MAIN_SECONDARY
 import cn.partialy.pm.ui.navigation.PmSecondaryPageFragment
 import cn.partialy.pm.ui.navigation.PmSecondaryPageHost
+import cn.partialy.pm.ui.navigation.SecondaryEnterTransitionDeferrer
 import cn.partialy.pm.ui.navigation.findSecondaryPageHost
 import cn.partialy.pm.ui.playlistdetail.BatchLongPressGuard
 import cn.partialy.pm.ui.playlistdetail.PlaylistDetailContentAdapter
@@ -66,6 +67,13 @@ class LovedSongsPlaylistFragment : Fragment(), PmSecondaryPageFragment {
     private var interactionController: PlaylistDetailInteractionController? = null
     private var searchOverlay: HostSearchOverlayController? = null
     private val batchLongPressGuard = BatchLongPressGuard()
+    private val enterTransitionDeferrer = SecondaryEnterTransitionDeferrer()
+
+    override val enterTransitionPostponeTimeoutMs: Long
+        get() = enterTransitionDeferrer.postponeTimeoutMs(hostedInMain)
+
+    override val isSecondaryEnterContentReady: Boolean
+        get() = enterTransitionDeferrer.isContentReady
 
     private val hostedInMain: Boolean
         get() = arguments?.getBoolean(ARG_HOSTED_IN_MAIN_SECONDARY, false) == true
@@ -199,23 +207,33 @@ class LovedSongsPlaylistFragment : Fragment(), PmSecondaryPageFragment {
                 sortController.store.watch(loveManager.loveListFlow).collect { (original, sort) ->
                     val songs = withContext(Dispatchers.Default) { sort.songs(original) }
                     if (_binding == null) return@collect
-                    sortController.current = sort
-                    sortController.syncButton(binding.stickyPlayAllBar.sortPlaylistButton)
-                    val newestCover = original.firstOrNull()?.coverUrl?.trim().orEmpty()
-                    val artwork = if (newestCover.isBlank()) {
-                        PlaylistHeaderArtwork.DrawableRes(R.drawable.my_favorites_cover_peach)
-                    } else {
-                        PlaylistHeaderArtwork.Remote(
-                            newestCover,
-                            R.drawable.my_favorites_cover_peach,
+                    enterTransitionDeferrer.runOrDeferLatest(
+                        key = "songs",
+                        fragment = this@LovedSongsPlaylistFragment,
+                        host = secondaryHost,
+                        markReady = true,
+                    ) {
+                        if (_binding == null) return@runOrDeferLatest
+                        sortController.current = sort
+                        sortController.syncButton(binding.stickyPlayAllBar.sortPlaylistButton)
+                        val newestCover = original.firstOrNull()
+                            ?.let { cn.partialy.pm.utils.SongCoverUrl.getSongCover(it, cn.partialy.pm.utils.SongCoverUrl.SIZE_LARGE) }
+                            .orEmpty()
+                        val artwork = if (newestCover.isBlank()) {
+                            PlaylistHeaderArtwork.DrawableRes(R.drawable.my_favorites_cover_peach)
+                        } else {
+                            PlaylistHeaderArtwork.Remote(
+                                newestCover,
+                                R.drawable.my_favorites_cover_peach,
+                            )
+                        }
+                        header.updateHeader(
+                            artwork = artwork,
+                            trackCountText = getString(R.string.playlist_track_count_compact, songs.size),
                         )
+                        adapter.setStaticSongs(songs, R.string.loved_songs_empty_hint)
+                        overlay.updateSongs(songs, R.string.loved_songs_empty_hint)
                     }
-                    header.updateHeader(
-                        artwork = artwork,
-                        trackCountText = getString(R.string.playlist_track_count_compact, songs.size),
-                    )
-                    adapter.setStaticSongs(songs, R.string.loved_songs_empty_hint)
-                    overlay.updateSongs(songs, R.string.loved_songs_empty_hint)
                 }
             }
         }
@@ -228,7 +246,12 @@ class LovedSongsPlaylistFragment : Fragment(), PmSecondaryPageFragment {
         interactionController?.setForegroundActive(isForeground)
     }
 
+    override fun onSecondaryEnterTransitionStateChanged(isAnimating: Boolean) {
+        enterTransitionDeferrer.onTransitionStateChanged(isAnimating) { _binding != null }
+    }
+
     override fun onDestroyView() {
+        enterTransitionDeferrer.reset()
         sorting?.dismiss()
         sorting = null
         searchOverlay?.dispose()

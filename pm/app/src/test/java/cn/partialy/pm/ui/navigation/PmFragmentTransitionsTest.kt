@@ -25,13 +25,13 @@ class PmFragmentTransitionsTest {
 
     @After
     fun tearDown() {
-        PmFragmentTransitions.defaultSpec = DefaultSlideFragmentTransitionSpec
+        PmFragmentTransitions.defaultSpec = HyperOsSpringSlideTransitionSpec
         PmFragmentTransitions.clearOverrides()
     }
 
     @Test
     fun resolveUsesPriorityOrder() {
-        assertSame(DefaultSlideFragmentTransitionSpec, PmFragmentTransitions.resolve("kg_playlist_detail"))
+        assertSame(HyperOsSpringSlideTransitionSpec, PmFragmentTransitions.resolve("kg_playlist_detail"))
 
         PmFragmentTransitions.defaultSpec = dummySpecA
         assertSame(dummySpecA, PmFragmentTransitions.resolve("kg_playlist_detail"))
@@ -89,5 +89,65 @@ class PmFragmentTransitionsTest {
         val page = object : PmSecondaryPageFragment {}
         assertEquals(0L, page.enterTransitionPostponeTimeoutMs)
         assertTrue(page.isSecondaryEnterContentReady)
+    }
+
+    @Test
+    fun secondaryEnterTransitionDeferrerQueuesDeduplicatesAndResets() {
+        val deferrer = SecondaryEnterTransitionDeferrer()
+        val page = androidx.fragment.app.Fragment()
+        val executed = mutableListOf<String>()
+
+        assertEquals(80L, deferrer.postponeTimeoutMs(hostedInMain = true))
+        assertEquals(0L, deferrer.postponeTimeoutMs(hostedInMain = false))
+
+        // 非动画态立即执行
+        deferrer.runOrDefer(page, host = null, markReady = false) { executed.add("immediate") }
+        assertEquals(listOf("immediate"), executed)
+        assertEquals(false, deferrer.isContentReady)
+
+        // 动画飞行期间：普通动作按顺序排队，latest 动作按 key 合并保留最新一次
+        deferrer.onTransitionStateChanged(isAnimating = true) { true }
+        deferrer.runOrDefer(page, host = null, markReady = false) { executed.add("queued_1") }
+        deferrer.runOrDefer(page, host = null, markReady = false) { executed.add("queued_2") }
+        deferrer.runOrDeferLatest("state", page, host = null, markReady = false) { executed.add("state_v1") }
+        deferrer.runOrDeferLatest("state", page, host = null, markReady = true) { executed.add("state_v2") }
+        assertEquals(listOf("immediate"), executed)
+        assertTrue(deferrer.isContentReady)
+
+        // 动画结束一次性落地
+        deferrer.onTransitionStateChanged(isAnimating = false) { true }
+        assertEquals(listOf("immediate", "queued_1", "queued_2", "state_v2"), executed)
+
+        // reset 清空状态与待执行队列
+        deferrer.onTransitionStateChanged(isAnimating = true) { true }
+        deferrer.runOrDefer(page, host = null) { executed.add("should_not_run") }
+        deferrer.reset()
+        deferrer.onTransitionStateChanged(isAnimating = false) { true }
+        assertEquals(listOf("immediate", "queued_1", "queued_2", "state_v2"), executed)
+        assertEquals(false, deferrer.isContentReady)
+    }
+
+    @Test
+    fun hyperOsSpringScrimForEasedMatchesLinearClamp() {
+        val spec = HyperOsSpringSlideTransitionSpec
+        assertEquals(0f, spec.resolveScrimAlphaForEased(-0.2f), 0.0001f)
+        assertEquals(0.25f, spec.resolveScrimAlphaForEased(0.5f), 0.0001f)
+        assertEquals(0.50f, spec.resolveScrimAlphaForEased(1.5f), 0.0001f)
+
+        // 中途折返插值从起点连续过渡到目标
+        val start = 0.6f
+        val target = 0f
+        val midSpring = spec.evaluateSpringProgress(0.5f)
+        val mid = start + (target - start) * midSpring
+        assertTrue(mid < start && mid > target)
+    }
+
+    @Test
+    fun firstEnterFrameReanchorTriggersOnlyOnceWhenJumpExceedsThreshold() {
+        assertTrue(!MainSecondaryPageNavigator.shouldReanchorFirstEnterFrame(0.03f, alreadyReanchored = false))
+        assertTrue(!MainSecondaryPageNavigator.shouldReanchorFirstEnterFrame(0.12f, alreadyReanchored = false))
+        assertTrue(MainSecondaryPageNavigator.shouldReanchorFirstEnterFrame(0.13f, alreadyReanchored = false))
+        assertTrue(MainSecondaryPageNavigator.shouldReanchorFirstEnterFrame(0.95f, alreadyReanchored = false))
+        assertTrue(!MainSecondaryPageNavigator.shouldReanchorFirstEnterFrame(0.95f, alreadyReanchored = true))
     }
 }

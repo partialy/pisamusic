@@ -29,6 +29,7 @@ import cn.partialy.pm.ui.insets.PmImeWindowMode
 import cn.partialy.pm.ui.insets.bindImeInsets
 import cn.partialy.pm.ui.navigation.ARG_HOSTED_IN_MAIN_SECONDARY
 import cn.partialy.pm.ui.navigation.PmSecondaryPageFragment
+import cn.partialy.pm.ui.navigation.SecondaryEnterTransitionDeferrer
 import cn.partialy.pm.ui.navigation.findSecondaryPageHost
 import cn.partialy.pm.ui.widget.pmPageFailureKind
 import dagger.hilt.android.AndroidEntryPoint
@@ -53,6 +54,13 @@ class HomePlaylistListFragment : Fragment(), PmSecondaryPageFragment {
     private var sharedBottomInsetPx = 0
     private var systemBottomInsetPx = 0
     private var isSecondaryForeground = false
+    private val enterTransitionDeferrer = SecondaryEnterTransitionDeferrer()
+
+    override val enterTransitionPostponeTimeoutMs: Long
+        get() = enterTransitionDeferrer.postponeTimeoutMs(secondaryHost != null)
+
+    override val isSecondaryEnterContentReady: Boolean
+        get() = enterTransitionDeferrer.isContentReady
 
     private val secondaryHost
         get() = if (arguments?.getBoolean(ARG_HOSTED_IN_MAIN_SECONDARY) == true) {
@@ -90,7 +98,12 @@ class HomePlaylistListFragment : Fragment(), PmSecondaryPageFragment {
         if (isSecondaryForeground) applySystemBarAppearance()
     }
 
+    override fun onSecondaryEnterTransitionStateChanged(isAnimating: Boolean) {
+        enterTransitionDeferrer.onTransitionStateChanged(isAnimating) { _binding != null }
+    }
+
     override fun onDestroyView() {
+        enterTransitionDeferrer.reset()
         imeBinding?.dispose()
         imeBinding = null
         binding.playlistRecyclerView.clearOnScrollListeners()
@@ -179,15 +192,32 @@ class HomePlaylistListFragment : Fragment(), PmSecondaryPageFragment {
         viewLifecycleOwner.lifecycleScope.launch {
             viewModel.playlists.collectLatest {
                 itemsEmpty = it.isEmpty()
-                adapter.submitList(it)
-                renderState()
+                val ready = it.isNotEmpty() || (!loadingState && !refreshingState && loadFailedState)
+                enterTransitionDeferrer.runOrDeferLatest(
+                    key = "playlists",
+                    fragment = this@HomePlaylistListFragment,
+                    host = secondaryHost,
+                    markReady = ready,
+                ) {
+                    if (_binding == null) return@runOrDeferLatest
+                    adapter.submitList(it)
+                    renderState()
+                }
             }
         }
         viewLifecycleOwner.lifecycleScope.launch {
             viewModel.isLoading.collectLatest { loading ->
                 loadingState = loading
                 binding.progressBar.isVisible = loading
-                renderState()
+                val ready = !loading && (!itemsEmpty || loadFailedState)
+                enterTransitionDeferrer.runOrDeferLatest(
+                    key = "state",
+                    fragment = this@HomePlaylistListFragment,
+                    host = secondaryHost,
+                    markReady = ready,
+                ) {
+                    if (_binding != null) renderState()
+                }
             }
         }
         viewLifecycleOwner.lifecycleScope.launch {

@@ -31,6 +31,7 @@ import cn.partialy.pm.ui.mine.playlistSongKey
 import cn.partialy.pm.ui.navigation.ARG_HOSTED_IN_MAIN_SECONDARY
 import cn.partialy.pm.ui.navigation.PmSecondaryPageFragment
 import cn.partialy.pm.ui.navigation.PmSecondaryPageHost
+import cn.partialy.pm.ui.navigation.SecondaryEnterTransitionDeferrer
 import cn.partialy.pm.ui.navigation.findSecondaryPageHost
 import cn.partialy.pm.ui.playlistdetail.BatchLongPressGuard
 import cn.partialy.pm.ui.playlistdetail.PlaylistDetailContentAdapter
@@ -68,6 +69,13 @@ class LocalPlaylistDetailFragment : Fragment(), PmSecondaryPageFragment {
     private var interactionController: PlaylistDetailInteractionController? = null
     private var searchOverlay: HostSearchOverlayController? = null
     private val batchLongPressGuard = BatchLongPressGuard()
+    private val enterTransitionDeferrer = SecondaryEnterTransitionDeferrer()
+
+    override val enterTransitionPostponeTimeoutMs: Long
+        get() = enterTransitionDeferrer.postponeTimeoutMs(hostedInMain)
+
+    override val isSecondaryEnterContentReady: Boolean
+        get() = enterTransitionDeferrer.isContentReady
 
     private val hostedInMain: Boolean
         get() = arguments?.getBoolean(ARG_HOSTED_IN_MAIN_SECONDARY, false) == true
@@ -245,16 +253,24 @@ class LocalPlaylistDetailFragment : Fragment(), PmSecondaryPageFragment {
                         sort.songs(playlistCollectionManager.getLocalPlaylistSongs(playlistId))
                     }
                     if (_binding == null) return@collect
-                    sortController.current = sort
-                    sortController.syncButton(binding.stickyPlayAllBar.sortPlaylistButton)
-                    header.updateHeader(
-                        title = meta.name,
-                        description = meta.intro,
-                        artwork = PlaylistHeaderArtwork.LocalPlaylist(meta.cover),
-                        trackCountText = getString(R.string.playlist_track_count_compact, songs.size),
-                    )
-                    adapter.setStaticSongs(songs, R.string.local_playlist_empty_hint)
-                    overlay.updateSongs(songs, R.string.local_playlist_empty_hint)
+                    enterTransitionDeferrer.runOrDeferLatest(
+                        key = "songs",
+                        fragment = this@LocalPlaylistDetailFragment,
+                        host = secondaryHost,
+                        markReady = true,
+                    ) {
+                        if (_binding == null) return@runOrDeferLatest
+                        sortController.current = sort
+                        sortController.syncButton(binding.stickyPlayAllBar.sortPlaylistButton)
+                        header.updateHeader(
+                            title = meta.name,
+                            description = meta.intro,
+                            artwork = PlaylistHeaderArtwork.LocalPlaylist(meta.cover),
+                            trackCountText = getString(R.string.playlist_track_count_compact, songs.size),
+                        )
+                        adapter.setStaticSongs(songs, R.string.local_playlist_empty_hint)
+                        overlay.updateSongs(songs, R.string.local_playlist_empty_hint)
+                    }
                 }
             }
         }
@@ -275,7 +291,12 @@ class LocalPlaylistDetailFragment : Fragment(), PmSecondaryPageFragment {
         interactionController?.setForegroundActive(isForeground)
     }
 
+    override fun onSecondaryEnterTransitionStateChanged(isAnimating: Boolean) {
+        enterTransitionDeferrer.onTransitionStateChanged(isAnimating) { _binding != null }
+    }
+
     override fun onDestroyView() {
+        enterTransitionDeferrer.reset()
         sorting?.dismiss()
         sorting = null
         searchOverlay?.dispose()

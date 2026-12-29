@@ -70,7 +70,7 @@ object DefaultSlideFragmentTransitionSpec : PmFragmentTransitionSpec {
  */
 object PmFragmentTransitions {
     @Volatile
-    var defaultSpec: PmFragmentTransitionSpec = DefaultSlideFragmentTransitionSpec
+    var defaultSpec: PmFragmentTransitionSpec = HyperOsSpringSlideTransitionSpec
 
     private val routeSpecs = mutableMapOf<String, PmFragmentTransitionSpec>()
 

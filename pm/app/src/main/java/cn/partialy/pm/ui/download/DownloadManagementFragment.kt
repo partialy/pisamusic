@@ -68,6 +68,7 @@ import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.navigation.ARG_HOSTED_IN_MAIN_SECONDARY
 import cn.partialy.pm.ui.navigation.PmSecondaryPageFragment
 import cn.partialy.pm.ui.navigation.PmSecondaryPageHost
+import cn.partialy.pm.ui.navigation.SecondaryEnterTransitionDeferrer
 import cn.partialy.pm.ui.navigation.findSecondaryPageHost
 import cn.partialy.pm.ui.widget.PmAnimatedTextTabs
 import cn.partialy.pm.ui.widget.PmSearchExpandController
@@ -134,6 +135,13 @@ class DownloadManagementFragment : Fragment(), PmSecondaryPageFragment, Download
     private var navigationBarBottom = 0
     private var externalBottomInsetPx = 0
     private var steadyExtraImePx = 0
+    private val enterTransitionDeferrer = SecondaryEnterTransitionDeferrer()
+
+    override val enterTransitionPostponeTimeoutMs: Long
+        get() = enterTransitionDeferrer.postponeTimeoutMs(hostedInMain)
+
+    override val isSecondaryEnterContentReady: Boolean
+        get() = enterTransitionDeferrer.isContentReady
 
     private val _listBottomPaddingFlow = MutableStateFlow(0)
     override val listBottomPaddingFlow: StateFlow<Int> = _listBottomPaddingFlow.asStateFlow()
@@ -224,7 +232,18 @@ class DownloadManagementFragment : Fragment(), PmSecondaryPageFragment, Download
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                launch { model.state.collect(::render) }
+                launch {
+                    model.state.collect { state ->
+                        enterTransitionDeferrer.runOrDeferLatest(
+                            key = "state",
+                            fragment = this@DownloadManagementFragment,
+                            host = secondaryHost,
+                            markReady = true,
+                        ) {
+                            if (_binding != null) render(state)
+                        }
+                    }
+                }
                 if (sharedMini) {
                     val host = secondaryHost ?: return@repeatOnLifecycle
                     launch {
@@ -257,6 +276,10 @@ class DownloadManagementFragment : Fragment(), PmSecondaryPageFragment, Download
             dismissAnchoredMenus()
             hideKeyboard()
         }
+    }
+
+    override fun onSecondaryEnterTransitionStateChanged(isAnimating: Boolean) {
+        enterTransitionDeferrer.onTransitionStateChanged(isAnimating) { _binding != null }
     }
 
     private fun applySystemBarAppearance() {
@@ -1182,6 +1205,7 @@ class DownloadManagementFragment : Fragment(), PmSecondaryPageFragment, Download
     }
 
     override fun onDestroyView() {
+        enterTransitionDeferrer.reset()
         if (useSharedMiniPlayer) {
             secondaryHost?.setSecondaryMiniPlayerSuppressed(this, false)
         }

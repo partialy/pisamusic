@@ -37,6 +37,7 @@ import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.navigation.ARG_HOSTED_IN_MAIN_SECONDARY
 import cn.partialy.pm.ui.navigation.PmSecondaryPageFragment
 import cn.partialy.pm.ui.navigation.PmSecondaryPageHost
+import cn.partialy.pm.ui.navigation.SecondaryEnterTransitionDeferrer
 import cn.partialy.pm.ui.navigation.findSecondaryPageHost
 import cn.partialy.pm.ui.widget.PmSearchExpandController
 import cn.partialy.pm.ui.widget.PmStateKind
@@ -69,6 +70,13 @@ class FavoriteArtistsFragment : Fragment(), PmSecondaryPageFragment {
     private var latestSystemBottomPx = 0
     private var externalBottomInsetPx = 0
     private var steadyExtraImePx = 0
+    private val enterTransitionDeferrer = SecondaryEnterTransitionDeferrer()
+
+    override val enterTransitionPostponeTimeoutMs: Long
+        get() = enterTransitionDeferrer.postponeTimeoutMs(hostedInMain)
+
+    override val isSecondaryEnterContentReady: Boolean
+        get() = enterTransitionDeferrer.isContentReady
 
     private val hostedInMain: Boolean
         get() = arguments?.getBoolean(ARG_HOSTED_IN_MAIN_SECONDARY, false) == true
@@ -193,7 +201,18 @@ class FavoriteArtistsFragment : Fragment(), PmSecondaryPageFragment {
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                launch { favorites.favorites.collect { render() } }
+                launch {
+                    favorites.favorites.collect {
+                        enterTransitionDeferrer.runOrDeferLatest(
+                            key = "artists",
+                            fragment = this@FavoriteArtistsFragment,
+                            host = secondaryHost,
+                            markReady = true,
+                        ) {
+                            if (_binding != null) render()
+                        }
+                    }
+                }
                 if (useSharedMiniPlayer) {
                     val host = secondaryHost ?: return@repeatOnLifecycle
                     launch {
@@ -224,6 +243,10 @@ class FavoriteArtistsFragment : Fragment(), PmSecondaryPageFragment {
         } else {
             hideKeyboard()
         }
+    }
+
+    override fun onSecondaryEnterTransitionStateChanged(isAnimating: Boolean) {
+        enterTransitionDeferrer.onTransitionStateChanged(isAnimating) { _binding != null }
     }
 
     private fun applySystemBarAppearance() {
@@ -303,6 +326,7 @@ class FavoriteArtistsFragment : Fragment(), PmSecondaryPageFragment {
     }
 
     override fun onDestroyView() {
+        enterTransitionDeferrer.reset()
         miniPlayerLift?.reset()
         miniPlayerLift = null
         imeBindingHandle?.dispose()

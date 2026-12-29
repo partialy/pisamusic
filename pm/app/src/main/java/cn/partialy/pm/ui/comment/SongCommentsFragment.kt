@@ -48,6 +48,7 @@ import cn.partialy.pm.ui.insets.bindImeInsets
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.navigation.ARG_HOSTED_IN_MAIN_SECONDARY
 import cn.partialy.pm.ui.navigation.PmSecondaryPageFragment
+import cn.partialy.pm.ui.navigation.SecondaryEnterTransitionDeferrer
 import cn.partialy.pm.ui.navigation.findSecondaryPageHost
 import cn.partialy.pm.ui.widget.PmSegmentItem
 import cn.partialy.pm.ui.widget.PmSegmentStyle
@@ -123,6 +124,13 @@ class SongCommentsFragment : Fragment(), PmSecondaryPageFragment {
     private var topChromeHeightPx: Int = 0
     private var stickyBarHeightPx: Int = 0
     private var songCardHeightPx: Int = 0
+    private val enterTransitionDeferrer = SecondaryEnterTransitionDeferrer()
+
+    override val enterTransitionPostponeTimeoutMs: Long
+        get() = enterTransitionDeferrer.postponeTimeoutMs(secondaryHost != null)
+
+    override val isSecondaryEnterContentReady: Boolean
+        get() = enterTransitionDeferrer.isContentReady
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -216,6 +224,10 @@ class SongCommentsFragment : Fragment(), PmSecondaryPageFragment {
         }
     }
 
+    override fun onSecondaryEnterTransitionStateChanged(isAnimating: Boolean) {
+        enterTransitionDeferrer.onTransitionStateChanged(isAnimating) { _binding != null }
+    }
+
     private fun applySystemBarAppearance() {
         val root = _binding?.root ?: return
         val host = activity as? BaseActivity ?: return
@@ -239,6 +251,7 @@ class SongCommentsFragment : Fragment(), PmSecondaryPageFragment {
     }
 
     override fun onDestroyView() {
+        enterTransitionDeferrer.reset()
         imeBinding?.dispose()
         imeBinding = null
         binding.headerGlassView.bindBackdropSource(null)
@@ -704,7 +717,20 @@ class SongCommentsFragment : Fragment(), PmSecondaryPageFragment {
             } finally {
                 feed.loading = false
                 if (parent == null && feed === main && feed.page == 2) pendingScrollToTop = true
-                if (feed === main || parent?.let { replies[it.id] === feed } == true) render()
+                if (feed === main || parent?.let { replies[it.id] === feed } == true) {
+                    if (parent == null && feed === main) {
+                        enterTransitionDeferrer.runOrDeferLatest(
+                            key = "comments",
+                            fragment = this@SongCommentsFragment,
+                            host = secondaryHost,
+                            markReady = true,
+                        ) {
+                            if (_binding != null) render()
+                        }
+                    } else {
+                        render()
+                    }
+                }
             }
         }
     }

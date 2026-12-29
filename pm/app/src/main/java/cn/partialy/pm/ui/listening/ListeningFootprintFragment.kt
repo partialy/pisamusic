@@ -48,6 +48,7 @@ import cn.partialy.pm.ui.insets.bindImeInsets
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.navigation.ARG_HOSTED_IN_MAIN_SECONDARY
 import cn.partialy.pm.ui.navigation.PmSecondaryPageFragment
+import cn.partialy.pm.ui.navigation.SecondaryEnterTransitionDeferrer
 import cn.partialy.pm.ui.navigation.findSecondaryPageHost
 import cn.partialy.pm.ui.search.SearchHeaderScrollPolicy
 import dagger.hilt.android.AndroidEntryPoint
@@ -83,6 +84,13 @@ class ListeningFootprintFragment : Fragment(), PmSecondaryPageFragment {
     private var sharedBottomInsetPx = 0
     private var systemBottomInsetPx = 0
     private var isSecondaryForeground = false
+    private val enterTransitionDeferrer = SecondaryEnterTransitionDeferrer()
+
+    override val enterTransitionPostponeTimeoutMs: Long
+        get() = enterTransitionDeferrer.postponeTimeoutMs(secondaryHost != null)
+
+    override val isSecondaryEnterContentReady: Boolean
+        get() = enterTransitionDeferrer.isContentReady
 
     private val secondaryHost
         get() = if (arguments?.getBoolean(ARG_HOSTED_IN_MAIN_SECONDARY) == true) {
@@ -131,7 +139,12 @@ class ListeningFootprintFragment : Fragment(), PmSecondaryPageFragment {
         }
     }
 
+    override fun onSecondaryEnterTransitionStateChanged(isAnimating: Boolean) {
+        enterTransitionDeferrer.onTransitionStateChanged(isAnimating) { _binding != null }
+    }
+
     override fun onDestroyView() {
+        enterTransitionDeferrer.reset()
         imeBinding?.dispose()
         imeBinding = null
         binding.headerGlassView.bindBackdropSource(null)
@@ -327,7 +340,15 @@ class ListeningFootprintFragment : Fragment(), PmSecondaryPageFragment {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.uiState.collectLatest { state ->
                     binding.footprintSwipeRefresh.isRefreshing = state.refreshing
-                    render(state)
+                    val ready = !state.loggedIn || state.insights != null || (!state.loading && state.errorMessage != null)
+                    enterTransitionDeferrer.runOrDeferLatest(
+                        key = "uiState",
+                        fragment = this@ListeningFootprintFragment,
+                        host = secondaryHost,
+                        markReady = ready,
+                    ) {
+                        if (_binding != null) render(state)
+                    }
                 }
             }
         }

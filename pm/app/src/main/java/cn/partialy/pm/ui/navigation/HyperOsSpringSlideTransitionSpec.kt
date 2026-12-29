@@ -71,7 +71,10 @@ object HyperOsSpringSlideTransitionSpec : PmFragmentTransitionSpec {
         resolveEasedProgress(rawProgress, isPush)
 
     override fun resolveScrimAlpha(rawProgress: Float, isPush: Boolean): Float =
-        MAX_SCRIM_ALPHA * resolveEasedProgress(rawProgress, isPush)
+        resolveScrimAlphaForEased(resolveEasedProgress(rawProgress, isPush))
+
+    internal fun resolveScrimAlphaForEased(easedProgress: Float): Float =
+        MAX_SCRIM_ALPHA * easedProgress.coerceIn(0f, 1f)
 
     override fun applyFrame(
         frontView: View,
@@ -80,8 +83,18 @@ object HyperOsSpringSlideTransitionSpec : PmFragmentTransitionSpec {
         isPush: Boolean,
         containerWidthPx: Int,
     ) {
-        ensureRoundedCornerOutline(frontView, containerWidthPx)
         val eased = resolveEasedProgress(progress, isPush)
+        applyEasedFrame(frontView, backView, eased, containerWidthPx)
+    }
+
+    internal fun applyEasedFrame(
+        frontView: View,
+        backView: View?,
+        easedProgress: Float,
+        containerWidthPx: Int,
+    ) {
+        ensureRoundedCornerOutline(frontView, containerWidthPx)
+        val eased = easedProgress.coerceIn(0f, 1f)
         val width = containerWidthPx.toFloat().coerceAtLeast(1f)
 
         frontView.translationX = width * (1f - eased)

@@ -35,6 +35,7 @@ import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.mine.playlistSongKey
 import cn.partialy.pm.ui.navigation.ARG_HOSTED_IN_MAIN_SECONDARY
 import cn.partialy.pm.ui.navigation.PmSecondaryPageFragment
+import cn.partialy.pm.ui.navigation.SecondaryEnterTransitionDeferrer
 import cn.partialy.pm.ui.navigation.findSecondaryPageHost
 import cn.partialy.pm.ui.playlistdetail.BatchLongPressGuard
 import cn.partialy.pm.ui.playlistdetail.PlaylistDetailContentAdapter
@@ -69,6 +70,13 @@ class ThirdPartyFavoritesFragment : Fragment(), PmSecondaryPageFragment {
     private var refreshing = false
     private var manualLoadingHandle: MessageHandle? = null
     private var isSecondaryForeground = false
+    private val enterTransitionDeferrer = SecondaryEnterTransitionDeferrer()
+
+    override val enterTransitionPostponeTimeoutMs: Long
+        get() = enterTransitionDeferrer.postponeTimeoutMs(secondaryHost != null)
+
+    override val isSecondaryEnterContentReady: Boolean
+        get() = enterTransitionDeferrer.isContentReady
 
     private val hostActivity get() = requireActivity() as BaseDownloadActivity
     private val musicController get() = hostActivity.musicController
@@ -218,7 +226,14 @@ class ThirdPartyFavoritesFragment : Fragment(), PmSecondaryPageFragment {
                 launch {
                     thirdPartyFavoritesRepository.observeSource(source).collect { snapshot ->
                         latestSnapshot = snapshot
-                        renderSnapshot(snapshot)
+                        enterTransitionDeferrer.runOrDeferLatest(
+                            key = "snapshot",
+                            fragment = this@ThirdPartyFavoritesFragment,
+                            host = secondaryHost,
+                            markReady = snapshot.hasSynced,
+                        ) {
+                            if (_binding != null) renderSnapshot(snapshot)
+                        }
                     }
                 }
                 launch {
@@ -416,6 +431,10 @@ class ThirdPartyFavoritesFragment : Fragment(), PmSecondaryPageFragment {
         }
     }
 
+    override fun onSecondaryEnterTransitionStateChanged(isAnimating: Boolean) {
+        enterTransitionDeferrer.onTransitionStateChanged(isAnimating) { _binding != null }
+    }
+
     private fun closePage() {
         val host = secondaryHost
         if (host != null) {
@@ -426,6 +445,7 @@ class ThirdPartyFavoritesFragment : Fragment(), PmSecondaryPageFragment {
     }
 
     override fun onDestroyView() {
+        enterTransitionDeferrer.reset()
         manualLoadingHandle?.dismiss()
         manualLoadingHandle = null
         searchOverlay?.dispose()

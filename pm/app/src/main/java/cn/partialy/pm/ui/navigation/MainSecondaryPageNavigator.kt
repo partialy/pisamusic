@@ -120,6 +120,7 @@ internal class MainSecondaryPageNavigator(
 
         (previousTop as? PmSecondaryPageFragment)?.onSecondaryPageForegroundChanged(false)
 
+        val wasContainerGone = container.visibility != View.VISIBLE
         container.visibility = View.VISIBLE
         fragmentManager.beginTransaction()
             .add(container.id, fragment, tag)
@@ -146,6 +147,11 @@ internal class MainSecondaryPageNavigator(
         }
 
         // 放到屏幕右侧外并保持 VISIBLE，避免冷启动首次 layout 时在 x=0 闪现且允许首屏提前完成测量绘制
+        val usesScrim = spec.resolveScrimAlpha(1f, isPush = true) > 0.001f ||
+            spec.resolveScrimAlpha(0f, isPush = true) > 0.001f
+        if (usesScrim) {
+            attachScrimBelow(frontView, spec.resolveScrimAlpha(0f, isPush = true))
+        }
         spec.applyFrame(frontView, backView, progress = 0f, isPush = true, containerWidthPx = initialWidth)
         frontView.visibility = View.VISIBLE
 
@@ -192,26 +198,16 @@ internal class MainSecondaryPageNavigator(
                         finalize()
                         return@doOnPreDraw
                     }
-                    val usesScrim = spec.resolveScrimAlpha(1f, isPush = true) > 0.001f ||
-                        spec.resolveScrimAlpha(0f, isPush = true) > 0.001f
-                    if (usesScrim) {
-                        attachScrimBelow(frontView, spec.resolveScrimAlpha(0f, isPush = true))
-                    }
                     spec.applyFrame(frontView, backView, progress = 0f, isPush = true, containerWidthPx = width)
                     frontView.visibility = View.VISIBLE
                     if (fromRoot) onChromeProgressChanged(spec.resolveChromeProgress(0f, isPush = true))
 
-                    // 等待当前帧 RenderNode/DisplayList 提交完成后，在下一个干净 VSync 起表
-                    var startTask: Runnable? = null
-                    startTask = Runnable {
-                        if (pendingFinishAction !== finalize || pendingEnterStartRunnable !== startTask) {
-                            return@Runnable
-                        }
-                        pendingEnterStartRunnable = null
+                    val startAnimator: () -> Unit = {
                         activeEnterPage = page
                         activeEnterAnimating = true
                         page?.onSecondaryEnterTransitionStateChanged(true)
 
+                        var reanchored = false
                         val animator = ValueAnimator.ofFloat(0f, 1f).apply {
                             duration = spec.enterDurationMs.coerceAtLeast(1L)
                             if (spec.useLinearTime) {
@@ -219,6 +215,12 @@ internal class MainSecondaryPageNavigator(
                             }
                             addUpdateListener { anim ->
                                 val p = anim.animatedValue as Float
+                                if (p > 0f && shouldReanchorFirstEnterFrame(p, reanchored)) {
+                                    reanchored = true
+                                    anim.currentPlayTime = FIRST_FRAME_REANCHOR_MS
+                                    return@addUpdateListener
+                                }
+                                if (p > 0f) reanchored = true
                                 spec.applyFrame(frontView, backView, p, isPush = true, containerWidthPx = width)
                                 if (usesScrim) updateScrimAlpha(spec.resolveScrimAlpha(p, isPush = true))
                                 if (fromRoot) onChromeProgressChanged(spec.resolveChromeProgress(p, isPush = true))
@@ -239,6 +241,29 @@ internal class MainSecondaryPageNavigator(
                         }
                         activeAnimator = animator
                         animator.start()
+                    }
+
+                    // 等待当前帧 RenderNode/DisplayList 提交完成后再起表；冷启动首次展示额外多等 1 帧离屏预热
+                    var secondTask: Runnable? = null
+                    var startTask: Runnable? = null
+                    startTask = Runnable {
+                        if (pendingFinishAction !== finalize || pendingEnterStartRunnable !== startTask) {
+                            return@Runnable
+                        }
+                        pendingEnterStartRunnable = null
+                        if (wasContainerGone) {
+                            secondTask = Runnable {
+                                if (pendingFinishAction !== finalize || pendingEnterStartRunnable !== secondTask) {
+                                    return@Runnable
+                                }
+                                pendingEnterStartRunnable = null
+                                startAnimator()
+                            }
+                            pendingEnterStartRunnable = secondTask
+                            frontView.postOnAnimation(secondTask)
+                        } else {
+                            startAnimator()
+                        }
                     }
                     pendingEnterStartRunnable = startTask
                     frontView.postOnAnimation(startTask)
@@ -330,7 +355,10 @@ internal class MainSecondaryPageNavigator(
             }
             tx.commitNowAllowingStateLoss()
         }
-        rootContentProvider()?.let { DefaultSlideFragmentTransitionSpec.resetView(it) }
+        rootContentProvider()?.let {
+            PmFragmentTransitions.defaultSpec.resetView(it)
+            HyperOsSpringSlideTransitionSpec.resetView(it)
+        }
         detachScrim()
         container.visibility = View.GONE
         onMiniPlayerSuppressedChanged(false)
@@ -518,9 +546,16 @@ internal class MainSecondaryPageNavigator(
         activeSpec = null
     }
 
-    private companion object {
+    internal companion object {
         const val STATE_SEQ = "cn.partialy.pm.state.SECONDARY_SEQ"
         const val STATE_TAGS = "cn.partialy.pm.state.SECONDARY_TAGS"
         const val STATE_ROUTE_TAGS = "cn.partialy.pm.state.SECONDARY_ROUTE_TAGS"
+        const val FIRST_FRAME_REANCHOR_THRESHOLD = 0.12f
+        const val FIRST_FRAME_REANCHOR_MS = 8L
+
+        internal fun shouldReanchorFirstEnterFrame(
+            rawProgress: Float,
+            alreadyReanchored: Boolean,
+        ): Boolean = !alreadyReanchored && rawProgress > FIRST_FRAME_REANCHOR_THRESHOLD
     }
 }

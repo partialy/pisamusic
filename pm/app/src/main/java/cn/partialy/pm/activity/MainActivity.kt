@@ -503,6 +503,9 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
     ): Boolean {
         if (!::secondaryPageNavigator.isInitialized) return false
         if (isDrawerActive) binding.root.close()
+        if (::topLevelPageTransition.isInitialized && topLevelPageTransition.isTransitionRunning) {
+            topLevelPageTransition.snapTo(currentTopLevelDestination)
+        }
         return secondaryPageNavigator.push(fragment, routeTag, transitionSpec)
     }
 
