@@ -51,6 +51,7 @@ import cn.partialy.pm.ui.dialog.ActionMenuItem
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.dialog.SongMoreMenu
 import cn.partialy.pm.ui.dialog.SongMoreMenuDependencies
+import cn.partialy.pm.ui.local.LocalMusicLibrarySource
 import cn.partialy.pm.ui.home.HomeMiniPlayerBinder
 import cn.partialy.pm.ui.insets.PmImeActions
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
@@ -99,6 +100,7 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class LocalMusicActivity : BaseDownloadActivity() {
     @Inject lateinit var songStore: LocalSongStore
+    @Inject lateinit var localLibrary: LocalMusicLibrarySource
     @Inject lateinit var mediaMatchScheduler: cn.partialy.pm.localmedia.LocalMediaMatchScheduler
     @Inject lateinit var mediaMatchTasks: cn.partialy.pm.localmedia.LocalMediaMatchTaskStore
     @Inject lateinit var playlists: PlaylistCollectionManager
@@ -326,6 +328,7 @@ class LocalMusicActivity : BaseDownloadActivity() {
 
     override fun onResume() {
         super.onResume()
+        model.refreshDownloads()
         binding.localSongs.applyAppearanceFromPrefs()
         localPages.forEach { it.localSongs.applyAppearanceFromPrefs() }
         uploadQueueController.applyAppearanceFromPrefs()
@@ -1161,10 +1164,11 @@ class LocalMusicActivity : BaseDownloadActivity() {
         lifecycleScope.launch {
             try {
                 val (full, current) = withContext(Dispatchers.IO) {
-                    val tracks = songStore.queryTrackList()
+                    val tracks = localLibrary.queryTracks()
                     tracks to tracks.filter {
                         (groupIds == null || it.recordId in groupIds) &&
-                            (!isSearch || it.song.name.contains(query,true) || it.song.artist.contains(query,true))
+                            (!isSearch || it.song.name.contains(query, true) || it.song.artist.contains(query, true) ||
+                                it.displayName.contains(query, true))
                     }
                 }
                 cn.partialy.pm.ui.localmedia.LocalMediaMatchOptionsSheet.open(
@@ -1313,6 +1317,7 @@ class LocalMusicActivity : BaseDownloadActivity() {
             if (page != pageKey()) return@launch
             if (index < 0) {
                 PmMessage.warning(this@LocalMusicActivity, R.string.local_music_track_unavailable)
+                model.refreshDownloads()
                 return@launch
             }
             val selected = tracks[index]
@@ -1349,7 +1354,7 @@ class LocalMusicActivity : BaseDownloadActivity() {
     private fun openUploadLocalPicker(platform: PersonalCloudPlatform) {
         if (!ReleaseFeatures.PERSONAL_CLOUD_UPLOAD) return
         lifecycleScope.launch {
-            val localTracks = withContext(Dispatchers.IO) { songStore.queryLibrary() }
+            val localTracks = withContext(Dispatchers.IO) { localLibrary.queryTracks() }
             if (localTracks.isEmpty()) {
                 PmMessage.warning(this@LocalMusicActivity, R.string.personal_cloud_upload_local_empty)
                 return@launch

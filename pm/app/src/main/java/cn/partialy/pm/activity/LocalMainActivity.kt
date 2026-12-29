@@ -25,7 +25,7 @@ import javax.inject.Inject
 
 /**
  * 纯本地模式独立宿主 Activity：
- * - Tab 0：曲库（[LocalLibraryFragment]，「本地」+「已下载」）
+ * - Tab 0：曲库（[LocalLibraryFragment]，合并导入与下载歌曲）
  * - Tab 1：工具（[LocalToolsFragment]，离线状态 Hero + 离线功能 2×2 + 本地设置）
  * - 复用 [HomeMiniPlayerBinder] 直达 [PlayerActivity] 与 [cn.partialy.pm.ui.dialog.PlayerQueueBottomSheet]
  * - 重连过程不停止 MusicService，保持本地播放不断流

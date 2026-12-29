@@ -42,20 +42,15 @@ import cn.partialy.pm.activity.LocalMusicEditActivity
 import cn.partialy.pm.activity.LocalMusicScanActivity
 import cn.partialy.pm.databinding.FragmentLocalLibraryBinding
 import cn.partialy.pm.databinding.ItemLocalLibraryPageBinding
-import cn.partialy.pm.download.AudioMetadataRepairer
 import cn.partialy.pm.download.storage.DownloadReadAccess
-import cn.partialy.pm.download.task.DeleteDownloadTasksUseCase
-import cn.partialy.pm.download.task.DownloadTaskRepository
 import cn.partialy.pm.librarysort.LibrarySortController
 import cn.partialy.pm.librarysort.LibrarySortMode
 import cn.partialy.pm.librarysort.SortScope
-import cn.partialy.pm.listen.ListenTogetherManager
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.player.MusicController
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.dialog.SongMoreMenu
 import cn.partialy.pm.ui.dialog.SongMoreMenuDependencies
-import cn.partialy.pm.ui.download.DownloadManagementViewModel
 import cn.partialy.pm.ui.insets.PmImeActions
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.local.LocalCoverLoader
@@ -96,9 +91,7 @@ import javax.inject.Inject
 /**
  * 纯本地模式第一屏「曲库」：
  * - 严格范式二顶栏（淡蓝白氛围 + 固定透明不磨砂 + 下方列表 16dp 顶部羽化）；
- * - 一级双 Tab：「本地」/「已下载」；
- * - 「本地」复用 [LocalMusicViewModel] 与现有适配器，支持全部/歌手/专辑/文件夹与同页右推详情层；
- * - 「已下载」由 [LocalDownloadedController] 承接，仅展示本地文件可用的已完成项。
+ * - 与常规模式复用 [LocalMusicViewModel]，在同一曲库浏览导入文件和已完成下载。
  */
 @AndroidEntryPoint
 class LocalLibraryFragment : Fragment() {
@@ -107,13 +100,8 @@ class LocalLibraryFragment : Fragment() {
     @Inject lateinit var playlists: PlaylistCollectionManager
     @Inject lateinit var loveManager: LoveManager
     @Inject lateinit var musicController: MusicController
-    @Inject lateinit var downloadRepository: DownloadTaskRepository
-    @Inject lateinit var metadataRepairer: AudioMetadataRepairer
-    @Inject lateinit var deleteDownloadTasksUseCase: DeleteDownloadTasksUseCase
-    @Inject lateinit var listenTogetherManager: ListenTogetherManager
 
     private val model: LocalMusicViewModel by activityViewModels()
-    private val downloadViewModel: DownloadManagementViewModel by activityViewModels()
 
     private var _binding: FragmentLocalLibraryBinding? = null
     private val binding get() = checkNotNull(_binding)
@@ -131,14 +119,9 @@ class LocalLibraryFragment : Fragment() {
     private lateinit var groupAdapters: Map<LocalMusicTab, LocalMusicGroupAdapter>
     private lateinit var mainSearchMotion: PmSearchExpandController
     private lateinit var detailSearchMotion: PmSearchExpandController
-    private lateinit var downloadedController: LocalDownloadedController
 
-    private var primaryMotion: PmAnimatedTextTabs? = null
     private var subMotion: PmAnimatedTextTabs? = null
     private var subSignature: List<Any?>? = null
-    private var showingDownloaded: Boolean = false
-    private var downloadedSearchOpen: Boolean = false
-    private var downloadedSearchQuery: String = ""
     private var syncingPager: Boolean = false
     private var renderingSearch: Boolean = false
 
@@ -159,15 +142,15 @@ class LocalLibraryFragment : Fragment() {
     private val subpageInterpolator = PathInterpolator(0.22f, 1f, 0.36f, 1f)
 
     private val isDetailActive: Boolean
-        get() = !showingDownloaded && model.groupKey != null
+        get() = model.groupKey != null
 
     private val localPageCallback = object : ViewPager2.OnPageChangeCallback() {
         override fun onPageScrolled(position: Int, positionOffset: Float, positionOffsetPixels: Int) {
-            if (!showingDownloaded) subMotion?.setProgress(position + positionOffset)
+            subMotion?.setProgress(position + positionOffset)
         }
 
         override fun onPageSelected(position: Int) {
-            if (!syncingPager && !showingDownloaded && model.groupKey == null && model.localTab.ordinal != position) {
+            if (!syncingPager && model.groupKey == null && model.localTab.ordinal != position) {
                 model.localTab = LocalMusicTab.entries[position]
                 renderPage()
             }
@@ -222,7 +205,6 @@ class LocalLibraryFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        showingDownloaded = savedInstanceState?.getBoolean(STATE_SHOWING_DOWNLOADED) == true
         reauthorizeKey = savedInstanceState?.getString(STATE_REAUTHORIZE)
         model.cloud = false
 
@@ -237,19 +219,6 @@ class LocalLibraryFragment : Fragment() {
         mainSearchMotion = PmSearchExpandController(binding.searchBarLayout)
         detailSearchMotion = PmSearchExpandController(binding.detailSearchBarLayout)
 
-        downloadedController = LocalDownloadedController(
-            fragment = this,
-            binding = binding,
-            viewModel = downloadViewModel,
-            repository = downloadRepository,
-            repairer = metadataRepairer,
-            deletion = deleteDownloadTasksUseCase,
-            musicController = musicController,
-            listenTogether = listenTogetherManager,
-            host = host,
-            onStateChanged = { if (showingDownloaded && _binding != null) renderToolbarAndSearch(animateSearch = false) },
-        ).apply { setup() }
-
         observeSongListPlaybackState(musicController, allSongsAdapter)
         observeSongListPlaybackState(musicController, detailSongsAdapter)
 
@@ -258,9 +227,7 @@ class LocalLibraryFragment : Fragment() {
             binding.detailStatusBarSpacer.updateLayoutParams { height = insets.top }
         }
 
-        setupPrimaryTabs()
         installControls()
-        downloadedController.setActive(showingDownloaded)
         renderPage()
         if (isDetailActive) {
             transitionDetailLayer(show = true, animate = false)
@@ -312,7 +279,6 @@ class LocalLibraryFragment : Fragment() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        outState.putBoolean(STATE_SHOWING_DOWNLOADED, showingDownloaded)
         outState.putString(STATE_REAUTHORIZE, reauthorizeKey)
         super.onSaveInstanceState(outState)
     }
@@ -321,12 +287,11 @@ class LocalLibraryFragment : Fragment() {
         super.onResume()
         _binding?.detailRecycler?.applyAppearanceFromPrefs()
         if (::localPages.isInitialized) localPages.forEach { it.pageRecycler.applyAppearanceFromPrefs() }
-        if (::downloadedController.isInitialized) downloadedController.onResume()
+        model.refreshDownloads()
     }
 
     override fun onPause() {
         dismissPopups()
-        if (::downloadedController.isInitialized) downloadedController.onPause()
         super.onPause()
     }
 
@@ -338,7 +303,6 @@ class LocalLibraryFragment : Fragment() {
         groupCoverJob?.cancel()
         checkingPlayback?.cancel()
         dismissPopups()
-        if (::downloadedController.isInitialized) downloadedController.dispose()
         if (::localPager.isInitialized) {
             localPager.unregisterOnPageChangeCallback(localPageCallback)
             localPager.adapter = null
@@ -347,7 +311,6 @@ class LocalLibraryFragment : Fragment() {
             localPages.forEach { it.pageRecycler.adapter = null }
         }
         _binding?.detailRecycler?.adapter = null
-        primaryMotion?.dispose()
         subMotion?.dispose()
         if (::mainSearchMotion.isInitialized) mainSearchMotion.dispose()
         if (::detailSearchMotion.isInitialized) detailSearchMotion.dispose()
@@ -363,17 +326,12 @@ class LocalLibraryFragment : Fragment() {
     fun dismissPopups() {
         popup?.dismissImmediate()
         popup = null
-        if (::downloadedController.isInitialized) downloadedController.dismissPopup()
     }
 
     fun handleBackPressed(): Boolean {
         if (_binding == null) return false
-        if (popup?.isShowing == true || downloadedController.isPopupShowing) {
+        if (popup?.isShowing == true) {
             dismissPopups()
-            return true
-        }
-        if (showingDownloaded && downloadedController.editing) {
-            downloadedController.exitEditing()
             return true
         }
         if (isDetailActive) {
@@ -390,11 +348,7 @@ class LocalLibraryFragment : Fragment() {
             }
             return true
         }
-        if (showingDownloaded && downloadedSearchOpen) {
-            toggleSearch(false)
-            return true
-        }
-        if (!showingDownloaded && model.searchOpen) {
+        if (model.searchOpen) {
             toggleSearch(false)
             return true
         }
@@ -418,7 +372,7 @@ class LocalLibraryFragment : Fragment() {
             adapter = allSongsAdapter
             addOnScrollListener(object : RecyclerView.OnScrollListener() {
                 override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                    if (dy <= 0 || showingDownloaded || model.localTab != LocalMusicTab.ALL || isDetailActive) return
+                    if (dy <= 0 || model.localTab != LocalMusicTab.ALL || isDetailActive) return
                     val last = (layoutManager as LinearLayoutManager).findLastVisibleItemPosition()
                     if (SongListPaging.shouldLoadMore(last, allSongsAdapter.itemCount)) model.loadMore()
                 }
@@ -426,7 +380,7 @@ class LocalLibraryFragment : Fragment() {
         }
         groupAdapters = LocalMusicTab.entries.drop(1).associateWith { tab ->
             LocalMusicGroupAdapter(covers, { group ->
-                if (!showingDownloaded && model.localTab == tab) openGroup(group)
+                if (model.localTab == tab) openGroup(group)
             }, ::showFolderMenu).also { localPages[tab.ordinal].pageRecycler.adapter = it }
         }
         localPager = ViewPager2(requireContext()).apply {
@@ -438,33 +392,6 @@ class LocalLibraryFragment : Fragment() {
         }
         localPager.setCurrentItem(model.localTab.ordinal, false)
         localPager.registerOnPageChangeCallback(localPageCallback)
-    }
-
-    private fun setupPrimaryTabs() = with(binding) {
-        primaryTabs.removeAllViews()
-        val localLabel = addTab(primaryTabs, getString(R.string.local_main_tab_local), primary = true) {
-            if (showingDownloaded) switchPrimaryTab(toDownloaded = false)
-        }
-        val downloadedLabel = addTab(primaryTabs, getString(R.string.local_main_tab_downloaded), primary = true) {
-            if (!showingDownloaded) switchPrimaryTab(toDownloaded = true)
-        }
-        primaryMotion = createTabMotion(primaryTabs, listOf(localLabel, downloadedLabel), primary = true).also {
-            it.setProgress(if (showingDownloaded) 1f else 0f)
-        }
-    }
-
-    private fun switchPrimaryTab(toDownloaded: Boolean) {
-        hideKeyboard()
-        dismissPopups()
-        showingDownloaded = toDownloaded
-        primaryMotion?.animateTo(if (toDownloaded) 1 else 0)
-        if (toDownloaded && isDetailActive) {
-            model.groupKey = null
-            transitionDetailLayer(show = false, animate = false)
-        }
-        downloadedController.setActive(toDownloaded)
-        localPager.isVisible = !toDownloaded
-        renderPage()
     }
 
     private fun installControls() = with(binding) {
@@ -479,21 +406,10 @@ class LocalLibraryFragment : Fragment() {
 
         reconnectPill.setOnClickListener { host.requestReconnect() }
         moreButton.setOnClickListener { showPageMenu() }
-        playAllArea.setOnClickListener {
-            if (showingDownloaded) downloadedController.playAll() else playLocalSong(null)
-        }
-        sortButton.setOnClickListener { anchor ->
-            if (showingDownloaded) downloadedController.showSortPicker(anchor)
-            else sorting.show(anchor) { model.fullOrder(currentGroup()) }
-        }
-        batchButton.setOnClickListener {
-            if (showingDownloaded) downloadedController.enterEditing()
-            else openEditLocalMusic()
-        }
-        searchToggleButton.setOnClickListener {
-            val open = if (showingDownloaded) !downloadedSearchOpen else !model.searchOpen
-            toggleSearch(open)
-        }
+        playAllArea.setOnClickListener { playLocalSong(null) }
+        sortButton.setOnClickListener { anchor -> sorting.show(anchor) { model.fullOrder(currentGroup()) } }
+        batchButton.setOnClickListener { openEditLocalMusic() }
+        searchToggleButton.setOnClickListener { toggleSearch(!model.searchOpen) }
         searchCancelText.setOnClickListener { toggleSearch(false) }
         searchClearButton.setOnClickListener {
             searchInput.text?.clear()
@@ -503,10 +419,7 @@ class LocalLibraryFragment : Fragment() {
             val text = editable?.toString().orEmpty()
             searchClearButton.isVisible = text.isNotEmpty()
             if (renderingSearch) return@doAfterTextChanged
-            if (showingDownloaded) {
-                downloadedSearchQuery = text
-                downloadedController.setSearchQuery(text)
-            } else if (!isDetailActive) {
+            if (!isDetailActive) {
                 model.search = text
                 (localPages[model.localTab.ordinal].pageRecycler.layoutManager as LinearLayoutManager).scrollToPosition(0)
                 showLocalList()
@@ -544,25 +457,20 @@ class LocalLibraryFragment : Fragment() {
     }
 
     private fun renderPage(animateSearch: Boolean = false) = with(binding) {
-        val group = if (showingDownloaded) null else currentGroup()
-        val detail = group != null
-        localPager.isVisible = !showingDownloaded
-        localSubTabsScroll.isVisible = !showingDownloaded
-        if (!showingDownloaded) {
-            syncingPager = true
-            try {
-                if (localPager.currentItem != model.localTab.ordinal) {
-                    localPager.setCurrentItem(model.localTab.ordinal, false)
-                }
-            } finally {
-                syncingPager = false
+        val group = currentGroup()
+        syncingPager = true
+        try {
+            if (localPager.currentItem != model.localTab.ordinal) {
+                localPager.setCurrentItem(model.localTab.ordinal, false)
             }
-            renderSubTabs()
-            showLocalList()
+        } finally {
+            syncingPager = false
         }
+        renderSubTabs()
+        showLocalList()
         renderToolbarAndSearch(animateSearch)
 
-        if (detail && !closingDetail) {
+        if (group != null && !closingDetail) {
             detailTitle.text = groupTitle(group)
             detailGroupInfo.isVisible = true
             renderGroupInfo(group)
@@ -588,48 +496,39 @@ class LocalLibraryFragment : Fragment() {
     }
 
     private fun renderToolbarAndSearch(animateSearch: Boolean) = with(binding) {
-        val showToolbar = showingDownloaded || model.localTab == LocalMusicTab.ALL
-        listToolbar.isVisible = showToolbar && !(showingDownloaded && downloadedController.editing)
+        val showToolbar = model.localTab == LocalMusicTab.ALL
+        listToolbar.isVisible = showToolbar
 
-        val count = if (showingDownloaded) downloadedController.visibleCount else model.allPage.value.rows.size
+        val count = model.allPage.value.rows.size
         toolbarCount.text = getString(R.string.local_music_count, count)
         playAllArea.isEnabled = count > 0
         playAllArea.alpha = if (count > 0) 1f else 0.45f
 
-        val batchEnabled = if (showingDownloaded) downloadedController.totalAvailableCount > 0 else model.allLibraryAvailable
+        val batchEnabled = model.allLibraryAvailable
         batchButton.isEnabled = batchEnabled
         batchButton.alpha = if (batchEnabled) 1f else 0.42f
 
-        val searchOpen = if (showingDownloaded) downloadedSearchOpen else (!isDetailActive && showToolbar && model.searchOpen)
-        val searchQuery = if (showingDownloaded) downloadedSearchQuery else model.search
-        searchInput.setHint(
-            if (showingDownloaded) R.string.local_main_downloaded_search_hint else R.string.local_music_search_hint,
-        )
+        val searchOpen = !isDetailActive && showToolbar && model.searchOpen
+        val searchQuery = model.search
         searchToggleButton.imageTintList = ColorStateList.valueOf(
             requireContext().getColor(if (searchOpen) R.color.search_brand else R.color.search_text_secondary),
         )
-        val sortActive = if (showingDownloaded) {
-            downloadedController.sortMode != LocalDownloadedSortMode.DEFAULT
-        } else {
-            model.sort.mode != LibrarySortMode.DEFAULT
-        }
+        val sortActive = model.sort.mode != LibrarySortMode.DEFAULT
         sortButton.imageTintList = ColorStateList.valueOf(
             requireContext().getColor(if (sortActive) R.color.search_brand else R.color.search_text_secondary),
         )
 
-        val showInlineSearch = showToolbar && searchOpen && !(showingDownloaded && downloadedController.editing)
-        mainSearchMotion.show(showInlineSearch, animateSearch && !isDetailActive)
-        if (showInlineSearch && searchInput.text.toString() != searchQuery) {
+        mainSearchMotion.show(searchOpen, animateSearch && !isDetailActive)
+        if (searchOpen && searchInput.text.toString() != searchQuery) {
             renderingSearch = true
             searchInput.setText(searchQuery)
             searchInput.setSelection(searchInput.length())
             renderingSearch = false
         }
-        searchClearButton.isVisible = showInlineSearch && searchQuery.isNotEmpty()
+        searchClearButton.isVisible = searchOpen && searchQuery.isNotEmpty()
     }
 
     private fun renderSubTabs() = with(binding) {
-        if (showingDownloaded) return
         val counts = LocalMusicTab.entries.map { tab ->
             if (tab == LocalMusicTab.ALL) model.total.value
             else model.library.value.groups(tab).size.takeIf { model.groupsReady }
@@ -645,11 +544,11 @@ class LocalLibraryFragment : Fragment() {
                 R.string.local_music_tab_folders,
             )
             val labels = LocalMusicTab.entries.mapIndexed { index, _ ->
-                addTab(localSubTabs, getString(titles[index]), primary = false, count = counts[index]) {
+                addTab(localSubTabs, getString(titles[index]), count = counts[index]) {
                     localPager.setCurrentItem(index, true)
                 }
             }
-            subMotion = createTabMotion(localSubTabs, labels, primary = false).also {
+            subMotion = createTabMotion(localSubTabs, labels).also {
                 it.setProgress(model.localTab.ordinal.toFloat())
             }
             subSignature = signature
@@ -659,7 +558,7 @@ class LocalLibraryFragment : Fragment() {
     }
 
     private fun showLocalList() {
-        if (_binding == null || showingDownloaded) return
+        if (_binding == null) return
         model.ensureAllPage()
         model.ensureGroups()
         val library = model.library.value
@@ -705,7 +604,7 @@ class LocalLibraryFragment : Fragment() {
     }
 
     private fun updateLocalEmptyAndLoading() {
-        if (_binding == null || showingDownloaded) return
+        if (_binding == null) return
         val loading = model.loading.value && !model.groupsReady
         localPages.forEachIndexed { index, page ->
             val tab = LocalMusicTab.entries[index]
@@ -859,25 +758,14 @@ class LocalLibraryFragment : Fragment() {
     }
 
     private fun toggleSearch(open: Boolean) {
-        if (showingDownloaded) {
-            downloadedSearchOpen = open
-            if (!open) {
-                downloadedSearchQuery = ""
-                downloadedController.setSearchQuery("")
-                hideKeyboard()
-            }
-            renderToolbarAndSearch(animateSearch = true)
-            if (open) PmImeActions.showPost(binding.searchInput)
-        } else {
-            model.searchOpen = open
-            if (!open) {
-                model.search = ""
-                hideKeyboard()
-            }
-            renderPage(animateSearch = true)
-            if (open) {
-                PmImeActions.showPost(if (isDetailActive) binding.detailSearchInput else binding.searchInput)
-            }
+        model.searchOpen = open
+        if (!open) {
+            model.search = ""
+            hideKeyboard()
+        }
+        renderPage(animateSearch = true)
+        if (open) {
+            PmImeActions.showPost(if (isDetailActive) binding.detailSearchInput else binding.searchInput)
         }
     }
 
@@ -890,7 +778,7 @@ class LocalLibraryFragment : Fragment() {
                 launchScan()
             },
             PmAnchoredMenuItem(getString(R.string.local_music_edit_list), iconRes = R.drawable.ic_edit_24) {
-                if (showingDownloaded) downloadedController.enterEditing() else openEditLocalMusic()
+                openEditLocalMusic()
             },
         )
         popup = PmAnchoredMenu.show(binding.moreButton, items)
@@ -1034,6 +922,7 @@ class LocalLibraryFragment : Fragment() {
             if (!isAdded || page != pageKey()) return@launch
             if (index < 0) {
                 PmMessage.warning(this@LocalLibraryFragment, R.string.local_music_track_unavailable)
+                model.refreshDownloads()
                 return@launch
             }
             val selected = tracks[index]
@@ -1050,7 +939,6 @@ class LocalLibraryFragment : Fragment() {
         if (_binding == null) return
         binding.detailRecycler.updatePadding(bottom = bottomInsetPx)
         if (::localPages.isInitialized) localPages.forEach { it.pageRecycler.updatePadding(bottom = bottomInsetPx) }
-        if (::downloadedController.isInitialized) downloadedController.applyBottomPadding(bottomInsetPx)
     }
 
     private fun currentGroup(): LocalMusicGroup? =
@@ -1075,15 +963,15 @@ class LocalLibraryFragment : Fragment() {
         if (target != null) PmImeActions.hide(target, clearFocus = true)
     }
 
-    private fun createTabMotion(parent: LinearLayout, labels: List<TextView>, primary: Boolean) =
+    private fun createTabMotion(parent: LinearLayout, labels: List<TextView>) =
         PmAnimatedTextTabs(
             parent,
             labels.map { it.parent as View },
             labels,
             requireContext().getColor(R.color.search_text_primary),
             requireContext().getColor(R.color.search_text_secondary),
-            if (primary) 16.5f / 20f else 14f / 15f,
-            dp(if (primary) 20 else 16),
+            14f / 15f,
+            dp(16),
             dp(3),
             dp(3),
             GradientDrawable(
@@ -1096,12 +984,11 @@ class LocalLibraryFragment : Fragment() {
     private fun addTab(
         parent: LinearLayout,
         title: String,
-        primary: Boolean,
         count: Int? = null,
         onSelect: () -> Unit,
     ): TextView {
         val container = FrameLayout(requireContext()).apply {
-            minimumWidth = dp(if (primary) 52 else 48)
+            minimumWidth = dp(48)
             isFocusable = true
             isClickable = true
             setOnClickListener { onSelect() }
@@ -1109,10 +996,10 @@ class LocalLibraryFragment : Fragment() {
         }
         val label = TextView(requireContext()).apply {
             gravity = Gravity.CENTER
-            textSize = if (primary) 20f else 15f
+            textSize = 15f
             setTypeface(Typeface.DEFAULT, Typeface.BOLD)
             setTextColor(requireContext().getColor(R.color.search_text_primary))
-            setPadding(dp(if (primary) 5 else 9), 0, dp(if (primary) 5 else 9), dp(4))
+            setPadding(dp(9), 0, dp(9), dp(4))
             text = if (count == null) title else SpannableString(title + getString(R.string.local_music_count, count)).apply {
                 setSpan(RelativeSizeSpan(0.73f), title.length, length, 0)
                 setSpan(ForegroundColorSpan(requireContext().getColor(R.color.search_text_secondary)), title.length, length, 0)
@@ -1121,14 +1008,13 @@ class LocalLibraryFragment : Fragment() {
         label.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
         label.minWidth = label.measuredWidth
         container.addView(label, FrameLayout.LayoutParams(-2, -1, Gravity.CENTER))
-        parent.addView(container, LinearLayout.LayoutParams(-2, -1).apply { if (primary) marginEnd = dp(8) })
+        parent.addView(container, LinearLayout.LayoutParams(-2, -1))
         return label
     }
 
     private fun dp(value: Int): Int = (resources.displayMetrics.density * value + 0.5f).toInt()
 
     private companion object {
-        const val STATE_SHOWING_DOWNLOADED = "local_lib_showing_downloaded"
         const val STATE_REAUTHORIZE = "local_lib_reauthorize"
     }
 }

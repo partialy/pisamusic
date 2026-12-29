@@ -216,6 +216,11 @@
 - PlayerEngine 仅在现有 PlaybackIntentForwardingPlayer 外包装 BluetoothLyricSessionPlayer，使用原 Timeline、Tracks 和当前元数据进行 Session 视图覆盖，禁止为歌词修改真实 MediaItem、缓存键、播放队列或重建 Session。切歌、失去明确蓝牙路由、关闭时恢复原始元数据；旧系统不能确认路由则保守停止。
 - 设备 ID 仅本机保存，排除 Android 备份和迁移，不记录 MAC 或每句歌词。普通行更新默认 500ms 限频、边界调度；LRC 不猜测间奏。诊断明确仅确认媒体会话输出，实际车机必须手工验收。见 [实施计划](../docs/player/2026-12-10-bluetooth-lyric-v1-plan.md)。
 
+## 在线歌曲优先使用本机文件
+
+- `OfflineSongIndex` 通过完成下载记录和有效 `pm-info` 建立原曲关联，`MediaItemFactory` 优先选择可读本机副本，`SongListItemBinder` 在歌手名前展示下载图标。遇到文件缺失、不可读或读取失败时回到缓存和在线流程。
+- 已关联副本通过本地文件引用及现有读锁参与播放和删除保护。歌曲原身份继续用于队列和歌词，手动音质与一起听遵循原播放规则。
+
 ## 播放物理缓存优先 V2（2026-12-11）
 - `MediaItemFactory` 通过 `PlaybackCacheFirstSelector` 在换源/取链前检查原源当前音质完整物理缓存，再检查同源实际音质与允许的历史换源映射；仅自动音质允许查询旧版同源音质目录，不以试听缓存替代整曲。`PlayerEngine` 激活已准备的队列媒体项时仅做本地缓存复核，未命中保留当前有效 MediaItem。强制原源、一起听、排除候选、音质授权、路由指纹及音源能力继续生效。完整性由 Media3 Span 实时复核，部分/丢失缓存不作为完整命中。
 - 本地库 v29 新增 `playback_cache_aliases`，保存请求缓存键和实际物理键，不保存 URL，不依赖换源匹配 TTL；每个请求键最多 32 条历史映射，物理目录删除触发映射清理。旧索引不搬迁、不删除；无法还原的历史换源映射仍沿用现有匹配缓存及正常网络回退。路由变化不绕过原资源身份校验。

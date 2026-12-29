@@ -314,6 +314,14 @@ private class PlaybackRoutingDataSource(
                 if (cn.partialy.pm.download.task.UriRepairJournal.hasUnresolved(context, reference)) {
                     throw IOException("文件修复尚未恢复")
                 }
+                val expectedSignature = dataSpec.key
+                    ?.takeIf { it.startsWith(cn.partialy.pm.localmedia.OfflineSongFile.MEDIA_KEY_PREFIX) }
+                    ?.removePrefix(cn.partialy.pm.localmedia.OfflineSongFile.MEDIA_KEY_PREFIX)
+                    ?.takeIf(String::isNotBlank)
+                if (expectedSignature != null &&
+                    cn.partialy.pm.localmedia.LocalFileSignature.reference(context, reference) != expectedSignature) {
+                    throw IOException("本地音频文件已变化")
+                }
             }
                         val delegate = when{
                 uri.scheme==cn.partialy.pm.customsource.security.CustomPlaybackHandles.SCHEME -> cn.partialy.pm.customsource.security.CustomPlaybackDataSource()

@@ -5,6 +5,7 @@ import android.net.Uri
 import android.system.Os
 import android.system.StructStat
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.fromCanonicalSourceOrNull
 import java.io.File
 import java.util.Locale
 
@@ -25,11 +26,11 @@ data class LocalSourceTag(
     companion object {
         fun parse(raw: String?, checkedAt: Long = 0, signature: String? = null): LocalSourceTag {
             if (raw == null) return LocalSourceTag(LocalSourceTagState.ABSENT, checkedAt = checkedAt, signature = signature)
-            val type = raw.substringBefore(':').trim().uppercase(Locale.ROOT).let { name ->
-                SongType.entries.firstOrNull { it.name == name && it != SongType.LOCAL }
-            }
+            val sourceName = raw.substringBefore(':').trim()
+            val type = SongType.fromCanonicalSourceOrNull(sourceName)
+                ?: SongType.entries.firstOrNull { it.name == sourceName.uppercase(Locale.ROOT) }
             val id = raw.substringAfter(':', "").trim()
-            if (type == null || id.isEmpty() || id.length > 1024 || id.any { it.isISOControl() }) {
+            if (type == null || type == SongType.LOCAL || id.isEmpty() || id.length > 1024 || id.any { it.isISOControl() }) {
                 return LocalSourceTag(LocalSourceTagState.INVALID, checkedAt = checkedAt, signature = signature)
             }
             return LocalSourceTag(LocalSourceTagState.PRESENT, type, id, checkedAt, signature)
