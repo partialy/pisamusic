@@ -50,4 +50,18 @@ class SongCoverUrlTest {
             SongCoverUrl.getRemoteCover("wy", "https://example.com/cover.jpg?foo=bar&param=200y200", SongCoverUrl.SIZE_PLAYER),
         )
     }
+
+    @Test
+    fun localCoverUrlRoundTripAndNeverLeaksAsRemoteUrl() {
+        val ref = "content://media/external/audio/media/42?foo=1&bar=2"
+        val localUri = SongCoverUrl.buildLocalCoverUrl(ref, version = 3L)
+        assertEquals(true, SongCoverUrl.isLocalCoverUrl(localUri))
+        assertEquals(ref, SongCoverUrl.parseLocalCoverReference(localUri))
+        assertEquals("", SongCoverUrl.getRawRemoteCover(localUri))
+
+        val song = cn.partialy.pm.model.SongInfo(ref, SongType.LOCAL, "歌名", "歌手", "")
+        val resolved = SongCoverUrl.getSongCover(song, SongCoverUrl.SIZE_SMALL)
+        assertEquals(true, SongCoverUrl.isLocalCoverUrl(resolved))
+        assertEquals(ref, SongCoverUrl.parseLocalCoverReference(resolved))
+    }
 }

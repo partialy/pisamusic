@@ -27,6 +27,17 @@ class DownloadedMusicCatalog @Inject constructor(
         tasks.filter { it.status == DownloadTaskStatus.COMPLETED }
     }.distinctUntilChanged()
 
+    internal fun currentTaskSnapshot() = repository.currentTaskSnapshot()
+
+    internal fun currentCompletedSignature(): List<Pair<String, String?>>? {
+        val tasks = repository.currentTaskSnapshot() ?: return null
+        return tasks.asSequence()
+            .filter { it.status == DownloadTaskStatus.COMPLETED && it.finalReference != null }
+            .sortedBy { it.createdAt }
+            .map { it.id to it.finalReference }
+            .toList()
+    }
+
     internal suspend fun completedTasks(taskIds: Set<String>? = null): List<DownloadTask> {
         repository.awaitTaskSnapshot()
         return repository.tasks.value.filter { task ->
