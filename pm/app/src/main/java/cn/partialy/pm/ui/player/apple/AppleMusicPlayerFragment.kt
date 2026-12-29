@@ -2615,10 +2615,13 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         val b = _binding ?: return
         morphActive = morphing
         if (morphing) {
+            // 形变期间放开根背景，由 playerMorphBackdrop 与背景图层统一淡出以露出下层真玻璃
+            b.applePlayerRoot.setBackgroundColor(Color.TRANSPARENT)
             cancelPureLyricsTimer()
             cancelProgressFrame()
             if (::backgroundController.isInitialized) backgroundController.onStop()
         } else {
+            b.applePlayerRoot.setBackgroundColor(0xFF0B0C10.toInt())
             coverGalleryController?.setMorphState(morphing = false, sideReveal = 1f, centerReflectionAlpha = 1f)
             b.coverGalleryPager?.translationY = 0f
             b.topGrabberContainer.translationY = 0f

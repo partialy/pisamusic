@@ -269,4 +269,30 @@ class PlayerJellySpringMathTest {
         assertEquals(-0.5f, PlayerJellySpringMath.velocityToProgressVelocity(500f, 1000f), 0.001f)
         assertEquals(0f, PlayerJellySpringMath.velocityToProgressVelocity(0f, 1000f), 0.001f)
     }
+
+    @Test
+    fun `live glass backdrop fades player background smoothly down to zero`() {
+        fun sample(c: Float) = PlayerJellySpringMath.evaluateMorphFrame(
+            progress = 1f - c,
+            fullRect = fullRect,
+            miniRect = miniRect,
+            screenCornerRadiusPx = 56f,
+            miniCornerRadiusPx = 37.5f,
+            miniSurfaceAlphaFraction = 0.75f,
+            useLiveGlassBackdrop = true,
+        )
+
+        val high = sample(0.50f)
+        assertEquals(0f, high.dockProgress, 0.001f)
+        assertEquals(1f, high.playerBackgroundAlpha, 0.001f)
+
+        val mid = sample(0.92f)
+        assertTrue("Expected dockProgress in transition range, got ${mid.dockProgress}", mid.dockProgress in 0.1f..0.95f)
+        assertEquals(1f - mid.surfaceBlend, mid.playerBackgroundAlpha, 0.001f)
+
+        val end = sample(1.0f)
+        assertEquals(1f, end.dockProgress, 0.001f)
+        assertEquals(1f, end.surfaceBlend, 0.001f)
+        assertEquals(0f, end.playerBackgroundAlpha, 0.001f)
+    }
 }

@@ -22,6 +22,12 @@
         android:clipChildren="true"
         android:clipToPadding="false">
 
+        <cn.partialy.pm.ui.widget.PmFeatheredGlassView
+            android:id="@+id/playerMorphGlassSurface"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:visibility="gone" />
+
         <View
             android:id="@+id/playerMorphBackdrop"
             android:layout_width="match_parent"

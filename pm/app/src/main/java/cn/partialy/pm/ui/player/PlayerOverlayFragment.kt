@@ -170,6 +170,7 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
                 morphContainer = binding.playerMorphContainer,
                 backdropView = binding.playerMorphBackdrop,
                 contentView = binding.playerChildContainer,
+                morphGlassSurface = binding.playerMorphGlassSurface,
                 miniSurfaceView = binding.playerMorphMiniSurface,
                 miniControlsView = binding.playerMorphMiniControls,
                 titleGroup = binding.playerMorphTitleGroup,
@@ -189,7 +190,17 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
                 onApplyMorphFrame = { frame, coverDeltaY, titleDeltaY ->
                     activeChildFragment()?.applyMorphFrame(frame, coverDeltaY, titleDeltaY)
                 },
-                onMorphActiveChanged = { morphing -> activeChildFragment()?.onMorphStateChanged(morphing) },
+                onMorphActiveChanged = { morphing ->
+                    val style = SettingsPrefs.getPlayerInterfaceStyle(requireContext())
+                    binding.playerChildContainer.setBackgroundColor(
+                        if (morphing || style == SettingsPrefs.PlayerInterfaceStyle.AppleMusic) {
+                            Color.TRANSPARENT
+                        } else {
+                            Color.BLACK
+                        },
+                    )
+                    activeChildFragment()?.onMorphStateChanged(morphing)
+                },
                 onSystemBarsDarkChanged = { dark -> applyPlayerSystemBars(dark) },
             )
             jellyController = controller
@@ -537,7 +548,11 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
         if (!isAdded || _binding == null) return false
         val desired = SettingsPrefs.getPlayerInterfaceStyle(requireContext())
         binding.playerChildContainer.setBackgroundColor(
-            if (desired == SettingsPrefs.PlayerInterfaceStyle.AppleMusic) Color.TRANSPARENT else Color.BLACK,
+            if (desired == SettingsPrefs.PlayerInterfaceStyle.AppleMusic || jellyController?.isAnimating == true) {
+                Color.TRANSPARENT
+            } else {
+                Color.BLACK
+            },
         )
         val existing = childFragmentManager.findFragmentById(R.id.playerChildContainer)
         val expectedClass = when (desired) {

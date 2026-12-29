@@ -26,6 +26,7 @@ import androidx.core.graphics.ColorUtils
 import cn.partialy.pm.R
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.ui.widget.MiniPlayerCardView
+import cn.partialy.pm.ui.widget.PmFeatheredGlassView
 import cn.partialy.pm.ui.widget.PmFloatingBottomNavView
 import java.lang.ref.WeakReference
 import kotlin.math.abs
@@ -44,6 +45,7 @@ internal class PlayerJellyTransitionController(
     private val morphContainer: View,
     private val backdropView: View,
     private val contentView: View,
+    private val morphGlassSurface: PmFeatheredGlassView,
     private val miniSurfaceView: View,
     private val miniControlsView: ImageView,
     private val titleGroup: ViewGroup,
@@ -540,16 +542,40 @@ internal class PlayerJellyTransitionController(
         backdropView.alpha = 1f
         backdropView.visibility = View.VISIBLE
 
-        miniSurfaceDrawable.setColor(anchor.miniSurfaceColor)
-        if (anchor.miniSurfaceStrokeColor != 0) {
-            miniSurfaceDrawable.setStroke(
-                (1f * density).roundToInt().coerceAtLeast(1),
-                anchor.miniSurfaceStrokeColor,
+        val liveGlassSource = anchor.glassSourceView
+        if (anchor.useLiveGlassBackdrop && liveGlassSource != null) {
+            miniSurfaceView.visibility = View.GONE
+            val initW = anchor.containerBounds.width.roundToInt().coerceAtLeast(1)
+            val initH = anchor.containerBounds.height.roundToInt().coerceAtLeast(1)
+            morphGlassSurface.layoutParams?.let { lp ->
+                lp.width = initW
+                lp.height = initH
+            }
+            morphGlassSurface.measure(
+                View.MeasureSpec.makeMeasureSpec(initW, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(initH, View.MeasureSpec.EXACTLY),
             )
+            morphGlassSurface.layout(0, 0, initW, initH)
+            morphGlassSurface.sampleAtVisualPosition = true
+            morphGlassSurface.syncMaterialFrom(liveGlassSource)
+            morphGlassSurface.glassProgress = 1f
+            morphGlassSurface.alpha = 1f
+            // 使用 INVISIBLE 避免后续切到 VISIBLE 时触发父容器重排清零尺寸
+            morphGlassSurface.visibility = View.INVISIBLE
         } else {
-            miniSurfaceDrawable.setStroke(0, Color.TRANSPARENT)
+            morphGlassSurface.visibility = View.GONE
+            morphGlassSurface.bindBackdropSource(null, null)
+            miniSurfaceDrawable.setColor(anchor.miniSurfaceColor)
+            if (anchor.miniSurfaceStrokeColor != 0) {
+                miniSurfaceDrawable.setStroke(
+                    (1f * density).roundToInt().coerceAtLeast(1),
+                    anchor.miniSurfaceStrokeColor,
+                )
+            } else {
+                miniSurfaceDrawable.setStroke(0, Color.TRANSPARENT)
+            }
+            miniSurfaceView.visibility = View.VISIBLE
         }
-        miniSurfaceView.visibility = View.VISIBLE
 
         configureMiniControlsLayer(anchor)
         configureVinylRingLayer(anchor)
@@ -744,6 +770,7 @@ internal class PlayerJellyTransitionController(
             widthBreathScale = inertiaSnap.widthBreathScale,
             coverInertiaOffsetYPx = inertiaSnap.coverOffsetYPx,
             titleInertiaOffsetYPx = inertiaSnap.titleOffsetYPx,
+            useLiveGlassBackdrop = anchor.useLiveGlassBackdrop,
         )
 
         // 1. 独占渲染容器：alpha 恒为 1f；展开起步直接承接实际按压缩放并顺滑抬起。
@@ -760,10 +787,39 @@ internal class PlayerJellyTransitionController(
         morphContainer.clipToOutline = true
         morphContainer.invalidateOutline()
 
-        // 3. 单一连续表面混合：玩家背景在实底迷你模式下保持不透明，仅在玻璃/水波尾段让出透明度。
+        // 3. 单一连续表面混合：实时玻璃模式下背景平滑淡出露出下层真玻璃，实底模式维持纯色混合。
         backdropView.alpha = frame.playerBackgroundAlpha
-        miniSurfaceDrawable.cornerRadius = frame.cardCornerRadiusPx
-        miniSurfaceView.alpha = frame.surfaceBlend
+        if (anchor.useLiveGlassBackdrop) {
+            miniSurfaceView.visibility = View.GONE
+            if (frame.dockProgress > 0.005f) {
+                val targetW = frame.cardBounds.width.roundToInt().coerceAtLeast(1)
+                val targetH = frame.cardBounds.height.roundToInt().coerceAtLeast(1)
+                if (morphGlassSurface.visibility != View.VISIBLE) {
+                    morphGlassSurface.visibility = View.VISIBLE
+                }
+                morphGlassSurface.layoutParams?.let { lp ->
+                    lp.width = targetW
+                    lp.height = targetH
+                }
+                if (morphGlassSurface.width != targetW || morphGlassSurface.height != targetH) {
+                    morphGlassSurface.measure(
+                        View.MeasureSpec.makeMeasureSpec(targetW, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(targetH, View.MeasureSpec.EXACTLY),
+                    )
+                    morphGlassSurface.layout(0, 0, targetW, targetH)
+                }
+                morphGlassSurface.translationX = frame.cardBounds.left
+                morphGlassSurface.translationY = frame.cardBounds.top
+                morphGlassSurface.samplingVisualScale = frame.pressLiftScale
+                morphGlassSurface.liquidCornerRadiusPx = frame.cardCornerRadiusPx
+                morphGlassSurface.notifyBackdropChanged()
+            } else if (morphGlassSurface.visibility != View.INVISIBLE) {
+                morphGlassSurface.visibility = View.INVISIBLE
+            }
+        } else {
+            miniSurfaceDrawable.cornerRadius = frame.cardCornerRadiusPx
+            miniSurfaceView.alpha = frame.surfaceBlend
+        }
 
         // 4. 播放页主体整体下沉与分段退场。
         val coverDeltaY = if (frame.coverBounds != null && target?.coverBounds != null) {
@@ -898,6 +954,12 @@ internal class PlayerJellyTransitionController(
         backdropView.alpha = 0f
         backdropView.visibility = View.GONE
 
+        morphGlassSurface.visibility = View.GONE
+        morphGlassSurface.translationX = 0f
+        morphGlassSurface.translationY = 0f
+        morphGlassSurface.samplingVisualScale = 1f
+        morphGlassSurface.bindBackdropSource(null, null)
+
         miniSurfaceView.alpha = 0f
         miniSurfaceView.visibility = View.GONE
 
@@ -975,6 +1037,11 @@ internal class PlayerJellyTransitionController(
         activeAnchorRef = null
         anchor.alpha = 1f
         anchor.visibility = View.VISIBLE
+        if (anchor is MiniPlayerCardView) {
+            anchor.findViewById<PmFeatheredGlassView>(R.id.miniPlayerGlassView)
+                ?.takeIf { it.visibility == View.VISIBLE }
+                ?.notifyBackdropChanged()
+        }
     }
 
     private fun hideTargetViews(target: PlayerTargetSnapshot?) {
@@ -1142,6 +1209,9 @@ internal class PlayerJellyTransitionController(
             4f * density
         }
 
+        val miniGlass = card.findViewById<PmFeatheredGlassView>(R.id.miniPlayerGlassView)
+            ?.takeIf { it.visibility == View.VISIBLE && it.frostedGlassEnabled }
+        val useLiveGlass = miniGlass != null
         val (surfaceColor, surfaceAlphaFraction) = resolveMiniSurfaceColor(card)
         val isNight = (overlayRoot.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
@@ -1182,6 +1252,8 @@ internal class PlayerJellyTransitionController(
             controlsTopLocalY = controlsCapture?.topLocalY ?: 0f,
             controlsGapToTitlePx = controlsGapToTitlePx,
             controlsBitmap = controlsCapture?.bitmap,
+            glassSourceView = miniGlass,
+            useLiveGlassBackdrop = useLiveGlass,
         )
     }
 

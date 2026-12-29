@@ -238,6 +238,7 @@ internal object PlayerJellySpringMath {
         widthBreathScale: Float = 1f,
         coverInertiaOffsetYPx: Float = 0f,
         titleInertiaOffsetYPx: Float = 0f,
+        useLiveGlassBackdrop: Boolean = false,
     ): MorphFrame {
         val p = progress.coerceIn(0f, 1f)
         val c = 1f - p
@@ -391,12 +392,13 @@ internal object PlayerJellySpringMath {
             artistSuffixAlpha = 0f
         }
 
-        // 单一连续表面混合：由 d 驱动，彻底消除灰白多叠层漂白。
+        // 单一连续表面混合：由 d 驱动，实时玻璃模式下背景平滑淡出至 0 以露出下层真玻璃。
         val surfaceBlend = smoothStep(range(d, 0.12f, 0.92f))
-        val playerBackgroundAlpha = if (miniSurfaceAlphaFraction < 0.99f) {
-            1f - smoothStep(range(d, 0.80f, 1.0f)) * (1f - miniSurfaceAlphaFraction.coerceIn(0f, 1f))
-        } else {
-            1f
+        val playerBackgroundAlpha = when {
+            useLiveGlassBackdrop -> 1f - surfaceBlend
+            miniSurfaceAlphaFraction < 0.99f ->
+                1f - smoothStep(range(d, 0.80f, 1.0f)) * (1f - miniSurfaceAlphaFraction.coerceIn(0f, 1f))
+            else -> 1f
         }
 
         // 分层退场曲线（大封面与歌词主体保持紧凑退场，不与单行标题穿插）。
