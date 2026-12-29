@@ -28,9 +28,9 @@ enum MockHomeRecommendationData {
     ]
 
     static let playlistDefinitions: [MockMusicCatalogData.PlaylistDefinition] = [
-        ("rainy", "雨天与咖啡馆", "为下雨的午后准备的轻柔旋律", "HomeRadarFeature", ["mock-10", "mock-17", "mock-22", "mock-14"], 83_600),
-        ("mountain", "远山与微风", "听见山野的宁静", "DefaultTrackCover", ["mock-09", "mock-15", "mock-21", "mock-26"], 54_200),
-        ("seaside", "夏日海边散步", "沿着橙色海岸线慢慢走", "HomeCloudFeature", ["mock-11", "mock-18", "mock-23", "mock-28"], 106_000),
+        ("rainy", "雨天与咖啡馆", "为下雨的午后准备的轻柔旋律", "HomeRadarFeature", ["mock-10", "mock-17", "mock-22", "mock-14", "mock-03", "mock-04", "mock-06", "mock-09", "mock-13", "mock-16", "mock-19", "mock-20", "mock-24", "mock-25", "mock-27", "mock-29"], 83_600),
+        ("mountain", "远山与微风", "听见山野的宁静", "DefaultTrackCover", ["mock-09", "mock-15", "mock-21", "mock-26", "mock-01", "mock-02", "mock-04", "mock-07", "mock-12", "mock-19", "mock-25", "mock-27", "mock-30", "mock-22", "mock-23", "mock-08"], 54_200),
+        ("seaside", "夏日海边散步", "沿着橙色海岸线慢慢走", "HomeCloudFeature", ["mock-11", "mock-18", "mock-23", "mock-28", "mock-01", "mock-02", "mock-06", "mock-08", "mock-12", "mock-25", "mock-26", "mock-27", "mock-30", "mock-09", "mock-07", "mock-21"], 106_000),
         ("midnight", "凌晨不眠电台", "陪你穿过安静的夜晚", "MineHeader", ["mock-20", "mock-24", "mock-29", "mock-16"], 192_000),
         ("slow", "不赶时间的周末", "把日子过得慢一点", "FavoritesCover", ["mock-12", "mock-19", "mock-25", "mock-08"], 63_100),
         ("letters", "未寄出的信", "藏在旧照片里的心事", "DefaultPlaylistCover", ["mock-13", "mock-19", "mock-16", "mock-03"], 29_800),

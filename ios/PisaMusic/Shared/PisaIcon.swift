@@ -53,6 +53,8 @@ struct PisaIcon: View {
         "ellipsis.vertical": "ic_more_actions_24",
         "xmark.circle.fill": "ic_close_24dp",
         "checkmark": "ic_check_24",
+        "arrow.up.arrow.down": "ic_sort_24",
+        "checklist": "ic_list_check_24",
         "trash": "ic_delete_24",
         "play.fill": "ic_play_24",
         "play.circle": "ic_play_circle_24",

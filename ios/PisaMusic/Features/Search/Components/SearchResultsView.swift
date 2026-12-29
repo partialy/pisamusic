@@ -12,7 +12,7 @@ struct SearchResultsView: View {
                     noResults
                 } else {
                     ForEach(results.tracks) { track in
-                        SearchTrackRow(track: track, queue: results.tracks)
+                        CompactTrackRow(track: track, queue: results.tracks)
                     }
                 }
             case .artists:

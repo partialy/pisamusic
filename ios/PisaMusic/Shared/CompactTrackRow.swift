@@ -1,8 +1,9 @@
 import SwiftUI
 
-struct SearchTrackRow: View {
+struct CompactTrackRow: View {
     let track: TrackSummary
     let queue: [TrackSummary]
+    var selection: Binding<Bool>? = nil
     @Environment(PlaybackStore.self) private var playback
 
     private var isCurrent: Bool { playback.currentTrack?.id == track.id }
@@ -10,9 +11,20 @@ struct SearchTrackRow: View {
     var body: some View {
         HStack(spacing: 3) {
             Button {
-                playback.play(track, queue: queue)
+                if let selection {
+                    selection.wrappedValue.toggle()
+                } else {
+                    playback.play(track, queue: queue)
+                }
             } label: {
                 HStack(spacing: 10) {
+                    if let selection {
+                        Image(systemName: selection.wrappedValue ? "checkmark.circle.fill" : "circle")
+                            .font(.title3)
+                            .foregroundStyle(selection.wrappedValue ? PisaTheme.brand : PisaTheme.tertiary)
+                            .frame(width: 26)
+                            .contentTransition(.symbolEffect(.replace))
+                    }
                     MusicArtworkView(asset: track.artwork, cornerRadius: 7)
                         .frame(width: 40, height: 40)
                         .overlay {
@@ -31,7 +43,7 @@ struct SearchTrackRow: View {
                             .lineLimit(1)
                         HStack(spacing: 5) {
                             if let source = track.sourceTag {
-                                SearchSourceBadge(text: source)
+                                TrackSourceBadge(text: source)
                             }
                             Text(track.artist)
                                 .font(.caption)
@@ -45,9 +57,12 @@ struct SearchTrackRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityAddTraits(selection?.wrappedValue == true ? .isSelected : [])
 
-            TrackFavoriteButton(track: track)
-            TrackRowMenu(track: track, queue: queue, symbol: "ellipsis.vertical")
+            if selection == nil {
+                TrackFavoriteButton(track: track)
+                TrackRowMenu(track: track, queue: queue, symbol: "ellipsis.vertical")
+            }
         }
     }
 }

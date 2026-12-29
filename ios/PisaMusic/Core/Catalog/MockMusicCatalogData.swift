@@ -13,9 +13,9 @@ enum MockMusicCatalogData {
     ] + MockHomeRecommendationData.tracks
 
     static let playlistDefinitions: [PlaylistDefinition] = [
-        ("heart", "收藏心情", "温暖治愈的旋律合集", "FavoritesCover", ["mock-03", "mock-04", "mock-06"], 128_000),
-        ("morning", "晨间出发", "轻快明亮的一天", "HomeCloudFeature", ["mock-01", "mock-02", "mock-08"], 76_500),
-        ("night", "夜幕电台", "适合放空的深夜歌单", "HomeRadarFeature", ["mock-05", "mock-03", "mock-07"], 93_200),
+        ("heart", "收藏心情", "温暖治愈的旋律合集", "FavoritesCover", ["mock-03", "mock-04", "mock-06", "mock-12", "mock-13", "mock-16", "mock-19", "mock-21", "mock-24", "mock-25", "mock-27", "mock-29", "mock-30", "mock-10", "mock-17", "mock-22"], 128_000),
+        ("morning", "晨间出发", "轻快明亮的一天", "HomeCloudFeature", ["mock-01", "mock-02", "mock-08", "mock-09", "mock-11", "mock-12", "mock-15", "mock-21", "mock-23", "mock-25", "mock-26", "mock-28", "mock-30", "mock-07", "mock-18"], 76_500),
+        ("night", "夜幕电台", "适合放空的深夜歌单", "HomeRadarFeature", ["mock-05", "mock-03", "mock-07", "mock-10", "mock-13", "mock-14", "mock-16", "mock-17", "mock-20", "mock-22", "mock-24", "mock-27", "mock-29", "mock-06", "mock-04"], 93_200),
         ("focus", "专注时光", "保持清晰节奏的背景乐", "DefaultPlaylistCover", ["mock-07", "mock-04", "mock-02"], 48_900),
         ("weekend", "周末出行", "随手播放的公路旋律", "HomeRadarFeature", ["mock-08", "mock-06", "mock-01"], 62_400),
         ("cloud", "云端收藏", "模拟云盘里的常听曲目", "HomeCloudFeature", ["mock-05", "mock-02", "mock-04"], 18_600),

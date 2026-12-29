@@ -3,7 +3,7 @@ import Foundation
 
 /// 虚拟机可直接启动指定页面，便于抓取 UI 预览。
 enum PreviewLaunchTarget: String {
-    case library, search, searchResults, player, radio, discover, settings
+    case library, search, searchResults, player, radio, discover, settings, playlist
 
     static var selected: Self? {
         guard let argument = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix("--preview-page=") }) else {

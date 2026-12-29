@@ -11,6 +11,7 @@ struct ContentView: View {
     @State private var router = AppRouter()
     @State private var presentation = PlayerPresentationCoordinator()
     @State private var searchHistory = SearchHistoryStore()
+    @State private var collectionFavorites = CollectionFavoritesStore()
     @State private var tabSearch: SearchViewModel
     @AppStorage(PhoneLayoutPreview.storageKey) private var phonePreviewEnabled = false
     #if DEBUG
@@ -53,6 +54,7 @@ struct ContentView: View {
         .environment(router)
         .environment(presentation)
         .environment(searchHistory)
+        .environment(collectionFavorites)
         .onChange(of: isPhonePreviewActive) { _, _ in
             presentation.dismiss(reduceMotion: true)
             presentation.anchorGeometry = nil
@@ -75,6 +77,8 @@ struct ContentView: View {
             case .radio: router.select(.radio)
             case .discover: router.select(.discover)
             case .settings: router.open(.settings)
+            case .playlist:
+                if let playlist = catalog.home.playlists.first { router.open(.collection(playlist)) }
             }
         }
         #endif
@@ -114,6 +118,7 @@ struct ContentView: View {
     .environment(PlaybackStore.mock())
     .environment(PlayerPresentationCoordinator())
     .environment(SearchHistoryStore())
+    .environment(CollectionFavoritesStore())
 }
 
 #Preview("搜索") {
@@ -125,6 +130,7 @@ struct ContentView: View {
     }
     .environment(PlaybackStore.mock())
     .environment(SearchHistoryStore())
+    .environment(CollectionFavoritesStore())
 }
 
 #Preview("搜索结果") {
@@ -136,5 +142,6 @@ struct ContentView: View {
     }
     .environment(PlaybackStore.mock())
     .environment(SearchHistoryStore())
+    .environment(CollectionFavoritesStore())
 }
 #endif

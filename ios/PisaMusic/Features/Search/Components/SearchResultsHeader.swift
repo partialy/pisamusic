@@ -53,7 +53,7 @@ struct SearchSourceMenu: View {
             }
         } label: {
             HStack(spacing: 5) {
-                SearchSourceBadge(text: source.badge)
+                TrackSourceBadge(text: source.badge)
                 Text(source.rawValue)
                     .font(.caption.weight(.medium))
                     .lineLimit(1)
@@ -65,18 +65,5 @@ struct SearchSourceMenu: View {
             .background(PisaTheme.mutedSurface, in: Capsule())
         }
         .accessibilityLabel("搜索音源，当前" + source.rawValue)
-    }
-}
-
-struct SearchSourceBadge: View {
-    let text: String
-
-    var body: some View {
-        Text(text)
-            .font(.system(size: 10, weight: .bold).monospaced())
-            .foregroundStyle(PisaTheme.brand)
-            .padding(.horizontal, 4)
-            .padding(.vertical, 2)
-            .background(PisaTheme.brand.opacity(0.10), in: RoundedRectangle(cornerRadius: 3))
     }
 }

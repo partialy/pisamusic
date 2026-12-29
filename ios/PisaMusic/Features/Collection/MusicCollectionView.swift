@@ -3,58 +3,210 @@ import SwiftUI
 struct MusicCollectionView: View {
     let detail: MusicCollectionDetail
     @Environment(PlaybackStore.self) private var playback
+    @Environment(CollectionFavoritesStore.self) private var favorites
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dockScrollMargin) private var dockScrollMargin
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var state = CollectionDetailState()
+    @State private var scrollOffset: CGFloat = 0
+    @FocusState private var searchFocused: Bool
+
+    private var isPlaylist: Bool {
+        if case .playlist = detail.summary.reference { return true }
+        return false
+    }
+
+    private var tracks: [TrackSummary] { state.visibleTracks(in: detail.tracks) }
+    private var animation: Animation? { reduceMotion ? nil : .snappy(duration: 0.28) }
 
     var body: some View {
-        DashboardScroll {
-            HStack(spacing: 16) {
-                MusicArtworkView(asset: detail.summary.artwork, cornerRadius: 16)
-                    .frame(width: 112, height: 112)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(detail.summary.title)
-                        .font(.title2.weight(.bold))
-                    Text(detail.summary.subtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(PisaTheme.secondary)
-                    Text("\(detail.tracks.count) 首歌曲")
-                        .font(.caption)
-                        .foregroundStyle(PisaTheme.secondary)
-                }
-                Spacer(minLength: 0)
+        GeometryReader { geometry in
+            let width = min(geometry.size.width, 680)
+            let wide = geometry.size.width >= 600 && geometry.size.width > geometry.size.height
+            let maxHeroHeight = wide ? max(180, geometry.size.height * 0.40) : 340
+            let heroHeight = min(maxHeroHeight, max(200, width * 0.87))
+            let titleWidth = min(160, max(76, (geometry.size.width - 530) / 2))
+
+            ScrollViewReader { reader in
+                collectionScroll(width: width, heroHeight: heroHeight, reader: reader)
+                    .toolbar { collectionToolbar(heroHeight: heroHeight, titleWidth: titleWidth, reader: reader) }
             }
+        }
+        .background(PisaTheme.canvas)
+        .foregroundStyle(PisaTheme.text)
+        .navigationTitle(sizeClass == .regular ? "" : detail.summary.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(PisaTheme.canvas, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+    }
+
+    private func collectionScroll(width: CGFloat, heroHeight: CGFloat, reader: ScrollViewProxy) -> some View {
+        ScrollView {
+            collectionContent(heroHeight: heroHeight)
+                .frame(width: width)
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, 12)
+        }
+        .onScrollGeometryChange(for: CGFloat.self) { scroll in
+            min(heroHeight, max(0, scroll.contentOffset.y + scroll.contentInsets.top))
+        } action: { _, value in
+            scrollOffset = value
+        }
+        .onChange(of: state.query) { _, _ in
+            state.updateSelection(in: tracks)
+        }
+        .onChange(of: state.isSearching) { _, searching in
+            withAnimation(animation) {
+                reader.scrollTo(searching ? "collection.actions" : "collection.header", anchor: .top)
+            }
+        }
+        .animation(animation, value: state.isSelecting)
+        .animation(animation, value: state.isSearching)
+        .animation(animation, value: state.order)
+        .scrollDismissesKeyboard(.interactively)
+        .contentMargins(.bottom, dockScrollMargin, for: .scrollContent)
+        .scrollEdgeEffectStyle(.soft, for: .bottom)
+    }
+
+    private func collectionContent(heroHeight: CGFloat) -> some View {
+        let visibleTracks = tracks
+        return LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
+            if !state.isSearching {
+                CollectionDetailHeader(
+                    summary: detail.summary, artworkHeight: heroHeight, scrollOffset: scrollOffset,
+                    isCollectible: isPlaylist, isCollected: favorites.contains(detail.summary),
+                    canPlay: !visibleTracks.isEmpty, onPlay: { play(visibleTracks) }, onCollect: toggleCollection
+                )
+                .id("collection.header")
+                .transition(.opacity)
+            }
+
+            Section {
+                if visibleTracks.isEmpty {
+                    ContentUnavailableView(
+                        state.query.isEmpty ? "暂无歌曲" : "未找到歌曲",
+                        systemImage: state.query.isEmpty ? "music.note" : "magnifyingglass",
+                        description: Text(state.query.isEmpty ? "歌单中的歌曲将在这里展示" : "试试其他歌曲名或歌手名")
+                    )
+                    .padding(.vertical, 28)
+                } else {
+                    ForEach(visibleTracks) { track in
+                        CompactTrackRow(track: track, queue: visibleTracks, selection: selection(for: track))
+                            .padding(.horizontal, 16)
+                            .accessibilityIdentifier("collection.track.\(track.id)")
+                    }
+                }
+            } header: {
+                CollectionTrackActions(
+                    state: $state, tracks: visibleTracks,
+                    play: play, enqueue: enqueue, favorite: favorite,
+                    closeSearch: closeSearch, searchFocused: $searchFocused
+                )
+                .id("collection.actions")
+            }
+        }
+    }
+
+    @ToolbarContentBuilder
+    private func collectionToolbar(heroHeight: CGFloat, titleWidth: CGFloat, reader: ScrollViewProxy) -> some ToolbarContent {
+        let titleOpacity = state.isSearching ? 1 : Double(min(1, max(0, (scrollOffset - heroHeight + 88) / 64)))
+        ToolbarItem(placement: sizeClass == .regular ? .topBarLeading : .principal) {
             Button {
-                if let first = detail.tracks.first {
-                    playback.play(first, queue: detail.tracks)
+                withAnimation(animation) {
+                    reader.scrollTo(state.isSearching ? "collection.actions" : "collection.header", anchor: .top)
                 }
             } label: {
-                Label { Text("播放全部") } icon: { PisaIcon("play.fill", size: 22) }
-                    .frame(maxWidth: .infinity)
+                Text(detail.summary.title)
+                    .font(.headline)
+                    .lineLimit(1)
+                    .frame(width: sizeClass == .regular ? titleWidth : nil, alignment: .leading)
+                    .fixedSize(horizontal: sizeClass == .regular, vertical: false)
+                    .opacity(titleOpacity)
             }
-            .buttonStyle(.glassProminent)
-            .tint(PisaTheme.brand)
-            .disabled(detail.tracks.isEmpty)
-
-            LazyVStack(spacing: 8) {
-                ForEach(detail.tracks) { track in
-                    TrackRow(track: track, queue: detail.tracks)
+            .buttonStyle(.plain)
+            .accessibilityLabel("回到歌单顶部")
+            .accessibilityValue(detail.summary.title)
+            .accessibilityHidden(titleOpacity < 0.5)
+            .allowsHitTesting(titleOpacity >= 0.5)
+        }
+        .sharedBackgroundVisibility(.hidden)
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            ShareLink(item: detail.summary.title + "\n" + detail.summary.subtitle) {
+                PisaIcon("square.and.arrow.up")
+            }
+            .accessibilityLabel("分享歌单")
+            Button(action: openSearch) { PisaIcon("magnifyingglass") }
+                .accessibilityLabel("歌单内搜索")
+            Menu {
+                Button { play(tracks) } label: {
+                    Label { Text("播放全部") } icon: { PisaIcon.image(for: "play.fill") }
                 }
+                .disabled(tracks.isEmpty)
+                Button { enqueue(tracks) } label: {
+                    Label { Text("下一首播放全部") } icon: { PisaIcon.image(for: "text.line.first.and.arrowtriangle.forward") }
+                }
+                .disabled(tracks.isEmpty)
+                if isPlaylist {
+                    Button(action: toggleCollection) {
+                        Label { Text(favorites.contains(detail.summary) ? "取消收藏" : "收藏歌单") } icon: {
+                            PisaIcon.image(for: favorites.contains(detail.summary) ? "heart.fill" : "heart")
+                        }
+                    }
+                }
+            } label: { PisaIcon("ellipsis") }
+            .accessibilityLabel("歌单更多操作")
+        }
+    }
+
+    private func play(_ tracks: [TrackSummary]) {
+        guard let first = tracks.first else { return }
+        searchFocused = false
+        playback.play(first, queue: tracks)
+    }
+
+    private func enqueue(_ tracks: [TrackSummary]) {
+        // 逐首插入下一曲时采用逆序，保证队列与当前显示顺序一致。
+        if playback.currentTrack == nil, let first = tracks.first {
+            playback.enqueueNext(first)
+            for track in tracks.dropFirst().reversed() { playback.enqueueNext(track) }
+        } else {
+            for track in tracks.reversed() { playback.enqueueNext(track) }
+        }
+    }
+
+    private func favorite(_ tracks: [TrackSummary]) {
+        for track in tracks where !playback.isFavorite(track) { playback.toggleFavorite(track) }
+    }
+
+    private func toggleCollection() {
+        withAnimation(animation) { favorites.toggle(detail.summary) }
+    }
+
+    private func openSearch() {
+        if state.isSearching {
+            searchFocused = true
+        } else {
+            withAnimation(animation) {
+                state.finishSelection()
+                state.isSearching = true
             }
         }
-        .navigationTitle(detail.summary.title)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar)
     }
-}
 
-struct PlaylistDirectoryView: View {
-    let title: String
-    let collections: [MusicCollectionSummary]
-
-    var body: some View {
-        DashboardScroll {
-            CollectionGrid(collections: collections)
+    private func closeSearch() {
+        searchFocused = false
+        withAnimation(animation) {
+            state.finishSelection()
+            state.isSearching = false
+            state.query = ""
         }
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar)
+    }
+
+    private func selection(for track: TrackSummary) -> Binding<Bool>? {
+        guard state.isSelecting else { return nil }
+        return Binding(
+            get: { state.selectedIDs.contains(track.id) },
+            set: { state.setSelected($0, id: track.id) }
+        )
     }
 }
