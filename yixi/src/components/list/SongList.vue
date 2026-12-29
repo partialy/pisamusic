@@ -96,6 +96,7 @@
         :removable="removable"
         :lyric-match-enabled="lyricMatchEnabled"
         :private-cloud-actions="privateCloudActions"
+        local-origin-actions
         :is-lyric-matched="isLyricMatched"
         @match-lyric="emit('matchLyric', $event)"
         @unmatch-lyric="emit('unmatchLyric', $event)"
@@ -127,6 +128,7 @@ import type { Song } from "@/types/song";
 import { isPersonalCloudSongId } from "@/types/personalCloud";
 import { onBeforeRouteLeave, useRouter } from "vue-router";
 import { useSongDownload } from "@/composables/useSongDownload";
+import type { LocalSongDownload } from "@/composables/useLocalSongOrigin";
 import { useBatchToolbarMorph } from "@/composables/useBatchToolbarMorph";
 import { usePlaybackCommands } from "@/listenTogether/playbackCommands";
 import { openSongDetail } from "@/share/mediaDetailRoute";
@@ -362,9 +364,9 @@ const handleNextPlay = (song: Song) => {
   playbackCommands.playNext(song);
 };
 
-const handleDownloadSong = (song: Song) => {
+const handleDownloadSong = (song: Song, local?: LocalSongDownload) => {
   if(isPersonalCloudSongId(song.id)){if(props.privateCloudActions)emit("personalCloudDownload",song);return;}
-  songDownload.openDownloadDialog(song);
+  songDownload.openDownloadDialog(song, local);
 };
 
 const handleAddToPlaylist = (song: Song) => {

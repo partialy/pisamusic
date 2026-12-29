@@ -33,7 +33,7 @@ import kotlin.math.abs
 
 /**
  * 纯本地模式独立宿主 Activity：
- * - 曲库「更多 → 设置」打开 [LocalToolsFragment]，同页保留曲库状态与底部迷你播放器
+ * - 曲库（[LocalLibraryFragment]）合并浏览本地导入与已完成下载，通过「更多 → 设置」打开 [LocalToolsFragment]，同页保留曲库状态与底部迷你播放器
  * - 复用 [HomeMiniPlayerBinder] 直达 [PlayerActivity] 与 [cn.partialy.pm.ui.dialog.PlayerQueueBottomSheet]
  * - 重连过程不停止 MusicService，保持本地播放不断流
  */

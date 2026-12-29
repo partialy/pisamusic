@@ -18,7 +18,6 @@ import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.PlayerActivity
 import cn.partialy.pm.activity.base.BaseActivity
-import cn.partialy.pm.activity.base.BaseDownloadActivity
 import cn.partialy.pm.audioeffect.AudioEffectsManager
 import cn.partialy.pm.databinding.FragmentPlayerOverlayBinding
 import cn.partialy.pm.listen.ListenTogetherManager
@@ -362,15 +361,6 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
 
     override fun requestLaunchListenTogetherScanner(options: ScanOptions) {
         listenTogetherScanLauncher.launch(options)
-    }
-
-    override fun requestDownloadSong(song: SongInfo) {
-        val act = activity
-        if (act is BaseDownloadActivity) {
-            act.startSongsDownloadFlow(listOf(song))
-        } else {
-            PmMessage.warning(this, R.string.local_song_no_online_download)
-        }
     }
 
     override fun requestSyncPlayerInterfaceStyle() {

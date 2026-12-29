@@ -27,6 +27,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import cn.partialy.pm.download.storage.DownloadReadAccess
+import cn.partialy.pm.download.task.DownloadTask
+import cn.partialy.pm.download.task.DownloadTaskAvailability
 import cn.partialy.pm.download.task.DownloadTaskRepository
 import java.io.File
 import javax.inject.Inject
@@ -68,10 +70,14 @@ class LyricRepository @Inject constructor(
         val automatic = matched.takeIf { record?.method != LocalMediaMatchMethod.MANUAL }
         val knownParent = LocalLyricFileAccess.hasKnownParent(context, song.id)
         if (!knownParent) readIndexedWordLyrics(song)?.let { return it }
-        readSiblingWordLyrics(song)?.let { return it }
+        val download = DownloadTaskAvailability.findCompleted(context, song.id, downloadTaskRepository.tasks.value)
+        readSiblingWordLyrics(song, download)?.let { return it }
+        download?.finalReference?.let { reference ->
+            readIndexedWordLyrics(song.copy(id = reference), publishedOnly = true)?.let { return it }
+        }
         val embedded = readEmbeddedLyrics(song)
         if (embedded?.hasWordTiming == true) return embedded
-        val sibling = readSiblingLyrics(song)
+        val sibling = readSiblingLyrics(song, download)
         if (sibling?.hasWordTiming == true) return sibling
         if (automatic?.hasWordTiming == true) return automatic
         embedded?.let { return it }
@@ -81,15 +87,16 @@ class LyricRepository @Inject constructor(
         return automatic ?: sibling ?: LyricContent.noLyrics()
     }
 
-    private fun readIndexedWordLyrics(song: SongInfo): LyricContent? {
+    private fun readIndexedWordLyrics(song: SongInfo, publishedOnly: Boolean = false): LyricContent? {
         val entry = mediaIndexDb.getWordLyricIndex(song) ?: return null
+        if (publishedOnly && !entry.source.startsWith("download_") && !entry.source.startsWith("repair_")) return null
         val parsed = LyricParser.parseBest(entry.lyric, source = entry.source)
         return parsed.takeIf { it.hasWordTiming }
     }
 
-    private fun readSiblingWordLyrics(song: SongInfo): LyricContent? {
+    private fun readSiblingWordLyrics(song: SongInfo, download: DownloadTask?): LyricContent? {
         for ((ext, format) in listOf("krc" to LyricFormat.KRC, "yrc" to LyricFormat.YRC)) {
-            val raw = LocalLyricFileAccess.siblingText(context, song.id, ext, downloadTaskRepository.tasks.value)
+            val raw = LocalLyricFileAccess.siblingText(context, song.id, ext, download)
             val parsed = LyricParser.parseContent(RawLyric(raw, format, "sibling_$ext"))
             if (!parsed.hasWordTiming) continue
             mediaIndexDb.upsertWordLyric(song, raw, "sibling_$ext")
@@ -106,7 +113,7 @@ class LyricRepository @Inject constructor(
         return content
     }
 
-    private fun readSiblingLyrics(song: SongInfo): LyricContent? {
+    private fun readSiblingLyrics(song: SongInfo, download: DownloadTask?): LyricContent? {
         var unparsed: LyricContent? = null
         val candidates = listOf(
             SiblingLyricCandidate("krc", LyricFormat.KRC),
@@ -115,7 +122,7 @@ class LyricRepository @Inject constructor(
             SiblingLyricCandidate("txt", LyricFormat.NONE),
         )
         for (candidate in candidates) {
-            val text = LocalLyricFileAccess.siblingText(context, song.id, candidate.extension, downloadTaskRepository.tasks.value)
+            val text = LocalLyricFileAccess.siblingText(context, song.id, candidate.extension, download)
             if (text.isBlank()) continue
 
             val source = "sibling_${candidate.extension}"

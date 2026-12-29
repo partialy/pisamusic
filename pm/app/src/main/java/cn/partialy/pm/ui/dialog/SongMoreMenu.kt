@@ -29,6 +29,7 @@ data class SongMoreMenuDependencies(
     val onShareClick: ((SongInfo) -> Unit)? = null,
     val onListenTogetherClick: ((SongInfo) -> Unit)? = null,
     val extraItems: List<ActionMenuItem> = emptyList(),
+    val onlineSong: SongInfo? = null,
 )
 
 /**
@@ -106,6 +107,7 @@ object SongMoreMenu {
         deps: SongMoreMenuDependencies,
     ): List<ActionMenuItem> = buildList {
         val localMode = MusicSourceRuntime.isLocalMode()
+        val online = deps.onlineSong ?: song
         if (deps.showPlayNext && song.playable && (song.type == cn.partialy.pm.model.SongType.LOCAL || MusicSourceRuntime.can(song.type, MusicCapability.PLAY))) {
             add(ActionMenuItem(R.drawable.ic_play_next_24, activity.getString(R.string.song_more_play_next)) {
                 deps.musicController.addPlayNext(song)
@@ -113,9 +115,9 @@ object SongMoreMenu {
             })
         }
         val liked = deps.loveManager.isSongInLoveList(song)
-        if (!localMode && deps.showDownload && song.playable && MusicSourceRuntime.can(song.type, MusicCapability.DOWNLOAD)) {
+        if (deps.showDownload && SongOnlineAction.DOWNLOAD.isAvailable(online)) {
             add(ActionMenuItem(R.drawable.ic_download_24, activity.getString(R.string.song_more_download)) {
-                deps.onDownloadClick(song)
+                deps.onDownloadClick(online)
             })
         }
         if (MusicSourceRuntime.can(song.type, MusicCapability.FAVORITE)) add(ActionMenuItem(
@@ -155,12 +157,12 @@ object SongMoreMenu {
         ) {
             ShareDetailActivity.startSongDetail(activity, song.toCanonicalSong())
         })
-        if (!localMode && deps.showShare && MusicSourceRuntime.canShareSong(song.type, song.id)) {
+        if (deps.showShare && SongOnlineAction.SHARE.isAvailable(online)) {
             add(ActionMenuItem(
                 R.drawable.ic_share_24,
                 activity.getString(R.string.song_more_share),
             ) {
-                deps.onShareClick?.invoke(song) ?: ShareBottomSheet.showSong(activity, song)
+                deps.onShareClick?.invoke(online) ?: ShareBottomSheet.showSong(activity, online)
             })
         }
         if (!localMode) {

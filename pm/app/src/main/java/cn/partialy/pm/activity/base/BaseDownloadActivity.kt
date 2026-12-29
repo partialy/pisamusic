@@ -7,6 +7,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.Lifecycle
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.LoginActivity
+import cn.partialy.pm.activity.SongCommentsActivity
+import cn.partialy.pm.localmedia.LocalOnlineSongResolver
 import cn.partialy.pm.download.task.DownloadEnqueueSummary
 import cn.partialy.pm.download.task.DownloadQueueCoordinator
 import cn.partialy.pm.network.repository.SongDownloadQualityRepository
@@ -31,6 +33,8 @@ import cn.partialy.pm.ui.dialog.readMusicQualityAccessState
 import cn.partialy.pm.ui.dialog.showDownloadQualityConfirmDialog
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.dialog.SongDownloadQuotaDialog
+import cn.partialy.pm.ui.dialog.ShareBottomSheet
+import cn.partialy.pm.ui.dialog.SongOnlineAction
 import cn.partialy.pm.ui.message.MessageType
 import cn.partialy.pm.ui.mine.planPlaylistBatchDownload
 import cn.partialy.pm.ui.mine.playlistSongKey
@@ -46,6 +50,7 @@ import javax.inject.Inject
 /** 界面仅选择音质并入队；网络、文件与回调归进程级协调器所有。 */
 @AndroidEntryPoint
 abstract class BaseDownloadActivity : BaseActivity() {
+    @Inject lateinit var localOnlineSongs: LocalOnlineSongResolver
     @Inject lateinit var songDownloadQualityRepository: SongDownloadQualityRepository
     @Inject lateinit var kgRepository: KgRepository
     @Inject lateinit var wyRepository: WyRepository
@@ -67,6 +72,7 @@ abstract class BaseDownloadActivity : BaseActivity() {
     }
     private var downloadFlowActive = false
     private var groupedDownloadJob: Job? = null
+    private var onlineActionJob: Job? = null
 
     override fun onStop() {
         // 页面不再可见时停止后续音质选择；已进入进程级队列的任务不受影响。
@@ -207,11 +213,55 @@ abstract class BaseDownloadActivity : BaseActivity() {
 
     protected fun onDownloadClick(songInfo: SongInfo) = startSongsDownloadFlow(listOf(songInfo))
 
+    internal suspend fun resolveOnlineSong(song: SongInfo): SongInfo? = try {
+        localOnlineSongs.resolve(song)
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (_: Exception) {
+        null
+    }
+
+    internal fun runOnlineSongAction(
+        song: SongInfo,
+        action: SongOnlineAction,
+        expected: SongInfo? = null,
+        isCurrent: () -> Boolean = { true },
+    ) {
+        onlineActionJob?.cancel()
+        onlineActionJob = lifecycleScope.launch {
+            val target = resolveOnlineSong(song)
+            if (!isCurrent() || isFinishing || isDestroyed || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                return@launch
+            }
+            if (target == null || (expected != null && (expected.type != target.type || expected.id != target.id)) ||
+                !action.isAvailable(target)
+            ) {
+                PmMessage.warning(this@BaseDownloadActivity, R.string.music_source_action_unavailable)
+                return@launch
+            }
+            when (action) {
+                SongOnlineAction.COMMENTS -> SongCommentsActivity.start(this@BaseDownloadActivity, target)
+                SongOnlineAction.SHARE -> ShareBottomSheet.showSong(this@BaseDownloadActivity, target)
+                SongOnlineAction.DOWNLOAD -> enqueueSongsWithQuality(
+                    listOf(target), localFile = song.takeIf { it.type == SongType.LOCAL }, isCurrent = isCurrent,
+                )
+            }
+        }
+    }
+
     /** 同源歌曲批量只选一次音质；取消也会回调 onFinished。 */
     fun startSongsDownloadFlow(
         songs: List<SongInfo>,
         onResult: (DownloadEnqueueSummary) -> Unit = {},
         onFinished: () -> Unit = {},
+    ) = enqueueSongsWithQuality(songs, onResult, onFinished)
+
+    private fun enqueueSongsWithQuality(
+        songs: List<SongInfo>,
+        onResult: (DownloadEnqueueSummary) -> Unit = {},
+        onFinished: () -> Unit = {},
+        localFile: SongInfo? = null,
+        isCurrent: () -> Boolean = { true },
     ) {
         if (songs.any { it.isPersonalCloud }) {
             if (songs.size != 1 || !songs.first().isPersonalCloud) {
@@ -285,11 +335,26 @@ abstract class BaseDownloadActivity : BaseActivity() {
                 } else {
                     getString(R.string.download_queue_selection_count, songs.size)
                 }
+                val localDownloadSession = localFile?.let { AccountSessionStore.read(this@BaseDownloadActivity) }
+                fun canContinue(): Boolean {
+                    if (!isCurrent()) return false
+                    if (localDownloadSession == null) return true
+                    if (MusicSourceRuntime.isLocalMode() || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return false
+                    val current = AccountSessionStore.read(this@BaseDownloadActivity)
+                    return current.loggedIn == localDownloadSession.loggedIn && current.user.id == localDownloadSession.user.id
+                }
                 val selectedChoice = resolveDownloadQualityChoice(
                     songs = songs,
                     subtitle = subtitle,
                     anchorSong = song,
+                    localFile = localFile,
+                    isCurrent = ::canContinue,
                 ) ?: return@launch
+                if (!canContinue()) return@launch
+                if (localFile != null) {
+                    val current = resolveOnlineSong(localFile)
+                    if (current == null || current.type != song.type || current.id != song.id || !canContinue()) return@launch
+                }
                 val summary = downloadQueueCoordinator.enqueue(songs, selectedChoice)
                 if (summary.quotaExceeded != null) {
                     if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && !isDestroyed && !isFinishing) {
@@ -341,6 +406,8 @@ abstract class BaseDownloadActivity : BaseActivity() {
         songs: List<SongInfo>,
         subtitle: String,
         anchorSong: SongInfo,
+        localFile: SongInfo? = null,
+        isCurrent: () -> Boolean = { true },
     ): DownloadQualityChoice? {
         if (songs.isEmpty()) return null
         val access = readMusicQualityAccessState()
@@ -381,6 +448,25 @@ abstract class BaseDownloadActivity : BaseActivity() {
         if (options.isEmpty()) {
             PmMessage.warning(this, "未查询到可下载音质")
             return null
+        }
+        if (!isCurrent()) return null
+        if (localFile != null) {
+            val local = localOnlineSongs.localQualities(localFile, anchorSong)
+            if (!isCurrent()) return null
+            return showDownloadQualityConfirmDialog(
+                context = this,
+                songSubtitle = subtitle,
+                options = options.map { option ->
+                    val key = option.choice.toPlaybackQualityKey()
+                    when {
+                        local.hasQuality(key) -> option.copy(enabled = false, badgeText = getString(R.string.download_quality_on_device))
+                        local.hasCompletedRequest(key) -> option.copy(enabled = false, badgeText = getString(R.string.download_quality_existing_request))
+                        else -> option
+                    }
+                },
+                song = anchorSong,
+                localQualityLabel = local.format,
+            )?.choice
         }
         if (anchorSong.type == SongType.KG || anchorSong.type == SongType.WY) {
             when (val resolution = MusicQualityAccessPolicy.resolveDownloadDefaultChoice(

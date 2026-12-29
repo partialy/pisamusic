@@ -96,6 +96,7 @@
     <color name="song_tag_local_border">#85CE61</color>
     <color name="song_tag_local_fill">#243820</color>
     <color name="song_tag_local_text">#95D475</color>
+    <color name="song_downloaded_icon">#4ADE80</color>
     <color name="song_tag_kg_border_dark">#79BBFF</color>
     <color name="song_tag_kg_fill_dark">#33409EFF</color>
     <color name="song_tag_kg_text_dark">#A8D0FF</color>

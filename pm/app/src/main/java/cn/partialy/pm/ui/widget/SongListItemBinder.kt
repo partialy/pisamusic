@@ -10,8 +10,13 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.isVisible
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.findViewTreeLifecycleOwner
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.ItemSongListBinding
+import cn.partialy.pm.localmedia.OfflineSongIndex
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.network.config.MusicCapability
@@ -22,6 +27,8 @@ import cn.partialy.pm.utils.SongCoverUrl
 import coil.load
 import coil.request.CachePolicy
 import cn.partialy.pm.ui.local.LocalCoverViewBinding
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /** 歌曲行中可按页面需要隐藏或禁用的操作。 */
 data class SongListItemOptions(
@@ -60,6 +67,20 @@ class SongListItemBinder(private val binding: ItemSongListBinding) {
 
     private val normalSongNameColor: ColorStateList = binding.songNameTextView.textColors
     private val normalSingerColor: ColorStateList = binding.singerTextView.textColors
+    private val offlineSongs by lazy { OfflineSongIndex.from(binding.root.context) }
+    private var downloadedSong: SongInfo? = null
+    private var downloadBadgeJob: Job? = null
+
+    init {
+        binding.root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(view: View) = observeDownloadBadge()
+
+            override fun onViewDetachedFromWindow(view: View) {
+                downloadBadgeJob?.cancel()
+                downloadBadgeJob = null
+            }
+        })
+    }
 
     /**
      * 绑定一首歌曲及其页面特有展示状态。
@@ -94,6 +115,7 @@ class SongListItemBinder(private val binding: ItemSongListBinding) {
         )
         defaultSongSubtitle.isVisible = !options.localPresentation
         localSongSubtitle.isVisible = options.localPresentation
+        bindDownloadBadge(song.takeUnless { options.localPresentation || it.type == SongType.LOCAL || it.isPersonalCloud })
         if (options.localPresentation) {
             localSinger.text = displayArtist ?: song.artist
             localSinger.setTextColor(singerTextView.textColors)
@@ -143,6 +165,26 @@ class SongListItemBinder(private val binding: ItemSongListBinding) {
             bindViewAction(btnMore, song, options.enabled && options.showMore, actions.onMoreAnchorClick)
         } else {
             bindAction(btnMore, song, options.enabled && options.showMore, actions.onMoreClick)
+        }
+    }
+
+    private fun bindDownloadBadge(song: SongInfo?) {
+        if (downloadedSong?.type == song?.type && downloadedSong?.id == song?.id) return
+        downloadedSong = song
+        binding.downloadedSongIcon.isVisible = song != null && offlineSongs.hasCopy(song)
+        observeDownloadBadge()
+    }
+
+    private fun observeDownloadBadge() {
+        downloadBadgeJob?.cancel()
+        val song = downloadedSong ?: return
+        val root = binding.root
+        if (!root.isAttachedToWindow) return
+        val owner = root.findViewTreeLifecycleOwner() ?: return
+        downloadBadgeJob = owner.lifecycleScope.launch {
+            owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                offlineSongs.observe(song).collect { binding.downloadedSongIcon.isVisible = it }
+            }
         }
     }
 

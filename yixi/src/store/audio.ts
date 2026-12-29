@@ -8,6 +8,7 @@ import { GuestPlaybackQuotaError, presentGuestPlaybackQuota } from "@/composable
 import { getDynamicCover, getPlayableUrlByMusicApi, resolvePlayableTrackByMusicApi } from "@/utils/api/musicAPI";
 import electronAPI from "@/utils/electron";
 import { normalizeSong } from "@/utils/song";
+import { hasLocalPlayback, refreshLocalPlaybackAvailability } from "@/utils/localPlaybackAvailability";
 import { sanitizeDynamicCoverUrl } from "@/utils/songCoverUrl";
 import {onLibraryIdentityChanged,captureLibraryRevision,isCurrentLibraryRevision} from "@/utils/libraryIdentity";
 import { useLibraryStore } from "./library";
@@ -72,7 +73,10 @@ type InitPlayerOptions = {
   autoPlay?: boolean;
   seek?: number;
   qualityKey?: string;
+  localFile?: LocalPlaybackFile;
 };
+
+type LocalPlaybackFile = Pick<Song, "id" | "source"> & { url: string };
 
 export type ActiveSourceSwitchState = {
   songKey: string;
@@ -160,6 +164,7 @@ export const useAudioStore = defineStore("audio", () => {
   let failureSkipCount = 0;
   const playUrlFailures = new PlayUrlFailureCounter();
   let playbackBridge: PlaybackBridge | null = null;
+  let localPlaybackFile: LocalPlaybackFile | undefined;
   let playRequestGeneration = 0;
   let pendingStart = false;
   let commentRevision = 0;
@@ -303,6 +308,7 @@ export const useAudioStore = defineStore("audio", () => {
   const initPlayer = (url: string, options: InitPlayerOptions = {}): void => {
     cancelCommentVoice();
     destroyPlayer(); // 先销毁现有的播放器
+    localPlaybackFile = options.localFile;
     currentEffectiveQualityKey.value = options.qualityKey;
 
     const autoPlay = options.autoPlay ?? true;
@@ -391,6 +397,7 @@ export const useAudioStore = defineStore("audio", () => {
       onloaderror: (_id, error) => {
         void electronAPI?.reportError(new Error(String(error)), { diagnosticCategory: "playback", stage: "load" });
         if (toRaw(player.value) !== instance) return;
+        if (retryWithoutLocalFile()) return;
         if (!isCurrentPlaybackQualityAllowed()) { void recoverCurrentQuality(isPlaying.value || pendingStart); return; }
         if (tryFallbackContinuation()) return;
         pendingStart = false;
@@ -400,6 +407,7 @@ export const useAudioStore = defineStore("audio", () => {
       onplayerror: (_id, error) => {
         void electronAPI?.reportError(new Error(String(error)), { diagnosticCategory: "playback", stage: "play" });
         if (toRaw(player.value) !== instance) return;
+        if (retryWithoutLocalFile()) return;
         if (!isCurrentPlaybackQualityAllowed()) { void recoverCurrentQuality(isPlaying.value || pendingStart); return; }
         if (tryFallbackContinuation()) return;
         pendingStart = false;
@@ -456,12 +464,19 @@ export const useAudioStore = defineStore("audio", () => {
    * 播放歌曲
    * @param song 要播放的歌曲(可选)
    */
-  const play = async (song?: Song | null, automaticNoSource = false, initialPosition = 0, canApply:()=>boolean=()=>true): Promise<void> => {
+  const play = async (
+    song?: Song | null,
+    automaticNoSource = false,
+    initialPosition = 0,
+    canApply: () => boolean = () => true,
+    options: { skipLocalFile?: boolean; autoPlay?: boolean; skipHistory?: boolean } = {},
+  ): Promise<void> => {
     if(!canApply())return;
     if (!automaticNoSource) resetNoSourceGuard();
     cancelCommentVoice();
     const requestGeneration = ++playRequestGeneration;
     let shouldSignalPlay = false;
+    let preparedLocalFile: LocalPlaybackFile | undefined;
     try {
       loading.value = true;
       if (firstPlay.value) {
@@ -485,7 +500,10 @@ export const useAudioStore = defineStore("audio", () => {
           window.$message?.info?.(song.source === "local" ? "本地文件不可用，请在来源设备播放" : "该歌曲不可播放");
           return;
         }
-        if (song.source !== "local" && !runtimeConfig.can(song.source, "play") && !isPlaybackSourceFallbackEnabledFor(song.source)) {
+        const inRoom = playbackBridge?.onPlaybackFailureAutoSkip() === true;
+        const allowOfflineAttempt = runtimeConfig.localMode && !inRoom &&
+          (hasLocalPlayback(song) || options.skipLocalFile);
+        if (song.source !== "local" && !allowOfflineAttempt && !runtimeConfig.can(song.source, "play") && !isPlaybackSourceFallbackEnabledFor(song.source)) {
           window.$message?.info?.("当前音源暂不可播放");
           return;
         }
@@ -502,11 +520,16 @@ export const useAudioStore = defineStore("audio", () => {
           {
             triggerReason: "initial",
             excludedCandidates: [...failedFallbackCandidates],
+            listenTogetherActive: inRoom,
+            skipLocalFile: options.skipLocalFile,
           },
         );
-        if (requestGeneration !== playRequestGeneration || !canApply()) {
-          electronAPI.releaseLocalPlayback({ id: song.id, source: song.source, url: resolvedTrack.url });
-          return;
+        if (resolvedTrack.url && (song.source === "local" || resolvedTrack.fromLocalFile)) {
+          preparedLocalFile = { id: song.id, source: song.source, url: resolvedTrack.url };
+        }
+        if (requestGeneration !== playRequestGeneration || !canApply()) return;
+        if (!inRoom && !options.skipLocalFile && !resolvedTrack.fromLocalFile && hasLocalPlayback(song)) {
+          void refreshLocalPlaybackAvailability();
         }
         if (resolvedTrack.noAvailableSource) {
           activeSourceSwitch.value = null;
@@ -532,10 +555,15 @@ export const useAudioStore = defineStore("audio", () => {
         } else {
           activeSourceSwitch.value = null;
         }
-        if (song.source === "local") {
-          await electronAPI.commitLocalPlayback({ id: song.id, source: song.source, url: song.url });
-          if (requestGeneration !== playRequestGeneration || !canApply()) {
-            electronAPI.releaseLocalPlayback({ id: song.id, source: song.source, url: song.url });
+        if (preparedLocalFile) {
+          const committed = await electronAPI.commitLocalPlayback(preparedLocalFile).then(() => true, () => false);
+          if (requestGeneration !== playRequestGeneration || !canApply()) return;
+          if (!committed) {
+            if (!resolvedTrack.fromLocalFile) throw new Error("本地播放预留已失效");
+            electronAPI.releaseLocalPlayback(preparedLocalFile);
+            preparedLocalFile = undefined;
+            void refreshLocalPlaybackAvailability();
+            await play(song, automaticNoSource, initialPosition, canApply, { ...options, skipLocalFile: true });
             return;
           }
         }
@@ -546,11 +574,17 @@ export const useAudioStore = defineStore("audio", () => {
         duration.value = 0;
         currentSong.value = song;
         playbackRound.value++;
-        recordPlayHistory(song);
-        initPlayer(song.url, { qualityKey: effectiveKey, seek: initialPosition }); // 初始化播放器并加载歌曲
+        if (!options.skipHistory) recordPlayHistory(song);
+        initPlayer(song.url, {
+          qualityKey: effectiveKey,
+          seek: initialPosition,
+          autoPlay: options.autoPlay,
+          localFile: preparedLocalFile,
+        });
         // 先卸载旧播放器，再发布包含 main 预留 token 的瞬时 DTO；持久化仍走裁剪 DTO。
         electronAPI.changeCurrentSong({ ...normalizeSong(song), url: song.url });
-        shouldSignalPlay = true;
+        preparedLocalFile = undefined;
+        shouldSignalPlay = options.autoPlay !== false;
         return;
       }
 
@@ -568,7 +602,6 @@ export const useAudioStore = defineStore("audio", () => {
         shouldSignalPlay = true;
       }
     } catch (error) {
-      if (song?.source === "local") electronAPI.releaseLocalPlayback({ id: song.id, source: song.source, url: song.url });
       if (requestGeneration !== playRequestGeneration || !canApply()) return;
       loading.value = false;
       if (error instanceof GuestPlaybackQuotaError) {
@@ -588,11 +621,39 @@ export const useAudioStore = defineStore("audio", () => {
       }
       handlePlaybackFailure();
     } finally {
+      if (preparedLocalFile) electronAPI.releaseLocalPlayback(preparedLocalFile);
       if (requestGeneration === playRequestGeneration) loading.value = false;
       if (shouldSignalPlay && requestGeneration === playRequestGeneration) {
         electronAPI.isPlaying(true);
       }
     }
+  };
+
+  const retryWithoutLocalFile = (): boolean => {
+    const song = currentSong.value;
+    const file = localPlaybackFile;
+    if (!file || !song || song.source === "local" || playbackBridge?.onPlaybackFailureAutoSkip()) return false;
+    if (loading.value) return true;
+    const generation = ++playRequestGeneration;
+    const autoPlay = isPlaying.value || pendingStart;
+    const position = currentTime.value;
+    loading.value = true;
+    const stillCurrent = () => generation === playRequestGeneration && localPlaybackFile === file;
+    void electronAPI.reportLocalPlaybackFailure(file).catch(() => {}).then(() => {
+      void refreshLocalPlaybackAvailability();
+      if (!stillCurrent()) return;
+      loading.value = false;
+      if (playbackBridge?.onPlaybackFailureAutoSkip()) return;
+      destroyPlayer();
+      isPlaying.value = false;
+      electronAPI.isPlaying(false);
+      void play(song, false, position, () => !playbackBridge?.onPlaybackFailureAutoSkip(), {
+        skipLocalFile: true,
+        autoPlay,
+        skipHistory: true,
+      });
+    });
+    return true;
   };
 
   // 暂停播放
@@ -915,7 +976,7 @@ export const useAudioStore = defineStore("audio", () => {
         song,
         option.key,
         key => { effectiveKey = key; },
-        option.source === "kg-lite" ? { allowFallback: false } : undefined,
+        { skipLocalFile: true, allowFallback: option.source === "kg-lite" ? false : undefined },
       );
       if (requestGeneration !== playRequestGeneration) return false;
       if (!nextUrl) throw new Error("play url is empty");
@@ -929,6 +990,7 @@ export const useAudioStore = defineStore("audio", () => {
       currentSong.value = nextSong;
       replaceSongInPlaylist(nextSong);
       initPlayer(nextUrl, { autoPlay: shouldResume, seek: position, qualityKey: effectiveKey });
+      electronAPI.changeCurrentSong({ ...normalizeSong(nextSong), url: nextUrl });
       if (!routedNonVip && effectiveKey !== option.key) { window.$message.info("播放音质已自动调整"); return false; }
       window.$message.success(`已切换到 ${option.shortLabel}`);
       return true;
@@ -984,6 +1046,7 @@ export const useAudioStore = defineStore("audio", () => {
   };
 
   const isCurrentPlaybackQualityAllowed = () => {
+    if (localPlaybackFile) return true;
     if (isCurrentSongSwitchedActive()) return true;
     const song = currentSong.value;
     if (!song || /^pc:(kg|wy):/.test(song.id) || !isQualitySource(song.source) || song.source === "cloud" || !player.value) return true;
@@ -1004,7 +1067,12 @@ export const useAudioStore = defineStore("audio", () => {
     loading.value = true;
     try {
       let effectiveKey: string | undefined;
-      const url = await getPlayableUrlByMusicApi(song, getPreferredQualityKey(song.source), key => { effectiveKey = key; });
+      const url = await getPlayableUrlByMusicApi(
+        song,
+        getPreferredQualityKey(song.source),
+        key => { effectiveKey = key; },
+        { skipLocalFile: true },
+      );
       if (generation !== playRequestGeneration || currentSong.value !== song) return;
       if (!url || !effectiveKey || !isQualityKeyAllowed(song.source, effectiveKey, currentAccessLevel(), runtimeConfig.bootstrapSnapshot)) {
         showLimitedWarning("播放音质策略已变化，请重新播放");
@@ -1139,6 +1207,10 @@ export const useAudioStore = defineStore("audio", () => {
       player.value.unload();
       player.value = null;
     }
+    if (localPlaybackFile) {
+      electronAPI.releaseLocalPlayback(localPlaybackFile);
+      localPlaybackFile = undefined;
+    }
   };
 
   /**
@@ -1255,7 +1327,6 @@ export const useAudioStore = defineStore("audio", () => {
     isPlaying.value = false;
     electronAPI.isPlaying(false);
     destroyPlayer();
-    if (currentSong.value?.source === "local") electronAPI.releaseLocalPlayback({ id: currentSong.value.id, source: "local", url: currentSong.value.url });
 
     void reportError(new Error("playback failed"), {
       scope: "audio",
@@ -1313,7 +1384,6 @@ export const useAudioStore = defineStore("audio", () => {
     loading.value = false;
     isPlaying.value = false;
     destroyPlayer();
-    if (currentSong.value?.source === "local") electronAPI.releaseLocalPlayback({ id: currentSong.value.id, source: "local", url: currentSong.value.url });
     electronAPI.isPlaying(false);
     if (!failedSong || playbackBridge?.onPlaybackFailureAutoSkip()) {
       showLimitedWarning(message);

@@ -26,6 +26,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -57,6 +60,8 @@ data class LocalSongScanCandidate(
     val sourceTag: LocalSourceTag = LocalSourceTag(),
 )
 
+data class DownloadLibraryFolder(val key: String, val path: String)
+
 data class LocalLibraryTrack(
     val song: SongInfo,
     val reference: String,
@@ -68,6 +73,7 @@ data class LocalLibraryTrack(
     val audioGrade: String = "",
     val hasLyrics: Int = -1,
     val sourceTag: LocalSourceTag = LocalSourceTag(),
+    val downloadFolder: DownloadLibraryFolder? = null,
 )
 
 @Singleton
@@ -79,6 +85,10 @@ class LocalSongStore @Inject constructor(
     private val folders = LocalFolderStore(context)
     private val treeScanner = LocalMusicTreeScanner(context)
     private val scannedWrites = Mutex()
+    private val changes = MutableStateFlow(0L)
+    internal val libraryRevision = changes.asStateFlow()
+
+    private fun notifyLibraryChanged() = changes.update { it + 1 }
 
     fun syncMediaStore() {
         val rows = queryMediaStoreRows()
@@ -124,6 +134,7 @@ class LocalSongStore @Inject constructor(
         } finally {
             db.endTransaction()
         }
+        notifyLibraryChanged()
     }
 
     fun importSongs(uris: List<Uri>): LocalSongImportResult {
@@ -172,6 +183,7 @@ class LocalSongStore @Inject constructor(
         } finally {
             db.endTransaction()
         }
+        if (imported > 0) notifyLibraryChanged()
         return LocalSongImportResult(imported, skipped)
     }
 
@@ -251,7 +263,7 @@ class LocalSongStore @Inject constructor(
             }
             coroutine.ensureActive()
             LocalSongImportResult(imported, skipped, wanted.size - readable.size)
-        }
+        }.also { if (it.importedCount > 0) notifyLibraryChanged() }
     }
 
     suspend fun refreshFolder(folder: LocalMusicFolder): LocalSongImportResult = scannedWrites.withLock {
@@ -288,7 +300,7 @@ class LocalSongStore @Inject constructor(
             }
             coroutine.ensureActive()
             LocalSongImportResult(added, 0)
-        }
+        }.also { notifyLibraryChanged() }
     }
 
     fun removeFolder(folder: LocalMusicFolder) = transaction { db ->
@@ -298,7 +310,7 @@ class LocalSongStore @Inject constructor(
             folders.detach(db, folder, id, key)
             hideOrphanFolderTrack(db, id, now)
         }
-    }
+    }.also { notifyLibraryChanged() }
 
     fun queryLibrary(): List<LocalLibraryTrack> {
         val parents = folders.foldersByTrack()
@@ -322,6 +334,14 @@ class LocalSongStore @Inject constructor(
 
     internal fun queryTrackList(): List<LocalLibraryTrack> =
         queryRows(refreshTags = false).map { it.toLibraryTrack() }
+
+    internal fun queryTracksBySourceTag(source: SongType, songId: String): List<LocalLibraryTrack> =
+        helper.readableDatabase.query(TABLE, LOCAL_SONG_COLUMNS,
+            "is_deleted = 0 AND pm_source = ? AND pm_source_id = ? AND source_tag_state = ?",
+            arrayOf(source.name, songId, LocalSourceTagState.PRESENT.code.toString()), null, null, LIBRARY_ORDER,
+        ).use { cursor ->
+            buildList { while (cursor.moveToNext()) add(cursor.toLocalRow().toLibraryTrack()) }
+        }
 
     internal fun queryTrackPage(
         limit: Int,
@@ -612,6 +632,7 @@ class LocalSongStore @Inject constructor(
         } finally {
             db.endTransaction()
         }
+        notifyLibraryChanged()
     }
 
     private fun queryMediaStoreRows(

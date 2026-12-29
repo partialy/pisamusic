@@ -6,6 +6,7 @@
         <div class="song-info">
           <div class="song-name" :title="song?.name || ''"><SongTitle :name="song?.name || '未知歌曲'" :song="song" /></div>
           <div class="song-meta" :title="song?.singer || ''">{{ song?.singer || "未知歌手" }}</div>
+          <div v-if="localDownload?.origin.localFormat" class="song-meta">本地文件 {{ localDownload.origin.localFormat }}</div>
         </div>
       </div>
 
@@ -21,7 +22,7 @@
           :z-index="3500"
           @login-required="openAccountLogin">
           <div class="quality-selector-box">
-            <span class="selected-quality-label">{{ selectedQualityOption?.label || "选择音质" }}</span>
+            <span class="selected-quality-label">{{ qualitySelectorLabel }}</span>
             <n-icon :component="ChevronDown" class="chevron-icon" />
           </div>
         </MusicQualityPicker>
@@ -41,7 +42,7 @@
     </div>
 
     <template #footer-options>
-      <n-checkbox v-model:checked="redownload" :disabled="submitting">已下载则重新下载</n-checkbox>
+      <n-checkbox v-if="!localDownload" v-model:checked="redownload" :disabled="submitting">已下载则重新下载</n-checkbox>
     </template>
     <template #footer>
       <n-button quaternary class="cancel-btn" @click="closeDialog">取消</n-button>
@@ -75,8 +76,10 @@ import {
 } from "@/musicQuality/musicQualityPolicy";
 import electronAPI from "@/utils/electron";
 import { queryDownloadQualityOptions } from "@/musicQuality/songDownloadQualities";
+import { applyLocalDownloadedQualities, downloadedBadge } from "@/musicQuality/localDownloadQualities";
 import type { QualityAccessOption } from "@/musicQuality/musicQualityPolicy";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
+import { refreshLocalSongOrigin, type LocalSongDownload } from "@/composables/useLocalSongOrigin";
 import MusicQualityPicker from "./MusicQualityPicker.vue";
 
 const player = useAudioStore();
@@ -89,20 +92,28 @@ const submitting = ref(false);
 const quotaModalShow = ref(false);
 const quotaExceededResult = ref<SongDownloadQuotaAcquireResult | null>(null);
 const song = ref<Song | null>(null);
+const localDownload = ref<LocalSongDownload>();
 const qualityKey = ref("");
 const directory = ref("");
 const redownload = ref(false);
 let revision = -1, generation = 0;
-const stopIdentity = onLibraryIdentityChanged(() => { generation++; show.value = false; song.value = null; });
+const stopIdentity = onLibraryIdentityChanged(() => { generation++; show.value = false; song.value = null; localDownload.value = undefined; });
 onBeforeUnmount(() => { generation++; stopIdentity(); });
 
 const qualityOptions = ref<QualityAccessOption[]>([]);
 const qualityLoading = ref(false);
 const qualityError = ref("");
 const selectedQualityOption = computed(() => qualityOptions.value.find(opt => opt.key === qualityKey.value) ?? null);
+const qualitySelectorLabel = computed(() => {
+  if (localDownload.value && qualityOptions.value.length && !qualityOptions.value.some(opt => opt.enabled)) {
+    return "已下载全部可用音质";
+  }
+  return selectedQualityOption.value?.label || "选择音质";
+});
 const coverUrl = computed(() => song.value ? getSongCover(song.value, 480) : defaultSongCover);
 
-async function open(target: Song | null | undefined) {
+async function open(target: Song | null | undefined, local?: LocalSongDownload) {
+  if (submitting.value) return;
   if (!target) {
     window.$message.warning("当前没有可下载的歌曲");
     return;
@@ -132,10 +143,18 @@ async function open(target: Song | null | undefined) {
   }
   const request = ++generation;
   const currentRevision = await captureLibraryRevision();
+  if (local) {
+    const original = await refreshLocalSongOrigin(local.localSong, local.origin,
+      () => request === generation && isCurrentLibraryRevision(currentRevision) && (local.isCurrent?.() ?? true));
+    if (!original) return;
+    target = original.song;
+    local = { ...local, origin: original };
+  }
   await settingStore.initLocalSetting();
-  if (request !== generation || !isCurrentLibraryRevision(currentRevision)) return;
+  if (request !== generation || !isCurrentLibraryRevision(currentRevision) || local?.isCurrent?.() === false) return;
   revision = currentRevision;
   song.value = target;
+  localDownload.value = local;
   redownload.value = false;
   directory.value = settingStore.local.downloadDirectory;
   qualityKey.value = normalizeQualityKeyForAccess(
@@ -153,7 +172,8 @@ async function loadQualities() {
   const target = song.value;
   if (!target) return;
   const request = ++generation;
-  const current = () => request === generation && show.value && isCurrentLibraryRevision(revision);
+  const current = () => request === generation && show.value && isCurrentLibraryRevision(revision)
+    && localDownload.value?.isCurrent?.() !== false;
   qualityLoading.value = true;
   qualityError.value = "";
   qualityOptions.value = [];
@@ -161,9 +181,10 @@ async function loadQualities() {
     const base = getQualityOptionsForSong(target, getQualityAccessLevel(userStore), runtimeConfig.bootstrapSnapshot, true);
     const options = await queryDownloadQualityOptions([target], base, current);
     if (!current()) return;
-    qualityOptions.value = options;
-    if (!options.some(opt => opt.key === qualityKey.value && opt.enabled)) {
-      qualityKey.value = options.find(opt => opt.enabled)?.key ?? "";
+    const local = localDownload.value?.origin;
+    qualityOptions.value = local ? applyLocalDownloadedQualities(options, local) : options;
+    if (!qualityOptions.value.some(opt => opt.key === qualityKey.value && opt.enabled)) {
+      qualityKey.value = qualityOptions.value.find(opt => opt.enabled)?.key ?? "";
     }
   } catch (error) {
     if (current()) qualityError.value = getUserErrorMessage(error);
@@ -176,6 +197,7 @@ function closeDialog() {
   if (submitting.value) return;
   generation++;
   show.value = false;
+  localDownload.value = undefined;
 }
 
 async function chooseDirectory() {
@@ -205,14 +227,26 @@ async function confirmDownload() {
     window.$message.warning("所选音质当前不可下载");
     return;
   }
-  if (!directory.value) {
-    await chooseDirectory();
-    if (!directory.value) return;
-  }
-
+  const request = generation;
+  const local = localDownload.value;
+  const current = () => generation === request && show.value && isCurrentLibraryRevision(revision)
+    && (local?.isCurrent?.() ?? true);
   submitting.value = true;
   try {
-    if (!song.value || !isCurrentLibraryRevision(revision) || !show.value) return;
+    if (!current()) return;
+    if (!directory.value) await chooseDirectory();
+    if (!current() || !directory.value || !song.value) return;
+    if (local) {
+      const original = await refreshLocalSongOrigin(local.localSong, local.origin, current);
+      if (!original || !current()) return;
+      const badge = downloadedBadge(qualityKey.value, original);
+      if (badge) {
+        localDownload.value = { ...local, origin: original };
+        window.$message.info(badge);
+        await loadQualities();
+        return;
+      }
+    }
     const items = JSON.parse(JSON.stringify([{ song: song.value, qualityKey: qualityKey.value, directory: directory.value, redownload: redownload.value }]));
     const result = await enqueueDownloads(items, { identityRevision: revision });
     if (!isCurrentLibraryRevision(revision)) return;

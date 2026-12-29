@@ -3,7 +3,9 @@ package cn.partialy.pm.ui.player
 import android.content.Intent
 import android.view.MotionEvent
 import android.view.ViewGroup
+import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
+import cn.partialy.pm.activity.base.BaseDownloadActivity
 import cn.partialy.pm.audioeffect.AudioEffectsManager
 import cn.partialy.pm.listen.ListenTogetherManager
 import cn.partialy.pm.localmedia.LocalMediaCoverRepository
@@ -15,6 +17,8 @@ import cn.partialy.pm.network.repository.KgLiteRepository
 import cn.partialy.pm.network.search.SongSearchRepository
 import cn.partialy.pm.player.MusicController
 import cn.partialy.pm.player.SleepTimerManager
+import cn.partialy.pm.ui.dialog.SongOnlineAction
+import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.utils.LocalMediaIndexDbStore
 import cn.partialy.pm.utils.loveUtil.LoveManager
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
@@ -44,8 +48,23 @@ internal interface PlayerHostBridge {
     fun requestToggleScreenOrientation()
     fun requestUpdateKeepScreenOn()
     fun requestLaunchListenTogetherScanner(options: ScanOptions)
-    fun requestDownloadSong(song: SongInfo)
     fun requestSyncPlayerInterfaceStyle()
+    suspend fun resolveOnlineSong(song: SongInfo): SongInfo? =
+        (hostActivity as? BaseDownloadActivity)?.resolveOnlineSong(song)
+
+    fun runOnlineSongAction(
+        song: SongInfo,
+        action: SongOnlineAction,
+        expected: SongInfo? = null,
+        isCurrent: () -> Boolean = { true },
+    ) {
+        val downloadActivity = hostActivity as? BaseDownloadActivity
+        if (downloadActivity != null) {
+            downloadActivity.runOnlineSongAction(song, action, expected, isCurrent)
+        } else {
+            PmMessage.warning(hostActivity, R.string.music_source_action_unavailable)
+        }
+    }
     val isEmbeddedOverlay: Boolean get() = false
     val isEmbeddedExpanded: Boolean get() = true
     fun onPlayerPullProgressChanged(dismissProgress: Float) {

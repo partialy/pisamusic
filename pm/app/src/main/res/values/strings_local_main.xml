@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="local_main_tab_local">本地</string>
+    <string name="local_main_nav_library">曲库</string>
+    <string name="local_main_nav_tools">工具</string>
     <string name="local_main_reconnect_short">重连</string>
     <string name="local_main_reconnect_cd">重新连接服务端</string>
     <string name="local_main_press_back_again">再按一次返回桌面</string>

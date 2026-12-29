@@ -39,11 +39,11 @@
         <n-icon :component="FolderPlus" :size="20" />
       </button>
 
-      <!-- 更多操作（下载、一起听、内网组播） -->
+      <!-- 更多操作 -->
       <PlayerMoreActionsPicker
-        :can-download="canDownloadCurrent"
+        :song="currentSong"
+        :origin="localOrigin"
         placement="top"
-        @download="songDownload.openDownloadDialog(currentSong || undefined)"
       >
         <template #default="{ active }">
           <button
@@ -64,7 +64,7 @@
         title="查看评论"
         aria-label="查看评论"
         :aria-expanded="commentsOpen"
-        :disabled="!commentsOpen && !isSongCommentSource(currentSong?.source)"
+        :disabled="!commentsOpen && (runtimeConfig.localMode || !isSongCommentSource(localOrigin?.song.source ?? currentSong?.source))"
         @click="emit('toggleComments')"
       >
         <n-icon :component="MessageSquareText" :size="20" />
@@ -260,7 +260,6 @@
     </n-drawer>
 
     <AddToPlaylistDialog ref="addToPlaylistDialogRef" />
-    <DownloadSongDialog :ref="songDownload.downloadDialogRef" />
   </div>
 </template>
 
@@ -302,14 +301,12 @@ import {
 } from "@/icons";
 import type { RepeatMode } from "@/store/audio";
 import PlaySequence from "./PlaySequence.vue";
-import DownloadSongDialog from "./DownloadSongDialog.vue";
 import MainPlayerThemeProgress from "./MainPlayerThemeProgress.vue";
 import { getQualityOption, getQualityOptionsForSong } from "@/utils/musicQuality";
 import { getQualityAccessLevel } from "@/musicQuality/musicQualityPolicy";
 import MusicQualityPicker from "./MusicQualityPicker.vue";
 import PlayModePicker from "./PlayModePicker.vue";
 import PlayerMoreActionsPicker from "./PlayerMoreActionsPicker.vue";
-import { useSongDownload } from "@/composables/useSongDownload";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import { useKgLiteQualityPanel } from "@/composables/useKgLiteQualityPanel";
 import { usePlaybackCommands } from "@/listenTogether/playbackCommands";
@@ -319,11 +316,13 @@ import { formatDuration, getColorFromUrl } from "@/utils/common";
 import { useSongCoverUrl } from "@/composables/useSongCoverUrl";
 import { buildPlayerQueueDrawerStyle } from "@/playerBackground/playerGlassStyle";
 import { isSongCommentSource } from "@/types/songComments";
+import type { LocalSongOrigin } from "@/types/localSongOrigin";
 
 const props = withDefaults(
   defineProps<{
     controlsActive?: boolean;
     commentsOpen?: boolean;
+    localOrigin?: LocalSongOrigin | null;
     tuningActive?:boolean;
   }>(),
   {
@@ -349,7 +348,6 @@ const { openAccountLogin } = useAccountLoginDialog();
 const desktopLyric = useDesktopLyricStore();
 
 const commonStore = useCommonStore();
-const songDownload = useSongDownload();
 
 const { volume, repeatMode, currentSong, isPlaying, loading, currentTime, duration, playlist } =
   storeToRefs(player);
@@ -470,19 +468,6 @@ const canFavoriteCurrent = computed(() => Boolean(
 const canAddPlaylistCurrent = computed(() => Boolean(
   currentSong.value
   && (currentSong.value.source === "local" || runtimeConfig.can(currentSong.value.source, "playlist")),
-));
-const canDownloadCurrent = computed(() => Boolean(
-  currentSong.value
-  && currentSong.value.source !== "local"
-  && currentSong.value.playable !== false
-  && runtimeConfig.downloadEnabled
-  && runtimeConfig.can(currentSong.value.source, "download")
-  && getQualityOptionsForSong(
-    currentSong.value,
-    getQualityAccessLevel(userStore),
-    runtimeConfig.bootstrapSnapshot,
-    true,
-  ).length > 0,
 ));
 const currentQualityKey = computed(() => player.getDisplayQualityKey(currentSong.value?.source));
 const currentQualityOption = computed(() => {

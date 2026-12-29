@@ -50,7 +50,7 @@ import cn.partialy.pm.ui.localmedia.mediaError
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.widget.PmStateKind
 import cn.partialy.pm.ui.widget.anchoredmenu.AnchoredPressHelper
-import cn.partialy.pm.utils.LocalSongStore
+import cn.partialy.pm.ui.local.LocalMusicLibrarySource
 import dagger.hilt.android.AndroidEntryPoint
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -67,7 +67,7 @@ import kotlinx.coroutines.withContext
 class LocalMediaMatchActivity : BaseActivity() {
     @Inject lateinit var tasks: LocalMediaMatchTaskStore
     @Inject lateinit var scheduler: LocalMediaMatchScheduler
-    @Inject lateinit var songs: LocalSongStore
+    @Inject lateinit var library: LocalMusicLibrarySource
     @Inject lateinit var search: SongSearchRepository
     @Inject lateinit var lyrics: LyricRepository
 
@@ -213,7 +213,7 @@ class LocalMediaMatchActivity : BaseActivity() {
                                 offset += page.size
                             }
                         }
-                        val tracks = songs.queryTracksByIds(items.mapTo(hashSetOf()) { it.recordId })
+                        val tracks = library.queryTracksByIds(items.mapTo(hashSetOf()) { it.recordId }, readFiles = false)
                         Snapshot(
                             progress = progress,
                             rows = items.map { LocalMediaTaskRow(it, tracks[it.recordId], tasks.matchLabel(it.recordId, it.signature)) },

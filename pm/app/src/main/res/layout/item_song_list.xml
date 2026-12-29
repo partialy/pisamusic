@@ -65,10 +65,26 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content">
 
+            <ImageView
+                android:id="@+id/downloadedSongIcon"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:contentDescription="@string/download_row_local_copy"
+                android:src="@drawable/ic_downloaded_24"
+                android:visibility="gone"
+                app:tint="@color/song_downloaded_icon"
+                app:layout_constraintBottom_toBottomOf="@id/singerTextView"
+                app:layout_constraintEnd_toStartOf="@id/singerTextView"
+                app:layout_constraintHorizontal_chainStyle="packed"
+                app:layout_constraintHorizontal_bias="0"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="@id/singerTextView" />
+
             <TextView
                 android:id="@+id/singerTextView"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginStart="2dp"
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="@string/singer"
@@ -76,10 +92,9 @@
                 android:textSize="12sp"
                 app:layout_constrainedWidth="true"
                 app:layout_constraintEnd_toStartOf="@id/songSourceTagTextView"
-                app:layout_constraintHorizontal_bias="0"
-                app:layout_constraintHorizontal_chainStyle="packed"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toTopOf="parent" />
+                app:layout_constraintStart_toEndOf="@id/downloadedSongIcon"
+                app:layout_constraintTop_toTopOf="parent"
+                app:layout_goneMarginStart="0dp" />
 
             <TextView
                 android:id="@+id/songSourceTagTextView"

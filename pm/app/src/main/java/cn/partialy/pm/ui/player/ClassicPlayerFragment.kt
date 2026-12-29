@@ -161,7 +161,6 @@ internal class ClassicPlayerFragment : Fragment(), PlayerPageHostFragment {
                 cdSwitcherController?.close(animated = false)
                 queueController.open()
             },
-            onDownloadSong = { song -> host.requestDownloadSong(song) },
             onLyricSettingsChanged = { lyricsController.onLyricSettingsChanged() },
             onKeepScreenOnChanged = { host.requestUpdateKeepScreenOn() },
             onLandscapeImmersiveSettingsChanged = {

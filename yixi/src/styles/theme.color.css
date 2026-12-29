@@ -55,6 +55,7 @@
   --slider-rail: rgba(0, 0, 0, 0.12);
   --app-image-overlay: transparent;
   --color-source-kg-lite: #9333ea;
+  --color-downloaded-icon: #22b565;
 }
 
 /* 2. 纯色深色（color-dark） */
@@ -108,4 +109,5 @@
   --slider-rail: rgba(255, 255, 255, 0.18);
   --app-image-overlay: transparent;
   --color-source-kg-lite: #c084fc;
+  --color-downloaded-icon: #4ade80;
 }

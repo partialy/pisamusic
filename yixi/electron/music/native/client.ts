@@ -215,6 +215,26 @@ export async function nativeKgMixMetadata(id:string){
  if(!Array.isArray(r.data)||!r.data.some((row:any)=>row?.__status===1&&String(row.base?.album_audio_id)===id))throw apiError("酷狗歌曲元数据ID不一致");
  return r;
 }
+/** 通过精确 hash 查询 KG 歌曲名，供本地改名/缺失标题时补齐评论 MixSongID。 */
+export async function nativeKgAudioNameByHash(hash:string):Promise<string|null>{
+ const cleanHash=hash.trim().toLowerCase();
+ if(!/^[a-f0-9]{32}$/.test(cleanHash))return null;
+ const t=Date.now();
+ const body=JSON.stringify({
+  appid:Number(KG_PROFILE.appid),
+  clienttime:t,
+  clientver:Number(KG_PROFILE.clientver),
+  data:[{hash:cleanHash,audio_id:0}],
+  dfid:"-",
+  key:kgParamsKey(t),
+  mid,
+ });
+ const r=kgOk(await kg("/v1/audio/audio",{},"","gateway.kugou.com","kmr.service.kugou.com",body,false,KG_PROFILE));
+ const matches=(Array.isArray(r.data)?r.data:[]).filter((item:any)=>typeof item?.hash==="string"&&item.hash.trim().toLowerCase()===cleanHash);
+ if(matches.length!==1)return null;
+ const audioName=typeof matches[0]?.audio_name==="string"?matches[0].audio_name.trim():"";
+ return audioName||null;
+}
 /** Only the anonymous, live-verified public artist/album paths. */
 export async function nativePublicArtistRead(source: Source, path: string, params: Record<string, string | number | undefined>) {
   const id = String(params.id ?? ""), page = Number(params.page ?? 1), offset = Number(params.offset ?? 0), size = Number(params.pagesize ?? params.limit ?? 30);

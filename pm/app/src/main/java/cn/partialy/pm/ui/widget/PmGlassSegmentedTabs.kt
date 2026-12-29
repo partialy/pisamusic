@@ -156,7 +156,7 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
             physicsLastMs = now
             val active = dropletPhysics.step(dt)
             liquidDroplet.updateDropletState(dropletPhysics.snapshot())
-            if (active && isAttachedToWindow && isLiquidGlassActive()) {
+            if (active && isAttachedToWindow && isDropletInteractionActive()) {
                 postOnAnimation(this)
             } else {
                 physicsRunning = false
@@ -182,7 +182,7 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
         clipToOutline = false
 
         glassView.onBackdropRecorded = {
-            if (isLiquidGlassActive() && liquidDroplet.visibility == VISIBLE) {
+            if (isDropletInteractionActive() && liquidDroplet.visibility == VISIBLE) {
                 liquidDroplet.invalidate()
             }
         }
@@ -271,7 +271,7 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
         val targetVis = if (visible) VISIBLE else GONE
         if (dot.visibility == targetVis) return
         dot.visibility = targetVis
-        if (isLiquidGlassActive() && liquidDroplet.visibility == VISIBLE) {
+        if (isDropletInteractionActive() && liquidDroplet.visibility == VISIBLE) {
             liquidDroplet.invalidate()
         }
     }
@@ -304,22 +304,30 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
         dragHapticEnabled = SettingsPrefs.isBottomNavDragHapticEnabled(context)
 
         val liquidActive = isLiquidGlassActive()
+        val frostedLensActive = isFrostedLensActive()
+        val dropletActive = liquidActive || frostedLensActive
         val night = isNightTheme()
         val glassTint = ContextCompat.getColor(context, R.color.floating_nav_glass_surface)
         val solidBg = ContextCompat.getColor(context, R.color.floating_nav_solid_surface)
         val fallbackBg = ContextCompat.getColor(context, R.color.pm_glass_fallback_surface)
 
         liquidDroplet.setFallbackBaseColor(fallbackBg)
+        liquidDroplet.renderMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            PmBottomNavLiquidDroplet.RenderMode.LIQUID_REFRACTION
+        } else {
+            PmBottomNavLiquidDroplet.RenderMode.FROSTED_LENS
+        }
         glassView.featherEdge = PmFeatheredGlassView.FeatherEdge.NONE
         glassView.edgeFeatherEnabled = false
         glassView.liquidGlassEnabled = liquidActive
+        glassView.frostedLensEnabled = frostedLensActive
         glassView.frostedGlassEnabled = lastEffect != SettingsPrefs.BottomNavEffect.Classic
         glassView.setSurfaceColors(glassTint, solidBg)
         glassView.glassProgress = 1f
         glassView.bindBackdropSource(backdropSource, backdropExclude)
 
         indicatorView.setBackgroundResource(R.drawable.bg_floating_nav_indicator)
-        if (liquidActive) {
+        if (dropletActive) {
             pillCard.foreground = null
             indicatorView.visibility = INVISIBLE
             liquidDroplet.visibility = VISIBLE
@@ -345,7 +353,7 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
     fun notifyBackdropChanged() {
         if (visibility != VISIBLE) return
         glassView.notifyBackdropChanged()
-        if (isLiquidGlassActive() && liquidDroplet.visibility == VISIBLE) {
+        if (isDropletInteractionActive() && liquidDroplet.visibility == VISIBLE) {
             liquidDroplet.invalidate()
         }
     }
@@ -381,7 +389,7 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
             lastPagerTimeMs = 0L
             stopIndicatorAnimation()
             indicatorOffsetDirty = true
-            if (isLiquidGlassActive()) {
+            if (isDropletInteractionActive()) {
                 if (!isFingerDragging && tabSlots.isNotEmpty() && ValueAnimator.areAnimatorsEnabled()) {
                     val cur = tabSlots.getOrNull(selectedIndex) ?: tabSlots.first()
                     if (cur.width > 0) {
@@ -401,7 +409,7 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
         } else {
             lastPagerCenterX = Float.NaN
             lastPagerTimeMs = 0L
-            if (!isLiquidGlassActive()) {
+            if (!isDropletInteractionActive()) {
                 animateJellyScale(active = false)
             }
         }
@@ -423,7 +431,7 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
         val w = (leftView.width + (rightView.width - leftView.width) * fraction).coerceAtLeast(1f)
         val centerX = x + w * 0.5f
 
-        if (isLiquidGlassActive()) {
+        if (isDropletInteractionActive()) {
             val now = SystemClock.uptimeMillis()
             val vx = if (!lastPagerCenterX.isNaN() && now > lastPagerTimeMs) {
                 val dt = ((now - lastPagerTimeMs).coerceIn(1L, 50L)) / 1000f
@@ -449,7 +457,7 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
             tv.setTextColor(ColorUtils.blendARGB(inactiveColor, activeColor, weight))
             tv.typeface = if (weight > 0.5f) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         }
-        if (isLiquidGlassActive()) {
+        if (isDropletInteractionActive()) {
             liquidDroplet.invalidate()
         }
     }
@@ -465,7 +473,7 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
         indicatorOffsetDirty = false
         updateTextStyles(target)
 
-        if (isLiquidGlassActive()) {
+        if (isDropletInteractionActive()) {
             val targetView = tabSlots[target]
             if (targetView.width > 0) {
                 dropletPhysics.onReleaseTo(
@@ -615,11 +623,17 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
         lastEffect == SettingsPrefs.BottomNavEffect.LiquidGlass &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 
+    private fun isFrostedLensActive(): Boolean =
+        lastEffect == SettingsPrefs.BottomNavEffect.Frosted
+
+    private fun isDropletInteractionActive(): Boolean =
+        isLiquidGlassActive() || isFrostedLensActive()
+
     private fun isNightTheme(): Boolean =
         (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
     private fun startDropletPhysicsLoop() {
-        if (!physicsRunning && isLiquidGlassActive()) {
+        if (!physicsRunning && isDropletInteractionActive()) {
             physicsRunning = true
             physicsLastMs = SystemClock.uptimeMillis()
             postOnAnimation(physicsTick)
@@ -642,7 +656,7 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
         val shouldListen = isAttachedToWindow &&
             hostActive &&
             visibility == VISIBLE &&
-            isLiquidGlassActive() &&
+            isDropletInteractionActive() &&
             sensorHighlightEnabled
         if (shouldListen) {
             if (!lightSensorRegistered) {
@@ -709,7 +723,7 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
                     recycleVelocityTracker()
                     velocityTracker = VelocityTracker.obtain().also { it.addMovement(event) }
 
-                    if (isLiquidGlassActive() && hit == selectedIndex && ValueAnimator.areAnimatorsEnabled()) {
+                    if (isDropletInteractionActive() && hit == selectedIndex && ValueAnimator.areAnimatorsEnabled()) {
                         dropletPhysics.onPressDown(atCurrentTab = true)
                         startDropletPhysicsLoop()
                     } else {
@@ -727,7 +741,7 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
                         isFingerDragging = true
                         stopIndicatorAnimation()
                         resetAllLabelPressScales()
-                        if (isLiquidGlassActive() && ValueAnimator.areAnimatorsEnabled()) {
+                        if (isDropletInteractionActive() && ValueAnimator.areAnimatorsEnabled()) {
                             val pillW = interpolateWidthAtX(event.x)
                             val (minCx, maxCx) = computeCenterBounds(pillW)
                             dropletPhysics.onDragStart(event.x, pillW, minCx, maxCx)
@@ -754,7 +768,7 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
 
                     if (initialDown < 0) {
                         hoveredIndex = -1
-                        if (!isLiquidGlassActive()) animateJellyScale(active = false)
+                        if (!isDropletInteractionActive()) animateJellyScale(active = false)
                         return@setOnTouchListener true
                     }
 
@@ -767,7 +781,7 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
                         selectedIndex = target
                         indicatorOffsetDirty = false
                         updateTextStyles(target)
-                        if (isLiquidGlassActive()) {
+                        if (isDropletInteractionActive()) {
                             val tv = tabSlots[target]
                             if (tv.width > 0) {
                                 dropletPhysics.onReleaseTo(
@@ -790,7 +804,7 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
                         val insideVertical = event.y >= -dpF(24f) && event.y <= row.height + dpF(24f)
                         val releasedIdx = findDirectIndexAtX(event.x)
                         val validTap = insideVertical && (releasedIdx == initialDown || abs(event.x - downX) <= touchSlopPx)
-                        if (!isLiquidGlassActive()) {
+                        if (!isDropletInteractionActive()) {
                             animateJellyScale(active = false)
                         } else if (initialDown == selectedIndex) {
                             val tv = tabSlots[selectedIndex]
@@ -839,7 +853,7 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
         hoveredIndex = -1
         isFingerDragging = false
         resetAllLabelPressScales()
-        if (isLiquidGlassActive()) {
+        if (isDropletInteractionActive()) {
             val tv = tabSlots.getOrNull(selectedIndex)
             if (tv != null && tv.width > 0) {
                 dropletPhysics.onReleaseTo(
@@ -868,7 +882,7 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
         val last = tabSlots.last()
         val pillW = interpolateWidthAtX(fingerX)
 
-        if (isLiquidGlassActive()) {
+        if (isDropletInteractionActive()) {
             velocityTracker?.computeCurrentVelocity(1000)
             val vx = velocityTracker?.xVelocity ?: 0f
             val (minCx, maxCx) = computeCenterBounds(pillW)
@@ -898,7 +912,7 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
     private fun snapIndicatorToIndex(index: Int) {
         val target = tabSlots.getOrNull(index) ?: return
         if (target.width <= 0) return
-        if (isLiquidGlassActive()) {
+        if (isDropletInteractionActive()) {
             dropletPhysics.snapTo((target.left + target.right) * 0.5f, target.width.toFloat())
             liquidDroplet.updateDropletState(dropletPhysics.snapshot())
         }
@@ -914,7 +928,7 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
             snapIndicatorToIndex(index)
             return
         }
-        if (isLiquidGlassActive()) {
+        if (isDropletInteractionActive()) {
             dropletPhysics.onTapSwitchTo(
                 targetCenterX = (target.left + target.right) * 0.5f,
                 targetWidth = target.width.toFloat(),
@@ -985,7 +999,7 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
             tv.setTextColor(if (selected) activeColor else inactiveColor)
             tv.typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         }
-        if (isLiquidGlassActive() && liquidDroplet.visibility == VISIBLE) {
+        if (isDropletInteractionActive() && liquidDroplet.visibility == VISIBLE) {
             liquidDroplet.invalidate()
         }
     }

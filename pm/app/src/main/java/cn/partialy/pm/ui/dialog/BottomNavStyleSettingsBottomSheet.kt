@@ -84,8 +84,9 @@ internal object BottomNavStyleSettingsBottomSheet {
                 )
             }
             val showSensor = (currentStyle.isFloating || currentLandscapePosition == SettingsPrefs.LandscapeNavPosition.Left) &&
-                currentEffect == SettingsPrefs.BottomNavEffect.LiquidGlass &&
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                (currentEffect == SettingsPrefs.BottomNavEffect.Frosted ||
+                    (currentEffect == SettingsPrefs.BottomNavEffect.LiquidGlass &&
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU))
             binding.liquidSensorHighlightDivider.isVisible = showSensor
             binding.liquidSensorHighlightRow.isVisible = showSensor
         }

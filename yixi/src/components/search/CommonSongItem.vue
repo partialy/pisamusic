@@ -40,8 +40,24 @@
           不可播
         </n-tag>
       </div>
-      <div class="info-singer text-line-1" :title="song.singer">
-        {{ song.singer }}
+      <div class="info-singer" :title="song.singer">
+        <svg
+          v-if="availableLocally"
+          class="ic_downloaded"
+          role="img"
+          aria-label="已下载到本地"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <title>已下载到本地</title>
+          <path d="M7.25 18.25H17.25A3.5 3.5 0 0 0 17.8 11.3A5.25 5.25 0 0 0 7.6 9.8A4.25 4.25 0 0 0 7.25 18.25Z" />
+          <path d="m9.5 13.8 1.7 1.7 3.55-3.5" />
+        </svg>
+        <span class="text-line-1">{{ song.singer }}</span>
       </div>
     </div>
     <div class="collect">
@@ -94,6 +110,7 @@ import { AddToPlaylist, CollectIcon, NextPlayIcon, PlayStatic } from "@/icons";
 import { getSourceTagLabel } from "@/musicQuality/musicSourceRuntime";
 import { useCollectStore, useRuntimeConfigStore, useListenTogetherStore } from "@/store";
 import electronAPI from "@/utils/electron";
+import { hasLocalPlayback } from "@/utils/localPlaybackAvailability";
 
 const props = defineProps<{
   active: boolean;
@@ -110,11 +127,13 @@ const collect = useCollectStore();
 const runtimeConfig = useRuntimeConfigStore();
 const listenTogether = useListenTogetherStore();
 const privateCloud = computed(()=>isPersonalCloudSongId(props.song.id));
+const availableLocally = computed(() => hasLocalPlayback(props.song));
 
 const isDisabled = computed(() =>
   props.song.playable === false
   || (privateCloud.value && listenTogether.enabled)
-  || (props.song.source !== "local" && !runtimeConfig.can(props.song.source, "play")),
+  || (props.song.source !== "local" && !runtimeConfig.can(props.song.source, "play")
+    && !(runtimeConfig.localMode && availableLocally.value && !listenTogether.enabled)),
 );
 const canFavorite = computed(() =>
   !privateCloud.value && (props.song.source === "local" || runtimeConfig.can(props.song.source, "favorite")),
@@ -305,9 +324,19 @@ watch(
     }
 
     .info-singer {
+      display: flex;
+      align-items: center;
+      gap: 4px;
       font-size: 0.8rem;
       font-weight: 400;
       color: var(--text-secondary);
+
+      .ic_downloaded {
+        width: 16px;
+        height: 16px;
+        flex: none;
+        color: var(--color-downloaded-icon, #22b565);
+      }
     }
   }
 

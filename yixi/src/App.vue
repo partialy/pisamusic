@@ -160,6 +160,7 @@ import {
   loadingBar,
 } from "./utils/common/message";
 import electronAPI from "./utils/electron";
+import { observeLocalPlaybackAvailability } from "./utils/localPlaybackAvailability";
 import { discreteThemeConfig } from "./theme/discreteTheme";
 import { getColorFromUrl, getSongCover } from "./utils/common";
 import { message } from "./utils/pure/message";
@@ -624,9 +625,11 @@ async function bootstrapApp() {
 const { initStartupWindowRevealWatch, disposeStartupWindowRevealWatch } = useStartupBrandTransition();
 initStartupWindowRevealWatch();
 void bootstrapApp();
+const stopLocalPlaybackAvailability = observeLocalPlaybackAvailability();
 
 // 离开页面保存数据
 onBeforeUnmount(() => {
+  stopLocalPlaybackAvailability();
   stopRequestCacheNotice?.();
   disposeStartupWindowRevealWatch();
   disposeDesktopLyricBridge?.();

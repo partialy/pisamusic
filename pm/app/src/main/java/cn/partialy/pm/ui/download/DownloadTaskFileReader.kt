@@ -12,6 +12,7 @@ import cn.partialy.pm.download.task.DownloadTaskStatus
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.utils.AudioEmbeddedArtReader
+import cn.partialy.pm.utils.LocalAudioMetadata
 import cn.partialy.pm.utils.LocalAudioMetadataReader
 import cn.partialy.pm.utils.SongCoverUrl
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +29,8 @@ data class DownloadTaskFileInfo(
     val durationMs: Long?,
     val error: String?,
     val availability: DownloadArtifactAvailability = DownloadArtifactAvailability.UNKNOWN,
+    val metadata: LocalAudioMetadata? = null,
+    val displayName: String? = null,
 )
 
 object DownloadTaskFileReader {
@@ -36,22 +39,24 @@ object DownloadTaskFileReader {
     }
 
     /** Caller must run on IO. Staging files are never exposed as local songs. */
-    fun readBlocking(context: Context, task: DownloadTask): DownloadTaskFileInfo {
+    fun readBlocking(context: Context, task: DownloadTask, withCover: Boolean = true): DownloadTaskFileInfo {
         val reference = task.finalReference
-        val fallback = SongInfo(
-            id = reference.orEmpty(), type = SongType.LOCAL,
-            name = task.title, artist = task.artist,
-            coverUrl = SongCoverUrl.getRemoteCover(task.source.name.lowercase(), task.coverUrl, SongCoverUrl.SIZE_SMALL),
-            album = task.album,
-        )
+        val fallback = recordedSong(task)
         val historicalSize = task.totalBytes.takeIf { it > 0 }
         if (reference.isNullOrBlank()) {
             return DownloadTaskFileInfo(fallback, false, false, historicalSize, null,
                 if (task.status == DownloadTaskStatus.COMPLETED) context.getString(R.string.download_details_file_unknown) else null)
         }
         val recordedStat = cn.partialy.pm.download.task.DownloadTaskAvailability.stat(context, task)
-        return readReference(context, fallback, task.fileName, historicalSize, recordedStat)
+        return readReference(context, fallback, task.fileName, historicalSize, recordedStat, withCover)
     }
+
+    internal fun recordedSong(task: DownloadTask) = SongInfo(
+        id = task.finalReference.orEmpty(), type = SongType.LOCAL,
+        name = task.title, artist = task.artist,
+        coverUrl = SongCoverUrl.getRemoteCover(task.source.name.lowercase(), task.coverUrl, SongCoverUrl.SIZE_SMALL),
+        album = task.album, durationMs = task.durationMs,
+    )
 
     fun readScanned(context: Context, reference: String, name: String): SongInfo? {
         val parts = name.substringBeforeLast('.').split(" - ", limit = 2)
@@ -64,7 +69,14 @@ object DownloadTaskFileReader {
     fun availability(context: Context, task: DownloadTask): DownloadArtifactAvailability =
         cn.partialy.pm.download.task.DownloadTaskAvailability.stat(context, task).availability
 
-    private fun readReference(context: Context, fallback: SongInfo, displayName: String?, historicalSize: Long?, recordedStat: DownloadArtifactStat? = null): DownloadTaskFileInfo {
+    private fun readReference(
+        context: Context,
+        fallback: SongInfo,
+        displayName: String?,
+        historicalSize: Long?,
+        recordedStat: DownloadArtifactStat? = null,
+        withCover: Boolean = true,
+    ): DownloadTaskFileInfo {
         val reference = fallback.id
         fun unavailable(stat: DownloadArtifactStat): DownloadTaskFileInfo {
             val message = when (stat.availability) {
@@ -81,27 +93,27 @@ object DownloadTaskFileReader {
             val stat = recordedStat ?: DownloadReadAccess.stat(context, reference)
             if (stat.availability != DownloadArtifactAvailability.AVAILABLE) return unavailable(stat)
             return try {
-                val metadata: cn.partialy.pm.utils.LocalAudioMetadata
+                val metadata: LocalAudioMetadata
                 val cover: ByteArray?
                 if (DownloadReadAccess.isContent(reference)) {
                     val uri = Uri.parse(reference)
                     val resolvedName = stat.displayName ?: displayName
                     metadata = LocalAudioMetadataReader.read(context, uri, resolvedName)
                     check(metadata.durationSeconds != null)
-                    cover = AudioEmbeddedArtReader.readEmbeddedCoverBytes(context, uri, resolvedName)
+                    cover = if (withCover) AudioEmbeddedArtReader.readEmbeddedCoverBytes(context, uri, resolvedName) else null
                 } else {
                     val file = File(reference)
                     val audio = runCatching { AudioFileIO.read(file) }.getOrNull()
                     metadata = LocalAudioMetadataReader.read(context, file)
                     check(audio?.audioHeader != null || metadata.durationSeconds != null)
-                    cover = AudioEmbeddedArtReader.readEmbeddedCoverBytesWithTag(context, file, audio?.tag)
+                    cover = if (withCover) AudioEmbeddedArtReader.readEmbeddedCoverBytesWithTag(context, file, audio?.tag) else null
                 }
                 val seconds = metadata.durationSeconds
                 val song = fallback.copy(name = metadata.title ?: fallback.name,
                     artist = metadata.artist ?: fallback.artist, album = metadata.album ?: fallback.album,
-                    embeddedCoverArt = cover, duration = seconds, durationMs = seconds?.toLong()?.times(1000))
+                    embeddedCoverArt = cover, duration = seconds, durationMs = metadata.durationMs ?: fallback.durationMs)
                 DownloadTaskFileInfo(song, true, true, stat.size ?: historicalSize, song.durationMs, null,
-                    DownloadArtifactAvailability.AVAILABLE)
+                    DownloadArtifactAvailability.AVAILABLE, metadata, stat.displayName)
             } catch (_: Exception) {
                 unavailable(stat.copy(availability = DownloadArtifactAvailability.UNREADABLE))
             }

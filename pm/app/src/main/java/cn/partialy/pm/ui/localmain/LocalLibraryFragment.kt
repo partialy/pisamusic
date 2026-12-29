@@ -46,7 +46,6 @@ import cn.partialy.pm.download.storage.DownloadReadAccess
 import cn.partialy.pm.librarysort.LibrarySortController
 import cn.partialy.pm.librarysort.LibrarySortMode
 import cn.partialy.pm.librarysort.SortScope
-import cn.partialy.pm.listen.ListenTogetherManager
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.player.MusicController
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
@@ -92,7 +91,7 @@ import javax.inject.Inject
 /**
  * 纯本地模式第一屏「曲库」：
  * - 严格范式二顶栏（淡蓝白氛围 + 固定透明不磨砂 + 下方列表 16dp 顶部羽化）；
- * - 「本地」复用 [LocalMusicViewModel] 与现有适配器，支持全部/歌手/专辑/文件夹与同页右推详情层；
+ * - 与常规模式复用 [LocalMusicViewModel]，在同一曲库浏览导入文件和已完成下载。
  */
 @AndroidEntryPoint
 class LocalLibraryFragment : Fragment() {
@@ -101,7 +100,6 @@ class LocalLibraryFragment : Fragment() {
     @Inject lateinit var playlists: PlaylistCollectionManager
     @Inject lateinit var loveManager: LoveManager
     @Inject lateinit var musicController: MusicController
-    @Inject lateinit var listenTogetherManager: ListenTogetherManager
 
     private val model: LocalMusicViewModel by activityViewModels()
 
@@ -289,6 +287,7 @@ class LocalLibraryFragment : Fragment() {
         super.onResume()
         _binding?.detailRecycler?.applyAppearanceFromPrefs()
         if (::localPages.isInitialized) localPages.forEach { it.pageRecycler.applyAppearanceFromPrefs() }
+        model.refreshDownloads()
     }
 
     override fun onPause() {
@@ -419,10 +418,12 @@ class LocalLibraryFragment : Fragment() {
         searchInput.doAfterTextChanged { editable ->
             val text = editable?.toString().orEmpty()
             searchClearButton.isVisible = text.isNotEmpty()
-            if (renderingSearch || isDetailActive) return@doAfterTextChanged
-            model.search = text
-            localPages[model.localTab.ordinal].pageRecycler.scrollToPosition(0)
-            showLocalList()
+            if (renderingSearch) return@doAfterTextChanged
+            if (!isDetailActive) {
+                model.search = text
+                (localPages[model.localTab.ordinal].pageRecycler.layoutManager as LinearLayoutManager).scrollToPosition(0)
+                showLocalList()
+            }
         }
         searchInput.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_SEARCH) hideKeyboard()
@@ -457,13 +458,13 @@ class LocalLibraryFragment : Fragment() {
 
     private fun renderPage(animateSearch: Boolean = false) = with(binding) {
         val group = currentGroup()
-        if (localPager.currentItem != model.localTab.ordinal) {
-            syncingPager = true
-            try {
+        syncingPager = true
+        try {
+            if (localPager.currentItem != model.localTab.ordinal) {
                 localPager.setCurrentItem(model.localTab.ordinal, false)
-            } finally {
-                syncingPager = false
             }
+        } finally {
+            syncingPager = false
         }
         renderSubTabs()
         showLocalList()
@@ -507,27 +508,27 @@ class LocalLibraryFragment : Fragment() {
         batchButton.isEnabled = batchEnabled
         batchButton.alpha = if (batchEnabled) 1f else 0.42f
 
-        val showInlineSearch = !isDetailActive && showToolbar && model.searchOpen
+        val searchOpen = !isDetailActive && showToolbar && model.searchOpen
         val searchQuery = model.search
         searchToggleButton.imageTintList = ColorStateList.valueOf(
-            requireContext().getColor(if (showInlineSearch) R.color.search_brand else R.color.search_text_secondary),
+            requireContext().getColor(if (searchOpen) R.color.search_brand else R.color.search_text_secondary),
         )
         val sortActive = model.sort.mode != LibrarySortMode.DEFAULT
         sortButton.imageTintList = ColorStateList.valueOf(
             requireContext().getColor(if (sortActive) R.color.search_brand else R.color.search_text_secondary),
         )
 
-        mainSearchMotion.show(showInlineSearch, animateSearch && !isDetailActive)
-        if (showInlineSearch && searchInput.text.toString() != searchQuery) {
+        mainSearchMotion.show(searchOpen, animateSearch && !isDetailActive)
+        if (searchOpen && searchInput.text.toString() != searchQuery) {
             renderingSearch = true
             searchInput.setText(searchQuery)
             searchInput.setSelection(searchInput.length())
             renderingSearch = false
         }
-        searchClearButton.isVisible = showInlineSearch && searchQuery.isNotEmpty()
+        searchClearButton.isVisible = searchOpen && searchQuery.isNotEmpty()
     }
 
-    private fun renderSubTabs(): Unit = with(binding) {
+    private fun renderSubTabs() = with(binding) {
         val counts = LocalMusicTab.entries.map { tab ->
             if (tab == LocalMusicTab.ALL) model.total.value
             else model.library.value.groups(tab).size.takeIf { model.groupsReady }
@@ -886,7 +887,8 @@ class LocalLibraryFragment : Fragment() {
         )
     }
 
-    private fun showSongMenu(anchor: View, song: SongInfo) {
+    private fun showSongMenu(anchor: View, song: SongInfo, isStillBound: () -> Boolean) {
+        if (!isStillBound()) return
         popup = SongMoreMenu.showAnchored(
             anchor = anchor,
             activity = requireActivity(),
@@ -926,6 +928,7 @@ class LocalLibraryFragment : Fragment() {
             if (!isAdded || page != pageKey()) return@launch
             if (index < 0) {
                 PmMessage.warning(this@LocalLibraryFragment, R.string.local_music_track_unavailable)
+                model.refreshDownloads()
                 return@launch
             }
             val selected = tracks[index]

@@ -11,7 +11,7 @@ import type {
   DownloadFileTarget,
   DownloadTaskSnapshot,
 } from "@/types/download";
-import { normalizeSong } from "@/utils/song";
+import { normalizeLocalLibrarySong, normalizeSong, type LocalLibrarySong } from "@/utils/song";
 import {
   cancelDownload,
   deleteDownloads,
@@ -32,7 +32,7 @@ import {
 import { usePlaybackCommands } from "@/listenTogether/playbackCommands";
 
 
-const downloadedSongs = ref<Song[]>([]);
+const downloadedSongs = ref<LocalLibrarySong[]>([]);
 const downloadTasks = ref<DownloadTaskSnapshot[]>([]);
 const downloadFiles = ref<DownloadFileSnapshot[]>([]);
 const refreshing = ref(false);
@@ -72,8 +72,8 @@ function snapshotSignature(value: unknown): string {
   }
 }
 
-function applyDownloadedSongs(songs: Parameters<typeof normalizeSong>[0][]) {
-  const normalized = songs.map((song) => normalizeSong(song));
+function applyDownloadedSongs(songs: Awaited<ReturnType<typeof listDownloadedSongs>>) {
+  const normalized = songs.map(normalizeLocalLibrarySong);
   const signature = snapshotSignature(normalized);
   if (signature && signature === downloadedSongsSignature) return;
   downloadedSongsSignature = signature;
@@ -168,12 +168,16 @@ export function useLocalDownloadLibrary(options: { trackTasks?: boolean } = {}) 
   const { songs: localSongs } = storeToRefs(localLibrary);
 
   const mergedLocalSongs = computed(() => {
-    const map = new Map<string, Song>();
-    for (const song of [...localSongs.value, ...downloadedSongs.value]) {
-      const key = song.filePath || `${song.source}:${song.id}`;
-      if (!map.has(key)) map.set(key, song);
-    }
-    return [...map.values()];
+    const seenPaths = new Set<string>();
+    const seenFiles = new Set<string>();
+    return [...localSongs.value, ...downloadedSongs.value].filter(song => {
+      const path = song.filePath || `${song.source}:${song.id}`;
+      const file = song.localFileKey;
+      if (seenPaths.has(path) || (file && seenFiles.has(file))) return false;
+      seenPaths.add(path);
+      if (file) seenFiles.add(file);
+      return true;
+    });
   });
 
   const ongoingTasks = computed(() =>
@@ -392,10 +396,7 @@ export function useLocalDownloadLibrary(options: { trackTasks?: boolean } = {}) 
     }
   }
 
-  async function prepareSongDelete(
-    songs: Song[],
-    sourceType: "local" | "download"
-  ) {
+  async function prepareSongDelete(songs: Song[]) {
     if (busy.value || !songs.length) return;
     // 映射到 main 权威 fileId；纯扫描歌曲路径只作为现有可信索引的 lookup。
     const selected = songs.map((song) => ({ ...song }));
@@ -412,12 +413,7 @@ export function useLocalDownloadLibrary(options: { trackTasks?: boolean } = {}) 
       }
       const fileId = filesByPath.get(path);
       if (fileId) fileIds.add(fileId);
-      else if (sourceType === "download") {
-        window.$message.warning("下载文件记录已变化，请刷新后重试");
-        return;
-      } else {
-        scanPaths.add(path);
-      }
+      else scanPaths.add(path);
     }
     previewing.value = true;
     try {
@@ -573,7 +569,6 @@ export function useLocalDownloadLibrary(options: { trackTasks?: boolean } = {}) 
   });
 
   return {
-    downloadedSongs,
     downloadTasks,
     downloadFiles,
     mergedLocalSongs,
