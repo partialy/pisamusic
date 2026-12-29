@@ -67,6 +67,7 @@ type TrackSnapshot = {
   duration?: number;
   durationMs?: number;
   filePath?: string;
+  localFileKey?: string;
   showKuwoMusicServiceLabel?: boolean;
   musicServiceExtra?: Record<string, string>;
 };
@@ -873,6 +874,7 @@ type ElectronIpcApi = {
   changeCurrentSong: (currentSong: (TrackSnapshot & { url?: string }) | null) => void;
   releaseLocalPlayback: (song: { id: string; source: string; url?: string }) => void;
   commitLocalPlayback: (song: { id: string; source: string; url?: string }) => Promise<void>;
+  reportLocalPlaybackFailure: (song: { id: string; source: string; url?: string }) => Promise<void>;
   isPlaying: (isPlaying: boolean) => void;
   updateTime: (t: number) => void;
   mediaControl?: (action: "play" | "pause" | "next" | "prev" | "previous", data?: unknown) => void;
@@ -1044,6 +1046,7 @@ type ElectronIpcApi = {
     triggerReason?: string;
     excludedCandidates?: string[];
     forceOriginalSource?: boolean;
+    skipLocalFile?: boolean;
     allowFallback?: boolean;
     kgMixSongId?: string;
   }) => Promise<
@@ -1054,6 +1057,7 @@ type ElectronIpcApi = {
         actualSongId?: string;
         isSwitched?: boolean;
         fromCache?: boolean;
+        fromLocalFile?: boolean;
       }
     | { noAvailableSource: true; originExhausted?: boolean; message: string }
     | import("@/composables/useGuestPlaybackQuota").GuestPlaybackQuotaFailure
@@ -1297,6 +1301,8 @@ type ElectronIpcApi = {
   saveOnlineLyricMatch: (input: import("./localLyricMatch").SaveOnlineLyricMatchPayload) => Promise<void>;
   removeOnlineLyricMatch: (input: import("./localLyricMatch").OnlineLyricTarget) => Promise<{removed:boolean}>;
   listLocalSongs: () => Promise<TrackSnapshot[]>;
+  listLocalPlaybackKeys: () => Promise<string[]>;
+  resolveLocalSongOrigin: (id: string) => Promise<import("./localSongOrigin").LocalSongOrigin | null>;
   getLocalLibraryScanStatus: () => Promise<LocalLibraryScanStatus>;
   refreshLocalLibrary: () => Promise<LocalLibraryScanStatus>;
   localMediaMatchEnabled:()=>Promise<boolean>;

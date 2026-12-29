@@ -1,5 +1,5 @@
 import { shutdownDownloads } from "./download/downloadService";
-import { publishPlaybackSong, releasePlaybackSong, commitLocalPlayback, clearLocalPlaybackReservations } from "./download/localPlaybackReservation";
+import { publishPlaybackSong, releasePlaybackSong, commitLocalPlayback, clearLocalPlaybackReservations, reportLocalPlaybackFailure } from "./download/localPlaybackReservation";
 import { app, BrowserWindow, ipcMain, session } from "electron";
 import { dirname, join, resolve } from "path";
 import { fileURLToPath } from "url";
@@ -98,6 +98,7 @@ import {
   registerImageCacheScheme,
   setupImageCacheProtocol,
 } from "./imageCache";
+import { publicRequestCache } from "./requestCache/cacheManager";
 import {
   disposePlayerControlsIpc,
   setPlayerControlsTrackingSuspended,
@@ -320,6 +321,7 @@ function setupPlayerStateBridge() {
 
   ipcMain.on("player:release-local-file", (_event, song) => releasePlaybackSong(song));
   ipcMain.handle("player:commit-local-file", (_event, song) => commitLocalPlayback(song));
+  ipcMain.handle("player:report-local-file-failure", (_event, song) => reportLocalPlaybackFailure(song));
 
   ipcMain.on("player:set-playing", (_event, isPlaying: boolean) => {
     playerTray.setPlaying(isPlaying);
@@ -651,6 +653,7 @@ if (!hasSingleInstanceLock) {
     setupPlayerStateBridge();
     setupStartupBridge();
     startupWindow.setupIpc();
+    publicRequestCache.startLifecycleMaintenance();
 
     startupAgreementApproved = startupWindow.hasAcceptedAgreement();
     resetStartupGate();
@@ -686,6 +689,7 @@ if (!hasSingleInstanceLock) {
     closeImSocket();
     closeMediaCache();
     closeImageCache();
+    publicRequestCache.close();
     startupWindow?.destroy();
     desktopLyric?.destroy();
     playerTray?.destroy();

@@ -48,6 +48,7 @@ import cn.partialy.pm.activity.ImConversationListActivity
 import cn.partialy.pm.activity.LabsSettingsActivity
 import cn.partialy.pm.activity.LanLinkActivity
 import cn.partialy.pm.activity.ListeningFootprintActivity
+import cn.partialy.pm.activity.LocalMainActivity
 import cn.partialy.pm.activity.LocalMediaMatchActivity
 import cn.partialy.pm.activity.LocalMusicActivity
 import cn.partialy.pm.activity.LocalMusicEditActivity
@@ -174,6 +175,7 @@ object PmActivityEmbedding {
             ThirdPartyFavoritesActivity::class.java,
             FavoriteArtistsActivity::class.java,
             FavoritePlaylistsActivity::class.java,
+            LocalMainActivity::class.java,
             LocalMusicActivity::class.java,
             LocalMusicScanActivity::class.java,
             LocalMusicEditActivity::class.java,

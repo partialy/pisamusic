@@ -10,7 +10,8 @@ import { constants } from "node:fs";
 import { access, copyFile, lstat, realpath } from "node:fs/promises";
 import path from "node:path";
 import { getAppDatabase } from "../database";
-import type { DownloadRecordItem, TrackSnapshot } from "../database/types";
+import { listReadableDownloadedSongs } from "../localLibrary/localPlaybackLibrary";
+import type { DownloadRecordItem } from "../database/types";
 import type { PersistedDownloadTask } from "../database/downloadTypes";
 import type { DownloadChangeEvent, DownloadEnqueueItem, DownloadEnqueueOptions, DownloadEnqueueResult, DownloadTaskSnapshot, DownloadDetail, DownloadFileSnapshot } from "../../src/types/download";
 import { isDownloadPermissionEnabled, SystemPayloadError } from "../system/systemClient";
@@ -116,7 +117,9 @@ async function enqueueBatch(items: DownloadEnqueueItem[], options: DownloadEnque
       const qualityKey = normalizeQualityKey(source,item.qualityKey);
       if (item.qualityKey && qualityKey !== item.qualityKey) throw new Error("所选音质当前无权限，请重新选择");
       const directory = normalizeDirectory(item.directory);
-      let existing = [...existingTasks,...added].find(task => task.source === source && task.songId === song.id && task.qualityKey === qualityKey && !["failed","cancelled"].includes(task.status) && !(item.redownload === true && task.status === "completed"));
+      const sameSongId = (a: string, b: string) =>
+        source === "kg" || source === "kg-lite" ? a.toLowerCase() === b.toLowerCase() : a === b;
+      let existing = [...existingTasks,...added].find(task => task.source === source && sameSongId(task.songId, song.id) && task.qualityKey === qualityKey && !["failed","cancelled"].includes(task.status) && !(item.redownload === true && task.status === "completed"));
       if (existing?.status === "completed") {
         try { await access(existing.filePath,constants.R_OK); }
         catch { existing.status="failed"; existing.error="已下载文件缺失或不可读"; checkpoint(existing); existing=undefined; }
@@ -196,7 +199,10 @@ export async function listDownloadRecords(): Promise<DownloadRecordItem[]> {
     totalBytes: file.size,receivedBytes: file.size,createdAt: file.completedAt,updatedAt: file.completedAt,
   })),...legacy];
 }
-export async function listDownloadedSongs(): Promise<TrackSnapshot[]> { await initializeDownloadService(); return getAppDatabase().listDownloadedSongs(); }
+export async function listDownloadedSongs() {
+  await initializeDownloadService();
+  return listReadableDownloadedSongs();
+}
 export async function listDownloadFiles() { await initializeDownloadService(); return repo().files(); }
 function requireTask(taskId: string) { const task = repo().task(taskId); if (!task) throw new Error("下载任务不存在"); return task; }
 export async function pauseDownload(taskId: string, cancel = false) {

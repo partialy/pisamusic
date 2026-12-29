@@ -29,6 +29,9 @@ export interface KgConceptSceneDto {
   tagId: number;
   freqMHz: number;
   tone: KgSceneTone;
+  iconUrl?: string;
+  homeIconUrl?: string;
+  homeIconDarkUrl?: string;
 }
 
 export interface KgFmStationDto {

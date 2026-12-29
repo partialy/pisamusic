@@ -211,7 +211,10 @@ const requestClearOptions = [
   ["all", "全部"], ["songSearch", "歌曲搜索"], ["playlistSearch", "歌单搜索"],
   ["categories", "歌单分类"], ["categoryList", "分类歌单"], ["recommended", "推荐歌单"],
   ["daily", "每日推荐"], ["hotSearch", "热搜"], ["newSongs", "热门新歌"], ["suggest", "搜索联想"],
-  ["lyrics", "网络歌词"], ["comments", "歌曲评论"], ["commentReplies", "评论楼中楼"], ["metadata", "元数据"], ["playlistDetail", "歌单详情"], ["playlistTracks", "歌单曲目"],
+  ["lyrics", "网络歌词"], ["comments", "歌曲评论"], ["commentReplies", "评论楼中楼"],
+  ["metadata", "元数据"], ["playlistDetail", "歌单详情"], ["playlistTracks", "歌单曲目"],
+  ["fmCatalog", "FM 目录"], ["discoverLayout", "发现页布局"],
+  ["cloudSearch", "云盘搜索"], ["cloudTrack", "云盘曲目详情"],
 ].map(([value, label]) => ({ value, label }));
 async function updateRequestCache(enabled: boolean) {
   requestBusy.value = true;

@@ -30,10 +30,12 @@ class PlaybackSettingsActivity : SubSettingsActivity() {
     override val settingsPageTitle: CharSequence by lazy { getString(R.string.settings_playback_title) }
     private val playbackControls by lazy { PlaybackSettingsControls(this, musicController) }
 
-    override fun createSettingsSections(): List<SubSettingsSection> = listOf(
-        SubSettingsSection(
-            id = "playback",
-            items = listOf(
+    override fun createSettingsSections(): List<SubSettingsSection> {
+        val localMode = runtimeConfigManager.isLocalMode()
+        val qualityItems = if (localMode) {
+            emptyList()
+        } else {
+            listOf(
                 SubSettingsItem.Option(
                     id = ITEM_PLAYBACK_QUALITY_KG,
                     title = getString(R.string.settings_default_playback_quality),
@@ -52,12 +54,19 @@ class PlaybackSettingsActivity : SubSettingsActivity() {
                     iconTone = SettingsTone.ROSE,
                     accentValue = true,
                 ),
-            ).plus(playbackControls.items()).filter { item ->
-                val type = (item as? SubSettingsItem.Option)?.sourceTag
-                type == null || MusicSourceRuntime.can(type, MusicCapability.QUALITY)
-            },
-        ),
-    )
+            )
+        }
+        return listOf(
+            SubSettingsSection(
+                id = "playback",
+                items = qualityItems.plus(playbackControls.items()).filter { item ->
+                    if (localMode && item.id == PlaybackSettingsControls.AUTO_NEXT_NO_SOURCE) return@filter false
+                    val type = (item as? SubSettingsItem.Option)?.sourceTag
+                    type == null || MusicSourceRuntime.can(type, MusicCapability.QUALITY)
+                },
+            ),
+        )
+    }
 
     override fun onSettingsItemClick(item: SubSettingsItem) {
         when (item.id) {

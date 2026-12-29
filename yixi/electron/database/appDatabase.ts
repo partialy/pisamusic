@@ -1,4 +1,4 @@
-import { DownloadRepository } from "./downloadRepository";
+import { DownloadRepository, type DownloadSongOrigin } from "./downloadRepository";
 import { AccountLibraryRepository } from "./accountLibraryRepository";
 import { SyncStateStore } from "./syncStateStore";
 import type { LibraryScope, SyncOperationInput } from "./accountLibraryPolicy";
@@ -416,6 +416,18 @@ export class AppDatabase {
     return rows.map((row) => toLocalSong(row));
   }
 
+  listTaggedLocalFiles(key?: string) {
+    const ignoreCase = Boolean(key && (key.startsWith("kg:") || key.startsWith("kg-lite:")));
+    const filter = key ? `AND ${ignoreCase ? "lower(json_extract(payload_json, '$.sourceTag.key')) = lower(?)" : "json_extract(payload_json, '$.sourceTag.key') = ?"}` : "";
+    return this.db.prepare(`SELECT file_path AS path,
+      json_extract(payload_json, '$.sourceTag.key') AS key,
+      json_extract(payload_json, '$.sourceTag.fileSignature') AS signature
+      FROM local_songs
+      WHERE json_type(payload_json, '$.sourceTag.key') = 'text'
+        AND json_type(payload_json, '$.sourceTag.fileSignature') = 'text' ${filter}
+      ORDER BY title COLLATE NOCASE ASC`).all(...(key ? [key] : [])) as { path: string; key: string; signature: string }[];
+  }
+
   removeLocalSongByFilePath(filePath: string) {
     const normalizedPath = toStringValue(filePath);
     if (!normalizedPath) return false;
@@ -457,7 +469,7 @@ export class AppDatabase {
           song.extension,
           song.size,
           song.mtimeMs,
-          stringifyJson(song.payload),
+          stringifyJson({ ...song.payload, sourceTag: song.sourceTag }),
           song.updatedAt
         );
       });
@@ -541,6 +553,10 @@ export class AppDatabase {
   }
 
   listDownloadRecords(): DownloadRecordItem[] {
+    return this.queryDownloadRecords("");
+  }
+
+  private queryDownloadRecords(filter: string, ...args: string[]): DownloadRecordItem[] {
     const rows = this.db
       .prepare(
         `SELECT id, source, song_id, quality_key, status, download_directory, file_path,
@@ -548,37 +564,47 @@ export class AppDatabase {
                 total_bytes, received_bytes, payload_json, message, completed_at,
                 created_at, updated_at
          FROM download_records
+         ${filter}
          ORDER BY updated_at DESC, id DESC`
       )
-      .all() as DownloadRecordRow[];
+      .all(...args) as DownloadRecordRow[];
     return rows.map((row) => toDownloadRecord(row));
   }
 
-  listDownloadedSongs(): TrackSnapshot[] {
-    const allFiles = this.downloads.files();
-    const files = allFiles.filter(file => this.downloads.task(file.taskId)?.status === "completed");
-    const legacy = this.listDownloadRecords().filter(record => !allFiles.some(file => file.legacyId === record.id));
-    return [...legacy, ...files.map(file => ({
-      ...file,
-      status: "completed",
-      payload: {
-        ...file.payload,
-        ...(Number.isSafeInteger(file.durationMs) && file.durationMs > 0
-          ? { durationMs: file.durationMs, duration: file.durationMs }
-          : {}),
-      },
-    }))]
-      .filter((record) => record.status === "completed" && Boolean(record.filePath))
-      .map((record) => {
-        const payload = normalizeTrackSnapshot(record.payload);
-        return {
+  listCompletedDownloadTracks(origin?: DownloadSongOrigin) {
+    const ignoreCase = origin?.source === "kg" || origin?.source === "kg-lite";
+    const filter = origin ? `AND lower(source) IN (?, ?) AND ${ignoreCase ? "lower(song_id) = lower(?)" : "song_id = ?"}` : "";
+    const args = origin ? [origin.source, origin.source === "kg-lite" ? "kgl" : origin.source, origin.songId] : [];
+    const legacy = this.queryDownloadRecords(`WHERE status = 'completed' ${filter} AND NOT EXISTS (
+      SELECT 1 FROM download_files WHERE legacy_id = download_records.id
+    )`, ...args).map(file => ({ file, identity: undefined, size: undefined, actualSource: undefined, actualQualityKey: undefined }));
+    return [...legacy, ...this.downloads.completedFiles(origin)].flatMap(({ file: record, identity, size, actualSource, actualQualityKey }) => {
+      if (!record.filePath) return [];
+      const payload = normalizeTrackSnapshot(record.payload);
+      const durationMs = "durationMs" in record && Number.isSafeInteger(record.durationMs) && record.durationMs > 0
+        ? record.durationMs : undefined;
+      return [{
+        source: record.source,
+        songId: record.songId,
+        identity,
+        size,
+        qualityKey: record.qualityKey,
+        actualSource,
+        actualQualityKey,
+        track: {
           ...payload,
+          ...(durationMs ? { durationMs, duration: durationMs } : {}),
           source: "local",
-          id: record.filePath || `${record.source}:${record.songId}:${record.qualityKey}`,
+          id: record.filePath,
           urlParam: record.filePath,
           filePath: record.filePath,
-        };
-      });
+        },
+      }];
+    });
+  }
+
+  listDownloadedSongs(): TrackSnapshot[] {
+    return this.listCompletedDownloadTracks().map(record => record.track);
   }
 
   removeDownloadRecordsByFilePath(filePath: string) {

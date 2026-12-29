@@ -1,0 +1,167 @@
+import SwiftUI
+import UIKit
+
+/// 横屏 / iPad 分栏布局：
+/// - 左侧常驻封面 + 标题/歌手/更多 + 胶囊进度 + 5 键播控 + 音量条；
+/// - 右侧常驻歌词栏，收起歌词时左侧整栏丝滑平移动画居中；
+/// - 底部工具行左侧「一起听 / 定时关闭」，右侧「歌词开关 / 播放队列」。
+struct AppleLandscapePlayerLayout: View {
+    @Environment(PlaybackStore.self) private var playback
+    let currentTime: TimeInterval
+    @Binding var lyricsExpanded: Bool
+    @Binding var remainingTimeMode: Bool
+    @Binding var showTranslation: Bool
+    @Binding var showRomanization: Bool
+    var morphFrame: PlayerJellySpringMath.MorphFrame?
+    let onCoverFrame: (CGRect, CGFloat) -> Void
+    let onTitleFrame: (CGRect) -> Void
+    let onTitleDragStateChanged: (Bool) -> Void
+    var onSliderActiveChanged: ((Bool) -> Void)? = nil
+    var onScrollStateChanged: ((Bool) -> Void)? = nil
+    let onMore: () -> Void
+    let onOpenQuality: () -> Void
+    let onOpenTuning: () -> Void
+    let onOpenListenTogether: () -> Void
+    let onOpenSleepTimer: () -> Void
+    let onOpenQueue: () -> Void
+    let onSeek: (TimeInterval) -> Void
+
+    var body: some View {
+        GeometryReader { proxy in
+            let layout = PlayerWideLayoutMetrics(size: proxy.size)
+
+            VStack(spacing: 8) {
+                HStack(alignment: .center, spacing: lyricsExpanded ? layout.gap : 0) {
+                    VStack(spacing: 16) {
+                        AppleCoverCardView(
+                            asset: playback.currentTrack?.artwork ?? "DefaultTrackCover",
+                            size: layout.coverSize,
+                            isPlaying: playback.isPlaying,
+                            showReflection: false,
+                            hideCardContent: morphFrame != nil,
+                            onCoverFrame: onCoverFrame
+                        )
+
+                        VStack(spacing: 10) {
+                            AppleTitleSwipeRow(
+                                title: playback.currentTrack?.title ?? "暂无播放",
+                                artist: playback.currentTrack?.artist ?? "选择音乐开始播放",
+                                sourceTag: playback.currentTrack?.sourceTag,
+                                switchDirection: playback.lastSwitchDirection,
+                                switchRevision: playback.switchRevision,
+                                canSwipe: morphFrame == nil,
+                                titleFontSize: 19,
+                                artistFontSize: 14.5,
+                                hideTitle: morphFrame != nil,
+                                moreButtonAlpha: morphFrame?.moreButtonAlpha ?? 1.0,
+                                onTitleFrame: onTitleFrame,
+                                onDragStateChanged: onTitleDragStateChanged,
+                                onSwipeNext: { playback.playNext() },
+                                onSwipePrevious: { playback.playPrevious() },
+                                onMore: onMore
+                            )
+
+                            AppleTransportControlsView(
+                                remainingTimeMode: $remainingTimeMode,
+                                showGalleryButton: false,
+                                lyricsExpanded: lyricsExpanded,
+                                showUtilityRow: false,
+                                progressBarAlpha: morphFrame?.progressBarAlpha ?? 1.0,
+                                transportAlpha: morphFrame?.transportAlpha ?? 1.0,
+                                volumeAlpha: morphFrame?.volumeAlpha ?? 1.0,
+                                onSliderActiveChanged: onSliderActiveChanged,
+                                onOpenQuality: onOpenQuality,
+                                onOpenTuning: onOpenTuning,
+                                onOpenListenTogether: onOpenListenTogether,
+                                onToggleGallery: {},
+                                onToggleLyrics: toggleLyrics,
+                                onOpenQueue: onOpenQueue
+                            )
+                        }
+                        .frame(width: layout.leftColumnWidth)
+                    }
+                    .frame(width: layout.leftColumnWidth)
+
+                    if lyricsExpanded {
+                        AppleLyricsListView(
+                            lyrics: playback.currentTrack?.lyrics ?? [],
+                            currentTime: currentTime,
+                            showTranslation: $showTranslation,
+                            showRomanization: $showRomanization,
+                            bottomPadding: 12,
+                            onScrollStateChanged: onScrollStateChanged,
+                            onSeek: onSeek
+                        )
+                        .id(playback.currentTrack?.id)
+                        .frame(width: layout.lyricsWidth, height: layout.usableHeight)
+                        .opacity(morphFrame?.lyricsBodyAlpha ?? 1.0)
+                        .transition(.opacity.combined(with: .move(edge: .trailing)))
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .animation(.spring(response: 0.48, dampingFraction: 0.84), value: lyricsExpanded)
+
+                HStack {
+                    HStack(spacing: 28) {
+                        footerIcon("person.2.wave.2", label: "一起听", active: false, action: onOpenListenTogether)
+                        footerIcon(
+                            "alarm",
+                            label: "定时关闭",
+                            active: playback.sleepTimerMinutes != nil,
+                            tint: playback.sleepTimerMinutes != nil ? Color(red: 0.20, green: 0.83, blue: 0.60) : nil,
+                            action: onOpenSleepTimer
+                        )
+                    }
+
+                    Spacer()
+
+                    HStack(spacing: 20) {
+                        footerIcon(
+                            lyricsExpanded ? "quote.bubble.fill" : "quote.bubble",
+                            label: "歌词",
+                            active: lyricsExpanded,
+                            action: toggleLyrics
+                        )
+                        footerIcon("list.bullet", label: "播放队列", active: false, action: onOpenQueue)
+                    }
+                }
+                .frame(maxWidth: layout.contentWidth)
+                .padding(.horizontal, 36)
+                .frame(height: 44)
+                .opacity(morphFrame?.bottomUtilityAlpha ?? 1.0)
+            }
+        }
+    }
+
+    private func toggleLyrics() {
+        withAnimation(.spring(response: 0.48, dampingFraction: 0.84)) {
+            lyricsExpanded.toggle()
+        }
+    }
+
+    private func footerIcon(
+        _ symbol: String,
+        label: String,
+        active: Bool,
+        tint: Color? = nil,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            action()
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 18, weight: (active && tint == nil) ? .semibold : .medium))
+                .foregroundStyle(tint ?? (active ? Color(red: 0.08, green: 0.09, blue: 0.12) : .white.opacity(0.78)))
+                .frame(width: 40, height: 38)
+                .background {
+                    if active && tint == nil {
+                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                            .fill(.white.opacity(0.88))
+                    }
+                }
+        }
+        .buttonStyle(PressScaleButtonStyle(pressedScale: 0.88))
+        .accessibilityLabel(label)
+    }
+}

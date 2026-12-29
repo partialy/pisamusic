@@ -2,8 +2,36 @@
   <section class="fm-workspace-k">
     <div class="sec-row">
       <h3><i class="sec-pip" />精选频道</h3>
+      <div v-if="featuredCanScrollLeft || featuredCanScrollRight" class="strip-nav">
+        <button
+          type="button"
+          class="strip-nav-btn"
+          :disabled="!featuredCanScrollLeft"
+          aria-label="向左翻页"
+          @click="scrollFeatured(-1)"
+        >
+          <ChevronLeft :size="15" />
+        </button>
+        <button
+          type="button"
+          class="strip-nav-btn"
+          :disabled="!featuredCanScrollRight"
+          aria-label="向右翻页"
+          @click="scrollFeatured(1)"
+        >
+          <ChevronRight :size="15" />
+        </button>
+      </div>
     </div>
-    <div v-if="featuredStations.length" class="kg-gallery">
+
+    <div
+      v-if="featuredStations.length"
+      ref="featuredStripRef"
+      class="kg-gallery-strip"
+      :class="{ 'is-single-row': featuredStations.length <= 7 }"
+      @scroll="updateFeaturedScrollState"
+      @wheel="handleHorizontalWheel"
+    >
       <button
         v-for="(station, idx) in featuredStations"
         :key="station.fmId"
@@ -12,19 +40,23 @@
         :class="{ active: fmStore.kActiveStation?.fmId === station.fmId }"
         @click="fmStore.startKgStation(station)"
       >
-        <div
-          class="kg-poster-art"
-          :style="posterBgStyle(station, idx)"
-        >
-          <div class="poster-top">
-            <span class="poster-ch">FM {{ station.fmId }}</span>
-            <span class="poster-play">
-              <Play :size="10" fill="currentColor" />
-            </span>
-          </div>
-        </div>
-        <div class="poster-name">{{ station.name }}</div>
-        <div class="poster-sub">{{ station.previewSongName || station.className }}</div>
+        <span class="kg-poster-cover-wrap">
+          <img
+            v-if="station.coverUrl && !failedPosterUrls.has(station.coverUrl)"
+            :src="station.coverUrl"
+            :alt="station.name"
+            class="kg-poster-img"
+            loading="lazy"
+            @error="markPosterFailed(station.coverUrl)"
+          />
+          <span v-else class="kg-poster-fallback" :style="fallbackBgStyle(idx)">
+            <Radio :size="26" />
+          </span>
+          <span class="poster-play" aria-hidden="true">
+            <Play :size="11" fill="currentColor" />
+          </span>
+        </span>
+        <span class="poster-name">{{ station.name }}</span>
       </button>
     </div>
     <div v-else class="empty-tip">
@@ -34,14 +66,23 @@
     <div class="sec-row mt">
       <h3><i class="sec-pip" />分类电台</h3>
     </div>
-    <div v-if="fmStore.kCatalog.categories.length" class="hw-chip-rail">
+    <div
+      v-if="fmStore.kCatalog.categories.length"
+      ref="categoryTabsRef"
+      class="kg-cat-tabs"
+      role="tablist"
+      aria-label="电台分类"
+      @wheel="handleHorizontalWheel"
+    >
       <button
         v-for="cat in fmStore.kCatalog.categories"
         :key="cat.className"
         type="button"
-        class="hw-chip"
+        role="tab"
+        :aria-selected="activeCategoryName === cat.className"
+        class="kg-cat-tab"
         :class="{ active: activeCategoryName === cat.className }"
-        @click="fmStore.kSelectedCategory = cat.className"
+        @click="selectCategory(cat.className, $event)"
       >
         {{ cat.className }}
       </button>
@@ -56,14 +97,17 @@
         :class="{ active: fmStore.kActiveStation?.fmId === station.fmId }"
         @click="fmStore.startKgStation(station)"
       >
-        <img
-          v-if="station.coverUrl"
-          :src="station.coverUrl"
-          :alt="station.name"
-          class="kg-dir-cover"
-          loading="lazy"
-        />
-        <span v-else class="kg-dir-art" :style="dirFallbackStyle(idx)">FM</span>
+        <span class="kg-dir-cover-wrap">
+          <img
+            v-if="station.coverUrl && !failedDirUrls.has(station.coverUrl)"
+            :src="station.coverUrl"
+            :alt="station.name"
+            class="kg-dir-cover"
+            loading="lazy"
+            @error="markDirFailed(station.coverUrl)"
+          />
+          <span v-else class="kg-dir-art" :style="fallbackBgStyle(idx)">FM</span>
+        </span>
         <span class="kg-dir-meta">
           <span class="kg-dir-title">{{ station.name }}</span>
           <span class="kg-dir-sub">{{ station.previewSongName || station.className }}</span>
@@ -74,10 +118,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
-import { Play } from "lucide-vue-next";
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { ChevronLeft, ChevronRight, Play, Radio } from "lucide-vue-next";
 import { useFmStore } from "@/store/fm";
-import type { KgFmStationDto } from "@/types/fm";
 
 const fmStore = useFmStore();
 
@@ -89,7 +132,14 @@ const BLUE_GRADIENTS: [string, string][] = [
   ["#88cbff", "#2684f5"],
 ];
 
-const featuredStations = computed(() => fmStore.kCatalog.recommended.slice(0, 10));
+const featuredStripRef = ref<HTMLElement | null>(null);
+const categoryTabsRef = ref<HTMLElement | null>(null);
+const featuredCanScrollLeft = ref(false);
+const featuredCanScrollRight = ref(false);
+const failedPosterUrls = reactive(new Set<string>());
+const failedDirUrls = reactive(new Set<string>());
+
+const featuredStations = computed(() => fmStore.kCatalog.recommended);
 
 const activeCategoryName = computed(
   () => fmStore.kSelectedCategory || fmStore.kCatalog.categories[0]?.className || "",
@@ -99,29 +149,85 @@ const activeCategoryStations = computed(() => {
   const cat = fmStore.kCatalog.categories.find(
     (item) => item.className === activeCategoryName.value,
   );
-  return cat?.stations.slice(0, 24) ?? [];
+  return cat?.stations ?? [];
 });
 
-function posterBgStyle(station: KgFmStationDto, idx: number): Record<string, string> {
+let resizeObserver: ResizeObserver | null = null;
+
+function fallbackBgStyle(idx: number): Record<string, string> {
   const [c1, c2] = BLUE_GRADIENTS[idx % BLUE_GRADIENTS.length];
-  if (station.coverUrl) {
-    return {
-      backgroundImage: `linear-gradient(180deg, rgba(16, 32, 60, 0.25), rgba(16, 32, 60, 0.45)), url("${station.coverUrl}")`,
-      backgroundSize: "cover",
-      backgroundPosition: "center",
-    };
-  }
   return {
     background: `linear-gradient(135deg, ${c1}, ${c2})`,
   };
 }
 
-function dirFallbackStyle(idx: number): Record<string, string> {
-  const [c1, c2] = BLUE_GRADIENTS[idx % BLUE_GRADIENTS.length];
-  return {
-    background: `linear-gradient(135deg, ${c1}, ${c2})`,
-  };
+function markPosterFailed(url: string): void {
+  if (url) failedPosterUrls.add(url);
 }
+
+function markDirFailed(url: string): void {
+  if (url) failedDirUrls.add(url);
+}
+
+function updateFeaturedScrollState(): void {
+  const el = featuredStripRef.value;
+  if (!el) {
+    featuredCanScrollLeft.value = false;
+    featuredCanScrollRight.value = false;
+    return;
+  }
+  const maxScroll = el.scrollWidth - el.clientWidth;
+  featuredCanScrollLeft.value = el.scrollLeft > 2;
+  featuredCanScrollRight.value = maxScroll > 2 && el.scrollLeft < maxScroll - 2;
+}
+
+function scrollFeatured(direction: -1 | 1): void {
+  const el = featuredStripRef.value;
+  if (!el) return;
+  const step = Math.max(264, Math.floor(el.clientWidth * 0.72));
+  el.scrollBy({ left: direction * step, behavior: "smooth" });
+}
+
+function handleHorizontalWheel(event: WheelEvent): void {
+  const el = event.currentTarget as HTMLElement | null;
+  if (!el || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+  const maxScroll = el.scrollWidth - el.clientWidth;
+  if (maxScroll <= 1) return;
+  const atStart = el.scrollLeft <= 0 && event.deltaY < 0;
+  const atEnd = el.scrollLeft >= maxScroll - 1 && event.deltaY > 0;
+  if (atStart || atEnd) return;
+  event.preventDefault();
+  el.scrollLeft += event.deltaY;
+}
+
+function selectCategory(name: string, event: MouseEvent): void {
+  fmStore.kSelectedCategory = name;
+  const target = event.currentTarget as HTMLElement | null;
+  if (target) {
+    target.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
+  }
+}
+
+watch(
+  () => featuredStations.value.length,
+  async () => {
+    await nextTick();
+    updateFeaturedScrollState();
+  },
+);
+
+onMounted(() => {
+  updateFeaturedScrollState();
+  if (typeof ResizeObserver !== "undefined" && featuredStripRef.value) {
+    resizeObserver = new ResizeObserver(() => updateFeaturedScrollState());
+    resizeObserver.observe(featuredStripRef.value);
+  }
+});
+
+onBeforeUnmount(() => {
+  resizeObserver?.disconnect();
+  resizeObserver = null;
+});
 </script>
 
 <style scoped lang="scss">
@@ -132,12 +238,13 @@ function dirFallbackStyle(idx: number): Record<string, string> {
   margin: 0 2px 10px;
 
   &.mt {
-    margin-top: 18px;
+    margin-top: 20px;
+    margin-bottom: 6px;
   }
 
   h3 {
     margin: 0;
-    font-size: 14px;
+    font-size: 16px;
     font-weight: 800;
     color: var(--text-primary);
     display: inline-flex;
@@ -154,136 +261,212 @@ function dirFallbackStyle(idx: number): Record<string, string> {
   display: inline-block;
 }
 
-.kg-gallery {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 11px;
+.strip-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
-@media (max-width: 960px) {
-  .kg-gallery {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+.strip-nav-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-card);
+  color: var(--text-secondary);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+
+  &:hover:not(:disabled) {
+    color: var(--text-primary);
+    border-color: var(--fm-border, var(--border-strong));
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+}
+
+.kg-gallery-strip {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(2, auto);
+  grid-auto-columns: 132px;
+  gap: 12px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px 2px 4px;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  &.is-single-row {
+    grid-template-rows: auto;
   }
 }
 
 .kg-poster-card {
   width: 100%;
   min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
   text-align: left;
-  border-radius: 16px;
-  padding: 7px;
-  background: var(--surface-card);
-  border: 1px solid var(--border-subtle);
-  box-shadow: var(--shadow-elevated);
   color: var(--text-primary);
   cursor: pointer;
-  transition: transform 0.15s ease, border-color 0.2s ease;
+  display: flex;
+  flex-direction: column;
 
-  &:hover {
-    transform: translateY(-2px);
-    border-color: var(--fm-border, var(--border-strong));
+  &:hover .kg-poster-img,
+  &:hover .kg-poster-fallback {
+    transform: scale(1.03);
   }
 
   &.active {
-    border-color: var(--fm-border, var(--border-row-playing));
+    .kg-poster-cover-wrap {
+      box-shadow: 0 0 0 2px var(--fm-primary);
+    }
+
+    .poster-name {
+      color: var(--fm-primary);
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--fm-primary);
+    outline-offset: 2px;
+    border-radius: 12px;
   }
 }
 
-.kg-poster-art {
+.kg-poster-cover-wrap {
+  position: relative;
   width: 100%;
-  height: 82px;
-  border-radius: 11px;
-  padding: 8px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  color: #ffffff;
-  position: relative;
+  aspect-ratio: 1 / 1;
+  border-radius: 12px;
   overflow: hidden;
+  background: var(--surface-input);
+  transition: box-shadow 0.16s ease;
 }
 
-.poster-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  position: relative;
-  z-index: 1;
+.kg-poster-img,
+.kg-poster-fallback {
+  width: 100%;
+  height: 100%;
+  display: block;
+  transition: transform 0.22s ease;
 }
 
-.poster-ch {
-  font-size: 9.5px;
-  font-weight: 800;
-  padding: 2px 7px;
-  border-radius: 99px;
-  background: rgba(0, 0, 0, 0.28);
+.kg-poster-img {
+  object-fit: cover;
+}
+
+.kg-poster-fallback {
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.92);
 }
 
 .poster-play {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.92);
-  color: #141820;
+  background: rgba(15, 23, 42, 0.38);
+  backdrop-filter: blur(4px);
+  color: #ffffff;
   display: grid;
   place-items: center;
 }
 
 .poster-name {
+  margin-top: 6px;
   font-size: 13px;
-  font-weight: 800;
-  margin: 7px 2px 1px;
-  white-space: nowrap;
+  font-weight: 600;
+  line-height: 1.35;
+  min-height: 36px;
+  color: var(--text-primary);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
+  word-break: break-word;
+  transition: color 0.15s ease;
 }
 
-.poster-sub {
-  font-size: 11px;
-  color: var(--text-secondary);
-  margin: 0 2px 2px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.hw-chip-rail {
+.kg-cat-tabs {
   display: flex;
-  gap: 7px;
-  flex-wrap: wrap;
-  margin-bottom: 12px;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-bottom: 1px solid var(--border-subtle);
+  margin-bottom: 10px;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }
 
-.hw-chip {
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-card);
+.kg-cat-tab {
+  position: relative;
+  flex-shrink: 0;
+  height: 38px;
+  padding: 0 10px;
+  border: none;
+  background: transparent;
   color: var(--text-secondary);
-  border-radius: var(--radius-pill);
-  padding: 5px 13px;
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
-  transition: all 0.16s ease;
+  transition: color 0.15s ease;
 
   &:hover {
     color: var(--text-primary);
-    border-color: var(--fm-border, var(--border-strong));
   }
 
   &.active {
-    background: var(--fm-grad, var(--text-accent));
-    border-color: transparent;
-    color: #ffffff;
-    box-shadow: var(--fm-shadow);
+    color: var(--text-primary);
+    font-weight: 700;
+
+    &::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      bottom: 2px;
+      width: 18px;
+      height: 3px;
+      transform: translateX(-50%);
+      border-radius: 3px;
+      background: var(--fm-primary);
+    }
   }
 }
 
 .kg-dir-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
+  column-gap: 12px;
+  row-gap: 4px;
 }
 
-@media (max-width: 960px) {
+@media (max-width: 900px) {
+  .kg-dir-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 620px) {
   .kg-dir-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -292,36 +475,48 @@ function dirFallbackStyle(idx: number): Record<string, string> {
 .kg-dir-item {
   width: 100%;
   min-width: 0;
-  overflow: hidden;
+  height: 64px;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
   text-align: left;
-  border-radius: 14px;
-  padding: 10px;
-  background: var(--surface-card);
-  border: 1px solid var(--border-subtle);
-  box-shadow: var(--shadow-elevated);
   display: flex;
   align-items: center;
   gap: 10px;
   color: var(--text-primary);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease;
 
   &:hover {
-    border-color: var(--fm-border, var(--border-strong));
+    background: var(--surface-row-hover);
   }
 
   &.active {
-    border-color: var(--fm-border);
-    background: var(--fm-soft);
+    .kg-dir-cover-wrap {
+      box-shadow: 0 0 0 1.5px var(--fm-primary);
+    }
+
+    .kg-dir-title {
+      color: var(--fm-primary);
+    }
   }
+}
+
+.kg-dir-cover-wrap {
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
+  overflow: hidden;
+  flex-shrink: 0;
+  transition: box-shadow 0.15s ease;
 }
 
 .kg-dir-cover,
 .kg-dir-art {
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
-  flex-shrink: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 
 .kg-dir-cover {
@@ -332,7 +527,7 @@ function dirFallbackStyle(idx: number): Record<string, string> {
   display: grid;
   place-items: center;
   color: #ffffff;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
 }
 
@@ -344,15 +539,18 @@ function dirFallbackStyle(idx: number): Record<string, string> {
 }
 
 .kg-dir-title {
-  font-size: 13px;
-  font-weight: 800;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.25;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  transition: color 0.15s ease;
 }
 
 .kg-dir-sub {
-  font-size: 11px;
+  margin-top: 4px;
+  font-size: 11.5px;
   color: var(--text-secondary);
   white-space: nowrap;
   overflow: hidden;

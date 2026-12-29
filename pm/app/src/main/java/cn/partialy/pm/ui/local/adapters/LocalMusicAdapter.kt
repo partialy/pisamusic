@@ -26,7 +26,7 @@ internal data class LocalSongRow(val track: LocalLibraryTrack, val badges: Local
 internal class LocalMusicAdapter(
     private val covers: LocalCoverLoader,
     private val onSongClick: (SongInfo) -> Unit,
-    private val onMoreClick: (View, SongInfo) -> Unit,
+    private val onMoreClick: (View, SongInfo, () -> Boolean) -> Unit,
     private val onSongLongClick: (SongInfo) -> Unit,
 ) : ListAdapter<LocalSongRow, LocalMusicAdapter.ViewHolder>(Diff), SongListPlaybackStateTarget {
     private val playback = SongListPlaybackStateDelegate(
@@ -81,7 +81,12 @@ internal class LocalMusicAdapter(
                 playbackState = playback.state,
                 actions = SongListItemActions(
                     onClick = onSongClick,
-                    onMoreAnchorClick = onMoreClick,
+                    onMoreAnchorClick = { anchor, song ->
+                        onMoreClick(anchor, song) {
+                            anchor.isAttachedToWindow &&
+                                currentList.getOrNull(bindingAdapterPosition)?.track?.recordId == row.track.recordId
+                        }
+                    },
                     onLongClick = onSongLongClick,
                 ),
             )

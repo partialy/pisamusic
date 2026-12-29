@@ -1,4 +1,4 @@
-import { normalizeCoverOriginal } from "./songCoverUrl";
+import { normalizeCoverOriginal, sanitizeDynamicCoverUrl } from "./songCoverUrl";
 import {
   ALL_SONG_SOURCES,
   sanitizeMusicServiceExtra,
@@ -9,6 +9,7 @@ import { sanitizeArtistRefs } from "@/types/artist";
 
 type SongSource = AllSongSource;
 type SongInput = Record<string, unknown> | Partial<Song> | null | undefined;
+export type LocalLibrarySong = Song & { localFileKey?: string };
 
 const songSources: readonly SongSource[] = ALL_SONG_SOURCES;
 
@@ -46,7 +47,7 @@ export function normalizeSong(input: SongInput): Song {
   const kgMixSongId = toStringValue(raw.kgMixSongId);
   if (source === "kg" && /^[1-9][0-9]{0,18}$/.test(kgMixSongId)) song.kgMixSongId = kgMixSongId;
 
-  const dCover = toStringValue(raw.d_cover);
+  const dCover = sanitizeDynamicCoverUrl(raw.d_cover);
   if (dCover) song.d_cover = dCover;
 
   const lyric = toStringValue(raw.lyric);
@@ -75,6 +76,10 @@ export function normalizeSong(input: SongInput): Song {
 export function hasSongIdentity(input: SongInput) {
   const raw = (input ?? {}) as Record<string, unknown>;
   return Boolean(toStringValue(raw.id) && normalizeSource(raw.source));
+}
+
+export function normalizeLocalLibrarySong(input: SongInput & { localFileKey?: string }): LocalLibrarySong {
+  return { ...normalizeSong(input), localFileKey: input.localFileKey };
 }
 
 function normalizeSource(value: unknown): SongSource | "" {

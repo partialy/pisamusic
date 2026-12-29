@@ -137,6 +137,11 @@
         </activity>
 
         <activity
+            android:name=".activity.LocalMainActivity"
+            android:exported="false"
+            android:launchMode="singleTop" />
+
+        <activity
             android:name=".activity.CloudMusicSubmissionActivity"
             android:exported="false"
             android:label="@string/cloud_music_submission_title"

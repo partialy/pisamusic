@@ -1,4 +1,4 @@
-import { normalizeCoverOriginal } from "../../src/utils/songCoverUrl";
+import { normalizeCoverOriginal, sanitizeDynamicCoverUrl } from "../../src/utils/songCoverUrl";
 import { sanitizeMusicServiceExtra, isMusicServiceSource } from "../../src/musicQuality/musicSourceRuntime";
 import type { PlaylistSnapshot, PlaylistSource, TrackSnapshot } from "./types";
 import { sanitizeArtistRefs } from "../../src/types/artist";
@@ -128,7 +128,7 @@ export function normalizeTrackSnapshot(input: TrackSnapshot | Record<string, unk
   const size = normalizeTrackSize(input.size);
   if (size) track.size = size;
 
-  const dCover = toStringValue(input.d_cover);
+  const dCover = sanitizeDynamicCoverUrl(input.d_cover);
   if (dCover) track.d_cover = dCover;
 
   const lyric = toStringValue(input.lyric);

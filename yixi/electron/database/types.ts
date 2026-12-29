@@ -40,6 +40,7 @@ export type LocalSongItem = {
   size: number;
   mtimeMs: number;
   payload: TrackSnapshot;
+  sourceTag?: { key: string; fileSignature: string };
   updatedAt: string;
 };
 

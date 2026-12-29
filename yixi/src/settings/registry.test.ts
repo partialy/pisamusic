@@ -62,7 +62,13 @@ describe("设置中心 Modal 布局约束", () => {
   const modalVue = readFileSync(new URL("../components/setting/SettingsModal.vue", import.meta.url), "utf8");
 
   it("弹窗壳层声明容器查询并具备固定侧栏与独立滚动正文", () => {
-    expect(modalVue).toContain("container: settings-modal / inline-size;");
+    const shellBlock = modalVue.match(/\.settings-modal-shell\s*\{[^}]*\}/)?.[0] ?? "";
+    const surfaceBlock = modalVue.match(/\.settings-modal-surface\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(shellBlock).not.toBe("");
+    expect(shellBlock).not.toMatch(/overflow\s*:\s*hidden/);
+    expect(shellBlock).not.toMatch(/container(-type)?\s*:/);
+    expect(surfaceBlock).toContain("overflow: hidden;");
+    expect(surfaceBlock).toContain("container: settings-modal / inline-size;");
     expect(modalVue).toContain("@container settings-modal (max-width: 720px)");
     expect(modalVue).toContain("overflow-y: auto;");
     expect(modalVue).toContain("min-height: 0;");

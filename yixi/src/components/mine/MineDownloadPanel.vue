@@ -48,33 +48,7 @@
     </n-alert>
 
     <div class="panel-content" @wheel.passive="emit('wheel', $event)">
-      <SongList
-        v-if="isSongTab && (downloadedSongs.length || isBatchMode)"
-        ref="songListRef"
-        :songs="downloadedSongs"
-        :search-key="searchKey"
-        :min-size="64"
-        play-mode="append"
-        removable
-        show-footer
-        show-header
-        batch-enabled
-        batch-external
-        :batch-toolbar-target="batchToolbarTarget"
-        :batch-refreshing="refreshing"
-        :batch-disabled="busy"
-        batch-context="download"
-        batch-removable
-        @batch-mode-change="isBatchMode = $event"
-        @batch-preparing-change="batchPreparing = $event"
-        @batch-refresh="refreshData(false)"
-        @scroll="emit('scroll', $event)"
-        @scroll-to-top="emit('scrollToTop', $event)"
-        @remove-song="prepareSongDelete([$event], 'download')"
-        @batch-remove="prepareSongDelete($event, 'download')"
-      />
       <div
-        v-else-if="!isSongTab"
         class="download-scroll"
         @scroll.passive="emit('scroll', $event)"
       >
@@ -99,9 +73,8 @@
           @batch-repair="repairBatchFiles"
           @remove="prepareDelete"
         />
-        <ListEndState v-if="activeSubTab === 'records' ? downloadTasks.length : ongoingTasks.length" />
+        <ListEndState v-if="currentItemsCount" />
       </div>
-      <n-empty v-else class="empty-state" description="暂无下载歌曲" />
     </div>
 
     <DownloadRecordDetail v-model:show="detailShown" :target="detailTarget" @changed="reloadDownloadData" />
@@ -117,31 +90,25 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { NAlert, NButton, NEmpty, NIcon } from "naive-ui";
-import { Check, Download, History, Play, RefreshCw, SquarePen } from "lucide-vue-next";
+import { NAlert, NButton, NIcon } from "naive-ui";
+import { Download, History, RefreshCw, SquarePen } from "lucide-vue-next";
 import BatchSegmentedActions, { type SegmentedActionItem } from "@/components/batch/BatchSegmentedActions.vue";
 import ExpandableSearchInput from "@/components/common/ExpandableSearchInput.vue";
 import ListEndState from "@/components/common/ListEndState.vue";
 import DownloadDeleteConfirm from "@/components/download/DownloadDeleteConfirm.vue";
 import DownloadRecordDetail from "@/components/download/DownloadRecordDetail.vue";
 import DownloadTaskList from "@/components/download/DownloadTaskList.vue";
-import SongList from "@/components/list/SongList.vue";
 import { useBatchToolbarMorph } from "@/composables/useBatchToolbarMorph";
 import { useLocalDownloadLibrary } from "@/composables/useLocalDownloadLibrary";
-import { usePlaybackCommands } from "@/listenTogether/playbackCommands";
-
-type DownloadSubTab = "downloaded" | "downloading" | "records";
+type DownloadSubTab = "downloading" | "records";
 
 const emit = defineEmits<{
   scroll: [event: Event];
-  scrollToTop: [event: Event];
   wheel: [event: WheelEvent];
   expandHeader: [];
 }>();
 
-const playbackCommands = usePlaybackCommands();
 const {
-  downloadedSongs,
   downloadTasks,
   downloadFiles,
   ongoingTasks,
@@ -169,29 +136,18 @@ const {
   repairSingleFile,
   repairBatchFiles,
   prepareDelete,
-  prepareSongDelete,
   retryUnfinishedDelete,
   confirmDelete,
 } = useLocalDownloadLibrary({ trackTasks: true });
 
-const activeSubTab = ref<DownloadSubTab>("downloaded");
+const activeSubTab = ref<DownloadSubTab>("downloading");
 const searchKey = ref("");
 const isBatchMode = ref(false);
-const batchPreparing = ref(false);
-const songListRef = ref<InstanceType<typeof SongList> | null>(null);
 const taskListRef = ref<InstanceType<typeof DownloadTaskList> | null>(null);
 const batchToolbarTarget = ref<HTMLElement | null>(null);
 const batchMorph = useBatchToolbarMorph(isBatchMode, batchToolbarTarget);
 
 const subTabActions = computed<SegmentedActionItem[]>(() => [
-  {
-    key: "downloaded",
-    label: "已下载歌曲",
-    icon: Check,
-    active: activeSubTab.value === "downloaded",
-    primary: activeSubTab.value === "downloaded",
-    disabled: busy.value,
-  },
   {
     key: "downloading",
     label: "正在下载",
@@ -210,53 +166,26 @@ const subTabActions = computed<SegmentedActionItem[]>(() => [
   },
 ]);
 
-const isSongTab = computed(() => activeSubTab.value === "downloaded");
+const currentItemsCount = computed(() =>
+  activeSubTab.value === "records" ? downloadTasks.value.length : ongoingTasks.value.length,
+);
 
-const currentDownloadedSongs = computed(() => {
-  const query = searchKey.value.trim().toLowerCase();
-  if (!query) return downloadedSongs.value;
-  return downloadedSongs.value.filter((song) =>
-    [song.name, song.singer, song.album].some((val) =>
-      val?.toLowerCase().includes(query)
-    )
-  );
-});
-
-const currentItemsCount = computed(() => {
-  if (activeSubTab.value === "downloaded") return downloadedSongs.value.length;
-  if (activeSubTab.value === "records") return downloadTasks.value.length;
-  return ongoingTasks.value.length;
-});
-
-const defaultActions = computed<SegmentedActionItem[]>(() => {
-  const items: SegmentedActionItem[] = [];
-  if (isSongTab.value) {
-    items.push({
-      key: "playAll",
-      label: "播放全部",
-      icon: Play,
-      primary: true,
-      disabled: !currentDownloadedSongs.value.length || busy.value,
-    });
-  }
-  items.push(
-    {
-      key: "refresh",
-      label: "刷新",
-      icon: RefreshCw,
-      loading: refreshing.value,
-      spinIcon: true,
-      disabled: busy.value,
-    },
-    {
-      key: "batch",
-      label: "多选",
-      icon: SquarePen,
-      disabled: busy.value || !currentItemsCount.value,
-    }
-  );
-  return items;
-});
+const defaultActions = computed<SegmentedActionItem[]>(() => [
+  {
+    key: "refresh",
+    label: "刷新",
+    icon: RefreshCw,
+    loading: refreshing.value,
+    spinIcon: true,
+    disabled: busy.value,
+  },
+  {
+    key: "batch",
+    label: "多选",
+    icon: SquarePen,
+    disabled: busy.value || !currentItemsCount.value,
+  },
+]);
 
 function handleSubTabAction(key: string) {
   const nextTab = key as DownloadSubTab;
@@ -267,25 +196,18 @@ function handleSubTabAction(key: string) {
 
 function handleSubTabChange() {
   batchMorph.reset();
-  songListRef.value?.exitBatch();
   taskListRef.value?.exitBatch();
   isBatchMode.value = false;
-  batchPreparing.value = false;
   emit("expandHeader");
 }
 
 function handleDefaultAction(key: string, event: MouseEvent) {
-  if (key === "playAll") {
-    if (currentDownloadedSongs.value.length) {
-      playbackCommands.playAll(currentDownloadedSongs.value);
-    }
-  } else if (key === "refresh") {
+  if (key === "refresh") {
     void refreshData(false);
   } else if (key === "batch") {
-    if (busy.value || batchPreparing.value) return;
+    if (busy.value) return;
     batchMorph.captureOrigin(event);
-    if (isSongTab.value) void songListRef.value?.enterBatch();
-    else taskListRef.value?.enterBatch();
+    taskListRef.value?.enterBatch();
   }
 }
 
@@ -351,10 +273,4 @@ watch(searchKey, () => emit("expandHeader"));
   overflow: auto;
 }
 
-.empty-state {
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
 </style>

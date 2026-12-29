@@ -12,6 +12,7 @@ import cn.partialy.pm.model.BootstrapMusicSources
 import cn.partialy.pm.model.BootstrapPlaybackQuality
 import cn.partialy.pm.model.BootstrapPlaybackSourceFallback
 import cn.partialy.pm.model.BootstrapUserPermissions
+import cn.partialy.pm.model.ClientRequestCachePolicy
 import com.google.gson.Gson
 import org.json.JSONArray
 import org.json.JSONObject
@@ -115,6 +116,11 @@ class BootstrapRuntimePrefs private constructor(
                         Gson().fromJson(obj.toString(), BootstrapLoggingPolicyDto::class.java)
                     }.getOrNull()
                 },
+                clientRequestCache = root.optJSONObject("clientRequestCache")?.let { obj ->
+                    runCatching {
+                        Gson().fromJson(obj.toString(), ClientRequestCachePolicy::class.java)
+                    }.getOrNull()
+                },
             )
         }.getOrNull()
     }
@@ -172,6 +178,9 @@ class BootstrapRuntimePrefs private constructor(
             }
             data.loggingPolicy?.let { policy ->
                 put("loggingPolicy", JSONObject(Gson().toJson(policy)))
+            }
+            data.clientRequestCache?.let { cachePolicy ->
+                put("clientRequestCache", JSONObject(Gson().toJson(cachePolicy)))
             }
             put(
                 "gatewaySign",

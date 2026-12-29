@@ -33,25 +33,67 @@
       </div>
     </div>
 
-    <!-- K: 3x3 Colorful Pastel Scene Band Grid -->
+    <!-- K: Scene Band Grid aligned with PM -->
     <div v-else-if="fmStore.activeSource === 'K'" class="side-pane">
       <div class="sec-row">
         <h3><i class="sec-pip" />场景波段</h3>
       </div>
       <div class="side-k-grid">
         <button
-          v-for="scene in fmStore.kScenes.slice(0, 9)"
+          v-for="scene in fmStore.kScenes"
           :key="scene.sceneId"
           type="button"
-          class="side-k-btn"
+          class="side-k-card"
           :class="{
             active: !fmStore.kActiveStation && fmStore.kSelectedSceneTagId === scene.tagId,
           }"
-          :data-tone="scene.tone"
+          :style="sceneCardStyle(scene)"
+          :aria-label="scene.name"
           @click="fmStore.startKgScene(scene)"
         >
-          <span>{{ scene.name }}</span>
-          <small>{{ scene.freqMHz.toFixed(1) }}</small>
+          <img
+            v-if="getSceneArtUrl(scene)"
+            :src="getSceneArtUrl(scene)"
+            class="sr-art-probe"
+            alt=""
+            @load="markArtLoaded(getSceneArtUrl(scene))"
+            @error="markArtFailed(getSceneArtUrl(scene))"
+          />
+          <template v-if="isArtReady(scene)">
+            <span
+              class="fm-scene-home-art"
+              :style="{ backgroundImage: `url(&quot;${getSceneArtUrl(scene)}&quot;)` }"
+              aria-hidden="true"
+            />
+            <span
+              class="fm-scene-wave-art"
+              :style="{ backgroundImage: `url(&quot;${getSceneArtUrl(scene)}&quot;)` }"
+              aria-hidden="true"
+            />
+          </template>
+          <span
+            v-else
+            class="fm-scene-title"
+            :style="{ color: isDark ? '#ffffff' : getScenePalette(scene.sceneId).accent }"
+          >
+            {{ scene.name }}
+          </span>
+          <span class="fm-scene-icon" aria-hidden="true">
+            <img
+              v-if="scene.iconUrl && !failedIconUrls.has(scene.iconUrl)"
+              :src="scene.iconUrl"
+              alt=""
+              class="fm-scene-icon-img"
+              loading="lazy"
+              @error="markIconFailed(scene.iconUrl)"
+            />
+            <component
+              v-else
+              :is="getSceneFallbackIcon(scene.sceneId)"
+              :size="22"
+              :style="{ color: getScenePalette(scene.sceneId).accent }"
+            />
+          </span>
         </button>
       </div>
     </div>
@@ -99,15 +141,120 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
-import { Disc3, Moon, RefreshCw, Zap } from "lucide-vue-next";
+import { computed, reactive, type Component } from "vue";
+import {
+  Car,
+  Disc3,
+  Flame,
+  Focus,
+  Heart,
+  Home,
+  Moon,
+  Music2,
+  Radio,
+  RefreshCw,
+  Sparkles,
+  Zap,
+} from "lucide-vue-next";
 import { useFmStore, Y_SCENE_ITEMS } from "@/store/fm";
 import { useThemeStore } from "@/store/theme";
+import type { KgConceptSceneDto } from "@/types/fm";
 
 const fmStore = useFmStore();
 const themeStore = useThemeStore();
 
 const isDark = computed(() => themeStore.runtimeProfile.surfaceScheme === "dark");
+
+type ScenePalette = {
+  light: string;
+  accent: string;
+  icon: Component;
+};
+
+const DEFAULT_SCENE_PALETTE: ScenePalette = {
+  light: "#DCECFF",
+  accent: "#4483CA",
+  icon: Radio,
+};
+
+const SCENE_PALETTES: Record<string, ScenePalette> = {
+  red_heart_radio: { light: "#F9E0E5", accent: "#C85977", icon: Heart },
+  niche_radio: { light: "#EDE7FB", accent: "#8A66C7", icon: Sparkles },
+  hot: { light: "#FFE9D9", accent: "#D97E39", icon: Flame },
+  focus: { light: "#DCECFF", accent: "#4483CA", icon: Focus },
+  sport: { light: "#D9F1E8", accent: "#398F75", icon: Zap },
+  sleep: { light: "#E5E5FA", accent: "#7375C1", icon: Moon },
+  travel: { light: "#D9EDF8", accent: "#4A98BF", icon: Car },
+  home: { light: "#F9EDDA", accent: "#B58A49", icon: Home },
+  party: { light: "#FCE4D8", accent: "#D47750", icon: Music2 },
+};
+
+const loadedArtUrls = reactive(new Set<string>());
+const failedArtUrls = reactive(new Set<string>());
+const failedIconUrls = reactive(new Set<string>());
+
+function getScenePalette(sceneId: string): ScenePalette {
+  return SCENE_PALETTES[sceneId] ?? DEFAULT_SCENE_PALETTE;
+}
+
+function getSceneFallbackIcon(sceneId: string): Component {
+  return getScenePalette(sceneId).icon;
+}
+
+function hexToRgb(hex: string): [number, number, number] {
+  const clean = hex.replace("#", "");
+  const num = Number.parseInt(clean, 16);
+  return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+}
+
+function blendHex(baseHex: string, mixHex: string, ratio: number): string {
+  const [r1, g1, b1] = hexToRgb(baseHex);
+  const [r2, g2, b2] = hexToRgb(mixHex);
+  const r = Math.round(r1 + (r2 - r1) * ratio);
+  const g = Math.round(g1 + (g2 - g1) * ratio);
+  const b = Math.round(b1 + (b2 - b1) * ratio);
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+function sceneCardStyle(scene: KgConceptSceneDto): Record<string, string> {
+  const palette = getScenePalette(scene.sceneId);
+  if (isDark.value) {
+    const start = blendHex("#171B26", palette.accent, 0.24);
+    return {
+      background: `linear-gradient(135deg, ${start}, #1F2433)`,
+    };
+  }
+  const end = blendHex(palette.light, "#FFFFFF", 0.14);
+  return {
+    background: `linear-gradient(135deg, ${palette.light}, ${end})`,
+  };
+}
+
+function getSceneArtUrl(scene: KgConceptSceneDto): string {
+  if (isDark.value) return scene.homeIconDarkUrl || scene.homeIconUrl || "";
+  return scene.homeIconUrl || "";
+}
+
+function isArtReady(scene: KgConceptSceneDto): boolean {
+  const url = getSceneArtUrl(scene);
+  return Boolean(url) && loadedArtUrls.has(url) && !failedArtUrls.has(url);
+}
+
+function markArtLoaded(url: string): void {
+  if (!url) return;
+  loadedArtUrls.add(url);
+  failedArtUrls.delete(url);
+}
+
+function markArtFailed(url: string): void {
+  if (!url) return;
+  failedArtUrls.add(url);
+}
+
+function markIconFailed(url: string): void {
+  if (!url) return;
+  failedIconUrls.add(url);
+}
 </script>
 
 <style scoped lang="scss">
@@ -328,166 +475,99 @@ const isDark = computed(() => themeStore.runtimeProfile.surfaceScheme === "dark"
   box-shadow: 0 0 8px var(--sy-accent);
 }
 
-/* K: 3x3 Colorful Pastel Scene Band Grid */
+/* K: 3-column Scene Band Grid aligned with PM item_fm_k_scene */
 .side-k-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   flex: 1;
-  align-content: space-between;
+  align-content: start;
 }
 
-.side-k-btn {
-  border: 1px solid var(--sk-border);
-  background: var(--sk-bg);
-  color: var(--sk-text);
+.side-k-card {
+  position: relative;
+  height: 64px;
+  padding: 0;
+  border: 0;
   border-radius: 12px;
-  padding: 10px 6px;
-  font-size: 12.5px;
-  font-weight: 800;
+  overflow: hidden;
   cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  transition: transform 0.16s ease, filter 0.16s ease, box-shadow 0.16s ease;
-
-  small {
-    font-size: 9.5px;
-    font-weight: 700;
-    opacity: 0.72;
-    font-variant-numeric: tabular-nums;
-  }
+  background-clip: padding-box;
+  transition: transform 0.15s ease, box-shadow 0.16s ease;
 
   &:hover {
     transform: translateY(-1px);
-    filter: brightness(0.98);
   }
 
   &.active {
-    background: var(--sk-grad);
-    border-color: transparent;
-    color: #ffffff;
-    box-shadow: var(--sk-sh);
-
-    small {
-      color: rgba(255, 255, 255, 0.88);
-      opacity: 1;
-    }
+    box-shadow: inset 0 0 0 1.8px var(--fm-primary), 0 4px 12px rgba(43, 140, 255, 0.18);
   }
 
-  &[data-tone="rose"] {
-    --sk-bg: linear-gradient(135deg, #fff0f3, #fff8fa);
-    --sk-border: rgba(244, 63, 94, 0.22);
-    --sk-text: #be123c;
-    --sk-grad: linear-gradient(135deg, #fb7185, #e11d48);
-    --sk-sh: 0 6px 14px rgba(244, 63, 94, 0.26);
-  }
-  &[data-tone="violet"] {
-    --sk-bg: linear-gradient(135deg, #f4f0ff, #faf8ff);
-    --sk-border: rgba(139, 92, 246, 0.22);
-    --sk-text: #6d28d9;
-    --sk-grad: linear-gradient(135deg, #a78bfa, #7c3aed);
-    --sk-sh: 0 6px 14px rgba(139, 92, 246, 0.26);
-  }
-  &[data-tone="amber"] {
-    --sk-bg: linear-gradient(135deg, #fff6e5, #fffbf2);
-    --sk-border: rgba(245, 158, 11, 0.24);
-    --sk-text: #b45309;
-    --sk-grad: linear-gradient(135deg, #fbbf24, #f59e0b);
-    --sk-sh: 0 6px 14px rgba(245, 158, 11, 0.26);
-  }
-  &[data-tone="sky"] {
-    --sk-bg: linear-gradient(135deg, #eaf5ff, #f6fbff);
-    --sk-border: rgba(14, 165, 233, 0.24);
-    --sk-text: #0369a1;
-    --sk-grad: linear-gradient(135deg, #38bdf8, #0284c7);
-    --sk-sh: 0 6px 14px rgba(14, 165, 233, 0.26);
-  }
-  &[data-tone="emerald"] {
-    --sk-bg: linear-gradient(135deg, #eafcf4, #f6fefa);
-    --sk-border: rgba(16, 185, 129, 0.24);
-    --sk-text: #047857;
-    --sk-grad: linear-gradient(135deg, #34d399, #059669);
-    --sk-sh: 0 6px 14px rgba(16, 185, 129, 0.26);
-  }
-  &[data-tone="indigo"] {
-    --sk-bg: linear-gradient(135deg, #eef2ff, #f8f9ff);
-    --sk-border: rgba(99, 102, 241, 0.22);
-    --sk-text: #4338ca;
-    --sk-grad: linear-gradient(135deg, #818cf8, #4f46e5);
-    --sk-sh: 0 6px 14px rgba(99, 102, 241, 0.26);
-  }
-  &[data-tone="cyan"] {
-    --sk-bg: linear-gradient(135deg, #e8fafe, #f5fdff);
-    --sk-border: rgba(6, 182, 212, 0.24);
-    --sk-text: #0e7490;
-    --sk-grad: linear-gradient(135deg, #22d3ee, #0891b2);
-    --sk-sh: 0 6px 14px rgba(6, 182, 212, 0.26);
-  }
-  &[data-tone="orange"] {
-    --sk-bg: linear-gradient(135deg, #fff2e8, #fff9f5);
-    --sk-border: rgba(249, 115, 22, 0.24);
-    --sk-text: #c2410c;
-    --sk-grad: linear-gradient(135deg, #fb923c, #ea580c);
-    --sk-sh: 0 6px 14px rgba(249, 115, 22, 0.26);
-  }
-  &[data-tone="pink"] {
-    --sk-bg: linear-gradient(135deg, #fdf0f8, #fef8fc);
-    --sk-border: rgba(236, 72, 153, 0.22);
-    --sk-text: #be185d;
-    --sk-grad: linear-gradient(135deg, #f472b6, #db2777);
-    --sk-sh: 0 6px 14px rgba(236, 72, 153, 0.26);
+  &:focus-visible {
+    outline: 2px solid var(--fm-primary);
+    outline-offset: 2px;
   }
 }
 
-.is-dark-surface {
-  .side-k-btn[data-tone="rose"] {
-    --sk-bg: rgba(244, 63, 94, 0.16);
-    --sk-border: rgba(251, 113, 133, 0.28);
-    --sk-text: #fda4af;
-  }
-  .side-k-btn[data-tone="violet"] {
-    --sk-bg: rgba(139, 92, 246, 0.18);
-    --sk-border: rgba(167, 139, 250, 0.28);
-    --sk-text: #c4b5fd;
-  }
-  .side-k-btn[data-tone="amber"] {
-    --sk-bg: rgba(245, 158, 11, 0.16);
-    --sk-border: rgba(251, 191, 36, 0.28);
-    --sk-text: #fcd34d;
-  }
-  .side-k-btn[data-tone="sky"] {
-    --sk-bg: rgba(14, 165, 233, 0.16);
-    --sk-border: rgba(56, 189, 248, 0.28);
-    --sk-text: #7dd3fc;
-  }
-  .side-k-btn[data-tone="emerald"] {
-    --sk-bg: rgba(16, 185, 129, 0.16);
-    --sk-border: rgba(52, 211, 153, 0.28);
-    --sk-text: #6ee7b7;
-  }
-  .side-k-btn[data-tone="indigo"] {
-    --sk-bg: rgba(99, 102, 241, 0.18);
-    --sk-border: rgba(129, 140, 248, 0.28);
-    --sk-text: #a5b4fc;
-  }
-  .side-k-btn[data-tone="cyan"] {
-    --sk-bg: rgba(6, 182, 212, 0.16);
-    --sk-border: rgba(34, 211, 238, 0.28);
-    --sk-text: #67e8f9;
-  }
-  .side-k-btn[data-tone="orange"] {
-    --sk-bg: rgba(249, 115, 22, 0.16);
-    --sk-border: rgba(251, 146, 60, 0.28);
-    --sk-text: #fdba74;
-  }
-  .side-k-btn[data-tone="pink"] {
-    --sk-bg: rgba(236, 72, 153, 0.16);
-    --sk-border: rgba(244, 114, 182, 0.28);
-    --sk-text: #f9a8d4;
-  }
+.sr-art-probe {
+  position: absolute;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.fm-scene-home-art {
+  position: absolute;
+  inset: 0;
+  background-repeat: no-repeat;
+  background-position: left top;
+  background-size: min(100%, 152px) auto;
+  pointer-events: none;
+}
+
+.fm-scene-wave-art {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 2px;
+  height: 10px;
+  background-repeat: no-repeat;
+  background-position: left bottom;
+  background-size: min(100%, 152px) auto;
+  pointer-events: none;
+}
+
+.fm-scene-title {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 42px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.fm-scene-icon {
+  position: absolute;
+  right: 6px;
+  bottom: 4px;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.fm-scene-icon-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 /* Q: 5 Guess Seeds List */

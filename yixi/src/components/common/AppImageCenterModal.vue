@@ -391,7 +391,6 @@ function handleAfterLeave() {
   box-shadow: var(--shadow-modal);
   display: flex;
   flex-direction: column;
-  overflow: hidden;
 }
 
 :global(.image-center-card .n-card__content) {
@@ -402,6 +401,7 @@ function handleAfterLeave() {
   height: 100% !important;
   min-height: 0 !important;
   box-sizing: border-box !important;
+  border-radius: calc(var(--radius-control) - 1px);
   overflow: hidden !important;
   background: transparent !important;
 }

@@ -51,6 +51,8 @@ import cn.partialy.pm.ui.dialog.ActionMenuItem
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.dialog.SongMoreMenu
 import cn.partialy.pm.ui.dialog.SongMoreMenuDependencies
+import cn.partialy.pm.ui.dialog.SongOnlineAction
+import cn.partialy.pm.ui.local.LocalMusicLibrarySource
 import cn.partialy.pm.ui.home.HomeMiniPlayerBinder
 import cn.partialy.pm.ui.insets.PmImeActions
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
@@ -99,6 +101,7 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class LocalMusicActivity : BaseDownloadActivity() {
     @Inject lateinit var songStore: LocalSongStore
+    @Inject lateinit var localLibrary: LocalMusicLibrarySource
     @Inject lateinit var mediaMatchScheduler: cn.partialy.pm.localmedia.LocalMediaMatchScheduler
     @Inject lateinit var mediaMatchTasks: cn.partialy.pm.localmedia.LocalMediaMatchTaskStore
     @Inject lateinit var playlists: PlaylistCollectionManager
@@ -176,6 +179,7 @@ class LocalMusicActivity : BaseDownloadActivity() {
     }
     private var miniPlayer: HomeMiniPlayerBinder? = null
     private var popup: PmAnchoredPopupHandle? = null
+    private var songMenuJob: Job? = null
     private var groupCoverJob: Job? = null
     private var renderingSearch = false
     private var checkingPlayback: Job? = null
@@ -326,6 +330,7 @@ class LocalMusicActivity : BaseDownloadActivity() {
 
     override fun onResume() {
         super.onResume()
+        model.refreshDownloads()
         binding.localSongs.applyAppearanceFromPrefs()
         localPages.forEach { it.localSongs.applyAppearanceFromPrefs() }
         uploadQueueController.applyAppearanceFromPrefs()
@@ -1161,10 +1166,11 @@ class LocalMusicActivity : BaseDownloadActivity() {
         lifecycleScope.launch {
             try {
                 val (full, current) = withContext(Dispatchers.IO) {
-                    val tracks = songStore.queryTrackList()
+                    val tracks = localLibrary.queryTracks()
                     tracks to tracks.filter {
                         (groupIds == null || it.recordId in groupIds) &&
-                            (!isSearch || it.song.name.contains(query,true) || it.song.artist.contains(query,true))
+                            (!isSearch || it.song.name.contains(query, true) || it.song.artist.contains(query, true) ||
+                                it.displayName.contains(query, true))
                     }
                 }
                 cn.partialy.pm.ui.localmedia.LocalMediaMatchOptionsSheet.open(
@@ -1274,20 +1280,37 @@ class LocalMusicActivity : BaseDownloadActivity() {
         )
     }
 
-    private fun showSongMenu(anchor: View, song: SongInfo) {
-        popup = SongMoreMenu.showAnchored(
-            anchor = anchor,
-            activity = this,
-            song = song,
-            deps = SongMoreMenuDependencies(
-                musicController = musicController,
-                loveManager = loveManager,
-                playlistCollectionManager = playlists,
-                onDownloadClick = {},
-                showDownload = false,
-                showShare = false,
-            ),
-        )
+    private fun showSongMenu(anchor: View, song: SongInfo, isStillBound: () -> Boolean) {
+        val page = pageKey()
+        songMenuJob?.cancel()
+        popup?.dismissImmediate()
+        songMenuJob = lifecycleScope.launch {
+            val original = resolveOnlineSong(song)
+            if (!isStillBound() || page != pageKey() || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                return@launch
+            }
+            val comments = if (SongOnlineAction.COMMENTS.isAvailable(original)) {
+                listOf(ActionMenuItem(R.drawable.ic_sider_feedback_24, getString(R.string.view_song_comments)) {
+                    runOnlineSongAction(song, SongOnlineAction.COMMENTS, original)
+                })
+            } else emptyList()
+            popup = SongMoreMenu.showAnchored(
+                anchor = anchor,
+                activity = this@LocalMusicActivity,
+                song = song,
+                deps = SongMoreMenuDependencies(
+                    musicController = musicController,
+                    loveManager = loveManager,
+                    playlistCollectionManager = playlists,
+                    onDownloadClick = { runOnlineSongAction(song, SongOnlineAction.DOWNLOAD, it) },
+                    showDownload = original != null,
+                    showShare = original != null,
+                    onShareClick = { runOnlineSongAction(song, SongOnlineAction.SHARE, it) },
+                    extraItems = comments,
+                    onlineSong = original,
+                ),
+            )
+        }
     }
 
     private fun playSong(song: SongInfo?) {
@@ -1313,6 +1336,7 @@ class LocalMusicActivity : BaseDownloadActivity() {
             if (page != pageKey()) return@launch
             if (index < 0) {
                 PmMessage.warning(this@LocalMusicActivity, R.string.local_music_track_unavailable)
+                model.refreshDownloads()
                 return@launch
             }
             val selected = tracks[index]
@@ -1349,7 +1373,7 @@ class LocalMusicActivity : BaseDownloadActivity() {
     private fun openUploadLocalPicker(platform: PersonalCloudPlatform) {
         if (!ReleaseFeatures.PERSONAL_CLOUD_UPLOAD) return
         lifecycleScope.launch {
-            val localTracks = withContext(Dispatchers.IO) { songStore.queryLibrary() }
+            val localTracks = withContext(Dispatchers.IO) { localLibrary.queryTracks() }
             if (localTracks.isEmpty()) {
                 PmMessage.warning(this@LocalMusicActivity, R.string.personal_cloud_upload_local_empty)
                 return@launch

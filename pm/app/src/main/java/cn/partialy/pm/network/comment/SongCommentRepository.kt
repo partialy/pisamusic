@@ -96,13 +96,16 @@ class SongCommentRepository @Inject internal constructor(
         song.mixSongId?.takeIf(::isValidId)?.let { return it }
         val hash = song.id.takeIf { it.matches(Regex("[0-9a-fA-F]{32}")) } ?: throw CommentIdentityUnavailable()
         val keywords = listOf(song.artist, song.title).filter(String::isNotBlank).joinToString(" ").take(240)
-        if (keywords.isBlank()) throw CommentIdentityUnavailable()
-        val lists = native.searchKg(keywords, 1, 20, "fixed").lists
-        val matches = lists.filter { row ->
-            listOf(row.fileHash, row.hqFileHash, row.sqFileHash, row.superFileHash)
-                .any { it.equals(hash, ignoreCase = true) }
-        }.mapNotNull { it.mixSongId?.takeIf(::isValidId) }.distinct()
-        return matches.singleOrNull() ?: throw CommentIdentityUnavailable()
+        if (keywords.isNotBlank()) {
+            val lists = native.searchKg(keywords, 1, 20, "fixed").lists
+            val matches = lists.filter { row ->
+                listOf(row.fileHash, row.hqFileHash, row.sqFileHash, row.resFileHash, row.superFileHash)
+                    .any { it.equals(hash, ignoreCase = true) }
+            }.mapNotNull { it.mixSongId?.takeIf(::isValidId) }.distinct()
+            matches.singleOrNull()?.let { return it }
+        }
+        return native.exactKgHash(song.source, hash, "comments", fresh = false, guard = {})
+            .kgMixSongId?.takeIf(::isValidId) ?: throw CommentIdentityUnavailable()
     }
 
     suspend fun read(

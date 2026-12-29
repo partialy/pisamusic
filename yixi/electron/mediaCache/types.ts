@@ -20,6 +20,7 @@ export type MediaCacheTrack = {
   triggerReason?: string;
   excludedCandidates?: string[];
   forceOriginalSource?: boolean;
+  skipLocalFile?: boolean;
   allowFallback?: boolean;
   kgMixSongId?: string;
 };

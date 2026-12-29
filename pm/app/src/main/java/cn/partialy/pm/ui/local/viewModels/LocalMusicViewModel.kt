@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cn.partialy.pm.lyric.LocalLyricMatchRepository
 import cn.partialy.pm.ui.local.LocalAudioGrade
+import cn.partialy.pm.ui.local.LocalMusicLibrarySource
 import cn.partialy.pm.ui.local.LocalTrackBadges
 import cn.partialy.pm.ui.local.LocalTrackMetadata
 import cn.partialy.pm.ui.local.adapters.LocalSongRow
@@ -24,6 +25,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -67,12 +69,15 @@ internal data class LocalMusicLibrary(
             }
             val folders = tracks.flatMap { track ->
                 val known = track.folders.map { it.key }.distinct()
-                val keys = known.ifEmpty { listOf(track.parentPath?.let { "file:$it" } ?: "unknown") }
+                val keys = known.ifEmpty {
+                    listOf(track.parentPath?.let { "file:$it" } ?: track.downloadFolder?.key ?: "unknown")
+                }
                 keys.map { it to track }
             }.groupBy({ it.first }, { it.second }).map { (key, songs) ->
                 val sources = songs.flatMap { it.folders }.filter { it.key == key }.distinctBy { it.treeUri }
                 val first = sources.firstOrNull()
                 val path = if (key.startsWith("file:")) songs.first().parentPath else first?.path
+                    ?: songs.firstNotNullOfOrNull { it.downloadFolder?.takeIf { folder -> folder.key == key }?.path }
                 LocalMusicGroup(key, first?.name ?: path?.let { File(it).name }.orEmpty(), path, sources, songs)
             }
             return LocalMusicLibrary(tracks, artists, albums, folders)
@@ -92,6 +97,7 @@ class LocalMusicViewModel @Inject constructor(
     private val songStore: LocalSongStore,
     private val metadata: LocalTrackMetadata,
     private val manualMatches: LocalLyricMatchRepository,
+    private val source: LocalMusicLibrarySource,
 ) : ViewModel() {
     private val mutableLibrary = MutableStateFlow(LocalMusicLibrary.Empty)
     internal val library = mutableLibrary.asStateFlow()
@@ -110,6 +116,8 @@ class LocalMusicViewModel @Inject constructor(
     private var pageJob: Job? = null
     private var countJob: Job? = null
     private var groupJob: Job? = null
+    private var downloadJob: Job? = null
+    private var downloads = emptyList<LocalMusicLibrarySource.Download>()
     private var pageQuery: Query? = null
     private var nextOffset = 0
     private var seen = emptySet<String>()
@@ -148,6 +156,9 @@ class LocalMusicViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
+            source.completedChanges.collect { refreshDownloads() }
+        }
+        viewModelScope.launch {
             var seenVersions = manualMatches.versions.value
             manualMatches.versions.collectLatest { versions ->
                 if (versions != seenVersions) {
@@ -163,26 +174,30 @@ class LocalMusicViewModel @Inject constructor(
 
     internal suspend fun fullOrder(group: LocalMusicGroup?): List<String> {
         val query = Query("", sort)
+        val completed = downloads
         return withContext(Dispatchers.IO) {
-            applyQuery(group?.tracks ?: songStore.queryTrackList(), query).map { it.recordId }
+            val tracks = group?.tracks ?: source.merge(songStore.queryTrackList(), completed).tracks
+            applyQuery(tracks, query).map { it.recordId }
         }
     }
 
     internal suspend fun playbackTracks(group: LocalMusicGroup?): List<LocalLibraryTrack> {
         val query = Query(search.trim(), sort)
         val filtered = filteredTracks.takeIf { pageQuery == query }
+        val completed = downloads
         return withContext(Dispatchers.IO) {
             when {
                 group != null -> applyQuery(group.tracks, query)
                 filtered != null -> filtered
-                else -> applyQuery(songStore.queryTrackList(), query)
+                else -> applyQuery(source.merge(songStore.queryTrackList(), completed).tracks, query)
             }
         }
     }
 
     private fun applyQuery(tracks: List<LocalLibraryTrack>, query: Query): List<LocalLibraryTrack> {
         val filtered = if (query.text.isEmpty()) tracks else tracks.filter {
-            it.song.name.contains(query.text, true) || it.song.artist.contains(query.text, true)
+            it.song.name.contains(query.text, true) || it.song.artist.contains(query.text, true) ||
+                it.displayName.contains(query.text, true)
         }
         return query.sort.order(filtered, { it.recordId }, { it.song.name }, { it.song.artist })
     }
@@ -212,24 +227,30 @@ class LocalMusicViewModel @Inject constructor(
         val previous = allPage.value.rows
         val identities = seen
         val cached = filteredTracks
+        val completed = downloads
         pageJob = viewModelScope.launch {
             try {
                 if (debounce) delay(150)
                 val size = SongListPaging.PAGE_SIZE
                 val loaded = withContext(Dispatchers.IO) {
-                    if (query.text.isEmpty() && query.sort.mode == LibrarySortMode.DEFAULT) {
+                    if (completed.isEmpty() && query.text.isEmpty() && query.sort.mode == LibrarySortMode.DEFAULT) {
                         val page = songStore.queryTrackPage(size, offset, identities)
                         PageResult(makeRows(page.items), page.nextOffset, page.identities)
                     } else {
-                        val tracks = cached ?: applyQuery(songStore.queryTrackList(), query)
+                        val full = if (cached == null) source.merge(songStore.queryTrackList(), completed).tracks else null
+                        val tracks = cached ?: applyQuery(checkNotNull(full), query)
                         val end = (offset + size).coerceAtMost(tracks.size)
-                        PageResult(makeRows(tracks.subList(offset, end)), end.takeIf { it < tracks.size }, filtered = tracks)
+                        PageResult(
+                            makeRows(tracks.subList(offset, end)), end.takeIf { it < tracks.size },
+                            filtered = tracks, total = full?.size,
+                        )
                     }
                 }
                 nextOffset = loaded.nextOffset ?: 0
                 seen = loaded.identities
                 filteredTracks = loaded.filtered
                 mutableAllPage.value = LocalMusicPage(allPage.value.rows + loaded.rows, hasMore = loaded.nextOffset != null)
+                loaded.total?.let { mutableTotal.value = it }
                 ensureTotal()
                 backfillPage(loaded.rows)
             } catch (e: CancellationException) {
@@ -246,6 +267,7 @@ class LocalMusicViewModel @Inject constructor(
         val nextOffset: Int?,
         val identities: Set<String> = emptySet(),
         val filtered: List<LocalLibraryTrack>? = null,
+        val total: Int? = null,
     )
 
     private suspend fun makeRows(tracks: List<LocalLibraryTrack>): List<LocalSongRow> {
@@ -274,10 +296,11 @@ class LocalMusicViewModel @Inject constructor(
         if (cloud || localTab == LocalMusicTab.ALL || groupsRequested) return
         groupsRequested = true
         mutableLoading.value = true
+        val completed = downloads
         groupJob = viewModelScope.launch {
             try {
                 val (next, badges) = withContext(Dispatchers.IO) {
-                    val tracks = songStore.queryLibrary()
+                    val tracks = source.merge(songStore.queryLibrary(), completed).tracks
                     LocalMusicLibrary.from(tracks) to buildBadgesFromSnapshot(tracks, manualMatches.matchedKeys())
                 }
                 groupReady = true
@@ -297,6 +320,23 @@ class LocalMusicViewModel @Inject constructor(
 
     private val badgeJobs = mutableSetOf<Job>()
     private val legacyBadges = MutableStateFlow<Map<String, LocalTrackMetadata.BackfillResult>>(emptyMap())
+
+    internal fun refreshDownloads() {
+        downloadJob?.cancel()
+        downloadJob = viewModelScope.launch {
+            try {
+                val next = withContext(Dispatchers.IO) { source.readDownloads() }
+                if (downloads != next) {
+                    downloads = next
+                    reload()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                mutableLoadFailed.value = true
+            }
+        }
+    }
 
     fun reload() {
         pageJob?.cancel()

@@ -3,8 +3,8 @@ package cn.partialy.pm.localmedia
 import android.content.Context
 import cn.partialy.pm.download.CoverRateLimitException
 import cn.partialy.pm.model.SongInfo
+import cn.partialy.pm.ui.local.LocalMusicLibrarySource
 import cn.partialy.pm.utils.LocalMediaIndexDbStore
-import cn.partialy.pm.utils.LocalSongStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
 import javax.inject.Inject
@@ -25,7 +25,7 @@ import kotlinx.coroutines.sync.withLock
 @Singleton
 class LocalMediaMatchCoordinator @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val songs: LocalSongStore,
+    private val library: LocalMusicLibrarySource,
     private val tasks: LocalMediaMatchTaskStore,
     private val sources: LocalMediaSourceResolver,
     private val lyrics: LocalMediaLyricFetcher,
@@ -67,12 +67,6 @@ class LocalMediaMatchCoordinator @Inject constructor(
         var lyric = item.lyric
         var cover = item.cover
         val coroutine = currentCoroutineContext()
-        fun guard(): Boolean {
-            coroutine.ensureActive()
-            return tasks.canCommit(item) && songs.queryTrackById(item.recordId)?.song?.id?.let {
-                LocalMediaIndexDbStore.mediaKey(cn.partialy.pm.model.SongType.LOCAL, it) == item.songKey
-            } == true
-        }
         fun checkpoint(): Boolean = tasks.update(item, lyric = lyric, cover = cover)
         fun fail(code: String) {
             if (!lyric.done) lyric = LocalMediaResourceState.FAILED
@@ -80,7 +74,7 @@ class LocalMediaMatchCoordinator @Inject constructor(
             tasks.update(item, lyric = lyric, cover = cover, state = LocalMediaTaskPolicy.finalState(lyric, cover), error = code)
         }
         try {
-            val track = songs.queryTrackById(item.recordId)
+            val track = library.queryTracksByIds(setOf(item.recordId))[item.recordId]
             if (track == null || LocalMediaIndexDbStore.mediaKey(track.song.type, track.song.id) != item.songKey) {
                 fail("FILE_CHANGED"); return
             }
@@ -90,6 +84,10 @@ class LocalMediaMatchCoordinator @Inject constructor(
             if (item.signature != null && item.signature != signature) { fail("FILE_CHANGED"); return }
             item = item.copy(signature = signature)
             if (!checkpoint()) return
+            fun guard(): Boolean {
+                coroutine.ensureActive()
+                return tasks.canCommit(item) && library.isCurrent(track)
+            }
             val chosen = tasks.chosenCandidate(item)
             val need = if (lyric.done) LocalMediaLyricNeed.NONE else lyrics.need(target, job.options.lyrics,
                 job.options.preferWord, job.options.refreshAuto)

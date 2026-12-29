@@ -125,6 +125,7 @@
     <color name="song_tag_local_border">#67C23A</color>
     <color name="song_tag_local_fill">#F0F9EB</color>
     <color name="song_tag_local_text">#67C23A</color>
+    <color name="song_downloaded_icon">#22B565</color>
     <!-- 播放页顶栏深色底 -->
     <color name="song_tag_kg_border_dark">#79BBFF</color>
     <color name="song_tag_kg_fill_dark">#33409EFF</color>

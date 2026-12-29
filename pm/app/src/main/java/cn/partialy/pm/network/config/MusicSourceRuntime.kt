@@ -88,6 +88,8 @@ object MusicSourceRuntime {
         localProvider = localMode
     }
 
+    fun isLocalMode(): Boolean = localProvider?.invoke() == true
+
     fun can(type: SongType, capability: MusicCapability): Boolean =
         can(type, capability, stateProvider?.invoke(), localProvider?.invoke() == true)
 
@@ -98,13 +100,13 @@ object MusicSourceRuntime {
         localMode: Boolean = false,
     ): Boolean {
         if (type == SongType.LOCAL) return capability in builtInCapabilities(SongType.LOCAL)
+        if (localMode && capability !in setOf(MusicCapability.FAVORITE, MusicCapability.PLAYLIST)) return false
         if (capability == MusicCapability.DOWNLOAD && state?.userPermissions?.downloadEnabled == false) return false
         if (type == SongType.CLOUD) {
             if (capability != MusicCapability.DOWNLOAD) return true
             val source = state?.musicSources?.sources?.get("cloud") ?: return true
             return source.capabilities.orEmpty().contains(MusicCapability.DOWNLOAD.key)
         }
-        if (localMode && capability !in setOf(MusicCapability.FAVORITE, MusicCapability.PLAYLIST)) return false
         if (capability !in builtInCapabilities(type)) return false
         val box = state?.musicSources
         val id = type.toCanonicalSource()

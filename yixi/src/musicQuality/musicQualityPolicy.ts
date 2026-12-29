@@ -26,7 +26,7 @@ export type MusicQualityOption = {
 export type QualityAccessOption = MusicQualityOption & {
   enabled: boolean;
   loginRequired: boolean;
-  badge?: "需登录" | "仅下载" | "状态未知";
+  badge?: "需登录" | "仅下载" | "状态未知" | "已下载" | "已下载其他版本";
   kgLiteState?: import("../types/kgLite").KgLiteQualityState;
 };
 
