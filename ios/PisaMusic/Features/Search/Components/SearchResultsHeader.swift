@@ -3,6 +3,7 @@ import SwiftUI
 struct SearchResultsHeader: View {
     @Binding var scope: SearchScope
     @Binding var source: MusicSearchSource
+    var showsSource = true
 
     private var scopes: [SearchScope] {
         source.supportsArtists ? SearchScope.allCases : [.tracks, .playlists]
@@ -32,27 +33,38 @@ struct SearchResultsHeader: View {
 
             Spacer(minLength: 0)
 
-            Menu {
-                Picker("搜索音源", selection: $source) {
-                    ForEach(MusicSearchSource.allCases) { item in
-                        Text(item.rawValue).tag(item)
-                    }
-                }
-            } label: {
-                HStack(spacing: 5) {
-                    SearchSourceBadge(text: source.badge)
-                    Text(source.rawValue)
-                        .font(.caption.weight(.medium))
-                        .lineLimit(1)
-                    PisaIcon("chevron.down", size: 16)
-                }
-                .foregroundStyle(PisaTheme.secondary)
-                .padding(.horizontal, 9)
-                .frame(height: 32)
-                .background(PisaTheme.mutedSurface, in: Capsule())
+            if showsSource {
+                SearchSourceMenu(source: $source)
             }
-            .accessibilityLabel("搜索音源，当前" + source.rawValue)
         }
+    }
+}
+
+struct SearchSourceMenu: View {
+    @Binding var source: MusicSearchSource
+    var height: CGFloat = 32
+
+    var body: some View {
+        Menu {
+            Picker("搜索音源", selection: $source) {
+                ForEach(MusicSearchSource.allCases) { item in
+                    Text(item.rawValue).tag(item)
+                }
+            }
+        } label: {
+            HStack(spacing: 5) {
+                SearchSourceBadge(text: source.badge)
+                Text(source.rawValue)
+                    .font(.caption.weight(.medium))
+                    .lineLimit(1)
+                PisaIcon("chevron.down", size: 16)
+            }
+            .foregroundStyle(PisaTheme.secondary)
+            .padding(.horizontal, 9)
+            .frame(minHeight: height)
+            .background(PisaTheme.mutedSurface, in: Capsule())
+        }
+        .accessibilityLabel("搜索音源，当前" + source.rawValue)
     }
 }
 

@@ -89,7 +89,7 @@ struct PlayerTransitionOverlay: View {
                     // 2. 迷你条液态玻璃表面层（仅在收拢尾段混合接棒，消除双层灰白）。
                     if morphActive && frame.surfaceBlend > 0.005 {
                         RoundedRectangle(cornerRadius: frame.cardCornerRadius, style: .continuous)
-                            .fill(palette.base.opacity(0.28 * frame.surfaceBlend))
+                            .fill(palette.base.opacity(0.28 * frame.surfaceBlend * (1 - frame.surfaceBlend)))
                             .overlay {
                                 Color.clear
                                     .nativeGlassSurface(
@@ -166,7 +166,7 @@ struct PlayerTransitionOverlay: View {
                 .scaleEffect(frame.pressLiftScale)
                 .position(x: frame.cardBounds.midX, y: frame.cardBounds.midY)
                 .shadow(
-                    color: .black.opacity(0.28 * (1 - progress * 0.4)),
+                    color: .black.opacity(0.28 * (1 - progress * 0.4) * (1 - frame.surfaceBlend)),
                     radius: 20 * (1 - progress * 0.5),
                     y: 8 * (1 - progress * 0.5)
                 )
@@ -194,7 +194,8 @@ struct PlayerTransitionOverlay: View {
                     || presentation.isTitleSwiping
                 if !presentation.isDragging {
                     // 展开/回弹/收起途中随时按下即可冻结并接管。
-                    if (presentation.isSpringRunning || presentation.isMorphing) && presentation.progress > 0.02 {
+                    if presentation.isSpringRunning || presentation.isMorphing {
+                        guard presentation.progress > 0.02 else { return }
                         dragStartProgress = presentation.progress
                         dragAnchorY = value.location.y
                         presentation.beginInteractiveDrag(fromInterrupt: true)

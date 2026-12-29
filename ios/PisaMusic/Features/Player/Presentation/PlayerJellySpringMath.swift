@@ -15,9 +15,9 @@ enum PlayerJellySpringMath {
         let dampingRatio: Double
     }
 
-    // 舒展起势：145/0.90；收起干脆利落：280/0.91；下拉未越界回弹：240/0.88。
+    // 收起使用临界阻尼，其他方向保留弹簧回弹。
     static let expandSpring = JellySpringParams(stiffness: 145, dampingRatio: 0.90)
-    static let collapseSpring = JellySpringParams(stiffness: 280, dampingRatio: 0.91)
+    static let collapseSpring = JellySpringParams(stiffness: 280, dampingRatio: 1.0)
     static let restoreSpring = JellySpringParams(stiffness: 240, dampingRatio: 0.88)
 
     struct SpringState {
@@ -184,7 +184,8 @@ enum PlayerJellySpringMath {
     ) -> MorphFrame {
         let p = min(1, max(0, progress))
         let c = 1.0 - p
-        let cBottom = 1.0 - min(1, max(0, bottomProgress))
+        let dockInertia = CGFloat(smoothStep(range(p, 0.0, 0.10)))
+        let effectiveBottomProgress = lerp(CGFloat(p), CGFloat(min(1, max(0, bottomProgress))), dockInertia)
         let midEnvelope = max(0, min(1, sin(c * .pi)))
 
         // 展开起步承接迷你条实际按压缩放并顺滑抬起。
@@ -203,7 +204,7 @@ enum PlayerJellySpringMath {
         let effectiveBreath = 1.0 + (widthBreathScale - 1.0) * CGFloat(midEnvelope)
         let halfW = baseW * effectiveBreath * 0.5
         let cardTop = lerp(fullRect.minY, miniRect.minY, CGFloat(c))
-        let rawBottom = lerp(fullRect.maxY, miniRect.maxY, CGFloat(cBottom)) + max(0, bottomTail)
+        let rawBottom = lerp(miniRect.maxY, fullRect.maxY, effectiveBottomProgress) + max(0, bottomTail) * dockInertia
         let cardBottom = max(cardTop + max(1, miniRect.height), rawBottom)
         let cardBounds = CGRect(x: centerX - halfW, y: cardTop, width: halfW * 2, height: cardBottom - cardTop)
 

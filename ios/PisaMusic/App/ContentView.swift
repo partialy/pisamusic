@@ -1,16 +1,26 @@
 import SwiftUI
 import UIKit
 
+extension EnvironmentValues {
+    @Entry var usesSearchTab = false
+}
+
 struct ContentView: View {
     let catalog: any MusicCatalogRepository
     @State private var router = AppRouter()
     @State private var presentation = PlayerPresentationCoordinator()
     @State private var searchHistory = SearchHistoryStore()
+    @State private var tabSearch: SearchViewModel
     @AppStorage(PhoneLayoutPreview.storageKey) private var phonePreviewEnabled = false
     #if DEBUG
     @State private var appliedPreviewTarget = false
     #endif
     @Environment(\.horizontalSizeClass) private var sizeClass
+
+    init(catalog: any MusicCatalogRepository) {
+        self.catalog = catalog
+        _tabSearch = State(initialValue: SearchViewModel(catalog: catalog))
+    }
 
     private var isPhonePreviewActive: Bool {
         UIDevice.current.userInterfaceIdiom == .pad && phonePreviewEnabled
@@ -25,7 +35,7 @@ struct ContentView: View {
             phonePreviewEnabled = false
         }) {
             PlayerPresentationHost {
-                AppTabNavigation(catalog: catalog, compact: usesCompactDockLayout)
+                AppTabNavigation(catalog: catalog, compact: usesCompactDockLayout, tabSearch: tabSearch)
                     .overlay(alignment: .bottom) {
                         if usesCompactDockLayout {
                             FloatingBottomNavigation()
@@ -40,6 +50,7 @@ struct ContentView: View {
             }
         }
         .environment(\.dockScrollMargin, usesCompactDockLayout ? 140 : 76)
+        .environment(\.usesSearchTab, !usesCompactDockLayout)
         .environment(router)
         .environment(presentation)
         .environment(searchHistory)
@@ -59,8 +70,8 @@ struct ContentView: View {
             guard let target = PreviewLaunchTarget.selected else { return }
             switch target {
             case .library: router.select(.library)
-            case .search: router.open(.search())
-            case .searchResults: router.open(.search(initialQuery: "晨间"))
+            case .search: openPreviewSearch()
+            case .searchResults: openPreviewSearch("晨间")
             case .player: presentation.present()
             case .radio: router.select(.radio)
             case .discover: router.select(.discover)
@@ -69,6 +80,17 @@ struct ContentView: View {
         }
         #endif
     }
+
+    #if DEBUG
+    private func openPreviewSearch(_ query: String? = nil) {
+        if usesCompactDockLayout {
+            router.open(.search(initialQuery: query))
+        } else {
+            if let query { tabSearch.submit(query) }
+            router.select(.search)
+        }
+    }
+    #endif
 }
 
 #if DEBUG

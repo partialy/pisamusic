@@ -12,13 +12,19 @@ struct HomeFocusCards: View {
             }
         } else {
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: 14) {
-                    heroColumn(minimumHeight: 142)
-                        .frame(minWidth: 310, maxWidth: 600)
-                    spaciousCard(.musicSpace, tone: .sky)
-                    spaciousCard(.radarPlaylist, tone: .violet)
+                GeometryReader { proxy in
+                    let cardWidth = proxy.size.width - 28
+                    HStack(spacing: 14) {
+                        heroColumn(minimumHeight: 142)
+                            .frame(width: cardWidth * 0.44)
+                        spaciousCard(.musicSpace, tone: .sky)
+                            .frame(width: cardWidth * 0.28)
+                        spaciousCard(.radarPlaylist, tone: .violet)
+                            .frame(width: cardWidth * 0.28)
+                    }
                 }
                 .frame(minWidth: 680)
+                .frame(height: 142)
 
                 VStack(spacing: 9) {
                     heroColumn()

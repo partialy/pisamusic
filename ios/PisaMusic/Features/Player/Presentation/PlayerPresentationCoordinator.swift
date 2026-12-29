@@ -41,6 +41,7 @@ final class PlayerPresentationCoordinator {
 
     private let settlePositionEps: Double = 0.0012
     private let settleVelocityEps: Double = 0.015
+    private let dockPositionEps: Double = 0.0005
     private let maxSpringDuration: Double = 1.35
 
     private final class DisplayLinkProxy: NSObject {
@@ -200,12 +201,21 @@ final class PlayerPresentationCoordinator {
     ) {
         springStartValue = min(1, max(0, progress))
         springTarget = target
-        springInitVelocity = initialVelocity
+        if target == 0 {
+            // 临界阻尼下，限制初速使收起进度单调趋向零。
+            springInitVelocity = max(-sqrt(params.stiffness) * springStartValue, min(0, initialVelocity))
+        } else {
+            springInitVelocity = initialVelocity
+        }
+        onSettled = completion
+        if target == 0 && springStartValue <= dockPositionEps {
+            settleSpring()
+            return
+        }
         springParams = params
         springStartTime = CACurrentMediaTime()
         lastTickTime = springStartTime
         isSpringRunning = true
-        onSettled = completion
         inertiaSnapshot = inertia.step(targetProgress: springStartValue, dtSec: 0.008)
         ensureDisplayLinkRunning()
     }
@@ -261,18 +271,27 @@ final class PlayerPresentationCoordinator {
         progressVelocity = state.velocity
         inertiaSnapshot = inertia.step(targetProgress: clamped, dtSec: dt)
 
-        let mainSettled = abs(clamped - springTarget) < settlePositionEps && abs(state.velocity) < settleVelocityEps
-        let inertiaSettled = inertia.isSettled(targetProgress: springTarget)
-        if (mainSettled && inertiaSettled) || elapsed >= maxSpringDuration {
-            let callback = onSettled
-            onSettled = nil
-            isSpringRunning = false
-            progress = springTarget
-            progressVelocity = 0
-            inertia.reset(progress: springTarget)
-            inertiaSnapshot = PlayerMorphInertia.Snapshot(bottomProgress: springTarget)
-            stopDisplayLink()
-            callback?()
+        let settled: Bool
+        if springTarget == 0 {
+            settled = clamped <= dockPositionEps
+        } else {
+            let mainSettled = abs(clamped - springTarget) < settlePositionEps && abs(state.velocity) < settleVelocityEps
+            settled = mainSettled && inertia.isSettled(targetProgress: springTarget)
         }
+        if settled || elapsed >= maxSpringDuration {
+            settleSpring()
+        }
+    }
+
+    private func settleSpring() {
+        let callback = onSettled
+        onSettled = nil
+        isSpringRunning = false
+        progress = springTarget
+        progressVelocity = 0
+        inertia.reset(progress: springTarget)
+        inertiaSnapshot = PlayerMorphInertia.Snapshot(bottomProgress: springTarget)
+        stopDisplayLink()
+        callback?()
     }
 }

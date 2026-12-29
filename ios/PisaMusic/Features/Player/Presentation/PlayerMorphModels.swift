@@ -11,6 +11,15 @@ struct PlayerAnchorGeometry: Equatable {
     var coverCornerRadius: CGFloat
     var initialPressScale: CGFloat = 1.0
 
+    func offsetBy(dx: CGFloat, dy: CGFloat) -> PlayerAnchorGeometry {
+        var shifted = self
+        shifted.containerRect = containerRect.offsetBy(dx: dx, dy: dy)
+        shifted.coverRect = coverRect.offsetBy(dx: dx, dy: dy)
+        shifted.titleRect = titleRect.offsetBy(dx: dx, dy: dy)
+        shifted.controlsRect = controlsRect.offsetBy(dx: dx, dy: dy)
+        return shifted
+    }
+
     static func fallback(in size: CGSize, safeArea: EdgeInsets, compact: Bool) -> PlayerAnchorGeometry {
         let width = min(compact ? 460 : 520, max(1, size.width - (compact ? 32 : 48)))
         let height: CGFloat = 58

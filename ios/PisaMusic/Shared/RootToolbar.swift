@@ -4,13 +4,16 @@ struct RootToolbar: ToolbarContent {
     @Environment(AppRouter.self) private var router
     @Environment(PlayerPresentationCoordinator.self) private var presentation
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.usesSearchTab) private var usesSearchTab
 
     var body: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
-            Button {
-                router.open(.search())
-            } label: {
-                Label { Text("搜索") } icon: { PisaIcon.image(for: "magnifyingglass") }
+        if !usesSearchTab {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    router.open(.search())
+                } label: {
+                    Label { Text("搜索") } icon: { PisaIcon.image(for: "magnifyingglass") }
+                }
             }
         }
 

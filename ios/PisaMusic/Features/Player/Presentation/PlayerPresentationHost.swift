@@ -23,6 +23,7 @@ struct PlayerPresentationHost<Content: View>: View {
 
             GeometryReader { proxy in
                 let safe = isPhoneLayoutPreview ? PhoneLayoutPreview.safeArea : proxy.safeAreaInsets
+                let origin = proxy.frame(in: .named(PlayerPresentationHostCoordinateSpace.name)).origin
                 let destinationSize = isPhoneLayoutPreview
                     ? PhoneLayoutPreview.size
                     : CGSize(
@@ -31,7 +32,8 @@ struct PlayerPresentationHost<Content: View>: View {
                     )
                 let destination = CGRect(origin: .zero, size: destinationSize)
                 let compact = UIDevice.current.userInterfaceIdiom == .phone || horizontalSizeClass == .compact
-                let source = presentation.anchorGeometry
+                // 迷你条量测在宿主坐标系，形变绘制在忽略安全区的覆盖层本地坐标系。
+                let source = presentation.anchorGeometry?.offsetBy(dx: -origin.x, dy: -origin.y)
                     ?? PlayerAnchorGeometry.fallback(in: destination.size, safeArea: safe, compact: compact)
 
                 PlayerTransitionOverlay(

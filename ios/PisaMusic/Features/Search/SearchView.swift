@@ -1,27 +1,48 @@
 import SwiftUI
 
 struct SearchView: View {
+    private enum Placement {
+        case pushed
+        case tab
+        case compactTab(onBack: () -> Void)
+    }
+
     @State private var model: SearchViewModel
+    @State private var isEditingTab = false
+    private let placement: Placement
     @Environment(SearchHistoryStore.self) private var history
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dockScrollMargin) private var dockScrollMargin
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var isSearchFocused: Bool
 
     init(catalog: any MusicCatalogRepository, initialQuery: String? = nil) {
         let model = SearchViewModel(catalog: catalog)
         if let initialQuery { model.submit(initialQuery) }
         _model = State(initialValue: model)
+        placement = .pushed
+    }
+
+    init(tabModel: SearchViewModel, onBack: (() -> Void)? = nil) {
+        _model = State(initialValue: tabModel)
+        placement = onBack.map { .compactTab(onBack: $0) } ?? .tab
+    }
+
+    private var isSearchTab: Bool {
+        if case .tab = placement { return true }
+        return false
     }
 
     var body: some View {
         VStack(spacing: 0) {
             searchField
                 .padding(.horizontal, sizeClass == .regular ? 28 : 16)
-                .padding(.vertical, 6)
+                .padding(.top, isEditingTab ? 2 : 6)
+                .padding(.bottom, 6)
 
             if model.showsResults {
-                SearchResultsHeader(scope: $model.scope, source: $model.source)
+                SearchResultsHeader(scope: $model.scope, source: $model.source, showsSource: !isSearchTab)
                     .frame(maxWidth: 900)
                     .padding(.horizontal, sizeClass == .regular ? 28 : 16)
             }
@@ -54,21 +75,30 @@ struct SearchView: View {
         .foregroundStyle(PisaTheme.text)
         .background { AmbientBackdrop() }
         .navigationBarBackButtonHidden()
-        .toolbarVisibility(.hidden, for: .navigationBar)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbar {
+            if isSearchTab && !isEditingTab { RootToolbar() }
+        }
+        .toolbarVisibility(isSearchTab && !isEditingTab ? .automatic : .hidden, for: .navigationBar)
+        .toolbarVisibility(isEditingTab ? .hidden : .automatic, for: .tabBar)
+        .onChange(of: isSearchFocused) { _, focused in
+            guard isSearchTab else { return }
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.32)) {
+                isEditingTab = focused
+            }
+        }
+        .onDisappear {
+            if isSearchTab {
+                isSearchFocused = false
+                isEditingTab = false
+            }
+        }
     }
 
     private var searchField: some View {
         HStack(spacing: 8) {
-            Button {
-                dismiss()
-            } label: {
-                PisaIcon("chevron.left", size: 26)
-                    .foregroundStyle(PisaTheme.text)
-                    .frame(width: 34, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("返回")
+            searchLeadingControl
 
             HStack(spacing: 9) {
                 PisaIcon("magnifyingglass", size: 22)
@@ -95,12 +125,44 @@ struct SearchView: View {
             .frame(minHeight: 40)
             .background(PisaTheme.mutedSurface, in: Capsule())
 
-            Button("搜索") { submit() }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(PisaTheme.brand)
-                .disabled(model.normalizedQuery.isEmpty)
+            Button(isEditingTab && model.normalizedQuery.isEmpty ? "完成" : "搜索") {
+                if model.normalizedQuery.isEmpty {
+                    isSearchFocused = false
+                } else {
+                    submit()
+                }
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(PisaTheme.brand)
+            .disabled(model.normalizedQuery.isEmpty && !isEditingTab)
         }
         .frame(maxWidth: 900)
+    }
+
+    @ViewBuilder
+    private var searchLeadingControl: some View {
+        switch placement {
+        case .pushed, .compactTab:
+            Button {
+                if case let .compactTab(onBack) = placement {
+                    onBack()
+                } else {
+                    dismiss()
+                }
+            } label: {
+                PisaIcon("chevron.left", size: 26)
+                    .foregroundStyle(PisaTheme.text)
+                    .frame(width: 34, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("返回")
+        case .tab:
+            if isEditingTab || model.showsResults {
+                SearchSourceMenu(source: $model.source, height: 40)
+                    .transition(.opacity)
+            }
+        }
     }
 
     private func submit(_ term: String? = nil) {

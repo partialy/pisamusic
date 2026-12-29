@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// 紧凑窗口保留四个独立导航栈；宽屏保留原生 iPad 侧边栏。
+/// 宽窗口使用 iPad 原生顶部导航和搜索栏位，紧凑窗口使用自定义底栏。
 struct AppTabNavigation: View {
     let catalog: any MusicCatalogRepository
     let compact: Bool
+    let tabSearch: SearchViewModel
 
     @Environment(AppRouter.self) private var router
     @State private var mountedTabs: Set<AppTab> = [.home]
@@ -14,42 +15,58 @@ struct AppTabNavigation: View {
         if compact {
             // 保留已访问页面的本地状态，避免隐藏系统 TabBar 引发重复的导航布局更新。
             ZStack {
-                ForEach(AppTab.allCases) { tab in
+                ForEach(AppTab.primaryTabs) { tab in
                     let selected = router.selectedTab == tab
                     if selected || mountedTabs.contains(tab) {
-                        AppTabRoot(catalog: catalog, tab: tab)
+                        tabRoot(tab)
                             .opacity(selected ? 1 : 0)
                             .allowsHitTesting(selected)
                             .accessibilityHidden(!selected)
                             .zIndex(selected ? 1 : 0)
                     }
                 }
+                // 从宽窗口缩入分屏时维持当前搜索和详情栈，可用返回键退出。
+                if router.selectedTab == .search {
+                    tabRoot(.search)
+                        .zIndex(2)
+                }
             }
             .onChange(of: router.selectedTab, initial: true) { _, tab in
-                if !mountedTabs.contains(tab) {
+                if tab != .search && !mountedTabs.contains(tab) {
                     mountedTabs.insert(tab)
                 }
             }
         } else {
             TabView(selection: $router.selectedTab) {
-                ForEach(AppTab.allCases) { tab in
+                ForEach(AppTab.primaryTabs) { tab in
                     Tab(value: tab) {
-                        AppTabRoot(catalog: catalog, tab: tab)
+                        tabRoot(tab)
                     } label: {
                         Label { Text(tab.title) } icon: { PisaIcon.image(for: tab.symbol) }
                     }
                 }
+                Tab(value: AppTab.search, role: .search) {
+                    tabRoot(.search)
+                } label: {
+                    Label(AppTab.search.title, systemImage: AppTab.search.symbol)
+                }
             }
             .tabViewStyle(.sidebarAdaptable)
-            .defaultAdaptableTabBarPlacement(.sidebar)
+            .defaultAdaptableTabBarPlacement(.tabBar)
             .tabBarMinimizeBehavior(.never)
         }
+    }
+
+    private func tabRoot(_ tab: AppTab) -> some View {
+        AppTabRoot(catalog: catalog, tab: tab, compact: compact, tabSearch: tabSearch)
     }
 }
 
 private struct AppTabRoot: View {
     let catalog: any MusicCatalogRepository
     let tab: AppTab
+    let compact: Bool
+    let tabSearch: SearchViewModel
 
     @Environment(AppRouter.self) private var router
 
@@ -72,6 +89,14 @@ private struct AppTabRoot: View {
         case .library:
             TabNavigationStack(path: $router.libraryPath, catalog: catalog) {
                 LibraryView(library: catalog.library)
+            }
+        case .search:
+            TabNavigationStack(path: $router.searchPath, catalog: catalog) {
+                if compact {
+                    SearchView(tabModel: tabSearch, onBack: { router.select(router.selectedPrimaryTab) })
+                } else {
+                    SearchView(tabModel: tabSearch)
+                }
             }
         }
     }

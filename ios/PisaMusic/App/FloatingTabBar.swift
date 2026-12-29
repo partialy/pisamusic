@@ -12,7 +12,7 @@ struct FloatingTabBar: View {
         var location: CGFloat?
     }
 
-    private let tabs = AppTab.allCases
+    private let tabs = AppTab.primaryTabs
     private let spacing: CGFloat = 4
 
     private var spring: Animation? {
@@ -24,7 +24,7 @@ struct FloatingTabBar: View {
             let width = proxy.size.width
             let itemWidth = max(0, (width - spacing * CGFloat(tabs.count - 1)) / CGFloat(tabs.count))
             let step = itemWidth + spacing
-            let selectedIndex = tabs.firstIndex(of: router.selectedTab) ?? 0
+            let selectedIndex = tabs.firstIndex(of: router.selectedPrimaryTab) ?? 0
             let selectedCenter = itemWidth / 2 + CGFloat(selectedIndex) * step
             let currentCenter = clampedCenter(drag?.location ?? selectedCenter, width: width, itemWidth: itemWidth)
             let highlightedTab = tab(at: currentCenter, itemWidth: itemWidth)
@@ -35,7 +35,7 @@ struct FloatingTabBar: View {
                     .frame(width: itemWidth, height: itemHeight)
                     .scaleEffect(x: drag == nil || reduceMotion ? 1 : 1.045, y: drag == nil || reduceMotion ? 1 : 1.05)
                     .position(x: currentCenter, y: itemHeight / 2)
-                    .animation(spring, value: router.selectedTab)
+                    .animation(spring, value: router.selectedPrimaryTab)
                     .animation(spring, value: drag != nil)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
@@ -55,7 +55,7 @@ struct FloatingTabBar: View {
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(tab.title)
                         .accessibilityAddTraits(.isButton)
-                        .accessibilityAddTraits(router.selectedTab == tab ? .isSelected : [])
+                        .accessibilityAddTraits(router.selectedPrimaryTab == tab ? .isSelected : [])
                         .accessibilityAction { select(tab, resetCurrent: true) }
                     }
                 }

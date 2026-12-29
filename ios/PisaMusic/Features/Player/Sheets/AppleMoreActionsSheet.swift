@@ -6,7 +6,7 @@ import UIKit
 /// - 4 枚大圆角快捷磁贴（收藏 / 定时 / 倍速 / 音质）；
 /// - inset-grouped 分组列表卡片，底层流光背景色通过系统 thinMaterial 自然透出。
 struct AppleMoreActionsSheet: View {
-    enum ActionType {
+    enum ActionType: Hashable {
         case favorite
         case listenTogether
         case addToPlaylist
@@ -22,7 +22,7 @@ struct AppleMoreActionsSheet: View {
     }
 
     private struct QuickTileItem: Identifiable {
-        let id = UUID()
+        var id: ActionType { action }
         let symbol: String
         let title: String
         var isActive: Bool = false
@@ -31,7 +31,7 @@ struct AppleMoreActionsSheet: View {
     }
 
     private struct ListRowItem: Identifiable {
-        let id = UUID()
+        var id: ActionType { action }
         let symbol: String
         let title: String
         var value: String? = nil
@@ -47,6 +47,7 @@ struct AppleMoreActionsSheet: View {
     let onAction: (ActionType) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         NavigationStack {
@@ -54,7 +55,7 @@ struct AppleMoreActionsSheet: View {
                 VStack(spacing: 16) {
                     songHeaderCard
 
-                    quickTilesRow
+                    quickTiles
 
                     groupedActionCard(rows: [
                         ListRowItem(symbol: "person.2.wave.2", title: "一起听", action: .listenTogether),
@@ -93,11 +94,6 @@ struct AppleMoreActionsSheet: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
-        .presentationCornerRadius(34)
-        .presentationBackground(.thinMaterial)
     }
 
     private var songHeaderCard: some View {
@@ -121,7 +117,7 @@ struct AppleMoreActionsSheet: View {
 
             Button {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                trigger(.favorite)
+                onAction(.favorite)
             } label: {
                 PisaIcon(isLiked ? "heart.fill" : "heart", size: 20, weight: .semibold)
                     .foregroundStyle(isLiked ? Color(red: 1.0, green: 0.36, blue: 0.42) : .white.opacity(0.88))
@@ -135,7 +131,7 @@ struct AppleMoreActionsSheet: View {
         .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
-    private var quickTilesRow: some View {
+    private var quickTiles: some View {
         let tiles: [QuickTileItem] = [
             QuickTileItem(
                 symbol: isLiked ? "heart.fill" : "heart",
@@ -162,11 +158,12 @@ struct AppleMoreActionsSheet: View {
             ),
         ]
 
-        return HStack(spacing: 10) {
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: dynamicTypeSize.isAccessibilitySize ? 2 : 4)
+        return LazyVGrid(columns: columns, spacing: 10) {
             ForEach(tiles) { tile in
                 Button {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    trigger(tile.action)
+                    onAction(tile.action)
                 } label: {
                     VStack(spacing: 8) {
                         PisaIcon(tile.symbol, size: 24, weight: .semibold)
@@ -174,7 +171,8 @@ struct AppleMoreActionsSheet: View {
                         Text(tile.title)
                             .font(.caption.weight(.medium))
                             .foregroundStyle(.white.opacity(0.86))
-                            .lineLimit(1)
+                            .multilineTextAlignment(.center)
+                            .lineLimit(2)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
@@ -193,7 +191,7 @@ struct AppleMoreActionsSheet: View {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                 Button {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    trigger(row.action)
+                    onAction(row.action)
                 } label: {
                     HStack(spacing: 14) {
                         PisaIcon(row.symbol, size: 20, weight: .medium)
@@ -229,13 +227,5 @@ struct AppleMoreActionsSheet: View {
             }
         }
         .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-    }
-
-    private func trigger(_ action: ActionType) {
-        dismiss()
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(160))
-            onAction(action)
-        }
     }
 }

@@ -13,7 +13,6 @@ struct SectionTabs<Selection>: View where Selection: Hashable & Identifiable & R
                 }
             }
             .pickerStyle(.segmented)
-            .frame(maxWidth: 320)
         } else {
             HStack(spacing: 16) {
                 ForEach(items) { item in
@@ -36,6 +35,7 @@ struct SectionTabs<Selection>: View where Selection: Hashable & Identifiable & R
                     .accessibilityAddTraits(selection == item ? .isSelected : [])
                 }
             }
+            .fixedSize(horizontal: true, vertical: false)
         }
     }
 }

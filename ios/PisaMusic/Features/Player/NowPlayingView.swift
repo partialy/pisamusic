@@ -9,6 +9,12 @@ import UIKit
 struct NowPlayingView: View {
     static let lyricsPreferenceKey = "pisa.player.lyricsExpanded"
 
+    private enum Sheet: Hashable, Identifiable {
+        case queue, more, quality, tuning, sleepTimer, flowSettings
+
+        var id: Self { self }
+    }
+
     let safeArea: EdgeInsets
     var morphFrame: PlayerJellySpringMath.MorphFrame? = nil
     let close: () -> Void
@@ -16,6 +22,7 @@ struct NowPlayingView: View {
     @Environment(PlaybackStore.self) private var playback
     @Environment(PlayerPresentationCoordinator.self) private var presentation
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Namespace private var playerStageNamespace
 
     @AppStorage(NowPlayingView.lyricsPreferenceKey) private var lyricsExpanded = false
@@ -33,12 +40,8 @@ struct NowPlayingView: View {
     @State private var toastMessage: String? = nil
     @State private var toastTask: Task<Void, Never>? = nil
 
-    @State private var showsQueue = false
-    @State private var showsMore = false
-    @State private var showsQuality = false
-    @State private var showsTuning = false
-    @State private var showsSleepTimer = false
-    @State private var showsFlowSettings = false
+    @State private var activeSheet: Sheet?
+    @State private var pendingMoreAction: AppleMoreActionsSheet.ActionType?
 
     private var isMorphing: Bool { morphFrame != nil }
     private var activeTrack: TrackSummary? { playback.currentTrack }
@@ -79,12 +82,12 @@ struct NowPlayingView: View {
                                 onTitleDragStateChanged: { presentation.isTitleSwiping = $0 },
                                 onSliderActiveChanged: { presentation.isSliderInteracting = $0 },
                                 onScrollStateChanged: { presentation.isLyricsScrolling = $0 },
-                                onMore: { showsMore = true },
-                                onOpenQuality: { showsQuality = true },
-                                onOpenTuning: { showsTuning = true },
+                                onMore: openMore,
+                                onOpenQuality: { activeSheet = .quality },
+                                onOpenTuning: { activeSheet = .tuning },
                                 onOpenListenTogether: { showToast("一起听房间将在后续版本开放") },
-                                onOpenSleepTimer: { showsSleepTimer = true },
-                                onOpenQueue: { showsQueue = true },
+                                onOpenSleepTimer: { activeSheet = .sleepTimer },
+                                onOpenQueue: { activeSheet = .queue },
                                 onSeek: { playback.seek(to: $0) }
                             )
                         }
@@ -142,32 +145,59 @@ struct NowPlayingView: View {
             presentation.isGalleryDragging = false
             isGalleryExiting = false
         }
-        .sheet(isPresented: $showsQueue) {
-            PlaybackQueueView().environment(playback)
+        .onChange(of: activeSheet) { _, sheet in
+            if sheet != nil { cancelPureLyricsTimer() }
         }
-        .sheet(isPresented: $showsMore) {
-            if let track = activeTrack {
-                AppleMoreActionsSheet(
-                    track: track,
-                    isLiked: playback.isFavorite(track),
-                    qualityLabel: playback.selectedQuality.badgeText,
-                    sleepTimerMinutes: playback.sleepTimerMinutes,
-                    showTranslation: showTranslation,
-                    onAction: handleMoreAction
-                )
+        .sheet(item: $activeSheet, onDismiss: playerSheetDidDismiss) { sheet in
+            Group {
+                switch sheet {
+                case .queue:
+                    primarySheet(PlaybackQueueView())
+                case .more:
+                    if let track = activeTrack {
+                        primarySheet(
+                            AppleMoreActionsSheet(
+                                track: track,
+                                isLiked: playback.isFavorite(track),
+                                qualityLabel: playback.selectedQuality.badgeText,
+                                sleepTimerMinutes: playback.sleepTimerMinutes,
+                                showTranslation: showTranslation,
+                                onAction: { action in
+                                    pendingMoreAction = action
+                                    activeSheet = nil
+                                }
+                            )
+                        )
+                    }
+                case .quality:
+                    QualityPickerSheet()
+                case .tuning:
+                    PlaybackTuningSheet()
+                case .sleepTimer:
+                    SleepTimerSheet()
+                case .flowSettings:
+                    FlowBackgroundSettingsSheet()
+                }
             }
+            .environment(playback)
         }
-        .sheet(isPresented: $showsQuality) {
-            QualityPickerSheet().environment(playback)
-        }
-        .sheet(isPresented: $showsTuning) {
-            PlaybackTuningSheet().environment(playback)
-        }
-        .sheet(isPresented: $showsSleepTimer) {
-            SleepTimerSheet().environment(playback)
-        }
-        .sheet(isPresented: $showsFlowSettings) {
-            FlowBackgroundSettingsSheet().environment(playback)
+    }
+
+    @ViewBuilder
+    private func primarySheet<Content: View>(_ content: Content) -> some View {
+        let styled = content
+            .preferredColorScheme(.dark)
+            .presentationCornerRadius(34)
+            .presentationBackground(.thinMaterial)
+
+        if horizontalSizeClass == .regular {
+            styled
+                .presentationSizing(.page)
+                .presentationDetents([.large])
+        } else {
+            styled
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
         }
     }
 
@@ -191,11 +221,12 @@ struct NowPlayingView: View {
                 Capsule()
                     .fill(.white.opacity(0.42))
                     .frame(width: 56, height: 5.5)
-                    .padding(.vertical, 14)
+                    .frame(width: 88, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("收起播放器")
+            .offset(y: 8)
         }
         .frame(height: 40)
     }
@@ -235,7 +266,7 @@ struct NowPlayingView: View {
                                     lyricsExpanded = false
                                 }
                             },
-                            onMore: { showsMore = true },
+                            onMore: openMore,
                             onUserInteraction: { schedulePureLyricsTimer() },
                             onRestoreFromPure: {
                                 withAnimation(.easeOut(duration: 0.32)) {
@@ -325,7 +356,7 @@ struct NowPlayingView: View {
                             onDragStateChanged: { presentation.isTitleSwiping = $0 },
                             onSwipeNext: { playback.playNext() },
                             onSwipePrevious: { playback.playPrevious() },
-                            onMore: { showsMore = true }
+                            onMore: openMore
                         )
                         .frame(maxWidth: metrics.alignedWidth)
                         .padding(.horizontal, metrics.sideMargin)
@@ -352,8 +383,8 @@ struct NowPlayingView: View {
                     presentation.isSliderInteracting = active
                     if active { cancelPureLyricsTimer() } else { schedulePureLyricsTimer() }
                 },
-                onOpenQuality: { showsQuality = true },
-                onOpenTuning: { showsTuning = true },
+                onOpenQuality: { activeSheet = .quality },
+                onOpenTuning: { activeSheet = .tuning },
                 onOpenListenTogether: { showToast("一起听房间将在后续版本开放") },
                 onToggleGallery: {
                     if galleryModeEnabled {
@@ -374,7 +405,7 @@ struct NowPlayingView: View {
                         }
                     }
                 },
-                onOpenQueue: { showsQueue = true }
+                onOpenQueue: { activeSheet = .queue }
             )
             .frame(maxWidth: metrics.alignedWidth)
             .padding(.horizontal, metrics.sideMargin)
@@ -427,6 +458,19 @@ struct NowPlayingView: View {
         }
     }
 
+    private func openMore() {
+        guard activeTrack != nil else { return }
+        activeSheet = .more
+    }
+
+    private func playerSheetDidDismiss() {
+        if let action = pendingMoreAction {
+            pendingMoreAction = nil
+            handleMoreAction(action)
+        }
+        schedulePureLyricsTimer()
+    }
+
     private func handleMoreAction(_ action: AppleMoreActionsSheet.ActionType) {
         switch action {
         case .favorite:
@@ -437,15 +481,15 @@ struct NowPlayingView: View {
         case .addToPlaylist:
             showToast("演示模式暂不支持写入歌单")
         case .sleepTimer:
-            showsSleepTimer = true
+            activeSheet = .sleepTimer
         case .download:
             showToast("已加入模拟下载队列")
         case .tuning:
-            showsTuning = true
+            activeSheet = .tuning
         case .effects:
             showToast("音效面板将在后续版本开放")
         case .quality:
-            showsQuality = true
+            activeSheet = .quality
         case .detail:
             if let t = activeTrack {
                 showToast("\(t.title) · \(t.album)")
@@ -455,7 +499,7 @@ struct NowPlayingView: View {
         case .toggleTranslation:
             showTranslation.toggle()
         case .flowBackground:
-            showsFlowSettings = true
+            activeSheet = .flowSettings
         }
     }
 
@@ -463,13 +507,13 @@ struct NowPlayingView: View {
         cancelPureLyricsTimer()
         guard lyricsExpanded, !isPureLyricsMode, !isMorphing,
               !presentation.isSliderInteracting, !presentation.isLyricsScrolling,
-              !showsQueue, !showsMore, !showsQuality, !showsTuning, !showsSleepTimer, !showsFlowSettings else {
+              activeSheet == nil, pendingMoreAction == nil else {
             return
         }
         pureLyricsTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(5))
             guard !Task.isCancelled, lyricsExpanded, !isMorphing,
-                  !presentation.isSliderInteracting, !presentation.isLyricsScrolling else {
+                  !presentation.isSliderInteracting, !presentation.isLyricsScrolling, activeSheet == nil else {
                 return
             }
             withAnimation(.easeInOut(duration: 0.45)) {

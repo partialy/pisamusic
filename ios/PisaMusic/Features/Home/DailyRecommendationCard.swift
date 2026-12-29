@@ -37,7 +37,9 @@ struct DailyRecommendationCard: View {
                             .font(.caption)
                             .foregroundStyle(theme.foreground.opacity(0.82))
                     }
-                    Spacer(minLength: dynamicTypeSize.isAccessibilitySize ? 0 : 72)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .layoutPriority(1)
+                    Spacer(minLength: dynamicTypeSize.isAccessibilitySize ? 0 : 56)
                 }
 
                 HStack(spacing: 5) {
@@ -58,7 +60,7 @@ struct DailyRecommendationCard: View {
                     Image(theme.asset)
                         .resizable()
                         .scaledToFill()
-                        .frame(width: proxy.size.width, height: proxy.size.height)
+                        .frame(width: proxy.size.width, height: proxy.size.height, alignment: .trailing)
                         .clipped()
                         .opacity(dynamicTypeSize.isAccessibilitySize ? 0.45 : 1)
                 }

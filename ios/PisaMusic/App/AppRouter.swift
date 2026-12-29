@@ -1,10 +1,13 @@
 import Observation
 
-enum AppTab: Hashable, CaseIterable, Identifiable {
+enum AppTab: Hashable, Identifiable {
     case home
     case radio
     case discover
     case library
+    case search
+
+    static let primaryTabs: [Self] = [.home, .radio, .discover, .library]
 
     var id: Self { self }
 
@@ -14,6 +17,7 @@ enum AppTab: Hashable, CaseIterable, Identifiable {
         case .radio: "FM"
         case .discover: "发现"
         case .library: "我的"
+        case .search: "搜索"
         }
     }
 
@@ -23,6 +27,7 @@ enum AppTab: Hashable, CaseIterable, Identifiable {
         case .radio: "radio"
         case .discover: "safari"
         case .library: "person.crop.circle"
+        case .search: "magnifyingglass"
         }
     }
 
@@ -32,6 +37,7 @@ enum AppTab: Hashable, CaseIterable, Identifiable {
         case .radio: "radio.fill"
         case .discover: "safari.fill"
         case .library: "person.crop.circle.fill"
+        case .search: "magnifyingglass"
         }
     }
 }
@@ -39,11 +45,19 @@ enum AppTab: Hashable, CaseIterable, Identifiable {
 /// 每个窗口拥有独立导航状态，切换主入口时保留各自的返回栈。
 @Observable
 final class AppRouter {
-    var selectedTab: AppTab = .home
+    var selectedTab: AppTab = .home {
+        didSet {
+            if selectedTab != .search && selectedTab != selectedPrimaryTab {
+                selectedPrimaryTab = selectedTab
+            }
+        }
+    }
+    private(set) var selectedPrimaryTab: AppTab = .home
     var homePath: [AppRoute] = []
     var radioPath: [AppRoute] = []
     var discoverPath: [AppRoute] = []
     var libraryPath: [AppRoute] = []
+    var searchPath: [AppRoute] = []
 
     func select(_ tab: AppTab) {
         guard selectedTab == tab else {
@@ -56,6 +70,7 @@ final class AppRouter {
         case .radio where !radioPath.isEmpty: radioPath.removeAll()
         case .discover where !discoverPath.isEmpty: discoverPath.removeAll()
         case .library where !libraryPath.isEmpty: libraryPath.removeAll()
+        case .search where !searchPath.isEmpty: searchPath.removeAll()
         default: break
         }
     }
@@ -66,6 +81,7 @@ final class AppRouter {
         case .radio where radioPath.last != route: radioPath.append(route)
         case .discover where discoverPath.last != route: discoverPath.append(route)
         case .library where libraryPath.last != route: libraryPath.append(route)
+        case .search where searchPath.last != route: searchPath.append(route)
         default: break
         }
     }
