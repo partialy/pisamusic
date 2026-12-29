@@ -11,6 +11,7 @@ enum PlaybackQueueTab: String, CaseIterable, Identifiable {
 struct PlaybackQueuePanel: View {
     @Environment(PlaybackStore.self) private var playback
     @Environment(PlayerPresentationCoordinator.self) private var presentation
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var selection: PlaybackQueueTab
 
     var body: some View {
@@ -27,16 +28,21 @@ struct PlaybackQueuePanel: View {
                 }
             }
 
-            if selection == .queue {
-                PlaybackQueueTrackList()
-                    .transition(.opacity)
-            } else {
-                PlaybackQueueHistoryList { entry in
-                    playback.restoreQueueHistory(id: entry.id)
-                    withAnimation(.snappy(duration: 0.24)) { selection = .queue }
+            ZStack(alignment: .top) {
+                if selection == .queue {
+                    PlaybackQueueTrackList()
+                        .transition(panelTransition(offset: -18))
+                } else {
+                    PlaybackQueueHistoryList { entry in
+                        playback.restoreQueueHistory(id: entry.id)
+                        selection = .queue
+                    }
+                    .transition(panelTransition(offset: 18))
                 }
-                .transition(.opacity)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .clipped()
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: selection)
         }
         .padding(.horizontal, 18)
         .padding(.top, 4)
@@ -48,6 +54,10 @@ struct PlaybackQueuePanel: View {
             if presentation.isQueuePanelPresented { presentation.queueInteractionFrame = rect }
         }
         .accessibilityIdentifier("player.queue.panel")
+    }
+
+    private func panelTransition(offset: CGFloat) -> AnyTransition {
+        .offset(x: offset, y: 0).combined(with: .opacity)
     }
 
     private var heading: some View {

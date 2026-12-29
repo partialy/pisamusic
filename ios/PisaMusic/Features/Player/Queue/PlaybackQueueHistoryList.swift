@@ -62,10 +62,10 @@ struct PlaybackQueueHistoryList: View {
             .buttonStyle(.plain)
 
             Button { onRestore(entry) } label: {
-                PisaIcon("play.circle", size: 28)
+                PlayerPlayPauseIcon(isPlaying: false, size: 28)
                     .foregroundStyle(.white)
                     .frame(width: 44, height: 44)
-                    .nativeGlassSurface(in: Circle(), interactive: true, tint: .white.opacity(0.10))
+                    .contentShape(Rectangle())
             }
             .buttonStyle(PressScaleButtonStyle(pressedScale: 0.92))
             .accessibilityLabel("恢复\(entry.title)")
