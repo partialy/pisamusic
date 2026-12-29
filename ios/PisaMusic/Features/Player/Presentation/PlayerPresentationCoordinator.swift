@@ -21,6 +21,8 @@ final class PlayerPresentationCoordinator {
     // 子视图交互门控：拖动滑条、滚动歌词、拖拽 3D 画廊或横滑标题切歌时屏蔽整页下拉收起。
     var isSliderInteracting = false
     var isLyricsScrolling = false
+    var lyricsInteractionFrame: CGRect?
+    var transportInteractionFrame: CGRect?
     var isGalleryDragging = false
     var isTitleSwiping = false
     var isQueuePanelPresented = false

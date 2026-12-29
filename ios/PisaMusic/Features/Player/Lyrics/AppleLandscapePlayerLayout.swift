@@ -7,6 +7,7 @@ import UIKit
 /// - 底部工具行左侧「一起听 / 定时关闭」，右侧「歌词开关 / 播放队列」。
 struct AppleLandscapePlayerLayout: View {
     @Environment(PlaybackStore.self) private var playback
+    @Environment(PlayerPresentationCoordinator.self) private var presentation
     let lyricsExpanded: Bool
     let queueExpanded: Bool
     @Binding var queueTab: PlaybackQueueTab
@@ -88,6 +89,11 @@ struct AppleLandscapePlayerLayout: View {
                             )
                         }
                         .frame(width: layout.leftColumnWidth)
+                        .onGeometryChange(for: CGRect.self) {
+                            $0.frame(in: .named(PlayerPresentationHostCoordinateSpace.name))
+                        } action: { rect in
+                            presentation.transportInteractionFrame = rect
+                        }
                     }
                     .frame(width: layout.leftColumnWidth, height: layout.usableHeight, alignment: .top)
 
@@ -97,19 +103,15 @@ struct AppleLandscapePlayerLayout: View {
                             .opacity(morphFrame?.lyricsBodyAlpha ?? 1.0)
                             .transition(.opacity.combined(with: .move(edge: .trailing)))
                     } else if lyricsExpanded {
-                        TimelineView(.periodic(from: .now, by: 0.25)) { context in
-                            AppleLyricsListView(
-                                lyrics: playback.currentTrack?.lyrics ?? [],
-                                currentTime: playback.position(at: context.date),
-                                showTranslation: $showTranslation,
-                                showRomanization: $showRomanization,
-                                bottomPadding: 12,
-                                roomyTypography: layout.roomyControls,
-                                onScrollStateChanged: onScrollStateChanged,
-                                onSeek: onSeek
-                            )
-                            .id(playback.currentTrack?.id)
-                        }
+                        AppleLyricsListView(
+                            track: playback.currentTrack,
+                            showTranslation: $showTranslation,
+                            showRomanization: $showRomanization,
+                            roomyTypography: layout.roomyControls,
+                            onScrollStateChanged: onScrollStateChanged,
+                            onSeek: onSeek
+                        )
+                        .id(playback.currentTrack?.id)
                         .frame(width: layout.lyricsWidth, height: layout.usableHeight)
                         .opacity(morphFrame?.lyricsBodyAlpha ?? 1.0)
                         .transition(.opacity.combined(with: .move(edge: .trailing)))

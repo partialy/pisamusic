@@ -85,7 +85,7 @@ struct PlayerTransitionOverlay: View {
                     NowPlayingView(
                         safeArea: safeArea,
                         morphFrame: morphActive ? frame : nil,
-                        dismissDragGesture: AnyGesture(interactiveDismissGesture),
+                        dismissDragGesture: AnyGesture(interactiveDismissGesture(allowsContentDrag: true)),
                         close: { presentation.dismiss(reduceMotion: reduceMotion) }
                     )
                     .frame(width: destination.width, height: destination.height)
@@ -204,7 +204,7 @@ struct PlayerTransitionOverlay: View {
             }
             .frame(width: destination.width, height: destination.height, alignment: .topLeading)
             .contentShape(Rectangle())
-            .simultaneousGesture(interactiveDismissGesture)
+            .simultaneousGesture(interactiveDismissGesture(allowsContentDrag: wide || !panelExpanded))
             .defersSystemGestures(on: .top)
             .onChange(of: isDismissGestureActive) { _, active in
                 guard !active, presentation.isDragging else { return }
@@ -234,7 +234,7 @@ struct PlayerTransitionOverlay: View {
         .accessibilityHidden(true)
     }
 
-    private var interactiveDismissGesture: some Gesture<DragGesture.Value> {
+    private func interactiveDismissGesture(allowsContentDrag: Bool) -> some Gesture<DragGesture.Value> {
         DragGesture(minimumDistance: 8, coordinateSpace: .named(PlayerPresentationHostCoordinateSpace.name))
             .updating($isDismissGestureActive) { _, active, _ in
                 active = true
@@ -244,6 +244,8 @@ struct PlayerTransitionOverlay: View {
                     || presentation.isLyricsScrolling
                     || presentation.isGalleryDragging
                     || presentation.isTitleSwiping
+                    || presentation.lyricsInteractionFrame?.contains(value.startLocation) == true
+                    || presentation.transportInteractionFrame?.contains(value.startLocation) == true
                     || (presentation.isQueuePanelPresented && presentation.queueInteractionFrame?.contains(value.startLocation) == true)
                 if !presentation.isDragging {
                     // 展开/回弹/收起途中随时按下即可冻结并接管。
@@ -252,7 +254,8 @@ struct PlayerTransitionOverlay: View {
                         dragStartProgress = presentation.progress
                         dragAnchorY = value.startLocation.y
                         presentation.beginInteractiveDrag(fromInterrupt: true)
-                    } else if !blocked && value.translation.height > 6 && value.translation.height > abs(value.translation.width) * 1.25 {
+                    } else if allowsContentDrag && !blocked && value.translation.height > 6
+                        && value.translation.height > abs(value.translation.width) * 1.25 {
                         dragStartProgress = presentation.progress
                         dragAnchorY = value.startLocation.y
                         presentation.beginInteractiveDrag(fromInterrupt: false)

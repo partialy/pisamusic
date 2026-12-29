@@ -2,7 +2,7 @@ import SwiftUI
 
 enum PlayerMoreAction {
     case favorite, addToPlaylist, listenTogether, sleepTimer, download
-    case tuning, effects, quality, detail, toggleTranslation, flowBackground
+    case tuning, effects, quality, detail, toggleTranslation, lyricSettings, flowBackground
 }
 
 /// 歌名右侧的系统锚点菜单，快捷入口使用原生横向调色板。
@@ -40,6 +40,7 @@ struct PlayerMoreMenu: View {
                 Section {
                     action("歌曲详情", "info.circle", .detail)
                     action(showTranslation ? "隐藏译文" : "显示译文", "captions.bubble", .toggleTranslation)
+                    action("歌词设置", "captions.bubble", .lyricSettings)
                     action("流光背景设置", "sparkles", .flowBackground)
                 }
             }

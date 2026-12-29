@@ -60,6 +60,7 @@ struct AppleTransportControlsView: View {
                     value: fraction,
                     isEnabled: duration > 0,
                     onTouchActiveChanged: { active in
+                        if !active { isScrubbing = false }
                         onSliderActiveChanged?(active)
                     },
                     onScrubStart: { start in

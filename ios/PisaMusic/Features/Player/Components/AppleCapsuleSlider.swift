@@ -16,6 +16,7 @@ struct AppleCapsuleSlider: View {
     @State private var isDragging = false
     @State private var dragStartValue: Double = 0
     @State private var dragValue: Double = 0
+    @GestureState private var isTouchInFlight = false
 
     private let collapsedHeight: CGFloat = 6
     private let expandedHeight: CGFloat = 12.5
@@ -43,6 +44,7 @@ struct AppleCapsuleSlider: View {
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0, coordinateSpace: .local)
+                    .updating($isTouchInFlight) { _, active, _ in active = true }
                     .onChanged { gesture in
                         guard isEnabled else { return }
                         if !isPressed {
@@ -84,7 +86,22 @@ struct AppleCapsuleSlider: View {
             .animation(.easeOut(duration: isPressed || isDragging ? 0.26 : 0.22), value: isPressed || isDragging)
         }
         .frame(height: 28)
+        .onChange(of: isTouchInFlight) { _, active in
+            guard !active else { return }
+            Task { @MainActor in
+                await Task.yield()
+                if !isTouchInFlight { cancelTouch() }
+            }
+        }
+        .onDisappear { cancelTouch() }
         .accessibilityElement(children: .ignore)
         .accessibilityValue("\(Int(round(min(1, max(0, value)) * 100)))%")
+    }
+
+    private func cancelTouch() {
+        guard isPressed else { return }
+        isPressed = false
+        isDragging = false
+        onTouchActiveChanged?(false)
     }
 }

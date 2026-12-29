@@ -11,7 +11,7 @@ struct NowPlayingView: View {
     static let translationPreferenceKey = "pisa.player.showTranslation"
 
     private enum Sheet: Hashable, Identifiable {
-        case quality, tuning, sleepTimer, flowSettings
+        case quality, tuning, sleepTimer, flowSettings, lyricSettings
 
         var id: Self { self }
     }
@@ -24,6 +24,8 @@ struct NowPlayingView: View {
     @Environment(PlaybackStore.self) private var playback
     @Environment(PlayerPresentationCoordinator.self) private var presentation
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @Namespace private var playerStageNamespace
 
     @AppStorage(NowPlayingView.lyricsPreferenceKey) private var lyricsExpanded = false
@@ -36,6 +38,7 @@ struct NowPlayingView: View {
     @State private var gallerySideReveal: Double = 0
     @State private var isGalleryExiting = false
     @State private var isPureLyricsMode = false
+    @State private var usesWideLayout = false
     @State private var bottomPanelHeight: CGFloat = 236
     @State private var pureLyricsTask: Task<Void, Never>? = nil
     @State private var toastMessage: String? = nil
@@ -110,6 +113,11 @@ struct NowPlayingView: View {
                 }
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
+            .onChange(of: wide, initial: true) { _, wide in
+                usesWideLayout = wide
+                if wide { isPureLyricsMode = false }
+                schedulePureLyricsTimer()
+            }
         }
         .coordinateSpace(name: PlayerPresentationHostCoordinateSpace.expandedName)
         .ignoresSafeArea()
@@ -118,6 +126,12 @@ struct NowPlayingView: View {
             if expanded, let action = presentation.takePendingMoreAction() {
                 handleMoreAction(action)
             }
+        }
+        .onChange(of: isMorphing) { _, _ in schedulePureLyricsTimer() }
+        .onChange(of: scenePhase) { _, _ in schedulePureLyricsTimer() }
+        .onChange(of: activeTrack?.id) { _, _ in
+            if activeTrack?.lyrics.isEmpty != false { isPureLyricsMode = false }
+            schedulePureLyricsTimer()
         }
         .onChange(of: lyricsExpanded) { _, expanded in
             if expanded {
@@ -152,6 +166,8 @@ struct NowPlayingView: View {
             presentation.isTitleSwiping = false
             presentation.isLyricsScrolling = false
             presentation.isGalleryDragging = false
+            presentation.lyricsInteractionFrame = nil
+            presentation.transportInteractionFrame = nil
             isGalleryExiting = false
         }
         .onChange(of: activeSheet) { _, sheet in
@@ -168,6 +184,8 @@ struct NowPlayingView: View {
                     SleepTimerSheet()
                 case .flowSettings:
                     FlowBackgroundSettingsSheet()
+                case .lyricSettings:
+                    PlayerLyricSettingsSheet()
                 }
             }
             .environment(playback)
@@ -215,7 +233,9 @@ struct NowPlayingView: View {
         )
         let effectiveSideReveal = morphFrame.map { min(gallerySideReveal, $0.sideCoversReveal) } ?? gallerySideReveal
 
-        return ZStack(alignment: .bottom) {
+        let hidesControls = lyricsExpanded && !queueExpanded && isPureLyricsMode
+
+        return VStack(spacing: 0) {
             // 竖屏主舞台：大封面/画廊 或 歌词态（共享 @Namespace 丝滑飞行，平板竖屏居中收敛）
             VStack(spacing: 0) {
                 if panelExpanded {
@@ -226,7 +246,6 @@ struct NowPlayingView: View {
                         isPureLyricsMode: isPureLyricsMode,
                         queueExpanded: queueExpanded,
                         queueTab: $queueTab,
-                        bottomPanelHeight: bottomPanelHeight,
                         lyricsBodyAlpha: morphFrame?.lyricsBodyAlpha ?? 1.0,
                         moreButtonAlpha: morphFrame?.moreButtonAlpha ?? 1.0,
                         hideHeaderIdentity: isMorphing,
@@ -245,12 +264,7 @@ struct NowPlayingView: View {
                         },
                         onMore: handleMoreAction,
                         onUserInteraction: { schedulePureLyricsTimer() },
-                        onRestoreFromPure: {
-                            withAnimation(.easeOut(duration: 0.32)) {
-                                isPureLyricsMode = false
-                            }
-                            schedulePureLyricsTimer()
-                        },
+                        onRestoreFromPure: restoreControls,
                         onScrollStateChanged: { scrolling in
                             presentation.isLyricsScrolling = scrolling
                             if scrolling { cancelPureLyricsTimer() } else { schedulePureLyricsTimer() }
@@ -339,7 +353,6 @@ struct NowPlayingView: View {
                         .padding(.horizontal, metrics.sideMargin)
                         .padding(.bottom, 10)
                     }
-                    .padding(.bottom, bottomPanelHeight)
                     .transition(.opacity)
                 }
             }
@@ -382,12 +395,22 @@ struct NowPlayingView: View {
             .padding(.horizontal, metrics.sideMargin)
             .padding(.top, 4)
             .padding(.bottom, 8)
+            .fixedSize(horizontal: false, vertical: true)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
                 if h > 100 { bottomPanelHeight = h }
             }
-            .offset(y: (lyricsExpanded && isPureLyricsMode) ? bottomPanelHeight + 28 : 0)
-            .opacity((lyricsExpanded && isPureLyricsMode) ? 0 : 1)
-            .allowsHitTesting(!(lyricsExpanded && isPureLyricsMode))
+            .offset(y: hidesControls && !reduceMotion ? bottomPanelHeight * 0.65 : 0)
+            .opacity(hidesControls ? 0 : 1)
+            .frame(height: hidesControls ? 0 : nil, alignment: .top)
+            .clipped()
+            .allowsHitTesting(!hidesControls)
+            .accessibilityHidden(hidesControls)
+            .layoutPriority(1)
+            .onGeometryChange(for: CGRect.self) {
+                $0.frame(in: .named(PlayerPresentationHostCoordinateSpace.name))
+            } action: { rect in
+                presentation.transportInteractionFrame = rect
+            }
         }
     }
 
@@ -497,29 +520,39 @@ struct NowPlayingView: View {
             }
         case .toggleTranslation:
             showTranslation.toggle()
+        case .lyricSettings:
+            activeSheet = .lyricSettings
         case .flowBackground:
             activeSheet = .flowSettings
         }
         if activeSheet == nil { schedulePureLyricsTimer() }
     }
 
+    private var canEnterPureLyrics: Bool {
+        scenePhase == .active && presentation.isActive && !usesWideLayout && lyricsExpanded && !queueExpanded
+            && !isPureLyricsMode && !isMorphing && activeTrack?.lyrics.isEmpty == false
+            && !presentation.isSliderInteracting && !presentation.isLyricsScrolling
+            && activeSheet == nil
+    }
+
     private func schedulePureLyricsTimer() {
         cancelPureLyricsTimer()
-        guard lyricsExpanded, !queueExpanded, !isPureLyricsMode, !isMorphing,
-              !presentation.isSliderInteracting, !presentation.isLyricsScrolling,
-              activeSheet == nil else {
-            return
-        }
+        guard canEnterPureLyrics else { return }
         pureLyricsTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(5))
-            guard !Task.isCancelled, lyricsExpanded, !queueExpanded, !isMorphing,
-                  !presentation.isSliderInteracting, !presentation.isLyricsScrolling, activeSheet == nil else {
-                return
-            }
-            withAnimation(.easeInOut(duration: 0.45)) {
+            guard !Task.isCancelled, canEnterPureLyrics else { return }
+            withAnimation(reduceMotion ? nil : .timingCurve(0.28, 0.08, 0.28, 1, duration: 0.46)) {
                 isPureLyricsMode = true
             }
         }
+    }
+
+    private func restoreControls() {
+        guard isPureLyricsMode else { return }
+        withAnimation(reduceMotion ? nil : .timingCurve(0.28, 0.08, 0.28, 1, duration: 0.46)) {
+            isPureLyricsMode = false
+        }
+        schedulePureLyricsTimer()
     }
 
     private func cancelPureLyricsTimer() {

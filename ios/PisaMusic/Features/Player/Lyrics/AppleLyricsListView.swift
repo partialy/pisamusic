@@ -9,314 +9,322 @@ private struct LyricLineFramesKey: PreferenceKey {
     }
 }
 
-/// 时间戳模拟歌词视图：
-/// - 当前行放大加粗高亮，非当前行柔和淡化与微弱景深；
-/// - 上下渐隐遮罩；自动平滑跟随当前播放行；
-/// - 手动滚动时实时追踪视口中线最近的歌词行，居中时间定位条同步刷新并支持一键跳播；
-/// - 右下角提供两节「音 / 译」液态玻璃药丸开关。
 struct AppleLyricsListView: View {
-    let lyrics: [LyricLine]
-    let currentTime: TimeInterval
+    private enum Focus: Hashable {
+        case line(Int)
+        case interlude(Int)
+    }
+
+    let track: TrackSummary?
     @Binding var showTranslation: Bool
     @Binding var showRomanization: Bool
-    var bottomPadding: CGFloat = 24
     var roomyTypography = false
-    var isPureLyricsMode: Bool = false
+    var isPureLyricsMode = false
     var onUserInteraction: (() -> Void)? = nil
+    var onRestoreFromPure: (() -> Void)? = nil
     var onScrollStateChanged: ((Bool) -> Void)? = nil
     let onSeek: (TimeInterval) -> Void
 
-    @State private var isUserScrolling = false
-    @State private var viewportHeight: CGFloat = 0
+    @Environment(PlaybackStore.self) private var playback
+    @Environment(PlayerPresentationCoordinator.self) private var presentation
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var preferences = PlayerLyricPreferences()
+
+    @State private var isBrowsing = false
+    @State private var isScrollTouchActive = false
     @State private var lineFrames: [Int: CGRect] = [:]
-    @State private var resumeFollowTask: Task<Void, Never>? = nil
+    @State private var interactionFrame = CGRect.zero
+    @State private var resumeFollowTask: Task<Void, Never>?
 
     private let scrollCoordinateSpace = "PisaLyricsScrollViewport"
-    private var followAnchor: UnitPoint { UnitPoint(x: 0.5, y: roomyTypography ? 0.39 : 0.34) }
-
-    private var activeIndex: Int {
-        guard !lyrics.isEmpty else { return 0 }
-        var matched = 0
-        for (index, line) in lyrics.enumerated() {
-            if line.time <= currentTime + 0.15 {
-                matched = index
-            } else {
-                break
-            }
-        }
-        return matched
-    }
-
-    private var hasTranslation: Bool {
-        lyrics.contains { ($0.translation?.isEmpty == false) }
-    }
-
-    private var hasRomanization: Bool {
-        lyrics.contains { ($0.romanization?.isEmpty == false) }
-    }
+    private var lyrics: [LyricLine] { track?.lyrics ?? [] }
 
     var body: some View {
-        ZStack {
+        VStack(spacing: 0) {
             if lyrics.isEmpty {
-                VStack(spacing: 12) {
-                    PisaIcon("music.note", size: 38, weight: .semibold)
-                        .foregroundStyle(.white.opacity(0.45))
-                    Text("暂无歌词")
-                        .font(.headline)
-                        .foregroundStyle(.white.opacity(0.68))
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                ContentUnavailableView("暂无歌词", systemImage: "music.note")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: roomyTypography ? 30 : 24) {
-                            Spacer()
-                                .frame(height: 80)
-
-                            ForEach(Array(lyrics.enumerated()), id: \.element.id) { index, line in
-                                let isActive = index == activeIndex
-                                let distance = abs(index - activeIndex)
-                                let lineOpacity = isActive ? 1.0 : max(0.28, 0.56 - Double(distance - 1) * 0.12)
-
-                                Button {
-                                    guard !isPureLyricsMode else {
-                                        onUserInteraction?()
-                                        return
-                                    }
-                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                    onSeek(line.time)
-                                    resumeAutoFollow()
-                                    onUserInteraction?()
-                                } label: {
-                                    VStack(alignment: .leading, spacing: 5) {
-                                        if showRomanization, let rom = line.romanization, !rom.isEmpty {
-                                            Text(rom)
-                                                .font(.system(size: isActive ? 13 : 12, weight: .medium))
-                                                .foregroundStyle(.white.opacity(isActive ? 0.72 : 0.45))
-                                        }
-
-                                        Text(line.text)
-                                            .font(.system(size: roomyTypography ? (isActive ? 34 : 29) : (isActive ? 26 : 22), weight: .bold))
-                                            .foregroundStyle(.white)
-                                            .multilineTextAlignment(.leading)
-
-                                        if showTranslation, let trans = line.translation, !trans.isEmpty {
-                                            Text(trans)
-                                                .font(.system(size: roomyTypography ? (isActive ? 17 : 15.5) : (isActive ? 15 : 14), weight: .medium))
-                                                .foregroundStyle(.white.opacity(isActive ? 0.78 : 0.48))
-                                                .multilineTextAlignment(.leading)
-                                        }
-                                    }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .opacity(lineOpacity)
-                                    .blur(radius: isPureLyricsMode || isActive || isUserScrolling ? 0 : min(1.8, Double(distance - 1) * 0.45))
-                                    .scaleEffect(isActive ? 1.0 : 0.96, anchor: .leading)
-                                    .animation(.easeOut(duration: 0.34), value: activeIndex)
-                                }
-                                .buttonStyle(.plain)
-                                .id(index)
-                                .background {
-                                    GeometryReader { geo in
-                                        Color.clear.preference(
-                                            key: LyricLineFramesKey.self,
-                                            value: [index: geo.frame(in: .named(scrollCoordinateSpace))]
-                                        )
-                                    }
-                                }
-                            }
-
-                            Spacer()
-                                .frame(height: 180 + bottomPadding)
-                        }
-                        .padding(.horizontal, 26)
-                    }
-                    .coordinateSpace(name: scrollCoordinateSpace)
-                    .onPreferenceChange(LyricLineFramesKey.self) { frames in
-                        lineFrames = frames
-                    }
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
-                        viewportHeight = h
-                    }
-                    .scrollIndicators(.hidden)
-                    .mask {
-                        LinearGradient(
-                            stops: [
-                                .init(color: .clear, location: 0.0),
-                                .init(color: .white, location: 0.10),
-                                .init(color: .white, location: 0.86),
-                                .init(color: .clear, location: 1.0),
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    }
-                    .onScrollPhaseChange { _, newPhase in
-                        if newPhase == .interacting || newPhase == .decelerating {
-                            isUserScrolling = true
-                            onScrollStateChanged?(true)
-                            onUserInteraction?()
-                            resumeFollowTask?.cancel()
-                        } else if newPhase == .idle {
-                            onScrollStateChanged?(false)
-                            scheduleResumeFollow()
-                        }
-                    }
-                    .onChange(of: activeIndex) { _, newValue in
-                        guard !isUserScrolling else { return }
-                        withAnimation(.easeInOut(duration: 0.48)) {
-                            proxy.scrollTo(newValue, anchor: followAnchor)
-                        }
-                    }
-                    .onChange(of: showTranslation) { _, _ in
-                        recenterLyrics(using: proxy)
-                    }
-                    .onChange(of: showRomanization) { _, _ in
-                        recenterLyrics(using: proxy)
-                    }
-                    .onAppear {
-                        proxy.scrollTo(activeIndex, anchor: followAnchor)
+                let interludes = PlayerLyricTiming.interludes(in: lyrics)
+                GeometryReader { viewport in
+                    TimelineView(.animation(minimumInterval: 0.10, paused: !playback.isPlaying)) { clock in
+                        let time = playback.position(at: clock.date)
+                        lyricScroll(height: viewport.size.height, time: time, interludes: interludes)
                     }
                 }
-            }
 
-            if isUserScrolling, !isPureLyricsMode, let previewLine {
-                centerSeekOverlay(line: previewLine)
-                    .transition(.opacity)
-            }
-
-            if (hasTranslation || hasRomanization) && !isPureLyricsMode {
-                VStack {
-                    Spacer()
-                    HStack {
-                        Spacer()
-                        secondaryLyricTogglePill
-                    }
-                    .padding(.trailing, 20)
-                    .padding(.bottom, max(12, bottomPadding + 8))
+                if lyrics.contains(where: { $0.translation?.isEmpty == false || $0.romanization?.isEmpty == false }) {
+                    PlayerSecondaryLyricControls(
+                        hasTranslation: lyrics.contains { $0.translation?.isEmpty == false },
+                        hasRomanization: lyrics.contains { $0.romanization?.isEmpty == false },
+                        showTranslation: $showTranslation,
+                        showRomanization: $showRomanization,
+                        onInteraction: { onUserInteraction?() }
+                    )
+                    .opacity(isPureLyricsMode ? 0 : 1)
+                    .frame(height: isPureLyricsMode ? 0 : 48, alignment: .top)
+                    .clipped()
+                    .allowsHitTesting(!isPureLyricsMode)
+                    .accessibilityHidden(isPureLyricsMode)
+                    .layoutPriority(1)
                 }
-                .zIndex(2)
-                .transition(.opacity)
             }
+        }
+        .onGeometryChange(for: CGRect.self) {
+            $0.frame(in: .named(PlayerPresentationHostCoordinateSpace.name))
+        } action: { rect in
+            interactionFrame = rect
+            presentation.lyricsInteractionFrame = rect
         }
         .onDisappear {
             resumeFollowTask?.cancel()
-            if isUserScrolling { onScrollStateChanged?(false) }
+            if isScrollTouchActive { onScrollStateChanged?(false) }
+            if presentation.lyricsInteractionFrame == interactionFrame {
+                presentation.lyricsInteractionFrame = nil
+            }
         }
     }
 
-    private var previewLine: LyricLine? {
-        guard viewportHeight > 0 else { return nil }
-        let targetY = viewportHeight * 0.5
-        let closest = lineFrames.lazy.filter { index, frame in
-            lyrics.indices.contains(index) && frame.maxY > 0 && frame.minY < viewportHeight
-        }.min { lhs, rhs in
-            let left = abs(lhs.value.midY - targetY)
-            let right = abs(rhs.value.midY - targetY)
-            return left == right ? lhs.key < rhs.key : left < right
+    private func lyricScroll(height: CGFloat, time: TimeInterval, interludes: [PlayerLyricInterlude]) -> some View {
+        let activeIndex = PlayerLyricTiming.activeIndex(in: lyrics, at: time)
+        let interlude = interludes.first { $0.start <= time && time < $0.end }
+        let focus = interlude.map { Focus.interlude($0.nextLineIndex) } ?? .line(activeIndex ?? 0)
+        let highlightedIndex = interlude == nil ? activeIndex : nil
+
+        return ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: roomyTypography ? 29 : 22) {
+                    ForEach(lyrics.indices, id: \.self) { index in
+                        if let interlude, interlude.nextLineIndex == index {
+                            interludeDots(interlude, at: time)
+                                .id(Focus.interlude(index))
+                        }
+
+                        Button {
+                            seek(to: index, using: proxy)
+                        } label: {
+                            lyricRow(index, highlightedIndex: highlightedIndex, time: time)
+                                .frame(maxWidth: .infinity, alignment: preferences.alignment.viewAlignment)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(PressScaleButtonStyle(pressedScale: 0.985))
+                        .accessibilityLabel(lyrics[index].text)
+                        .accessibilityHint(isPureLyricsMode ? "显示播放控件" : "跳到此句")
+                        .background {
+                            GeometryReader { geometry in
+                                Color.clear.preference(
+                                    key: LyricLineFramesKey.self,
+                                    value: isBrowsing ? [index: geometry.frame(in: .named(scrollCoordinateSpace))] : [:]
+                                )
+                            }
+                            .allowsHitTesting(false)
+                        }
+                        .id(Focus.line(index))
+                    }
+                }
+                .padding(.horizontal, 26)
+                .padding(.vertical, height * 0.5)
+            }
+            .coordinateSpace(name: scrollCoordinateSpace)
+            .scrollIndicators(.hidden)
+            .clipped()
+            .mask {
+                let safeHeight = max(1, height)
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: .white, location: min(0.25, 24 / safeHeight)),
+                        .init(color: .white, location: 1 - min(0.25, 28 / safeHeight)),
+                        .init(color: .clear, location: 1)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+            .contentShape(Rectangle())
+            .accessibilityIdentifier("player.lyrics.viewport")
+            .simultaneousGesture(TapGesture().onEnded {
+                if isPureLyricsMode { onRestoreFromPure?() }
+            })
+            .onPreferenceChange(LyricLineFramesKey.self) { lineFrames = $0 }
+            .onScrollPhaseChange { _, phase in
+                switch phase {
+                case .tracking, .interacting, .decelerating:
+                    resumeFollowTask?.cancel()
+                    setScrollTouchActive(true)
+                    if phase != .tracking { isBrowsing = true }
+                case .idle:
+                    setScrollTouchActive(false)
+                    if isBrowsing { scheduleResumeFollow(using: proxy, interludes: interludes) }
+                default:
+                    break
+                }
+            }
+            .onAppear { center(focus, using: proxy, animated: false) }
+            .onChange(of: focus) { _, focus in
+                if !isBrowsing && !isScrollTouchActive { center(focus, using: proxy, animated: true) }
+            }
+            .onChange(of: height.rounded()) { _, _ in
+                if !isBrowsing && !isScrollTouchActive { center(focus, using: proxy, animated: false) }
+            }
+            .onChange(of: showTranslation) { _, _ in
+                recenterAfterLayout(focus, height: height, using: proxy)
+            }
+            .onChange(of: showRomanization) { _, _ in
+                recenterAfterLayout(focus, height: height, using: proxy)
+            }
+            .onChange(of: preferences.fontSize) { _, _ in
+                recenterAfterLayout(focus, height: height, using: proxy)
+            }
+            .overlay {
+                if isBrowsing, !isPureLyricsMode, let index = centeredLine(in: height) {
+                    PlayerLyricSeekButton(time: lyrics[index].time) { seek(to: index, using: proxy) }
+                        .transition(.opacity)
+                }
+            }
         }
-        return closest.map { lyrics[$0.key] }
     }
 
-    private func centerSeekOverlay(line: LyricLine) -> some View {
-        Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            onSeek(line.time)
-            resumeAutoFollow()
-        } label: {
-            HStack(spacing: 8) {
-                Text(formatTime(line.time))
-                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.88))
+    private func lyricRow(_ index: Int, highlightedIndex: Int?, time: TimeInterval) -> some View {
+        let line = lyrics[index]
+        let highlighted = index == highlightedIndex
+        let nearFocus = abs(index - (highlightedIndex ?? index))
+        let fontSize: CGFloat = CGFloat(preferences.fontSize) + (roomyTypography ? 4 : 0)
+        let font = Font.system(size: fontSize + (highlighted ? 4 : 0), weight: .bold)
+        let lineEnd = lyrics.indices.contains(index + 1) ? lyrics[index + 1].time : (track?.duration ?? line.time)
+        let lastWordEnd = line.words?.map { $0.start + $0.duration }.max() ?? line.time
 
-                Rectangle()
-                    .fill(.white.opacity(0.35))
-                    .frame(height: 1)
+        return VStack(alignment: preferences.alignment.viewAlignment.horizontal, spacing: 5) {
+            if showRomanization, let romanization = line.romanization, !romanization.isEmpty {
+                secondaryLine(romanization, size: 13, highlighted: highlighted, time: time, start: line.time, end: lastWordEnd)
+            }
 
-                PisaIcon("play.fill", size: 14, weight: .bold)
+            if highlighted {
+                PlayerLyricEffectText(
+                    line: line,
+                    end: lineEnd,
+                    font: font,
+                    style: preferences.style,
+                    emphasizesLongWords: preferences.longWordEmphasis,
+                    framesPerSecond: preferences.framesPerSecond,
+                    animates: playback.isPlaying && time < max(lastWordEnd, min(lineEnd, line.time + 2.2)),
+                    position: { playback.position(at: $0) }
+                )
+            } else {
+                Text(line.text)
+                    .font(font)
                     .foregroundStyle(.white)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .nativeGlassSurface(in: Capsule(), interactive: true, tint: .white.opacity(0.12))
-            .padding(.horizontal, 18)
+
+            if showTranslation, let translation = line.translation, !translation.isEmpty {
+                secondaryLine(translation, size: roomyTypography ? 17 : 15, highlighted: highlighted,
+                              time: time, start: line.time, end: lastWordEnd)
+            }
         }
-        .buttonStyle(.plain)
+        .multilineTextAlignment(preferences.alignment.textAlignment)
+        .opacity(highlighted ? 1 : min(0.88, preferences.inactiveOpacity + (isBrowsing ? 0.26 : 0)))
+        .blur(radius: preferences.inactiveBlur && !highlighted && !isBrowsing && !reduceMotion
+              ? min(2.5, 0.75 + Double(nearFocus) * 0.35) : 0)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.24), value: highlighted)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: isBrowsing)
     }
 
-    private var secondaryLyricTogglePill: some View {
-        HStack(spacing: 0) {
-            if hasRomanization {
-                toggleChip(title: "音", isOn: $showRomanization)
-            }
-            if hasRomanization && hasTranslation {
-                Rectangle()
-                    .fill(.white.opacity(0.24))
-                    .frame(width: 1, height: 14)
-            }
-            if hasTranslation {
-                toggleChip(title: "译", isOn: $showTranslation)
-            }
-        }
-        .background {
-            // 玻璃仅负责绘制，内部按钮各自接收真实触摸事件。
-            Color.clear
-                .frame(height: 36)
-                .nativeGlassSurface(in: Capsule(), tint: .black.opacity(0.16))
-                .allowsHitTesting(false)
-        }
-    }
-
-    private func toggleChip(title: String, isOn: Binding<Bool>) -> some View {
-        Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            isOn.wrappedValue.toggle()
-            onUserInteraction?()
-        } label: {
-            Text(title)
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(isOn.wrappedValue ? .white : .white.opacity(0.5))
-                .frame(width: 36, height: 30)
-                .background(isOn.wrappedValue ? .white.opacity(0.24) : .clear, in: Capsule())
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title == "译" ? "译文开关" : "音译开关")
-        .accessibilityValue(isOn.wrappedValue ? "已开启" : "已关闭")
-        .accessibilityAddTraits(isOn.wrappedValue ? .isSelected : [])
-    }
-
-    private func recenterLyrics(using proxy: ScrollViewProxy) {
-        guard !isUserScrolling else { return }
-        Task { @MainActor in
-            await Task.yield()
-            guard !isUserScrolling else { return }
-            withAnimation(.easeInOut(duration: 0.24)) {
-                proxy.scrollTo(activeIndex, anchor: followAnchor)
-            }
+    @ViewBuilder
+    private func secondaryLine(
+        _ text: String, size: CGFloat, highlighted: Bool, time: TimeInterval, start: TimeInterval, end: TimeInterval
+    ) -> some View {
+        let line = Text(text).font(.system(size: size, weight: .medium))
+        if highlighted && !reduceMotion && preferences.style != .accompanist && end > start && time < end {
+            let progress = PlayerLyricTiming.progress(at: time, start: start, duration: end - start)
+            line.foregroundStyle(LinearGradient(
+                stops: [
+                    .init(color: .white.opacity(0.86), location: max(0, progress - 0.06)),
+                    .init(color: .white.opacity(0.52), location: min(1, progress + 0.06))
+                ],
+                startPoint: .leading,
+                endPoint: .trailing
+            ))
+        } else {
+            line.foregroundStyle(.white.opacity(highlighted ? 0.86 : 0.74))
         }
     }
 
-    private func scheduleResumeFollow() {
+    private func interludeDots(_ gap: PlayerLyricInterlude, at time: TimeInterval) -> some View {
+        let elapsed = time - gap.start
+        let progress = PlayerLyricTiming.progress(at: time, start: gap.start, duration: gap.end - gap.start - 0.65)
+        let opacity = min(1, min(elapsed / 0.48, (gap.end - time) / 0.42))
+        let scale = 1.02 - 0.14 * cos(elapsed * 2 * .pi / 3)
+        return HStack(spacing: 9) {
+            ForEach(0..<3) { index in
+                Circle()
+                    .fill(.white.opacity(0.25 + 0.75 * min(1, max(0, progress * 3 - Double(index)))))
+                    .frame(width: 11, height: 11)
+            }
+        }
+        .scaleEffect(reduceMotion ? 1 : scale, anchor: .leading)
+        .frame(height: 32)
+        .frame(maxWidth: .infinity, alignment: preferences.alignment.viewAlignment)
+        .opacity(reduceMotion ? 1 : opacity)
+        .allowsHitTesting(false)
+        .accessibilityLabel("间奏")
+    }
+
+    private func setScrollTouchActive(_ active: Bool) {
+        guard isScrollTouchActive != active else { return }
+        isScrollTouchActive = active
+        onScrollStateChanged?(active)
+        if active { onUserInteraction?() }
+    }
+
+    private func centeredLine(in height: CGFloat) -> Int? {
+        let visible = lineFrames.filter { lyrics.indices.contains($0.key) && $0.value.maxY > 0 && $0.value.minY < height }
+        return visible.min { lhs, rhs in
+            let left = abs(lhs.value.midY - height * 0.5)
+            let right = abs(rhs.value.midY - height * 0.5)
+            return left == right ? lhs.key < rhs.key : left < right
+        }?.key
+    }
+
+    private func seek(to index: Int, using proxy: ScrollViewProxy) {
+        guard !isPureLyricsMode else {
+            onRestoreFromPure?()
+            return
+        }
+        guard lyrics.indices.contains(index), track?.id == playback.currentTrack?.id else { return }
+        resumeFollowTask?.cancel()
+        isBrowsing = false
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        onSeek(lyrics[index].time)
+        center(.line(index), using: proxy, animated: true)
+        onUserInteraction?()
+    }
+
+    private func scheduleResumeFollow(using proxy: ScrollViewProxy, interludes: [PlayerLyricInterlude]) {
         resumeFollowTask?.cancel()
         resumeFollowTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(3))
-            guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.25)) {
-                isUserScrolling = false
-            }
+            guard !Task.isCancelled, !isScrollTouchActive, track?.id == playback.currentTrack?.id else { return }
+            let time = playback.position()
+            let interlude = interludes.first { $0.start <= time && time < $0.end }
+            let focus = interlude.map { Focus.interlude($0.nextLineIndex) }
+                ?? .line(PlayerLyricTiming.activeIndex(in: lyrics, at: time) ?? 0)
+            isBrowsing = false
+            center(focus, using: proxy, animated: true)
         }
     }
 
-    private func resumeAutoFollow() {
-        resumeFollowTask?.cancel()
-        withAnimation(.easeOut(duration: 0.25)) {
-            isUserScrolling = false
+    private func recenterAfterLayout(_ focus: Focus, height: CGFloat, using proxy: ScrollViewProxy) {
+        let target = isBrowsing ? (centeredLine(in: height).map(Focus.line) ?? focus) : focus
+        Task { @MainActor in
+            await Task.yield()
+            guard !isScrollTouchActive, track?.id == playback.currentTrack?.id else { return }
+            center(target, using: proxy, animated: true)
         }
     }
 
-    private func formatTime(_ seconds: TimeInterval) -> String {
-        let total = Int(max(0, seconds))
-        return String(format: "%d:%02d", total / 60, total % 60)
+    private func center(_ focus: Focus, using proxy: ScrollViewProxy, animated: Bool) {
+        withAnimation(animated && !reduceMotion ? .spring(response: 0.5, dampingFraction: 0.86) : nil) {
+            proxy.scrollTo(focus, anchor: .center)
+        }
     }
 }

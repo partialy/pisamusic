@@ -123,13 +123,21 @@ enum MockLyricsData {
         lines: [(TimeInterval, String, String?, String?)]
     ) -> [LyricLine] {
         lines.enumerated().map { index, item in
-            LyricLine(
+            let words = prefix == "mock-01" ? demoWordTimings(text: item.1, start: item.0) : nil
+            return LyricLine(
                 id: "\(prefix)-\(index)",
                 time: item.0,
                 text: item.1,
                 translation: item.2,
-                romanization: item.3
+                romanization: item.3,
+                words: words
             )
+        }
+    }
+
+    private static func demoWordTimings(text: String, start: TimeInterval) -> [LyricWordTiming] {
+        text.enumerated().map { index, character in
+            LyricWordTiming(text: String(character), start: start + Double(index) * 0.23, duration: 0.23)
         }
     }
 }

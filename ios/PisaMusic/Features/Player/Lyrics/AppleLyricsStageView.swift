@@ -4,13 +4,11 @@ import UIKit
 /// 竖屏歌词态舞台：顶部紧凑小封面 + 歌名歌手 + 更多（支持共享飞行过渡与形变锚点上报）。
 struct AppleLyricsStageView: View {
     let track: TrackSummary?
-    @Environment(PlaybackStore.self) private var playback
     @Binding var showTranslation: Bool
     @Binding var showRomanization: Bool
     let isPureLyricsMode: Bool
     let queueExpanded: Bool
     @Binding var queueTab: PlaybackQueueTab
-    let bottomPanelHeight: CGFloat
     var lyricsBodyAlpha: Double = 1.0
     var moreButtonAlpha: Double = 1.0
     var hideHeaderIdentity: Bool = false
@@ -30,42 +28,26 @@ struct AppleLyricsStageView: View {
                 .padding(.horizontal, 24)
                 .padding(.top, 4)
                 .padding(.bottom, 10)
+                .layoutPriority(1)
 
             if queueExpanded {
                 PlaybackQueuePanel(selection: $queueTab)
                     .padding(.horizontal, 6)
-                    .padding(.bottom, bottomPanelHeight + 8)
+                    .padding(.bottom, 8)
                     .opacity(lyricsBodyAlpha)
             } else {
-                ZStack {
-                    TimelineView(.periodic(from: .now, by: 0.25)) { context in
-                        AppleLyricsListView(
-                            lyrics: track?.lyrics ?? [],
-                            currentTime: playback.position(at: context.date),
-                            showTranslation: $showTranslation,
-                            showRomanization: $showRomanization,
-                            bottomPadding: isPureLyricsMode ? 0 : bottomPanelHeight,
-                            isPureLyricsMode: isPureLyricsMode,
-                            onUserInteraction: onUserInteraction,
-                            onScrollStateChanged: onScrollStateChanged,
-                            onSeek: onSeek
-                        )
-                        .id(track?.id)
-                    }
-                    .opacity(lyricsBodyAlpha)
-
-                    if isPureLyricsMode {
-                        VStack {
-                            Spacer()
-                            Color.clear
-                                .frame(height: max(180, bottomPanelHeight + 48))
-                                .contentShape(Rectangle())
-                                .onTapGesture {
-                                    onRestoreFromPure()
-                                }
-                        }
-                    }
-                }
+                AppleLyricsListView(
+                    track: track,
+                    showTranslation: $showTranslation,
+                    showRomanization: $showRomanization,
+                    isPureLyricsMode: isPureLyricsMode,
+                    onUserInteraction: onUserInteraction,
+                    onRestoreFromPure: onRestoreFromPure,
+                    onScrollStateChanged: onScrollStateChanged,
+                    onSeek: onSeek
+                )
+                .id(track?.id)
+                .opacity(lyricsBodyAlpha)
             }
         }
     }
