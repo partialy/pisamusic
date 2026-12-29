@@ -26,11 +26,13 @@ internal class MainSecondaryPageNavigator(
     private val onStackStateChanged: (hasPages: Boolean) -> Unit,
     private val onFrameChanged: () -> Unit,
     private val onReturnedToRoot: () -> Unit,
+    private val onMiniPlayerSuppressedChanged: (Boolean) -> Unit = {},
 ) {
     private data class Entry(
         val tag: String,
         val routeTag: String,
         val spec: PmFragmentTransitionSpec,
+        var miniPlayerSuppressed: Boolean = false,
     )
 
     private val entries = mutableListOf<Entry>()
@@ -75,10 +77,12 @@ internal class MainSecondaryPageNavigator(
             }
             container.visibility = View.VISIBLE
             onChromeProgressChanged(1f)
+            syncTopMiniPlayerSuppression()
             onStackStateChanged(true)
             onFrameChanged()
         } else {
             container.visibility = View.GONE
+            onMiniPlayerSuppressedChanged(false)
             onStackStateChanged(false)
         }
     }
@@ -111,6 +115,7 @@ internal class MainSecondaryPageNavigator(
             .commitNow()
 
         entries.add(Entry(tag = tag, routeTag = routeTag, spec = spec))
+        syncTopMiniPlayerSuppression()
         onStackStateChanged(true)
 
         val frontView = fragment.requireView()
@@ -191,6 +196,17 @@ internal class MainSecondaryPageNavigator(
         return popTopInternal(topEntry, animated)
     }
 
+    fun setMiniPlayerSuppressed(fragment: Fragment, suppressed: Boolean) {
+        val entry = entries.firstOrNull { fragmentManager.findFragmentByTag(it.tag) === fragment } ?: return
+        if (entry.miniPlayerSuppressed == suppressed) return
+        entry.miniPlayerSuppressed = suppressed
+        syncTopMiniPlayerSuppression()
+    }
+
+    private fun syncTopMiniPlayerSuppression() {
+        onMiniPlayerSuppressedChanged(entries.lastOrNull()?.miniPlayerSuppressed == true)
+    }
+
     fun close(fragment: Fragment, animated: Boolean = true) {
         val index = entries.indexOfFirst { fragmentManager.findFragmentByTag(it.tag) === fragment }
         if (index < 0) return
@@ -200,6 +216,7 @@ internal class MainSecondaryPageNavigator(
             if (target != null && !fragmentManager.isStateSaved) {
                 fragmentManager.beginTransaction().remove(target).commitNowAllowingStateLoss()
             }
+            syncTopMiniPlayerSuppression()
             onStackStateChanged(entries.isNotEmpty())
             return
         }
@@ -234,6 +251,7 @@ internal class MainSecondaryPageNavigator(
         }
         rootContentProvider()?.let { DefaultSlideFragmentTransitionSpec.resetView(it) }
         container.visibility = View.GONE
+        onMiniPlayerSuppressedChanged(false)
         onChromeProgressChanged(0f)
         onStackStateChanged(false)
         onReturnedToRoot()
@@ -271,10 +289,12 @@ internal class MainSecondaryPageNavigator(
             }
             if (entries.isEmpty()) {
                 container.visibility = View.GONE
+                onMiniPlayerSuppressedChanged(false)
                 onChromeProgressChanged(0f)
                 onStackStateChanged(false)
                 onReturnedToRoot()
             } else {
+                syncTopMiniPlayerSuppression()
                 (backFragment as? PmSecondaryPageFragment)?.onSecondaryPageForegroundChanged(true)
             }
             onFrameChanged()

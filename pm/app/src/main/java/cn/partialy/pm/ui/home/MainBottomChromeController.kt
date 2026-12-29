@@ -62,6 +62,7 @@ internal class MainBottomChromeController(
     private var expandAnimator: ValueAnimator? = null
     private var roamMorphProgress: Float = 0f
     private var secondaryPageProgress: Float = 0f
+    private var secondaryMiniPlayerSuppressed: Boolean = false
     private var savedMiniExpandedBeforeSecondary: Boolean? = null
 
     var onRoamBackClick: (() -> Unit)? = null
@@ -220,10 +221,21 @@ internal class MainBottomChromeController(
         }
     }
 
+    fun setSecondaryMiniPlayerSuppressed(suppressed: Boolean) {
+        if (secondaryMiniPlayerSuppressed == suppressed) return
+        secondaryMiniPlayerSuppressed = suppressed
+        if (isSecondaryPageActive) {
+            setSecondaryPageProgress(secondaryPageProgress)
+        }
+    }
+
     /** 驱动二级 Fragment 页入退场时的底栏隐藏与共享 Mini 播放器 16dp 吸底联动（兼容全部 4 种底栏形态）。 */
     fun setSecondaryPageProgress(progress: Float) {
         val p = progress.coerceIn(0f, 1f)
         secondaryPageProgress = p
+        if (p <= 0.001f) {
+            secondaryMiniPlayerSuppressed = false
+        }
         val card = binding.homeMiniPlayer.miniPlayerCard
         val miniGlass = binding.homeMiniPlayer.miniPlayerGlassView
 
@@ -352,6 +364,10 @@ internal class MainBottomChromeController(
                     binding.bottomNavGlassView.notifyBackdropChanged()
                 }
             }
+        }
+        if (p > 0.001f && secondaryMiniPlayerSuppressed) {
+            card.visibility = View.INVISIBLE
+            card.alpha = 0f
         }
         miniGlass.notifyBackdropChanged()
     }
@@ -633,7 +649,8 @@ internal class MainBottomChromeController(
     }
 
     fun isMiniPlayerRestingVisible(): Boolean =
-        isSecondaryPageActive || (!isRoamActive && (activeLeftRailMode || !activeStyle.isFloating || activePersistent || miniPlayerExpanded))
+        (isSecondaryPageActive && !secondaryMiniPlayerSuppressed) ||
+            (!isRoamActive && (activeLeftRailMode || !activeStyle.isFloating || activePersistent || miniPlayerExpanded))
 
     fun miniPlayerRestingTranslationY(): Float =
         when {
@@ -683,7 +700,8 @@ internal class MainBottomChromeController(
 
     fun isTouchingBottomChrome(screenX: Float, screenY: Float): Boolean {
         if (isSecondaryPageActive) {
-            return binding.homeMiniPlayer.root.isVisible &&
+            return !secondaryMiniPlayerSuppressed &&
+                binding.homeMiniPlayer.root.isVisible &&
                 binding.homeMiniPlayer.root.drawerSwipeContains(screenX, screenY)
         }
         if (activeLeftRailMode) {

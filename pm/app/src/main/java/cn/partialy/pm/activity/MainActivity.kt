@@ -274,7 +274,10 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
                 }
             },
             onFrameChanged = { bottomChromeController.notifyBottomChromeBackdropChanged() },
-            onReturnedToRoot = { restoreTopLevelSystemBarAppearance() },
+            onReturnedToRoot = { handleReturnedFromSecondaryStack() },
+            onMiniPlayerSuppressedChanged = { suppressed ->
+                bottomChromeController.setSecondaryMiniPlayerSuppressed(suppressed)
+            },
         )
         super.onCreate(savedInstanceState)
         setupDrawerBackCallbackIfNeeded()
@@ -504,6 +507,23 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
     override fun closeSecondaryPage(fragment: androidx.fragment.app.Fragment, animated: Boolean) {
         if (::secondaryPageNavigator.isInitialized) {
             secondaryPageNavigator.close(fragment, animated)
+        }
+    }
+
+    override fun setSecondaryMiniPlayerSuppressed(
+        fragment: androidx.fragment.app.Fragment,
+        suppressed: Boolean,
+    ) {
+        if (::secondaryPageNavigator.isInitialized) {
+            secondaryPageNavigator.setMiniPlayerSuppressed(fragment, suppressed)
+        }
+    }
+
+    private fun handleReturnedFromSecondaryStack() {
+        restoreTopLevelSystemBarAppearance()
+        if (currentTopLevelDestination == MainTopLevelDestination.MINE) {
+            (supportFragmentManager.findFragmentById(R.id.mineContainer) as? MineRefreshedFragment)
+                ?.onMineForegroundChanged(true)
         }
     }
 

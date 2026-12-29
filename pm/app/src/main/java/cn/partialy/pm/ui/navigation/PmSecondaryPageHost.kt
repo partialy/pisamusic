@@ -23,6 +23,8 @@ interface PmSecondaryPageHost {
 
     fun closeSecondaryPage(fragment: Fragment, animated: Boolean = true)
 
+    fun setSecondaryMiniPlayerSuppressed(fragment: Fragment, suppressed: Boolean)
+
     val hasSecondaryPages: Boolean
 
     val secondaryBottomContentInsetFlow: StateFlow<Int>
