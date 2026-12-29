@@ -110,6 +110,13 @@
 - 验证：test:audio-analysis、test:dsp、test:theme、build:t；实际歌曲及桌面音频设备仍需验收。
 - 音频分析核心使用固定版本 Meyda 5.6.3 + @audio/beat 3.2.0（MIT），默认 Worker 计算、Renderer 兼容后备，保留 PCM 旁路及订阅生命周期；禁止在 AudioWorklet 内执行重型 FFT/节拍算法或恢复自研核心算法。依赖许可随 public/third-party-licenses/audio-analysis.txt 分发。
 
+## 在线歌曲优先使用本机文件
+
+- `electron/localLibrary/localPlaybackLibrary.ts` 从已完成下载及本地扫描索引查询原曲，并在主进程持有文件读锁后交付临时播放地址。普通播放先查本机文件，再走媒体缓存和取链。当前曲目仍使用原音源与 ID，播放 URL 和预留令牌仅在本次播放使用。
+- 文件不可读或播放报错时按原流程尝试缓存及在线。手动切换音质和一起听沿用各自的播放约束。下载状态、扫描完成和窗口回到前台时刷新共享列表的歌手前下载图标。
+- `electron/localLibrary/localSourceTag.ts` 提供 `pm-info` 三态解析（`present` / `absent` / `invalid`），并对 `kg` / `kg-lite`（兼容 `kgl`）hash 统一小写归一化；`localSongOrigin.ts` 在 `invalid` 时直接拒绝、不回退下载记录，仅 `absent` 时回退唯一可读的已完成下载记录。`songComments.ts` 的 `resolveKgCommentId` 补齐 `ResFileHash` 与 `/v1/audio/audio` 精确 hash 查名兜底。
+- `SongList`（覆盖本地歌曲、收藏与自建歌单）、`PlayerBar`、`ControlPanel`、`MainPlayer` 与 `MediaDetailDialog` 均通过 `useLocalSongOrigin` / `ContextMenu`（本地解析完成后弹出，不触发网络请求）接入「查看原曲评论 / 下载其他音质 / 分享原曲」并受评论支持、下载权限与纯本地模式门控；`DownloadSongDialog` 复用 `src/musicQuality/localDownloadQualities.ts` 标注本机已有音质（「已下载 / 已下载其他版本」）并禁用重复项，全部可用音质均已下载时提示「已下载全部可用音质」，其余音质仍可单独下载。
+
 ## 播放物理缓存优先与查询（2026-12-11）
 - 在线曲目播放入口先验证原源完整物理缓存，再检查持久化已播放映射的完整缓存（同源实际音质/换源）；命中直接注册 pisacache 描述符，不发起取链或搜索。保留当前账号音质授权、音源能力、路由指纹、一起听、强制原源及排除候选的约束，损坏/缺失/不完整缓存继续原网络回退流程。
 - media-cache-index.db 增加元数据与已播放映射表，随物理缓存删除自动级联。存储设置提供分页本地缓存列表（歌曲、歌手、专辑、音源、ID 搜索），旧记录尽力通过本地播放历史补齐，不联网。诊断中心记录完整缓存命中、原源未命中及分片命中，支持复制选中事件和整条 Trace。
