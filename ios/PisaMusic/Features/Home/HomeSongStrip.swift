@@ -12,7 +12,7 @@ struct HomeSongStrip: View {
                 DashboardSectionHeader(title: "今日歌曲推荐", tone: .rose)
                 Button {
                     if let first = tracks.first {
-                        playback.play(first, queue: tracks)
+                        playback.play(first, queue: tracks, queueTitle: "今日歌曲推荐")
                     }
                 } label: {
                     Label { Text("播放全部") } icon: { PisaIcon("play.circle", size: 15) }
@@ -31,7 +31,7 @@ struct HomeSongStrip: View {
                 ScrollView(.horizontal) {
                     LazyHGrid(rows: rows, alignment: .top, spacing: 12) {
                         ForEach(tracks) { track in
-                            TrackRow(track: track, queue: tracks, showsFavorite: true, showsAlbum: false)
+                            TrackRow(track: track, queue: tracks, showsFavorite: true, showsAlbum: false, queueTitle: "今日歌曲推荐")
                                 .frame(width: layout.songWidth, height: rowHeight, alignment: .center)
                         }
                     }

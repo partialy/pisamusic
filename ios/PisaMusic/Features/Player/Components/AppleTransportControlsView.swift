@@ -8,6 +8,7 @@ struct AppleTransportControlsView: View {
     var showGalleryButton: Bool = true
     var galleryActive: Bool = false
     var lyricsExpanded: Bool = false
+    var queueExpanded: Bool = false
     var showUtilityRow: Bool = true
     var roomyTransport: Bool = false
     var progressBarAlpha: Double = 1.0
@@ -252,7 +253,7 @@ struct AppleTransportControlsView: View {
             utilityButton(
                 symbol: "list.bullet",
                 label: "播放队列",
-                active: false,
+                active: queueExpanded,
                 action: onOpenQueue
             )
         }

@@ -2,6 +2,10 @@ import Foundation
 
 struct PlaybackSnapshot {
     var queue: [TrackSummary] = []
+    var queueID = UUID()
+    var queueTitle = "临时播放队列"
+    var queueCreatedAt = Date()
+    var queueHistory: [PlaybackQueueHistoryEntry] = []
     var index: Int? = nil
     var isPlaying = false
     var elapsed: TimeInterval = 0
@@ -30,12 +34,14 @@ struct PlaybackSnapshot {
 /// 播放状态和命令协议。当前实现模拟进度与队列，后续替换为原生音频服务。
 protocol PlaybackService {
     var snapshot: PlaybackSnapshot { get }
-    mutating func play(_ track: TrackSummary, queue: [TrackSummary])
+    mutating func play(_ track: TrackSummary, queue: [TrackSummary], queueTitle: String?)
     mutating func selectTrack(at index: Int)
     mutating func togglePlayback()
     mutating func skip(by offset: Int)
     mutating func seek(to position: TimeInterval)
     mutating func enqueueNext(_ track: TrackSummary)
+    mutating func moveQueueTracks(from offsets: IndexSet, to destination: Int)
+    mutating func restoreQueueHistory(id: UUID)
     mutating func togglePlayMode()
     mutating func toggleFavorite(_ trackID: String)
     mutating func selectQuality(_ option: AudioQualityOption)

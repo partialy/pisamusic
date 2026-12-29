@@ -28,7 +28,7 @@ struct LibraryView: View {
             VStack(alignment: .leading, spacing: 10) {
                 DashboardSectionHeader(title: "最近播放", tone: .violet, destination: .history)
                 ForEach(Array(library.history.tracks.prefix(3))) { track in
-                    TrackRow(track: track, queue: library.history.tracks)
+                    TrackRow(track: track, queue: library.history.tracks, queueTitle: "最近播放")
                 }
             }
 

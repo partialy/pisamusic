@@ -26,7 +26,8 @@ struct AppleTitleSwipeRow: View {
     var onDragStateChanged: ((Bool) -> Void)? = nil
     let onSwipeNext: () -> Void
     let onSwipePrevious: () -> Void
-    let onMore: () -> Void
+    var showTranslation = true
+    let onMore: (PlayerMoreAction) -> Void
 
     @State private var dragOffsetX: CGFloat = 0
     @State private var isDraggingSwipe = false
@@ -134,14 +135,7 @@ struct AppleTitleSwipeRow: View {
     }
 
     private var moreButton: some View {
-        Button(action: onMore) {
-            PisaIcon("ellipsis", size: 18, weight: .bold)
-                .foregroundStyle(.white)
-                .frame(width: 34, height: 34)
-                .nativeGlassSurface(in: Circle(), interactive: true, tint: .white.opacity(0.14))
-        }
-        .buttonStyle(PressScaleButtonStyle(pressedScale: 0.88))
-        .accessibilityLabel("更多操作")
+        PlayerMoreMenu(showTranslation: showTranslation, onAction: onMore)
     }
 
     private var dragAlpha: Double {

@@ -2,17 +2,30 @@ import Foundation
 
 struct MockPlaybackService: PlaybackService {
     private(set) var snapshot = PlaybackSnapshot()
+    private let historyRepository: MockQueueHistoryRepository?
 
-    init(tracks: [TrackSummary] = [], startsPlaying: Bool = true) {
+    init(tracks: [TrackSummary] = [], startsPlaying: Bool = true, historyRepository: MockQueueHistoryRepository? = nil) {
+        self.historyRepository = historyRepository
         snapshot.queue = tracks
         snapshot.index = tracks.isEmpty ? nil : 0
         snapshot.isPlaying = startsPlaying && !tracks.isEmpty
         snapshot.elapsed = tracks.first.map { min(42, $0.duration) } ?? 0
+        snapshot.queueTitle = "今日歌曲推荐"
+        snapshot.queueHistory = historyRepository?.load() ?? MockQueueHistoryRepository.examples(from: tracks)
     }
 
-    mutating func play(_ track: TrackSummary, queue: [TrackSummary]) {
+    mutating func play(_ track: TrackSummary, queue: [TrackSummary], queueTitle: String?) {
         let previousIndex = snapshot.index
-        snapshot.queue = queue.contains(where: { $0.id == track.id }) ? queue : [track] + queue
+        let replacement = queue.contains(where: { $0.id == track.id }) ? queue : [track] + queue
+        if replacement.map(\.id) != snapshot.queue.map(\.id) {
+            archiveCurrentQueue()
+            snapshot.queueID = UUID()
+            snapshot.queueCreatedAt = Date()
+            snapshot.queueTitle = queueTitle ?? "临时播放队列"
+        } else if let queueTitle {
+            snapshot.queueTitle = queueTitle
+        }
+        snapshot.queue = replacement
         let nextIndex = snapshot.queue.firstIndex { $0.id == track.id }
         snapshot.index = nextIndex
         snapshot.elapsed = 0
@@ -72,7 +85,7 @@ struct MockPlaybackService: PlaybackService {
 
     mutating func enqueueNext(_ track: TrackSummary) {
         guard let index = snapshot.index, snapshot.currentTrack != nil else {
-            play(track, queue: [track])
+            play(track, queue: [track], queueTitle: nil)
             snapshot.isPlaying = false
             return
         }
@@ -84,6 +97,51 @@ struct MockPlaybackService: PlaybackService {
         queue.insert(track, at: currentIndex + 1)
         snapshot.queue = queue
         snapshot.index = currentIndex
+    }
+
+    mutating func moveQueueTracks(from offsets: IndexSet, to destination: Int) {
+        let valid = offsets.filter { snapshot.queue.indices.contains($0) }
+        guard !valid.isEmpty, (0...snapshot.queue.count).contains(destination) else { return }
+        let moved = Set(valid)
+        var positions = snapshot.queue.indices.filter { !moved.contains($0) }
+        let insertion = destination - valid.filter { $0 < destination }.count
+        positions.insert(contentsOf: valid, at: insertion)
+        let current = snapshot.index.flatMap { positions.firstIndex(of: $0) }
+        snapshot.queue = positions.map { snapshot.queue[$0] }
+        snapshot.index = current
+    }
+
+    mutating func restoreQueueHistory(id: UUID) {
+        guard let entry = snapshot.queueHistory.first(where: { $0.id == id }),
+              entry.tracks.indices.contains(entry.currentIndex) else { return }
+        archiveCurrentQueue(persist: false)
+        snapshot.queueHistory.removeAll { $0.id == id }
+        snapshot.queueID = entry.id
+        snapshot.queueTitle = entry.title
+        snapshot.queueCreatedAt = entry.createdAt
+        snapshot.queue = entry.tracks
+        snapshot.index = entry.currentIndex
+        snapshot.elapsed = min(entry.currentTrack.duration, max(0, entry.position))
+        snapshot.updatedAt = Date()
+        snapshot.playMode = entry.playMode
+        snapshot.isPlaying = true
+        snapshot.lastSwitchDirection = .direct
+        snapshot.switchRevision += 1
+        historyRepository?.save(snapshot.queueHistory)
+    }
+
+    private mutating func archiveCurrentQueue(persist: Bool = true) {
+        guard let index = snapshot.index, snapshot.queue.indices.contains(index) else { return }
+        let now = Date()
+        let entry = PlaybackQueueHistoryEntry(
+            id: snapshot.queueID, title: snapshot.queueTitle, tracks: snapshot.queue,
+            currentIndex: index, position: snapshot.position(at: now), playMode: snapshot.playMode,
+            createdAt: snapshot.queueCreatedAt, updatedAt: now
+        )
+        snapshot.queueHistory.removeAll { $0.id == entry.id }
+        snapshot.queueHistory.insert(entry, at: 0)
+        snapshot.queueHistory = Array(snapshot.queueHistory.prefix(30))
+        if persist { historyRepository?.save(snapshot.queueHistory) }
     }
 
     mutating func togglePlayMode() {

@@ -91,7 +91,7 @@ struct MusicCollectionView: View {
                     .padding(.vertical, 28)
                 } else {
                     ForEach(visibleTracks) { track in
-                        CompactTrackRow(track: track, queue: visibleTracks, selection: selection(for: track))
+                        CompactTrackRow(track: track, queue: visibleTracks, selection: selection(for: track), queueTitle: detail.summary.title)
                             .padding(.horizontal, 16)
                             .accessibilityIdentifier("collection.track.\(track.id)")
                     }
@@ -161,7 +161,7 @@ struct MusicCollectionView: View {
     private func play(_ tracks: [TrackSummary]) {
         guard let first = tracks.first else { return }
         searchFocused = false
-        playback.play(first, queue: tracks)
+        playback.play(first, queue: tracks, queueTitle: detail.summary.title)
     }
 
     private func enqueue(_ tracks: [TrackSummary]) {

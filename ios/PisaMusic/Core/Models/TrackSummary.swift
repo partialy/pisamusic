@@ -1,6 +1,6 @@
 import Foundation
 
-struct TrackSummary: Identifiable, Hashable {
+struct TrackSummary: Identifiable, Hashable, Codable {
     let id: String
     let title: String
     let artist: String

@@ -1,7 +1,7 @@
 import Foundation
 
 /// 播放模式。
-enum PlayMode: String, CaseIterable, Identifiable {
+enum PlayMode: String, CaseIterable, Identifiable, Codable {
     case order
     case shuffle
     case single

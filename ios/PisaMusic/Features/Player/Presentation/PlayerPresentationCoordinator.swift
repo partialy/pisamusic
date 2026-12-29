@@ -22,6 +22,8 @@ final class PlayerPresentationCoordinator {
     var isLyricsScrolling = false
     var isGalleryDragging = false
     var isTitleSwiping = false
+    var isQueuePanelPresented = false
+    var queueInteractionFrame: CGRect?
 
     var hidesMiniPlayer: Bool { isActive || isMorphing }
     var isFullyExpanded: Bool { isActive && !isMorphing && !isSpringRunning && !isDragging && progress >= 0.999 }
@@ -60,6 +62,8 @@ final class PlayerPresentationCoordinator {
         sessionToken += 1
         let wasIdle = !isActive && !isMorphing
         if wasIdle {
+            isQueuePanelPresented = false
+            queueInteractionFrame = nil
             targetGeometry = nil
             progress = 0
             progressVelocity = 0

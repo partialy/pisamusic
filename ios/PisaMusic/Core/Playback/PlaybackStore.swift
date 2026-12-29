@@ -15,6 +15,8 @@ final class PlaybackStore {
     var currentTrack: TrackSummary? { snapshot.currentTrack }
     var currentIndex: Int { snapshot.index ?? 0 }
     var queue: [TrackSummary] { snapshot.queue }
+    var queueID: UUID { snapshot.queueID }
+    var queueHistory: [PlaybackQueueHistoryEntry] { snapshot.queueHistory }
     var isPlaying: Bool { snapshot.isPlaying }
     var canTogglePlayback: Bool { currentTrack != nil }
     var canPlayNext: Bool { queue.count > 1 }
@@ -36,8 +38,8 @@ final class PlaybackStore {
         snapshot.position(at: date)
     }
 
-    func play(_ track: TrackSummary, queue: [TrackSummary]) {
-        service.play(track, queue: queue)
+    func play(_ track: TrackSummary, queue: [TrackSummary], queueTitle: String? = nil) {
+        service.play(track, queue: queue, queueTitle: queueTitle)
         snapshot = service.snapshot
     }
 
@@ -68,6 +70,16 @@ final class PlaybackStore {
 
     func enqueueNext(_ track: TrackSummary) {
         service.enqueueNext(track)
+        snapshot = service.snapshot
+    }
+
+    func moveQueueTracks(from offsets: IndexSet, to destination: Int) {
+        service.moveQueueTracks(from: offsets, to: destination)
+        snapshot = service.snapshot
+    }
+
+    func restoreQueueHistory(id: UUID) {
+        service.restoreQueueHistory(id: id)
         snapshot = service.snapshot
     }
 
@@ -111,7 +123,8 @@ final class PlaybackStore {
         snapshot = service.snapshot
     }
 
-    static func mock(tracks: [TrackSummary] = MockMusicCatalogData.tracks, startsPlaying: Bool = true) -> PlaybackStore {
-        PlaybackStore(service: MockPlaybackService(tracks: tracks, startsPlaying: startsPlaying))
+    static func mock(tracks: [TrackSummary] = MockMusicCatalogData.tracks, startsPlaying: Bool = true, persistsQueueHistory: Bool = false) -> PlaybackStore {
+        let repository = persistsQueueHistory ? MockQueueHistoryRepository(defaults: .standard) : nil
+        return PlaybackStore(service: MockPlaybackService(tracks: tracks, startsPlaying: startsPlaying, historyRepository: repository))
     }
 }

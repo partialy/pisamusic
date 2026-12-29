@@ -9,7 +9,7 @@ struct PisaMusicApp: App {
     init() {
         let catalog = MockMusicCatalog()
         self.catalog = catalog
-        _playback = State(initialValue: PlaybackStore.mock(tracks: catalog.home.tracks))
+        _playback = State(initialValue: PlaybackStore.mock(tracks: catalog.home.tracks, persistsQueueHistory: true))
     }
 
     var body: some Scene {

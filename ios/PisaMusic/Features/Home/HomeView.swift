@@ -44,7 +44,7 @@ struct HomeView: View {
                 FeatureCard(route: .cloud, subtitle: "\(feed.cloudTracks.count) 首云端歌曲", tone: .sky, prominent: true)
                 DashboardSectionHeader(title: "云盘音乐")
                 ForEach(feed.cloudTracks) { track in
-                    TrackRow(track: track, queue: feed.cloudTracks)
+                    TrackRow(track: track, queue: feed.cloudTracks, queueTitle: "音乐云盘")
                 }
             case .playlists:
                 DashboardSectionHeader(title: "精选歌单", tone: .violet)

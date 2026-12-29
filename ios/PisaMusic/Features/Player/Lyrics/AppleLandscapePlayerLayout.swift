@@ -7,8 +7,9 @@ import UIKit
 /// - 底部工具行左侧「一起听 / 定时关闭」，右侧「歌词开关 / 播放队列」。
 struct AppleLandscapePlayerLayout: View {
     @Environment(PlaybackStore.self) private var playback
-    let currentTime: TimeInterval
-    @Binding var lyricsExpanded: Bool
+    let lyricsExpanded: Bool
+    let queueExpanded: Bool
+    @Binding var queueTab: PlaybackQueueTab
     @Binding var remainingTimeMode: Bool
     @Binding var showTranslation: Bool
     @Binding var showRomanization: Bool
@@ -18,20 +19,23 @@ struct AppleLandscapePlayerLayout: View {
     let onTitleDragStateChanged: (Bool) -> Void
     var onSliderActiveChanged: ((Bool) -> Void)? = nil
     var onScrollStateChanged: ((Bool) -> Void)? = nil
-    let onMore: () -> Void
+    let onMore: (PlayerMoreAction) -> Void
     let onOpenQuality: () -> Void
     let onOpenTuning: () -> Void
     let onOpenListenTogether: () -> Void
     let onOpenSleepTimer: () -> Void
     let onOpenQueue: () -> Void
+    let onToggleLyrics: () -> Void
     let onSeek: (TimeInterval) -> Void
+
+    private var panelExpanded: Bool { lyricsExpanded || queueExpanded }
 
     var body: some View {
         GeometryReader { proxy in
             let layout = PlayerWideLayoutMetrics(size: proxy.size)
 
             VStack(spacing: PlayerWideLayoutMetrics.footerSpacing) {
-                HStack(alignment: .top, spacing: lyricsExpanded ? layout.gap : 0) {
+                HStack(alignment: .top, spacing: panelExpanded ? layout.gap : 0) {
                     VStack(spacing: 0) {
                         AppleCoverCardView(
                             asset: playback.currentTrack?.artwork ?? "DefaultTrackCover",
@@ -61,6 +65,7 @@ struct AppleLandscapePlayerLayout: View {
                                 onDragStateChanged: onTitleDragStateChanged,
                                 onSwipeNext: { playback.playNext() },
                                 onSwipePrevious: { playback.playPrevious() },
+                                showTranslation: showTranslation,
                                 onMore: onMore
                             )
 
@@ -78,7 +83,7 @@ struct AppleLandscapePlayerLayout: View {
                                 onOpenTuning: onOpenTuning,
                                 onOpenListenTogether: onOpenListenTogether,
                                 onToggleGallery: {},
-                                onToggleLyrics: toggleLyrics,
+                                onToggleLyrics: onToggleLyrics,
                                 onOpenQueue: onOpenQueue
                             )
                         }
@@ -86,18 +91,25 @@ struct AppleLandscapePlayerLayout: View {
                     }
                     .frame(width: layout.leftColumnWidth, height: layout.usableHeight, alignment: .top)
 
-                    if lyricsExpanded {
-                        AppleLyricsListView(
-                            lyrics: playback.currentTrack?.lyrics ?? [],
-                            currentTime: currentTime,
-                            showTranslation: $showTranslation,
-                            showRomanization: $showRomanization,
-                            bottomPadding: 12,
-                            roomyTypography: layout.roomyControls,
-                            onScrollStateChanged: onScrollStateChanged,
-                            onSeek: onSeek
-                        )
-                        .id(playback.currentTrack?.id)
+                    if queueExpanded {
+                        PlaybackQueuePanel(selection: $queueTab)
+                            .frame(width: layout.lyricsWidth, height: layout.usableHeight)
+                            .opacity(morphFrame?.lyricsBodyAlpha ?? 1.0)
+                            .transition(.opacity.combined(with: .move(edge: .trailing)))
+                    } else if lyricsExpanded {
+                        TimelineView(.periodic(from: .now, by: 0.25)) { context in
+                            AppleLyricsListView(
+                                lyrics: playback.currentTrack?.lyrics ?? [],
+                                currentTime: playback.position(at: context.date),
+                                showTranslation: $showTranslation,
+                                showRomanization: $showRomanization,
+                                bottomPadding: 12,
+                                roomyTypography: layout.roomyControls,
+                                onScrollStateChanged: onScrollStateChanged,
+                                onSeek: onSeek
+                            )
+                            .id(playback.currentTrack?.id)
+                        }
                         .frame(width: layout.lyricsWidth, height: layout.usableHeight)
                         .opacity(morphFrame?.lyricsBodyAlpha ?? 1.0)
                         .transition(.opacity.combined(with: .move(edge: .trailing)))
@@ -105,7 +117,8 @@ struct AppleLandscapePlayerLayout: View {
                 }
                 .padding(.top, layout.stageTopInset)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .animation(.spring(response: 0.48, dampingFraction: 0.84), value: lyricsExpanded)
+                .animation(.spring(response: 0.48, dampingFraction: 0.84), value: panelExpanded)
+                .animation(.easeInOut(duration: 0.22), value: queueExpanded)
 
                 HStack {
                     HStack(spacing: 28) {
@@ -126,9 +139,9 @@ struct AppleLandscapePlayerLayout: View {
                             lyricsExpanded ? "quote.bubble.fill" : "quote.bubble",
                             label: "歌词",
                             active: lyricsExpanded,
-                            action: toggleLyrics
+                            action: onToggleLyrics
                         )
-                        footerIcon("list.bullet", label: "播放队列", active: false, action: onOpenQueue)
+                        footerIcon("list.bullet", label: "播放队列", active: queueExpanded, action: onOpenQueue)
                     }
                 }
                 .frame(maxWidth: layout.contentWidth)
@@ -136,12 +149,6 @@ struct AppleLandscapePlayerLayout: View {
                 .frame(height: PlayerWideLayoutMetrics.footerHeight)
                 .opacity(morphFrame?.bottomUtilityAlpha ?? 1.0)
             }
-        }
-    }
-
-    private func toggleLyrics() {
-        withAnimation(.spring(response: 0.48, dampingFraction: 0.84)) {
-            lyricsExpanded.toggle()
         }
     }
 
@@ -168,5 +175,6 @@ struct AppleLandscapePlayerLayout: View {
         }
         .buttonStyle(PressScaleButtonStyle(pressedScale: 0.88))
         .accessibilityLabel(label)
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 }

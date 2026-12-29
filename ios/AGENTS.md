@@ -12,13 +12,14 @@
 | `App/` | 原生四入口 Tab 导航、iPhone 布局预览、窗口级导航状态、类型化路由和二级页面分发 |
 | `Core/Models/` | 跨业务共享的曲目、集合和目录数据模型 |
 | `Core/Catalog/` | 音乐目录接口 `MusicCatalogRepository`、本地模拟目录和模拟素材数据 |
-| `Core/Playback/` | 播放服务接口、模拟播放实现、共享可观察播放状态 |
+| `Core/Playback/` | 播放服务接口、模拟播放实现、共享可观察播放状态、队列顺序与本地历史快照 |
 | `Features/` | 按首页、FM、发现、我的音乐、搜索、音乐集合详情、播放器、设置拆分业务页面及其状态 |
 | `Features/Player/Background/` | 封面主色提取缓存与原生 `MeshGradient` 流光封面动态底盘 |
 | `Features/Player/Components/` | 弹性按压反馈、禁用点击跳转的胶囊滑条、封面倒影/卡片、标题横滑切歌与滚筒动效、播放暂停矢量形变与 5 键播控面板 |
 | `Features/Player/Gallery/` | 3D 内凹弧面大封面画廊数学模型与交互切歌视图 |
 | `Features/Player/Lyrics/` | 时间戳模拟歌词、纯歌词 5 秒模式与横屏/iPad 左右分栏布局 |
-| `Features/Player/Sheets/` | 四宫格更多操作、倍速调音、音质、定时关闭、流光背景调参与播放队列面板 |
+| `Features/Player/Queue/` | 播放页内嵌队列、原生分段器、曲目重排及历史队列预览和恢复 |
+| `Features/Player/Sheets/` | 倍速调音、音质、定时关闭、流光背景调参弹层 |
 | `Features/Player/Presentation/` | 窗口级展示状态、果冻弹簧阻尼谐振子物理数学、二级惯性拖尾与单组件连续形变覆盖层 |
 | `Shared/` | 可跨功能复用的自适应布局、工具栏和基础视图 |
 | `Assets.xcassets/` | 应用资源、统一色彩与 `PisaIcons/` 规范 SVG 图标 |
@@ -34,8 +35,9 @@
 - 原生玻璃统一使用 `Shared/NativeGlassSurface.swift` 封装 SwiftUI `glassEffect`（支持可选 `interactive` 与 `tint`），模拟器无 Metal 设备时使用系统超薄磨砂降级。紧凑窗口的迷你播放器由系统附件提供玻璃背景与底部安全区，无 Metal 时迷你条使用局部磨砂；宽窗口迷你播放器以 `.overlay(alignment: .bottom)` 放置，滚动页面通过 `dockScrollMargin` 环境值统一处理宽窗口底部留白，使用 `.scrollEdgeEffectStyle(.soft, for: .bottom)`，保证内容穿至底栏下方产生玻璃折射。内容卡片优先使用普通色面和背景色。
 - 桌面应用图标使用 `Assets.xcassets/AppIcon.appiconset/AppIcon.png`，1024×1024 不透明 PNG，统一复用现有品牌高清图案和 PM 自适应图标背景，明确配置普通、深色和灰度着色三种外观，圆角由系统裁剪。
 - 自定义图标按 Android 同位置的布局和 drawable 对照，从 PisaMusic 24×24 圆头图标工作台按需提取 SVG（默认线宽 1.8、保留矢量数据、Template 着色）。工作台未收录的现行专用图标（`ic_nav_*`、`ic_apple_*`、`ic_notifications_24`、`ic_detail_24`）从 `pm/app/src/main/res/drawable/` 的 VectorDrawable 保留路径、填充与线宽转换；`ic_more_actions_24` 对应 Android `ic_more_24`，`ic_play_circle_24` 对应 Android `ic_play_24`，以区分工作台的同名造型。图标放在 `Assets.xcassets/PisaIcons/`，业务通过 `Shared/PisaIcon.swift` 统一调用（原生 Tab、菜单使用 `PisaIcon.image(for:)`）。未能匹配的系统语义可使用 SF Symbols。
-- 播放界面仅保留「类 Apple Music 主题」，对照 PM 工作树实现流光背景（`MeshGradient`）、封面播停缩放与 7pt 镜像倒影、双击展开歌词 / 长按进入 3D 内凹弧面画廊切歌、标题区左右橡皮筋切歌与垂直滚筒交接、禁用点击跳转的胶囊进度/音量条、5 键播控、时间戳模拟歌词（含音/译药丸与 5 秒自动纯歌词模式）、深色四宫格更多菜单、倍速调音/音质/定时/流光背景调参及横屏/iPad 分栏。
-- 播放队列和更多操作在宽窗口使用原生页面式弹层，紧凑窗口支持半高和全高档位。队列在滚动容器完成初始布局后定位当前曲目，播放器统一管理弹层，更多操作关闭完成后再打开后续面板。
+- 播放界面仅保留「类 Apple Music 主题」，对照 PM 工作树实现流光背景（`MeshGradient`）、封面播停缩放与 7pt 镜像倒影、双击展开歌词 / 长按进入 3D 内凹弧面画廊切歌、标题区左右橡皮筋切歌与垂直滚筒交接、禁用点击跳转的胶囊进度/音量条、5 键播控、时间戳模拟歌词（含音/译药丸与 5 秒自动纯歌词模式）、原生锚点更多菜单、倍速调音/音质/定时/流光背景调参及横屏/iPad 分栏。
+- 歌名右侧更多操作统一使用 `PlayerMoreMenu` 原生 Menu，ControlGroup 横向快捷入口和分组菜单驱动既有操作；倍速、音质、定时与流光调参继续由播放页集中展示。播放队列与歌词互斥显示，宽窗口共用右栏，紧凑窗口共用小封面舞台，均使用原生「队列 / 历史」分段器。队列支持始终可见的重排把手、当前曲目定位及点击播放；队列区域的手势与收起播放器隔离。
+- `Core/Playback/PlaybackQueueHistoryEntry.swift` 保存模拟播放队列快照。换队列前归档完整曲目顺序、来源标题、当前索引、播放进度及模式；恢复时先归档当前队列，再切换至历史队列并恢复播放。模拟应用本地保留最近 30 个历史队列，首次提供模拟历史供验收，预览不写持久化。
 - 迷你播放器跨 Tab 始终占位，滚动时不收起。`PlayerPresentationHost`、`PlayerPresentationCoordinator`、`PlayerJellySpringMath` 与 `PlayerMorphInertia`（60/120Hz `CADisplayLink`）驱动果冻弹簧连续形变及可中断下拉收回。展开和收起期间由覆盖层绘制共享封面与主歌名，竖屏和横屏分栏均上报展开页本地坐标。首次展开先按当前布局估算，再使用实测位置。播放队列、上一首、播放/暂停、下一首、进度、模式、收藏、音质与倍速统一调用 `PlaybackStore`。
 - 形变覆盖层将迷你播放器量测转换为自己的本地坐标。收起使用临界阻尼并逐步消除靠近迷你条时的额外底边位移，到达落点即交接给迷你播放器。播放器宿主分开量测窗口安全区与全窗口覆盖层，`PlayerTopChrome` 将顶部把手贴近安全区下缘并向下扩展触控热区。展开页优先接收顶部下拉手势，收起手势挂载在固定窗口覆盖层，系统取消手势后交由弹簧收尾。
 - 播放器横滑切歌按播放状态的切歌版本接收新标题，竖屏画廊退出时先收回侧封，再切换中央封面或歌词页。歌词列表按当前曲目隔离滚动状态，手动滚动时从视口内的歌词行选取距中线最近的一行用于跳播。

@@ -4,6 +4,7 @@ struct CompactTrackRow: View {
     let track: TrackSummary
     let queue: [TrackSummary]
     var selection: Binding<Bool>? = nil
+    var queueTitle: String? = nil
     @Environment(PlaybackStore.self) private var playback
 
     private var isCurrent: Bool { playback.currentTrack?.id == track.id }
@@ -14,7 +15,7 @@ struct CompactTrackRow: View {
                 if let selection {
                     selection.wrappedValue.toggle()
                 } else {
-                    playback.play(track, queue: queue)
+                    playback.play(track, queue: queue, queueTitle: queueTitle)
                 }
             } label: {
                 HStack(spacing: 10) {
@@ -61,7 +62,7 @@ struct CompactTrackRow: View {
 
             if selection == nil {
                 TrackFavoriteButton(track: track)
-                TrackRowMenu(track: track, queue: queue, symbol: "ellipsis.vertical")
+                TrackRowMenu(track: track, queue: queue, symbol: "ellipsis.vertical", queueTitle: queueTitle)
             }
         }
     }

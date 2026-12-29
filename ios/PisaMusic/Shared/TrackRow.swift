@@ -5,12 +5,13 @@ struct TrackRow: View {
     let queue: [TrackSummary]
     var showsFavorite = false
     var showsAlbum = true
+    var queueTitle: String? = nil
     @Environment(PlaybackStore.self) private var playback
 
     var body: some View {
         HStack(spacing: 8) {
             Button {
-                playback.play(track, queue: queue)
+                playback.play(track, queue: queue, queueTitle: queueTitle)
             } label: {
                 HStack(spacing: 11) {
                     MusicArtworkView(asset: track.artwork, cornerRadius: 12)
@@ -39,7 +40,7 @@ struct TrackRow: View {
             if showsFavorite {
                 TrackFavoriteButton(track: track)
             }
-            TrackRowMenu(track: track, queue: queue)
+            TrackRowMenu(track: track, queue: queue, queueTitle: queueTitle)
         }
         .padding(.vertical, 3)
     }
@@ -69,11 +70,12 @@ struct TrackRowMenu: View {
     let track: TrackSummary
     let queue: [TrackSummary]
     var symbol = "ellipsis"
+    var queueTitle: String? = nil
     @Environment(PlaybackStore.self) private var playback
 
     var body: some View {
         Menu {
-            Button { playback.play(track, queue: queue) } label: {
+            Button { playback.play(track, queue: queue, queueTitle: queueTitle) } label: {
                 Label { Text("播放") } icon: { PisaIcon.image(for: "play.fill") }
             }
             Button { playback.enqueueNext(track) } label: {

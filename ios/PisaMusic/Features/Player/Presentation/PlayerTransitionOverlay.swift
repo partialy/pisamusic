@@ -29,7 +29,8 @@ struct PlayerTransitionOverlay: View {
             let morphActive = presentation.isMorphing || presentation.isDragging || presentation.isSpringRunning || progress < 0.999
             let palette = CoverColorExtractor.palette(for: playback.currentTrack?.artwork ?? "DefaultTrackCover")
             let wide = PlayerTargetGeometry.usesWideLayout(in: destination.size, dynamicType: dynamicTypeSize)
-            let layout: PlayerTargetGeometry.Layout = wide ? .wide(lyricsExpanded: lyricsExpanded) : (lyricsExpanded ? .lyrics : .cover)
+            let panelExpanded = lyricsExpanded || presentation.isQueuePanelPresented
+            let layout: PlayerTargetGeometry.Layout = wide ? .wide(panelExpanded: panelExpanded) : (panelExpanded ? .compactPanel : .cover)
             let target = PlayerTargetGeometry.estimated(
                 in: destination,
                 safeArea: safeArea,
@@ -208,6 +209,7 @@ struct PlayerTransitionOverlay: View {
                     || presentation.isLyricsScrolling
                     || presentation.isGalleryDragging
                     || presentation.isTitleSwiping
+                    || (presentation.isQueuePanelPresented && presentation.queueInteractionFrame?.contains(value.startLocation) == true)
                 if !presentation.isDragging {
                     // 展开/回弹/收起途中随时按下即可冻结并接管。
                     if presentation.isSpringRunning || presentation.isMorphing {

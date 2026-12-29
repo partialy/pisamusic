@@ -4,10 +4,12 @@ import UIKit
 /// 竖屏歌词态舞台：顶部紧凑小封面 + 歌名歌手 + 更多（支持共享飞行过渡与形变锚点上报）。
 struct AppleLyricsStageView: View {
     let track: TrackSummary?
-    let currentTime: TimeInterval
+    @Environment(PlaybackStore.self) private var playback
     @Binding var showTranslation: Bool
     @Binding var showRomanization: Bool
     let isPureLyricsMode: Bool
+    let queueExpanded: Bool
+    @Binding var queueTab: PlaybackQueueTab
     let bottomPanelHeight: CGFloat
     var lyricsBodyAlpha: Double = 1.0
     var moreButtonAlpha: Double = 1.0
@@ -16,7 +18,7 @@ struct AppleLyricsStageView: View {
     var onSmallCoverFrame: ((CGRect) -> Void)? = nil
     var onHeaderTitleFrame: ((CGRect) -> Void)? = nil
     var onDoubleTapCover: () -> Void
-    var onMore: () -> Void
+    var onMore: (PlayerMoreAction) -> Void
     var onUserInteraction: () -> Void
     var onRestoreFromPure: () -> Void
     var onScrollStateChanged: (Bool) -> Void
@@ -29,30 +31,39 @@ struct AppleLyricsStageView: View {
                 .padding(.top, 4)
                 .padding(.bottom, 10)
 
-            ZStack {
-                AppleLyricsListView(
-                    lyrics: track?.lyrics ?? [],
-                    currentTime: currentTime,
-                    showTranslation: $showTranslation,
-                    showRomanization: $showRomanization,
-                    bottomPadding: isPureLyricsMode ? 0 : bottomPanelHeight,
-                    isPureLyricsMode: isPureLyricsMode,
-                    onUserInteraction: onUserInteraction,
-                    onScrollStateChanged: onScrollStateChanged,
-                    onSeek: onSeek
-                )
-                .id(track?.id)
-                .opacity(lyricsBodyAlpha)
+            if queueExpanded {
+                PlaybackQueuePanel(selection: $queueTab)
+                    .padding(.horizontal, 6)
+                    .padding(.bottom, bottomPanelHeight + 8)
+                    .opacity(lyricsBodyAlpha)
+            } else {
+                ZStack {
+                    TimelineView(.periodic(from: .now, by: 0.25)) { context in
+                        AppleLyricsListView(
+                            lyrics: track?.lyrics ?? [],
+                            currentTime: playback.position(at: context.date),
+                            showTranslation: $showTranslation,
+                            showRomanization: $showRomanization,
+                            bottomPadding: isPureLyricsMode ? 0 : bottomPanelHeight,
+                            isPureLyricsMode: isPureLyricsMode,
+                            onUserInteraction: onUserInteraction,
+                            onScrollStateChanged: onScrollStateChanged,
+                            onSeek: onSeek
+                        )
+                        .id(track?.id)
+                    }
+                    .opacity(lyricsBodyAlpha)
 
-                if isPureLyricsMode {
-                    VStack {
-                        Spacer()
-                        Color.clear
-                            .frame(height: max(180, bottomPanelHeight + 48))
-                            .contentShape(Rectangle())
-                            .onTapGesture {
-                                onRestoreFromPure()
-                            }
+                    if isPureLyricsMode {
+                        VStack {
+                            Spacer()
+                            Color.clear
+                                .frame(height: max(180, bottomPanelHeight + 48))
+                                .contentShape(Rectangle())
+                                .onTapGesture {
+                                    onRestoreFromPure()
+                                }
+                        }
                     }
                 }
             }
@@ -132,14 +143,7 @@ struct AppleLyricsStageView: View {
 
     @ViewBuilder
     private var matchedMoreButton: some View {
-        let base = Button(action: onMore) {
-            PisaIcon("ellipsis", size: 18, weight: .bold)
-                .foregroundStyle(.white)
-                .frame(width: 34, height: 34)
-                .nativeGlassSurface(in: Circle(), interactive: true, tint: .white.opacity(0.14))
-        }
-        .buttonStyle(PressScaleButtonStyle(pressedScale: 0.88))
-        .accessibilityLabel("更多操作")
+        let base = PlayerMoreMenu(showTranslation: showTranslation, onAction: onMore)
         if let stageNamespace {
             base.matchedGeometryEffect(id: "playerMoreButton", in: stageNamespace)
         } else {

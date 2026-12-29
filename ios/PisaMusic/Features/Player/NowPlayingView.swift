@@ -10,7 +10,7 @@ struct NowPlayingView: View {
     static let lyricsPreferenceKey = "pisa.player.lyricsExpanded"
 
     private enum Sheet: Hashable, Identifiable {
-        case queue, more, quality, tuning, sleepTimer, flowSettings
+        case quality, tuning, sleepTimer, flowSettings
 
         var id: Self { self }
     }
@@ -23,7 +23,6 @@ struct NowPlayingView: View {
     @Environment(PlaybackStore.self) private var playback
     @Environment(PlayerPresentationCoordinator.self) private var presentation
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Namespace private var playerStageNamespace
 
     @AppStorage(NowPlayingView.lyricsPreferenceKey) private var lyricsExpanded = false
@@ -42,10 +41,12 @@ struct NowPlayingView: View {
     @State private var toastTask: Task<Void, Never>? = nil
 
     @State private var activeSheet: Sheet?
-    @State private var pendingMoreAction: AppleMoreActionsSheet.ActionType?
+    @State private var queueTab: PlaybackQueueTab = .queue
 
     private var isMorphing: Bool { morphFrame != nil }
     private var activeTrack: TrackSummary? { playback.currentTrack }
+    private var queueExpanded: Bool { presentation.isQueuePanelPresented }
+    private var panelExpanded: Bool { lyricsExpanded || queueExpanded }
 
     var body: some View {
         let trackAsset = activeTrack?.artwork ?? "DefaultTrackCover"
@@ -65,33 +66,33 @@ struct NowPlayingView: View {
                         .opacity(morphFrame?.topChromeAlpha ?? 1.0)
 
                     if wide {
-                        let layout = PlayerTargetGeometry.Layout.wide(lyricsExpanded: lyricsExpanded)
-                        TimelineView(.periodic(from: .now, by: 0.25)) { context in
-                            AppleLandscapePlayerLayout(
-                                currentTime: playback.position(at: context.date),
-                                lyricsExpanded: $lyricsExpanded,
-                                remainingTimeMode: $remainingTimeMode,
-                                showTranslation: $showTranslation,
-                                showRomanization: $showRomanization,
-                                morphFrame: morphFrame,
-                                onCoverFrame: { rect, radius in
-                                    updateTargetGeometry(in: proxy.size, layout: layout, coverRect: rect, coverCornerRadius: radius)
-                                },
-                                onTitleFrame: { rect, fontSize in
-                                    updateTargetGeometry(in: proxy.size, layout: layout, titleRect: rect, titleFontSize: fontSize)
-                                },
-                                onTitleDragStateChanged: { presentation.isTitleSwiping = $0 },
-                                onSliderActiveChanged: { presentation.isSliderInteracting = $0 },
-                                onScrollStateChanged: { presentation.isLyricsScrolling = $0 },
-                                onMore: openMore,
-                                onOpenQuality: { activeSheet = .quality },
-                                onOpenTuning: { activeSheet = .tuning },
-                                onOpenListenTogether: { showToast("一起听房间将在后续版本开放") },
-                                onOpenSleepTimer: { activeSheet = .sleepTimer },
-                                onOpenQueue: { activeSheet = .queue },
-                                onSeek: { playback.seek(to: $0) }
-                            )
-                        }
+                        let layout = PlayerTargetGeometry.Layout.wide(panelExpanded: panelExpanded)
+                        AppleLandscapePlayerLayout(
+                            lyricsExpanded: lyricsExpanded,
+                            queueExpanded: queueExpanded,
+                            queueTab: $queueTab,
+                            remainingTimeMode: $remainingTimeMode,
+                            showTranslation: $showTranslation,
+                            showRomanization: $showRomanization,
+                            morphFrame: morphFrame,
+                            onCoverFrame: { rect, radius in
+                                updateTargetGeometry(in: proxy.size, layout: layout, coverRect: rect, coverCornerRadius: radius)
+                            },
+                            onTitleFrame: { rect, fontSize in
+                                updateTargetGeometry(in: proxy.size, layout: layout, titleRect: rect, titleFontSize: fontSize)
+                            },
+                            onTitleDragStateChanged: { presentation.isTitleSwiping = $0 },
+                            onSliderActiveChanged: { presentation.isSliderInteracting = $0 },
+                            onScrollStateChanged: { presentation.isLyricsScrolling = $0 },
+                            onMore: handleMoreAction,
+                            onOpenQuality: { activeSheet = .quality },
+                            onOpenTuning: { activeSheet = .tuning },
+                            onOpenListenTogether: { showToast("一起听房间将在后续版本开放") },
+                            onOpenSleepTimer: { activeSheet = .sleepTimer },
+                            onOpenQueue: toggleQueue,
+                            onToggleLyrics: toggleLyrics,
+                            onSeek: { playback.seek(to: $0) }
+                        )
                     } else {
                         portraitBody(availableSize: proxy.size)
                     }
@@ -114,6 +115,7 @@ struct NowPlayingView: View {
         .environment(\.colorScheme, .dark)
         .onChange(of: lyricsExpanded) { _, expanded in
             if expanded {
+                closeQueue()
                 galleryModeEnabled = false
                 gallerySideReveal = 0
                 schedulePureLyricsTimer()
@@ -136,7 +138,7 @@ struct NowPlayingView: View {
         .onAppear {
             galleryPreviewIndex = playback.currentIndex
             if galleryModeEnabled { gallerySideReveal = 1 }
-            if lyricsExpanded { schedulePureLyricsTimer() }
+            if lyricsExpanded && !queueExpanded { schedulePureLyricsTimer() }
         }
         .onDisappear {
             cancelPureLyricsTimer()
@@ -152,24 +154,6 @@ struct NowPlayingView: View {
         .sheet(item: $activeSheet, onDismiss: playerSheetDidDismiss) { sheet in
             Group {
                 switch sheet {
-                case .queue:
-                    primarySheet(PlaybackQueueView())
-                case .more:
-                    if let track = activeTrack {
-                        primarySheet(
-                            AppleMoreActionsSheet(
-                                track: track,
-                                isLiked: playback.isFavorite(track),
-                                qualityLabel: playback.selectedQuality.badgeText,
-                                sleepTimerMinutes: playback.sleepTimerMinutes,
-                                showTranslation: showTranslation,
-                                onAction: { action in
-                                    pendingMoreAction = action
-                                    activeSheet = nil
-                                }
-                            )
-                        )
-                    }
                 case .quality:
                     QualityPickerSheet()
                 case .tuning:
@@ -181,24 +165,6 @@ struct NowPlayingView: View {
                 }
             }
             .environment(playback)
-        }
-    }
-
-    @ViewBuilder
-    private func primarySheet<Content: View>(_ content: Content) -> some View {
-        let styled = content
-            .preferredColorScheme(.dark)
-            .presentationCornerRadius(34)
-            .presentationBackground(.thinMaterial)
-
-        if horizontalSizeClass == .regular {
-            styled
-                .presentationSizing(.page)
-                .presentationDetents([.large])
-        } else {
-            styled
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
         }
     }
 
@@ -246,45 +212,45 @@ struct NowPlayingView: View {
         return ZStack(alignment: .bottom) {
             // 竖屏主舞台：大封面/画廊 或 歌词态（共享 @Namespace 丝滑飞行，平板竖屏居中收敛）
             VStack(spacing: 0) {
-                if lyricsExpanded {
-                    TimelineView(.periodic(from: .now, by: 0.25)) { context in
-                        AppleLyricsStageView(
-                            track: activeTrack,
-                            currentTime: playback.position(at: context.date),
-                            showTranslation: $showTranslation,
-                            showRomanization: $showRomanization,
-                            isPureLyricsMode: isPureLyricsMode,
-                            bottomPanelHeight: bottomPanelHeight,
-                            lyricsBodyAlpha: morphFrame?.lyricsBodyAlpha ?? 1.0,
-                            moreButtonAlpha: morphFrame?.moreButtonAlpha ?? 1.0,
-                            hideHeaderIdentity: isMorphing,
-                            stageNamespace: playerStageNamespace,
-                            onSmallCoverFrame: { rect in
-                                updateTargetGeometry(in: availableSize, layout: .lyrics, coverRect: rect, coverCornerRadius: 14)
-                            },
-                            onHeaderTitleFrame: { rect in
-                                updateTargetGeometry(in: availableSize, layout: .lyrics, titleRect: rect, titleFontSize: 16.5)
-                            },
-                            onDoubleTapCover: {
-                                withAnimation(.spring(response: 0.48, dampingFraction: 0.84)) {
-                                    lyricsExpanded = false
-                                }
-                            },
-                            onMore: openMore,
-                            onUserInteraction: { schedulePureLyricsTimer() },
-                            onRestoreFromPure: {
-                                withAnimation(.easeOut(duration: 0.32)) {
-                                    isPureLyricsMode = false
-                                }
-                                schedulePureLyricsTimer()
-                            },
-                            onScrollStateChanged: { scrolling in
-                                presentation.isLyricsScrolling = scrolling
-                                if scrolling { cancelPureLyricsTimer() } else { schedulePureLyricsTimer() }
-                            },
-                            onSeek: { playback.seek(to: $0) }
-                        )
-                    }
+                if panelExpanded {
+                    AppleLyricsStageView(
+                        track: activeTrack,
+                        showTranslation: $showTranslation,
+                        showRomanization: $showRomanization,
+                        isPureLyricsMode: isPureLyricsMode,
+                        queueExpanded: queueExpanded,
+                        queueTab: $queueTab,
+                        bottomPanelHeight: bottomPanelHeight,
+                        lyricsBodyAlpha: morphFrame?.lyricsBodyAlpha ?? 1.0,
+                        moreButtonAlpha: morphFrame?.moreButtonAlpha ?? 1.0,
+                        hideHeaderIdentity: isMorphing,
+                        stageNamespace: playerStageNamespace,
+                        onSmallCoverFrame: { rect in
+                            updateTargetGeometry(in: availableSize, layout: .compactPanel, coverRect: rect, coverCornerRadius: 14)
+                        },
+                        onHeaderTitleFrame: { rect in
+                            updateTargetGeometry(in: availableSize, layout: .compactPanel, titleRect: rect, titleFontSize: 16.5)
+                        },
+                        onDoubleTapCover: {
+                            withAnimation(.spring(response: 0.48, dampingFraction: 0.84)) {
+                                closeQueue()
+                                lyricsExpanded = false
+                            }
+                        },
+                        onMore: handleMoreAction,
+                        onUserInteraction: { schedulePureLyricsTimer() },
+                        onRestoreFromPure: {
+                            withAnimation(.easeOut(duration: 0.32)) {
+                                isPureLyricsMode = false
+                            }
+                            schedulePureLyricsTimer()
+                        },
+                        onScrollStateChanged: { scrolling in
+                            presentation.isLyricsScrolling = scrolling
+                            if scrolling { cancelPureLyricsTimer() } else { schedulePureLyricsTimer() }
+                        },
+                        onSeek: { playback.seek(to: $0) }
+                    )
                     .frame(maxWidth: metrics.lyricsMaxWidth)
                     .frame(maxWidth: .infinity)
                     .transition(.opacity)
@@ -360,7 +326,8 @@ struct NowPlayingView: View {
                             onDragStateChanged: { presentation.isTitleSwiping = $0 },
                             onSwipeNext: { playback.playNext() },
                             onSwipePrevious: { playback.playPrevious() },
-                            onMore: openMore
+                            showTranslation: showTranslation,
+                            onMore: handleMoreAction
                         )
                         .frame(maxWidth: metrics.alignedWidth)
                         .padding(.horizontal, metrics.sideMargin)
@@ -378,6 +345,7 @@ struct NowPlayingView: View {
                 showGalleryButton: true,
                 galleryActive: galleryModeEnabled,
                 lyricsExpanded: lyricsExpanded,
+                queueExpanded: queueExpanded,
                 showUtilityRow: true,
                 progressBarAlpha: morphFrame?.progressBarAlpha ?? 1.0,
                 transportAlpha: morphFrame?.transportAlpha ?? 1.0,
@@ -395,21 +363,14 @@ struct NowPlayingView: View {
                         exitGallery()
                     } else {
                         withAnimation(.spring(response: 0.42, dampingFraction: 0.84)) {
+                            closeQueue()
                             lyricsExpanded = false
                             galleryModeEnabled = true
                         }
                     }
                 },
-                onToggleLyrics: {
-                    if galleryModeEnabled {
-                        exitGallery(expandLyrics: true)
-                    } else {
-                        withAnimation(.spring(response: 0.48, dampingFraction: 0.84)) {
-                            lyricsExpanded.toggle()
-                        }
-                    }
-                },
-                onOpenQueue: { activeSheet = .queue }
+                onToggleLyrics: toggleLyrics,
+                onOpenQueue: toggleQueue
             )
             .frame(maxWidth: metrics.alignedWidth)
             .padding(.horizontal, metrics.sideMargin)
@@ -421,6 +382,44 @@ struct NowPlayingView: View {
             .offset(y: (lyricsExpanded && isPureLyricsMode) ? bottomPanelHeight + 28 : 0)
             .opacity((lyricsExpanded && isPureLyricsMode) ? 0 : 1)
             .allowsHitTesting(!(lyricsExpanded && isPureLyricsMode))
+        }
+    }
+
+    private func toggleQueue() {
+        cancelPureLyricsTimer()
+        withAnimation(.spring(response: 0.48, dampingFraction: 0.84)) {
+            if queueExpanded {
+                closeQueue()
+            } else {
+                lyricsExpanded = false
+                isPureLyricsMode = false
+                galleryModeEnabled = false
+                gallerySideReveal = 0
+                queueTab = .queue
+                presentation.isQueuePanelPresented = true
+            }
+        }
+    }
+
+    private func closeQueue() {
+        if queueExpanded {
+            presentation.isQueuePanelPresented = false
+            presentation.queueInteractionFrame = nil
+        }
+    }
+
+    private func toggleLyrics() {
+        if galleryModeEnabled {
+            exitGallery(expandLyrics: true)
+        } else {
+            withAnimation(.spring(response: 0.48, dampingFraction: 0.84)) {
+                if queueExpanded {
+                    closeQueue()
+                    lyricsExpanded = true
+                } else {
+                    lyricsExpanded.toggle()
+                }
+            }
         }
     }
 
@@ -462,20 +461,12 @@ struct NowPlayingView: View {
         }
     }
 
-    private func openMore() {
-        guard activeTrack != nil else { return }
-        activeSheet = .more
-    }
-
     private func playerSheetDidDismiss() {
-        if let action = pendingMoreAction {
-            pendingMoreAction = nil
-            handleMoreAction(action)
-        }
         schedulePureLyricsTimer()
     }
 
-    private func handleMoreAction(_ action: AppleMoreActionsSheet.ActionType) {
+    private func handleMoreAction(_ action: PlayerMoreAction) {
+        cancelPureLyricsTimer()
         switch action {
         case .favorite:
             playback.toggleFavoriteCurrent()
@@ -498,25 +489,24 @@ struct NowPlayingView: View {
             if let t = activeTrack {
                 showToast("\(t.title) · \(t.album)")
             }
-        case .share:
-            showToast("分享链接已模拟复制")
         case .toggleTranslation:
             showTranslation.toggle()
         case .flowBackground:
             activeSheet = .flowSettings
         }
+        if activeSheet == nil { schedulePureLyricsTimer() }
     }
 
     private func schedulePureLyricsTimer() {
         cancelPureLyricsTimer()
-        guard lyricsExpanded, !isPureLyricsMode, !isMorphing,
+        guard lyricsExpanded, !queueExpanded, !isPureLyricsMode, !isMorphing,
               !presentation.isSliderInteracting, !presentation.isLyricsScrolling,
-              activeSheet == nil, pendingMoreAction == nil else {
+              activeSheet == nil else {
             return
         }
         pureLyricsTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(5))
-            guard !Task.isCancelled, lyricsExpanded, !isMorphing,
+            guard !Task.isCancelled, lyricsExpanded, !queueExpanded, !isMorphing,
                   !presentation.isSliderInteracting, !presentation.isLyricsScrolling, activeSheet == nil else {
                 return
             }
@@ -541,7 +531,7 @@ struct NowPlayingView: View {
     ) {
         guard !presentation.isDragging else { return }
         let wide = PlayerTargetGeometry.usesWideLayout(in: viewport, dynamicType: dynamicTypeSize)
-        let currentLayout: PlayerTargetGeometry.Layout = wide ? .wide(lyricsExpanded: lyricsExpanded) : (lyricsExpanded ? .lyrics : .cover)
+        let currentLayout: PlayerTargetGeometry.Layout = wide ? .wide(panelExpanded: panelExpanded) : (panelExpanded ? .compactPanel : .cover)
         guard layout == currentLayout else { return }
 
         let cached = presentation.targetGeometry

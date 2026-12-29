@@ -54,8 +54,8 @@ enum PlayerTopChrome {
 struct PlayerTargetGeometry: Equatable {
     enum Layout: Equatable {
         case cover
-        case lyrics
-        case wide(lyricsExpanded: Bool)
+        case compactPanel
+        case wide(panelExpanded: Bool)
     }
 
     let viewport: CGSize
@@ -90,12 +90,12 @@ struct PlayerTargetGeometry: Equatable {
         layout: Layout,
         bottomPanelHeight: CGFloat = 236
     ) -> PlayerTargetGeometry {
-        if case .wide(let lyricsExpanded) = layout {
+        if case .wide(let panelExpanded) = layout {
             let safeW = max(1, destination.width - safeArea.leading - safeArea.trailing)
             let bodyTop = destination.minY + safeArea.top + PlayerTopChrome.topPadding + PlayerTopChrome.rowHeight
             let bodyHeight = max(1, destination.maxY - bodyTop - safeArea.bottom - PlayerTopChrome.bottomPadding)
             let metrics = PlayerWideLayoutMetrics(size: CGSize(width: safeW, height: bodyHeight))
-            let columnsWidth = lyricsExpanded ? metrics.contentWidth : metrics.leftColumnWidth
+            let columnsWidth = panelExpanded ? metrics.contentWidth : metrics.leftColumnWidth
             let originX = destination.minX + safeArea.leading + (safeW - columnsWidth) * 0.5
             let coverY = bodyTop + metrics.stageTopInset
             let titleY = max(coverY + metrics.coverSize + metrics.minimumCoverGap,
@@ -127,7 +127,7 @@ struct PlayerTargetGeometry: Equatable {
         )
         let safeOriginX = destination.minX + safeArea.leading
 
-        if layout == .lyrics {
+        if layout == .compactPanel {
             let lyricsLeft = safeOriginX + (metrics.contentContainerWidth - metrics.lyricsMaxWidth) * 0.5
             let smallCover = CGRect(
                 x: lyricsLeft + 24,
