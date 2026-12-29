@@ -9,6 +9,7 @@ import { sanitizeArtistRefs } from "@/types/artist";
 
 type SongSource = AllSongSource;
 type SongInput = Record<string, unknown> | Partial<Song> | null | undefined;
+export type LocalLibrarySong = Song & { localFileKey?: string };
 
 const songSources: readonly SongSource[] = ALL_SONG_SOURCES;
 
@@ -75,6 +76,10 @@ export function normalizeSong(input: SongInput): Song {
 export function hasSongIdentity(input: SongInput) {
   const raw = (input ?? {}) as Record<string, unknown>;
   return Boolean(toStringValue(raw.id) && normalizeSource(raw.source));
+}
+
+export function normalizeLocalLibrarySong(input: SongInput & { localFileKey?: string }): LocalLibrarySong {
+  return { ...normalizeSong(input), localFileKey: input.localFileKey };
 }
 
 function normalizeSource(value: unknown): SongSource | "" {

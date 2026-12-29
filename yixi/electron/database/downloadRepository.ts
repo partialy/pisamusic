@@ -1,6 +1,8 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { PersistedDownloadTask, PersistedDownloadFile } from "./downloadTypes";
 
+export type DownloadSongOrigin = { source: string; songId: string };
+
 /** main 私有仓库；任务 JSON 是完整检查点，索引列只用于约束及排序。 */
 export class DownloadRepository {
   private readonly db: DatabaseSync;
@@ -14,6 +16,30 @@ export class DownloadRepository {
   }
   files(): PersistedDownloadFile[] {
     return (this.db.prepare("SELECT data_json FROM download_files ORDER BY rowid DESC").all() as { data_json: string }[]).map(row => JSON.parse(row.data_json));
+  }
+  completedFiles(origin?: DownloadSongOrigin) {
+    const ignoreCase = origin?.source === "kg" || origin?.source === "kg-lite";
+    const filter = origin
+      ? `AND lower(json_extract(f.data_json, '$.source')) IN (?, ?) AND ${ignoreCase ? "lower(json_extract(f.data_json, '$.songId')) = lower(?)" : "json_extract(f.data_json, '$.songId') = ?"}`
+      : "";
+    const args = origin ? [origin.source, origin.source === "kg-lite" ? "kgl" : origin.source, origin.songId] : [];
+    const rows = this.db.prepare(`SELECT f.data_json,
+      json_extract(t.data_json, '$.candidateIdentity') AS candidate_identity,
+      json_extract(t.data_json, '$.candidateSize') AS candidate_size,
+      json_extract(t.data_json, '$.downloadResolution.actualSource') AS actual_source,
+      json_extract(t.data_json, '$.downloadResolution.actualQualityKey') AS actual_quality_key
+      FROM download_files f JOIN download_tasks t ON f.task_id = t.task_id
+      WHERE t.status = 'completed' ${filter} ORDER BY f.rowid DESC`).all(...args) as {
+        data_json: string; candidate_identity?: string; candidate_size?: number;
+        actual_source?: string; actual_quality_key?: string;
+      }[];
+    return rows.map(row => ({
+      file: JSON.parse(row.data_json) as PersistedDownloadFile,
+      identity: row.candidate_identity || undefined,
+      size: row.candidate_size || undefined,
+      actualSource: row.actual_source || undefined,
+      actualQualityKey: row.actual_quality_key || undefined,
+    }));
   }
   file(id: string): PersistedDownloadFile | null { return this.files().find(file => file.fileId === id) ?? null; }
   save(task: PersistedDownloadTask) {

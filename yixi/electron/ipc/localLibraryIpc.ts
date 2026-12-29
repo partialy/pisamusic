@@ -1,4 +1,5 @@
 import { ipcMain } from "electron";
+import { listLocalPlaybackKeys } from "../localLibrary/localPlaybackLibrary";
 import {
   getOnlineLyricMatch, listLocalLyricMatchKeys, removeLocalLyricMatch, removeOnlineLyricMatch,
   saveLocalLyricMatch, saveOnlineLyricMatch,
@@ -36,6 +37,7 @@ export function setupLocalLibraryIpc() {
   ipcMain.handle("library:local:songs:list", () => {
     return listLocalSongs();
   });
+  ipcMain.handle("library:local:playback-keys", () => listLocalPlaybackKeys());
 
   ipcMain.handle("library:local:scan-status", () => {
     return getLocalLibraryScanStatus();

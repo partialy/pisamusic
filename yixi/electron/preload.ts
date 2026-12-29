@@ -147,6 +147,8 @@ const desktopLyricIpc = {
     ipcRenderer.send("player:release-local-file", cloneIpcPayload(song)),
   commitLocalPlayback: (song: { id: string; source: string; url?: string }) =>
     ipcRenderer.invoke("player:commit-local-file", cloneIpcPayload(song)),
+  reportLocalPlaybackFailure: (song: { id: string; source: string; url?: string }) =>
+    ipcRenderer.invoke("player:report-local-file-failure", cloneIpcPayload(song)),
   isPlaying: (isPlaying: boolean) => ipcRenderer.send("player:set-playing", isPlaying),
   updateTime: (time: number) => ipcRenderer.send("player:update-time", time),
   setLyrics: (lyric: { type: "krc" | "lrc"; data: string }) =>
@@ -319,6 +321,7 @@ const libraryIpc = {
   saveOnlineLyricMatch: (input: import("../src/types/localLyricMatch").SaveOnlineLyricMatchPayload) => ipcRenderer.invoke("library:online:lyric-match:save", cloneIpcPayload(input)),
   removeOnlineLyricMatch: (input: import("../src/types/localLyricMatch").OnlineLyricTarget) => ipcRenderer.invoke("library:online:lyric-match:remove", cloneIpcPayload(input)),
   listLocalSongs: () => ipcRenderer.invoke("library:local:songs:list"),
+  listLocalPlaybackKeys: () => ipcRenderer.invoke("library:local:playback-keys"),
   getLocalLibraryScanStatus: () => ipcRenderer.invoke("library:local:scan-status"),
   refreshLocalLibrary: () => ipcRenderer.invoke("library:local:refresh"),
   getLocalSongCover: (filePath: string) => ipcRenderer.invoke("library:local:cover", filePath),
