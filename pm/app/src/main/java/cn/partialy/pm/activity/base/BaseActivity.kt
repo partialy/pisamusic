@@ -15,6 +15,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -37,6 +38,7 @@ import cn.partialy.pm.ui.home.MainStartupCoordinator.Companion.lockedMessage
 import cn.partialy.pm.ui.home.MiniPlayerPageTransition
 import cn.partialy.pm.ui.home.StartupAgreementPrefs
 import cn.partialy.pm.ui.insets.PmImeActions
+import cn.partialy.pm.ui.navigation.PmSecondaryPageFragment
 import cn.partialy.pm.ui.player.PlayerBehindScaleCoordinator
 import cn.partialy.pm.ui.player.PlayerOverlayFragment
 import java.lang.ref.WeakReference
@@ -115,6 +117,20 @@ open class BaseActivity : AppCompatActivity() {
         activityDrawer = shell
         setContentView(shell)
         shell.enter(animate = savedInstanceState == null, onEntered = onDrawerEntered)
+    }
+
+    protected fun setSecondaryPageContentView(savedInstanceState: Bundle?, createPage: () -> Fragment) {
+        val container = FrameLayout(this).apply { id = R.id.secondaryActivityFragmentContainer }
+        setDrawerContentView(container, savedInstanceState)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                val page = supportFragmentManager.findFragmentById(container.id) as? PmSecondaryPageFragment
+                if (page?.onSecondaryBackPressed() != true) finish()
+            }
+        })
+        if (supportFragmentManager.findFragmentById(container.id) == null) {
+            supportFragmentManager.beginTransaction().replace(container.id, createPage()).commitNow()
+        }
     }
 
     internal fun bindMiniPlayerPage(
