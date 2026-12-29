@@ -9,12 +9,15 @@ struct MusicCollectionView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var state = CollectionDetailState()
     @State private var scrollOffset: CGFloat = 0
+    @State private var heroTopInset: CGFloat = 0
     @FocusState private var searchFocused: Bool
 
     private var isPlaylist: Bool {
         if case .playlist = detail.summary.reference { return true }
         return false
     }
+
+    private var usesImmersiveHero: Bool { sizeClass == .compact }
 
     private var tracks: [TrackSummary] { state.visibleTracks(in: detail.tracks) }
     private var animation: Animation? { reduceMotion ? nil : .snappy(duration: 0.28) }
@@ -24,20 +27,50 @@ struct MusicCollectionView: View {
             let width = min(geometry.size.width, 680)
             let wide = geometry.size.width >= 600 && geometry.size.width > geometry.size.height
             let maxHeroHeight = wide ? max(180, geometry.size.height * 0.40) : 340
-            let heroHeight = min(maxHeroHeight, max(200, width * 0.87))
+            let totalHeroHeight = min(maxHeroHeight, max(200, width * 0.87))
+            let heroHeight = usesImmersiveHero ? max(120, totalHeroHeight - heroTopInset) : totalHeroHeight
+            let immersiveChrome = usesImmersiveHero && !state.isSearching && scrollOffset < max(0, heroHeight - 12)
             let titleWidth = min(160, max(76, (geometry.size.width - 530) / 2))
 
             ScrollViewReader { reader in
                 collectionScroll(width: width, heroHeight: heroHeight, reader: reader)
+                    .background(alignment: .top) {
+                        if usesImmersiveHero && !state.isSearching {
+                            immersiveBackdrop(totalHeight: totalHeroHeight, viewportHeight: geometry.size.height)
+                        }
+                    }
+                    .scrollEdgeEffectHidden(immersiveChrome, for: .top)
                     .toolbar { collectionToolbar(heroHeight: heroHeight, titleWidth: titleWidth, reader: reader) }
+                    .toolbarBackground(immersiveChrome ? Color.clear : PisaTheme.canvas, for: .navigationBar)
+                    .toolbarBackground(.visible, for: .navigationBar)
+                    .toolbarColorScheme(immersiveChrome ? .dark : nil, for: .navigationBar)
+                    .tint(immersiveChrome ? .white : PisaTheme.text)
             }
         }
         .background(PisaTheme.canvas)
         .foregroundStyle(PisaTheme.text)
         .navigationTitle(sizeClass == .regular ? "" : detail.summary.title)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(PisaTheme.canvas, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
+    }
+
+    private func immersiveBackdrop(totalHeight: CGFloat, viewportHeight: CGFloat) -> some View {
+        // 背景独立扩展到完整顶端，滚动列表仍保留导航安全区，吸顶操作栏因此不会被遮挡。
+        GeometryReader { full in
+            CollectionHeroArtwork(
+                artwork: detail.summary.artwork, height: totalHeight,
+                scrollOffset: scrollOffset, immersive: true
+            )
+            .offset(y: -scrollOffset)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .clipped()
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                max(0, proxy.size.height - viewportHeight)
+            } action: { inset in
+                heroTopInset = inset
+            }
+        }
+        .ignoresSafeArea(.container, edges: .top)
+        .allowsHitTesting(false)
     }
 
     private func collectionScroll(width: CGFloat, heroHeight: CGFloat, reader: ScrollViewProxy) -> some View {
@@ -74,6 +107,7 @@ struct MusicCollectionView: View {
             if !state.isSearching {
                 CollectionDetailHeader(
                     summary: detail.summary, artworkHeight: heroHeight, scrollOffset: scrollOffset,
+                    usesArtworkBackdrop: usesImmersiveHero,
                     isCollectible: isPlaylist, isCollected: favorites.contains(detail.summary),
                     canPlay: !visibleTracks.isEmpty, onPlay: { play(visibleTracks) }, onCollect: toggleCollection
                 )

@@ -4,13 +4,12 @@ struct CollectionDetailHeader: View {
     let summary: MusicCollectionSummary
     let artworkHeight: CGFloat
     let scrollOffset: CGFloat
+    var usesArtworkBackdrop = false
     let isCollectible: Bool
     let isCollected: Bool
     let canPlay: Bool
     let onPlay: () -> Void
     let onCollect: () -> Void
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -30,26 +29,19 @@ struct CollectionDetailHeader: View {
             .padding(.horizontal, 16)
             .padding(.top, 12)
             .padding(.bottom, 10)
+            .background(PisaTheme.canvas)
         }
     }
 
     private var hero: some View {
-        GeometryReader { proxy in
-            Image(summary.artwork)
-                .resizable()
-                .scaledToFill()
-                .frame(width: proxy.size.width, height: proxy.size.height + 64)
-                .offset(y: -32 + (reduceMotion ? 0 : min(32, max(0, scrollOffset * 0.12))))
-                .clipped()
-        }
-        .frame(height: artworkHeight)
-        .overlay {
-            LinearGradient(
-                stops: [.init(color: .black.opacity(0.27), location: 0),
-                        .init(color: .clear, location: 0.40),
-                        .init(color: .black.opacity(0.76), location: 1)],
-                startPoint: .top, endPoint: .bottom
-            )
+        Group {
+            if usesArtworkBackdrop {
+                Color.clear.frame(height: artworkHeight)
+            } else {
+                CollectionHeroArtwork(
+                    artwork: summary.artwork, height: artworkHeight, scrollOffset: scrollOffset
+                )
+            }
         }
         .overlay(alignment: .bottomLeading) {
             Text(summary.title)
@@ -91,5 +83,37 @@ struct CollectionDetailHeader: View {
             .buttonStyle(PressScaleButtonStyle(pressedScale: 0.96))
             .sensoryFeedback(.selection, trigger: isCollected)
         }
+    }
+}
+
+// 封面可作为普通页头，也可独立绘制在紧凑窗口的导航栏和状态栏下方。
+struct CollectionHeroArtwork: View {
+    let artwork: String
+    let height: CGFloat
+    let scrollOffset: CGFloat
+    var immersive = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        GeometryReader { proxy in
+            Image(artwork)
+                .resizable()
+                .scaledToFill()
+                .frame(width: proxy.size.width, height: proxy.size.height + 64)
+                .offset(y: -32 + (reduceMotion ? 0 : min(32, max(0, scrollOffset * 0.12))))
+                .clipped()
+        }
+        .frame(height: height)
+        .overlay {
+            LinearGradient(
+                stops: [.init(color: .black.opacity(immersive ? 0.52 : 0.27), location: 0),
+                        .init(color: .clear, location: 0.40),
+                        .init(color: .black.opacity(0.76), location: 1)],
+                startPoint: .top, endPoint: .bottom
+            )
+        }
+        .clipped()
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
     }
 }

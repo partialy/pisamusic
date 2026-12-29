@@ -16,7 +16,7 @@ struct PlayerPresentationHost<Content: View>: View {
     var body: some View {
         ZStack {
             content()
-                .padding(.top, isPhoneLayoutPreview ? PhoneLayoutPreview.safeArea.top : 0)
+                .safeAreaPadding(.top, isPhoneLayoutPreview ? PhoneLayoutPreview.safeArea.top : 0)
                 .safeAreaPadding(.bottom, isPhoneLayoutPreview ? PhoneLayoutPreview.safeArea.bottom : 0)
                 .allowsHitTesting(!presentation.isActive)
                 .accessibilityHidden(presentation.isActive)
