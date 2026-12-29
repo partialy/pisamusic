@@ -8,8 +8,13 @@
 - 「联系作者 / 消息」（`ImConversationListActivity`）大屏横屏采用微信式单 Activity 一体左右双栏（`layout-w720dp-h500dp-land/activity_im_conversations.xml`，左 `36%` 会话列表 + `1dp` 分割线 + 右 `64%` 内嵌 `ui/im/ImChatFragment.kt` 与空态占位，不依赖系统 Activity Embedding 分屏，彻底消除多窗口闪屏与占位竞态）：左栏支持选中态高亮、作者端搜索与内联切换「历史归档会话」，普通用户首屏自动在右栏展开官方聊天；从顶部横幅或系统通知直达 `ImChatActivity` 时以右侧 `430dp` 抽屉壳托管同一份 `ImChatFragment`（手机/竖屏全屏托管）。`PmActivityEmbedding` 全站统一登记 `alwaysExpand`。启动页、主宿主、横屏播放器、扫码、图片编辑器、全屏内嵌网页、服务拦截与 NFC 中转保持全屏或系统原生行为。
 - `SubSettingsActivity`、`SettingsActivity`、`LoginActivity` 默认 `openAsDrawer=true`，其余直接继承 `BaseActivity` 的抽屉页在 `onCreate` 调 `setDrawerContentView`，子类自定义关闭转场覆写 `applyFinishTransition()` 而不覆写 `finish()`，避免打断 `PmActivityDrawer` 300ms 退场动画。
 - `ui/adaptive/PmActivityDrawer.kt` 复用 `SideSheetSwipeContainer`，支持点遮罩、右滑及原页面返回按钮关闭，保留页面内可横滑控件的手势。通过 Insets 避让右侧系统区域。窗口切换使用静止动画，全屏遮罩原地从透明线性淡入到目标浓度，关闭时线性淡回透明，只有抽屉内容水平移动。打开和关闭时，遮罩淡入淡出与抽屉滑动各使用 300ms 线性动画。关闭系统过渡动画或 Animator 时，抽屉直接显示和关闭。
-- 歌单/收藏页内搜索统一复用 `ui/search/HostSearchOverlayController` + `layout_host_search_overlay.xml`，在 `PlaylistDetailActivity`、`WyPlaylistDetailActivity`、`MusicServicePlaylistDetailActivity`、`LocalPlaylistDetailActivity`、`LovedSongsPlaylistActivity`、`ThirdPartyFavoritesActivity` 6 个宿主内以覆盖层方式呈现（`elevation=10dp` 位于顶栏之上、`miniPlayerHost` `elevation=12dp` 之下，直接复用宿主迷你播放器），支持 320ms 进入 / 280ms 退出 `PathInterpolator(0.22f, 1f, 0.36f, 1f)` 纵深视差过渡、状态栏图标色自动切换还原与返回键优先收起。`LocalMusicActivity` 本地 ↔ 云盘主 Tab 切换采用 300ms 双向错层滑入淡出与二级 Tab/工具条 260ms 柔和入场。`FavoritePlaylistsActivity` 清理残留经典模式分支，保留焕新页内内联搜索与来源筛选。
+- 歌单和三方红心收藏详情共用 `ui/search/HostSearchOverlayController` 与 `layout_host_search_overlay.xml`。搜索层位于顶栏之上、迷你播放器之下，使用 320ms 进入、280ms 退出的纵深视差转场，随搜索状态更新状态栏图标色。我的音乐本地与云盘主 Tab 切换采用 300ms 双向错层滑入淡出，二级 Tab 与工具条采用 260ms 入场。歌单收藏保留页内搜索与来源筛选。
 - 全局搜索空关键词入口与云盘搜索在抽屉入场完成后自动弹键盘，关闭抽屉时同步收起已聚焦输入框的键盘。全局搜索带关键词启动继续直接执行搜索。云盘投稿和投稿记录继续使用同一个 ActivityResultLauncher 接收结果，提交变更后刷新云盘列表。大屏验收覆盖遮罩关闭、右滑、搜索结果打开歌单及返回原抽屉，并对照竖屏的原全屏入口。
+
+## 二级页面导航
+
+- 非抽屉布局从主宿主打开歌手主页、专辑详情或三方红心收藏时，通过 `MainSecondaryPageNavigator` 入栈，复用共享迷你播放器与底部内容边距。歌手主页、专辑详情互相跳转时保留上层页面的浏览状态。返回键优先收起行内搜索或搜索覆盖层。
+- 大屏抽屉和非主宿主入口通过原 Activity 承载相同页面。打开全屏播放器后进入歌手主页也走原 Activity，返回时回到当前播放器。K、Y、QQ 的红心收藏共用 `ThirdPartyFavoritesFragment`，保留各来源登录检查、缓存、刷新和批量操作入口。
 
 ## 大屏布局
 
