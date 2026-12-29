@@ -38,6 +38,7 @@ data class SongListItemOptions(
     val showKuwoMusicServiceLabel: Boolean = false,
     val localPresentation: Boolean = false,
     val localBadges: LocalTrackBadges? = null,
+    val bindCover: Boolean = true,
 )
 
 /** 歌曲行的操作回调；未提供的回调会移除对应 View 的旧监听。 */
@@ -123,10 +124,10 @@ class SongListItemBinder(private val binding: ItemSongListBinding) {
             PmLocalBadgeBinder.bindGrade(localGradeTag, options.localBadges?.grade)
             PmLocalBadgeBinder.bindLyric(localLyricTag, options.localBadges?.hasLyrics == true)
         }
-        if (song.type == SongType.LOCAL && !options.localPresentation) {
+        if (options.bindCover && song.type == SongType.LOCAL && !options.localPresentation) {
             val fallback = song.embeddedCoverArt ?: SongCoverUrl.getRawRemoteCover(song.coverUrl).takeIf { it.isNotEmpty() }
             LocalCoverViewBinding.bind(coverImageView, song.id, fallback)
-        } else {
+        } else if (options.bindCover) {
             LocalCoverViewBinding.clear(coverImageView)
             coverImageView.load(SongCoverUrl.getSongCoverData(song, SongCoverUrl.SIZE_SMALL)) {
                 if (MusicSourceRuntime.isLocalMode()) networkCachePolicy(CachePolicy.DISABLED)

@@ -168,26 +168,11 @@ internal class MiniPlayerSettingsPreviewController(
         }
 
         if (song != null) {
-            if (song.type == SongType.LOCAL && song.embeddedCoverArt?.isNotEmpty() != true) {
-                activity.lifecycleScope.launch {
-                    val bytes = withContext(Dispatchers.IO) {
-                        AudioEmbeddedArtReader.readEmbeddedCoverBytes(activity, song.id)
-                    }
-                    if (released) return@launch
-                    preview.miniPlayerCover.load(song.embeddedCoverArt ?: bytes) {
-                        placeholder(R.drawable.default_music_cover)
-                        error(R.drawable.default_music_cover)
-                        fallback(R.drawable.default_music_cover)
-                        listener(onSuccess = { _, res -> extractPalette(res.drawable) })
-                    }
-                }
-            } else {
-                preview.miniPlayerCover.load(SongCoverUrl.getSongCoverData(song, SongCoverUrl.SIZE_SMALL)) {
-                    placeholder(R.drawable.default_music_cover)
-                    error(R.drawable.default_music_cover)
-                    fallback(R.drawable.default_music_cover)
-                    listener(onSuccess = { _, res -> extractPalette(res.drawable) })
-                }
+            preview.miniPlayerCover.load(SongCoverUrl.getSongCoverData(song, SongCoverUrl.SIZE_SMALL)) {
+                placeholder(R.drawable.default_music_cover)
+                error(R.drawable.default_music_cover)
+                fallback(R.drawable.default_music_cover)
+                listener(onSuccess = { _, res -> extractPalette(res.drawable) })
             }
         } else {
             preview.miniPlayerCover.setImageResource(R.drawable.default_music_cover)

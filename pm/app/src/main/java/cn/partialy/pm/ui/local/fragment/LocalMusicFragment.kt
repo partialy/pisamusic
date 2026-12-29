@@ -34,6 +34,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import androidx.recyclerview.widget.SimpleItemAnimator
 import androidx.viewpager2.widget.ViewPager2
 import cn.partialy.pm.R
 import cn.partialy.pm.ReleaseFeatures
@@ -94,6 +95,7 @@ import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.navigation.ARG_HOSTED_IN_MAIN_SECONDARY
 import cn.partialy.pm.ui.navigation.PmSecondaryPageFragment
 import cn.partialy.pm.ui.navigation.PmSecondaryPageHost
+import cn.partialy.pm.ui.navigation.SecondaryEnterTransitionDeferrer
 import cn.partialy.pm.ui.navigation.findSecondaryPageHost
 import cn.partialy.pm.ui.playlistdetail.BatchLongPressGuard
 import cn.partialy.pm.ui.widget.PmAnimatedTextTabs
@@ -185,6 +187,19 @@ class LocalMusicFragment : Fragment(), PmSecondaryPageFragment {
     private var pendingPositionPage: String? = null
     private val batchGuard = BatchLongPressGuard()
     private var reauthorizeKey: String? = null
+    private val enterTransitionDeferrer = SecondaryEnterTransitionDeferrer()
+    private var hasFinishedInitialEnter: Boolean = false
+    private var pendingDownloadsRefresh: Boolean = false
+    private var cloudPagerMounted: Boolean = false
+    private var cloudPlaybackObserved: Boolean = false
+    private var isSecondaryForeground: Boolean = false
+    private var cloudStateJob: Job? = null
+
+    override val enterTransitionPostponeTimeoutMs: Long
+        get() = enterTransitionDeferrer.postponeTimeoutMs(hostedInMain)
+
+    override val isSecondaryEnterContentReady: Boolean
+        get() = enterTransitionDeferrer.isContentReady
 
     private enum class OverlayPage { NONE, UPLOAD_QUEUE, CLOUD_BATCH }
 
@@ -302,9 +317,16 @@ class LocalMusicFragment : Fragment(), PmSecondaryPageFragment {
         lastAllRows = null
         lastGroupLibrary = null
         lastRefreshing = emptySet()
+        hasFinishedInitialEnter = !hostedInMain || savedInstanceState != null
+        pendingDownloadsRefresh = false
+        cloudPagerMounted = false
+        cloudPlaybackObserved = false
+        isSecondaryForeground = false
+        cloudStateJob = null
 
         val sharedMini = useSharedMiniPlayer
         sorting = LibrarySortController(hostActivity)
+        if (savedInstanceState == null) model.usePreparedFirstPage()
         layerAnimator = LocalMusicLayerAnimator(
             context = hostActivity,
             bindingProvider = { _binding },
@@ -326,7 +348,6 @@ class LocalMusicFragment : Fragment(), PmSecondaryPageFragment {
         detailSearchMotion = PmSearchExpandController(binding.detailSearchBarLayout)
         viewLifecycleOwner.observeSongListPlaybackState(musicController, songs!!)
         viewLifecycleOwner.observeSongListPlaybackState(musicController, allSongs!!)
-        cloudControllers.forEach { viewLifecycleOwner.observeSongListPlaybackState(musicController, it.playbackTarget) }
 
         if (sharedMini) {
             binding.miniPlayerHost.isVisible = false
@@ -379,6 +400,9 @@ class LocalMusicFragment : Fragment(), PmSecondaryPageFragment {
 
         installControls()
         renderPage()
+        if (hostedInMain && !model.cloud && model.localTab == LocalMusicTab.ALL && model.hasFirstPageReady) {
+            enterTransitionDeferrer.markContentReady(this, secondaryHost)
+        }
         if (isDetailActive) {
             layerAnimator?.transitionDetailLayer(show = true, animate = false)
         }
@@ -397,7 +421,14 @@ class LocalMusicFragment : Fragment(), PmSecondaryPageFragment {
                             model.groupKey = null
                             layerAnimator?.transitionDetailLayer(show = false, animate = false)
                         }
-                        renderPage()
+                        enterTransitionDeferrer.runOrDeferLatest(
+                            key = "library",
+                            fragment = this@LocalMusicFragment,
+                            host = secondaryHost,
+                            markReady = model.groupsReady,
+                        ) {
+                            if (_binding != null) renderPage()
+                        }
                     }
                 }
                 launch {
@@ -409,15 +440,69 @@ class LocalMusicFragment : Fragment(), PmSecondaryPageFragment {
                             sortCtrl.current = sort
                             if (model.sort != sort) {
                                 model.sort = sort
-                                renderPage()
+                                enterTransitionDeferrer.runOrDeferLatest(
+                                    key = "sort",
+                                    fragment = this@LocalMusicFragment,
+                                    host = secondaryHost,
+                                    markReady = false,
+                                ) {
+                                    if (_binding != null) renderPage()
+                                }
                             }
                         }
                     }
                 }
-                launch { model.badges.collect { showList() } }
-                launch { model.allPage.collect { showList() } }
-                launch { model.total.collect { renderTabs(); updateEmptyAndLoading() } }
-                launch { model.loading.collect { updateEmptyAndLoading() } }
+                launch {
+                    model.badges.collect {
+                        enterTransitionDeferrer.runOrDeferLatest(
+                            key = "badges",
+                            fragment = this@LocalMusicFragment,
+                            host = secondaryHost,
+                            markReady = false,
+                        ) {
+                            if (_binding != null) showList()
+                        }
+                    }
+                }
+                launch {
+                    model.allPage.collect { page ->
+                        enterTransitionDeferrer.runOrDeferLatest(
+                            key = "allPage",
+                            fragment = this@LocalMusicFragment,
+                            host = secondaryHost,
+                            markReady = !page.loading && !model.cloud && model.localTab == LocalMusicTab.ALL,
+                        ) {
+                            if (_binding != null) showList()
+                        }
+                    }
+                }
+                launch {
+                    model.total.collect {
+                        enterTransitionDeferrer.runOrDeferLatest(
+                            key = "total",
+                            fragment = this@LocalMusicFragment,
+                            host = secondaryHost,
+                            markReady = false,
+                        ) {
+                            if (_binding != null) {
+                                renderTabs()
+                                updateEmptyAndLoading()
+                            }
+                        }
+                    }
+                }
+                launch {
+                    model.loading.collect {
+                        enterTransitionDeferrer.runOrDeferLatest(
+                            key = "loading",
+                            fragment = this@LocalMusicFragment,
+                            host = secondaryHost,
+                            markReady = false,
+                        ) {
+                            if (_binding != null) updateEmptyAndLoading()
+                        }
+                    }
+                }
                 launch {
                     model.loadFailed.collect { failed ->
                         if (failed) {
@@ -426,8 +511,6 @@ class LocalMusicFragment : Fragment(), PmSecondaryPageFragment {
                         }
                     }
                 }
-                launch { cloudModel.stateFlow(PersonalCloudPlatform.KG).collect { cloudControllers.getOrNull(0)?.render(it) } }
-                launch { cloudModel.stateFlow(PersonalCloudPlatform.WY).collect { cloudControllers.getOrNull(1)?.render(it) } }
                 launch { cloudModel.uploadTasks.collect { uploadQueueController?.updateTasks(it) } }
                 launch { cloudModel.uploadActiveCount.collect { renderUploadQueueBadge(it) } }
                 if (sharedMini) {
@@ -450,7 +533,14 @@ class LocalMusicFragment : Fragment(), PmSecondaryPageFragment {
 
     override fun onResume() {
         super.onResume()
-        model.refreshDownloads()
+        if (hostedInMain && isSecondaryForeground) {
+            applySystemBarAppearance()
+        }
+        if ((hostedInMain && !hasFinishedInitialEnter) || enterTransitionDeferrer.isAnimating) {
+            pendingDownloadsRefresh = true
+        } else {
+            model.refreshDownloads()
+        }
         _binding?.localSongs?.applyAppearanceFromPrefs()
         localPages.forEach { it.localSongs.applyAppearanceFromPrefs() }
         uploadQueueController?.applyAppearanceFromPrefs()
@@ -459,7 +549,19 @@ class LocalMusicFragment : Fragment(), PmSecondaryPageFragment {
 
     override fun onSecondaryBackPressed(): Boolean = handleBackInternal()
 
+    override fun onSecondaryEnterTransitionStateChanged(isAnimating: Boolean) {
+        enterTransitionDeferrer.onTransitionStateChanged(isAnimating) { _binding != null }
+        if (!isAnimating) {
+            hasFinishedInitialEnter = true
+            if (pendingDownloadsRefresh && _binding != null) {
+                pendingDownloadsRefresh = false
+                model.refreshDownloads()
+            }
+        }
+    }
+
     override fun onSecondaryPageForegroundChanged(isForeground: Boolean) {
+        isSecondaryForeground = isForeground
         if (isForeground) {
             applySystemBarAppearance()
         } else {
@@ -470,11 +572,12 @@ class LocalMusicFragment : Fragment(), PmSecondaryPageFragment {
     }
 
     private fun applySystemBarAppearance() {
-        val b = _binding ?: return
+        if (_binding == null) return
         val hostActivity = activity ?: return
+        if ((hostActivity as? BaseActivity)?.isEmbeddedPlayerOpen() == true) return
         val isNight = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
-        WindowInsetsControllerCompat(hostActivity.window, b.root).apply {
+        androidx.core.view.WindowCompat.getInsetsController(hostActivity.window, hostActivity.window.decorView).apply {
             isAppearanceLightStatusBars = !isNight
             isAppearanceLightNavigationBars = !isNight
         }
@@ -497,6 +600,40 @@ class LocalMusicFragment : Fragment(), PmSecondaryPageFragment {
             root.isSaveFromParentEnabled = false
             localSongs.layoutManager = LinearLayoutManager(hostActivity)
         }
+        localPages = LocalMusicTab.entries.map { page() }
+        localPages[0].localSongs.apply {
+            adapter = allSongs
+            (itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
+            addOnScrollListener(object : RecyclerView.OnScrollListener() {
+                override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                    if (dy <= 0 || model.cloud || model.localTab != LocalMusicTab.ALL || isDetailActive) return
+                    val last = (layoutManager as LinearLayoutManager).findLastVisibleItemPosition()
+                    if (SongListPaging.shouldLoadMore(last, allSongs?.itemCount ?: 0)) model.loadMore()
+                }
+            })
+        }
+        groupAdapters = LocalMusicTab.entries.drop(1).associateWith { tab ->
+            LocalMusicGroupAdapter(covers!!, { group ->
+                if (!model.cloud && model.localTab == tab) openGroup(group)
+            }, ::showFolderMenu).also { localPages[tab.ordinal].localSongs.adapter = it }
+        }
+        localPager = ViewPager2(hostActivity).apply {
+            id = View.generateViewId()
+            isSaveEnabled = false
+            adapter = PmRetainedViewPagerAdapter(localPages.map { it.root })
+            binding.localContent.addView(this, 0, FrameLayout.LayoutParams(-1, -1))
+            setCurrentItem(model.localTab.ordinal, false)
+            registerOnPageChangeCallback(localPageCallback)
+        }
+        if (model.cloud) {
+            ensureCloudPagerMounted()
+        }
+    }
+
+    private fun ensureCloudPagerMounted() {
+        if (cloudPagerMounted || _binding == null) return
+        val hostActivity = activity ?: return
+        cloudPagerMounted = true
         fun cloudPage(platform: PersonalCloudPlatform): Pair<ItemLocalCloudPageBinding, LocalCloudPageController> {
             val pageBinding = ItemLocalCloudPageBinding.inflate(layoutInflater).apply {
                 root.isSaveFromParentEnabled = false
@@ -523,40 +660,32 @@ class LocalMusicFragment : Fragment(), PmSecondaryPageFragment {
             )
             return pageBinding to controller
         }
-        localPages = LocalMusicTab.entries.map { page() }
         val builtCloud = listOf(cloudPage(PersonalCloudPlatform.KG), cloudPage(PersonalCloudPlatform.WY))
         cloudPages = builtCloud.map { it.first }
         cloudControllers = builtCloud.map { it.second }
-        localPages[0].localSongs.apply {
-            adapter = allSongs
-            addOnScrollListener(object : RecyclerView.OnScrollListener() {
-                override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                    if (dy <= 0 || model.cloud || model.localTab != LocalMusicTab.ALL || isDetailActive) return
-                    val last = (layoutManager as LinearLayoutManager).findLastVisibleItemPosition()
-                    if (SongListPaging.shouldLoadMore(last, allSongs?.itemCount ?: 0)) model.loadMore()
-                }
-            })
-        }
-        groupAdapters = LocalMusicTab.entries.drop(1).associateWith { tab ->
-            LocalMusicGroupAdapter(covers!!, { group ->
-                if (!model.cloud && model.localTab == tab) openGroup(group)
-            }, ::showFolderMenu).also { localPages[tab.ordinal].localSongs.adapter = it }
-        }
-        fun pager(roots: List<View>) = ViewPager2(hostActivity).apply {
+        cloudPager = ViewPager2(hostActivity).apply {
             id = View.generateViewId()
             isSaveEnabled = false
-            adapter = PmRetainedViewPagerAdapter(roots)
+            adapter = PmRetainedViewPagerAdapter(cloudPages.map { it.root })
             offscreenPageLimit = 1
             binding.localContent.addView(this, 0, FrameLayout.LayoutParams(-1, -1))
+            setCurrentItem(model.cloudPlatform, false)
+            registerOnPageChangeCallback(cloudPageCallback)
         }
-        localPager = pager(localPages.map { it.root }).also {
-            it.setCurrentItem(model.localTab.ordinal, false)
-            it.registerOnPageChangeCallback(localPageCallback)
+        if (!cloudPlaybackObserved) {
+            cloudPlaybackObserved = true
+            cloudControllers.forEach {
+                viewLifecycleOwner.observeSongListPlaybackState(musicController, it.playbackTarget)
+            }
         }
-        cloudPager = pager(cloudPages.map { it.root }).also {
-            it.setCurrentItem(model.cloudPlatform, false)
-            it.registerOnPageChangeCallback(cloudPageCallback)
+        cloudStateJob?.cancel()
+        cloudStateJob = viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch { cloudModel.stateFlow(PersonalCloudPlatform.KG).collect { cloudControllers.getOrNull(0)?.render(it) } }
+                launch { cloudModel.stateFlow(PersonalCloudPlatform.WY).collect { cloudControllers.getOrNull(1)?.render(it) } }
+            }
         }
+        applyMiniPlayerInsets()
     }
 
     private fun setupCloudOverlays(coverLoader: LocalCoverLoader) {
@@ -694,6 +823,9 @@ class LocalMusicFragment : Fragment(), PmSecondaryPageFragment {
         val group = if (model.cloud) null else currentGroup()
         val detail = group != null
         val closing = layerAnimator?.closingDetail == true
+        if (model.cloud) {
+            ensureCloudPagerMounted()
+        }
 
         val primaryChanged = primarySelection != null && primarySelection != if (model.cloud) 1 else 0
         if (!primaryChanged && layerAnimator?.isPrimarySwitching != true) {
@@ -983,7 +1115,7 @@ class LocalMusicFragment : Fragment(), PmSecondaryPageFragment {
             val tab = LocalMusicTab.entries[index]
             val all = tab == LocalMusicTab.ALL
             val n = if (all) model.allPage.value.rows.size else model.library.value.groups(tab).size
-            val pageLoading = if (all) model.allPage.value.loading else loading
+            val pageLoading = n == 0 && if (all) model.allPage.value.loading else loading
             page.localSongs.isVisible = n > 0
             page.libraryLoading.isVisible = pageLoading
             page.localEmpty.isVisible = n == 0 && !pageLoading
@@ -1552,6 +1684,12 @@ class LocalMusicFragment : Fragment(), PmSecondaryPageFragment {
         miniPlayerLift = null
         cloudBatchImeHandle?.dispose()
         cloudBatchImeHandle = null
+        enterTransitionDeferrer.reset()
+        pendingDownloadsRefresh = false
+        cloudStateJob?.cancel()
+        cloudStateJob = null
+        cloudPagerMounted = false
+        cloudPlaybackObserved = false
         imeBindingHandle?.dispose()
         imeBindingHandle = null
         sorting?.dismiss()

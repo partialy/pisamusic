@@ -8,6 +8,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import cn.partialy.pm.R
 import cn.partialy.pm.localmedia.LocalMediaCoverRepository
+import cn.partialy.pm.utils.SongCoverUrl
 import coil.dispose
 import coil.load
 import coil.request.CachePolicy
@@ -15,7 +16,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
-/** 本地封面随歌曲行绑定，离屏和复用时取消读取。 */
+/** 本地封面随歌曲行绑定，统一经由 `pm-local-cover://` 走 Coil 内存与磁盘缓存。 */
 internal object LocalCoverViewBinding {
     fun clear(view: ImageView) {
         (view.getTag(R.id.tag_local_media_cover_binding) as? Binding)?.dispose()
@@ -50,15 +51,32 @@ internal object LocalCoverViewBinding {
             val repository = LocalMediaCoverRepository.from(view.context)
             job = owner.lifecycleScope.launch {
                 owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                    repository.observeVersion(reference).collectLatest {
-                        val bytes = repository.readReference(reference)
-                        if (view.getTag(R.id.tag_local_media_cover_binding) === this@Binding && view.isAttachedToWindow) {
-                            view.load(bytes ?: fallbackData) {
-                                networkCachePolicy(CachePolicy.DISABLED)
-                                placeholder(view.drawable ?: view.context.getDrawable(R.drawable.default_music_cover))
-                                error(R.drawable.default_music_cover)
-                                fallback(R.drawable.default_music_cover)
-                                crossfade(false)
+                    repository.observeVersion(reference).collectLatest { (version, _) ->
+                        if (view.getTag(R.id.tag_local_media_cover_binding) !== this@Binding || !view.isAttachedToWindow) {
+                            return@collectLatest
+                        }
+                        val localUri = SongCoverUrl.buildLocalCoverUrl(reference, version)
+                        view.load(localUri) {
+                            networkCachePolicy(CachePolicy.DISABLED)
+                            placeholder(view.drawable ?: view.context.getDrawable(R.drawable.default_music_cover))
+                            error(R.drawable.default_music_cover)
+                            fallback(R.drawable.default_music_cover)
+                            crossfade(false)
+                            if (fallbackData != null) {
+                                listener(onError = { _, _ ->
+                                    if (view.getTag(R.id.tag_local_media_cover_binding) === this@Binding && view.isAttachedToWindow) {
+                                        view.post {
+                                            if (view.getTag(R.id.tag_local_media_cover_binding) === this@Binding && view.isAttachedToWindow) {
+                                                view.load(fallbackData) {
+                                                    placeholder(R.drawable.default_music_cover)
+                                                    error(R.drawable.default_music_cover)
+                                                    fallback(R.drawable.default_music_cover)
+                                                    crossfade(false)
+                                                }
+                                            }
+                                        }
+                                    }
+                                })
                             }
                         }
                     }

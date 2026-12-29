@@ -227,8 +227,12 @@ class RoamHostFragment : Fragment() {
 
         coverJob = viewLifecycleOwner.lifecycleScope.launch {
             val candidates: List<Any> = if (song.type == SongType.LOCAL && song.embeddedCoverArt == null) {
-                val bytes = withContext(Dispatchers.IO) { localMediaCovers.read(song) }
-                if (bytes != null && bytes.isNotEmpty()) listOf(bytes) else emptyList()
+                buildList {
+                    if (song.id.isNotBlank()) {
+                        add(SongCoverUrl.buildLocalCoverUrl(song.id, localMediaCovers.version(song.id)))
+                    }
+                    SongCoverUrl.getRawRemoteCover(song.coverUrl).takeIf { it.isNotBlank() }?.let(::add)
+                }
             } else {
                 SongCoverUrl.getPlayerCoverCandidates(song)
             }

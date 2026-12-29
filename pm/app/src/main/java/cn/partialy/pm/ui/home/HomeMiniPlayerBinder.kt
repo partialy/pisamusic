@@ -422,25 +422,18 @@ class HomeMiniPlayerBinder internal constructor(
 
         if (song.type == SongType.LOCAL) {
             coverReadJob?.cancel()
-            coverPaletteJob?.cancel()
-            coverPaletteGeneration++
-            currentCoverPalette = null
-            if (isNewTrack) {
-                mini.miniPlayerCover.dispose()
-                floatingNavView?.clearCoverArtwork()
-            }
-            val generation = coverPaletteGeneration
-            coverReadJob = activity.lifecycleScope.launch {
-                val artwork = localMediaCovers.read(song)
-                if (generation == coverPaletteGeneration &&
-                    musicController.currentSong.value?.let(::songIdentityKey) == nextKey) {
-                    loadCover(artwork, keepPrevious = !isNewTrack, songKey = nextKey, generation = generation)
-                }
-            }
+            val version = localMediaCovers.version(song.id)
+            val data = song.embeddedCoverArt ?: SongCoverUrl.buildLocalCoverUrl(song.id, version)
+            loadCover(
+                data = data,
+                keepPrevious = !isNewTrack,
+                songKey = nextKey,
+                generation = coverPaletteGeneration,
+            )
         } else {
             loadCover(
                 data = SongCoverUrl.getSongCoverData(song, SongCoverUrl.SIZE_SMALL),
-                keepPrevious = song.type == SongType.LOCAL,
+                keepPrevious = false,
                 songKey = nextKey,
                 generation = coverPaletteGeneration,
             )
