@@ -6,7 +6,11 @@ struct PlaceholderTabView: View {
     let message: String
 
     var body: some View {
-        ContentUnavailableView(title, systemImage: symbol, description: Text(message))
+        ContentUnavailableView {
+            Label { Text(title) } icon: { PisaIcon(symbol, size: 42) }
+        } description: {
+            Text(message)
+        }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background { AmbientBackdrop() }
             .navigationBarTitleDisplayMode(.inline)

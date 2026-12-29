@@ -97,9 +97,7 @@ struct PlayerSkipIcon: View {
     let size: CGFloat
 
     var body: some View {
-        Image(systemName: direction == .previous ? "backward.fill" : "forward.fill")
-            .font(.system(size: size, weight: .semibold))
-            .symbolRenderingMode(.monochrome)
+        PisaIcon(direction == .previous ? "backward.fill" : "forward.fill", size: size + 4)
             .accessibilityHidden(true)
     }
 }

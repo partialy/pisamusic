@@ -48,7 +48,7 @@ struct AppTabNavigation: View {
                 Tab(value: AppTab.search, role: .search) {
                     tabRoot(.search)
                 } label: {
-                    Label(AppTab.search.title, systemImage: AppTab.search.symbol)
+                    Label { Text(AppTab.search.title) } icon: { PisaIcon.image(for: AppTab.search.symbol) }
                 }
             }
             .tabViewStyle(.sidebarAdaptable)

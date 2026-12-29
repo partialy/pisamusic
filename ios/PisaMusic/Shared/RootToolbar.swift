@@ -19,7 +19,9 @@ struct RootToolbar: ToolbarContent {
 
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
-                Button("通知", systemImage: "bell") { router.open(.notifications) }
+                Button { router.open(.notifications) } label: {
+                    Label { Text("通知") } icon: { PisaIcon.image(for: "bell") }
+                }
                 Button { presentation.present(reduceMotion: reduceMotion) } label: {
                     Label { Text("播放器") } icon: { PisaIcon.image(for: "music.note") }
                 }

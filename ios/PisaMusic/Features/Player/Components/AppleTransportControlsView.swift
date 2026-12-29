@@ -197,8 +197,7 @@ struct AppleTransportControlsView: View {
 
     private var volumeRow: some View {
         HStack(spacing: 10) {
-            Image(systemName: "speaker.fill")
-                .font(.system(size: 12, weight: .semibold))
+            PisaIcon("speaker.fill", size: 20)
                 .foregroundStyle(.white.opacity(0.58))
 
             AppleCapsuleSlider(
@@ -215,8 +214,7 @@ struct AppleTransportControlsView: View {
                 }
             )
 
-            Image(systemName: "speaker.wave.3.fill")
-                .font(.system(size: 13, weight: .semibold))
+            PisaIcon("speaker.wave.3.fill", size: 20)
                 .foregroundStyle(.white.opacity(0.62))
         }
         .frame(height: 30)
@@ -234,7 +232,7 @@ struct AppleTransportControlsView: View {
             if showGalleryButton {
                 Spacer()
                 utilityButton(
-                    symbol: "square.stack",
+                    symbol: galleryActive ? "square.stack.fill" : "square.stack",
                     label: "画廊切歌",
                     active: galleryActive,
                     action: onToggleGallery

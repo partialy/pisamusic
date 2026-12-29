@@ -31,13 +31,13 @@
 - 宽窗口搜索先显示历史、热搜或现有结果。聚焦输入框时收起顶部导航，搜索栏上移，左侧显示音源菜单；收键盘（含 iPad 系统键盘收起键）恢复顶部导航，结果态的音源仍在搜索栏左侧。缩入紧凑窗口时保留当前搜索和详情返回栈，搜索根页提供返回上一个主 Tab 的按钮。
 - 原生玻璃统一使用 `Shared/NativeGlassSurface.swift` 封装 SwiftUI `glassEffect`（支持可选 `interactive` 与 `tint`），模拟器无 Metal 设备时使用系统超薄磨砂降级。迷你播放器使用随深浅色变化的局部磨砂底色。浮动导航以 `.overlay(alignment: .bottom)` 放置，滚动页面通过 `dockScrollMargin` 环境值统一处理底部留白，使用 `.scrollEdgeEffectStyle(.soft, for: .bottom)`，保证内容穿至底栏下方产生玻璃折射。内容卡片优先使用普通色面和背景色。
 - 桌面应用图标使用 `Assets.xcassets/AppIcon.appiconset/AppIcon.png`，1024×1024 不透明 PNG，统一复用现有品牌高清图案和 PM 自适应图标背景，明确配置普通、深色和灰度着色三种外观，圆角由系统裁剪。
-- 自定义图标从 PisaMusic 24×24 圆头图标工作台按需提取，使用 `Assets.xcassets/PisaIcons/` 中的原始命名 SVG（默认线宽 1.8、保留矢量数据、Template 着色）。业务通过 `Shared/PisaIcon.swift` 的语义映射统一调用（例如 `PisaIcon("magnifyingglass", size: 24)`，原生 Tab、菜单使用 `PisaIcon.image(for:)`）。套件未涵盖的图标使用 SF Symbols；新增图标按相同规则导入。
+- 自定义图标按 Android 同位置的布局和 drawable 对照，从 PisaMusic 24×24 圆头图标工作台按需提取 SVG（默认线宽 1.8、保留矢量数据、Template 着色）。工作台未收录的现行专用图标（`ic_nav_*`、`ic_apple_*`、`ic_notifications_24`、`ic_detail_24`）从 `pm/app/src/main/res/drawable/` 的 VectorDrawable 保留路径、填充与线宽转换；`ic_more_actions_24` 对应 Android `ic_more_24`，`ic_play_circle_24` 对应 Android `ic_play_24`，以区分工作台的同名造型。图标放在 `Assets.xcassets/PisaIcons/`，业务通过 `Shared/PisaIcon.swift` 统一调用（原生 Tab、菜单使用 `PisaIcon.image(for:)`）。未能匹配的系统语义可使用 SF Symbols。
 - 播放界面仅保留「类 Apple Music 主题」，对照 PM 工作树实现流光背景（`MeshGradient`）、封面播停缩放与 7pt 镜像倒影、双击展开歌词 / 长按进入 3D 内凹弧面画廊切歌、标题区左右橡皮筋切歌与垂直滚筒交接、禁用点击跳转的胶囊进度/音量条、5 键播控、时间戳模拟歌词（含音/译药丸与 5 秒自动纯歌词模式）、深色四宫格更多菜单、倍速调音/音质/定时/流光背景调参及横屏/iPad 分栏。
 - 播放队列和更多操作在宽窗口使用原生页面式弹层，紧凑窗口支持半高和全高档位。队列在滚动容器完成初始布局后定位当前曲目，播放器统一管理弹层，更多操作关闭完成后再打开后续面板。
 - 迷你播放器跨 Tab 始终占位，滚动时不收起。`PlayerPresentationHost`、`PlayerPresentationCoordinator`、`PlayerJellySpringMath` 与 `PlayerMorphInertia`（60/120Hz `CADisplayLink`）驱动果冻弹簧连续形变及可中断下拉收回。展开和收起期间由覆盖层绘制共享封面与主歌名，竖屏和横屏分栏均上报展开页本地坐标。首次展开先按当前布局估算，再使用实测位置。播放队列、上一首、播放/暂停、下一首、进度、模式、收藏、音质与倍速统一调用 `PlaybackStore`。
 - 形变覆盖层将迷你播放器量测转换为自己的本地坐标。收起使用临界阻尼并逐步消除靠近迷你条时的额外底边位移，到达落点即交接给迷你播放器。iPad 把手避开系统窗口拖动区域，收起手势挂载在固定窗口覆盖层，系统取消手势后交由弹簧收尾。
 - 播放器横滑切歌按播放状态的切歌版本接收新标题，竖屏画廊退出时先收回侧封，再切换中央封面或歌词页。歌词列表按当前曲目隔离滚动状态，手动滚动时从视口内的歌词行选取距中线最近的一行用于跳播。
-- `Features/Player/Components/PlayerTransportIcons.swift` 统一迷你播放器、全屏播控、横屏布局和果冻转场的播放暂停图标，按 PM 矢量顶点连续弹簧插值，跟随播放状态可反向接续；上一首 / 下一首专用系统 `backward.fill` / `forward.fill` 实心双三角。复用原有按压缩放、禁用态及长按倍速入口。
+- `Features/Player/Components/PlayerTransportIcons.swift` 统一迷你播放器、全屏播控、横屏布局和果冻转场的播放暂停图标，按 PM 矢量顶点连续弹簧插值，跟随播放状态可反向接续；上一首 / 下一首使用 Android 播放主题专用 `ic_apple_prev_24` / `ic_apple_next_24` 实心双三角 SVG。复用原有按压缩放、禁用态及长按倍速入口。
 - 第一版正常启动使用 `MockMusicCatalog` 与 `MockPlaybackService`，首页、我的、搜索、歌单详情及播放队列共享统一模拟数据。搜索页由 `SearchViewModel` 管理查询和分类，`SearchHistoryStore` 管理窗口级历史，支持热搜、联想、固定单行搜索头、单曲 / 歌单 / 歌手分类、模拟音源切换及结果歌曲收藏。`Core/Models/MusicSearchSource.swift` 定义音源与歌手分类能力，目录协议接收音源参数，当前所有选项共享本地模拟曲库，仅用于展示与交互。我的页面使用模拟资料及曲库快照。播放器只模拟队列、进度和播放状态，暂无实际音频输出。
 - 通过 `MusicCatalogRepository` 与 `PlaybackService` 约束数据读取和播放命令，业务组件不直接依赖模拟数据实现。后续按需替换成真实服务，将 URLSession 请求、DTO、鉴权、缓存和持久化归入 Core 或业务数据层。Server 接口以[接口文档](../server/apidoc/index.md)为准；账号、播放、下载等跨端业务阅读[跨模块契约](../agents/CROSS_MODULE.md)对应章节。
 - 用户 Token 等敏感凭证后续使用 Keychain 管理，普通外观偏好使用 AppStorage。图片上传接入时按根规范实现统一压缩策略。
