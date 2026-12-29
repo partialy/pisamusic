@@ -4,7 +4,7 @@ import UIKit
 /// 单组件双布局果冻弹簧连续形变覆盖层：
 /// - 展开/拖拽/收起期间由本层独占可见性（真实迷你条同帧隐藏）；
 /// - 共享封面、歌名和控件按高度比收拢到迷你播放器的布局；
-/// - 顶边 100% 跟手，底边携带惯性滞后与快甩拖尾；任意中途按下即可打断并接管拖拽。
+/// - 顶边跟手，底边携带惯性滞后与快甩拖尾；从有效热区开始拖动可打断进行中的动画。
 struct PlayerTransitionOverlay: View {
     let anchor: PlayerAnchorGeometry
     let destination: CGRect
@@ -85,7 +85,6 @@ struct PlayerTransitionOverlay: View {
                     NowPlayingView(
                         safeArea: safeArea,
                         morphFrame: morphActive ? frame : nil,
-                        dismissDragGesture: AnyGesture(interactiveDismissGesture(allowsContentDrag: true)),
                         close: { presentation.dismiss(reduceMotion: reduceMotion) }
                     )
                     .frame(width: destination.width, height: destination.height)
@@ -204,7 +203,7 @@ struct PlayerTransitionOverlay: View {
             }
             .frame(width: destination.width, height: destination.height, alignment: .topLeading)
             .contentShape(Rectangle())
-            .simultaneousGesture(interactiveDismissGesture(allowsContentDrag: wide || !panelExpanded))
+            .simultaneousGesture(interactiveDismissGesture)
             .defersSystemGestures(on: .top)
             .onChange(of: isDismissGestureActive) { _, active in
                 guard !active, presentation.isDragging else { return }
@@ -234,34 +233,31 @@ struct PlayerTransitionOverlay: View {
         .accessibilityHidden(true)
     }
 
-    private func interactiveDismissGesture(allowsContentDrag: Bool) -> some Gesture<DragGesture.Value> {
+    private var interactiveDismissGesture: some Gesture<DragGesture.Value> {
         DragGesture(minimumDistance: 8, coordinateSpace: .named(PlayerPresentationHostCoordinateSpace.name))
             .updating($isDismissGestureActive) { _, active, _ in
                 active = true
             }
             .onChanged { value in
-                let blocked = presentation.isSliderInteracting
-                    || presentation.isLyricsScrolling
-                    || presentation.isGalleryDragging
-                    || presentation.isTitleSwiping
-                    || presentation.lyricsInteractionFrame?.contains(value.startLocation) == true
-                    || presentation.transportInteractionFrame?.contains(value.startLocation) == true
-                    || (presentation.isQueuePanelPresented && presentation.queueInteractionFrame?.contains(value.startLocation) == true)
                 if !presentation.isDragging {
-                    // 展开/回弹/收起途中随时按下即可冻结并接管。
-                    if presentation.isSpringRunning || presentation.isMorphing {
+                    let start = value.startLocation
+                    let startsInLyrics = presentation.lyricsInteractionFrame?.contains(start) ?? presentation.isLyricsScrolling
+                    let startsInQueue = presentation.queueInteractionFrame?.contains(start) == true
+                    let vertical = value.translation.height
+                    // 歌词和队列按触摸起点独占滚动，播控周围的留白也能起拖。
+                    guard !startsInLyrics, !startsInQueue,
+                          !presentation.isSliderInteracting, !presentation.isGalleryDragging, !presentation.isTitleSwiping,
+                          abs(vertical) > abs(value.translation.width) * 1.25 else { return }
+
+                    let interruptsTransition = presentation.isSpringRunning || presentation.isMorphing
+                    if interruptsTransition {
                         guard presentation.progress > 0.02 else { return }
-                        dragStartProgress = presentation.progress
-                        dragAnchorY = value.startLocation.y
-                        presentation.beginInteractiveDrag(fromInterrupt: true)
-                    } else if allowsContentDrag && !blocked && value.translation.height > 6
-                        && value.translation.height > abs(value.translation.width) * 1.25 {
-                        dragStartProgress = presentation.progress
-                        dragAnchorY = value.startLocation.y
-                        presentation.beginInteractiveDrag(fromInterrupt: false)
                     } else {
-                        return
+                        guard vertical > 6 else { return }
                     }
+                    dragStartProgress = presentation.progress
+                    dragAnchorY = start.y
+                    presentation.beginInteractiveDrag(fromInterrupt: interruptsTransition)
                 }
 
                 let delta = value.location.y - dragAnchorY

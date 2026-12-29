@@ -63,10 +63,9 @@ struct PlayerAnchorGeometry: Equatable {
 /// 播放页头部的视觉把手与触控区域共用度量。
 enum PlayerTopChrome {
     static let topPadding: CGFloat = 4
-    static let rowHeight: CGFloat = 40
+    static let rowHeight: CGFloat = 44
     static let bottomPadding: CGFloat = 8
     static let grabberInset: CGFloat = 5
-    static let grabberHitHeight: CGFloat = 52
 }
 
 /// 展开播放页在宿主窗口坐标空间中的静止目标快照。
@@ -150,7 +149,7 @@ struct PlayerTargetGeometry: Equatable {
             let lyricsLeft = safeOriginX + (metrics.contentContainerWidth - metrics.lyricsMaxWidth) * 0.5
             let smallCover = CGRect(
                 x: lyricsLeft + 24,
-                y: destination.minY + safeArea.top + 48,
+                y: destination.minY + safeArea.top + PlayerTopChrome.topPadding + PlayerTopChrome.rowHeight + 4,
                 width: 50,
                 height: 50
             )

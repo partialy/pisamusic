@@ -52,6 +52,19 @@ struct AppleLyricsListView: View {
                         lyricScroll(height: viewport.size.height, time: time, interludes: interludes)
                     }
                 }
+                .onGeometryChange(for: CGRect.self) {
+                    $0.frame(in: .named(PlayerPresentationHostCoordinateSpace.name))
+                } action: { rect in
+                    interactionFrame = rect
+                    presentation.lyricsInteractionFrame = rect
+                }
+                .onDisappear {
+                    resumeFollowTask?.cancel()
+                    if isScrollTouchActive { setScrollTouchActive(false) }
+                    if presentation.lyricsInteractionFrame == interactionFrame {
+                        presentation.lyricsInteractionFrame = nil
+                    }
+                }
 
                 if lyrics.contains(where: { $0.translation?.isEmpty == false || $0.romanization?.isEmpty == false }) {
                     PlayerSecondaryLyricControls(
@@ -68,19 +81,6 @@ struct AppleLyricsListView: View {
                     .accessibilityHidden(isPureLyricsMode)
                     .layoutPriority(1)
                 }
-            }
-        }
-        .onGeometryChange(for: CGRect.self) {
-            $0.frame(in: .named(PlayerPresentationHostCoordinateSpace.name))
-        } action: { rect in
-            interactionFrame = rect
-            presentation.lyricsInteractionFrame = rect
-        }
-        .onDisappear {
-            resumeFollowTask?.cancel()
-            if isScrollTouchActive { onScrollStateChanged?(false) }
-            if presentation.lyricsInteractionFrame == interactionFrame {
-                presentation.lyricsInteractionFrame = nil
             }
         }
     }

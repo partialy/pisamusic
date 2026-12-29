@@ -7,7 +7,6 @@ import UIKit
 /// - 底部工具行左侧「一起听 / 定时关闭」，右侧「歌词开关 / 播放队列」。
 struct AppleLandscapePlayerLayout: View {
     @Environment(PlaybackStore.self) private var playback
-    @Environment(PlayerPresentationCoordinator.self) private var presentation
     let lyricsExpanded: Bool
     let queueExpanded: Bool
     @Binding var queueTab: PlaybackQueueTab
@@ -89,11 +88,6 @@ struct AppleLandscapePlayerLayout: View {
                             )
                         }
                         .frame(width: layout.leftColumnWidth)
-                        .onGeometryChange(for: CGRect.self) {
-                            $0.frame(in: .named(PlayerPresentationHostCoordinateSpace.name))
-                        } action: { rect in
-                            presentation.transportInteractionFrame = rect
-                        }
                     }
                     .frame(width: layout.leftColumnWidth, height: layout.usableHeight, alignment: .top)
 

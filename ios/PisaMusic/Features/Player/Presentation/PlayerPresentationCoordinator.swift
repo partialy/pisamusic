@@ -18,15 +18,14 @@ final class PlayerPresentationCoordinator {
     var anchorGeometry: PlayerAnchorGeometry? = nil
     var targetGeometry: PlayerTargetGeometry? = nil
 
-    // 子视图交互门控：拖动滑条、滚动歌词、拖拽 3D 画廊或横滑标题切歌时屏蔽整页下拉收起。
+    // 滚动视口按触摸起点隔离；滑条和横滑切歌接管后保持独占。
     var isSliderInteracting = false
     var isLyricsScrolling = false
     var lyricsInteractionFrame: CGRect?
-    var transportInteractionFrame: CGRect?
+    var queueInteractionFrame: CGRect?
     var isGalleryDragging = false
     var isTitleSwiping = false
     var isQueuePanelPresented = false
-    var queueInteractionFrame: CGRect?
 
     var hidesMiniPlayer: Bool { isActive || isMorphing }
     var isFullyExpanded: Bool { isActive && !isMorphing && !isSpringRunning && !isDragging && progress >= 0.999 }

@@ -18,7 +18,6 @@ struct NowPlayingView: View {
 
     let safeArea: EdgeInsets
     var morphFrame: PlayerJellySpringMath.MorphFrame? = nil
-    var dismissDragGesture: AnyGesture<DragGesture.Value> = AnyGesture(DragGesture(minimumDistance: 8))
     let close: () -> Void
 
     @Environment(PlaybackStore.self) private var playback
@@ -167,7 +166,7 @@ struct NowPlayingView: View {
             presentation.isLyricsScrolling = false
             presentation.isGalleryDragging = false
             presentation.lyricsInteractionFrame = nil
-            presentation.transportInteractionFrame = nil
+            presentation.queueInteractionFrame = nil
             isGalleryExiting = false
         }
         .onChange(of: activeSheet) { _, sheet in
@@ -214,11 +213,10 @@ struct NowPlayingView: View {
                     .fill(.white.opacity(0.44))
                     .frame(width: 58, height: 5)
                     .padding(.top, PlayerTopChrome.grabberInset)
-                    .frame(width: 100, height: PlayerTopChrome.grabberHitHeight, alignment: .top)
+                    .frame(width: 100, height: PlayerTopChrome.rowHeight, alignment: .top)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .highPriorityGesture(dismissDragGesture)
             .accessibilityLabel("收起播放器")
             .accessibilityHint("点按或向下拖动")
         }
@@ -406,11 +404,6 @@ struct NowPlayingView: View {
             .allowsHitTesting(!hidesControls)
             .accessibilityHidden(hidesControls)
             .layoutPriority(1)
-            .onGeometryChange(for: CGRect.self) {
-                $0.frame(in: .named(PlayerPresentationHostCoordinateSpace.name))
-            } action: { rect in
-                presentation.transportInteractionFrame = rect
-            }
         }
     }
 
