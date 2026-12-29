@@ -15,6 +15,7 @@
       aria-modal="true"
       aria-label="设置"
     >
+      <div class="settings-modal-surface">
       <aside class="modal-nav" aria-label="设置分类">
         <div class="modal-nav-head">
           <div class="modal-brand">
@@ -168,6 +169,7 @@
           </div>
         </div>
       </main>
+      </div>
     </section>
   </n-modal>
 </template>
@@ -355,13 +357,13 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped lang="scss">
+// 根节点作为 Naive UI 模态浮层挂载点（modalBodyInjectionKey），禁止设置 overflow: hidden 或 container-type，避免裁切下拉框等浮层。
 .settings-modal-shell {
   width: min(960px, calc(100vw - 32px));
   height: min(660px, calc(100vh - 48px));
   min-height: 460px;
   display: flex;
   border-radius: 14px;
-  overflow: hidden;
   -webkit-app-region: no-drag;
   background: var(--surface-modal);
   color: var(--text-primary);
@@ -369,6 +371,17 @@ onBeforeUnmount(() => {
   box-shadow: var(--shadow-modal);
   backdrop-filter: var(--filter-panel, blur(18px));
   -webkit-backdrop-filter: var(--filter-panel, blur(18px));
+}
+
+.settings-modal-surface {
+  flex: 1 1 0%;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  border-radius: 13px;
+  overflow: hidden;
   container: settings-modal / inline-size;
 }
 

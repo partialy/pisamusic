@@ -15,6 +15,7 @@
       aria-modal="true"
       aria-label="联系作者"
     >
+      <div class="im-modal-surface">
       <!-- 作者端左侧会话栏 -->
       <aside v-if="imStore.isAuthor" class="im-sidebar">
         <div class="sidebar-top">
@@ -333,6 +334,7 @@
             </div>
           </footer>
         </template>
+      </div>
       </div>
     </section>
   </n-modal>
@@ -1046,6 +1048,7 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped lang="scss">
+// 根节点作为 Naive UI 模态浮层挂载点（modalBodyInjectionKey），禁止设置 overflow: hidden，避免裁切下拉菜单与提示浮层。
 .im-modal-shell {
   width: min(680px, calc(100vw - 40px));
   height: min(660px, calc(100vh - 56px));
@@ -1055,7 +1058,6 @@ onBeforeUnmount(() => {
   -webkit-backdrop-filter: var(--glass-blur, blur(26px));
   border: 1px solid var(--border-modal);
   box-shadow: var(--shadow-modal);
-  overflow: hidden;
   display: flex;
   color: var(--text-primary);
   -webkit-app-region: no-drag;
@@ -1064,6 +1066,17 @@ onBeforeUnmount(() => {
     width: min(980px, calc(100vw - 40px));
     height: min(680px, calc(100vh - 56px));
   }
+}
+
+.im-modal-surface {
+  flex: 1 1 0%;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  border-radius: calc(var(--radius-control) - 1px);
+  overflow: hidden;
 }
 
 .im-sidebar {
