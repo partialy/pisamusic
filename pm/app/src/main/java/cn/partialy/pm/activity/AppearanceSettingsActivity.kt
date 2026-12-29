@@ -28,8 +28,9 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
         val landscapeNavPosition = SettingsPrefs.getLandscapeNavPosition(this)
         val bottomNavEffect = SettingsPrefs.getBottomNavEffect(this)
         val liquidSensorAvailable = (bottomNavStyle.isFloating || landscapeNavPosition == SettingsPrefs.LandscapeNavPosition.Left) &&
-            bottomNavEffect == SettingsPrefs.BottomNavEffect.LiquidGlass &&
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+            (bottomNavEffect == SettingsPrefs.BottomNavEffect.Frosted ||
+                (bottomNavEffect == SettingsPrefs.BottomNavEffect.LiquidGlass &&
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU))
         val items = buildList {
             add(
                 SubSettingsItem.Option(
@@ -340,10 +341,12 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
                     SettingsOption(
                         id = effect.name,
                         label = getString(effect.labelRes),
-                        summary = if (effect == SettingsPrefs.BottomNavEffect.LiquidGlass) {
-                            getString(R.string.settings_bottom_nav_effect_liquid_glass_summary)
-                        } else {
-                            null
+                        summary = when (effect) {
+                            SettingsPrefs.BottomNavEffect.Frosted ->
+                                getString(R.string.settings_bottom_nav_effect_frosted_summary)
+                            SettingsPrefs.BottomNavEffect.LiquidGlass ->
+                                getString(R.string.settings_bottom_nav_effect_liquid_glass_summary)
+                            SettingsPrefs.BottomNavEffect.Classic -> null
                         },
                     )
                 },

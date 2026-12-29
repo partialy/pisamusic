@@ -251,7 +251,11 @@ internal class MiniPlayerPageTransition(
                 (companion.view as? PmFeatheredGlassView)?.notifyBackdropChanged()
                 (companion.view as? PmFloatingBottomNavView)?.let { floating ->
                     floating.setSamplingTranslationYOffset(
-                        companion.view.translationY - companion.restingY,
+                        if (floating.usesLiveMotionBackdrop()) {
+                            0f
+                        } else {
+                            companion.view.translationY - companion.restingY
+                        },
                     )
                     floating.notifyBackdropChanged()
                 }
@@ -395,9 +399,18 @@ internal class MiniPlayerPageTransition(
                     companion.view.translationY = fromY + (toY - fromY) * fraction
                     val startAlpha = companionAlphas[index]
                     companion.view.alpha = startAlpha + (targetAlpha - startAlpha) * clamped
-                    (companion.view as? PmFloatingBottomNavView)?.setSamplingTranslationYOffset(
-                        companion.view.translationY - companion.restingY,
-                    )
+                    (companion.view as? PmFloatingBottomNavView)?.let { floating ->
+                        if (floating.usesLiveMotionBackdrop()) {
+                            floating.setSamplingTranslationYOffset(0f)
+                            if (companion.view.alpha > 0.01f) {
+                                floating.notifyBackdropChanged()
+                            }
+                        } else {
+                            floating.setSamplingTranslationYOffset(
+                                companion.view.translationY - companion.restingY,
+                            )
+                        }
+                    }
                 }
             }
             doOnEnd {

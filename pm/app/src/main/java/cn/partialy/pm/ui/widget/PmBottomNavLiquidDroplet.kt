@@ -3,10 +3,15 @@ package cn.partialy.pm.ui.widget
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PorterDuff
+import android.graphics.RectF
 import android.graphics.RenderEffect
 import android.graphics.RenderNode
 import android.graphics.RuntimeShader
+import android.graphics.Shader
 import android.os.Build
 import android.view.MotionEvent
 import android.view.View
@@ -16,6 +21,7 @@ import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import cn.partialy.pm.R
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -33,6 +39,11 @@ internal class PmBottomNavLiquidDroplet(
     private val verticalOrientation: Boolean = false,
 ) : View(context) {
 
+    enum class RenderMode {
+        LIQUID_REFRACTION,
+        FROSTED_LENS,
+    }
+
     private val density = resources.displayMetrics.density
     private var renderLayerView: View? = null
     private var cardView: View? = null
@@ -40,6 +51,13 @@ internal class PmBottomNavLiquidDroplet(
     private var backdropExcludeView: View? = null
     @ColorInt
     private var fallbackBaseColor: Int = ContextCompat.getColor(context, R.color.pm_glass_fallback_surface)
+
+    var renderMode: RenderMode = RenderMode.LIQUID_REFRACTION
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
 
     /** 父容器动画平移期间的额外 Y 偏移补偿，确保按静止落位采样。 */
     var samplingTranslationYOffset: Float = 0f
@@ -66,6 +84,40 @@ internal class PmBottomNavLiquidDroplet(
 
     private var api33Node: RenderNode? = null
     private var api33Shader: RuntimeShader? = null
+    private var frostedExtNode: RenderNode? = null
+    private var frostedExtBlurPx: Float = -1f
+
+    // 复用轻量磨砂透镜模式的绘图对象，避免 onDraw 频繁分配
+    private val dropletRect = RectF()
+    private val dropletStrokeRect = RectF()
+    private val dropletPath = Path()
+    private val frostedFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val frostedGlossPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val frostedRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val frostedContourPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val frostedShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.WHITE
+    }
+    private var cachedRimKey: FrostedRimKey? = null
+
+    private data class DropletGeometry(
+        val centerX: Float,
+        val centerY: Float,
+        val halfW: Float,
+        val halfH: Float,
+    )
+
+    private data class FrostedRimKey(
+        val cxPx: Int,
+        val cyPx: Int,
+        val halfWPx: Int,
+        val halfHPx: Int,
+        val isNight: Boolean,
+        val interactive: Boolean,
+        val lightX: Int,
+        val lightY: Int,
+    )
 
     init {
         isClickable = false
@@ -126,9 +178,13 @@ internal class PmBottomNavLiquidDroplet(
         backdropExcludeView = null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             api33Node?.discardDisplayList()
+            frostedExtNode?.discardDisplayList()
         }
         api33Node = null
         api33Shader = null
+        frostedExtNode = null
+        frostedExtBlurPx = -1f
+        cachedRimKey = null
     }
 
     override fun onTouchEvent(event: MotionEvent?): Boolean = false
@@ -136,20 +192,296 @@ internal class PmBottomNavLiquidDroplet(
     override fun onDetachedFromWindow() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             api33Node?.discardDisplayList()
+            frostedExtNode?.discardDisplayList()
         }
         api33Node = null
         api33Shader = null
+        frostedExtNode = null
+        frostedExtBlurPx = -1f
+        cachedRimKey = null
         super.onDetachedFromWindow()
     }
 
     override fun onDraw(canvas: Canvas) {
-        if (!shaderSupported || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-        if (!canvas.isHardwareAccelerated || isRecording) return
+        if (isRecording) return
         val renderLayer = renderLayerView ?: return
         val targetCard = cardView ?: return
         if (width <= 0 || height <= 0 || targetCard.width <= 0 || targetCard.height <= 0) return
         if (state.width <= 1f || state.opacity <= 0.01f) return
-        drawDropletApi33(canvas, renderLayer, targetCard)
+        when (renderMode) {
+            RenderMode.LIQUID_REFRACTION -> {
+                if (!shaderSupported || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+                if (!canvas.isHardwareAccelerated) return
+                drawDropletApi33(canvas, renderLayer, targetCard)
+            }
+            RenderMode.FROSTED_LENS -> {
+                drawDropletFrostedLens(canvas, renderLayer, targetCard)
+            }
+        }
+    }
+
+    private fun computeDropletGeometry(targetCard: View): DropletGeometry {
+        val overlayParent = parent
+        var cardOffsetX = 0f
+        var cardOffsetY = 0f
+        var cursor: View? = targetCard
+        while (cursor != null && cursor !== overlayParent) {
+            cardOffsetX += cursor.left + cursor.translationX
+            cardOffsetY += cursor.top + cursor.translationY
+            cursor = cursor.parent as? View
+        }
+        val w = width
+        val h = height
+        return if (verticalOrientation) {
+            val dropletCenterX = cardOffsetX + targetCard.width * 0.5f
+            val dropletCenterY = cardOffsetY + state.centerX
+            val baseHalfW = (targetCard.width * 0.5f - 4.0f * density).coerceAtLeast(1f)
+            val maxHalfW = minOf(dropletCenterX - 1f, w - dropletCenterX - 1f).coerceAtLeast(baseHalfW)
+            DropletGeometry(
+                centerX = dropletCenterX,
+                centerY = dropletCenterY,
+                halfW = (baseHalfW * state.scaleY).coerceIn(1f, maxHalfW),
+                halfH = (state.width * state.scaleX * 0.5f).coerceAtLeast(1f),
+            )
+        } else {
+            val dropletCenterX = cardOffsetX + state.centerX
+            val dropletCenterY = cardOffsetY + targetCard.height * 0.5f
+            val baseHalfH = (targetCard.height * 0.5f - 4.0f * density).coerceAtLeast(1f)
+            val maxHalfH = minOf(dropletCenterY - 1f, h - dropletCenterY - 1f).coerceAtLeast(baseHalfH)
+            DropletGeometry(
+                centerX = dropletCenterX,
+                centerY = dropletCenterY,
+                halfW = (state.width * state.scaleX * 0.5f).coerceAtLeast(1f),
+                halfH = (baseHalfH * state.scaleY).coerceIn(1f, maxHalfH),
+            )
+        }
+    }
+
+    private fun drawDropletFrostedLens(canvas: Canvas, renderLayer: View, targetCard: View) {
+        val geom = computeDropletGeometry(targetCard)
+        val cx = geom.centerX
+        val cy = geom.centerY
+        val halfW = geom.halfW
+        val halfH = geom.halfH
+        val radius = minOf(halfW, halfH)
+        val opacity = state.opacity.coerceIn(0f, 1f)
+        val lensIntensity = state.lensIntensity.coerceIn(0f, 1f)
+
+        dropletRect.set(cx - halfW, cy - halfH, cx + halfW, cy + halfH)
+        dropletPath.rewind()
+        dropletPath.addRoundRect(dropletRect, radius, radius, Path.Direction.CW)
+
+        // 静止态零 RenderNode 录制，仅纯 Canvas 绘制清透微凸胶囊与轻高光描边
+        if (lensIntensity <= 0.01f) {
+            val baseTint = if (isNight) 0x20FFFFFF else 0x228C96A8
+            frostedFillPaint.color = baseTint
+            frostedFillPaint.alpha = (Color.alpha(baseTint) * opacity).roundToInt().coerceIn(0, 255)
+            canvas.drawRoundRect(dropletRect, radius, radius, frostedFillPaint)
+            drawFrostedLensRim(cx, cy, halfW, halfH, radius, interactive = false, opacity = opacity, canvas = canvas)
+            return
+        }
+
+        // 1. 外侧悬浮果冻阴影
+        val shadowBaseAlpha = if (isNight) 0.24f else 0.11f
+        val shadowAlpha = (shadowBaseAlpha * lensIntensity * opacity * 255f).roundToInt().coerceIn(0, 255)
+        if (shadowAlpha > 0) {
+            frostedShadowPaint.setShadowLayer(7.5f * density, 0f, 2.5f * density, shadowAlpha shl 24)
+            val shadowSave = canvas.save()
+            canvas.clipOutPath(dropletPath)
+            canvas.drawRoundRect(dropletRect, radius, radius, frostedShadowPaint)
+            canvas.restoreToCount(shadowSave)
+        }
+
+        // 2. 胶囊内轻量凸透镜放大（单次 Canvas scale，零折射、零色散）
+        val clipSave = canvas.save()
+        canvas.clipPath(dropletPath)
+        val magnify = 1f + (if (useBottomNavMaterial) 0.055f else 0.075f) * lensIntensity * state.refractGain.coerceIn(0f, 1f)
+        val source = backdropSourceView
+        val shouldCaptureExternal = source != null && source.isLaidOut && renderLayer.visibility == VISIBLE
+        val clipPad = 8f * density
+        val recClipL = (cx - halfW - clipPad).coerceIn(0f, width.toFloat())
+        val recClipT = (cy - halfH - clipPad).coerceIn(0f, height.toFloat())
+        val recClipR = (cx + halfW + clipPad).coerceIn(recClipL, width.toFloat())
+        val recClipB = (cy + halfH + clipPad).coerceIn(recClipT, height.toFloat())
+
+        isRecording = true
+        val lensSave = canvas.save()
+        try {
+            canvas.scale(magnify, magnify, cx, cy)
+            if (shouldCaptureExternal) {
+                drawExternalFrostedBackdrop(canvas, source, recClipL, recClipT, recClipR, recClipB)
+            }
+            if (renderLayer.visibility == VISIBLE && renderLayer.alpha > 0.001f) {
+                val layerSave = canvas.save()
+                canvas.translate(
+                    renderLayer.left + renderLayer.translationX,
+                    renderLayer.top + renderLayer.translationY,
+                )
+                if (!renderLayer.matrix.isIdentity) {
+                    canvas.concat(renderLayer.matrix)
+                }
+                renderLayer.draw(canvas)
+                canvas.restoreToCount(layerSave)
+            }
+        } catch (_: Throwable) {
+            // 捕获极端绘制异常，避免拖垮整帧
+        } finally {
+            canvas.restoreToCount(lensSave)
+            isRecording = false
+        }
+
+        // 3. 清透表面染色 + 顶部微凸光泽 + 对角玻璃亮边高光
+        val tintAlphaRatio = if (isNight) {
+            0.10f + (0.06f - 0.10f) * lensIntensity
+        } else {
+            0.14f + (0.05f - 0.14f) * lensIntensity
+        }
+        frostedFillPaint.color = if (isNight) 0xFFF2F6FF.toInt() else 0xFFFFFFFF.toInt()
+        frostedFillPaint.alpha = (tintAlphaRatio * opacity * 255f).roundToInt().coerceIn(0, 255)
+        canvas.drawRoundRect(dropletRect, radius, radius, frostedFillPaint)
+
+        frostedGlossPaint.alpha = (opacity * 255f).roundToInt().coerceIn(0, 255)
+        frostedGlossPaint.shader = LinearGradient(
+            0f,
+            dropletRect.top,
+            0f,
+            dropletRect.top + dropletRect.height() * 0.62f,
+            if (isNight) 0x1EFFFFFF else 0x42FFFFFF,
+            0x00FFFFFF,
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawRoundRect(dropletRect, radius, radius, frostedGlossPaint)
+
+        drawFrostedLensRim(cx, cy, halfW, halfH, radius, interactive = true, opacity = opacity, canvas = canvas)
+        canvas.restoreToCount(clipSave)
+    }
+
+    private fun drawExternalFrostedBackdrop(
+        canvas: Canvas,
+        source: View,
+        recClipL: Float,
+        recClipT: Float,
+        recClipR: Float,
+        recClipB: Float,
+    ) {
+        val recW = ceil(recClipR - recClipL).toInt()
+        val recH = ceil(recClipB - recClipT).toInt()
+        if (recW <= 0 || recH <= 0) return
+        source.getLocationInWindow(sourceLocation)
+        getLocationInWindow(selfLocation)
+        val dx = sourceLocation[0] - (selfLocation[0] - translationX)
+        val dy = sourceLocation[1] - (selfLocation[1] - translationY - samplingTranslationYOffset)
+        val clipLeft = -dx + recClipL
+        val clipTop = -dy + recClipT
+        val clipRight = -dx + recClipR
+        val clipBottom = -dy + recClipB
+        val exclude = backdropExcludeView
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && canvas.isHardwareAccelerated) {
+            val node = frostedExtNode ?: RenderNode("PmDropletFrostedExt").also { frostedExtNode = it }
+            val blurPx = (2.4f * density).coerceAtLeast(1f)
+            if (abs(frostedExtBlurPx - blurPx) > 0.25f) {
+                frostedExtBlurPx = blurPx
+                node.setRenderEffect(RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP))
+            }
+            node.setPosition(0, 0, recW, recH)
+            val extCanvas = node.beginRecording(recW, recH)
+            try {
+                extCanvas.drawColor(fallbackBaseColor)
+                extCanvas.translate(dx - recClipL, dy - recClipT)
+                if (exclude != null && source is ViewGroup) {
+                    drawExcludedBackdrop(extCanvas, source, exclude, clipLeft, clipTop, clipRight, clipBottom)
+                } else {
+                    source.draw(extCanvas)
+                }
+            } finally {
+                node.endRecording()
+            }
+            val save = canvas.save()
+            canvas.translate(recClipL, recClipT)
+            canvas.drawRenderNode(node)
+            canvas.restoreToCount(save)
+        } else {
+            val save = canvas.save()
+            canvas.clipRect(recClipL, recClipT, recClipR, recClipB)
+            canvas.translate(dx, dy)
+            if (exclude != null && source is ViewGroup) {
+                drawExcludedBackdrop(canvas, source, exclude, clipLeft, clipTop, clipRight, clipBottom)
+            } else {
+                canvas.drawColor(fallbackBaseColor)
+                source.draw(canvas)
+            }
+            canvas.restoreToCount(save)
+        }
+    }
+
+    private fun drawFrostedLensRim(
+        cx: Float,
+        cy: Float,
+        halfW: Float,
+        halfH: Float,
+        radius: Float,
+        interactive: Boolean,
+        opacity: Float,
+        canvas: Canvas,
+    ) {
+        val lightLen = sqrt(lightDirX * lightDirX + lightDirY * lightDirY)
+        val lx = if (lightLen > 1e-4f) lightDirX / lightLen else PmGlassLightController.DEFAULT_X
+        val ly = if (lightLen > 1e-4f) lightDirY / lightLen else PmGlassLightController.DEFAULT_Y
+        val key = FrostedRimKey(
+            cxPx = cx.roundToInt(),
+            cyPx = cy.roundToInt(),
+            halfWPx = halfW.roundToInt(),
+            halfHPx = halfH.roundToInt(),
+            isNight = isNight,
+            interactive = interactive,
+            lightX = (lx * 100f).roundToInt(),
+            lightY = (ly * 100f).roundToInt(),
+        )
+        if (cachedRimKey != key) {
+            cachedRimKey = key
+            frostedRimPaint.strokeWidth = (if (interactive) 1.15f else 0.85f) * density
+            val colors = when {
+                isNight && interactive -> intArrayOf(0x66FFFFFF, 0x16FFFFFF, 0x3EFFFFFF)
+                isNight -> intArrayOf(0x38FFFFFF, 0x10FFFFFF, 0x24FFFFFF)
+                interactive -> intArrayOf(0xE0FFFFFF.toInt(), 0x2EFFFFFF, 0x8AFFFFFF.toInt())
+                else -> intArrayOf(0x88FFFFFF.toInt(), 0x20FFFFFF, 0x50FFFFFF)
+            }
+            frostedRimPaint.shader = LinearGradient(
+                cx - lx * halfW,
+                cy - ly * halfH,
+                cx + lx * halfW,
+                cy + ly * halfH,
+                colors,
+                floatArrayOf(0f, 0.52f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+            frostedContourPaint.strokeWidth = 0.65f * density
+            frostedContourPaint.color = if (isNight) 0x20FFFFFF else 0x18000000
+        }
+        val alphaInt = (opacity * 255f).roundToInt().coerceIn(0, 255)
+        frostedRimPaint.alpha = alphaInt
+        val rimInset = frostedRimPaint.strokeWidth * 0.5f
+        dropletStrokeRect.set(
+            dropletRect.left + rimInset,
+            dropletRect.top + rimInset,
+            dropletRect.right - rimInset,
+            dropletRect.bottom - rimInset,
+        )
+        val rimR = (radius - rimInset).coerceAtLeast(0f)
+        canvas.drawRoundRect(dropletStrokeRect, rimR, rimR, frostedRimPaint)
+        if (interactive && !isNight) {
+            frostedContourPaint.alpha = alphaInt
+            val cInset = frostedContourPaint.strokeWidth * 0.5f
+            dropletStrokeRect.set(
+                dropletRect.left + cInset,
+                dropletRect.top + cInset,
+                dropletRect.right - cInset,
+                dropletRect.bottom - cInset,
+            )
+            val cR = (radius - cInset).coerceAtLeast(0f)
+            canvas.drawRoundRect(dropletStrokeRect, cR, cR, frostedContourPaint)
+        }
     }
 
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
@@ -166,36 +498,11 @@ internal class PmBottomNavLiquidDroplet(
         val h = height
         node.setPosition(0, 0, w, h)
 
-        // 计算 targetCard 相对本 overlay 父容器（PmFloatingBottomNavView）的实时偏移
-        val overlayParent = parent
-        var cardOffsetX = 0f
-        var cardOffsetY = 0f
-        var cursor: View? = targetCard
-        while (cursor != null && cursor !== overlayParent) {
-            cardOffsetX += cursor.left + cursor.translationX
-            cardOffsetY += cursor.top + cursor.translationY
-            cursor = cursor.parent as? View
-        }
-
-        val dropletCenterX: Float
-        val dropletCenterY: Float
-        val halfW: Float
-        val halfH: Float
-        if (verticalOrientation) {
-            dropletCenterX = cardOffsetX + targetCard.width * 0.5f
-            dropletCenterY = cardOffsetY + state.centerX
-            val baseHalfW = (targetCard.width * 0.5f - 4.0f * density).coerceAtLeast(1f)
-            val maxHalfW = minOf(dropletCenterX - 1f, w - dropletCenterX - 1f).coerceAtLeast(baseHalfW)
-            halfW = (baseHalfW * state.scaleY).coerceIn(1f, maxHalfW)
-            halfH = (state.width * state.scaleX * 0.5f).coerceAtLeast(1f)
-        } else {
-            dropletCenterX = cardOffsetX + state.centerX
-            dropletCenterY = cardOffsetY + targetCard.height * 0.5f
-            val baseHalfH = (targetCard.height * 0.5f - 4.0f * density).coerceAtLeast(1f)
-            val maxHalfH = minOf(dropletCenterY - 1f, h - dropletCenterY - 1f).coerceAtLeast(baseHalfH)
-            halfW = (state.width * state.scaleX * 0.5f).coerceAtLeast(1f)
-            halfH = (baseHalfH * state.scaleY).coerceIn(1f, maxHalfH)
-        }
+        val geom = computeDropletGeometry(targetCard)
+        val dropletCenterX = geom.centerX
+        val dropletCenterY = geom.centerY
+        val halfW = geom.halfW
+        val halfH = geom.halfH
 
         val lightLen = sqrt(lightDirX * lightDirX + lightDirY * lightDirY)
         val lx = if (lightLen > 1e-4f) lightDirX / lightLen else PmGlassLightController.DEFAULT_X
