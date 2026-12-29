@@ -139,6 +139,10 @@ class HomeMiniPlayerBinder internal constructor(
 
     private var lastSongKey: String? = null
     private var hostResumed: Boolean = false
+    private var embeddedPlayerOccluded: Boolean = activity.isEmbeddedPlayerOccluded()
+    private val isHostEffectivelyActive: Boolean
+        get() = hostResumed && !embeddedPlayerOccluded
+    private val embeddedOcclusionListener: (Boolean) -> Unit = ::setEmbeddedPlayerOccluded
     private var viewVisible: Boolean = mini.miniPlayerCard.isShown
     private var liquidLightRegistered: Boolean = false
     private val liquidLightListener = PmGlassLightController.Listener { lx, ly ->
@@ -151,12 +155,14 @@ class HomeMiniPlayerBinder internal constructor(
     private val hostLifecycleObserver = object : DefaultLifecycleObserver {
         override fun onResume(owner: LifecycleOwner) {
             hostResumed = true
-            floatingNavView?.setHostActive(true)
-            leftNavRailView?.setHostActive(true)
+            floatingNavView?.setHostActive(isHostEffectivelyActive)
+            leftNavRailView?.setHostActive(isHostEffectivelyActive)
             applyMiniPlayerAppearance()
             syncPlaybackButtonState(animateAllowed = false)
             syncAnimationActive()
-            reconcileCoverMotion()
+            if (isHostEffectivelyActive) {
+                reconcileCoverMotion()
+            }
         }
 
         override fun onPause(owner: LifecycleOwner) {
@@ -201,6 +207,7 @@ class HomeMiniPlayerBinder internal constructor(
                 applyAccentPalette(palette)
             }
         }
+        activity.addEmbeddedPlayerOcclusionListener(embeddedOcclusionListener)
         applyMiniPlayerAppearance()
         if (!mini.miniPlayerCard.isAttachedToWindow) {
             mini.miniPlayerCard.doOnAttach {
@@ -282,7 +289,7 @@ class HomeMiniPlayerBinder internal constructor(
                             playbackState = playbackState,
                             isPlaying = isPlaying,
                             playWhenReady = playWhenReady,
-                            animateAllowed = hostResumed && viewVisible,
+                            animateAllowed = isHostEffectivelyActive && viewVisible,
                         )
                         updatePlayButtonContentDescription(playbackState, isPlaying, playWhenReady)
                         mini.miniPlayerWaterView.setPlaybackState(
@@ -330,6 +337,7 @@ class HomeMiniPlayerBinder internal constructor(
     }
 
     fun onDestroy() {
+        activity.removeEmbeddedPlayerOcclusionListener(embeddedOcclusionListener)
         observeJob?.cancel()
         observeJob = null
         observedOwner?.lifecycle?.removeObserver(hostLifecycleObserver)
@@ -502,8 +510,24 @@ class HomeMiniPlayerBinder internal constructor(
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
     }
 
+    fun setEmbeddedPlayerOccluded(occluded: Boolean) {
+        if (embeddedPlayerOccluded == occluded) return
+        embeddedPlayerOccluded = occluded
+        floatingNavView?.setHostActive(isHostEffectivelyActive)
+        leftNavRailView?.setHostActive(isHostEffectivelyActive)
+        mini.miniPlayerGlassView.setBackdropRecordingPaused(occluded)
+        syncLiquidLightSensor()
+        syncAnimationActive()
+        if (occluded) {
+            playbackButtonStateRenderer.stopAnimationsAndResetCache()
+        } else if (hostResumed) {
+            syncPlaybackButtonState(animateAllowed = false)
+            reconcileCoverMotion()
+        }
+    }
+
     private fun syncLiquidLightSensor() {
-        val shouldListen = hostResumed &&
+        val shouldListen = isHostEffectivelyActive &&
             viewVisible &&
             isMiniSensorHighlightActive() &&
             SettingsPrefs.isBottomNavLiquidSensorHighlightEnabled(activity)
@@ -754,7 +778,7 @@ class HomeMiniPlayerBinder internal constructor(
     }
 
     private fun syncAnimationActive() {
-        val active = hostResumed && viewVisible
+        val active = isHostEffectivelyActive && viewVisible
         coverMotion.setActive(active)
         mini.miniPlayerProgressRing.setActive(active)
         mini.miniPlayerCoverProgressRing.setActive(active && isLeftRailDockModeProvider())

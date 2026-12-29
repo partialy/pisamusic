@@ -19,7 +19,6 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import cn.partialy.pm.R
-import cn.partialy.pm.localmedia.LocalMediaCoverRepository
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.player.songIdentityKey
@@ -29,9 +28,6 @@ import coil.imageLoader
 import coil.request.Disposable
 import coil.request.ImageRequest
 import com.google.android.material.card.MaterialCardView
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sign
@@ -40,15 +36,13 @@ import kotlin.math.sign
  * 类 Apple Music 播放页竖屏「3D 内凹弧面大封面画廊切歌」控制器：
  * - 居中主封面完整正向展示，两侧相邻封面以温和 3D 透视折转并无缝藏于主封面背面，带柔和景深虚化；
  * - 每张卡片佩戴极窄透明玻璃外框，底边留出 7dp 悬浮间隔并附带随动镜像倒影；
- * - 异步复用 [LocalMediaCoverRepository] 解析本地音频内嵌与匹配封面，避免非当前本地曲目退化为默认图；
+ * - 复用统一 `pm-local-cover://` URI 与 Coil 内存/磁盘缓存加载本地音频封面，避免绕过缓存重复解码；
  * - 支持进出转场隐藏居中卡并驱动两侧封面滑入滑出，与外部 [coverCard] 共享元素无缝衔接；
  * - 在 padding / 队列变化后自动校准 LinearLayoutManager 居中偏移，根治首次进入错位。
  */
 internal class AppleCoverGalleryController(
     private val pager: ViewPager2,
     private val counterChip: TextView,
-    private val localMediaCovers: LocalMediaCoverRepository,
-    private val scope: CoroutineScope,
     private val canSwitchTrack: () -> Boolean,
     private val onCommitSong: (SongInfo) -> Unit,
     private val onSwitchDenied: () -> Unit,
@@ -671,7 +665,7 @@ internal class AppleCoverGalleryController(
         private val reflectionView: AppleCoverReflectionView = itemView.findViewById(R.id.galleryCoverReflection)
 
         private var request: Disposable? = null
-        private var localCoverJob: Job? = null
+        private var boundSongKey: String? = null
         private var boundCacheKey: String? = null
         private var loadGeneration = 0
         var lastTransformPosition: Float = 0f
@@ -758,40 +752,36 @@ internal class AppleCoverGalleryController(
             val songKey = songIdentityKey(song)
             val cacheKey = if (song.type == SongType.LOCAL) "$songKey:v$localVersion" else songKey
             if (cacheKey == boundCacheKey && coverImage.drawable != null) return
+            val sameSong = boundSongKey == songKey
+            boundSongKey = songKey
             boundCacheKey = cacheKey
             val token = ++loadGeneration
-            localCoverJob?.cancel()
-            localCoverJob = null
             request?.dispose()
             request = null
 
-            if (song.type == SongType.LOCAL && song.embeddedCoverArt == null) {
-                applyFallback(token)
-                localCoverJob = scope.launch {
-                    val bytes = localMediaCovers.read(song)
-                    if (token != loadGeneration) return@launch
-                    if (bytes != null && bytes.isNotEmpty()) {
-                        loadCandidate(listOf(bytes), 0, token)
-                    }
-                }
-                return
+            val candidates: List<Any> = if (song.type == SongType.LOCAL) {
+                listOfNotNull(
+                    song.id.takeIf { it.isNotBlank() }?.let { SongCoverUrl.buildLocalCoverUrl(it, localVersion) },
+                    SongCoverUrl.getRawRemoteCover(song.coverUrl).takeIf { it.isNotBlank() },
+                )
+            } else {
+                SongCoverUrl.getPlayerCoverCandidates(song)
             }
-
-            val candidates = SongCoverUrl.getPlayerCoverCandidates(song)
             if (candidates.isEmpty()) {
                 applyFallback(token)
                 return
             }
-            applyFallback(token)
+            if (!sameSong || coverImage.drawable == null) {
+                applyFallback(token)
+            }
             loadCandidate(candidates, 0, token)
         }
 
         fun recycle() {
             loadGeneration++
-            localCoverJob?.cancel()
-            localCoverJob = null
             request?.dispose()
             request = null
+            boundSongKey = null
             boundCacheKey = null
             reflectionView.clearReflection()
         }

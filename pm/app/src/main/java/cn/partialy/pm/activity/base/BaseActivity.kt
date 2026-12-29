@@ -82,6 +82,8 @@ open class BaseActivity : AppCompatActivity() {
     internal fun isHostInActivityDrawer(): Boolean = isInActivityDrawer
     private var embeddedPlayerAnchorRef: WeakReference<View>? = null
     private var embeddedPlayerBackCallback: OnBackPressedCallback? = null
+    private var embeddedPlayerOccluded: Boolean = false
+    private val embeddedPlayerOcclusionListeners = LinkedHashSet<(Boolean) -> Unit>()
     protected open val allowGlobalLandscapeImmersive: Boolean = true
     private var lastGlobalLandscapeImmersiveApplied: Boolean = false
 
@@ -208,6 +210,28 @@ open class BaseActivity : AppCompatActivity() {
 
     fun isEmbeddedPlayerOpen(): Boolean = embeddedPlayerFragment()?.isExpandedOrMorphing() == true
 
+    internal fun isEmbeddedPlayerOccluded(): Boolean = embeddedPlayerOccluded
+
+    internal fun addEmbeddedPlayerOcclusionListener(listener: (Boolean) -> Unit) {
+        embeddedPlayerOcclusionListeners.add(listener)
+        listener(embeddedPlayerOccluded)
+    }
+
+    internal fun removeEmbeddedPlayerOcclusionListener(listener: (Boolean) -> Unit) {
+        embeddedPlayerOcclusionListeners.remove(listener)
+    }
+
+    internal fun notifyEmbeddedPlayerOcclusionChanged(occluded: Boolean) {
+        if (embeddedPlayerOccluded == occluded) return
+        embeddedPlayerOccluded = occluded
+        onEmbeddedPlayerOcclusionChanged(occluded)
+        for (listener in embeddedPlayerOcclusionListeners.toList()) {
+            listener(occluded)
+        }
+    }
+
+    protected open fun onEmbeddedPlayerOcclusionChanged(occluded: Boolean) = Unit
+
     fun dismissEmbeddedPlayer(immediate: Boolean = false): Boolean {
         val overlay = embeddedPlayerFragment() ?: return false
         if (!overlay.isExpandedOrMorphing()) return false
@@ -252,11 +276,13 @@ open class BaseActivity : AppCompatActivity() {
     }
 
     internal fun onEmbeddedPlayerCollapsed() {
+        notifyEmbeddedPlayerOcclusionChanged(false)
         embeddedPlayerBackCallback?.isEnabled = false
         findViewById<View>(R.id.pm_player_overlay_container)?.visibility = View.GONE
     }
 
     internal fun onEmbeddedPlayerDismissed() {
+        notifyEmbeddedPlayerOcclusionChanged(false)
         removeEmbeddedPlayerBackCallback()
         embeddedPlayerAnchorRef = null
         val fragment = embeddedPlayerFragment()
@@ -377,6 +403,7 @@ open class BaseActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        embeddedPlayerOcclusionListeners.clear()
         removeEmbeddedPlayerBackCallback()
         embeddedPlayerAnchorRef = null
         activityDrawer?.cancelAnimations()

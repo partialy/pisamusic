@@ -931,11 +931,7 @@ class LocalLibraryFragment : Fragment() {
                 model.refreshDownloads()
                 return@launch
             }
-            val selected = tracks[index]
-            val art = covers.cover(selected.reference)
-            val queue = withContext(Dispatchers.Default) {
-                tracks.map { if (it === selected) it.song.copy(embeddedCoverArt = art) else it.song }
-            }
+            val queue = tracks.map { it.song }
             if (!isAdded || page != pageKey()) return@launch
             musicController.setPlayListLazy(queue, startIndex = index, sourceId = "local_music")
         }

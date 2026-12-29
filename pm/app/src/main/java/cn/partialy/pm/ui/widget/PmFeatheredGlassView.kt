@@ -218,6 +218,7 @@ class PmFeatheredGlassView @JvmOverloads constructor(
     private var liquidEffectDirty: Boolean = false
     internal var onBackdropRecorded: (() -> Unit)? = null
     private var blurDirty: Boolean = true
+    private var backdropRecordingPaused: Boolean = false
     private var drewLiveBlur: Boolean = false
     private var isRecordingBackdrop: Boolean = false
     private var lastRecordedWidth: Int = 0
@@ -273,6 +274,7 @@ class PmFeatheredGlassView @JvmOverloads constructor(
     )
 
     private val preDrawListener = ViewTreeObserver.OnPreDrawListener {
+        if (backdropRecordingPaused) return@OnPreDrawListener true
         val sourceDirty = isBackdropSourceDirty()
         val missingDisplayList = blurNode == null || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && blurNode?.hasDisplayList() != true)
         if (frostedGlassEnabled &&
@@ -290,6 +292,7 @@ class PmFeatheredGlassView @JvmOverloads constructor(
     }
 
     private val scrollChangedListener = ViewTreeObserver.OnScrollChangedListener {
+        if (backdropRecordingPaused) return@OnScrollChangedListener
         if (backdropExcludeView != null && frostedGlassEnabled && glassProgress > 0.001f && isShown) {
             notifyBackdropChanged()
         }
@@ -368,7 +371,19 @@ class PmFeatheredGlassView @JvmOverloads constructor(
     fun notifyBackdropChanged() {
         if (isRecordingBackdrop || !frostedGlassEnabled || glassProgress <= 0.001f) return
         blurDirty = true
+        if (backdropRecordingPaused) return
         invalidate()
+    }
+
+    /** 暂停或恢复底层实时模糊采样重录（如全屏播放页完全遮盖宿主期间）。 */
+    fun setBackdropRecordingPaused(paused: Boolean) {
+        if (backdropRecordingPaused == paused) return
+        backdropRecordingPaused = paused
+        if (!paused && frostedGlassEnabled && glassProgress > 0.001f && isShown &&
+            (blurDirty || liquidEffectDirty || blurNode == null)
+        ) {
+            invalidate()
+        }
     }
 
     override fun onTouchEvent(event: MotionEvent?): Boolean = false

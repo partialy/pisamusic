@@ -9,6 +9,8 @@ import cn.partialy.pm.model.kglPlaybackFields
 import cn.partialy.pm.model.miguPlaybackFields
 import cn.partialy.pm.network.qq.qqPlaybackFields
 import cn.partialy.pm.network.personalcloud.personalCloudPlaybackFields
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -20,6 +22,10 @@ class PlayerStateStore(context: Context) {
         ignoreUnknownKeys = true
         encodeDefaults = true
     }
+    private val mutationGeneration = AtomicLong(0L)
+    private val writeExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "PM-PlayerStatePersist").apply { isDaemon = true }
+    }
 
     fun load(): PersistedPlayerState? {
         val raw = prefs.getString(KEY_STATE, null) ?: return null
@@ -27,11 +33,23 @@ class PlayerStateStore(context: Context) {
     }
 
     fun save(state: PersistedPlayerState) {
+        mutationGeneration.incrementAndGet()
         val raw = json.encodeToString(state)
         prefs.edit().putString(KEY_STATE, raw).apply()
     }
 
+    fun saveAsync(stateProvider: () -> PersistedPlayerState) {
+        val generation = mutationGeneration.incrementAndGet()
+        writeExecutor.execute {
+            if (mutationGeneration.get() != generation) return@execute
+            val raw = runCatching { json.encodeToString(stateProvider()) }.getOrNull() ?: return@execute
+            if (mutationGeneration.get() != generation) return@execute
+            prefs.edit().putString(KEY_STATE, raw).apply()
+        }
+    }
+
     fun clear() {
+        mutationGeneration.incrementAndGet()
         prefs.edit().remove(KEY_STATE).apply()
     }
 

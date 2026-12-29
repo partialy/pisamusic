@@ -100,6 +100,7 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
     private var jellyController: PlayerJellyTransitionController? = null
     private var interactiveMorphGesture: PlayerInteractiveMorphGesture? = null
     private var dismissRunning = false
+    private var hostOccluded = false
     private var savedLightStatusBars: Boolean? = null
     private var savedLightNavBars: Boolean? = null
     private var savedRequestedOrientation: Int? = null
@@ -204,6 +205,7 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
                 travelDistanceProvider = { controller.resolveTravelDistancePx() },
                 onDragStarted = { fromInterrupt ->
                     dismissRunning = false
+                    notifyHostEmbeddedOcclusion(false)
                     controller.beginInteractiveDrag(fromInterrupt)
                 },
                 onDragMoved = { progress ->
@@ -219,6 +221,7 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
                             dismissRunning = false
                             embeddedExpanded = true
                             activeChildFragment()?.onHostResumeActiveRendering()
+                            notifyHostEmbeddedOcclusion(true)
                         },
                     )
                 },
@@ -231,6 +234,7 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
                             dismissRunning = false
                             embeddedExpanded = true
                             activeChildFragment()?.onHostResumeActiveRendering()
+                            notifyHostEmbeddedOcclusion(true)
                         },
                     )
                 },
@@ -256,10 +260,15 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
                 binding.playerOverlayRoot.visibility = View.INVISIBLE
                 binding.playerMorphContainer.doOnPreDraw {
                     if (!isAdded || dismissRunning) return@doOnPreDraw
-                    controller.startExpand()
+                    controller.startExpand(onSettled = {
+                        if (isAdded && embeddedExpanded && !dismissRunning) {
+                            notifyHostEmbeddedOcclusion(true)
+                        }
+                    })
                 }
             } else if (embeddedExpanded) {
                 controller.snapToExpanded()
+                notifyHostEmbeddedOcclusion(true)
             } else {
                 controller.snapToCollapsed()
                 activeChildFragment()?.onHostPauseActiveRendering()
@@ -281,6 +290,7 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
     }
 
     override fun onDestroyView() {
+        notifyHostEmbeddedOcclusion(false)
         interactiveMorphGesture?.cancel()
         interactiveMorphGesture = null
         if (embedded && embeddedExpanded) {
@@ -317,11 +327,19 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
             binding.playerMorphContainer.doOnPreDraw {
                 if (!isAdded || dismissRunning || !embeddedExpanded) return@doOnPreDraw
                 activeChildFragment()?.onHostResumeActiveRendering()
-                jellyController?.startExpand()
+                jellyController?.startExpand(onSettled = {
+                    if (isAdded && embeddedExpanded && !dismissRunning) {
+                        notifyHostEmbeddedOcclusion(true)
+                    }
+                })
             }
         } else {
             activeChildFragment()?.onHostResumeActiveRendering()
-            jellyController?.startExpand()
+            jellyController?.startExpand(onSettled = {
+                if (isAdded && embeddedExpanded && !dismissRunning) {
+                    notifyHostEmbeddedOcclusion(true)
+                }
+            })
         }
     }
 
@@ -424,6 +442,7 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
         }
         if (dismissRunning) return
         dismissRunning = true
+        notifyHostEmbeddedOcclusion(false)
         interactiveMorphGesture?.cancel()
         activity?.window?.clearFlags(FLAG_KEEP_SCREEN_ON)
         val controller = jellyController
@@ -438,6 +457,7 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
     private fun onCollapseFinished() {
         dismissRunning = false
         embeddedExpanded = false
+        notifyHostEmbeddedOcclusion(false)
         activeChildFragment()?.onHostPauseActiveRendering()
         activity?.window?.clearFlags(FLAG_KEEP_SCREEN_ON)
         restoreSystemBars()
@@ -445,6 +465,12 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
         val act = activity as? BaseActivity ?: return
         if (act.isDestroyed) return
         act.onEmbeddedPlayerCollapsed()
+    }
+
+    private fun notifyHostEmbeddedOcclusion(occluded: Boolean) {
+        if (!embedded || hostOccluded == occluded) return
+        hostOccluded = occluded
+        (activity as? BaseActivity)?.notifyEmbeddedPlayerOcclusionChanged(occluded)
     }
 
     private fun sendCancelToChildContainer() {

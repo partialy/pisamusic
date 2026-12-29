@@ -597,7 +597,7 @@ internal class ClassicPlayerFragment : Fragment(), PlayerPageHostFragment {
                     val songKey = songIdentityKey(song)
                     queueController.setCurrentPlayingSong(song)
                     val displaySong = if (song.type == SongType.LOCAL) {
-                        song.copy(embeddedCoverArt = localMediaCovers.read(song))
+                        song.copy(embeddedCoverArt = null)
                     } else {
                         applyLocalMediaFallbacks(song)
                         song
@@ -607,9 +607,14 @@ internal class ClassicPlayerFragment : Fragment(), PlayerPageHostFragment {
                     ) return@collectLatest
                     cdSwitcherController?.onCurrentSongBinding(displaySong)
                     pages.bindSong(displaySong)
+                    val coverModel = if (song.type == SongType.LOCAL) {
+                        SongCoverUrl.buildLocalCoverUrl(song.id, coverVersion)
+                    } else {
+                        SongCoverUrl.getSongCoverData(displaySong, SongCoverUrl.SIZE_XLARGE)
+                    }
                     themeController.bindSong(
                         songKey = if (song.type == SongType.LOCAL) "$songKey:cover:$coverVersion" else songKey,
-                        coverModel = SongCoverUrl.getSongCoverData(displaySong, SongCoverUrl.SIZE_XLARGE),
+                        coverModel = coverModel,
                         durationMs = (displaySong.duration ?: 0).coerceAtLeast(0).toLong() * 1000L,
                     )
                 }

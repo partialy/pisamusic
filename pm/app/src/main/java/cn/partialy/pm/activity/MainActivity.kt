@@ -531,6 +531,13 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
         }
     }
 
+    override fun onEmbeddedPlayerOcclusionChanged(occluded: Boolean) {
+        if (!::binding.isInitialized) return
+        binding.bottomNavGlassView.setBackdropRecordingPaused(occluded)
+        binding.floatingNavView.setBackdropRecordingPaused(occluded)
+        binding.leftNavRailView.setBackdropRecordingPaused(occluded)
+    }
+
     override fun notifySecondaryEnterContentReady(fragment: androidx.fragment.app.Fragment) {
         if (::secondaryPageNavigator.isInitialized) {
             secondaryPageNavigator.notifyEnterContentReady(fragment)

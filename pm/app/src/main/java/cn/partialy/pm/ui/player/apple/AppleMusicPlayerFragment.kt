@@ -384,8 +384,6 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
             coverGalleryController = AppleCoverGalleryController(
                 pager = galleryPager,
                 counterChip = counterChip,
-                localMediaCovers = host.hostLocalMediaCovers,
-                scope = viewScope,
                 canSwitchTrack = ::canSwipeSwitchTrack,
                 onCommitSong = ::commitGallerySongSelection,
                 onSwitchDenied = {
@@ -661,7 +659,7 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
                     val songKey = songIdentityKey(song)
                     queueController.setCurrentPlayingSong(song)
                     val displaySong = if (song.type == SongType.LOCAL) {
-                        song.copy(embeddedCoverArt = localMediaCovers.read(song))
+                        song.copy(embeddedCoverArt = null)
                     } else {
                         applyLocalMediaFallbacks(song)
                         song
@@ -672,9 +670,14 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
 
                     bindSongUi(displaySong)
                     val bgKey = if (song.type == SongType.LOCAL) "$songKey:cover:$coverVersion" else songKey
+                    val bgModel = if (song.type == SongType.LOCAL) {
+                        SongCoverUrl.buildLocalCoverUrl(song.id, coverVersion)
+                    } else {
+                        SongCoverUrl.getSongCoverData(displaySong, SongCoverUrl.SIZE_XLARGE)
+                    }
                     backgroundController.bind(
                         songKey = bgKey,
-                        model = SongCoverUrl.getSongCoverData(displaySong, SongCoverUrl.SIZE_XLARGE),
+                        model = bgModel,
                     )
                 }
         }
