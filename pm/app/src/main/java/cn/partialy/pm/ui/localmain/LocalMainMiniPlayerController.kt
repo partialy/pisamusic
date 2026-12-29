@@ -7,6 +7,8 @@ import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.ActivityLocalMainBinding
+import cn.partialy.pm.ui.insets.MiniPlayerImeLiftApplier
+import cn.partialy.pm.ui.insets.PmImeState
 import cn.partialy.pm.ui.widget.PmFeatheredGlassView
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,6 +23,11 @@ internal class LocalMainMiniPlayerController(private val binding: ActivityLocalM
     private val bottomMargin = sideMargin
     private val contentGap = (10 * density).roundToInt()
     private var reservedPlayerHeight = miniPlayerHeight + bottomMargin
+    private var steadyExtraImePx = 0
+    private val imeLift = MiniPlayerImeLiftApplier(
+        binding.homeMiniPlayer.root,
+        binding.homeMiniPlayer.miniPlayerGlassView,
+    )
 
     private val _bottomContentInsetFlow = MutableStateFlow(reservedPlayerHeight + contentGap)
     val bottomContentInsetFlow: StateFlow<Int> = _bottomContentInsetFlow.asStateFlow()
@@ -47,7 +54,15 @@ internal class LocalMainMiniPlayerController(private val binding: ActivityLocalM
             bottomMargin = bottom
         }
         reservedPlayerHeight = miniPlayerHeight + bottom
-        _bottomContentInsetFlow.value = reservedPlayerHeight + contentGap
+        _bottomContentInsetFlow.value = reservedPlayerHeight + steadyExtraImePx + contentGap
+    }
+
+    fun onImeStateChanged(state: PmImeState) {
+        imeLift.onImeStateChanged(state)
+        if (!state.animating && steadyExtraImePx != state.targetExtraImePx) {
+            steadyExtraImePx = state.targetExtraImePx
+            _bottomContentInsetFlow.value = reservedPlayerHeight + steadyExtraImePx + contentGap
+        }
     }
 
     fun notifyBackdropChanged() = with(binding.homeMiniPlayer.miniPlayerGlassView) {
@@ -55,6 +70,7 @@ internal class LocalMainMiniPlayerController(private val binding: ActivityLocalM
     }
 
     fun release() = with(binding) {
+        imeLift.reset()
         localContentBackdrop.onBackdropContentInvalidated = null
         homeMiniPlayer.miniPlayerGlassView.bindBackdropSource(null)
     }

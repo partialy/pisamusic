@@ -9,28 +9,30 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * 迷你播放器底盘模式。
+ * 迷你播放器底盘模式：
+ * - [FOLLOW_BOTTOM_NAV]：跟随底部导航栏效果（磨砂 / 液态玻璃 / 经典实底）
+ * - [WATER]：气泡水 + 清透微模糊磨砂底层
+ * - [CLASSIC]：经典简约实底
  */
 enum class MiniPlayerBackdropMode(val key: String) {
+    FOLLOW_BOTTOM_NAV("follow_bottom_nav"),
+    WATER("water"),
     CLASSIC("classic"),
-    GLASS("glass"),
-    LIQUID_GLASS("liquid_glass"),
-    WATER_GLASS("water_glass"),
-    WATER_SOLID("water_solid"),
     ;
 
     val isWaterEnabled: Boolean
-        get() = this == WATER_GLASS || this == WATER_SOLID
+        get() = this == WATER
 
-    val isGlassEnabled: Boolean
-        get() = this == GLASS || this == WATER_GLASS || this == LIQUID_GLASS
-
-    val isLiquidGlassEnabled: Boolean
-        get() = this == LIQUID_GLASS
+    val isFollowBottomNav: Boolean
+        get() = this == FOLLOW_BOTTOM_NAV
 
     companion object {
-        fun fromKey(key: String?): MiniPlayerBackdropMode? =
-            values().firstOrNull { it.key == key }
+        fun fromKey(key: String?): MiniPlayerBackdropMode? = when (key) {
+            "follow_bottom_nav", "glass", "liquid_glass" -> FOLLOW_BOTTOM_NAV
+            "water", "water_glass", "water_solid" -> WATER
+            "classic" -> CLASSIC
+            else -> null
+        }
     }
 }
 
@@ -72,7 +74,7 @@ enum class MiniPlayerAutoRippleFrequency(val key: String, val intervalMs: Long) 
  */
 data class MiniPlayerAppearanceConfig(
     val schemaVersion: Int = CURRENT_SCHEMA_VERSION,
-    val backdropMode: MiniPlayerBackdropMode = MiniPlayerBackdropMode.WATER_GLASS,
+    val backdropMode: MiniPlayerBackdropMode = MiniPlayerBackdropMode.FOLLOW_BOTTOM_NAV,
     val tintMode: MiniPlayerWaterTintMode = MiniPlayerWaterTintMode.ICE_BLUE,
     @ColorInt val customPrimaryColor: Int = DEFAULT_CUSTOM_PRIMARY_COLOR,
     @ColorInt val customAccentColor: Int? = null,
@@ -152,10 +154,11 @@ data class MiniPlayerAppearanceConfig(
         val SUPPORTED_FPS = listOf(30, 60, 90, 120, 0)
 
         /**
-         * 配置解析与旧布尔开关迁移：
-         * - 新 JSON 存在且合法：按新配置解析并夹紧；
-         * - 新 JSON 缺失且存在旧开关：true -> GLASS，false -> CLASSIC；
-         * - 两者皆无（全新安装或从未调整过旧开关）：默认 WATER_GLASS。
+         * 配置解析与旧配置迁移：
+         * - 新 JSON 存在且合法：按新配置解析并夹紧，兼容旧 `"glass"/"liquid_glass"` -> FOLLOW_BOTTOM_NAV，
+         *   `"water_glass"/"water_solid"` -> WATER，`"classic"` -> CLASSIC；
+         * - 新 JSON 缺失且存在旧开关：true -> FOLLOW_BOTTOM_NAV，false -> CLASSIC；
+         * - 两者皆无（全新安装或从未调整过旧开关）：默认 FOLLOW_BOTTOM_NAV。
          */
         fun fromJsonOrMigrate(
             rawJson: String?,
@@ -173,7 +176,7 @@ data class MiniPlayerAppearanceConfig(
                         json.get(key)?.takeIf { it.isJsonPrimitive }?.asString
 
                     val mode = MiniPlayerBackdropMode.fromKey(optStr("backdropMode"))
-                        ?: MiniPlayerBackdropMode.WATER_GLASS
+                        ?: MiniPlayerBackdropMode.FOLLOW_BOTTOM_NAV
                     val tint = MiniPlayerWaterTintMode.fromKey(optStr("tintMode"))
                         ?: MiniPlayerWaterTintMode.ICE_BLUE
                     val primary = optInt("customPrimaryColor", DEFAULT_CUSTOM_PRIMARY_COLOR)
@@ -202,7 +205,7 @@ data class MiniPlayerAppearanceConfig(
             if (hasLegacyGlassKey) {
                 return MiniPlayerAppearanceConfig(
                     backdropMode = if (legacyGlassEnabled) {
-                        MiniPlayerBackdropMode.GLASS
+                        MiniPlayerBackdropMode.FOLLOW_BOTTOM_NAV
                     } else {
                         MiniPlayerBackdropMode.CLASSIC
                     },

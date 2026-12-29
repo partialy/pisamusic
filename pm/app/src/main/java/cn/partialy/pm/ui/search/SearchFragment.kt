@@ -159,9 +159,6 @@ class SearchFragment : Fragment(), PmSecondaryPageFragment {
             onBottomInsetChanged = { bottom ->
                 if (::artistResults.isInitialized) artistResults.updatePadding(bottom = bottom)
             },
-            onImeVisibilityChanged = { visible ->
-                if (isSecondaryForeground) sharedHost?.setSecondaryMiniPlayerSuppressed(this, visible)
-            },
         ).also {
             chrome = it
             it.bind()
@@ -281,13 +278,11 @@ class SearchFragment : Fragment(), PmSecondaryPageFragment {
         isSecondaryForeground = isForeground
         if (isForeground) {
             applySystemBarAppearance()
-            secondaryHost?.setSecondaryMiniPlayerSuppressed(this, chrome?.isImeVisible == true)
             requestInitialSearchFocus()
         } else {
             _binding?.searchEditText?.takeIf { it.hasFocus() }?.let { PmImeActions.hide(it, clearFocus = true) }
             sourcePicker?.dismiss()
             playbackSuccessNotifier?.cancelPending()
-            secondaryHost?.setSecondaryMiniPlayerSuppressed(this, false)
         }
     }
 

@@ -105,6 +105,15 @@ class PmFeatheredGlassView @JvmOverloads constructor(
             invalidate()
         }
 
+    /** 是否在轻量透镜磨砂模式下绘制导航栏同款白色高光边缘（气泡水底层关闭以保留自身彩边）。 */
+    internal var frostedLensChromeEnabled: Boolean = true
+        set(value) {
+            if (field == value) return
+            field = value
+            cachedFrostedChromeKey = null
+            invalidate()
+        }
+
     internal var forceDarkSurface: Boolean = false
         set(value) {
             if (field == value) return
@@ -346,7 +355,7 @@ class PmFeatheredGlassView @JvmOverloads constructor(
             invalidate()
             return
         }
-        if (frostedLensEnabled && !liquidGlassEnabled) {
+        if (frostedLensEnabled && frostedLensChromeEnabled && !liquidGlassEnabled) {
             if (abs(liquidLightDirX - dx) < 0.005f && abs(liquidLightDirY - dy) < 0.005f) return
             liquidLightDirX = dx
             liquidLightDirY = dy
@@ -469,7 +478,7 @@ class PmFeatheredGlassView @JvmOverloads constructor(
         val drawBottom = drawTop + totalH
         val nodeScale = if (drawsLiquidGlass) 1f else DOWNSAMPLE_FACTOR
         val nodeBleed = if (drawsLiquidGlass) LIQUID_BLEED_DP * density else effectiveBlurRadiusPx()
-        val useFrostedLensChrome = frostedLensEnabled && !drawsLiquidGlass
+        val useFrostedLensChrome = frostedLensEnabled && frostedLensChromeEnabled && !drawsLiquidGlass
 
         val saveCount = canvas.saveLayerAlpha(0f, drawTop, w, drawBottom, layerAlpha)
         try {
@@ -603,7 +612,7 @@ class PmFeatheredGlassView @JvmOverloads constructor(
         }
         fallbackPaint.alpha = alphaInt
         canvas.drawRect(0f, drawTop, width.toFloat(), drawBottom, fallbackPaint)
-        if (frostedLensEnabled && !solidMode) {
+        if (frostedLensEnabled && frostedLensChromeEnabled && !solidMode) {
             val saveCount = canvas.saveLayerAlpha(0f, drawTop, width.toFloat(), drawBottom, alphaInt)
             try {
                 drawFrostedLensChrome(canvas, drawTop, totalH)

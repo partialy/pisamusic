@@ -27,7 +27,10 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
         val bottomNavStyle = SettingsPrefs.getBottomNavStyle(this)
         val landscapeNavPosition = SettingsPrefs.getLandscapeNavPosition(this)
         val bottomNavEffect = SettingsPrefs.getBottomNavEffect(this)
-        val liquidSensorAvailable = (bottomNavStyle.isFloating || landscapeNavPosition == SettingsPrefs.LandscapeNavPosition.Left) &&
+        val miniFollowsBottomNav = SettingsPrefs.getMiniPlayerAppearanceConfig(this).backdropMode.isFollowBottomNav
+        val liquidSensorAvailable = (bottomNavStyle.isFloating ||
+            landscapeNavPosition == SettingsPrefs.LandscapeNavPosition.Left ||
+            miniFollowsBottomNav) &&
             (bottomNavEffect == SettingsPrefs.BottomNavEffect.Frosted ||
                 (bottomNavEffect == SettingsPrefs.BottomNavEffect.LiquidGlass &&
                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU))

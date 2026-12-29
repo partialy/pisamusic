@@ -16,7 +16,12 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.ActivityPlaylistDetailBinding
 import cn.partialy.pm.ui.collapsing.CollapsingHeaderPolicy
-import cn.partialy.pm.ui.insets.applySystemBarsInsets
+import cn.partialy.pm.ui.insets.MiniPlayerImeLiftApplier
+import cn.partialy.pm.ui.insets.PmImeAnimationStrategy
+import cn.partialy.pm.ui.insets.PmImeBindingHandle
+import cn.partialy.pm.ui.insets.PmImePaddingMode
+import cn.partialy.pm.ui.insets.PmImeWindowMode
+import cn.partialy.pm.ui.insets.bindImeInsets
 import cn.partialy.pm.ui.search.HostSearchOverlayController
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredHorizontalAlign
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredPopupHandle
@@ -45,6 +50,13 @@ class PlaylistDetailInteractionController private constructor(
     private var latestSystemTopPx = 0
     private var latestSystemBottomPx = 0
     private var externalBottomInsetPx = 0
+    private var steadyExtraImePx = 0
+    private var imeBinding: PmImeBindingHandle? = null
+    private val miniPlayerLift = if (!useSharedHostMiniPlayer) {
+        MiniPlayerImeLiftApplier(binding.homeMiniPlayer.root, binding.homeMiniPlayer.miniPlayerGlassView)
+    } else {
+        null
+    }
     private val baseHeaderHeightPx = activity.resources.getDimensionPixelSize(
         R.dimen.playlist_detail_header_bar_height,
     )
@@ -172,12 +184,14 @@ class PlaylistDetailInteractionController private constructor(
     }
 
     fun dispose() {
+        miniPlayerLift?.reset()
+        imeBinding?.dispose()
+        imeBinding = null
         sortPopup?.dismissImmediate()
         sortPopup = null
         binding.playlistAppBar.removeOnOffsetChangedListener(appBarOffsetListener)
         headerController.onStateChanged = null
         headerController.setActions(PlaylistDetailHeaderActions())
-        ViewCompat.setOnApplyWindowInsetsListener(binding.root, null)
         binding.headerBar.setOnClickListener(null)
         binding.headerBarContent.setOnTouchListener(null)
         binding.searchButton.setOnClickListener(null)
@@ -210,26 +224,45 @@ class PlaylistDetailInteractionController private constructor(
 
     private fun setupInsets() {
         // 统一监听根 CoordinatorLayout，避免旧系统（API < 30）下被 CollapsingToolbarLayout 消费截断。
-        binding.root.applySystemBarsInsets { insets ->
-            latestSystemTopPx = insets.top
-            latestSystemBottomPx = insets.bottom
-            val metrics = CollapsingHeaderPolicy.resolveLayout(
-                baseHeaderHeightPx = baseHeaderHeightPx,
-                statusBarTopPx = insets.top,
-            )
-            binding.headerBar.updateLayoutParams<ViewGroup.LayoutParams> {
-                height = metrics.overlayHeightPx
-            }
-            binding.headerBarContent.updatePadding(top = metrics.contentPaddingTopPx)
-            binding.playlistCollapsingHeader.minimumHeight = metrics.collapsingMinimumHeightPx
-
-            if (!useSharedHostMiniPlayer) {
-                binding.homeMiniPlayer.root.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-                    bottomMargin = miniBottomBase + overlapPx + insets.bottom
+        imeBinding = binding.root.bindImeInsets(
+            windowMode = PmImeWindowMode.OBSERVE_ONLY,
+            paddingMode = PmImePaddingMode.NONE,
+            strategy = if (useSharedHostMiniPlayer) PmImeAnimationStrategy.NONE else PmImeAnimationStrategy.ANIMATED_PADDING,
+            onSystemBarsChanged = { insets ->
+                latestSystemTopPx = insets.top
+                latestSystemBottomPx = insets.bottom
+                val metrics = CollapsingHeaderPolicy.resolveLayout(
+                    baseHeaderHeightPx = baseHeaderHeightPx,
+                    statusBarTopPx = insets.top,
+                )
+                binding.headerBar.updateLayoutParams<ViewGroup.LayoutParams> {
+                    height = metrics.overlayHeightPx
                 }
-            }
-            applyResolvedBottomPadding()
-        }
+                binding.headerBarContent.updatePadding(top = metrics.contentPaddingTopPx)
+                binding.playlistCollapsingHeader.minimumHeight = metrics.collapsingMinimumHeightPx
+
+                if (!useSharedHostMiniPlayer) {
+                    binding.homeMiniPlayer.root.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                        bottomMargin = miniBottomBase + overlapPx + insets.bottom
+                    }
+                }
+                applyResolvedBottomPadding()
+            },
+            onInsetsApplied = { _, ime ->
+                if (!useSharedHostMiniPlayer) {
+                    miniPlayerLift?.onImeStateChanged(ime)
+                    if (!ime.animating && steadyExtraImePx != ime.targetExtraImePx) {
+                        steadyExtraImePx = ime.targetExtraImePx
+                        applyResolvedBottomPadding()
+                    }
+                }
+            },
+            onFrameUpdate = { ime ->
+                if (!useSharedHostMiniPlayer) {
+                    miniPlayerLift?.onImeStateChanged(ime)
+                }
+            },
+        )
     }
 
     private fun applyResolvedBottomPadding() {
@@ -237,7 +270,7 @@ class PlaylistDetailInteractionController private constructor(
         val resolvedBottom = if (useSharedHostMiniPlayer) {
             maxOf(externalBottomInsetPx, fallbackBottom)
         } else {
-            fallbackBottom
+            fallbackBottom + steadyExtraImePx
         }
         binding.recyclerView.updatePadding(bottom = resolvedBottom)
         searchOverlay?.applyInsets(

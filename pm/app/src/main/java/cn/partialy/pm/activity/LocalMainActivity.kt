@@ -18,7 +18,11 @@ import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityLocalMainBinding
 import cn.partialy.pm.ui.home.HomeMiniPlayerBinder
-import cn.partialy.pm.ui.insets.applySystemBarsInsets
+import cn.partialy.pm.ui.insets.PmImeAnimationStrategy
+import cn.partialy.pm.ui.insets.PmImeBindingHandle
+import cn.partialy.pm.ui.insets.PmImePaddingMode
+import cn.partialy.pm.ui.insets.PmImeWindowMode
+import cn.partialy.pm.ui.insets.bindImeInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.localmain.LocalLibraryFragment
 import cn.partialy.pm.ui.localmain.LocalMainHost
@@ -48,6 +52,7 @@ class LocalMainActivity : BaseActivity(), LocalMainHost {
     private lateinit var binding: ActivityLocalMainBinding
     private lateinit var miniPlayerController: LocalMainMiniPlayerController
     private var miniPlayerBinder: HomeMiniPlayerBinder? = null
+    private var imeBinding: PmImeBindingHandle? = null
 
     private var toolsOpen = false
     private var toolsProgress = 0f
@@ -84,7 +89,14 @@ class LocalMainActivity : BaseActivity(), LocalMainHost {
             startObserving(this@LocalMainActivity)
         }
 
-        binding.localMainRoot.applySystemBarsInsets(onInsetsChanged = miniPlayerController::applyInsets)
+        imeBinding = binding.localMainRoot.bindImeInsets(
+            windowMode = PmImeWindowMode.OBSERVE_ONLY,
+            paddingMode = PmImePaddingMode.NONE,
+            strategy = PmImeAnimationStrategy.ANIMATED_PADDING,
+            onSystemBarsChanged = miniPlayerController::applyInsets,
+            onInsetsApplied = { _, ime -> miniPlayerController.onImeStateChanged(ime) },
+            onFrameUpdate = { ime -> miniPlayerController.onImeStateChanged(ime) },
+        )
 
         onBackPressedDispatcher.addCallback(
             this,
@@ -127,6 +139,8 @@ class LocalMainActivity : BaseActivity(), LocalMainHost {
     }
 
     override fun onDestroy() {
+        imeBinding?.dispose()
+        imeBinding = null
         miniPlayerBinder?.onDestroy()
         miniPlayerBinder = null
         cancelPageTransition()

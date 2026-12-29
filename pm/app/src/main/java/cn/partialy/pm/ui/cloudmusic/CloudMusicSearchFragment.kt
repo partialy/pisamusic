@@ -29,6 +29,7 @@ import cn.partialy.pm.player.history.QueueOriginMetadata
 import cn.partialy.pm.ui.dialog.SongMoreMenu
 import cn.partialy.pm.ui.dialog.SongMoreMenuDependencies
 import cn.partialy.pm.ui.home.HomeMiniPlayerBinder
+import cn.partialy.pm.ui.insets.MiniPlayerImeLiftApplier
 import cn.partialy.pm.ui.insets.PmImeActions
 import cn.partialy.pm.ui.insets.PmImeAnimationStrategy
 import cn.partialy.pm.ui.insets.PmImeBindingHandle
@@ -59,9 +60,10 @@ class CloudMusicSearchFragment : Fragment(), PmSecondaryPageFragment {
     private val musicController get() = hostActivity.musicController
     private val loveManager get() = hostActivity.loveManager
     private var imeBinding: PmImeBindingHandle? = null
+    private var miniPlayerLift: MiniPlayerImeLiftApplier? = null
     private var systemBottomInset = 0
     private var sharedBottomInset = 0
-    private var keyboardBottomInset = 0
+    private var steadyExtraImePx = 0
 
     private var isSecondaryForeground = false
     private val secondaryHost
@@ -143,11 +145,9 @@ class CloudMusicSearchFragment : Fragment(), PmSecondaryPageFragment {
         isSecondaryForeground = isForeground
         if (isForeground) {
             applySystemBarAppearance()
-            secondaryHost?.setSecondaryMiniPlayerSuppressed(this, keyboardBottomInset > 0)
             requestInitialSearchFocus()
         } else {
             _binding?.searchInput?.takeIf { it.hasFocus() }?.let { PmImeActions.hide(it, clearFocus = true) }
-            secondaryHost?.setSecondaryMiniPlayerSuppressed(this, false)
         }
     }
 
@@ -317,10 +317,16 @@ class CloudMusicSearchFragment : Fragment(), PmSecondaryPageFragment {
         val miniBottomBase = resources.getDimensionPixelSize(R.dimen.home_mini_player_bottom_margin)
         val overlapPx = resources.getDimensionPixelSize(R.dimen.home_mini_player_overlap)
         val sharedHost = secondaryHost
+        if (sharedHost == null) {
+            miniPlayerLift = MiniPlayerImeLiftApplier(
+                binding.homeMiniPlayer.root,
+                binding.homeMiniPlayer.miniPlayerGlassView,
+            )
+        }
         imeBinding = binding.root.bindImeInsets(
             windowMode = PmImeWindowMode.OBSERVE_ONLY,
             paddingMode = PmImePaddingMode.NONE,
-            strategy = PmImeAnimationStrategy.NONE,
+            strategy = if (sharedHost != null) PmImeAnimationStrategy.NONE else PmImeAnimationStrategy.ANIMATED_PADDING,
             onSystemBarsChanged = { insets ->
                 systemBottomInset = insets.bottom
                 binding.statusBarSpacer.updateLayoutParams { height = insets.top }
@@ -332,12 +338,17 @@ class CloudMusicSearchFragment : Fragment(), PmSecondaryPageFragment {
                 applyListBottomPadding()
             },
             onInsetsApplied = { _, ime ->
-                if (sharedHost != null) {
-                    keyboardBottomInset = if (ime.imeVisible) ime.imeBottomPx else 0
-                    if (isSecondaryForeground) {
-                        sharedHost.setSecondaryMiniPlayerSuppressed(this, ime.imeVisible)
+                if (sharedHost == null) {
+                    miniPlayerLift?.onImeStateChanged(ime)
+                    if (!ime.animating && steadyExtraImePx != ime.targetExtraImePx) {
+                        steadyExtraImePx = ime.targetExtraImePx
+                        applyListBottomPadding()
                     }
-                    applyListBottomPadding()
+                }
+            },
+            onFrameUpdate = { ime ->
+                if (sharedHost == null) {
+                    miniPlayerLift?.onImeStateChanged(ime)
                 }
             },
         )
@@ -346,8 +357,12 @@ class CloudMusicSearchFragment : Fragment(), PmSecondaryPageFragment {
     private fun applyListBottomPadding() {
         val miniHeight = resources.getDimensionPixelSize(R.dimen.home_mini_player_height)
         val miniBottomBase = resources.getDimensionPixelSize(R.dimen.home_mini_player_bottom_margin)
-        val restingBottom = maxOf(systemBottomInset + miniHeight + miniBottomBase, sharedBottomInset)
-        binding.searchResultsRecyclerView.updatePadding(bottom = maxOf(restingBottom, keyboardBottomInset))
+        val resolved = if (secondaryHost != null) {
+            maxOf(systemBottomInset + miniHeight + miniBottomBase, sharedBottomInset)
+        } else {
+            systemBottomInset + miniHeight + miniBottomBase + steadyExtraImePx
+        }
+        binding.searchResultsRecyclerView.updatePadding(bottom = resolved)
     }
 
     private fun hideKeyboard(view: android.view.View) {
@@ -355,6 +370,8 @@ class CloudMusicSearchFragment : Fragment(), PmSecondaryPageFragment {
     }
 
     override fun onDestroyView() {
+        miniPlayerLift?.reset()
+        miniPlayerLift = null
         imeBinding?.dispose()
         imeBinding = null
         binding.searchResultsRecyclerView.clearOnScrollListeners()

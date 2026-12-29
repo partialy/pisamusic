@@ -35,6 +35,7 @@ import cn.partialy.pm.ui.widget.MiniPlayerWaterTintMode
 import cn.partialy.pm.ui.widget.PlaybackButtonStateRenderer
 import cn.partialy.pm.ui.widget.PmFeatheredGlassView
 import cn.partialy.pm.utils.AudioEmbeddedArtReader
+import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.utils.SongCoverUrl
 import coil.load
 import kotlinx.coroutines.Dispatchers
@@ -207,72 +208,105 @@ internal class MiniPlayerSettingsPreviewController(
     private fun applyCurrentState(animatePalette: Boolean) {
         val safe = lastConfig
         val mode = safe.backdropMode
-        if (mode.isWaterEnabled) {
-            preview.miniPlayerGlassView.liquidGlassEnabled = false
-            preview.miniPlayerGlassView.bindBackdropSource(null, null)
-            preview.miniPlayerGlassView.isVisible = false
-            preview.miniPlayerWaterView.isVisible = true
-            preview.miniPlayerCard.setCardBackgroundColor(Color.TRANSPARENT)
-            preview.miniPlayerCard.cardElevation = 0f
-            preview.miniPlayerCard.foreground =
-                ContextCompat.getDrawable(activity, R.drawable.bg_mini_player_water_stroke)?.mutate()
-            preview.miniPlayerWaterView.applyConfig(safe.copy(backdropMode = MiniPlayerBackdropMode.WATER_SOLID))
-            preview.miniPlayerWaterView.setPlaybackState(
-                playing = previewPlaying,
-                buffering = false,
-                playWhenReady = previewPlaying,
-            )
-            val palette = resolvePalette(safe)
-            preview.miniPlayerWaterView.setTargetPalette(palette, animate = animatePalette)
-            if (!animatePalette) applyAccent(palette)
-        } else if (mode == MiniPlayerBackdropMode.LIQUID_GLASS && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            preview.miniPlayerWaterView.setActive(false)
-            preview.miniPlayerWaterView.isVisible = false
-            preview.miniPlayerCard.setCardBackgroundColor(Color.TRANSPARENT)
-            preview.miniPlayerCard.cardElevation = 0f
-            preview.miniPlayerCard.foreground = null
-            preview.miniPlayerGlassView.featherEdge = PmFeatheredGlassView.FeatherEdge.NONE
-            preview.miniPlayerGlassView.edgeFeatherEnabled = false
-            preview.miniPlayerGlassView.liquidGlassEnabled = true
-            preview.miniPlayerGlassView.frostedGlassEnabled = true
-            preview.miniPlayerGlassView.setSurfaceColors(
-                tintColor = ContextCompat.getColor(activity, R.color.mini_player_glass_surface),
-                fallbackColor = ContextCompat.getColor(activity, R.color.home_mini_player_bg),
-            )
-            preview.miniPlayerGlassView.glassProgress = 1f
-            preview.miniPlayerGlassView.isVisible = true
-            val exclude = preview.miniPlayerCard.parent as? View
-            val source = exclude?.parent as? View
-            preview.miniPlayerGlassView.bindBackdropSource(source, exclude)
-            preview.miniPlayerGlassView.notifyBackdropChanged()
-            applyAccent(MiniPlayerWaterPalette.ICE_BLUE)
-        } else {
-            preview.miniPlayerGlassView.liquidGlassEnabled = false
-            preview.miniPlayerGlassView.bindBackdropSource(null, null)
-            preview.miniPlayerGlassView.isVisible = false
-            preview.miniPlayerWaterView.setActive(false)
-            preview.miniPlayerWaterView.isVisible = false
-            val isGlass = mode == MiniPlayerBackdropMode.GLASS || mode == MiniPlayerBackdropMode.LIQUID_GLASS
-            preview.miniPlayerCard.setCardBackgroundColor(
-                ContextCompat.getColor(
-                    activity,
-                    if (isGlass) R.color.mini_player_glass_surface else R.color.home_mini_player_bg,
-                ),
-            )
-            preview.miniPlayerCard.cardElevation = if (isGlass) 0f else 3f * density
-            preview.miniPlayerCard.foreground = if (isGlass) {
-                GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = 48f * density
-                    setStroke(
-                        (1f * density).roundToInt().coerceAtLeast(1),
-                        ContextCompat.getColor(activity, R.color.mini_player_glass_stroke),
-                    )
-                }
-            } else {
-                null
+        val navEffect = SettingsPrefs.getBottomNavEffect(activity)
+        val useLiquid = mode.isFollowBottomNav &&
+            navEffect == SettingsPrefs.BottomNavEffect.LiquidGlass &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        val useFollowFrosted = mode.isFollowBottomNav &&
+            (navEffect == SettingsPrefs.BottomNavEffect.Frosted ||
+                (navEffect == SettingsPrefs.BottomNavEffect.LiquidGlass &&
+                    Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU))
+
+        when {
+            mode.isWaterEnabled -> {
+                preview.miniPlayerGlassView.useBottomNavLiquidMaterial = false
+                preview.miniPlayerGlassView.liquidGlassEnabled = false
+                preview.miniPlayerGlassView.frostedLensEnabled = false
+                preview.miniPlayerGlassView.frostedLensChromeEnabled = true
+                preview.miniPlayerGlassView.bindBackdropSource(null, null)
+                preview.miniPlayerGlassView.isVisible = false
+                preview.miniPlayerWaterView.isVisible = true
+                preview.miniPlayerCard.setCardBackgroundColor(Color.TRANSPARENT)
+                preview.miniPlayerCard.cardElevation = 0f
+                preview.miniPlayerCard.foreground =
+                    ContextCompat.getDrawable(activity, R.drawable.bg_mini_player_water_stroke)?.mutate()
+                preview.miniPlayerWaterView.drawSolidFallbackBackground = true
+                preview.miniPlayerWaterView.applyConfig(safe.copy(backdropMode = MiniPlayerBackdropMode.WATER))
+                preview.miniPlayerWaterView.setPlaybackState(
+                    playing = previewPlaying,
+                    buffering = false,
+                    playWhenReady = previewPlaying,
+                )
+                val palette = resolvePalette(safe)
+                preview.miniPlayerWaterView.setTargetPalette(palette, animate = animatePalette)
+                if (!animatePalette) applyAccent(palette)
             }
-            applyAccent(MiniPlayerWaterPalette.ICE_BLUE)
+            useLiquid -> {
+                preview.miniPlayerWaterView.setActive(false)
+                preview.miniPlayerWaterView.isVisible = false
+                preview.miniPlayerCard.setCardBackgroundColor(Color.TRANSPARENT)
+                preview.miniPlayerCard.cardElevation = 0f
+                preview.miniPlayerCard.foreground = null
+                preview.miniPlayerGlassView.featherEdge = PmFeatheredGlassView.FeatherEdge.NONE
+                preview.miniPlayerGlassView.edgeFeatherEnabled = false
+                preview.miniPlayerGlassView.useBottomNavLiquidMaterial = true
+                preview.miniPlayerGlassView.liquidGlassEnabled = true
+                preview.miniPlayerGlassView.frostedLensEnabled = false
+                preview.miniPlayerGlassView.frostedLensChromeEnabled = true
+                preview.miniPlayerGlassView.frostedGlassEnabled = true
+                preview.miniPlayerGlassView.setSurfaceColors(
+                    tintColor = ContextCompat.getColor(activity, R.color.floating_nav_glass_surface),
+                    fallbackColor = ContextCompat.getColor(activity, R.color.floating_nav_solid_surface),
+                )
+                preview.miniPlayerGlassView.glassProgress = 1f
+                preview.miniPlayerGlassView.isVisible = true
+                val exclude = preview.miniPlayerCard.parent as? View
+                val source = exclude?.parent as? View
+                preview.miniPlayerGlassView.bindBackdropSource(source, exclude)
+                preview.miniPlayerGlassView.notifyBackdropChanged()
+                applyAccent(MiniPlayerWaterPalette.ICE_BLUE)
+            }
+            useFollowFrosted -> {
+                preview.miniPlayerWaterView.setActive(false)
+                preview.miniPlayerWaterView.isVisible = false
+                preview.miniPlayerCard.setCardBackgroundColor(Color.TRANSPARENT)
+                preview.miniPlayerCard.cardElevation = 0f
+                preview.miniPlayerCard.foreground = null
+                preview.miniPlayerGlassView.featherEdge = PmFeatheredGlassView.FeatherEdge.NONE
+                preview.miniPlayerGlassView.edgeFeatherEnabled = false
+                preview.miniPlayerGlassView.useBottomNavLiquidMaterial = false
+                preview.miniPlayerGlassView.liquidGlassEnabled = false
+                preview.miniPlayerGlassView.frostedLensEnabled = true
+                preview.miniPlayerGlassView.frostedLensChromeEnabled = true
+                preview.miniPlayerGlassView.frostedGlassEnabled = true
+                preview.miniPlayerGlassView.setSurfaceColors(
+                    tintColor = ContextCompat.getColor(activity, R.color.floating_nav_glass_surface),
+                    fallbackColor = ContextCompat.getColor(activity, R.color.floating_nav_solid_surface),
+                )
+                preview.miniPlayerGlassView.glassProgress = 1f
+                preview.miniPlayerGlassView.isVisible = true
+                val exclude = preview.miniPlayerCard.parent as? View
+                val source = exclude?.parent as? View
+                preview.miniPlayerGlassView.bindBackdropSource(source, exclude)
+                preview.miniPlayerGlassView.notifyBackdropChanged()
+                applyAccent(MiniPlayerWaterPalette.ICE_BLUE)
+            }
+            else -> {
+                preview.miniPlayerGlassView.useBottomNavLiquidMaterial = false
+                preview.miniPlayerGlassView.liquidGlassEnabled = false
+                preview.miniPlayerGlassView.frostedLensEnabled = false
+                preview.miniPlayerGlassView.frostedLensChromeEnabled = true
+                preview.miniPlayerGlassView.bindBackdropSource(null, null)
+                preview.miniPlayerGlassView.isVisible = false
+                preview.miniPlayerWaterView.setActive(false)
+                preview.miniPlayerWaterView.isVisible = false
+                preview.miniPlayerCard.setCardBackgroundColor(
+                    ContextCompat.getColor(activity, R.color.home_mini_player_bg),
+                )
+                preview.miniPlayerCard.cardElevation = 3f * density
+                preview.miniPlayerCard.foreground = null
+                applyAccent(MiniPlayerWaterPalette.ICE_BLUE)
+            }
         }
 
         playRenderer.render(

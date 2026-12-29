@@ -42,6 +42,7 @@ import cn.partialy.pm.ui.dialog.ArtistPickerBottomSheet
 import cn.partialy.pm.ui.dialog.SongMoreMenu
 import cn.partialy.pm.ui.dialog.SongMoreMenuDependencies
 import cn.partialy.pm.ui.home.HomeMiniPlayerBinder
+import cn.partialy.pm.ui.insets.MiniPlayerImeLiftApplier
 import cn.partialy.pm.ui.insets.PmImeActions
 import cn.partialy.pm.ui.insets.PmImeAnimationStrategy
 import cn.partialy.pm.ui.insets.PmImeBindingHandle
@@ -104,9 +105,11 @@ internal class ArtistProfileFragment : Fragment(), PmSecondaryPageFragment {
     private lateinit var biographyAdapter: ArtistBiographyAdapter
 
     private var miniPlayerBinder: HomeMiniPlayerBinder? = null
+    private var miniPlayerLift: MiniPlayerImeLiftApplier? = null
     private var imeBinding: PmImeBindingHandle? = null
     private var systemBottomInsetPx = 0
     private var sharedBottomInsetPx: Int? = null
+    private var steadyExtraImePx = 0
     private var isSecondaryForeground = false
     private var sourcePopup: PmAnchoredPopupHandle? = null
     private var pageChangeCallback: ViewPager2.OnPageChangeCallback? = null
@@ -254,6 +257,8 @@ internal class ArtistProfileFragment : Fragment(), PmSecondaryPageFragment {
 
     override fun onDestroyView() {
         if (::queue.isInitialized) queue.cancel()
+        miniPlayerLift?.reset()
+        miniPlayerLift = null
         imeBinding?.dispose()
         imeBinding = null
         sourcePopup?.dismissImmediate()
@@ -307,10 +312,14 @@ internal class ArtistProfileFragment : Fragment(), PmSecondaryPageFragment {
             }
         }
 
+        val useSharedMiniPlayer = secondaryHost != null
+        if (!useSharedMiniPlayer) {
+            miniPlayerLift = MiniPlayerImeLiftApplier(binding.homeMiniPlayer.root, binding.homeMiniPlayer.miniPlayerGlassView)
+        }
         imeBinding = binding.artistProfileRoot.bindImeInsets(
             windowMode = PmImeWindowMode.OBSERVE_ONLY,
             paddingMode = PmImePaddingMode.NONE,
-            strategy = PmImeAnimationStrategy.NONE,
+            strategy = if (useSharedMiniPlayer) PmImeAnimationStrategy.NONE else PmImeAnimationStrategy.ANIMATED_PADDING,
             onSystemBarsChanged = { insets ->
                 statusBarTopPx = insets.top
                 systemBottomInsetPx = insets.bottom
@@ -329,6 +338,20 @@ internal class ArtistProfileFragment : Fragment(), PmSecondaryPageFragment {
                 updateGlassBounds()
                 syncHeaderChrome(notifyBackdrop = true)
             },
+            onInsetsApplied = { _, ime ->
+                if (!useSharedMiniPlayer) {
+                    miniPlayerLift?.onImeStateChanged(ime)
+                    if (!ime.animating && steadyExtraImePx != ime.targetExtraImePx) {
+                        steadyExtraImePx = ime.targetExtraImePx
+                        applyListBottomPadding()
+                    }
+                }
+            },
+            onFrameUpdate = { ime ->
+                if (!useSharedMiniPlayer) {
+                    miniPlayerLift?.onImeStateChanged(ime)
+                }
+            },
         )
     }
 
@@ -336,7 +359,11 @@ internal class ArtistProfileFragment : Fragment(), PmSecondaryPageFragment {
         val miniHeight = resources.getDimensionPixelSize(R.dimen.home_mini_player_height)
         val miniMargin = resources.getDimensionPixelSize(R.dimen.home_mini_player_bottom_margin)
         val fallback = systemBottomInsetPx + miniHeight + miniMargin + dp(20)
-        val bottom = maxOf(sharedBottomInsetPx ?: 0, fallback)
+        val bottom = if (secondaryHost != null) {
+            maxOf(sharedBottomInsetPx ?: 0, fallback)
+        } else {
+            fallback + steadyExtraImePx
+        }
         updateListBottomPadding(bottom)
     }
 

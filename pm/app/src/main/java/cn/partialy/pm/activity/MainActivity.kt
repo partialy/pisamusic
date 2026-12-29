@@ -73,7 +73,11 @@ import cn.partialy.pm.ui.home.refreshed.HomeRefreshedFragment
 import cn.partialy.pm.ui.mine.MinePageHost
 import cn.partialy.pm.ui.mine.MineRefreshedFragment
 import cn.partialy.pm.ui.home.drawerSwipeContains
-import cn.partialy.pm.ui.insets.applySystemBarsInsets
+import cn.partialy.pm.ui.insets.PmImeAnimationStrategy
+import cn.partialy.pm.ui.insets.PmImeBindingHandle
+import cn.partialy.pm.ui.insets.PmImePaddingMode
+import cn.partialy.pm.ui.insets.PmImeWindowMode
+import cn.partialy.pm.ui.insets.bindImeInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.widget.SongSourceTagBinder
 import cn.partialy.pm.conceptvip.account.ConceptVipAccountStore
@@ -177,6 +181,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
     private var drawerDynamicMenusController: DrawerDynamicMenusController? = null
     private var feedbackUnreadJob: Job? = null
     private var notificationUnreadJob: Job? = null
+    private var imeBinding: PmImeBindingHandle? = null
 
     @javax.inject.Inject lateinit var nfcCoordinator: cn.partialy.pm.nfc.NfcActionCoordinator
 
@@ -769,8 +774,12 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
 
     private fun openBottomNavStyleSettings() {
         cn.partialy.pm.ui.home.BottomNavFeatureGuide.complete(this)
-        cn.partialy.pm.ui.dialog.BottomNavStyleSettingsBottomSheet.show(this) {
+        cn.partialy.pm.ui.dialog.BottomNavStyleSettingsBottomSheet.show(
+            activity = this,
+            currentSong = musicController.currentSong.value,
+        ) {
             bottomChromeController.sync(isDiscoverActive = isDiscoverContentActive())
+            homeMiniPlayerBinder?.refreshAppearance()
             ViewCompat.requestApplyInsets(binding.root)
         }
     }
@@ -1289,6 +1298,8 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
     }
 
     override fun onDestroy() {
+        imeBinding?.dispose()
+        imeBinding = null
         cancelPendingTopLevelPrewarmCallbacks()
         pendingPrewarmDestinations.clear()
         permissionGuide.release()
@@ -1655,22 +1666,30 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
     }
 
     private fun applyInsets() {
-        binding.root.applySystemBarsInsets { insets ->
-            val cutout = ViewCompat.getRootWindowInsets(binding.root)
-                ?.getInsets(WindowInsetsCompat.Type.displayCutout())
-            val safeTop = maxOf(insets.top, cutout?.top ?: 0)
-            val safeLeft = maxOf(insets.left, cutout?.left ?: 0)
-            val safeRight = maxOf(insets.right, cutout?.right ?: 0)
-            binding.root.statusBarInsetTop = safeTop
-            binding.navigationBar.updatePadding(bottom = baseBottomNavPadding + insets.bottom)
-            bottomChromeController.updateSystemSafeInsets(safeLeft, insets.bottom)
-            bottomChromeController.sync(isDiscoverActive = isDiscoverContentActive())
-            binding.mainDrawerPanel.updatePadding(
-                top = safeTop,
-                right = safeRight,
-                bottom = insets.bottom,
-            )
-        }
+        imeBinding?.dispose()
+        imeBinding = binding.root.bindImeInsets(
+            windowMode = PmImeWindowMode.OBSERVE_ONLY,
+            paddingMode = PmImePaddingMode.NONE,
+            strategy = PmImeAnimationStrategy.ANIMATED_PADDING,
+            onSystemBarsChanged = { insets ->
+                val cutout = ViewCompat.getRootWindowInsets(binding.root)
+                    ?.getInsets(WindowInsetsCompat.Type.displayCutout())
+                val safeTop = maxOf(insets.top, cutout?.top ?: 0)
+                val safeLeft = maxOf(insets.left, cutout?.left ?: 0)
+                val safeRight = maxOf(insets.right, cutout?.right ?: 0)
+                binding.root.statusBarInsetTop = safeTop
+                binding.navigationBar.updatePadding(bottom = baseBottomNavPadding + insets.bottom)
+                bottomChromeController.updateSystemSafeInsets(safeLeft, insets.bottom)
+                bottomChromeController.sync(isDiscoverActive = isDiscoverContentActive())
+                binding.mainDrawerPanel.updatePadding(
+                    top = safeTop,
+                    right = safeRight,
+                    bottom = insets.bottom,
+                )
+            },
+            onInsetsApplied = { _, ime -> bottomChromeController.onHostImeStateChanged(ime) },
+            onFrameUpdate = { ime -> bottomChromeController.onHostImeStateChanged(ime) },
+        )
     }
 
     private fun selectBottomNavigation(selectedContainerId: Int) {

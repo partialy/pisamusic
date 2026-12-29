@@ -33,6 +33,7 @@ import cn.partialy.pm.model.toCanonicalSource
 import cn.partialy.pm.player.MusicController
 import cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics
 import cn.partialy.pm.ui.home.HomeMiniPlayerBinder
+import cn.partialy.pm.ui.insets.MiniPlayerImeLiftApplier
 import cn.partialy.pm.ui.insets.PmImeActions
 import cn.partialy.pm.ui.insets.PmImeAnimationStrategy
 import cn.partialy.pm.ui.insets.PmImeBindingHandle
@@ -72,6 +73,7 @@ class FavoritePlaylistsFragment : Fragment(), PmSecondaryPageFragment {
     private var playlistMenu: FavoritePlaylistMenu? = null
     private var searchExpand: PmSearchExpandController? = null
     private var miniPlayerBinder: HomeMiniPlayerBinder? = null
+    private var miniPlayerLift: MiniPlayerImeLiftApplier? = null
     private var imeBindingHandle: PmImeBindingHandle? = null
 
     private var allPlaylists: List<CollectedPlaylist> = emptyList()
@@ -80,6 +82,7 @@ class FavoritePlaylistsFragment : Fragment(), PmSecondaryPageFragment {
     private var query: String = ""
     private var latestSystemBottomPx: Int = 0
     private var externalBottomInsetPx: Int = 0
+    private var steadyExtraImePx: Int = 0
 
     private val hostedInMain: Boolean
         get() = arguments?.getBoolean(ARG_HOSTED_IN_MAIN_SECONDARY, false) == true
@@ -153,12 +156,14 @@ class FavoritePlaylistsFragment : Fragment(), PmSecondaryPageFragment {
 
         if (useSharedMiniPlayer) {
             b.homeMiniPlayer.root.isVisible = false
+        } else {
+            miniPlayerLift = MiniPlayerImeLiftApplier(b.homeMiniPlayer.root, b.homeMiniPlayer.miniPlayerGlassView)
         }
 
         imeBindingHandle = b.favoritePlaylistsRoot.bindImeInsets(
             windowMode = PmImeWindowMode.OBSERVE_ONLY,
             paddingMode = PmImePaddingMode.NONE,
-            strategy = PmImeAnimationStrategy.NONE,
+            strategy = if (useSharedMiniPlayer) PmImeAnimationStrategy.NONE else PmImeAnimationStrategy.ANIMATED_PADDING,
             onSystemBarsChanged = { insets ->
                 latestSystemBottomPx = insets.bottom
                 b.statusBarSpacer.updateLayoutParams { height = insets.top }
@@ -170,6 +175,20 @@ class FavoritePlaylistsFragment : Fragment(), PmSecondaryPageFragment {
                     }
                 }
                 applyListBottomPadding(useSharedMiniPlayer)
+            },
+            onInsetsApplied = { _, ime ->
+                if (!useSharedMiniPlayer) {
+                    miniPlayerLift?.onImeStateChanged(ime)
+                    if (!ime.animating && steadyExtraImePx != ime.targetExtraImePx) {
+                        steadyExtraImePx = ime.targetExtraImePx
+                        applyListBottomPadding(useSharedMiniPlayer = false)
+                    }
+                }
+            },
+            onFrameUpdate = { ime ->
+                if (!useSharedMiniPlayer) {
+                    miniPlayerLift?.onImeStateChanged(ime)
+                }
             },
         )
 
@@ -259,7 +278,7 @@ class FavoritePlaylistsFragment : Fragment(), PmSecondaryPageFragment {
         val resolvedBottom = if (useSharedMiniPlayer) {
             maxOf(externalBottomInsetPx, fallbackBottom)
         } else {
-            fallbackBottom
+            fallbackBottom + steadyExtraImePx
         }
         b.playlistRecyclerView.updatePadding(bottom = resolvedBottom)
     }
@@ -442,6 +461,8 @@ class FavoritePlaylistsFragment : Fragment(), PmSecondaryPageFragment {
     }
 
     override fun onDestroyView() {
+        miniPlayerLift?.reset()
+        miniPlayerLift = null
         imeBindingHandle?.dispose()
         imeBindingHandle = null
         playlistMenu?.dismiss()

@@ -7,6 +7,7 @@ import androidx.core.view.updatePadding
 import androidx.core.widget.NestedScrollView
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.ActivitySearchBinding
+import cn.partialy.pm.ui.insets.MiniPlayerImeLiftApplier
 import cn.partialy.pm.ui.insets.PmImeAnimationStrategy
 import cn.partialy.pm.ui.insets.PmImeBindingHandle
 import cn.partialy.pm.ui.insets.PmImePaddingMode
@@ -22,7 +23,6 @@ internal class SearchPageChrome(
     private val useSharedMiniPlayer: Boolean,
     private val screenMode: () -> SearchScreenMode,
     private val onBottomInsetChanged: (Int) -> Unit,
-    private val onImeVisibilityChanged: (Boolean) -> Unit,
 ) {
     private val resources get() = binding.root.resources
     private var statusBarTopPx = 0
@@ -30,9 +30,14 @@ internal class SearchPageChrome(
     private var resultsTabBarHeightPx = (46 * resources.displayMetrics.density).roundToInt()
     private var systemBottomInsetPx = 0
     private var sharedBottomInsetPx = 0
-    private var keyboardBottomInsetPx = 0
+    private var steadyExtraImePx = 0
     private var isSearchFieldScrolledStyle = false
     private var imeBinding: PmImeBindingHandle? = null
+    private val miniPlayerLift = if (!useSharedMiniPlayer) {
+        MiniPlayerImeLiftApplier(binding.homeMiniPlayer.root, binding.homeMiniPlayer.miniPlayerGlassView)
+    } else {
+        null
+    }
 
     val isImeVisible get() = imeBinding?.currentState?.imeVisible == true
 
@@ -161,7 +166,7 @@ internal class SearchPageChrome(
         imeBinding = binding.searchRoot.bindImeInsets(
             windowMode = PmImeWindowMode.OBSERVE_ONLY,
             paddingMode = PmImePaddingMode.NONE,
-            strategy = PmImeAnimationStrategy.NONE,
+            strategy = if (useSharedMiniPlayer) PmImeAnimationStrategy.NONE else PmImeAnimationStrategy.ANIMATED_PADDING,
             onSystemBarsChanged = { insets ->
                 statusBarTopPx = insets.top
                 systemBottomInsetPx = insets.bottom
@@ -174,10 +179,17 @@ internal class SearchPageChrome(
                 applyBottomInset()
             },
             onInsetsApplied = { _, ime ->
-                if (useSharedMiniPlayer) {
-                    keyboardBottomInsetPx = if (ime.imeVisible) ime.imeBottomPx else 0
-                    onImeVisibilityChanged(ime.imeVisible)
-                    applyBottomInset()
+                if (!useSharedMiniPlayer) {
+                    miniPlayerLift?.onImeStateChanged(ime)
+                    if (!ime.animating && steadyExtraImePx != ime.targetExtraImePx) {
+                        steadyExtraImePx = ime.targetExtraImePx
+                        applyBottomInset()
+                    }
+                }
+            },
+            onFrameUpdate = { ime ->
+                if (!useSharedMiniPlayer) {
+                    miniPlayerLift?.onImeStateChanged(ime)
                 }
             },
         )
@@ -186,8 +198,11 @@ internal class SearchPageChrome(
     private fun applyBottomInset() {
         val miniHeightPx = resources.getDimensionPixelSize(R.dimen.home_mini_player_height)
         val miniBottomBase = resources.getDimensionPixelSize(R.dimen.home_mini_player_bottom_margin)
-        val restingBottom = maxOf(systemBottomInsetPx + miniHeightPx + miniBottomBase, sharedBottomInsetPx)
-        listBottomPaddingPx = maxOf(restingBottom, keyboardBottomInsetPx)
+        listBottomPaddingPx = if (useSharedMiniPlayer) {
+            maxOf(systemBottomInsetPx + miniHeightPx + miniBottomBase, sharedBottomInsetPx)
+        } else {
+            systemBottomInsetPx + miniHeightPx + miniBottomBase + steadyExtraImePx
+        }
         binding.searchResultsRecyclerView.updatePadding(bottom = listBottomPaddingPx)
         binding.searchPlaylistRecyclerView.updatePadding(bottom = listBottomPaddingPx)
         onBottomInsetChanged(listBottomPaddingPx)
@@ -195,6 +210,7 @@ internal class SearchPageChrome(
     }
 
     fun dispose() {
+        miniPlayerLift?.reset()
         imeBinding?.dispose()
         imeBinding = null
         binding.headerGlassView.bindBackdropSource(null)

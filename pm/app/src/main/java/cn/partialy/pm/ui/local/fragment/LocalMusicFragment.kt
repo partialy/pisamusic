@@ -66,10 +66,12 @@ import cn.partialy.pm.ui.dialog.SongMoreMenu
 import cn.partialy.pm.ui.dialog.SongMoreMenuDependencies
 import cn.partialy.pm.ui.dialog.SongOnlineAction
 import cn.partialy.pm.ui.home.HomeMiniPlayerBinder
+import cn.partialy.pm.ui.insets.MiniPlayerImeLiftApplier
 import cn.partialy.pm.ui.insets.PmImeActions
 import cn.partialy.pm.ui.insets.PmImeAnimationStrategy
 import cn.partialy.pm.ui.insets.PmImeBindingHandle
 import cn.partialy.pm.ui.insets.PmImePaddingMode
+import cn.partialy.pm.ui.insets.PmImeTarget
 import cn.partialy.pm.ui.insets.PmImeWindowMode
 import cn.partialy.pm.ui.insets.bindImeInsets
 import cn.partialy.pm.ui.local.LocalCoverLoader
@@ -156,7 +158,9 @@ class LocalMusicFragment : Fragment(), PmSecondaryPageFragment {
     private var primaryMotion: PmAnimatedTextTabs? = null
     private var subMotion: PmAnimatedTextTabs? = null
     private var miniPlayer: HomeMiniPlayerBinder? = null
+    private var miniPlayerLift: MiniPlayerImeLiftApplier? = null
     private var imeBindingHandle: PmImeBindingHandle? = null
+    private var cloudBatchImeHandle: PmImeBindingHandle? = null
     private var popup: PmAnchoredPopupHandle? = null
 
     private var primarySelection: Int? = null
@@ -168,6 +172,7 @@ class LocalMusicFragment : Fragment(), PmSecondaryPageFragment {
     private var statusBarTop = 0
     private var navigationBarBottom = 0
     private var externalBottomInsetPx = 0
+    private var steadyExtraImePx = 0
     private var activeOverlay: OverlayPage = OverlayPage.NONE
     private var pendingUploadPlatform: PersonalCloudPlatform = PersonalCloudPlatform.KG
     private var songMenuJob: Job? = null
@@ -330,12 +335,17 @@ class LocalMusicFragment : Fragment(), PmSecondaryPageFragment {
                 setupClicks()
                 startObserving(viewLifecycleOwner)
             }
+            miniPlayerLift = MiniPlayerImeLiftApplier(
+                miniCard = binding.homeMiniPlayer.root,
+                miniGlass = binding.homeMiniPlayer.miniPlayerGlassView,
+                isEnabled = { activeOverlay != OverlayPage.CLOUD_BATCH },
+            )
         }
 
         imeBindingHandle = binding.localMusicRoot.bindImeInsets(
-            windowMode = PmImeWindowMode.ROOT_IME_PADDING,
-            paddingMode = PmImePaddingMode.EXTRA_OVER_NAV,
-            strategy = PmImeAnimationStrategy.ANIMATED_PADDING,
+            windowMode = PmImeWindowMode.OBSERVE_ONLY,
+            paddingMode = PmImePaddingMode.NONE,
+            strategy = if (sharedMini) PmImeAnimationStrategy.NONE else PmImeAnimationStrategy.ANIMATED_PADDING,
             onSystemBarsChanged = { insets ->
                 val b = _binding ?: return@bindImeInsets
                 b.localMusicStatusBarSpacer.updateLayoutParams { height = insets.top }
@@ -345,6 +355,26 @@ class LocalMusicFragment : Fragment(), PmSecondaryPageFragment {
                 navigationBarBottom = insets.bottom
                 applyMiniPlayerInsets()
             },
+            onInsetsApplied = { _, ime ->
+                if (!sharedMini) {
+                    miniPlayerLift?.onImeStateChanged(ime)
+                    if (!ime.animating && steadyExtraImePx != ime.targetExtraImePx) {
+                        steadyExtraImePx = ime.targetExtraImePx
+                        applyMiniPlayerInsets()
+                    }
+                }
+            },
+            onFrameUpdate = { ime ->
+                if (!sharedMini) {
+                    miniPlayerLift?.onImeStateChanged(ime)
+                }
+            },
+        )
+        cloudBatchImeHandle = binding.cloudBatchLayer.root.bindImeInsets(
+            windowMode = PmImeWindowMode.ROOT_IME_PADDING,
+            paddingMode = PmImePaddingMode.EXTRA_OVER_NAV,
+            strategy = PmImeAnimationStrategy.TRANSLATE_DEFERRED,
+            targets = listOf(PmImeTarget(binding.cloudBatchLayer.bottomActionSurface)),
         )
 
         installControls()
@@ -755,7 +785,7 @@ class LocalMusicFragment : Fragment(), PmSecondaryPageFragment {
         val listBottom = if (useSharedMiniPlayer) {
             maxOf(externalBottomInsetPx, fallbackListBottom)
         } else {
-            fallbackListBottom
+            fallbackListBottom + steadyExtraImePx
         }
         b.localSongs.updatePadding(bottom = if (showMiniPlayer) listBottom else navigationBarBottom + dp(12))
         localPages.forEach { it.localSongs.updatePadding(bottom = listBottom) }
@@ -1518,6 +1548,10 @@ class LocalMusicFragment : Fragment(), PmSecondaryPageFragment {
         if (useSharedMiniPlayer) {
             secondaryHost?.setSecondaryMiniPlayerSuppressed(this, false)
         }
+        miniPlayerLift?.reset()
+        miniPlayerLift = null
+        cloudBatchImeHandle?.dispose()
+        cloudBatchImeHandle = null
         imeBindingHandle?.dispose()
         imeBindingHandle = null
         sorting?.dismiss()

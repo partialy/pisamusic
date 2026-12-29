@@ -55,6 +55,7 @@ import cn.partialy.pm.player.MusicController
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.dialog.PmSlotDialog
 import cn.partialy.pm.ui.home.HomeMiniPlayerBinder
+import cn.partialy.pm.ui.insets.MiniPlayerImeLiftApplier
 import cn.partialy.pm.ui.insets.PmImeActions
 import cn.partialy.pm.ui.insets.PmImeAnimationStrategy
 import cn.partialy.pm.ui.insets.PmImeBindingHandle
@@ -113,6 +114,7 @@ class DownloadManagementFragment : Fragment(), PmSecondaryPageFragment, Download
 
     private var searchMotion: PmSearchExpandController? = null
     private var miniPlayer: HomeMiniPlayerBinder? = null
+    private var miniPlayerLift: MiniPlayerImeLiftApplier? = null
     private var imeBindingHandle: PmImeBindingHandle? = null
     private var tabMotion: PmAnimatedTextTabs? = null
     private var tabLabels: List<TextView> = emptyList()
@@ -131,6 +133,7 @@ class DownloadManagementFragment : Fragment(), PmSecondaryPageFragment, Download
     private var baseActionBarPaddingBottom = 0
     private var navigationBarBottom = 0
     private var externalBottomInsetPx = 0
+    private var steadyExtraImePx = 0
 
     private val _listBottomPaddingFlow = MutableStateFlow(0)
     override val listBottomPaddingFlow: StateFlow<Int> = _listBottomPaddingFlow.asStateFlow()
@@ -198,21 +201,13 @@ class DownloadManagementFragment : Fragment(), PmSecondaryPageFragment, Download
                 setupClicks()
                 startObserving(viewLifecycleOwner)
             }
+            miniPlayerLift = MiniPlayerImeLiftApplier(
+                binding.homeMiniPlayer.root,
+                binding.homeMiniPlayer.miniPlayerGlassView,
+            )
         }
 
-        imeBindingHandle = binding.downloadManagementRoot.bindImeInsets(
-            windowMode = PmImeWindowMode.ROOT_IME_PADDING,
-            paddingMode = PmImePaddingMode.EXTRA_OVER_NAV,
-            strategy = PmImeAnimationStrategy.TRANSLATE_DEFERRED,
-            targets = listOf(PmImeTarget(binding.actionSurface)),
-            onSystemBarsChanged = { insets ->
-                val b = _binding ?: return@bindImeInsets
-                b.downloadManagementStatusBarSpacer.updateLayoutParams { height = insets.top }
-                navigationBarBottom = insets.bottom
-                b.actionSurface.updatePadding(bottom = baseActionBarPaddingBottom + insets.bottom)
-                applyMiniPlayerInsets()
-            },
-        )
+        bindImeForEditingState(model.state.value.editing)
 
         setupPrimaryTabs()
         binding.taskPager.adapter = object : FragmentStateAdapter(this) {
@@ -521,6 +516,9 @@ class DownloadManagementFragment : Fragment(), PmSecondaryPageFragment, Download
         b.actionSurface.isVisible = state.editing
         val editingChanged = lastRenderedEditing != state.editing
         lastRenderedEditing = state.editing
+        if (editingChanged) {
+            bindImeForEditingState(state.editing)
+        }
         if (useSharedMiniPlayer) {
             b.miniPlayerHost.isVisible = false
             secondaryHost?.setSecondaryMiniPlayerSuppressed(this, state.editing)
@@ -1114,6 +1112,52 @@ class DownloadManagementFragment : Fragment(), PmSecondaryPageFragment, Download
         dialog.setOnDismissListener { previewJob.cancel() }
     }
 
+    private fun bindImeForEditingState(editing: Boolean) {
+        val b = _binding ?: return
+        val sharedMini = useSharedMiniPlayer
+        val onBars: (androidx.core.graphics.Insets) -> Unit = onBars@{ insets ->
+            val live = _binding ?: return@onBars
+            live.downloadManagementStatusBarSpacer.updateLayoutParams { height = insets.top }
+            navigationBarBottom = insets.bottom
+            live.actionSurface.updatePadding(bottom = baseActionBarPaddingBottom + insets.bottom)
+            applyMiniPlayerInsets()
+        }
+        if (editing) {
+            miniPlayerLift?.reset()
+            imeBindingHandle = b.downloadManagementRoot.bindImeInsets(
+                windowMode = PmImeWindowMode.ROOT_IME_PADDING,
+                paddingMode = PmImePaddingMode.EXTRA_OVER_NAV,
+                strategy = PmImeAnimationStrategy.TRANSLATE_DEFERRED,
+                targets = listOf(PmImeTarget(b.actionSurface)),
+                onSystemBarsChanged = onBars,
+            )
+        } else {
+            if (b.downloadManagementRoot.paddingBottom != 0) {
+                b.downloadManagementRoot.updatePadding(bottom = 0)
+            }
+            imeBindingHandle = b.downloadManagementRoot.bindImeInsets(
+                windowMode = PmImeWindowMode.OBSERVE_ONLY,
+                paddingMode = PmImePaddingMode.NONE,
+                strategy = if (sharedMini) PmImeAnimationStrategy.NONE else PmImeAnimationStrategy.ANIMATED_PADDING,
+                onSystemBarsChanged = onBars,
+                onInsetsApplied = { _, ime ->
+                    if (!sharedMini) {
+                        miniPlayerLift?.onImeStateChanged(ime)
+                        if (!ime.animating && steadyExtraImePx != ime.targetExtraImePx) {
+                            steadyExtraImePx = ime.targetExtraImePx
+                            applyMiniPlayerInsets()
+                        }
+                    }
+                },
+                onFrameUpdate = { ime ->
+                    if (!sharedMini) {
+                        miniPlayerLift?.onImeStateChanged(ime)
+                    }
+                },
+            )
+        }
+    }
+
     private fun applyMiniPlayerInsets() {
         val b = _binding ?: return
         val safeBottom = navigationBarBottom + resources.getDimensionPixelSize(R.dimen.home_mini_player_bottom_margin)
@@ -1126,7 +1170,7 @@ class DownloadManagementFragment : Fragment(), PmSecondaryPageFragment, Download
         val listBottom = if (useSharedMiniPlayer) {
             if (!model.state.value.editing) maxOf(externalBottomInsetPx, fallbackMiniBottom) else 16.dp
         } else {
-            if (b.miniPlayerHost.isVisible) fallbackMiniBottom else 16.dp
+            if (b.miniPlayerHost.isVisible) fallbackMiniBottom + steadyExtraImePx else 16.dp
         }
         _listBottomPaddingFlow.value = listBottom
     }
@@ -1141,6 +1185,8 @@ class DownloadManagementFragment : Fragment(), PmSecondaryPageFragment, Download
         if (useSharedMiniPlayer) {
             secondaryHost?.setSecondaryMiniPlayerSuppressed(this, false)
         }
+        miniPlayerLift?.reset()
+        miniPlayerLift = null
         imeBindingHandle?.dispose()
         imeBindingHandle = null
         actionJob?.cancel()

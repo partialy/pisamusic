@@ -18,6 +18,7 @@ import androidx.core.view.updatePadding
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.ActivityMainBinding
 import cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics
+import cn.partialy.pm.ui.insets.PmImeState
 import cn.partialy.pm.ui.widget.PmFeatheredGlassView
 import cn.partialy.pm.ui.widget.PmFloatingBottomNavView
 import cn.partialy.pm.utils.SettingsPrefs
@@ -63,6 +64,8 @@ internal class MainBottomChromeController(
     private var roamMorphProgress: Float = 0f
     private var secondaryPageProgress: Float = 0f
     private var secondaryMiniPlayerSuppressed: Boolean = false
+    private var secondaryImeLiftPx: Float = 0f
+    private var secondaryImeSteadyExtraPx: Int = 0
     private var savedMiniExpandedBeforeSecondary: Boolean? = null
 
     var onRoamBackClick: (() -> Unit)? = null
@@ -229,12 +232,49 @@ internal class MainBottomChromeController(
         }
     }
 
+    fun onHostImeStateChanged(state: PmImeState) {
+        val nextLift = state.currentExtraImePx.toFloat()
+        val liftChanged = nextLift != secondaryImeLiftPx
+        secondaryImeLiftPx = nextLift
+        if (!state.animating && secondaryImeSteadyExtraPx != state.targetExtraImePx) {
+            secondaryImeSteadyExtraPx = state.targetExtraImePx
+            publishBottomContentInset()
+        }
+        if (liftChanged && isSecondaryPageActive && !isPageTransitionActive()) {
+            setSecondaryPageProgress(secondaryPageProgress)
+        }
+    }
+
+    private fun computeSecondaryCardBaseTranslationY(p: Float): Float {
+        val targetBottomPx = latestNavBarInsetBottomPx + dp(16)
+        return when {
+            activeLeftRailMode -> -(dp(2) * p)
+            activeStyle.isFloating -> {
+                val floatingH = binding.floatingNavView.height.takeIf { it > 0 } ?: dp(78)
+                val floatingBottomMargin =
+                    (binding.floatingNavView.layoutParams as? ConstraintLayout.LayoutParams)?.bottomMargin ?: 0
+                val deltaY = (floatingH + floatingBottomMargin - targetBottomPx).toFloat().coerceAtLeast(0f)
+                if (activePersistent || savedMiniExpandedBeforeSecondary == true) {
+                    deltaY * p
+                } else {
+                    deltaY + dp(16) * (1f - p)
+                }
+            }
+            else -> {
+                val navH = (binding.navigationBar.height.takeIf { it > 0 } ?: dp(96)).toFloat()
+                val deltaY = (navH - classicMiniOverlapPx - targetBottomPx).coerceAtLeast(0f)
+                classicMiniOverlapPx + deltaY * p
+            }
+        }
+    }
+
     /** 驱动二级 Fragment 页入退场时的底栏隐藏与共享 Mini 播放器 16dp 吸底联动（兼容全部 4 种底栏形态）。 */
     fun setSecondaryPageProgress(progress: Float) {
         val p = progress.coerceIn(0f, 1f)
         secondaryPageProgress = p
         val card = binding.homeMiniPlayer.miniPlayerCard
         val miniGlass = binding.homeMiniPlayer.miniPlayerGlassView
+        val imeLift = if (secondaryMiniPlayerSuppressed) 0f else secondaryImeLiftPx * p
 
         if (p > 0.001f) {
             if (savedMiniExpandedBeforeSecondary == null) {
@@ -245,7 +285,6 @@ internal class MainBottomChromeController(
             expandAnimator = null
         }
 
-        val targetBottomPx = latestNavBarInsetBottomPx + dp(16)
         when {
             activeLeftRailMode -> {
                 val railW = (binding.leftNavRailView.width.takeIf { it > 0 } ?: dp(84)).toFloat()
@@ -259,7 +298,7 @@ internal class MainBottomChromeController(
                     card.alpha = 1f
                     card.scaleX = 1f
                     card.scaleY = 1f
-                    card.translationY = -(dp(2) * p)
+                    card.translationY = computeSecondaryCardBaseTranslationY(p) - imeLift
 
                     val cardH = card.height.takeIf { it > 0 }
                         ?: resources.getDimensionPixelSize(R.dimen.home_mini_player_height)
@@ -291,7 +330,6 @@ internal class MainBottomChromeController(
                 val floatingBottomMargin =
                     (binding.floatingNavView.layoutParams as? ConstraintLayout.LayoutParams)?.bottomMargin ?: 0
                 val floatingSlideY = (floatingH + floatingBottomMargin + dp(12)).toFloat()
-                val deltaY = (floatingH + floatingBottomMargin - targetBottomPx).toFloat().coerceAtLeast(0f)
 
                 if (p > 0.001f) {
                     binding.floatingNavView.visibility = if (p >= 0.999f) View.INVISIBLE else View.VISIBLE
@@ -304,14 +342,13 @@ internal class MainBottomChromeController(
                         card.alpha = 1f
                         card.scaleX = 1f
                         card.scaleY = 1f
-                        card.translationY = deltaY * p
                     } else {
                         card.alpha = p
                         val s = 0.92f + 0.08f * p
                         card.scaleX = s
                         card.scaleY = s
-                        card.translationY = deltaY + dp(16) * (1f - p)
                     }
+                    card.translationY = computeSecondaryCardBaseTranslationY(p) - imeLift
                     miniGlass.samplingTranslationYOffset = card.translationY
                 } else {
                     binding.floatingNavView.translationY = 0f
@@ -327,7 +364,6 @@ internal class MainBottomChromeController(
             }
             else -> {
                 val navH = (binding.navigationBar.height.takeIf { it > 0 } ?: dp(96)).toFloat()
-                val deltaY = (navH - classicMiniOverlapPx - targetBottomPx).coerceAtLeast(0f)
                 if (p > 0.001f) {
                     val navAlpha = (1f - p * 1.35f).coerceIn(0f, 1f)
                     val navVis = if (p >= 0.999f) View.INVISIBLE else View.VISIBLE
@@ -342,7 +378,7 @@ internal class MainBottomChromeController(
                     card.alpha = 1f
                     card.scaleX = 1f
                     card.scaleY = 1f
-                    card.translationY = classicMiniOverlapPx + deltaY * p
+                    card.translationY = computeSecondaryCardBaseTranslationY(p) - imeLift
                     miniGlass.samplingTranslationYOffset = card.translationY
                 } else {
                     binding.navigationBar.translationY = 0f
@@ -651,7 +687,10 @@ internal class MainBottomChromeController(
 
     fun miniPlayerRestingTranslationY(): Float =
         when {
-            isSecondaryPageActive -> binding.homeMiniPlayer.miniPlayerCard.translationY
+            isSecondaryPageActive -> {
+                val imeLift = if (secondaryMiniPlayerSuppressed) 0f else secondaryImeLiftPx * secondaryPageProgress
+                computeSecondaryCardBaseTranslationY(secondaryPageProgress) - imeLift
+            }
             activeLeftRailMode || activeStyle.isFloating -> 0f
             else -> classicMiniOverlapPx
         }
@@ -1212,7 +1251,8 @@ internal class MainBottomChromeController(
 
     private fun publishBottomContentInset() {
         val miniHeight = resources.getDimensionPixelSize(R.dimen.home_mini_player_height)
-        _secondaryBottomContentInsetFlow.value = miniHeight + dp(16) + latestNavBarInsetBottomPx + dp(12)
+        _secondaryBottomContentInsetFlow.value =
+            miniHeight + dp(16) + latestNavBarInsetBottomPx + secondaryImeSteadyExtraPx + dp(12)
         _leftContentInsetFlow.value = if (activeLeftRailMode) {
             binding.leftNavRailView.visualIslandWidthPx() + dp(12)
         } else {

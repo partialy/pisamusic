@@ -32,6 +32,7 @@ import cn.partialy.pm.model.SongType
 import cn.partialy.pm.player.MusicController
 import cn.partialy.pm.player.songIdentityKey
 import cn.partialy.pm.ui.dialog.PlayerQueueBottomSheet
+import cn.partialy.pm.ui.insets.PmImeActions
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.player.background.CoverFlowPaletteExtractor
 import cn.partialy.pm.ui.widget.MiniPlayerAccentPalette
@@ -141,7 +142,7 @@ class HomeMiniPlayerBinder internal constructor(
     private var viewVisible: Boolean = mini.miniPlayerCard.isShown
     private var liquidLightRegistered: Boolean = false
     private val liquidLightListener = PmGlassLightController.Listener { lx, ly ->
-        if (isMiniLiquidGlassActive()) {
+        if (isMiniSensorHighlightActive()) {
             mini.miniPlayerGlassView.updateLiquidLightDirection(lx, ly)
         }
     }
@@ -364,6 +365,7 @@ class HomeMiniPlayerBinder internal constructor(
 
     private fun openQueueBottomSheet() {
         if (queueSheetDialog?.isShowing == true) return
+        PmImeActions.hide(activity, clearFocus = true)
         val dialog = PlayerQueueBottomSheet.show(
             activity = activity,
             musicController = musicController,
@@ -385,6 +387,7 @@ class HomeMiniPlayerBinder internal constructor(
 
     private fun launchPlayerFromMini() {
         activity.openEmbeddedPlayer(sourceAnchor = mini.miniPlayerCard)
+        PmImeActions.hide(activity, clearFocus = true)
     }
 
     private fun handleSongChanged(song: SongInfo?) {
@@ -494,14 +497,22 @@ class HomeMiniPlayerBinder internal constructor(
         }
     }
 
-    private fun isMiniLiquidGlassActive(): Boolean =
-        appearanceConfig.backdropMode.isLiquidGlassEnabled &&
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    fun refreshAppearance() {
+        applyMiniPlayerAppearance()
+    }
+
+    private fun isMiniSensorHighlightActive(): Boolean {
+        if (!appearanceConfig.backdropMode.isFollowBottomNav) return false
+        val navEffect = SettingsPrefs.getBottomNavEffect(activity)
+        return navEffect == SettingsPrefs.BottomNavEffect.Frosted ||
+            (navEffect == SettingsPrefs.BottomNavEffect.LiquidGlass &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+    }
 
     private fun syncLiquidLightSensor() {
         val shouldListen = hostResumed &&
             viewVisible &&
-            isMiniLiquidGlassActive() &&
+            isMiniSensorHighlightActive() &&
             SettingsPrefs.isBottomNavLiquidSensorHighlightEnabled(activity)
         if (shouldListen) {
             if (!liquidLightRegistered) {
@@ -527,48 +538,100 @@ class HomeMiniPlayerBinder internal constructor(
     private fun applyMiniPlayerAppearance() {
         appearanceConfig = SettingsPrefs.getMiniPlayerAppearanceConfig(activity)
         val mode = appearanceConfig.backdropMode
-        val liquidActive = isMiniLiquidGlassActive()
+        val navEffect = SettingsPrefs.getBottomNavEffect(activity)
         val glass = mini.miniPlayerGlassView
         val water = mini.miniPlayerWaterView
         val card = mini.miniPlayerCard
 
-        if (mode.isGlassEnabled) {
-            card.setCardBackgroundColor(Color.TRANSPARENT)
-            card.cardElevation = 0f
-            glass.featherEdge = PmFeatheredGlassView.FeatherEdge.NONE
-            glass.edgeFeatherEnabled = false
-            glass.liquidGlassEnabled = liquidActive
-            glass.frostedGlassEnabled = true
-            val tintRes = if (mode.isWaterEnabled) {
-                R.color.mini_player_water_glass_surface
-            } else {
-                R.color.mini_player_glass_surface
-            }
-            glass.setSurfaceColors(
-                tintColor = ContextCompat.getColor(activity, tintRes),
-                fallbackColor = ContextCompat.getColor(activity, R.color.home_mini_player_bg),
-            )
-            glass.glassProgress = 1f
-            glass.visibility = View.VISIBLE
-            val (source, excludeBranch) = findBackdropSourceAndExclude(card)
-            glass.bindBackdropSource(source, excludeBranch)
-            glass.notifyBackdropChanged()
-        } else {
-            glass.liquidGlassEnabled = false
-            glass.bindBackdropSource(null, null)
-            glass.glassProgress = 0f
-            glass.visibility = View.GONE
-            if (mode == MiniPlayerBackdropMode.WATER_SOLID) {
+        val useLiquid = mode.isFollowBottomNav &&
+            navEffect == SettingsPrefs.BottomNavEffect.LiquidGlass &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        val useFollowFrosted = mode.isFollowBottomNav &&
+            (navEffect == SettingsPrefs.BottomNavEffect.Frosted ||
+                (navEffect == SettingsPrefs.BottomNavEffect.LiquidGlass &&
+                    Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU))
+        val useWater = mode.isWaterEnabled
+
+        when {
+            useLiquid -> {
                 card.setCardBackgroundColor(Color.TRANSPARENT)
-                card.cardElevation = defaultCardElevation
-            } else {
+                card.cardElevation = 0f
+                card.foreground = null
+                glass.featherEdge = PmFeatheredGlassView.FeatherEdge.NONE
+                glass.edgeFeatherEnabled = false
+                glass.useBottomNavLiquidMaterial = true
+                glass.liquidGlassEnabled = true
+                glass.frostedLensEnabled = false
+                glass.frostedLensChromeEnabled = true
+                glass.frostedGlassEnabled = true
+                glass.setSurfaceColors(
+                    tintColor = ContextCompat.getColor(activity, R.color.floating_nav_glass_surface),
+                    fallbackColor = ContextCompat.getColor(activity, R.color.floating_nav_solid_surface),
+                )
+                glass.glassProgress = 1f
+                glass.visibility = View.VISIBLE
+                val (source, excludeBranch) = findBackdropSourceAndExclude(card)
+                glass.bindBackdropSource(source, excludeBranch)
+                glass.notifyBackdropChanged()
+            }
+            useFollowFrosted -> {
+                card.setCardBackgroundColor(Color.TRANSPARENT)
+                card.cardElevation = 0f
+                card.foreground = null
+                glass.featherEdge = PmFeatheredGlassView.FeatherEdge.NONE
+                glass.edgeFeatherEnabled = false
+                glass.useBottomNavLiquidMaterial = false
+                glass.liquidGlassEnabled = false
+                glass.frostedLensEnabled = true
+                glass.frostedLensChromeEnabled = true
+                glass.frostedGlassEnabled = true
+                glass.setSurfaceColors(
+                    tintColor = ContextCompat.getColor(activity, R.color.floating_nav_glass_surface),
+                    fallbackColor = ContextCompat.getColor(activity, R.color.floating_nav_solid_surface),
+                )
+                glass.glassProgress = 1f
+                glass.visibility = View.VISIBLE
+                val (source, excludeBranch) = findBackdropSourceAndExclude(card)
+                glass.bindBackdropSource(source, excludeBranch)
+                glass.notifyBackdropChanged()
+            }
+            useWater -> {
+                card.setCardBackgroundColor(Color.TRANSPARENT)
+                card.cardElevation = 0f
+                card.foreground = ContextCompat.getDrawable(activity, R.drawable.bg_mini_player_water_stroke)?.mutate()
+                glass.featherEdge = PmFeatheredGlassView.FeatherEdge.NONE
+                glass.edgeFeatherEnabled = false
+                glass.useBottomNavLiquidMaterial = false
+                glass.liquidGlassEnabled = false
+                glass.frostedLensEnabled = true
+                glass.frostedLensChromeEnabled = false
+                glass.frostedGlassEnabled = true
+                glass.setSurfaceColors(
+                    tintColor = ContextCompat.getColor(activity, R.color.mini_player_water_glass_surface),
+                    fallbackColor = ContextCompat.getColor(activity, R.color.home_mini_player_bg),
+                )
+                glass.glassProgress = 1f
+                glass.visibility = View.VISIBLE
+                val (source, excludeBranch) = findBackdropSourceAndExclude(card)
+                glass.bindBackdropSource(source, excludeBranch)
+                glass.notifyBackdropChanged()
+            }
+            else -> {
+                glass.useBottomNavLiquidMaterial = false
+                glass.liquidGlassEnabled = false
+                glass.frostedLensEnabled = false
+                glass.frostedLensChromeEnabled = true
+                glass.bindBackdropSource(null, null)
+                glass.glassProgress = 0f
+                glass.visibility = View.GONE
                 card.setCardBackgroundColor(ContextCompat.getColor(activity, R.color.home_mini_player_bg))
                 card.cardElevation = defaultCardElevation
+                card.foreground = null
             }
         }
 
-        if (mode.isWaterEnabled) {
-            card.foreground = ContextCompat.getDrawable(activity, R.drawable.bg_mini_player_water_stroke)?.mutate()
+        water.drawSolidFallbackBackground = false
+        if (useWater) {
             water.applyConfig(appearanceConfig)
             water.setPlaybackState(
                 playing = musicController.isPlaying.value,
@@ -583,12 +646,6 @@ class HomeMiniPlayerBinder internal constructor(
             syncWaterTargetPalette(animate = false)
         } else {
             water.applyConfig(appearanceConfig)
-            card.foreground = when {
-                liquidActive -> null
-                mode == MiniPlayerBackdropMode.GLASS || mode == MiniPlayerBackdropMode.LIQUID_GLASS ->
-                    ContextCompat.getDrawable(activity, R.drawable.bg_mini_player_glass_stroke)
-                else -> null
-            }
             applyAccentPalette(MiniPlayerWaterPalette.DEFAULT_BRAND)
         }
         syncLiquidLightSensor()

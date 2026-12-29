@@ -146,13 +146,8 @@ internal object MiniPlayerWaterSettingsBottomSheet {
 
         fun updatePreview(animatePalette: Boolean = true) {
             val safe = draft.normalized()
-            val previewWaterConfig = safe.copy(
-                backdropMode = if (safe.backdropMode.isWaterEnabled) {
-                    MiniPlayerBackdropMode.WATER_SOLID
-                } else {
-                    MiniPlayerBackdropMode.WATER_SOLID
-                },
-            )
+            val previewWaterConfig = safe.copy(backdropMode = MiniPlayerBackdropMode.WATER)
+            preview.miniPlayerWaterView.drawSolidFallbackBackground = true
             preview.miniPlayerWaterView.applyConfig(previewWaterConfig)
             preview.miniPlayerWaterView.setPlaybackState(
                 playing = previewPlaying,
