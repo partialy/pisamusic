@@ -77,9 +77,10 @@
       </n-button>
       <PlayControlBtn></PlayControlBtn>
       <PlayerMoreActionsPicker
-        :can-download="canDownloadCurrent"
+        :song="currentSong"
+        :origin="localOrigin"
+        show-comments
         placement="top"
-        @download="songDownload.openDownloadDialog(currentSong || undefined)"
       >
         <template #default="{ active }">
           <n-button
@@ -177,7 +178,6 @@
         <PlaySequence />
       </n-drawer>
     </div>
-    <DownloadSongDialog :ref="songDownload.downloadDialogRef" />
     <ListenTogetherEntry headless />
   </div>
 </template>
@@ -220,8 +220,7 @@ import { getQualityAccessLevel } from "@/musicQuality/musicQualityPolicy";
 import MusicQualityPicker from "./MusicQualityPicker.vue";
 import PlayModePicker from "./PlayModePicker.vue";
 import PlayerMoreActionsPicker from "./PlayerMoreActionsPicker.vue";
-import DownloadSongDialog from "./DownloadSongDialog.vue";
-import { useSongDownload } from "@/composables/useSongDownload";
+import { useLocalSongOrigin } from "@/composables/useLocalSongOrigin";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import { useKgLiteQualityPanel } from "@/composables/useKgLiteQualityPanel";
 import { useSongCoverUrl } from "@/composables/useSongCoverUrl";
@@ -246,11 +245,11 @@ const playbackCommands = usePlaybackCommands();
 const lyric = useLyricStore();
 const desktopLyric = useDesktopLyricStore();
 const collect = useCollectStore();
-const songDownload = useSongDownload();
 
 const commonStore = useCommonStore();
 const { currentTime, duration, currentSong, isPlaying, volume, repeatMode, playlist,effectivePlaybackRate } =
   storeToRefs(player);
+const localOrigin = useLocalSongOrigin(currentSong);
 const { visible: desktop } = storeToRefs(desktopLyric);
 
 const baseQualityOptions = computed(() => {
@@ -271,19 +270,6 @@ const {
 const canFavoriteCurrent = computed(() => Boolean(
   currentSong.value
   && (currentSong.value.source === "local" || runtimeConfig.can(currentSong.value.source, "favorite")),
-));
-const canDownloadCurrent = computed(() => Boolean(
-  currentSong.value
-  && currentSong.value.source !== "local"
-  && currentSong.value.playable !== false
-  && runtimeConfig.downloadEnabled
-  && runtimeConfig.can(currentSong.value.source, "download")
-  && getQualityOptionsForSong(
-    currentSong.value,
-    getQualityAccessLevel(userStore),
-    runtimeConfig.bootstrapSnapshot,
-    true,
-  ).length > 0,
 ));
 const currentQualityKey = computed(() => player.getDisplayQualityKey(currentSong.value?.source));
 const currentQualityOption = computed(() => {

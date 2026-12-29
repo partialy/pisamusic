@@ -322,6 +322,7 @@ const libraryIpc = {
   removeOnlineLyricMatch: (input: import("../src/types/localLyricMatch").OnlineLyricTarget) => ipcRenderer.invoke("library:online:lyric-match:remove", cloneIpcPayload(input)),
   listLocalSongs: () => ipcRenderer.invoke("library:local:songs:list"),
   listLocalPlaybackKeys: () => ipcRenderer.invoke("library:local:playback-keys"),
+  resolveLocalSongOrigin: (id: string) => ipcRenderer.invoke("library:local:song-origin", id),
   getLocalLibraryScanStatus: () => ipcRenderer.invoke("library:local:scan-status"),
   refreshLocalLibrary: () => ipcRenderer.invoke("library:local:refresh"),
   getLocalSongCover: (filePath: string) => ipcRenderer.invoke("library:local:cover", filePath),

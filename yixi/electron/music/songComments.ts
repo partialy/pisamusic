@@ -6,24 +6,38 @@ import { commentEpoch, commentResource, recordCommentEvidence } from "./songComm
 import { recordDiagnostic } from "../clientLogs/capture";
 import type { CommentPage, CommentRequest, KgCommentIdentity, QqCommentIdentity } from "../../src/types/songComments";
 import { musicApiRouteTicket, resolveMusicApiRouteDecision, requireMusicApiRouteCurrent } from "./native/routePolicy";
-import { nativeKgComments, nativeWyComments, nativeWyCommentAccountId, nativeSearchRaw } from "./native/client";
+import { nativeKgAudioNameByHash, nativeKgComments, nativeWyComments, nativeWyCommentAccountId, nativeSearchRaw } from "./native/client";
 import { nativeQqComments, nativeQqDetail } from "./native/qq/qqClient";
 import { count, idPattern, mapComments, mapQqNativeCommentPage, numericIdentity, qqCursorPattern, qqIdentity, record, rows, scalar } from "./songCommentMappers";
 
 const pageSize = 20;
 const sortTypes = { recommend: 1, hot: 2, latest: 3 } as const;
 
+const KG_HASH_FIELDS = ["FileHash", "HQFileHash", "SQFileHash", "ResFileHash", "SuperFileHash"] as const;
+
+function matchKgMixSongId(lists: Record<string, unknown>[], hashes: string[]): string | null {
+  const matches = lists
+    .filter((item) => KG_HASH_FIELDS.some((key) => hashes.includes(scalar(item[key]).toLowerCase())))
+    .map((item) => scalar(item.MixSongID))
+    .filter((id) => idPattern.test(id));
+  const ids = [...new Set(matches)];
+  return ids.length === 1 ? ids[0] : null;
+}
+
 export async function resolveKgCommentId(song: KgCommentIdentity): Promise<string | null> {
   const hashes = [song?.id, song?.playRef].filter((v): v is string => typeof v === "string" && /^[0-9a-f]{32}$/i.test(v))
     .map((v) => v.toLowerCase());
+  if (!hashes.length) return null;
   const keywords = [song?.artist, song?.title].filter((v) => typeof v === "string").join(" ").trim().slice(0, 240);
-  if (!hashes.length || !keywords) return null;
-  const response = await nativeSearchRaw("kg", keywords, 1, 20);
-  const matches = rows(record(response?.data).lists)
-    .filter((item) => ["FileHash", "HQFileHash", "SQFileHash", "SuperFileHash"].some((key) => hashes.includes(scalar(item[key]).toLowerCase())))
-    .map((item) => scalar(item.MixSongID)).filter((id) => idPattern.test(id));
-  const ids = [...new Set(matches)];
-  return ids.length === 1 ? ids[0] : null;
+  if (keywords) {
+    const response = await nativeSearchRaw("kg", keywords, 1, 20);
+    const matched = matchKgMixSongId(rows(record(response?.data).lists), hashes);
+    if (matched) return matched;
+  }
+  const audioName = await nativeKgAudioNameByHash(hashes[0]).catch(() => null);
+  if (!audioName) return null;
+  const fallbackResponse = await nativeSearchRaw("kg", audioName, 1, 30);
+  return matchKgMixSongId(rows(record(fallbackResponse?.data).lists), hashes);
 }
 
 export async function resolveQqCommentId(song: QqCommentIdentity): Promise<string | null> {

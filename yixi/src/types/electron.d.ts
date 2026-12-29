@@ -1302,6 +1302,7 @@ type ElectronIpcApi = {
   removeOnlineLyricMatch: (input: import("./localLyricMatch").OnlineLyricTarget) => Promise<{removed:boolean}>;
   listLocalSongs: () => Promise<TrackSnapshot[]>;
   listLocalPlaybackKeys: () => Promise<string[]>;
+  resolveLocalSongOrigin: (id: string) => Promise<import("./localSongOrigin").LocalSongOrigin | null>;
   getLocalLibraryScanStatus: () => Promise<LocalLibraryScanStatus>;
   refreshLocalLibrary: () => Promise<LocalLibraryScanStatus>;
   localMediaMatchEnabled:()=>Promise<boolean>;

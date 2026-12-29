@@ -11,11 +11,12 @@
     @select="show = false"
     @clickoutside="show = false" />
   <ShareDialog ref="shareDialogRef" />
+  <SongCommentsDialog v-if="localOriginActions" :song="commentSong" @close="commentSong = null" />
 </template>
 
 <script lang="ts" setup>
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
-import { nextTick, ref } from "vue";
+import { nextTick, onBeforeUnmount, onDeactivated, ref } from "vue";
 import { useRouter } from "vue-router";
 import { NDropdown, type DropdownOption } from "naive-ui";
 import { isPersonalCloudSongId } from "@/types/personalCloud";
@@ -30,7 +31,7 @@ import {
   PlaylistAdd,
   SingerIcon,
 } from "@/icons";
-import { Download, Info, Share2, SquarePen, Trash2, Search, Unlink } from "lucide-vue-next";
+import { Download, Info, MessageSquareText, Share2, SquarePen, Trash2, Search, Unlink } from "lucide-vue-next";
 import { useCollectStore, useRuntimeConfigStore, useUserStore, useListenTogetherStore } from "@/store";
 import { getQualityOptionsForSong } from "@/utils/musicQuality";
 import { getQualityAccessLevel } from "@/musicQuality/musicQualityPolicy";
@@ -40,6 +41,11 @@ import ShareDialog from "@/components/common/ShareDialog.vue";
 import { usePlaybackCommands } from "@/listenTogether/playbackCommands";
 import { openPlaylistDetail, openSongDetail } from "@/share/mediaDetailRoute";
 import { canOpenArtistForSong, openSongArtist } from "@/composables/useArtistNavigation";
+import { refreshLocalSongOrigin, resolveLocalSongOrigin, type LocalSongDownload } from "@/composables/useLocalSongOrigin";
+import { onLibraryIdentityChanged } from "@/utils/libraryIdentity";
+import { isSongCommentSource } from "@/types/songComments";
+import type { LocalSongOrigin } from "@/types/localSongOrigin";
+import SongCommentsDialog from "@/components/player/SongCommentsDialog.vue";
 
 const x = ref(0);
 const y = ref(0);
@@ -52,6 +58,19 @@ const runtimeConfig = useRuntimeConfigStore();
 const playbackCommands = usePlaybackCommands();
 const router = useRouter();
 const shareDialogRef = ref<InstanceType<typeof ShareDialog> | null>(null);
+const commentSong = ref<Song | null>(null);
+let generation = 0;
+function resetMenu() {
+  generation++;
+  show.value = false;
+  commentSong.value = null;
+}
+const stopIdentity = onLibraryIdentityChanged(resetMenu);
+onDeactivated(resetMenu);
+onBeforeUnmount(() => {
+  resetMenu();
+  stopIdentity();
+});
 const props = withDefaults(defineProps<{
   removable?: boolean;
   lyricMatchEnabled?: boolean;
@@ -60,6 +79,7 @@ const props = withDefaults(defineProps<{
   showDownload?: boolean;
   playlistEditable?: boolean;
   publicPlaylistOnly?: boolean;
+  localOriginActions?: boolean;
 }>(), {
   removable: false,
   showDownload: true,
@@ -69,7 +89,7 @@ const emit = defineEmits<{
   removeSong: [song: Song];
   matchLyric: [song: Song];
   unmatchLyric: [song: Song];
-  downloadSong: [song: Song];
+  downloadSong: [song: Song, local?: LocalSongDownload];
   detailSong: [song: Song];
   addToPlaylist: [song: Song];
   editPlaylist: [playlist: CommonPlaylist];
@@ -84,7 +104,22 @@ const openContextMenu = (
   }
 ) => {
   e.preventDefault();
-  nextTick().then(() => {
+  const request = ++generation;
+  const needsLocalOrigin = prop.type === "song" && props.localOriginActions && (prop.data as Song | null)?.source === "local";
+  if (needsLocalOrigin) show.value = false;
+  nextTick().then(async () => {
+    if (request !== generation || !prop.data) return;
+    if (needsLocalOrigin) {
+      // 先完成本地文件/下载索引解析再弹出菜单，避免高度变化跳动；不发起网络请求。
+      const song = prop.data as Song;
+      const original = await resolveLocalSongOrigin(song).catch(() => null);
+      if (request !== generation) return;
+      options.value = createSongOptions(song, original ?? undefined, request);
+      x.value = e.clientX;
+      y.value = e.clientY;
+      show.value = true;
+      return;
+    }
     options.value = prop.type === "song"
       ? createSongOptions(prop.data as Song)
       : createPlaylistOptions(prop.data as CommonPlaylist);
@@ -94,7 +129,7 @@ const openContextMenu = (
   });
 };
 
-const createSongOptions = (song: Song) => {
+const createSongOptions = (song: Song, origin?: LocalSongOrigin, request = generation) => {
   if (isPersonalCloudSongId(song.id)) {
     const canPlay = !listenTogether.enabled && song.playable !== false && runtimeConfig.can(song.source, "play");
     const privateOptions: DropdownOption[] = [
@@ -112,13 +147,14 @@ const createSongOptions = (song: Song) => {
   const canPlay = song.playable !== false && (song.source === "local" || runtimeConfig.can(song.source, "play"));
   const canFavorite = song.source === "local" || runtimeConfig.can(song.source, "favorite");
   const canPlaylist = song.source === "local" || runtimeConfig.can(song.source, "playlist");
-  const canShare = runtimeConfig.canShareSong(song.source, song.id);
+  const online = origin?.song ?? song;
+  const canShare = runtimeConfig.canShareSong(online.source, online.id);
   const canDownload =
     props.showDownload
-    && song.source !== "local"
+    && online.source !== "local"
     && runtimeConfig.downloadEnabled
-    && runtimeConfig.can(song.source, "download")
-    && getQualityOptionsForSong(song, getQualityAccessLevel(userStore), runtimeConfig.bootstrapSnapshot, true).length > 0;
+    && runtimeConfig.can(online.source, "download")
+    && getQualityOptionsForSong(online, getQualityAccessLevel(userStore), runtimeConfig.bootstrapSnapshot, true).length > 0;
 
   const songOptions: DropdownOption[] = [
     {
@@ -164,13 +200,32 @@ const createSongOptions = (song: Song) => {
 
   if (canShare) {
     songOptions.push({
-      label: "分享",
+      label: origin ? "分享原曲" : "分享",
       props: {
         title: "分享",
-        onClick: () => shareDialogRef.value?.openForSong(song),
+        onClick: async () => {
+          const original = origin
+            ? (await refreshLocalSongOrigin(song, origin, () => request === generation))?.song
+            : song;
+          if (original && runtimeConfig.canShareSong(original.source, original.id)) {
+            shareDialogRef.value?.openForSong(original);
+          }
+        },
       },
       icon: renderIcon(Share2, {}, { size: 22 }),
       key: "share",
+    });
+  }
+
+  if (origin && isSongCommentSource(online.source) && !runtimeConfig.localMode) {
+    songOptions.push({
+      label: "查看原曲评论",
+      icon: renderIcon(MessageSquareText, {}, { size: 22 }),
+      key: "original-comments",
+      props: { onClick: async () => {
+        const original = await refreshLocalSongOrigin(song, origin, () => request === generation);
+        if (original && isSongCommentSource(original.song.source)) commentSong.value = original.song;
+      } },
     });
   }
 
@@ -226,11 +281,11 @@ const createSongOptions = (song: Song) => {
 
   if (canDownload) {
     songOptions.push({
-      label: "下载",
+      label: origin ? "下载其他音质" : "下载",
       disabled: song.playable === false,
       props: {
         title: song.playable === false ? "该歌曲已禁用" : "下载",
-        onClick: () => emit("downloadSong", song),
+        onClick: () => emit("downloadSong", online, origin ? { localSong: song, origin } : undefined),
       },
       icon: renderIcon(Download, {}, { size: 22 }),
       key: "download",

@@ -25,10 +25,13 @@
           'is-active': option.active,
           'is-disabled': option.disabled,
         }"
-        role="menuitemcheckbox"
-        :aria-checked="option.active"
+        :role="option.key === 'listen-together' || option.key === 'lan-link' ? 'menuitemcheckbox' : 'menuitem'"
+        :aria-checked="option.key === 'listen-together' || option.key === 'lan-link' ? option.active : undefined"
         :aria-disabled="option.disabled"
+        :tabindex="option.disabled ? -1 : 0"
         @click="handleSelect(option.key)"
+        @keydown.enter.prevent="handleSelect(option.key)"
+        @keydown.space.prevent="handleSelect(option.key)"
       >
         <div class="option-content">
           <n-icon :component="option.icon" class="option-icon" :size="18" />
@@ -43,16 +46,27 @@
       </div>
     </div>
   </n-popover>
+  <DownloadSongDialog :ref="songDownload.downloadDialogRef" />
+  <ShareDialog ref="shareDialog" />
+  <SongCommentsDialog v-if="showComments" :song="commentSong" @close="commentSong = null" />
 </template>
 
 <script setup lang="ts">
-import { computed, ref, type Component } from "vue";
+import { computed, onBeforeUnmount, ref, watch, type Component } from "vue";
 import { NIcon, NPopover } from "naive-ui";
-import { Check, Download, Headphones, Radio } from "lucide-vue-next";
+import { Check, Download, Headphones, MessageSquareText, Radio, Share2 } from "lucide-vue-next";
 import { useActionDialogs } from "@/action/actionDialogs";
-import { useLanLinkStore, useListenTogetherStore } from "@/store";
+import { useLanLinkStore, useListenTogetherStore, useRuntimeConfigStore } from "@/store";
+import { refreshLocalSongOrigin } from "@/composables/useLocalSongOrigin";
+import { useSongDownload } from "@/composables/useSongDownload";
+import ShareDialog from "@/components/common/ShareDialog.vue";
+import DownloadSongDialog from "./DownloadSongDialog.vue";
+import SongCommentsDialog from "./SongCommentsDialog.vue";
+import type { LocalSongOrigin } from "@/types/localSongOrigin";
+import type { Song } from "@/types/song";
+import { isSongCommentSource } from "@/types/songComments";
 
-type MoreActionKey = "download" | "listen-together" | "lan-link";
+type MoreActionKey = "download" | "comments" | "share" | "listen-together" | "lan-link";
 
 interface MoreActionOption {
   key: MoreActionKey;
@@ -64,27 +78,36 @@ interface MoreActionOption {
 
 const props = withDefaults(
   defineProps<{
-    canDownload?: boolean;
+    song?: Song | null;
+    origin?: LocalSongOrigin | null;
+    showComments?: boolean;
     placement?: "top" | "bottom" | "top-start" | "top-end" | "bottom-start" | "bottom-end";
     disabled?: boolean;
     zIndex?: number;
   }>(),
   {
-    canDownload: false,
     placement: "top",
     disabled: false,
     zIndex: 3500,
   },
 );
 
-const emit = defineEmits<{
-  (e: "download"): void;
-}>();
-
 const showPopover = ref(false);
 const actionDialogs = useActionDialogs();
 const listenTogether = useListenTogetherStore();
 const lanLink = useLanLinkStore();
+const runtime = useRuntimeConfigStore();
+const songDownload = useSongDownload();
+const shareDialog = ref<InstanceType<typeof ShareDialog> | null>(null);
+const commentSong = ref<Song | null>(null);
+const canDownload = computed(() => songDownload.canDownloadSong(props.origin?.song ?? props.song));
+let songGeneration = 0;
+watch([() => props.song?.id, () => props.song?.source, () => runtime.localMode], () => {
+  songGeneration++;
+  commentSong.value = null;
+  showPopover.value = false;
+}, { flush: "sync" });
+onBeforeUnmount(() => { songGeneration++; });
 
 const listenTogetherUnavailable = computed(
   () => !listenTogether.onlineServiceAvailable && !listenTogether.enabled,
@@ -95,11 +118,15 @@ const hasActiveMode = computed(() => listenTogether.enabled || lanLink.isActive)
 const options = computed<MoreActionOption[]>(() => [
   {
     key: "download",
-    label: "下载",
+    label: props.origin ? "下载其他音质" : "下载",
     icon: Download,
     active: false,
-    disabled: !props.canDownload,
+    disabled: !canDownload.value,
   },
+  ...(props.origin && runtime.canShareSong(props.origin.song.source, props.origin.song.id)
+    ? [{ key: "share" as const, label: "分享原曲", icon: Share2, active: false, disabled: false }] : []),
+  ...(props.showComments && !runtime.localMode && isSongCommentSource(props.origin?.song.source)
+    ? [{ key: "comments" as const, label: "查看原曲评论", icon: MessageSquareText, active: false, disabled: false }] : []),
   {
     key: "listen-together",
     label: "一起听",
@@ -116,11 +143,27 @@ const options = computed<MoreActionOption[]>(() => [
   },
 ]);
 
-function handleSelect(key: MoreActionKey): void {
+async function handleSelect(key: MoreActionKey) {
+  const song = props.song;
+  const origin = props.origin;
+  const generation = songGeneration;
+  const isCurrent = () => generation === songGeneration;
   if (key === "download") {
-    if (!props.canDownload) return;
+    if (!canDownload.value || !song) return;
     showPopover.value = false;
-    emit("download");
+    songDownload.openDownloadDialog(origin?.song ?? song, origin ? { localSong: song, origin, isCurrent } : undefined);
+    return;
+  }
+  if (key === "share" || key === "comments") {
+    if (!song || !origin) return;
+    showPopover.value = false;
+    const original = await refreshLocalSongOrigin(song, origin, isCurrent);
+    if (!original) return;
+    if (key === "share" && runtime.canShareSong(original.song.source, original.song.id)) {
+      shareDialog.value?.openForSong(original.song);
+    } else if (key === "comments" && isSongCommentSource(original.song.source)) {
+      commentSong.value = original.song;
+    }
     return;
   }
   if (key === "listen-together") {
