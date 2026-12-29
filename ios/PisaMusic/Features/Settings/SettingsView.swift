@@ -1,8 +1,10 @@
 import Foundation
 import SwiftUI
+import UIKit
 
 struct SettingsView: View {
     @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .system
+    @AppStorage(PhoneLayoutPreview.storageKey) private var phonePreviewEnabled = false
 
     @Environment(\.dockScrollMargin) private var dockScrollMargin
 
@@ -13,6 +15,16 @@ struct SettingsView: View {
                     ForEach(AppAppearance.allCases) { item in
                         Text(item.title).tag(item)
                     }
+                }
+            }
+
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                Section {
+                    Toggle("iPhone 布局预览", isOn: $phonePreviewEnabled)
+                } header: {
+                    Text("布局预览")
+                } footer: {
+                    Text("在 390 × 844 pt 的视口中体验 iPhone 紧凑布局。")
                 }
             }
 

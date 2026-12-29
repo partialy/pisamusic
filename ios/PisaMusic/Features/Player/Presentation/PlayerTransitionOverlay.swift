@@ -15,6 +15,7 @@ struct PlayerTransitionOverlay: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.isPhoneLayoutPreview) private var isPhoneLayoutPreview
     @AppStorage(NowPlayingView.lyricsPreferenceKey) private var lyricsExpanded = false
 
     @State private var dragStartProgress: Double = 1.0
@@ -38,7 +39,8 @@ struct PlayerTransitionOverlay: View {
             let controlsRightInset = max(0, anchor.containerRect.maxX - anchor.controlsRect.maxX)
             let controlsTopLocalY = anchor.controlsRect.minY - anchor.containerRect.minY
 
-            let screenCornerRadius: CGFloat = (UIDevice.current.userInterfaceIdiom == .pad || horizontalSizeClass == .regular) ? 24 : 44
+            let wideDevice = !isPhoneLayoutPreview && (UIDevice.current.userInterfaceIdiom == .pad || horizontalSizeClass == .regular)
+            let screenCornerRadius: CGFloat = wideDevice ? 24 : 44
 
             let frame = PlayerJellySpringMath.evaluateMorphFrame(
                 progress: progress,

@@ -6,38 +6,57 @@ struct ContentView: View {
     @State private var router = AppRouter()
     @State private var presentation = PlayerPresentationCoordinator()
     @State private var searchHistory = SearchHistoryStore()
+    @AppStorage(PhoneLayoutPreview.storageKey) private var phonePreviewEnabled = false
     #if DEBUG
     @State private var appliedPreviewTarget = false
     #endif
     @Environment(\.horizontalSizeClass) private var sizeClass
 
+    private var isPhonePreviewActive: Bool {
+        UIDevice.current.userInterfaceIdiom == .pad && phonePreviewEnabled
+    }
+
     private var usesCompactDockLayout: Bool {
-        UIDevice.current.userInterfaceIdiom == .phone || sizeClass == .compact
+        isPhonePreviewActive || UIDevice.current.userInterfaceIdiom == .phone || sizeClass == .compact
     }
 
     var body: some View {
-        PlayerPresentationHost {
-            AppTabNavigation(catalog: catalog, compact: usesCompactDockLayout)
-                .overlay(alignment: .bottom) {
-                    if usesCompactDockLayout {
-                        FloatingBottomNavigation()
-                    } else {
-                        FloatingMiniPlayerCard()
-                            .frame(maxWidth: 520)
-                            .padding(.horizontal, 24)
-                            .padding(.bottom, 12)
-                            .frame(maxWidth: .infinity)
+        PhoneLayoutPreviewHost(enabled: isPhonePreviewActive, onExit: {
+            phonePreviewEnabled = false
+        }) {
+            PlayerPresentationHost {
+                AppTabNavigation(catalog: catalog, compact: usesCompactDockLayout)
+                    .overlay(alignment: .bottom) {
+                        if usesCompactDockLayout {
+                            FloatingBottomNavigation()
+                        } else {
+                            FloatingMiniPlayerCard()
+                                .frame(maxWidth: 520)
+                                .padding(.horizontal, 24)
+                                .padding(.bottom, 12)
+                                .frame(maxWidth: .infinity)
+                        }
                     }
-                }
+            }
         }
         .environment(\.dockScrollMargin, usesCompactDockLayout ? 140 : 76)
         .environment(router)
         .environment(presentation)
         .environment(searchHistory)
+        .onChange(of: isPhonePreviewActive) { _, _ in
+            presentation.dismiss(reduceMotion: true)
+            presentation.anchorGeometry = nil
+            presentation.targetGeometry = nil
+        }
         #if DEBUG
         .task {
-            guard !appliedPreviewTarget, let target = PreviewLaunchTarget.selected else { return }
+            guard !appliedPreviewTarget else { return }
             appliedPreviewTarget = true
+            if UIDevice.current.userInterfaceIdiom == .pad,
+               ProcessInfo.processInfo.arguments.contains("--preview-phone-layout") {
+                phonePreviewEnabled = true
+            }
+            guard let target = PreviewLaunchTarget.selected else { return }
             switch target {
             case .library: router.select(.library)
             case .search: router.open(.search())
@@ -45,6 +64,7 @@ struct ContentView: View {
             case .player: presentation.present()
             case .radio: router.select(.radio)
             case .discover: router.select(.discover)
+            case .settings: router.open(.settings)
             }
         }
         #endif

@@ -9,7 +9,7 @@
 | 目录 | 职责 |
 | --- | --- |
 | `PisaMusicApp.swift` | 应用入口、全局播放展示状态与外观设置注入 |
-| `App/` | 主导航、四入口滑动胶囊、窗口级导航状态、类型化路由和二级页面分发 |
+| `App/` | 主导航、四入口滑动胶囊、iPhone 布局预览、窗口级导航状态、类型化路由和二级页面分发 |
 | `Core/Models/` | 跨业务共享的曲目、集合和目录数据模型 |
 | `Core/Catalog/` | 音乐目录接口 `MusicCatalogRepository`、本地模拟目录和模拟素材数据 |
 | `Core/Playback/` | 播放服务接口、模拟播放实现、共享可观察播放状态 |
@@ -25,6 +25,7 @@
 
 - 主导航采用首页 / FM / 发现 / 我的四个入口，搜索由顶栏进入当前导航栈。第一版 FM、发现展示明确占位，首页包含推荐、云盘、歌单，随听空间入口保留注释，供后续恢复。
 - iPhone 锁定仅竖屏（`UIInterfaceOrientationPortrait`），iPad 支持四向旋转与分屏自适应。播放页通过 `PlayerPortraitLayoutMetrics`（竖屏/窄分屏封面与底部控件对齐居中 `maxWidth: 460pt`、歌词阅读列 `maxWidth: 640pt`）和 `PlayerWideLayoutMetrics`（iPad 大屏横屏黄金比例双栏居中，封面与左栏上限 `400pt`、歌词上限 `560pt`）适配多尺寸窗口，果冻过渡屏幕圆角按设备自适应（iPad `24pt` / iPhone `44pt`）。
+- iPad「设置 → 布局预览」可启用 iPhone 比例预览。`App/PhoneLayoutPreview.swift` 限定 390×844 pt 的逻辑视口，注入紧凑横向、常规纵向尺寸分类，复现 iPhone 顶底安全区与播放器转场尺寸；按当前窗口等比缩小，退出预览恢复正常 iPad 布局。系统弹窗与键盘仍由实际 iPadOS 窗口管理。
 - `App/AppTabNavigation.swift` 统一四个入口的独立 `NavigationStack`，紧凑窗口按需挂载并保留已访问页面。iPhone / iPad 紧凑窗口由 `FloatingBottomNavigation` 悬浮两张卡片，`FloatingTabBar` 使用单个可移动选中胶囊：点按弹簧滑移、长按后横向跟手、松手吸附并一次性提交选择，系统减少动态效果时关闭弹簧动画。宽屏 iPad 使用原生 `TabView(.sidebarAdaptable)` 系统侧边栏。窗口级 `AppRouter` 保存选择和路径，重复空路径重选及相同连续推入不写入导航状态。
 - 原生玻璃统一使用 `Shared/NativeGlassSurface.swift` 封装 SwiftUI `glassEffect`（支持可选 `interactive` 与 `tint`），模拟器无 Metal 设备时使用系统超薄磨砂降级。迷你播放器使用随深浅色变化的局部磨砂底色。浮动导航以 `.overlay(alignment: .bottom)` 放置，滚动页面通过 `dockScrollMargin` 环境值统一处理底部留白，使用 `.scrollEdgeEffectStyle(.soft, for: .bottom)`，保证内容穿至底栏下方产生玻璃折射。内容卡片优先使用普通色面和背景色。
 - 桌面应用图标使用 `Assets.xcassets/AppIcon.appiconset/AppIcon.png`，1024×1024 不透明 PNG，统一复用现有品牌高清图案和 PM 自适应图标背景，明确配置普通、深色和灰度着色三种外观，圆角由系统裁剪。
@@ -41,7 +42,7 @@
 
 - 用支持 iOS 26.2 SDK 的 Xcode 打开 `PisaMusic.xcodeproj`，选择 `PisaMusic` Scheme 和 iPhone / iPad 模拟器运行。
 - 真机打包使用 Xcode 的 `PisaMusic` Scheme，Release 配置由工程的 `MARKETING_VERSION` 管理版本。仓库 GitHub Actions 流程见 [GitHub Actions 流水线说明](../.github/workflows/README.md)。
-- UI 调整时可打开 `PisaMusic/App/ContentView.swift` 的 SwiftUI Canvas（Option + Command + Return），选择横竖屏、轻量首页、搜索或搜索结果预览。使用 Canvas 设备选择器切换 iPhone / iPad，静态检查时使用 Selectable 模式。Debug 支持 `--preview-page=library` / `search` / `searchResults` / `player` / `radio` / `discover` 启动参数以便截图。
+- UI 调整时可打开 `PisaMusic/App/ContentView.swift` 的 SwiftUI Canvas（Option + Command + Return），选择横竖屏、轻量首页、搜索或搜索结果预览。使用 Canvas 设备选择器切换 iPhone / iPad，静态检查时使用 Selectable 模式。Debug 支持 `--preview-page=library` / `search` / `searchResults` / `player` / `radio` / `discover` / `settings` 启动参数以便截图。iPad Debug 可追加 `--preview-phone-layout` 启用 iPhone 布局预览。
 - 仓库根目录编译命令：
 
   ```sh
