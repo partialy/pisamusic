@@ -1,0 +1,348 @@
+package cn.partialy.pm.ui.navigation
+
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
+import android.os.Bundle
+import android.view.View
+import android.widget.FrameLayout
+import androidx.core.view.doOnPreDraw
+import androidx.fragment.app.Fragment
+import androidx.fragment.app.FragmentActivity
+import androidx.fragment.app.FragmentManager
+import java.util.ArrayList
+
+/**
+ * 管理 [cn.partialy.pm.activity.MainActivity] 内的二级 Fragment 页面栈与可插拔进退场动画。
+ * - 从根 Tab 推入第一层时同步驱动底部 Chrome（底栏隐藏 + MiniPlayer 16dp 吸底）。
+ * - 弹回根 Tab 时同步恢复底部 Chrome 与当前 Tab 的状态栏外观。
+ */
+internal class MainSecondaryPageNavigator(
+    private val activity: FragmentActivity,
+    private val fragmentManager: FragmentManager,
+    private val container: FrameLayout,
+    private val rootContentProvider: () -> View?,
+    private val onChromeProgressChanged: (Float) -> Unit,
+    private val onStackStateChanged: (hasPages: Boolean) -> Unit,
+    private val onFrameChanged: () -> Unit,
+    private val onReturnedToRoot: () -> Unit,
+) {
+    private data class Entry(
+        val tag: String,
+        val routeTag: String,
+        val spec: PmFragmentTransitionSpec,
+    )
+
+    private val entries = mutableListOf<Entry>()
+    private var seq = 0
+    private var activeAnimator: ValueAnimator? = null
+    private var pendingFinishAction: (() -> Unit)? = null
+    private var activeFrontView: View? = null
+    private var activeBackView: View? = null
+    private var activeSpec: PmFragmentTransitionSpec? = null
+
+    val hasPages: Boolean
+        get() = entries.isNotEmpty()
+
+    fun saveInstanceState(outState: Bundle) {
+        outState.putInt(STATE_SEQ, seq)
+        outState.putStringArrayList(STATE_TAGS, ArrayList(entries.map { it.tag }))
+        outState.putStringArrayList(STATE_ROUTE_TAGS, ArrayList(entries.map { it.routeTag }))
+    }
+
+    fun restoreInstanceState(savedInstanceState: Bundle?) {
+        if (savedInstanceState == null) return
+        seq = savedInstanceState.getInt(STATE_SEQ, 0)
+        val tags = savedInstanceState.getStringArrayList(STATE_TAGS).orEmpty()
+        val routeTags = savedInstanceState.getStringArrayList(STATE_ROUTE_TAGS).orEmpty()
+        entries.clear()
+        tags.forEachIndexed { index, tag ->
+            val fragment = fragmentManager.findFragmentByTag(tag) ?: return@forEachIndexed
+            val routeTag = routeTags.getOrNull(index).orEmpty()
+            val spec = PmFragmentTransitions.resolve(routeTag)
+            entries.add(Entry(tag = tag, routeTag = routeTag, spec = spec))
+            val isTop = index == tags.lastIndex
+            fragment.view?.visibility = if (isTop) View.VISIBLE else View.INVISIBLE
+            (fragment as? PmSecondaryPageFragment)?.onSecondaryPageForegroundChanged(isTop)
+        }
+        if (entries.isNotEmpty()) {
+            // 确保仅最后一项可见（防止中间 tag 缺失）
+            entries.forEachIndexed { idx, entry ->
+                val f = fragmentManager.findFragmentByTag(entry.tag) ?: return@forEachIndexed
+                val isTop = idx == entries.lastIndex
+                f.view?.visibility = if (isTop) View.VISIBLE else View.INVISIBLE
+                (f as? PmSecondaryPageFragment)?.onSecondaryPageForegroundChanged(isTop)
+            }
+            container.visibility = View.VISIBLE
+            onChromeProgressChanged(1f)
+            onStackStateChanged(true)
+            onFrameChanged()
+        } else {
+            container.visibility = View.GONE
+            onStackStateChanged(false)
+        }
+    }
+
+    fun push(
+        fragment: Fragment,
+        routeTag: String,
+        transitionSpec: PmFragmentTransitionSpec? = null,
+    ): Boolean {
+        if (activity.isFinishing || activity.isDestroyed || fragmentManager.isStateSaved) {
+            return false
+        }
+        finishActiveAnimationImmediately()
+
+        val spec = PmFragmentTransitions.resolve(routeTag, transitionSpec)
+        val fromRoot = entries.isEmpty()
+        val previousTop = entries.lastOrNull()?.let { fragmentManager.findFragmentByTag(it.tag) }
+        val backView = if (fromRoot) rootContentProvider() else previousTop?.view
+
+        val tag = "sec_${++seq}_$routeTag"
+        val args = fragment.arguments ?: Bundle()
+        args.putBoolean(ARG_HOSTED_IN_MAIN_SECONDARY, true)
+        fragment.arguments = args
+
+        (previousTop as? PmSecondaryPageFragment)?.onSecondaryPageForegroundChanged(false)
+
+        container.visibility = View.VISIBLE
+        fragmentManager.beginTransaction()
+            .add(container.id, fragment, tag)
+            .commitNow()
+
+        entries.add(Entry(tag = tag, routeTag = routeTag, spec = spec))
+        onStackStateChanged(true)
+
+        val frontView = fragment.requireView()
+        if (!ValueAnimator.areAnimatorsEnabled() || container.width <= 0) {
+            spec.resetView(frontView)
+            backView?.let {
+                spec.resetView(it)
+                if (!fromRoot) it.visibility = View.INVISIBLE
+            }
+            if (fromRoot) onChromeProgressChanged(1f)
+            (fragment as? PmSecondaryPageFragment)?.onSecondaryPageForegroundChanged(true)
+            onFrameChanged()
+            return true
+        }
+
+        // 先放到 0f 避免首帧闪现
+        frontView.visibility = View.INVISIBLE
+        val finalize: () -> Unit = {
+            spec.resetView(frontView)
+            frontView.visibility = View.VISIBLE
+            backView?.let {
+                spec.resetView(it)
+                if (!fromRoot) it.visibility = View.INVISIBLE
+            }
+            if (fromRoot) onChromeProgressChanged(1f)
+            (fragment as? PmSecondaryPageFragment)?.onSecondaryPageForegroundChanged(true)
+            onFrameChanged()
+        }
+        pendingFinishAction = finalize
+        activeFrontView = frontView
+        activeBackView = backView
+        activeSpec = spec
+
+        frontView.doOnPreDraw {
+            if (pendingFinishAction !== finalize) return@doOnPreDraw
+            val width = container.width
+            if (width <= 0 || !ValueAnimator.areAnimatorsEnabled()) {
+                pendingFinishAction = null
+                clearActiveRefs()
+                finalize()
+                return@doOnPreDraw
+            }
+            spec.applyFrame(frontView, backView, progress = 0f, isPush = true, containerWidthPx = width)
+            frontView.visibility = View.VISIBLE
+            if (fromRoot) onChromeProgressChanged(0f)
+
+            val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = spec.enterDurationMs.coerceAtLeast(1L)
+                addUpdateListener { anim ->
+                    val p = anim.animatedValue as Float
+                    spec.applyFrame(frontView, backView, p, isPush = true, containerWidthPx = width)
+                    if (fromRoot) onChromeProgressChanged(p)
+                    onFrameChanged()
+                }
+                addListener(object : AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: Animator) {
+                        if (activeAnimator === animation) {
+                            activeAnimator = null
+                            if (pendingFinishAction === finalize) {
+                                pendingFinishAction = null
+                                clearActiveRefs()
+                                finalize()
+                            }
+                        }
+                    }
+                })
+            }
+            activeAnimator = animator
+            animator.start()
+        }
+        return true
+    }
+
+    fun pop(animated: Boolean = true): Boolean {
+        if (entries.isEmpty()) return false
+        finishActiveAnimationImmediately()
+        val topEntry = entries.lastOrNull() ?: return false
+        return popTopInternal(topEntry, animated)
+    }
+
+    fun close(fragment: Fragment, animated: Boolean = true) {
+        val index = entries.indexOfFirst { fragmentManager.findFragmentByTag(it.tag) === fragment }
+        if (index < 0) return
+        if (index != entries.lastIndex) {
+            val entry = entries.removeAt(index)
+            val target = fragmentManager.findFragmentByTag(entry.tag)
+            if (target != null && !fragmentManager.isStateSaved) {
+                fragmentManager.beginTransaction().remove(target).commitNowAllowingStateLoss()
+            }
+            onStackStateChanged(entries.isNotEmpty())
+            return
+        }
+        pop(animated = animated)
+    }
+
+    fun handleBackPressed(): Boolean {
+        if (entries.isEmpty()) return false
+        val topFragment = entries.lastOrNull()?.let { fragmentManager.findFragmentByTag(it.tag) }
+        if ((topFragment as? PmSecondaryPageFragment)?.onSecondaryBackPressed() == true) {
+            return true
+        }
+        return pop(animated = true)
+    }
+
+    fun clearAll() {
+        finishActiveAnimationImmediately()
+        if (entries.isEmpty()) {
+            container.visibility = View.GONE
+            onStackStateChanged(false)
+            return
+        }
+        val toRemove = entries.mapNotNull { fragmentManager.findFragmentByTag(it.tag) }
+        entries.clear()
+        if (!fragmentManager.isStateSaved && toRemove.isNotEmpty()) {
+            val tx = fragmentManager.beginTransaction()
+            toRemove.forEach {
+                (it as? PmSecondaryPageFragment)?.onSecondaryPageForegroundChanged(false)
+                tx.remove(it)
+            }
+            tx.commitNowAllowingStateLoss()
+        }
+        rootContentProvider()?.let { DefaultSlideFragmentTransitionSpec.resetView(it) }
+        container.visibility = View.GONE
+        onChromeProgressChanged(0f)
+        onStackStateChanged(false)
+        onReturnedToRoot()
+        onFrameChanged()
+    }
+
+    fun release() {
+        activeAnimator?.cancel()
+        activeAnimator = null
+        pendingFinishAction = null
+        clearActiveRefs()
+    }
+
+    private fun popTopInternal(topEntry: Entry, animated: Boolean): Boolean {
+        val topFragment = fragmentManager.findFragmentByTag(topEntry.tag)
+        val toRoot = entries.size == 1
+        val backFragment = if (!toRoot) {
+            fragmentManager.findFragmentByTag(entries[entries.lastIndex - 1].tag)
+        } else {
+            null
+        }
+        val frontView = topFragment?.view
+        val backView = if (toRoot) rootContentProvider() else backFragment?.view
+        val spec = topEntry.spec
+
+        (topFragment as? PmSecondaryPageFragment)?.onSecondaryPageForegroundChanged(false)
+        backView?.visibility = View.VISIBLE
+
+        val finalize: () -> Unit = {
+            frontView?.let(spec::resetView)
+            backView?.let(spec::resetView)
+            entries.remove(topEntry)
+            if (topFragment != null && !fragmentManager.isStateSaved) {
+                fragmentManager.beginTransaction().remove(topFragment).commitNowAllowingStateLoss()
+            }
+            if (entries.isEmpty()) {
+                container.visibility = View.GONE
+                onChromeProgressChanged(0f)
+                onStackStateChanged(false)
+                onReturnedToRoot()
+            } else {
+                (backFragment as? PmSecondaryPageFragment)?.onSecondaryPageForegroundChanged(true)
+            }
+            onFrameChanged()
+        }
+
+        val width = container.width
+        if (!animated || !ValueAnimator.areAnimatorsEnabled() || frontView == null || width <= 0) {
+            finalize()
+            return true
+        }
+
+        pendingFinishAction = finalize
+        activeFrontView = frontView
+        activeBackView = backView
+        activeSpec = spec
+
+        val animator = ValueAnimator.ofFloat(1f, 0f).apply {
+            duration = spec.exitDurationMs.coerceAtLeast(1L)
+            addUpdateListener { anim ->
+                val p = anim.animatedValue as Float
+                spec.applyFrame(frontView, backView, p, isPush = false, containerWidthPx = width)
+                if (toRoot) onChromeProgressChanged(p)
+                onFrameChanged()
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (activeAnimator === animation) {
+                        activeAnimator = null
+                        if (pendingFinishAction === finalize) {
+                            pendingFinishAction = null
+                            clearActiveRefs()
+                            finalize()
+                        }
+                    }
+                }
+            })
+        }
+        activeAnimator = animator
+        animator.start()
+        return true
+    }
+
+    private fun finishActiveAnimationImmediately() {
+        val action = pendingFinishAction
+        pendingFinishAction = null
+        val anim = activeAnimator
+        activeAnimator = null
+        anim?.cancel()
+        val front = activeFrontView
+        val back = activeBackView
+        val spec = activeSpec
+        clearActiveRefs()
+        if (spec != null) {
+            front?.let(spec::resetView)
+            back?.let(spec::resetView)
+        }
+        action?.invoke()
+    }
+
+    private fun clearActiveRefs() {
+        activeFrontView = null
+        activeBackView = null
+        activeSpec = null
+    }
+
+    private companion object {
+        const val STATE_SEQ = "cn.partialy.pm.state.SECONDARY_SEQ"
+        const val STATE_TAGS = "cn.partialy.pm.state.SECONDARY_TAGS"
+        const val STATE_ROUTE_TAGS = "cn.partialy.pm.state.SECONDARY_ROUTE_TAGS"
+    }
+}

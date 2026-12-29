@@ -15,6 +15,7 @@ import androidx.core.view.updatePadding
 import androidx.core.widget.ImageViewCompat
 import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.LifecycleOwner
 import androidx.recyclerview.widget.LinearLayoutManager
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.LayoutHostSearchOverlayBinding
@@ -327,6 +328,7 @@ class HostSearchOverlayController private constructor(
             onLoveClick: (SongInfo) -> Unit,
             onMoreClick: (SongInfo) -> Unit,
             onVisibilityChanged: ((Boolean) -> Unit)? = null,
+            lifecycleOwner: LifecycleOwner = activity,
         ): HostSearchOverlayController {
             val controller = HostSearchOverlayController(
                 activity = activity,
@@ -341,7 +343,7 @@ class HostSearchOverlayController private constructor(
                 onMoreClick = onMoreClick,
             )
             controller.songsAdapter = adapter
-            activity.observeSongListPlaybackState(musicController, adapter)
+            lifecycleOwner.observeSongListPlaybackState(musicController, adapter)
             binding.searchResultsRecyclerView.apply {
                 layoutManager = LinearLayoutManager(activity)
                 this.adapter = adapter

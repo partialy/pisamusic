@@ -63,6 +63,9 @@ import cn.partialy.pm.ui.dialog.PlaylistLinkImportDialog
 import cn.partialy.pm.ui.dialog.SleepTimerBottomSheet
 import cn.partialy.pm.ui.discover.nativeui.DiscoverNativeFragment
 import cn.partialy.pm.ui.home.HomeMiniPlayerBinder
+import cn.partialy.pm.ui.navigation.MainSecondaryPageNavigator
+import cn.partialy.pm.ui.navigation.PmFragmentTransitionSpec
+import cn.partialy.pm.ui.navigation.PmSecondaryPageHost
 import cn.partialy.pm.ui.home.MainBottomChromeController
 import cn.partialy.pm.ui.home.MainBottomChromeHost
 import cn.partialy.pm.ui.home.MiniPlayerPageTransition
@@ -95,15 +98,22 @@ import kotlin.coroutines.suspendCoroutine
 
 
 @AndroidEntryPoint
-class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
+class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPageHost {
     protected override val defaultActivityTransitionEnabled: Boolean = false
 
     private lateinit var binding: ActivityMainBinding
     private lateinit var bottomChromeController: MainBottomChromeController
     private lateinit var topLevelPageTransition: cn.partialy.pm.ui.home.TopLevelPageTransitionController
+    private lateinit var secondaryPageNavigator: MainSecondaryPageNavigator
 
     override val bottomContentInsetFlow: StateFlow<Int>
         get() = bottomChromeController.bottomContentInsetFlow
+
+    override val secondaryBottomContentInsetFlow: StateFlow<Int>
+        get() = bottomChromeController.secondaryBottomContentInsetFlow
+
+    override val hasSecondaryPages: Boolean
+        get() = ::secondaryPageNavigator.isInitialized && secondaryPageNavigator.hasPages
 
     override val leftContentInsetFlow: StateFlow<Int>
         get() = bottomChromeController.leftContentInsetFlow
@@ -159,6 +169,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
     private var isDrawerActive = false
 
     private lateinit var roamBackCallback: OnBackPressedCallback
+    private lateinit var secondaryPageBackCallback: OnBackPressedCallback
     private lateinit var drawerBackCallback: OnBackPressedCallback
 
     private var drawerContentBinding: MainDrawerContentBinding? = null
@@ -251,7 +262,23 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             },
         )
         applyTopLevelContainerVisibility(currentTopLevelDestination, animate = false)
+        secondaryPageNavigator = MainSecondaryPageNavigator(
+            activity = this,
+            fragmentManager = supportFragmentManager,
+            container = binding.secondaryPageContainer,
+            rootContentProvider = { currentTopLevelContainerView() },
+            onChromeProgressChanged = { progress -> bottomChromeController.setSecondaryPageProgress(progress) },
+            onStackStateChanged = { hasPages ->
+                if (::secondaryPageBackCallback.isInitialized) {
+                    secondaryPageBackCallback.isEnabled = hasPages
+                }
+            },
+            onFrameChanged = { bottomChromeController.notifyBottomChromeBackdropChanged() },
+            onReturnedToRoot = { restoreTopLevelSystemBarAppearance() },
+        )
         super.onCreate(savedInstanceState)
+        setupDrawerBackCallbackIfNeeded()
+        secondaryPageNavigator.restoreInstanceState(savedInstanceState)
 
         // Hilt 字段注入（如 nfcCoordinator）在 super.onCreate 中完成，须在其后读取
         skipFeatureGuideForLaunchAction = intent.getStringExtra(EXTRA_SETTINGS_ACTION) == ACTION_SETTINGS_ANNOUNCEMENTS ||
@@ -345,6 +372,9 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         outState.putString(STATE_TOP_LEVEL_DESTINATION, currentTopLevelDestination.savedValue)
         outState.putString(STATE_LAST_NON_ROAM_DESTINATION, lastNonRoamDestination.savedValue)
         outState.putBoolean(STATE_STARTUP_NOTICES_FINISHED, startupNoticesFinished)
+        if (::secondaryPageNavigator.isInitialized) {
+            secondaryPageNavigator.saveInstanceState(outState)
+        }
         super.onSaveInstanceState(outState)
     }
 
@@ -458,6 +488,44 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         }
     }
 
+    override fun pushSecondaryPage(
+        fragment: androidx.fragment.app.Fragment,
+        routeTag: String,
+        transitionSpec: PmFragmentTransitionSpec?,
+    ): Boolean {
+        if (!::secondaryPageNavigator.isInitialized) return false
+        if (isDrawerActive) binding.root.close()
+        return secondaryPageNavigator.push(fragment, routeTag, transitionSpec)
+    }
+
+    override fun popSecondaryPage(animated: Boolean): Boolean =
+        ::secondaryPageNavigator.isInitialized && secondaryPageNavigator.pop(animated)
+
+    override fun closeSecondaryPage(fragment: androidx.fragment.app.Fragment, animated: Boolean) {
+        if (::secondaryPageNavigator.isInitialized) {
+            secondaryPageNavigator.close(fragment, animated)
+        }
+    }
+
+    private fun currentTopLevelContainerView(): View = when (currentTopLevelDestination) {
+        MainTopLevelDestination.FM -> binding.fmContainer
+        MainTopLevelDestination.ROAM -> binding.roamContainer
+        MainTopLevelDestination.DISCOVER -> binding.discoverContainer
+        MainTopLevelDestination.MINE -> binding.mineContainer
+        MainTopLevelDestination.HOME -> binding.homeRefreshedContainer
+    }
+
+    private fun restoreTopLevelSystemBarAppearance() {
+        when (currentTopLevelDestination) {
+            MainTopLevelDestination.ROAM -> applyRoamSystemBarAppearance()
+            MainTopLevelDestination.MINE -> {
+                val mine = supportFragmentManager.findFragmentById(R.id.mineContainer) as? MinePageHost
+                mine?.restoreSystemBarStyleForCurrentHeader() ?: applyHomeTabSystemBarAppearance()
+            }
+            else -> applyHomeTabSystemBarAppearance()
+        }
+    }
+
     private fun setupDrawerBackCallbackIfNeeded() {
         if (!::roamBackCallback.isInitialized) {
             roamBackCallback = object : OnBackPressedCallback(currentTopLevelDestination == MainTopLevelDestination.ROAM) {
@@ -468,6 +536,16 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
                 }
             }
             onBackPressedDispatcher.addCallback(this, roamBackCallback)
+        }
+        if (!::secondaryPageBackCallback.isInitialized) {
+            secondaryPageBackCallback = object : OnBackPressedCallback(
+                ::secondaryPageNavigator.isInitialized && secondaryPageNavigator.hasPages,
+            ) {
+                override fun handleOnBackPressed() {
+                    secondaryPageNavigator.handleBackPressed()
+                }
+            }
+            onBackPressedDispatcher.addCallback(this, secondaryPageBackCallback)
         }
         if (::drawerBackCallback.isInitialized) return
         drawerBackCallback = object : OnBackPressedCallback(false) {
@@ -782,6 +860,9 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
     }
 
     private fun showHomeContent(animate: Boolean = true) {
+        if (::secondaryPageNavigator.isInitialized && secondaryPageNavigator.hasPages) {
+            secondaryPageNavigator.clearAll()
+        }
         val changed = currentTopLevelDestination != MainTopLevelDestination.HOME
         if (changed) cn.partialy.pm.ui.insets.PmImeActions.hide(this, clearFocus = true)
         currentTopLevelDestination = MainTopLevelDestination.HOME
@@ -810,6 +891,9 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
     }
 
     private fun showMineContent(animate: Boolean = true): MinePageHost? {
+        if (::secondaryPageNavigator.isInitialized && secondaryPageNavigator.hasPages) {
+            secondaryPageNavigator.clearAll()
+        }
         val changed = currentTopLevelDestination != MainTopLevelDestination.MINE
         if (changed) cn.partialy.pm.ui.insets.PmImeActions.hide(this, clearFocus = true)
         currentTopLevelDestination = MainTopLevelDestination.MINE
@@ -843,6 +927,9 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         animate: Boolean = true,
         tab: Int? = null,
     ): DiscoverNativeFragment? {
+        if (::secondaryPageNavigator.isInitialized && secondaryPageNavigator.hasPages) {
+            secondaryPageNavigator.clearAll()
+        }
         val changed = currentTopLevelDestination != MainTopLevelDestination.DISCOVER
         if (changed) cn.partialy.pm.ui.insets.PmImeActions.hide(this, clearFocus = true)
         currentTopLevelDestination = MainTopLevelDestination.DISCOVER
@@ -1185,6 +1272,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         cancelPendingTopLevelPrewarmCallbacks()
         pendingPrewarmDestinations.clear()
         permissionGuide.release()
+        if (::secondaryPageNavigator.isInitialized) secondaryPageNavigator.release()
         topLevelPageTransition.release()
         bottomChromeController.release()
         drawerDynamicMenusController?.destroy()
@@ -1200,7 +1288,8 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
 
     private fun setupMainDrawer() {
         binding.root.canSwipeOpen = {
-            currentTopLevelDestination == MainTopLevelDestination.HOME || isMineContentActive()
+            !hasSecondaryPages &&
+                (currentTopLevelDestination == MainTopLevelDestination.HOME || isMineContentActive())
         }
         binding.root.canSwipeOpenFromContent = { x, y ->
             if (!isMineContentActive() ||

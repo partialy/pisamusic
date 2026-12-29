@@ -61,12 +61,18 @@ internal class MainBottomChromeController(
     private var expandMotionExpanding: Boolean = true
     private var expandAnimator: ValueAnimator? = null
     private var roamMorphProgress: Float = 0f
+    private var secondaryPageProgress: Float = 0f
+    private var savedMiniExpandedBeforeSecondary: Boolean? = null
 
     var onRoamBackClick: (() -> Unit)? = null
     val isRoamActive: Boolean get() = roamMorphProgress > 0.001f
+    val isSecondaryPageActive: Boolean get() = secondaryPageProgress > 0.001f
 
     private val _bottomContentInsetFlow = MutableStateFlow(0)
     val bottomContentInsetFlow: StateFlow<Int> = _bottomContentInsetFlow.asStateFlow()
+
+    private val _secondaryBottomContentInsetFlow = MutableStateFlow(0)
+    val secondaryBottomContentInsetFlow: StateFlow<Int> = _secondaryBottomContentInsetFlow.asStateFlow()
 
     private val _leftContentInsetFlow = MutableStateFlow(0)
     val leftContentInsetFlow: StateFlow<Int> = _leftContentInsetFlow.asStateFlow()
@@ -209,6 +215,145 @@ internal class MainBottomChromeController(
         if (roamMorphProgress > 0.001f) {
             setRoamMorphProgress(roamMorphProgress)
         }
+        if (secondaryPageProgress > 0.001f) {
+            setSecondaryPageProgress(secondaryPageProgress)
+        }
+    }
+
+    /** 驱动二级 Fragment 页入退场时的底栏隐藏与共享 Mini 播放器 16dp 吸底联动（兼容全部 4 种底栏形态）。 */
+    fun setSecondaryPageProgress(progress: Float) {
+        val p = progress.coerceIn(0f, 1f)
+        secondaryPageProgress = p
+        val card = binding.homeMiniPlayer.miniPlayerCard
+        val miniGlass = binding.homeMiniPlayer.miniPlayerGlassView
+
+        if (p > 0.001f) {
+            if (savedMiniExpandedBeforeSecondary == null) {
+                savedMiniExpandedBeforeSecondary = miniPlayerExpanded
+            }
+            cancelAutoCollapseCountdown()
+            expandAnimator?.cancel()
+            expandAnimator = null
+        }
+
+        val targetBottomPx = latestNavBarInsetBottomPx + dp(16)
+        when {
+            activeLeftRailMode -> {
+                val railW = (binding.leftNavRailView.width.takeIf { it > 0 } ?: dp(84)).toFloat()
+                val railSlideX = -(railW + latestSafeLeftPx + dp(24))
+                if (p > 0.001f) {
+                    binding.leftNavRailView.visibility = if (p >= 0.999f) View.INVISIBLE else View.VISIBLE
+                    binding.leftNavRailView.translationX = railSlideX * p
+                    binding.leftNavRailView.alpha = (1f - p * 1.4f).coerceIn(0f, 1f)
+
+                    card.visibility = View.VISIBLE
+                    card.alpha = 1f
+                    card.scaleX = 1f
+                    card.scaleY = 1f
+                    card.translationY = -(dp(2) * p)
+
+                    val cardH = card.height.takeIf { it > 0 }
+                        ?: resources.getDimensionPixelSize(R.dimen.home_mini_player_height)
+                    val cardW = card.width.takeIf { it > 0 } ?: cardH
+                    val startP = if (savedMiniExpandedBeforeSecondary == true) 1f else expandProgress
+                    val revealP = startP + (1f - startP) * p
+                    card.horizontalRevealWidthPx = if (revealP >= 0.999f) -1f else cardH + (cardW - cardH) * revealP
+                    val contentAlpha = ((revealP - 0.14f) / 0.56f).coerceIn(0f, 1f)
+                    binding.homeMiniPlayer.miniPlayerSongTitle.alpha = contentAlpha
+                    binding.homeMiniPlayer.miniPlayerPlayHost.alpha = contentAlpha
+                    binding.homeMiniPlayer.miniPlayerQueueHost.alpha = contentAlpha
+                    binding.homeMiniPlayer.miniPlayerCoverProgressRing.visibility = View.VISIBLE
+                    binding.homeMiniPlayer.miniPlayerCoverProgressRing.alpha = (1f - revealP * 1.45f).coerceIn(0f, 1f)
+                    binding.homeMiniPlayer.miniPlayerCoverCountdownRing.visibility = View.GONE
+                    binding.homeMiniPlayer.miniPlayerCoverCountdownRing.cancelCountdown()
+                    miniGlass.samplingTranslationYOffset = card.translationY
+                } else {
+                    binding.leftNavRailView.translationX = 0f
+                    binding.leftNavRailView.alpha = 1f
+                    binding.leftNavRailView.visibility = View.VISIBLE
+                    val restored = savedMiniExpandedBeforeSecondary
+                    savedMiniExpandedBeforeSecondary = null
+                    if (restored != null) miniPlayerExpanded = restored
+                    applyLeftRailExpandProgress(if (miniPlayerExpanded) 1f else 0f, pulse = 0f, skipCardTransform = false)
+                }
+            }
+            activeStyle.isFloating -> {
+                val floatingH = binding.floatingNavView.height.takeIf { it > 0 } ?: dp(78)
+                val floatingBottomMargin =
+                    (binding.floatingNavView.layoutParams as? ConstraintLayout.LayoutParams)?.bottomMargin ?: 0
+                val floatingSlideY = (floatingH + floatingBottomMargin + dp(12)).toFloat()
+                val deltaY = (floatingH + floatingBottomMargin - targetBottomPx).toFloat().coerceAtLeast(0f)
+
+                if (p > 0.001f) {
+                    binding.floatingNavView.visibility = if (p >= 0.999f) View.INVISIBLE else View.VISIBLE
+                    binding.floatingNavView.translationY = floatingSlideY * p
+                    binding.floatingNavView.alpha = (1f - p * 1.4f).coerceIn(0f, 1f)
+                    binding.homeMiniPlayer.miniPlayerCollapseHost.visibility = View.GONE
+
+                    card.visibility = View.VISIBLE
+                    if (activePersistent || savedMiniExpandedBeforeSecondary == true) {
+                        card.alpha = 1f
+                        card.scaleX = 1f
+                        card.scaleY = 1f
+                        card.translationY = deltaY * p
+                    } else {
+                        card.alpha = p
+                        val s = 0.92f + 0.08f * p
+                        card.scaleX = s
+                        card.scaleY = s
+                        card.translationY = deltaY + dp(16) * (1f - p)
+                    }
+                    miniGlass.samplingTranslationYOffset = card.translationY
+                } else {
+                    binding.floatingNavView.translationY = 0f
+                    binding.floatingNavView.alpha = 1f
+                    binding.floatingNavView.visibility = View.VISIBLE
+                    binding.homeMiniPlayer.miniPlayerCollapseHost.visibility =
+                        if (activePersistent) View.GONE else View.VISIBLE
+                    val restored = savedMiniExpandedBeforeSecondary
+                    savedMiniExpandedBeforeSecondary = null
+                    if (restored != null) miniPlayerExpanded = restored
+                    applyExpandProgress(if (activePersistent || miniPlayerExpanded) 1f else 0f, skipCardTransform = false)
+                }
+            }
+            else -> {
+                val navH = (binding.navigationBar.height.takeIf { it > 0 } ?: dp(96)).toFloat()
+                val deltaY = (navH - classicMiniOverlapPx - targetBottomPx).coerceAtLeast(0f)
+                if (p > 0.001f) {
+                    val navAlpha = (1f - p * 1.35f).coerceIn(0f, 1f)
+                    val navVis = if (p >= 0.999f) View.INVISIBLE else View.VISIBLE
+                    binding.navigationBar.visibility = navVis
+                    binding.navigationBar.translationY = navH * p
+                    binding.navigationBar.alpha = navAlpha
+                    binding.bottomNavGlassView.visibility = navVis
+                    binding.bottomNavGlassView.translationY = navH * p
+                    binding.bottomNavGlassView.alpha = navAlpha
+
+                    card.visibility = View.VISIBLE
+                    card.alpha = 1f
+                    card.scaleX = 1f
+                    card.scaleY = 1f
+                    card.translationY = classicMiniOverlapPx + deltaY * p
+                    miniGlass.samplingTranslationYOffset = card.translationY
+                } else {
+                    binding.navigationBar.translationY = 0f
+                    binding.navigationBar.alpha = 1f
+                    binding.navigationBar.visibility = View.VISIBLE
+                    binding.bottomNavGlassView.translationY = 0f
+                    binding.bottomNavGlassView.alpha = 1f
+                    binding.bottomNavGlassView.visibility = View.VISIBLE
+                    savedMiniExpandedBeforeSecondary = null
+                    card.translationY = classicMiniOverlapPx
+                    card.alpha = 1f
+                    card.scaleX = 1f
+                    card.scaleY = 1f
+                    card.visibility = View.VISIBLE
+                    miniGlass.samplingTranslationYOffset = 0f
+                    binding.bottomNavGlassView.notifyBackdropChanged()
+                }
+            }
+        }
+        miniGlass.notifyBackdropChanged()
     }
 
     /** 统一驱动随听态下的 MiniPlayer 隐藏与四形态底栏收拢。 */
@@ -450,6 +595,7 @@ internal class MainBottomChromeController(
     }
 
     fun collapseMiniPlayer(animated: Boolean = true) {
+        if (isSecondaryPageActive) return
         if (!activeLeftRailMode && (!activeStyle.isFloating || activePersistent)) return
         cancelAutoCollapseCountdown()
         miniPlayerExpanded = false
@@ -469,6 +615,7 @@ internal class MainBottomChromeController(
     }
 
     fun onMiniPlayerUserInteraction() {
+        if (isSecondaryPageActive) return
         if ((activeLeftRailMode || (activeStyle.isFloating && !activePersistent)) && miniPlayerExpanded) {
             startAutoCollapseCountdown()
         }
@@ -479,16 +626,21 @@ internal class MainBottomChromeController(
     }
 
     fun onHostResume() {
+        if (isSecondaryPageActive) return
         if ((activeLeftRailMode || (activeStyle.isFloating && !activePersistent)) && miniPlayerExpanded) {
             startAutoCollapseCountdown()
         }
     }
 
     fun isMiniPlayerRestingVisible(): Boolean =
-        !isRoamActive && (activeLeftRailMode || !activeStyle.isFloating || activePersistent || miniPlayerExpanded)
+        isSecondaryPageActive || (!isRoamActive && (activeLeftRailMode || !activeStyle.isFloating || activePersistent || miniPlayerExpanded))
 
     fun miniPlayerRestingTranslationY(): Float =
-        if (activeLeftRailMode || activeStyle.isFloating) 0f else classicMiniOverlapPx
+        when {
+            isSecondaryPageActive -> binding.homeMiniPlayer.miniPlayerCard.translationY
+            activeLeftRailMode || activeStyle.isFloating -> 0f
+            else -> classicMiniOverlapPx
+        }
 
     fun collectBottomTransitionCompanions(): List<MiniPlayerPageTransition.CompanionTarget> {
         val list = mutableListOf<MiniPlayerPageTransition.CompanionTarget>()
@@ -530,6 +682,10 @@ internal class MainBottomChromeController(
     }
 
     fun isTouchingBottomChrome(screenX: Float, screenY: Float): Boolean {
+        if (isSecondaryPageActive) {
+            return binding.homeMiniPlayer.root.isVisible &&
+                binding.homeMiniPlayer.root.drawerSwipeContains(screenX, screenY)
+        }
         if (activeLeftRailMode) {
             val railHit = binding.leftNavRailView.isTouchingIsland(screenX, screenY)
             val card = binding.homeMiniPlayer.miniPlayerCard
@@ -1040,6 +1196,8 @@ internal class MainBottomChromeController(
     }
 
     private fun publishBottomContentInset() {
+        val miniHeight = resources.getDimensionPixelSize(R.dimen.home_mini_player_height)
+        _secondaryBottomContentInsetFlow.value = miniHeight + dp(16) + latestNavBarInsetBottomPx + dp(12)
         _leftContentInsetFlow.value = if (activeLeftRailMode) {
             binding.leftNavRailView.visualIslandWidthPx() + dp(12)
         } else {

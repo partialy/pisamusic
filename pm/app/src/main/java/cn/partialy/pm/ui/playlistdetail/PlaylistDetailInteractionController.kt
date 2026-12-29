@@ -34,12 +34,29 @@ class PlaylistDetailInteractionController private constructor(
     private val onSearchRequested: (() -> Unit)? = null,
     private val onBatchRequested: (() -> Unit)? = null,
     private val searchOverlay: HostSearchOverlayController? = null,
+    private val useSharedHostMiniPlayer: Boolean = false,
 ) {
     private var currentQuery: String = headerController.state.searchQuery
     private var sortPopup: PmAnchoredPopupHandle? = null
     private var isPlayAllBarPinned = false
     private var lastVerticalOffset = 0
     private var searchOverlayVisible = false
+    private var foregroundActive = true
+    private var latestSystemTopPx = 0
+    private var latestSystemBottomPx = 0
+    private var externalBottomInsetPx = 0
+    private val baseHeaderHeightPx = activity.resources.getDimensionPixelSize(
+        R.dimen.playlist_detail_header_bar_height,
+    )
+    private val miniBottomBase = activity.resources.getDimensionPixelSize(
+        R.dimen.home_mini_player_bottom_margin,
+    )
+    private val overlapPx = activity.resources.getDimensionPixelSize(
+        R.dimen.home_mini_player_overlap,
+    )
+    private val miniHeightPx = activity.resources.getDimensionPixelSize(
+        R.dimen.home_mini_player_height,
+    )
     private val insetsController = WindowInsetsControllerCompat(activity.window, binding.root)
     private val isDarkMode =
         (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
@@ -108,13 +125,33 @@ class PlaylistDetailInteractionController private constructor(
             binding.stickyPlayAllBar.batchPlaylistButton.setOnClickListener(null)
         }
         binding.stickyPlayAllBar.root.isVisible = true
+        if (useSharedHostMiniPlayer) {
+            binding.miniPlayerHost.isVisible = false
+        }
         setupInsets()
         applyChromeState(verticalOffset = 0)
         binding.playlistAppBar.addOnOffsetChangedListener(appBarOffsetListener)
     }
 
+    fun setForegroundActive(active: Boolean) {
+        foregroundActive = active
+        if (active) {
+            if (searchOverlayVisible) {
+                insetsController.isAppearanceLightStatusBars = !isDarkMode
+            } else {
+                applyChromeState(lastVerticalOffset)
+            }
+        }
+    }
+
+    fun updateExternalBottomContentInset(bottomInsetPx: Int) {
+        externalBottomInsetPx = bottomInsetPx.coerceAtLeast(0)
+        applyResolvedBottomPadding()
+    }
+
     fun setSearchOverlayVisible(visible: Boolean) {
         searchOverlayVisible = visible
+        if (!foregroundActive) return
         if (visible) {
             insetsController.isAppearanceLightStatusBars = !isDarkMode
         } else {
@@ -172,20 +209,10 @@ class PlaylistDetailInteractionController private constructor(
     }
 
     private fun setupInsets() {
-        val baseHeaderHeightPx = activity.resources.getDimensionPixelSize(
-            R.dimen.playlist_detail_header_bar_height,
-        )
-        val miniBottomBase = activity.resources.getDimensionPixelSize(
-            R.dimen.home_mini_player_bottom_margin,
-        )
-        val overlapPx = activity.resources.getDimensionPixelSize(
-            R.dimen.home_mini_player_overlap,
-        )
-        val miniHeightPx = activity.resources.getDimensionPixelSize(
-            R.dimen.home_mini_player_height,
-        )
         // 统一监听根 CoordinatorLayout，避免旧系统（API < 30）下被 CollapsingToolbarLayout 消费截断。
         binding.root.applySystemBarsInsets { insets ->
+            latestSystemTopPx = insets.top
+            latestSystemBottomPx = insets.bottom
             val metrics = CollapsingHeaderPolicy.resolveLayout(
                 baseHeaderHeightPx = baseHeaderHeightPx,
                 statusBarTopPx = insets.top,
@@ -196,17 +223,27 @@ class PlaylistDetailInteractionController private constructor(
             binding.headerBarContent.updatePadding(top = metrics.contentPaddingTopPx)
             binding.playlistCollapsingHeader.minimumHeight = metrics.collapsingMinimumHeightPx
 
-            binding.homeMiniPlayer.root.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-                bottomMargin = miniBottomBase + overlapPx + insets.bottom
+            if (!useSharedHostMiniPlayer) {
+                binding.homeMiniPlayer.root.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                    bottomMargin = miniBottomBase + overlapPx + insets.bottom
+                }
             }
-            binding.recyclerView.updatePadding(
-                bottom = miniHeightPx + miniBottomBase + insets.bottom,
-            )
-            searchOverlay?.applyInsets(
-                topPx = insets.top,
-                bottomPaddingPx = miniHeightPx + miniBottomBase + insets.bottom,
-            )
+            applyResolvedBottomPadding()
         }
+    }
+
+    private fun applyResolvedBottomPadding() {
+        val fallbackBottom = miniHeightPx + miniBottomBase + latestSystemBottomPx
+        val resolvedBottom = if (useSharedHostMiniPlayer) {
+            maxOf(externalBottomInsetPx, fallbackBottom)
+        } else {
+            fallbackBottom
+        }
+        binding.recyclerView.updatePadding(bottom = resolvedBottom)
+        searchOverlay?.applyInsets(
+            topPx = latestSystemTopPx,
+            bottomPaddingPx = resolvedBottom,
+        )
     }
 
     private fun applyChromeState(verticalOffset: Int) {
@@ -225,7 +262,7 @@ class PlaylistDetailInteractionController private constructor(
         applySearchButtonTint()
         binding.shareButton.setColorFilter(iconColor)
         binding.moreButton.setColorFilter(iconColor)
-        if (!searchOverlayVisible) {
+        if (foregroundActive && !searchOverlayVisible) {
             insetsController.isAppearanceLightStatusBars = !isDarkMode && chrome.useSurfaceIcons
         }
     }
@@ -289,6 +326,7 @@ class PlaylistDetailInteractionController private constructor(
             onSearchRequested: (() -> Unit)? = null,
             onBatchRequested: (() -> Unit)? = null,
             searchOverlay: HostSearchOverlayController? = null,
+            useSharedHostMiniPlayer: Boolean = false,
         ): PlaylistDetailInteractionController = PlaylistDetailInteractionController(
             activity = activity,
             binding = binding,
@@ -299,6 +337,7 @@ class PlaylistDetailInteractionController private constructor(
             onSearchRequested = onSearchRequested,
             onBatchRequested = onBatchRequested,
             searchOverlay = searchOverlay,
+            useSharedHostMiniPlayer = useSharedHostMiniPlayer,
         )
     }
 }
