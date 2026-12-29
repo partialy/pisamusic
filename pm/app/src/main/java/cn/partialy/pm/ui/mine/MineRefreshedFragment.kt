@@ -292,7 +292,7 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
             updateHorizontalPaddingIfChanged(binding.stickyPlaylistShell, safeLeftPx, safeRightPx)
             updateHorizontalPaddingIfChanged(binding.mineSheetBody, dp(16) + safeLeftPx, dp(16) + safeRightPx)
         }
-        syncResponsiveLayout(force = true)
+        syncResponsiveLayout(force = false)
     }
 
     private fun updateHorizontalPaddingIfChanged(target: View, left: Int, right: Int) {
@@ -466,7 +466,9 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
                 baseHeaderHeightPx = baseHeaderHeightPx,
                 statusBarTopPx = statusBarTopPx,
             )
-            binding.statusBarSpacer.updateLayoutParams { height = statusBarTopPx }
+            if (binding.statusBarSpacer.layoutParams.height != statusBarTopPx) {
+                binding.statusBarSpacer.updateLayoutParams { height = statusBarTopPx }
+            }
             if (isTabletLayout) {
                 binding.mineTabletHeaderContent?.updatePadding(top = metrics.overlayHeightPx + dp(2))
             }

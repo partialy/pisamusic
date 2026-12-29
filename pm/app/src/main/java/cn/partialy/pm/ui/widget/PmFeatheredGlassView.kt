@@ -195,6 +195,7 @@ class PmFeatheredGlassView @JvmOverloads constructor(
     private var liquidEffectDirty: Boolean = false
     internal var onBackdropRecorded: (() -> Unit)? = null
     private var blurDirty: Boolean = true
+    private var drewLiveBlur: Boolean = false
     private var isRecordingBackdrop: Boolean = false
     private var lastRecordedWidth: Int = 0
     private var lastRecordedHeight: Int = 0
@@ -231,7 +232,14 @@ class PmFeatheredGlassView @JvmOverloads constructor(
 
     private val preDrawListener = ViewTreeObserver.OnPreDrawListener {
         val sourceDirty = isBackdropSourceDirty()
-        if (frostedGlassEnabled && (blurDirty || liquidEffectDirty || sourceDirty) && glassProgress > 0.001f && isShown && width > 0 && height > 0) {
+        val missingDisplayList = blurNode == null || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && blurNode?.hasDisplayList() != true)
+        if (frostedGlassEnabled &&
+            (blurDirty || liquidEffectDirty || sourceDirty || missingDisplayList) &&
+            glassProgress > 0.001f &&
+            isShown &&
+            width > 0 &&
+            height > 0
+        ) {
             if (blurSupported && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 recordBackdropIfNeeded()
             }
@@ -332,16 +340,35 @@ class PmFeatheredGlassView @JvmOverloads constructor(
         cachedFallbackKey = null
     }
 
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (visibility == VISIBLE && isShown && frostedGlassEnabled && glassProgress > 0.001f) {
+            val missingDisplayList = blurNode == null ||
+                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && blurNode?.hasDisplayList() != true)
+            if (missingDisplayList || !drewLiveBlur) {
+                blurDirty = true
+                invalidate()
+            }
+        }
+    }
+
     override fun onDraw(canvas: Canvas) {
         val progress = glassProgress
-        if (progress <= 0.001f || width <= 0 || height <= 0) return
+        if (progress <= 0.001f || width <= 0 || height <= 0) {
+            drewLiveBlur = false
+            return
+        }
 
         val featherPx = effectiveFeatherHeightPx
         val effectiveTotalH = resolveEffectiveTotalHeight(featherPx)
-        if (effectiveTotalH <= 0.5f) return
+        if (effectiveTotalH <= 0.5f) {
+            drewLiveBlur = false
+            return
+        }
         val solidH = (effectiveTotalH - featherPx).coerceAtLeast(0f)
 
         if (!frostedGlassEnabled) {
+            drewLiveBlur = false
             drawSolidOrFeatheredSurface(
                 canvas = canvas,
                 solidH = solidH,
@@ -359,13 +386,19 @@ class PmFeatheredGlassView @JvmOverloads constructor(
             backdropSourceView != null
 
         if (useLiveBlur) {
-            val node = blurNode
+            var node = blurNode
+            if ((node == null || !node.hasDisplayList()) && !isRecordingBackdrop) {
+                recordBackdropIfNeeded(fromOnDraw = true)
+                node = blurNode
+            }
             if (node != null && node.hasDisplayList()) {
+                drewLiveBlur = true
                 drawFeatheredLiveBlur(canvas, node, solidH, effectiveTotalH, featherPx, progress)
                 return
             }
         }
 
+        drewLiveBlur = false
         drawSolidOrFeatheredSurface(
             canvas = canvas,
             solidH = solidH,
@@ -523,7 +556,7 @@ class PmFeatheredGlassView @JvmOverloads constructor(
         canvas.drawRect(0f, drawTop, width.toFloat(), drawBottom, fallbackPaint)
     }
 
-    private fun recordBackdropIfNeeded() {
+    private fun recordBackdropIfNeeded(fromOnDraw: Boolean = false) {
         if (!frostedGlassEnabled || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         val source = backdropSourceView ?: return
         if (isRecordingBackdrop || !source.isLaidOut || width <= 0 || height <= 0) return
@@ -632,6 +665,9 @@ class PmFeatheredGlassView @JvmOverloads constructor(
         } finally {
             node.endRecording()
             isRecordingBackdrop = false
+        }
+        if (!fromOnDraw && !drewLiveBlur && blurNode?.hasDisplayList() == true) {
+            invalidate()
         }
         onBackdropRecorded?.invoke()
     }
@@ -768,6 +804,7 @@ class PmFeatheredGlassView @JvmOverloads constructor(
         }
         blurNode = null
         drawsLiquidGlass = false
+        drewLiveBlur = false
         liquidEffectDirty = false
         lastRecordedWidth = 0
         lastRecordedHeight = 0

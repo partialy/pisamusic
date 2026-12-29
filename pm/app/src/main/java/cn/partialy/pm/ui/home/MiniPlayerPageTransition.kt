@@ -236,7 +236,10 @@ internal class MiniPlayerPageTransition(
                 card.translationY = restingY + bottomDelta
                 card.alpha = 1f
                 card.visibility = View.VISIBLE
-                cardGlassView?.samplingTranslationYOffset = card.translationY - restingY
+                cardGlassView?.let { glass ->
+                    glass.samplingTranslationYOffset = card.translationY - restingY
+                    glass.notifyBackdropChanged()
+                }
             }
             activeCompanions.forEach { companion ->
                 companion.view.translationY = when (companion.direction) {
@@ -245,9 +248,13 @@ internal class MiniPlayerPageTransition(
                 }
                 companion.view.alpha = 1f
                 companion.view.visibility = View.VISIBLE
-                (companion.view as? PmFloatingBottomNavView)?.setSamplingTranslationYOffset(
-                    companion.view.translationY - companion.restingY,
-                )
+                (companion.view as? PmFeatheredGlassView)?.notifyBackdropChanged()
+                (companion.view as? PmFloatingBottomNavView)?.let { floating ->
+                    floating.setSamplingTranslationYOffset(
+                        companion.view.translationY - companion.restingY,
+                    )
+                    floating.notifyBackdropChanged()
+                }
             }
             animateGroup(
                 cardTargetY = restingY,
