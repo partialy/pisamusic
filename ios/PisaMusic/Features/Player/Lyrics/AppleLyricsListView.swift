@@ -167,6 +167,12 @@ struct AppleLyricsListView: View {
                             proxy.scrollTo(newValue, anchor: followAnchor)
                         }
                     }
+                    .onChange(of: showTranslation) { _, _ in
+                        recenterLyrics(using: proxy)
+                    }
+                    .onChange(of: showRomanization) { _, _ in
+                        recenterLyrics(using: proxy)
+                    }
                     .onAppear {
                         proxy.scrollTo(activeIndex, anchor: followAnchor)
                     }
@@ -188,6 +194,7 @@ struct AppleLyricsListView: View {
                     .padding(.trailing, 20)
                     .padding(.bottom, max(12, bottomPadding + 8))
                 }
+                .zIndex(2)
                 .transition(.opacity)
             }
         }
@@ -250,7 +257,13 @@ struct AppleLyricsListView: View {
                 toggleChip(title: "译", isOn: $showTranslation)
             }
         }
-        .nativeGlassSurface(in: Capsule(), interactive: true, tint: .black.opacity(0.16))
+        .background {
+            // 玻璃仅负责绘制，内部按钮各自接收真实触摸事件。
+            Color.clear
+                .frame(height: 36)
+                .nativeGlassSurface(in: Capsule(), tint: .black.opacity(0.16))
+                .allowsHitTesting(false)
+        }
     }
 
     private func toggleChip(title: String, isOn: Binding<Bool>) -> some View {
@@ -262,12 +275,26 @@ struct AppleLyricsListView: View {
             Text(title)
                 .font(.system(size: 12, weight: .bold))
                 .foregroundStyle(isOn.wrappedValue ? .white : .white.opacity(0.5))
-                .frame(width: 34, height: 28)
+                .frame(width: 36, height: 30)
                 .background(isOn.wrappedValue ? .white.opacity(0.24) : .clear, in: Capsule())
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title == "译" ? "译文开关" : "音译开关")
+        .accessibilityValue(isOn.wrappedValue ? "已开启" : "已关闭")
         .accessibilityAddTraits(isOn.wrappedValue ? .isSelected : [])
+    }
+
+    private func recenterLyrics(using proxy: ScrollViewProxy) {
+        guard !isUserScrolling else { return }
+        Task { @MainActor in
+            await Task.yield()
+            guard !isUserScrolling else { return }
+            withAnimation(.easeInOut(duration: 0.24)) {
+                proxy.scrollTo(activeIndex, anchor: followAnchor)
+            }
+        }
     }
 
     private func scheduleResumeFollow() {

@@ -36,10 +36,6 @@ struct HomeView: View {
             case .recommendation:
                 HomeFocusCards()
                 HomeRecommendationSections(feed: feed, viewportSize: viewportSize)
-                VStack(alignment: .leading, spacing: 10) {
-                    DashboardSectionHeader(title: "更多音乐")
-                    FeatureGrid(routes: [.history, .favorites, .localMusic, .downloads])
-                }
             case .cloud:
                 FeatureCard(route: .cloud, subtitle: "\(feed.cloudTracks.count) 首云端歌曲", tone: .sky, prominent: true)
                 DashboardSectionHeader(title: "云盘音乐")

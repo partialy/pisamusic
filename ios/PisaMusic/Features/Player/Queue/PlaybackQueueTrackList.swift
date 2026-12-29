@@ -72,28 +72,22 @@ struct PlaybackQueueTrackList: View {
 
     private func trackRow(_ item: QueueTrackItem) -> some View {
         let isCurrent = item.index == playback.currentIndex
+        let state = TrackPlaybackState(isCurrent: isCurrent, isPlaying: playback.isPlaying)
         return Button {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             playback.selectTrack(at: item.index)
         } label: {
             HStack(spacing: 11) {
-                MusicArtworkView(asset: item.track.artwork, cornerRadius: 8)
+                TrackPlaybackArtwork(asset: item.track.artwork, cornerRadius: 8, state: state)
                     .frame(width: 46, height: 46)
-                    .overlay {
-                        if isCurrent {
-                            RoundedRectangle(cornerRadius: 8).fill(.black.opacity(0.38))
-                            PisaIcon(playback.isPlaying ? "waveform" : "pause.fill", size: 22)
-                                .foregroundStyle(.white)
-                        }
-                    }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.track.title)
                         .font(.subheadline.weight(isCurrent ? .bold : .medium))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(state.color(normal: .white))
                         .lineLimit(1)
                     Text(item.track.artist)
                         .font(.caption)
-                        .foregroundStyle(.white.opacity(0.64))
+                        .foregroundStyle(state.color(normal: .white.opacity(0.64)))
                         .lineLimit(1)
                 }
                 Spacer(minLength: 4)

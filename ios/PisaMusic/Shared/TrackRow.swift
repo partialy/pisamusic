@@ -9,28 +9,26 @@ struct TrackRow: View {
     @Environment(PlaybackStore.self) private var playback
 
     var body: some View {
+        let state = TrackPlaybackState(isCurrent: playback.currentTrack?.id == track.id, isPlaying: playback.isPlaying)
+
         HStack(spacing: 8) {
             Button {
                 playback.play(track, queue: queue, queueTitle: queueTitle)
             } label: {
                 HStack(spacing: 11) {
-                    MusicArtworkView(asset: track.artwork, cornerRadius: 12)
+                    TrackPlaybackArtwork(asset: track.artwork, cornerRadius: 12, state: state)
                         .frame(width: 46, height: 46)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(track.title)
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(playback.currentTrack?.id == track.id ? PisaTheme.brand : PisaTheme.text)
+                            .foregroundStyle(state.color(normal: PisaTheme.text))
                             .lineLimit(1)
                         Text(showsAlbum ? "\(track.artist) · \(track.album)" : track.artist)
                             .font(.caption)
-                            .foregroundStyle(PisaTheme.secondary)
+                            .foregroundStyle(state.color(normal: PisaTheme.secondary))
                             .lineLimit(1)
                     }
                     Spacer(minLength: 0)
-                    if playback.currentTrack?.id == track.id {
-                        PisaIcon(playback.isPlaying ? "waveform" : "pause.circle", size: 17)
-                            .foregroundStyle(PisaTheme.brand)
-                    }
                 }
                 .frame(minHeight: 48)
                 .contentShape(Rectangle())
