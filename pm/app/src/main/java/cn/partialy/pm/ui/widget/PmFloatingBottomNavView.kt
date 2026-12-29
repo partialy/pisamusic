@@ -973,7 +973,7 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
         val frostedLensActive = effect == SettingsPrefs.BottomNavEffect.Frosted
         val dropletActive = liquidActive || frostedLensActive
-        val dropletRenderMode = if (liquidActive) {
+        val dropletRenderMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             PmBottomNavLiquidDroplet.RenderMode.LIQUID_REFRACTION
         } else {
             PmBottomNavLiquidDroplet.RenderMode.FROSTED_LENS

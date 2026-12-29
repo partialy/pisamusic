@@ -312,7 +312,7 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
         val fallbackBg = ContextCompat.getColor(context, R.color.pm_glass_fallback_surface)
 
         liquidDroplet.setFallbackBaseColor(fallbackBg)
-        liquidDroplet.renderMode = if (liquidActive) {
+        liquidDroplet.renderMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             PmBottomNavLiquidDroplet.RenderMode.LIQUID_REFRACTION
         } else {
             PmBottomNavLiquidDroplet.RenderMode.FROSTED_LENS

@@ -636,7 +636,7 @@ class PmFeatheredGlassView @JvmOverloads constructor(
                 nightNow -> FROSTED_LENS_NIGHT_TINT
                 else -> FROSTED_LENS_LIGHT_TINT
             }
-            val glossTopColor = if (nightNow || forceDarkSurface) 0x16FFFFFF else 0x36FFFFFF
+            val glossTopColor = if (nightNow || forceDarkSurface) 0x10FFFFFF else 0x1CFFFFFF
             frostedGlossPaint.shader = LinearGradient(
                 0f,
                 drawTop,
@@ -968,8 +968,8 @@ class PmFeatheredGlassView @JvmOverloads constructor(
         const val DEFAULT_FEATHER_DP = 16f
         private const val DOWNSAMPLE_FACTOR = 2f
         private const val LIQUID_BLEED_DP = 4f
-        private const val FROSTED_LENS_BLUR_DP = 2.6f
-        private const val FROSTED_LENS_LIGHT_TINT = 0x68FFFFFF
-        private const val FROSTED_LENS_NIGHT_TINT = 0x6E161B26
+        private const val FROSTED_LENS_BLUR_DP = 2.2f
+        private const val FROSTED_LENS_LIGHT_TINT = 0x28FFFFFF
+        private const val FROSTED_LENS_NIGHT_TINT = 0x36141822
     }
 }
