@@ -264,6 +264,7 @@ internal class MiniPlayerPageTransition(
                 cardTargetY = restingY,
                 companionTargetY = { it.restingY },
                 targetAlpha = 1f,
+                liveMotionBackdrop = true,
                 timeMs = 500L,
                 curve = if (bounceOnEnter) enterBounceCurve else enterSmoothCurve,
                 onEnd = ::reset,
@@ -288,7 +289,8 @@ internal class MiniPlayerPageTransition(
                     CompanionTarget.Direction.UP -> companion.restingY - topDelta
                 }
             },
-            targetAlpha = 0f,
+            targetAlpha = 1f,
+            liveMotionBackdrop = false,
             timeMs = 170L,
             curve = exitCurve,
         ) {
@@ -346,7 +348,8 @@ internal class MiniPlayerPageTransition(
                 maxHeight = maxOf(maxHeight, companion.view.height)
             }
         }
-        return (decorBottom - minTop).coerceAtLeast(maxHeight.toFloat()) + card.elevation
+        return (decorBottom - minTop).coerceAtLeast(maxHeight.toFloat()) +
+            maxOf(card.elevation * 3f, 24f * activity.resources.displayMetrics.density)
     }
 
     private fun topOffscreenDelta(): Float {
@@ -365,13 +368,15 @@ internal class MiniPlayerPageTransition(
             maxBottom = maxOf(maxBottom, restingTop + companion.view.height)
             maxHeight = maxOf(maxHeight, companion.view.height)
         }
-        return (maxBottom - decorTop).coerceAtLeast(maxHeight.toFloat())
+        return (maxBottom - decorTop).coerceAtLeast(maxHeight.toFloat()) +
+            24f * activity.resources.displayMetrics.density
     }
 
     private fun animateGroup(
         cardTargetY: Float,
         companionTargetY: (TrackedCompanion) -> Float,
         targetAlpha: Float,
+        liveMotionBackdrop: Boolean,
         timeMs: Long,
         curve: PathInterpolator,
         onEnd: () -> Unit,
@@ -400,7 +405,7 @@ internal class MiniPlayerPageTransition(
                     val startAlpha = companionAlphas[index]
                     companion.view.alpha = startAlpha + (targetAlpha - startAlpha) * clamped
                     (companion.view as? PmFloatingBottomNavView)?.let { floating ->
-                        if (floating.usesLiveMotionBackdrop()) {
+                        if (liveMotionBackdrop && floating.usesLiveMotionBackdrop()) {
                             floating.setSamplingTranslationYOffset(0f)
                             if (companion.view.alpha > 0.01f) {
                                 floating.notifyBackdropChanged()
