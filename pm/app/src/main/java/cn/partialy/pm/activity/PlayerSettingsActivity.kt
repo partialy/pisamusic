@@ -2,6 +2,7 @@ package cn.partialy.pm.activity
 
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
 import androidx.lifecycle.lifecycleScope
@@ -28,6 +29,28 @@ import kotlinx.coroutines.launch
 class PlayerSettingsActivity : SubSettingsActivity() {
     override val settingsPageTitle: CharSequence by lazy { getString(R.string.settings_player_title) }
     private var miniPreviewController: MiniPlayerSettingsPreviewController? = null
+    private var pendingOpenDynamicBgSheet: Boolean = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        if (savedInstanceState == null && intent.getIntExtra(EXTRA_SHEET_TARGET, 0) == 0) {
+            val extraKey = cn.partialy.pm.ui.settings.SettingsSearchIndex.EXTRA_ITEM
+            val requestedItem = intent.getStringExtra(extraKey)
+            when (requestedItem) {
+                ITEM_DYNAMIC_BACKGROUND_SETTINGS -> {
+                    if (SettingsPrefs.isDynamicLyricBackgroundEnabled(this)) {
+                        pendingOpenDynamicBgSheet = true
+                    }
+                    intent.putExtra(extraKey, ITEM_PLAYER_APPEARANCE)
+                }
+                ITEM_MINI_PLAYER_WATER_ADVANCED, ITEM_MINI_PLAYER_WATER_TINT -> {
+                    if (!SettingsPrefs.getMiniPlayerAppearanceConfig(this).backdropMode.isWaterEnabled) {
+                        intent.putExtra(extraKey, ITEM_MINI_PLAYER_BACKDROP)
+                    }
+                }
+            }
+        }
+        super.onCreate(savedInstanceState)
+    }
 
     override fun createRefreshedHeaderView(parent: ViewGroup): View =
         MiniPlayerSettingsPreviewController(this, parent).also { miniPreviewController = it }.root
@@ -58,6 +81,10 @@ class PlayerSettingsActivity : SubSettingsActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (pendingOpenDynamicBgSheet) {
+            pendingOpenDynamicBgSheet = false
+            DynamicBackgroundSettingsSheet.show(this, musicController.currentSong.value, ::refreshSettings)
+        }
         val target = intent.getIntExtra(EXTRA_SHEET_TARGET, 0)
         if (target == 0) return
         intent.removeExtra(EXTRA_SHEET_TARGET)

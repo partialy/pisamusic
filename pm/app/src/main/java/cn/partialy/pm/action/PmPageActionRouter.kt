@@ -180,7 +180,12 @@ internal object PmPageActionRouter {
         "downloads" to { ctx, _ -> DownloadManagementActivity.start(ctx.activity) },
         "local_music" to { ctx, p ->
             val tab = if (p["tab"] == "cloud") LocalMusicActivity.TAB_CLOUD else LocalMusicActivity.TAB_LOCAL
-            LocalMusicActivity.start(ctx.activity, tab)
+            val act = ctx.activity
+            if (act is LocalMainActivity && tab == LocalMusicActivity.TAB_LOCAL) {
+                act.setToolsOpen(false)
+            } else {
+                LocalMusicActivity.start(act, tab)
+            }
         },
         "favorites" to { ctx, _ -> LovedSongsPlaylistActivity.start(ctx.activity) },
         "favorite_playlists" to { ctx, _ -> FavoritePlaylistsActivity.start(ctx.activity) },

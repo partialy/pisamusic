@@ -64,6 +64,10 @@ fun Context.findSecondaryPageHost(): PmSecondaryPageHost? {
     return null
 }
 
-/** 仅手机/非抽屉布局且当前 Context 属于宿主时走内嵌 Fragment，大屏继续走右侧抽屉。 */
-fun Context.canUseMainSecondaryFragment(): Boolean =
-    findSecondaryPageHost() != null && !resources.getBoolean(R.bool.pm_activity_drawer)
+/** 仅手机/非抽屉布局、当前 Context 属于宿主且内嵌全屏播放器未展开时走内嵌 Fragment，其余回退独立薄壳/抽屉。 */
+fun Context.canUseMainSecondaryFragment(): Boolean {
+    val host = findSecondaryPageHost() ?: return false
+    if (resources.getBoolean(R.bool.pm_activity_drawer)) return false
+    if ((host as? cn.partialy.pm.activity.base.BaseActivity)?.isEmbeddedPlayerOpen() == true) return false
+    return true
+}

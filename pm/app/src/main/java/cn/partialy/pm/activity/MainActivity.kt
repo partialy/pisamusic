@@ -440,6 +440,8 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
     private fun handlePendingDiscover(intent: Intent) {
         if (!intent.getBooleanExtra(EXTRA_OPEN_DISCOVER, false)) return
         intent.removeExtra(EXTRA_OPEN_DISCOVER)
+        if (isDrawerActive) binding.root.close()
+        if (isEmbeddedPlayerOpen()) dismissEmbeddedPlayer(immediate = true)
         showDiscoverContent()
     }
 
@@ -452,6 +454,8 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
     internal fun applyNavigationRequest(request: MainNavigationRequest) {
         if (request.requestId == lastConsumedNavigationRequestId) return
         lastConsumedNavigationRequestId = request.requestId
+        if (isDrawerActive) binding.root.close()
+        if (isEmbeddedPlayerOpen()) dismissEmbeddedPlayer(immediate = true)
         when (request.destination) {
             MainTopLevelDestination.HOME -> {
                 showHomeContent()
@@ -817,6 +821,9 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
         animate: Boolean = true,
         tab: Int? = null,
     ): cn.partialy.pm.ui.home.fm.FmHostFragment? {
+        if (::secondaryPageNavigator.isInitialized && secondaryPageNavigator.hasPages) {
+            secondaryPageNavigator.clearAll()
+        }
         val changed = currentTopLevelDestination != MainTopLevelDestination.FM
         if (changed) cn.partialy.pm.ui.insets.PmImeActions.hide(this, clearFocus = true)
         currentTopLevelDestination = MainTopLevelDestination.FM
@@ -850,6 +857,9 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
         animate: Boolean = true,
         tab: Int? = null,
     ): cn.partialy.pm.ui.roam.RoamHostFragment? {
+        if (::secondaryPageNavigator.isInitialized && secondaryPageNavigator.hasPages) {
+            secondaryPageNavigator.clearAll()
+        }
         val changed = currentTopLevelDestination != MainTopLevelDestination.ROAM
         if (changed) {
             lastNonRoamDestination = MainTopLevelDestination.nextLastNonRoam(
@@ -1819,6 +1829,8 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
 
         fun openDiscover(activity: Activity) {
             if (activity is MainActivity) {
+                if (activity.isDrawerActive) activity.binding.root.close()
+                if (activity.isEmbeddedPlayerOpen()) activity.dismissEmbeddedPlayer(immediate = true)
                 activity.showDiscoverContent()
                 return
             }

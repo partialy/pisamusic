@@ -208,6 +208,13 @@ open class BaseActivity : AppCompatActivity() {
 
     fun isEmbeddedPlayerOpen(): Boolean = embeddedPlayerFragment()?.isExpandedOrMorphing() == true
 
+    fun dismissEmbeddedPlayer(immediate: Boolean = false): Boolean {
+        val overlay = embeddedPlayerFragment() ?: return false
+        if (!overlay.isExpandedOrMorphing()) return false
+        overlay.requestDismiss(immediate = immediate)
+        return true
+    }
+
     internal open fun hasTemporaryOrientationOverride(): Boolean =
         embeddedPlayerFragment()?.hasActiveOrientationOverride() == true
 

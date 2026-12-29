@@ -73,7 +73,10 @@ object PmActionDispatcher {
             val id = p.getValue("room_id")
             if (ListenTogetherScanLink.parse(ListenTogetherScanLink.buildAppLink(id)) == null)
                 throw PmActionException("INVALID_PARAMS", "房间号格式无效")
-            PlayerActivity.startForListenTogetherJoin(ctx.activity, id)
+            val baseAct = ctx.activity as? BaseActivity
+            if (baseAct == null || !baseAct.openEmbeddedPlayer(listenTogetherRoomId = id)) {
+                PlayerActivity.startForListenTogetherJoin(ctx.activity, id)
+            }
         },
         "set_theme" to { ctx, p ->
             val mode = when (p.getValue("theme")) {
