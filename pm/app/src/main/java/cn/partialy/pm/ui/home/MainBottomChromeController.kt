@@ -125,9 +125,10 @@ internal class MainBottomChromeController(
                 binding.homeMiniPlayer.root.visibility == View.VISIBLE
             val floatingActive = floatingNav.visibility == View.VISIBLE
             val leftRailActive = leftRail.visibility == View.VISIBLE
+            val imeExtra = secondaryImeLiftPx.roundToInt().coerceAtLeast(0)
             if (leftRailActive) {
                 val leftRegionWidth = latestSafeLeftPx + dp(96)
-                val bottomRegionHeight = dp(96) + latestNavBarInsetBottomPx
+                val bottomRegionHeight = dp(96) + latestNavBarInsetBottomPx + imeExtra
                 val hitLeft = binding.mainContentBackdrop.isDescendantIntersectingLeftRegion(target, leftRegionWidth)
                 val hitBottom = miniActive && binding.mainContentBackdrop.isDescendantIntersectingBottomRegion(target, bottomRegionHeight)
                 if (hitLeft) {
@@ -137,7 +138,7 @@ internal class MainBottomChromeController(
                     miniGlass.notifyBackdropChanged()
                 }
             } else if (navActive || miniActive || floatingActive) {
-                val regionHeight = maxOf(navGlass.height, floatingNav.height + dp(24)) + dp(96)
+                val regionHeight = maxOf(navGlass.height, floatingNav.height + dp(24)) + dp(96) + imeExtra
                 if (binding.mainContentBackdrop.isDescendantIntersectingBottomRegion(target, regionHeight)) {
                     if (navActive) navGlass.notifyBackdropChanged()
                     if (miniActive) miniGlass.notifyBackdropChanged()
@@ -314,7 +315,7 @@ internal class MainBottomChromeController(
                     binding.homeMiniPlayer.miniPlayerCoverProgressRing.alpha = (1f - revealP * 1.45f).coerceIn(0f, 1f)
                     binding.homeMiniPlayer.miniPlayerCoverCountdownRing.visibility = View.GONE
                     binding.homeMiniPlayer.miniPlayerCoverCountdownRing.cancelCountdown()
-                    miniGlass.samplingTranslationYOffset = card.translationY
+                    miniGlass.samplingTranslationYOffset = 0f
                 } else {
                     binding.leftNavRailView.translationX = 0f
                     binding.leftNavRailView.alpha = 1f
@@ -349,7 +350,7 @@ internal class MainBottomChromeController(
                         card.scaleY = s
                     }
                     card.translationY = computeSecondaryCardBaseTranslationY(p) - imeLift
-                    miniGlass.samplingTranslationYOffset = card.translationY
+                    miniGlass.samplingTranslationYOffset = 0f
                 } else {
                     binding.floatingNavView.translationY = 0f
                     binding.floatingNavView.alpha = 1f
@@ -379,7 +380,7 @@ internal class MainBottomChromeController(
                     card.scaleX = 1f
                     card.scaleY = 1f
                     card.translationY = computeSecondaryCardBaseTranslationY(p) - imeLift
-                    miniGlass.samplingTranslationYOffset = card.translationY
+                    miniGlass.samplingTranslationYOffset = 0f
                 } else {
                     binding.navigationBar.translationY = 0f
                     binding.navigationBar.alpha = 1f
