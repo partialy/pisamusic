@@ -18,19 +18,23 @@ internal class MiniPlayerPressFeedback private constructor(
     private val visualTarget: View,
     private val pressedScale: Float,
     private val pressedAlpha: Float,
+    private val applyAlpha: Boolean,
+    private val downStiffness: Float,
 ) {
     private var pressed = false
 
     private val spring = Spring1D(
         initialValue = 0f,
         dampingRatio = 1f,
-        stiffness = 460f,
+        stiffness = downStiffness,
         threshold = 0.001f,
         onUpdate = { p ->
             val scale = 1f - (1f - pressedScale) * p
             visualTarget.scaleX = scale
             visualTarget.scaleY = scale
-            visualTarget.alpha = 1f - (1f - pressedAlpha) * p
+            if (applyAlpha) {
+                visualTarget.alpha = 1f - (1f - pressedAlpha) * p
+            }
         },
     )
 
@@ -76,11 +80,13 @@ internal class MiniPlayerPressFeedback private constructor(
             spring.stop()
             visualTarget.scaleX = 1f
             visualTarget.scaleY = 1f
-            visualTarget.alpha = if (down) pressedAlpha else 1f
+            if (applyAlpha) {
+                visualTarget.alpha = if (down) pressedAlpha else 1f
+            }
             return
         }
         if (down) {
-            spring.animateTo(1f, dampingRatio = 1f, stiffness = 460f)
+            spring.animateTo(1f, dampingRatio = 1f, stiffness = downStiffness)
         } else {
             spring.animateTo(0f, dampingRatio = 0.92f, stiffness = 420f)
         }
@@ -92,11 +98,15 @@ internal class MiniPlayerPressFeedback private constructor(
             visualTarget: View,
             pressedScale: Float = 0.88f,
             pressedAlpha: Float = 0.85f,
+            applyAlpha: Boolean = true,
+            downStiffness: Float = 460f,
         ): MiniPlayerPressFeedback = MiniPlayerPressFeedback(
             touchTarget = touchTarget,
             visualTarget = visualTarget,
             pressedScale = pressedScale,
             pressedAlpha = pressedAlpha,
+            applyAlpha = applyAlpha,
+            downStiffness = downStiffness,
         )
     }
 }

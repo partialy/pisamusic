@@ -2192,6 +2192,20 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
         }
     }
 
+    /** 返回当前悬浮底栏中用作播放器共享元素转场起点的封面圆岛视图。 */
+    fun resolvePlayerAnchorView(): View? = when {
+        dualRow.isVisible && dualOrbCard.isShown -> dualOrbCard
+        singleRow.isVisible && singleCoverBtn.isShown -> singleCoverBtn
+        else -> null
+    }
+
+    /** 返回当前悬浮底栏中实际展示专辑封面的 ImageView。 */
+    fun resolvePlayerCoverView(): ImageView? = when {
+        dualRow.isVisible && dualCoverImage.isShown -> dualCoverImage
+        singleRow.isVisible && singleCoverImage.isShown -> singleCoverImage
+        else -> null
+    }
+
     companion object {
         const val TAB_LONG_PRESS_DURATION_MS = 300L
         internal const val ROAM_DARK_GLASS_TINT = 0x38121622

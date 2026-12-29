@@ -1,12 +1,19 @@
 package cn.partialy.pm.activity
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Outline
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
+import android.view.ViewOutlineProvider
 import androidx.activity.OnBackPressedCallback
+import androidx.core.view.isInvisible
+import androidx.interpolator.view.animation.FastOutSlowInInterpolator
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityLocalMainBinding
@@ -14,19 +21,19 @@ import cn.partialy.pm.ui.home.HomeMiniPlayerBinder
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.localmain.LocalLibraryFragment
-import cn.partialy.pm.ui.localmain.LocalMainBottomChromeController
 import cn.partialy.pm.ui.localmain.LocalMainHost
+import cn.partialy.pm.ui.localmain.LocalMainMiniPlayerController
 import cn.partialy.pm.ui.localmain.LocalToolsFragment
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.StateFlow
 import javax.inject.Inject
+import kotlin.math.abs
 
 /**
  * 纯本地模式独立宿主 Activity：
- * - Tab 0：曲库（[LocalLibraryFragment]，合并导入与下载歌曲）
- * - Tab 1：工具（[LocalToolsFragment]，离线状态 Hero + 离线功能 2×2 + 本地设置）
+ * - 曲库（[LocalLibraryFragment]）合并浏览本地导入与已完成下载，通过「更多 → 设置」打开 [LocalToolsFragment]，同页保留曲库状态与底部迷你播放器
  * - 复用 [HomeMiniPlayerBinder] 直达 [PlayerActivity] 与 [cn.partialy.pm.ui.dialog.PlayerQueueBottomSheet]
  * - 重连过程不停止 MusicService，保持本地播放不断流
  */
@@ -39,19 +46,21 @@ class LocalMainActivity : BaseActivity(), LocalMainHost {
     lateinit var playlistCollectionManager: PlaylistCollectionManager
 
     private lateinit var binding: ActivityLocalMainBinding
-    private lateinit var bottomChromeController: LocalMainBottomChromeController
+    private lateinit var miniPlayerController: LocalMainMiniPlayerController
     private var miniPlayerBinder: HomeMiniPlayerBinder? = null
 
-    private var currentTab: Int = TAB_LIBRARY
+    private var toolsOpen = false
+    private var toolsProgress = 0f
+    private var toolsAnimator: ValueAnimator? = null
     private var reconnectInProgress: Boolean = false
     private var lastBackPressMs: Long = 0L
     private var localModeReason: String? = null
 
     override val bottomContentInsetFlow: StateFlow<Int>
-        get() = bottomChromeController.bottomContentInsetFlow
+        get() = miniPlayerController.bottomContentInsetFlow
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        currentTab = savedInstanceState?.getInt(STATE_CURRENT_TAB, TAB_LIBRARY) ?: TAB_LIBRARY
+        toolsOpen = savedInstanceState?.getInt(STATE_CURRENT_PAGE) == STATE_TOOLS
         binding = ActivityLocalMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         super.onCreate(savedInstanceState)
@@ -64,30 +73,28 @@ class LocalMainActivity : BaseActivity(), LocalMainHost {
             Configuration.UI_MODE_NIGHT_YES
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = !isNight, lightNavigationBarIcons = !isNight)
 
-        bottomChromeController = LocalMainBottomChromeController(binding).apply {
-            attach()
-        }
+        miniPlayerController = LocalMainMiniPlayerController(binding).apply { attach() }
 
+        configureLibraryOutline()
         mountFragmentsIfNeeded()
-        selectTab(currentTab, animate = false)
+        settlePage()
 
         miniPlayerBinder = HomeMiniPlayerBinder(this, binding.homeMiniPlayer, musicController).apply {
             setupClicks()
             startObserving(this@LocalMainActivity)
         }
 
-        bindNavClicks()
-        binding.localMainRoot.applySystemBarsInsets { insets ->
-            bottomChromeController.updateSystemNavBarInsetBottom(insets.bottom)
-        }
+        binding.localMainRoot.applySystemBarsInsets(onInsetsChanged = miniPlayerController::applyInsets)
 
         onBackPressedDispatcher.addCallback(
             this,
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
-                    if (currentTab == TAB_LIBRARY && findLibraryFragment()?.handleBackPressed() == true) {
+                    if (toolsOpen || toolsAnimator != null) {
+                        setToolsOpen(false)
                         return
                     }
+                    if (findLibraryFragment()?.handleBackPressed() == true) return
                     val now = SystemClock.elapsedRealtime()
                     if (now - lastBackPressMs <= BACK_EXIT_WINDOW_MS) {
                         moveTaskToBack(true)
@@ -114,20 +121,16 @@ class LocalMainActivity : BaseActivity(), LocalMainHost {
         showLocalModeNoticeIfNeeded()
     }
 
-    override fun onResume() {
-        super.onResume()
-        bottomChromeController.syncFromPrefs()
-    }
-
     override fun onSaveInstanceState(outState: Bundle) {
-        outState.putInt(STATE_CURRENT_TAB, currentTab)
+        outState.putInt(STATE_CURRENT_PAGE, if (toolsOpen) STATE_TOOLS else 0)
         super.onSaveInstanceState(outState)
     }
 
     override fun onDestroy() {
         miniPlayerBinder?.onDestroy()
         miniPlayerBinder = null
-        bottomChromeController.release()
+        cancelPageTransition()
+        miniPlayerController.release()
         super.onDestroy()
     }
 
@@ -138,8 +141,15 @@ class LocalMainActivity : BaseActivity(), LocalMainHost {
         finish()
     }
 
-    override fun setBottomChromeVisible(visible: Boolean) {
-        bottomChromeController.setBottomChromeVisible(visible)
+    override fun setToolsOpen(open: Boolean) {
+        if (toolsOpen == open) return
+        toolsOpen = open
+        lastBackPressMs = 0L
+        if (open) {
+            findLibraryFragment()?.dismissPopups()
+            findToolsFragment()?.refreshFromHost()
+        }
+        transitionPage()
     }
 
     override fun notifyLocalLibraryMutated() {
@@ -161,25 +171,83 @@ class LocalMainActivity : BaseActivity(), LocalMainHost {
         if (changed) tx.commitNow()
     }
 
-    private fun bindNavClicks() = with(binding) {
-        localIslandTabLibrary.setOnClickListener { selectTab(TAB_LIBRARY, animate = true) }
-        localIslandTabTools.setOnClickListener { selectTab(TAB_TOOLS, animate = true) }
-        localClassicTabLibrary.setOnClickListener { selectTab(TAB_LIBRARY, animate = true) }
-        localClassicTabTools.setOnClickListener { selectTab(TAB_TOOLS, animate = true) }
+    private fun configureLibraryOutline() = with(binding.localLibraryContainer) {
+        val cornerRadiusPx = resources.displayMetrics.density * COVERED_LIBRARY_RADIUS_DP
+        outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                val radius = cornerRadiusPx * toolsProgress / view.scaleX
+                outline.setRoundRect(0, 0, view.width, view.height, radius)
+            }
+        }
+        clipToOutline = true
     }
 
-    private fun selectTab(tab: Int, animate: Boolean) = with(binding) {
-        val next = tab.coerceIn(TAB_LIBRARY, TAB_TOOLS)
-        currentTab = next
-        val isLibrary = next == TAB_LIBRARY
-        localLibraryContainer.visibility = if (isLibrary) View.VISIBLE else View.INVISIBLE
-        localToolsContainer.visibility = if (isLibrary) View.INVISIBLE else View.VISIBLE
-        if (!isLibrary) {
-            findLibraryFragment()?.dismissPopups()
-            findToolsFragment()?.refreshFromHost()
+    private fun transitionPage() = with(binding) {
+        cancelPageTransition()
+        val target = if (toolsOpen) 1f else 0f
+        val pageWidth = localContentBackdrop.width
+        if (toolsProgress == target || !ValueAnimator.areAnimatorsEnabled() || pageWidth == 0) {
+            settlePage()
+            return@with
         }
-        bottomChromeController.setSelectedTab(next, animate)
-        bottomChromeController.notifyBackdropChanged()
+        renderPageFrame(toolsProgress, pageWidth)
+        localLibraryContainer.isInvisible = false
+        localToolsContainer.isInvisible = false
+        updatePageAccessibility()
+        val animator = ValueAnimator.ofFloat(toolsProgress, target).apply {
+            duration = (PAGE_SLIDE_DURATION_MS * abs(target - toolsProgress)).toLong().coerceAtLeast(1L)
+            interpolator = FastOutSlowInInterpolator()
+            addUpdateListener { animator ->
+                renderPageFrame(animator.animatedValue as Float, pageWidth)
+                miniPlayerController.notifyBackdropChanged()
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (toolsAnimator === animation) {
+                        toolsAnimator = null
+                        if (toolsProgress == target) settlePage()
+                    }
+                }
+            })
+        }
+        toolsAnimator = animator
+        animator.start()
+    }
+
+    private fun cancelPageTransition() {
+        val animator = toolsAnimator
+        toolsAnimator = null
+        animator?.cancel()
+    }
+
+    private fun renderPageFrame(progress: Float, pageWidth: Int) = with(binding) {
+        toolsProgress = progress
+        val libraryScale = 1f + (COVERED_LIBRARY_SCALE - 1f) * progress
+        localLibraryContainer.scaleX = libraryScale
+        localLibraryContainer.scaleY = libraryScale
+        localLibraryContainer.invalidateOutline()
+        localToolsContainer.translationX = pageWidth * (1f - progress)
+    }
+
+    private fun settlePage() = with(binding) {
+        localLibraryContainer.isInvisible = toolsOpen
+        localToolsContainer.isInvisible = !toolsOpen
+        renderPageFrame(if (toolsOpen) 1f else 0f, localContentBackdrop.width)
+        updatePageAccessibility()
+        miniPlayerController.notifyBackdropChanged()
+    }
+
+    private fun updatePageAccessibility() = with(binding) {
+        localLibraryContainer.importantForAccessibility = if (toolsOpen) {
+            View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        } else {
+            View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        }
+        localToolsContainer.importantForAccessibility = if (toolsOpen) {
+            View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        } else {
+            View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        }
     }
 
     private fun showLocalModeNoticeIfNeeded() {
@@ -199,11 +267,13 @@ class LocalMainActivity : BaseActivity(), LocalMainHost {
         supportFragmentManager.findFragmentByTag(TAG_TOOLS) as? LocalToolsFragment
 
     companion object {
-        const val TAB_LIBRARY = 0
-        const val TAB_TOOLS = 1
+        private const val COVERED_LIBRARY_SCALE = 0.95f
+        private const val COVERED_LIBRARY_RADIUS_DP = 16f
+        private const val PAGE_SLIDE_DURATION_MS = 400L
+        private const val STATE_TOOLS = 1
         private const val TAG_LIBRARY = "local_library"
         private const val TAG_TOOLS = "local_tools"
-        private const val STATE_CURRENT_TAB = "cn.partialy.pm.state.LOCAL_MAIN_TAB"
+        private const val STATE_CURRENT_PAGE = "cn.partialy.pm.state.LOCAL_MAIN_TAB"
         private const val EXTRA_LOCAL_MODE_REASON = "cn.partialy.pm.extra.LOCAL_MODE_REASON"
         private const val BACK_EXIT_WINDOW_MS = 2_000L
 

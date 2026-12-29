@@ -134,7 +134,10 @@ class RoamTurntableSubFragment : Fragment() {
 
         val openPlayer = View.OnClickListener {
             if (viewModel.roamActiveSong.value != null) {
-                PlayerActivity.start(requireActivity())
+                val hostAct = activity as? cn.partialy.pm.activity.base.BaseActivity
+                if (hostAct == null || !hostAct.openEmbeddedPlayer(sourceAnchor = view)) {
+                    PlayerActivity.start(requireActivity())
+                }
             }
         }
         binding.roamNowPlayingBar.setOnClickListener(openPlayer)

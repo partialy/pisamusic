@@ -13,6 +13,7 @@ import cn.partialy.pm.activity.AudioEffectsActivity
 import cn.partialy.pm.activity.LanLinkActivity
 import cn.partialy.pm.activity.ShareDetailActivity
 import cn.partialy.pm.activity.StatusBarLyricSettingsActivity
+import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.activity.base.BaseDownloadActivity
 import cn.partialy.pm.audioeffect.AudioEffectsManager
 import cn.partialy.pm.databinding.ActivityPlayerBinding
@@ -60,7 +61,7 @@ import kotlinx.coroutines.launch
  * 播放页操作控制栏控制器：管理顶栏操作、进度条 Seek、播放/模式/收藏/音质/音效按钮及四列操作宫格。
  */
 internal class PlayerControlsController(
-    private val activity: BaseDownloadActivity,
+    private val activity: BaseActivity,
     private val binding: ActivityPlayerBinding,
     private val musicController: MusicController,
     private val loveManager: LoveManager,
@@ -242,7 +243,7 @@ internal class PlayerControlsController(
         updateOnlineButtons(song?.takeUnless { it.type == SongType.LOCAL })
         if (song?.type == SongType.LOCAL) {
             resolvingOnlineSong = scope.launch {
-                val original = activity.resolveOnlineSong(song)
+                val original = (activity as? BaseDownloadActivity)?.resolveOnlineSong(song)
                 if (musicController.currentSong.value?.let(::songIdentityKey) == songIdentityKey(song)) {
                     updateOnlineButtons(original)
                 }
@@ -267,7 +268,12 @@ internal class PlayerControlsController(
 
     private fun runOnlineAction(song: SongInfo, action: SongOnlineAction, original: SongInfo?) {
         if (action.isAvailable(original) && isCurrent(song)) {
-            activity.runOnlineSongAction(song, action, original) { isCurrent(song) }
+            val downloadActivity = activity as? BaseDownloadActivity
+            if (downloadActivity != null) {
+                downloadActivity.runOnlineSongAction(song, action, original) { isCurrent(song) }
+            } else {
+                PmMessage.warning(activity, R.string.music_source_action_unavailable)
+            }
         }
     }
 
@@ -457,7 +463,7 @@ internal class PlayerControlsController(
             val original = if (resolvingOnlineSong?.isActive == true) {
                 resolvingOnlineSong?.join()
                 onlineSong
-            } else activity.resolveOnlineSong(song)
+            } else (activity as? BaseDownloadActivity)?.resolveOnlineSong(song)
             if (isCurrent(song)) {
                 updateOnlineButtons(original)
                 showPlayerActions(song, original)

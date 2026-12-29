@@ -59,7 +59,7 @@ internal class ClassicPlayerFragment : Fragment(), PlayerPageHostFragment {
     )
 
     private val host: PlayerHostBridge
-        get() = requireActivity() as PlayerHostBridge
+        get() = (parentFragment as? PlayerHostBridge) ?: (requireActivity() as PlayerHostBridge)
 
     private var _binding: ActivityPlayerBinding? = null
     private val binding get() = _binding!!
@@ -280,6 +280,7 @@ internal class ClassicPlayerFragment : Fragment(), PlayerPageHostFragment {
 
     override fun onStart() {
         super.onStart()
+        if (host.isEmbeddedOverlay && !host.isEmbeddedExpanded) return
         if (::themeController.isInitialized) themeController.onStart()
         if (::pages.isInitialized) pages.setStarted(true)
         if (::lyricsController.isInitialized) lyricsController.onStart()
@@ -288,6 +289,7 @@ internal class ClassicPlayerFragment : Fragment(), PlayerPageHostFragment {
 
     override fun onResume() {
         super.onResume()
+        if (host.isEmbeddedOverlay && !host.isEmbeddedExpanded) return
         if (::themeController.isInitialized) themeController.onResume()
         if (::lyricsController.isInitialized) lyricsController.onLyricSettingsChanged()
         if (::listenTogetherController.isInitialized) listenTogetherController.onResume()
@@ -359,6 +361,198 @@ internal class ClassicPlayerFragment : Fragment(), PlayerPageHostFragment {
         if (::themeController.isInitialized) themeController.onStop()
         if (::pages.isInitialized) pages.setStarted(false)
         if (::controlsController.isInitialized) controlsController.setProgressActive(false)
+    }
+
+    override fun onHostResumeActiveRendering() {
+        if (_binding == null) return
+        if (::themeController.isInitialized) {
+            themeController.onStart()
+            themeController.onResume()
+        }
+        if (::pages.isInitialized) pages.setStarted(true)
+        if (::lyricsController.isInitialized) {
+            lyricsController.onStart()
+            lyricsController.onLyricSettingsChanged()
+        }
+        if (::listenTogetherController.isInitialized) listenTogetherController.onResume()
+        if (::controlsController.isInitialized) controlsController.setProgressActive(true)
+        landscapeImmersiveController?.onResume()
+    }
+
+    override fun canStartInteractiveMorphAt(rawX: Float, rawY: Float): Boolean {
+        val b = _binding ?: return false
+        if (hasAnyBlockingOverlay()) return false
+        val isTablet = cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics.isTablet(host.hostActivity)
+        if (pages.isLandscapeSplit && !isTablet) return false
+        if (isPointInView(b.headerBar, rawX, rawY)) return true
+        if (pages.isLandscapeSplit && isTablet) {
+            return isPointInView(b.landscapeCoverHost, rawX, rawY)
+        }
+        return pages.currentPage == 0 && isPointInView(b.lyricsContainer, rawX, rawY)
+    }
+
+    override fun applyMorphFrame(
+        frame: PlayerJellySpringMath.MorphFrame,
+        coverDeltaYPx: Float,
+        titleDeltaYPx: Float,
+    ) {
+        val b = _binding ?: return
+        val density = resources.displayMetrics.density
+        val isResting = frame.collapseAmount <= 0.0005f
+        val bodyShiftY = if (isResting) 0f else frame.cardBounds.top
+
+        b.flowingCoverBackgroundView.alpha = frame.playerBackgroundAlpha
+        b.blurredBgImageView.alpha = frame.playerBackgroundAlpha
+        b.themeBackgroundView.alpha = frame.playerBackgroundAlpha
+        b.themeEffectView.alpha = frame.playerBackgroundAlpha
+        b.bgScrim.alpha = frame.playerBackgroundAlpha
+
+        b.headerBar.alpha = frame.topChromeAlpha
+        b.headerBar.translationY = bodyShiftY
+        b.listenTogetherChip.alpha = frame.topChromeAlpha
+        b.listenTogetherChip.translationY = bodyShiftY
+
+        b.actionRow.alpha = frame.bottomUtilityAlpha
+        b.actionRow.translationY = if (isResting) 0f else bodyShiftY + 14f * density * (1f - frame.bottomUtilityAlpha)
+
+        val progressShift = if (isResting) 0f else bodyShiftY + 26f * density * (1f - frame.progressBarAlpha)
+        b.progressContainer.alpha = frame.progressBarAlpha
+        b.progressContainer.translationY = progressShift
+        b.playbackTuningLabel.alpha = frame.progressBarAlpha
+        b.playbackTuningLabel.translationY = progressShift
+
+        b.controlsLayout.alpha = frame.transportAlpha
+        b.controlsLayout.translationY = if (isResting) 0f else bodyShiftY + 20f * density * (1f - frame.transportAlpha)
+
+        if (::pages.isInitialized) {
+            pages.cover.compactLyrics.alpha = frame.reflectionAlpha
+            pages.cover.compactLyrics.translationY = if (isResting) 0f else coverDeltaYPx * 0.4f
+            if (pages.currentPage == 0 || pages.isLandscapeSplit) {
+                pages.cover.compactDisc.alpha = frame.sideCoversReveal
+            }
+            if (!pages.isLandscapeSplit && pages.currentPage == 1) {
+                pages.lyrics.root.alpha = frame.lyricsBodyAlpha
+                pages.lyrics.root.translationY = bodyShiftY * 0.45f
+            }
+        }
+    }
+
+    override fun provideMorphTargetSnapshot(overlayRoot: ViewGroup): PlayerTargetSnapshot? {
+        val b = _binding ?: return null
+        if (!::pages.isInitialized) return null
+        val density = resources.displayMetrics.density
+        val onCoverPage = pages.isLandscapeSplit || pages.currentPage == 0
+        val coverView: View? = if (onCoverPage) {
+            if (pages.cover.vinylCoverStage.visibility == View.VISIBLE) {
+                pages.cover.vinylCoverStage
+            } else {
+                pages.cover.coverImage
+            }
+        } else {
+            null
+        }
+        val coverBounds = coverView?.let { measureBoundsInRoot(it, overlayRoot) }
+        val coverCornerPx = if (onCoverPage && pages.cover.vinylCoverStage.visibility == View.VISIBLE) {
+            coverBounds?.let { minOf(it.width, it.height) * 0.5f } ?: 0f
+        } else {
+            12f * density
+        }
+        val titleView: View? = if (onCoverPage) {
+            pages.cover.coverSongInfo.takeIf { it.visibility == View.VISIBLE }
+        } else {
+            pages.lyrics.headerSongInfo.takeIf { it.visibility == View.VISIBLE }
+        }
+        val titleTextView = if (onCoverPage) pages.cover.songTitleTextView else pages.lyrics.songTitleTextView
+        val titleBounds = titleView?.let { measureBoundsInRoot(it, overlayRoot) }
+        val titleTextBounds = measureBoundsInRoot(titleTextView, overlayRoot)
+        val titleBaselineY = if (titleTextBounds != null && titleTextView.baseline > 0) {
+            titleTextBounds.top + titleTextView.baseline * titleTextView.scaleY
+        } else if (titleTextBounds != null) {
+            titleTextBounds.bottom
+        } else {
+            0f
+        }
+        val backdropColor = b.flowingCoverBackgroundView
+            .takeIf { it.visibility == View.VISIBLE }
+            ?.currentBaseColor()
+            ?: PlayerTargetSnapshot.DEFAULT_BACKDROP_COLOR
+        return PlayerTargetSnapshot(
+            coverView = coverView,
+            coverBounds = coverBounds,
+            coverCornerRadiusPx = coverCornerPx,
+            coverDrawable = pages.cover.coverImage.drawable,
+            isGalleryCenterCover = false,
+            titleView = titleView,
+            titleBounds = titleBounds,
+            titleBaselineY = titleBaselineY,
+            titleTextSizePx = titleTextView.textSize,
+            titleCentered = true,
+            backdropColor = backdropColor,
+        )
+    }
+
+    override fun onMorphStateChanged(morphing: Boolean) {
+        val b = _binding ?: return
+        if (morphing) {
+            b.flowingCoverBackgroundView.stopMotion()
+            if (::pages.isInitialized) pages.setStarted(false)
+        } else {
+            b.flowingCoverBackgroundView.alpha = 1f
+            b.blurredBgImageView.alpha = 1f
+            b.themeBackgroundView.alpha = 1f
+            b.themeEffectView.alpha = 1f
+            b.bgScrim.alpha = 1f
+            b.headerBar.alpha = 1f
+            b.headerBar.translationY = 0f
+            b.listenTogetherChip.alpha = 1f
+            b.listenTogetherChip.translationY = 0f
+            b.actionRow.alpha = 1f
+            b.actionRow.translationY = 0f
+            b.progressContainer.alpha = 1f
+            b.progressContainer.translationY = 0f
+            b.playbackTuningLabel.alpha = 1f
+            b.playbackTuningLabel.translationY = 0f
+            b.controlsLayout.alpha = 1f
+            b.controlsLayout.translationY = 0f
+            if (::pages.isInitialized) {
+                pages.cover.compactLyrics.alpha = 1f
+                pages.cover.compactLyrics.translationY = 0f
+                pages.cover.compactDisc.alpha = 1f
+                pages.lyrics.root.alpha = 1f
+                pages.lyrics.root.translationY = 0f
+            }
+            if (host.isEmbeddedExpanded) {
+                if (::pages.isInitialized) pages.setStarted(true)
+                if (b.flowingCoverBackgroundView.visibility == View.VISIBLE) {
+                    b.flowingCoverBackgroundView.startMotion()
+                }
+            }
+        }
+    }
+
+    private fun isPointInView(view: View?, rawX: Float, rawY: Float): Boolean {
+        if (view == null || !view.isShown || view.width <= 0 || view.height <= 0) return false
+        val loc = IntArray(2)
+        view.getLocationOnScreen(loc)
+        return rawX >= loc[0] && rawX <= loc[0] + view.width &&
+            rawY >= loc[1] && rawY <= loc[1] + view.height
+    }
+
+    private fun measureBoundsInRoot(
+        view: View,
+        overlayRoot: ViewGroup,
+    ): PlayerJellySpringMath.RectBounds? {
+        if (!view.isAttachedToWindow || view.width <= 0 || view.height <= 0) return null
+        val rootLoc = IntArray(2)
+        val viewLoc = IntArray(2)
+        overlayRoot.getLocationInWindow(rootLoc)
+        view.getLocationInWindow(viewLoc)
+        val w = view.width * view.scaleX
+        val h = view.height * view.scaleY
+        if (w <= 1f || h <= 1f) return null
+        val left = (viewLoc[0] - rootLoc[0]).toFloat()
+        val top = (viewLoc[1] - rootLoc[1]).toFloat()
+        return PlayerJellySpringMath.RectBounds(left, top, left + w, top + h)
     }
 
     override fun onHostFinishRequested(): Boolean = false

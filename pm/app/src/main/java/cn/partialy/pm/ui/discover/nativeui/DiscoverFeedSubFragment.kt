@@ -382,7 +382,10 @@ class DiscoverFeedSubFragment : Fragment(), DiscoverBlockCallbacks {
                     return@setConfirmButton
                 }
                 dialog.dismiss()
-                PlayerActivity.startForListenTogetherJoin(act, roomId)
+                val baseAct = act as? cn.partialy.pm.activity.base.BaseActivity
+                if (baseAct == null || !baseAct.openEmbeddedPlayer(listenTogetherRoomId = roomId)) {
+                    PlayerActivity.startForListenTogetherJoin(act, roomId)
+                }
             }
             .show()
         dialogBinding.roomIdEdit.requestFocus()
