@@ -43,7 +43,6 @@ import cn.partialy.pm.activity.AudioEffectsActivity
 import cn.partialy.pm.activity.LanLinkActivity
 import cn.partialy.pm.activity.PlayerActivity
 import cn.partialy.pm.activity.ShareDetailActivity
-import cn.partialy.pm.activity.SongCommentsActivity
 import cn.partialy.pm.activity.StatusBarLyricSettingsActivity
 import cn.partialy.pm.databinding.FragmentPlayerAppleMusicBinding
 import cn.partialy.pm.listen.supportsListenTogether
@@ -60,7 +59,7 @@ import cn.partialy.pm.player.songIdentityKey
 import cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics
 import cn.partialy.pm.ui.dialog.GuestPlaybackQuotaDialog
 import cn.partialy.pm.ui.dialog.PmBottomSheet
-import cn.partialy.pm.ui.dialog.ShareBottomSheet
+import cn.partialy.pm.ui.dialog.SongOnlineAction
 import cn.partialy.pm.ui.dialog.SleepTimerBottomSheet
 import cn.partialy.pm.ui.dialog.SongMoreMenu
 import cn.partialy.pm.ui.dialog.displayPlaybackQualityChoice
@@ -94,6 +93,7 @@ import cn.partialy.pm.ui.widget.SongSourceTagBinder
 import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.utils.SongCoverUrl
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -177,6 +177,7 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
     private var portraitTransitionGeneration = 0
 
     private var actionsDialog: Dialog? = null
+    private var openingActions: Job? = null
     private var playbackSettingsDialog: Dialog? = null
     private var playbackTuningDialog: Dialog? = null
     private var activeDialogsCount = 0
@@ -2596,12 +2597,31 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
     }
 
     private fun openMoreActionsSheet() {
+        if (openingActions?.isActive == true) return
         val activity = host.hostActivity
         val musicController = host.hostMusicController
         val song = musicController.currentSong.value
         if (song == null) {
             PmMessage.warning(activity, R.string.toast_no_current_song)
             return
+        }
+        openingActions = viewLifecycleOwner.lifecycleScope.launch {
+            val original = activity.resolveOnlineSong(song)
+            if (isCurrentSong(song) && viewLifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                showMoreActionsSheet(song, original)
+            }
+        }
+    }
+
+    private fun isCurrentSong(song: SongInfo): Boolean =
+        view?.isAttachedToWindow == true &&
+            host.hostMusicController.currentSong.value?.let(::songIdentityKey) == songIdentityKey(song)
+
+    private fun showMoreActionsSheet(song: SongInfo, original: SongInfo?) {
+        val activity = host.hostActivity
+        val musicController = host.hostMusicController
+        fun runOnlineAction(action: SongOnlineAction) {
+            activity.runOnlineSongAction(song, action, original) { isCurrentSong(song) }
         }
         val liked = host.hostLoveManager.isSongInLoveList(song)
         val can = { capability: MusicCapability -> MusicSourceRuntime.can(song.type, capability) }
@@ -2635,8 +2655,8 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
             PlayerActionGrid.Item(
                 R.drawable.ic_download_24,
                 R.string.download,
-                song.playable && can(MusicCapability.DOWNLOAD),
-            ) { host.requestDownloadSong(song) },
+                SongOnlineAction.DOWNLOAD.isAvailable(original),
+            ) { runOnlineAction(SongOnlineAction.DOWNLOAD) },
             PlayerActionGrid.Item(
                 R.drawable.ic_play_speed_24,
                 R.string.player_pitch_placeholder,
@@ -2664,8 +2684,8 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
             PlayerActionGrid.Item(
                 R.drawable.ic_share_24,
                 R.string.song_more_share,
-                MusicSourceRuntime.canShareSong(song.type, song.id),
-            ) { ShareBottomSheet.showSong(activity, song) },
+                SongOnlineAction.SHARE.isAvailable(original),
+            ) { runOnlineAction(SongOnlineAction.SHARE) },
             PlayerActionGrid.Item(
                 R.drawable.ic_status_bar_lyric_24,
                 R.string.settings_status_bar_lyric_title,
@@ -2686,8 +2706,8 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
             PlayerActionGrid.Item(
                 R.drawable.ic_sider_feedback_24,
                 R.string.view_song_comments,
-                SongCommentsActivity.supports(song),
-            ) { SongCommentsActivity.start(activity, song) },
+                SongOnlineAction.COMMENTS.isAvailable(original),
+            ) { runOnlineAction(SongOnlineAction.COMMENTS) },
             PlayerActionGrid.Item(
                 R.drawable.ic_link_device_24,
                 R.string.lan_link_title,

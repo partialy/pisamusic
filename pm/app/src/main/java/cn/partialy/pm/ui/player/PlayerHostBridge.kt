@@ -8,7 +8,6 @@ import cn.partialy.pm.listen.ListenTogetherManager
 import cn.partialy.pm.localmedia.LocalMediaCoverRepository
 import cn.partialy.pm.lyric.LocalLyricMatchRepository
 import cn.partialy.pm.lyric.LyricRepository
-import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.network.config.ConfigManager
 import cn.partialy.pm.network.repository.KgLiteRepository
 import cn.partialy.pm.network.search.SongSearchRepository
@@ -43,7 +42,6 @@ internal interface PlayerHostBridge {
     fun requestToggleScreenOrientation()
     fun requestUpdateKeepScreenOn()
     fun requestLaunchListenTogetherScanner(options: ScanOptions)
-    fun requestDownloadSong(song: SongInfo)
     fun requestSyncPlayerInterfaceStyle()
 }
 

@@ -882,7 +882,8 @@ class LocalLibraryFragment : Fragment() {
         )
     }
 
-    private fun showSongMenu(anchor: View, song: SongInfo) {
+    private fun showSongMenu(anchor: View, song: SongInfo, isStillBound: () -> Boolean) {
+        if (!isStillBound()) return
         popup = SongMoreMenu.showAnchored(
             anchor = anchor,
             activity = requireActivity(),

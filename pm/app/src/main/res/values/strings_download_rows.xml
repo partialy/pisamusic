@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="download_quality_on_device">已下载</string>
+    <string name="download_quality_existing_request">已下载其他版本</string>
+    <string name="download_quality_local_format">本地文件 %1$s</string>
     <string name="download_row_pausing">暂停中</string>
     <string name="download_row_paused">已暂停</string>
     <string name="download_row_missing">文件丢失</string>

@@ -12,9 +12,8 @@ import cn.partialy.pm.R
 import cn.partialy.pm.activity.AudioEffectsActivity
 import cn.partialy.pm.activity.LanLinkActivity
 import cn.partialy.pm.activity.ShareDetailActivity
-import cn.partialy.pm.activity.SongCommentsActivity
 import cn.partialy.pm.activity.StatusBarLyricSettingsActivity
-import cn.partialy.pm.activity.base.BaseActivity
+import cn.partialy.pm.activity.base.BaseDownloadActivity
 import cn.partialy.pm.audioeffect.AudioEffectsManager
 import cn.partialy.pm.databinding.ActivityPlayerBinding
 import cn.partialy.pm.listen.ListenTogetherManager
@@ -31,7 +30,7 @@ import cn.partialy.pm.player.MusicController
 import cn.partialy.pm.player.SleepTimerManager
 import cn.partialy.pm.player.songIdentityKey
 import cn.partialy.pm.ui.dialog.GuestPlaybackQuotaDialog
-import cn.partialy.pm.ui.dialog.ShareBottomSheet
+import cn.partialy.pm.ui.dialog.SongOnlineAction
 import cn.partialy.pm.ui.dialog.SleepTimerBottomSheet
 import cn.partialy.pm.ui.player.PlayerPressScale
 import cn.partialy.pm.ui.dialog.SongMoreMenu
@@ -54,13 +53,14 @@ import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.utils.loveUtil.LoveManager
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
 import android.app.Dialog
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
  * 播放页操作控制栏控制器：管理顶栏操作、进度条 Seek、播放/模式/收藏/音质/音效按钮及四列操作宫格。
  */
 internal class PlayerControlsController(
-    private val activity: BaseActivity,
+    private val activity: BaseDownloadActivity,
     private val binding: ActivityPlayerBinding,
     private val musicController: MusicController,
     private val loveManager: LoveManager,
@@ -73,7 +73,6 @@ internal class PlayerControlsController(
     private val onToggleOrientation: () -> Unit = {},
     private val onOpenListenTogether: () -> Unit,
     private val onOpenQueue: () -> Unit,
-    private val onDownloadSong: (SongInfo) -> Unit,
     private val onLyricSettingsChanged: () -> Unit,
     private val onKeepScreenOnChanged: () -> Unit,
     private val onLandscapeImmersiveSettingsChanged: () -> Unit = {},
@@ -93,6 +92,8 @@ internal class PlayerControlsController(
     private var playerActionsDialog: Dialog? = null
     private var playbackSettingsDialog: Dialog? = null
     private var playbackTuningDialog: Dialog? = null
+    private var resolvingOnlineSong: Job? = null
+    private var onlineSong: SongInfo? = null
 
     @OptIn(UnstableApi::class)
     fun setup() {
@@ -108,8 +109,7 @@ internal class PlayerControlsController(
         binding.rotateButton.setOnClickListener { onToggleOrientation() }
 
         binding.shareButton.setOnClickListener {
-            musicController.currentSong.value?.takeIf { MusicSourceRuntime.canShareSong(it.type, it.id) }
-                ?.let { ShareBottomSheet.showSong(activity, it) }
+            musicController.currentSong.value?.let { runOnlineAction(it, SongOnlineAction.SHARE, onlineSong) }
         }
         binding.listenTogetherChip.setOnClickListener { onOpenListenTogether() }
         PlayerPressScale.attach(binding.listenTogetherChip, pressedScale = 0.92f)
@@ -154,7 +154,7 @@ internal class PlayerControlsController(
         }
 
         binding.commentButton.setOnClickListener {
-            musicController.currentSong.value?.let { SongCommentsActivity.start(activity, it) }
+            musicController.currentSong.value?.let { runOnlineAction(it, SongOnlineAction.COMMENTS, onlineSong) }
         }
 
         binding.repeatButton.setOnClickListener {
@@ -238,14 +238,36 @@ internal class PlayerControlsController(
     fun onSongChanged(song: SongInfo?) {
         binding.loveButton.visibility =
             if (song != null && MusicSourceRuntime.can(song.type, MusicCapability.FAVORITE)) View.VISIBLE else View.GONE
-        binding.commentButton.isEnabled = SongCommentsActivity.supports(song)
-        binding.commentButton.alpha = if (binding.commentButton.isEnabled) 1f else 0.42f
-        binding.shareButton.visibility =
-            if (song != null && MusicSourceRuntime.canShareSong(song.type, song.id)) View.VISIBLE else View.INVISIBLE
+        resolvingOnlineSong?.cancel()
+        updateOnlineButtons(song?.takeUnless { it.type == SongType.LOCAL })
+        if (song?.type == SongType.LOCAL) {
+            resolvingOnlineSong = scope.launch {
+                val original = activity.resolveOnlineSong(song)
+                if (musicController.currentSong.value?.let(::songIdentityKey) == songIdentityKey(song)) {
+                    updateOnlineButtons(original)
+                }
+            }
+        }
         binding.qualityButton.visibility =
             if (song != null && MusicSourceRuntime.can(song.type, MusicCapability.QUALITY)) View.VISIBLE else View.GONE
         if (song != null) {
             syncLoveButton(song)
+        }
+    }
+
+    private fun updateOnlineButtons(original: SongInfo?) {
+        onlineSong = original
+        binding.commentButton.isEnabled = SongOnlineAction.COMMENTS.isAvailable(original)
+        binding.commentButton.alpha = if (binding.commentButton.isEnabled) 1f else 0.42f
+        binding.shareButton.visibility = if (SongOnlineAction.SHARE.isAvailable(original)) View.VISIBLE else View.INVISIBLE
+    }
+
+    private fun isCurrent(song: SongInfo): Boolean =
+        binding.root.isAttachedToWindow && musicController.currentSong.value?.let(::songIdentityKey) == songIdentityKey(song)
+
+    private fun runOnlineAction(song: SongInfo, action: SongOnlineAction, original: SongInfo?) {
+        if (action.isAvailable(original) && isCurrent(song)) {
+            activity.runOnlineSongAction(song, action, original) { isCurrent(song) }
         }
     }
 
@@ -431,6 +453,19 @@ internal class PlayerControlsController(
             PmMessage.warning(activity, R.string.toast_no_current_song)
             return
         }
+        scope.launch {
+            val original = if (resolvingOnlineSong?.isActive == true) {
+                resolvingOnlineSong?.join()
+                onlineSong
+            } else activity.resolveOnlineSong(song)
+            if (isCurrent(song)) {
+                updateOnlineButtons(original)
+                showPlayerActions(song, original)
+            }
+        }
+    }
+
+    private fun showPlayerActions(song: SongInfo, original: SongInfo?) {
         val liked = loveManager.isSongInLoveList(song)
         val can = { capability: MusicCapability -> MusicSourceRuntime.can(song.type, capability) }
         val upper = listOf(
@@ -463,8 +498,8 @@ internal class PlayerControlsController(
             PlayerActionGrid.Item(
                 R.drawable.ic_download_24,
                 R.string.download,
-                song.playable && can(MusicCapability.DOWNLOAD),
-            ) { onDownloadSong(song) },
+                SongOnlineAction.DOWNLOAD.isAvailable(original),
+            ) { runOnlineAction(song, SongOnlineAction.DOWNLOAD, original) },
             PlayerActionGrid.Item(
                 R.drawable.ic_play_speed_24,
                 R.string.player_pitch_placeholder,
@@ -494,8 +529,8 @@ internal class PlayerControlsController(
             PlayerActionGrid.Item(
                 R.drawable.ic_share_24,
                 R.string.song_more_share,
-                MusicSourceRuntime.canShareSong(song.type, song.id),
-            ) { ShareBottomSheet.showSong(activity, song) },
+                SongOnlineAction.SHARE.isAvailable(original),
+            ) { runOnlineAction(song, SongOnlineAction.SHARE, original) },
             PlayerActionGrid.Item(
                 R.drawable.ic_status_bar_lyric_24,
                 R.string.settings_status_bar_lyric_title,
@@ -516,8 +551,8 @@ internal class PlayerControlsController(
             PlayerActionGrid.Item(
                 R.drawable.ic_sider_feedback_24,
                 R.string.view_song_comments,
-                SongCommentsActivity.supports(song),
-            ) { SongCommentsActivity.start(activity, song) },
+                SongOnlineAction.COMMENTS.isAvailable(original),
+            ) { runOnlineAction(song, SongOnlineAction.COMMENTS, original) },
             PlayerActionGrid.Item(
                 R.drawable.ic_link_device_24,
                 R.string.lan_link_title,
