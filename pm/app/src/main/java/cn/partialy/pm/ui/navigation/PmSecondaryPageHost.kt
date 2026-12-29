@@ -34,6 +34,9 @@ interface PmSecondaryPageHost {
  * 托管在二级导航栈（或薄壳 Activity）内的 Fragment 可选实现契约。
  */
 interface PmSecondaryPageFragment {
+    /** 页面底部始终用于自己的操作区时，在入场前隐藏共享迷你播放器。 */
+    val suppressSecondaryMiniPlayerOnEntry: Boolean get() = false
+
     /** 返回键回调；消费返回 true，否则由宿主执行 pop / finish。 */
     fun onSecondaryBackPressed(): Boolean = false
 

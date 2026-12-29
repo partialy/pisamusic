@@ -62,10 +62,11 @@ internal class MainSecondaryPageNavigator(
             val fragment = fragmentManager.findFragmentByTag(tag) ?: return@forEachIndexed
             val routeTag = routeTags.getOrNull(index).orEmpty()
             val spec = PmFragmentTransitions.resolve(routeTag)
-            entries.add(Entry(tag = tag, routeTag = routeTag, spec = spec))
+            val page = fragment as? PmSecondaryPageFragment
+            entries.add(Entry(tag, routeTag, spec, page?.suppressSecondaryMiniPlayerOnEntry == true))
             val isTop = index == tags.lastIndex
             fragment.view?.visibility = if (isTop) View.VISIBLE else View.INVISIBLE
-            (fragment as? PmSecondaryPageFragment)?.onSecondaryPageForegroundChanged(isTop)
+            page?.onSecondaryPageForegroundChanged(isTop)
         }
         if (entries.isNotEmpty()) {
             // 确保仅最后一项可见（防止中间 tag 缺失）
@@ -114,7 +115,8 @@ internal class MainSecondaryPageNavigator(
             .add(container.id, fragment, tag)
             .commitNow()
 
-        entries.add(Entry(tag = tag, routeTag = routeTag, spec = spec))
+        val page = fragment as? PmSecondaryPageFragment
+        entries.add(Entry(tag, routeTag, spec, page?.suppressSecondaryMiniPlayerOnEntry == true))
         syncTopMiniPlayerSuppression()
         onStackStateChanged(true)
 

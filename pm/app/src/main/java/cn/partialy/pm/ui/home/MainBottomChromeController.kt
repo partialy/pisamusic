@@ -233,9 +233,6 @@ internal class MainBottomChromeController(
     fun setSecondaryPageProgress(progress: Float) {
         val p = progress.coerceIn(0f, 1f)
         secondaryPageProgress = p
-        if (p <= 0.001f) {
-            secondaryMiniPlayerSuppressed = false
-        }
         val card = binding.homeMiniPlayer.miniPlayerCard
         val miniGlass = binding.homeMiniPlayer.miniPlayerGlassView
 
