@@ -77,8 +77,8 @@ struct NowPlayingView: View {
                                 onCoverFrame: { rect, radius in
                                     updateTargetGeometry(in: proxy.size, layout: layout, coverRect: rect, coverCornerRadius: radius)
                                 },
-                                onTitleFrame: { rect in
-                                    updateTargetGeometry(in: proxy.size, layout: layout, titleRect: rect, titleFontSize: 19)
+                                onTitleFrame: { rect, fontSize in
+                                    updateTargetGeometry(in: proxy.size, layout: layout, titleRect: rect, titleFontSize: fontSize)
                                 },
                                 onTitleDragStateChanged: { presentation.isTitleSwiping = $0 },
                                 onSliderActiveChanged: { presentation.isSliderInteracting = $0 },
@@ -96,8 +96,8 @@ struct NowPlayingView: View {
                         portraitBody(availableSize: proxy.size)
                     }
                 }
-                .padding(.top, safeArea.top + 4)
-                .padding(.bottom, safeArea.bottom + 8)
+                .padding(.top, safeArea.top + PlayerTopChrome.topPadding)
+                .padding(.bottom, safeArea.bottom + PlayerTopChrome.bottomPadding)
                 .padding(.leading, safeArea.leading)
                 .padding(.trailing, safeArea.trailing)
 
@@ -203,7 +203,7 @@ struct NowPlayingView: View {
     }
 
     private func topGrabber(wide: Bool) -> some View {
-        ZStack {
+        ZStack(alignment: .top) {
             HStack {
                 if !wide && galleryModeEnabled {
                     Text(AppleCoverGalleryMath.formatCounterText(currentIndex: galleryPreviewIndex, totalCount: playback.queue.count))
@@ -217,20 +217,22 @@ struct NowPlayingView: View {
                 }
                 Spacer()
             }
+            .frame(height: PlayerTopChrome.rowHeight)
 
             Button(action: close) {
                 Capsule()
-                    .fill(.white.opacity(0.42))
-                    .frame(width: 56, height: 5.5)
-                    .frame(width: 88, height: 44)
+                    .fill(.white.opacity(0.44))
+                    .frame(width: 58, height: 5)
+                    .padding(.top, PlayerTopChrome.grabberInset)
+                    .frame(width: 100, height: PlayerTopChrome.grabberHitHeight, alignment: .top)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .highPriorityGesture(dismissDragGesture)
             .accessibilityLabel("收起播放器")
-            .offset(y: 8)
+            .accessibilityHint("点按或向下拖动")
         }
-        .frame(height: 40)
+        .frame(height: PlayerTopChrome.rowHeight, alignment: .top)
     }
 
     private func portraitBody(availableSize: CGSize) -> some View {

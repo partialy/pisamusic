@@ -9,6 +9,7 @@ struct AppleTransportControlsView: View {
     var galleryActive: Bool = false
     var lyricsExpanded: Bool = false
     var showUtilityRow: Bool = true
+    var roomyTransport: Bool = false
     var progressBarAlpha: Double = 1.0
     var transportAlpha: Double = 1.0
     var volumeAlpha: Double = 1.0
@@ -140,7 +141,7 @@ struct AppleTransportControlsView: View {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 playback.playPrevious()
             } label: {
-                PlayerSkipIcon(direction: .previous, size: 28)
+                PlayerSkipIcon(direction: .previous, size: roomyTransport ? 40 : 28)
                     .foregroundStyle(playback.canPlayNext ? .white : .white.opacity(0.4))
                     .frame(maxWidth: .infinity, minHeight: 50)
             }
@@ -152,7 +153,7 @@ struct AppleTransportControlsView: View {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 playback.togglePlayback()
             } label: {
-                PlayerPlayPauseIcon(isPlaying: playback.isPlaying, size: 44)
+                PlayerPlayPauseIcon(isPlaying: playback.isPlaying, size: roomyTransport ? 48 : 44)
                     .foregroundStyle(playback.canTogglePlayback ? .white : .white.opacity(0.4))
                     .frame(maxWidth: .infinity, minHeight: 60)
             }
@@ -172,7 +173,7 @@ struct AppleTransportControlsView: View {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 playback.playNext()
             } label: {
-                PlayerSkipIcon(direction: .next, size: 28)
+                PlayerSkipIcon(direction: .next, size: roomyTransport ? 40 : 28)
                     .foregroundStyle(playback.canPlayNext ? .white : .white.opacity(0.4))
                     .frame(maxWidth: .infinity, minHeight: 50)
             }
@@ -192,7 +193,7 @@ struct AppleTransportControlsView: View {
             .buttonStyle(PressScaleButtonStyle(pressedScale: 0.86))
             .accessibilityLabel(isLiked ? "取消收藏" : "收藏")
         }
-        .frame(height: 62)
+        .frame(height: roomyTransport ? 66 : 62)
     }
 
     private var volumeRow: some View {

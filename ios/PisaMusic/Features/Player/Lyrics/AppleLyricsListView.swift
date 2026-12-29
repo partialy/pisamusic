@@ -20,6 +20,7 @@ struct AppleLyricsListView: View {
     @Binding var showTranslation: Bool
     @Binding var showRomanization: Bool
     var bottomPadding: CGFloat = 24
+    var roomyTypography = false
     var isPureLyricsMode: Bool = false
     var onUserInteraction: (() -> Void)? = nil
     var onScrollStateChanged: ((Bool) -> Void)? = nil
@@ -31,6 +32,7 @@ struct AppleLyricsListView: View {
     @State private var resumeFollowTask: Task<Void, Never>? = nil
 
     private let scrollCoordinateSpace = "PisaLyricsScrollViewport"
+    private var followAnchor: UnitPoint { UnitPoint(x: 0.5, y: roomyTypography ? 0.39 : 0.34) }
 
     private var activeIndex: Int {
         guard !lyrics.isEmpty else { return 0 }
@@ -67,7 +69,7 @@ struct AppleLyricsListView: View {
             } else {
                 ScrollViewReader { proxy in
                     ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 24) {
+                        LazyVStack(alignment: .leading, spacing: roomyTypography ? 30 : 24) {
                             Spacer()
                                 .frame(height: 80)
 
@@ -94,13 +96,13 @@ struct AppleLyricsListView: View {
                                         }
 
                                         Text(line.text)
-                                            .font(.system(size: isActive ? 26 : 22, weight: .bold))
+                                            .font(.system(size: roomyTypography ? (isActive ? 34 : 29) : (isActive ? 26 : 22), weight: .bold))
                                             .foregroundStyle(.white)
                                             .multilineTextAlignment(.leading)
 
                                         if showTranslation, let trans = line.translation, !trans.isEmpty {
                                             Text(trans)
-                                                .font(.system(size: isActive ? 15 : 14, weight: .medium))
+                                                .font(.system(size: roomyTypography ? (isActive ? 17 : 15.5) : (isActive ? 15 : 14), weight: .medium))
                                                 .foregroundStyle(.white.opacity(isActive ? 0.78 : 0.48))
                                                 .multilineTextAlignment(.leading)
                                         }
@@ -162,11 +164,11 @@ struct AppleLyricsListView: View {
                     .onChange(of: activeIndex) { _, newValue in
                         guard !isUserScrolling else { return }
                         withAnimation(.easeInOut(duration: 0.48)) {
-                            proxy.scrollTo(newValue, anchor: UnitPoint(x: 0.5, y: 0.34))
+                            proxy.scrollTo(newValue, anchor: followAnchor)
                         }
                     }
                     .onAppear {
-                        proxy.scrollTo(activeIndex, anchor: UnitPoint(x: 0.5, y: 0.34))
+                        proxy.scrollTo(activeIndex, anchor: followAnchor)
                     }
                 }
             }

@@ -21,29 +21,27 @@ struct PlayerPresentationHost<Content: View>: View {
                 .allowsHitTesting(!presentation.isActive)
                 .accessibilityHidden(presentation.isActive)
 
-            GeometryReader { proxy in
-                let windowSafeArea = isPhoneLayoutPreview ? PhoneLayoutPreview.safeArea : proxy.safeAreaInsets
+            GeometryReader { safeProxy in
+                // 外层保留真实安全区，内层单独扩展到完整窗口。
+                let windowSafeArea = isPhoneLayoutPreview ? PhoneLayoutPreview.safeArea : safeProxy.safeAreaInsets
                 let safe = playerSafeArea(windowSafeArea)
-                let origin = proxy.frame(in: .named(PlayerPresentationHostCoordinateSpace.name)).origin
-                let destinationSize = isPhoneLayoutPreview
-                    ? PhoneLayoutPreview.size
-                    : CGSize(
-                        width: proxy.size.width + windowSafeArea.leading + windowSafeArea.trailing,
-                        height: proxy.size.height + windowSafeArea.top + windowSafeArea.bottom
-                    )
-                let destination = CGRect(origin: .zero, size: destinationSize)
-                let compact = UIDevice.current.userInterfaceIdiom == .phone || horizontalSizeClass == .compact
-                // 迷你条量测在宿主坐标系，形变绘制在忽略安全区的覆盖层本地坐标系。
-                let source = presentation.anchorGeometry?.offsetBy(dx: -origin.x, dy: -origin.y)
-                    ?? PlayerAnchorGeometry.fallback(in: destination.size, safeArea: safe, compact: compact)
 
-                PlayerTransitionOverlay(
-                    anchor: source,
-                    destination: destination,
-                    safeArea: safe
-                )
+                GeometryReader { fullProxy in
+                    let origin = fullProxy.frame(in: .named(PlayerPresentationHostCoordinateSpace.name)).origin
+                    let destinationSize = isPhoneLayoutPreview ? PhoneLayoutPreview.size : fullProxy.size
+                    let destination = CGRect(origin: .zero, size: destinationSize)
+                    let compact = UIDevice.current.userInterfaceIdiom == .phone || horizontalSizeClass == .compact
+                    let source = presentation.anchorGeometry?.offsetBy(dx: -origin.x, dy: -origin.y)
+                        ?? PlayerAnchorGeometry.fallback(in: destination.size, safeArea: safe, compact: compact)
+
+                    PlayerTransitionOverlay(
+                        anchor: source,
+                        destination: destination,
+                        safeArea: safe
+                    )
+                }
+                .ignoresSafeArea()
             }
-            .ignoresSafeArea()
             .allowsHitTesting(presentation.isActive)
             .accessibilityHidden(!presentation.isActive)
         }
@@ -53,8 +51,8 @@ struct PlayerPresentationHost<Content: View>: View {
     private func playerSafeArea(_ safeArea: EdgeInsets) -> EdgeInsets {
         guard UIDevice.current.userInterfaceIdiom == .pad, !isPhoneLayoutPreview else { return safeArea }
         var result = safeArea
-        // 避开 iPadOS 窗口标题栏的系统拖动区域，避免收起手势被移动窗口接管。
-        result.top = max(safeArea.top, 60)
+        // 把手紧贴安全区下缘，实际触控区域由播放器上方控件向下扩展。
+        result.top = max(safeArea.top, 28)
         return result
     }
 }

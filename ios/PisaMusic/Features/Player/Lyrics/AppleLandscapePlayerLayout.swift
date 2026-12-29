@@ -14,7 +14,7 @@ struct AppleLandscapePlayerLayout: View {
     @Binding var showRomanization: Bool
     var morphFrame: PlayerJellySpringMath.MorphFrame?
     let onCoverFrame: (CGRect, CGFloat) -> Void
-    let onTitleFrame: (CGRect) -> Void
+    let onTitleFrame: (CGRect, CGFloat) -> Void
     let onTitleDragStateChanged: (Bool) -> Void
     var onSliderActiveChanged: ((Bool) -> Void)? = nil
     var onScrollStateChanged: ((Bool) -> Void)? = nil
@@ -30,17 +30,20 @@ struct AppleLandscapePlayerLayout: View {
         GeometryReader { proxy in
             let layout = PlayerWideLayoutMetrics(size: proxy.size)
 
-            VStack(spacing: 8) {
-                HStack(alignment: .center, spacing: lyricsExpanded ? layout.gap : 0) {
-                    VStack(spacing: 16) {
+            VStack(spacing: PlayerWideLayoutMetrics.footerSpacing) {
+                HStack(alignment: .top, spacing: lyricsExpanded ? layout.gap : 0) {
+                    VStack(spacing: 0) {
                         AppleCoverCardView(
                             asset: playback.currentTrack?.artwork ?? "DefaultTrackCover",
                             size: layout.coverSize,
                             isPlaying: playback.isPlaying,
+                            cornerRadius: layout.coverCornerRadius,
                             showReflection: false,
                             hideCardContent: morphFrame != nil,
                             onCoverFrame: onCoverFrame
                         )
+
+                        Spacer(minLength: layout.minimumCoverGap)
 
                         VStack(spacing: 10) {
                             AppleTitleSwipeRow(
@@ -50,11 +53,11 @@ struct AppleLandscapePlayerLayout: View {
                                 switchDirection: playback.lastSwitchDirection,
                                 switchRevision: playback.switchRevision,
                                 canSwipe: morphFrame == nil,
-                                titleFontSize: 19,
-                                artistFontSize: 14.5,
+                                titleFontSize: layout.titleFontSize,
+                                artistFontSize: layout.artistFontSize,
                                 hideTitle: morphFrame != nil,
                                 moreButtonAlpha: morphFrame?.moreButtonAlpha ?? 1.0,
-                                onTitleFrame: onTitleFrame,
+                                onTitleFrame: { onTitleFrame($0, layout.titleFontSize) },
                                 onDragStateChanged: onTitleDragStateChanged,
                                 onSwipeNext: { playback.playNext() },
                                 onSwipePrevious: { playback.playPrevious() },
@@ -66,6 +69,7 @@ struct AppleLandscapePlayerLayout: View {
                                 showGalleryButton: false,
                                 lyricsExpanded: lyricsExpanded,
                                 showUtilityRow: false,
+                                roomyTransport: layout.roomyControls,
                                 progressBarAlpha: morphFrame?.progressBarAlpha ?? 1.0,
                                 transportAlpha: morphFrame?.transportAlpha ?? 1.0,
                                 volumeAlpha: morphFrame?.volumeAlpha ?? 1.0,
@@ -80,7 +84,7 @@ struct AppleLandscapePlayerLayout: View {
                         }
                         .frame(width: layout.leftColumnWidth)
                     }
-                    .frame(width: layout.leftColumnWidth)
+                    .frame(width: layout.leftColumnWidth, height: layout.usableHeight, alignment: .top)
 
                     if lyricsExpanded {
                         AppleLyricsListView(
@@ -89,6 +93,7 @@ struct AppleLandscapePlayerLayout: View {
                             showTranslation: $showTranslation,
                             showRomanization: $showRomanization,
                             bottomPadding: 12,
+                            roomyTypography: layout.roomyControls,
                             onScrollStateChanged: onScrollStateChanged,
                             onSeek: onSeek
                         )
@@ -98,7 +103,8 @@ struct AppleLandscapePlayerLayout: View {
                         .transition(.opacity.combined(with: .move(edge: .trailing)))
                     }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.top, layout.stageTopInset)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .animation(.spring(response: 0.48, dampingFraction: 0.84), value: lyricsExpanded)
 
                 HStack {
@@ -127,7 +133,7 @@ struct AppleLandscapePlayerLayout: View {
                 }
                 .frame(maxWidth: layout.contentWidth)
                 .padding(.horizontal, 36)
-                .frame(height: 44)
+                .frame(height: PlayerWideLayoutMetrics.footerHeight)
                 .opacity(morphFrame?.bottomUtilityAlpha ?? 1.0)
             }
         }

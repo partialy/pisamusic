@@ -41,6 +41,15 @@ struct PlayerAnchorGeometry: Equatable {
     }
 }
 
+/// 播放页头部的视觉把手与触控区域共用度量。
+enum PlayerTopChrome {
+    static let topPadding: CGFloat = 4
+    static let rowHeight: CGFloat = 40
+    static let bottomPadding: CGFloat = 8
+    static let grabberInset: CGFloat = 5
+    static let grabberHitHeight: CGFloat = 52
+}
+
 /// 展开播放页在宿主窗口坐标空间中的静止目标快照。
 struct PlayerTargetGeometry: Equatable {
     enum Layout: Equatable {
@@ -83,13 +92,14 @@ struct PlayerTargetGeometry: Equatable {
     ) -> PlayerTargetGeometry {
         if case .wide(let lyricsExpanded) = layout {
             let safeW = max(1, destination.width - safeArea.leading - safeArea.trailing)
-            let bodyHeight = max(1, destination.height - safeArea.top - safeArea.bottom - 52)
+            let bodyTop = destination.minY + safeArea.top + PlayerTopChrome.topPadding + PlayerTopChrome.rowHeight
+            let bodyHeight = max(1, destination.maxY - bodyTop - safeArea.bottom - PlayerTopChrome.bottomPadding)
             let metrics = PlayerWideLayoutMetrics(size: CGSize(width: safeW, height: bodyHeight))
             let columnsWidth = lyricsExpanded ? metrics.contentWidth : metrics.leftColumnWidth
             let originX = destination.minX + safeArea.leading + (safeW - columnsWidth) * 0.5
-            let centerY = destination.minY + safeArea.top + 44 + max(0, bodyHeight - 52) * 0.5
-            let totalLeftHeight = metrics.coverSize + PlayerWideLayoutMetrics.controlsHeightEstimate
-            let coverY = centerY - totalLeftHeight * 0.5
+            let coverY = bodyTop + metrics.stageTopInset
+            let titleY = max(coverY + metrics.coverSize + metrics.minimumCoverGap,
+                             coverY + metrics.usableHeight - metrics.controlsHeightEstimate)
             return PlayerTargetGeometry(
                 viewport: destination.size,
                 layout: layout,
@@ -99,14 +109,14 @@ struct PlayerTargetGeometry: Equatable {
                     width: metrics.coverSize,
                     height: metrics.coverSize
                 ),
-                coverCornerRadius: 22,
+                coverCornerRadius: metrics.coverCornerRadius,
                 titleRect: CGRect(
                     x: originX,
-                    y: coverY + metrics.coverSize + 16,
+                    y: titleY,
                     width: max(80, metrics.leftColumnWidth - 46),
                     height: 44
                 ),
-                titleFontSize: 19
+                titleFontSize: metrics.titleFontSize
             )
         }
 
@@ -142,7 +152,7 @@ struct PlayerTargetGeometry: Equatable {
         }
 
         let alignedLeft = safeOriginX + (metrics.contentContainerWidth - metrics.alignedWidth) * 0.5
-        let coverTop = destination.minY + safeArea.top + 44 + max(4, (max(metrics.coverSize + 36, metrics.stageHeight) - metrics.coverSize) * 0.5)
+        let coverTop = destination.minY + safeArea.top + PlayerTopChrome.topPadding + PlayerTopChrome.rowHeight + max(4, (max(metrics.coverSize + 36, metrics.stageHeight) - metrics.coverSize) * 0.5)
         let coverRect = CGRect(
             x: destination.midX - metrics.coverSize * 0.5,
             y: coverTop,
@@ -189,24 +199,40 @@ struct PlayerPortraitLayoutMetrics {
     }
 }
 
-/// 大屏横屏（iPad 横屏与宽分屏）黄金比例双栏度量：左栏封面与右侧歌词上限约束并整体居中。
+/// 横屏封面靠上、控制区靠下，按窗口可用高度分配两栏及播控空间。
 struct PlayerWideLayoutMetrics {
-    static let controlsHeightEstimate: CGFloat = 224
+    static let footerHeight: CGFloat = 44
+    static let footerSpacing: CGFloat = 8
 
+    let stageTopInset: CGFloat
     let usableHeight: CGFloat
     let coverSize: CGFloat
     let leftColumnWidth: CGFloat
     let gap: CGFloat
     let lyricsWidth: CGFloat
     let contentWidth: CGFloat
+    let minimumCoverGap: CGFloat
+    let controlsHeightEstimate: CGFloat
+    let roomyControls: Bool
+    let coverCornerRadius: CGFloat = 18
+    let titleFontSize: CGFloat
+    let artistFontSize: CGFloat
 
     init(size: CGSize) {
         let stageWidth = min(1080, max(1, size.width - 72))
-        usableHeight = max(1, size.height - 60)
-        coverSize = min(400, max(180, min(stageWidth * 0.40, usableHeight - Self.controlsHeightEstimate)))
-        leftColumnWidth = max(coverSize, min(400, stageWidth * 0.40))
-        gap = min(72, max(36, stageWidth * 0.068))
-        lyricsWidth = min(560, max(260, stageWidth - leftColumnWidth - gap))
+        stageTopInset = min(10, max(4, size.height * 0.012))
+        usableHeight = max(1, size.height - Self.footerHeight - Self.footerSpacing - stageTopInset)
+        roomyControls = size.width >= 960 && usableHeight >= 580
+        minimumCoverGap = roomyControls ? 22 : 12
+        controlsHeightEstimate = roomyControls ? 230 : 216
+        titleFontSize = roomyControls ? 20 : 19
+        artistFontSize = roomyControls ? 16 : 14.5
+        let availableCoverHeight = max(56, usableHeight - controlsHeightEstimate - minimumCoverGap)
+        let maxCoverWidth = min(416, stageWidth * 0.40)
+        coverSize = min(maxCoverWidth, availableCoverHeight)
+        leftColumnWidth = max(coverSize, min(280, maxCoverWidth))
+        gap = min(72, max(28, stageWidth * 0.065))
+        lyricsWidth = min(560, max(180, stageWidth - leftColumnWidth - gap))
         contentWidth = leftColumnWidth + gap + lyricsWidth
     }
 }

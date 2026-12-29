@@ -176,6 +176,7 @@ struct PlayerTransitionOverlay: View {
             .frame(width: destination.width, height: destination.height, alignment: .topLeading)
             .contentShape(Rectangle())
             .simultaneousGesture(interactiveDismissGesture)
+            .defersSystemGestures(on: .top)
             .onChange(of: isDismissGestureActive) { _, active in
                 guard !active, presentation.isDragging else { return }
                 // 形变过程中手势可能被系统取消，仍需将卡片交给弹簧收尾。
