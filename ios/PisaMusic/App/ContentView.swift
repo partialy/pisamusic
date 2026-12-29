@@ -3,6 +3,7 @@ import UIKit
 
 extension EnvironmentValues {
     @Entry var usesSearchTab = false
+    @Entry var dockScrollMargin: CGFloat = 76
 }
 
 struct ContentView: View {
@@ -37,9 +38,7 @@ struct ContentView: View {
             PlayerPresentationHost {
                 AppTabNavigation(catalog: catalog, compact: usesCompactDockLayout, tabSearch: tabSearch)
                     .overlay(alignment: .bottom) {
-                        if usesCompactDockLayout {
-                            FloatingBottomNavigation()
-                        } else {
+                        if !usesCompactDockLayout {
                             FloatingMiniPlayerCard()
                                 .frame(maxWidth: 520)
                                 .padding(.horizontal, 24)
@@ -49,7 +48,7 @@ struct ContentView: View {
                     }
             }
         }
-        .environment(\.dockScrollMargin, usesCompactDockLayout ? 140 : 76)
+        .environment(\.dockScrollMargin, usesCompactDockLayout ? 0 : 76)
         .environment(\.usesSearchTab, !usesCompactDockLayout)
         .environment(router)
         .environment(presentation)

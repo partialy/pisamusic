@@ -9,7 +9,7 @@
 | 目录 | 职责 |
 | --- | --- |
 | `PisaMusicApp.swift` | 应用入口、全局播放展示状态与外观设置注入 |
-| `App/` | 主导航、四入口滑动胶囊、iPhone 布局预览、窗口级导航状态、类型化路由和二级页面分发 |
+| `App/` | 原生四入口 Tab 导航、iPhone 布局预览、窗口级导航状态、类型化路由和二级页面分发 |
 | `Core/Models/` | 跨业务共享的曲目、集合和目录数据模型 |
 | `Core/Catalog/` | 音乐目录接口 `MusicCatalogRepository`、本地模拟目录和模拟素材数据 |
 | `Core/Playback/` | 播放服务接口、模拟播放实现、共享可观察播放状态 |
@@ -27,9 +27,9 @@
 - 首页推荐 / 云盘 / 歌单在顶部导航栏左侧共用 `AppRouter` 保存的窗口级栏目状态，宽窄导航容器切换时保留选择。窗口和工具栏空间足够时显示等宽分段，空间不足或使用辅助字号时使用原生下拉菜单，iPad 窄窗口为系统窗口管理按钮预留空间。三张推荐卡片并排时，每日推荐优先分配宽度，主题图靠右填充；窄窗口将每日推荐单列展示。
 - iPhone 锁定仅竖屏（`UIInterfaceOrientationPortrait`），iPad 支持四向旋转与分屏自适应。播放页通过 `PlayerPortraitLayoutMetrics`（竖屏/窄分屏封面与底部控件对齐居中 `maxWidth: 460pt`、歌词阅读列 `maxWidth: 640pt`）和 `PlayerWideLayoutMetrics`（iPad 大屏横屏黄金比例双栏居中，封面与左栏上限 `400pt`、歌词上限 `560pt`）适配多尺寸窗口，果冻过渡屏幕圆角按设备自适应（iPad `24pt` / iPhone `44pt`）。
 - iPad「设置 → 布局预览」可启用 iPhone 比例预览。`App/PhoneLayoutPreview.swift` 限定 390×844 pt 的逻辑视口，注入紧凑横向、常规纵向尺寸分类，复现 iPhone 顶底安全区与播放器转场尺寸；按当前窗口等比缩小，退出预览恢复正常 iPad 布局。系统弹窗与键盘仍由实际 iPadOS 窗口管理。
-- `App/AppTabNavigation.swift` 统一四个入口的独立 `NavigationStack`，紧凑窗口按需挂载并保留已访问页面。iPhone / iPad 紧凑窗口由 `FloatingBottomNavigation` 悬浮两张卡片，`FloatingTabBar` 使用单个可移动选中胶囊：点按弹簧滑移、长按后横向跟手、松手吸附并一次性提交选择，系统减少动态效果时关闭弹簧动画。宽屏 iPad 使用原生 `TabView(.sidebarAdaptable)` 居中顶部导航，可切换为系统侧边栏，搜索使用原生搜索 Tab 角色。窗口级 `AppRouter` 保存选择和路径，重复空路径重选及相同连续推入不写入导航状态。
+- `App/AppTabNavigation.swift` 统一四个入口的独立 `NavigationStack`。iPhone / iPad 紧凑窗口使用原生 `TabView(.tabBarOnly)` 与 `tabViewBottomAccessory` 迷你播放器附件，由系统管理选中反馈、交互与安全区。宽屏 iPad 使用原生 `TabView(.sidebarAdaptable)` 居中顶部导航，可切换为系统侧边栏，搜索使用原生搜索 Tab 角色。窗口级 `AppRouter` 保存选择和路径，重复空路径重选及相同连续推入不写入导航状态。
 - 宽窗口搜索先显示历史、热搜或现有结果。聚焦输入框时收起顶部导航，搜索栏上移，左侧显示音源菜单；收键盘（含 iPad 系统键盘收起键）恢复顶部导航，结果态的音源仍在搜索栏左侧。缩入紧凑窗口时保留当前搜索和详情返回栈，搜索根页提供返回上一个主 Tab 的按钮。
-- 原生玻璃统一使用 `Shared/NativeGlassSurface.swift` 封装 SwiftUI `glassEffect`（支持可选 `interactive` 与 `tint`），模拟器无 Metal 设备时使用系统超薄磨砂降级。迷你播放器使用随深浅色变化的局部磨砂底色。浮动导航以 `.overlay(alignment: .bottom)` 放置，滚动页面通过 `dockScrollMargin` 环境值统一处理底部留白，使用 `.scrollEdgeEffectStyle(.soft, for: .bottom)`，保证内容穿至底栏下方产生玻璃折射。内容卡片优先使用普通色面和背景色。
+- 原生玻璃统一使用 `Shared/NativeGlassSurface.swift` 封装 SwiftUI `glassEffect`（支持可选 `interactive` 与 `tint`），模拟器无 Metal 设备时使用系统超薄磨砂降级。紧凑窗口的迷你播放器由系统附件提供玻璃背景与底部安全区，无 Metal 时迷你条使用局部磨砂；宽窗口迷你播放器以 `.overlay(alignment: .bottom)` 放置，滚动页面通过 `dockScrollMargin` 环境值统一处理宽窗口底部留白，使用 `.scrollEdgeEffectStyle(.soft, for: .bottom)`，保证内容穿至底栏下方产生玻璃折射。内容卡片优先使用普通色面和背景色。
 - 桌面应用图标使用 `Assets.xcassets/AppIcon.appiconset/AppIcon.png`，1024×1024 不透明 PNG，统一复用现有品牌高清图案和 PM 自适应图标背景，明确配置普通、深色和灰度着色三种外观，圆角由系统裁剪。
 - 自定义图标按 Android 同位置的布局和 drawable 对照，从 PisaMusic 24×24 圆头图标工作台按需提取 SVG（默认线宽 1.8、保留矢量数据、Template 着色）。工作台未收录的现行专用图标（`ic_nav_*`、`ic_apple_*`、`ic_notifications_24`、`ic_detail_24`）从 `pm/app/src/main/res/drawable/` 的 VectorDrawable 保留路径、填充与线宽转换；`ic_more_actions_24` 对应 Android `ic_more_24`，`ic_play_circle_24` 对应 Android `ic_play_24`，以区分工作台的同名造型。图标放在 `Assets.xcassets/PisaIcons/`，业务通过 `Shared/PisaIcon.swift` 统一调用（原生 Tab、菜单使用 `PisaIcon.image(for:)`）。未能匹配的系统语义可使用 SF Symbols。
 - 播放界面仅保留「类 Apple Music 主题」，对照 PM 工作树实现流光背景（`MeshGradient`）、封面播停缩放与 7pt 镜像倒影、双击展开歌词 / 长按进入 3D 内凹弧面画廊切歌、标题区左右橡皮筋切歌与垂直滚筒交接、禁用点击跳转的胶囊进度/音量条、5 键播控、时间戳模拟歌词（含音/译药丸与 5 秒自动纯歌词模式）、深色四宫格更多菜单、倍速调音/音质/定时/流光背景调参及横屏/iPad 分栏。

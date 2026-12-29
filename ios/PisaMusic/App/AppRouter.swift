@@ -30,16 +30,6 @@ enum AppTab: Hashable, Identifiable {
         case .search: "magnifyingglass"
         }
     }
-
-    var selectedSymbol: String {
-        switch self {
-        case .home: "house.fill"
-        case .radio: "radio.fill"
-        case .discover: "safari.fill"
-        case .library: "person.crop.circle.fill"
-        case .search: "magnifyingglass"
-        }
-    }
 }
 
 enum HomeSection: String, CaseIterable, Identifiable {

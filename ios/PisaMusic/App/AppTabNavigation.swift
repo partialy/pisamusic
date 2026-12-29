@@ -1,40 +1,34 @@
 import SwiftUI
 
-/// 宽窗口使用 iPad 原生顶部导航和搜索栏位，紧凑窗口使用自定义底栏。
+/// 宽窗口使用 iPad 顶部 Tab，紧凑窗口使用系统底部 Tab 与播放器附件。
 struct AppTabNavigation: View {
     let catalog: any MusicCatalogRepository
     let compact: Bool
     let tabSearch: SearchViewModel
 
     @Environment(AppRouter.self) private var router
-    @State private var mountedTabs: Set<AppTab> = [.home]
+
+    private var compactSelection: Binding<AppTab> {
+        Binding(get: { router.selectedPrimaryTab }, set: { router.select($0) })
+    }
 
     var body: some View {
         @Bindable var router = router
 
         if compact {
-            // 保留已访问页面的本地状态，避免隐藏系统 TabBar 引发重复的导航布局更新。
-            ZStack {
+            TabView(selection: compactSelection) {
                 ForEach(AppTab.primaryTabs) { tab in
-                    let selected = router.selectedTab == tab
-                    if selected || mountedTabs.contains(tab) {
-                        tabRoot(tab)
-                            .opacity(selected ? 1 : 0)
-                            .allowsHitTesting(selected)
-                            .accessibilityHidden(!selected)
-                            .zIndex(selected ? 1 : 0)
+                    Tab(value: tab) {
+                        compactTabRoot(tab)
+                    } label: {
+                        Label { Text(tab.title) } icon: { PisaIcon.image(for: tab.symbol) }
                     }
                 }
-                // 从宽窗口缩入分屏时维持当前搜索和详情栈，可用返回键退出。
-                if router.selectedTab == .search {
-                    tabRoot(.search)
-                        .zIndex(2)
-                }
             }
-            .onChange(of: router.selectedTab, initial: true) { _, tab in
-                if tab != .search && !mountedTabs.contains(tab) {
-                    mountedTabs.insert(tab)
-                }
+            .tabViewStyle(.tabBarOnly)
+            .tabBarMinimizeBehavior(.never)
+            .tabViewBottomAccessory {
+                FloatingMiniPlayerCard(usesNativeAccessory: true)
             }
         } else {
             TabView(selection: $router.selectedTab) {
@@ -54,6 +48,19 @@ struct AppTabNavigation: View {
             .tabViewStyle(.sidebarAdaptable)
             .defaultAdaptableTabBarPlacement(.tabBar)
             .tabBarMinimizeBehavior(.never)
+        }
+    }
+
+    private func compactTabRoot(_ tab: AppTab) -> some View {
+        let showsSearch = router.selectedTab == .search && router.selectedPrimaryTab == tab
+        return ZStack {
+            tabRoot(tab)
+                .allowsHitTesting(!showsSearch)
+                .accessibilityHidden(showsSearch)
+            // 宽窗口正在搜索时缩入紧凑模式，保留搜索栈与返回入口。
+            if showsSearch {
+                tabRoot(.search)
+            }
         }
     }
 

@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct FloatingMiniPlayerCard: View {
+    var usesNativeAccessory = false
     @Environment(PlaybackStore.self) private var playback
     @Environment(PlayerPresentationCoordinator.self) private var presentation
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -14,6 +15,31 @@ struct FloatingMiniPlayerCard: View {
     private let pressScale: CGFloat = 0.968
 
     var body: some View {
+        card
+            .scaleEffect(isPressingOpenArea && !presentation.hidesMiniPlayer ? pressScale : 1.0)
+            .animation(.spring(response: 0.22, dampingFraction: 0.72), value: isPressingOpenArea)
+            .onGeometryChange(for: CGRect.self) { proxy in
+                proxy.frame(in: .named(PlayerPresentationHostCoordinateSpace.name))
+            } action: { rect in
+                containerRect = rect
+                publishAnchor()
+            }
+            .opacity(presentation.hidesMiniPlayer ? 0 : 1)
+            .allowsHitTesting(!presentation.hidesMiniPlayer)
+            .accessibilityHidden(presentation.hidesMiniPlayer)
+    }
+
+    @ViewBuilder
+    private var card: some View {
+        if usesNativeAccessory && GlassRenderingSupport.hasLiquidGlassGPU {
+            miniPlayer
+        } else {
+            miniPlayer
+                .nativeGlassSurface(in: Capsule(), interactive: true, fallbackFill: PisaTheme.canvas.opacity(0.72))
+        }
+    }
+
+    private var miniPlayer: some View {
         MiniPlayerView(
             playback: playback,
             showInlineArtist: true,
@@ -37,18 +63,6 @@ struct FloatingMiniPlayerCard: View {
                 publishAnchor()
             }
         )
-        .nativeGlassSurface(in: Capsule(), interactive: true, fallbackFill: PisaTheme.canvas.opacity(0.72))
-        .scaleEffect(isPressingOpenArea && !presentation.hidesMiniPlayer ? pressScale : 1.0)
-        .animation(.spring(response: 0.22, dampingFraction: 0.72), value: isPressingOpenArea)
-        .onGeometryChange(for: CGRect.self) { proxy in
-            proxy.frame(in: .named(PlayerPresentationHostCoordinateSpace.name))
-        } action: { rect in
-            containerRect = rect
-            publishAnchor()
-        }
-        .opacity(presentation.hidesMiniPlayer ? 0 : 1)
-        .allowsHitTesting(!presentation.hidesMiniPlayer)
-        .accessibilityHidden(presentation.hidesMiniPlayer)
     }
 
     private func publishAnchor(initialPressScale: CGFloat = 1.0) {
