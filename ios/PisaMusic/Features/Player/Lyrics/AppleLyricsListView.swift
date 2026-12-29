@@ -176,12 +176,6 @@ struct AppleLyricsListView: View {
             .onChange(of: preferences.fontSize) { _, _ in
                 recenterAfterLayout(focus, height: height, using: proxy)
             }
-            .overlay {
-                if isBrowsing, !isPureLyricsMode, let index = centeredLine(in: height) {
-                    PlayerLyricSeekButton(time: lyrics[index].time) { seek(to: index, using: proxy) }
-                        .transition(.opacity)
-                }
-            }
         }
     }
 

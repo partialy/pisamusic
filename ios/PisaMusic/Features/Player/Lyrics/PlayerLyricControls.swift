@@ -55,38 +55,3 @@ struct PlayerSecondaryLyricControls: View {
         .accessibilityIdentifier(id)
     }
 }
-
-struct PlayerLyricSeekButton: View {
-    let time: TimeInterval
-    let action: () -> Void
-
-    var body: some View {
-        let seconds = Int(max(0, time))
-        let timestamp = String(format: "%02d:%02d", seconds / 60, seconds % 60)
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Text(timestamp)
-                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                Rectangle()
-                    .fill(.white.opacity(0.35))
-                    .frame(height: 1)
-                PisaIcon("play.fill", size: 16, weight: .bold)
-            }
-            .foregroundStyle(.white.opacity(0.9))
-            .padding(.horizontal, 12)
-            .frame(height: 44)
-            .background {
-                Color.clear
-                    .frame(height: 32)
-                    .nativeGlassSurface(in: Capsule(), tint: .white.opacity(0.12), fallbackFill: .black.opacity(0.36))
-                    .allowsHitTesting(false)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, 18)
-        .accessibilityLabel("跳到选中的歌词")
-        .accessibilityValue(timestamp)
-        .accessibilityIdentifier("player.lyrics.seek")
-    }
-}
