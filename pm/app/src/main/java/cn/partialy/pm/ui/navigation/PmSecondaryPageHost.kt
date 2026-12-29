@@ -25,6 +25,8 @@ interface PmSecondaryPageHost {
 
     fun setSecondaryMiniPlayerSuppressed(fragment: Fragment, suppressed: Boolean)
 
+    fun notifySecondaryEnterContentReady(fragment: Fragment) {}
+
     val hasSecondaryPages: Boolean
 
     val secondaryBottomContentInsetFlow: StateFlow<Int>
@@ -36,6 +38,15 @@ interface PmSecondaryPageHost {
 interface PmSecondaryPageFragment {
     /** 页面底部始终用于自己的操作区时，在入场前隐藏共享迷你播放器。 */
     val suppressSecondaryMiniPlayerOnEntry: Boolean get() = false
+
+    /** 入场转场启动前允许等待首屏缓存就绪的最长时间（毫秒），0 表示不延迟。 */
+    val enterTransitionPostponeTimeoutMs: Long get() = 0L
+
+    /** 首屏数据是否已就绪；仅当 [enterTransitionPostponeTimeoutMs] > 0 时参与门控。 */
+    val isSecondaryEnterContentReady: Boolean get() = true
+
+    /** 入场动画正式起跑（true）与结束/取消（false）通知，用于动画期间避让重型列表刷新。 */
+    fun onSecondaryEnterTransitionStateChanged(isAnimating: Boolean) {}
 
     /** 返回键回调；消费返回 true，否则由宿主执行 pop / finish。 */
     fun onSecondaryBackPressed(): Boolean = false

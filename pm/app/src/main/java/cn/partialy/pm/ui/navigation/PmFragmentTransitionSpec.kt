@@ -14,6 +14,11 @@ import android.view.animation.PathInterpolator
 interface PmFragmentTransitionSpec {
     val enterDurationMs: Long
     val exitDurationMs: Long
+    val useLinearTime: Boolean get() = false
+
+    fun resolveChromeProgress(rawProgress: Float, isPush: Boolean): Float = rawProgress
+
+    fun resolveScrimAlpha(rawProgress: Float, isPush: Boolean): Float = 0f
 
     fun applyFrame(
         frontView: View,

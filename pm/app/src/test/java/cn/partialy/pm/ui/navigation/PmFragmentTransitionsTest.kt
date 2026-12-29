@@ -2,7 +2,9 @@ package cn.partialy.pm.ui.navigation
 
 import android.view.View
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PmFragmentTransitionsTest {
@@ -43,5 +45,49 @@ class PmFragmentTransitionsTest {
 
         PmFragmentTransitions.unregister("kg_playlist_detail")
         assertSame(dummySpecA, PmFragmentTransitions.resolve("kg_playlist_detail"))
+    }
+
+    @Test
+    fun hyperOsSpringSpecMatchesRecordedCurveAndSymmetry() {
+        val spec = HyperOsSpringSlideTransitionSpec
+        assertEquals(500L, spec.enterDurationMs)
+        assertEquals(500L, spec.exitDurationMs)
+        assertTrue(spec.useLinearTime)
+
+        // 对照录屏 120Hz 实测关键采样点
+        assertEquals(0f, spec.evaluateSpringProgress(0f), 0.0001f)
+        assertEquals(0.139f, spec.evaluateSpringProgress(41.7f / 500f), 0.005f)
+        assertEquals(0.516f, spec.evaluateSpringProgress(108.3f / 500f), 0.005f)
+        assertEquals(0.920f, spec.evaluateSpringProgress(250f / 500f), 0.005f)
+        assertEquals(1f, spec.evaluateSpringProgress(1f), 0.0001f)
+
+        // 退场对称性与遮罩线性联动
+        val samples = floatArrayOf(0f, 0.1f, 0.25f, 0.5f, 0.8f, 1f)
+        for (raw in samples) {
+            val expectedExit = 1f - spec.evaluateSpringProgress(1f - raw)
+            assertEquals(expectedExit, spec.resolveEasedProgress(raw, isPush = false), 0.0001f)
+            assertEquals(
+                0.50f * spec.resolveEasedProgress(raw, isPush = true),
+                spec.resolveScrimAlpha(raw, isPush = true),
+                0.0001f,
+            )
+            assertEquals(
+                0.50f * spec.resolveEasedProgress(raw, isPush = false),
+                spec.resolveScrimAlpha(raw, isPush = false),
+                0.0001f,
+            )
+            assertEquals(
+                spec.resolveEasedProgress(raw, isPush = true),
+                spec.resolveChromeProgress(raw, isPush = true),
+                0.0001f,
+            )
+        }
+    }
+
+    @Test
+    fun secondaryPageFragmentDefaultsDoNotPostponeEnter() {
+        val page = object : PmSecondaryPageFragment {}
+        assertEquals(0L, page.enterTransitionPostponeTimeoutMs)
+        assertTrue(page.isSecondaryEnterContentReady)
     }
 }

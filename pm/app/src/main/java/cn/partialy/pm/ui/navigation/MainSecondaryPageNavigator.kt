@@ -3,8 +3,11 @@ package cn.partialy.pm.ui.navigation
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
+import android.graphics.Color
 import android.os.Bundle
 import android.view.View
+import android.view.ViewGroup
+import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import androidx.core.view.doOnPreDraw
 import androidx.fragment.app.Fragment
@@ -42,6 +45,13 @@ internal class MainSecondaryPageNavigator(
     private var activeFrontView: View? = null
     private var activeBackView: View? = null
     private var activeSpec: PmFragmentTransitionSpec? = null
+    private var transitionScrimView: View? = null
+    private var pendingEnterFragment: Fragment? = null
+    private var pendingEnterTrigger: (() -> Unit)? = null
+    private var pendingEnterTimeoutRunnable: Runnable? = null
+    private var pendingEnterStartRunnable: Runnable? = null
+    private var activeEnterPage: PmSecondaryPageFragment? = null
+    private var activeEnterAnimating: Boolean = false
 
     val hasPages: Boolean
         get() = entries.isNotEmpty()
@@ -121,21 +131,36 @@ internal class MainSecondaryPageNavigator(
         onStackStateChanged(true)
 
         val frontView = fragment.requireView()
-        if (!ValueAnimator.areAnimatorsEnabled() || container.width <= 0) {
+        val initialWidth = resolveContainerWidthPx()
+        if (!ValueAnimator.areAnimatorsEnabled() || initialWidth <= 0) {
             spec.resetView(frontView)
             backView?.let {
                 spec.resetView(it)
                 if (!fromRoot) it.visibility = View.INVISIBLE
             }
             if (fromRoot) onChromeProgressChanged(1f)
-            (fragment as? PmSecondaryPageFragment)?.onSecondaryPageForegroundChanged(true)
+            page?.onSecondaryEnterTransitionStateChanged(false)
+            page?.onSecondaryPageForegroundChanged(true)
             onFrameChanged()
             return true
         }
 
-        // 先放到 0f 避免首帧闪现
-        frontView.visibility = View.INVISIBLE
+        // 放到屏幕右侧外并保持 VISIBLE，避免冷启动首次 layout 时在 x=0 闪现且允许首屏提前完成测量绘制
+        spec.applyFrame(frontView, backView, progress = 0f, isPush = true, containerWidthPx = initialWidth)
+        frontView.visibility = View.VISIBLE
+
         val finalize: () -> Unit = {
+            cancelPendingEnterRunnables()
+            if (activeEnterAnimating) {
+                activeEnterAnimating = false
+                val enterPage = activeEnterPage
+                activeEnterPage = null
+                enterPage?.onSecondaryEnterTransitionStateChanged(false)
+            } else {
+                activeEnterPage = null
+                page?.onSecondaryEnterTransitionStateChanged(false)
+            }
+            detachScrim()
             spec.resetView(frontView)
             frontView.visibility = View.VISIBLE
             backView?.let {
@@ -143,52 +168,106 @@ internal class MainSecondaryPageNavigator(
                 if (!fromRoot) it.visibility = View.INVISIBLE
             }
             if (fromRoot) onChromeProgressChanged(1f)
-            (fragment as? PmSecondaryPageFragment)?.onSecondaryPageForegroundChanged(true)
+            page?.onSecondaryPageForegroundChanged(true)
             onFrameChanged()
         }
         pendingFinishAction = finalize
         activeFrontView = frontView
         activeBackView = backView
         activeSpec = spec
+        activeEnterPage = page
 
-        frontView.doOnPreDraw {
-            if (pendingFinishAction !== finalize) return@doOnPreDraw
-            val width = container.width
-            if (width <= 0 || !ValueAnimator.areAnimatorsEnabled()) {
-                pendingFinishAction = null
-                clearActiveRefs()
-                finalize()
-                return@doOnPreDraw
-            }
-            spec.applyFrame(frontView, backView, progress = 0f, isPush = true, containerWidthPx = width)
-            frontView.visibility = View.VISIBLE
-            if (fromRoot) onChromeProgressChanged(0f)
-
-            val animator = ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = spec.enterDurationMs.coerceAtLeast(1L)
-                addUpdateListener { anim ->
-                    val p = anim.animatedValue as Float
-                    spec.applyFrame(frontView, backView, p, isPush = true, containerWidthPx = width)
-                    if (fromRoot) onChromeProgressChanged(p)
-                    onFrameChanged()
-                }
-                addListener(object : AnimatorListenerAdapter() {
-                    override fun onAnimationEnd(animation: Animator) {
-                        if (activeAnimator === animation) {
-                            activeAnimator = null
-                            if (pendingFinishAction === finalize) {
-                                pendingFinishAction = null
-                                clearActiveRefs()
-                                finalize()
-                            }
-                        }
+        var prewarmStarted = false
+        val beginPrewarmAndStart: () -> Unit = {
+            if (!prewarmStarted && pendingFinishAction === finalize) {
+                prewarmStarted = true
+                clearPendingEnterGate()
+                frontView.invalidate()
+                frontView.doOnPreDraw {
+                    if (pendingFinishAction !== finalize) return@doOnPreDraw
+                    val width = resolveContainerWidthPx()
+                    if (width <= 0 || !ValueAnimator.areAnimatorsEnabled()) {
+                        pendingFinishAction = null
+                        clearActiveRefs()
+                        finalize()
+                        return@doOnPreDraw
                     }
-                })
+                    val usesScrim = spec.resolveScrimAlpha(1f, isPush = true) > 0.001f ||
+                        spec.resolveScrimAlpha(0f, isPush = true) > 0.001f
+                    if (usesScrim) {
+                        attachScrimBelow(frontView, spec.resolveScrimAlpha(0f, isPush = true))
+                    }
+                    spec.applyFrame(frontView, backView, progress = 0f, isPush = true, containerWidthPx = width)
+                    frontView.visibility = View.VISIBLE
+                    if (fromRoot) onChromeProgressChanged(spec.resolveChromeProgress(0f, isPush = true))
+
+                    // 等待当前帧 RenderNode/DisplayList 提交完成后，在下一个干净 VSync 起表
+                    var startTask: Runnable? = null
+                    startTask = Runnable {
+                        if (pendingFinishAction !== finalize || pendingEnterStartRunnable !== startTask) {
+                            return@Runnable
+                        }
+                        pendingEnterStartRunnable = null
+                        activeEnterPage = page
+                        activeEnterAnimating = true
+                        page?.onSecondaryEnterTransitionStateChanged(true)
+
+                        val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+                            duration = spec.enterDurationMs.coerceAtLeast(1L)
+                            if (spec.useLinearTime) {
+                                interpolator = LinearInterpolator()
+                            }
+                            addUpdateListener { anim ->
+                                val p = anim.animatedValue as Float
+                                spec.applyFrame(frontView, backView, p, isPush = true, containerWidthPx = width)
+                                if (usesScrim) updateScrimAlpha(spec.resolveScrimAlpha(p, isPush = true))
+                                if (fromRoot) onChromeProgressChanged(spec.resolveChromeProgress(p, isPush = true))
+                                onFrameChanged()
+                            }
+                            addListener(object : AnimatorListenerAdapter() {
+                                override fun onAnimationEnd(animation: Animator) {
+                                    if (activeAnimator === animation) {
+                                        activeAnimator = null
+                                        if (pendingFinishAction === finalize) {
+                                            pendingFinishAction = null
+                                            clearActiveRefs()
+                                            finalize()
+                                        }
+                                    }
+                                }
+                            })
+                        }
+                        activeAnimator = animator
+                        animator.start()
+                    }
+                    pendingEnterStartRunnable = startTask
+                    frontView.postOnAnimation(startTask)
+                }
             }
-            activeAnimator = animator
-            animator.start()
+        }
+
+        val postponeMs = page?.enterTransitionPostponeTimeoutMs?.coerceAtLeast(0L) ?: 0L
+        if (postponeMs > 0L && page?.isSecondaryEnterContentReady == false) {
+            pendingEnterFragment = fragment
+            pendingEnterTrigger = beginPrewarmAndStart
+            val timeout = Runnable {
+                if (pendingEnterFragment === fragment) {
+                    beginPrewarmAndStart()
+                }
+            }
+            pendingEnterTimeoutRunnable = timeout
+            frontView.postDelayed(timeout, postponeMs)
+        } else {
+            beginPrewarmAndStart()
         }
         return true
+    }
+
+    fun notifyEnterContentReady(fragment: Fragment) {
+        if (pendingEnterFragment !== fragment) return
+        val trigger = pendingEnterTrigger
+        clearPendingEnterGate()
+        trigger?.invoke()
     }
 
     fun pop(animated: Boolean = true): Boolean {
@@ -252,6 +331,7 @@ internal class MainSecondaryPageNavigator(
             tx.commitNowAllowingStateLoss()
         }
         rootContentProvider()?.let { DefaultSlideFragmentTransitionSpec.resetView(it) }
+        detachScrim()
         container.visibility = View.GONE
         onMiniPlayerSuppressedChanged(false)
         onChromeProgressChanged(0f)
@@ -261,9 +341,13 @@ internal class MainSecondaryPageNavigator(
     }
 
     fun release() {
+        cancelPendingEnterRunnables()
         activeAnimator?.cancel()
         activeAnimator = null
         pendingFinishAction = null
+        activeEnterAnimating = false
+        activeEnterPage = null
+        detachScrim()
         clearActiveRefs()
     }
 
@@ -283,6 +367,7 @@ internal class MainSecondaryPageNavigator(
         backView?.visibility = View.VISIBLE
 
         val finalize: () -> Unit = {
+            detachScrim()
             frontView?.let(spec::resetView)
             backView?.let(spec::resetView)
             entries.remove(topEntry)
@@ -302,7 +387,7 @@ internal class MainSecondaryPageNavigator(
             onFrameChanged()
         }
 
-        val width = container.width
+        val width = resolveContainerWidthPx()
         if (!animated || !ValueAnimator.areAnimatorsEnabled() || frontView == null || width <= 0) {
             finalize()
             return true
@@ -313,12 +398,24 @@ internal class MainSecondaryPageNavigator(
         activeBackView = backView
         activeSpec = spec
 
+        val usesScrim = spec.resolveScrimAlpha(1f, isPush = false) > 0.001f ||
+            spec.resolveScrimAlpha(0f, isPush = false) > 0.001f
+        if (usesScrim) {
+            attachScrimBelow(frontView, spec.resolveScrimAlpha(1f, isPush = false))
+        }
+        spec.applyFrame(frontView, backView, progress = 1f, isPush = false, containerWidthPx = width)
+        if (toRoot) onChromeProgressChanged(spec.resolveChromeProgress(1f, isPush = false))
+
         val animator = ValueAnimator.ofFloat(1f, 0f).apply {
             duration = spec.exitDurationMs.coerceAtLeast(1L)
+            if (spec.useLinearTime) {
+                interpolator = LinearInterpolator()
+            }
             addUpdateListener { anim ->
                 val p = anim.animatedValue as Float
                 spec.applyFrame(frontView, backView, p, isPush = false, containerWidthPx = width)
-                if (toRoot) onChromeProgressChanged(p)
+                if (usesScrim) updateScrimAlpha(spec.resolveScrimAlpha(p, isPush = false))
+                if (toRoot) onChromeProgressChanged(spec.resolveChromeProgress(p, isPush = false))
                 onFrameChanged()
             }
             addListener(object : AnimatorListenerAdapter() {
@@ -340,11 +437,13 @@ internal class MainSecondaryPageNavigator(
     }
 
     private fun finishActiveAnimationImmediately() {
+        cancelPendingEnterRunnables()
         val action = pendingFinishAction
         pendingFinishAction = null
         val anim = activeAnimator
         activeAnimator = null
         anim?.cancel()
+        detachScrim()
         val front = activeFrontView
         val back = activeBackView
         val spec = activeSpec
@@ -355,6 +454,63 @@ internal class MainSecondaryPageNavigator(
         }
         action?.invoke()
     }
+
+    private fun clearPendingEnterGate() {
+        val timeout = pendingEnterTimeoutRunnable
+        pendingEnterTimeoutRunnable = null
+        if (timeout != null) {
+            activeFrontView?.removeCallbacks(timeout)
+        }
+        pendingEnterFragment = null
+        pendingEnterTrigger = null
+    }
+
+    private fun cancelPendingEnterRunnables() {
+        clearPendingEnterGate()
+        val start = pendingEnterStartRunnable
+        pendingEnterStartRunnable = null
+        if (start != null) {
+            activeFrontView?.removeCallbacks(start)
+        }
+    }
+
+    private fun attachScrimBelow(frontView: View, initialAlpha: Float) {
+        val scrim = transitionScrimView ?: View(activity).apply {
+            setBackgroundColor(Color.BLACK)
+            isClickable = false
+            isFocusable = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }.also { transitionScrimView = it }
+        (scrim.parent as? ViewGroup)?.removeView(scrim)
+        val frontIndex = container.indexOfChild(frontView)
+        if (frontIndex >= 0) {
+            container.addView(
+                scrim,
+                frontIndex,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                ),
+            )
+            scrim.alpha = initialAlpha.coerceIn(0f, 1f)
+            scrim.visibility = View.VISIBLE
+        }
+    }
+
+    private fun updateScrimAlpha(alpha: Float) {
+        transitionScrimView?.alpha = alpha.coerceIn(0f, 1f)
+    }
+
+    private fun detachScrim() {
+        val scrim = transitionScrimView ?: return
+        scrim.alpha = 0f
+        (scrim.parent as? ViewGroup)?.removeView(scrim)
+    }
+
+    private fun resolveContainerWidthPx(): Int =
+        container.width.takeIf { it > 0 }
+            ?: (container.parent as? View)?.width?.takeIf { it > 0 }
+            ?: activity.resources.displayMetrics.widthPixels
 
     private fun clearActiveRefs() {
         activeFrontView = null

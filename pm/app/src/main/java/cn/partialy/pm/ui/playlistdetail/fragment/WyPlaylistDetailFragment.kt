@@ -87,6 +87,15 @@ class WyPlaylistDetailFragment : Fragment(), PmSecondaryPageFragment {
     private lateinit var storageType: CollectedPlaylistType
     private var allTracksLoadJob: Job? = null
     private var initialLoadJob: Job? = null
+    private var enterContentReady: Boolean = false
+    private var enterTransitionAnimating: Boolean = false
+    private val pendingEnterApplyActions = mutableListOf<() -> Unit>()
+
+    override val enterTransitionPostponeTimeoutMs: Long
+        get() = if (hostedInMain) ENTER_TRANSITION_POSTPONE_TIMEOUT_MS else 0L
+
+    override val isSecondaryEnterContentReady: Boolean
+        get() = enterContentReady
 
     private val hostedInMain: Boolean
         get() = arguments?.getBoolean(ARG_HOSTED_IN_MAIN_SECONDARY, false) == true
@@ -313,6 +322,9 @@ class WyPlaylistDetailFragment : Fragment(), PmSecondaryPageFragment {
             header.updateHeader(
                 trackCountText = getString(R.string.playlist_track_count_compact, cachedSongs.size),
             )
+            enterContentReady = true
+        } else {
+            enterContentReady = false
         }
 
         initialLoadJob = viewLifecycleOwner.lifecycleScope.launch { loadPlaylistInitial(pagingPlaylistId) }
@@ -325,7 +337,19 @@ class WyPlaylistDetailFragment : Fragment(), PmSecondaryPageFragment {
         interactionController?.setForegroundActive(isForeground)
     }
 
+    override fun onSecondaryEnterTransitionStateChanged(isAnimating: Boolean) {
+        enterTransitionAnimating = isAnimating
+        if (!isAnimating && _binding != null && pendingEnterApplyActions.isNotEmpty()) {
+            val actions = pendingEnterApplyActions.toList()
+            pendingEnterApplyActions.clear()
+            actions.forEach { it() }
+        }
+    }
+
     override fun onDestroyView() {
+        pendingEnterApplyActions.clear()
+        enterTransitionAnimating = false
+        enterContentReady = false
         initialLoadJob?.cancel()
         initialLoadJob = null
         allTracksLoadJob?.cancel()
@@ -458,40 +482,54 @@ class WyPlaylistDetailFragment : Fragment(), PmSecondaryPageFragment {
         val first = firstResult.getOrNull()
         withContext(Dispatchers.Main) {
             if (_binding == null) return@withContext
-            val adapter = contentAdapter ?: return@withContext
-            val header = headerController ?: return@withContext
-            val overlay = searchOverlay ?: return@withContext
-            if (first == null || first.songs == null || (first.code != null && first.code != 200)) {
-                if (adapter.visibleSongCount == 0) {
-                    adapter.setFirstPageFailed(firstResult.exceptionOrNull())
-                }
-                PmMessage.warning(this@WyPlaylistDetailFragment, R.string.playlist_account_load_failed)
-                return@withContext
-            }
-            val mapped = first.songs.orEmpty().mapNotNull { it.toSongInfoOrNull() }
-            val apiTotal = playlistTrackTotalHint
-            val label = when {
-                apiTotal > 0 -> getString(R.string.playlist_track_count_compact, apiTotal)
-                mapped.isNotEmpty() -> getString(R.string.playlist_track_count_compact, mapped.size)
-                else -> ""
-            }
-            header.updateHeader(trackCountText = label)
-            syncPlaylistCollectButton()
+            val applyInitialResult: () -> Unit = {
+                if (_binding != null) {
+                    val adapter = contentAdapter
+                    val header = headerController
+                    val overlay = searchOverlay
+                    if (adapter != null && header != null && overlay != null) {
+                        if (first == null || first.songs == null || (first.code != null && first.code != 200)) {
+                            if (adapter.visibleSongCount == 0) {
+                                adapter.setFirstPageFailed(firstResult.exceptionOrNull())
+                            }
+                            PmMessage.warning(this@WyPlaylistDetailFragment, R.string.playlist_account_load_failed)
+                        } else {
+                            val mapped = first.songs.orEmpty().mapNotNull { it.toSongInfoOrNull() }
+                            val apiTotal = playlistTrackTotalHint
+                            val label = when {
+                                apiTotal > 0 -> getString(R.string.playlist_track_count_compact, apiTotal)
+                                mapped.isNotEmpty() -> getString(R.string.playlist_track_count_compact, mapped.size)
+                                else -> ""
+                            }
+                            header.updateHeader(trackCountText = label)
+                            syncPlaylistCollectButton()
 
-            val raw = first.songs.orEmpty()
-            adapter.setFirstPageSuccess(
-                rows = mapped,
-                apiTotal = apiTotal,
-                apiPage = 1,
-                apiPageSize = FIRST_PAGE_SIZE,
-            )
-            overlay.updateSongs(adapter.currentSongs, R.string.playlist_detail_search_empty)
-            if (raw.size >= FIRST_PAGE_SIZE) {
-                loadAllRemainingTracks(playlistId, raw.size, apiTotal, raw.map { it.id }, sessionKey, forceRefresh)
+                            val raw = first.songs.orEmpty()
+                            adapter.setFirstPageSuccess(
+                                rows = mapped,
+                                apiTotal = apiTotal,
+                                apiPage = 1,
+                                apiPageSize = FIRST_PAGE_SIZE,
+                            )
+                            overlay.updateSongs(adapter.currentSongs, R.string.playlist_detail_search_empty)
+                            if (raw.size >= FIRST_PAGE_SIZE) {
+                                loadAllRemainingTracks(playlistId, raw.size, apiTotal, raw.map { it.id }, sessionKey, forceRefresh)
+                            } else {
+                                adapter.finishPagination()
+                                playlistTrackTotalHint = mapped.size
+                                header.updateHeader(trackCountText = getString(R.string.playlist_track_count_compact, mapped.size))
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (enterTransitionAnimating) {
+                pendingEnterApplyActions.add(applyInitialResult)
             } else {
-                adapter.finishPagination()
-                playlistTrackTotalHint = mapped.size
-                header.updateHeader(trackCountText = getString(R.string.playlist_track_count_compact, mapped.size))
+                applyInitialResult()
+                enterContentReady = true
+                secondaryHost?.notifySecondaryEnterContentReady(this@WyPlaylistDetailFragment)
             }
         }
     }
@@ -555,6 +593,7 @@ class WyPlaylistDetailFragment : Fragment(), PmSecondaryPageFragment {
     companion object {
         const val ROUTE_TAG = "wy_playlist_detail"
         private const val FIRST_PAGE_SIZE = 30
+        private const val ENTER_TRANSITION_POSTPONE_TIMEOUT_MS = 80L
 
         const val ARG_PLAYLIST_ID = "playlist_id"
         const val ARG_TITLE = "title"

@@ -524,6 +524,12 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
         }
     }
 
+    override fun notifySecondaryEnterContentReady(fragment: androidx.fragment.app.Fragment) {
+        if (::secondaryPageNavigator.isInitialized) {
+            secondaryPageNavigator.notifyEnterContentReady(fragment)
+        }
+    }
+
     private fun handleReturnedFromSecondaryStack() {
         restoreTopLevelSystemBarAppearance()
         if (currentTopLevelDestination == MainTopLevelDestination.MINE) {

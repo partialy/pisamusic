@@ -88,6 +88,15 @@ class KgPlaylistDetailFragment : Fragment(), PmSecondaryPageFragment {
     private var playlistApiTotalCount: Int = 0
     private var allTracksLoadJob: Job? = null
     private var initialLoadJob: Job? = null
+    private var enterContentReady: Boolean = false
+    private var enterTransitionAnimating: Boolean = false
+    private val pendingEnterApplyActions = mutableListOf<() -> Unit>()
+
+    override val enterTransitionPostponeTimeoutMs: Long
+        get() = if (hostedInMain) ENTER_TRANSITION_POSTPONE_TIMEOUT_MS else 0L
+
+    override val isSecondaryEnterContentReady: Boolean
+        get() = enterContentReady
 
     private val hostedInMain: Boolean
         get() = arguments?.getBoolean(ARG_HOSTED_IN_MAIN_SECONDARY, false) == true
@@ -311,6 +320,9 @@ class KgPlaylistDetailFragment : Fragment(), PmSecondaryPageFragment {
                 header.updateHeader(
                     trackCountText = getString(R.string.playlist_track_count_compact, cachedSongs.size),
                 )
+                enterContentReady = true
+            } else {
+                enterContentReady = false
             }
             initialLoadJob = viewLifecycleOwner.lifecycleScope.launch {
                 loadPlaylistInitial(playlistId = playlistId, fallbackCoverUrl = coverUrl)
@@ -318,6 +330,7 @@ class KgPlaylistDetailFragment : Fragment(), PmSecondaryPageFragment {
         } else {
             syncPlaylistCollectButton()
             adapter.setFirstPageFailed()
+            enterContentReady = true
         }
     }
 
@@ -328,7 +341,19 @@ class KgPlaylistDetailFragment : Fragment(), PmSecondaryPageFragment {
         interactionController?.setForegroundActive(isForeground)
     }
 
+    override fun onSecondaryEnterTransitionStateChanged(isAnimating: Boolean) {
+        enterTransitionAnimating = isAnimating
+        if (!isAnimating && _binding != null && pendingEnterApplyActions.isNotEmpty()) {
+            val actions = pendingEnterApplyActions.toList()
+            pendingEnterApplyActions.clear()
+            actions.forEach { it() }
+        }
+    }
+
     override fun onDestroyView() {
+        pendingEnterApplyActions.clear()
+        enterTransitionAnimating = false
+        enterContentReady = false
         initialLoadJob?.cancel()
         initialLoadJob = null
         allTracksLoadJob?.cancel()
@@ -457,62 +482,70 @@ class KgPlaylistDetailFragment : Fragment(), PmSecondaryPageFragment {
                 publicOnly = publicOnly,
             )
         }
-        detailDeferred.await().onSuccess { resp ->
-            val item = resp.data.firstOrNull()
-            if (item != null) {
-                val t = item.name.ifBlank { "" }
-                val d = item.intro.ifBlank { item.tags }.ifBlank { "" }
-                val cover = item.pic.ifBlank { fallbackCoverUrl }
-                withContext(Dispatchers.Main) {
-                    if (_binding == null) return@withContext
-                    headerController?.updateHeader(
-                        title = t,
-                        description = d,
-                        artwork = PlaylistHeaderArtwork.Remote(cover, source = SongType.KG),
-                    )
-                }
-            }
-        }
-
+        val detailItem = detailDeferred.await().getOrNull()?.data?.firstOrNull()
         val firstResult = firstDeferred.await()
         val first = firstResult.getOrNull()?.data
         val raw = first?.tracks
         withContext(Dispatchers.Main) {
             if (_binding == null) return@withContext
-            val adapter = contentAdapter ?: return@withContext
-            val header = headerController ?: return@withContext
-            val overlay = searchOverlay ?: return@withContext
-            if (first == null || raw == null) {
-                if (adapter.visibleSongCount == 0) {
-                    adapter.setFirstPageFailed(firstResult.exceptionOrNull())
-                } else {
-                    PmMessage.warning(this@KgPlaylistDetailFragment, R.string.playlist_partial_load_warning)
-                }
-                return@withContext
-            }
-            val mapped = raw.mapNotNull { it.toSongInfoOrNull() }
-            val total = first.count
-            playlistApiTotalCount = total
-            val label = getString(
-                R.string.playlist_track_count_compact,
-                if (total > 0) total else mapped.size,
-            )
-            header.updateHeader(trackCountText = label)
-            syncPlaylistCollectButton()
+            val applyInitialResult: () -> Unit = {
+                if (_binding != null) {
+                    val adapter = contentAdapter
+                    val header = headerController
+                    val overlay = searchOverlay
+                    if (adapter != null && header != null && overlay != null) {
+                        if (detailItem != null) {
+                            val t = detailItem.name.ifBlank { "" }
+                            val d = detailItem.intro.ifBlank { detailItem.tags }.ifBlank { "" }
+                            val cover = detailItem.pic.ifBlank { fallbackCoverUrl }
+                            header.updateHeader(
+                                title = t,
+                                description = d,
+                                artwork = PlaylistHeaderArtwork.Remote(cover, source = SongType.KG),
+                            )
+                        }
+                        if (first == null || raw == null) {
+                            if (adapter.visibleSongCount == 0) {
+                                adapter.setFirstPageFailed(firstResult.exceptionOrNull())
+                            } else {
+                                PmMessage.warning(this@KgPlaylistDetailFragment, R.string.playlist_partial_load_warning)
+                            }
+                        } else {
+                            val mapped = raw.mapNotNull { it.toSongInfoOrNull() }
+                            val total = first.count
+                            playlistApiTotalCount = total
+                            val label = getString(
+                                R.string.playlist_track_count_compact,
+                                if (total > 0) total else mapped.size,
+                            )
+                            header.updateHeader(trackCountText = label)
+                            syncPlaylistCollectButton()
 
-            adapter.setFirstPageSuccess(
-                rows = mapped,
-                apiTotal = total,
-                apiPage = 1,
-                apiPageSize = FIRST_PAGE_SIZE,
-            )
-            overlay.updateSongs(adapter.currentSongs, R.string.playlist_detail_search_empty)
-            if (raw.size >= FIRST_PAGE_SIZE) {
-                loadAllRemainingTracks(playlistId, raw.size, total, raw.map { it.pageKey() }, forceRefresh)
+                            adapter.setFirstPageSuccess(
+                                rows = mapped,
+                                apiTotal = total,
+                                apiPage = 1,
+                                apiPageSize = FIRST_PAGE_SIZE,
+                            )
+                            overlay.updateSongs(adapter.currentSongs, R.string.playlist_detail_search_empty)
+                            if (raw.size >= FIRST_PAGE_SIZE) {
+                                loadAllRemainingTracks(playlistId, raw.size, total, raw.map { it.pageKey() }, forceRefresh)
+                            } else {
+                                adapter.finishPagination()
+                                playlistApiTotalCount = mapped.size
+                                header.updateHeader(trackCountText = getString(R.string.playlist_track_count_compact, mapped.size))
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (enterTransitionAnimating) {
+                pendingEnterApplyActions.add(applyInitialResult)
             } else {
-                adapter.finishPagination()
-                playlistApiTotalCount = mapped.size
-                header.updateHeader(trackCountText = getString(R.string.playlist_track_count_compact, mapped.size))
+                applyInitialResult()
+                enterContentReady = true
+                secondaryHost?.notifySecondaryEnterContentReady(this@KgPlaylistDetailFragment)
             }
         }
     }
@@ -579,6 +612,7 @@ class KgPlaylistDetailFragment : Fragment(), PmSecondaryPageFragment {
     companion object {
         const val ROUTE_TAG = "kg_playlist_detail"
         private const val FIRST_PAGE_SIZE = 50
+        private const val ENTER_TRANSITION_POSTPONE_TIMEOUT_MS = 80L
 
         const val ARG_PLAYLIST_ID = "playlist_id"
         const val ARG_TITLE = "title"

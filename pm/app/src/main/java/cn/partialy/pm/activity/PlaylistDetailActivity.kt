@@ -10,6 +10,7 @@ import cn.partialy.pm.activity.base.BaseDownloadActivity
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
+import cn.partialy.pm.ui.navigation.PmFragmentTransitionSpec
 import cn.partialy.pm.ui.navigation.PmSecondaryPageFragment
 import cn.partialy.pm.ui.navigation.canUseMainSecondaryFragment
 import cn.partialy.pm.ui.navigation.findSecondaryPageHost
@@ -75,6 +76,7 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
             playCountLabel: String,
             trackCount: Int = 0,
             publicOnly: Boolean = false,
+            transitionSpec: PmFragmentTransitionSpec? = null,
         ) {
             if (context.canUseMainSecondaryFragment()) {
                 val host = context.findSecondaryPageHost()
@@ -89,6 +91,7 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
                             hostedInMain = true,
                         ),
                         routeTag = KgPlaylistDetailFragment.ROUTE_TAG,
+                        transitionSpec = transitionSpec,
                     )
                 ) {
                     return

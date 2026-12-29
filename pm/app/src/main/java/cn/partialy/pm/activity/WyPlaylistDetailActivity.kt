@@ -9,6 +9,7 @@ import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseDownloadActivity
 import cn.partialy.pm.model.CollectedPlaylistType
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
+import cn.partialy.pm.ui.navigation.PmFragmentTransitionSpec
 import cn.partialy.pm.ui.navigation.PmSecondaryPageFragment
 import cn.partialy.pm.ui.navigation.canUseMainSecondaryFragment
 import cn.partialy.pm.ui.navigation.findSecondaryPageHost
@@ -82,6 +83,7 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
             trackCount: Int,
             storageType: CollectedPlaylistType,
             publicOnly: Boolean = false,
+            transitionSpec: PmFragmentTransitionSpec? = null,
         ) {
             if (context.canUseMainSecondaryFragment()) {
                 val host = context.findSecondaryPageHost()
@@ -97,6 +99,7 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
                             hostedInMain = true,
                         ),
                         routeTag = WyPlaylistDetailFragment.ROUTE_TAG,
+                        transitionSpec = transitionSpec,
                     )
                 ) {
                     return
