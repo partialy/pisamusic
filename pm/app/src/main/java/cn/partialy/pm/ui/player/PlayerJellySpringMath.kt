@@ -252,6 +252,7 @@ internal object PlayerJellySpringMath {
         coverInertiaOffsetYPx: Float = 0f,
         titleInertiaOffsetYPx: Float = 0f,
         useLiveGlassBackdrop: Boolean = false,
+        wideMiniPlayer: Boolean = false,
     ): MorphFrame {
         val p = progress.coerceIn(0f, 1f)
         val c = 1f - p
@@ -326,8 +327,14 @@ internal object PlayerJellySpringMath {
             val cx = lerp(screenLeft, rowCoverLeft, d)
             val cy = lerp(screenTop, rowCoverTop, d) + coverInertiaOffsetYPx * midEnvelope
             coverBounds = RectBounds(cx, cy, cx + cw, cy + ch)
-            val screenRadius = lerp(playerCoverRadiusPx, miniCoverRadiusPx, c)
-            coverCornerRadiusPx = lerp(screenRadius, miniCoverRadiusPx, d).coerceAtLeast(0f)
+            if (wideMiniPlayer) {
+                val playerRadiusRatio = playerCoverRadiusPx / minOf(playerCoverRect.width, playerCoverRect.height)
+                val miniRadiusRatio = miniCoverRadiusPx / minOf(miniCoverRect.width, miniCoverRect.height)
+                coverCornerRadiusPx = lerp(playerRadiusRatio, miniRadiusRatio, maxOf(c, d)) * minOf(cw, ch)
+            } else {
+                val screenRadius = lerp(playerCoverRadiusPx, miniCoverRadiusPx, c)
+                coverCornerRadiusPx = lerp(screenRadius, miniCoverRadiusPx, d).coerceAtLeast(0f)
+            }
             coverRotationDeg = shortestSignedAngleDeg(miniCoverRotationDeg) * smoothStep(range(d, 0.40f, 1f))
         } else {
             coverScale = 1f
@@ -337,9 +344,14 @@ internal object PlayerJellySpringMath {
         }
 
         // 右侧迷你按钮锚定 cardTop，随 d 滑入并保持 1:1 静止比例。
-        val controlsAlpha = smoothStep(range(d, 0.38f, 0.90f))
-        val controlsScale = lerp(0.88f, 1f, smoothStep(range(d, 0.38f, 0.94f)))
-        val controlsOffsetX = (1f - smoothStep(range(d, 0.38f, 0.94f))) * controlsSlideDistancePx
+        val controlsAlpha = if (wideMiniPlayer) {
+            smoothStep(range(d, 0.12f, 0.92f))
+        } else {
+            smoothStep(range(d, 0.38f, 0.90f))
+        }
+        val controlsMotion = if (wideMiniPlayer) 1f else smoothStep(range(d, 0.38f, 0.94f))
+        val controlsScale = lerp(0.88f, 1f, controlsMotion)
+        val controlsOffsetX = (1f - controlsMotion) * controlsSlideDistancePx
         val controlsTopY = cardBounds.top + controlsTopLocalY
 
         // 单一主歌名全程可见（fullTitleAlpha=1f），严格避让封面与右侧按钮。
@@ -394,8 +406,9 @@ internal object PlayerJellySpringMath {
             val rightLimit = lerp(fullRightLimit, dockedRightLimit, smoothStep(range(d, 0.22f, 0.62f)))
             availableTitleWidthPx = (rightLimit - titleLeft).coerceAtLeast(1f)
 
-            artistSubtitleAlpha = 1f - smoothStep(range(c, 0.36f, 0.66f))
-            artistSuffixAlpha = smoothStep(range(d, 0.48f, 0.94f))
+            val expandedArtistAlpha = 1f - smoothStep(range(c, 0.36f, 0.66f))
+            artistSubtitleAlpha = if (wideMiniPlayer) maxOf(expandedArtistAlpha, controlsAlpha) else expandedArtistAlpha
+            artistSuffixAlpha = if (wideMiniPlayer) 0f else smoothStep(range(d, 0.48f, 0.94f))
         } else {
             titleScale = 1f
             titleBaselineY = 0f
