@@ -1,0 +1,260 @@
+import SwiftUI
+
+/// 根据 Android 侧栏使用相同的图标语义、顺序及深浅色着色。
+private enum LibrarySidebarTint {
+    case blue, teal, orange, cyan, violet, green
+
+    var color: Color {
+        switch self {
+        case .blue: PisaTheme.adaptive(0x2196F3, 0x64B5F6)
+        case .teal: PisaTheme.adaptive(0x14A68B, 0x4DD6B5)
+        case .orange: PisaTheme.adaptive(0xE69A24, 0xFFC46B)
+        case .cyan: PisaTheme.adaptive(0x0B9EAC, 0x55D1DF)
+        case .violet: PisaTheme.adaptive(0x8B5CF6, 0xB39DFF)
+        case .green: PisaTheme.adaptive(0x3DA65A, 0x75D990)
+        }
+    }
+}
+
+private struct LibrarySidebarEntry: Identifiable {
+    let title: String
+    let symbol: String
+    let tint: LibrarySidebarTint
+    let route: AppRoute
+    var usesAvatar = false
+
+    var id: String { title }
+
+    init(_ title: String, _ symbol: String, _ tint: LibrarySidebarTint, _ route: AppRoute, usesAvatar: Bool = false) {
+        self.title = title
+        self.symbol = symbol
+        self.tint = tint
+        self.route = route
+        self.usesAvatar = usesAvatar
+    }
+
+    init(_ feature: LibraryMenuFeature, tint: LibrarySidebarTint) {
+        self.init(feature.title, feature.symbol, tint, .libraryMenu(feature))
+    }
+}
+
+struct LibrarySidebarPanel: View {
+    let profile: LibraryProfile
+    let unreadShortcuts: Set<AppRoute>
+    let onSelect: (AppRoute) -> Void
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private static let shortcuts: [LibrarySidebarEntry] = [
+        .init(.checkUpdate, tint: .orange),
+        .init("主题外观", "paintpalette", .teal, .settings),
+        .init("个人资料", "person.crop.circle", .blue, .account, usesAvatar: true),
+        .init(.linkImport, tint: .teal),
+        .init(.feedback, tint: .cyan),
+    ]
+
+    private static let features: [LibrarySidebarEntry] = [
+        .init(.recognition, tint: .blue),
+        .init(.importPlaylists, tint: .teal),
+        .init(.contribution, tint: .orange),
+        .init(.klAuto, tint: .orange),
+        .init(.contactAuthor, tint: .blue),
+        .init("站内通知", "bell", .teal, .notifications),
+    ]
+
+    private static let bottomEntries: [LibrarySidebarEntry] = [
+        .init(.scan, tint: .blue),
+        .init(.feedback, tint: .cyan),
+        .init("设置", "gearshape", .violet, .settings),
+        .init("切换本地", "rectangle.stack.fill", .green, .localMusic),
+    ]
+
+    private var columns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 6), count: dynamicTypeSize.isAccessibilitySize ? 2 : 4)
+    }
+
+    var body: some View {
+        GeometryReader { proxy in
+            if dynamicTypeSize.isAccessibilitySize || proxy.size.height < 430 {
+                ScrollView {
+                    VStack(spacing: 10) {
+                        header
+                        menuContent
+                        footer
+                    }
+                    .padding(14)
+                }
+            } else {
+                VStack(spacing: 2) {
+                    header
+                        .padding(.horizontal, 14)
+                        .padding(.top, 12)
+                        .padding(.bottom, 8)
+
+                    ScrollView {
+                        menuContent
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 4)
+                    }
+                    .scrollIndicators(.hidden)
+                    .defaultScrollAnchor(.top)
+
+                    footer
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 12)
+                }
+            }
+        }
+        .foregroundStyle(PisaTheme.text)
+        .accessibilityIdentifier("library.sidebar.panel")
+    }
+
+    private var header: some View {
+        HStack(spacing: 12) {
+            Button { onSelect(.account) } label: {
+                HStack(spacing: 10) {
+                    MusicArtworkView(asset: "DefaultTrackCover", cornerRadius: 24)
+                        .frame(width: 48, height: 48)
+                    Text(profile.name)
+                        .font(.headline)
+                        .lineLimit(1)
+                    Spacer(minLength: 2)
+                    PisaIcon("chevron.right", size: 18)
+                        .foregroundStyle(PisaTheme.secondary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("个人账号")
+
+            Button { onSelect(.libraryMenu(.scan)) } label: {
+                HStack(spacing: 6) {
+                    PisaIcon("qrcode.viewfinder", size: 21)
+                        .foregroundStyle(LibrarySidebarTint.blue.color)
+                    Text("扫一扫")
+                        .font(.subheadline.weight(.medium))
+                }
+                .padding(.horizontal, 11)
+                .frame(minHeight: 40)
+                .background(PisaTheme.canvas.opacity(0.8), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .fixedSize(horizontal: true, vertical: false)
+            .accessibilityIdentifier("library.sidebar.scan")
+        }
+    }
+
+    private var menuContent: some View {
+        VStack(spacing: 9) {
+            LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
+                ForEach(Self.shortcuts) { entry in
+                    shortcut(entry)
+                }
+            }
+
+            VStack(spacing: 0) {
+                ForEach(Self.features) { entry in
+                    featureRow(entry)
+                }
+            }
+        }
+    }
+
+    private func shortcut(_ entry: LibrarySidebarEntry) -> some View {
+        Button { onSelect(entry.route) } label: {
+            VStack(spacing: 6) {
+                ZStack {
+                    Circle()
+                        .fill(PisaTheme.canvas.opacity(0.88))
+                        .frame(width: 48, height: 48)
+                    if entry.usesAvatar {
+                        MusicArtworkView(asset: "DefaultTrackCover", cornerRadius: 4)
+                            .frame(width: 26, height: 26)
+                    } else {
+                        PisaIcon(entry.symbol, size: 25)
+                            .foregroundStyle(entry.tint.color)
+                    }
+                }
+                HStack(spacing: 4) {
+                    if unreadShortcuts.contains(entry.route) {
+                        Circle()
+                            .fill(.red)
+                            .frame(width: 6, height: 6)
+                    }
+                    Text(entry.title)
+                        .font(.caption)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 5)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(entry.title)
+        .accessibilityValue(unreadShortcuts.contains(entry.route) ? "有新内容" : "")
+    }
+
+    private func featureRow(_ entry: LibrarySidebarEntry) -> some View {
+        Button { onSelect(entry.route) } label: {
+            HStack(spacing: 13) {
+                PisaIcon(entry.symbol, size: 23)
+                    .foregroundStyle(entry.tint.color)
+                Text(entry.title)
+                    .font(.subheadline)
+                Spacer(minLength: 4)
+                if entry.route == .libraryMenu(.importPlaylists) {
+                    sourceTags
+                }
+                PisaIcon("chevron.right", size: 16)
+                    .foregroundStyle(PisaTheme.secondary)
+            }
+            .padding(.horizontal, 3)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(entry.title)
+        .accessibilityIdentifier("library.sidebar.feature.\(entry.symbol)")
+    }
+
+    private var sourceTags: some View {
+        HStack(spacing: 4) {
+            ForEach(["K", "Y", "L", "Q"], id: \.self) { source in
+                Text(source)
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(PisaTheme.secondary)
+                    .frame(width: 17, height: 17)
+                    .background(PisaTheme.mutedSurface, in: RoundedRectangle(cornerRadius: 3))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 3)
+                            .strokeBorder(PisaTheme.tertiary.opacity(0.5), lineWidth: 0.5)
+                    }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private var footer: some View {
+        LazyVGrid(columns: columns, spacing: 8) {
+            ForEach(Self.bottomEntries) { entry in
+                Button { onSelect(entry.route) } label: {
+                    VStack(spacing: 6) {
+                        PisaIcon(entry.symbol, size: 23)
+                            .foregroundStyle(entry.tint.color)
+                        Text(entry.title)
+                            .font(.caption)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(entry.title)
+                .accessibilityIdentifier("library.sidebar.footer.\(entry.symbol)")
+            }
+        }
+    }
+}
