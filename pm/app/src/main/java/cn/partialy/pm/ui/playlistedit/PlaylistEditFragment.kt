@@ -35,6 +35,7 @@ import cn.partialy.pm.ui.mine.MinePlaylistCoverResolver
 import cn.partialy.pm.ui.navigation.ARG_HOSTED_IN_MAIN_SECONDARY
 import cn.partialy.pm.ui.navigation.PmSecondaryPageFragment
 import cn.partialy.pm.ui.navigation.findSecondaryPageHost
+import cn.partialy.pm.ui.navigation.shouldApplySecondarySystemBarAppearance
 import cn.partialy.pm.ui.playlistdetail.PlaylistCoverRequestBinder
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Job
@@ -173,6 +174,7 @@ internal class PlaylistEditFragment : Fragment(), PmSecondaryPageFragment {
     }
 
     private fun applyWindowAppearance() {
+        if (!shouldApplySecondarySystemBarAppearance(secondaryHost)) return
         val page = pageBinding ?: return
         val host = activity as? BaseActivity ?: return
         if (host.isEmbeddedPlayerOpen()) return

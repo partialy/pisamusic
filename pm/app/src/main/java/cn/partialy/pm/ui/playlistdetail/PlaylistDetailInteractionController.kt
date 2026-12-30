@@ -23,6 +23,7 @@ import cn.partialy.pm.ui.insets.PmImePaddingMode
 import cn.partialy.pm.ui.insets.PmImeWindowMode
 import cn.partialy.pm.ui.insets.bindImeInsets
 import cn.partialy.pm.ui.navigation.isTabletSecondaryDrawerMode
+import cn.partialy.pm.ui.navigation.resolveSecondaryListBottomPadding
 import cn.partialy.pm.ui.search.HostSearchOverlayController
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredHorizontalAlign
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredPopupHandle
@@ -269,11 +270,7 @@ class PlaylistDetailInteractionController private constructor(
     private fun applyResolvedBottomPadding() {
         val fallbackBottom = miniHeightPx + miniBottomBase + latestSystemBottomPx
         val resolvedBottom = if (useSharedHostMiniPlayer) {
-            if (activity.isTabletSecondaryDrawerMode() && externalBottomInsetPx > 0) {
-                externalBottomInsetPx
-            } else {
-                maxOf(externalBottomInsetPx, fallbackBottom)
-            }
+            activity.resolveSecondaryListBottomPadding(externalBottomInsetPx, fallbackBottom)
         } else {
             fallbackBottom + steadyExtraImePx
         }

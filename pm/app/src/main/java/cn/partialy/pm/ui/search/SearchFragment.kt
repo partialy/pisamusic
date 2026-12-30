@@ -54,6 +54,7 @@ import cn.partialy.pm.ui.message.SongPlaybackSuccessNotifier
 import cn.partialy.pm.ui.navigation.ARG_HOSTED_IN_MAIN_SECONDARY
 import cn.partialy.pm.ui.navigation.PmSecondaryPageFragment
 import cn.partialy.pm.ui.navigation.findSecondaryPageHost
+import cn.partialy.pm.ui.navigation.shouldApplySecondarySystemBarAppearance
 import cn.partialy.pm.ui.search.adapter.SearchHotRankAdapter
 import cn.partialy.pm.ui.search.adapter.SearchPlaylistAdapter
 import cn.partialy.pm.ui.search.adapter.SearchRecommendAdapter
@@ -287,6 +288,7 @@ class SearchFragment : Fragment(), PmSecondaryPageFragment {
     }
 
     private fun applySystemBarAppearance() {
+        if (!shouldApplySecondarySystemBarAppearance(secondaryHost)) return
         val root = _binding?.root ?: return
         if (hostActivity.isEmbeddedPlayerOpen()) return
         val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES

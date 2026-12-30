@@ -32,6 +32,8 @@ import cn.partialy.pm.ui.insets.bindImeInsets
 import cn.partialy.pm.ui.navigation.ARG_HOSTED_IN_MAIN_SECONDARY
 import cn.partialy.pm.ui.navigation.PmSecondaryPageFragment
 import cn.partialy.pm.ui.navigation.findSecondaryPageHost
+import cn.partialy.pm.ui.navigation.resolveSecondaryListBottomPadding
+import cn.partialy.pm.ui.navigation.shouldApplySecondarySystemBarAppearance
 import cn.partialy.pm.ui.playlistdetail.PlaylistDetailContentAdapter
 import cn.partialy.pm.ui.widget.observeSongListPlaybackState
 import dagger.hilt.android.AndroidEntryPoint
@@ -267,7 +269,14 @@ class PlaylistSongSearchFragment : Fragment(), PmSecondaryPageFragment {
         val b = _binding ?: return
         val miniHeight = resources.getDimensionPixelSize(R.dimen.home_mini_player_height)
         val miniBottomBase = resources.getDimensionPixelSize(R.dimen.home_mini_player_bottom_margin)
-        val resolved = maxOf(systemBottomInset + miniHeight + miniBottomBase, sharedBottomInset)
+        val resolved = if (secondaryHost != null) {
+            requireContext().resolveSecondaryListBottomPadding(
+                sharedBottomInset,
+                systemBottomInset + miniHeight + miniBottomBase,
+            )
+        } else {
+            systemBottomInset + miniHeight + miniBottomBase
+        }
         b.searchResultsRecyclerView.updatePadding(bottom = resolved)
     }
 
@@ -285,6 +294,7 @@ class PlaylistSongSearchFragment : Fragment(), PmSecondaryPageFragment {
     }
 
     private fun applySystemBarAppearance() {
+        if (!shouldApplySecondarySystemBarAppearance(secondaryHost)) return
         val root = _binding?.root ?: return
         if (hostActivity.isEmbeddedPlayerOpen()) return
         val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==

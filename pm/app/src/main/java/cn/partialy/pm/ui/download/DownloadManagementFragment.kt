@@ -70,6 +70,8 @@ import cn.partialy.pm.ui.navigation.PmSecondaryPageFragment
 import cn.partialy.pm.ui.navigation.PmSecondaryPageHost
 import cn.partialy.pm.ui.navigation.SecondaryEnterTransitionDeferrer
 import cn.partialy.pm.ui.navigation.findSecondaryPageHost
+import cn.partialy.pm.ui.navigation.resolveSecondaryListBottomPadding
+import cn.partialy.pm.ui.navigation.shouldApplySecondarySystemBarAppearance
 import cn.partialy.pm.ui.widget.PmAnimatedTextTabs
 import cn.partialy.pm.ui.widget.PmSearchExpandController
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredHorizontalAlign
@@ -283,6 +285,7 @@ class DownloadManagementFragment : Fragment(), PmSecondaryPageFragment, Download
     }
 
     private fun applySystemBarAppearance() {
+        if (!shouldApplySecondarySystemBarAppearance(secondaryHost)) return
         val b = _binding ?: return
         val hostActivity = activity ?: return
         val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
@@ -1191,7 +1194,11 @@ class DownloadManagementFragment : Fragment(), PmSecondaryPageFragment, Download
         }
         val fallbackMiniBottom = safeBottom + resources.getDimensionPixelSize(R.dimen.home_mini_player_height) + 8.dp
         val listBottom = if (useSharedMiniPlayer) {
-            if (!model.state.value.editing) maxOf(externalBottomInsetPx, fallbackMiniBottom) else 16.dp
+            if (!model.state.value.editing) {
+                requireContext().resolveSecondaryListBottomPadding(externalBottomInsetPx, fallbackMiniBottom)
+            } else {
+                16.dp
+            }
         } else {
             if (b.miniPlayerHost.isVisible) fallbackMiniBottom + steadyExtraImePx else 16.dp
         }

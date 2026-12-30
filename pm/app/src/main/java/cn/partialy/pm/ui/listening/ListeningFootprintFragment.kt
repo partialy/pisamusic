@@ -50,6 +50,8 @@ import cn.partialy.pm.ui.navigation.ARG_HOSTED_IN_MAIN_SECONDARY
 import cn.partialy.pm.ui.navigation.PmSecondaryPageFragment
 import cn.partialy.pm.ui.navigation.SecondaryEnterTransitionDeferrer
 import cn.partialy.pm.ui.navigation.findSecondaryPageHost
+import cn.partialy.pm.ui.navigation.resolveSecondaryListBottomPadding
+import cn.partialy.pm.ui.navigation.shouldApplySecondarySystemBarAppearance
 import cn.partialy.pm.ui.search.SearchHeaderScrollPolicy
 import dagger.hilt.android.AndroidEntryPoint
 import java.text.NumberFormat
@@ -192,7 +194,7 @@ class ListeningFootprintFragment : Fragment(), PmSecondaryPageFragment {
         val fallback = systemBottomInsetPx + miniHeight + miniMargin + dp(24)
         binding.footprintScrollView.updatePadding(
             top = topChromeHeightPx + dp(8),
-            bottom = maxOf(fallback, sharedBottomInsetPx),
+            bottom = requireContext().resolveSecondaryListBottomPadding(sharedBottomInsetPx, fallback),
         )
     }
 
@@ -822,6 +824,7 @@ class ListeningFootprintFragment : Fragment(), PmSecondaryPageFragment {
     }
 
     private fun applySystemBarAppearance() {
+        if (!shouldApplySecondarySystemBarAppearance(secondaryHost)) return
         val view = _binding?.root ?: return
         val host = activity as? BaseDownloadActivity ?: return
         if (host.isEmbeddedPlayerOpen()) return

@@ -45,6 +45,8 @@ import cn.partialy.pm.ui.navigation.ARG_HOSTED_IN_MAIN_SECONDARY
 import cn.partialy.pm.ui.navigation.PmSecondaryPageFragment
 import cn.partialy.pm.ui.navigation.SecondaryEnterTransitionDeferrer
 import cn.partialy.pm.ui.navigation.findSecondaryPageHost
+import cn.partialy.pm.ui.navigation.resolveSecondaryListBottomPadding
+import cn.partialy.pm.ui.navigation.shouldApplySecondarySystemBarAppearance
 import cn.partialy.pm.ui.widget.PmSearchExpandController
 import cn.partialy.pm.ui.widget.PmStateKind
 import cn.partialy.pm.ui.widget.SongSourceTagBinder
@@ -198,6 +200,7 @@ internal class ArtistAlbumDetailFragment : Fragment(), PmSecondaryPageFragment {
     }
 
     private fun applySystemBarAppearance() {
+        if (!shouldApplySecondarySystemBarAppearance(secondaryHost)) return
         val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
         WindowInsetsControllerCompat(hostActivity.window, binding.root).apply {
@@ -329,7 +332,7 @@ internal class ArtistAlbumDetailFragment : Fragment(), PmSecondaryPageFragment {
         val miniMargin = resources.getDimensionPixelSize(R.dimen.home_mini_player_bottom_margin)
         val fallback = systemBottomInsetPx + miniHeight + miniMargin + dp(20)
         val bottom = if (secondaryHost != null) {
-            maxOf(sharedBottomInsetPx ?: 0, fallback)
+            requireContext().resolveSecondaryListBottomPadding(sharedBottomInsetPx ?: 0, fallback)
         } else {
             fallback + steadyExtraImePx
         }
