@@ -53,24 +53,6 @@ internal object GatewaySigner {
         secret = secret,
     )
 
-    fun buildCanonicalString(
-        method: String,
-        url: HttpUrl,
-        bodyBytes: ByteArray,
-        timestamp: String,
-        nonce: String,
-        asValue: String,
-    ): String = listOf(
-        "v2",
-        method.uppercase(),
-        url.encodedPath,
-        canonicalQuery(url),
-        sha256Base64(bodyBytes),
-        timestamp,
-        nonce,
-        asValue,
-    ).joinToString("\n")
-
     fun sha256Base64(body: RequestBody): String {
         val length = body.contentLength()
         if (length == 0L) return ""

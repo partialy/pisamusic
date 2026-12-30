@@ -73,6 +73,7 @@ import type {
 import type { DirectMessageUnreadPage } from "../../src/types/directMessage";
 import { createEmptySidebarMenuConfig, type PublicSidebarMenuConfig } from "../../src/types/sidebarMenu";
 import { sanitizeBootstrapForRenderer } from "../../src/musicQuality/musicSourceRuntime";
+import { protectBootstrapForCache, restoreBootstrapFromCache, type CachedBootstrapConfig } from "./bootstrapGatewayCache";
 import {
   registerTrustedH5OriginsFromAnnouncements,
   registerTrustedH5OriginsFromSidebarMenu,
@@ -127,7 +128,8 @@ let startupServiceState: StartupServiceState = {
   deviceId: "",
 };
 let skipNextIdentityPermissionRevision = -1;
-let userPermissionsInFlight: Promise<BootstrapConfig | null> | null = null;
+type RendererBootstrapConfig = Omit<BootstrapConfig, "gatewaySign">;
+let userPermissionsInFlight: Promise<RendererBootstrapConfig | null> | null = null;
 let userPermissionsInFlightRevision = -1;
 const coordinateStartupRefresh = createStartupRefreshCoordinator();
 let announcementsInFlight: Promise<Announcement[]> | null = null;
@@ -184,7 +186,7 @@ export function isDownloadPermissionEnabled(): boolean {
   return readBootstrapCacheFromDb()?.userPermissions?.downloadEnabled !== false;
 }
 
-export async function refreshUserPermissions(): Promise<BootstrapConfig | null> {
+export async function refreshUserPermissions(): Promise<RendererBootstrapConfig | null> {
   if (startupServiceState.localMode) {
     const cached = readBootstrapCacheFromDb();
     return cached ? sanitizeBootstrapForRenderer(cached) : null;
@@ -194,7 +196,7 @@ export async function refreshUserPermissions(): Promise<BootstrapConfig | null> 
     return userPermissionsInFlight;
   }
   const session = getAccountSession();
-  let task!: Promise<BootstrapConfig | null>;
+  let task!: Promise<RendererBootstrapConfig | null>;
   task = (async () => {
     try {
       const response = await requestSystem<UserPermissionsRefreshData>("/api/config/user-permissions", {
@@ -283,10 +285,14 @@ export function getAppVersion() {
 function readBootstrapCacheFromDb(): BootstrapConfig | null {
   if (cachedBootstrap) return cachedBootstrap;
   try {
-    const saved = getAppDatabase().getSetting<BootstrapConfig>(BOOTSTRAP_CACHE_KEY)?.value;
+    const saved = getAppDatabase().getSetting<CachedBootstrapConfig>(BOOTSTRAP_CACHE_KEY)?.value;
     if (saved && typeof saved === "object" && saved.endpoints) {
-      cachedBootstrap = saved;
-      publicRequestCache.configure(saved.clientRequestCache);
+      cachedBootstrap = restoreBootstrapFromCache(saved);
+      if (Object.prototype.hasOwnProperty.call(saved, "gatewaySign")) {
+        persistBootstrapCache(cachedBootstrap);
+      } else {
+        publicRequestCache.configure(cachedBootstrap.clientRequestCache);
+      }
       return cachedBootstrap;
     }
   } catch {
@@ -299,7 +305,7 @@ function persistBootstrapCache(bootstrap: BootstrapConfig) {
   cachedBootstrap = bootstrap;
   publicRequestCache.configure(bootstrap.clientRequestCache);
   try {
-    getAppDatabase().setSetting(BOOTSTRAP_CACHE_KEY, bootstrap, 1);
+    getAppDatabase().setSetting(BOOTSTRAP_CACHE_KEY, protectBootstrapForCache(bootstrap), 1);
   } catch {
     // 持久化缓存失败不阻断启动主流程。
   }
@@ -332,7 +338,7 @@ export async function refreshBootstrap() {
   return bootstrap;
 }
 
-export async function getBootstrap() {
+export async function getBootstrap(): Promise<RendererBootstrapConfig> {
   return sanitizeBootstrapForRenderer(await ensureBootstrap());
 }
 

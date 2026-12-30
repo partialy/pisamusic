@@ -142,7 +142,7 @@ describe("yixi Desktop V2 native Rust N-API encryption", () => {
     );
     expect(sig).toBe("1JlpR/+p8WwArz+i+sMlXuYDWQ8U/N7py1keCyX4XzM=");
 
-    // Empty config falls back to native embedded defaults matching explicit defaults
+    // 空配置走原生默认值，桥接只处理请求参数和头。
     const signedDefault = signGatewayUrl("GET", "https://gateway.partialy.cn/a?b=2&a=1", "", {
       secret: "",
       as: "",
@@ -154,26 +154,13 @@ describe("yixi Desktop V2 native Rust N-API encryption", () => {
       "",
       signedDefault.headers.t,
       signedDefault.headers.n,
-      "yixivip",
-      "partialypartialypartialypartialy",
+      "",
+      "",
     );
     expect(signedDefault.headers.s).toBe(expectedDefault);
 
-    // Legacy gateway decrypt roundtrip
-    const fullKey = randomFullKey();
-    const key = createHmac("sha256", Buffer.from("pisamusicpartial", "utf8"))
-      .update(fullKey, "utf8")
-      .digest()
-      .subarray(0, 16);
-    const iv = randomBytes(12);
-    const cipher = createCipheriv("aes-128-gcm", key, iv);
-    const ct = Buffer.concat([cipher.update("网关测试🎵", "utf8"), cipher.final()]);
-    const tag = cipher.getAuthTag();
-    const enc = Buffer.concat([iv, ct, tag])
-      .toString("base64")
-      .replace(/\+/g, "-")
-      .replace(/\//g, "_")
-      .replace(/=+$/g, "");
-    expect(decryptLegacyGateway(fullKey, enc)).toBe("网关测试🎵");
+    // 固定的旧版网关响应样本，测试原生模块仍能解密。
+    const fullKey = "3c".repeat(64);
+    expect(decryptLegacyGateway(fullKey, "QkJCQkJCQkJCQkJCqUkJaW_SAz0Yo2WXs3BhMqUTOjPlV2FU6YiJDwpw590")).toBe("网关测试🎵");
   });
 });
