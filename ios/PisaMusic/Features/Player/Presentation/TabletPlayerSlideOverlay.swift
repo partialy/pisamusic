@@ -11,6 +11,8 @@ struct TabletPlayerSlideOverlay: View {
     var body: some View {
         if presentation.isActive {
             let progress = presentation.progress
+            let verticalOffset = destination.height * CGFloat(1 - progress)
+            let topCornerRadius = min(24, verticalOffset)
             ZStack(alignment: .topLeading) {
                 Color.black
                     .opacity(0.20 * progress)
@@ -21,8 +23,13 @@ struct TabletPlayerSlideOverlay: View {
                     close: { presentation.dismiss(reduceMotion: reduceMotion) }
                 )
                 .frame(width: destination.width, height: destination.height)
-                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                .offset(y: destination.height * CGFloat(1 - progress))
+                // 完全展开时填满窗口；仅滑动露出上缘时需要圆角。
+                .clipShape(UnevenRoundedRectangle(
+                    topLeadingRadius: topCornerRadius,
+                    topTrailingRadius: topCornerRadius,
+                    style: .continuous
+                ))
+                .offset(y: verticalOffset)
             }
             .frame(width: destination.width, height: destination.height, alignment: .topLeading)
             .clipped()
