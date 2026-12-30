@@ -67,6 +67,7 @@ import cn.partialy.pm.ui.navigation.MainSecondaryPageNavigator
 import cn.partialy.pm.ui.navigation.PmFragmentTransitionSpec
 import cn.partialy.pm.ui.navigation.PmSecondaryPageHost
 import cn.partialy.pm.ui.navigation.isTabletSecondaryDrawerMode
+import cn.partialy.pm.ui.widget.PmFloatingBottomNavView
 import cn.partialy.pm.ui.home.MainBottomChromeController
 import cn.partialy.pm.ui.home.MainBottomChromeHost
 import cn.partialy.pm.ui.home.MiniPlayerPageTransition
@@ -295,10 +296,12 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
                 bottomChromeController.setSecondaryMiniPlayerSuppressed(suppressed, animate = true)
             },
             onBeginMiniPlayerTransition = bottomChromeController::beginSecondaryMiniPlayerTransition,
+            onTabletDrawerProgressChanged = { progress ->
+                bottomChromeController.setTabletDrawerProgress(progress)
+            },
         )
         super.onCreate(savedInstanceState)
         setupDrawerBackCallbackIfNeeded()
-        secondaryPageNavigator.restoreInstanceState(savedInstanceState)
 
         // Hilt 字段注入（如 nfcCoordinator）在 super.onCreate 中完成，须在其后读取
         skipFeatureGuideForLaunchAction = intent.getStringExtra(EXTRA_SETTINGS_ACTION) == ACTION_SETTINGS_ANNOUNCEMENTS ||
@@ -320,6 +323,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
         observeThirdPartyAccounts()
         observeSidebarMenu()
         applyInsets()
+        secondaryPageNavigator.restoreInstanceState(savedInstanceState)
 
         refreshMineProfile()
 
@@ -452,9 +456,11 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
     private fun handlePendingDiscover(intent: Intent) {
         if (!intent.getBooleanExtra(EXTRA_OPEN_DISCOVER, false)) return
         intent.removeExtra(EXTRA_OPEN_DISCOVER)
-        if (isDrawerActive) binding.root.close()
-        if (isEmbeddedPlayerOpen()) dismissEmbeddedPlayer(immediate = true)
-        showDiscoverContent()
+        runAfterClosingSecondaryPages {
+            if (isMainDrawerActive()) closeMainDrawer()
+            if (isEmbeddedPlayerOpen()) dismissEmbeddedPlayer(immediate = true)
+            showDiscoverContent()
+        }
     }
 
     private fun handlePendingNavigation(intent: Intent) {
@@ -466,36 +472,38 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
     internal fun applyNavigationRequest(request: MainNavigationRequest) {
         if (request.requestId == lastConsumedNavigationRequestId) return
         lastConsumedNavigationRequestId = request.requestId
-        if (isDrawerActive) binding.root.close()
-        if (isEmbeddedPlayerOpen()) dismissEmbeddedPlayer(immediate = true)
-        when (request.destination) {
-            MainTopLevelDestination.HOME -> {
-                showHomeContent()
-                request.homeTab?.let { selectHomeTab(it, true) }
-            }
-            MainTopLevelDestination.FM -> {
-                showFmContent(animate = true, tab = request.fmTab)
-            }
-            MainTopLevelDestination.ROAM -> {
-                showRoamContent(animate = true, tab = request.roamTab)
-            }
-            MainTopLevelDestination.DISCOVER -> {
-                val tab = if (!request.faqId.isNullOrBlank() || request.faqSheet != null) {
-                    DiscoverNativeFragment.TAB_FAQ
-                } else {
-                    request.discoverTab
+        runAfterClosingSecondaryPages {
+            if (isMainDrawerActive()) closeMainDrawer()
+            if (isEmbeddedPlayerOpen()) dismissEmbeddedPlayer(immediate = true)
+            when (request.destination) {
+                MainTopLevelDestination.HOME -> {
+                    showHomeContent()
+                    request.homeTab?.let { selectHomeTab(it, true) }
                 }
-                val discover = showDiscoverContent(tab = tab)
-                if (discover != null) {
-                    when {
-                        !request.faqId.isNullOrBlank() -> discover.openFaqDetail(request.faqId)
-                        request.faqSheet != null -> discover.openFaqSheet(request.faqSheet)
+                MainTopLevelDestination.FM -> {
+                    showFmContent(animate = true, tab = request.fmTab)
+                }
+                MainTopLevelDestination.ROAM -> {
+                    showRoamContent(animate = true, tab = request.roamTab)
+                }
+                MainTopLevelDestination.DISCOVER -> {
+                    val tab = if (!request.faqId.isNullOrBlank() || request.faqSheet != null) {
+                        DiscoverNativeFragment.TAB_FAQ
+                    } else {
+                        request.discoverTab
+                    }
+                    val discover = showDiscoverContent(tab = tab)
+                    if (discover != null) {
+                        when {
+                            !request.faqId.isNullOrBlank() -> discover.openFaqDetail(request.faqId)
+                            request.faqSheet != null -> discover.openFaqSheet(request.faqSheet)
+                        }
                     }
                 }
-            }
-            MainTopLevelDestination.MINE -> {
-                val mineHost = showMineContent()
-                request.mineTabKey?.let { mineHost?.selectTab(it, true) }
+                MainTopLevelDestination.MINE -> {
+                    val mineHost = showMineContent()
+                    request.mineTabKey?.let { mineHost?.selectTab(it, true) }
+                }
             }
         }
     }
@@ -518,7 +526,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
         transitionSpec: PmFragmentTransitionSpec?,
     ): Boolean {
         if (!::secondaryPageNavigator.isInitialized) return false
-        if (isDrawerActive) binding.root.close()
+        if (isMainDrawerActive()) closeMainDrawer()
         if (::topLevelPageTransition.isInitialized && topLevelPageTransition.isTransitionRunning) {
             topLevelPageTransition.snapTo(currentTopLevelDestination)
         }
@@ -607,7 +615,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
         if (::drawerBackCallback.isInitialized) return
         drawerBackCallback = object : OnBackPressedCallback(false) {
             override fun handleOnBackPressed() {
-                binding.root.close()
+                closeMainDrawer()
             }
         }
         onBackPressedDispatcher.addCallback(this, drawerBackCallback)
@@ -655,52 +663,28 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
     }
 
     private fun setupBottomNavigationBar() {
-        attachClassicBottomNavTab(binding.navHomeContainer) {
-            if (miniPlayerPage?.prepareNavigation() == false) return@attachClassicBottomNavTab
-            val alreadyHome = currentTopLevelDestination == MainTopLevelDestination.HOME
-            showHomeContent(animate = true)
-            selectHomeTab(0, smoothScroll = alreadyHome)
-        }
-        attachClassicBottomNavTab(binding.navSearchContainer) {
-            if (miniPlayerPage?.prepareNavigation() == false) return@attachClassicBottomNavTab
-            showFmContent(animate = true)
-        }
-        attachClassicBottomNavTab(binding.navNoteContainer) {
-            if (miniPlayerPage?.prepareNavigation() == false) return@attachClassicBottomNavTab
-            showDiscoverContent(tab = DiscoverNativeFragment.TAB_FEED)
-        }
-        attachClassicBottomNavTab(binding.navMineContainer) {
-            if (miniPlayerPage?.prepareNavigation() == false) return@attachClassicBottomNavTab
-            showMineContent(animate = true)
-        }
-        val handleFloatingTabSelected: (cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab) -> Unit = { tab ->
-            when (tab) {
-                cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab.HOME -> {
-                    if (miniPlayerPage?.prepareNavigation() != false) {
-                        val alreadyHome = currentTopLevelDestination == MainTopLevelDestination.HOME
-                        showHomeContent(animate = true)
-                        selectHomeTab(0, smoothScroll = alreadyHome)
-                    }
-                }
-                cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab.FM -> {
-                    if (miniPlayerPage?.prepareNavigation() != false) {
-                        showFmContent(animate = true)
-                    }
-                }
-                cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab.DISCOVER -> {
-                    if (miniPlayerPage?.prepareNavigation() != false) {
-                        showDiscoverContent(tab = DiscoverNativeFragment.TAB_FEED)
-                    }
-                }
-                cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab.MINE -> {
-                    if (miniPlayerPage?.prepareNavigation() != false) {
-                        showMineContent(animate = true)
+        val tabSelected: (PmFloatingBottomNavView.Tab) -> Unit = { tab ->
+            if (miniPlayerPage?.prepareNavigation() != false) {
+                runAfterClosingSecondaryPages {
+                    when (tab) {
+                        PmFloatingBottomNavView.Tab.HOME -> {
+                            val alreadyHome = currentTopLevelDestination == MainTopLevelDestination.HOME
+                            showHomeContent()
+                            selectHomeTab(0, smoothScroll = alreadyHome)
+                        }
+                        PmFloatingBottomNavView.Tab.FM -> showFmContent()
+                        PmFloatingBottomNavView.Tab.DISCOVER -> showDiscoverContent(tab = DiscoverNativeFragment.TAB_FEED)
+                        PmFloatingBottomNavView.Tab.MINE -> showMineContent()
                     }
                 }
             }
         }
-        binding.floatingNavView.onTabSelected = handleFloatingTabSelected
-        binding.leftNavRailView.onTabSelected = handleFloatingTabSelected
+        attachClassicBottomNavTab(binding.navHomeContainer) { tabSelected(PmFloatingBottomNavView.Tab.HOME) }
+        attachClassicBottomNavTab(binding.navSearchContainer) { tabSelected(PmFloatingBottomNavView.Tab.FM) }
+        attachClassicBottomNavTab(binding.navNoteContainer) { tabSelected(PmFloatingBottomNavView.Tab.DISCOVER) }
+        attachClassicBottomNavTab(binding.navMineContainer) { tabSelected(PmFloatingBottomNavView.Tab.MINE) }
+        binding.floatingNavView.onTabSelected = tabSelected
+        binding.leftNavRailView.onTabSelected = tabSelected
         binding.floatingNavView.onRoamBackClick = { exitRoamContent(animate = true) }
         binding.leftNavRailView.onRoamBackClick = { exitRoamContent(animate = true) }
         binding.floatingNavView.onToggleMiniPlayer = {
@@ -836,13 +820,30 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
         )
     }
 
+    private fun runAfterClosingSecondaryPages(animate: Boolean = true, action: () -> Unit) {
+        if (!::secondaryPageNavigator.isInitialized || !secondaryPageNavigator.hasPages ||
+            secondaryPageNavigator.clearAll(
+                animated = animate && isTabletSecondaryDrawerMode(),
+                onDeferredApproval = action,
+            )
+        ) {
+            action()
+        } else {
+            val selected = when (currentTopLevelDestination) {
+                MainTopLevelDestination.FM -> R.id.navSearchContainer
+                MainTopLevelDestination.DISCOVER -> R.id.navNoteContainer
+                MainTopLevelDestination.MINE -> R.id.navMineContainer
+                MainTopLevelDestination.HOME, MainTopLevelDestination.ROAM -> R.id.navHomeContainer
+            }
+            if (currentTopLevelDestination != MainTopLevelDestination.ROAM) selectBottomNavigation(selected)
+        }
+    }
+
     private fun showFmContent(
         animate: Boolean = true,
         tab: Int? = null,
     ): cn.partialy.pm.ui.home.fm.FmHostFragment? {
-        if (::secondaryPageNavigator.isInitialized && secondaryPageNavigator.hasPages) {
-            secondaryPageNavigator.clearAll(animated = animate && isTabletSecondaryDrawerMode())
-        }
+        if (binding.tabletMorphDrawerOverlay.isDrawerActive) binding.tabletMorphDrawerOverlay.close()
         val changed = currentTopLevelDestination != MainTopLevelDestination.FM
         if (changed) cn.partialy.pm.ui.insets.PmImeActions.hide(this, clearFocus = true)
         currentTopLevelDestination = MainTopLevelDestination.FM
@@ -876,9 +877,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
         animate: Boolean = true,
         tab: Int? = null,
     ): cn.partialy.pm.ui.roam.RoamHostFragment? {
-        if (::secondaryPageNavigator.isInitialized && secondaryPageNavigator.hasPages) {
-            secondaryPageNavigator.clearAll(animated = animate && isTabletSecondaryDrawerMode())
-        }
+        if (binding.tabletMorphDrawerOverlay.isDrawerActive) binding.tabletMorphDrawerOverlay.close()
         val changed = currentTopLevelDestination != MainTopLevelDestination.ROAM
         if (changed) {
             lastNonRoamDestination = MainTopLevelDestination.nextLastNonRoam(
@@ -911,12 +910,14 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
 
     internal fun exitRoamContent(animate: Boolean = true) {
         if (currentTopLevelDestination != MainTopLevelDestination.ROAM) return
-        if (::roamBackCallback.isInitialized) roamBackCallback.isEnabled = false
-        when (lastNonRoamDestination) {
-            MainTopLevelDestination.FM -> showFmContent(animate = animate)
-            MainTopLevelDestination.DISCOVER -> showDiscoverContent(animate = animate)
-            MainTopLevelDestination.MINE -> showMineContent(animate = animate)
-            else -> showHomeContent(animate = animate)
+        runAfterClosingSecondaryPages(animate) {
+            if (::roamBackCallback.isInitialized) roamBackCallback.isEnabled = false
+            when (lastNonRoamDestination) {
+                MainTopLevelDestination.FM -> showFmContent(animate = animate)
+                MainTopLevelDestination.DISCOVER -> showDiscoverContent(animate = animate)
+                MainTopLevelDestination.MINE -> showMineContent(animate = animate)
+                else -> showHomeContent(animate = animate)
+            }
         }
     }
 
@@ -927,9 +928,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
     }
 
     private fun showHomeContent(animate: Boolean = true) {
-        if (::secondaryPageNavigator.isInitialized && secondaryPageNavigator.hasPages) {
-            secondaryPageNavigator.clearAll(animated = animate && isTabletSecondaryDrawerMode())
-        }
+        if (binding.tabletMorphDrawerOverlay.isDrawerActive) binding.tabletMorphDrawerOverlay.close()
         val changed = currentTopLevelDestination != MainTopLevelDestination.HOME
         if (changed) cn.partialy.pm.ui.insets.PmImeActions.hide(this, clearFocus = true)
         currentTopLevelDestination = MainTopLevelDestination.HOME
@@ -941,7 +940,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
     }
 
     internal fun closeDiscoverContent() {
-        if (isDiscoverContentActive()) showHomeContent(animate = true)
+        if (isDiscoverContentActive()) runAfterClosingSecondaryPages { showHomeContent() }
     }
 
     /**
@@ -958,9 +957,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
     }
 
     private fun showMineContent(animate: Boolean = true): MinePageHost? {
-        if (::secondaryPageNavigator.isInitialized && secondaryPageNavigator.hasPages) {
-            secondaryPageNavigator.clearAll(animated = animate && isTabletSecondaryDrawerMode())
-        }
+        if (binding.tabletMorphDrawerOverlay.isDrawerActive) binding.tabletMorphDrawerOverlay.close()
         val changed = currentTopLevelDestination != MainTopLevelDestination.MINE
         if (changed) cn.partialy.pm.ui.insets.PmImeActions.hide(this, clearFocus = true)
         currentTopLevelDestination = MainTopLevelDestination.MINE
@@ -994,9 +991,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
         animate: Boolean = true,
         tab: Int? = null,
     ): DiscoverNativeFragment? {
-        if (::secondaryPageNavigator.isInitialized && secondaryPageNavigator.hasPages) {
-            secondaryPageNavigator.clearAll(animated = animate && isTabletSecondaryDrawerMode())
-        }
+        if (binding.tabletMorphDrawerOverlay.isDrawerActive) binding.tabletMorphDrawerOverlay.close()
         val changed = currentTopLevelDestination != MainTopLevelDestination.DISCOVER
         if (changed) cn.partialy.pm.ui.insets.PmImeActions.hide(this, clearFocus = true)
         currentTopLevelDestination = MainTopLevelDestination.DISCOVER
@@ -1344,6 +1339,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
         if (::secondaryPageNavigator.isInitialized) secondaryPageNavigator.release()
         topLevelPageTransition.release()
         bottomChromeController.release()
+        binding.tabletMorphDrawerOverlay.release()
         drawerDynamicMenusController?.destroy()
         drawerDynamicMenusController = null
         drawerQuickActions?.destroy()
@@ -1356,20 +1352,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
     }
 
     private fun setupMainDrawer() {
-        binding.root.canSwipeOpen = {
-            !hasSecondaryPages &&
-                (currentTopLevelDestination == MainTopLevelDestination.HOME || isMineContentActive())
-        }
-        binding.root.canSwipeOpenFromContent = { x, y ->
-            if (hasSecondaryPages || !isMineContentActive() ||
-                bottomChromeController.isTouchingBottomChrome(x, y)
-            ) false
-            else {
-                val mine = supportFragmentManager.findFragmentById(R.id.mineContainer) as? MinePageHost
-                mine?.canSwipeOpenDrawerAt(x, y) == true
-            }
-        }
-        binding.root.onDrawerActiveChanged = { active ->
+        val handleDrawerActiveChanged: (Boolean) -> Unit = { active ->
             isDrawerActive = active
             drawerBackCallback.isEnabled = active
             if (active) {
@@ -1378,6 +1361,29 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
             } else if (isMineContentActive()) {
                 val mine = supportFragmentManager.findFragmentById(R.id.mineContainer) as? MinePageHost
                 mine?.restoreSystemBarStyleForCurrentHeader()
+            }
+        }
+        binding.root.canSwipeOpen = {
+            !isTabletSecondaryDrawerMode() &&
+                !hasSecondaryPages &&
+                (currentTopLevelDestination == MainTopLevelDestination.HOME || isMineContentActive())
+        }
+        binding.root.canSwipeOpenFromContent = { x, y ->
+            if (isTabletSecondaryDrawerMode() || hasSecondaryPages || !isMineContentActive() ||
+                bottomChromeController.isTouchingBottomChrome(x, y)
+            ) false
+            else {
+                val mine = supportFragmentManager.findFragmentById(R.id.mineContainer) as? MinePageHost
+                mine?.canSwipeOpenDrawerAt(x, y) == true
+            }
+        }
+        binding.root.onDrawerActiveChanged = handleDrawerActiveChanged
+        binding.tabletMorphDrawerOverlay.apply {
+            bindBackdropSource(binding.mainContentBackdrop)
+            bindScrimView(binding.tabletMorphDrawerScrim)
+            onDrawerActiveChanged = handleDrawerActiveChanged
+            onProgressChanged = { progress, occupiedRightWidthPx ->
+                bottomChromeController.setTabletSidebarMorphProgress(progress, occupiedRightWidthPx)
             }
         }
         ensureDrawerContentInflated()
@@ -1435,16 +1441,16 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
         inflated.drawerLanLinkRow.setOnClickListener {
             runDrawerAction { LanLinkActivity.start(this) }
         }
-        drawerQuickActions = DrawerQuickActions(this, binding.root::closeImmediately).apply {
+        drawerQuickActions = DrawerQuickActions(this, ::closeMainDrawerImmediately).apply {
             bind(inflated)
         }
         drawerDynamicMenusController = DrawerDynamicMenusController(
             activity = this,
             binding = inflated,
             repository = sidebarMenuRepository,
-            closeDrawerImmediately = binding.root::closeImmediately,
+            closeDrawerImmediately = ::closeMainDrawerImmediately,
             openScan = ::startDrawerQrScan,
-            openDiscover = { showDiscoverContent() },
+            openDiscover = { runAfterClosingSecondaryPages { showDiscoverContent() } },
         ).apply {
             render(sidebarMenuRepository.state.value)
             renderImEntry(
@@ -1693,13 +1699,42 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
         frag?.refreshAccountHeader()
     }
 
-    fun openMainDrawer() = binding.root.open()
+    fun openMainDrawer(anchorView: View? = null) {
+        if (isTabletSecondaryDrawerMode()) {
+            runAfterClosingSecondaryPages {
+                binding.tabletMorphDrawerOverlay.open(anchorView, ensureDrawerContentInflated())
+            }
+        } else {
+            val drawerBinding = ensureDrawerContentInflated()
+            binding.tabletMorphDrawerOverlay.detachDrawerContentTo(binding.mainDrawerPanel, drawerBinding)
+            binding.root.open()
+        }
+    }
 
-    internal fun isMainDrawerActive(): Boolean = binding.root.isDrawerActive
+    private fun closeMainDrawer() {
+        if (binding.tabletMorphDrawerOverlay.isDrawerActive) {
+            binding.tabletMorphDrawerOverlay.close()
+        }
+        if (binding.root.isDrawerActive) {
+            binding.root.close()
+        }
+    }
+
+    private fun closeMainDrawerImmediately() {
+        if (binding.tabletMorphDrawerOverlay.isDrawerActive) {
+            binding.tabletMorphDrawerOverlay.closeImmediately()
+        }
+        if (binding.root.isDrawerActive) {
+            binding.root.closeImmediately()
+        }
+    }
+
+    internal fun isMainDrawerActive(): Boolean =
+        binding.tabletMorphDrawerOverlay.isDrawerActive || binding.root.isDrawerActive
 
     private fun runDrawerAction(action: () -> Unit) {
         if (isFinishing || isDestroyed || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
-        binding.root.closeImmediately()
+        closeMainDrawerImmediately()
         action()
     }
 
@@ -1720,6 +1755,12 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
                 bottomChromeController.updateSystemSafeInsets(safeLeft, insets.bottom)
                 bottomChromeController.sync(isDiscoverActive = isDiscoverContentActive())
                 binding.mainDrawerPanel.updatePadding(
+                    top = safeTop,
+                    right = safeRight,
+                    bottom = insets.bottom,
+                )
+                binding.tabletMorphDrawerOverlay.updateSystemSafeInsets(
+                    left = safeLeft,
                     top = safeTop,
                     right = safeRight,
                     bottom = insets.bottom,
@@ -1822,13 +1863,15 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
     internal fun openRoamFromHome() {
         if (currentTopLevelDestination == MainTopLevelDestination.ROAM) return
         if (miniPlayerPage?.prepareNavigation() == false) return
-        showRoamContent(animate = true)
+        runAfterClosingSecondaryPages { showRoamContent() }
     }
 
     /** 从首页功能卡进入共享音乐空间。 */
     fun openHomeCloudTab() {
-        showHomeContent()
-        selectHomeTab(HomeRefreshedFragment.TAB_CLOUD, true)
+        runAfterClosingSecondaryPages {
+            showHomeContent()
+            selectHomeTab(HomeRefreshedFragment.TAB_CLOUD, true)
+        }
     }
 
     companion object {
@@ -1848,9 +1891,9 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
 
         fun openDiscover(activity: Activity) {
             if (activity is MainActivity) {
-                if (activity.isDrawerActive) activity.binding.root.close()
+                if (activity.isMainDrawerActive()) activity.closeMainDrawer()
                 if (activity.isEmbeddedPlayerOpen()) activity.dismissEmbeddedPlayer(immediate = true)
-                activity.showDiscoverContent()
+                activity.runAfterClosingSecondaryPages { activity.showDiscoverContent() }
                 return
             }
             activity.startActivity(Intent(activity, MainActivity::class.java).apply {

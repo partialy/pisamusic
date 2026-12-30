@@ -35,6 +35,7 @@ import cn.partialy.pm.ui.mine.MinePlaylistCoverResolver
 import cn.partialy.pm.ui.navigation.ARG_HOSTED_IN_MAIN_SECONDARY
 import cn.partialy.pm.ui.navigation.PmSecondaryPageFragment
 import cn.partialy.pm.ui.navigation.findSecondaryPageHost
+import cn.partialy.pm.ui.navigation.shouldApplySecondarySystemBarAppearance
 import cn.partialy.pm.ui.playlistdetail.PlaylistCoverRequestBinder
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Job
@@ -173,6 +174,7 @@ internal class PlaylistEditFragment : Fragment(), PmSecondaryPageFragment {
     }
 
     private fun applyWindowAppearance() {
+        if (!shouldApplySecondarySystemBarAppearance(secondaryHost)) return
         val page = pageBinding ?: return
         val host = activity as? BaseActivity ?: return
         if (host.isEmbeddedPlayerOpen()) return
@@ -195,25 +197,27 @@ internal class PlaylistEditFragment : Fragment(), PmSecondaryPageFragment {
     }
 
     private fun requestLeave() {
-        if (pageBinding == null) return
-        val state = viewModel.state.value
-        if (state.saved) {
+        val leave = {
+            if (!viewModel.state.value.saved) viewModel.discard()
             closePage()
-            return
         }
-        if (state.busy || state.saving || state.loading) return
-        if (!state.hasChanges) {
-            viewModel.discard()
-            closePage()
-        } else if (discardDialog?.isShowing != true) {
+        if (!interceptSecondaryStackDismiss(leave)) leave()
+    }
+
+    override fun interceptSecondaryStackDismiss(onApproved: () -> Unit): Boolean {
+        if (pageBinding == null) return true
+        val state = viewModel.state.value
+        if (state.saved) return false
+        if (state.busy || state.saving || state.loading) return true
+        if (!state.hasChanges) return false
+        if (discardDialog?.isShowing != true) {
             discardDialog = PmMinimalDialog.Builder(requireActivity())
                 .setMessage(getString(R.string.playlist_edit_discard))
                 .setCancelButton(getString(R.string.cancel))
-                .setConfirmButton(getString(R.string.playlist_edit_discard_confirm)) {
-                    viewModel.discard()
-                    closePage()
-                }.show()
+                .setConfirmButton(getString(R.string.playlist_edit_discard_confirm), action = onApproved)
+                .show()
         }
+        return true
     }
 
     private fun showCoverActions() {

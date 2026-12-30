@@ -38,6 +38,8 @@ import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.navigation.ARG_HOSTED_IN_MAIN_SECONDARY
 import cn.partialy.pm.ui.navigation.PmSecondaryPageFragment
 import cn.partialy.pm.ui.navigation.findSecondaryPageHost
+import cn.partialy.pm.ui.navigation.resolveSecondaryListBottomPadding
+import cn.partialy.pm.ui.navigation.shouldApplySecondarySystemBarAppearance
 import cn.partialy.pm.ui.widget.observeSongListPlaybackState
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
 import cn.partialy.pm.ui.search.configureSongSearchPlayAll
@@ -152,6 +154,7 @@ class CloudMusicSearchFragment : Fragment(), PmSecondaryPageFragment {
     }
 
     private fun applySystemBarAppearance() {
+        if (!shouldApplySecondarySystemBarAppearance(secondaryHost)) return
         val root = _binding?.root ?: return
         if (hostActivity.isEmbeddedPlayerOpen()) return
         val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
@@ -354,7 +357,10 @@ class CloudMusicSearchFragment : Fragment(), PmSecondaryPageFragment {
         val miniHeight = resources.getDimensionPixelSize(R.dimen.home_mini_player_height)
         val miniBottomBase = resources.getDimensionPixelSize(R.dimen.home_mini_player_bottom_margin)
         val resolved = if (secondaryHost != null) {
-            maxOf(systemBottomInset + miniHeight + miniBottomBase, sharedBottomInset)
+            requireContext().resolveSecondaryListBottomPadding(
+                sharedBottomInset,
+                systemBottomInset + miniHeight + miniBottomBase,
+            )
         } else {
             systemBottomInset + miniHeight + miniBottomBase + steadyExtraImePx
         }

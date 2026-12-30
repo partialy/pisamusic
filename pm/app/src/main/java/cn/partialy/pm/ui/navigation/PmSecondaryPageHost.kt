@@ -51,6 +51,9 @@ interface PmSecondaryPageFragment {
     /** 返回键回调；消费返回 true，否则由宿主执行 pop / finish。 */
     fun onSecondaryBackPressed(): Boolean = false
 
+    /** 拦截外部关闭整个页面栈的操作。返回 true 时由页面在确认后调用 [onApproved]。 */
+    fun interceptSecondaryStackDismiss(onApproved: () -> Unit): Boolean = false
+
     /** 前后台切换通知，避免处于栈底/退场中的页面覆盖当前状态栏外观。 */
     fun onSecondaryPageForegroundChanged(isForeground: Boolean) {}
 }
@@ -71,12 +74,31 @@ fun Context.isTabletSecondaryDrawerMode(): Boolean =
 /**
  * 判定当前 Context 是否应直接入栈 [cn.partialy.pm.activity.MainActivity] 的二级 Fragment 容器：
  * - 非抽屉布局（手机/竖屏）默认允许；
- * - 大屏横屏抽屉布局下，仅当入口显式声明 [allowInTabletDrawer] 或抽屉已打开（支持栈内继续深跳）时允许；
+ * - 大屏横屏抽屉布局下，默认允许。入口可传 [allowInTabletDrawer] = false 避免从根页打开抽屉，已打开时仍支持栈内继续跳转；
  * - 内嵌全屏播放器展开时统一回退独立薄壳 Activity。
  */
-fun Context.canUseMainSecondaryFragment(allowInTabletDrawer: Boolean = false): Boolean {
+fun Context.canUseMainSecondaryFragment(allowInTabletDrawer: Boolean = true): Boolean {
     val host = findSecondaryPageHost() ?: return false
     if ((host as? cn.partialy.pm.activity.base.BaseActivity)?.isEmbeddedPlayerOpen() == true) return false
     if (!isTabletSecondaryDrawerMode()) return true
     return allowInTabletDrawer || host.hasSecondaryPages
+}
+
+/**
+ * 大屏横屏右侧抽屉托管时不覆盖宿主全局状态栏/导航栏图标色，避免影响左侧主屏外观。
+ */
+fun Fragment.shouldApplySecondarySystemBarAppearance(host: PmSecondaryPageHost?): Boolean =
+    host == null || context?.isTabletSecondaryDrawerMode() == false
+
+/**
+ * 解析二级页在宿主内的最终底部内容留白：
+ * 大屏横屏抽屉外壳已经避让重叠的底栏，列表直接采用宿主的系统栏和输入法留白。
+ */
+fun Context.resolveSecondaryListBottomPadding(
+    sharedBottomInsetPx: Int,
+    fallbackBottomPx: Int,
+): Int = if (isTabletSecondaryDrawerMode() && sharedBottomInsetPx > 0) {
+    sharedBottomInsetPx
+} else {
+    maxOf(sharedBottomInsetPx, fallbackBottomPx)
 }

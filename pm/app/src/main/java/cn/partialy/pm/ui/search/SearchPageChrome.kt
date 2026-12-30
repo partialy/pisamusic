@@ -13,6 +13,7 @@ import cn.partialy.pm.ui.insets.PmImeBindingHandle
 import cn.partialy.pm.ui.insets.PmImePaddingMode
 import cn.partialy.pm.ui.insets.PmImeWindowMode
 import cn.partialy.pm.ui.insets.bindImeInsets
+import cn.partialy.pm.ui.navigation.resolveSecondaryListBottomPadding
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -199,7 +200,10 @@ internal class SearchPageChrome(
         val miniHeightPx = resources.getDimensionPixelSize(R.dimen.home_mini_player_height)
         val miniBottomBase = resources.getDimensionPixelSize(R.dimen.home_mini_player_bottom_margin)
         listBottomPaddingPx = if (useSharedMiniPlayer) {
-            maxOf(systemBottomInsetPx + miniHeightPx + miniBottomBase, sharedBottomInsetPx)
+            binding.root.context.resolveSecondaryListBottomPadding(
+                sharedBottomInsetPx,
+                systemBottomInsetPx + miniHeightPx + miniBottomBase,
+            )
         } else {
             systemBottomInsetPx + miniHeightPx + miniBottomBase + steadyExtraImePx
         }

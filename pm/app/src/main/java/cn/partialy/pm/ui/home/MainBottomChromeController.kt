@@ -70,6 +70,13 @@ internal class MainBottomChromeController(
     private var secondaryImeLiftPx: Float = 0f
     private var secondaryImeSteadyExtraPx: Int = 0
     private var savedMiniExpandedBeforeSecondary: Boolean? = null
+    private var tabletDrawerProgress: Float = 0f
+    private var tabletChromeStageWidthPx = 0
+    private var tabletDrawerWidthPx = 0
+    private var tabletChromeMinShiftX = 0f
+    private var tabletDrawerFullShiftX = 0f
+    private var tabletSidebarMorphProgress: Float = 0f
+    private var tabletSidebarMorphOccupiedWidthPx: Int = 0
 
     var onRoamBackClick: (() -> Unit)? = null
     val isRoamActive: Boolean get() = roamMorphProgress > 0.001f
@@ -87,14 +94,23 @@ internal class MainBottomChromeController(
     fun isLeftRailModeActive(): Boolean = activeLeftRailMode
 
     private val stageLayoutListener = View.OnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
-        if (activeLeftRailMode && (right - left) != (oldRight - oldLeft)) {
-            updateLeftRailMiniPlayerMaxWidth()
+        if ((right - left) != (oldRight - oldLeft)) {
+            if (activeLeftRailMode) {
+                updateLeftRailMiniPlayerMaxWidth()
+            }
+            refreshTabletDrawerChromeGeometry()
+            publishBottomContentInset()
         }
     }
 
     private val miniCardLayoutListener = View.OnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
-        if (activeLeftRailMode && ((right - left) != (oldRight - oldLeft) || (bottom - top) != (oldBottom - oldTop))) {
+        val widthChanged = (right - left) != (oldRight - oldLeft)
+        if (activeLeftRailMode && (widthChanged || (bottom - top) != (oldBottom - oldTop))) {
             applyLeftRailExpandProgress(expandProgress, pulse = 0f, skipCardTransform = false)
+        }
+        if (widthChanged || left != oldLeft) {
+            refreshTabletDrawerChromeGeometry()
+            publishBottomContentInset()
         }
     }
 
@@ -105,8 +121,9 @@ internal class MainBottomChromeController(
         }
     }
 
-    private val floatingNavLayoutListener = View.OnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
-        if (bottom - top != oldBottom - oldTop) {
+    private val floatingNavLayoutListener = View.OnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+        if (left != oldLeft || right != oldRight || (bottom - top) != (oldBottom - oldTop)) {
+            refreshTabletDrawerChromeGeometry()
             publishBottomContentInset()
         }
     }
@@ -157,6 +174,80 @@ internal class MainBottomChromeController(
     fun updateSystemSafeInsets(leftPx: Int, bottomPx: Int) {
         latestSafeLeftPx = leftPx.coerceAtLeast(0)
         latestNavBarInsetBottomPx = bottomPx.coerceAtLeast(0)
+        refreshTabletDrawerChromeGeometry()
+        publishBottomContentInset()
+    }
+
+    /** 驱动大屏右侧 Fragment 抽屉展开/收回/跟手拖拽时底部悬浮栏与居中迷你播放器同步左移避让。 */
+    fun setTabletDrawerProgress(progress: Float) {
+        val clamped = progress.coerceIn(0f, 1f)
+        if (kotlin.math.abs(clamped - tabletDrawerProgress) < 0.0001f) return
+        tabletDrawerProgress = clamped
+        applyTabletDrawerChromeShift(refreshBackdrop = false)
+    }
+
+    /** 驱动大屏右上角形变侧栏展开/收回时底部悬浮栏与居中迷你播放器同步左移避让。 */
+    fun setTabletSidebarMorphProgress(progress: Float, occupiedRightWidthPx: Int) {
+        val clamped = progress.coerceIn(0f, 1f)
+        val safeOccupied = occupiedRightWidthPx.coerceAtLeast(0)
+        if (kotlin.math.abs(clamped - tabletSidebarMorphProgress) < 0.0001f &&
+            safeOccupied == tabletSidebarMorphOccupiedWidthPx
+        ) {
+            return
+        }
+        tabletSidebarMorphProgress = clamped
+        tabletSidebarMorphOccupiedWidthPx = safeOccupied
+        applyTabletDrawerChromeShift()
+    }
+
+    private fun refreshTabletDrawerChromeGeometry() {
+        tabletChromeStageWidthPx = if (binding.root.context.isTabletSecondaryDrawerMode()) {
+            binding.mainDrawerPage.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
+        } else {
+            0
+        }
+        val stageW = tabletChromeStageWidthPx
+        tabletDrawerWidthPx = if (stageW > 0) PmAdaptiveMetrics.computeActivityDrawerWidthPx(stageW, density) else 0
+        if (stageW <= 0 || activeLeftRailMode) {
+            tabletChromeMinShiftX = 0f
+            tabletDrawerFullShiftX = 0f
+        } else {
+            val maxChromeW = minOf(stageW, resources.getDimensionPixelSize(R.dimen.pm_bottom_chrome_max_width))
+            val mini = binding.homeMiniPlayer.root
+            val miniLeft = if (mini.width > 0) mini.left else (stageW - maxChromeW) / 2
+            val nav = binding.floatingNavView
+            val navLeft = if (activeStyle.isFloating && nav.width > 0) nav.left + dp(14) else miniLeft
+            tabletChromeMinShiftX = (latestSafeLeftPx + dp(12) - minOf(miniLeft, navLeft)).toFloat().coerceAtMost(0f)
+            tabletDrawerFullShiftX = computeRightPanelChromeShiftXPx(tabletDrawerWidthPx)
+        }
+        applyTabletDrawerChromeShift()
+    }
+
+    private fun computeRightPanelChromeShiftXPx(occupiedRightWidthPx: Int): Float {
+        if (tabletChromeStageWidthPx <= 0 || occupiedRightWidthPx <= 0 || activeLeftRailMode) return 0f
+        val leftSafe = latestSafeLeftPx + dp(12)
+        val rightBound = tabletChromeStageWidthPx - occupiedRightWidthPx - dp(12)
+        val idealShiftX = (leftSafe + rightBound - tabletChromeStageWidthPx) * 0.5f
+        return idealShiftX.coerceIn(tabletChromeMinShiftX, 0f)
+    }
+
+    private fun applyTabletDrawerChromeShift(refreshBackdrop: Boolean = true) {
+        val secondaryShiftX = tabletDrawerFullShiftX * tabletDrawerProgress
+        val sidebarShiftX = if (tabletSidebarMorphProgress > 0f) {
+            computeRightPanelChromeShiftXPx(tabletSidebarMorphOccupiedWidthPx) * tabletSidebarMorphProgress
+        } else {
+            0f
+        }
+        val shiftX = minOf(secondaryShiftX, sidebarShiftX)
+        val floatingTargetX = if (activeStyle.isFloating && !activeLeftRailMode) shiftX else 0f
+        val miniTargetX = if (!activeLeftRailMode) shiftX else 0f
+        val nav = binding.floatingNavView
+        val mini = binding.homeMiniPlayer.miniPlayerCard
+        if (nav.translationX == floatingTargetX && mini.translationX == miniTargetX) return
+        nav.translationX = floatingTargetX
+        mini.translationX = miniTargetX
+        // 二级抽屉的转场帧随后会统一刷新磨砂。
+        if (refreshBackdrop) notifyBottomChromeBackdropChanged()
     }
 
     fun sync(isDiscoverActive: Boolean, force: Boolean = true) {
@@ -218,6 +309,7 @@ internal class MainBottomChromeController(
             }
         }
 
+        refreshTabletDrawerChromeGeometry()
         publishBottomContentInset()
         if (roamMorphProgress > 0.001f) {
             setRoamMorphProgress(roamMorphProgress)
@@ -1353,16 +1445,65 @@ internal class MainBottomChromeController(
             }
         }
         _bottomContentInsetFlow.value = bottomInset
-        val tabletDrawerMode = binding.root.context.isTabletSecondaryDrawerMode()
-        _secondaryBottomContentInsetFlow.value = if (tabletDrawerMode) {
-            if (activeLeftRailMode) {
-                latestNavBarInsetBottomPx + secondaryImeSteadyExtraPx + dp(24)
-            } else {
-                maxOf(bottomInset, miniHeight + dp(16) + latestNavBarInsetBottomPx) + secondaryImeSteadyExtraPx
-            }
+        if (tabletChromeStageWidthPx > 0) {
+            // 抽屉外壳缩短内容高度，列表和固定操作栏共享同一片可用区域。
+            binding.secondaryDrawerHost.setBottomChromeOverlap(resolveTabletDrawerChromeOverlap(bottomInset, miniHeight))
+            _secondaryBottomContentInsetFlow.value = latestNavBarInsetBottomPx + secondaryImeSteadyExtraPx + dp(24)
         } else {
-            miniHeight + dp(16) + latestNavBarInsetBottomPx + secondaryImeSteadyExtraPx + dp(12)
+            binding.secondaryDrawerHost.setBottomChromeOverlap(0)
+            _secondaryBottomContentInsetFlow.value = miniHeight + dp(16) + latestNavBarInsetBottomPx +
+                secondaryImeSteadyExtraPx + dp(12)
         }
+    }
+
+    private fun resolveTabletDrawerChromeOverlap(bottomInset: Int, miniHeight: Int): Int {
+        val stageW = tabletChromeStageWidthPx
+        val drawerLeft = stageW - tabletDrawerWidthPx
+        val mini = binding.homeMiniPlayer.root
+        val maxChromeW = minOf(stageW, resources.getDimensionPixelSize(R.dimen.pm_bottom_chrome_max_width))
+        val miniRight = if (mini.width > 0) {
+            mini.right
+        } else if (activeLeftRailMode) {
+            latestSafeLeftPx + dp(24) + computeLeftRailMiniPlayerMaxWidthPx()
+        } else {
+            (stageW + maxChromeW) / 2
+        }
+        val navRight: Float
+        val navHeight: Int
+        val miniTopFromBottom: Int
+        var reservedBottom = latestNavBarInsetBottomPx
+        when {
+            activeLeftRailMode -> {
+                navRight = 0f
+                navHeight = 0
+                miniTopFromBottom = latestNavBarInsetBottomPx + dp(14) + miniHeight
+            }
+            activeStyle.isFloating -> {
+                val nav = binding.floatingNavView
+                navRight = (if (nav.width > 0) nav.right - dp(14) else (stageW + maxChromeW) / 2) +
+                    tabletDrawerFullShiftX
+                val bottomMargin = (latestNavBarInsetBottomPx - dp(4)).coerceAtLeast(0)
+                navHeight = bottomMargin + maxOf(nav.height, nav.visualIslandHeightPx() + dp(24))
+                miniTopFromBottom = navHeight + miniHeight
+            }
+            else -> {
+                navRight = stageW.toFloat()
+                val barHeight = binding.navigationBar.height.takeIf { it > 0 } ?: (bottomInset - dp(44))
+                // 经典底栏已经把抽屉所在的内容容器推到它上方。
+                reservedBottom += barHeight
+                navHeight = barHeight + ceil(binding.bottomNavGlassView.effectiveFeatherHeightPx).toInt()
+                miniTopFromBottom = barHeight + miniHeight - classicMiniOverlapPx.roundToInt()
+            }
+        }
+        val gapPx = dp(6)
+        return maxOf(
+            PmAdaptiveMetrics.computeDrawerBottomOverlapPx(
+                drawerLeft, navRight, navHeight, reservedBottom, gapPx,
+            ),
+            PmAdaptiveMetrics.computeDrawerBottomOverlapPx(
+                drawerLeft, miniRight + tabletDrawerFullShiftX, miniTopFromBottom, reservedBottom, gapPx,
+            ),
+        )
     }
 
     private fun updateBottomNavGlassBounds() {

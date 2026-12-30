@@ -11,6 +11,7 @@ import cn.partialy.pm.ui.insets.PmImeActions
 import cn.partialy.pm.ui.navigation.ARG_HOSTED_IN_MAIN_SECONDARY
 import cn.partialy.pm.ui.navigation.PmSecondaryPageFragment
 import cn.partialy.pm.ui.navigation.findSecondaryPageHost
+import cn.partialy.pm.ui.navigation.shouldApplySecondarySystemBarAppearance
 
 internal abstract class PmBatchPageFragment : Fragment(), PmSecondaryPageFragment {
     private var pageBinding: LayoutPmBatchSelectionBinding? = null
@@ -66,6 +67,7 @@ internal abstract class PmBatchPageFragment : Fragment(), PmSecondaryPageFragmen
     }
 
     private fun applyWindowAppearance() {
+        if (!shouldApplySecondarySystemBarAppearance(secondaryHost)) return
         val host = activity as? BaseActivity ?: return
         if (!host.isEmbeddedPlayerOpen()) controller?.applyWindowAppearance(host)
     }

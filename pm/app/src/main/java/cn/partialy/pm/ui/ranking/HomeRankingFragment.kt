@@ -20,9 +20,10 @@ import androidx.recyclerview.widget.LinearSmoothScroller
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.ArtistAlbumDetailActivity
-import cn.partialy.pm.activity.RankingDetailActivity
-import cn.partialy.pm.activity.RankingNewAlbumsActivity
-import cn.partialy.pm.activity.RankingWyArtistActivity
+import cn.partialy.pm.ui.navigation.findSecondaryPageHost
+import cn.partialy.pm.ui.ranking.fragment.RankingDetailFragment
+import cn.partialy.pm.ui.ranking.fragment.RankingNewAlbumsFragment
+import cn.partialy.pm.ui.ranking.fragment.RankingWyArtistFragment
 import cn.partialy.pm.databinding.FragmentHomeRankingBinding
 import cn.partialy.pm.model.ArtistAlbum
 import cn.partialy.pm.model.ArtistAlbumKey
@@ -340,7 +341,12 @@ class HomeRankingFragment : Fragment(), HomeRefreshedAppearanceObserver {
             onWyArtistEntryClick = ::openWyArtistDetail,
             onWyNewSongsEntryClick = ::openWyNewSongsDetail,
             onWyAlbumClick = ::openWyAlbumDetail,
-            onOpenAllWyAlbums = { RankingNewAlbumsActivity.start(requireActivity()) },
+            onOpenAllWyAlbums = {
+                requireActivity().findSecondaryPageHost()?.pushSecondaryPage(
+                    RankingNewAlbumsFragment(),
+                    RankingNewAlbumsFragment.ROUTE_TAG,
+                )
+            },
         )
 
         val gridLm = GridLayoutManager(requireContext(), 3).apply {
@@ -562,11 +568,23 @@ class HomeRankingFragment : Fragment(), HomeRefreshedAppearanceObserver {
     }
 
     private fun openChartDetail(item: RankingSummaryItem) {
-        RankingDetailActivity.start(requireActivity(), item)
+        val page = RankingDetailFragment().apply {
+            arguments = RankingDetailFragment.newArguments(item)
+        }
+        requireActivity().findSecondaryPageHost()?.pushSecondaryPage(
+            page,
+            RankingDetailFragment.ROUTE_TAG,
+        )
     }
 
     private fun openWyNewSongsDetail() {
-        RankingDetailActivity.startWyNewSongs(requireActivity())
+        val page = RankingDetailFragment().apply {
+            arguments = RankingDetailFragment.newWyNewSongsArguments(requireContext())
+        }
+        requireActivity().findSecondaryPageHost()?.pushSecondaryPage(
+            page,
+            RankingDetailFragment.ROUTE_TAG_WY_NEW_SONGS,
+        )
     }
 
     private fun playChartTopTracks(item: RankingSummaryItem) {
@@ -647,9 +665,14 @@ class HomeRankingFragment : Fragment(), HomeRefreshedAppearanceObserver {
     }
 
     private fun openWyArtistDetail() {
-        RankingWyArtistActivity.start(
-            context = requireActivity(),
-            updateText = viewModel.hubData.value?.wyArtistUpdateText.orEmpty(),
+        val page = RankingWyArtistFragment().apply {
+            arguments = RankingWyArtistFragment.newArguments(
+                viewModel.hubData.value?.wyArtistUpdateText.orEmpty(),
+            )
+        }
+        requireActivity().findSecondaryPageHost()?.pushSecondaryPage(
+            page,
+            RankingWyArtistFragment.ROUTE_TAG,
         )
     }
 

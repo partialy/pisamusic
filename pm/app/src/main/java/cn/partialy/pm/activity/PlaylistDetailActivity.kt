@@ -78,7 +78,7 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
             publicOnly: Boolean = false,
             transitionSpec: PmFragmentTransitionSpec? = null,
         ) {
-            if (context.canUseMainSecondaryFragment(allowInTabletDrawer = true)) {
+            if (context.canUseMainSecondaryFragment()) {
                 val host = context.findSecondaryPageHost()
                 if (host != null && host.pushSecondaryPage(
                         fragment = KgPlaylistDetailFragment.newInstance(

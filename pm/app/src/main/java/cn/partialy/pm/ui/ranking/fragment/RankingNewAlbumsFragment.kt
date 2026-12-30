@@ -43,6 +43,9 @@ import cn.partialy.pm.ui.navigation.ARG_HOSTED_IN_MAIN_SECONDARY
 import cn.partialy.pm.ui.navigation.PmSecondaryPageFragment
 import cn.partialy.pm.ui.navigation.SecondaryEnterTransitionDeferrer
 import cn.partialy.pm.ui.navigation.findSecondaryPageHost
+import cn.partialy.pm.ui.navigation.resolveSecondaryListBottomPadding
+import cn.partialy.pm.ui.navigation.isTabletSecondaryDrawerMode
+import cn.partialy.pm.ui.navigation.shouldApplySecondarySystemBarAppearance
 import cn.partialy.pm.ui.ranking.RankingNewAlbumsViewModel
 import cn.partialy.pm.ui.ranking.RankingNewAlbumsViewModel.Companion.AREA_ALL
 import cn.partialy.pm.ui.ranking.RankingNewAlbumsViewModel.Companion.AREA_EU
@@ -198,6 +201,7 @@ class RankingNewAlbumsFragment : Fragment(), PmSecondaryPageFragment {
     }
 
     private fun applySystemBarAppearance() {
+        if (!shouldApplySecondarySystemBarAppearance(secondaryHost)) return
         val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
         WindowInsetsControllerCompat(hostActivity.window, binding.root).apply {
@@ -262,7 +266,7 @@ class RankingNewAlbumsFragment : Fragment(), PmSecondaryPageFragment {
         val miniBottomBase = resources.getDimensionPixelSize(R.dimen.home_mini_player_bottom_margin)
         val fallback = systemBottomInsetPx + miniBottomBase + miniHeightPx + dp(16)
         val bottom = if (secondaryHost != null) {
-            maxOf(sharedBottomInsetPx ?: 0, fallback)
+            requireContext().resolveSecondaryListBottomPadding(sharedBottomInsetPx ?: 0, fallback)
         } else {
             fallback + steadyExtraImePx
         }
@@ -371,7 +375,15 @@ class RankingNewAlbumsFragment : Fragment(), PmSecondaryPageFragment {
 
     private fun setupRecyclerView() {
         adapter = AlbumGridAdapter(::openAlbumDetail)
-        spanCount = resolveSpanCount(resources.displayMetrics.widthPixels)
+        val initialWidthPx = if (secondaryHost != null && requireContext().isTabletSecondaryDrawerMode()) {
+            PmAdaptiveMetrics.computeActivityDrawerWidthPx(
+                resources.displayMetrics.widthPixels,
+                resources.displayMetrics.density,
+            )
+        } else {
+            resources.displayMetrics.widthPixels
+        }
+        spanCount = resolveSpanCount(initialWidthPx)
         gridLayoutManager = GridLayoutManager(requireContext(), spanCount)
         spacingDecoration = GridSpacingDecoration(spanCount, dp(10))
 

@@ -97,6 +97,8 @@ import cn.partialy.pm.ui.navigation.PmSecondaryPageFragment
 import cn.partialy.pm.ui.navigation.PmSecondaryPageHost
 import cn.partialy.pm.ui.navigation.SecondaryEnterTransitionDeferrer
 import cn.partialy.pm.ui.navigation.findSecondaryPageHost
+import cn.partialy.pm.ui.navigation.resolveSecondaryListBottomPadding
+import cn.partialy.pm.ui.navigation.shouldApplySecondarySystemBarAppearance
 import cn.partialy.pm.ui.playlistdetail.BatchLongPressGuard
 import cn.partialy.pm.ui.widget.PmAnimatedTextTabs
 import cn.partialy.pm.ui.widget.PmRetainedViewPagerAdapter
@@ -572,6 +574,7 @@ class LocalMusicFragment : Fragment(), PmSecondaryPageFragment {
     }
 
     private fun applySystemBarAppearance() {
+        if (!shouldApplySecondarySystemBarAppearance(secondaryHost)) return
         if (_binding == null) return
         val hostActivity = activity ?: return
         if ((hostActivity as? BaseActivity)?.isEmbeddedPlayerOpen() == true) return
@@ -915,7 +918,7 @@ class LocalMusicFragment : Fragment(), PmSecondaryPageFragment {
         }
         val fallbackListBottom = safeBottom + resources.getDimensionPixelSize(R.dimen.home_mini_player_height)
         val listBottom = if (useSharedMiniPlayer) {
-            maxOf(externalBottomInsetPx, fallbackListBottom)
+            requireContext().resolveSecondaryListBottomPadding(externalBottomInsetPx, fallbackListBottom)
         } else {
             fallbackListBottom + steadyExtraImePx
         }

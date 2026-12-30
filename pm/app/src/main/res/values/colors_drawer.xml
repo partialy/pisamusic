@@ -2,4 +2,10 @@
 <resources>
     <color name="drawer_page_bg">#F6F7FB</color>
     <color name="drawer_action_bg">#FFFFFF</color>
+    <color name="tablet_morph_drawer_scrim">#380F172A</color>
+    <color name="tablet_morph_drawer_glass_tint">#DBF6F8FC</color>
+    <color name="tablet_morph_drawer_glass_fallback">#F2F6F8FC</color>
+    <color name="tablet_morph_drawer_glass_rim">#E0FFFFFF</color>
+    <color name="tablet_morph_drawer_list_surface">#8FFFFFFF</color>
+    <color name="tablet_morph_drawer_list_stroke">#120F172A</color>
 </resources>

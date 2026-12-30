@@ -1,5 +1,6 @@
 package cn.partialy.pm.ui.mine.fragment
 
+import android.content.res.Configuration
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -35,6 +36,7 @@ import cn.partialy.pm.ui.navigation.ARG_HOSTED_IN_MAIN_SECONDARY
 import cn.partialy.pm.ui.navigation.PmSecondaryPageFragment
 import cn.partialy.pm.ui.navigation.SecondaryEnterTransitionDeferrer
 import cn.partialy.pm.ui.navigation.findSecondaryPageHost
+import cn.partialy.pm.ui.navigation.shouldApplySecondarySystemBarAppearance
 import cn.partialy.pm.ui.playlistdetail.BatchLongPressGuard
 import cn.partialy.pm.ui.playlistdetail.PlaylistDetailContentAdapter
 import cn.partialy.pm.ui.playlistdetail.PlaylistDetailHeaderController
@@ -410,8 +412,11 @@ class ThirdPartyFavoritesFragment : PlaylistSongSearchOwnerFragment(), PmSeconda
         interactionController?.setForegroundActive(isForeground)
         val page = _binding ?: return
         if (isForeground) {
+            if (!shouldApplySecondarySystemBarAppearance(secondaryHost) || hostActivity.isEmbeddedPlayerOpen()) return
             val window = activity?.window ?: return
-            WindowInsetsControllerCompat(window, page.root).isAppearanceLightNavigationBars = true
+            val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES
+            WindowInsetsControllerCompat(window, page.root).isAppearanceLightNavigationBars = !night
         } else {
             hidePlaylistSongSearchKeyboard()
         }

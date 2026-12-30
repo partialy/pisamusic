@@ -4,7 +4,7 @@
 
 ## 大屏横屏页面抽屉
 
-- 窗口 `sw ≥ 600dp`、`w ≥ 680dp` 且横屏时，全站常规二级页面（含四种歌单详情、三方红心收藏详情、歌手主页与专辑详情、全局/云盘搜索、云盘投稿、歌单分类探索与列表、歌曲评论、听歌足迹、分享详情、本地音乐/扫描/编辑/词图匹配、全部批量管理与编辑页、三方账号/导入/网页登录、登录与账号辅助、设置主页与全部二级设置页、侧栏功能入口及带顶栏的内嵌网页，共 78 个）统一使用透明 Activity 主题（`Theme.Pm.ActivityDrawer`）与右侧 `430dp` 抽屉。页面入口走 `AppActivityTransitions.startDrawerPage` / `launchDrawerPage` / `startConfiguredPage`，内容走 `BaseActivity.setDrawerContentView`，在 `PmActivityEmbedding` 中登记 `alwaysExpand`，主画布保留全宽；手机端与平板竖屏由 `pm_activity_drawer=false` 回退原全屏主题与转场。
+- 窗口 `sw ≥ 600dp`、`w ≥ 680dp` 且横屏时，主宿主内的二级 Fragment 进入[右侧抽屉栈](#二级页面导航)，独立二级 Activity 使用透明抽屉主题 `Theme.Pm.ActivityDrawer`。独立入口走 `AppActivityTransitions.startDrawerPage`、`launchDrawerPage` 或 `startConfiguredPage`，由 `BaseActivity.setDrawerContentView` 承载，并在 `PmActivityEmbedding` 中登记 `alwaysExpand`。手机和竖屏使用原全屏转场。
 - 「联系作者 / 消息」（`ImConversationListActivity`）大屏横屏采用微信式单 Activity 一体左右双栏（`layout-w720dp-h500dp-land/activity_im_conversations.xml`，左 `36%` 会话列表 + `1dp` 分割线 + 右 `64%` 内嵌 `ui/im/ImChatFragment.kt` 与空态占位，不依赖系统 Activity Embedding 分屏，彻底消除多窗口闪屏与占位竞态）：左栏支持选中态高亮、作者端搜索与内联切换「历史归档会话」，普通用户首屏自动在右栏展开官方聊天；从顶部横幅或系统通知直达 `ImChatActivity` 时以右侧 `430dp` 抽屉壳托管同一份 `ImChatFragment`（手机/竖屏全屏托管）。`PmActivityEmbedding` 全站统一登记 `alwaysExpand`。启动页、主宿主、横屏播放器、扫码、图片编辑器、全屏内嵌网页、服务拦截与 NFC 中转保持全屏或系统原生行为。
 - `SubSettingsActivity`、`SettingsActivity`、`LoginActivity` 默认 `openAsDrawer=true`，其余直接继承 `BaseActivity` 的抽屉页在 `onCreate` 调 `setDrawerContentView`，子类自定义关闭转场覆写 `applyFinishTransition()` 而不覆写 `finish()`，避免打断 `PmActivityDrawer` 300ms 退场动画。
 - `ui/adaptive/PmActivityDrawer.kt` 复用 `SideSheetSwipeContainer`，支持点遮罩、右滑及原页面返回按钮关闭，保留页面内可横滑控件的手势。通过 Insets 避让右侧系统区域。窗口切换使用静止动画，全屏遮罩原地从透明线性淡入到目标浓度，关闭时线性淡回透明，只有抽屉内容水平移动。打开和关闭时，遮罩淡入淡出与抽屉滑动各使用 300ms 线性动画。关闭系统过渡动画或 Animator 时，抽屉直接显示和关闭。
@@ -14,13 +14,17 @@
 ## 二级页面导航
 
 - 非抽屉布局从主宿主打开歌手主页、专辑详情或三方红心收藏时，通过 `MainSecondaryPageNavigator` 入栈，复用共享迷你播放器与底部内容边距。歌手主页、专辑详情互相跳转时保留上层页面的浏览状态。返回键优先收起行内搜索或搜索覆盖层。
-- 大屏抽屉和非主宿主入口通过原 Activity 承载相同页面。打开全屏播放器后进入歌手主页也走原 Activity，返回时回到当前播放器。K、Y、QQ 的红心收藏共用 `ThirdPartyFavoritesFragment`，保留各来源登录检查、缓存、刷新和批量操作入口。
+- 保留独立入口的页面通过原 Activity 承载相同页面。打开全屏播放器后进入歌手主页也走原 Activity，返回时回到当前播放器。K、Y、QQ 的红心收藏共用 `ThirdPartyFavoritesFragment`，保留各来源登录检查、缓存、刷新和批量操作入口。
 - 首页歌单分类探索、分类列表和歌单详情共用二级栈。返回分类列表保留列表位置，返回分类探索保留筛选和分组位置，页内搜索优先收起。分类列表的加载更多指示和回顶部按钮避开共享迷你播放器。听歌足迹复用共享迷你播放器，抽屉及独立页面继续使用自己的迷你播放器。
-- 全局搜索与云盘搜索在主宿主内入栈，空关键词等转场结束后聚焦输入框，带关键词的全局搜索直接展示搜索状态。搜索页及各页内搜索弹出键盘时，通过逐帧 IME 动画（同评论输入栏的 `WindowInsetsAnimationCompat` 管线）丝滑顶起共享或独立迷你播放器，收起时平滑落回，并在动画稳态更新列表底部安全留白。从结果打开歌单或歌手后返回时保留结果页。歌曲评论固定保留输入栏，入栈时隐藏共享迷你播放器，退出后按下一页状态恢复。搜索和评论保留原 Activity 的大屏抽屉与独立入口。从全屏播放器打开时通过独立页面返回当前播放器。
-- 歌单管理与本地歌单管理、歌单曲目批量管理、红心批量管理、歌手/专辑歌曲批量操作（`ArtistSongBatchFragment`）及本地歌单编辑沿用二级栈。批量页面共用 `PmBatchPageFragment` 和 `PmBatchSelectionController`，进退场由 `MainSecondaryPageNavigator` 与 `MainBottomChromeController` 按连续隐藏进度（`secondaryMiniPlayerHideProgress`）同步驱动底栏与共享迷你播放器丝滑向下收起/向上提回（兼容经典/单岛/双岛/左侧栏 4 形态，根页未展开的悬浮岛无鬼影，页内动态抑制态使用 280ms 补间，反向或离页从当前进度接续）。「我的」界面本地歌单支持长按直达 `LocalPlaylistManagementFragment` 并预选定位该歌单，列表提交完成后消费定位请求。转场帧由宿主统一通知底栏磨砂刷新，已淡出的迷你播放器跳过重采。编辑保留封面选取与统一压缩、草稿退出确认和保存后返回。列表和详情继续通过歌单数据流接收变更。
+- 全局搜索与云盘搜索在主宿主内入栈，空关键词等转场结束后聚焦输入框，带关键词的全局搜索直接展示搜索状态。搜索页及各页内搜索弹出键盘时，通过逐帧 IME 动画（同评论输入栏的 `WindowInsetsAnimationCompat` 管线）丝滑顶起共享或独立迷你播放器，收起时平滑落回，并在动画稳态更新列表底部安全留白。从结果打开歌单或歌手后返回时保留结果页。歌曲评论固定保留输入栏，手机二级栈隐藏共享迷你播放器，大屏抽屉由外壳统一避让底栏。全局搜索与评论仍保留独立 Activity 入口。从全屏播放器打开时通过独立页面返回当前播放器。
+- 歌单管理与本地歌单管理、歌单曲目批量管理、红心批量管理、歌手和专辑歌曲批量操作（`ArtistSongBatchFragment`）及本地歌单编辑沿用二级栈。批量页面共用 `PmBatchPageFragment` 和 `PmBatchSelectionController`。在手机端，底栏与共享迷你播放器由 `MainSecondaryPageNavigator` 和 `MainBottomChromeController` 按连续隐藏进度同步移动，页内切换隐藏态使用 280ms 补间，反向或离页从当前进度接续。转场帧由宿主统一通知底栏磨砂刷新，已淡出的迷你播放器跳过重采。「我的」界面本地歌单支持长按直达 `LocalPlaylistManagementFragment`，在列表提交完成后预选并定位该歌单。编辑保留封面选取与统一压缩、草稿退出确认和保存后返回。列表和详情继续通过歌单数据流接收变更。
 - 单曲「更多」底部面板为支持评论的歌曲显示「查看评论」。操作在面板关闭后通过已有歌曲在线动作打开评论页，复用原曲身份校验及评论页的导航回退。
 - 二级 Fragment 导航栈全局默认转场已切换为 `HyperOsSpringSlideTransitionSpec`（500ms 线性时间轴驱动二阶物理弹簧、4:1 前后视差、最大 50% 纯黑遮罩、前景物理屏幕圆角裁剪与结束后 Outline 精准还原）；重型异步列表页（KG/WY/其他音源歌单详情、歌手主页、专辑详情、三方红心收藏、歌单分类探索、分类列表、听歌足迹、歌曲评论）通过 `SecondaryEnterTransitionDeferrer` 统一支持 80ms 入场门控及动画期间重型渲染顺延/按 key 合并落地。
-- **大屏横屏通用 Fragment 右侧抽屉**：`activity_main.xml` 复用单个 `R.id.secondaryPageContainer`（防旋转重建状态恢复异常），外包 `secondaryPageOverlay`（`secondaryDrawerScrim` + `TabletSecondaryDrawerHostView`），位于 `mainContentBackdrop` 内、导航栏与迷你播放器之下（导航栏/Mini 播放器始终高于遮罩与抽屉并实时采样其背景）。大屏横屏下，遮罩使用 `#000000` 最大透明度 `0.24f`，抽屉宽 `430dp`（最大窗口 90%）并带左 `20dp` 圆角、右滑关闭与右侧安全区消费；入退场、切 Tab 自动关闭及松手复位均采用 `HyperOsSpringSlideTransitionSpec` 弹簧曲线。入口经 `Context.canUseMainSecondaryFragment(allowInTabletDrawer = true)` 接入（当前试点：KG/WY 推荐歌单详情）；抽屉打开后，其内部点进的已 Fragment 化子页（歌单搜索、多选、评论、歌手等）自动叠加在同一个右侧抽屉栈内。大屏模式下 `MainSecondaryPageNavigator` 不隐藏导航栏与迷你播放器，`MainBottomChromeController` 按左侧栏/底部栏形态计算抽屉底部安全留白，`PlaylistDetailInteractionController` 不改动全局状态栏图标色以免影响左侧浅色首页。
+- **大屏横屏通用 Fragment 右侧抽屉**共用 `R.id.secondaryPageContainer`，位于导航栏和迷你播放器下方。抽屉宽 `430dp`、最大为窗口的 90%，左侧圆角为 `20dp`，纯黑遮罩最大透明度为 `0.24`。入退场和手势复位沿用 HyperOS 弹簧，栈内切换由抽屉外壳负责裁圆角。抽屉复用 `SideSheetSwipeContainer` 的手势仲裁，右侧安全区只由外壳消费一次。
+- 主宿主的 28 个可直接进入的 Fragment 和栈内歌单搜索共用该容器。入口可传 `allowInTabletDrawer = false` 保留大屏根入口的独立 Activity，栈内仍支持深跳。抽屉内的页面保留当前主屏系统栏图标色。此前移除的排行榜、网易云歌手榜、新碟上架、云盘搜索与三方红心薄壳由主宿主直接入栈。
+- 点遮罩、右滑和切换主 Tab 前均检查栈内退出确认。取消保留原页，确认后接续原操作。整栈退场开始即禁用抽屉内容输入，并从保存状态排除退场页面。重建后仅栈顶页面可见。
+- 底部浮动栏和迷你播放器随抽屉平移，磨砂按转场帧统一刷新。较窄窗口或经典底栏导致横向重叠时，抽屉外壳统一缩短内容区，覆盖列表、评论输入和批量操作栏。页面继续自行处理系统栏和输入法留白。
+- 大屏验收覆盖未保存的歌单修改后点遮罩、右滑及切 Tab，退场中旋转重建，窄窗口评论输入和批量操作，以及深色模式三方红心的宿主导航栏图标。
 - 迷你播放器卡片（`MiniPlayerCardView`）清零原生 `CardView` elevation，统一通过父容器 overlay 复用 `PmCapsuleOuterShadow` 外镂空双层柔光阴影（与底部悬浮岛、左侧导航栏完全对齐昼夜参数，液态玻璃模式内缩轮廓，磨砂背景采样期间自动避让以免阴影污染玻璃内部）。
 
 ## 大屏布局
@@ -31,6 +35,7 @@
 - 平板横屏发现页（`layout-w720dp-h500dp-land/fragment_discover_{native,checkin,faq}.xml`）完整镜像首页 `56dp` 顶栏、`36dp` 边距与 `PmGlassSegmentedTabs`（`发现 / 签到 / FAQ`，签到未签红点实时同步至索引 `1`）；Tab 0 发现流由 `ui/discover/nativeui/DiscoverAdaptivePlanner.kt` 驱动 1A 高度亲和智能配对 Bento（按 `Banner + 一起听`（`172dp` 等高、轮播指示点内嵌卡片底部）、`萤火 TOP3 + 听歌足迹`（`296dp` 等高）、`热搜 + 常见问题` 三组亲和配对同排 `1+1`，搭档被 Admin 关闭时孤卡自动回退全宽；公告、服务 `1×4`、跨源新歌 `3` 列纵向网格占满 2 列）；Tab 1 签到采用 `0.92 : 1.08` 左右双栏（左 7 天连签 Hero + 双直达卡 + 规则，右 `20dp` 圆角当月日历卡片，流水弹窗继承 `560dp` 居中限宽）；Tab 2 FAQ 抽离 `ui/discover/qa/QaDetailPanelController.kt` 由手机弹窗与平板右栏共用，采用顶部单行工具栏 + `40% : 60%` Master-Detail 左右分栏（左列表选中高亮，右栏常驻 PmDoc 正文、楼中楼评论与底部 `@回复` 输入栏并适配软键盘 Insets）。
 - 通用对话框 `ui/dialog/PmSlotDialog.kt` 在大屏横屏下把窗口宽度收敛到 `480dp`（链接导入等弹窗适用）；手机端依据 `R.bool.pm_activity_drawer` 保持原 `WRAP_CONTENT` 行为。
 - 横屏播放器使用 `res/layout-land/`，由 `ui/player/controller/PlayerLandscapeImmersiveController.kt` 管理自动沉浸、空白处点击切换和精简播控。沉浸切换期间保持封面和歌词区域尺寸。
+- **大屏横屏侧栏按钮形变悬浮卡片**：`isTabletSecondaryDrawerMode()` 下点击首页/FM/发现/「我的」右上角菜单按钮不再整页推走，改为由 `ui/drawer/TabletMorphDrawerOverlay.kt` 以单元素 GPU 裁剪容器承接按钮→轻磨砂悬浮卡片无缝形变（复用 `Spring1D` 与 `PmCapsuleOuterShadow`：点击 `90ms` 浮起外投影 → 前 `35%` 按钮实底淡为实时磨砂玻璃、三条杠缩放渐隐、角标提前隐去 → 进度 `≥ 88%` 触发 `TabletMorphDrawerContentAnimator` 四段显现：头像+扫一扫 → 四宫格微波浪 → 横栏逐行 → 底部四键 1-2-3-4 弹性依次入场）。主画布原地压暗轻遮罩（`tabletMorphDrawerScrim`），底部悬浮岛与迷你播放器通过 `MainBottomChromeController.setTabletSidebarMorphProgress` 同步左移避让；点击遮罩/返回/切 Tab 时内容速隐后逆向缩回圆形、三条杠复现、阴影消散粘回页面。手机端与平板竖屏保持原有 `MainDrawerRevealLayout` 行为。
 
 ## 导航栏焕新 V2 与通用聚焦式功能引导 PmFeatureGuide V1（2026-12-15）
 
