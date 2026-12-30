@@ -1,5 +1,10 @@
 import { DEFAULT_PLAINTEXT_PATHS, type AppConfigJson } from "../types/config";
 
+const unavailableRelease = {
+  latestVersion: "", updateTime: "", forceUpdate: false, downloadUrl: "", officialUrl: "",
+  updateContent: "", fileSizeText: "", available: false,
+};
+
 /** 与后端 data/app-config.json 结构一致，用于首次加载失败时的占位 */
 export const defaultAppConfig: AppConfigJson = {
   availability: {
@@ -72,6 +77,8 @@ export const defaultAppConfig: AppConfigJson = {
       fileSizeText: "",
       available: false,
     },
+    ios: { ...unavailableRelease, platformLabel: "iOS" },
+    mac: { ...unavailableRelease, platformLabel: "Mac" },
   },
   agreement: {
     title: "Service Agreement and Privacy",

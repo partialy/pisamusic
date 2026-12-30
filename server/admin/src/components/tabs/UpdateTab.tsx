@@ -26,6 +26,7 @@ import {
   UnorderedListOutlined,
 } from "@ant-design/icons";
 import type { ReleasePlatform, UpdateHistoryItem } from "../../types/config";
+import { RELEASE_PLATFORM_LABELS, RELEASE_PLATFORM_TAG_COLORS } from "../../utils/releaseFormHelpers";
 import type { ReleasePublishTaskItem } from "../../state/ReleasePublishQueueContext";
 
 const { Text } = Typography;
@@ -115,14 +116,13 @@ export default function UpdateTab({
       width: 170,
       render: (_, record) => {
         const isCurrent = Boolean(record.isCurrent);
-        const isDesktop = record.platform === "desktop";
         return (
           <Space size={4} wrap>
             <Tag color={isCurrent ? "gold" : "default"}>
               {isCurrent ? "当前版本" : "历史版本"}
             </Tag>
-            <Tag color={isDesktop ? "blue" : "green"}>
-              {isDesktop ? "PC 版" : "Android"}
+            <Tag color={RELEASE_PLATFORM_TAG_COLORS[record.platform]}>
+              {RELEASE_PLATFORM_LABELS[record.platform]}
             </Tag>
           </Space>
         );
@@ -258,7 +258,7 @@ export default function UpdateTab({
       <header className="pisa-page-header">
         <div>
           <h1 className="pisa-page-title">版本发布</h1>
-          <p className="pisa-page-desc">管理 Android 和 PC 发布记录、安装包及后台发布队列。</p>
+          <p className="pisa-page-desc">管理各平台的发布记录、安装包及后台发布队列。</p>
         </div>
         <Space wrap>
           <Button icon={<ReloadOutlined />} loading={loading} onClick={onRefresh}>刷新</Button>
@@ -278,7 +278,7 @@ export default function UpdateTab({
         <div className="pisa-panel-body space-y-3">
           <div className="pisa-toolbar-filters">
             <Segmented value={platformFilter} onChange={(val) => onPlatformFilterChange(val as UpdateHistoryPlatformFilter)}
-              options={[{ label: "全部平台", value: "all" }, { label: "Android", value: "android" }, { label: "PC 版", value: "desktop" }]} />
+              options={[{ label: "全部平台", value: "all" }, ...Object.entries(RELEASE_PLATFORM_LABELS).map(([value, label]) => ({ value, label }))]} />
             <Text type="secondary">共 {total} 个版本</Text>
           </div>
           {error && <Alert type="error" showIcon message={error} action={<Button size="small" onClick={onRetry}>重试</Button>} />}
@@ -294,7 +294,7 @@ export default function UpdateTab({
                   <div className="min-w-0 flex-1">
                     <div className="text-xs font-semibold pisa-text-primary">
                       正在后台{runningTask.mode === "create" ? "发布" : "更新"}{" "}
-                      {runningTask.draft.platform === "desktop" ? "PC 版" : "Android"}{" "}
+                      {RELEASE_PLATFORM_LABELS[runningTask.draft.platform]}{" "}
                       <span className="font-mono">{runningTask.draft.version}</span>（
                       {runningTask.phase === "activating"
                         ? "启用 PC 自动更新"

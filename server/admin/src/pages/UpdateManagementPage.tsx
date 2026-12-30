@@ -17,7 +17,9 @@ import { DEFAULT_UPDATE_APP_NAME, draftToPayload, historyItemToDraft } from "../
 import {
   formatReleaseFileSize,
   getMissingDesktopSlotLabels,
-  matchAndroidReleaseFiles,
+  matchReleasePackageFiles,
+  RELEASE_PLATFORM_LABELS,
+  SINGLE_RELEASE_PACKAGE_EXTENSIONS,
   matchDesktopReleaseFiles,
   normalizeReleaseVersionWithV,
   parseLatestYmlVersion,
@@ -67,7 +69,7 @@ type Editor = {
   historyId?: string;
   isCurrent?: boolean;
   versionEdited?: boolean;
-  androidFile?: File;
+  packageFile?: File;
   desktopFiles: DesktopStagedFiles;
   existingAssets: Partial<Record<DesktopUpdateAssetType, DesktopUpdateAssetInfo>>;
   pendingIcon?: PendingUpdateIcon | null;
@@ -88,7 +90,7 @@ const MAX_UPDATE_MEDIA_SOURCE_BYTES = 32 * 1024 * 1024;
 
 function hasChanges(editor?: Editor) {
   return Boolean(editor && (
-    editor.androidFile || editor.pendingIcon || editor.previewItems.some(item => item.kind === "pending")
+    editor.packageFile || editor.pendingIcon || editor.previewItems.some(item => item.kind === "pending")
     || Object.values(editor.desktopFiles).some(Boolean)
     || JSON.stringify(editor.draft) !== JSON.stringify(editor.initial)
   ));
@@ -240,6 +242,7 @@ export default function UpdateManagementPage() {
 
   function openEditor(item?: UpdateHistoryItem) {
     if (read().editor) return;
+    const isCurrent = item && isCurrentReleaseHistory(item);
     const draft: UpdateFormDraft = item ? historyItemToDraft(item) : {
       platform: "android",
       version: suggestNextVersion("android", appConfigServer, historyItems),
@@ -261,6 +264,7 @@ export default function UpdateManagementPage() {
       fileSizeText: "",
       available: true,
     };
+    if (item && isCurrent) draft.available = appConfigServer.releases[item.platform]?.available ?? draft.available;
     if (item?.releaseFile?.fileSize) draft.fileSizeText = formatReleaseFileSize(item.releaseFile.fileSize);
     const next: Editor = {
       id: Symbol(),
@@ -268,7 +272,7 @@ export default function UpdateManagementPage() {
       draft,
       step: 0,
       historyId: item?.id,
-      isCurrent: item && isCurrentReleaseHistory(item),
+      isCurrent,
       desktopFiles: {},
       existingAssets: {},
       pendingIcon: null,
@@ -309,15 +313,15 @@ export default function UpdateManagementPage() {
     if (!current || current.historyId || current.draft.platform === nextPlatform) return;
     setEditor({
       ...current,
-      androidFile: undefined,
+      packageFile: undefined,
       desktopFiles: {},
       readingVersion: false,
       draft: {
         ...current.draft,
         platform: nextPlatform,
         version: current.versionEdited ? current.draft.version : suggestNextVersion(nextPlatform, appConfigServer, historyItems),
-        platformLabel: nextPlatform === "desktop" ? "PC 版" : "Android",
-        available: nextPlatform === "android" ? true : current.draft.available,
+        platformLabel: RELEASE_PLATFORM_LABELS[nextPlatform],
+        available: nextPlatform !== "desktop" || current.draft.available,
         downloadUrl: "",
         fileSizeText: "",
         releaseFileId: undefined,
@@ -328,15 +332,15 @@ export default function UpdateManagementPage() {
   async function handleSelectFiles(files: File[]) {
     const current = read().editor;
     if (!current || !files.length) return;
-    if (current.draft.platform === "android") {
-      const { file, ignoredCount } = matchAndroidReleaseFiles(files);
+    if (current.draft.platform !== "desktop") {
+      const { file, ignoredCount } = matchReleasePackageFiles(current.draft.platform, files);
       if (!file) {
-        void message.error("未找到 .apk 或 .aab 安装包");
+        void message.error(`请选择 ${SINGLE_RELEASE_PACKAGE_EXTENSIONS[current.draft.platform].join("、")} 安装包`);
         return;
       }
       setEditor({
         ...current,
-        androidFile: file,
+        packageFile: file,
         draft: { ...current.draft, fileSizeText: formatReleaseFileSize(file.size), available: true },
       });
       if (ignoredCount) void message.info(`已选中 ${file.name}，忽略其余 ${ignoredCount} 个文件`);
@@ -382,13 +386,13 @@ export default function UpdateManagementPage() {
     const current = read().editor;
     if (!current) return;
     const desktopFiles = { ...current.desktopFiles };
-    const file = slot ? desktopFiles[slot] : current.androidFile;
+    const file = slot ? desktopFiles[slot] : current.packageFile;
     if (slot) delete desktopFiles[slot];
     const resetSize = file && (!slot || slot === "installer")
       && current.draft.fileSizeText === formatReleaseFileSize(file.size);
     setEditor({
       ...current,
-      androidFile: slot ? current.androidFile : undefined,
+      packageFile: slot ? current.packageFile : undefined,
       desktopFiles,
       readingVersion: slot === "latest-yml" ? false : current.readingVersion,
       draft: resetSize ? { ...current.draft, fileSizeText: current.initial.fileSizeText } : current.draft,
@@ -473,9 +477,9 @@ export default function UpdateManagementPage() {
       void message.error("请填写版本号、发布时间、官网地址、平台显示名和更新日志");
       return;
     }
-    if (payload.platform === "android") {
-      if (!current.androidFile && !payload.downloadUrl) {
-        void message.error("请选择 Android 安装包或填写直接下载地址");
+    if (current.draft.platform !== "desktop") {
+      if (!current.packageFile && !payload.downloadUrl) {
+        void message.error(`请选择 ${RELEASE_PLATFORM_LABELS[current.draft.platform]} 安装包或填写直接下载地址`);
         return;
       }
     } else if (!current.historyId || payload.available || Object.values(current.desktopFiles).some(Boolean)) {
@@ -504,7 +508,7 @@ export default function UpdateManagementPage() {
       historyId: current.historyId,
       isCurrent: current.isCurrent ?? false,
       draft: { ...current.draft, version: payload.latestVersion },
-      androidFile: current.androidFile,
+      packageFile: current.packageFile,
       desktopFiles: current.desktopFiles,
       existingDesktopAssets: current.existingAssets,
       mediaFiles,
@@ -635,7 +639,7 @@ export default function UpdateManagementPage() {
           isNew={!editor.historyId}
           isCurrent={Boolean(editor.isCurrent)}
           step={editor.step}
-          stagedAndroidFile={editor.androidFile}
+          stagedPackageFile={editor.packageFile}
           stagedDesktopFiles={editor.desktopFiles}
           existingDesktopAssets={editor.existingAssets}
           loadingExistingAssets={Boolean(editor.loadingAssets)}
@@ -646,7 +650,7 @@ export default function UpdateManagementPage() {
           onChange={handleDraftChange}
           onPlatformChange={handlePlatformChange}
           onSelectFiles={(files) => void handleSelectFiles(files)}
-          onClearAndroidFile={() => clearFile()}
+          onClearPackageFile={() => clearFile()}
           onClearDesktopSlot={clearFile}
           onBack={() => {
             const current = read().editor;

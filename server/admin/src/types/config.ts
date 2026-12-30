@@ -23,7 +23,7 @@ export type AppUpdatePayload = {
   releaseFileId?: string;
 };
 
-export type ReleasePlatform = "android" | "desktop";
+export type ReleasePlatform = "android" | "desktop" | "ios" | "mac";
 
 export type DynamicConfigType = "html" | "string" | "number" | "url" | "object_array" | "string_array";
 
@@ -717,7 +717,7 @@ export type AdminWebsiteDownloadListItem = {
   id: string;
   domain: string;
   downloadDay: string;
-  platform: "android" | "desktop";
+  platform: ReleasePlatform;
   version: string;
   fileRecordId: string | null;
   ipAddress: string;

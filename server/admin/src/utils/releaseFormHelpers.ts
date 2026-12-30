@@ -8,7 +8,24 @@ import type {
 
 export type DesktopStagedFiles = Partial<Record<DesktopUpdateAssetType, File>>;
 
-export type AndroidMatchResult = {
+export const RELEASE_PLATFORM_LABELS: Record<ReleasePlatform, string> = {
+  android: "Android", desktop: "Windows", ios: "iOS", mac: "Mac",
+};
+
+export const RELEASE_PLATFORM_TAG_COLORS: Record<ReleasePlatform, string> = {
+  android: "green",
+  desktop: "blue",
+  ios: "geekblue",
+  mac: "purple",
+};
+
+export const SINGLE_RELEASE_PACKAGE_EXTENSIONS = {
+  android: [".apk", ".aab"],
+  ios: [".ipa"],
+  mac: [".dmg", ".pkg", ".zip"],
+} as const;
+
+type PackageMatchResult = {
   file: File | null;
   ignoredCount: number;
 };
@@ -91,20 +108,12 @@ export function parseLatestYmlVersion(yamlText: string): string | null {
   return null;
 }
 
-export function matchAndroidReleaseFiles(files: File[]): AndroidMatchResult {
-  let apkFile: File | null = null;
-  let aabFile: File | null = null;
-  for (const file of files) {
-    const lower = file.name.toLowerCase();
-    if (lower.endsWith(".apk")) {
-      if (!apkFile) apkFile = file;
-    } else if (lower.endsWith(".aab")) {
-      if (!aabFile) aabFile = file;
-    }
+export function matchReleasePackageFiles(platform: keyof typeof SINGLE_RELEASE_PACKAGE_EXTENSIONS, files: File[]): PackageMatchResult {
+  for (const extension of SINGLE_RELEASE_PACKAGE_EXTENSIONS[platform]) {
+    const file = files.find((candidate) => candidate.name.toLowerCase().endsWith(extension));
+    if (file) return { file, ignoredCount: files.length - 1 };
   }
-  const picked = apkFile ?? aabFile;
-  const ignoredCount = Math.max(0, files.length - (picked ? 1 : 0));
-  return { file: picked, ignoredCount };
+  return { file: null, ignoredCount: files.length };
 }
 
 export function matchDesktopReleaseFiles(files: File[]): DesktopMatchResult {
