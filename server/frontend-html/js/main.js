@@ -108,6 +108,7 @@
     try {
       const res = await fetch(apiUrl("/api/config/releases"), {
         headers: { Accept: "application/json" },
+        cache: "no-store",
       });
       const body = await res.json();
       if (!res.ok || !body.success || body.data == null) {
@@ -136,8 +137,30 @@
           forceUpdate: false,
           downloadUrl: "",
           officialUrl: "https://pisamusic.partialy.cn",
-          updateContent: "PC 版正在准备中。",
-          platformLabel: "PC 版",
+          updateContent: "Windows 版正在准备中。",
+          platformLabel: "Windows",
+          fileSizeText: "",
+          available: false,
+        },
+        ios: {
+          latestVersion: "",
+          updateTime: "",
+          forceUpdate: false,
+          downloadUrl: "",
+          officialUrl: "https://pisamusic.partialy.cn",
+          updateContent: "",
+          platformLabel: "iOS",
+          fileSizeText: "",
+          available: false,
+        },
+        mac: {
+          latestVersion: "",
+          updateTime: "",
+          forceUpdate: false,
+          downloadUrl: "",
+          officialUrl: "https://pisamusic.partialy.cn",
+          updateContent: "",
+          platformLabel: "Mac",
           fileSizeText: "",
           available: false,
         },
@@ -145,109 +168,112 @@
     }
   }
 
+  const PLATFORM_ITEMS = [
+    { key: "android", label: "Android", heroBtnId: "heroAndroidBtn", heroVersionId: "heroAndroidVersion" },
+    { key: "desktop", label: "Windows", heroBtnId: "heroDesktopBtn", heroVersionId: "heroDesktopVersion" },
+    { key: "ios", label: "iOS", heroBtnId: "heroIosBtn", heroVersionId: "heroIosVersion", heroSepId: "heroIosSep", optionalVersion: true },
+    { key: "mac", label: "Mac", heroBtnId: "heroMacBtn", heroVersionId: "heroMacVersion", heroSepId: "heroMacSep", optionalVersion: true },
+  ];
+
+  const CARD_BTN_ENABLED_CLASS =
+    "mt-7 inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-full px-6 py-4 text-base font-bold transition duration-300 sm:h-14 bg-gradient-to-r from-sky-500 to-sky-450 text-white shadow-lg shadow-sky-500/10 hover:-translate-y-0.5 hover:from-sky-600 hover:to-sky-500 hover:shadow-sky-600/20";
+  const CARD_BTN_DISABLED_CLASS =
+    "mt-7 inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-full px-6 py-4 text-base font-bold transition duration-300 sm:h-14 cursor-not-allowed bg-slate-200 text-slate-400 pointer-events-none";
+
+  function renderLogLines(logEl, text) {
+    const lines = splitUpdateLines(text);
+    if (lines.length === 0) return;
+    const ul = document.createElement("ul");
+    ul.className = "space-y-3.5 text-sm leading-relaxed text-slate-600";
+    for (const line of lines) {
+      const li = document.createElement("li");
+      li.className =
+        "relative pl-5 before:absolute before:left-1.5 before:top-[10px] before:h-1.5 before:w-1.5 before:rounded-full before:bg-sky-400/80 font-medium";
+      li.textContent = line;
+      ul.append(li);
+    }
+    logEl.replaceChildren(ul);
+  }
+
   function updateDownloadCards(releases) {
-    const android = releases?.android;
-    const desktop = releases?.desktop;
+    for (const { key, label, heroBtnId, heroVersionId, heroSepId, optionalVersion } of PLATFORM_ITEMS) {
+      const release = releases?.[key];
+      const available = release?.available === true && Boolean(release.downloadUrl);
 
-    // 1. 更新首屏 Hero 区域
-    const heroAndroidVersion = document.getElementById("heroAndroidVersion");
-    const heroDesktopVersion = document.getElementById("heroDesktopVersion");
-    const heroAndroidBtn = document.getElementById("heroAndroidBtn");
-    const heroDesktopBtn = document.getElementById("heroDesktopBtn");
-
-    if (heroAndroidVersion && android?.latestVersion) {
-      heroAndroidVersion.innerText = `Android：${android.latestVersion}`;
-    }
-    if (heroDesktopVersion) {
-      heroDesktopVersion.innerText = `PC：${desktop?.available ? desktop.latestVersion : "即将开放"}`;
-    }
-    if (heroAndroidBtn && android) {
-      heroAndroidBtn.href = formatTrackedDownloadHref("android", android);
-      if (!android.available) heroAndroidBtn.classList.add("pill-cta-disabled");
-    }
-    if (heroDesktopBtn && desktop) {
-      heroDesktopBtn.href = formatTrackedDownloadHref("desktop", desktop);
-      const span = heroDesktopBtn.querySelector("span");
-      if (span) {
-        span.innerText = desktop.available ? "下载 PisaMusic 桌面版" : "桌面版即将开放";
+      const heroVersionEl = document.getElementById(heroVersionId);
+      const heroSepEl = heroSepId ? document.getElementById(heroSepId) : null;
+      if (heroVersionEl) {
+        if (optionalVersion) {
+          if (available && release.latestVersion) {
+            heroVersionEl.textContent = `${label}：${release.latestVersion}`;
+            heroVersionEl.classList.remove("hidden");
+            heroSepEl?.classList.remove("hidden");
+          } else {
+            heroVersionEl.textContent = "";
+            heroVersionEl.classList.add("hidden");
+            heroSepEl?.classList.add("hidden");
+          }
+        } else if (release) {
+          heroVersionEl.textContent = `${label}：${available ? release.latestVersion || "已开放" : "即将开放"}`;
+        }
       }
-      if (!desktop.available) heroDesktopBtn.classList.add("pill-cta-disabled");
-    }
 
-    // 2. 更新下载板块 Android 卡片
-    const androidCard = document.querySelector('[data-download-card="android"]');
-    if (androidCard && android) {
-      const verEl = androidCard.querySelector('[data-card-version]');
-      const timeEl = androidCard.querySelector('[data-card-time]');
-      const statusEl = androidCard.querySelector('[data-card-status]');
-      const logEl = androidCard.querySelector('[data-card-logs]');
-      const btnEl = androidCard.querySelector('[data-card-btn]');
+      const heroBtn = document.getElementById(heroBtnId);
+      if (heroBtn && release) {
+        const span = heroBtn.querySelector("span");
+        const nextText = available ? `下载 ${label}` : `${label} 即将开放`;
+        if (span) span.textContent = nextText;
+        else heroBtn.textContent = nextText;
+        heroBtn.classList.toggle("pill-cta-disabled", !available);
+        heroBtn.setAttribute("aria-label", available ? `下载 PisaMusic ${label} 版` : `${label} 版本即将开放`);
+        if (available) {
+          heroBtn.href = formatTrackedDownloadHref(key, release);
+          heroBtn.removeAttribute("aria-disabled");
+        } else {
+          heroBtn.removeAttribute("href");
+          heroBtn.setAttribute("aria-disabled", "true");
+        }
+      }
 
-      if (verEl) verEl.innerText = android.latestVersion || "v2.1.0";
-      if (timeEl) timeEl.innerText = android.updateTime || (android.available ? "更新时间暂不可用" : "下载通道暂未开启");
+      const card = document.querySelector(`[data-download-card="${key}"]`);
+      if (!card || !release) continue;
+      const iconEl = card.querySelector("[data-card-icon]");
+      const verEl = card.querySelector("[data-card-version]");
+      const timeEl = card.querySelector("[data-card-time]");
+      const statusEl = card.querySelector("[data-card-status]");
+      const logEl = card.querySelector("[data-card-logs]");
+      const btnEl = card.querySelector("[data-card-btn]");
+
+      if (iconEl) {
+        iconEl.className = available
+          ? "mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-sky-50 text-sky-600 border border-sky-100/40"
+          : "mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-500 border border-slate-200/60";
+      }
+      if (verEl) verEl.textContent = available ? release.latestVersion || "已开放" : "即将开放";
+      if (timeEl) timeEl.textContent = release.updateTime || (available ? "更新时间暂不可用" : "下载通道暂未开启");
       if (statusEl) {
-        statusEl.innerText = android.available ? `可下载${android.fileSizeText ? ` · ${android.fileSizeText}` : ""}` : "即将开放";
+        statusEl.textContent = available
+          ? `可下载${release.fileSizeText ? ` · ${release.fileSizeText}` : ""}`
+          : "即将开放";
         statusEl.className = `w-fit rounded-full px-3.5 py-1.5 text-xs font-bold border ${
-          android.available ? "bg-emerald-50 text-emerald-600 border-emerald-100/60" : "bg-slate-100 text-slate-500 border-slate-200/50"
+          available
+            ? "bg-emerald-50 text-emerald-600 border-emerald-100/60"
+            : "bg-slate-100 text-slate-500 border-slate-200/50"
         }`;
       }
-      if (logEl) {
-        const lines = splitUpdateLines(android.updateContent);
-        if (lines.length > 0) {
-          logEl.innerHTML = `<ul class="space-y-3.5 text-sm leading-relaxed text-slate-600">${lines
-            .map((line) => `<li class="relative pl-5 before:absolute before:left-1.5 before:top-[10px] before:h-1.5 before:w-1.5 before:rounded-full before:bg-sky-400/80 font-medium">${line}</li>`)
-            .join("")}</ul>`;
-        }
-      }
+      if (logEl && release.updateContent) renderLogLines(logEl, release.updateContent);
       if (btnEl) {
-        btnEl.href = formatTrackedDownloadHref("android", android);
         const btnSpan = btnEl.querySelector("span");
-        if (btnSpan) btnSpan.innerText = android.available ? "下载 Android 版" : "Android 版即将开放";
-        if (android.available) {
-          btnEl.className =
-            "mt-7 inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-full px-6 py-4 text-base font-bold transition duration-300 sm:h-14 bg-gradient-to-r from-sky-500 to-sky-450 text-white shadow-lg shadow-sky-500/10 hover:-translate-y-0.5 hover:from-sky-600 hover:to-sky-500 hover:shadow-sky-600/20";
+        const btnText = available ? `下载 ${label} 版` : `${label} 版即将开放`;
+        if (btnSpan) btnSpan.textContent = btnText;
+        else btnEl.textContent = btnText;
+        btnEl.className = available ? CARD_BTN_ENABLED_CLASS : CARD_BTN_DISABLED_CLASS;
+        if (available) {
+          btnEl.href = formatTrackedDownloadHref(key, release);
+          btnEl.removeAttribute("aria-disabled");
         } else {
-          btnEl.className =
-            "mt-7 inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-full px-6 py-4 text-base font-bold transition duration-300 sm:h-14 cursor-not-allowed bg-slate-200 text-slate-400 pointer-events-none";
-        }
-      }
-    }
-
-    // 3. 更新下载板块 PC 卡片
-    const desktopCard = document.querySelector('[data-download-card="desktop"]');
-    if (desktopCard && desktop) {
-      const verEl = desktopCard.querySelector('[data-card-version]');
-      const timeEl = desktopCard.querySelector('[data-card-time]');
-      const statusEl = desktopCard.querySelector('[data-card-status]');
-      const logEl = desktopCard.querySelector('[data-card-logs]');
-      const btnEl = desktopCard.querySelector('[data-card-btn]');
-
-      if (verEl) verEl.innerText = desktop.available ? desktop.latestVersion : "即将开放";
-      if (timeEl) timeEl.innerText = desktop.updateTime || (desktop.available ? "更新时间暂不可用" : "下载通道暂未开启");
-      if (statusEl) {
-        statusEl.innerText = desktop.available ? `可下载${desktop.fileSizeText ? ` · ${desktop.fileSizeText}` : ""}` : "即将开放";
-        statusEl.className = `w-fit rounded-full px-3.5 py-1.5 text-xs font-bold border ${
-          desktop.available ? "bg-emerald-50 text-emerald-600 border-emerald-100/60" : "bg-slate-100 text-slate-500 border-slate-200/50"
-        }`;
-      }
-      if (logEl) {
-        const lines = splitUpdateLines(desktop.updateContent);
-        if (lines.length > 0) {
-          logEl.innerHTML = `<ul class="space-y-3.5 text-sm leading-relaxed text-slate-600">${lines
-            .map((line) => `<li class="relative pl-5 before:absolute before:left-1.5 before:top-[10px] before:h-1.5 before:w-1.5 before:rounded-full before:bg-sky-400/80 font-medium">${line}</li>`)
-            .join("")}</ul>`;
-        }
-      }
-      if (btnEl) {
-        btnEl.href = formatTrackedDownloadHref("desktop", desktop);
-        const btnSpan = btnEl.querySelector("span");
-        if (btnSpan) btnSpan.innerText = desktop.available ? "下载 PC 版" : "PC 版即将开放";
-        if (desktop.available) {
-          btnEl.className =
-            "mt-7 inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-full px-6 py-4 text-base font-bold transition duration-300 sm:h-14 bg-gradient-to-r from-sky-500 to-sky-450 text-white shadow-lg shadow-sky-500/10 hover:-translate-y-0.5 hover:from-sky-600 hover:to-sky-500 hover:shadow-sky-600/20";
-        } else {
-          btnEl.className =
-            "mt-7 inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-full px-6 py-4 text-base font-bold transition duration-300 sm:h-14 cursor-not-allowed bg-slate-200 text-slate-400 pointer-events-none";
+          btnEl.removeAttribute("href");
+          btnEl.setAttribute("aria-disabled", "true");
         }
       }
     }
@@ -257,6 +283,7 @@
     try {
       const releases = await fetchReleaseConfig();
       updateDownloadCards(releases);
+      window.__pmApplyAppleDownloads?.(releases);
     } catch {
       const errorTip = document.getElementById("downloadErrorTip");
       if (errorTip) errorTip.classList.remove("hidden");
