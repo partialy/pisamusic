@@ -39,6 +39,7 @@ internal class MainSecondaryPageNavigator(
     private val onFrameChanged: () -> Unit,
     private val onReturnedToRoot: () -> Unit,
     private val onMiniPlayerSuppressedAnimated: (Boolean) -> Unit = {},
+    private val onTabletDrawerProgressChanged: (Float) -> Unit = {},
 ) {
     private data class Entry(
         val tag: String,
@@ -76,7 +77,9 @@ internal class MainSecondaryPageNavigator(
                 hasPages && activeAnimator == null && !isDismissingToRoot
             }
             drawerHostView.onDragProgress = { progress ->
-                drawerScrimView.alpha = TABLET_DRAWER_MAX_SCRIM_ALPHA * (1f - progress.coerceIn(0f, 1f))
+                val clamped = progress.coerceIn(0f, 1f)
+                drawerScrimView.alpha = TABLET_DRAWER_MAX_SCRIM_ALPHA * (1f - clamped)
+                notifyTabletDrawerProgress(1f - clamped)
                 onFrameChanged()
             }
             drawerHostView.onSwipeDismissRequested = {
@@ -134,6 +137,7 @@ internal class MainSecondaryPageNavigator(
                 setScrimInteractive(true)
                 drawerHostView.translationX = 0f
                 onChromeStateChanged(0f, 0f, false)
+                notifyTabletDrawerProgress(1f)
             } else {
                 drawerScrimView.visibility = View.GONE
                 drawerScrimView.alpha = 0f
@@ -212,6 +216,7 @@ internal class MainSecondaryPageNavigator(
                 drawerScrimView.visibility = View.VISIBLE
                 drawerScrimView.alpha = TABLET_DRAWER_MAX_SCRIM_ALPHA
                 onChromeStateChanged(0f, 0f, false)
+                notifyTabletDrawerProgress(1f)
             } else {
                 val endHideNow = if (newEntry.miniPlayerSuppressed) 1f else 0f
                 onChromeStateChanged(1f, endHideNow, rootSuppress)
@@ -264,6 +269,7 @@ internal class MainSecondaryPageNavigator(
                 drawerScrimView.visibility = View.VISIBLE
                 drawerScrimView.alpha = TABLET_DRAWER_MAX_SCRIM_ALPHA
                 onChromeStateChanged(0f, 0f, false)
+                notifyTabletDrawerProgress(1f)
             } else {
                 val endHideNow = if (newEntry.miniPlayerSuppressed) 1f else 0f
                 onChromeStateChanged(1f, endHideNow, rootSuppress)
@@ -297,6 +303,7 @@ internal class MainSecondaryPageNavigator(
                         drawerHostView.translationX = width.toFloat()
                         drawerScrimView.alpha = 0f
                         onChromeStateChanged(0f, 0f, false)
+                        notifyTabletDrawerProgress(0f)
                     } else {
                         applyInnerTransitionFrame(spec, frontView, backView, progress = 0f, isPush = true, containerWidthPx = width)
                         if (!isTabletDrawerMode) {
@@ -338,6 +345,7 @@ internal class MainSecondaryPageNavigator(
                                     val eased = HyperOsSpringSlideTransitionSpec.evaluateSpringProgress(p)
                                     drawerHostView.translationX = width * (1f - eased)
                                     drawerScrimView.alpha = TABLET_DRAWER_MAX_SCRIM_ALPHA * eased
+                                    notifyTabletDrawerProgress(eased)
                                 } else {
                                     applyInnerTransitionFrame(spec, frontView, backView, p, isPush = true, containerWidthPx = width)
                                     if (usesScrim) updateScrimAlpha(spec.resolveScrimAlpha(p, isPush = true))
@@ -506,8 +514,10 @@ internal class MainSecondaryPageNavigator(
                         val eased = HyperOsSpringSlideTransitionSpec.evaluateSpringProgress(
                             anim.animatedValue as Float,
                         )
-                        drawerHostView.translationX = startX + (width.toFloat() - startX) * eased
+                        val currentX = startX + (width.toFloat() - startX) * eased
+                        drawerHostView.translationX = currentX
                         drawerScrimView.alpha = startAlpha * (1f - eased)
+                        notifyTabletDrawerProgress(1f - currentX / width.toFloat())
                         onFrameChanged()
                     }
                     addListener(object : AnimatorListenerAdapter() {
@@ -566,6 +576,7 @@ internal class MainSecondaryPageNavigator(
         activeEnterPage = null
         isDismissingToRoot = false
         setScrimInteractive(false)
+        notifyTabletDrawerProgress(0f)
         detachScrim()
         clearActiveRefs()
     }
@@ -644,8 +655,10 @@ internal class MainSecondaryPageNavigator(
                     val eased = HyperOsSpringSlideTransitionSpec.evaluateSpringProgress(
                         anim.animatedValue as Float,
                     )
-                    drawerHostView.translationX = startX + (width.toFloat() - startX) * eased
+                    val currentX = startX + (width.toFloat() - startX) * eased
+                    drawerHostView.translationX = currentX
                     drawerScrimView.alpha = startAlpha * (1f - eased)
+                    notifyTabletDrawerProgress(1f - currentX / width.toFloat())
                     onFrameChanged()
                 }
                 addListener(object : AnimatorListenerAdapter() {
@@ -742,12 +755,14 @@ internal class MainSecondaryPageNavigator(
         val finalize: () -> Unit = {
             drawerHostView.translationX = 0f
             drawerScrimView.alpha = TABLET_DRAWER_MAX_SCRIM_ALPHA
+            notifyTabletDrawerProgress(1f)
             onFrameChanged()
         }
         if (!ValueAnimator.areAnimatorsEnabled()) {
             finalize()
             return
         }
+        val widthF = resolveDrawerWidthPx().coerceAtLeast(1).toFloat()
         pendingFinishAction = finalize
         val animator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = TABLET_DRAWER_SETTLE_DURATION_MS
@@ -756,8 +771,10 @@ internal class MainSecondaryPageNavigator(
                 val eased = HyperOsSpringSlideTransitionSpec.evaluateSpringProgress(
                     anim.animatedValue as Float,
                 )
-                drawerHostView.translationX = startX * (1f - eased)
+                val currentX = startX * (1f - eased)
+                drawerHostView.translationX = currentX
                 drawerScrimView.alpha = startAlpha + (TABLET_DRAWER_MAX_SCRIM_ALPHA - startAlpha) * eased
+                notifyTabletDrawerProgress(1f - currentX / widthF)
                 onFrameChanged()
             }
             addListener(object : AnimatorListenerAdapter() {
@@ -811,6 +828,13 @@ internal class MainSecondaryPageNavigator(
         drawerScrimView.visibility = View.GONE
         container.visibility = View.GONE
         overlayContainer.visibility = View.GONE
+        notifyTabletDrawerProgress(0f)
+    }
+
+    private fun notifyTabletDrawerProgress(openProgress: Float) {
+        if (isTabletDrawerMode) {
+            onTabletDrawerProgressChanged(openProgress.coerceIn(0f, 1f))
+        }
     }
 
     private fun resolveDrawerWidthPx(): Int =

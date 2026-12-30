@@ -70,6 +70,7 @@ internal class MainBottomChromeController(
     private var secondaryImeLiftPx: Float = 0f
     private var secondaryImeSteadyExtraPx: Int = 0
     private var savedMiniExpandedBeforeSecondary: Boolean? = null
+    private var tabletDrawerProgress: Float = 0f
 
     var onRoamBackClick: (() -> Unit)? = null
     val isRoamActive: Boolean get() = roamMorphProgress > 0.001f
@@ -87,8 +88,12 @@ internal class MainBottomChromeController(
     fun isLeftRailModeActive(): Boolean = activeLeftRailMode
 
     private val stageLayoutListener = View.OnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
-        if (activeLeftRailMode && (right - left) != (oldRight - oldLeft)) {
-            updateLeftRailMiniPlayerMaxWidth()
+        if ((right - left) != (oldRight - oldLeft)) {
+            if (activeLeftRailMode) {
+                updateLeftRailMiniPlayerMaxWidth()
+            }
+            applyTabletDrawerChromeShift()
+            publishBottomContentInset()
         }
     }
 
@@ -105,8 +110,11 @@ internal class MainBottomChromeController(
         }
     }
 
-    private val floatingNavLayoutListener = View.OnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
-        if (bottom - top != oldBottom - oldTop) {
+    private val floatingNavLayoutListener = View.OnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+        if ((right - left) != (oldRight - oldLeft)) {
+            applyTabletDrawerChromeShift()
+        }
+        if ((bottom - top) != (oldBottom - oldTop) || (right - left) != (oldRight - oldLeft)) {
             publishBottomContentInset()
         }
     }
@@ -158,6 +166,57 @@ internal class MainBottomChromeController(
     fun updateSystemSafeInsets(leftPx: Int, bottomPx: Int) {
         latestSafeLeftPx = leftPx.coerceAtLeast(0)
         latestNavBarInsetBottomPx = bottomPx.coerceAtLeast(0)
+        applyTabletDrawerChromeShift()
+        publishBottomContentInset()
+    }
+
+    /** 驱动大屏右侧 Fragment 抽屉展开/收回/跟手拖拽时底部悬浮栏与居中迷你播放器同步左移避让。 */
+    fun setTabletDrawerProgress(progress: Float) {
+        val clamped = progress.coerceIn(0f, 1f)
+        if (kotlin.math.abs(clamped - tabletDrawerProgress) < 0.0001f) return
+        tabletDrawerProgress = clamped
+        applyTabletDrawerChromeShift()
+    }
+
+    private fun computeTabletDrawerChromeShiftXPx(progress: Float): Float {
+        if (progress <= 0.0001f || activeLeftRailMode || !binding.root.context.isTabletSecondaryDrawerMode()) {
+            return 0f
+        }
+        val stageW = binding.mainDrawerPage.width.takeIf { it > 0 }
+            ?: resources.displayMetrics.widthPixels
+        if (stageW <= 0) return 0f
+        val drawerW = PmAdaptiveMetrics.computeActivityDrawerWidthPx(stageW, density)
+        val leftSafe = (latestSafeLeftPx + dp(12)).toFloat()
+        val rightBound = (stageW - drawerW - dp(12)).toFloat()
+        val idealShiftX = ((leftSafe + rightBound) * 0.5f - stageW * 0.5f).coerceAtMost(0f)
+
+        val miniLeft = binding.homeMiniPlayer.root.left.takeIf { it > 0 } ?: (stageW / 2)
+        val floatingVisualLeft = if (activeStyle.isFloating && binding.floatingNavView.width > 0) {
+            binding.floatingNavView.left + dp(14)
+        } else {
+            miniLeft
+        }
+        val currentLeft = minOf(miniLeft, floatingVisualLeft).toFloat()
+        val minShiftX = (leftSafe - currentLeft).coerceAtMost(0f)
+        return idealShiftX.coerceIn(minShiftX, 0f) * progress
+    }
+
+    private fun applyTabletDrawerChromeShift() {
+        val shiftX = computeTabletDrawerChromeShiftXPx(tabletDrawerProgress)
+        val floatingTargetX = if (activeStyle.isFloating && !activeLeftRailMode) shiftX else 0f
+        val miniTargetX = if (!activeLeftRailMode) shiftX else 0f
+        var changed = false
+        if (binding.floatingNavView.translationX != floatingTargetX) {
+            binding.floatingNavView.translationX = floatingTargetX
+            changed = true
+        }
+        if (binding.homeMiniPlayer.miniPlayerCard.translationX != miniTargetX) {
+            binding.homeMiniPlayer.miniPlayerCard.translationX = miniTargetX
+            changed = true
+        }
+        if (changed) {
+            notifyBottomChromeBackdropChanged()
+        }
     }
 
     fun sync(isDiscoverActive: Boolean, force: Boolean = true) {
@@ -219,6 +278,7 @@ internal class MainBottomChromeController(
             }
         }
 
+        applyTabletDrawerChromeShift()
         publishBottomContentInset()
         if (roamMorphProgress > 0.001f) {
             setRoamMorphProgress(roamMorphProgress)
@@ -1346,7 +1406,22 @@ internal class MainBottomChromeController(
             if (activeLeftRailMode) {
                 latestNavBarInsetBottomPx + secondaryImeSteadyExtraPx + dp(24)
             } else {
-                maxOf(bottomInset, miniHeight + dp(16) + latestNavBarInsetBottomPx) + secondaryImeSteadyExtraPx
+                val stageW = binding.mainDrawerPage.width.takeIf { it > 0 }
+                    ?: resources.displayMetrics.widthPixels
+                val drawerW = PmAdaptiveMetrics.computeActivityDrawerWidthPx(stageW, density)
+                val fullShiftX = computeTabletDrawerChromeShiftXPx(1f)
+                val miniRight = binding.homeMiniPlayer.root.right.takeIf { it > 0 } ?: stageW
+                val floatingVisualRight = if (activeStyle.isFloating && binding.floatingNavView.width > 0) {
+                    binding.floatingNavView.right - dp(14)
+                } else {
+                    miniRight
+                }
+                val shiftedRight = maxOf(miniRight, floatingVisualRight) + fullShiftX
+                if (activeStyle.isFloating && shiftedRight <= stageW - drawerW) {
+                    latestNavBarInsetBottomPx + secondaryImeSteadyExtraPx + dp(24)
+                } else {
+                    maxOf(bottomInset, miniHeight + dp(16) + latestNavBarInsetBottomPx) + secondaryImeSteadyExtraPx
+                }
             }
         } else {
             miniHeight + dp(16) + latestNavBarInsetBottomPx + secondaryImeSteadyExtraPx + dp(12)

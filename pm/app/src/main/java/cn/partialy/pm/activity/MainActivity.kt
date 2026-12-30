@@ -294,6 +294,9 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
             onMiniPlayerSuppressedAnimated = { suppressed ->
                 bottomChromeController.setSecondaryMiniPlayerSuppressed(suppressed, animate = true)
             },
+            onTabletDrawerProgressChanged = { progress ->
+                bottomChromeController.setTabletDrawerProgress(progress)
+            },
         )
         super.onCreate(savedInstanceState)
         setupDrawerBackCallbackIfNeeded()
