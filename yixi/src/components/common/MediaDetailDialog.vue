@@ -31,14 +31,16 @@
           {{ song ? '立即播放' : '打开歌单' }}
         </n-button>
         <n-button v-if="canFavoriteItem" round secondary @click="toggleCollect"><template #icon><n-icon :component="CollectIcon" :color="collected ? '#ff5d6c' : 'var(--text-secondary)'" /></template>{{ collected ? '取消收藏' : '收藏' }}</n-button>
-        <n-button v-if="canDownloadSong" round secondary @click="openDownload"><template #icon><n-icon :component="Download" /></template>下载</n-button>
-        <n-button v-if="canShareItem" round secondary @click="openShareDialog"><template #icon><n-icon :component="Share2" /></template>分享</n-button>
+        <n-button v-if="canCommentSong" round secondary @click="openOriginalComments"><template #icon><n-icon :component="MessageSquareText" /></template>查看原曲评论</n-button>
+        <n-button v-if="canDownloadSong" round secondary @click="openDownload"><template #icon><n-icon :component="Download" /></template>{{ localOrigin ? '下载其他音质' : '下载' }}</n-button>
+        <n-button v-if="canShareItem" round secondary @click="openShareDialog"><template #icon><n-icon :component="Share2" /></template>{{ localOrigin ? '分享原曲' : '分享' }}</n-button>
       </template>
       <n-button round @click="closeMediaDetail"><template #icon><n-icon :component="X" /></template>关闭</n-button>
     </template>
   </AppModal>
   <ShareDialog ref="shareDialogRef" />
   <DownloadSongDialog :ref="songDownload.downloadDialogRef" />
+  <SongCommentsDialog :song="commentSong" @close="commentSong = null" />
 </template>
 
 <script setup lang="ts">
@@ -47,18 +49,19 @@ import SongTitle from "@/components/common/SongTitle.vue";
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { NAvatar, NButton, NIcon, NSpin } from 'naive-ui';
-import { Download, Info, ListMusic, Play, RefreshCw, Share2, X } from 'lucide-vue-next';
+import { Download, Info, ListMusic, MessageSquareText, Play, RefreshCw, Share2, X } from 'lucide-vue-next';
 import { CollectIcon } from '@/icons';
 import AppModal from './AppModal.vue';
 import ShareDialog from './ShareDialog.vue';
 import DownloadSongDialog from '@/components/player/DownloadSongDialog.vue';
+import SongCommentsDialog from '@/components/player/SongCommentsDialog.vue';
 import type { CommonPlaylist, Song } from '@/types/song';
-import { useCollectStore, useMineLibraryStore, useRuntimeConfigStore, useUserStore } from '@/store';
+import { useCollectStore, useMineLibraryStore, useRuntimeConfigStore } from '@/store';
 import { getSourceDisplayName } from '@/musicQuality/musicSourceRuntime';
-import { getQualityOptionsForSong } from '@/utils/musicQuality';
-import { getQualityAccessLevel } from '@/musicQuality/musicQualityPolicy';
+import { isSongCommentSource } from '@/types/songComments';
 import { usePlaybackCommands } from '@/listenTogether/playbackCommands';
 import { useSongDownload } from '@/composables/useSongDownload';
+import { refreshLocalSongOrigin, useLocalSongOrigin } from '@/composables/useLocalSongOrigin';
 import { defaultSongCover, formatDuration, getSongCover } from '@/utils/common';
 import { getPlaylistCover, playlistCoverFallback } from '@/playlist/playlistCover';
 import defaultPlaylistCover from '@/assets/images/default-playlist-cover.webp';
@@ -71,7 +74,6 @@ const router = useRouter();
 const collector = useCollectStore();
 const mineLibrary = useMineLibraryStore();
 const runtimeConfig = useRuntimeConfigStore();
-const userStore = useUserStore();
 const playbackCommands = usePlaybackCommands();
 const songDownload = useSongDownload();
 const shareDialogRef = ref<InstanceType<typeof ShareDialog> | null>(null);
@@ -81,8 +83,14 @@ const song = ref<Song | null>(null);
 const playlist = ref<CommonPlaylist | null>(null);
 const shareRecord = ref<PublicShareRecord | null>(null);
 const localCover = ref('');
+const commentSong = ref<Song | null>(null);
 let requestVersion = 0;
 const isShareMode = computed(() => mediaDetailRequest.value?.kind === 'share');
+const detailLocalSong = computed(() => (!isShareMode.value && song.value?.source === 'local' ? song.value : null));
+const localOrigin = useLocalSongOrigin(detailLocalSong);
+const onlineTarget = computed(() =>
+  !isShareMode.value && song.value?.source === 'local' ? localOrigin.value?.song ?? null : song.value,
+);
 const dialogTitle = computed(() => isShareMode.value ? '分享详情' : song.value ? '歌曲详情' : playlist.value ? '歌单详情' : '音乐详情');
 const title = computed(() => song.value?.name || displayPlaylist.value?.name || '音乐详情');
 const subtitle = computed(() => song.value?.singer || displayPlaylist.value?.desc || '');
@@ -99,21 +107,16 @@ const canFavoriteItem = computed(() => {
   if (!song.value) return true;
   return song.value.source === 'local' || runtimeConfig.can(song.value.source, 'favorite');
 });
-const canDownloadSong = computed(() => Boolean(
-  song.value
-  && song.value.source !== 'local'
-  && song.value.playable !== false
-  && runtimeConfig.downloadEnabled
-  && runtimeConfig.can(song.value.source, 'download')
-  && getQualityOptionsForSong(
-    song.value,
-    getQualityAccessLevel(userStore),
-    runtimeConfig.bootstrapSnapshot,
-    true,
-  ).length > 0,
+const canCommentSong = computed(() => Boolean(
+  !isShareMode.value
+  && song.value?.source === 'local'
+  && localOrigin.value
+  && !runtimeConfig.localMode
+  && isSongCommentSource(localOrigin.value.song.source),
 ));
+const canDownloadSong = computed(() => songDownload.canDownloadSong(onlineTarget.value));
 const canShareItem = computed(() => song.value
-  ? runtimeConfig.canShareSong(song.value.source, song.value.id)
+  ? Boolean(onlineTarget.value && runtimeConfig.canShareSong(onlineTarget.value.source, onlineTarget.value.id))
   : Boolean(displayPlaylist.value && runtimeConfig.can(displayPlaylist.value.source, 'share')));
 const coverUrl = computed(() => {
   if (song.value) return localCover.value || getSongCover(song.value, 720);
@@ -154,6 +157,7 @@ async function loadDetail() {
   playlist.value = null;
   shareRecord.value = null;
   localCover.value = '';
+  commentSong.value = null;
   if (!request) return;
   if (request.kind === 'invalid') { error.value = '详情数据无效'; return; }
   if (request.kind === 'song') song.value = request.song;
@@ -198,11 +202,46 @@ function toggleCollect() {
   if (song.value) void collector.collectSong(song.value);
   else if (displayPlaylist.value) void collector.collectList(displayPlaylist.value);
 }
-function openShareDialog() {
-  if (song.value) shareDialogRef.value?.openForSong(song.value);
-  else if (displayPlaylist.value) shareDialogRef.value?.openForPlaylist(displayPlaylist.value);
+async function openShareDialog() {
+  if (song.value) {
+    if (!isShareMode.value && song.value.source === 'local') {
+      const origin = localOrigin.value;
+      const version = requestVersion;
+      if (!origin) return;
+      const original = await refreshLocalSongOrigin(song.value, origin, () => version === requestVersion);
+      if (original && runtimeConfig.canShareSong(original.song.source, original.song.id)) {
+        shareDialogRef.value?.openForSong(original.song);
+      }
+      return;
+    }
+    shareDialogRef.value?.openForSong(song.value);
+  } else if (displayPlaylist.value) shareDialogRef.value?.openForPlaylist(displayPlaylist.value);
 }
-function openDownload() { if (song.value) songDownload.openDownloadDialog(song.value); }
+async function openOriginalComments() {
+  const target = song.value;
+  const origin = localOrigin.value;
+  if (isShareMode.value || target?.source !== 'local' || !origin) return;
+  const version = requestVersion;
+  const original = await refreshLocalSongOrigin(target, origin, () => version === requestVersion);
+  if (original && !runtimeConfig.localMode && isSongCommentSource(original.song.source)) {
+    commentSong.value = original.song;
+  }
+}
+function openDownload() {
+  if (!song.value) return;
+  if (!isShareMode.value && song.value.source === 'local') {
+    const origin = localOrigin.value;
+    const version = requestVersion;
+    if (!origin) return;
+    songDownload.openDownloadDialog(origin.song, {
+      localSong: song.value,
+      origin,
+      isCurrent: () => version === requestVersion,
+    });
+    return;
+  }
+  songDownload.openDownloadDialog(song.value);
+}
 async function copyField(value: string) {
   if (!value) return;
   try {

@@ -1,0 +1,63 @@
+import Foundation
+
+enum MusicCollectionReference: Hashable {
+    case playlist(String)
+    case artist(String)
+    case album(title: String, artist: String)
+    case daily
+    case radar
+    case favorites
+    case cloud
+    case local
+    case downloads
+    case history
+}
+
+struct MusicCollectionSummary: Identifiable, Hashable {
+    let reference: MusicCollectionReference
+    let title: String
+    let subtitle: String
+    let artwork: String
+    let trackCount: Int
+
+    var id: MusicCollectionReference { reference }
+}
+
+struct MusicCollectionDetail {
+    let summary: MusicCollectionSummary
+    let tracks: [TrackSummary]
+}
+
+struct HomeRecommendationFeed {
+    let playlists: [MusicCollectionSummary]
+    let tracks: [TrackSummary]
+    let cloudTracks: [TrackSummary]
+}
+
+struct LibraryProfile {
+    let name: String
+    let signature: String
+    let listeningMinutes: Int
+}
+
+struct LibraryCatalog {
+    let profile: LibraryProfile
+    let favorites: MusicCollectionDetail
+    let playlists: [MusicCollectionSummary]
+    let local: MusicCollectionDetail
+    let downloads: MusicCollectionDetail
+    let cloud: MusicCollectionDetail
+    let history: MusicCollectionDetail
+}
+
+struct MusicSearchResults {
+    var tracks: [TrackSummary] = []
+    var artists: [MusicCollectionSummary] = []
+    var albums: [MusicCollectionSummary] = []
+    var playlists: [MusicCollectionSummary] = []
+    var suggestions: [String] = []
+
+    var isEmpty: Bool {
+        tracks.isEmpty && artists.isEmpty && albums.isEmpty && playlists.isEmpty
+    }
+}

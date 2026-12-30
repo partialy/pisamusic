@@ -5,11 +5,18 @@ import { resolvePlayableUrl } from "../music/musicService";
 import { logger } from "../utils/logger";
 import type { MediaCacheTrack } from "./types";
 import { MediaCacheManager } from "./mediaCacheManager";
+import { identityRevision } from "../account/accountIdentity";
+import { releasePlaybackSong } from "../download/localPlaybackReservation";
+import { isListenTogetherSocketConnected } from "../listenTogether/listenTogetherSocketClient";
+import { reserveIndexedPlaybackUrl } from "../localLibrary/localPlaybackLibrary";
+import { getCachedBootstrapSync, getStartupServiceState } from "../system/systemClient";
+import { canMusicSource, isAllSongSource } from "../../src/musicQuality/musicSourceRuntime";
 
 const MEDIA_CACHE_SCHEME = "pisacache";
 let manager: MediaCacheManager | null = null;
 let protocolHandled = false;
 let schemeRegistered = false;
+let prepareGeneration = 0;
 
 export function registerMediaCacheScheme() {
   if (schemeRegistered) return;
@@ -46,12 +53,38 @@ export async function setupMediaCacheProtocol() {
 }
 
 export async function prepareMediaPlaybackUrl(track: MediaCacheTrack) {
+  const generation = ++prepareGeneration;
   if(isPersonalCloudSongId(track.id)||isPersonalCloudSongId(track.urlParam)){manager?.cancelBackground();if(track.listenTogetherActive)throw new Error('私人云盘不支持一起听');return {url:await resolvePersonalCloudUrl(track.source,String(track.id))};}
+  const songId = track.id;
+  if (typeof songId === "string" && songId && canUseIndexedLocalFile(track)) {
+    const revision = identityRevision();
+    const song = { id: songId, source: track.source };
+    const url = await reserveIndexedPlaybackUrl(song);
+    if (generation !== prepareGeneration || revision !== identityRevision()) {
+      if (url) releasePlaybackSong({ ...song, url });
+      throw new Error("播放会话已切换");
+    }
+    if (url) {
+      if (canUseIndexedLocalFile(track)) {
+        manager?.cancelBackground();
+        return { url, fromLocalFile: true };
+      }
+      releasePlaybackSong({ ...song, url });
+    }
+  }
   // Do not retry a failed policy/quality check via an unguarded origin URL.
   if (track.source === "local" || track.source === "cloud") {manager?.cancelBackground();return { url: await resolvePlayableUrl(track) };}
   if (!manager) await setupMediaCacheProtocol();
+  if (generation !== prepareGeneration) throw new Error("播放会话已切换");
   if (!manager) throw new Error("在线媒体播放服务暂不可用");
   return manager.preparePlaybackUrl(track);
+}
+
+function canUseIndexedLocalFile(track: MediaCacheTrack) {
+  if (!isAllSongSource(track.source) || track.source === "local" || track.skipLocalFile || track.forceOriginalSource || track.listenTogetherActive ||
+      isListenTogetherSocketConnected() || track.triggerReason === "cdn_recovery" ||
+      track.triggerReason === "manual_revert_original" || track.excludedCandidates?.includes(`${track.source}_${track.urlParam || track.id}`)) return false;
+  return getStartupServiceState().localMode || canMusicSource(track.source, "play", getCachedBootstrapSync());
 }
 
 
@@ -74,6 +107,7 @@ export function clearMediaCache() {
 }
 
 export function closeMediaCache() {
+  prepareGeneration++;
   manager?.close();
   manager = null;
 }

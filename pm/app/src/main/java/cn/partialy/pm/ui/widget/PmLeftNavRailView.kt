@@ -135,7 +135,7 @@ class PmLeftNavRailView @JvmOverloads constructor(
     private var physicsLastMs = 0L
 
     private val lightDirectionListener = PmGlassLightController.Listener { lx, ly ->
-        if (!isLiquidGlassActive()) return@Listener
+        if (!isDropletInteractionActive()) return@Listener
         glassView.updateLiquidLightDirection(lx, ly)
         liquidDroplet.updateLightDirection(lx, ly)
     }
@@ -148,7 +148,7 @@ class PmLeftNavRailView @JvmOverloads constructor(
             val keepGoing = dropletPhysics.step(dt)
             applyLiquidSurfaceMotion()
             liquidDroplet.updateDropletState(dropletPhysics.snapshot())
-            if (keepGoing && isLiquidGlassActive() && isVisible) {
+            if (keepGoing && isDropletInteractionActive() && isVisible) {
                 postOnAnimation(this)
             } else {
                 physicsRunning = false
@@ -172,7 +172,7 @@ class PmLeftNavRailView @JvmOverloads constructor(
             edgeFeatherEnabled = false
             glassProgress = 1f
             onBackdropRecorded = {
-                if (isLiquidGlassActive() && liquidDroplet.visibility == VISIBLE) {
+                if (isDropletInteractionActive() && liquidDroplet.visibility == VISIBLE) {
                     liquidDroplet.invalidate()
                 }
             }
@@ -284,7 +284,7 @@ class PmLeftNavRailView @JvmOverloads constructor(
         liquidDroplet.alpha = tabFade
         if (p > 0.45f) {
             liquidDroplet.visibility = GONE
-        } else if (isLiquidGlassActive()) {
+        } else if (isDropletInteractionActive()) {
             liquidDroplet.visibility = VISIBLE
         }
         roamBackIcon.isVisible = backP > 0.01f
@@ -351,7 +351,7 @@ class PmLeftNavRailView @JvmOverloads constructor(
         val badge = tabViews[PmFloatingBottomNavView.Tab.MINE]?.badge ?: return
         badge.text = text
         badge.isVisible = text.isNotEmpty()
-        if (isLiquidGlassActive()) liquidDroplet.invalidate()
+        if (isDropletInteractionActive()) liquidDroplet.invalidate()
     }
 
     fun setSelectedTab(tab: PmFloatingBottomNavView.Tab, animate: Boolean = true) {
@@ -359,7 +359,7 @@ class PmLeftNavRailView @JvmOverloads constructor(
         selectedTab = tab
         if (gestureController.isDragging) return
         applyTabVisualColors(highlightedTab = selectedTab, animate = animate && changed)
-        if (isLiquidGlassActive()) {
+        if (isDropletInteractionActive()) {
             if (animate && changed && indicatorInitialized) {
                 animateIndicatorToTab(selectedTab)
             } else if (changed || !physicsRunning) {
@@ -381,7 +381,7 @@ class PmLeftNavRailView @JvmOverloads constructor(
     fun notifyBackdropChanged() {
         if (visibility != VISIBLE) return
         glassView.notifyBackdropChanged()
-        if (isLiquidGlassActive() && liquidDroplet.visibility == VISIBLE) {
+        if (isDropletInteractionActive() && liquidDroplet.visibility == VISIBLE) {
             liquidDroplet.invalidate()
         }
     }
@@ -446,6 +446,12 @@ class PmLeftNavRailView @JvmOverloads constructor(
         lastEffect == SettingsPrefs.BottomNavEffect.LiquidGlass &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 
+    private fun isFrostedLensActive(): Boolean =
+        lastEffect == SettingsPrefs.BottomNavEffect.Frosted
+
+    private fun isDropletInteractionActive(): Boolean =
+        isLiquidGlassActive() || isFrostedLensActive()
+
     private fun isNightTheme(): Boolean =
         (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
@@ -453,7 +459,7 @@ class PmLeftNavRailView @JvmOverloads constructor(
         val shouldListen = isAttachedToWindow &&
             visibility == VISIBLE &&
             hostActive &&
-            isLiquidGlassActive() &&
+            isDropletInteractionActive() &&
             sensorHighlightEnabled
         if (shouldListen) {
             if (!lightSensorRegistered) {
@@ -482,19 +488,27 @@ class PmLeftNavRailView @JvmOverloads constructor(
         lastEffect = effect
         val liquidActive = effect == SettingsPrefs.BottomNavEffect.LiquidGlass &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        val frostedLensActive = effect == SettingsPrefs.BottomNavEffect.Frosted
+        val dropletActive = liquidActive || frostedLensActive
         val night = isNightTheme()
         val glassTint = ContextCompat.getColor(context, R.color.floating_nav_glass_surface)
         val solidBg = ContextCompat.getColor(context, R.color.floating_nav_solid_surface)
         val fallbackBg = ContextCompat.getColor(context, R.color.pm_glass_fallback_surface)
 
         liquidDroplet.setFallbackBaseColor(fallbackBg)
-        pillCard.clipToOutline = !liquidActive
-        pillCard.clipChildren = !liquidActive
-        glassView.clipToOutline = liquidActive
+        liquidDroplet.renderMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            PmBottomNavLiquidDroplet.RenderMode.LIQUID_REFRACTION
+        } else {
+            PmBottomNavLiquidDroplet.RenderMode.FROSTED_LENS
+        }
+        pillCard.clipToOutline = !dropletActive
+        pillCard.clipChildren = !dropletActive
+        glassView.clipToOutline = dropletActive
 
         glassView.featherEdge = PmFeatheredGlassView.FeatherEdge.NONE
         glassView.edgeFeatherEnabled = false
         glassView.liquidGlassEnabled = liquidActive
+        glassView.frostedLensEnabled = frostedLensActive
         glassView.frostedGlassEnabled = effect != SettingsPrefs.BottomNavEffect.Classic
         glassView.setSurfaceColors(glassTint, solidBg)
         glassView.glassProgress = 1f
@@ -503,7 +517,7 @@ class PmLeftNavRailView @JvmOverloads constructor(
             glassView.notifyBackdropChanged()
         }
 
-        if (liquidActive) {
+        if (dropletActive) {
             pillCard.foreground = null
             indicator.visibility = INVISIBLE
             liquidDroplet.visibility = VISIBLE
@@ -579,7 +593,7 @@ class PmLeftNavRailView @JvmOverloads constructor(
                 holder.icon.scaleY = targetScale
             }
         }
-        if (isLiquidGlassActive() && liquidDroplet.visibility == VISIBLE) {
+        if (isDropletInteractionActive() && liquidDroplet.visibility == VISIBLE) {
             liquidDroplet.invalidate()
         }
     }
@@ -590,7 +604,7 @@ class PmLeftNavRailView @JvmOverloads constructor(
         if (targetView.height <= 0) return
         val targetTop = targetView.top.toFloat()
         val targetHeight = targetView.height
-        if (isLiquidGlassActive()) {
+        if (isDropletInteractionActive()) {
             dropletPhysics.snapTo(targetTop + targetHeight * 0.5f, targetHeight.toFloat())
             applyLiquidSurfaceMotion()
             liquidDroplet.updateDropletState(dropletPhysics.snapshot())
@@ -609,7 +623,7 @@ class PmLeftNavRailView @JvmOverloads constructor(
             snapIndicatorToSelected()
             return
         }
-        if (isLiquidGlassActive()) {
+        if (isDropletInteractionActive()) {
             dropletPhysics.onTapSwitchTo(
                 targetCenterX = targetView.top + targetView.height * 0.5f,
                 targetWidth = targetView.height.toFloat(),
@@ -664,7 +678,7 @@ class PmLeftNavRailView @JvmOverloads constructor(
     }
 
     private fun startPhysicsLoop() {
-        if (!isLiquidGlassActive()) return
+        if (!isDropletInteractionActive()) return
         if (physicsRunning) return
         physicsRunning = true
         physicsLastMs = SystemClock.uptimeMillis()
@@ -761,7 +775,7 @@ class PmLeftNavRailView @JvmOverloads constructor(
                     HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING,
                 )
             }
-            if (isLiquidGlassActive()) {
+            if (isDropletInteractionActive()) {
                 val target = tabViews[selectedTab]?.container
                 if (target != null && target.height > 0) {
                     dropletPhysics.onReleaseTo(
@@ -853,7 +867,7 @@ class PmLeftNavRailView @JvmOverloads constructor(
                     v.parent?.requestDisallowInterceptTouchEvent(true)
                     v.removeCallbacks(longPressRunnable)
                     v.postDelayed(longPressRunnable, PmFloatingBottomNavView.TAB_LONG_PRESS_DURATION_MS)
-                    if (isLiquidGlassActive()) {
+                    if (isDropletInteractionActive()) {
                         dropletPhysics.onPressDown(atCurrentTab = hoveredTab == selectedTab)
                         startPhysicsLoop()
                     }
@@ -877,7 +891,7 @@ class PmLeftNavRailView @JvmOverloads constructor(
                                 isDragging = true
                                 dragOriginY = y
                                 indicatorAnim?.cancel()
-                                if (isLiquidGlassActive()) {
+                                if (isDropletInteractionActive()) {
                                     val (minC, maxC, itemH) = tabAxisMetrics()
                                     dropletPhysics.onDragStart(y, itemH, minC, maxC)
                                     startPhysicsLoop()
@@ -898,7 +912,7 @@ class PmLeftNavRailView @JvmOverloads constructor(
                                 )
                             }
                         }
-                        if (isLiquidGlassActive()) {
+                        if (isDropletInteractionActive()) {
                             velocityTracker?.computeCurrentVelocity(1000)
                             val vy = velocityTracker?.getYVelocity(activePointerId) ?: 0f
                             val (minC, maxC, itemH) = tabAxisMetrics()
@@ -934,7 +948,7 @@ class PmLeftNavRailView @JvmOverloads constructor(
                     val changed = finalTab != selectedTab
                     selectedTab = finalTab
                     applyTabVisualColors(highlightedTab = finalTab, animate = true)
-                    if (isLiquidGlassActive()) {
+                    if (isDropletInteractionActive()) {
                         val holder = tabViews[finalTab]?.container
                         if (holder != null && holder.height > 0) {
                             if (wasDragging) {
@@ -970,7 +984,7 @@ class PmLeftNavRailView @JvmOverloads constructor(
                 MotionEvent.ACTION_CANCEL -> {
                     cancel()
                     applyTabVisualColors(highlightedTab = selectedTab, animate = true)
-                    if (isLiquidGlassActive()) {
+                    if (isDropletInteractionActive()) {
                         val holder = tabViews[selectedTab]?.container
                         if (holder != null && holder.height > 0) {
                             dropletPhysics.onReleaseTo(

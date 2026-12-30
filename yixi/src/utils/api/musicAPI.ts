@@ -121,6 +121,7 @@ export type PlayableUrlResolution = {
   actualSongId?: string;
   isSwitched?: boolean;
   fromCache?: boolean;
+  fromLocalFile?: boolean;
   noAvailableSource?: boolean;
   originExhausted?: boolean;
   message?: string;
@@ -133,6 +134,7 @@ export type PlayableUrlRequestOptions = {
   excludedCandidates?: string[];
   forceOriginalSource?: boolean;
   allowFallback?: boolean;
+  skipLocalFile?: boolean;
 };
 
 export async function resolvePlayableTrackByMusicApi(
@@ -162,6 +164,7 @@ export async function resolvePlayableTrackByMusicApi(
       : {}),
     ...(options?.forceOriginalSource ? { forceOriginalSource: true } : {}),
     ...(options?.allowFallback !== undefined ? { allowFallback: Boolean(options.allowFallback) } : {}),
+    ...(options?.skipLocalFile ? { skipLocalFile: true } : {}),
     ...(rawSong.kgMixSongId ? { kgMixSongId: String(rawSong.kgMixSongId) } : {}),
     ...(musicServiceExtra ? { musicServiceExtra } : {}),
   };
@@ -184,6 +187,7 @@ export async function resolvePlayableTrackByMusicApi(
       actualSongId: result.actualSongId,
       isSwitched: Boolean(result.isSwitched),
       fromCache: Boolean(result.fromCache),
+      fromLocalFile: result.fromLocalFile === true,
     };
   } catch (error) {
     if (error instanceof GuestPlaybackQuotaError) throw error;

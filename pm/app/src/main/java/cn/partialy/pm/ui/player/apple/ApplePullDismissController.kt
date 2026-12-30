@@ -28,6 +28,7 @@ internal class ApplePullDismissController(
     private val canStartAt: (rawX: Float, rawY: Float) -> Boolean,
     private val onDragStateChanged: (dragging: Boolean) -> Unit,
     private val onPullProgressChanged: (progress: Float) -> Unit = {},
+    private val onDismissRequested: ((currentOffsetY: Float, currentCornerRadiusPx: Float) -> Boolean)? = null,
     private val onDismissCompleted: () -> Unit,
 ) {
     private val density = cardView.resources.displayMetrics.density
@@ -145,9 +146,13 @@ internal class ApplePullDismissController(
         return false
     }
 
-    /** 轻点顶部收起把手时复用同一套优雅下滑动画。 */
+    /** 轻点顶部收起把手时复用同一套优雅下滑动画或交由嵌入宿主反向果冻收起。 */
     fun triggerDismiss() {
         if (closing) return
+        if (onDismissRequested?.invoke(currentOffsetY, currentCornerRadiusPx) == true) {
+            closing = true
+            return
+        }
         if (!ValueAnimator.areAnimatorsEnabled()) {
             closing = true
             onDismissCompleted()
@@ -245,6 +250,13 @@ internal class ApplePullDismissController(
 
     private fun animateToDismiss() {
         if (closing) return
+        if (onDismissRequested?.invoke(currentOffsetY, currentCornerRadiusPx) == true) {
+            closing = true
+            settleAnimator?.cancel()
+            settleAnimator = null
+            cardView.setLayerType(View.LAYER_TYPE_NONE, null)
+            return
+        }
         closing = true
         settleAnimator?.cancel()
         onDragStateChanged(true)

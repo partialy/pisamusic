@@ -11,6 +11,8 @@ import android.content.Context
 import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import cn.partialy.pm.localmedia.OfflineSongFile
+import cn.partialy.pm.localmedia.OfflineSongIndex
 import cn.partialy.pm.model.DownloadQualityChoice
 import cn.partialy.pm.model.MusicQualityAccessPolicy
 import cn.partialy.pm.model.MusicQualityAccessState
@@ -19,6 +21,7 @@ import cn.partialy.pm.model.SongType
 import cn.partialy.pm.model.matchesSongType
 import cn.partialy.pm.model.playbackQualityChoiceFromKey
 import cn.partialy.pm.model.toPlaybackQualityKey
+import cn.partialy.pm.model.toCanonicalSource
 import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.network.personalcloud.isPersonalCloud
 import cn.partialy.pm.network.personalcloud.personalCloudPlatform
@@ -42,6 +45,7 @@ class MediaItemFactory(
     private val playUrlGetter: PlayUrlGetter,
     private val playbackSourceResolver: PlaybackSourceResolver? = null,
     private val playbackSourceStateStore: PlaybackSourceStateStore = PlaybackSourceStateStore(),
+    private val offlineSongs: OfflineSongIndex? = null,
 ) {
 
     private val selectedBuiltinRoutes=java.util.Collections.synchronizedMap(java.util.WeakHashMap<MediaItem,Long>())
@@ -118,7 +122,38 @@ class MediaItemFactory(
             MusicSourceRuntime.playbackSourceFallback().isEnabledFor(song.type)
 
     internal fun isPlayableWithFallback(song: SongInfo): Boolean =
-        song.availableForPlayback && (playUrlGetter.isSourceEnabled(song.type) || shouldUseSourceFallback(song))
+        song.availableForPlayback && (playUrlGetter.isSourceEnabled(song.type) || shouldUseSourceFallback(song) ||
+            (allowsLocalCopy(song, false) && offlineSongs?.hasCopy(song) == true))
+
+    private fun allowsLocalCopy(song: SongInfo, forceOriginal: Boolean): Boolean =
+        song.availableForPlayback && song.type != SongType.LOCAL && !song.isPersonalCloud &&
+            !forceOriginal && !playbackSourceStateStore.isListenTogetherActive
+
+    internal fun hasLocalCopy(song: SongInfo, forceOriginal: Boolean = false): Boolean =
+        allowsLocalCopy(song, forceOriginal) && offlineSongs?.hasCopy(song) == true
+
+    internal suspend fun findLocalCopyMediaItem(song: SongInfo, forceOriginal: Boolean = false): MediaItem? {
+        if (!allowsLocalCopy(song, forceOriginal)) return null
+        val file = offlineSongs?.findPlayableCopy(song) ?: return null
+        if (!allowsLocalCopy(song, forceOriginal)) return null
+        return buildMediaItem(song, file.reference).buildUpon().setCustomCacheKey(file.mediaKey).build()
+    }
+
+    internal fun isLocalCopyMediaItem(item: MediaItem?): Boolean =
+        item?.localConfiguration?.customCacheKey?.startsWith(OfflineSongFile.MEDIA_KEY_PREFIX) == true
+
+    internal fun markLocalCopyFailed(item: MediaItem) {
+        val configuration = item.localConfiguration ?: return
+        val key = configuration.customCacheKey ?: return
+        val reference = localCopyReference(item) ?: return
+        offlineSongs?.markFailed(reference, key)
+    }
+
+    internal fun localCopyReference(item: MediaItem?): String? {
+        if (!isLocalCopyMediaItem(item)) return null
+        val uri = item?.localConfiguration?.uri ?: return null
+        return if (uri.scheme == "content") uri.toString() else uri.path
+    }
 
     suspend fun createMediaItem(
         song: SongInfo,
@@ -126,6 +161,7 @@ class MediaItemFactory(
         excludedCandidates: Set<String> = emptySet(),
         triggerReason: String = "initial",
         forceOriginalSource: Boolean = false,
+        allowLocalCopy: Boolean = true,
     ): MediaItem {
         // Only actual playback resolution; queue placeholders, offline restoration and background prewarm never show UI.
         val showLoading = allowNetwork && triggerReason != "restore" && triggerReason != "prewarm" &&
@@ -134,7 +170,7 @@ class MediaItemFactory(
         val loadingId = if (showLoading) playbackSourceStateStore.beginLoading(keyOf(song)) else null
         return try {
             cn.partialy.pm.logging.trace.withPlaybackDiagnosticScope("prepare_media", song.type.name) {
-                createMediaItemInternal(song, allowNetwork, excludedCandidates, triggerReason, forceOriginalSource)
+                createMediaItemInternal(song, allowNetwork, excludedCandidates, triggerReason, forceOriginalSource, allowLocalCopy)
             }
         } finally {
             loadingId?.let(playbackSourceStateStore::endLoading)
@@ -147,7 +183,11 @@ class MediaItemFactory(
         excludedCandidates: Set<String>,
         triggerReason: String,
         forceOriginalSource: Boolean,
+        allowLocalCopy: Boolean,
     ): MediaItem {
+        if (allowLocalCopy && "${song.type.toCanonicalSource()}_${song.id}" !in excludedCandidates) {
+            findLocalCopyMediaItem(song, forceOriginalSource)?.let { return it }
+        }
         val cacheEligible = song.type != SongType.LOCAL && song.type != SongType.CLOUD && !song.isPersonalCloud
         if (cacheEligible && song.availableForPlayback) {
             findCachedMediaItem(song, excludedCandidates, forceOriginalSource)?.let { return it }
@@ -276,6 +316,7 @@ class MediaItemFactory(
         item: MediaItem,
         forceOriginalSource: Boolean = false,
     ): Boolean {
+        if (isLocalCopyMediaItem(item)) return allowsLocalCopy(song, forceOriginalSource)
         if (song.type == SongType.LOCAL || song.type == SongType.CLOUD || song.isPersonalCloud) return true
         if (isPlaceholderMediaItem(item)) return false
         val uri=item.localConfiguration?.uri
@@ -310,6 +351,7 @@ class MediaItemFactory(
         require(song.availableForPlayback) { "song is disabled" }
         return if (song.type == SongType.CLOUD || song.isPersonalCloud || song.type == SongType.KGL ||
             song.type.isPlaybackTrial || shouldUseSourceFallback(song) || !isSourceEnabled(song) ||
+            (allowsLocalCopy(song, false) && offlineSongs?.hasCopy(song) == true) ||
             playUrlGetter.customRouting.mode(song,ResourcePurpose.PLAY)!=ProviderMode.builtin ||
             (song.type != SongType.LOCAL && playbackQualityKeyOf(song).substringBefore("|ms=") == "auto")
         ) {

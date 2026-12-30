@@ -148,7 +148,7 @@
         <!-- 控制面板 -->
         <Transition name="ctlp" mode="default">
             <ControlPanel ref="controlPanel" class="control-panel" :controls-active="isMouseActive"
-                :comments-open="Boolean(commentSong)" :tuning-active="tuningActive" v-show="isMouseActive" @toggle-comments="toggleComments" @toggle-tuning="showPlaybackTuningModal=true" />
+                :comments-open="Boolean(commentSong)" :local-origin="localOrigin" :tuning-active="tuningActive" v-show="isMouseActive" @toggle-comments="toggleComments" @toggle-tuning="showPlaybackTuningModal=true" />
         </Transition>
 
         <!-- 右侧垂直居中：副歌词切换与歌词设置按钮 -->
@@ -293,12 +293,14 @@ import PlaybackTuningModal from './PlaybackTuningModal.vue';
 import {useSettingStore} from '@/store/settingStore';
 import SongCommentsDrawer from './SongCommentsDrawer.vue';
 import { isSongCommentSource } from '@/types/songComments';
+import { refreshLocalSongOrigin, useLocalSongOrigin } from '@/composables/useLocalSongOrigin';
 import type { Song } from '@/types/song';
 import { stopActiveCommentVoice } from '@/composables/useCommentVoice';
 import type { PlayerControlsVisibilityEvent } from '@/types/playerControls';
 import type { MessageHandle } from '@/utils/pure/message';
 const playerStore = useAudioStore()
 const { currentSong, duration, isPlaying, activeSourceSwitch } = storeToRefs(playerStore)
+const localOrigin = useLocalSongOrigin(currentSong);
 const commonStore = useCommonStore()
 const lyricStore = useLyricStore()
 const themeStore = useThemeStore()
@@ -413,6 +415,8 @@ const tuningActive=computed(()=>tuningSettings.playbackTuning.enabled&&!playerSt
 const commentSong = ref<Song | null>(null);
 const commentInstance = ref(0);
 const controlPanel = ref<InstanceType<typeof ControlPanel>>();
+let commentRequest = 0;
+let commentsFromLocal = false;
 
 function openLyricMatch() {
     lyricContextMenu.value = null;
@@ -438,24 +442,39 @@ watch([() => currentSong.value?.source, () => currentSong.value?.id], () => {
     lyricContextMenu.value = null;
     showLyricMatchModal.value = false;
     lyricMatchTarget.value = null;
+    commentRequest++;
+    if (commentsFromLocal && commentSong.value) closeComments();
 });
 watch(showLyric, visible => {
     if (!visible) lyricContextMenu.value = null;
 });
 
-function toggleComments() {
+async function toggleComments() {
     if (commentSong.value) {
         closeComments();
         return;
     }
     const song = currentSong.value;
-    if (!song || !isSongCommentSource(song.source)) return;
+    if (!song || runtimeConfig.localMode) return;
+    const request = ++commentRequest;
+    let target = song;
+    if (song.source === 'local') {
+        const origin = localOrigin.value;
+        if (!origin) return;
+        const original = await refreshLocalSongOrigin(song, origin, () => request === commentRequest);
+        if (!original) return;
+        target = original.song;
+    }
+    if (!isSongCommentSource(target.source) || request !== commentRequest) return;
     isMouseActive.value = true;
     commentInstance.value++;
-    commentSong.value = { ...song };
+    commentsFromLocal = song.source === 'local';
+    commentSong.value = { ...target };
 }
 
 function closeComments() {
+    commentRequest++;
+    commentsFromLocal = false;
     stopActiveCommentVoice(true);
     commentSong.value = null;
     isMouseActive.value = true;
@@ -645,6 +664,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+    commentRequest++;
     window.removeEventListener('resize', checkTitleOverflow);
     removeInteractionListeners();
     if (commonStore.showPlayer) void commonStore.exitPlayerFullscreen();

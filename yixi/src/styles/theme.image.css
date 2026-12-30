@@ -55,6 +55,7 @@
   --slider-rail: rgba(255, 255, 255, 0.20);
   --app-image-overlay: rgba(0, 0, 0, 0.22);
   --color-source-kg-lite: #c084fc;
+  --color-downloaded-icon: #4ade80;
 }
 
 /* 2. 亮色图片壁纸（image-light）：通透浅白毛玻璃 */
@@ -107,4 +108,5 @@
   --slider-rail: rgba(0, 0, 0, 0.14);
   --app-image-overlay: rgba(255, 255, 255, 0.12);
   --color-source-kg-lite: #9333ea;
+  --color-downloaded-icon: #22b565;
 }

@@ -1267,12 +1267,13 @@
     <string name="settings_appearance_frosted_glass_title">顶栏磨砂</string>
     <string name="settings_bottom_nav_effect_title">底栏效果</string>
     <string name="settings_bottom_nav_effect_frosted">磨砂</string>
+    <string name="settings_bottom_nav_effect_frosted_summary">轻量微模糊与透镜水滴交互，随界面移动实时映射背景</string>
     <string name="settings_bottom_nav_effect_liquid_glass">液态玻璃</string>
     <string name="settings_bottom_nav_effect_liquid_glass_summary">单岛和双岛在 Android 13 及以上显示折射，其他情况沿用磨砂</string>
     <string name="settings_bottom_nav_effect_classic">经典</string>
     <string name="settings_bottom_nav_liquid_sensor_highlight_title">动态边缘高光</string>
-    <string name="settings_bottom_nav_liquid_sensor_highlight_summary">倾斜手机时液态玻璃边缘反光随之流动</string>
-    <string name="settings_bottom_nav_liquid_sensor_highlight_disabled_summary">仅单岛或双岛使用液态玻璃且系统为 Android 13 及以上时生效</string>
+    <string name="settings_bottom_nav_liquid_sensor_highlight_summary">倾斜手机时玻璃边缘反光随之流动</string>
+    <string name="settings_bottom_nav_liquid_sensor_highlight_disabled_summary">仅单岛或双岛使用磨砂或液态玻璃时生效</string>
     <string name="settings_appearance_bottom_nav_settings_title">导航栏设置</string>
     <string name="settings_appearance_bottom_nav_style_title">导航栏样式</string>
     <string name="settings_appearance_bottom_nav_style_classic">经典</string>

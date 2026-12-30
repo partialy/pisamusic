@@ -14,6 +14,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /** Shared source for local downloaded music and the player's downloaded fallback list. IO only. */
 @Singleton
@@ -21,6 +23,23 @@ class DownloadedMusicCatalog @Inject constructor(
     @ApplicationContext private val context: Context,
     private val repository: DownloadTaskRepository,
 ) {
+    internal val completedChanges = repository.observeTaskSnapshot().map { tasks ->
+        tasks.filter { it.status == DownloadTaskStatus.COMPLETED }
+    }.distinctUntilChanged()
+
+    internal suspend fun completedTasks(taskIds: Set<String>? = null): List<DownloadTask> {
+        repository.awaitTaskSnapshot()
+        return repository.tasks.value.filter { task ->
+            task.status == DownloadTaskStatus.COMPLETED && task.finalReference != null &&
+                (taskIds == null || task.id in taskIds)
+        }
+    }
+
+    internal fun isCurrentFile(taskId: String, reference: String): Boolean =
+        repository.find(taskId)?.let { task ->
+            task.status == DownloadTaskStatus.COMPLETED && task.finalReference == reference
+        } == true && !UriRepairJournal.hasUnresolved(context, reference)
+
     fun load(): List<SongInfo> {
         val tasks = repository.tasks.value
         val result = mutableListOf<SongInfo>()

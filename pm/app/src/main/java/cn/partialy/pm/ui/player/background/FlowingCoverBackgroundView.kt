@@ -91,6 +91,7 @@ internal class FlowingCoverBackgroundView @JvmOverloads constructor(
     }
     fun startMotion() { if (!released) { requested = true; refreshScheduling() } }
     fun stopMotion() { requested = false; refreshScheduling() }
+    fun currentBaseColor(): Int = if (seeded && displayed[0] != 0) displayed[0] else 0xFF14161D.toInt()
     fun release() {
         stopMotion()
         released = true

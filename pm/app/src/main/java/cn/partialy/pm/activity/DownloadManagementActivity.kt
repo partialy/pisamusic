@@ -34,7 +34,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.viewpager2.adapter.FragmentStateAdapter
 import androidx.viewpager2.widget.ViewPager2
 import cn.partialy.pm.R
-import cn.partialy.pm.activity.base.BaseActivity
+import cn.partialy.pm.activity.base.BaseDownloadActivity
 import cn.partialy.pm.databinding.ActivityDownloadManagementBinding
 import cn.partialy.pm.download.AudioMetadataRepairer
 import cn.partialy.pm.download.storage.DownloadArtifactAvailability
@@ -95,7 +95,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @AndroidEntryPoint
-class DownloadManagementActivity : BaseActivity() {
+class DownloadManagementActivity : BaseDownloadActivity() {
     @Inject lateinit var repository: DownloadTaskRepository
     @Inject lateinit var coordinator: DownloadQueueCoordinator
     @Inject lateinit var repairer: AudioMetadataRepairer

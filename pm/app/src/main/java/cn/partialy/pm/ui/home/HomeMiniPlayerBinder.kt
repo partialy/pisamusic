@@ -110,6 +110,22 @@ class HomeMiniPlayerBinder internal constructor(
         pressedScale = 0.88f,
         pressedAlpha = 0.80f,
     )
+    private val cardPressFeedback = MiniPlayerPressFeedback.attach(
+        touchTarget = mini.miniPlayerCard,
+        visualTarget = mini.miniPlayerCard,
+        pressedScale = 0.972f,
+        pressedAlpha = 1f,
+        applyAlpha = false,
+        downStiffness = 720f,
+    )
+    private val vinylPressFeedback = MiniPlayerPressFeedback.attach(
+        touchTarget = mini.miniPlayerVinylHost,
+        visualTarget = mini.miniPlayerCard,
+        pressedScale = 0.972f,
+        pressedAlpha = 1f,
+        applyAlpha = false,
+        downStiffness = 720f,
+    )
     private val paletteExtractor = CoverFlowPaletteExtractor()
 
     private var appearanceConfig = SettingsPrefs.getMiniPlayerAppearanceConfig(activity)
@@ -151,6 +167,8 @@ class HomeMiniPlayerBinder internal constructor(
             playbackButtonStateRenderer.stopAnimationsAndResetCache()
             playPressFeedback.resetImmediate()
             queuePressFeedback.resetImmediate()
+            cardPressFeedback.resetImmediate()
+            vinylPressFeedback.resetImmediate()
         }
 
         override fun onStop(owner: LifecycleOwner) {
@@ -334,6 +352,8 @@ class HomeMiniPlayerBinder internal constructor(
         coverMotion.release()
         playPressFeedback.release()
         queuePressFeedback.release()
+        cardPressFeedback.release()
+        vinylPressFeedback.release()
         playbackButtonStateRenderer.release()
         mini.miniPlayerProgressRing.release()
         mini.miniPlayerCoverProgressRing.release()
@@ -364,7 +384,7 @@ class HomeMiniPlayerBinder internal constructor(
     }
 
     private fun launchPlayerFromMini() {
-        PlayerActivity.start(activity)
+        activity.openEmbeddedPlayer(sourceAnchor = mini.miniPlayerCard)
     }
 
     private fun handleSongChanged(song: SongInfo?) {

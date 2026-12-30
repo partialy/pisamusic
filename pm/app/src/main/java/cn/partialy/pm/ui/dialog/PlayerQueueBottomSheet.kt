@@ -3,6 +3,7 @@ package cn.partialy.pm.ui.dialog
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.BottomSheetPlaylistBinding
 import cn.partialy.pm.listen.ListenTogetherManager
@@ -24,6 +25,7 @@ internal object PlayerQueueBottomSheet {
     ): BottomSheetDialog {
         val dialog = PmBottomSheet.createDialog(activity)
         val binding = BottomSheetPlaylistBinding.inflate(dialog.layoutInflater)
+        binding.root.setViewTreeLifecycleOwner(activity)
         binding.root.setBackgroundResource(R.drawable.bg_bottom_sheet)
         dialog.setContentView(binding.root)
         PmBottomSheet.bindIme(

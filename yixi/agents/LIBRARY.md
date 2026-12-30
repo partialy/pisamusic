@@ -53,7 +53,7 @@
 - 完整音频排它复制后才后处理，所有音频/歌词/sidecar 不覆盖既有文件；candidate file identity 和资产 journal 记录恢复证据，未知同名文件保留并另取名字。既有下载歌词解析、元数据写入及高清封面降档由 `downloadAssets.ts` 复用。新文件实体纳入下载歌曲读取，旧 records 仅作兼容 read model，新增文件操作应使用 fileId。
 - `downloadFileLocks.ts` 按 canonical realpath 与 dev/ino 提供 shared/exclusive lease，拒绝路径中的 symlink/junction；下载、修复、统一删除和 main 播放预留共用该锁。旧本地路径删除入口已改为可信索引查找，暂停播放仍保留引用；具体文件行为仍待用户运行验收。
 - `before-quit` 先禁止入队、暂停网络、等待句柄/检查点和后处理，正常完成后才关闭数据库；重复退出有保护，30 秒异常超时直接结束进程且不提前显式关闭 DB，下次启动保守恢复。
-- 原“本地与下载”已并入 `我的` 页（`/local-download` 重定向至 `/mine?tab=local`），拆分为 `本地歌曲`（`MineLocalSongsPanel.vue`）与 `下载`（`MineDownloadPanel.vue`，内含已下载歌曲、正在下载、下载记录三个二级切换）；`DownloadTaskList.vue` 采用紧凑双行 + 40px 封面 + 整行进度底色，行尾仅保留极简控制图标（进行中：暂停/继续 + 取消；终态可播：播放 + 更多），其余操作（修复信息、详情、定位文件、换目录、重试、删除等）收进右键/更多菜单，多选栏支持批量修复信息。本地歌曲合并扫描曲库与已下载歌曲，下载歌曲读取 `download_files` 完成实体及未映射的旧 `download_records` 兼容记录，不重复计数。
+- 「我的」页的「下载管理」提供「正在下载」和「下载记录」。`DownloadTaskList.vue` 在行尾提供暂停、继续、取消或播放，更多菜单保留修复、详情、定位和删除等任务操作。下载文件统一进入「本地歌曲」。
 - 下载歌曲优先用 `@yortyrh/tagpilot-lib` 写入标题、歌手、专辑、封面等音频标签；外置歌词按下载模式保存真实 `.krc/.yrc/.lrc`，内嵌歌词使用标准 LRC，标签写入失败保留缓存资产并在文件实体标记 `sidecar`。
 
 ## 歌曲列表排序（2026-12-15）
@@ -65,7 +65,8 @@
 
 ## 本地曲库与下载页规则补充
 
-- 本地与下载能力已合并至 `src/views/mine/index.vue`（`/local-download` 重定向至 `/mine?tab=local`），由 `src/composables/useLocalDownloadLibrary.ts` 管理共享状态、`MineLocalSongsPanel.vue` 承载本地曲库、`MineDownloadPanel.vue` 承载已下载歌曲/正在下载/下载记录三个子切换；下载通过 main 侧真实落盘与 `download_files` / `download_records` 展示，支持 KG/WY/KW、共享云盘（`cloud`）及能力矩阵允许的试运行音源，并受 `userPermissions.downloadEnabled` 门控。
+- `MineLocalSongsPanel.vue` 经 `useLocalDownloadLibrary.ts` 合并扫描曲库、`download_files` 的已完成实体及未迁移的历史 `download_records`。主进程核验下载文件可读性及可信身份，列表按文件身份去重，保留已扫描条目的播放 ID。`/local-download` 继续跳转至 `/mine?tab=local`。
+- 主进程扫描时读取有效 `pm-info` 并关联文件签名，重扫会补读旧索引。普通导入歌曲也显示在本地曲库。接口仅在确有可读本机副本时为在线歌曲行提供下载标记。共享规则见[跨端本地曲库契约](../../agents/CROSS_MODULE.md#本地曲库与在线歌曲关联)。
 - 本地扫描目录统一存入 SQLite settings 的 `local-setting.scanDirectories`，最多 10 个；旧 `scanDirectory` 读取时只能作为兼容迁移来源，不要继续写入旧字段。
 - 本地曲库扫描只允许在 main 侧实现，入口集中在 `electron/localLibrary/localLibraryService.ts` 和 `library:local:*` IPC；renderer 不直接访问文件系统或 SQLite。
 - 本地歌曲写入 SQLite `local_songs`，扫描指纹写入 `local_library_scan_meta`；启动时智能扫描，设置变更和页面“立即刷新”强制重建。扫描失败必须保留旧库，不要先清空旧数据。
@@ -169,14 +170,14 @@
 - 上传引用的 outbox 沿用该封面代次最近真实用户编辑时钟（含同机后续改名/曲目修改），不能使用上传完成时刻压过他端编辑；Repository 原子维护 row/outbox/私有 editedAt，同设备远端回声不推进该时钟。每次明确本机图/默认/预设切换都生成或取消私有代次，资源/预设互斥清 null；本机图在公共歌单中 cover 为空，私有 fallback 不被同设备空 cover 回声/快照抹掉。实际应用其他设备更新时对照 deviceId/clientUpdatedAt 与本机编辑时间，较新明确恢复默认即使同为空 cover 也撤销旧上传；公共封面指纹变化同样阻止晚引用。
 - `playlist/playlistCover.ts` 解析 PM 相同逻辑预设 local_chill/focus/gaming/jazz/pop/workout（PC 使用自身矢量资源），普通自建歌单 KG 模板也按调用尺寸解析；卡片 480、详情 720，远程图加载失败回退本机副本。最后一首实际新增歌曲的自动封面规则始终生效，重复项不参与，LOCAL/无图保留原图；有有效远程图则清资源/预设使旧上传指纹失配。
 
-## PC 下载管理四分区 UI（P5c）
+## 下载任务管理
 
-- `MineLocalSongsPanel.vue` 与 `MineDownloadPanel.vue`（合并自原 `localDownload.vue`）分别承载本地歌曲与已下载歌曲/正在下载/下载记录；任务列表只读 typed main 快照，未完成与全部历史分别展示，不再通过旧负数 records id 操作文件。轮询按面板挂载引用计数串行执行、卸载停止，错误保留可重试提示。
+- `MineDownloadPanel.vue` 从主进程读取任务快照，正在下载与全部历史分别展示。文件操作使用可信的任务或文件 ID，刷新失败保留可重试提示。
 - `components/download/DownloadTaskList.vue` 负责九种中文状态、字节/速度/进度与单条操作；勾选按 taskId，搜索不丢筛选外选择。全部暂停/继续和清除全部覆盖 main 全集，与搜索过滤无关；PROCESSING 禁止中断。
 - 暂停任务的“更换目录（从零开始）”只传 taskId 调用 main `selectDownloadTaskDirectory` 系统选择器；取消返回 null 不报成功或失败。选定后保持暂停并明确提示零起点，其他入队配置不变，再由用户继续下载。
 - `DownloadRecordDetail.vue` 仅传 fileId/taskId 查询真实详情、定位/打开可信目录及修复；可信时长来自 file.durationMs，不推断历史未知时长；字段有效才展示并支持复制，修复失败保留错误提示。
 - `DownloadDeleteConfirm.vue` 统一 AppModal，先 main preview 冻结范围，默认仅记录，勾选物理删除再二次明确确认。执行消费 previewId，分别展示 recordsRemoved/filesDeleted/sharedSkipped/occupied/failed/notExecuted；扫描歌曲经可信索引 lookup 的旧 store 入口，保留失败与占用/共享记录并可重新确认重试，不传任意路径给系统执行。
-- 本地/下载 SongList 传完整歌曲源和 search-key，使用 local/download batch-context 与独立 key 隔离选择；行播放保留 append 行为，批量移除不受后续筛选变化影响。
+- 本地歌曲的 SongList 传完整歌曲源和搜索词，使用 local batch-context。行播放保留 append 行为，批量移除在确认时使用所选条目的快照。
 - `settingStore.local.downloadConcurrency` 默认 2，持久化归一为 1–5 整数；LocalSetting 歌曲下载组可调整，并由 main 在后续排队调度读取。目录/四种命名/标签/封面/内嵌歌词及 off/word/line/all 外置歌词仍保留，文件配置只影响新入队任务。
 
 ## 多音源、云盘下载与权限对齐补充（Stage 1.2–3）

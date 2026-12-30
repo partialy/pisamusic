@@ -22,12 +22,15 @@ import cn.partialy.pm.ReleaseFeatures
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.LayoutPmBatchSelectionBinding
+import cn.partialy.pm.download.task.DeleteDownloadTasksUseCase
 import cn.partialy.pm.lyric.LocalLyricMatchRepository
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.ui.dialog.PmSlotDialog
 import cn.partialy.pm.ui.local.LocalAudioGrade
 import cn.partialy.pm.ui.local.LocalCoverLoader
+import cn.partialy.pm.ui.local.LocalMusicLibrarySource
+import cn.partialy.pm.ui.local.viewModels.LocalMusicLibrary
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.mine.PlaylistBatchActionCoordinator
 import cn.partialy.pm.ui.mine.playlistSongKey
@@ -47,6 +50,7 @@ import com.google.android.material.checkbox.MaterialCheckBox
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -59,6 +63,8 @@ class LocalMusicEditActivity : BaseActivity() {
     @Inject lateinit var mediaMatchScheduler: cn.partialy.pm.localmedia.LocalMediaMatchScheduler
     @Inject lateinit var mediaMatchTasks: cn.partialy.pm.localmedia.LocalMediaMatchTaskStore
     @Inject lateinit var downloadTasks: cn.partialy.pm.download.task.DownloadTaskRepository
+    @Inject lateinit var deleteDownloads: DeleteDownloadTasksUseCase
+    @Inject lateinit var localLibrary: LocalMusicLibrarySource
     @Inject lateinit var playlistCollectionManager: PlaylistCollectionManager
     @Inject lateinit var manualLyricMatches: LocalLyricMatchRepository
 
@@ -71,6 +77,7 @@ class LocalMusicEditActivity : BaseActivity() {
 
     private val selectedIds = linkedSetOf<String>()
     private var allRows: List<LocalMusicMediaRow> = emptyList()
+    private var downloadTaskIds: Map<String, Set<String>> = emptyMap()
     private var filteredRows: List<LocalMusicMediaRow> = emptyList()
     private var matchedLyricKeys: Set<String> = emptySet()
     private var hasLoadedRows = false
@@ -97,6 +104,7 @@ class LocalMusicEditActivity : BaseActivity() {
             else -> PmMessage.info(this, messageRes)
         }
         pendingDeleteHadFailure = false
+        busy = false
         loadRows()
         setResult(RESULT_OK)
     }
@@ -161,7 +169,8 @@ class LocalMusicEditActivity : BaseActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
                 val scope = SortScope.library(intent.getStringExtra(EXTRA_GROUP_KEY))
-                sorting.store.observe(scope).collect { state -> loadRows(state) }
+                combine(sorting.store.observe(scope), localLibrary.completedChanges) { state, _ -> state }
+                    .collect { state -> loadRows(state) }
             }
         }
         lifecycleScope.launch {
@@ -217,7 +226,7 @@ class LocalMusicEditActivity : BaseActivity() {
         val ids = selectedIds.toSet()
         lifecycleScope.launch {
             try {
-                val tracks = withContext(Dispatchers.IO) { localSongStore.queryTracksByIds(ids).values.toList() }
+                val tracks = withContext(Dispatchers.IO) { localLibrary.queryTracksByIds(ids).values.toList() }
                 cn.partialy.pm.ui.localmedia.LocalMediaMatchOptionsSheet.open(
                     this@LocalMusicEditActivity, mediaMatchScheduler, mediaMatchTasks, "selection", "已选歌曲", tracks)
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -260,19 +269,24 @@ class LocalMusicEditActivity : BaseActivity() {
         rowsLoadJob?.cancel()
         rowsLoadJob = lifecycleScope.launch(Dispatchers.IO) {
             val groupKey = intent.getStringExtra(EXTRA_GROUP_KEY)
-            val groupTracks = groupKey?.let { key ->
-                val library = cn.partialy.pm.ui.local.viewModels.LocalMusicLibrary.from(localSongStore.queryLibrary())
-                (library.artists + library.albums + library.folders).firstOrNull { it.key == key }
-                    ?.tracks.orEmpty().mapTo(hashSetOf()) { it.song.id }
+            val originals = localSongStore.queryRows(refreshTags = false).associateBy { it.recordId }
+            val imported = if (groupKey == null) localSongStore.queryTrackList() else localSongStore.queryLibrary()
+            val snapshot = localLibrary.merge(imported, localLibrary.readDownloads())
+            val tracks = if (groupKey == null) snapshot.tracks else {
+                val library = LocalMusicLibrary.from(snapshot.tracks)
+                (library.artists + library.albums + library.folders).firstOrNull { it.key == groupKey }
+                    ?.tracks.orEmpty()
             }
-            val rows = localSongStore.queryRows(refreshTags = false).filter { row ->
-                groupTracks == null || LocalSongStore.resolvePlaybackId(row.contentUri, row.filePath, row.recordId) in groupTracks
+            val rows = tracks.map { track ->
+                originals[track.recordId]?.copy(audioGrade = track.audioGrade, hasLyrics = track.hasLyrics)
+                    ?: localLibrary.toDownloadRow(track)
             }
             val sorted = state.order(rows, { it.recordId }, { it.title.ifBlank { it.displayName } }, { it.artist })
             val matched = manualLyricMatches.matchedKeys()
             withContext(Dispatchers.Main) {
                 sorting.current = state
                 allRows = sorted
+                downloadTaskIds = snapshot.taskIds
                 matchedLyricKeys = matched
                 hasLoadedRows = true
                 selectedIds.retainAll(rows.mapTo(hashSetOf()) { it.recordId })
@@ -394,16 +408,40 @@ class LocalMusicEditActivity : BaseActivity() {
         val ids = selectedIds.toSet()
         if (ids.isEmpty()) return
         val rows = allRows.filter { it.recordId in ids }
-        if (!deleteOriginalFiles) {
-            localSongStore.markDeleted(ids)
-            selectedIds.clear()
-            setResult(RESULT_OK)
-            PmMessage.success(this, R.string.local_music_delete_reference_done)
-            loadRows()
-            return
-        }
+        val managed = downloadTaskIds.filterKeys { it in ids }
+        val unmanaged = rows.filter { it.recordId !in managed }
 
-        lifecycleScope.launch(Dispatchers.IO) {
+        busy = true
+        renderListAndActions()
+        lifecycleScope.launch {
+            try {
+                val managedResult = if (managed.isEmpty()) null else {
+                    deleteDownloads.execute(managed.values.flatten().toSet(), deleteOriginalFiles)
+                }
+                val removedManaged = managed.filterValues { tasks -> tasks.none { downloadTasks.find(it) != null } }.keys
+                val managedFailed = managedResult != null && (managedResult.failedCount > 0 ||
+                    managedResult.sharedFileCount > 0 || removedManaged.size != managed.size)
+                val removed = if (deleteOriginalFiles) removedManaged else removedManaged + unmanaged.map { it.recordId }
+                if (removed.isNotEmpty()) {
+                    withContext(Dispatchers.IO) { localSongStore.markDeleted(removed) }
+                    selectedIds.removeAll(removed)
+                    setResult(RESULT_OK)
+                }
+                if (deleteOriginalFiles && unmanaged.isNotEmpty()) {
+                    deleteUnmanagedOriginalRows(unmanaged, managedFailed)
+                } else {
+                    finishDelete(deleteOriginalFiles, managedFailed)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                finishDelete(deleteOriginalFiles, failed = true)
+            }
+        }
+    }
+
+    private suspend fun deleteUnmanagedOriginalRows(rows: List<LocalMusicMediaRow>, managedFailed: Boolean) {
+        withContext(Dispatchers.IO) {
             // Download-owned files must go through the download deletion journal, not
             // the generic MediaStore system deletion request.
             val managedKeys = downloadTasks.tasks.value.flatMap { task ->
@@ -426,18 +464,16 @@ class LocalMusicEditActivity : BaseActivity() {
             }
             val blocked = rows.size - allowed.size
             val mediaUris = allowed.mapNotNull { it.mediaId?.let(LocalMusicMediaStore::contentUri) }
-            withContext(Dispatchers.Main) {
-                if (blocked > 0) PmMessage.warning(this@LocalMusicEditActivity, R.string.local_music_download_managed)
-                if (allowed.isNotEmpty()) {
-                    localSongStore.markDeleted(allowed.map { it.recordId }.toSet())
-                    selectedIds.removeAll(allowed.map { it.recordId }.toSet())
-                    setResult(RESULT_OK)
-                }
-            }
-            if (allowed.isEmpty()) return@launch
+            val allowedIds = allowed.map { it.recordId }.toSet()
+            localSongStore.markDeleted(allowedIds)
             val result = deleteOriginalRows(allowed, deleteMediaImmediately = Build.VERSION.SDK_INT < Build.VERSION_CODES.R)
             withContext(Dispatchers.Main) {
-                pendingDeleteHadFailure = result.failedCount > 0 || blocked > 0
+                if (blocked > 0) PmMessage.warning(this@LocalMusicEditActivity, R.string.local_music_download_managed)
+                if (allowedIds.isNotEmpty()) {
+                    selectedIds.removeAll(allowedIds)
+                    setResult(RESULT_OK)
+                }
+                pendingDeleteHadFailure = managedFailed || result.failedCount > 0 || blocked > 0
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && mediaUris.isNotEmpty()) {
                     requestDeleteMediaRows(mediaUris)
                     return@withContext
@@ -446,14 +482,21 @@ class LocalMusicEditActivity : BaseActivity() {
                     deleteLauncher.launch(IntentSenderRequest.Builder(sender).build())
                     return@withContext
                 }
-                if (result.failedCount == 0 && blocked == 0) {
-                    PmMessage.success(this@LocalMusicEditActivity, R.string.local_music_delete_file_done)
-                } else {
-                    PmMessage.error(this@LocalMusicEditActivity, R.string.local_music_delete_file_failed)
-                }
-                loadRows()
+                finishDelete(deleteOriginalFiles = true, failed = pendingDeleteHadFailure)
             }
         }
+    }
+
+    private fun finishDelete(deleteOriginalFiles: Boolean, failed: Boolean) {
+        pendingDeleteHadFailure = false
+        busy = false
+        if (failed) {
+            PmMessage.warning(this, R.string.local_music_delete_file_failed)
+        } else {
+            val message = if (deleteOriginalFiles) R.string.local_music_delete_file_done else R.string.local_music_delete_reference_done
+            PmMessage.success(this, message)
+        }
+        loadRows()
     }
 
     private fun requestDeleteMediaRows(mediaUris: List<Uri>) {
@@ -461,9 +504,7 @@ class LocalMusicEditActivity : BaseActivity() {
             val pi = MediaStore.createDeleteRequest(contentResolver, mediaUris)
             deleteLauncher.launch(IntentSenderRequest.Builder(pi.intentSender).build())
         } catch (_: Exception) {
-            pendingDeleteHadFailure = true
-            PmMessage.error(this, R.string.local_music_delete_file_failed)
-            loadRows()
+            finishDelete(deleteOriginalFiles = true, failed = true)
         }
     }
 

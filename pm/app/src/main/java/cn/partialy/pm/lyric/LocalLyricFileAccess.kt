@@ -7,7 +7,6 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import cn.partialy.pm.download.storage.DownloadReadAccess
 import cn.partialy.pm.download.task.DownloadTask
-import cn.partialy.pm.download.task.DownloadTaskStatus
 import cn.partialy.pm.utils.localdata.LocalFolderStore
 import org.jaudiotagger.audio.AudioFileIO
 import org.jaudiotagger.tag.FieldKey
@@ -24,12 +23,17 @@ internal object LocalLyricFileAccess {
 
     fun isLyricExtension(extension: String): Boolean = extension.lowercase() in extensions
 
-    fun hasValidLyricContent(context: Context, reference: String, extension: String): Boolean {
-        val ext = extension.lowercase()
-        if (ext !in extensions) return false
-        val text = readText(context, reference)
+    fun hasValidLyricContent(context: Context, reference: String, extension: String): Boolean =
+        isLyricExtension(extension) && hasValidLyrics(readText(context, reference), extension.lowercase())
+
+    fun hasDownloadLyrics(context: Context, task: DownloadTask, reference: String): Boolean =
+        extensions.any { extension ->
+            hasValidLyrics(siblingText(context, reference, extension, task), extension)
+        }
+
+    private fun hasValidLyrics(text: String, extension: String): Boolean {
         if (text.isBlank()) return false
-        return when (ext) {
+        return when (extension) {
             "krc" -> LyricParser.parseContent(RawLyric(text, LyricFormat.KRC, "probe_krc")).hasLyrics
             "yrc" -> LyricParser.parseContent(RawLyric(text, LyricFormat.YRC, "probe_yrc")).hasLyrics
             "lrc" -> LyricParser.parseContent(RawLyric(text, LyricFormat.LRC, "probe_lrc")).hasLyrics
@@ -68,8 +72,18 @@ internal object LocalLyricFileAccess {
         matches.any { (ext, uriStr) -> hasValidLyricContent(context, uriStr, ext) }
     }.getOrDefault(false)
 
-    fun siblingText(context: Context, reference: String, extension: String, tasks: List<DownloadTask>): String {
+    fun siblingText(context: Context, reference: String, extension: String, task: DownloadTask?): String {
         if (extension !in extensions) return ""
+        // 优先读取发布时登记的歌词，兼容落盘时因重名调整的文件名。
+        val recorded = task?.finalSidecars?.firstOrNull {
+            it.displayName.substringAfterLast('.').equals(extension, true)
+        }?.reference ?: task?.sidecarPaths?.firstOrNull {
+            !DownloadReadAccess.isContent(it) && File(it).extension.equals(extension, true)
+        }
+        if (recorded != null) {
+            val lyric = readText(context, recorded)
+            if (lyric.isNotBlank()) return lyric
+        }
         if (!DownloadReadAccess.isContent(reference)) {
             val audio = File(reference)
             if (!audio.isAbsolute) return ""
@@ -77,14 +91,6 @@ internal object LocalLyricFileAccess {
             return readText(context, File(parent, "${audio.nameWithoutExtension}.$extension").absolutePath)
         }
 
-        // For PM-created URI files, the durable artifact record is authoritative.
-        val key = DownloadReadAccess.referenceKey(context, reference)
-        val task = tasks.firstOrNull { it.status == DownloadTaskStatus.COMPLETED &&
-            it.finalReference?.let { ref -> DownloadReadAccess.referenceKey(context, ref) == key } == true }
-        if (task != null) {
-            val sidecar = task.finalSidecars.singleOrNull { it.displayName.substringAfterLast('.').equals(extension, true) }
-            if (sidecar != null) return readText(context, sidecar.reference)
-        }
         val uri = Uri.parse(reference)
         val name = DownloadReadAccess.displayName(context, reference) ?: return ""
         val expected = "${name.substringBeforeLast('.')}.$extension"

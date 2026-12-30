@@ -16,20 +16,26 @@ class LocalSourceTagResolver @Inject constructor(
     private val songs: LocalSongStore,
 ) {
     suspend fun resolve(track: LocalLibraryTrack): LocalSourceTag = withContext(Dispatchers.IO) {
-        val signature = LocalFileSignature.reference(context, track.reference)
-        val cached = track.sourceTag
+        val fresh = read(track.reference, track.displayName, track.sourceTag)
+        if (track.recordId.isNotBlank() && fresh != track.sourceTag) {
+            songs.saveSourceTag(track.recordId, track.reference, fresh)
+        }
+        fresh
+    }
+
+    internal fun read(reference: String, displayName: String? = null, cached: LocalSourceTag = LocalSourceTag()): LocalSourceTag {
+        val signature = LocalFileSignature.reference(context, reference)
         if (signature != null && signature == cached.signature &&
             cached.state in setOf(LocalSourceTagState.PRESENT, LocalSourceTagState.ABSENT, LocalSourceTagState.INVALID)) {
-            return@withContext cached
+            return cached
         }
-        val fresh = if (track.reference.startsWith("content:") || track.reference.startsWith("file:")) {
-            LocalAudioMetadataReader.read(context, Uri.parse(track.reference), track.displayName).sourceTag
-        } else LocalAudioMetadataReader.read(context, File(track.reference)).sourceTag
-        val after = LocalFileSignature.reference(context, track.reference)
+        val fresh = if (reference.startsWith("content:") || reference.startsWith("file:")) {
+            LocalAudioMetadataReader.read(context, Uri.parse(reference), displayName).sourceTag
+        } else LocalAudioMetadataReader.read(context, File(reference)).sourceTag
+        val after = LocalFileSignature.reference(context, reference)
         if (signature != after || (fresh.signature != null && fresh.signature != after)) {
-            return@withContext LocalSourceTag(LocalSourceTagState.UNREADABLE, checkedAt = System.currentTimeMillis())
+            return LocalSourceTag(LocalSourceTagState.UNREADABLE, checkedAt = System.currentTimeMillis())
         }
-        if (track.recordId.isNotBlank()) songs.saveSourceTag(track.recordId, track.reference, fresh)
-        fresh
+        return fresh
     }
 }
