@@ -52,7 +52,7 @@
             android:clipToPadding="false"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingHorizontal="36dp">
+            android:paddingHorizontal="20dp">
 
             <LinearLayout
                 android:layout_width="0dp"
@@ -71,13 +71,13 @@
                     android:text="@string/title_home"
                     android:textColor="@color/mine_refreshed_text_primary"
                     android:textSize="21sp"
-                    android:textStyle="bold" />
+                    android:textStyle="bold"
+                    android:visibility="gone" />
 
                 <cn.partialy.pm.ui.widget.PmGlassSegmentedTabs
                     android:id="@+id/homeTabletSegmentedTabs"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp" />
+                    android:layout_height="wrap_content" />
             </LinearLayout>
 
             <LinearLayout
@@ -86,7 +86,8 @@
                 android:clipChildren="false"
                 android:clipToPadding="false"
                 android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:orientation="horizontal"
+                android:visibility="gone">
 
                 <LinearLayout
                     android:id="@+id/homeTabletSearchPill"

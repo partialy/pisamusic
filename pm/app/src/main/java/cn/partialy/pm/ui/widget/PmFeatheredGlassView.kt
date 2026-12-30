@@ -114,6 +114,22 @@ class PmFeatheredGlassView @JvmOverloads constructor(
             invalidate()
         }
 
+    internal var frostedLensTintOverride: Int? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            cachedFrostedChromeKey = null
+            invalidate()
+        }
+
+    /** 采样后先统一底色，再应用模糊及液态折射。 */
+    internal var backdropSampleTint: Int = Color.TRANSPARENT
+        set(value) {
+            if (field == value) return
+            field = value
+            notifyBackdropChanged()
+        }
+
     internal var forceDarkSurface: Boolean = false
         set(value) {
             if (field == value) return
@@ -221,6 +237,13 @@ class PmFeatheredGlassView @JvmOverloads constructor(
     private var liquidIsNight: Boolean = false
     private var liquidEffectDirty: Boolean = false
     internal var onBackdropRecorded: (() -> Unit)? = null
+    /** 宿主按采样区域通知重绘时，跳过整棵背景的脏状态和全局滚动监听。 */
+    internal var observeBackdropSourceChanges = true
+        set(value) {
+            if (field == value) return
+            field = value
+            syncPreDrawListener()
+        }
     private var blurDirty: Boolean = true
     private var backdropRecordingPaused: Boolean = false
     private var drewLiveBlur: Boolean = false
@@ -282,7 +305,9 @@ class PmFeatheredGlassView @JvmOverloads constructor(
             glassProgress <= 0.001f || width <= 0 || height <= 0 ||
             !blurSupported || Build.VERSION.SDK_INT < Build.VERSION_CODES.S
         ) return@OnPreDrawListener true
-        if (blurDirty || liquidEffectDirty || blurNode?.hasDisplayList() != true || isBackdropSourceDirty()) {
+        if (blurDirty || liquidEffectDirty || blurNode?.hasDisplayList() != true ||
+            (observeBackdropSourceChanges && isBackdropSourceDirty())
+        ) {
             recordBackdropIfNeeded()
         }
         true
@@ -342,6 +367,8 @@ class PmFeatheredGlassView @JvmOverloads constructor(
         liquidGlassEnabled = source.liquidGlassEnabled
         frostedLensEnabled = source.frostedLensEnabled
         frostedLensChromeEnabled = source.frostedLensChromeEnabled
+        frostedLensTintOverride = source.frostedLensTintOverride
+        backdropSampleTint = source.backdropSampleTint
         forceDarkSurface = source.forceDarkSurface
         frostedGlassEnabled = source.frostedGlassEnabled
         setSurfaceColors(source.glassTintColor, source.fallbackBaseColor)
@@ -671,7 +698,7 @@ class PmFeatheredGlassView @JvmOverloads constructor(
         frostedChromeRect.set(0f, drawTop, w, drawTop + totalH)
         if (cachedFrostedChromeKey != key) {
             cachedFrostedChromeKey = key
-            frostedTintPaint.color = when {
+            frostedTintPaint.color = frostedLensTintOverride ?: when {
                 forceDarkSurface -> glassTintColor
                 nightNow -> FROSTED_LENS_NIGHT_TINT
                 else -> FROSTED_LENS_LIGHT_TINT
@@ -864,6 +891,7 @@ class PmFeatheredGlassView @JvmOverloads constructor(
                 }
                 source.draw(recordingCanvas)
             }
+            if (backdropSampleTint != Color.TRANSPARENT) recordingCanvas.drawColor(backdropSampleTint)
             blurDirty = false
         } catch (_: Throwable) {
             blurSupported = false
@@ -978,7 +1006,7 @@ class PmFeatheredGlassView @JvmOverloads constructor(
         } else if (!shouldListen && preDrawAttached) {
             detachPreDrawListener()
         }
-        val shouldListenScroll = shouldListen && backdropExcludeView != null
+        val shouldListenScroll = shouldListen && observeBackdropSourceChanges && backdropExcludeView != null
         if (shouldListenScroll && !scrollListenerAttached) {
             viewTreeObserver.addOnScrollChangedListener(scrollChangedListener)
             scrollListenerAttached = true

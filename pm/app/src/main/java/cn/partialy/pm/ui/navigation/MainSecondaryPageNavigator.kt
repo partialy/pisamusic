@@ -40,7 +40,7 @@ internal class MainSecondaryPageNavigator(
     private val onReturnedToRoot: () -> Unit,
     private val onMiniPlayerSuppressedAnimated: (Boolean) -> Unit,
     private val onBeginMiniPlayerTransition: () -> Float,
-    private val onTabletDrawerProgressChanged: (Float) -> Unit = {},
+    private val onTabletDrawerProgressChanged: ((Float) -> Unit)? = null,
 ) {
     private data class Entry(
         val tag: String,
@@ -892,7 +892,7 @@ internal class MainSecondaryPageNavigator(
 
     private fun notifyTabletDrawerProgress(openProgress: Float) {
         if (isTabletDrawerMode) {
-            onTabletDrawerProgressChanged(openProgress.coerceIn(0f, 1f))
+            onTabletDrawerProgressChanged?.invoke(openProgress.coerceIn(0f, 1f))
         }
     }
 

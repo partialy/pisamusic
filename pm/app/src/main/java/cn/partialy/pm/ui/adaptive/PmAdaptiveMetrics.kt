@@ -56,6 +56,12 @@ object PmAdaptiveMetrics {
         context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     /**
+     * 判断当前窗口是否启用平板横屏顶部三段式导航栏与底部常驻宽幅迷你播放器（与 `values-w720dp-h500dp-land` 同步）。
+     */
+    fun isTabletTopNavMode(context: Context): Boolean =
+        context.resources.getBoolean(cn.partialy.pm.R.bool.pm_tablet_top_nav)
+
+    /**
      * 判断当前是否处于平板/展开大屏设备形态（基于最大窗口短边 >= 600dp，不受 Activity Embedding 左窄栏覆写配置干扰）：
      * - 平板全屏、平板平行双栏（即使左栏被裁成 460dp×617dp）均稳定返回 true
      * - 手机竖屏与手机横屏（短边 < 600dp）均返回 false

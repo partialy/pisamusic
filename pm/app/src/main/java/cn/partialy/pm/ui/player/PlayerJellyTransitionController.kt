@@ -2,10 +2,9 @@ package cn.partialy.pm.ui.player
 
 import android.animation.ValueAnimator
 import android.content.res.Configuration
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Outline
+import android.graphics.RectF
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
@@ -29,6 +28,7 @@ import cn.partialy.pm.ui.widget.MiniPlayerFadingTitleView
 import cn.partialy.pm.ui.widget.PmFeatheredGlassView
 import cn.partialy.pm.ui.widget.PmFloatingBottomNavView
 import cn.partialy.pm.ui.widget.PmHorizontalFadeLinearLayout
+import com.google.android.material.imageview.ShapeableImageView
 import java.lang.ref.WeakReference
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -48,6 +48,7 @@ internal class PlayerJellyTransitionController(
     private val contentView: View,
     private val morphGlassSurface: PmFeatheredGlassView,
     private val miniSurfaceView: View,
+    private val miniLeadingControlsView: ImageView,
     private val miniControlsView: ImageView,
     private val titleGroup: ViewGroup,
     private val inlineTitleRow: PmHorizontalFadeLinearLayout,
@@ -106,16 +107,13 @@ internal class PlayerJellyTransitionController(
     private var hiddenTargetCoverRef: WeakReference<View>? = null
     private var hiddenTargetTitleRef: WeakReference<View>? = null
 
-    private var reusableControlsBitmap: Bitmap? = null
-    private var controlsCacheKey: String? = null
-    private var controlsWidthPx = 0
-    private var controlsHeightPx = 0
+    private val leadingControlsCapture = PlayerMiniControlsCapture(::unscaledBoundsInRoot)
+    private val trailingControlsCapture = PlayerMiniControlsCapture(::unscaledBoundsInRoot)
 
     private var screenCornerRadiusPx = 36f * density
     private var activeFullRect = fullScreenRect()
     private var sharedCoverConfigured = false
     private var sharedTitleConfigured = false
-    private var miniControlsConfigured = false
     private var vinylRingConfigured = false
     private var morphActiveNotified = false
     private var lastDarkSystemBarsApplied: Boolean? = null
@@ -481,7 +479,7 @@ internal class PlayerJellyTransitionController(
     /** 曲目或容器尺寸变更时作废静止缓存，避免下次收起飞向旧位置。 */
     fun invalidateEndpointsForStateChange() {
         if (springRunning || interactiveDragging || morphSessionActive) return
-        controlsCacheKey = null
+        trailingControlsCapture.invalidate()
         clearSnapshots()
         if (overlayRoot.visibility == View.VISIBLE && progress >= 0.99f) {
             scheduleControlsPrewarm()
@@ -504,7 +502,8 @@ internal class PlayerJellyTransitionController(
         ensureContentViewIdentity()
         resetMorphContainerTransform()
         clearSnapshots()
-        recycleControlsBitmap()
+        leadingControlsCapture.release()
+        trailingControlsCapture.release()
     }
 
     private fun nextSessionToken(): Long {
@@ -595,7 +594,8 @@ internal class PlayerJellyTransitionController(
             miniSurfaceView.visibility = View.VISIBLE
         }
 
-        configureMiniControlsLayer(anchor)
+        configureMiniControlsLayer(miniLeadingControlsView, anchor.leadingControls)
+        configureMiniControlsLayer(miniControlsView, anchor.trailingControls)
         configureVinylRingLayer(anchor)
         configureSharedCoverLayer(anchor, target)
         configureSharedTitleLayer(anchor, target)
@@ -613,31 +613,24 @@ internal class PlayerJellyTransitionController(
         }
     }
 
-    private fun configureMiniControlsLayer(anchor: PlayerAnchorSnapshot) {
-        val bmp = anchor.controlsBitmap
-        if (anchor.isFullMiniPlayer && bmp != null && !bmp.isRecycled &&
-            anchor.controlsWidthPx > 0 && anchor.controlsHeightPx > 0
-        ) {
-            miniControlsView.setImageBitmap(bmp)
-            val w = anchor.controlsWidthPx
-            val h = anchor.controlsHeightPx
-            if (miniControlsView.layoutParams.width != w || miniControlsView.layoutParams.height != h) {
-                miniControlsView.layoutParams = miniControlsView.layoutParams.apply {
+    private fun configureMiniControlsLayer(view: ImageView, snapshot: PlayerMiniControlsSnapshot?) {
+        val bitmap = snapshot?.bitmap
+        if (bitmap != null) {
+            view.setImageBitmap(bitmap)
+            val w = bitmap.width
+            val h = bitmap.height
+            if (view.layoutParams.width != w || view.layoutParams.height != h) {
+                view.layoutParams = view.layoutParams.apply {
                     width = w
                     height = h
                 }
             }
-            miniControlsView.scaleX = 1f
-            miniControlsView.scaleY = 1f
-            miniControlsView.pivotX = w.toFloat()
-            miniControlsView.pivotY = h * 0.5f
-            miniControlsView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
-            miniControlsView.visibility = View.VISIBLE
-            miniControlsConfigured = true
+            view.pivotX = w.toFloat()
+            view.pivotY = h * 0.5f
+            view.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            view.visibility = View.VISIBLE
         } else {
-            miniControlsView.setImageDrawable(null)
-            miniControlsView.visibility = View.GONE
-            miniControlsConfigured = false
+            resetMiniControlsLayer(view)
         }
     }
 
@@ -713,7 +706,7 @@ internal class PlayerJellyTransitionController(
             titleView.text = anchor.songTitle
             artistSuffixView.setTextSize(TypedValue.COMPLEX_UNIT_PX, target.titleTextSizePx)
             artistSuffixView.text = if (anchor.artistName.isNotBlank()) " - ${anchor.artistName}" else ""
-            artistSuffixView.visibility = if (anchor.artistName.isBlank()) View.GONE else View.VISIBLE
+            artistSuffixView.visibility = if (anchor.wideMiniPlayer || anchor.artistName.isBlank()) View.GONE else View.VISIBLE
             artistSuffixView.alpha = 0f
 
             artistView.text = anchor.artistName
@@ -751,6 +744,7 @@ internal class PlayerJellyTransitionController(
         collapseOvershootYPx: Float = 0f,
     ) {
         val anchor = anchorSnapshot ?: return
+        val trailingControls = anchor.trailingControls
         val target = targetSnapshot
         val full = activeFullRect
         val dragElevationPx = maxOf(anchor.miniCardElevationPx, 10f * density)
@@ -779,9 +773,9 @@ internal class PlayerJellyTransitionController(
             playerTitleCentered = target?.titleCentered == true,
             collisionBufferPx = collisionBufferPx,
             coverTitleGapPx = coverTitleGapPx,
-            controlsWidthPx = if (miniControlsConfigured) controlsWidthPx.toFloat() else 0f,
-            controlsRightInsetPx = anchor.controlsRightInsetPx,
-            controlsTopLocalY = anchor.controlsTopLocalY,
+            controlsWidthPx = trailingControls?.bitmap?.width?.toFloat() ?: 0f,
+            controlsRightInsetPx = trailingControls?.rightInsetPx ?: 0f,
+            controlsTopLocalY = trailingControls?.topInsetPx ?: 0f,
             controlsGapToTitlePx = anchor.controlsGapToTitlePx,
             controlsSlideDistancePx = controlsSlideDistancePx,
             bottomProgress = inertiaSnap.bottomProgress,
@@ -790,6 +784,7 @@ internal class PlayerJellyTransitionController(
             coverInertiaOffsetYPx = inertiaSnap.coverOffsetYPx,
             titleInertiaOffsetYPx = inertiaSnap.titleOffsetYPx,
             useLiveGlassBackdrop = anchor.useLiveGlassBackdrop,
+            wideMiniPlayer = anchor.wideMiniPlayer,
         )
 
         // 1. 独占渲染容器：alpha 恒为 1f；收起下探与回弹全程保持 1:1 刚性比例，仅施加纵向位移。
@@ -856,11 +851,17 @@ internal class PlayerJellyTransitionController(
         }
         onApplyMorphFrame(frame, coverDeltaY, titleDeltaY)
 
-        // 5. 右侧迷你控件锚定 cardTop，随单行收拢滑入且保持 1:1 比例。
-        if (miniControlsConfigured && miniControlsView.visibility == View.VISIBLE) {
-            val left = frame.cardBounds.right - anchor.controlsRightInsetPx - controlsWidthPx + frame.controlsOffsetX
+        // 5. 宽幅迷你条的左右控件分别沿胶囊两侧归位，和封面一起进入单行。
+        val controlsOffsetY = if (anchor.wideMiniPlayer) (1f - frame.controlsAlpha) * 5f * density else 0f
+        anchor.leadingControls?.let { leading ->
+            miniLeadingControlsView.translationX = frame.cardBounds.left + leading.leftInsetPx
+            miniLeadingControlsView.translationY = frame.cardBounds.top + leading.topInsetPx + controlsOffsetY
+            miniLeadingControlsView.alpha = frame.controlsAlpha
+        }
+        if (trailingControls != null) {
+            val left = frame.cardBounds.right - trailingControls.rightInsetPx - trailingControls.bitmap.width + frame.controlsOffsetX
             miniControlsView.translationX = left
-            miniControlsView.translationY = frame.controlsTopY
+            miniControlsView.translationY = frame.controlsTopY + controlsOffsetY
             miniControlsView.scaleX = frame.controlsScale
             miniControlsView.scaleY = frame.controlsScale
             miniControlsView.alpha = frame.controlsAlpha
@@ -985,14 +986,8 @@ internal class PlayerJellyTransitionController(
         miniSurfaceView.alpha = 0f
         miniSurfaceView.visibility = View.GONE
 
-        miniControlsView.setLayerType(View.LAYER_TYPE_NONE, null)
-        miniControlsView.visibility = View.GONE
-        miniControlsView.alpha = 1f
-        miniControlsView.scaleX = 1f
-        miniControlsView.scaleY = 1f
-        miniControlsView.translationX = 0f
-        miniControlsView.translationY = 0f
-        miniControlsView.setImageDrawable(null)
+        resetMiniControlsLayer(miniLeadingControlsView)
+        resetMiniControlsLayer(miniControlsView)
 
         vinylRingView.setLayerType(View.LAYER_TYPE_NONE, null)
         vinylRingView.visibility = View.GONE
@@ -1022,7 +1017,6 @@ internal class PlayerJellyTransitionController(
 
         sharedCoverConfigured = false
         sharedTitleConfigured = false
-        miniControlsConfigured = false
         vinylRingConfigured = false
     }
 
@@ -1031,15 +1025,15 @@ internal class PlayerJellyTransitionController(
         targetSnapshot = null
     }
 
-    private fun recycleControlsBitmap() {
-        val old = reusableControlsBitmap
-        reusableControlsBitmap = null
-        controlsCacheKey = null
-        controlsWidthPx = 0
-        controlsHeightPx = 0
-        if (old != null && !old.isRecycled) {
-            old.recycle()
-        }
+    private fun resetMiniControlsLayer(view: ImageView) {
+        view.setLayerType(View.LAYER_TYPE_NONE, null)
+        view.visibility = View.GONE
+        view.alpha = 1f
+        view.scaleX = 1f
+        view.scaleY = 1f
+        view.translationX = 0f
+        view.translationY = 0f
+        view.setImageDrawable(null)
     }
 
     private fun notifyMorphActive(active: Boolean) {
@@ -1104,7 +1098,9 @@ internal class PlayerJellyTransitionController(
             }
             val visibleW = card.visibleWidthPx().takeIf { it > 0 } ?: card.width
             if (visibleW <= card.height + (24f * density).roundToInt()) return@post
-            getOrCaptureMiniControls(card)
+            if (card.findViewById<View>(R.id.miniPlayerPlayModeButton) == null) {
+                captureTrailingControls(card, wide = false)
+            }
         }
     }
 
@@ -1137,7 +1133,6 @@ internal class PlayerJellyTransitionController(
                 initialPressScale = if (isExpanding) anchor.scaleX.coerceIn(0.90f, 1f) else 1f,
                 songTitle = song?.name.orEmpty(),
                 artistName = song?.artist.orEmpty(),
-                isFullMiniPlayer = false,
                 miniSurfaceColor = resolveFallbackMiniSurfaceColor(),
                 miniSurfaceAlphaFraction = 1f,
             )
@@ -1149,7 +1144,6 @@ internal class PlayerJellyTransitionController(
             cornerRadiusPx = fallback.height * 0.5f,
             songTitle = song?.name.orEmpty(),
             artistName = song?.artist.orEmpty(),
-            isFullMiniPlayer = false,
             miniSurfaceColor = resolveFallbackMiniSurfaceColor(),
             miniSurfaceAlphaFraction = 1f,
         )
@@ -1171,6 +1165,7 @@ internal class PlayerJellyTransitionController(
         )
         val cornerRadius = (minOf(cardBounds.width, cardBounds.height) * 0.5f).coerceAtLeast(16f * density)
         val isFullMini = visibleW > card.height + (24f * density).roundToInt()
+        val wideMini = isFullMini && card.findViewById<View>(R.id.miniPlayerPlayModeButton) != null
 
         // 封面中心必须取自不旋转的唱盘宿主，避免旋转角度导致的 ~155px 坐标漂移。
         val miniCover = card.findViewById<ImageView>(R.id.miniPlayerCover)
@@ -1198,7 +1193,12 @@ internal class PlayerJellyTransitionController(
             null
         }
         val coverRotationDeg = miniCover?.rotation ?: 0f
-        val coverCorner = coverBounds?.let { minOf(it.width, it.height) * 0.5f } ?: 0f
+        val coverCorner = if (wideMini && miniCover is ShapeableImageView && coverBounds != null) {
+            val bounds = RectF(0f, 0f, coverBounds.width, coverBounds.height)
+            miniCover.shapeAppearanceModel.topLeftCornerSize.getCornerSize(bounds)
+        } else {
+            coverBounds?.let { minOf(it.width, it.height) * 0.5f } ?: 0f
+        }
         val vinylBounds = vinylDisc?.takeIf {
             it.isAttachedToWindow && it.visibility == View.VISIBLE && it.width > 0 && it.height > 0
         }?.let(::unscaledBoundsInRoot)
@@ -1221,16 +1221,16 @@ internal class PlayerJellyTransitionController(
         val resolvedTitle = song?.name?.takeIf { it.isNotBlank() } ?: fallbackTitle
         val resolvedArtist = song?.artist.orEmpty()
 
-        val controlsCapture = if (isFullMini && allowPrepareControls) {
-            getOrCaptureMiniControls(card)
-        } else {
-            null
-        }
+        val captureControls = isFullMini && allowPrepareControls
+        val leadingControls = if (captureControls && wideMini) {
+            leadingControlsCapture.capture(card, WIDE_LEADING_CONTROLS)
+        } else null
+        val trailingControls = if (captureControls) captureTrailingControls(card, wideMini) else null
         val titleLeftLocalX = titleBounds?.let { it.left - cardBounds.left } ?: 0f
         val titleBaselineLocalY = if (titleBounds != null) titleBaselineY - cardBounds.top else 0f
-        val controlsGapToTitlePx = if (controlsCapture != null && titleBounds != null) {
+        val controlsGapToTitlePx = if (trailingControls != null && titleBounds != null) {
             val titleRightLocal = titleBounds.right - cardBounds.left
-            (controlsCapture.minLeftLocalX - titleRightLocal).coerceAtLeast(0f)
+            (trailingControls.leftInsetPx - titleRightLocal).coerceAtLeast(0f)
         } else {
             4f * density
         }
@@ -1266,102 +1266,24 @@ internal class PlayerJellyTransitionController(
             miniFormattedTitle = miniFormatted,
             songTitle = resolvedTitle,
             artistName = resolvedArtist,
-            isFullMiniPlayer = isFullMini,
+            wideMiniPlayer = wideMini,
             miniSurfaceColor = surfaceColor,
             miniSurfaceAlphaFraction = surfaceAlphaFraction,
             miniSurfaceStrokeColor = strokeColor,
             miniCardElevationPx = card.cardElevation,
             vinylBounds = vinylBounds,
-            controlsWidthPx = controlsCapture?.width ?: 0,
-            controlsHeightPx = controlsCapture?.height ?: 0,
-            controlsRightInsetPx = controlsCapture?.rightInsetPx ?: 0f,
-            controlsTopLocalY = controlsCapture?.topLocalY ?: 0f,
+            leadingControls = leadingControls,
+            trailingControls = trailingControls,
             controlsGapToTitlePx = controlsGapToTitlePx,
-            controlsBitmap = controlsCapture?.bitmap,
             glassSourceView = miniGlass,
             useLiveGlassBackdrop = useLiveGlass,
         )
     }
 
-    private data class ControlsCapture(
-        val bitmap: Bitmap,
-        val width: Int,
-        val height: Int,
-        val minLeftLocalX: Float,
-        val rightInsetPx: Float,
-        val topLocalY: Float,
-    )
-
-    private fun getOrCaptureMiniControls(card: MiniPlayerCardView): ControlsCapture? {
-        val hosts = listOf(
-            card.findViewById<View>(R.id.miniPlayerPlayHost),
-            card.findViewById<View>(R.id.miniPlayerQueueHost),
-            card.findViewById<View>(R.id.miniPlayerCollapseHost),
-        ).filterNotNull().filter { it.visibility == View.VISIBLE && it.width > 0 && it.height > 0 }
-        if (hosts.isEmpty()) return null
-
-        val cardBounds = unscaledBoundsInRoot(card)
-        val visibleW = card.visibleWidthPx().takeIf { it > 0 } ?: card.width
-        var minLeft = Float.MAX_VALUE
-        var maxRight = 0f
-        var minTop = Float.MAX_VALUE
-        var maxBottom = 0f
-        val hostRects = hosts.map { v ->
-            val hb = unscaledBoundsInRoot(v)
-            val l = hb.left - cardBounds.left
-            val t = hb.top - cardBounds.top
-            val r = hb.right - cardBounds.left
-            val b = hb.bottom - cardBounds.top
-            if (l < minLeft) minLeft = l
-            if (r > maxRight) maxRight = r
-            if (t < minTop) minTop = t
-            if (b > maxBottom) maxBottom = b
-            Triple(v, l, t)
-        }
-        val regionW = (maxRight - minLeft).roundToInt().coerceAtLeast(1)
-        val regionH = (maxBottom - minTop).roundToInt().coerceAtLeast(1)
-        val rightInsetPx = (visibleW - maxRight).coerceAtLeast(0f)
-        val isNight = (overlayRoot.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-            Configuration.UI_MODE_NIGHT_YES
-        val key = "${System.identityHashCode(card)}:${regionW}x$regionH:${playbackBadgeKeyProvider()}:$isNight:${hosts.size}"
-
-        val existing = reusableControlsBitmap
-        if (existing != null && !existing.isRecycled && controlsCacheKey == key &&
-            existing.width == regionW && existing.height == regionH
-        ) {
-            return ControlsCapture(existing, regionW, regionH, minLeft, rightInsetPx, minTop)
-        }
-
-        val targetBitmap = if (existing != null && !existing.isRecycled &&
-            existing.width == regionW && existing.height == regionH
-        ) {
-            existing.eraseColor(Color.TRANSPARENT)
-            existing
-        } else {
-            recycleControlsBitmap()
-            try {
-                Bitmap.createBitmap(regionW, regionH, Bitmap.Config.ARGB_8888)
-            } catch (_: Throwable) {
-                return null
-            }
-        }
-
-        return try {
-            val canvas = Canvas(targetBitmap)
-            for ((view, l, t) in hostRects) {
-                canvas.save()
-                canvas.translate(l - minLeft, t - minTop)
-                view.draw(canvas)
-                canvas.restore()
-            }
-            reusableControlsBitmap = targetBitmap
-            controlsCacheKey = key
-            controlsWidthPx = regionW
-            controlsHeightPx = regionH
-            ControlsCapture(targetBitmap, regionW, regionH, minLeft, rightInsetPx, minTop)
-        } catch (_: Throwable) {
-            null
-        }
+    private fun captureTrailingControls(card: MiniPlayerCardView, wide: Boolean): PlayerMiniControlsSnapshot? {
+        if (wide) return trailingControlsCapture.capture(card, WIDE_TRAILING_CONTROLS)
+        val key = "${playbackBadgeKeyProvider()}:${overlayRoot.resources.configuration.uiMode}"
+        return trailingControlsCapture.capture(card, COMPACT_TRAILING_CONTROLS, key)
     }
 
     private fun resolveMiniSurfaceColor(card: MiniPlayerCardView): Pair<Int, Float> {
@@ -1463,6 +1385,14 @@ internal class PlayerJellyTransitionController(
     }
 
     private companion object {
+        val WIDE_LEADING_CONTROLS = listOf(
+            R.id.miniPlayerLoveButton, R.id.miniPlayerPrevButton, R.id.miniPlayerPlayHost,
+            R.id.miniPlayerNextButton, R.id.miniPlayerPlayModeButton,
+        )
+        val WIDE_TRAILING_CONTROLS = listOf(R.id.miniPlayerMoreButton, R.id.miniPlayerQueueHost)
+        val COMPACT_TRAILING_CONTROLS = listOf(
+            R.id.miniPlayerPlayHost, R.id.miniPlayerQueueHost, R.id.miniPlayerCollapseHost,
+        )
         const val MIN_VALID_TRAVEL_DP = 120f
         const val MAX_COLLAPSE_OVERSHOOT_DP = 14f
         const val TITLE_COLLISION_BUFFER_DP = 18f

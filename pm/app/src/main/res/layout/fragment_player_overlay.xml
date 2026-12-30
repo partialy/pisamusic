@@ -49,6 +49,14 @@
             android:visibility="gone" />
 
         <ImageView
+            android:id="@+id/playerMorphMiniLeadingControls"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:importantForAccessibility="no"
+            android:scaleType="center"
+            android:visibility="gone" />
+
+        <ImageView
             android:id="@+id/playerMorphMiniControls"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"

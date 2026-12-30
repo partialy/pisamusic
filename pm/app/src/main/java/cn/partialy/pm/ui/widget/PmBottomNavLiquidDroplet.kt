@@ -61,6 +61,12 @@ internal class PmBottomNavLiquidDroplet(
 
     /** 父容器动画平移期间的额外 Y 偏移补偿，确保按静止落位采样。 */
     var samplingTranslationYOffset: Float = 0f
+    internal var backdropSampleTint: Int = Color.TRANSPARENT
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
 
     private var isNight: Boolean = false
     private var lightDirX: Float = PmGlassLightController.DEFAULT_X
@@ -394,6 +400,7 @@ internal class PmBottomNavLiquidDroplet(
                 } else {
                     source.draw(extCanvas)
                 }
+                if (backdropSampleTint != Color.TRANSPARENT) extCanvas.drawColor(backdropSampleTint)
             } finally {
                 node.endRecording()
             }
@@ -411,6 +418,7 @@ internal class PmBottomNavLiquidDroplet(
                 canvas.drawColor(fallbackBaseColor)
                 source.draw(canvas)
             }
+            if (backdropSampleTint != Color.TRANSPARENT) canvas.drawColor(backdropSampleTint)
             canvas.restoreToCount(save)
         }
     }
@@ -543,6 +551,7 @@ internal class PmBottomNavLiquidDroplet(
                     recCanvas.drawColor(fallbackBaseColor)
                     source.draw(recCanvas)
                 }
+                if (backdropSampleTint != Color.TRANSPARENT) recCanvas.drawColor(backdropSampleTint)
                 recCanvas.restoreToCount(extSave)
             }
 

@@ -26,6 +26,8 @@ import cn.partialy.pm.notification.NotificationCenterActivity
 import cn.partialy.pm.notification.NotificationUnreadStore
 import cn.partialy.pm.ui.drawer.SidebarMenuRepository
 import cn.partialy.pm.ui.home.MainBottomChromeHost
+import cn.partialy.pm.ui.home.TabletTopChromeHost
+import cn.partialy.pm.ui.home.bindTabletLeadingTabs
 import cn.partialy.pm.ui.im.ImFormatters
 import cn.partialy.pm.ui.search.SearchHeaderScrollPolicy
 import cn.partialy.pm.ui.widget.PmAnimatedTextTabs
@@ -198,8 +200,8 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
 
     private fun applyHorizontalSafeInsets() {
         val b = _binding ?: return
-        val baseHeaderStartPx = if (isTabletLayout) dp(36) else dp(18)
-        val baseHeaderEndPx = if (isTabletLayout) dp(36) else dp(10)
+        val baseHeaderStartPx = if (isTabletLayout) dp(20) else dp(18)
+        val baseHeaderEndPx = if (isTabletLayout) dp(20) else dp(10)
         val effectiveLeft = systemSafeLeftPx + leftRailInsetPx
         val nextLeft = baseHeaderStartPx + effectiveLeft
         val nextRight = baseHeaderEndPx + systemSafeRightPx
@@ -239,6 +241,19 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
         } else {
             resources.getDimensionPixelSize(R.dimen.home_header_bar_height)
         }
+        var tabletRowOffsetPx = 0
+        fun updateHeaderHeight() {
+            topChromeHeightPx = statusBarTopPx + baseHeaderHeightPx + tabletRowOffsetPx
+            _topChromeInsetFlow.value = topChromeHeightPx
+            updateGlassBounds()
+            syncHeaderGlass(notifyBackdrop = true)
+        }
+        binding.homeTabletSegmentedTabs?.let { tabs ->
+            (activity as? TabletTopChromeHost)?.bindTabletLeadingTabs(viewLifecycleOwner, binding.headerBar, tabs) {
+                tabletRowOffsetPx = it
+                updateHeaderHeight()
+            }
+        }
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
@@ -249,10 +264,7 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
                 binding.statusBarSpacer.updateLayoutParams { height = statusBarTopPx }
             }
             applyHorizontalSafeInsets()
-            topChromeHeightPx = statusBarTopPx + baseHeaderHeightPx
-            _topChromeInsetFlow.value = topChromeHeightPx
-            updateGlassBounds()
-            syncHeaderGlass(notifyBackdrop = true)
+            updateHeaderHeight()
             insets
         }
         ViewCompat.requestApplyInsets(root)
@@ -290,6 +302,9 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
             tabletSegment.applyAppearanceFromPrefs()
             tabletSegment.onTabSelected = { idx ->
                 selectTab(idx, true)
+            }
+            tabletSegment.onLongPressOpenStyleSettings = {
+                (activity as? cn.partialy.pm.ui.home.TabletTopChromeHost)?.openBottomNavStyleSettingsFromTopBar()
             }
         } else {
             val strip = binding.homeTabStrip ?: return

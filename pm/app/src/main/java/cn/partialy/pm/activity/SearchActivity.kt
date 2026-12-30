@@ -55,8 +55,12 @@ class SearchActivity : BaseDownloadActivity() {
 
     companion object {
         fun start(context: Context, keyword: String? = null, source: String? = null, preferPlaylist: Boolean = false) {
-            val args = SearchFragment.newArguments(keyword, source, preferPlaylist)
             val host = context.findSecondaryPageHost()
+            if (host is MainActivity && host.isTabletTopNavMode && !host.isEmbeddedPlayerOpen()) {
+                host.openTopLevelSearch(keyword, source, preferPlaylist)
+                return
+            }
+            val args = SearchFragment.newArguments(keyword, source, preferPlaylist)
             if (context.canUseMainSecondaryFragment() && (host as? BaseDownloadActivity)?.isEmbeddedPlayerOpen() != true) {
                 val fragment = SearchFragment().apply { arguments = Bundle(args) }
                 if (host?.pushSecondaryPage(fragment, SearchFragment.ROUTE_TAG) == true) return

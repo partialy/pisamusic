@@ -16,6 +16,7 @@ import cn.partialy.pm.ui.search.SearchHotItem
  * 发现态「大家都在搜」无框排行列表（15 条）：前三序位色高亮，仅在 reason 非空时显示第二行描述，不显示热度值。
  */
 class SearchHotRankAdapter(
+    private val compactGrid: Boolean = false,
     private val onKeywordClick: (String) -> Unit,
 ) : ListAdapter<SearchHotItem, SearchHotRankAdapter.ViewHolder>(DiffCallback) {
 
@@ -50,7 +51,7 @@ class SearchHotRankAdapter(
             binding.keywordTextView.text = item.keyword
             binding.keywordTextView.setTypeface(null, if (position < 3) Typeface.BOLD else Typeface.NORMAL)
 
-            val hasReason = item.reason.isNotBlank()
+            val hasReason = !compactGrid && item.reason.isNotBlank()
             binding.reasonTextView.isVisible = hasReason
             if (hasReason) {
                 binding.reasonTextView.text = item.reason

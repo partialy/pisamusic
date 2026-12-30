@@ -23,6 +23,26 @@ class PmBackdropObservingLayout @JvmOverloads constructor(
         onBackdropContentInvalidated?.invoke(target)
     }
 
+    /** 仅当重绘源与顶部采样带相交时，刷新平板顶部玻璃。 */
+    fun isDescendantIntersectingTopRegion(target: View, regionBottomPx: Int): Boolean {
+        if (regionBottomPx <= 0) return false
+        var top = 0f
+        var bottom = target.height.toFloat()
+        var view = target
+        while (view !== this) {
+            val parent = view.parent as? View ?: return false
+            if (view.rotation != 0f || view.rotationX != 0f || view.rotationY != 0f) return true
+            val scale = view.scaleY
+            val offset = view.top + view.translationY - parent.scrollY + view.pivotY * (1f - scale)
+            val transformedTop = top * scale + offset
+            val transformedBottom = bottom * scale + offset
+            top = minOf(transformedTop, transformedBottom)
+            bottom = maxOf(transformedTop, transformedBottom)
+            view = parent
+        }
+        return top < regionBottomPx && bottom > 0f
+    }
+
     /**
      * 零分配判断重绘源是否与容器底部 [bottomRegionHeightPx] 区域存在交集，
      * 避免顶部动画（如每日推荐 Lottie）高频重绘误触发底部磨砂重录。

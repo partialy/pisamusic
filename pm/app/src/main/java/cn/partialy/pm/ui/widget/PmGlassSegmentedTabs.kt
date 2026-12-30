@@ -8,16 +8,10 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Outline
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.Build
 import android.os.SystemClock
-import android.text.TextPaint
 import android.util.AttributeSet
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -25,7 +19,6 @@ import android.view.Surface
 import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
-import android.view.ViewOutlineProvider
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -42,7 +35,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * 底部悬浮岛同款液态玻璃分段器（平板横屏首页顶栏使用）：
+ * 平板横屏页内分段器，外观与居中主导航胶囊一致：
  * - 自带精准 wrap_content 测量，避免 glassView 撑满父容器；
  * - API 33+ 且开启「液态玻璃」时接入原生 AGSL 透镜、溢出折射水滴、6 通道解析弹簧物理与重力感应动态高光；
  * - 「毛玻璃」/「经典」模式（或 API < 33）自动回退到标准指示器动画，保持交互一致。
@@ -55,32 +48,16 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
 
     private val density = resources.displayMetrics.density
     private val touchSlopPx = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
-    private val insetPx = dp(3f)
-    private val labelPadPx = dp(14f)
-    private val defaultPillHeightPx = dp(36f)
-    private val overflowPadH = dp(12f)
-    private val overflowPadV = dp(10f)
+    private val insetPx = dp(PmTabletTopTabStyle.INDICATOR_INSET_DP)
+    private val defaultPillHeightPx = dp(PmTabletTopTabStyle.PILL_HEIGHT_DP)
+    private val overflowPadH = dp(PmTabletTopTabStyle.OVERFLOW_HORIZONTAL_DP)
+    private val overflowPadV = dp(PmTabletTopTabStyle.OVERFLOW_VERTICAL_DP)
+    private val itemGapPx = dp(PmTabletTopTabStyle.ITEM_GAP_DP)
     private val macDockEase = PathInterpolator(0.16f, 1f, 0.3f, 1f)
 
-    private val pillCard = FrameLayout(context).apply {
-        setBackgroundColor(Color.TRANSPARENT)
-        elevation = 0f
-        outlineProvider = object : ViewOutlineProvider() {
-            override fun getOutline(view: View, outline: Outline) {
-                val r = (minOf(view.width, view.height) * 0.5f).coerceAtLeast(1f)
-                outline.setRoundRect(0, 0, view.width, view.height, r)
-            }
-        }
-        clipToOutline = true
-        clipChildren = false
-        clipToPadding = false
-    }
+    private val pillCard = PmTabletTopTabStyle.createPill(context)
 
-    private val glassView = PmFeatheredGlassView(context).apply {
-        featherEdge = PmFeatheredGlassView.FeatherEdge.NONE
-        edgeFeatherEnabled = false
-        glassProgress = 1f
-    }
+    private val glassView = PmTabletTopTabStyle.createGlass(context)
 
     private val indicatorView = View(context).apply {
         setBackgroundResource(R.drawable.bg_floating_nav_indicator)
@@ -96,7 +73,7 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
         clipToPadding = false
     }
 
-    private val liquidDroplet = PmBottomNavLiquidDroplet(context).apply {
+    private val liquidDroplet = PmBottomNavLiquidDroplet(context, useBottomNavMaterial = true).apply {
         visibility = GONE
     }
 
@@ -104,16 +81,7 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
     private var physicsRunning = false
     private var physicsLastMs = 0L
 
-    private val shadowRect = RectF()
-    private val shadowClipPath = Path()
-    private val ambientShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-        color = Color.TRANSPARENT
-    }
-    private val contactShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-        color = Color.TRANSPARENT
-    }
+    private val pillShadow = PmTabletTopTabStyle.Shadow(density)
 
     private val tabSlots = mutableListOf<FrameLayout>()
     private val labels = mutableListOf<TextView>()
@@ -143,10 +111,26 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
     private var hoveredIndex = -1
     private var isFingerDragging = false
     private var isPagerDragging = false
+    private var longPressTriggered = false
+    private var longPressHapticEnabled = true
     private var indicatorOffsetDirty = false
     private var velocityTracker: VelocityTracker? = null
     private var lastPagerCenterX = Float.NaN
     private var lastPagerTimeMs = 0L
+
+    private val longPressRunnable = Runnable {
+        if (downIndex < 0 || isFingerDragging || longPressTriggered) return@Runnable
+        val callback = onLongPressOpenStyleSettings ?: return@Runnable
+        longPressTriggered = true
+        resetAllLabelPressScales()
+        if (longPressHapticEnabled) {
+            performHapticFeedback(
+                HapticFeedbackConstants.LONG_PRESS,
+                HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING,
+            )
+        }
+        callback()
+    }
 
     private val physicsTick = object : Runnable {
         override fun run() {
@@ -170,6 +154,7 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
     }
 
     var onTabSelected: ((Int) -> Unit)? = null
+    var onLongPressOpenStyleSettings: (() -> Unit)? = null
 
     init {
         isHapticFeedbackEnabled = true
@@ -212,20 +197,7 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
         labels.clear()
         badgeDots.clear()
         titles.forEachIndexed { idx, title ->
-            val tv = TextView(context).apply {
-                text = title
-                gravity = Gravity.CENTER
-                includeFontPadding = false
-                maxLines = 1
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
-                setPadding(labelPadPx, 0, labelPadPx, 0)
-                // 预留加粗态宽度，切换选中态时宽度零抖动
-                val tp = TextPaint(paint).apply { typeface = Typeface.DEFAULT_BOLD }
-                val boldW = tp.measureText(title)
-                tp.typeface = Typeface.DEFAULT
-                val normalW = tp.measureText(title)
-                minWidth = ceil(maxOf(boldW, normalW)).toInt() + labelPadPx * 2
-            }
+            val tv = PmTabletTopTabStyle.createLabel(context, title)
             val dot = View(context).apply {
                 setBackgroundResource(R.drawable.bg_sidebar_red_dot)
                 visibility = GONE
@@ -253,7 +225,7 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
             row.addView(
                 slot,
                 LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT).apply {
-                    if (idx > 0) marginStart = dp(2f)
+                    if (idx > 0) marginStart = itemGapPx
                 },
             )
         }
@@ -295,20 +267,19 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
     }
 
     fun applyAppearanceFromPrefs() {
-        refreshShadowPaints()
+        pillShadow.updateTheme(isNightTheme())
         lastEffect = SettingsPrefs.getBottomNavEffect(context)
         sensorHighlightEnabled = SettingsPrefs.isBottomNavLiquidSensorHighlightEnabled(context)
         activeColor = ContextCompat.getColor(context, R.color.floating_nav_tab_active)
         inactiveColor = ContextCompat.getColor(context, R.color.floating_nav_tab_inactive)
         tapHapticEnabled = SettingsPrefs.isBottomNavTapHapticEnabled(context)
+        longPressHapticEnabled = SettingsPrefs.isBottomNavLongPressHapticEnabled(context)
         dragHapticEnabled = SettingsPrefs.isBottomNavDragHapticEnabled(context)
 
         val liquidActive = isLiquidGlassActive()
         val frostedLensActive = isFrostedLensActive()
         val dropletActive = liquidActive || frostedLensActive
         val night = isNightTheme()
-        val glassTint = ContextCompat.getColor(context, R.color.floating_nav_glass_surface)
-        val solidBg = ContextCompat.getColor(context, R.color.floating_nav_solid_surface)
         val fallbackBg = ContextCompat.getColor(context, R.color.pm_glass_fallback_surface)
 
         liquidDroplet.setFallbackBaseColor(fallbackBg)
@@ -317,13 +288,10 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
         } else {
             PmBottomNavLiquidDroplet.RenderMode.FROSTED_LENS
         }
-        glassView.featherEdge = PmFeatheredGlassView.FeatherEdge.NONE
-        glassView.edgeFeatherEnabled = false
-        glassView.liquidGlassEnabled = liquidActive
-        glassView.frostedLensEnabled = frostedLensActive
-        glassView.frostedGlassEnabled = lastEffect != SettingsPrefs.BottomNavEffect.Classic
-        glassView.setSurfaceColors(glassTint, solidBg)
-        glassView.glassProgress = 1f
+        PmTabletTopTabStyle.applyGlassSurface(
+            glassView, liquidDroplet, liquidActive, frostedLensActive,
+            liveBackdrop = lastEffect != SettingsPrefs.BottomNavEffect.Classic,
+        )
         glassView.bindBackdropSource(backdropSource, backdropExclude)
 
         indicatorView.setBackgroundResource(R.drawable.bg_floating_nav_indicator)
@@ -491,6 +459,7 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
     }
 
     fun release() {
+        removeCallbacks(longPressRunnable)
         stopIndicatorAnimation()
         stopDropletPhysicsLoop()
         unregisterLightSensor()
@@ -507,6 +476,7 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
+        removeCallbacks(longPressRunnable)
         stopDropletPhysicsLoop()
         unregisterLightSensor()
         recycleVelocityTracker()
@@ -586,37 +556,8 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
     }
 
     override fun dispatchDraw(canvas: Canvas) {
-        drawPillShadow(canvas)
+        pillShadow.draw(canvas, pillCard, isLiquidGlassActive())
         super.dispatchDraw(canvas)
-    }
-
-    private fun drawPillShadow(canvas: Canvas) {
-        if (pillCard.visibility != VISIBLE || pillCard.width <= 0 || pillCard.height <= 0) return
-        val cx = pillCard.left + pillCard.translationX + pillCard.width * 0.5f
-        val cy = pillCard.top + pillCard.translationY + pillCard.height * 0.5f
-        val halfW = pillCard.width * 0.5f * pillCard.scaleX
-        val halfH = pillCard.height * 0.5f * pillCard.scaleY
-
-        shadowRect.set(cx - halfW, cy - halfH, cx + halfW, cy + halfH)
-        val radius = minOf(shadowRect.width(), shadowRect.height()) * 0.5f
-        if (radius <= 0f) return
-
-        shadowClipPath.rewind()
-        shadowClipPath.addRoundRect(shadowRect, radius, radius, Path.Direction.CW)
-
-        val saveCount = canvas.save()
-        canvas.clipOutPath(shadowClipPath)
-        canvas.drawRoundRect(shadowRect, radius, radius, ambientShadowPaint)
-        canvas.drawRoundRect(shadowRect, radius, radius, contactShadowPaint)
-        canvas.restoreToCount(saveCount)
-    }
-
-    private fun refreshShadowPaints() {
-        val night = isNightTheme()
-        val ambientColor = if (night) 0x55000000 else 0x160F172A
-        val contactColor = if (night) 0x38000000 else 0x0E0F172A
-        ambientShadowPaint.setShadowLayer(dpF(8f), 0f, dpF(2.5f), ambientColor)
-        contactShadowPaint.setShadowLayer(dpF(2.5f), 0f, dpF(1f), contactColor)
     }
 
     private fun isLiquidGlassActive(): Boolean =
@@ -720,8 +661,13 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
                     downIndex = hit
                     hoveredIndex = hit
                     isFingerDragging = false
+                    longPressTriggered = false
                     recycleVelocityTracker()
                     velocityTracker = VelocityTracker.obtain().also { it.addMovement(event) }
+                    removeCallbacks(longPressRunnable)
+                    if (onLongPressOpenStyleSettings != null) {
+                        postDelayed(longPressRunnable, PmFloatingBottomNavView.TAB_LONG_PRESS_DURATION_MS)
+                    }
 
                     if (isDropletInteractionActive() && hit == selectedIndex && ValueAnimator.areAnimatorsEnabled()) {
                         dropletPhysics.onPressDown(atCurrentTab = true)
@@ -737,7 +683,11 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
                     if (downIndex < 0) return@setOnTouchListener false
                     velocityTracker?.addMovement(event)
                     val dx = event.x - downX
-                    if (!isFingerDragging && abs(dx) > touchSlopPx * 0.65f) {
+                    val dy = event.y - downY
+                    if (abs(dx) > touchSlopPx || abs(dy) > touchSlopPx) {
+                        removeCallbacks(longPressRunnable)
+                    }
+                    if (!longPressTriggered && !isFingerDragging && abs(dx) > touchSlopPx * 0.65f) {
                         isFingerDragging = true
                         stopIndicatorAnimation()
                         resetAllLabelPressScales()
@@ -757,14 +707,22 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
                 }
 
                 MotionEvent.ACTION_UP -> {
+                    removeCallbacks(longPressRunnable)
                     velocityTracker?.addMovement(event)
                     recycleVelocityTracker()
+                    val wasLongPressed = longPressTriggered
                     val initialDown = downIndex
                     val wasDragging = isFingerDragging
                     downIndex = -1
                     isFingerDragging = false
+                    longPressTriggered = false
                     resetAllLabelPressScales()
                     v.parent?.requestDisallowInterceptTouchEvent(false)
+
+                    if (wasLongPressed) {
+                        hoveredIndex = -1
+                        return@setOnTouchListener true
+                    }
 
                     if (initialDown < 0) {
                         hoveredIndex = -1
@@ -847,11 +805,13 @@ class PmGlassSegmentedTabs @JvmOverloads constructor(
     }
 
     private fun cancelActiveTouch() {
+        removeCallbacks(longPressRunnable)
         recycleVelocityTracker()
         val wasDragging = isFingerDragging
         downIndex = -1
         hoveredIndex = -1
         isFingerDragging = false
+        longPressTriggered = false
         resetAllLabelPressScales()
         if (isDropletInteractionActive()) {
             val tv = tabSlots.getOrNull(selectedIndex)

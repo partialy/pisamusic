@@ -172,6 +172,7 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
                 contentView = binding.playerChildContainer,
                 morphGlassSurface = binding.playerMorphGlassSurface,
                 miniSurfaceView = binding.playerMorphMiniSurface,
+                miniLeadingControlsView = binding.playerMorphMiniLeadingControls,
                 miniControlsView = binding.playerMorphMiniControls,
                 titleGroup = binding.playerMorphTitleGroup,
                 inlineTitleRow = binding.playerMorphInlineTitleRow,

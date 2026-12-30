@@ -30,18 +30,15 @@ internal data class PlayerAnchorSnapshot(
     val miniFormattedTitle: CharSequence? = null,
     val songTitle: String = "",
     val artistName: String = "",
-    val isFullMiniPlayer: Boolean = false,
+    val wideMiniPlayer: Boolean = false,
     val miniSurfaceColor: Int = DEFAULT_MINI_SURFACE_COLOR,
     val miniSurfaceAlphaFraction: Float = 1f,
     val miniSurfaceStrokeColor: Int = 0,
     val miniCardElevationPx: Float = 0f,
     val vinylBounds: PlayerJellySpringMath.RectBounds? = null,
-    val controlsWidthPx: Int = 0,
-    val controlsHeightPx: Int = 0,
-    val controlsRightInsetPx: Float = 0f,
-    val controlsTopLocalY: Float = 0f,
+    val leadingControls: PlayerMiniControlsSnapshot? = null,
+    val trailingControls: PlayerMiniControlsSnapshot? = null,
     val controlsGapToTitlePx: Float = 0f,
-    val controlsBitmap: Bitmap? = null,
     val glassSourceView: cn.partialy.pm.ui.widget.PmFeatheredGlassView? = null,
     val useLiveGlassBackdrop: Boolean = false,
 ) {
@@ -50,6 +47,13 @@ internal data class PlayerAnchorSnapshot(
         const val DEFAULT_MINI_SUBTITLE_COLOR: Int = 0xB8FFFFFF.toInt()
     }
 }
+
+internal data class PlayerMiniControlsSnapshot(
+    val bitmap: Bitmap,
+    val leftInsetPx: Float,
+    val rightInsetPx: Float,
+    val topInsetPx: Float,
+)
 
 /**
  * 嵌入播放器转场的目标静止快照（画廊中心卡 / 大封面 / 歌词小封面、基线标题与主背景色）。

@@ -1,0 +1,259 @@
+<?xml version="1.0" encoding="utf-8"?>
+<cn.partialy.pm.ui.widget.MiniPlayerCardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/miniPlayerCard"
+    android:layout_width="match_parent"
+    android:layout_height="@dimen/home_mini_player_height"
+    android:translationY="0dp"
+    app:cardBackgroundColor="@color/home_mini_player_bg"
+    app:cardCornerRadius="999dp"
+    app:cardElevation="0dp"
+    app:cardUseCompatPadding="false">
+
+    <cn.partialy.pm.ui.widget.PmFeatheredGlassView
+        android:id="@+id/miniPlayerGlassView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
+    <cn.partialy.pm.ui.widget.MiniPlayerSparklingWaterView
+        android:id="@+id/miniPlayerWaterView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp">
+
+        <!-- 收藏红心 -->
+        <ImageButton
+            android:id="@+id/miniPlayerLoveButton"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/my_favorites"
+            android:padding="7dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_love_24"
+            android:visibility="gone"
+            android:tint="@color/home_mini_player_subtitle" />
+
+        <!-- 上一曲 -->
+        <ImageButton
+            android:id="@+id/miniPlayerPrevButton"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginStart="2dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="上一曲"
+            android:padding="2dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_apple_prev_24"
+            android:tint="@color/home_mini_player_title" />
+
+        <!-- 播放 / 暂停（大号简洁无圆底，对齐平板参考图） -->
+        <FrameLayout
+            android:id="@+id/miniPlayerPlayHost"
+            android:layout_width="42dp"
+            android:layout_height="48dp"
+            android:layout_marginHorizontal="2dp"
+            android:clickable="true"
+            android:contentDescription="@string/now_playing"
+            android:focusable="true">
+
+            <FrameLayout
+                android:id="@+id/miniPlayerPlayVisual"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_gravity="center"
+                android:clickable="false"
+                android:focusable="false"
+                android:importantForAccessibility="noHideDescendants">
+
+                <cn.partialy.pm.ui.widget.MiniPlayerProgressRingView
+                    android:id="@+id/miniPlayerProgressRing"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:layout_gravity="center"
+                    android:visibility="gone" />
+
+                <ImageButton
+                    android:id="@+id/miniPlayerPlayButton"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
+                    android:layout_gravity="center"
+                    android:background="@android:color/transparent"
+                    android:clickable="false"
+                    android:contentDescription="@null"
+                    android:focusable="false"
+                    android:importantForAccessibility="no"
+                    android:padding="5dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_play_pause_play"
+                    android:tint="@color/home_mini_player_title" />
+            </FrameLayout>
+        </FrameLayout>
+
+        <!-- 下一曲 -->
+        <ImageButton
+            android:id="@+id/miniPlayerNextButton"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="下一曲"
+            android:padding="2dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_apple_next_24"
+            android:tint="@color/home_mini_player_title" />
+
+        <!-- 播放模式 -->
+        <ImageButton
+            android:id="@+id/miniPlayerPlayModeButton"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginStart="2dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="播放模式"
+            android:padding="8dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_repeat_24"
+            android:tint="@color/home_mini_player_subtitle" />
+
+        <!-- 封面 + 歌名 + 歌手 -->
+        <FrameLayout
+            android:id="@+id/miniPlayerVinylHost"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="12dp"
+            android:clickable="false"
+            android:focusable="false"
+            android:importantForAccessibility="no">
+
+            <View
+                android:id="@+id/miniPlayerVinylDisc"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:visibility="gone" />
+
+            <cn.partialy.pm.ui.widget.MiniPlayerProgressRingView
+                android:id="@+id/miniPlayerCoverProgressRing"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:visibility="gone" />
+
+            <cn.partialy.pm.ui.widget.CountdownRingView
+                android:id="@+id/miniPlayerCoverCountdownRing"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:visibility="gone" />
+
+            <com.google.android.material.imageview.ShapeableImageView
+                android:id="@+id/miniPlayerCover"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_gravity="center"
+                android:scaleType="centerCrop"
+                android:src="@drawable/default_music_cover"
+                app:shapeAppearanceOverlay="@style/ShapeAppearance.Pm.Corner12" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="11dp"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <cn.partialy.pm.ui.widget.MiniPlayerFadingTitleView
+                android:id="@+id/miniPlayerSongTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:maxLines="1"
+                android:singleLine="true"
+                android:text="@string/home_mini_player_hint"
+                android:textColor="@color/home_mini_player_title"
+                android:textSize="14.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/miniPlayerSongArtist"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="@color/home_mini_player_subtitle"
+                android:textSize="11.5sp" />
+        </LinearLayout>
+
+        <!-- 更多 -->
+        <ImageButton
+            android:id="@+id/miniPlayerMoreButton"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="更多操作"
+            android:padding="8dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_more_24"
+            android:visibility="gone"
+            android:tint="@color/home_mini_player_title" />
+
+        <!-- 播放队列 -->
+        <FrameLayout
+            android:id="@+id/miniPlayerQueueHost"
+            android:layout_width="38dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="2dp"
+            android:clickable="true"
+            android:contentDescription="@string/currentPlayList"
+            android:focusable="true">
+
+            <ImageButton
+                android:id="@+id/miniPlayerQueueButton"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_gravity="center"
+                android:background="@android:color/transparent"
+                android:clickable="false"
+                android:contentDescription="@null"
+                android:focusable="false"
+                android:importantForAccessibility="no"
+                android:padding="7dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_play_queue_24"
+                android:tint="@color/home_mini_player_title" />
+        </FrameLayout>
+
+        <!-- 保留 ID 兼容手机端折叠逻辑，平板常驻隐藏 -->
+        <FrameLayout
+            android:id="@+id/miniPlayerCollapseHost"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:visibility="gone">
+
+            <FrameLayout
+                android:id="@+id/miniPlayerCollapseVisual"
+                android:layout_width="0dp"
+                android:layout_height="0dp">
+
+                <cn.partialy.pm.ui.widget.CountdownRingView
+                    android:id="@+id/miniPlayerCollapseRing"
+                    android:layout_width="0dp"
+                    android:layout_height="0dp" />
+
+                <ImageView
+                    android:id="@+id/miniPlayerCollapseIcon"
+                    android:layout_width="0dp"
+                    android:layout_height="0dp" />
+            </FrameLayout>
+        </FrameLayout>
+    </LinearLayout>
+</cn.partialy.pm.ui.widget.MiniPlayerCardView>
