@@ -44,6 +44,7 @@
 
                 <!-- 导航栏样式：左侧标题 + 右侧三态分段器 -->
                 <LinearLayout
+                    android:id="@+id/styleRow"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center_vertical"
@@ -67,12 +68,14 @@
                 </LinearLayout>
 
                 <View
+                    android:id="@+id/styleRowDivider"
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
                     android:background="@color/comment_border_hairline" />
 
                 <!-- 横屏导航栏位置：底部 / 左侧 -->
                 <LinearLayout
+                    android:id="@+id/landscapeNavPositionRow"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
@@ -110,6 +113,7 @@
                 </LinearLayout>
 
                 <View
+                    android:id="@+id/landscapeNavPositionDivider"
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
                     android:background="@color/comment_border_hairline" />
@@ -158,6 +162,7 @@
                 </LinearLayout>
 
                 <View
+                    android:id="@+id/immersiveFullscreenDivider"
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
                     android:background="@color/comment_border_hairline" />

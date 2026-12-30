@@ -1085,7 +1085,7 @@
             android:id="@+id/headerBar"
             android:layout_width="match_parent"
             android:layout_height="56dp"
-            android:paddingHorizontal="36dp">
+            android:paddingHorizontal="20dp">
 
             <TextView
                 android:id="@+id/mineTabletHeadingText"
@@ -1096,21 +1096,22 @@
                 android:text="@string/mine_tablet_title"
                 android:textColor="@color/mine_refreshed_text_primary"
                 android:textSize="21sp"
-                android:textStyle="bold" />
+                android:textStyle="bold"
+                android:visibility="gone" />
 
             <LinearLayout
                 android:id="@+id/mineHeaderAccountEntry"
                 android:layout_width="wrap_content"
-                android:layout_height="36dp"
+                android:layout_height="40dp"
                 android:layout_gravity="start|center_vertical"
                 android:alpha="0"
-                android:background="@drawable/bg_mine_refreshed_row_ripple"
+                android:background="@drawable/bg_mine_tablet_icon_pill"
                 android:clickable="false"
                 android:focusable="false"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="4dp"
-                android:paddingEnd="10dp">
+                android:paddingStart="5dp"
+                android:paddingEnd="14dp">
 
                 <com.google.android.material.imageview.ShapeableImageView
                     android:id="@+id/mineHeaderAccountAvatar"
@@ -1142,7 +1143,8 @@
                 android:clipChildren="false"
                 android:clipToPadding="false"
                 android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:orientation="horizontal"
+                android:visibility="gone">
 
                 <!-- 顶部搜索入口胶囊（点击直开搜索界面） -->
                 <LinearLayout

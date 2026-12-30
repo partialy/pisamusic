@@ -52,6 +52,12 @@
                     android:visibility="invisible" />
 
                 <androidx.fragment.app.FragmentContainerView
+                    android:id="@+id/searchContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:visibility="invisible" />
+
+                <androidx.fragment.app.FragmentContainerView
                     android:id="@+id/discoverContainer"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
@@ -322,6 +328,50 @@
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintWidth_max="@dimen/pm_bottom_chrome_max_width" />
+
+            <!-- 大屏（平板横屏）顶部居中悬浮导航栏 + 右上角通知/侧栏圆形玻璃按钮 -->
+            <FrameLayout
+                android:id="@+id/tabletTopChromeOverlay"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:visibility="gone"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent">
+
+                <cn.partialy.pm.ui.widget.PmTabletTopNavBarView
+                    android:id="@+id/tabletTopNavBar"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center" />
+
+                <LinearLayout
+                    android:id="@+id/tabletTopRightActions"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="end|center_vertical"
+                    android:layout_marginEnd="20dp"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <cn.partialy.pm.ui.widget.PmGlassIconOrbButton
+                        android:id="@+id/tabletTopNotificationOrb"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:contentDescription="站内通知" />
+
+                    <cn.partialy.pm.ui.widget.PmGlassIconOrbButton
+                        android:id="@+id/tabletTopMenuOrb"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:contentDescription="@string/open_menu" />
+                </LinearLayout>
+            </FrameLayout>
 
             <cn.partialy.pm.ui.drawer.TabletMorphDrawerOverlay
                 android:id="@+id/tabletMorphDrawerOverlay"

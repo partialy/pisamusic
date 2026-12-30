@@ -17,6 +17,8 @@
     <color name="home_mini_player_bg">#1E2126</color>
     <color name="home_mini_player_title">#F4F6FA</color>
     <color name="home_mini_player_subtitle">#A0A8B4</color>
+    <color name="home_mini_player_tablet_frosted_tint">#E61E2126</color>
+    <color name="tablet_top_tab_backdrop_tint">#CC181C24</color>
     <color name="home_tab_selected">#FFFFFF</color>
     <color name="home_tab_unselected">#8B919B</color>
     <color name="cloud_music_summary_bg">#252830</color>

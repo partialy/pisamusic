@@ -42,6 +42,7 @@ import cn.partialy.pm.activity.PlaylistManagementActivity
 import cn.partialy.pm.activity.SearchActivity
 import cn.partialy.pm.activity.ThirdPartyAccountsActivity
 import cn.partialy.pm.activity.ThirdPartyPlaylistImportActivity
+import cn.partialy.pm.ui.home.TabletTopChromeHost
 import cn.partialy.pm.ui.mine.fragment.ThirdPartyFavoritesFragment
 import cn.partialy.pm.ui.navigation.findSecondaryPageHost
 import cn.partialy.pm.thirdpartyfav.ThirdPartyFavoriteSource
@@ -285,6 +286,7 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
     private var offscreenWarmupIdleHandler: android.os.MessageQueue.IdleHandler? = null
     private var systemSafeLeftPx = 0
     private var leftRailInsetPx = 0
+    private var tabletTopLeadingWidthPx: Int? = null
 
     private fun applyHorizontalSafeInsets() {
         if (_binding == null) return
@@ -292,6 +294,7 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         _horizontalSafeInsetFlow.value = safeLeftPx to safeRightPx
         if (isTabletLayout) {
             updateHorizontalPaddingIfChanged(binding.headerBar, dp(36) + safeLeftPx, dp(36) + safeRightPx)
+            updateTabletAccountNameWidth()
             updateHorizontalPaddingIfChanged(binding.stickyPlaylistShell, safeLeftPx, safeRightPx)
             updateHorizontalPaddingIfChanged(binding.profileHeroStage, dp(36) + safeLeftPx, dp(36) + safeRightPx)
             updateHorizontalPaddingIfChanged(binding.mineSheetBody, dp(36) + safeLeftPx, dp(36) + safeRightPx)
@@ -301,6 +304,18 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
             updateHorizontalPaddingIfChanged(binding.mineSheetBody, dp(16) + safeLeftPx, dp(16) + safeRightPx)
         }
         syncResponsiveLayout(force = false)
+    }
+
+    private fun updateTabletAccountNameWidth() {
+        val availableWidth = tabletTopLeadingWidthPx ?: return
+        val b = _binding ?: return
+        val accountEntry = b.mineHeaderAccountEntry
+        val name = b.mineHeaderAccountName
+        val nameMargin = (name.layoutParams as ViewGroup.MarginLayoutParams).marginStart
+        val fixedWidth = accountEntry.paddingStart + accountEntry.paddingEnd +
+            b.mineHeaderAccountAvatar.layoutParams.width + nameMargin
+        val maxNameWidth = (availableWidth - b.headerBar.paddingStart - fixedWidth - dp(4)).coerceAtLeast(0)
+        if (name.maxWidth != maxNameWidth) name.maxWidth = maxNameWidth
     }
 
     private fun updateHorizontalPaddingIfChanged(target: View, left: Int, right: Int) {
@@ -460,6 +475,15 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         } else {
             resources.getDimensionPixelSize(R.dimen.home_header_bar_height)
         }
+        val tabletHost = activity as? TabletTopChromeHost
+        if (isTabletLayout && tabletHost?.isTabletTopNavMode == true) {
+            viewLifecycleOwner.lifecycleScope.launch {
+                tabletHost.tabletTopChromeSlotFlow.collect { slot ->
+                    tabletTopLeadingWidthPx = slot?.leadingWidthPx
+                    updateTabletAccountNameWidth()
+                }
+            }
+        }
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val safeHoriz = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
@@ -504,10 +528,29 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         binding.profileIdentityContainer.setOnClickListener { openAccountEntry() }
         binding.mineHeaderAccountEntry.setOnClickListener { openAccountEntry() }
         if (isTabletLayout) {
-            binding.mineTabletHeadingText?.alpha = 1f
-            binding.mineTabletHeadingText?.translationY = 0f
+            binding.mineTabletHeadingText?.alpha = 0f
+            binding.mineTabletHeadingText?.isVisible = false
             binding.mineHeaderAccountEntry.alpha = 0f
             binding.mineHeaderAccountEntry.translationY = dp(8).toFloat()
+            refreshTabletHeaderAppearance()
+        }
+    }
+
+    internal fun refreshTabletHeaderAppearance() {
+        if (!isTabletLayout) return
+        val b = _binding ?: return
+        val ctx = context ?: return
+        val effect = SettingsPrefs.getBottomNavEffect(ctx)
+        val fillColor = when (effect) {
+            SettingsPrefs.BottomNavEffect.Classic -> ContextCompat.getColor(ctx, R.color.floating_nav_solid_surface)
+            else -> ContextCompat.getColor(ctx, R.color.floating_nav_glass_surface)
+        }
+        val strokeColor = ContextCompat.getColor(ctx, R.color.mine_refreshed_hairline)
+        b.mineHeaderAccountEntry.background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            cornerRadius = 999f * resources.displayMetrics.density
+            setColor(fillColor)
+            setStroke((1f * resources.displayMetrics.density).toInt().coerceAtLeast(1), strokeColor)
         }
     }
 

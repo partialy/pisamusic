@@ -8,11 +8,13 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.TextView
 import android.widget.LinearLayout
+import android.widget.FrameLayout
 import androidx.activity.OnBackPressedCallback
 import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
@@ -71,6 +73,18 @@ import cn.partialy.pm.ui.widget.PmFloatingBottomNavView
 import cn.partialy.pm.ui.home.MainBottomChromeController
 import cn.partialy.pm.ui.home.MainBottomChromeHost
 import cn.partialy.pm.ui.home.MiniPlayerPageTransition
+import cn.partialy.pm.ui.home.TabletTopChromeHost
+import cn.partialy.pm.ui.home.TabletTopChromeSlot
+import cn.partialy.pm.ui.widget.PmTabletTopNavBarView
+import cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics
+import cn.partialy.pm.ui.dialog.SongMoreMenu
+import cn.partialy.pm.ui.dialog.SongMoreMenuDependencies
+import cn.partialy.pm.ui.search.SearchFragment
+import cn.partialy.pm.notification.NotificationCenterActivity
+import cn.partialy.pm.notification.NotificationUnreadStore
+import cn.partialy.pm.ui.drawer.SidebarMenuBadgeBinder
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import cn.partialy.pm.ui.home.refreshed.HomeRefreshedFragment
 import cn.partialy.pm.ui.mine.MinePageHost
 import cn.partialy.pm.ui.mine.MineRefreshedFragment
@@ -101,10 +115,11 @@ import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
+import kotlin.math.roundToInt
 
 
 @AndroidEntryPoint
-class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPageHost {
+class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPageHost, TabletTopChromeHost {
     protected override val defaultActivityTransitionEnabled: Boolean = false
 
     private lateinit var binding: ActivityMainBinding
@@ -123,6 +138,27 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
 
     override val leftContentInsetFlow: StateFlow<Int>
         get() = bottomChromeController.leftContentInsetFlow
+
+    override val isTabletTopNavMode: Boolean
+        get() = PmAdaptiveMetrics.isTabletTopNavMode(this)
+
+    private val _tabletTopChromeReservedHeightFlow = MutableStateFlow(0)
+    override val tabletTopChromeReservedHeightFlow: StateFlow<Int>
+        get() = _tabletTopChromeReservedHeightFlow.asStateFlow()
+    private val _tabletTopChromeSlotFlow = MutableStateFlow<TabletTopChromeSlot?>(null)
+    override val tabletTopChromeSlotFlow: StateFlow<TabletTopChromeSlot?> = _tabletTopChromeSlotFlow.asStateFlow()
+
+    private var tabletTopChromeCollapsedForSearch = false
+    private var tabletTopChromeHiddenForRoam = false
+    private var tabletTopChromeSampleBottomPx = 0
+    private var tabletTopBackdropFramePending = false
+    private val tabletTopBackdropFrame = Runnable {
+        tabletTopBackdropFramePending = false
+        notifyTabletTopChromeBackdropChanged()
+    }
+    private var pendingNarrowSearchArgs: Bundle? = null
+    private var latestSafeTopPx = 0
+    private lateinit var topLevelSearchBackCallback: OnBackPressedCallback
 
     @Inject
     lateinit var systemRepository: SystemRepository
@@ -215,7 +251,14 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
         lastNonRoamDestination = MainTopLevelDestination.restoreNonRoam(
             savedInstanceState?.getString(STATE_LAST_NON_ROAM_DESTINATION),
         )
+        val restoreNarrowSearch = !isTabletTopNavMode && currentTopLevelDestination == MainTopLevelDestination.SEARCH
+        if (restoreNarrowSearch) currentTopLevelDestination = MainTopLevelDestination.HOME
+        if (!isTabletTopNavMode && lastNonRoamDestination == MainTopLevelDestination.SEARCH) {
+            lastNonRoamDestination = MainTopLevelDestination.HOME
+        }
         binding = ActivityMainBinding.inflate(layoutInflater)
+        val tabletDrawersAboveChrome = isTabletTopNavMode && isTabletSecondaryDrawerMode()
+        if (tabletDrawersAboveChrome) placeTabletDrawersAboveChrome()
         setContentView(binding.root)
         bottomChromeController = MainBottomChromeController(
             binding = binding,
@@ -224,6 +267,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
             onStructureChanged = { miniPlayerPage?.prepareNavigation() },
         ).apply {
             onRoamBackClick = { exitRoamContent(animate = true) }
+            onTopBackdropInvalidated = { target -> scheduleTabletTopBackdropRefresh(target) }
             attach()
         }
         topLevelPageTransition = cn.partialy.pm.ui.home.TopLevelPageTransitionController(
@@ -233,9 +277,13 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
                 MainTopLevelDestination.ROAM to binding.roamContainer,
                 MainTopLevelDestination.DISCOVER to binding.discoverContainer,
                 MainTopLevelDestination.MINE to binding.mineContainer,
+                MainTopLevelDestination.SEARCH to binding.searchContainer,
             ),
             hostContainer = binding.mainContentBackdrop,
-            onFrameChanged = { bottomChromeController.notifyBottomChromeBackdropChanged() },
+            onFrameChanged = {
+                bottomChromeController.notifyBottomChromeBackdropChanged()
+                notifyTabletTopChromeBackdropChanged()
+            },
             onRoamMorphChanged = { progress -> bottomChromeController.setRoamMorphProgress(progress) },
             onRoamForegroundChanged = { active ->
                 (supportFragmentManager.findFragmentById(R.id.roamContainer) as? cn.partialy.pm.ui.roam.RoamHostFragment)
@@ -262,6 +310,10 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
                             (supportFragmentManager.findFragmentById(R.id.mineContainer) as? MineRefreshedFragment)
                                 ?.onMineForegroundChanged(true)
                         }
+                        MainTopLevelDestination.SEARCH -> {
+                            (supportFragmentManager.findFragmentById(R.id.searchContainer) as? SearchFragment)
+                                ?.onTopLevelForegroundChanged(true)
+                        }
                         else -> Unit
                     }
                 }
@@ -279,28 +331,43 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
             isTabletDrawerMode = isTabletSecondaryDrawerMode(),
             rootContentProvider = { currentTopLevelContainerView() },
             onChromeStateChanged = { pageProgress, miniHideProgress, rootSuppressesMini ->
-                bottomChromeController.setSecondaryChromeState(
-                    pageProgress = pageProgress,
-                    miniHideProgress = miniHideProgress,
-                    rootTransitionSuppressesMini = rootSuppressesMini,
-                )
+                if (!tabletDrawersAboveChrome) {
+                    bottomChromeController.setSecondaryChromeState(
+                        pageProgress = pageProgress,
+                        miniHideProgress = miniHideProgress,
+                        rootTransitionSuppressesMini = rootSuppressesMini,
+                    )
+                }
             },
             onStackStateChanged = { hasPages ->
                 if (::secondaryPageBackCallback.isInitialized) {
                     secondaryPageBackCallback.isEnabled = hasPages
                 }
             },
-            onFrameChanged = { bottomChromeController.notifyBottomChromeBackdropChanged() },
+            onFrameChanged = {
+                if (!tabletDrawersAboveChrome) bottomChromeController.notifyBottomChromeBackdropChanged()
+            },
             onReturnedToRoot = { handleReturnedFromSecondaryStack() },
             onMiniPlayerSuppressedAnimated = { suppressed ->
                 bottomChromeController.setSecondaryMiniPlayerSuppressed(suppressed, animate = true)
             },
             onBeginMiniPlayerTransition = bottomChromeController::beginSecondaryMiniPlayerTransition,
-            onTabletDrawerProgressChanged = { progress ->
-                bottomChromeController.setTabletDrawerProgress(progress)
-            },
+            onTabletDrawerProgressChanged = if (tabletDrawersAboveChrome) null else bottomChromeController::setTabletDrawerProgress,
         )
         super.onCreate(savedInstanceState)
+        pendingNarrowSearchArgs = savedInstanceState?.getBundle(STATE_PENDING_NARROW_SEARCH)
+        if (!isTabletTopNavMode) {
+            val oldSearch = supportFragmentManager.findFragmentById(R.id.searchContainer) as? SearchFragment
+            if (restoreNarrowSearch) {
+                pendingNarrowSearchArgs = SearchFragment.argumentsForNarrowWindow(
+                    oldSearch?.arguments,
+                    savedInstanceState?.getBundle(STATE_TOP_LEVEL_SEARCH),
+                )
+            }
+            if (oldSearch != null) {
+                supportFragmentManager.beginTransaction().remove(oldSearch).commitNow()
+            }
+        }
         setupDrawerBackCallbackIfNeeded()
 
         // Hilt 字段注入（如 nfcCoordinator）在 super.onCreate 中完成，须在其后读取
@@ -316,6 +383,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = true, lightNavigationBarIcons = true)
 
         ensureHomeMountedForCurrentLayoutMode()
+        setupTabletTopChrome()
         setupBottomNavigationBar()
         setupMiniPlayer()
         setupMainDrawer()
@@ -395,6 +463,11 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString(STATE_TOP_LEVEL_DESTINATION, currentTopLevelDestination.savedValue)
         outState.putString(STATE_LAST_NON_ROAM_DESTINATION, lastNonRoamDestination.savedValue)
+        pendingNarrowSearchArgs?.let { outState.putBundle(STATE_PENDING_NARROW_SEARCH, it) }
+        if (currentTopLevelDestination == MainTopLevelDestination.SEARCH) {
+            val search = supportFragmentManager.findFragmentById(R.id.searchContainer) as? SearchFragment
+            search?.let { outState.putBundle(STATE_TOP_LEVEL_SEARCH, it.snapshotSearchState()) }
+        }
         outState.putBoolean(STATE_STARTUP_NOTICES_FINISHED, startupNoticesFinished)
         if (::secondaryPageNavigator.isInitialized) {
             secondaryPageNavigator.saveInstanceState(outState)
@@ -504,6 +577,9 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
                     val mineHost = showMineContent()
                     request.mineTabKey?.let { mineHost?.selectTab(it, true) }
                 }
+                MainTopLevelDestination.SEARCH -> {
+                    openSearchFromHome()
+                }
             }
         }
     }
@@ -556,6 +632,9 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
         binding.bottomNavGlassView.setBackdropRecordingPaused(occluded)
         binding.floatingNavView.setBackdropRecordingPaused(occluded)
         binding.leftNavRailView.setBackdropRecordingPaused(occluded)
+        binding.tabletTopNavBar.setBackdropRecordingPaused(occluded)
+        binding.tabletTopNotificationOrb.setBackdropRecordingPaused(occluded)
+        binding.tabletTopMenuOrb.setBackdropRecordingPaused(occluded)
     }
 
     override fun notifySecondaryEnterContentReady(fragment: androidx.fragment.app.Fragment) {
@@ -570,6 +649,14 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
             (supportFragmentManager.findFragmentById(R.id.mineContainer) as? MineRefreshedFragment)
                 ?.onMineForegroundChanged(true)
         }
+        if (pendingNarrowSearchArgs != null) binding.root.post { restoreNarrowSearchWhenReady() }
+    }
+
+    private fun restoreNarrowSearchWhenReady() {
+        val args = pendingNarrowSearchArgs ?: return
+        if (secondaryPageNavigator.hasPages || supportFragmentManager.isStateSaved) return
+        val page = SearchFragment().apply { arguments = args }
+        if (pushSecondaryPage(page, SearchFragment.ROUTE_TAG)) pendingNarrowSearchArgs = null
     }
 
     private fun currentTopLevelContainerView(): View = when (currentTopLevelDestination) {
@@ -577,6 +664,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
         MainTopLevelDestination.ROAM -> binding.roamContainer
         MainTopLevelDestination.DISCOVER -> binding.discoverContainer
         MainTopLevelDestination.MINE -> binding.mineContainer
+        MainTopLevelDestination.SEARCH -> binding.searchContainer
         MainTopLevelDestination.HOME -> binding.homeRefreshedContainer
     }
 
@@ -612,6 +700,19 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
             }
             onBackPressedDispatcher.addCallback(this, secondaryPageBackCallback)
         }
+        if (!::topLevelSearchBackCallback.isInitialized) {
+            topLevelSearchBackCallback = object : OnBackPressedCallback(
+                currentTopLevelDestination == MainTopLevelDestination.SEARCH,
+            ) {
+                override fun handleOnBackPressed() {
+                    val search = supportFragmentManager.findFragmentById(R.id.searchContainer) as? SearchFragment
+                    if (search?.onSecondaryBackPressed() != true) {
+                        showHomeContent(animate = true)
+                    }
+                }
+            }
+            onBackPressedDispatcher.addCallback(this, topLevelSearchBackCallback)
+        }
         if (::drawerBackCallback.isInitialized) return
         drawerBackCallback = object : OnBackPressedCallback(false) {
             override fun handleOnBackPressed() {
@@ -636,7 +737,285 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
     }
 
     internal fun openSearchFromHome() {
-        SearchActivity.start(this)
+        if (isTabletTopNavMode) {
+            runAfterClosingSecondaryPages { openTopLevelSearch() }
+        } else if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            SearchActivity.start(this)
+        } else {
+            pendingNarrowSearchArgs = SearchFragment.newArguments(null, null, false)
+        }
+    }
+
+    internal fun openTopLevelSearch(
+        keyword: String? = null,
+        source: String? = null,
+        preferPlaylist: Boolean = false,
+        animate: Boolean = true,
+    ): SearchFragment? {
+        if (!isTabletTopNavMode) return null
+        if (binding.tabletMorphDrawerOverlay.isDrawerActive) binding.tabletMorphDrawerOverlay.close()
+        val changed = currentTopLevelDestination != MainTopLevelDestination.SEARCH
+        if (changed && !keyword.isNullOrBlank()) {
+            cn.partialy.pm.ui.insets.PmImeActions.hide(this, clearFocus = true)
+        }
+        currentTopLevelDestination = MainTopLevelDestination.SEARCH
+        lastNonRoamDestination = MainTopLevelDestination.SEARCH
+        if (::roamBackCallback.isInitialized) roamBackCallback.isEnabled = false
+        if (::topLevelSearchBackCallback.isInitialized) topLevelSearchBackCallback.isEnabled = true
+        setTabletTopChromeCollapsedForSearch(false, animate = true)
+        syncTabletTopChromeHiddenForRoam(false)
+        binding.tabletTopNavBar.setSelectedTab(PmTabletTopNavBarView.Tab.SEARCH, animate = animate)
+
+        var searchFragment = supportFragmentManager.findFragmentById(R.id.searchContainer) as? SearchFragment
+        if (searchFragment == null) {
+            val args = SearchFragment.newArguments(keyword, source, preferPlaylist).apply {
+                putBoolean(SearchFragment.ARG_TABLET_TOP_LEVEL, true)
+            }
+            val fragment = SearchFragment().apply { arguments = args }
+            supportFragmentManager.beginTransaction()
+                .replace(R.id.searchContainer, fragment)
+                .commitNowAllowingStateLoss()
+            searchFragment = supportFragmentManager.findFragmentById(R.id.searchContainer) as? SearchFragment
+        } else {
+            promoteTopLevelFragmentToResumed(searchFragment)
+            if (!keyword.isNullOrBlank() || !source.isNullOrBlank()) {
+                searchFragment.applyExternalSearch(keyword, source, preferPlaylist)
+            }
+        }
+        applyHomeTabSystemBarAppearance()
+        applyTopLevelContainerVisibility(MainTopLevelDestination.SEARCH, animate = animate)
+        return searchFragment
+    }
+
+    private fun setupTabletTopChrome() {
+        val enabled = isTabletTopNavMode
+        binding.tabletTopChromeOverlay.isVisible = enabled
+        if (!enabled) {
+            _tabletTopChromeReservedHeightFlow.value = 0
+            return
+        }
+        binding.tabletTopNotificationOrb.setIcon(R.drawable.ic_notifications_24)
+        binding.tabletTopMenuOrb.setIcon(R.drawable.ic_menu_24)
+        binding.tabletTopNavBar.bindBackdropSource(binding.mainContentBackdrop, binding.tabletTopChromeOverlay)
+        binding.tabletTopNotificationOrb.bindBackdropSource(binding.mainContentBackdrop, binding.tabletTopChromeOverlay)
+        binding.tabletTopMenuOrb.bindBackdropSource(binding.mainContentBackdrop, binding.tabletTopChromeOverlay)
+        binding.tabletTopNavBar.applyAppearanceFromPrefs()
+        binding.tabletTopNotificationOrb.applyAppearanceFromPrefs()
+        binding.tabletTopMenuOrb.applyAppearanceFromPrefs()
+
+        binding.tabletTopNavBar.onLeadingPlaceholderClick = {
+            PmMessage.info(this, "功能预留中")
+        }
+        binding.tabletTopNavBar.onTabSelected = { tab ->
+            if (miniPlayerPage?.prepareNavigation() != false) {
+                runAfterClosingSecondaryPages {
+                    when (tab) {
+                        PmTabletTopNavBarView.Tab.HOME -> {
+                            val alreadyHome = currentTopLevelDestination == MainTopLevelDestination.HOME
+                            showHomeContent()
+                            selectHomeTab(0, smoothScroll = alreadyHome)
+                        }
+                        PmTabletTopNavBarView.Tab.FM -> showFmContent()
+                        PmTabletTopNavBarView.Tab.DISCOVER -> showDiscoverContent(tab = DiscoverNativeFragment.TAB_FEED)
+                        PmTabletTopNavBarView.Tab.MINE -> showMineContent()
+                        PmTabletTopNavBarView.Tab.SEARCH -> openTopLevelSearch()
+                    }
+                }
+            }
+        }
+        binding.tabletTopNavBar.onLongPressOpenStyleSettings = { openBottomNavStyleSettings() }
+        binding.tabletTopNotificationOrb.setOnClickListener {
+            if (configManager.isLocalMode() || sidebarMenuRepository.state.value.isLocalMode) return@setOnClickListener
+            if (AccountSessionStore.read(this).loggedIn) {
+                NotificationCenterActivity.start(this)
+            } else {
+                LoginActivity.start(this)
+            }
+        }
+        binding.tabletTopMenuOrb.setOnClickListener {
+            openMainDrawer(binding.tabletTopMenuOrb.morphAnchorView)
+        }
+        renderTabletTopChromeBadges()
+        binding.tabletTopChromeOverlay.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            syncTabletTopChromeReservedHeight()
+        }
+        binding.tabletTopNavBar.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            syncTabletTopChromeReservedHeight()
+            bottomChromeController.updateTabletMiniPlayerAnchor()
+        }
+        syncTabletTopChromeReservedHeight()
+    }
+
+    private fun placeTabletDrawersAboveChrome() {
+        val stage = binding.mainDrawerStage
+        val secondaryOverlay = binding.secondaryPageOverlay
+        val secondaryScrim = binding.secondaryDrawerScrim
+        // 遮罩留在页面内，卡片范围以外的悬浮控件继续接收点击。
+        secondaryOverlay.removeView(secondaryScrim)
+        secondaryScrim.translationZ = secondaryOverlay.translationZ
+        binding.mainContentBackdrop.addView(
+            secondaryScrim,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+        )
+        // 与内容页同级，覆盖迷你播放器绘制在内容页 overlay 中的外阴影。
+        secondaryOverlay.translationZ = 0f
+        listOf(secondaryOverlay, binding.tabletMorphDrawerOverlay)
+            .forEach { layer ->
+                (layer.parent as ViewGroup).removeView(layer)
+                stage.addView(
+                    layer,
+                    stage.indexOfChild(binding.mainDrawerCloseArea),
+                    FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+                )
+            }
+    }
+
+    private fun syncTabletTopChromeReservedHeight() {
+        if (!isTabletTopNavMode) {
+            _tabletTopChromeReservedHeightFlow.value = 0
+            return
+        }
+        val overlay = binding.tabletTopChromeOverlay
+        val nav = binding.tabletTopNavBar
+        val rowHeight = nav.height.takeIf { it > 0 }
+            ?: resources.getDimensionPixelSize(R.dimen.pm_tablet_top_chrome_height)
+        val reservedHeight = latestSafeTopPx + rowHeight
+        val heightChanged = _tabletTopChromeReservedHeightFlow.value != reservedHeight
+        _tabletTopChromeReservedHeightFlow.value = reservedHeight
+        // 包含玻璃底边外的模糊采样范围。
+        tabletTopChromeSampleBottomPx = reservedHeight + (16f * resources.displayMetrics.density).roundToInt()
+        if (nav.width > 0 && overlay.width > 0) {
+            val leadingWidth = if (overlay.layoutDirection == View.LAYOUT_DIRECTION_RTL) {
+                overlay.width - nav.right
+            } else {
+                nav.left
+            }
+            val slot = TabletTopChromeSlot(leadingWidth, rowHeight)
+            val slotChanged = _tabletTopChromeSlotFlow.value != slot
+            _tabletTopChromeSlotFlow.value = slot
+            if (heightChanged || slotChanged) {
+                notifyTabletTopChromeBackdropChanged()
+            }
+        }
+    }
+
+    override fun setTabletTopChromeCollapsedForSearch(collapsed: Boolean, animate: Boolean) {
+        if (!isTabletTopNavMode) return
+        if (tabletTopChromeCollapsedForSearch == collapsed && animate) return
+        tabletTopChromeCollapsedForSearch = collapsed
+        applyTabletTopChromeVisibilityTransform(animate = animate)
+    }
+
+    private fun syncTabletTopChromeHiddenForRoam(hidden: Boolean, animate: Boolean = true) {
+        if (!isTabletTopNavMode) return
+        if (tabletTopChromeHiddenForRoam == hidden) return
+        tabletTopChromeHiddenForRoam = hidden
+        applyTabletTopChromeVisibilityTransform(animate = animate)
+    }
+
+    private fun applyTabletTopChromeVisibilityTransform(animate: Boolean) {
+        val overlay = binding.tabletTopChromeOverlay
+        if (!isTabletTopNavMode) return
+        val shouldHide = tabletTopChromeCollapsedForSearch || tabletTopChromeHiddenForRoam
+        val targetY = if (shouldHide) -(overlay.height.takeIf { it > 0 } ?: (84f * resources.displayMetrics.density).toInt()).toFloat() else 0f
+        val targetAlpha = if (shouldHide) 0f else 1f
+        overlay.animate().cancel()
+        if (!animate || !android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            overlay.translationY = targetY
+            overlay.alpha = targetAlpha
+            overlay.isEnabled = !shouldHide
+            overlay.isVisible = !shouldHide
+            if (!shouldHide) notifyTabletTopChromeBackdropChanged()
+            return
+        }
+        if (!shouldHide) {
+            overlay.isEnabled = true
+            overlay.isVisible = true
+            notifyTabletTopChromeBackdropChanged()
+        } else {
+            overlay.isEnabled = false
+        }
+        overlay.animate()
+            .translationY(targetY)
+            .alpha(targetAlpha)
+            .setDuration(280L)
+            .setInterpolator(PmFloatingBottomNavView.MAC_DOCK_EASE)
+            .withEndAction {
+                if (tabletTopChromeCollapsedForSearch || tabletTopChromeHiddenForRoam) {
+                    overlay.isVisible = false
+                    overlay.isEnabled = false
+                } else {
+                    overlay.translationY = 0f
+                    overlay.isEnabled = true
+                    notifyTabletTopChromeBackdropChanged()
+                }
+            }
+            .start()
+    }
+
+    override fun openBottomNavStyleSettingsFromTopBar() {
+        openBottomNavStyleSettings()
+    }
+
+    private fun scheduleTabletTopBackdropRefresh(target: View) {
+        val overlay = binding.tabletTopChromeOverlay
+        if (tabletTopBackdropFramePending || !overlay.isAttachedToWindow || !overlay.isShown) return
+        if (!binding.mainContentBackdrop.isDescendantIntersectingTopRegion(target, tabletTopChromeSampleBottomPx)) return
+        tabletTopBackdropFramePending = true
+        overlay.postOnAnimation(tabletTopBackdropFrame)
+    }
+
+    private fun notifyTabletTopChromeBackdropChanged() {
+        if (!isTabletTopNavMode || !::binding.isInitialized) return
+        if (tabletTopBackdropFramePending) {
+            binding.tabletTopChromeOverlay.removeCallbacks(tabletTopBackdropFrame)
+            tabletTopBackdropFramePending = false
+        }
+        if (binding.tabletTopChromeOverlay.visibility != View.VISIBLE) return
+        binding.tabletTopNavBar.notifyBackdropChanged()
+        binding.tabletTopNotificationOrb.notifyBackdropChanged()
+        binding.tabletTopMenuOrb.notifyBackdropChanged()
+    }
+
+    private fun renderTabletTopChromeBadges(state: cn.partialy.pm.ui.drawer.SidebarMenuUiState = sidebarMenuRepository.state.value) {
+        if (!isTabletTopNavMode || !::binding.isInitialized) return
+        val localMode = configManager.isLocalMode() || state.isLocalMode
+        binding.tabletTopNotificationOrb.isVisible = !localMode
+        if (!localMode) {
+            val loggedIn = AccountSessionStore.read(this).loggedIn
+            binding.tabletTopNotificationOrb.setBadgeCount(
+                if (loggedIn) NotificationUnreadStore.count else 0,
+            )
+        }
+        when (val display = SidebarMenuBadgeBinder.resolve(state)) {
+            is SidebarMenuBadgeBinder.Display.Number -> {
+                binding.tabletTopMenuOrb.setRedDotVisible(false)
+                binding.tabletTopMenuOrb.setBadgeText(display.text)
+            }
+            SidebarMenuBadgeBinder.Display.RedDot -> {
+                binding.tabletTopMenuOrb.setBadgeText(null)
+                binding.tabletTopMenuOrb.setRedDotVisible(true)
+            }
+            SidebarMenuBadgeBinder.Display.None -> {
+                binding.tabletTopMenuOrb.setBadgeText(null)
+                binding.tabletTopMenuOrb.setRedDotVisible(false)
+            }
+        }
+    }
+
+    private fun refreshTabletTopChromeAppearance() {
+        if (!isTabletTopNavMode || !::binding.isInitialized) return
+        binding.tabletTopNavBar.applyAppearanceFromPrefs()
+        binding.tabletTopNotificationOrb.applyAppearanceFromPrefs()
+        binding.tabletTopMenuOrb.applyAppearanceFromPrefs()
+        (supportFragmentManager.findFragmentById(R.id.homeRefreshedContainer) as? HomeRefreshedFragment)
+            ?.applyHeaderAppearanceSettings()
+        (supportFragmentManager.findFragmentById(R.id.fmContainer) as? cn.partialy.pm.ui.home.fm.FmHostFragment)
+            ?.applyHeaderAppearanceSettings()
+        (supportFragmentManager.findFragmentById(R.id.discoverContainer) as? DiscoverNativeFragment)
+            ?.applyAppearanceSettings()
+        (supportFragmentManager.findFragmentById(R.id.mineContainer) as? MineRefreshedFragment)
+            ?.refreshTabletHeaderAppearance()
     }
 
     private fun ensureHomeMountedForCurrentLayoutMode() {
@@ -712,6 +1091,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
             MainTopLevelDestination.ROAM -> showRoamContent(animate = false)
             MainTopLevelDestination.DISCOVER -> showDiscoverContent(animate = false)
             MainTopLevelDestination.MINE -> showMineContent(animate = false)
+            MainTopLevelDestination.SEARCH -> openTopLevelSearch(animate = false)
         }
     }
 
@@ -796,6 +1176,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
         ) {
             bottomChromeController.sync(isDiscoverActive = isDiscoverContentActive())
             homeMiniPlayerBinder?.refreshAppearance()
+            refreshTabletTopChromeAppearance()
             ViewCompat.requestApplyInsets(binding.root)
         }
     }
@@ -833,6 +1214,12 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
                 MainTopLevelDestination.FM -> R.id.navSearchContainer
                 MainTopLevelDestination.DISCOVER -> R.id.navNoteContainer
                 MainTopLevelDestination.MINE -> R.id.navMineContainer
+                MainTopLevelDestination.SEARCH -> {
+                    if (isTabletTopNavMode) {
+                        binding.tabletTopNavBar.setSelectedTab(PmTabletTopNavBarView.Tab.SEARCH, animate = true)
+                    }
+                    return
+                }
                 MainTopLevelDestination.HOME, MainTopLevelDestination.ROAM -> R.id.navHomeContainer
             }
             if (currentTopLevelDestination != MainTopLevelDestination.ROAM) selectBottomNavigation(selected)
@@ -1151,6 +1538,8 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
             supportFragmentManager.findFragmentById(R.id.discoverContainer) as? DiscoverNativeFragment
         val mineFragment =
             supportFragmentManager.findFragmentById(R.id.mineContainer) as? MineRefreshedFragment
+        val searchFragment =
+            supportFragmentManager.findFragmentById(R.id.searchContainer) as? SearchFragment
         if (destination != MainTopLevelDestination.FM) {
             fmFragment?.onFmForegroundChanged(false)
         }
@@ -1160,12 +1549,21 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
         if (destination != MainTopLevelDestination.MINE) {
             mineFragment?.onMineForegroundChanged(false)
         }
+        if (destination != MainTopLevelDestination.SEARCH) {
+            searchFragment?.onTopLevelForegroundChanged(false)
+            setTabletTopChromeCollapsedForSearch(false, animate = animate)
+        }
+        if (::topLevelSearchBackCallback.isInitialized) {
+            topLevelSearchBackCallback.isEnabled = destination == MainTopLevelDestination.SEARCH
+        }
+        syncTabletTopChromeHiddenForRoam(destination == MainTopLevelDestination.ROAM, animate = animate)
         topLevelPageTransition.show(destination, animate = animate)
         if (!topLevelPageTransition.isTransitionRunning) {
             when (destination) {
                 MainTopLevelDestination.FM -> fmFragment?.onFmForegroundChanged(true)
                 MainTopLevelDestination.DISCOVER -> discoverFragment?.onDiscoverForegroundChanged(true)
                 MainTopLevelDestination.MINE -> mineFragment?.onMineForegroundChanged(true)
+                MainTopLevelDestination.SEARCH -> searchFragment?.onTopLevelForegroundChanged(true)
                 else -> Unit
             }
         }
@@ -1200,6 +1598,19 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
             },
             onUserInteraction = bottomChromeController::onMiniPlayerUserInteraction,
             onCollapseClick = { bottomChromeController.collapseMiniPlayer(animated = true) },
+            loveManager = loveManager,
+            onMoreSongClick = { song ->
+                SongMoreMenu.show(
+                    activity = this@MainActivity,
+                    song = song,
+                    deps = SongMoreMenuDependencies(
+                        musicController = musicController,
+                        loveManager = loveManager,
+                        playlistCollectionManager = playlistCollectionManager,
+                        onDownloadClick = ::startSongDownloadFlow,
+                    ),
+                )
+            },
         ).apply {
             setupClicks()
             startObserving(this@MainActivity)
@@ -1208,6 +1619,14 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
 
     private fun collectMiniPlayerTransitionCompanions(): List<MiniPlayerPageTransition.CompanionTarget> {
         val list = bottomChromeController.collectBottomTransitionCompanions().toMutableList()
+        if (isTabletTopNavMode && binding.tabletTopChromeOverlay.isVisible) {
+            list.add(
+                MiniPlayerPageTransition.CompanionTarget(
+                    binding.tabletTopChromeOverlay,
+                    MiniPlayerPageTransition.CompanionTarget.Direction.UP,
+                ),
+            )
+        }
         if (currentTopLevelDestination == MainTopLevelDestination.HOME) {
             val refreshed = supportFragmentManager.findFragmentById(R.id.homeRefreshedContainer) as? HomeRefreshedFragment
             refreshed?.transitionHeaderViews()?.forEach { view ->
@@ -1266,6 +1685,13 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
             ?.applyAppearanceSettings()
         bottomChromeController.sync(isDiscoverActive = isDiscoverContentActive())
         bottomChromeController.onHostResume()
+        if (isTabletTopNavMode) {
+            binding.tabletTopNavBar.setHostActive(true)
+            binding.tabletTopNotificationOrb.setHostActive(true)
+            binding.tabletTopMenuOrb.setHostActive(true)
+            refreshTabletTopChromeAppearance()
+            renderTabletTopChromeBadges()
+        }
         if (currentTopLevelDestination == MainTopLevelDestination.FM) {
             applyHomeTabSystemBarAppearance()
             (supportFragmentManager.findFragmentById(R.id.fmContainer) as? cn.partialy.pm.ui.home.fm.FmHostFragment)?.let {
@@ -1281,6 +1707,10 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
             (supportFragmentManager.findFragmentById(R.id.mineContainer) as? MineRefreshedFragment)
                 ?.onMineForegroundChanged(true)
         }
+        if (currentTopLevelDestination == MainTopLevelDestination.SEARCH) {
+            (supportFragmentManager.findFragmentById(R.id.searchContainer) as? SearchFragment)
+                ?.onTopLevelForegroundChanged(true)
+        }
         if (currentTopLevelDestination == MainTopLevelDestination.ROAM) {
             applyRoamSystemBarAppearance()
             (supportFragmentManager.findFragmentById(R.id.roamContainer) as? cn.partialy.pm.ui.roam.RoamHostFragment)
@@ -1291,6 +1721,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
 
     override fun onPostResume() {
         super.onPostResume()
+        restoreNarrowSearchWhenReady()
         window.decorView.post {
             permissionGuide.refresh()
             tryShowBottomNavGuideIfReady()
@@ -1321,11 +1752,18 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
             (supportFragmentManager.findFragmentById(R.id.mineContainer) as? MineRefreshedFragment)
                 ?.onMineForegroundChanged(false)
         }
+        if (currentTopLevelDestination == MainTopLevelDestination.SEARCH) {
+            (supportFragmentManager.findFragmentById(R.id.searchContainer) as? SearchFragment)
+                ?.onTopLevelForegroundChanged(false)
+        }
         if (currentTopLevelDestination == MainTopLevelDestination.ROAM) {
             (supportFragmentManager.findFragmentById(R.id.roamContainer) as? cn.partialy.pm.ui.roam.RoamHostFragment)
                 ?.onRoamForegroundChanged(false)
         }
         bottomChromeController.onHostPause()
+        binding.tabletTopNavBar.setHostActive(false)
+        binding.tabletTopNotificationOrb.setHostActive(false)
+        binding.tabletTopMenuOrb.setHostActive(false)
         permissionGuide.pause()
         super.onPause()
     }
@@ -1339,6 +1777,10 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
         if (::secondaryPageNavigator.isInitialized) secondaryPageNavigator.release()
         topLevelPageTransition.release()
         bottomChromeController.release()
+        binding.tabletTopNavBar.release()
+        binding.tabletTopChromeOverlay.removeCallbacks(tabletTopBackdropFrame)
+        binding.tabletTopNotificationOrb.release()
+        binding.tabletTopMenuOrb.release()
         binding.tabletMorphDrawerOverlay.release()
         drawerDynamicMenusController?.destroy()
         drawerDynamicMenusController = null
@@ -1382,9 +1824,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
             bindBackdropSource(binding.mainContentBackdrop)
             bindScrimView(binding.tabletMorphDrawerScrim)
             onDrawerActiveChanged = handleDrawerActiveChanged
-            onProgressChanged = { progress, occupiedRightWidthPx ->
-                bottomChromeController.setTabletSidebarMorphProgress(progress, occupiedRightWidthPx)
-            }
+            onProgressChanged = if (isTabletTopNavMode) null else bottomChromeController::setTabletSidebarMorphProgress
         }
         ensureDrawerContentInflated()
     }
@@ -1613,6 +2053,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
                 launch {
                     sidebarMenuRepository.state.collect { state ->
                         renderBottomNavMineBadge(state.messageBadgeCount)
+                        renderTabletTopChromeBadges(state)
                         drawerDynamicMenusController?.render(state)
                         syncImSidebarRedDot(state, imSessionCoordinator.unreadState.value)
                         syncNotificationSidebarUnread()
@@ -1630,6 +2071,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
                     cn.partialy.pm.notification.NotificationUnreadStore.unreadCount.collect {
                         syncNotificationSidebarUnread()
                         renderNotificationsEntry()
+                        renderTabletTopChromeBadges()
                     }
                 }
             }
@@ -1669,6 +2111,9 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
         binding.navMineBadge.isVisible = badgeText.isNotEmpty()
         binding.floatingNavView.setMineBadgeCount(count)
         binding.leftNavRailView.setMineBadgeCount(count)
+        if (isTabletTopNavMode) {
+            binding.tabletTopNavBar.setMineUnreadBadge(count)
+        }
     }
 
     private fun bindDrawerSleepTimer(state: SleepTimerState) {
@@ -1750,8 +2195,17 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
                 val safeTop = maxOf(insets.top, cutout?.top ?: 0)
                 val safeLeft = maxOf(insets.left, cutout?.left ?: 0)
                 val safeRight = maxOf(insets.right, cutout?.right ?: 0)
+                latestSafeTopPx = safeTop
                 binding.root.statusBarInsetTop = safeTop
                 binding.navigationBar.updatePadding(bottom = baseBottomNavPadding + insets.bottom)
+                if (isTabletTopNavMode) {
+                    binding.tabletTopChromeOverlay.updatePadding(
+                        left = safeLeft,
+                        top = safeTop,
+                        right = safeRight,
+                    )
+                    syncTabletTopChromeReservedHeight()
+                }
                 bottomChromeController.updateSystemSafeInsets(safeLeft, insets.bottom)
                 bottomChromeController.sync(isDiscoverActive = isDiscoverContentActive())
                 binding.mainDrawerPanel.updatePadding(
@@ -1794,6 +2248,15 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
             else -> cn.partialy.pm.ui.widget.PmFloatingBottomNavView.Tab.HOME
         }
         bottomChromeController.setSelectedTab(floatingTab, animate = true)
+        if (isTabletTopNavMode) {
+            val topTab = when (selectedContainerId) {
+                R.id.navSearchContainer -> PmTabletTopNavBarView.Tab.FM
+                R.id.navNoteContainer -> PmTabletTopNavBarView.Tab.DISCOVER
+                R.id.navMineContainer -> PmTabletTopNavBarView.Tab.MINE
+                else -> PmTabletTopNavBarView.Tab.HOME
+            }
+            binding.tabletTopNavBar.setSelectedTab(topTab, animate = true)
+        }
     }
 
     fun downloadSong(songInfo: SongInfo) {
@@ -1878,6 +2341,8 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
         private const val TOP_LEVEL_PREWARM_INITIAL_DELAY_MS = 450L
         private const val TOP_LEVEL_PREWARM_STEP_DELAY_MS = 140L
         private const val STATE_TOP_LEVEL_DESTINATION = "main.top_level_destination"
+        private const val STATE_TOP_LEVEL_SEARCH = "main.top_level_search"
+        private const val STATE_PENDING_NARROW_SEARCH = "main.pending_narrow_search"
         private const val STATE_LAST_NON_ROAM_DESTINATION = "main.last_non_roam_destination"
         private const val STATE_STARTUP_NOTICES_FINISHED = "main.startup_notices_finished"
         const val EXTRA_SETTINGS_ACTION = "cn.partialy.pm.extra.SETTINGS_ACTION"

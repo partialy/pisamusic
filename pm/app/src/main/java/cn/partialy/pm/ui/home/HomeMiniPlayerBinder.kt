@@ -17,6 +17,7 @@ import android.view.ViewGroup
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.doOnAttach
+import androidx.core.view.isVisible
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -29,6 +30,8 @@ import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.HomeMiniPlayerBinding
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.network.config.MusicCapability
+import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.player.MusicController
 import cn.partialy.pm.player.songIdentityKey
 import cn.partialy.pm.ui.dialog.PlayerQueueBottomSheet
@@ -75,6 +78,8 @@ class HomeMiniPlayerBinder internal constructor(
     private val onCoverDockToggleClick: (() -> Unit)? = null,
     private val onUserInteraction: (() -> Unit)? = null,
     private val onCollapseClick: (() -> Unit)? = null,
+    private val loveManager: cn.partialy.pm.utils.loveUtil.LoveManager? = null,
+    private val onMoreSongClick: ((SongInfo) -> Unit)? = null,
 ) {
     constructor(
         activity: BaseActivity,
@@ -90,6 +95,10 @@ class HomeMiniPlayerBinder internal constructor(
         cardVisibleProvider = cardVisibleProvider,
     )
     private val density = activity.resources.displayMetrics.density
+
+    private val isWideTabletBar: Boolean
+        get() = mini.miniPlayerPlayModeButton != null
+    private var currentLoveState: Boolean = false
 
     private val localMediaCovers = cn.partialy.pm.localmedia.LocalMediaCoverRepository.from(activity)
     private val coverMotion = MiniPlayerCoverMotion(mini.miniPlayerCover)
@@ -158,6 +167,7 @@ class HomeMiniPlayerBinder internal constructor(
             leftNavRailView?.setHostActive(isHostEffectivelyActive)
             applyMiniPlayerAppearance()
             syncPlaybackButtonState(animateAllowed = false)
+            syncPlayModeIcon()
             syncAnimationActive()
             if (isHostEffectivelyActive) {
                 reconcileCoverMotion()
@@ -217,6 +227,8 @@ class HomeMiniPlayerBinder internal constructor(
     }
 
     fun setupClicks() {
+        mini.miniPlayerLoveButton?.isVisible = loveManager != null
+        mini.miniPlayerMoreButton?.isVisible = onMoreSongClick != null
         mini.miniPlayerVinylHost.setOnClickListener {
             if (!pageTransition.acceptsClicks) return@setOnClickListener
             if (isLeftRailDockModeProvider()) {
@@ -259,6 +271,57 @@ class HomeMiniPlayerBinder internal constructor(
             if (!pageTransition.acceptsClicks) return@setOnClickListener
             onCollapseClick?.invoke()
         }
+        mini.miniPlayerPrevButton?.setOnClickListener {
+            if (!pageTransition.acceptsClicks) return@setOnClickListener
+            if (musicController.currentSong.value == null) {
+                PmMessage.warning(activity, R.string.home_no_playable_song)
+                return@setOnClickListener
+            }
+            musicController.previous(auto = false)
+        }
+        mini.miniPlayerNextButton?.setOnClickListener {
+            if (!pageTransition.acceptsClicks) return@setOnClickListener
+            if (musicController.currentSong.value == null) {
+                PmMessage.warning(activity, R.string.home_no_playable_song)
+                return@setOnClickListener
+            }
+            musicController.next(auto = false)
+        }
+        mini.miniPlayerPlayModeButton?.setOnClickListener {
+            if (!pageTransition.acceptsClicks) return@setOnClickListener
+            val mode = musicController.togglePlayMode()
+            renderPlayModeIcon(mode)
+            val label = when (mode) {
+                SettingsPrefs.PlayMode.Order -> "顺序播放"
+                SettingsPrefs.PlayMode.Shuffle -> "随机播放"
+                SettingsPrefs.PlayMode.Single -> "单曲循环"
+            }
+            PmMessage.info(activity, "播放模式：$label")
+        }
+        mini.miniPlayerLoveButton?.setOnClickListener {
+            if (!pageTransition.acceptsClicks) return@setOnClickListener
+            val song = musicController.currentSong.value ?: run {
+                PmMessage.warning(activity, R.string.home_no_playable_song)
+                return@setOnClickListener
+            }
+            val manager = loveManager ?: return@setOnClickListener
+            if (!MusicSourceRuntime.can(song.type, MusicCapability.FAVORITE)) {
+                PmMessage.warning(activity, R.string.share_detail_favorite_unavailable)
+                return@setOnClickListener
+            }
+            val liked = manager.toggleLikeStatus(song)
+            renderLoveIcon(liked)
+            PmMessage.success(activity, if (liked) "已加入我的收藏" else "已取消收藏")
+        }
+        mini.miniPlayerMoreButton?.setOnClickListener {
+            if (!pageTransition.acceptsClicks) return@setOnClickListener
+            val song = musicController.currentSong.value ?: run {
+                PmMessage.warning(activity, R.string.home_no_playable_song)
+                return@setOnClickListener
+            }
+            onMoreSongClick?.invoke(song)
+        }
+        syncPlayModeIcon()
     }
 
     fun startObserving(owner: LifecycleOwner) {
@@ -274,6 +337,13 @@ class HomeMiniPlayerBinder internal constructor(
                         song to (song?.takeIf { it.type == SongType.LOCAL }?.let { versions[it.id] } ?: 0L)
                     }.distinctUntilChanged().collect { (song, _) ->
                         handleSongChanged(song)
+                    }
+                }
+                if (loveManager != null && mini.miniPlayerLoveButton != null) {
+                    launch {
+                        loveManager.loveListFlow.collect {
+                            syncLoveButtonForCurrentSong(musicController.currentSong.value)
+                        }
                     }
                 }
                 launch {
@@ -409,6 +479,11 @@ class HomeMiniPlayerBinder internal constructor(
             coverPaletteJob = null
             currentCoverPalette = null
             mini.miniPlayerSongTitle.text = activity.getString(R.string.home_mini_player_hint)
+            mini.miniPlayerSongArtist?.apply {
+                text = ""
+                visibility = View.GONE
+            }
+            if (currentLoveState) renderLoveIcon(false)
             mini.miniPlayerCover.load(R.drawable.default_music_cover)
             floatingNavView?.clearCoverArtwork()
             syncWaterTargetPalette(animate = true)
@@ -416,7 +491,16 @@ class HomeMiniPlayerBinder internal constructor(
             return
         }
 
-        mini.miniPlayerSongTitle.text = buildSongArtistText(song.name, song.artist)
+        if (isWideTabletBar) {
+            mini.miniPlayerSongTitle.text = song.name
+            mini.miniPlayerSongArtist?.apply {
+                text = song.artist
+                visibility = if (song.artist.isBlank()) View.GONE else View.VISIBLE
+            }
+            syncLoveButtonForCurrentSong(song)
+        } else {
+            mini.miniPlayerSongTitle.text = buildSongArtistText(song.name, song.artist)
+        }
 
         if (isNewTrack) {
             coverReadJob?.cancel()
@@ -567,6 +651,11 @@ class HomeMiniPlayerBinder internal constructor(
                 (navEffect == SettingsPrefs.BottomNavEffect.LiquidGlass &&
                     Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU))
         val useWater = mode.isWaterEnabled
+        glass.frostedLensTintOverride = if (isWideTabletBar && useFollowFrosted) {
+            ContextCompat.getColor(activity, R.color.home_mini_player_tablet_frosted_tint)
+        } else {
+            null
+        }
 
         when {
             useLiquid -> {
@@ -712,21 +801,23 @@ class HomeMiniPlayerBinder internal constructor(
             light = palette.light,
             head = palette.ringHead,
         )
-        (mini.miniPlayerPlayButton.background.mutate() as? GradientDrawable)?.setColor(palette.buttonPrimary)
-        mini.miniPlayerPlayButton.imageTintList = ColorStateList.valueOf(Color.WHITE)
+        if (!isWideTabletBar) {
+            (mini.miniPlayerPlayButton.background.mutate() as? GradientDrawable)?.setColor(palette.buttonPrimary)
+            mini.miniPlayerPlayButton.imageTintList = ColorStateList.valueOf(Color.WHITE)
 
-        val queueBgColor = if (isNight) {
-            0x1AFFFFFF
-        } else {
-            ColorUtils.setAlphaComponent(palette.primary, 28)
+            val queueBgColor = if (isNight) {
+                0x1AFFFFFF
+            } else {
+                ColorUtils.setAlphaComponent(palette.primary, 28)
+            }
+            val queueIconColor = if (isNight) {
+                ColorUtils.blendARGB(palette.light, Color.WHITE, 0.72f)
+            } else {
+                palette.primary
+            }
+            (mini.miniPlayerQueueButton.background.mutate() as? GradientDrawable)?.setColor(queueBgColor)
+            mini.miniPlayerQueueButton.imageTintList = ColorStateList.valueOf(queueIconColor)
         }
-        val queueIconColor = if (isNight) {
-            ColorUtils.blendARGB(palette.light, Color.WHITE, 0.72f)
-        } else {
-            palette.primary
-        }
-        (mini.miniPlayerQueueButton.background.mutate() as? GradientDrawable)?.setColor(queueBgColor)
-        mini.miniPlayerQueueButton.imageTintList = ColorStateList.valueOf(queueIconColor)
 
         if (appearanceConfig.backdropMode.isWaterEnabled) {
             val strokeColor = if (isNight) {
@@ -767,10 +858,12 @@ class HomeMiniPlayerBinder internal constructor(
     }
 
     private fun reconcileCoverMotion() {
-        coverMotion.reconcile(
-            songKey = lastSongKey,
-            isPlaying = musicController.isPlaying.value,
-        )
+        if (!isWideTabletBar) {
+            coverMotion.reconcile(
+                songKey = lastSongKey,
+                isPlaying = musicController.isPlaying.value,
+            )
+        }
         floatingNavView?.updatePlaybackState(
             songKey = lastSongKey,
             isPlaying = musicController.isPlaying.value,
@@ -782,10 +875,43 @@ class HomeMiniPlayerBinder internal constructor(
 
     private fun syncAnimationActive() {
         val active = isHostEffectivelyActive && viewVisible
-        coverMotion.setActive(active)
-        mini.miniPlayerProgressRing.setActive(active)
+        coverMotion.setActive(active && !isWideTabletBar)
+        mini.miniPlayerProgressRing.setActive(active && !isWideTabletBar)
         mini.miniPlayerCoverProgressRing.setActive(active && isLeftRailDockModeProvider())
         mini.miniPlayerWaterView.setActive(active)
+    }
+
+    private fun syncPlayModeIcon() {
+        if (mini.miniPlayerPlayModeButton == null) return
+        renderPlayModeIcon(musicController.getPlayMode())
+    }
+
+    private fun renderPlayModeIcon(mode: SettingsPrefs.PlayMode) {
+        val btn = mini.miniPlayerPlayModeButton ?: return
+        val iconRes = when (mode) {
+            SettingsPrefs.PlayMode.Order -> R.drawable.ic_repeat_24
+            SettingsPrefs.PlayMode.Shuffle -> R.drawable.ic_shuffle_24
+            SettingsPrefs.PlayMode.Single -> R.drawable.ic_repeat_one_24
+        }
+        btn.setImageResource(iconRes)
+    }
+
+    private fun syncLoveButtonForCurrentSong(song: SongInfo?) {
+        val manager = loveManager ?: return
+        val liked = song != null && manager.isSongInLoveList(song)
+        if (currentLoveState != liked) renderLoveIcon(liked)
+    }
+
+    private fun renderLoveIcon(liked: Boolean) {
+        currentLoveState = liked
+        val btn = mini.miniPlayerLoveButton ?: return
+        btn.setImageResource(if (liked) R.drawable.ic_love_fill_24 else R.drawable.ic_love_24)
+        val color = if (liked) {
+            Color.parseColor("#F43F5E")
+        } else {
+            ContextCompat.getColor(activity, R.color.home_mini_player_subtitle)
+        }
+        btn.imageTintList = ColorStateList.valueOf(color)
     }
 
     private fun findBackdropSourceAndExclude(card: View): Pair<View?, View?> {

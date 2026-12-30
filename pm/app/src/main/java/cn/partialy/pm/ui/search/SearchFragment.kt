@@ -81,12 +81,19 @@ class SearchFragment : Fragment(), PmSecondaryPageFragment {
     private val hostActivity get() = requireActivity() as BaseDownloadActivity
     private val musicController get() = hostActivity.musicController
     private val love get() = hostActivity.loveManager
+    private val isTabletTopLevel: Boolean
+        get() = arguments?.getBoolean(ARG_TABLET_TOP_LEVEL) == true &&
+            (activity as? cn.partialy.pm.ui.home.TabletTopChromeHost)?.isTabletTopNavMode == true
     private val secondaryHost
         get() = if (arguments?.getBoolean(ARG_HOSTED_IN_MAIN_SECONDARY) == true) {
             context?.findSecondaryPageHost()
         } else {
             null
         }
+    private val useSharedMiniPlayer: Boolean
+        get() = isTabletTopLevel || secondaryHost != null
+    private var isTabletTopNavCollapsed: Boolean = false
+    private var tabletSearchImeVisible: Boolean = false
 
     private var isSecondaryForeground = false
     private var chrome: SearchPageChrome? = null
@@ -114,6 +121,10 @@ class SearchFragment : Fragment(), PmSecondaryPageFragment {
     private var searchScreenMode: SearchScreenMode = SearchScreenMode.INITIAL
     private var shouldRequestInitialSearchFocus = true
     private var suppressSearchTextWatcher = false
+    private var pendingExternalSearch: ExternalSearch? = null
+    private var preferPlaylistForSearch = false
+
+    private data class ExternalSearch(val keyword: String, val source: String?, val preferPlaylist: Boolean)
 
     /** 0 单曲，1 歌单，2 歌手 */
     private var searchResultCategory: Int = 0
@@ -150,21 +161,47 @@ class SearchFragment : Fragment(), PmSecondaryPageFragment {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         val actionKeyword = arguments?.getString(EXTRA_ACTION_KEYWORD)?.takeIf { it.isNotBlank() }
-        shouldRequestInitialSearchFocus = savedInstanceState == null && actionKeyword == null
+        val restoredSearch = savedInstanceState ?: arguments?.getBundle(ARG_NARROW_SEARCH_STATE)
+        val externalSearch = pendingExternalSearch
+        pendingExternalSearch = null
+        shouldRequestInitialSearchFocus = restoredSearch == null && actionKeyword == null &&
+            externalSearch == null && !isTabletTopLevel
         val sharedHost = secondaryHost
-        binding.homeMiniPlayer.root.isVisible = sharedHost == null
+        val tabletHost = activity as? cn.partialy.pm.ui.home.TabletTopChromeHost
+        val mainBottomHost = activity as? cn.partialy.pm.ui.home.MainBottomChromeHost
+        binding.homeMiniPlayer.root.isVisible = !useSharedMiniPlayer
+        if (isTabletTopLevel) {
+            isSecondaryForeground = true
+            configureTabletTopLevelLayout()
+        }
         val pageChrome = SearchPageChrome(
             binding = binding,
-            useSharedMiniPlayer = sharedHost != null,
+            useSharedMiniPlayer = useSharedMiniPlayer,
+            isTabletTopLevel = isTabletTopLevel,
             screenMode = { searchScreenMode },
             onBottomInsetChanged = { bottom ->
                 if (::artistResults.isInitialized) artistResults.updatePadding(bottom = bottom)
+            },
+            onImeVisibilityChanged = { visible ->
+                tabletSearchImeVisible = visible
+                syncTabletSearchCollapseState(animate = true)
             },
         ).also {
             chrome = it
             it.bind()
         }
-        if (sharedHost != null) {
+        if (isTabletTopLevel && tabletHost != null) {
+            pageChrome.setTabletTopNavReservedHeightPx(tabletHost.tabletTopChromeReservedHeightFlow.value)
+            viewLifecycleOwner.lifecycleScope.launch {
+                tabletHost.tabletTopChromeReservedHeightFlow.collect(pageChrome::setTabletTopNavReservedHeightPx)
+            }
+            if (mainBottomHost != null) {
+                pageChrome.setSharedBottomInset(mainBottomHost.bottomContentInsetFlow.value)
+                viewLifecycleOwner.lifecycleScope.launch {
+                    mainBottomHost.bottomContentInsetFlow.collect(pageChrome::setSharedBottomInset)
+                }
+            }
+        } else if (sharedHost != null) {
             pageChrome.setSharedBottomInset(sharedHost.secondaryBottomContentInsetFlow.value)
             viewLifecycleOwner.lifecycleScope.launch {
                 sharedHost.secondaryBottomContentInsetFlow.collect(pageChrome::setSharedBottomInset)
@@ -185,28 +222,19 @@ class SearchFragment : Fragment(), PmSecondaryPageFragment {
         setupSearchHistory()
         viewModel.loadSearchHistory()
 
-        if (savedInstanceState != null) {
-            restoreSearch(savedInstanceState)
+        if (externalSearch != null) {
+            runExternalSearch(externalSearch)
+        } else if (restoredSearch != null) {
+            restoreSearch(restoredSearch)
         } else if (actionKeyword != null) {
-            val requestedSource = arguments?.getString(EXTRA_ACTION_SOURCE)
-            val available = viewModel.availableSearchSources()
-            val selected = if (requestedSource == null) viewModel.searchSource.value?.takeIf { it in available } ?: available.firstOrNull()
-                else available.firstOrNull {
-                    it.songType.toCanonicalSource().equals(requestedSource, true) ||
-                        it.songType.name.equals(requestedSource, true)
-                }
-            if (selected == null) {
-                PmMessage.warning(this, "当前音源不可搜索")
-            } else {
-                if (requestedSource != null || selected != viewModel.searchSource.value) {
-                    viewModel.setSearchSource(selected, persist = false)
-                }
-                setSearchKeywordText(actionKeyword, triggerSuggestions = false)
-                performSearch(actionKeyword)
-            }
+            applyExternalSearch(
+                actionKeyword,
+                arguments?.getString(EXTRA_ACTION_SOURCE),
+                arguments?.getBoolean(EXTRA_PREFER_PLAYLIST) == true,
+            )
         }
 
-        if (sharedHost == null) {
+        if (!useSharedMiniPlayer) {
             homeMiniPlayerBinder = HomeMiniPlayerBinder(hostActivity, binding.homeMiniPlayer, musicController).apply {
                 setupClicks()
                 startObserving(viewLifecycleOwner)
@@ -221,18 +249,27 @@ class SearchFragment : Fragment(), PmSecondaryPageFragment {
         super.onResume()
         viewModel.refreshSearchSources()
         chrome?.applyAppearance()
+        if (isTabletTopLevel) {
+            syncTabletSearchCollapseState(animate = false)
+        }
         if (isSecondaryForeground) applySystemBarAppearance()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putString(STATE_QUERY, _binding?.searchEditText?.text?.toString().orEmpty())
-        outState.putString(STATE_SCREEN, searchScreenMode.name)
-        outState.putInt(STATE_CATEGORY, searchResultCategory)
-        outState.putString(STATE_SOURCE, viewModel.searchSource.value?.name)
+        outState.putAll(snapshotSearchState())
+    }
+
+    internal fun snapshotSearchState(): Bundle = Bundle().apply {
+        putString(STATE_QUERY, _binding?.searchEditText?.text?.toString().orEmpty())
+        putString(STATE_SCREEN, searchScreenMode.name)
+        putInt(STATE_CATEGORY, searchResultCategory)
+        putString(STATE_SOURCE, viewModel.searchSource.value?.name)
+        putBoolean(EXTRA_PREFER_PLAYLIST, preferPlaylistForSearch)
     }
 
     private fun restoreSearch(saved: Bundle) {
+        preferPlaylistForSearch = saved.getBoolean(EXTRA_PREFER_PLAYLIST, arguments?.getBoolean(EXTRA_PREFER_PLAYLIST) == true)
         val savedSource = viewModel.availableSearchSources().firstOrNull { it.name == saved.getString(STATE_SOURCE) }
         if (savedSource != null && viewModel.searchSource.value != savedSource) {
             viewModel.setSearchSource(savedSource, persist = false)
@@ -270,9 +307,137 @@ class SearchFragment : Fragment(), PmSecondaryPageFragment {
 
     override fun onSecondaryBackPressed(): Boolean {
         val input = _binding?.searchEditText ?: return false
-        if (!input.hasFocus() || chrome?.isImeVisible != true) return false
+        if (!input.hasFocus() && chrome?.isImeVisible != true && !isTabletTopNavCollapsed) return false
         PmImeActions.hide(input, clearFocus = true)
+        tabletSearchImeVisible = false
+        syncTabletSearchCollapseState(animate = true)
         return true
+    }
+
+    internal fun onTopLevelForegroundChanged(active: Boolean) {
+        isSecondaryForeground = active
+        if (!active) {
+            _binding?.searchEditText?.takeIf { it.hasFocus() }?.let { PmImeActions.hide(it, clearFocus = true) }
+            tabletSearchImeVisible = false
+            syncTabletSearchCollapseState(animate = false)
+            sourcePicker?.dismiss()
+            playbackSuccessNotifier?.cancelPending()
+        } else {
+            applySystemBarAppearance()
+            syncTabletSearchCollapseState(animate = false)
+        }
+    }
+
+    internal fun applyExternalSearch(keyword: String?, source: String?, preferPlaylist: Boolean) {
+        val query = keyword?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        val request = ExternalSearch(query, source, preferPlaylist)
+        if (_binding == null) {
+            pendingExternalSearch = request
+        } else {
+            runExternalSearch(request)
+        }
+    }
+
+    private fun runExternalSearch(request: ExternalSearch) {
+        val available = viewModel.availableSearchSources()
+        val source = request.source
+        val selected = if (source == null) {
+            viewModel.searchSource.value?.takeIf { it in available } ?: available.firstOrNull()
+        } else {
+            available.firstOrNull {
+                it.songType.toCanonicalSource().equals(source, ignoreCase = true) ||
+                    it.songType.name.equals(source, ignoreCase = true)
+            }
+        }
+        if (selected == null) {
+            PmMessage.warning(this, "当前音源不可搜索")
+            return
+        }
+        if (source != null || selected != viewModel.searchSource.value) {
+            viewModel.setSearchSource(selected, persist = false, reSearchIfKeywordPresent = false)
+        }
+        if (viewModel.searchSource.value != selected) {
+            PmMessage.warning(this, "当前音源不可搜索")
+            return
+        }
+        preferPlaylistForSearch = request.preferPlaylist
+        setSearchKeywordText(request.keyword, triggerSuggestions = false)
+        performSearch(request.keyword)
+    }
+
+    private fun configureTabletTopLevelLayout() {
+        binding.searchBackButton.isVisible = false
+        binding.searchSourceCard.isVisible = false
+        // 将 PM 现有无中文短标横向滑动音源胶囊条移入 searchTopChrome，位于搜索框正下方、三态共用。
+        val strip = binding.searchSourceCapsuleStrip
+        (strip.parent as? ViewGroup)?.removeView(strip)
+        val insertIndex = (binding.searchTopChrome.indexOfChild(binding.searchHeaderBar) + 1)
+            .coerceIn(0, binding.searchTopChrome.childCount)
+        binding.searchTopChrome.addView(
+            strip,
+            insertIndex,
+            android.widget.LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ),
+        )
+        val d = resources.displayMetrics.density
+        binding.searchHeaderBar.updatePadding(
+            left = (4f * d).roundToInt(),
+            right = (4f * d).roundToInt(),
+        )
+        strip.updatePadding(
+            left = (4f * d).roundToInt(),
+            top = (8f * d).roundToInt(),
+            right = (4f * d).roundToInt(),
+            bottom = (4f * d).roundToInt(),
+        )
+        applyTabletCenteredPadding(binding.searchRoot.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels)
+        binding.searchRoot.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+            if (right - left != oldRight - oldLeft) {
+                applyTabletCenteredPadding(right - left)
+            }
+        }
+    }
+
+    private fun applyTabletCenteredPadding(widthPx: Int) {
+        val d = resources.displayMetrics.density
+        val (padL, padR) = cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics.computeCenteredHorizontalPaddingPx(
+            containerWidthPx = widthPx,
+            safeLeftPx = (24f * d).roundToInt(),
+            safeRightPx = (24f * d).roundToInt(),
+            isLandscape = true,
+            density = d,
+            maxContentWidthDp = 880f,
+        )
+        binding.searchTopChrome.updatePadding(left = padL, right = padR)
+        binding.searchContentScrollView.updatePadding(left = padL, right = padR)
+        binding.suggestionsRecyclerView.updatePadding(left = padL, right = padR)
+        binding.searchResultsFrame.updatePadding(left = padL, right = padR)
+    }
+
+    private fun syncTabletSearchCollapseState(animate: Boolean) {
+        if (!isTabletTopLevel) return
+        val b = _binding ?: return
+        val collapsed = isSecondaryForeground && isResumed && (b.searchEditText.hasFocus() || tabletSearchImeVisible)
+        if (isTabletTopNavCollapsed != collapsed || !animate) {
+            isTabletTopNavCollapsed = collapsed
+            (activity as? cn.partialy.pm.ui.home.TabletTopChromeHost)
+                ?.setTabletTopChromeCollapsedForSearch(collapsed, animate = animate)
+            chrome?.setTabletTopNavCollapsed(collapsed, animate = animate)
+        }
+        updateTabletSearchActionText()
+    }
+
+    private fun updateTabletSearchActionText() {
+        if (!isTabletTopLevel) return
+        val b = _binding ?: return
+        val keywordEmpty = b.searchEditText.text?.toString()?.trim().isNullOrEmpty()
+        b.searchSubmitTextView.text = if (isTabletTopNavCollapsed && keywordEmpty) {
+            "完成"
+        } else {
+            getString(R.string.search)
+        }
     }
 
     override fun onSecondaryPageForegroundChanged(isForeground: Boolean) {
@@ -329,7 +494,11 @@ class SearchFragment : Fragment(), PmSecondaryPageFragment {
         }
         binding.searchSubmitTextView.setOnClickListener {
             val keyword = binding.searchEditText.text.toString().trim()
-            if (keyword.isEmpty()) {
+            if (isTabletTopLevel && isTabletTopNavCollapsed && keyword.isEmpty()) {
+                PmImeActions.hide(binding.searchEditText, clearFocus = true)
+                tabletSearchImeVisible = false
+                syncTabletSearchCollapseState(animate = true)
+            } else if (keyword.isEmpty()) {
                 PmMessage.warning(this, R.string.search_empty_keyword)
             } else {
                 performSearch(keyword)
@@ -526,17 +695,23 @@ class SearchFragment : Fragment(), PmSecondaryPageFragment {
             performSearch(keyword)
         }
         binding.hotSearchRecyclerView.apply {
-            layoutManager = GridLayoutManager(requireContext(), 2)
+            layoutManager = GridLayoutManager(requireContext(), if (isTabletTopLevel) 3 else 2)
             adapter = searchRecommendAdapter
             itemAnimator = null
         }
 
-        searchHotRankAdapter = SearchHotRankAdapter { keyword ->
+        searchHotRankAdapter = SearchHotRankAdapter(compactGrid = isTabletTopLevel) { keyword ->
             setSearchKeywordText(keyword, triggerSuggestions = false)
             performSearch(keyword)
         }
         binding.hotRankRecyclerView.apply {
-            layoutManager = LinearLayoutManager(requireContext())
+            layoutManager = if (isTabletTopLevel) {
+                val widthPx = binding.searchRoot.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
+                val widthDp = widthPx / resources.displayMetrics.density
+                GridLayoutManager(requireContext(), if (widthDp >= 780f) 5 else 4)
+            } else {
+                LinearLayoutManager(requireContext())
+            }
             adapter = searchHotRankAdapter
             itemAnimator = null
         }
@@ -545,6 +720,11 @@ class SearchFragment : Fragment(), PmSecondaryPageFragment {
     private fun setupSearchEditText() {
         binding.searchEditText.apply {
             isSaveEnabled = false
+            setOnFocusChangeListener { _, _ ->
+                if (isTabletTopLevel) {
+                    syncTabletSearchCollapseState(animate = true)
+                }
+            }
             setOnEditorActionListener { _, actionId, _ ->
                 if (actionId == EditorInfo.IME_ACTION_SEARCH) {
                     val keyword = text.toString().trim()
@@ -565,6 +745,7 @@ class SearchFragment : Fragment(), PmSecondaryPageFragment {
                 override fun afterTextChanged(s: Editable?) {
                     val keyword = s?.toString().orEmpty()
                     binding.clearInputButton.isVisible = keyword.isNotEmpty()
+                    updateTabletSearchActionText()
                     if (suppressSearchTextWatcher) return
                     if (keyword.trim().isNotEmpty()) {
                         suggestionsAdapter.submitSuggestions(keyword, emptyList())
@@ -624,7 +805,7 @@ class SearchFragment : Fragment(), PmSecondaryPageFragment {
         viewModel.searchSource.observe(viewLifecycleOwner) { source ->
             binding.searchResultsRecyclerView.scrollToPosition(0)
             binding.searchPlaylistRecyclerView.scrollToPosition(0)
-            binding.searchSourceCard.visibility = if (source == null) View.GONE else View.VISIBLE
+            binding.searchSourceCard.visibility = if (isTabletTopLevel || source == null) View.GONE else View.VISIBLE
             binding.searchEditText.hint = getString(
                 if (source == null) R.string.music_source_none_available
                 else R.string.search_field_hint,
@@ -741,7 +922,7 @@ class SearchFragment : Fragment(), PmSecondaryPageFragment {
 
     private fun showSearchResults() {
         searchScreenMode = SearchScreenMode.RESULTS
-        val category = if (arguments?.getBoolean(EXTRA_PREFER_PLAYLIST) == true) 1 else 0
+        val category = if (preferPlaylistForSearch) 1 else 0
         resultsPager.setCurrentItem(category, false)
         selectSearchResultCategory(category)
     }
@@ -884,7 +1065,11 @@ class SearchFragment : Fragment(), PmSecondaryPageFragment {
     }
 
     private fun hideKeyboard() {
-        PmImeActions.hide(binding.searchEditText)
+        PmImeActions.hide(binding.searchEditText, clearFocus = isTabletTopLevel)
+        if (isTabletTopLevel) {
+            tabletSearchImeVisible = false
+            syncTabletSearchCollapseState(animate = true)
+        }
     }
 
     private fun buildPlaylistPlayCountLabel(playCount: Long): String {
@@ -935,6 +1120,8 @@ class SearchFragment : Fragment(), PmSecondaryPageFragment {
 
     companion object {
         const val ROUTE_TAG = "global_search"
+        const val ARG_TABLET_TOP_LEVEL = "arg_tablet_top_level"
+        private const val ARG_NARROW_SEARCH_STATE = "arg_narrow_search_state"
         private const val EXTRA_ACTION_KEYWORD = "pm_action_keyword"
         private const val EXTRA_ACTION_SOURCE = "pm_action_source"
         private const val EXTRA_PREFER_PLAYLIST = "search_prefer_playlist"
@@ -949,5 +1136,11 @@ class SearchFragment : Fragment(), PmSecondaryPageFragment {
             putString(EXTRA_ACTION_SOURCE, source)
             putBoolean(EXTRA_PREFER_PLAYLIST, preferPlaylist)
         }
+
+        internal fun argumentsForNarrowWindow(original: Bundle?, state: Bundle?): Bundle =
+            (original?.let(::Bundle) ?: Bundle()).apply {
+                remove(ARG_TABLET_TOP_LEVEL)
+                if (state != null) putBundle(ARG_NARROW_SEARCH_STATE, state)
+            }
     }
 }

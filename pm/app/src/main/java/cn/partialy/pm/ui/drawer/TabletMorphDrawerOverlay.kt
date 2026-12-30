@@ -50,7 +50,7 @@ class TabletMorphDrawerOverlay @JvmOverloads constructor(
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
     var onDrawerActiveChanged: (Boolean) -> Unit = {}
-    var onProgressChanged: (progress: Float, occupiedRightWidthPx: Int) -> Unit = { _, _ -> }
+    var onProgressChanged: ((progress: Float, occupiedRightWidthPx: Int) -> Unit)? = null
 
     var isDrawerActive: Boolean = false
         private set
@@ -553,8 +553,7 @@ class TabletMorphDrawerOverlay @JvmOverloads constructor(
         invalidate()
 
         scrimView?.alpha = clampP
-        val targetOccupiedRight = (width - endRect.left).roundToInt().coerceAtLeast(0)
-        onProgressChanged(clampP, targetOccupiedRight)
+        onProgressChanged?.invoke(clampP, (width - endRect.left).roundToInt().coerceAtLeast(0))
     }
 
     private fun finishCloseSettled() {
@@ -563,7 +562,7 @@ class TabletMorphDrawerOverlay @JvmOverloads constructor(
         glassView.setBackdropRecordingPaused(true)
         visibility = INVISIBLE
         updateScrimVisibility(false)
-        onProgressChanged(0f, 0)
+        onProgressChanged?.invoke(0f, 0)
         setActive(false)
     }
 

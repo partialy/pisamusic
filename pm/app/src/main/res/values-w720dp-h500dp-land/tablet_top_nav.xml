@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <bool name="pm_tablet_top_nav">true</bool>
+    <dimen name="home_mini_player_height">58dp</dimen>
+    <dimen name="pm_bottom_chrome_max_width">660dp</dimen>
+    <dimen name="pm_tablet_top_chrome_height">56dp</dimen>
+</resources>

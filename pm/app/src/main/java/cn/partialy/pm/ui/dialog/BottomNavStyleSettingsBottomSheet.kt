@@ -51,6 +51,7 @@ internal object BottomNavStyleSettingsBottomSheet {
         val binding = BottomSheetBottomNavStyleSettingsBinding.inflate(LayoutInflater.from(activity))
 
         var currentStyle = SettingsPrefs.getBottomNavStyle(activity)
+        val isTabletTopNav = cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics.isTabletTopNavMode(activity)
         var currentLandscapePosition = SettingsPrefs.getLandscapeNavPosition(activity)
         var currentEffect = SettingsPrefs.getBottomNavEffect(activity)
         var currentMiniConfig = SettingsPrefs.getMiniPlayerAppearanceConfig(activity)
@@ -92,7 +93,8 @@ internal object BottomNavStyleSettingsBottomSheet {
             val effectSupportsSensor = currentEffect == SettingsPrefs.BottomNavEffect.Frosted ||
                 (currentEffect == SettingsPrefs.BottomNavEffect.LiquidGlass &&
                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
-            val showSensor = (currentStyle.isFloating ||
+            val showSensor = (isTabletTopNav ||
+                currentStyle.isFloating ||
                 currentLandscapePosition == SettingsPrefs.LandscapeNavPosition.Left ||
                 currentMiniConfig.backdropMode.isFollowBottomNav) &&
                 effectSupportsSensor
@@ -135,6 +137,19 @@ internal object BottomNavStyleSettingsBottomSheet {
                     binding.styleSheetContent,
                     AutoTransition().apply { duration = 220L },
                 )
+            }
+            if (isTabletTopNav) {
+                binding.styleRow.isVisible = false
+                binding.styleRowDivider.isVisible = false
+                binding.landscapeNavPositionRow.isVisible = false
+                binding.landscapeNavPositionDivider.isVisible = false
+                binding.immersiveFullscreenRow.isVisible = false
+                binding.immersiveFullscreenDivider.isVisible = false
+                binding.coverPositionRow.isVisible = false
+                binding.coverPositionDivider.isVisible = false
+                binding.floatingOptionsContainer.isVisible = false
+                renderLiquidSensorVisibility(animateLayout = false)
+                return
             }
             val isFloating = style.isFloating
             val isDual = style == SettingsPrefs.BottomNavStyle.DualIsland
