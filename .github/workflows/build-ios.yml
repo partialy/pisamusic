@@ -1,0 +1,87 @@
+name: Build iOS Unsigned IPA
+run-name: Build iOS IPA from ${{ inputs.source_ref }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: '待打包的 GitHub 分支、标签或提交'
+        required: true
+        default: dev
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build unsigned Release IPA
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
+
+    steps:
+      - name: Checkout source ref
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ inputs.source_ref }}
+          persist-credentials: false
+
+      - name: Build for iPhone and iPad
+        shell: bash
+        run: |
+          set -euo pipefail
+          project=ios/PisaMusic.xcodeproj
+          if [[ ! -f "$project/project.pbxproj" ]]; then
+            echo '::error::所选代码版本没有 iOS 工程。请填写包含 iOS 工程的分支、标签或提交。'
+            exit 1
+          fi
+          if [[ ! -d "$DEVELOPER_DIR" ]]; then
+            echo '::error::Runner 缺少 Xcode 26.2，请检查 macOS 镜像中的 Xcode 路径。'
+            exit 1
+          fi
+          xcodebuild -version
+          git rev-parse HEAD
+          xcodebuild -project "$project" \
+            -target PisaMusic \
+            -configuration Release \
+            -sdk iphoneos \
+            CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/ios-products" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+
+      - name: Package and verify unsigned IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          staging="$RUNNER_TEMP/ios-package"
+          payload="$staging/Payload"
+          app="$payload/PisaMusic.app"
+          ipa="$RUNNER_TEMP/PisaMusic-iOS-unsigned.ipa"
+
+          mkdir -p "$payload"
+          ditto "$RUNNER_TEMP/ios-products/PisaMusic.app" "$app"
+          plist="$app/Info.plist"
+          [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" == cn.partialy.PisaMusic ]]
+          [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleSupportedPlatforms:0' "$plist")" == iPhoneOS ]]
+          executable="$app/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")"
+          xcrun lipo -verify_arch arm64 "$executable"
+
+          # 部分链接器会给 arm64 可执行文件附加临时签名，打包前将其移除。
+          if codesign --display "$executable" >/dev/null 2>&1; then
+            codesign --remove-signature "$executable"
+          fi
+          [[ ! -e "$app/_CodeSignature" && ! -e "$app/embedded.mobileprovision" ]]
+          ditto -c -k --norsrc --keepParent "$payload" "$ipa"
+          unzip -tq "$ipa"
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: pisamusic-ios-unsigned
+          path: ${{ runner.temp }}/PisaMusic-iOS-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
