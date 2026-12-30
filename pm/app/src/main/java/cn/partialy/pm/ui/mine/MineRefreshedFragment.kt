@@ -41,8 +41,9 @@ import cn.partialy.pm.activity.MainActivity
 import cn.partialy.pm.activity.PlaylistManagementActivity
 import cn.partialy.pm.activity.SearchActivity
 import cn.partialy.pm.activity.ThirdPartyAccountsActivity
-import cn.partialy.pm.activity.ThirdPartyFavoritesActivity
 import cn.partialy.pm.activity.ThirdPartyPlaylistImportActivity
+import cn.partialy.pm.ui.mine.fragment.ThirdPartyFavoritesFragment
+import cn.partialy.pm.ui.navigation.findSecondaryPageHost
 import cn.partialy.pm.thirdpartyfav.ThirdPartyFavoriteSource
 import cn.partialy.pm.thirdpartyfav.ThirdPartyFavoriteSummary
 import cn.partialy.pm.thirdpartyfav.ThirdPartyFavoritesRepository
@@ -584,7 +585,13 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
                 ThirdPartyAccountsActivity.start(requireActivity(), source.songType)
                 return@setOnClickListener
             }
-            ThirdPartyFavoritesActivity.start(requireActivity(), source)
+            val page = ThirdPartyFavoritesFragment().apply {
+                arguments = ThirdPartyFavoritesFragment.newArguments(source)
+            }
+            requireActivity().findSecondaryPageHost()?.pushSecondaryPage(
+                page,
+                ThirdPartyFavoritesFragment.ROUTE_TAG,
+            )
         }
     }
 

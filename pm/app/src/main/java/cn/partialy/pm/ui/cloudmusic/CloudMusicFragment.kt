@@ -20,8 +20,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.AppActivityTransitions
-import cn.partialy.pm.activity.CloudMusicSearchActivity
 import cn.partialy.pm.activity.CloudMusicSubmissionActivity
+import cn.partialy.pm.ui.navigation.findSecondaryPageHost
 import cn.partialy.pm.activity.MainActivity
 import cn.partialy.pm.databinding.FragmentCloudMusicBinding
 import cn.partialy.pm.databinding.ItemSongListBinding
@@ -241,7 +241,10 @@ class CloudMusicFragment : Fragment() {
 
     private fun setupActions() = with(binding) {
         cloudMusicSearchCard.setOnClickListener {
-            CloudMusicSearchActivity.start(requireActivity())
+            requireActivity().findSecondaryPageHost()?.pushSecondaryPage(
+                CloudMusicSearchFragment(),
+                CloudMusicSearchFragment.ROUTE_TAG,
+            )
         }
 
         cloudMusicSubmitCard.setOnClickListener {
@@ -267,7 +270,10 @@ class CloudMusicFragment : Fragment() {
         }
 
         cloudMusicViewAllButton.setOnClickListener {
-            CloudMusicSearchActivity.start(requireActivity())
+            requireActivity().findSecondaryPageHost()?.pushSecondaryPage(
+                CloudMusicSearchFragment(),
+                CloudMusicSearchFragment.ROUTE_TAG,
+            )
         }
 
         cloudMusicRecentRetryButton.setOnClickListener {

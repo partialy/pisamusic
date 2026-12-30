@@ -25,7 +25,6 @@ import cn.partialy.pm.activity.AudioEffectsActivity
 import cn.partialy.pm.activity.BluetoothLyricDevicesActivity
 import cn.partialy.pm.activity.BluetoothLyricSettingsActivity
 import cn.partialy.pm.activity.CacheManagementActivity
-import cn.partialy.pm.activity.CloudMusicSearchActivity
 import cn.partialy.pm.activity.CloudMusicSubmissionActivity
 import cn.partialy.pm.activity.ConceptVipActivity
 import cn.partialy.pm.activity.CredentialContributionLoginActivity
@@ -76,9 +75,6 @@ import cn.partialy.pm.activity.PlaylistEditActivity
 import cn.partialy.pm.activity.PlaylistImportActivity
 import cn.partialy.pm.activity.PlaylistManagementActivity
 import cn.partialy.pm.activity.PortraitCaptureActivity
-import cn.partialy.pm.activity.RankingDetailActivity
-import cn.partialy.pm.activity.RankingNewAlbumsActivity
-import cn.partialy.pm.activity.RankingWyArtistActivity
 import cn.partialy.pm.activity.SearchActivity
 import cn.partialy.pm.activity.ServiceInterceptActivity
 import cn.partialy.pm.activity.SettingsActivity
@@ -89,7 +85,6 @@ import cn.partialy.pm.activity.SongCommentsActivity
 import cn.partialy.pm.activity.SplashActivity
 import cn.partialy.pm.activity.StatusBarLyricSettingsActivity
 import cn.partialy.pm.activity.ThirdPartyAccountsActivity
-import cn.partialy.pm.activity.ThirdPartyFavoritesActivity
 import cn.partialy.pm.activity.ThirdPartyPlaylistImportActivity
 import cn.partialy.pm.activity.WebContentActivity
 import cn.partialy.pm.activity.WyPlaylistDetailActivity
@@ -172,7 +167,6 @@ object PmActivityEmbedding {
             PlaylistManagementActivity::class.java,
             SearchActivity::class.java,
             LovedSongsPlaylistActivity::class.java,
-            ThirdPartyFavoritesActivity::class.java,
             FavoriteArtistsActivity::class.java,
             FavoritePlaylistsActivity::class.java,
             LocalMainActivity::class.java,
@@ -189,10 +183,6 @@ object PmActivityEmbedding {
             SongCommentsActivity::class.java,
             HomePlaylistExploreActivity::class.java,
             HomePlaylistListActivity::class.java,
-            RankingDetailActivity::class.java,
-            RankingWyArtistActivity::class.java,
-            RankingNewAlbumsActivity::class.java,
-            CloudMusicSearchActivity::class.java,
             CloudMusicSubmissionActivity::class.java,
             AccountProfileActivity::class.java,
             ThirdPartyAccountsActivity::class.java,

@@ -364,18 +364,6 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
-            android:name=".activity.ThirdPartyFavoritesActivity"
-            android:exported="false"
-            android:theme="@style/Theme.Pm.ActivityDrawer"
-            android:windowSoftInputMode="adjustResize" />
-
-        <activity
-            android:name=".activity.CloudMusicSearchActivity"
-            android:exported="false"
-            android:theme="@style/Theme.Pm.ActivityDrawer"
-            android:windowSoftInputMode="adjustResize" />
-
-        <activity
             android:name=".activity.FavoritePlaylistsActivity"
             android:exported="false"
             android:theme="@style/Theme.Pm.ActivityDrawer"
@@ -508,24 +496,6 @@
 
         <activity
             android:name=".activity.home.HomePlaylistExploreActivity"
-            android:exported="false"
-            android:theme="@style/Theme.Pm.ActivityDrawer"
-            android:windowSoftInputMode="adjustResize" />
-
-        <activity
-            android:name=".activity.RankingDetailActivity"
-            android:exported="false"
-            android:theme="@style/Theme.Pm.ActivityDrawer"
-            android:windowSoftInputMode="adjustResize" />
-
-        <activity
-            android:name=".activity.RankingWyArtistActivity"
-            android:exported="false"
-            android:theme="@style/Theme.Pm.ActivityDrawer"
-            android:windowSoftInputMode="adjustResize" />
-
-        <activity
-            android:name=".activity.RankingNewAlbumsActivity"
             android:exported="false"
             android:theme="@style/Theme.Pm.ActivityDrawer"
             android:windowSoftInputMode="adjustResize" />
