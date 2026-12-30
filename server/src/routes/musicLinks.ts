@@ -91,7 +91,7 @@ function linkRoute(variant?: LinkVariant) {
         const result = await resolvePlaybackWithQuota(
           identity,
           source,
-          () => resolveMusicLink({ ...request, kgLiteVip: vip }, "play", trace),
+          () => resolveMusicLink({ ...request, kgLiteVip: vip }, "play", trace, identity.user ? { durationMs: request.durationMs ?? null } : undefined),
           trace,
         );
         resultStatus = result.status >= 200 && result.status < 300 && Boolean(extractMediaUrl(source, result.body)) ? 'success' : 'failed';
