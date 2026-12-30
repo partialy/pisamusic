@@ -51,6 +51,9 @@ interface PmSecondaryPageFragment {
     /** 返回键回调；消费返回 true，否则由宿主执行 pop / finish。 */
     fun onSecondaryBackPressed(): Boolean = false
 
+    /** 拦截外部关闭整个页面栈的操作。返回 true 时由页面在确认后调用 [onApproved]。 */
+    fun interceptSecondaryStackDismiss(onApproved: () -> Unit): Boolean = false
+
     /** 前后台切换通知，避免处于栈底/退场中的页面覆盖当前状态栏外观。 */
     fun onSecondaryPageForegroundChanged(isForeground: Boolean) {}
 }

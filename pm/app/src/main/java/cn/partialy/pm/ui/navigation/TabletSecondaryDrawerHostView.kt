@@ -5,20 +5,14 @@ import android.graphics.Outline
 import android.util.AttributeSet
 import android.view.Gravity
 import android.view.MotionEvent
-import android.view.VelocityTracker
 import android.view.View
-import android.view.ViewConfiguration
-import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.WindowInsets
-import android.widget.FrameLayout
-import android.widget.HorizontalScrollView
-import android.widget.SeekBar
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import cn.partialy.pm.R
 import cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics
-import kotlin.math.abs
+import cn.partialy.pm.ui.dialog.SideSheetSwipeContainer
 import kotlin.math.roundToInt
 
 /**
@@ -30,21 +24,17 @@ internal class TabletSecondaryDrawerHostView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0,
-) : FrameLayout(context, attrs, defStyleAttr) {
+) : SideSheetSwipeContainer(context, attrs = attrs, defStyleAttr = defStyleAttr) {
 
     private val density = resources.displayMetrics.density
     private val cornerRadiusPx = 20f * density
     private val drawerElevationPx = 12f * density
-    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
-    private val dismissVelocityPxPerSec = 720f * density
-
     private var drawerMode = false
-    private var lastMeasuredDrawerWidthPx = 0
-    private var downX = 0f
-    private var downY = 0f
-    private var dragStartTranslationX = 0f
-    private var dragging = false
-    private var velocityTracker: VelocityTracker? = null
+    private var exitInputBlocked = false
+
+    override val dismissVelocityPxPerSec: Float get() = 720f * density
+    override val followDragAfterTouchSlop: Boolean get() = true
+    override val limitDragToWidth: Boolean get() = true
 
     private val drawerOutlineProvider = object : ViewOutlineProvider() {
         override fun getOutline(view: View, outline: Outline) {
@@ -59,21 +49,15 @@ internal class TabletSecondaryDrawerHostView @JvmOverloads constructor(
         }
     }
 
-    var swipeEnabledProvider: () -> Boolean = { false }
-    var onDragProgress: ((Float) -> Unit)? = null
-    var onSwipeDismissRequested: (() -> Unit)? = null
-    var onSwipeCancel: (() -> Unit)? = null
-
     fun setDrawerMode(enabled: Boolean) {
         if (drawerMode == enabled && layoutParams != null) {
             applyLayoutGravity(enabled)
             return
         }
         drawerMode = enabled
-        dragging = false
-        recycleVelocityTracker()
+        resetSwipeGesture()
+        setExitInputBlocked(false)
         translationX = 0f
-        lastMeasuredDrawerWidthPx = 0
 
         if (enabled) {
             setBackgroundResource(R.color.home_page_bg)
@@ -131,7 +115,6 @@ internal class TabletSecondaryDrawerHostView @JvmOverloads constructor(
             ?: (parent as? View)?.width?.takeIf { it > 0 }
             ?: resources.displayMetrics.widthPixels
         val drawerWidth = PmAdaptiveMetrics.computeActivityDrawerWidthPx(availableWidth, density)
-        lastMeasuredDrawerWidthPx = drawerWidth
         val drawerWidthSpec = MeasureSpec.makeMeasureSpec(drawerWidth, MeasureSpec.EXACTLY)
         super.onMeasure(drawerWidthSpec, heightMeasureSpec)
     }
@@ -160,113 +143,25 @@ internal class TabletSecondaryDrawerHostView @JvmOverloads constructor(
         return insets
     }
 
-    override fun onDetachedFromWindow() {
-        dragging = false
-        recycleVelocityTracker()
-        super.onDetachedFromWindow()
-    }
-
-    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
-        if (!drawerMode || !swipeEnabledProvider()) return false
-        when (ev.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                downX = ev.rawX
-                downY = ev.rawY
-                dragStartTranslationX = translationX
-                dragging = false
-                recycleVelocityTracker()
-                velocityTracker = VelocityTracker.obtain().apply { addMovement(ev) }
-                return false
-            }
-            MotionEvent.ACTION_MOVE -> {
-                velocityTracker?.addMovement(ev)
-                val dx = ev.rawX - downX
-                val dy = ev.rawY - downY
-                if (dx > touchSlop && dx > abs(dy) * 1.35f) {
-                    if (!hasHorizontalScrollableUnder(this, ev.rawX, ev.rawY)) {
-                        downX = ev.rawX
-                        dragStartTranslationX = translationX
-                        dragging = true
-                        animate().cancel()
-                        parent?.requestDisallowInterceptTouchEvent(true)
-                        return true
-                    }
-                }
-            }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                dragging = false
-                recycleVelocityTracker()
-            }
+    fun setExitInputBlocked(blocked: Boolean) {
+        if (exitInputBlocked == blocked) return
+        exitInputBlocked = blocked
+        descendantFocusability = if (blocked) FOCUS_BLOCK_DESCENDANTS else FOCUS_BEFORE_DESCENDANTS
+        importantForAccessibility = if (blocked) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            else IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        if (blocked) {
+            resetSwipeGesture()
+            cancelPendingInputEvents()
         }
-        return false
     }
 
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (!drawerMode || !dragging) return super.onTouchEvent(event)
-        velocityTracker?.addMovement(event)
-        val widthF = (width.takeIf { it > 0 } ?: lastMeasuredDrawerWidthPx).coerceAtLeast(1).toFloat()
-        when (event.actionMasked) {
-            MotionEvent.ACTION_MOVE -> {
-                val tx = (dragStartTranslationX + (event.rawX - downX)).coerceIn(0f, widthF)
-                translationX = tx
-                onDragProgress?.invoke((tx / widthF).coerceIn(0f, 1f))
-                return true
-            }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                velocityTracker?.computeCurrentVelocity(1000)
-                val vx = velocityTracker?.xVelocity ?: 0f
-                recycleVelocityTracker()
-                dragging = false
-                parent?.requestDisallowInterceptTouchEvent(false)
+    override fun onInterceptTouchEvent(event: MotionEvent): Boolean =
+        exitInputBlocked || (drawerMode && super.onInterceptTouchEvent(event))
 
-                val shouldDismiss = event.actionMasked == MotionEvent.ACTION_UP &&
-                    (translationX > widthF * DISMISS_DISTANCE_RATIO || vx > dismissVelocityPxPerSec)
-                if (shouldDismiss) {
-                    onSwipeDismissRequested?.invoke()
-                } else {
-                    onSwipeCancel?.invoke()
-                }
-                return true
-            }
-        }
-        return super.onTouchEvent(event)
-    }
+    override fun onTouchEvent(event: MotionEvent): Boolean =
+        exitInputBlocked || super.onTouchEvent(event)
 
-    private fun hasHorizontalScrollableUnder(view: View, rawX: Float, rawY: Float): Boolean {
-        if (view !== this) {
-            val loc = IntArray(2)
-            view.getLocationOnScreen(loc)
-            if (rawX < loc[0] || rawX > loc[0] + view.width || rawY < loc[1] || rawY > loc[1] + view.height) {
-                return false
-            }
-            if (view is SeekBar || view is HorizontalScrollView) {
-                return true
-            }
-            // 向右滑关闭对应内容向左滚动（canScrollHorizontally(-1)）
-            if (view.canScrollHorizontally(-1)) {
-                return true
-            }
-            if (view.javaClass.simpleName.contains("SpeedScale", ignoreCase = true)) {
-                return true
-            }
-        }
-        if (view is ViewGroup) {
-            for (i in view.childCount - 1 downTo 0) {
-                val child = view.getChildAt(i)
-                if (child.visibility == View.VISIBLE && hasHorizontalScrollableUnder(child, rawX, rawY)) {
-                    return true
-                }
-            }
-        }
-        return false
-    }
-
-    private fun recycleVelocityTracker() {
-        velocityTracker?.recycle()
-        velocityTracker = null
-    }
-
-    private companion object {
-        const val DISMISS_DISTANCE_RATIO = 0.28f
+    override fun settleSwipeBack() {
+        onCancelDrag?.invoke()
     }
 }

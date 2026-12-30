@@ -8,17 +8,12 @@ import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
-import android.view.MotionEvent
-import android.view.VelocityTracker
 import android.view.View
-import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
-import android.widget.HorizontalScrollView
-import android.widget.SeekBar
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatDialog
 import androidx.core.view.ViewCompat
@@ -28,7 +23,6 @@ import androidx.core.view.updatePadding
 import androidx.core.widget.NestedScrollView
 import cn.partialy.pm.R
 import cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -325,129 +319,5 @@ class PmSideSheetDialog(
     companion object {
         private const val ENTER_DURATION_MS = 300L
         private const val EXIT_DURATION_MS = 220L
-    }
-}
-
-/**
- * 支持右滑跟手拖出关闭的侧拉栏容器，自动规避内部可横向滚动控件（SeekBar / HorizontalScrollView / 横向列表等）。
- */
-internal class SideSheetSwipeContainer(
-    context: Context,
-    private val swipeEnabledProvider: () -> Boolean,
-    private val onDragProgress: (Float) -> Unit,
-    private val onDismissRequested: () -> Unit,
-    private val onCancelDrag: () -> Unit,
-) : FrameLayout(context) {
-
-    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
-    private val settleInterpolator = PathInterpolator(0.22f, 1f, 0.36f, 1f)
-    private var downX = 0f
-    private var downY = 0f
-    private var dragging = false
-    private var velocityTracker: VelocityTracker? = null
-
-    override fun onDetachedFromWindow() {
-        dragging = false
-        velocityTracker?.recycle()
-        velocityTracker = null
-        super.onDetachedFromWindow()
-    }
-
-    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
-        if (!swipeEnabledProvider()) return false
-        when (ev.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                downX = ev.rawX
-                downY = ev.rawY
-                dragging = false
-                velocityTracker?.recycle()
-                velocityTracker = VelocityTracker.obtain().apply { addMovement(ev) }
-                return false
-            }
-            MotionEvent.ACTION_MOVE -> {
-                velocityTracker?.addMovement(ev)
-                val dx = ev.rawX - downX
-                val dy = ev.rawY - downY
-                if (dx > touchSlop && dx > abs(dy) * 1.35f) {
-                    if (!hasHorizontalScrollableUnder(this, ev.rawX, ev.rawY)) {
-                        dragging = true
-                        animate().cancel()
-                        return true
-                    }
-                }
-            }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                dragging = false
-                velocityTracker?.recycle()
-                velocityTracker = null
-            }
-        }
-        return false
-    }
-
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (!dragging) return super.onTouchEvent(event)
-        velocityTracker?.addMovement(event)
-        val widthF = width.coerceAtLeast(1).toFloat()
-        when (event.actionMasked) {
-            MotionEvent.ACTION_MOVE -> {
-                val tx = (event.rawX - downX).coerceAtLeast(0f)
-                translationX = tx
-                onDragProgress((tx / widthF).coerceIn(0f, 1f))
-                return true
-            }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                velocityTracker?.computeCurrentVelocity(1000)
-                val vx = velocityTracker?.xVelocity ?: 0f
-                velocityTracker?.recycle()
-                velocityTracker = null
-                dragging = false
-
-                val shouldDismiss = event.actionMasked == MotionEvent.ACTION_UP &&
-                    (translationX > widthF * 0.28f || vx > 900f)
-                if (shouldDismiss) {
-                    onDismissRequested()
-                } else {
-                    animate()
-                        .translationX(0f)
-                        .setDuration(200L)
-                        .setInterpolator(settleInterpolator)
-                        .start()
-                    onCancelDrag()
-                }
-                return true
-            }
-        }
-        return super.onTouchEvent(event)
-    }
-
-    private fun hasHorizontalScrollableUnder(view: View, rawX: Float, rawY: Float): Boolean {
-        if (view !== this) {
-            val loc = IntArray(2)
-            view.getLocationOnScreen(loc)
-            if (rawX < loc[0] || rawX > loc[0] + view.width || rawY < loc[1] || rawY > loc[1] + view.height) {
-                return false
-            }
-            if (view is SeekBar || view is HorizontalScrollView) {
-                return true
-            }
-            // 向右滑关闭对应内容向左滚动（canScrollHorizontally(-1)）
-            if (view.canScrollHorizontally(-1)) {
-                return true
-            }
-            // 保护自定义横向刻度条等控件
-            if (view.javaClass.simpleName.contains("SpeedScale", ignoreCase = true)) {
-                return true
-            }
-        }
-        if (view is ViewGroup) {
-            for (i in view.childCount - 1 downTo 0) {
-                val child = view.getChildAt(i)
-                if (child.visibility == View.VISIBLE && hasHorizontalScrollableUnder(child, rawX, rawY)) {
-                    return true
-                }
-            }
-        }
-        return false
     }
 }
