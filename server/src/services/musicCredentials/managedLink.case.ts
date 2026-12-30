@@ -228,3 +228,44 @@ test("凭据调用只统计有效 HTTP 200，历史失败次数不再混入，�
     if(previous===undefined)delete process.env.MUSIC_CREDENTIALS_KEY;else process.env.MUSIC_CREDENTIALS_KEY=previous;
   }
 });
+
+test("QQ 投稿凭据 valid_until 为 NULL 时仍参与轮询，已过期的仍被排除", async () => {
+  const previous = process.env.MUSIC_CREDENTIALS_KEY;
+  process.env.MUSIC_CREDENTIALS_KEY = "d".repeat(64);
+  const raw = new DatabaseSync(":memory:"), db = new SqliteClient(raw);
+  try {
+    raw.exec(MUSIC_CREDENTIAL_SQL);
+    raw.exec(CONTRIBUTION_SQL);
+    raw.exec(SCHEDULED_TASK_SQL);
+    raw.exec("CREATE TABLE runtime_configs (`key` TEXT PRIMARY KEY,name TEXT,value_json TEXT,updated_at INTEGER)");
+    const store = new MusicCredentialStore(db);
+    const idNull = await store.create({ source: "qq", name: "QQ无到期时间", cookie: "uin=1001; qm_keyst=k1", submittedByUserId: "u1" });
+    const idFuture = await store.create({ source: "qq", name: "QQ有效到期", cookie: "uin=1002; qm_keyst=k2", submittedByUserId: "u2" });
+    const idExpired = await store.create({ source: "qq", name: "QQ已过期", cookie: "uin=1003; qm_keyst=k3", submittedByUserId: "u3" });
+    const now = Date.now();
+    raw.prepare("INSERT INTO music_credential_contributions(credential_id,user_id,source,review_status,review_mode,check_status,valid_until,next_check_at,checked_at,check_failures,manual_disabled,withdrawn_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)")
+      .run(idNull, "u1", "qq", "approved", "auto", "passed", null, now + 3600_000, now, 0, 0, null, now);
+    raw.prepare("INSERT INTO music_credential_contributions(credential_id,user_id,source,review_status,review_mode,check_status,valid_until,next_check_at,checked_at,check_failures,manual_disabled,withdrawn_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)")
+      .run(idFuture, "u2", "qq", "approved", "auto", "passed", now + 86_400_000, now + 3600_000, now, 0, 0, null, now);
+    raw.prepare("INSERT INTO music_credential_contributions(credential_id,user_id,source,review_status,review_mode,check_status,valid_until,next_check_at,checked_at,check_failures,manual_disabled,withdrawn_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)")
+      .run(idExpired, "u3", "qq", "approved", "auto", "passed", now - 1000, now + 3600_000, now, 0, 0, null, now);
+
+    const url = new URL("https://example.test/qq/song/url?mid=001&file_type=13");
+    const signing = { secret: "test", as: "test" };
+    const okBody = { code: 0, data: { expiration: 3600, data: [{ mid: "001", result: 0, purl: "M500001.mp3?vkey=abc", vkey: "abc", filename: "M500001.mp3" }] } };
+    const fetcher = async () => new Response(JSON.stringify(okBody), { status: 200, headers: { "content-type": "application/json" } });
+    const picked: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      const reply = await fetchManagedMusicLink(db, "qq", url, signing, fetcher, undefined, { method: "GET", expectedMid: "001", qualityValue: "standard" });
+      if (reply.credentialId) picked.push(reply.credentialId);
+    }
+    assert.equal(picked.includes(idNull), true);
+    assert.equal(picked.includes(idFuture), true);
+    assert.equal(picked.includes(idExpired), false);
+    assert.equal(new Set(picked).size, 2);
+  } finally {
+    await db.close();
+    if (previous === undefined) delete process.env.MUSIC_CREDENTIALS_KEY;
+    else process.env.MUSIC_CREDENTIALS_KEY = previous;
+  }
+});
