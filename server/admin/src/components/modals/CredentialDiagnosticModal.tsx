@@ -9,11 +9,13 @@ import {
   type CredentialDeviceSummary,
   type CredentialAuthorization,
   type CredentialDiagnosticResult,
+  type CredentialDiagnosticSnapshotState,
   type CredentialDiagnosticStep,
   type CredentialRow,
 } from "../../api/musicCredentials";
 import { MODAL_BODY_SCROLL_CLASS, MODAL_WIDTH } from "../../constants/theme";
 import { ModalTitle } from "../ui/ModalTitle";
+import DiagnosticSnapshotPanel from "../musicCredentials/DiagnosticSnapshotPanel";
 import VipDetailTable, { formatBeijingTime } from "../musicCredentials/VipDetailTable";
 
 const labels: Record<CredentialDiagnosticResult["status"], { text: string; color: string }> = {
@@ -43,6 +45,11 @@ function formatResponse(step: CredentialDiagnosticStep) {
 export function CredentialDiagnosticModal({ row, onClose }: { row: CredentialRow; onClose: () => void }) {
   const [device,setDevice]=useState<CredentialDeviceSummary|null>(null);
   const [authorization,setAuthorization]=useState<CredentialAuthorization|null>(row.authorization??null);
+  const [snapshot, setSnapshot] = useState<CredentialDiagnosticSnapshotState>({
+    current: row.diagnostic_data_json ?? null,
+    previous: row.prev_diagnostic_data_json ?? null,
+    updatedAt: row.diagnostic_updated_at ?? null,
+  });
   const [result, setResult] = useState<CredentialDiagnosticResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [testing, setTesting] = useState<CredentialDiagnosticMode>();
@@ -53,7 +60,14 @@ export function CredentialDiagnosticModal({ row, onClose }: { row: CredentialRow
   useEffect(() => {
     const request = new AbortController();
     getCredentialDiagnostic(row.id, request.signal)
-      .then((data) => { if (!request.signal.aborted) {setResult(data.lastResult);setDevice(data.device??null);setAuthorization(data.authorization??null);} })
+      .then((data) => {
+        if (!request.signal.aborted) {
+          setResult(data.lastResult);
+          setDevice(data.device??null);
+          setAuthorization(data.authorization??null);
+          if (data.diagnosticSnapshot) setSnapshot(data.diagnosticSnapshot);
+        }
+      })
       .catch((err) => { if (!request.signal.aborted) setError(err instanceof Error ? err.message : "读取上次检测结果失败"); })
       .finally(() => { if (!request.signal.aborted) setLoading(false); });
     return () => {
@@ -82,7 +96,15 @@ export function CredentialDiagnosticModal({ row, onClose }: { row: CredentialRow
     setError("");
     try {
       const outcome = await runCredentialDiagnostic(row.id, mode, request.signal);
-      if (!request.signal.aborted) {setResult(outcome);const data=await getCredentialDiagnostic(row.id,request.signal);if(!request.signal.aborted){setDevice(data.device??null);setAuthorization(data.authorization??null);}}
+      if (!request.signal.aborted) {
+        setResult(outcome);
+        const data = await getCredentialDiagnostic(row.id, request.signal);
+        if (!request.signal.aborted) {
+          setDevice(data.device??null);
+          setAuthorization(data.authorization??null);
+          if (data.diagnosticSnapshot) setSnapshot(data.diagnosticSnapshot);
+        }
+      }
     } catch (err) {
       if (!request.signal.aborted) setError(err instanceof Error ? err.message : "检测请求失败");
     } finally {
@@ -147,6 +169,10 @@ export function CredentialDiagnosticModal({ row, onClose }: { row: CredentialRow
           <Descriptions.Item label="绑定状态"><Tag color={device?"success":"default"}>{device?"独立绑定":"待首次注册"}</Tag></Descriptions.Item>
           {device&&<><Descriptions.Item label="注册时间">{new Date(device.registeredAt).toLocaleString("zh-CN",{hour12:false})}</Descriptions.Item><Descriptions.Item label="最近使用">{new Date(device.lastUsedAt).toLocaleString("zh-CN",{hour12:false})}</Descriptions.Item></>}
         </Descriptions>}
+        <section className="space-y-2">
+          <h3 className="font-semibold">检测识别快照（主表持久化）</h3>
+          <DiagnosticSnapshotPanel snapshot={snapshot} />
+        </section>
         {result && (
           <section className="space-y-2" aria-label="上游原始响应">
             <h3 className="font-semibold">上游原始响应</h3>

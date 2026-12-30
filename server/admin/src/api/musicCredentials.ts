@@ -31,11 +31,20 @@ export interface CredentialContributionInfo {
 }
 export type CredentialAuthorization={loginMode:"server_login"|"client_login"|"unknown";submissionSource:string;dfidOrigin:string;authorizedAt:number;firstValidAt:number|null;lastValidAt:number|null;firstInvalidAt:number|null;invalidReason:string|null;refreshSuccessCount:number;refreshFailureCount:number;lastRefreshAt:number|null;dfidChangeCount:number;autoSync:boolean;lastUpdateSource:string;observedValidMs:number|null};
 export type CredentialAuthorizationSummary={loginMode:string;total:number;confirmedInvalid:number;verified:number;refreshSuccess:number;refreshFailure:number};
+export interface CredentialDiagnosticSnapshotState {
+  current: string | null;
+  previous: string | null;
+  updatedAt: number | null;
+}
 export interface CredentialRow {
   id: string; source: CredentialSource; name: string; enabled: number; status: string; priority: number; revision: number;
   request_count: number; success_count: number; failure_count: number; last_refresh_at: number | null; last_used_at: number | null;
+  created_at: number;
   last_error?: string | null;
   submitted_by_user_id?: string | null;
+  diagnostic_data_json?: string | null;
+  prev_diagnostic_data_json?: string | null;
+  diagnostic_updated_at?: number | null;
   authorization?:CredentialAuthorization|null;
   contribution?: CredentialContributionInfo | null;
 }
@@ -130,7 +139,7 @@ export interface CredentialDiagnosticResult {
   profile?: { accountId: string; nickname: string | null; avatarUrl: string | null; isVip: boolean | null; vipDetails?: VipDetailItem[] };
 }
 export const getCredentialDiagnostic = (id: string, signal?: AbortSignal) =>
-  request<{ lastResult: CredentialDiagnosticResult | null; device?:CredentialDeviceSummary|null; authorization?:CredentialAuthorization|null }>("/" + encodeURIComponent(id) + "/diagnostic", { signal });
+  request<{ lastResult: CredentialDiagnosticResult | null; device?:CredentialDeviceSummary|null; authorization?:CredentialAuthorization|null; diagnosticSnapshot?: CredentialDiagnosticSnapshotState | null }>("/" + encodeURIComponent(id) + "/diagnostic", { signal });
 export const runCredentialDiagnostic = (id: string, mode: CredentialDiagnosticMode, signal?: AbortSignal) =>
   request<CredentialDiagnosticResult>("/" + encodeURIComponent(id) + "/diagnostic", { method: "POST", body: JSON.stringify({ mode }), signal });
 export interface CredentialDiagnosticStep { path: string; response: RefreshRawResponse | null; error?: string }
