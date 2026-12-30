@@ -2,9 +2,12 @@ import type { PaginatedListData } from "../types/response";
 import { buildPaginatedList } from "../utils/pagination";
 import {
   readAppConfig,
+  type ReleaseConfig,
   type ReleaseInfo,
   type ReleasePlatform,
 } from "../db/system/systemConfigStore";
+import { RELEASE_PLATFORM_LABELS, isReleasePlatform } from "../config/releasePlatforms";
+import { decorateReleaseForBackupCheck } from "./storage/updateDownloadProxyService";
 import {
   findLatestUpdateHistoryByPlatform,
   findUpdateHistoryByVersion,
@@ -50,6 +53,19 @@ export type AdminUpdateHistoryPageItem = UpdateHistoryQueryItem & {
 export class ReleaseQueryValidationError extends Error {}
 export class ReleaseNotFoundError extends Error {}
 
+export async function getPublicReleases(
+  releases: ReleaseConfig,
+  toAbsoluteUrl: (url: string) => string,
+): Promise<ReleaseConfig> {
+  const [android, desktop, ios, mac] = await Promise.all([
+    decorateReleaseForBackupCheck(releases.android, toAbsoluteUrl),
+    decorateReleaseForBackupCheck(releases.desktop, toAbsoluteUrl),
+    decorateReleaseForBackupCheck(releases.ios, toAbsoluteUrl),
+    decorateReleaseForBackupCheck(releases.mac, toAbsoluteUrl),
+  ]);
+  return { android, desktop, ios, mac };
+}
+
 function parsePositiveInt(
   raw: unknown,
   defaultValue: number,
@@ -70,16 +86,16 @@ function parsePositiveInt(
 function normalizePlatformFilter(raw: unknown): ReleasePlatform | undefined {
   const value = String(raw ?? "all").trim().toLowerCase();
   if (!value || value === "all") return undefined;
-  if (value === "android") return "android";
-  if (value === "pc" || value === "desktop") return "desktop";
-  throw new ReleaseQueryValidationError("platform 仅支持 all、pc、desktop 或 android");
+  if (value === "pc") return "desktop";
+  if (isReleasePlatform(value)) return value;
+  throw new ReleaseQueryValidationError("platform 仅支持 all、pc、desktop、android、ios 或 mac");
 }
 
 function normalizeRequiredPlatform(raw: unknown): ReleasePlatform {
   const value = String(raw ?? "").trim().toLowerCase();
-  if (value === "android") return "android";
-  if (value === "pc" || value === "desktop") return "desktop";
-  throw new ReleaseQueryValidationError("platform 不能为空且仅支持 pc、desktop 或 android");
+  if (value === "pc") return "desktop";
+  if (isReleasePlatform(value)) return value;
+  throw new ReleaseQueryValidationError("platform 仅支持 pc、desktop、android、ios 或 mac");
 }
 
 function formatFileSizeText(size: number): string {
@@ -90,7 +106,7 @@ function formatFileSizeText(size: number): string {
 }
 
 function defaultPlatformLabel(platform: ReleasePlatform): string {
-  return platform === "desktop" ? "PC 版" : "Android";
+  return RELEASE_PLATFORM_LABELS[platform];
 }
 
 function toPublicReleaseItem(

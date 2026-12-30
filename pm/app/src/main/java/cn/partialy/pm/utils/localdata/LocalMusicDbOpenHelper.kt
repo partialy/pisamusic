@@ -30,6 +30,7 @@ internal class LocalMusicDbOpenHelper(context: Context, databaseName: String = D
         createPlaybackSourceTracesTable(db)
         cn.partialy.pm.utils.artist.FavoriteArtistStore.createSchema(db)
         cn.partialy.pm.thirdpartyfav.ThirdPartyFavoriteStore.createSchema(db)
+        createDownloadLibraryCacheTable(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -95,6 +96,7 @@ internal class LocalMusicDbOpenHelper(context: Context, databaseName: String = D
         if (oldVersion < 29) createPlaybackAliasTable(db)
         if (oldVersion < 30) cn.partialy.pm.librarysort.LibrarySortStore.createSchema(db)
         if (oldVersion < 31) cn.partialy.pm.thirdpartyfav.ThirdPartyFavoriteStore.createSchema(db)
+        if (oldVersion < 33) createDownloadLibraryCacheTable(db)
     }
 
     private fun createLocalPlaylistTables(db: SQLiteDatabase) {
@@ -584,13 +586,37 @@ internal class LocalMusicDbOpenHelper(context: Context, databaseName: String = D
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_app_config_namespace ON app_config(namespace)")
     }
 
+    private fun createDownloadLibraryCacheTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS download_library_cache (
+                task_id TEXT PRIMARY KEY NOT NULL,
+                reference TEXT NOT NULL,
+                file_signature TEXT NOT NULL,
+                title TEXT NOT NULL DEFAULT '',
+                artist TEXT NOT NULL DEFAULT '',
+                album TEXT,
+                duration_ms INTEGER,
+                mime_type TEXT NOT NULL DEFAULT '',
+                display_name TEXT NOT NULL DEFAULT '',
+                audio_grade TEXT NOT NULL DEFAULT '',
+                has_lyrics INTEGER NOT NULL DEFAULT 0,
+                pm_source TEXT,
+                pm_source_id TEXT,
+                source_tag_state INTEGER NOT NULL DEFAULT 0,
+                updated_at INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+    }
+
     companion object {
         @Volatile private var sharedInstance: LocalMusicDbOpenHelper? = null
         fun shared(context: Context): LocalMusicDbOpenHelper = sharedInstance ?: synchronized(this) {
             sharedInstance ?: LocalMusicDbOpenHelper(context.applicationContext).also { sharedInstance = it }
         }
         const val DB_NAME = "pm_local_music.db"
-        private const val DB_VERSION = 32
+        private const val DB_VERSION = 33
     }
 
     /** V21：将音频等级与本地歌词标记持久化到 local_songs，迁移旧表数据后删除无用旧表 local_music_audio_profiles。 */

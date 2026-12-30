@@ -4,7 +4,8 @@ import { IM_SQL } from "./imSchema";
 import { upgradeSqliteImSettingsV46 } from "./imSettingsV46Migration";
 import { upgradeSqliteImV47 } from "./imV47Migration";
 import { upgradeSqlitePmDocV48 } from "./pmDocV48Migration";
-import { schemaFingerprintV50, schemaFingerprintV52, schemaFingerprintV53, schemaFingerprintV54 } from "./version";
+import { schemaFingerprintV50, schemaFingerprintV52, schemaFingerprintV53, schemaFingerprintV54, schemaFingerprintV55 } from "./version";
+import { upgradeSqliteWebsiteDownloadPlatforms } from "./websiteDownloadPlatformV56";
 import { NOTIFICATION_SQL } from "./notificationSchema";
 import { LYRIC_FONT_SQL, LYRIC_FONT_SUBMISSION_SQL } from "./lyricFontSchema";
 import { upgradeSqliteNotificationActionStateV51 } from "./notificationActionStateV51Migration";
@@ -59,7 +60,8 @@ const incremental = [
     await db.execute(LYRIC_FONT_SUBMISSION_SQL);
   } },
   { version: 54, previousFingerprint: schemaFingerprintV53, fingerprint: schemaFingerprintV54, up: upgradeSqliteUpdateHistoryV54 },
-  { version: 55, previousFingerprint: schemaFingerprintV54, fingerprint: schemaFingerprint, up: upgradeSqliteUpdateHistoryV55 },
+  { version: 55, previousFingerprint: schemaFingerprintV54, fingerprint: schemaFingerprintV55, up: upgradeSqliteUpdateHistoryV55 },
+  { version: 56, previousFingerprint: schemaFingerprintV55, fingerprint: schemaFingerprint, up: upgradeSqliteWebsiteDownloadPlatforms },
 ];
 
 /** 所有动作均由调用方持有 SQLite 跨进程写锁，失败整体回滚。 */

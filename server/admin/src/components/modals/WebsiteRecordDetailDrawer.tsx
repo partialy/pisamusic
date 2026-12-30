@@ -3,6 +3,7 @@ import { Alert, Button, Descriptions, Drawer, Skeleton, Tag, Typography } from "
 import type { DescriptionsProps } from "antd";
 import { fetchAdminWebsiteDownloadDetail, fetchAdminWebsiteVisitDetail } from "../../api/client";
 import type { AdminWebsiteDownloadDetail, AdminWebsiteVisitDetail, WebsiteRecordType } from "../../types/config";
+import { RELEASE_PLATFORM_LABELS, RELEASE_PLATFORM_TAG_COLORS } from "../../utils/releaseFormHelpers";
 import { formatTimestamp } from "../../utils/date";
 
 type Detail =
@@ -38,7 +39,7 @@ function describeDetail(detail: Detail): DescriptionsProps["items"] {
   return [
     ...common,
     { key: "day", label: "下载日期", children: download.downloadDay },
-    { key: "platform", label: "平台", children: <Tag color={download.platform === "desktop" ? "blue" : "green"}>{download.platform === "desktop" ? "PC" : "Android"}</Tag> },
+    { key: "platform", label: "平台", children: <Tag color={RELEASE_PLATFORM_TAG_COLORS[download.platform]}>{RELEASE_PLATFORM_LABELS[download.platform]}</Tag> },
     { key: "version", label: "版本号", children: download.version || "—" },
     { key: "file", label: "文件记录 ID", children: <CopyValue value={download.fileRecordId} /> },
   ];

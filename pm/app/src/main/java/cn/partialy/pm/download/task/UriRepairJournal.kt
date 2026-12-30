@@ -66,5 +66,11 @@ internal class UriRepairJournal(private val helper: DownloadTaskDbOpenHelper) {
                 }
             }.getOrDefault(true)
         }
+
+        internal fun unresolvedReferenceKeys(context: Context): Set<String>? = runCatching {
+            UriRepairJournal(reader(context)).unresolved().flatMapTo(hashSetOf()) {
+                DownloadReferenceLeases.keys(context, it.reference)
+            }
+        }.getOrNull()
     }
 }

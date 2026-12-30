@@ -3,14 +3,19 @@ package cn.partialy.pm.activity.base
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.EditText
+import android.widget.FrameLayout
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -33,7 +38,10 @@ import cn.partialy.pm.ui.home.MainStartupCoordinator.Companion.lockedMessage
 import cn.partialy.pm.ui.home.MiniPlayerPageTransition
 import cn.partialy.pm.ui.home.StartupAgreementPrefs
 import cn.partialy.pm.ui.insets.PmImeActions
+import cn.partialy.pm.ui.navigation.PmSecondaryPageFragment
 import cn.partialy.pm.ui.player.PlayerBehindScaleCoordinator
+import cn.partialy.pm.ui.player.PlayerOverlayFragment
+import java.lang.ref.WeakReference
 import cn.partialy.pm.util.DeviceInfoCollector
 import cn.partialy.pm.utils.ServerDevicePrefs
 import cn.partialy.pm.utils.SettingsPrefs
@@ -71,6 +79,11 @@ open class BaseActivity : AppCompatActivity() {
     private var activityDrawer: PmActivityDrawer? = null
     protected val isInActivityDrawer: Boolean
         get() = activityDrawer != null
+    internal fun isHostInActivityDrawer(): Boolean = isInActivityDrawer
+    private var embeddedPlayerAnchorRef: WeakReference<View>? = null
+    private var embeddedPlayerBackCallback: OnBackPressedCallback? = null
+    private var embeddedPlayerOccluded: Boolean = false
+    private val embeddedPlayerOcclusionListeners = LinkedHashSet<(Boolean) -> Unit>()
     protected open val allowGlobalLandscapeImmersive: Boolean = true
     private var lastGlobalLandscapeImmersiveApplied: Boolean = false
 
@@ -108,6 +121,20 @@ open class BaseActivity : AppCompatActivity() {
         shell.enter(animate = savedInstanceState == null, onEntered = onDrawerEntered)
     }
 
+    protected fun setSecondaryPageContentView(savedInstanceState: Bundle?, createPage: () -> Fragment) {
+        val container = FrameLayout(this).apply { id = R.id.secondaryActivityFragmentContainer }
+        setDrawerContentView(container, savedInstanceState)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                val page = supportFragmentManager.findFragmentById(container.id) as? PmSecondaryPageFragment
+                if (page?.onSecondaryBackPressed() != true) finish()
+            }
+        })
+        if (supportFragmentManager.findFragmentById(container.id) == null) {
+            supportFragmentManager.beginTransaction().replace(container.id, createPage()).commitNow()
+        }
+    }
+
     internal fun bindMiniPlayerPage(
         card: View,
         companionsProvider: () -> List<MiniPlayerPageTransition.CompanionTarget> = { emptyList() },
@@ -135,6 +162,22 @@ open class BaseActivity : AppCompatActivity() {
         miniPlayerPageId?.let { outState.putString(STATE_MINI_PLAYER_PAGE, it) }
     }
 
+    override fun onStart() {
+        // 旋转屏幕或系统重建时，FragmentManager 会在 super.onStart() 内查找容器 View。
+        val overlay = embeddedPlayerFragment()
+        if (overlay != null) {
+            val container = ensureEmbeddedPlayerContainer()
+            val active = overlay.isExpandedOrMorphing()
+            container.visibility = if (active) View.VISIBLE else View.GONE
+            if (active) {
+                attachEmbeddedPlayerBackCallback()
+            } else {
+                embeddedPlayerBackCallback?.isEnabled = false
+            }
+        }
+        super.onStart()
+    }
+
     override fun onResume() {
         super.onResume()
         syncLandscapeImmersiveFullscreen()
@@ -147,6 +190,162 @@ open class BaseActivity : AppCompatActivity() {
         if (hasFocus) {
             syncLandscapeImmersiveFullscreen()
         }
+        embeddedPlayerFragment()?.takeIf { it.isExpandedOrMorphing() }?.onHostWindowFocusChanged(hasFocus)
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        val overlay = embeddedPlayerFragment()
+        if (overlay != null && overlay.isExpandedOrMorphing() && overlay.dispatchHostTouchEvent(ev)) {
+            if (ev.actionMasked == MotionEvent.ACTION_UP) {
+                val cancel = MotionEvent.obtain(ev).apply {
+                    action = MotionEvent.ACTION_CANCEL
+                }
+                super.dispatchTouchEvent(cancel)
+                cancel.recycle()
+            }
+            return true
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
+    fun isEmbeddedPlayerOpen(): Boolean = embeddedPlayerFragment()?.isExpandedOrMorphing() == true
+
+    internal fun isEmbeddedPlayerOccluded(): Boolean = embeddedPlayerOccluded
+
+    internal fun addEmbeddedPlayerOcclusionListener(listener: (Boolean) -> Unit) {
+        embeddedPlayerOcclusionListeners.add(listener)
+        listener(embeddedPlayerOccluded)
+    }
+
+    internal fun removeEmbeddedPlayerOcclusionListener(listener: (Boolean) -> Unit) {
+        embeddedPlayerOcclusionListeners.remove(listener)
+    }
+
+    internal fun notifyEmbeddedPlayerOcclusionChanged(occluded: Boolean) {
+        if (embeddedPlayerOccluded == occluded) return
+        embeddedPlayerOccluded = occluded
+        onEmbeddedPlayerOcclusionChanged(occluded)
+        for (listener in embeddedPlayerOcclusionListeners.toList()) {
+            listener(occluded)
+        }
+    }
+
+    protected open fun onEmbeddedPlayerOcclusionChanged(occluded: Boolean) = Unit
+
+    fun dismissEmbeddedPlayer(immediate: Boolean = false): Boolean {
+        val overlay = embeddedPlayerFragment() ?: return false
+        if (!overlay.isExpandedOrMorphing()) return false
+        overlay.requestDismiss(immediate = immediate)
+        return true
+    }
+
+    internal open fun hasTemporaryOrientationOverride(): Boolean =
+        embeddedPlayerFragment()?.hasActiveOrientationOverride() == true
+
+    protected open fun resolveDefaultEmbeddedPlayerAnchor(): View? =
+        findViewById<View>(R.id.miniPlayerCard)?.takeIf { it.isShown }
+
+    internal fun currentEmbeddedPlayerAnchor(): View? =
+        embeddedPlayerAnchorRef?.get()?.takeIf {
+            it.isAttachedToWindow && it.visibility != View.GONE && it.width > 0 && it.height > 0
+        } ?: resolveDefaultEmbeddedPlayerAnchor()
+
+    fun openEmbeddedPlayer(
+        sourceAnchor: View? = null,
+        listenTogetherRoomId: String? = null,
+    ): Boolean {
+        if (isFinishing || isDestroyed || supportFragmentManager.isStateSaved) return false
+        embeddedPlayerAnchorRef = (sourceAnchor ?: resolveDefaultEmbeddedPlayerAnchor())?.let(::WeakReference)
+        val container = ensureEmbeddedPlayerContainer()
+        container.visibility = View.VISIBLE
+        container.bringToFront()
+        attachEmbeddedPlayerBackCallback()
+        val existing = embeddedPlayerFragment()
+        if (existing != null) {
+            existing.expandEmbedded(listenTogetherRoomId)
+            return true
+        }
+        supportFragmentManager.beginTransaction()
+            .replace(
+                R.id.pm_player_overlay_container,
+                PlayerOverlayFragment.newEmbeddedInstance(listenTogetherRoomId),
+                TAG_EMBEDDED_PLAYER,
+            )
+            .commit()
+        return true
+    }
+
+    internal fun onEmbeddedPlayerCollapsed() {
+        notifyEmbeddedPlayerOcclusionChanged(false)
+        embeddedPlayerBackCallback?.isEnabled = false
+        findViewById<View>(R.id.pm_player_overlay_container)?.visibility = View.GONE
+    }
+
+    internal fun onEmbeddedPlayerDismissed() {
+        notifyEmbeddedPlayerOcclusionChanged(false)
+        removeEmbeddedPlayerBackCallback()
+        embeddedPlayerAnchorRef = null
+        val fragment = embeddedPlayerFragment()
+        if (fragment != null && !isDestroyed) {
+            supportFragmentManager.beginTransaction()
+                .remove(fragment)
+                .commitAllowingStateLoss()
+        }
+        val contentRoot = findViewById<ViewGroup>(android.R.id.content) ?: return
+        contentRoot.findViewById<View>(R.id.pm_player_overlay_container)?.let { container ->
+            contentRoot.removeView(container)
+        }
+    }
+
+    private fun embeddedPlayerFragment(): PlayerOverlayFragment? =
+        supportFragmentManager.findFragmentByTag(TAG_EMBEDDED_PLAYER) as? PlayerOverlayFragment
+
+    private fun ensureEmbeddedPlayerContainer(): FrameLayout {
+        val contentRoot = findViewById<ViewGroup>(android.R.id.content)
+        val existing = contentRoot.findViewById<FrameLayout>(R.id.pm_player_overlay_container)
+        if (existing != null) {
+            existing.bringToFront()
+            return existing
+        }
+        return FrameLayout(this).apply {
+            id = R.id.pm_player_overlay_container
+            elevation = 64f * resources.displayMetrics.density
+            isClickable = false
+            isFocusable = false
+            contentRoot.addView(
+                this,
+                ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                ),
+            )
+        }
+    }
+
+    private fun attachEmbeddedPlayerBackCallback() {
+        val existing = embeddedPlayerBackCallback
+        if (existing != null) {
+            existing.isEnabled = true
+            return
+        }
+        val callback = object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                val overlay = embeddedPlayerFragment()
+                if (overlay != null && overlay.isExpandedOrMorphing()) {
+                    overlay.handleHostBackPressed()
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                }
+            }
+        }
+        embeddedPlayerBackCallback = callback
+        onBackPressedDispatcher.addCallback(this, callback)
+    }
+
+    private fun removeEmbeddedPlayerBackCallback() {
+        embeddedPlayerBackCallback?.remove()
+        embeddedPlayerBackCallback = null
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -204,6 +403,9 @@ open class BaseActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        embeddedPlayerOcclusionListeners.clear()
+        removeEmbeddedPlayerBackCallback()
+        embeddedPlayerAnchorRef = null
         activityDrawer?.cancelAnimations()
         activityDrawer = null
         miniPlayerPage?.release()
@@ -329,5 +531,6 @@ open class BaseActivity : AppCompatActivity() {
 
     private companion object {
         const val STATE_MINI_PLAYER_PAGE = "cn.partialy.pm.state.MINI_PLAYER_PAGE"
+        const val TAG_EMBEDDED_PLAYER = "cn.partialy.pm.tag.EMBEDDED_PLAYER"
     }
 }

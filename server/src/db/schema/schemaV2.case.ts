@@ -13,7 +13,8 @@ import { mysqlExpectedFingerprint } from "./validator";
 import { readLatestLedger, VALIDATION_REVISION } from "./ledger";
 import { SCHEMA_VERSION, schemaFingerprint, schemaFingerprintV38, schemaFingerprintV41, schemaFingerprintV42, schemaFingerprintV43, schemaFingerprintV44, schemaFingerprintV45, schemaFingerprintV46, schemaFingerprintV49, schemaFingerprintV50 } from "./version";
 import { mysqlMigrationRegistry, runMysqlMigrations, type MigrationRow } from "./mysqlMigrationRegistry";
-import { schemaFingerprintV52 } from "./version";
+import { schemaFingerprintV52, schemaFingerprintV55 } from "./version";
+import { WEBSITE_DOWNLOAD_RECORDS_SQL } from "./websiteDownloadPlatformV56";
 
 process.env.DB_STARTUP_VALIDATION="FAST";
 const fp=sqliteExpectedFingerprint(CREATE_SQL,APP_SHARE_TRACKING_SQL);
@@ -31,6 +32,27 @@ test("SQLite fresh baseline and FAST use only three read queries",async()=>{
     await db.withSchemaLock(tx=>prepareSqliteStartup({...tx,queryOne:async(sql,p)=>{seen.push(sql);return tx.queryOne(sql,p);},query:async(sql,p)=>{seen.push(sql);return tx.query(sql,p);},execute:async(sql,p)=>{seen.push(sql);return tx.execute(sql,p);}},fp,async()=>{throw Error("unexpected legacy bootstrap");}));
     assert.equal(seen.length,3);assert.ok(!seen.some(sql=>/PRAGMA|CREATE|UPDATE|sqlite_master|INFORMATION_SCHEMA/i.test(sql)));
   }finally{await db.close();}
+});
+
+test("SQLite V55 官网下载统计升级保留旧记录并支持 iOS、Mac", async () => {
+  const { db, boot } = await fixture();
+  try {
+    await db.execute("DROP TABLE download_records");
+    for (const sql of WEBSITE_DOWNLOAD_RECORDS_SQL.replace(", 'ios', 'mac'", "").split(";")) {
+      if (sql.trim()) await db.execute(sql);
+    }
+    const insert = "INSERT INTO download_records(id, download_day, platform, created_at) VALUES (?, '2026-12-30', ?, 1)";
+    await db.execute(insert, ["old-android", "android"]);
+    await db.execute("UPDATE schema_migrations SET version=55,fingerprint=?,validation_revision=NULL", [schemaFingerprintV55]);
+    await boot();
+    await db.execute(insert, ["new-ios", "ios"]);
+    await db.execute(insert, ["new-mac", "mac"]);
+    const rows = await db.query<{ platform: string }>("SELECT platform FROM download_records ORDER BY platform");
+    assert.deepEqual(rows.map(({ platform }) => platform), ["android", "ios", "mac"]);
+    assert.equal((await readLatestLedger(db))?.version, SCHEMA_VERSION);
+  } finally {
+    await db.close();
+  }
 });
 test("SQLite V38 to V42 records pending versions and rejects incomplete copy",async()=>{
   const {db,boot}=await fixture();

@@ -12,6 +12,7 @@
     <string name="settings_group_timer">定时关闭</string>
     <string name="settings_group_storage">存储设置</string>
     <string name="settings_group_files">文件处理</string>
+    <string name="settings_group_overall">整体设置</string>
     <string name="settings_group_appearance">基础外观</string>
     <string name="settings_group_glass">磨砂与羽化</string>
     <string name="settings_search_count">找到 %1$d 项相关设置</string>

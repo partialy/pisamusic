@@ -8,8 +8,18 @@
 - 「联系作者 / 消息」（`ImConversationListActivity`）大屏横屏采用微信式单 Activity 一体左右双栏（`layout-w720dp-h500dp-land/activity_im_conversations.xml`，左 `36%` 会话列表 + `1dp` 分割线 + 右 `64%` 内嵌 `ui/im/ImChatFragment.kt` 与空态占位，不依赖系统 Activity Embedding 分屏，彻底消除多窗口闪屏与占位竞态）：左栏支持选中态高亮、作者端搜索与内联切换「历史归档会话」，普通用户首屏自动在右栏展开官方聊天；从顶部横幅或系统通知直达 `ImChatActivity` 时以右侧 `430dp` 抽屉壳托管同一份 `ImChatFragment`（手机/竖屏全屏托管）。`PmActivityEmbedding` 全站统一登记 `alwaysExpand`。启动页、主宿主、横屏播放器、扫码、图片编辑器、全屏内嵌网页、服务拦截与 NFC 中转保持全屏或系统原生行为。
 - `SubSettingsActivity`、`SettingsActivity`、`LoginActivity` 默认 `openAsDrawer=true`，其余直接继承 `BaseActivity` 的抽屉页在 `onCreate` 调 `setDrawerContentView`，子类自定义关闭转场覆写 `applyFinishTransition()` 而不覆写 `finish()`，避免打断 `PmActivityDrawer` 300ms 退场动画。
 - `ui/adaptive/PmActivityDrawer.kt` 复用 `SideSheetSwipeContainer`，支持点遮罩、右滑及原页面返回按钮关闭，保留页面内可横滑控件的手势。通过 Insets 避让右侧系统区域。窗口切换使用静止动画，全屏遮罩原地从透明线性淡入到目标浓度，关闭时线性淡回透明，只有抽屉内容水平移动。打开和关闭时，遮罩淡入淡出与抽屉滑动各使用 300ms 线性动画。关闭系统过渡动画或 Animator 时，抽屉直接显示和关闭。
-- 歌单/收藏页内搜索统一复用 `ui/search/HostSearchOverlayController` + `layout_host_search_overlay.xml`，在 `PlaylistDetailActivity`、`WyPlaylistDetailActivity`、`MusicServicePlaylistDetailActivity`、`LocalPlaylistDetailActivity`、`LovedSongsPlaylistActivity`、`ThirdPartyFavoritesActivity` 6 个宿主内以覆盖层方式呈现（`elevation=10dp` 位于顶栏之上、`miniPlayerHost` `elevation=12dp` 之下，直接复用宿主迷你播放器），支持 320ms 进入 / 280ms 退出 `PathInterpolator(0.22f, 1f, 0.36f, 1f)` 纵深视差过渡、状态栏图标色自动切换还原与返回键优先收起。`LocalMusicActivity` 本地 ↔ 云盘主 Tab 切换采用 300ms 双向错层滑入淡出与二级 Tab/工具条 260ms 柔和入场。`FavoritePlaylistsActivity` 清理残留经典模式分支，保留焕新页内内联搜索与来源筛选。
+- 歌单和三方红心收藏详情共用 `ui/search/HostSearchOverlayController` 与 `layout_host_search_overlay.xml`。搜索层位于顶栏之上、迷你播放器之下，使用 320ms 进入、280ms 退出的纵深视差转场，随搜索状态更新状态栏图标色。我的音乐本地与云盘主 Tab 切换采用 300ms 双向错层滑入淡出，二级 Tab 与工具条采用 260ms 入场。歌单收藏保留页内搜索与来源筛选。
 - 全局搜索空关键词入口与云盘搜索在抽屉入场完成后自动弹键盘，关闭抽屉时同步收起已聚焦输入框的键盘。全局搜索带关键词启动继续直接执行搜索。云盘投稿和投稿记录继续使用同一个 ActivityResultLauncher 接收结果，提交变更后刷新云盘列表。大屏验收覆盖遮罩关闭、右滑、搜索结果打开歌单及返回原抽屉，并对照竖屏的原全屏入口。
+
+## 二级页面导航
+
+- 非抽屉布局从主宿主打开歌手主页、专辑详情或三方红心收藏时，通过 `MainSecondaryPageNavigator` 入栈，复用共享迷你播放器与底部内容边距。歌手主页、专辑详情互相跳转时保留上层页面的浏览状态。返回键优先收起行内搜索或搜索覆盖层。
+- 大屏抽屉和非主宿主入口通过原 Activity 承载相同页面。打开全屏播放器后进入歌手主页也走原 Activity，返回时回到当前播放器。K、Y、QQ 的红心收藏共用 `ThirdPartyFavoritesFragment`，保留各来源登录检查、缓存、刷新和批量操作入口。
+- 首页歌单分类探索、分类列表和歌单详情共用二级栈。返回分类列表保留列表位置，返回分类探索保留筛选和分组位置，页内搜索优先收起。分类列表的加载更多指示和回顶部按钮避开共享迷你播放器。听歌足迹复用共享迷你播放器，抽屉及独立页面继续使用自己的迷你播放器。
+- 全局搜索与云盘搜索在主宿主内入栈，空关键词等转场结束后聚焦输入框，带关键词的全局搜索直接展示搜索状态。搜索页及各页内搜索弹出键盘时，通过逐帧 IME 动画（同评论输入栏的 `WindowInsetsAnimationCompat` 管线）丝滑顶起共享或独立迷你播放器，收起时平滑落回，并在动画稳态更新列表底部安全留白。从结果打开歌单或歌手后返回时保留结果页。歌曲评论固定保留输入栏，入栈时隐藏共享迷你播放器，退出后按下一页状态恢复。搜索和评论保留原 Activity 的大屏抽屉与独立入口。从全屏播放器打开时通过独立页面返回当前播放器。
+- 歌单管理与本地歌单管理、歌单曲目批量管理、红心批量管理及本地歌单编辑沿用二级栈。批量页面共用 `PmBatchPageFragment` 和 `PmBatchSelectionController`，管理和编辑期间隐藏共享迷你播放器。编辑保留封面选取与统一压缩、草稿退出确认和保存后返回。列表和详情继续通过歌单数据流接收变更。
+- 单曲「更多」底部面板为支持评论的歌曲显示「查看评论」。操作在面板关闭后通过已有歌曲在线动作打开评论页，复用原曲身份校验及评论页的导航回退。
+- 二级 Fragment 导航栈全局默认转场已切换为 `HyperOsSpringSlideTransitionSpec`（500ms 线性时间轴驱动二阶物理弹簧、4:1 前后视差、最大 50% 纯黑遮罩、前景物理屏幕圆角裁剪与结束后 Outline 精准还原）；重型异步列表页（KG/WY/其他音源歌单详情、歌手主页、专辑详情、三方红心收藏、歌单分类探索、分类列表、听歌足迹、歌曲评论）通过 `SecondaryEnterTransitionDeferrer` 统一支持 80ms 入场门控及动画期间重型渲染顺延/按 key 合并落地。
 
 ## 大屏布局
 
@@ -24,6 +34,12 @@
 
 - **通用聚焦式功能引导（强制复用）**：位于 `pm/app/src/main/java/cn/partialy/pm/ui/guide/`（`PmFeatureGuide`、`PmFeatureGuideOverlay`、`FeatureGuideSpec`、`FeatureGuideMaskView`、`FeatureGuidePositioner`、`FeatureGuidePrefs`、`FeatureGuideCoordinator`、`FeatureGuideMotion`）。后续所有新功能聚焦式遮罩引导统一复用 `PmFeatureGuide.show()` / `complete()`，禁止在业务页面自行实现遮罩或截屏高亮。组件挂载于 Activity 根级 `decorView`，原生 Canvas + `EVEN_ODD` 真实 View 镂空（多目标 `Path.Op.UNION` 合并防重叠反色），支持 `BlockAll` / `PassThroughTarget` 真实手势透传、上/下/左/右/自动定位与指向箭头、Insets 安全区、昼夜主题及独立 `pm_feature_guides` 持久化（仅用户确认/关闭/返回/业务完成记录，切后台/销毁不误标）。Debug 页 `DevDebugActivity` 提供单目标透传预览、多目标拦截预览与引导记录重置入口。
 - **导航栏焕新 V2**：`PmFloatingBottomNavView` + `MainBottomChromeController` + `TopLevelPageTransitionController` + `BottomNavStyleSettingsBottomSheet` + `BottomNavFeatureGuide`。配置版本号 `bottom_nav_config_version = 2` 执行一次性迁移（老版本首次升级与全新安装均只迁移一次为：单岛、迷你播放器非常驻、封面长按打开播放界面、点击/长按/拖动触感全开；迁移完成后用户主动切回经典或改任意项均不再被重置）。经典/单岛/双岛底栏全部支持 300ms 长按呼出「导航栏设置」Sheet；点击底栏切换「首页 / 发现 / 我的」时由 `TopLevelPageTransitionController` 驱动与首页顶栏分段器同款的 `320ms` `MAC_DOCK_EASE` 横向推入/推出整页过渡（支持首次挂载 `OneShotPreDrawListener` 防掉帧、中途折返按剩余距离无缝接力及每帧同步重采底部液态玻璃/磨砂，且非液态玻璃悬浮岛指示器对齐点击果冻缩放脉冲）；设置内所有分段器采用「左标题 + 右分段器」布局，常驻开启时「打开播放界面」置灰且点击提示无需设置。底栏首次焕新引导（`bottom_nav_refresh_v2`）在 `MainStartupCoordinator.onStartupFinished` 且无启动弹窗/权限请求/跳转动作/侧栏遮挡时以 `PassThroughTarget` 展示，长按打开设置时调用 `BottomNavFeatureGuide.complete()` 永久收口。
+
+## 离线曲库与工具
+
+- LocalMainActivity 在同一宿主保留 LocalLibraryFragment 与 LocalToolsFragment。曲库顶部只保留「本地」标题，已下载歌曲独立页已移除。右上角更多菜单保留导入文件夹、扫描歌曲和编辑列表，新增「设置」打开离线工具。工具页左上角与系统返回均回到曲库。
+- 工具页与曲库切换统一复用 `HyperOsSpringSlideTransitionSpec`（500ms 物理弹簧、4:1 前后视差、最大 50% 纯黑遮罩与前景物理圆角裁剪），支持中途折返平滑过渡及系统关闭动画。`LocalMainMiniPlayerController` 管理系统栏安全区和迷你播放器磨砂。曲库和工具共用固定播放器位置。
+- 验收覆盖更多菜单四项入口、手势和三键导航、横竖屏、搜索后进入并快速返回、工具页旋转恢复、纯黑露边与圆角，以及队列关闭后播放器位置。
 
 ## 底栏效果
 
@@ -58,7 +74,7 @@
 
 - 本文件只维护手机端实现规则；PC、Admin、Server 规范见[根模块索引](../../AGENTS.md)。
 - 修改跨端接口、账号、同步、分享、一起听、发布等公共行为时，按需阅读[跨模块契约](../../agents/CROSS_MODULE.md)对应章节；后端修改另读 [Server 入口](../../server/AGENTS.md)。
-- 手机端新页面与界面重构的视觉、配色、淡蓝白顶底渐变、双范式顶栏磨砂/边缘羽化及外观设置联动规范，以 [UI 设计规范](../UI_DESIGN_SPEC.md)（`pm/UI_DESIGN_SPEC.md`）为准；「设置 → 外观设置」统一维护【启动页配色】（`SettingsPrefs.SplashColorScheme`：晴空蓝 `Sky`[默认] / 丁香紫 `Violet` / 翡翠绿 `Emerald` / 珊瑚红 `Rose`）、「顶栏磨砂」开关、「底栏效果」（见[底栏效果](#底栏效果)）；「设置 → 播放器设置」维护【迷你播放器】独立分组（「迷你播放器底盘」5 模式：经典实底 / 纯毛玻璃 / 液态玻璃 / 气泡水 + 毛玻璃[全新默认] / 气泡水纯底，兼容旧开关迁移；「气泡水色调」冰川气泡蓝 / 薄荷苏打 / 蜜桃汽水 / 跟随封面主色 / 自定义；「气泡水高级设置」含头部 52dp 模拟预览、色调与双色选取、6 项物理参数、30/60/90/120/不限渲染帧率（默认 30fps）及定时波纹频率（较快 3s / 推荐 5s / 较慢 8s / 关闭，仅实际播放时从封面位置定时扩散，暂停或缓冲时重置计时，手动点击水波不受影响））、「边缘羽化」开关与 `10–40dp`「羽化程度」设置。原「布局模式」与经典布局已于 2026-12-20 清理，统一使用焕新布局（复用 `PmFeatheredGlassView` / `PmTopAmbientBackdropView` 与 `SettingsPrefs`）。
+- 手机端新页面与界面重构的视觉、配色、淡蓝白顶底渐变、双范式顶栏磨砂/边缘羽化及外观设置联动规范，以 [UI 设计规范](../UI_DESIGN_SPEC.md)（`pm/UI_DESIGN_SPEC.md`）为准；「设置 → 外观设置」顶部新增【整体设置】分组，维护「本地模式优先」开关（默认关闭；开启后启动跳过联网与最小等待直接进入纯本地模式，手动「重连」仍正常联网）与「屏幕方向」枚举（自动[默认，跟随系统/陀螺仪] / 横屏[`SENSOR_LANDSCAPE`] / 竖屏[`PORTRAIT`]，由 `ui/adaptive/PmScreenOrientationController.kt` 全局生效，豁免扫码与锁屏并保留全屏播放器临时旋屏与退出恢复）；同时继续维护【启动页配色】（`SettingsPrefs.SplashColorScheme`：晴空蓝 `Sky`[默认] / 丁香紫 `Violet` / 翡翠绿 `Emerald` / 珊瑚红 `Rose`）、「顶栏磨砂」开关、「底栏效果」（见[底栏效果](#底栏效果)）；「设置 → 播放器设置」维护【迷你播放器】独立分组（「迷你播放器底盘」3 模式：跟随底栏[全新默认，磨砂/液态玻璃完全对齐底栏材质与传感器高光、经典用实底] / 气泡水[原气泡水 + 2× 清透微模糊磨砂底层] / 经典[简约实底]，兼容旧 5 模式及旧布尔开关迁移；长按底栏的「导航栏设置」同步提供该分段器并在选气泡水时露出色调与高级设置快捷入口；「气泡水色调」冰川气泡蓝 / 薄荷苏打 / 蜜桃汽水 / 跟随封面主色 / 自定义；「气泡水高级设置」含头部 52dp 模拟预览、色调与双色选取、6 项物理参数、30/60/90/120/不限渲染帧率（默认 30fps）及定时波纹频率（较快 3s / 推荐 5s / 较慢 8s / 关闭，仅实际播放时从封面位置定时扩散，暂停或缓冲时重置计时，手动点击水波不受影响））、「边缘羽化」开关与 `10–40dp`「羽化程度」设置。原「布局模式」与经典布局已于 2026-12-20 清理，统一使用焕新布局（复用 `PmFeatheredGlassView` / `PmTopAmbientBackdropView` 与 `SettingsPrefs`）。
 - 新构建 `pm` UI 界面、弹窗、表单、列表行、按钮、开关、卡片等视觉或交互单元前，先查看 [组件索引](../components.md)；有同款或近似 UI 时优先复用对应 layout、drawable、style、Kotlin 封装或交互模式，只有没有合适参考时才新建，新建可复用 UI 后同步补充该索引。
 - 三方账号管理的未登录行在 48dp 头像区内居中显示 `FireflySourceSegments` 彩标。已登录行与账号菜单使用圆形账号头像，加载中、缺失或失败时使用 Pisa Music 品牌图标 `ic_pm_icon`，状态标签由 `SongSourceTagBinder` 绑定。
 - 全页和内容区的状态统一复用 `PmStateIllustrationView`（纯插画）、`PmStateMessageView`（插画＋空态文案）、`PmPageErrorView`（页面错误＋操作）。列表成功无数据用 `LIST_EMPTY`，有效查询或主动筛选无匹配用 `SEARCH_EMPTY`，未筛选的收藏为空用 `FAVORITE_EMPTY`。明确网络断开、DNS、连接或超时失败用 `NETWORK`，业务、HTTP、配置和其余失败用 `ERROR`。首屏加载完成后才判断空态；有内容时保留内容，刷新失败或分页失败沿用轻提示或页脚。
@@ -180,3 +196,10 @@
 - 底栏「发现」进入发现流。显式指定「签到」或「FAQ」的导航在首次创建时将目标作为分页器和顶栏的初始 Tab，页面已创建时直接定位目标。页内 Tab 的平滑切换在分页器首次布局后启用。
 - `ui/discover/qa/` 提供搜索、详情、提问与本人历史，详情 Sheet 展示答案、评论和楼中楼，输入栏固定在底部。行内 `ActionBinding` 走已有分发器，兑换码 Sheet 关闭后恢复问答。
 - `network/qa/` 复用系统加密请求与账号会话。内容、评论权限及分页契约见 [FAQ V2](../../server/apidoc/faq/overview.md#原生问答接口)。
+
+## 播放器独立 Fragment 与单进度连续形变转场（2026-12-27）
+
+- `ui/player/PlayerOverlayFragment.kt` + `res/layout/fragment_player_overlay.xml` + `res/values/ids_player_overlay.xml`（`pm_player_overlay_container`）统一承载 `ClassicPlayerFragment` / `AppleMusicPlayerFragment`，支持内嵌全屏覆盖层（`embedded = true`）与独立宿主（`embedded = false`）双模式；`PlayerActivity` 瘦身为薄壳，保留通知栏、NFC、深链等外部入口。
+- `BaseActivity` 在 `android.R.id.content` 层按 `elevation = 64dp` 常驻热复用挂载全屏覆盖层（`openEmbeddedPlayer` / `isEmbeddedPlayerOpen` / `onEmbeddedPlayerCollapsed` / `onEmbeddedPlayerDismissed`）：宿主页保持 `1.0` 静止无压暗无涂黑，收起仅隐藏容器、暂停渲染与停帧并禁用返回回调，二次打开复用热视图树；同时按 `resolveDefaultEmbeddedPlayerAnchor()` 对接 `MiniPlayerCardView` 与 `PmFloatingBottomNavView` 封面圆岛。
+- `PlayerJellySpringMath`、`PlayerMorphInertia`、`PlayerMorphModels`、`PlayerInteractiveMorphGesture` 与 `PlayerJellyTransitionController` 采用单组件双布局连续形变：形变期间由 `overlayRoot` 独占可见性（真实迷你条 `View.INVISIBLE` 暂停旋转、`morphContainer.alpha` 恒为 `1f`，终点同帧交还显示权）；封面中心基于不旋转的 `miniPlayerVinylHost` 测量且仅旋转内部 `coverImage`；高度比 `r = H / h` 驱动自适应单行收拢系数 `d`（`3.6h → 1.4h` 排成单行锚定 `cardTop`，`1.4h → 1.0h` 锁定内部行仅收底边并叠加 `0..0.10h` 速度拖尾）；单一主歌名与行内歌手后缀 `playerMorphInlineTitleRow` 全程可见，按混合背景亮度保持可读对比并使用 GPU `clipBounds` 零抖动避让右侧控件；`EXPAND_SPRING = (145, 0.90)` 从实际按压缩放顺滑抬起，实底迷你模式下播放器背景保持 `1.0` 不透明（仅玻璃/水波尾段让出透明度）；`HomeMiniPlayerBinder` 按压反馈关闭透明度写入防止竞争。
+- 在覆盖层内触发歌曲下载依赖宿主继承 `BaseDownloadActivity`（`DownloadManagementActivity`、`FavoritePlaylistsActivity` 已升级），`PlayerOverlayFragment` 通过公开方法 `startSongsDownloadFlow` 调起下载流程。

@@ -73,6 +73,13 @@ function resolveDiagnosticEventName(event: AppLogInput["event"], level: ClientLo
   return event;
 }
 
+/** 读取音源业务校验失败时挂在 Error 上的脱敏响应正文（非枚举属性，不随 IPC 传播）。 */
+function errorResponseBody(error: unknown): string | undefined {
+  if (!error || typeof error !== "object") return undefined;
+  const value = (error as { responseBody?: unknown }).responseBody;
+  return typeof value === "string" && value ? value : undefined;
+}
+
 /**
  * 统一程序日志入口（由主进程完全接管）：
  * 1. 所有程序日志均以单行 NDJSON 写入本地 .log 文件（不含业务网络请求日志）；
@@ -88,6 +95,7 @@ export function recordAppLog(input: AppLogInput): AppFileLogEntry | null {
     1024,
   );
   const safeContext = sanitizeContextRecord(input.context);
+  const responseBody = errorResponseBody(input.error);
   const topFrame = serialized?.frames?.[0] ?? "";
   const stormKey = `${input.process}|${input.event}|${input.ipcChannel ?? input.ipcMethod ?? ""}|${safeMessage.slice(0, 120)}|${topFrame.slice(0, 120)}`;
   if (input.level !== "INFO" && shouldSuppressStorm(stormKey)) {
@@ -119,6 +127,7 @@ export function recordAppLog(input: AppLogInput): AppFileLogEntry | null {
     ...(typeof input.lineno === "number" && Number.isFinite(input.lineno) ? { lineno: input.lineno } : {}),
     ...(typeof input.colno === "number" && Number.isFinite(input.colno) ? { colno: input.colno } : {}),
     ...(safeContext ? { context: safeContext } : {}),
+    ...(responseBody ? { responseBody } : {}),
   };
 
   writeAppLogFileEntry(fileEntry);
@@ -143,6 +152,7 @@ export function recordAppLog(input: AppLogInput): AppFileLogEntry | null {
         lineno: fileEntry.lineno,
         colno: fileEntry.colno,
         context: safeContext,
+        responseBody,
       },
     });
   }

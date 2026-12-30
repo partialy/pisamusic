@@ -8,6 +8,7 @@ import { fetchAdminWebsiteDownloadRecords, fetchAdminWebsiteVisitRecords } from 
 import { useAdminWorkspaceStore } from "../../hooks/useAdminWorkspaceStore";
 import { useAdminLayout } from "../../layouts/AdminLayoutContext";
 import type { AdminWebsiteDownloadListItem, AdminWebsiteVisitListItem, WebsiteRecordType } from "../../types/config";
+import { RELEASE_PLATFORM_LABELS, RELEASE_PLATFORM_TAG_COLORS } from "../../utils/releaseFormHelpers";
 import { formatTimestamp } from "../../utils/date";
 import WebsiteRecordDetailDrawer from "../modals/WebsiteRecordDetailDrawer";
 
@@ -193,9 +194,9 @@ export default function WebsiteRecordsTab({ themeColor }: { themeColor: string }
       key: "platform",
       width: 100,
       align: "center",
-      render: (platform: string) => (
-        <Tag color={platform === "desktop" ? "blue" : "green"}>
-          {platform === "desktop" ? "PC" : "Android"}
+      render: (platform: AdminWebsiteDownloadListItem["platform"]) => (
+        <Tag color={RELEASE_PLATFORM_TAG_COLORS[platform]}>
+          {RELEASE_PLATFORM_LABELS[platform]}
         </Tag>
       ),
     },

@@ -1,5 +1,6 @@
 import type { DbTransaction } from "../core/types";
 import { getAppDb } from "../appDb";
+import { RELEASE_PLATFORMS, isReleasePlatform } from "../../config/releasePlatforms";
 import {
   mapFileRecord,
   releaseFileFromRecord,
@@ -71,7 +72,7 @@ const SELECT_HISTORY_JOINED_COLUMNS = `
 `;
 
 function mapJoinedRow(row: UpdateHistoryJoinedRow): UpdateHistoryQueryItem {
-  const platform: ReleasePlatform = row.platform === "desktop" ? "desktop" : "android";
+  const platform: ReleasePlatform = isReleasePlatform(row.platform) ? row.platform : "android";
   const releaseFile: ReleaseFileInfo | null =
     row.file_id && row.provider && row.bucket && row.object_key && row.file_name && row.mime_type
       ? releaseFileFromRecord(
@@ -174,7 +175,7 @@ export async function readLatestHistoryIdsByPlatform(
   db: DbTransaction = getAppDb(),
 ): Promise<Partial<Record<ReleasePlatform, string>>> {
   const result: Partial<Record<ReleasePlatform, string>> = {};
-  for (const platform of ["android", "desktop"] as const) {
+  for (const platform of RELEASE_PLATFORMS) {
     const row = (await db.queryOne(
       `SELECT h.id
        FROM update_history h

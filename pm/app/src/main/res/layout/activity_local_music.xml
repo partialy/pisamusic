@@ -4,7 +4,9 @@
     android:id="@+id/localMusicRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/pm_local_music_canvas">
+    android:background="@color/pm_local_music_canvas"
+    android:clickable="true"
+    android:focusable="true">
 
     <!-- 主层：本地 / 云盘 Tab + 二级 Tab + Pager -->
     <FrameLayout

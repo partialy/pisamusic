@@ -10,7 +10,7 @@ import { MYSQL_TABLES, MYSQL_TABLES_V51, MYSQL_TABLES_V50, MYSQL_TABLES_V27, MYS
 import { MYSQL_ARCHIVE_TABLES } from "./mysql/archives";
 import { MYSQL_TABLES_V52, MYSQL_TABLES_V53, MYSQL_TABLES_V54 } from "./mysql/tables";
 
-export const SCHEMA_VERSION = 55;
+export const SCHEMA_VERSION = 56;
 export const schemaFingerprintV51 = createHash("sha256").update(JSON.stringify({ tables: MYSQL_TABLES_V51, archives: MYSQL_ARCHIVE_TABLES, dataRevision: "v51-notification-action-state" })).digest("hex");
 export const schemaFingerprintV49 = createHash("sha256").update(JSON.stringify({ tables: MYSQL_TABLES_V49, archives: MYSQL_ARCHIVE_TABLES, dataRevision: "v49-notification-center" })).digest("hex");
 export const schemaFingerprintV48 = createHash("sha256").update(JSON.stringify({ tables: MYSQL_TABLES_V47, archives: MYSQL_ARCHIVE_TABLES, dataRevision: "v48-pmdoc-v1" })).digest("hex");
@@ -77,4 +77,5 @@ export const schemaFingerprintV16 = createHash("sha256").update(JSON.stringify({
 export const schemaFingerprintV52 = createHash("sha256").update(JSON.stringify({tables: MYSQL_TABLES_V52, archives: MYSQL_ARCHIVE_TABLES,dataRevision:"v52-lyric-fonts"})).digest("hex");
 export const schemaFingerprintV53 = createHash("sha256").update(JSON.stringify({tables: MYSQL_TABLES_V53, archives: MYSQL_ARCHIVE_TABLES,dataRevision:"v53-lyric-font-submissions"})).digest("hex");
 export const schemaFingerprintV54 = createHash("sha256").update(JSON.stringify({tables: MYSQL_TABLES_V54, archives: MYSQL_ARCHIVE_TABLES,dataRevision:"v54-update-presentation"})).digest("hex");
-export const schemaFingerprint = createHash("sha256").update(JSON.stringify({tables: MYSQL_TABLES, archives: MYSQL_ARCHIVE_TABLES,dataRevision:"v55-update-button-style"})).digest("hex");
+export const schemaFingerprintV55 = createHash("sha256").update(JSON.stringify({tables: MYSQL_TABLES, archives: MYSQL_ARCHIVE_TABLES,dataRevision:"v55-update-button-style"})).digest("hex");
+export const schemaFingerprint = createHash("sha256").update(JSON.stringify({tables: MYSQL_TABLES, archives: MYSQL_ARCHIVE_TABLES,dataRevision:"v56-website-download-platforms"})).digest("hex");

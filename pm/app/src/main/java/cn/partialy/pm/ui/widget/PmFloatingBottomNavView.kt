@@ -1057,6 +1057,12 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
         invalidateActiveDroplet()
     }
 
+    fun setBackdropRecordingPaused(paused: Boolean) {
+        singleGlassView.setBackdropRecordingPaused(paused)
+        dualNavGlassView.setBackdropRecordingPaused(paused)
+        dualOrbGlassView.setBackdropRecordingPaused(paused)
+    }
+
     fun updateCoverArtwork(data: Any?, keepPrevious: Boolean) {
         listOf(singleCoverImage, dualCoverImage).forEach { image ->
             val previous = image.drawable.takeIf { keepPrevious }
@@ -2190,6 +2196,20 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
                 canvas.drawRoundRect(rect, radius, radius, paint)
             }
         }
+    }
+
+    /** 返回当前悬浮底栏中用作播放器共享元素转场起点的封面圆岛视图。 */
+    fun resolvePlayerAnchorView(): View? = when {
+        dualRow.isVisible && dualOrbCard.isShown -> dualOrbCard
+        singleRow.isVisible && singleCoverBtn.isShown -> singleCoverBtn
+        else -> null
+    }
+
+    /** 返回当前悬浮底栏中实际展示专辑封面的 ImageView。 */
+    fun resolvePlayerCoverView(): ImageView? = when {
+        dualRow.isVisible && dualCoverImage.isShown -> dualCoverImage
+        singleRow.isVisible && singleCoverImage.isShown -> singleCoverImage
+        else -> null
     }
 
     companion object {

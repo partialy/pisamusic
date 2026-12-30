@@ -23,5 +23,10 @@ class PlayerCoverCandidatesTest {
         assertEquals(listOf(song.coverUrl), SongCoverUrl.getPlayerCoverCandidates(song))
         val art = byteArrayOf(1, 2, 3)
         assertSame(art, SongCoverUrl.getPlayerCoverCandidates(song.copy(type = SongType.LOCAL, embeddedCoverArt = art)).single())
+        val localWithoutBytes = SongInfo("/storage/emulated/0/Music/demo.flac", SongType.LOCAL, "歌名", "歌手", "")
+        val candidates = SongCoverUrl.getPlayerCoverCandidates(localWithoutBytes)
+        assertEquals(1, candidates.size)
+        assertTrue(SongCoverUrl.isLocalCoverUrl(candidates.single().toString()))
+        assertEquals(localWithoutBytes.id, SongCoverUrl.parseLocalCoverReference(candidates.single().toString()))
     }
 }

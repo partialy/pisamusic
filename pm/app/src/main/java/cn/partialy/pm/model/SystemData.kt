@@ -177,8 +177,8 @@ data class BootstrapKuwoRoutes(
 )
 
 data class GatewaySignConfig(
-    val secret: String = "partialypartialypartialypartialy",
-    val `as`: String = "yixivip",
+    val secret: String = "",
+    val `as`: String = "",
 )
 
 data class CheckUpdateResponse(

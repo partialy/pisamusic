@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { getAppDb } from "./appDb";
 import type { DbTransaction } from "./core/types";
 import { toShanghaiDay } from "../utils/analyticsDate";
+import type { ReleasePlatform } from "../config/releasePlatforms";
 
 export type SiteVisitInput = {
   visitorId: string;
@@ -26,7 +27,7 @@ export type DeviceDailyActivityInput = {
 
 export type DownloadRecordInput = {
   domain?: string;
-  platform: "android" | "desktop";
+  platform: ReleasePlatform;
   version: string;
   fileRecordId: string | null;
   ipAddress: string;

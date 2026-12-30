@@ -12,7 +12,9 @@ import androidx.core.view.updatePadding
 import androidx.core.widget.doAfterTextChanged
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.LayoutPmBatchSelectionBinding
+import cn.partialy.pm.ui.insets.PmImeActions
 import cn.partialy.pm.ui.insets.PmImeAnimationStrategy
+import cn.partialy.pm.ui.insets.PmImeBindingHandle
 import cn.partialy.pm.ui.insets.PmImePaddingMode
 import cn.partialy.pm.ui.insets.PmImeTarget
 import cn.partialy.pm.ui.insets.PmImeWindowMode
@@ -31,7 +33,7 @@ import kotlinx.coroutines.launch
 
 /**
  * 统一多选 / 批量管理页面骨架控制器（范式二：淡蓝白顶底 + 固定透明顶栏/搜索区 + 顶部羽化列表 + 底部 3 键栏）。
- * 非侵入组合设计，宿主 Activity 可自由继承 BaseActivity 或 BaseDownloadActivity。
+ * Activity 和 Fragment 共用搜索、选择与底部操作栏。
  */
 class PmBatchSelectionController(
     val binding: LayoutPmBatchSelectionBinding,
@@ -41,6 +43,7 @@ class PmBatchSelectionController(
     private val baseBottomBarPaddingBottom = binding.bottomActionSurface.paddingBottom
     private var operationsPopup: PmAnchoredPopupHandle? = null
     private var searchDebounceJob: Job? = null
+    private var imeBinding: PmImeBindingHandle? = null
     private var suppressSearchCallback = false
     private var lastSelectedCount = 0
 
@@ -64,14 +67,19 @@ class PmBatchSelectionController(
         binding.titleTextView.text = title
     }
 
-    fun attachSystemBars(activity: ComponentActivity) {
+    fun applyWindowAppearance(activity: ComponentActivity) {
         val isNight = (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
         activity.enableEdgeToEdgeSystemBars(
             lightStatusBarIcons = !isNight,
             lightNavigationBarIcons = !isNight,
         )
-        binding.batchRoot.bindImeInsets(
+    }
+
+    fun attachSystemBars(activity: ComponentActivity, applyAppearance: Boolean = true) {
+        if (applyAppearance) applyWindowAppearance(activity)
+        imeBinding?.dispose()
+        imeBinding = binding.batchRoot.bindImeInsets(
             windowMode = PmImeWindowMode.ROOT_IME_PADDING,
             paddingMode = PmImePaddingMode.EXTRA_OVER_NAV,
             strategy = PmImeAnimationStrategy.TRANSLATE_DEFERRED,
@@ -81,6 +89,13 @@ class PmBatchSelectionController(
                 binding.bottomActionSurface.updatePadding(bottom = baseBottomBarPaddingBottom + insets.bottom)
             },
         )
+    }
+
+    fun closeKeyboardIfOpen(): Boolean {
+        val input = binding.searchInput
+        if (!input.hasFocus() || imeBinding?.currentState?.imeVisible != true) return false
+        PmImeActions.hide(input, clearFocus = true)
+        return true
     }
 
     fun onResume() {
@@ -303,6 +318,8 @@ class PmBatchSelectionController(
     }
 
     fun dispose() {
+        imeBinding?.dispose()
+        imeBinding = null
         searchDebounceJob?.cancel()
         searchDebounceJob = null
         operationsPopup?.dismissImmediate()

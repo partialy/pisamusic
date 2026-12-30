@@ -92,10 +92,11 @@
     return "";
   }
 
-  function buildDownloadUrl(platform) {
+  function buildDownloadUrl(platform, { backup = false } = {}) {
     const apiBase = resolveApiBase();
     const rawEndpoint = apiUrl(`/api/config/download/${platform}`);
     const target = new URL(rawEndpoint, window.location.origin);
+    if (backup) target.searchParams.set("route", "backup");
     const params = new URLSearchParams(window.location.search);
 
     if (params.has("code")) {

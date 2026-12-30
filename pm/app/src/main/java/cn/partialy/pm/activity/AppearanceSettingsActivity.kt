@@ -6,6 +6,7 @@ import android.os.Build
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
+import cn.partialy.pm.ui.adaptive.PmScreenOrientationController
 import cn.partialy.pm.ui.dialog.BottomNavStyleSettingsBottomSheet
 import cn.partialy.pm.ui.dialog.SettingsOption
 import cn.partialy.pm.ui.dialog.showSettingsOptionPicker
@@ -22,16 +23,41 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
     override val settingsPageTitle: CharSequence by lazy { getString(R.string.settings_appearance_title) }
 
     override fun createSettingsSections(): List<SubSettingsSection> {
+        val localModePriorityEnabled = SettingsPrefs.isLocalModePriorityEnabled(this)
+        val screenOrientationMode = SettingsPrefs.getScreenOrientationMode(this)
         val edgeFeatherEnabled = SettingsPrefs.isHeaderEdgeFeatherEnabled(this)
         val splashColorScheme = SettingsPrefs.getSplashColorScheme(this)
         val bottomNavStyle = SettingsPrefs.getBottomNavStyle(this)
         val landscapeNavPosition = SettingsPrefs.getLandscapeNavPosition(this)
         val bottomNavEffect = SettingsPrefs.getBottomNavEffect(this)
-        val liquidSensorAvailable = (bottomNavStyle.isFloating || landscapeNavPosition == SettingsPrefs.LandscapeNavPosition.Left) &&
+        val miniFollowsBottomNav = SettingsPrefs.getMiniPlayerAppearanceConfig(this).backdropMode.isFollowBottomNav
+        val liquidSensorAvailable = (bottomNavStyle.isFloating ||
+            landscapeNavPosition == SettingsPrefs.LandscapeNavPosition.Left ||
+            miniFollowsBottomNav) &&
             (bottomNavEffect == SettingsPrefs.BottomNavEffect.Frosted ||
                 (bottomNavEffect == SettingsPrefs.BottomNavEffect.LiquidGlass &&
                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU))
         val items = buildList {
+            add(
+                SubSettingsItem.Switch(
+                    id = ITEM_LOCAL_MODE_PRIORITY,
+                    title = getString(R.string.settings_appearance_local_mode_priority_title),
+                    summary = getString(R.string.settings_appearance_local_mode_priority_summary),
+                    checked = localModePriorityEnabled,
+                    iconRes = R.drawable.ic_local_music_folder,
+                    iconTone = SettingsTone.EMERALD,
+                ),
+            )
+            add(
+                SubSettingsItem.Option(
+                    id = ITEM_SCREEN_ORIENTATION,
+                    title = getString(R.string.settings_appearance_screen_orientation_title),
+                    value = screenOrientationLabel(screenOrientationMode),
+                    iconRes = R.drawable.ic_rotate_screen_24,
+                    iconTone = SettingsTone.SKY,
+                    accentValue = true,
+                ),
+            )
             add(
                 SubSettingsItem.Option(
                     id = "theme_mode",
@@ -163,6 +189,7 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
 
     override fun onSettingsItemClick(item: SubSettingsItem) {
         when (item.id) {
+            ITEM_SCREEN_ORIENTATION -> showScreenOrientationPicker()
             "theme_mode" -> showThemePicker()
             ITEM_BOTTOM_NAV_STYLE -> showBottomNavStyleSettings()
             ITEM_LANDSCAPE_NAV_POSITION -> showLandscapeNavPositionPicker()
@@ -173,6 +200,10 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
 
     override fun onSettingsSwitchChanged(item: SubSettingsItem.Switch, checked: Boolean) {
         when (item.id) {
+            ITEM_LOCAL_MODE_PRIORITY -> {
+                SettingsPrefs.setLocalModePriorityEnabled(this, checked)
+                refreshSettings()
+            }
             ITEM_IMMERSIVE_FULLSCREEN -> {
                 SettingsPrefs.setLandscapeImmersiveFullscreenEnabled(this, checked)
                 syncLandscapeImmersiveFullscreen()
@@ -196,6 +227,51 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
     override fun onSettingsStepperChanged(item: SubSettingsItem.Stepper, value: Int) {
         if (item.id == ITEM_FEATHER_HEIGHT) {
             SettingsPrefs.setHeaderFeatherHeightDp(this, value)
+        }
+    }
+
+    private fun screenOrientationLabel(mode: SettingsPrefs.ScreenOrientationMode): String = when (mode) {
+        SettingsPrefs.ScreenOrientationMode.Auto -> getString(R.string.settings_appearance_screen_orientation_auto)
+        SettingsPrefs.ScreenOrientationMode.Landscape -> getString(R.string.settings_appearance_screen_orientation_landscape)
+        SettingsPrefs.ScreenOrientationMode.Portrait -> getString(R.string.settings_appearance_screen_orientation_portrait)
+    }
+
+    private fun showScreenOrientationPicker() {
+        lifecycleScope.launch {
+            val modes = listOf(
+                SettingsPrefs.ScreenOrientationMode.Auto,
+                SettingsPrefs.ScreenOrientationMode.Landscape,
+                SettingsPrefs.ScreenOrientationMode.Portrait,
+            )
+            val current = SettingsPrefs.getScreenOrientationMode(this@AppearanceSettingsActivity)
+            val picked = showSettingsOptionPicker(
+                context = this@AppearanceSettingsActivity,
+                title = getString(R.string.settings_appearance_screen_orientation_title),
+                options = modes.map { mode ->
+                    SettingsOption(
+                        id = mode.name,
+                        label = screenOrientationLabel(mode),
+                        summary = when (mode) {
+                            SettingsPrefs.ScreenOrientationMode.Auto ->
+                                getString(R.string.settings_appearance_screen_orientation_auto_summary)
+                            SettingsPrefs.ScreenOrientationMode.Landscape ->
+                                getString(R.string.settings_appearance_screen_orientation_landscape_summary)
+                            SettingsPrefs.ScreenOrientationMode.Portrait ->
+                                getString(R.string.settings_appearance_screen_orientation_portrait_summary)
+                        },
+                        badge = if (mode == SettingsPrefs.ScreenOrientationMode.Auto) {
+                            getString(R.string.settings_option_badge_default)
+                        } else {
+                            null
+                        },
+                    )
+                },
+                selectedIndex = modes.indexOf(current).coerceAtLeast(0),
+            ) ?: return@launch
+            val next = modes.firstOrNull { it.name == picked.id } ?: return@launch
+            SettingsPrefs.setScreenOrientationMode(this@AppearanceSettingsActivity, next)
+            PmScreenOrientationController.applyToAll(next)
+            refreshSettings()
         }
     }
 
@@ -358,6 +434,8 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
     }
 
     companion object {
+        private const val ITEM_LOCAL_MODE_PRIORITY = "local_mode_priority"
+        private const val ITEM_SCREEN_ORIENTATION = "screen_orientation"
         private const val ITEM_BOTTOM_NAV_STYLE = "bottom_nav_style"
         private const val ITEM_LANDSCAPE_NAV_POSITION = "landscape_nav_position"
         private const val ITEM_IMMERSIVE_FULLSCREEN = "landscape_immersive_fullscreen"

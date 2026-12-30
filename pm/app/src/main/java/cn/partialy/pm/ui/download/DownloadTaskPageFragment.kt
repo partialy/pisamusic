@@ -5,25 +5,37 @@ import android.view.View
 import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
-import androidx.fragment.app.activityViewModels
+import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
-import cn.partialy.pm.activity.DownloadManagementActivity
 import cn.partialy.pm.databinding.FragmentDownloadTaskPageBinding
 import cn.partialy.pm.download.task.DownloadTask
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.player.MusicController
 import cn.partialy.pm.ui.widget.PmStateKind
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
+/**
+ * 下载管理子页列表与宿主 [DownloadManagementFragment] 之间的契约。
+ */
+internal interface DownloadTaskPageHost {
+    val musicController: MusicController
+    val listBottomPaddingFlow: StateFlow<Int>
+    fun dismissAnchoredMenus()
+    fun onDownloadTaskClick(anchor: View, id: String)
+    fun onDownloadTaskTrailingClick(anchor: View, id: String)
+}
+
 class DownloadTaskPageFragment : Fragment(R.layout.fragment_download_task_page) {
-    private val model: DownloadManagementViewModel by activityViewModels()
+    private val model: DownloadManagementViewModel by viewModels({ requireParentFragment() })
     private var binding: FragmentDownloadTaskPageBinding? = null
     private var taskAdapter: DownloadTaskAdapter? = null
     private val page get() = requireArguments().getInt("page")
@@ -46,7 +58,7 @@ class DownloadTaskPageFragment : Fragment(R.layout.fragment_download_task_page) 
 
         override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
             if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
-                (activity as? DownloadManagementActivity)?.dismissAnchoredMenus()
+                (parentFragment as? DownloadTaskPageHost)?.dismissAnchoredMenus()
             }
         }
     }
@@ -54,7 +66,7 @@ class DownloadTaskPageFragment : Fragment(R.layout.fragment_download_task_page) 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val views = FragmentDownloadTaskPageBinding.bind(view)
         binding = views
-        val host = requireActivity() as DownloadManagementActivity
+        val host = requireParentFragment() as DownloadTaskPageHost
         val adapter = DownloadTaskAdapter(
             scope = viewLifecycleOwner.lifecycleScope,
             onTaskClick = { anchor, task ->

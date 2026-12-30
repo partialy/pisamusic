@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { getMusicServiceBaseUrl, normalizeMusicServiceBaseUrl } from "../../src/musicQuality/musicSourceRuntime";
-import { decrypt } from "../system/encryption";
+import { decryptLegacyGateway } from "../system/encryption";
 import { signGatewayUrl } from "../system/gatewaySigner";
 import { getCachedBootstrapSync, getGatewaySignConfigCached } from "../system/systemClient";
 
@@ -195,7 +195,7 @@ function decodeGatewayJson(res: Response, rawText: string, stage: string): Recor
         throw new ProxyLoginTransportError(stage, "加密响应缺少解密头");
       }
       try {
-        const inner = JSON.parse(decrypt(respKey, obj.encData));
+        const inner = JSON.parse(decryptLegacyGateway(respKey, obj.encData));
         return inner && typeof inner === "object" && !Array.isArray(inner)
           ? (inner as Record<string, unknown>)
           : {};

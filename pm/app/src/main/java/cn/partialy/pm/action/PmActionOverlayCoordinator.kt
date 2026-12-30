@@ -65,6 +65,9 @@ internal object PmActionOverlayCoordinator {
         }
     }
 
+    fun shouldDismissHostSheetAfterAction(binding: PmActionBinding?): Boolean =
+        shouldConfirmAnnouncementAfterAction(binding)
+
     class HostController(
         private val activity: Activity,
         private val dialog: BottomSheetDialog,

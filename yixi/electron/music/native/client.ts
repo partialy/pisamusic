@@ -2,7 +2,8 @@ import { kgSign,kgMid,kgParamsKey,kgCloudKey,kgCloudEncrypt,kgCloudDecrypt,kgClo
 import { createHash, randomUUID } from "node:crypto";
 import { nativePersonalAccount, requireNativeAccountCurrent } from "./personalAccounts";
 import { registerKgAccountBinding } from "../../conceptVip/auth/deviceRegistration";
-import { diagnosticFetch } from "../../clientLogs/diagnosticFetch";
+import { diagnosticFetch, MAX_RAW_READ_BYTES } from "../../clientLogs/diagnosticFetch";
+import { boundedResponseBody } from "../../clientLogs/httpFailure";
 import { createReadStream } from "node:fs";
 import { open,stat } from "node:fs/promises";
 import { basename,extname } from "node:path";
@@ -13,6 +14,28 @@ let mid=kgMid(device);
 export function configureNativeDevice(id:string){if(/^[a-f0-9]{32}$/.test(id)){device=id;mid=kgMid(id);}}
 export function parseNativeCookie(cookie:string){return Object.fromEntries(cookie.split(/[;\r\n]+/).map(v=>v.trim()).filter(v=>v.indexOf("=")>0).map(v=>[v.slice(0,v.indexOf("=")),v.slice(v.indexOf("=")+1)]));}
 const apiError=(message:string,status?:number,httpStatus:number|null=null)=>Object.assign(new Error(message),{status,httpStatus});
+const RAW_RESPONSE_SNAPSHOT=Symbol("nativeRawResponse");
+type RawResponseSnapshot={text:string;truncated:boolean;url:string;method:string;status:number};
+function attachRawSnapshot(value:any,snapshot:RawResponseSnapshot):any{
+ if(value&&typeof value==="object"){
+  try{Object.defineProperty(value,RAW_RESPONSE_SNAPSHOT,{value:snapshot,enumerable:false,configurable:true});}catch{}
+ }
+ return value;
+}
+function readRawSnapshot(value:any):RawResponseSnapshot|undefined{
+ return value&&typeof value==="object"?value[RAW_RESPONSE_SNAPSHOT]:undefined;
+}
+/** HTTP 200 但业务结构/业务码校验失败：将脱敏且限长的响应正文挂在 Error 上供诊断事件收录。 */
+function apiResponseError(message:string,response:any,status?:number,httpStatus:number|null=null):Error{
+ const error=apiError(message,status,httpStatus);
+ const snapshot=readRawSnapshot(response);
+ if(snapshot){
+  try{
+   Object.defineProperty(error,"responseBody",{value:boundedResponseBody(snapshot.text,snapshot.truncated),enumerable:false,configurable:true});
+  }catch{}
+ }
+ return error;
+}
 async function response(url:URL,options:RequestInit={},timeout=12000,binary=false){
  if(url.protocol!=="https:"||url.username||url.password)throw apiError("不安全的音源地址");
  try{
@@ -38,8 +61,11 @@ async function json(url:URL,options:RequestInit={},privateRead=false):Promise<an
  }
  const r=await response(url,options);
  const raw=await r.text();
- try {return JSON.parse(raw);}
+ let parsed:any;
+ try {parsed=JSON.parse(raw);}
  catch {throw apiError("音源响应无效");}
+ const truncated=Buffer.byteLength(raw,"utf8")>MAX_RAW_READ_BYTES;
+ return attachRawSnapshot(parsed,{text:truncated?raw.slice(0,MAX_RAW_READ_BYTES):raw,truncated,url:url.toString(),method:options.method??"GET",status:r.status});
 }
 
 function kgSession(cookie:string){const c=parseNativeCookie(cookie);return {token:c.token||"",userid:c.userid||"0",dfid:c.dfid||"-",mid:c.KUGOU_API_MID||c.mid||mid,uuid:c.KUGOU_API_GUID||c.uuid||device};}
@@ -90,8 +116,8 @@ async function wy(uri:string,data:Record<string,unknown>,cookie:string|null|unde
  const result=await json(new URL((mode==="weapi"?"https://music.163.com/weapi/":"https://interfacepc.music.163.com/eapi/")+uri.slice(5)),{method:"POST",body:new URLSearchParams(payload),headers:{"Content-Type":"application/x-www-form-urlencoded",Referer:"https://music.163.com/","User-Agent":"Mozilla/5.0",Cookie:Object.entries(h).map(([k,v])=>encodeURIComponent(k)+"="+encodeURIComponent(String(v))).join("; ")}},privateRead||Boolean(effectiveCookie));
  if(session)requireNativeAccountCurrent(session);return result;
 }
-function kgOk(r:any){if(r?.status!==1||r?.error_code!==0)throw apiError("酷狗请求失败（"+String(r?.error_code??"未知")+")");return r;}
-function wyOk(r:any){if(r?.code!==200)throw apiError("网易云请求失败（"+String(r?.code??"未知")+")");return r;}
+function kgOk(r:any){if(r?.status!==1||r?.error_code!==0)throw apiResponseError("酷狗请求失败（"+String(r?.error_code??"未知")+")",r);return r;}
+function wyOk(r:any){if(r?.code!==200)throw apiResponseError("网易云请求失败（"+String(r?.code??"未知")+")",r);return r;}
 export type KgHotSearchResponse = {status: 1; errcode: 0; data: {timestamp: number; list: {name: string; keywords: {keyword: string; reason: string}[]}[]}};
 export function parseKgHotSearch(raw: any): KgHotSearchResponse {
  const code=raw?.errcode ?? raw?.error_code;
@@ -151,54 +177,54 @@ export async function nativePlaylistSearch(source:Source,keyword:string,page:num
 export async function nativePlaylistCategories(source:Source){
  if(source==="kg"){
   const r=kgOk(await kg("/pubsongs/v1/get_tags_by_type",{},"","gateway.kugou.com",undefined,JSON.stringify({tag_type:"collection",tag_id:0,source:3})));
-  if(!Array.isArray(r.data))throw apiError("酷狗歌单分类响应异常");
+  if(!Array.isArray(r.data))throw apiResponseError("酷狗歌单分类响应异常",r);
   return r;
  }
  const r=wyOk(await wy("/api/playlist/catalogue",{}));
- if(!Array.isArray(r.sub))throw apiError("网易歌单分类响应异常");
+ if(!Array.isArray(r.sub))throw apiResponseError("网易歌单分类响应异常",r);
  return r;
 }
 export async function nativePublicPlaylistDetail(source:Source,id:string){
  if(source==="kg"){
   const r=kgOk(await kg("/v3/get_list_info",{},"","gateway.kugou.com","pubsongs.kugou.com",JSON.stringify({data:[{global_collection_id:id}],userid:0,token:""})));
-  const row=r.data?.[0];if(r.data?.length!==1||String(row?.global_collection_id)!==id||row.is_pri!==0||row.is_publish!==1||row.is_drop!==0)throw apiError("歌单身份或公开性未确认");return r;
+  const row=r.data?.[0];if(r.data?.length!==1||String(row?.global_collection_id)!==id||row.is_pri!==0||row.is_publish!==1||row.is_drop!==0)throw apiResponseError("歌单身份或公开性未确认",r);return r;
  }
  const r=wyOk(await wy("/api/v6/playlist/detail",{id,n:100000,s:3},null));
- const row=r.playlist;if(String(row?.id)!==id||row.privacy!==0||row.cloudTrackCount!==0)throw apiError("歌单身份或公开性未确认");return r;
+ const row=r.playlist;if(String(row?.id)!==id||row.privacy!==0||row.cloudTrackCount!==0)throw apiResponseError("歌单身份或公开性未确认",r);return r;
 }
 export async function nativePublicPlaylistTracks(source:Source,id:string,offset:number,size:number,verifiedProof?:any){
  if(!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(size)||size<=0||size>200)throw apiError("无效歌单分页");
  const proof=verifiedProof ?? await nativePublicPlaylistDetail(source,id);
  if(source==="kg"){
   const row=proof?.data?.[0];
-  if(proof?.data?.length!==1||String(row?.global_collection_id)!==id||row.is_pri!==0||row.is_publish!==1||row.is_drop!==0)throw apiError("歌单身份或公开性未确认");
+  if(proof?.data?.length!==1||String(row?.global_collection_id)!==id||row.is_pri!==0||row.is_publish!==1||row.is_drop!==0)throw apiResponseError("歌单身份或公开性未确认",proof);
   const r=kgOk(await kg("/pubsongs/v2/get_other_list_file_nofilt",{area_code:1,begin_idx:offset,plat:1,type:1,mode:1,personal_switch:1,pagesize:size,global_collection_id:id}));
   const d=r.data,rows=d?.songs??d?.info,info=d?.list_info;
-  if(d?.begin_idx!==offset||!Array.isArray(rows)||rows.length>size)throw apiError("歌单分页位置异常");
-  if(info?.global_collection_id&&(String(info.global_collection_id)!==id||info.is_pri!==0||info.is_publish!==1||info.is_drop!==0))throw apiError("歌单身份或公开性变化");
+  if(d?.begin_idx!==offset||!Array.isArray(rows)||rows.length>size)throw apiResponseError("歌单分页位置异常",r);
+  if(info?.global_collection_id&&(String(info.global_collection_id)!==id||info.is_pri!==0||info.is_publish!==1||info.is_drop!==0))throw apiResponseError("歌单身份或公开性变化",r);
   return r;
  }
  const list=proof?.playlist;
- if(String(list?.id)!==id||list.privacy!==0||list.cloudTrackCount!==0)throw apiError("歌单身份或公开性未确认");
+ if(String(list?.id)!==id||list.privacy!==0||list.cloudTrackCount!==0)throw apiResponseError("歌单身份或公开性未确认",proof);
  const ids=list?.trackIds?.map((x:any)=>x?.id);
- if(!Array.isArray(ids)||ids.length!==list.trackCount||ids.some((v:any)=>!Number.isSafeInteger(v)||v<=0))throw apiError("歌单完整曲目ID未确认");
+ if(!Array.isArray(ids)||ids.length!==list.trackCount||ids.some((v:any)=>!Number.isSafeInteger(v)||v<=0))throw apiResponseError("歌单完整曲目ID未确认",proof);
  const expected=ids.slice(offset,offset+size);if(!expected.length)return {code:200,songs:[]};
  const r=wyOk(await wy("/api/v3/song/detail",{c:JSON.stringify(expected.map((id:number)=>({id})))},null,"weapi"));
- if(!Array.isArray(r.songs)||r.songs.length!==expected.length||!r.songs.every((s:any,i:number)=>s?.id===expected[i]))throw apiError("歌单曲目ID或顺序异常");return r;
+ if(!Array.isArray(r.songs)||r.songs.length!==expected.length||!r.songs.every((s:any,i:number)=>s?.id===expected[i]))throw apiResponseError("歌单曲目ID或顺序异常",r);return r;
 }
 export async function nativePublicPlaylistList(source:Source,category:string,page:number,size:number,order="hot"){
  if(source==="kg"){
   const t=String(Math.floor(Date.now()/1000));
   const r=kgOk(await kg("/v2/special_recommend",{},"","gateway.kugou.com","specialrec.service.kugou.com",JSON.stringify({appid:KG_APP_ID,mid,clientver:KG_VERSION,platform:"android",clienttime:t,userid:0,module_id:1,page,pagesize:size,key:kgParamsKey(t),special_recommend:{withtag:1,withsong:1,sort:1,ugc:1,is_selected:0,withrecommend:1,area_code:1,categoryid:Number(category)},req_multi:1,retrun_min:5,return_special_falg:1})));
-  if(!Array.isArray(r.data?.special_list))throw apiError("歌单推荐分页响应未确认");return r;
+  if(!Array.isArray(r.data?.special_list))throw apiResponseError("歌单推荐分页响应未确认",r);return r;
  }
- const r=wyOk(await wy("/api/playlist/list",{cat:category,order,limit:size,offset:(page-1)*size,total:true},"","weapi"));if(!Array.isArray(r.playlists))throw apiError("歌单分类响应异常");return r;
+ const r=wyOk(await wy("/api/playlist/list",{cat:category,order,limit:size,offset:(page-1)*size,total:true},"","weapi"));if(!Array.isArray(r.playlists))throw apiResponseError("歌单分类响应异常",r);return r;
 }
 export async function nativeKgPublicNewSongs(){
- const r=kgOk(await kg("/musicadservice/container/v1/newsong_publish",{},"","gateway.kugou.com",undefined,JSON.stringify({rank_id:21608,userid:0,page:1,pagesize:30,tags:[]})));if(!Array.isArray(r.data))throw apiError("新歌响应异常");return r;
+ const r=kgOk(await kg("/musicadservice/container/v1/newsong_publish",{},"","gateway.kugou.com",undefined,JSON.stringify({rank_id:21608,userid:0,page:1,pagesize:30,tags:[]})));if(!Array.isArray(r.data))throw apiResponseError("新歌响应异常",r);return r;
 }
 export async function nativeWyPublicRecommendations(limit:number,newSongs=false){
- const r=wyOk(await wy(newSongs?"/api/personalized/newsong":"/api/personalized/playlist",newSongs?{type:"recommend",limit,areaId:0}:{limit,total:true,n:1000},"","weapi"));if(!Array.isArray(r.result))throw apiError("推荐响应异常");return r;
+ const r=wyOk(await wy(newSongs?"/api/personalized/newsong":"/api/personalized/playlist",newSongs?{type:"recommend",limit,areaId:0}:{limit,total:true,n:1000},"","weapi"));if(!Array.isArray(r.result))throw apiResponseError("推荐响应异常",r);return r;
 }
 export async function nativeSearchTracks(source:Source,keyword:string,page:number,limit:number){
  return mapNativeSearchTracks(source,await nativeSearchRaw(source,keyword,page,limit));
@@ -212,7 +238,7 @@ export async function nativeKgMixMetadata(id:string){
  const n=Number(id);
  if(!Number.isSafeInteger(n)||n<=0||String(n)!==id)throw apiError("无效混合歌曲ID");
  const r=kgOk(await kg("/kmr/v2/audio",{},"","gateway.kugou.com","openapi.kugou.com",JSON.stringify({data:[{entity_id:n}],fields:"album_info,base,authors.base,audio_info,extra"}),false,KG_PROFILE,238));
- if(!Array.isArray(r.data)||!r.data.some((row:any)=>row?.__status===1&&String(row.base?.album_audio_id)===id))throw apiError("酷狗歌曲元数据ID不一致");
+ if(!Array.isArray(r.data)||!r.data.some((row:any)=>row?.__status===1&&String(row.base?.album_audio_id)===id))throw apiResponseError("酷狗歌曲元数据ID不一致",r);
  return r;
 }
 /** 通过精确 hash 查询 KG 歌曲名，供本地改名/缺失标题时补齐评论 MixSongID。 */

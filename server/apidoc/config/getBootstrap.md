@@ -1,11 +1,13 @@
 # 获取启动配置与服务网关
 
+> **V2 升级说明**：当前及后续版本统一使用 `GET /api/config/v2/bootstrap`（仅允许 `x-pm-enc-ver: 2`，无 V1 兼容）。旧路径 `GET /api/config/bootstrap` 仅在 3.8 旧版更新检查维护期保留，非 V2 请求仅返回不可解析占位端点（`https://music-runtime.invalid/`）与 `updater.desktop`，不泄露真实端点或网关签名。
+
 客户端（Android / PC）启动时拉取的第 1 层基础配置，包含 API 服务网关、第三方音乐接口端点、网关验签密钥及 PC 自动升级策略。
 
 - **请求方法**：`GET`
-- **请求路径**：`/api/config/bootstrap`
+- **请求路径**：`/api/config/v2/bootstrap`（旧版维护期：`/api/config/bootstrap`）
 - **需要鉴权**：否
-- **加密模式**：明文返回
+- **加密模式**：端到端加密 V2（旧路径非 V2 仅返回占位端点与桌面更新配置）
 
 ---
 

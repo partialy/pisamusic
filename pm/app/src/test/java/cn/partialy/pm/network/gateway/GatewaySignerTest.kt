@@ -3,9 +3,14 @@ package cn.partialy.pm.network.gateway
 import java.nio.charset.StandardCharsets
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertEquals
+import org.junit.Rule
 import org.junit.Test
 
 class GatewaySignerTest {
+
+    @get:Rule
+    val gatewayCrypto = JvmGatewayCryptoRule()
+
     @Test
     fun canonicalQuerySortsAndKeepsResponseDecryptFlag() {
         val url = "https://gateway.partialy.cn/kg-service/search" +

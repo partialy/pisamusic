@@ -82,15 +82,19 @@
 
 | 接口名称 | Method | 请求路径 | 鉴权要求 | 接口文档链接 |
 | :--- | :--- | :--- | :--- | :--- |
-| Android 冷启动聚合初始化 | `POST` | `/api/config/startup` | 可选 User Token (加密) | [./config/startup.md](./config/startup.md) |
-| PC 桌面端冷启动聚合初始化 | `POST` | `/api/config/desktop-startup` | 可选 User Token (加密) | [./config/desktopStartup.md](./config/desktopStartup.md) |
-| 获取启动配置与服务网关 | `GET` | `/api/config/bootstrap` | 无 (明文) | [./config/getBootstrap.md](./config/getBootstrap.md) |
+| Android 冷启动聚合初始化 (V2) | `POST` | `/api/config/v2/startup` | 可选 User Token (仅 V2 加密) | [./config/startup.md](./config/startup.md) |
+| PC 桌面端冷启动聚合初始化 (V2) | `POST` | `/api/config/v2/desktop-startup` | 可选 User Token (仅 V2 加密) | [./config/desktopStartup.md](./config/desktopStartup.md) |
+| 获取启动配置与服务网关 (V2) | `GET` | `/api/config/v2/bootstrap` | 无 (仅 V2 加密) | [./config/getBootstrap.md](./config/getBootstrap.md) |
+| 检查 Android 更新 (V2) | `GET` | `/api/config/v2/check-update` | 无 (仅 V2 加密) | [./config/checkUpdate.md](./config/checkUpdate.md) |
+| Android 冷启动聚合初始化 (兼容 3.8 旧版更新检查) | `POST` | `/api/config/startup` | 可选 User Token (V1 仅返回更新骨架) | [./config/startup.md](./config/startup.md) |
+| PC 桌面端冷启动聚合初始化 (兼容 3.8 旧版更新检查) | `POST` | `/api/config/desktop-startup` | 可选 User Token (V1 仅返回更新骨架) | [./config/desktopStartup.md](./config/desktopStartup.md) |
+| 获取启动配置与服务网关 (兼容 3.8 旧版更新检查) | `GET` | `/api/config/bootstrap` | 无 (非 V2 仅返回占位端点与桌面更新配置) | [./config/getBootstrap.md](./config/getBootstrap.md) |
 | 酷我 W 单曲搜索 | GET | `/api/music/v2/kw/song/search` | 系统加密 | [酷我搜索](./music/kuwoSearch.md) |
 | 在线音源播放与下载取链代理 | `GET / POST` | `/api/music/v2/{source}/song/url`、`/api/music/v2/wy/song/url/v1` | 设备凭证、可选 User Token (加密) | [取链代理](./music/playbackProxy.md) |
 | 酷狗概念版按需音质权限查询 | `GET` | `/api/music/v2/kg-lite/song/qualities` | 设备凭证、可选 User Token (加密) | [酷狗概念版协议](./music/playbackProxy.md#酷狗概念版kg-lite独立协议) |
 | 新版下载批次预检 | `POST` | `/api/song-downloads/v2/prepare` | 设备凭证、可选 User Token (加密) | [下载计次](./music/playbackProxy.md#新版下载计次) |
-| 检查 Android 更新 (兼容旧版) | `GET` | `/api/config/check-update` | 无 (明文) | [./config/checkUpdate.md](./config/checkUpdate.md) |
-| 获取双端最新发布信息 | `GET` | `/api/config/releases` | 无 (明文) | [./config/getReleases.md](./config/getReleases.md) |
+| 检查 Android 更新 (兼容 3.8 旧版更新检查) | `GET` | `/api/config/check-update` | 无 (V1 兼容更新检查) | [./config/checkUpdate.md](./config/checkUpdate.md) |
+| 获取各平台最新发布信息及加速能力 | `GET` | `/api/config/releases` | 无 (明文) | [./config/getReleases.md](./config/getReleases.md) |
 | 获取当前版本加速代理直链 | `GET` | `/api/config/releases/backup-download` | 无 (明文) | [./admin/updateDownloadProxy.md](./admin/updateDownloadProxy.md) |
 | 获取 PC 自动更新配置文件 | `GET` | `/api/config/desktop-updates/:platform/:arch/latest.yml` | 无 (明文重定向) | [./config/getDesktopUpdateLatestYml.md](./config/getDesktopUpdateLatestYml.md) |
 | 下载 PC 自动更新资源文件 | `GET` | `/api/config/desktop-updates/:platform/:arch/:fileName` | 无 (明文重定向) | [./config/getDesktopUpdateAsset.md](./config/getDesktopUpdateAsset.md) |
@@ -297,7 +301,7 @@
 | 读取/保存版本下载加速代理配置 | `GET/PUT` | `/api/admin/update-download-proxy` | [./admin/updateDownloadProxy.md](./admin/updateDownloadProxy.md) |
 | 读取后台发布更新历史（分页） | `GET` | `/api/admin/update-history` | [./admin/getUpdateHistory.md](./admin/getUpdateHistory.md) |
 | 导出全部发行历史记录 (JSON/CSV) | `GET` | `/api/admin/update-history/export` | [./admin/exportUpdateHistory.md](./admin/exportUpdateHistory.md) |
-| 发布新版本 (Android/PC) | `POST` | `/api/admin/publish-update` | [./admin/publishUpdate.md](./admin/publishUpdate.md) |
+| 发布各平台新版本 | `POST` | `/api/admin/publish-update` | [./admin/publishUpdate.md](./admin/publishUpdate.md) |
 | 修改已发布的历史版本 | `PUT` | `/api/admin/update-history/:id` | [./admin/updateHistoryItem.md](./admin/updateHistoryItem.md) |
 | 预览历史版本删除影响 | `GET` | `/api/admin/update-history/:id/delete-preview` | [./admin/deleteHistoryPreview.md](./admin/deleteHistoryPreview.md) |
 | 删除历史发布版本及关联文件 | `DELETE` | `/api/admin/update-history/:id` | [./admin/deleteHistory.md](./admin/deleteHistory.md) |
@@ -448,6 +452,7 @@
 | 读取/保存游客播放策略 | `GET/PUT` | `/api/admin/song-playback/policy` | [播放计次](./music/playbackProxy.md#游客播放计次) |
 | 获取下载统计概览与日趋势 | `GET` | `/api/admin/song-downloads/overview` | [./songDownloads/overview.md](./songDownloads/overview.md) |
 | 获取歌曲下载 Top 排行 | `GET` | `/api/admin/song-downloads/top-songs` | [./songDownloads/overview.md](./songDownloads/overview.md) |
+| 获取账号/游客设备下载排行榜 | `GET` | `/api/admin/song-downloads/top-subjects` | [./songDownloads/overview.md](./songDownloads/overview.md) |
 | 分页查询用户/设备下载动态 | `GET` | `/api/admin/song-downloads/records` | [./songDownloads/overview.md](./songDownloads/overview.md) |
 | 读取/保存四档配额与 VIP 档位策略 | `GET/PUT` | `/api/admin/song-downloads/tier-policies` | [./songDownloads/overview.md](./songDownloads/overview.md) |
 | 读取/保存默认下载配额（兼容游客） | `GET/PUT` | `/api/admin/song-downloads/default-quota` | [./songDownloads/overview.md](./songDownloads/overview.md) |

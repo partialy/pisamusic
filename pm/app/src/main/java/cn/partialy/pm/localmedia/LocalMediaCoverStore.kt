@@ -60,9 +60,17 @@ class LocalMediaCoverStore @Inject constructor(@ApplicationContext context: Cont
 
     internal fun write(source: SongType, encoded: ByteArray): String = synchronized(lock) {
         require(source != SongType.LOCAL && encoded.isNotEmpty() && encoded.size <= MAX_SAVED_BYTES)
-        val relative = relativePath(source, encoded)
+        writeRelativeLocked(relativePath(source, encoded), encoded)
+    }
+
+    internal fun writeEmbedded(encoded: ByteArray): String = synchronized(lock) {
+        require(encoded.isNotEmpty() && encoded.size <= MAX_SAVED_BYTES)
+        writeRelativeLocked(embeddedRelativePath(encoded), encoded)
+    }
+
+    private fun writeRelativeLocked(relative: String, encoded: ByteArray): String {
         val dest = File(root, relative)
-        if (read(relative)?.contentEquals(encoded) == true) return@synchronized relative
+        if (read(relative)?.contentEquals(encoded) == true) return relative
         check(dest.parentFile!!.mkdirs() || dest.parentFile!!.isDirectory)
         val tmpDir = File(root, "temp")
         check(tmpDir.mkdirs() || tmpDir.isDirectory)
@@ -71,7 +79,7 @@ class LocalMediaCoverStore @Inject constructor(@ApplicationContext context: Cont
             tmp.outputStream().use { it.write(encoded); it.fd.sync() }
             Files.move(tmp.toPath(), dest.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
         } finally { tmp.delete() }
-        relative
+        return relative
     }
 
     internal fun encode(bytes: ByteArray): ByteArray? {
@@ -114,6 +122,11 @@ class LocalMediaCoverStore @Inject constructor(@ApplicationContext context: Cont
             val hash = MessageDigest.getInstance("SHA-256").digest(encoded)
                 .joinToString("") { "%02x".format(it.toInt() and 0xff) }
             return "covers/${source.name.lowercase(Locale.ROOT)}/$hash.webp"
+        }
+        internal fun embeddedRelativePath(encoded: ByteArray): String {
+            val hash = MessageDigest.getInstance("SHA-256").digest(encoded)
+                .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+            return "covers/embedded/$hash.webp"
         }
         private val RELATIVE = Regex("covers/[a-z]+/[0-9a-f]{64}\\.webp")
     }

@@ -1,4 +1,5 @@
 import type { AppUpdatePayload, UpdateFormDraft, UpdateHistoryItem } from "../types/config";
+import { RELEASE_PLATFORM_LABELS } from "./releaseFormHelpers";
 
 export const DEFAULT_UPDATE_APP_NAME = "Pisa Music";
 
@@ -20,7 +21,7 @@ export function historyItemToDraft(item: UpdateHistoryItem): UpdateFormDraft {
     updateButtonColor: item.updateButtonColor?.trim() || "",
     backupButtonText: item.backupButtonText?.trim() || "",
     backupButtonColor: item.backupButtonColor?.trim() || "",
-    platformLabel: item.platform === "desktop" ? "PC 版" : "Android",
+    platformLabel: RELEASE_PLATFORM_LABELS[item.platform ?? "android"],
     fileSizeText: "",
     available: Boolean(item.downloadUrl),
     releaseFileId: item.releaseFileId ?? undefined,
@@ -45,7 +46,7 @@ export function appUpdateToDraft(u: AppUpdatePayload): UpdateFormDraft {
     updateButtonColor: u.updateButtonColor?.trim() || "",
     backupButtonText: u.backupButtonText?.trim() || "",
     backupButtonColor: u.backupButtonColor?.trim() || "",
-    platformLabel: u.platformLabel ?? (u.platform === "desktop" ? "PC 版" : "Android"),
+    platformLabel: u.platformLabel ?? RELEASE_PLATFORM_LABELS[u.platform ?? "android"],
     fileSizeText: u.fileSizeText ?? "",
     available: u.available ?? Boolean(u.downloadUrl),
     releaseFileId: u.releaseFileId,

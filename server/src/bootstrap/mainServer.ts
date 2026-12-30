@@ -202,7 +202,6 @@ const DEFAULT_PLAINTEXT_PATHS = [
   "/api/health",
   "/api/client/lyric-fonts/catalog",
   "/api/client/lyric-fonts/*/files/*",
-  "/api/config/bootstrap",
   "/api/config/check-update",
   "/api/config/get",
   "/api/config/app-share",

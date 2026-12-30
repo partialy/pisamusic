@@ -35,8 +35,10 @@ export async function readWebsiteStats(days: 7 | 30 | 90, domain?: string, now =
     visits.forEach(r => add(r.domain, r.day, "uv", Number(r.total)));
     views.forEach(r => add(r.domain, r.day, "pv", Number(r.total)));
     downloads.forEach(r => {
-      add(r.domain, r.day, "downloads", Number(r.total));
-      add(r.domain, r.day, r.platform === "android" ? "androidDownloads" : "desktopDownloads", Number(r.total));
+      const total = Number(r.total);
+      add(r.domain, r.day, "downloads", total);
+      if (r.platform === "android") add(r.domain, r.day, "androidDownloads", total);
+      else if (r.platform === "desktop") add(r.domain, r.day, "desktopDownloads", total);
     });
     return {
       days, startDay, endDay, summary, trend: [...daily.values()],

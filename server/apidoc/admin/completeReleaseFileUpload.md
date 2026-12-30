@@ -15,7 +15,7 @@
 
 | 字段名 | 类型 | 必填 | 说明与限制 |
 | :--- | :--- | :--- | :--- |
-| `platform` | `string` | 是 | 平台：`android` 或 `desktop` |
+| `platform` | `string` | 是 | 平台：`android`、`desktop`、`ios`、`mac`，须与申请上传凭证时一致 |
 | `bucket` | `string` | 是 | 七牛空间名称 |
 | `key` | `string` | 是 | 七牛对象 Key |
 | `hash` | `string` | 是 | 七牛返回的 ETag / Hash |

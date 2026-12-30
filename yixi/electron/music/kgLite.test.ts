@@ -150,8 +150,12 @@ describe("kg-lite source runtime & renderer bootstrap sanitization", () => {
   });
 
   it("strips serviceBaseUrl in sanitizeBootstrapForRenderer while preserving renderer capability state", () => {
-    const raw = makeBootstrap({ serviceBaseUrl: `${KG_LITE_BASE}/` });
+    const gatewaySign = { secret: "fixture-secret", as: "fixture-scope" };
+    const raw = { ...makeBootstrap({ serviceBaseUrl: `${KG_LITE_BASE}/` }), gatewaySign };
     const sanitized = sanitizeBootstrapForRenderer(raw);
+    expect(sanitized).not.toHaveProperty("gatewaySign");
+    expect(raw.gatewaySign).toBe(gatewaySign);
+    expect(sanitizeBootstrapForRenderer({ endpoints: {}, gatewaySign })).not.toHaveProperty("gatewaySign");
     const kgLiteCfg = sanitized.musicSources?.sources?.["kg-lite"];
     expect(kgLiteCfg?.serviceBaseUrl).toBeUndefined();
     expect(kgLiteCfg?.endpointConfigured).toBe(true);

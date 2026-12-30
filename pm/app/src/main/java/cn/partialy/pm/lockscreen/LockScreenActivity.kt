@@ -404,7 +404,7 @@ class LockScreenActivity : AppCompatActivity() {
                         }
                         val songKey = songIdentityKey(song)
                         val displaySong = if (song.type == SongType.LOCAL) {
-                            song.copy(embeddedCoverArt = localMediaCovers.read(song))
+                            song.copy(embeddedCoverArt = null)
                         } else {
                             song
                         }
@@ -633,7 +633,11 @@ class LockScreenActivity : AppCompatActivity() {
 
         coverRequestBinder.bind(song, crossfade = songChanged && hadPrevious)
         val bgKey = if (song.type == SongType.LOCAL) "$key:cover:$coverVersion" else key
-        val bgModel = SongCoverUrl.getSongCoverData(song, SongCoverUrl.SIZE_XLARGE)
+        val bgModel = if (song.type == SongType.LOCAL) {
+            SongCoverUrl.buildLocalCoverUrl(song.id, coverVersion)
+        } else {
+            SongCoverUrl.getSongCoverData(song, SongCoverUrl.SIZE_XLARGE)
+        }
         backgroundController.bind(bgKey, bgModel)
         updateLoveButton(song)
         updatePlaybackVisuals(musicController.isPlaying.value)

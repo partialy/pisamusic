@@ -270,10 +270,6 @@ type BootstrapConfig = {
     vipLevelMax: Record<string, number>;
   };
   userPermissions?: BootstrapUserPermissions;
-  gatewaySign?: {
-    secret: string;
-    as: string;
-  };
   updater?: {
     desktop?: {
       enabled: boolean;

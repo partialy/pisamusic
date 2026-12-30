@@ -30,7 +30,6 @@
 
             <!-- 常规顶栏：左侧曲库标题 + 右侧「重连」胶囊 + 更多 -->
             <LinearLayout
-                android:id="@+id/normalHeaderBar"
                 android:layout_width="match_parent"
                 android:layout_height="48dp"
                 android:gravity="center_vertical"
@@ -79,11 +78,11 @@
 
                 <ImageButton
                     android:id="@+id/moreButton"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
                     android:background="@android:color/transparent"
                     android:contentDescription="@string/more"
-                    android:padding="10dp"
+                    android:padding="14dp"
                     android:scaleType="centerInside"
                     android:src="@drawable/ic_more_24"
                     app:tint="?attr/colorOnSurface" />
@@ -91,7 +90,6 @@
 
             <!-- 曲库分类 -->
             <HorizontalScrollView
-                android:id="@+id/localSubTabsScroll"
                 android:layout_width="match_parent"
                 android:layout_height="42dp"
                 android:fillViewport="false"

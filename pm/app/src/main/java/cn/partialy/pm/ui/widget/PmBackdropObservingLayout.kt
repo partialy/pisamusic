@@ -19,6 +19,7 @@ class PmBackdropObservingLayout @JvmOverloads constructor(
     override fun onDescendantInvalidated(child: View, target: View) {
         super.onDescendantInvalidated(child, target)
         if (child.visibility != View.VISIBLE) return
+        if (target is PlayingSpectrumView) return
         onBackdropContentInvalidated?.invoke(target)
     }
 

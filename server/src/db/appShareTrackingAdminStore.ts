@@ -123,7 +123,7 @@ function trendFromRows(rows: Daily[]) {
       d.downloadCount += r.download_triggers;
     } else if (r.platform_bucket === "android")
       d.androidDownloadCount += r.download_triggers;
-    else d.desktopDownloadCount += r.download_triggers;
+    else if (r.platform_bucket === "desktop") d.desktopDownloadCount += r.download_triggers;
     days.set(r.day, d);
   }
   return [...days.values()].sort((a, b) => a.day.localeCompare(b.day));

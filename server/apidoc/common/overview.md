@@ -54,39 +54,51 @@ interface PaginatedListData<T> {
 
 ---
 
-## 2. 端到端 AES-GCM 加密协议
+## 2. 端到端加密与全请求签名协议（V2）
 
-服务端具备全站流量端到端 AES-GCM-256 加密与防重放机制。
+服务端已升级为支持平台隔离、全请求签名与 AAD 绑定的 **V2 协议**（`x-pm-enc-ver: 2`），同时仅在受控路径保留旧版 V1 兼容。
 
-### 2.1 白名单机制
+### 2.1 白名单与 V1 兼容范围
 - **明文白名单路径**：无需加密，客户端直接发送明文 JSON 或 Form 请求，服务端直接返回明文 JSON。
-  - 强制明文路径包括：`/api/health`、`/api/config/bootstrap`、`/api/config/releases`、`/api/config/releases/*`、`/api/config/release-files/*`、`/api/config/desktop-updates/*`、`/api/config/download/*`、`/api/config/discover`、`/api/analytics/site-visit`、`/api/listen-together/config`、`/api/shares/public/*`、`/discover/*`、`/static/*`、`/uploads/*` 等。
-- **非白名单路径**：必须执行端到端加密通信。
+  - 强制明文路径包括：`/api/health`、`/api/config/get`、`/api/config/releases`、`/api/config/releases/*`、`/api/config/release-files/*`、`/api/config/desktop-updates/*`、`/api/config/download/*`、`/api/config/discover`、`/api/analytics/site-visit`、`/api/listen-together/config`、`/api/shares/public/*`、`/discover/*`、`/static/*`、`/uploads/*` 等。
+- **V1 兼容范围（默认）**：
+  - `/api/admin/*`（管理后台保持现有 V1 通道）；
+  - 3.8 旧版更新检查维护期路径：`/api/config/check-update`、`/api/config/startup`、`/api/config/bootstrap`、`/api/config/desktop-startup`；其中 `POST /api/config/startup`、`POST /api/config/desktop-startup` 与 `GET /api/config/bootstrap` 在非 V2 通道下仅返回不可解析占位端点（`https://music-runtime.invalid/`，不泄露真实端点/网关签名）与真实更新配置（桌面端保留 `updater.desktop`），待用户升级并开启强制升级后可整体下线；
+  - 新版本全量使用纯 V2 接口：`/api/config/v2/startup`、`/api/config/v2/desktop-startup`、`/api/config/v2/bootstrap`、`/api/config/v2/check-update`（无 V1 兼容，路由层二次校验非 V2 一律返回 `401 / ENCRYPTION_UPGRADE_REQUIRED`）；
+  - 其余非白名单业务接口对 V1 一律返回 HTTP `401`（`errorKey: "ENCRYPTION_UPGRADE_REQUIRED"`）。如需紧急回滚可临时设置环境变量 `ENC_ALLOW_LEGACY_V1_ALL=true`。
 
-### 2.2 请求加密信封协议
-当访问非白名单路径时：
-1. **请求头**：客户端生成 128 位十六进制随机全密钥字符串，放入 Header：`x-pm-random: <128位hex>`。
-2. **请求 Payload 封装**：
-   ```json
-   {
-     "ts": 1700000000000,
-     "nonce": "32位随机UUID或字符串",
-     "p": { /* 真实的业务参数对象 */ }
-   }
-   ```
-   - `ts`：当前时间戳毫秒数，时间窗口为 ±5 分钟。
-   - `nonce`：唯一防重放随机串（服务端 TTL 缓存校验）。
-3. **加密为信封**：使用 `x-pm-random` 密钥对上述 JSON 进行 AES-256-GCM 加密，得到密文，作为外层 Body 发送：
-   ```json
-   {
-     "isEnc": true,
-     "encData": "<AES-GCM密文>"
-   }
-   ```
-4. **响应解密**：
-   - 服务端会在响应头中返回新生成的 `x-pm-random: <响应hex密钥>` 以及 `x-pm-enc-ver: 1`。
-   - 响应 Body 为 `{ "isEnc": true, "encData": "<密文>" }`。
-   - 客户端使用响应头中的 `x-pm-random` 解密 `encData`，再解析为标准 `ApiResponse<T>`。
+### 2.2 V2 请求头与响应头
+- **请求头**：
+  - `x-pm-enc-ver`: `"2"`
+  - `x-pm-enc-platform`: `"android"` 或 `"desktop"`（双端均已接入）
+  - `x-pm-random`: 128 位小写 hex（64 字节随机数）
+  - `x-pm-ts`: 毫秒时间戳（时间窗 ±5 分钟）
+  - `x-pm-nonce`: 16~64 位安全字符（`[A-Za-z0-9_-]`，服务端 Nonce TTL 10 分钟）
+  - `x-pm-sign`: 64 位小写 hex（HMAC-SHA256 全请求签名）
+- **响应头**：
+  - `x-pm-enc-ver`: `"2"`
+  - `x-pm-enc-platform`: 回显请求平台
+  - `x-pm-random`: 服务端新生成的 128 位小写 hex
+  - `x-pm-server-time`: 服务端毫秒时间戳（供客户端校准本地时钟偏移）
+
+### 2.3 V2 密钥派生、AAD 与签名规范
+- **平台主密钥**：
+  - `android`: `HMAC_SHA256(pepperBytes32, utf8(certSha256LowerHex + "|" + packageName + "|android|v2"))`
+  - `desktop`: `HMAC_SHA256(desktopPepperBytes32, utf8(desktopAppId + "|desktop|v2"))`
+- **子密钥**：
+  - `aesKey(16B) = HMAC_SHA256(masterKey, utf8("enc|" + randomHex))[0..16)`
+  - `signKey(32B) = HMAC_SHA256(masterKey, utf8("sign|" + randomHex))`
+- **AES-128-GCM 附加认证数据（AAD）**：
+  - 请求体：`utf8("req|" + METHOD + "|" + ENCODED_PATH + "|" + TS + "|" + NONCE + "|" + PLATFORM)`
+  - 响应体：`utf8("resp|" + respRandomHex + "|" + PLATFORM)`
+- **全请求规范化签名（GET/POST 全覆盖）**：
+  - `canonical = METHOD + "\n" + ENCODED_PATH + "\n" + SORTED_ENCODED_QUERY + "\n" + BODY_HASH + "\n" + TS + "\n" + NONCE + "\n" + PLATFORM`
+  - `BODY_HASH` 为信封 `encData` 字符串的 SHA-256 hex；无加密体时为空串 SHA-256。
+  - `x-pm-sign = hex(HMAC_SHA256(signKey, utf8(canonical)))`。
+- **校验顺序**：基础格式 & 时间窗 → 恒定时间验签 → 解密信封并核对 `ts`/`nonce` → 写入 Nonce 缓存（防假签名污染缓存）。
+
+### 2.4 V1 遗留信封协议（仅限上述兼容路径）
+当兼容路径使用 V1 时，携带 `x-pm-random: <128位hex>`（及可选 `x-pm-enc-ver: 1`），请求体为 `{ "isEnc": true, "encData": "<base64url(iv12||ct||tag16)>" }`（明文为 `{ ts, nonce, p }`），响应同样按新随机 `x-pm-random` 加密。
 
 ---
 

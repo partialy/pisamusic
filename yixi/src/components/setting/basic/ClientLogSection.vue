@@ -93,6 +93,7 @@
             <pre v-if="item.stack" class="file-stack">{{item.stack}}</pre>
             <pre v-if="item.cause" class="file-stack">Caused by: {{item.cause.stack || `${item.cause.name}: ${item.cause.message}`}}</pre>
             <pre v-if="item.context && Object.keys(item.context).length" class="file-stack">{{JSON.stringify(item.context, null, 2)}}</pre>
+            <pre v-if="item.responseBody" class="file-stack">响应体: {{item.responseBody}}</pre>
             <div class="tw-mt-2">
               <n-button size="tiny" @click="copyRawLine(item.stack ? `${item.message}\n${item.stack}` : item.raw)">复制详情</n-button>
             </div>

@@ -25,7 +25,26 @@ import {
 } from "../account/accountIdentity";
 import { getAppDatabase } from "../database";
 import { diagnosticFetch } from "../clientLogs/diagnosticFetch";
-import { decrypt, encrypt, randomFullKey } from "./encryption";
+import {
+  decryptLegacyGateway,
+  decryptV2Response,
+  EMPTY_SHA256_HEX,
+  ENC_V2_VER,
+  encryptV2Request,
+  extractRawPathAndQuery,
+  HEADER_NONCE,
+  HEADER_PLATFORM,
+  HEADER_RANDOM,
+  HEADER_SERVER_TIME,
+  HEADER_SIGN,
+  HEADER_TS,
+  HEADER_VER,
+  PLATFORM_DESKTOP,
+  randomFullKey,
+  randomNonce,
+  sha256Hex,
+  signV2Request,
+} from "./encryption";
 import { signGatewayUrl } from "./gatewaySigner";
 import { mergeRequestHeaders } from "./requestHeaders";
 import { getServiceDiscoverySnapshot, refreshServiceDiscovery } from "./serviceDiscovery";
@@ -54,14 +73,15 @@ import type {
 import type { DirectMessageUnreadPage } from "../../src/types/directMessage";
 import { createEmptySidebarMenuConfig, type PublicSidebarMenuConfig } from "../../src/types/sidebarMenu";
 import { sanitizeBootstrapForRenderer } from "../../src/musicQuality/musicSourceRuntime";
+import { protectBootstrapForCache, restoreBootstrapFromCache, type CachedBootstrapConfig } from "./bootstrapGatewayCache";
 import {
   registerTrustedH5OriginsFromAnnouncements,
   registerTrustedH5OriginsFromSidebarMenu,
 } from "../webHost/webHostService";
 
 const DEFAULT_GATEWAY_SIGN: GatewaySignConfig = {
-  secret: "partialypartialypartialypartialy",
-  as: "yixivip",
+  secret: "",
+  as: "",
 };
 
 const BOOTSTRAP_CACHE_KEY = "desktop-bootstrap-cache";
@@ -108,7 +128,8 @@ let startupServiceState: StartupServiceState = {
   deviceId: "",
 };
 let skipNextIdentityPermissionRevision = -1;
-let userPermissionsInFlight: Promise<BootstrapConfig | null> | null = null;
+type RendererBootstrapConfig = Omit<BootstrapConfig, "gatewaySign">;
+let userPermissionsInFlight: Promise<RendererBootstrapConfig | null> | null = null;
 let userPermissionsInFlightRevision = -1;
 const coordinateStartupRefresh = createStartupRefreshCoordinator();
 let announcementsInFlight: Promise<Announcement[]> | null = null;
@@ -165,7 +186,7 @@ export function isDownloadPermissionEnabled(): boolean {
   return readBootstrapCacheFromDb()?.userPermissions?.downloadEnabled !== false;
 }
 
-export async function refreshUserPermissions(): Promise<BootstrapConfig | null> {
+export async function refreshUserPermissions(): Promise<RendererBootstrapConfig | null> {
   if (startupServiceState.localMode) {
     const cached = readBootstrapCacheFromDb();
     return cached ? sanitizeBootstrapForRenderer(cached) : null;
@@ -175,7 +196,7 @@ export async function refreshUserPermissions(): Promise<BootstrapConfig | null> 
     return userPermissionsInFlight;
   }
   const session = getAccountSession();
-  let task!: Promise<BootstrapConfig | null>;
+  let task!: Promise<RendererBootstrapConfig | null>;
   task = (async () => {
     try {
       const response = await requestSystem<UserPermissionsRefreshData>("/api/config/user-permissions", {
@@ -264,10 +285,14 @@ export function getAppVersion() {
 function readBootstrapCacheFromDb(): BootstrapConfig | null {
   if (cachedBootstrap) return cachedBootstrap;
   try {
-    const saved = getAppDatabase().getSetting<BootstrapConfig>(BOOTSTRAP_CACHE_KEY)?.value;
+    const saved = getAppDatabase().getSetting<CachedBootstrapConfig>(BOOTSTRAP_CACHE_KEY)?.value;
     if (saved && typeof saved === "object" && saved.endpoints) {
-      cachedBootstrap = saved;
-      publicRequestCache.configure(saved.clientRequestCache);
+      cachedBootstrap = restoreBootstrapFromCache(saved);
+      if (Object.prototype.hasOwnProperty.call(saved, "gatewaySign")) {
+        persistBootstrapCache(cachedBootstrap);
+      } else {
+        publicRequestCache.configure(cachedBootstrap.clientRequestCache);
+      }
       return cachedBootstrap;
     }
   } catch {
@@ -280,7 +305,7 @@ function persistBootstrapCache(bootstrap: BootstrapConfig) {
   cachedBootstrap = bootstrap;
   publicRequestCache.configure(bootstrap.clientRequestCache);
   try {
-    getAppDatabase().setSetting(BOOTSTRAP_CACHE_KEY, bootstrap, 1);
+    getAppDatabase().setSetting(BOOTSTRAP_CACHE_KEY, protectBootstrapForCache(bootstrap), 1);
   } catch {
     // 持久化缓存失败不阻断启动主流程。
   }
@@ -306,13 +331,14 @@ export function setStartupStateGate(promise: Promise<void> | null) {
 
 export async function refreshBootstrap() {
   const { bootstrapPath } = getServiceDiscoverySnapshot();
-  const response = await requestSystem<BootstrapConfig>(bootstrapPath);
+  const resolvedPath = bootstrapPath === "/api/config/bootstrap" ? "/api/config/v2/bootstrap" : bootstrapPath;
+  const response = await requestSystem<BootstrapConfig>(resolvedPath);
   const bootstrap = unwrapResponse(response);
   persistBootstrapCache(bootstrap);
   return bootstrap;
 }
 
-export async function getBootstrap() {
+export async function getBootstrap(): Promise<RendererBootstrapConfig> {
   return sanitizeBootstrapForRenderer(await ensureBootstrap());
 }
 
@@ -327,7 +353,7 @@ export async function executeDesktopStartup(options: { signal?: AbortSignal; req
   const feedbackRevision = feedbackReadRevision;
 
   const deviceReport=await buildDesktopDeviceReport();
-  const requestStartup=(device:DesktopDeviceReportRequest)=>requestSystem<DesktopStartupResult>("/api/config/desktop-startup", {
+  const requestStartup=(device:DesktopDeviceReportRequest)=>requestSystem<DesktopStartupResult>("/api/config/v2/desktop-startup", {
     method: "POST",
     token: session.loggedIn && session.token ? session.token : null,
     body: {
@@ -1346,13 +1372,23 @@ export function requestSystemPayload<T>(path: string, options: RequestOptions = 
   return requestSystemPayloadWithHeaders<T>(path, options).then(result => result.payload);
 }
 
+let serverClockOffsetMs = 0;
+
+function updateServerClockOffset(response: Response) {
+  const raw = response.headers.get(HEADER_SERVER_TIME)?.trim();
+  if (!raw) return;
+  const serverTime = Number(raw);
+  if (!Number.isFinite(serverTime) || serverTime <= 0) return;
+  serverClockOffsetMs = Math.trunc(serverTime) - Date.now();
+}
+
 export function requestSystemPayloadWithHeaders<T>(path: string, options: RequestOptions = {}) {
   return requestSystemResponse(path, { ...options, recordFailure: false }, (response, raw) => {
     if (!response.ok) {
       const failure = parseResponseRaw<unknown>(response, raw);
       throw new SystemPayloadError(response.status, failure?.msg || `系统请求失败（HTTP ${response.status}）`, failure?.data);
     }
-    return { body: { payload: parseGatewayResponseRaw<T>(response, raw), headers: response.headers }, failed: false };
+    return { body: { payload: parseSystemPayloadRaw<T>(response, raw), headers: response.headers }, failed: false };
   });
 }
 
@@ -1362,51 +1398,81 @@ async function requestSystemResponse<T>(
   parse: (response: Response, raw: string) => { body: T; failed: boolean; code?: number; message?: string },
 ) {
   const url = new URL(path, getApiBaseUrl());
-  const method = options.method ?? "GET";
-  const headers: Record<string, string> = {};
+  const method = (options.method ?? "GET").toUpperCase();
+  const baseHeaders: Record<string, string> = {};
   const currentToken = options.token === undefined ? getAccountSession().token : options.token;
   if (currentToken) {
-    headers.authorization = `Bearer ${currentToken.trim()}`;
+    baseHeaders.authorization = `Bearer ${currentToken.trim()}`;
   }
   let body: string | undefined;
   const useEncryption = options.encrypted !== false;
+  const securityHeaders: Record<string, string> = {};
 
   if (useEncryption) {
-    const reqKey = applyEncryptionHeaders(headers);
-    if (options.body !== undefined) {
-      headers["content-type"] = "application/json";
-      body = JSON.stringify({
-        isEnc: true,
-        encData: encrypt(
-          reqKey,
-          JSON.stringify({
-            ts: Date.now(),
-            nonce: randomUUID(),
-            p: options.body,
-          })
-        ),
+    const reqRandom = randomFullKey();
+    const nonce = randomNonce();
+    const ts = String(Date.now() + serverClockOffsetMs);
+    const { encodedPath, sortedEncodedQuery } = extractRawPathAndQuery(`${url.pathname}${url.search}`);
+    let bodyHashHex = EMPTY_SHA256_HEX;
+    if (options.body !== undefined && method !== "GET" && method !== "HEAD") {
+      const encData = encryptV2Request({
+        randomHex: reqRandom,
+        method,
+        encodedPath,
+        ts,
+        nonce,
+        plainJson: JSON.stringify({
+          ts: Number(ts),
+          nonce,
+          p: options.body,
+        }),
       });
+      bodyHashHex = sha256Hex(encData);
+      securityHeaders["content-type"] = "application/json";
+      body = JSON.stringify({ isEnc: true, encData });
     }
+    securityHeaders[HEADER_VER] = ENC_V2_VER;
+    securityHeaders[HEADER_PLATFORM] = PLATFORM_DESKTOP;
+    securityHeaders[HEADER_RANDOM] = reqRandom;
+    securityHeaders[HEADER_TS] = ts;
+    securityHeaders[HEADER_NONCE] = nonce;
+    securityHeaders[HEADER_SIGN] = signV2Request({
+      method,
+      encodedPath,
+      sortedEncodedQuery,
+      bodyHashHex,
+      ts,
+      nonce,
+      randomHex: reqRandom,
+    });
   } else if (options.body !== undefined) {
-    headers["content-type"] = "application/json";
+    baseHeaders["content-type"] = "application/json";
     body = JSON.stringify(options.body);
   }
 
+  const finalHeaders = mergeRequestHeaders(
+    mergeRequestHeaders(baseHeaders, options.headers),
+    securityHeaders,
+  );
   const response = await diagnosticFetch(url, {
     method,
-    headers: mergeRequestHeaders(headers, options.headers),
+    headers: finalHeaders,
     body,
     redirect: "error",
     signal: options.signal,
   });
+  updateServerClockOffset(response);
   return parse(response, await readSystemResponseText(response, options.maxResponseBytes)).body;
 }
 
-function applyEncryptionHeaders(headers: Record<string, string>) {
-  const reqKey = randomFullKey();
-  headers["x-pm-random"] = reqKey;
-  headers["x-pm-enc-ver"] = "1";
-  return reqKey;
+function decryptSystemEnvelope(response: Response, encData: string): string {
+  const respKey = response.headers.get(HEADER_RANDOM);
+  if (!respKey) throw new Error("encrypted response missing x-pm-random");
+  const ver = response.headers.get(HEADER_VER)?.trim();
+  if (ver === "1") {
+    return decryptLegacyGateway(respKey, encData);
+  }
+  return decryptV2Response(respKey, encData);
 }
 
 function parseResponseRaw<T>(response: Response, raw: string): ApiResponse<T> {
@@ -1416,11 +1482,27 @@ function parseResponseRaw<T>(response: Response, raw: string): ApiResponse<T> {
 
   const parsed = JSON.parse(raw) as ApiResponse<T> | { isEnc?: boolean; encData?: string };
   if ("isEnc" in parsed && parsed.isEnc && typeof parsed.encData === "string") {
-    const respKey = response.headers.get("x-pm-random");
-    if (!respKey) throw new Error("encrypted response missing x-pm-random");
-    return JSON.parse(decrypt(respKey, parsed.encData)) as ApiResponse<T>;
+    return JSON.parse(decryptSystemEnvelope(response, parsed.encData)) as ApiResponse<T>;
   }
   return parsed as ApiResponse<T>;
+}
+
+function parseSystemPayloadRaw<T>(response: Response, raw: string): T {
+  if (!raw) {
+    return null as T;
+  }
+
+  const parsed = JSON.parse(raw) as T | { isEnc?: boolean; encData?: string };
+  if (
+    typeof parsed === "object" &&
+    parsed !== null &&
+    "isEnc" in parsed &&
+    parsed.isEnc &&
+    typeof parsed.encData === "string"
+  ) {
+    return JSON.parse(decryptSystemEnvelope(response, parsed.encData)) as T;
+  }
+  return parsed as T;
 }
 
 function parseGatewayResponseRaw<T>(response: Response, raw: string): T {
@@ -1438,7 +1520,7 @@ function parseGatewayResponseRaw<T>(response: Response, raw: string): T {
   ) {
     const respKey = response.headers.get("x-pm-random");
     if (!respKey) throw new Error("encrypted gateway response missing x-pm-random");
-    return JSON.parse(decrypt(respKey, parsed.encData)) as T;
+    return JSON.parse(decryptLegacyGateway(respKey, parsed.encData)) as T;
   }
   return parsed as T;
 }

@@ -1,7 +1,7 @@
 import { diagnosticFetch } from "../clientLogs/diagnosticFetch";
 import { signGatewayUrl } from "../system/gatewaySigner";
 import { getGatewaySignConfigCached } from "../system/systemClient";
-import { decrypt } from "../system/encryption";
+import { decryptLegacyGateway } from "../system/encryption";
 import { UserCookieStore } from "./cookieStore";
 
 export type CookieRequestResult<T = unknown> = {
@@ -93,7 +93,7 @@ function parseGatewayResponseRaw<T>(response: Response, raw: string): T {
   ) {
     const respKey = response.headers.get("x-pm-random");
     if (!respKey) throw new Error("encrypted gateway response missing x-pm-random");
-    return JSON.parse(decrypt(respKey, parsed.encData)) as T;
+    return JSON.parse(decryptLegacyGateway(respKey, parsed.encData)) as T;
   }
   return parsed as T;
 }

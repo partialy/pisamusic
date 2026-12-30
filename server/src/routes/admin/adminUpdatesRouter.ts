@@ -9,6 +9,7 @@ import {
   normalizeHexColor,
   normalizePreviewImages,
 } from "../../db/system/systemConfigStore";
+import { RELEASE_PLATFORM_LABELS, isReleasePlatform } from "../../config/releasePlatforms";
 import {
   type DesktopUpdateAssetType,
   type ReleaseInfo,
@@ -45,8 +46,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function normalizePlatform(value: unknown): ReleasePlatform {
-  return value === "desktop" ? "desktop" : "android";
+function normalizePlatform(value: unknown): ReleasePlatform | null {
+  if (value == null || value === "") return "android";
+  const normalized = typeof value === "string" ? value.trim().toLowerCase() : "";
+  return isReleasePlatform(normalized) ? normalized : null;
 }
 
 function normalizePayload(
@@ -56,13 +59,14 @@ function normalizePayload(
   if (!b || typeof b !== "object") return null;
 
   const platform = normalizePlatform(b.platform);
+  if (!platform) return null;
   const latestVersion = String(b.latestVersion ?? "").trim();
   const updateTime = String(b.updateTime ?? "").trim();
   const downloadUrl = String(b.downloadUrl ?? "").trim();
   const officialUrl = String(b.officialUrl ?? "").trim();
   const updateContent = String(b.updateContent ?? "").trim();
   const forceUpdate = Boolean(b.forceUpdate);
-  const platformLabel = String(b.platformLabel ?? (platform === "desktop" ? "PC 端" : "Android")).trim();
+  const platformLabel = String(b.platformLabel ?? RELEASE_PLATFORM_LABELS[platform]).trim();
   const fileSizeText = String(b.fileSizeText ?? "").trim();
   const available = Boolean(b.available) && Boolean(downloadUrl);
   const releaseFileId = typeof b.releaseFileId === "string" ? b.releaseFileId.trim() : "";
@@ -78,7 +82,7 @@ function normalizePayload(
 
   if (!latestVersion || !updateTime || !officialUrl || !updateContent || !platformLabel) return null;
   if (available && !downloadUrl) return null;
-  if (platform === "android" && !downloadUrl) return null;
+  if (platform !== "desktop" && !downloadUrl) return null;
   return {
     platform,
     releaseFileId: releaseFileId || undefined,
@@ -112,6 +116,7 @@ function normalizeUploadTokenPayload(
   | { ok: false; msg: string } {
   if (!isRecord(body)) return { ok: false, msg: "请求体必须是对象" };
   const platform = normalizePlatform(body.platform);
+  if (!platform) return { ok: false, msg: "发布平台无效" };
   const fileName = String(body.fileName ?? "").trim();
   const fileSize = Number(body.fileSize);
   const mimeType = String(body.mimeType ?? "").trim();
@@ -142,6 +147,7 @@ function normalizeUploadCompletePayload(
   | { ok: false; msg: string } {
   if (!isRecord(body)) return { ok: false, msg: "请求体必须是对象" };
   const platform = normalizePlatform(body.platform);
+  if (!platform) return { ok: false, msg: "发布平台无效" };
   const version = String(body.version ?? "").trim();
   const bucket = String(body.bucket ?? "").trim();
   const key = String(body.key ?? "").trim();

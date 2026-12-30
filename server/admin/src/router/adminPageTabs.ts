@@ -14,6 +14,7 @@ export const ADMIN_PAGE_TABS: Partial<Record<AdminRouteKey, readonly InnerTab[]>
     { key: "downloadQuota", value: "policy", label: "播放与下载配置", sections: ["guest-playback", "playback-quality", "source-fallback", "download-source-fallback", "download-quality-mapping", "download-tiers"] },
     { key: "downloadPermissions", value: "permissions", label: "下载权限", sections: ["download-permissions"] },
     { key: "songDownloads", value: "overview", label: "概览与排行", sections: ["song-download-overview"] },
+    { key: "songDownloads", value: "leaderboard", label: "下载排行榜", sections: ["song-download-leaderboard"] },
     { key: "songDownloads", value: "records", label: "下载流水", sections: ["song-download-records"] },
     { key: "songDownloads", value: "quota", label: "配额用量明细", sections: ["song-download-quota"] },
     { key: "extraQuotaLedger", value: "extraLedger", label: "永久次数流水", sections: ["extra-quota-ledger"] },

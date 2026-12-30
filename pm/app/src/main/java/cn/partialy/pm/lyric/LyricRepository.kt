@@ -61,30 +61,63 @@ class LyricRepository @Inject constructor(
     }
 
     private suspend fun loadLocalLyrics(song: SongInfo): LyricContent {
+        val signature = LocalFileSignature.reference(context, song.id)
         val record = mediaIndexDb.getLocalLyricMatch(song)
         val matched = record?.takeIf {
             (it.method == LocalMediaMatchMethod.MANUAL && it.fileSignature == null) ||
-                (it.fileSignature != null && it.fileSignature == LocalFileSignature.reference(context, song.id))
+                (it.fileSignature != null && it.fileSignature == signature)
         }?.let { validMatch(it.raw) }
         if (record?.method == LocalMediaMatchMethod.MANUAL && matched != null) return matched
-        val automatic = matched.takeIf { record?.method != LocalMediaMatchMethod.MANUAL }
-        val knownParent = LocalLyricFileAccess.hasKnownParent(context, song.id)
-        if (!knownParent) readIndexedWordLyrics(song)?.let { return it }
+
         val download = DownloadTaskAvailability.findCompleted(context, song.id, downloadTaskRepository.tasks.value)
-        readSiblingWordLyrics(song, download)?.let { return it }
-        download?.finalReference?.let { reference ->
-            readIndexedWordLyrics(song.copy(id = reference), publishedOnly = true)?.let { return it }
-        }
-        val embedded = readEmbeddedLyrics(song)
-        if (embedded?.hasWordTiming == true) return embedded
+        // 同目录歌词可以独立于音频修改，每次装载都先检查。
         val sibling = readSiblingLyrics(song, download)
         if (sibling?.hasWordTiming == true) return sibling
-        if (automatic?.hasWordTiming == true) return automatic
-        embedded?.let { return it }
-        sibling?.takeIf { it.hasLyrics }?.let { return it }
-        readIndexedLyrics(song, allowSiblingCache = !knownParent)?.let { return it }
+
+        readIndexedWordLyrics(song, publishedOnly = true)?.let { return it }
+        download?.finalReference?.takeIf { it != song.id }?.let { reference ->
+            readIndexedWordLyrics(song.copy(id = reference), publishedOnly = true)?.let { return it }
+        }
+
+        val cached = mediaIndexDb.getLocalSourceLyric(song)
+        val canReadSiblings = sibling?.hasLyrics == true || LocalLyricFileAccess.hasKnownParent(context, song.id)
+        val cachedEmbedded = cached?.takeIf {
+            signature != null && it.fileSignature == signature &&
+                (it.source == "embedded" || it.lyric == LocalMediaIndexDbStore.LYRIC_VALUE_NONE)
+        }
+        val embedded = when {
+            cachedEmbedded == null -> {
+                val fresh = readEmbeddedLyrics(song)
+                // 这个负缓存只表示当前音频没有内嵌词。外置歌词在缓存之前检查。
+                if (signature != null && LocalFileSignature.reference(context, song.id) == signature &&
+                    (fresh != null || cached == null || cached.source == "embedded" || cached.source == "none" ||
+                        (canReadSiblings && cached.source.startsWith("sibling_")))
+                ) {
+                    mediaIndexDb.upsertLocalSourceLyric(
+                        song, fresh?.rawText ?: LocalMediaIndexDbStore.LYRIC_VALUE_NONE,
+                        fresh?.source ?: "none", signature,
+                    )
+                }
+                fresh
+            }
+            cachedEmbedded.lyric == LocalMediaIndexDbStore.LYRIC_VALUE_NONE -> null
+            else -> parseCachedLyrics(song, cachedEmbedded.lyric, cachedEmbedded.source).takeIf { it.hasLyrics }
+        }
+
+        if (embedded?.hasWordTiming == true) return embedded
+        if (matched?.hasWordTiming == true) return matched
+        if (sibling?.hasLyrics == true) return sibling
+        if (embedded != null) return embedded
+
+        if (!canReadSiblings) readIndexedWordLyrics(song)?.let { return it }
+        if (cached != null && cached.source != "embedded" && cached.source != "none" &&
+            (!canReadSiblings || !cached.source.startsWith("sibling_")) &&
+            (cached.fileSignature == null || cached.fileSignature == signature)
+        ) {
+            parseCachedLyrics(song, cached.lyric, cached.source).takeIf { it.hasLyrics }?.let { return it }
+        }
         readLegacyLocalCache(song)?.let { return it }
-        return automatic ?: sibling ?: LyricContent.noLyrics()
+        return matched ?: sibling ?: LyricContent.noLyrics()
     }
 
     private fun readIndexedWordLyrics(song: SongInfo, publishedOnly: Boolean = false): LyricContent? {
@@ -94,26 +127,13 @@ class LyricRepository @Inject constructor(
         return parsed.takeIf { it.hasWordTiming }
     }
 
-    private fun readSiblingWordLyrics(song: SongInfo, download: DownloadTask?): LyricContent? {
-        for ((ext, format) in listOf("krc" to LyricFormat.KRC, "yrc" to LyricFormat.YRC)) {
-            val raw = LocalLyricFileAccess.siblingText(context, song.id, ext, download)
-            val parsed = LyricParser.parseContent(RawLyric(raw, format, "sibling_$ext"))
-            if (!parsed.hasWordTiming) continue
-            mediaIndexDb.upsertWordLyric(song, raw, "sibling_$ext")
-            return parsed
-        }
-        return null
-    }
-
     private fun readEmbeddedLyrics(song: SongInfo): LyricContent? {
         val text = LocalLyricFileAccess.embeddedText(context, song.id)
-        val content = LyricParser.parseBest(text, source = "embedded")
-        if (!content.hasLyrics) return null
-        mediaIndexDb.upsertLyric(song, text, source = "embedded")
-        return content
+        return LyricParser.parseBest(text, source = "embedded").takeIf { it.hasLyrics }
     }
 
     private fun readSiblingLyrics(song: SongInfo, download: DownloadTask?): LyricContent? {
+        var lineLyrics: LyricContent? = null
         var unparsed: LyricContent? = null
         val candidates = listOf(
             SiblingLyricCandidate("krc", LyricFormat.KRC),
@@ -122,6 +142,7 @@ class LyricRepository @Inject constructor(
             SiblingLyricCandidate("txt", LyricFormat.NONE),
         )
         for (candidate in candidates) {
+            if (lineLyrics != null && (candidate.format == LyricFormat.LRC || candidate.format == LyricFormat.NONE)) break
             val text = LocalLyricFileAccess.siblingText(context, song.id, candidate.extension, download)
             if (text.isBlank()) continue
 
@@ -136,15 +157,14 @@ class LyricRepository @Inject constructor(
                 continue
             }
 
-            mediaIndexDb.upsertLyric(song, text, source = source)
-            return content
+            if (content.hasWordTiming) return content
+            if (lineLyrics == null) lineLyrics = content
         }
-        return unparsed
+        return lineLyrics ?: unparsed
     }
 
-    private fun readIndexedLyrics(song: SongInfo, allowSiblingCache: Boolean = true): LyricContent? {
+    private fun readIndexedLyrics(song: SongInfo): LyricContent? {
         val entry = mediaIndexDb.getLyricIndex(song) ?: return null
-        if (!allowSiblingCache && entry.source.startsWith("sibling_")) return null
         val content = parseCachedLyrics(song, entry.lyric, entry.source)
         return content.takeIf { it.hasLyrics }
     }

@@ -5,8 +5,6 @@ import okhttp3.HttpUrl
 
 internal object GatewaySignRuntime {
     private const val DEFAULT_GATEWAY_HOST = "gateway.partialy.cn"
-    private const val DEFAULT_SIGN_SECRET = "partialypartialypartialypartialy"
-    private const val DEFAULT_SIGN_AS = "yixivip"
 
     @Volatile
     private var runtimeStateProvider: (() -> ConfigManager.RuntimeBootstrapState)? = null
@@ -20,8 +18,8 @@ internal object GatewaySignRuntime {
     fun current(snapshot: ConfigManager.RuntimeBootstrapState? = snapshot()): GatewaySignConfig {
         val gatewaySign = snapshot?.gatewaySign
         return GatewaySignConfig(
-            secret = gatewaySign?.secret ?: DEFAULT_SIGN_SECRET,
-            asValue = gatewaySign?.asValue ?: DEFAULT_SIGN_AS,
+            secret = gatewaySign?.secret.orEmpty(),
+            asValue = gatewaySign?.asValue.orEmpty(),
         ).normalized()
     }
 
@@ -40,9 +38,10 @@ internal data class GatewaySignConfig(
     val secret: String,
     val asValue: String,
 ) {
+    /** 空值交由 Native 层 libpm_crypto.so 自动使用内置默认兜底，避免 Kotlin 层持有明文密钥。 */
     fun normalized(): GatewaySignConfig =
         GatewaySignConfig(
-            secret = secret.takeIf { it.isNotBlank() } ?: "partialypartialypartialypartialy",
-            asValue = asValue.takeIf { it.isNotBlank() } ?: "yixivip",
+            secret = secret.trim(),
+            asValue = asValue.trim(),
         )
 }

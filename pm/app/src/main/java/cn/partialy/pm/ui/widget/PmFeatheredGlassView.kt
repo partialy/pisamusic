@@ -105,6 +105,15 @@ class PmFeatheredGlassView @JvmOverloads constructor(
             invalidate()
         }
 
+    /** 是否在轻量透镜磨砂模式下绘制导航栏同款白色高光边缘（气泡水底层关闭以保留自身彩边）。 */
+    internal var frostedLensChromeEnabled: Boolean = true
+        set(value) {
+            if (field == value) return
+            field = value
+            cachedFrostedChromeKey = null
+            invalidate()
+        }
+
     internal var forceDarkSurface: Boolean = false
         set(value) {
             if (field == value) return
@@ -161,6 +170,10 @@ class PmFeatheredGlassView @JvmOverloads constructor(
     /** 父容器动画平移期间的额外 Y 偏移补偿，确保按静止落位采样。 */
     var samplingTranslationYOffset: Float = 0f
 
+    /** 开启后按视图当前窗口可视化位置与外部缩放采样，用于形变转场实时玻璃。 */
+    internal var sampleAtVisualPosition: Boolean = false
+    internal var samplingVisualScale: Float = 1f
+
     /** 75% 半透明磨砂盖色（浅色 #BFFFFFFF / 深色 #BF111318） */
     @ColorInt
     private var glassTintColor: Int = ContextCompat.getColor(context, R.color.pm_glass_surface)
@@ -209,6 +222,7 @@ class PmFeatheredGlassView @JvmOverloads constructor(
     private var liquidEffectDirty: Boolean = false
     internal var onBackdropRecorded: (() -> Unit)? = null
     private var blurDirty: Boolean = true
+    private var backdropRecordingPaused: Boolean = false
     private var drewLiveBlur: Boolean = false
     private var isRecordingBackdrop: Boolean = false
     private var lastRecordedWidth: Int = 0
@@ -264,6 +278,7 @@ class PmFeatheredGlassView @JvmOverloads constructor(
     )
 
     private val preDrawListener = ViewTreeObserver.OnPreDrawListener {
+        if (backdropRecordingPaused) return@OnPreDrawListener true
         val sourceDirty = isBackdropSourceDirty()
         val missingDisplayList = blurNode == null || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && blurNode?.hasDisplayList() != true)
         if (frostedGlassEnabled &&
@@ -281,6 +296,7 @@ class PmFeatheredGlassView @JvmOverloads constructor(
     }
 
     private val scrollChangedListener = ViewTreeObserver.OnScrollChangedListener {
+        if (backdropRecordingPaused) return@OnScrollChangedListener
         if (backdropExcludeView != null && frostedGlassEnabled && glassProgress > 0.001f && isShown) {
             notifyBackdropChanged()
         }
@@ -324,6 +340,25 @@ class PmFeatheredGlassView @JvmOverloads constructor(
         }
     }
 
+    /** 完整同步另一处玻璃视图的材质、光学参数与背景采样源（含重力光源方向）。 */
+    internal fun syncMaterialFrom(source: PmFeatheredGlassView) {
+        featherEdge = source.featherEdge
+        edgeFeatherEnabled = source.edgeFeatherEnabled
+        featherHeightDp = source.featherHeightDp
+        useBottomNavLiquidMaterial = source.useBottomNavLiquidMaterial
+        liquidGlassEnabled = source.liquidGlassEnabled
+        frostedLensEnabled = source.frostedLensEnabled
+        frostedLensChromeEnabled = source.frostedLensChromeEnabled
+        forceDarkSurface = source.forceDarkSurface
+        frostedGlassEnabled = source.frostedGlassEnabled
+        setSurfaceColors(source.glassTintColor, source.fallbackBaseColor)
+        liquidLightDirX = source.liquidLightDirX
+        liquidLightDirY = source.liquidLightDirY
+        liquidEffectDirty = true
+        cachedFrostedChromeKey = null
+        bindBackdropSource(source.backdropSourceView, source.backdropExcludeView)
+    }
+
     fun setSurfaceColors(@ColorInt tintColor: Int, @ColorInt fallbackColor: Int) {
         if (liquidGlassEnabled && glassTintColor != tintColor) {
             lastRecordedWidth = 0
@@ -346,7 +381,7 @@ class PmFeatheredGlassView @JvmOverloads constructor(
             invalidate()
             return
         }
-        if (frostedLensEnabled && !liquidGlassEnabled) {
+        if (frostedLensEnabled && frostedLensChromeEnabled && !liquidGlassEnabled) {
             if (abs(liquidLightDirX - dx) < 0.005f && abs(liquidLightDirY - dy) < 0.005f) return
             liquidLightDirX = dx
             liquidLightDirY = dy
@@ -359,7 +394,19 @@ class PmFeatheredGlassView @JvmOverloads constructor(
     fun notifyBackdropChanged() {
         if (isRecordingBackdrop || !frostedGlassEnabled || glassProgress <= 0.001f) return
         blurDirty = true
+        if (backdropRecordingPaused) return
         invalidate()
+    }
+
+    /** 暂停或恢复底层实时模糊采样重录（如全屏播放页完全遮盖宿主期间）。 */
+    fun setBackdropRecordingPaused(paused: Boolean) {
+        if (backdropRecordingPaused == paused) return
+        backdropRecordingPaused = paused
+        if (!paused && frostedGlassEnabled && glassProgress > 0.001f && isShown &&
+            (blurDirty || liquidEffectDirty || blurNode == null)
+        ) {
+            invalidate()
+        }
     }
 
     override fun onTouchEvent(event: MotionEvent?): Boolean = false
@@ -429,7 +476,7 @@ class PmFeatheredGlassView @JvmOverloads constructor(
 
         if (useLiveBlur) {
             var node = blurNode
-            if ((node == null || !node.hasDisplayList()) && !isRecordingBackdrop) {
+            if ((node == null || !node.hasDisplayList() || (sampleAtVisualPosition && (blurDirty || liquidEffectDirty))) && !isRecordingBackdrop) {
                 recordBackdropIfNeeded(fromOnDraw = true)
                 node = blurNode
             }
@@ -469,7 +516,7 @@ class PmFeatheredGlassView @JvmOverloads constructor(
         val drawBottom = drawTop + totalH
         val nodeScale = if (drawsLiquidGlass) 1f else DOWNSAMPLE_FACTOR
         val nodeBleed = if (drawsLiquidGlass) LIQUID_BLEED_DP * density else effectiveBlurRadiusPx()
-        val useFrostedLensChrome = frostedLensEnabled && !drawsLiquidGlass
+        val useFrostedLensChrome = frostedLensEnabled && frostedLensChromeEnabled && !drawsLiquidGlass
 
         val saveCount = canvas.saveLayerAlpha(0f, drawTop, w, drawBottom, layerAlpha)
         try {
@@ -603,7 +650,7 @@ class PmFeatheredGlassView @JvmOverloads constructor(
         }
         fallbackPaint.alpha = alphaInt
         canvas.drawRect(0f, drawTop, width.toFloat(), drawBottom, fallbackPaint)
-        if (frostedLensEnabled && !solidMode) {
+        if (frostedLensEnabled && frostedLensChromeEnabled && !solidMode) {
             val saveCount = canvas.saveLayerAlpha(0f, drawTop, width.toFloat(), drawBottom, alphaInt)
             try {
                 drawFrostedLensChrome(canvas, drawTop, totalH)
@@ -776,12 +823,24 @@ class PmFeatheredGlassView @JvmOverloads constructor(
 
         source.getLocationInWindow(sourceLocation)
         getLocationInWindow(selfLocation)
-        // 进退转场继续按落位采样，底栏手势缩放则按变形后的实际覆盖范围采样。
-        val surfaceScaleX = if (useBottomNavLiquidMaterial) scaleX else 1f
-        val surfaceScaleY = if (useBottomNavLiquidMaterial) scaleY else 1f
-        val idleXOffset = if (useBottomNavLiquidMaterial) 0f else translationX
-        val dx = sourceLocation[0] - selfLocation[0] + idleXOffset
-        val dy = sourceLocation[1] - (selfLocation[1] - translationY - samplingTranslationYOffset)
+        // 进退转场继续按落位采样，底栏手势缩放与形变玻璃则按实际可视化位置和缩放采样。
+        val surfaceScaleX: Float
+        val surfaceScaleY: Float
+        val dx: Float
+        val dy: Float
+        if (sampleAtVisualPosition) {
+            val safeScale = samplingVisualScale.coerceAtLeast(0.05f)
+            surfaceScaleX = safeScale
+            surfaceScaleY = safeScale
+            dx = (sourceLocation[0] - selfLocation[0]).toFloat()
+            dy = (sourceLocation[1] - selfLocation[1]).toFloat()
+        } else {
+            surfaceScaleX = if (useBottomNavLiquidMaterial) scaleX else 1f
+            surfaceScaleY = if (useBottomNavLiquidMaterial) scaleY else 1f
+            val idleXOffset = if (useBottomNavLiquidMaterial) 0f else translationX
+            dx = sourceLocation[0] - selfLocation[0] + idleXOffset
+            dy = sourceLocation[1] - (selfLocation[1] - translationY - samplingTranslationYOffset)
+        }
 
         isRecordingBackdrop = true
         val recordingCanvas = node.beginRecording(nodeW, nodeH)

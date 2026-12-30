@@ -91,7 +91,12 @@ internal object PmPageActionRouter {
             )
         },
         "search" to { ctx, _ -> SearchActivity.start(ctx.activity) },
-        "player" to { ctx, _ -> PlayerActivity.start(ctx.activity) },
+        "player" to { ctx, _ ->
+            val baseAct = ctx.activity as? cn.partialy.pm.activity.base.BaseActivity
+            if (baseAct == null || !baseAct.openEmbeddedPlayer()) {
+                PlayerActivity.start(ctx.activity)
+            }
+        },
         "announcements" to { ctx, _ -> launch(ctx.activity, SettingAnnouncementsActivity::class.java) },
         "notifications" to { ctx, _ ->
             if (AccountSessionStore.read(ctx.activity).loggedIn) {
@@ -182,7 +187,12 @@ internal object PmPageActionRouter {
         "downloads" to { ctx, _ -> DownloadManagementActivity.start(ctx.activity) },
         "local_music" to { ctx, p ->
             val tab = if (p["tab"] == "cloud") LocalMusicActivity.TAB_CLOUD else LocalMusicActivity.TAB_LOCAL
-            LocalMusicActivity.start(ctx.activity, tab)
+            val act = ctx.activity
+            if (act is LocalMainActivity && tab == LocalMusicActivity.TAB_LOCAL) {
+                act.setToolsOpen(false)
+            } else {
+                LocalMusicActivity.start(act, tab)
+            }
         },
         "favorites" to { ctx, _ -> LovedSongsPlaylistActivity.start(ctx.activity) },
         "favorite_playlists" to { ctx, _ -> FavoritePlaylistsActivity.start(ctx.activity) },

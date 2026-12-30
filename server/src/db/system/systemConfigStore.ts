@@ -1,5 +1,6 @@
 import { getClientRequestCachePolicy, type ClientRequestCachePolicy } from "../../config/clientRequestCachePolicy";
 import { configManager as requestCacheConfigManager } from "../../config/configManager";
+import { RELEASE_PLATFORMS, isReleasePlatform, type ReleasePlatform } from "../../config/releasePlatforms";
 import type { DbTransaction } from "../core/types";
 import { getCachedAppConfig, invalidateAppConfigCache } from "../../services/appConfigCache";
 import { getAppDb, isInAppDbTransaction } from "../appDb";
@@ -50,7 +51,7 @@ export type AppUpdate = {
   backupDownloadResolveUrl?: string;
 };
 
-export type ReleasePlatform = "android" | "desktop";
+export type { ReleasePlatform } from "../../config/releasePlatforms";
 
 export type ReleaseInfo = AppUpdate & {
   platformLabel: string;
@@ -181,7 +182,6 @@ export const DEFAULT_CONTACT_CONTENT: PmDoc = {
   blocks: [{ type: "paragraph", inlines: [{ type: "text", text: "暂无联系方式" }] }],
 };
 
-export const RELEASE_PLATFORMS: ReleasePlatform[] = ["android", "desktop"];
 export const DEFAULT_DESKTOP_UPDATE_FEED = "https://pm.hs.partialy.cn/api/config/desktop-updates/win32/x64";
 export const DEFAULT_EMAIL_SERVICE_URL = "https://gateway.partialy.cn/auth-service/api/send/email";
 export const DEFAULT_EMAIL_PROVIDER = "aliyun";
@@ -298,6 +298,8 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
       fileSizeText: "",
       available: false,
     },
+    ios: emptyRelease("iOS"),
+    mac: emptyRelease("Mac"),
   },
   agreement: {
     title: "用户协议",
@@ -330,6 +332,11 @@ export function boolFromDb(value: unknown): boolean {
 
 export function boolToDb(value: boolean): number {
   return value ? 1 : 0;
+}
+
+function emptyRelease(platformLabel: string): ReleaseInfo {
+  return { latestVersion: "", updateTime: "", downloadUrl: "", officialUrl: "", updateContent: "",
+    forceUpdate: false, available: false, platformLabel, fileSizeText: "" };
 }
 
 export function releaseFromUpdate(update: AppUpdate, platform: ReleasePlatform): ReleaseInfo {
@@ -826,59 +833,58 @@ export async function replaceCurrentUpdate(db: DbTransaction, update: AppUpdate)
   );
 }
 
+export async function replaceRelease(db: DbTransaction, platform: ReleasePlatform, release: ReleaseInfo): Promise<void> {
+  await db.execute(
+    db.dialect === "mysql"
+      ? `INSERT INTO release_info (
+          platform, latest_version, update_time, force_update, download_url, official_url,
+          update_content, platform_label, file_size_text, available, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON DUPLICATE KEY UPDATE
+          latest_version = VALUES(latest_version),
+          update_time = VALUES(update_time),
+          force_update = VALUES(force_update),
+          download_url = VALUES(download_url),
+          official_url = VALUES(official_url),
+          update_content = VALUES(update_content),
+          platform_label = VALUES(platform_label),
+          file_size_text = VALUES(file_size_text),
+          available = VALUES(available),
+          updated_at = VALUES(updated_at)`
+      : `INSERT INTO release_info (
+          platform, latest_version, update_time, force_update, download_url, official_url,
+          update_content, platform_label, file_size_text, available, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(platform) DO UPDATE SET
+          latest_version = excluded.latest_version,
+          update_time = excluded.update_time,
+          force_update = excluded.force_update,
+          download_url = excluded.download_url,
+          official_url = excluded.official_url,
+          update_content = excluded.update_content,
+          platform_label = excluded.platform_label,
+          file_size_text = excluded.file_size_text,
+          available = excluded.available,
+          updated_at = excluded.updated_at`,
+    [
+      platform,
+      release.latestVersion,
+      release.updateTime,
+      boolToDb(release.forceUpdate),
+      release.downloadUrl,
+      release.officialUrl,
+      release.updateContent,
+      release.platformLabel,
+      release.fileSizeText,
+      boolToDb(release.available),
+      Date.now(),
+    ],
+  );
+}
+
 export async function replaceReleases(db: DbTransaction, releases: ReleaseConfig): Promise<void> {
   for (const platform of RELEASE_PLATFORMS) {
-    const release = normalizeRelease(
-      platform,
-      releases[platform],
-      platform === "android" ? appUpdateFromRelease(releases.android) : undefined,
-    );
-    await db.execute(
-      db.dialect === "mysql"
-        ? `INSERT INTO release_info (
-            platform, latest_version, update_time, force_update, download_url, official_url,
-            update_content, platform_label, file_size_text, available, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-          ON DUPLICATE KEY UPDATE
-            latest_version = VALUES(latest_version),
-            update_time = VALUES(update_time),
-            force_update = VALUES(force_update),
-            download_url = VALUES(download_url),
-            official_url = VALUES(official_url),
-            update_content = VALUES(update_content),
-            platform_label = VALUES(platform_label),
-            file_size_text = VALUES(file_size_text),
-            available = VALUES(available),
-            updated_at = VALUES(updated_at)`
-        : `INSERT INTO release_info (
-            platform, latest_version, update_time, force_update, download_url, official_url,
-            update_content, platform_label, file_size_text, available, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-          ON CONFLICT(platform) DO UPDATE SET
-            latest_version = excluded.latest_version,
-            update_time = excluded.update_time,
-            force_update = excluded.force_update,
-            download_url = excluded.download_url,
-            official_url = excluded.official_url,
-            update_content = excluded.update_content,
-            platform_label = excluded.platform_label,
-            file_size_text = excluded.file_size_text,
-            available = excluded.available,
-            updated_at = excluded.updated_at`,
-      [
-        platform,
-        release.latestVersion,
-        release.updateTime,
-        boolToDb(release.forceUpdate),
-        release.downloadUrl,
-        release.officialUrl,
-        release.updateContent,
-        release.platformLabel,
-        release.fileSizeText,
-        boolToDb(release.available),
-        Date.now(),
-      ],
-    );
+    await replaceRelease(db, platform, normalizeRelease(platform, releases[platform]));
   }
 }
 
@@ -1000,12 +1006,14 @@ export async function readAppConfigWithDb(db: DbTransaction): Promise<AppConfig>
   const releases: ReleaseConfig = {
     android: normalizeRelease("android", undefined, currentUpdate),
     desktop: normalizeRelease("desktop"),
+    ios: normalizeRelease("ios"),
+    mac: normalizeRelease("mac"),
   };
   for (const row of releaseRows) {
-    if (row.platform !== "android" && row.platform !== "desktop") continue;
+    if (!isReleasePlatform(row.platform)) continue;
     const presentation = row.platform === "android"
       ? androidPresentation
-      : await readUpdatePresentation(db, "desktop", row.latest_version);
+      : await readUpdatePresentation(db, row.platform, row.latest_version);
     releases[row.platform] = normalizeRelease(row.platform, {
       ...presentation,
       latestVersion: row.latest_version,
@@ -1128,6 +1136,8 @@ export async function saveAppConfigSectionsWithDb(
     releases: {
       android: normalizeRelease("android", sections.releases?.android ?? current.releases.android, current.update),
       desktop: normalizeRelease("desktop", sections.releases?.desktop ?? current.releases.desktop),
+      ios: normalizeRelease("ios", sections.releases?.ios ?? current.releases.ios),
+      mac: normalizeRelease("mac", sections.releases?.mac ?? current.releases.mac),
     },
     agreement: sections.agreement
       ? { ...sections.agreement, version: current.agreement.version }

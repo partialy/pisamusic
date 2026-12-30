@@ -2,6 +2,8 @@ import { fetchWithAuth, parseJson } from "./client";
 import type { PaginatedListData } from "../types/config";
 import type {
   AdminQuotaStateItem,
+  DownloadLeaderboardItem,
+  DownloadLeaderboardSort,
   AdminTierPoliciesPayload,
   BatchQuotaOverridePayload,
   QuotaLimits,
@@ -41,6 +43,22 @@ export async function fetchTopDownloadedSongs(params: {
   limit?: number;
 }): Promise<PaginatedListData<TopDownloadedSongItem>> {
   const res = await fetchWithAuth(`/api/admin/song-downloads/top-songs${buildQuery(params)}`);
+  return unwrap(res);
+}
+
+export async function fetchDownloadLeaderboard(params: {
+  subjectType: "user" | "device";
+  days?: 7 | 30 | 90 | "all";
+  startDay?: string;
+  endDay?: string;
+  source?: string;
+  platform?: string;
+  keyword?: string;
+  sort?: DownloadLeaderboardSort;
+  offset?: number;
+  limit?: number;
+}): Promise<PaginatedListData<DownloadLeaderboardItem>> {
+  const res = await fetchWithAuth(`/api/admin/song-downloads/top-subjects${buildQuery(params)}`);
   return unwrap(res);
 }
 

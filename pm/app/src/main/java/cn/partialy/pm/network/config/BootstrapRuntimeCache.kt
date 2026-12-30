@@ -47,6 +47,7 @@ class BootstrapRuntimePrefs private constructor(
             ?: return@synchronized null
         return@synchronized runCatching {
             val root = JSONObject(raw)
+            val sign = readGatewaySign(root)
             val endpointsObj = root.optJSONObject("endpoints") ?: return@synchronized null
             val endpoints = BootstrapEndpoints(
                 kgBaseUrl = endpointsObj.optString("kgBaseUrl").trim(),
@@ -59,11 +60,6 @@ class BootstrapRuntimePrefs private constructor(
                 msBaseUrl = endpointsObj.optString("msBaseUrl").trim().takeIf(String::isNotEmpty),
             )
             if (!endpoints.hasAllHttpUrls()) return@synchronized null
-            val signObj = root.optJSONObject("gatewaySign")
-            val sign = GatewaySignConfig(
-                secret = signObj?.optString("secret").orEmpty().ifBlank { DEFAULT_SECRET },
-                `as` = signObj?.optString("as").orEmpty().ifBlank { DEFAULT_AS },
-            )
             val batchDownloadObj = root.optJSONObject("batchDownload")
             val batchDownload = batchDownloadObj?.let { obj ->
                 val standardMax = if (obj.has("standardMax") && !obj.isNull("standardMax")) obj.optInt("standardMax") else null
@@ -182,17 +178,39 @@ class BootstrapRuntimePrefs private constructor(
             data.clientRequestCache?.let { cachePolicy ->
                 put("clientRequestCache", JSONObject(Gson().toJson(cachePolicy)))
             }
-            put(
-                "gatewaySign",
-                JSONObject().apply {
-                    put("secret", data.gatewaySign.secret.ifBlank { DEFAULT_SECRET })
-                    put("as", data.gatewaySign.`as`.ifBlank { DEFAULT_AS })
-                },
-            )
-        }.toString()
-        synchronized(PROCESS_LOCK) {
-            preferences.edit().putString(KEY_BOOTSTRAP_JSON, json).commit()
         }
+        synchronized(PROCESS_LOCK) {
+            writeGatewaySign(json, data.gatewaySign)
+            preferences.edit().putString(KEY_BOOTSTRAP_JSON, json.toString()).commit()
+        }
+    }
+
+    private fun readGatewaySign(root: JSONObject): GatewaySignConfig {
+        val legacy = root.optJSONObject("gatewaySign")
+        val encrypted = root.optString("gatewaySignEncrypted").takeIf(String::isNotBlank)
+        val signObject = if (encrypted != null) {
+            GatewaySignCacheCipher.decrypt(encrypted)?.let { runCatching { JSONObject(it) }.getOrNull() }
+        } else {
+            legacy
+        }
+        val sign = GatewaySignConfig(
+            secret = signObject?.optString("secret").orEmpty().trim(),
+            `as` = signObject?.optString("as").orEmpty().trim(),
+        )
+        if (root.has("gatewaySign")) {
+            root.remove("gatewaySign")
+            if (encrypted == null) writeGatewaySign(root, sign)
+            preferences.edit().putString(KEY_BOOTSTRAP_JSON, root.toString()).commit()
+        }
+        return sign
+    }
+
+    private fun writeGatewaySign(root: JSONObject, sign: GatewaySignConfig) {
+        val secret = sign.secret.trim()
+        val asValue = sign.`as`.trim()
+        if (secret.isEmpty() && asValue.isEmpty()) return
+        val raw = JSONObject().put("secret", secret).put("as", asValue).toString()
+        GatewaySignCacheCipher.encrypt(raw)?.let { root.put("gatewaySignEncrypted", it) }
     }
 
     override fun readExplicitLocalMode(): Boolean = synchronized(PROCESS_LOCK) {
@@ -220,7 +238,5 @@ class BootstrapRuntimePrefs private constructor(
         const val PREFS_NAME = "bootstrap_runtime_prefs"
         const val KEY_BOOTSTRAP_JSON = "bootstrap_json"
         const val KEY_EXPLICIT_LOCAL_MODE = "explicit_local_mode"
-        const val DEFAULT_SECRET = "partialypartialypartialypartialy"
-        const val DEFAULT_AS = "yixivip"
     }
 }

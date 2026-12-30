@@ -16,7 +16,7 @@
 
 | 字段名 | 类型 | 必填 | 说明 |
 | :--- | :--- | :--- | :--- |
-| `platform` | `string` | 是 | 目标平台：`pc`、`desktop` 或 `android`（`pc` 自动映射为 `desktop`） |
+| `platform` | `string` | 是 | 目标平台：`desktop`、`android`、`ios` 或 `mac`（`pc` 自动映射为 `desktop`） |
 | `version` | `string` | 是 | 版本号（如 `v1.0.0` 或 `1.0.0`，忽略前导 `v` 容错匹配），传 `latest` 返回当前最新版 |
 
 ---
