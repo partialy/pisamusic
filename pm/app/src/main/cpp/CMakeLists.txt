@@ -116,6 +116,9 @@ target_compile_options(pm_crypto PRIVATE
 )
 
 target_link_options(pm_crypto PRIVATE
+    # NDK r27 需要显式启用 16 KB ELF 段对齐。
+    "-Wl,-z,max-page-size=16384"
+    "-Wl,-z,common-page-size=16384"
     "-Wl,--version-script=${CMAKE_SOURCE_DIR}/exports.map"
     "-Wl,--gc-sections"
     "-Wl,--exclude-libs,ALL"

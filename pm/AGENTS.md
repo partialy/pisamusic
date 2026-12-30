@@ -21,6 +21,7 @@
 
 ## 构建与验证
 
+- `libpm_crypto.so` 在 `app/src/main/cpp/CMakeLists.txt` 中显式启用 16 KB ELF 段对齐。变更 NDK 或原生依赖时，检查成品 APK 中各原生库的 ELF `LOAD` 段和 APK 内偏移是否满足 16 KB 对齐。
 - 在 `pm/` 使用 `.\gradlew.bat :app:assembleDebug` 或 `.\gradlew.bat :app:compileDebugKotlin`。macOS 和 Linux 使用 `./gradlew`。
 - Android Release APK 自动打包及草稿发布使用 [GitHub Actions 流水线](../.github/workflows/README.md)，支持 `android-v*` Tag 与手动触发。
 - 用 `.\gradlew.bat :app:testDebugUnitTest --tests "<类名>"` 执行专项。轻提示与品牌加载已挂 `preBuild`。实际编码和输入法使用 `androidTest`。
