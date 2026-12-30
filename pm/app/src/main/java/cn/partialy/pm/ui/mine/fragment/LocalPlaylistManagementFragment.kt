@@ -38,6 +38,7 @@ internal class LocalPlaylistManagementFragment : PmBatchPageFragment() {
     private lateinit var adapter: PmBatchPlaylistAdapter
 
     private val selectedIds = linkedSetOf<String>()
+    private var pendingInitialScrollId: String? = null
     private var sourcePlaylists: List<CollectedPlaylist> = emptyList()
     private var filteredPlaylists: List<CollectedPlaylist> = emptyList()
     private var renderedCount = PAGE_SIZE
@@ -61,7 +62,16 @@ internal class LocalPlaylistManagementFragment : PmBatchPageFragment() {
             ),
         )
 
-        savedInstanceState?.getStringArrayList(STATE_SELECTED_IDS)?.let { selectedIds.addAll(it) }
+        if (savedInstanceState != null) {
+            savedInstanceState.getStringArrayList(STATE_SELECTED_IDS)?.let { selectedIds.addAll(it) }
+            pendingInitialScrollId = savedInstanceState.getString(STATE_PENDING_SCROLL_ID)
+        } else {
+            val initialId = arguments?.getString(ARG_INITIAL_SELECTED_ID)?.takeIf { it.isNotBlank() }
+            if (initialId != null) {
+                selectedIds.add(initialId)
+                pendingInitialScrollId = initialId
+            }
+        }
         batchController.setSearchTextSilently(savedInstanceState?.getString(STATE_QUERY).orEmpty())
 
         setupList()
@@ -89,6 +99,7 @@ internal class LocalPlaylistManagementFragment : PmBatchPageFragment() {
         super.onSaveInstanceState(outState)
         if (!hasBatchView) return
         outState.putStringArrayList(STATE_SELECTED_IDS, ArrayList(selectedIds))
+        outState.putString(STATE_PENDING_SCROLL_ID, pendingInitialScrollId)
         outState.putString(STATE_QUERY, batchController.currentQuery())
     }
 
@@ -191,6 +202,17 @@ internal class LocalPlaylistManagementFragment : PmBatchPageFragment() {
 
     private fun render() {
         if (!hasBatchView) return
+        val initialIndex = if (hasLoaded) {
+            pendingInitialScrollId?.let { id ->
+                filteredPlaylists.indexOfFirst { it.id == id }.takeIf { it >= 0 }
+            }
+        } else {
+            null
+        }
+        if (initialIndex != null) {
+            renderedCount = maxOf(renderedCount, initialIndex + 1)
+            pendingInitialScrollId = null
+        }
         val rendered = filteredPlaylists.take(renderedCount)
         val fallbackCover = MinePlaylistCoverResolver.defaultLocalCoverRes()
         val items = rendered.map { playlist ->
@@ -216,7 +238,12 @@ internal class LocalPlaylistManagementFragment : PmBatchPageFragment() {
                 enabled = true,
             )
         }
-        adapter.submitList(items)
+        adapter.submitList(items) {
+            if (initialIndex != null && hasBatchView) {
+                (binding.batchRecyclerView.layoutManager as? LinearLayoutManager)
+                    ?.scrollToPositionWithOffset(initialIndex, 0)
+            }
+        }
 
         val hasQuery = batchController.currentQuery().isNotBlank()
         batchController.renderEmpty(
@@ -239,8 +266,16 @@ internal class LocalPlaylistManagementFragment : PmBatchPageFragment() {
         private const val LOAD_MORE_THRESHOLD = 8
         private const val FILTER_DEBOUNCE_MS = 150L
         private const val STATE_SELECTED_IDS = "local_playlist_selected_ids"
+        private const val STATE_PENDING_SCROLL_ID = "local_playlist_pending_scroll_id"
         private const val STATE_QUERY = "local_playlist_query"
+        private const val ARG_INITIAL_SELECTED_ID = "initial_selected_id"
 
         const val ROUTE_TAG = "local_playlist_management"
+
+        fun newArguments(initialSelectedId: String? = null): Bundle = Bundle().apply {
+            if (!initialSelectedId.isNullOrBlank()) {
+                putString(ARG_INITIAL_SELECTED_ID, initialSelectedId)
+            }
+        }
     }
 }

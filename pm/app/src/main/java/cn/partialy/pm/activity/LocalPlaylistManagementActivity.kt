@@ -15,17 +15,21 @@ class LocalPlaylistManagementActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setSecondaryPageContentView(savedInstanceState) {
-            LocalPlaylistManagementFragment()
+            LocalPlaylistManagementFragment().apply { arguments = intent.extras }
         }
     }
 
     companion object {
-        fun start(context: Context) {
+        fun start(context: Context, initialSelectedId: String? = null) {
+            val args = LocalPlaylistManagementFragment.newArguments(initialSelectedId)
             if (context.canUseMainSecondaryFragment()) {
-                val page = LocalPlaylistManagementFragment()
+                val page = LocalPlaylistManagementFragment().apply { arguments = Bundle(args) }
                 if (context.findSecondaryPageHost()?.pushSecondaryPage(page, LocalPlaylistManagementFragment.ROUTE_TAG) == true) return
             }
-            AppActivityTransitions.startDrawerPage(context, Intent(context, LocalPlaylistManagementActivity::class.java))
+            AppActivityTransitions.startDrawerPage(
+                context,
+                Intent(context, LocalPlaylistManagementActivity::class.java).putExtras(args),
+            )
         }
     }
 }

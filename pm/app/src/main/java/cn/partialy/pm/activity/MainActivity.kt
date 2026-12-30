@@ -272,7 +272,13 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
             fragmentManager = supportFragmentManager,
             container = binding.secondaryPageContainer,
             rootContentProvider = { currentTopLevelContainerView() },
-            onChromeProgressChanged = { progress -> bottomChromeController.setSecondaryPageProgress(progress) },
+            onChromeStateChanged = { pageProgress, miniHideProgress, rootSuppressesMini ->
+                bottomChromeController.setSecondaryChromeState(
+                    pageProgress = pageProgress,
+                    miniHideProgress = miniHideProgress,
+                    rootTransitionSuppressesMini = rootSuppressesMini,
+                )
+            },
             onStackStateChanged = { hasPages ->
                 if (::secondaryPageBackCallback.isInitialized) {
                     secondaryPageBackCallback.isEnabled = hasPages
@@ -280,8 +286,8 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
             },
             onFrameChanged = { bottomChromeController.notifyBottomChromeBackdropChanged() },
             onReturnedToRoot = { handleReturnedFromSecondaryStack() },
-            onMiniPlayerSuppressedChanged = { suppressed ->
-                bottomChromeController.setSecondaryMiniPlayerSuppressed(suppressed)
+            onMiniPlayerSuppressedAnimated = { suppressed ->
+                bottomChromeController.setSecondaryMiniPlayerSuppressed(suppressed, animate = true)
             },
         )
         super.onCreate(savedInstanceState)

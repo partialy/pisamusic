@@ -25,11 +25,15 @@ internal class MainSecondaryPageNavigator(
     private val fragmentManager: FragmentManager,
     private val container: FrameLayout,
     private val rootContentProvider: () -> View?,
-    private val onChromeProgressChanged: (Float) -> Unit,
+    private val onChromeStateChanged: (
+        pageProgress: Float,
+        miniHideProgress: Float,
+        rootTransitionSuppressesMini: Boolean,
+    ) -> Unit,
     private val onStackStateChanged: (hasPages: Boolean) -> Unit,
     private val onFrameChanged: () -> Unit,
     private val onReturnedToRoot: () -> Unit,
-    private val onMiniPlayerSuppressedChanged: (Boolean) -> Unit = {},
+    private val onMiniPlayerSuppressedAnimated: (Boolean) -> Unit = {},
 ) {
     private data class Entry(
         val tag: String,
@@ -87,13 +91,12 @@ internal class MainSecondaryPageNavigator(
                 (f as? PmSecondaryPageFragment)?.onSecondaryPageForegroundChanged(isTop)
             }
             container.visibility = View.VISIBLE
-            onChromeProgressChanged(1f)
-            syncTopMiniPlayerSuppression()
+            onChromeStateChanged(1f, topHideProgress(), false)
             onStackStateChanged(true)
             onFrameChanged()
         } else {
             container.visibility = View.GONE
-            onMiniPlayerSuppressedChanged(false)
+            onChromeStateChanged(0f, 0f, false)
             onStackStateChanged(false)
         }
     }
@@ -110,6 +113,7 @@ internal class MainSecondaryPageNavigator(
 
         val spec = PmFragmentTransitions.resolve(routeTag, transitionSpec)
         val fromRoot = entries.isEmpty()
+        val prevSuppressed = entries.lastOrNull()?.miniPlayerSuppressed == true
         val previousTop = entries.lastOrNull()?.let { fragmentManager.findFragmentByTag(it.tag) }
         val backView = if (fromRoot) rootContentProvider() else previousTop?.view
 
@@ -127,8 +131,11 @@ internal class MainSecondaryPageNavigator(
             .commitNow()
 
         val page = fragment as? PmSecondaryPageFragment
-        entries.add(Entry(tag, routeTag, spec, page?.suppressSecondaryMiniPlayerOnEntry == true))
-        syncTopMiniPlayerSuppression()
+        val nextSuppressed = page?.suppressSecondaryMiniPlayerOnEntry == true
+        val startHide = if (fromRoot) 0f else if (prevSuppressed) 1f else 0f
+        val rootSuppress = fromRoot && nextSuppressed
+        val newEntry = Entry(tag, routeTag, spec, nextSuppressed)
+        entries.add(newEntry)
         onStackStateChanged(true)
 
         val frontView = fragment.requireView()
@@ -139,7 +146,8 @@ internal class MainSecondaryPageNavigator(
                 spec.resetView(it)
                 if (!fromRoot) it.visibility = View.INVISIBLE
             }
-            if (fromRoot) onChromeProgressChanged(1f)
+            val endHideNow = if (newEntry.miniPlayerSuppressed) 1f else 0f
+            onChromeStateChanged(1f, endHideNow, rootSuppress)
             page?.onSecondaryEnterTransitionStateChanged(false)
             page?.onSecondaryPageForegroundChanged(true)
             onFrameChanged()
@@ -173,7 +181,8 @@ internal class MainSecondaryPageNavigator(
                 spec.resetView(it)
                 if (!fromRoot) it.visibility = View.INVISIBLE
             }
-            if (fromRoot) onChromeProgressChanged(1f)
+            val endHideNow = if (newEntry.miniPlayerSuppressed) 1f else 0f
+            onChromeStateChanged(1f, endHideNow, rootSuppress)
             page?.onSecondaryPageForegroundChanged(true)
             onFrameChanged()
         }
@@ -200,7 +209,13 @@ internal class MainSecondaryPageNavigator(
                     }
                     spec.applyFrame(frontView, backView, progress = 0f, isPush = true, containerWidthPx = width)
                     frontView.visibility = View.VISIBLE
-                    if (fromRoot) onChromeProgressChanged(spec.resolveChromeProgress(0f, isPush = true))
+                    val initialEndHide = if (newEntry.miniPlayerSuppressed) 1f else 0f
+                    if (fromRoot || startHide != initialEndHide) {
+                        val initialEased = spec.resolveChromeProgress(0f, isPush = true)
+                        val initialPageProgress = if (fromRoot) initialEased else 1f
+                        val initialHideProgress = startHide + (initialEndHide - startHide) * initialEased
+                        onChromeStateChanged(initialPageProgress, initialHideProgress, rootSuppress)
+                    }
 
                     val startAnimator: () -> Unit = {
                         activeEnterPage = page
@@ -223,7 +238,13 @@ internal class MainSecondaryPageNavigator(
                                 if (p > 0f) reanchored = true
                                 spec.applyFrame(frontView, backView, p, isPush = true, containerWidthPx = width)
                                 if (usesScrim) updateScrimAlpha(spec.resolveScrimAlpha(p, isPush = true))
-                                if (fromRoot) onChromeProgressChanged(spec.resolveChromeProgress(p, isPush = true))
+                                val currentEndHide = if (newEntry.miniPlayerSuppressed) 1f else 0f
+                                if (fromRoot || startHide != currentEndHide) {
+                                    val eased = spec.resolveChromeProgress(p, isPush = true)
+                                    val pageProgress = if (fromRoot) eased else 1f
+                                    val hideProgress = startHide + (currentEndHide - startHide) * eased
+                                    onChromeStateChanged(pageProgress, hideProgress, rootSuppress)
+                                }
                                 onFrameChanged()
                             }
                             addListener(object : AnimatorListenerAdapter() {
@@ -303,15 +324,17 @@ internal class MainSecondaryPageNavigator(
     }
 
     fun setMiniPlayerSuppressed(fragment: Fragment, suppressed: Boolean) {
-        val entry = entries.firstOrNull { fragmentManager.findFragmentByTag(it.tag) === fragment } ?: return
+        val index = entries.indexOfFirst { fragmentManager.findFragmentByTag(it.tag) === fragment }
+        if (index < 0) return
+        val entry = entries[index]
         if (entry.miniPlayerSuppressed == suppressed) return
         entry.miniPlayerSuppressed = suppressed
-        syncTopMiniPlayerSuppression()
+        if (index == entries.lastIndex) {
+            onMiniPlayerSuppressedAnimated(suppressed)
+        }
     }
 
-    private fun syncTopMiniPlayerSuppression() {
-        onMiniPlayerSuppressedChanged(entries.lastOrNull()?.miniPlayerSuppressed == true)
-    }
+    private fun topHideProgress(): Float = if (entries.lastOrNull()?.miniPlayerSuppressed == true) 1f else 0f
 
     fun close(fragment: Fragment, animated: Boolean = true) {
         val index = entries.indexOfFirst { fragmentManager.findFragmentByTag(it.tag) === fragment }
@@ -322,7 +345,7 @@ internal class MainSecondaryPageNavigator(
             if (target != null && !fragmentManager.isStateSaved) {
                 fragmentManager.beginTransaction().remove(target).commitNowAllowingStateLoss()
             }
-            syncTopMiniPlayerSuppression()
+            onChromeStateChanged(if (entries.isNotEmpty()) 1f else 0f, topHideProgress(), false)
             onStackStateChanged(entries.isNotEmpty())
             return
         }
@@ -361,8 +384,7 @@ internal class MainSecondaryPageNavigator(
         }
         detachScrim()
         container.visibility = View.GONE
-        onMiniPlayerSuppressedChanged(false)
-        onChromeProgressChanged(0f)
+        onChromeStateChanged(0f, 0f, false)
         onStackStateChanged(false)
         onReturnedToRoot()
         onFrameChanged()
@@ -391,6 +413,11 @@ internal class MainSecondaryPageNavigator(
         val backView = if (toRoot) rootContentProvider() else backFragment?.view
         val spec = topEntry.spec
 
+        val backEntry = if (!toRoot) entries.getOrNull(entries.lastIndex - 1) else null
+        val fromSuppressed = topEntry.miniPlayerSuppressed
+        val startHide = if (fromSuppressed) 1f else 0f
+        val rootSuppress = toRoot && fromSuppressed
+
         (topFragment as? PmSecondaryPageFragment)?.onSecondaryPageForegroundChanged(false)
         backView?.visibility = View.VISIBLE
 
@@ -404,12 +431,12 @@ internal class MainSecondaryPageNavigator(
             }
             if (entries.isEmpty()) {
                 container.visibility = View.GONE
-                onMiniPlayerSuppressedChanged(false)
-                onChromeProgressChanged(0f)
+                onChromeStateChanged(0f, 0f, false)
                 onStackStateChanged(false)
                 onReturnedToRoot()
             } else {
-                syncTopMiniPlayerSuppression()
+                val endHideNow = if (backEntry?.miniPlayerSuppressed == true) 1f else 0f
+                onChromeStateChanged(1f, endHideNow, false)
                 (backFragment as? PmSecondaryPageFragment)?.onSecondaryPageForegroundChanged(true)
             }
             onFrameChanged()
@@ -432,7 +459,15 @@ internal class MainSecondaryPageNavigator(
             attachScrimBelow(frontView, spec.resolveScrimAlpha(1f, isPush = false))
         }
         spec.applyFrame(frontView, backView, progress = 1f, isPush = false, containerWidthPx = width)
-        if (toRoot) onChromeProgressChanged(spec.resolveChromeProgress(1f, isPush = false))
+        val initialEndHide = if (backEntry?.miniPlayerSuppressed == true) 1f else 0f
+        if (toRoot || startHide != initialEndHide) {
+            val initialEased = spec.resolveChromeProgress(1f, isPush = false)
+            onChromeStateChanged(
+                if (toRoot) initialEased else 1f,
+                initialEndHide + (startHide - initialEndHide) * initialEased,
+                rootSuppress,
+            )
+        }
 
         val animator = ValueAnimator.ofFloat(1f, 0f).apply {
             duration = spec.exitDurationMs.coerceAtLeast(1L)
@@ -443,7 +478,13 @@ internal class MainSecondaryPageNavigator(
                 val p = anim.animatedValue as Float
                 spec.applyFrame(frontView, backView, p, isPush = false, containerWidthPx = width)
                 if (usesScrim) updateScrimAlpha(spec.resolveScrimAlpha(p, isPush = false))
-                if (toRoot) onChromeProgressChanged(spec.resolveChromeProgress(p, isPush = false))
+                val currentEndHide = if (backEntry?.miniPlayerSuppressed == true) 1f else 0f
+                if (toRoot || startHide != currentEndHide) {
+                    val eased = spec.resolveChromeProgress(p, isPush = false)
+                    val pageProgress = if (toRoot) eased else 1f
+                    val hideProgress = currentEndHide + (startHide - currentEndHide) * eased
+                    onChromeStateChanged(pageProgress, hideProgress, rootSuppress)
+                }
                 onFrameChanged()
             }
             addListener(object : AnimatorListenerAdapter() {
