@@ -49,6 +49,9 @@ class PlaylistDetailInteractionController private constructor(
     private var lastVerticalOffset = 0
     private var searchOverlayVisible = false
     private var foregroundActive = true
+    private val canSetSystemBars: Boolean
+        get() = foregroundActive && !(useSharedHostMiniPlayer && activity.isTabletSecondaryDrawerMode())
+
     private var latestSystemTopPx = 0
     private var latestSystemBottomPx = 0
     private var externalBottomInsetPx = 0
@@ -151,7 +154,7 @@ class PlaylistDetailInteractionController private constructor(
         foregroundActive = active
         if (active) {
             if (searchOverlayVisible) {
-                insetsController.isAppearanceLightStatusBars = !isDarkMode
+                if (canSetSystemBars) insetsController.isAppearanceLightStatusBars = !isDarkMode
             } else {
                 applyChromeState(lastVerticalOffset)
             }
@@ -167,7 +170,7 @@ class PlaylistDetailInteractionController private constructor(
         searchOverlayVisible = visible
         if (!foregroundActive) return
         if (visible) {
-            insetsController.isAppearanceLightStatusBars = !isDarkMode
+            if (canSetSystemBars) insetsController.isAppearanceLightStatusBars = !isDarkMode
         } else {
             applyChromeState(lastVerticalOffset)
         }
@@ -297,9 +300,7 @@ class PlaylistDetailInteractionController private constructor(
         applySearchButtonTint()
         binding.shareButton.setColorFilter(iconColor)
         binding.moreButton.setColorFilter(iconColor)
-        if (foregroundActive && !searchOverlayVisible &&
-            !(useSharedHostMiniPlayer && activity.isTabletSecondaryDrawerMode())
-        ) {
+        if (canSetSystemBars && !searchOverlayVisible) {
             insetsController.isAppearanceLightStatusBars = !isDarkMode && chrome.useSurfaceIcons
         }
     }

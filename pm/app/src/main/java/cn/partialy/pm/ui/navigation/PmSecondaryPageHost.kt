@@ -88,7 +88,7 @@ fun Context.canUseMainSecondaryFragment(allowInTabletDrawer: Boolean = true): Bo
  * 大屏横屏右侧抽屉托管时不覆盖宿主全局状态栏/导航栏图标色，避免影响左侧主屏外观。
  */
 fun Fragment.shouldApplySecondarySystemBarAppearance(host: PmSecondaryPageHost?): Boolean =
-    host == null || !requireContext().isTabletSecondaryDrawerMode()
+    host == null || context?.isTabletSecondaryDrawerMode() == false
 
 /**
  * 解析二级页在宿主内的最终底部内容留白：
