@@ -16,7 +16,7 @@
 
 | 字段名 | 类型 | 必填 | 默认值 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
-| `platform` | `string` | 否 | `all` | 平台筛选：`all`、`pc`、`desktop`、`android`（`pc` 自动映射为 `desktop`） |
+| `platform` | `string` | 否 | `all` | 平台筛选：`all`、`desktop`、`android`、`ios`、`mac`（`pc` 自动映射为 `desktop`） |
 | `offset` | `number` | 否 | `0` | 偏移量（从 0 开始） |
 | `limit` | `number` | 否 | `10` | 每页条数（1 ~ 50） |
 

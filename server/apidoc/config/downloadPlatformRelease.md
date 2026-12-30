@@ -15,7 +15,9 @@
 
 | 参数名 | 类型 | 必填 | 说明与限制 |
 | :--- | :--- | :--- | :--- |
-| `platform` | `string` | 是 | 平台类型，可选值：`android` 或 `desktop` |
+| `platform` | `string` | 是 | 下载平台，可选 `android`、`desktop`、`ios`、`mac`。 |
+
+可选 query `route=backup` 选择加速线路。加速仅对已开启备用代理的 R2 托管安装包可用，其他安装包请求该线路返回 `404`。省略 `route` 时走主线路。
 
 ---
 

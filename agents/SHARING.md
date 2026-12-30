@@ -4,6 +4,8 @@
 
 ## 发布、更新与云盘
 
+- `GET /api/config/releases` 返回 Android (`android`)、Windows (`desktop`)、iOS (`ios`) 与 Mac (`mac`) 当前发布信息。管理端发布后，官网根据版本的下载状态自动启用对应按钮。官网加速使用现有 R2 备用线路，普通下载与加速下载共用统计和分享归因。[发布接口](../server/apidoc/config/getReleases.md)
+
 - PM 音源能力与取链路由由 Admin 音源配置发布，下发 `bootstrap.musicSources`，并从同一配置生成旧 `bootstrap.endpoints` 和 `bootstrap.musicService.enabledSources`。W（原接口）与 WN（music-service）分别请求搜索，歌曲身份共用 `kw`，播放和下载统一由 WN 取链。PM 使用每源 `trialLabel` 和 `musicSources.qualities` 展示试运行标签及音质。旧客户端可忽略新增字段。新下载在配额事务中先校验音源能力，已受理批次保持幂等。[启动配置协议](../server/apidoc/config/getBootstrap.md)。
 - 双端的 Server 管理取链共用媒体地址缓存。已授权的本地和自定义音源按独立策略解析，不申请 Server 代理配额。每次成功下载取链均独立扣次（含重签、同任务与缓存命中）；预检不扣次，旧本地任务缺批次时重新预检。各音源的路由和回退条件见[取链代理](../server/apidoc/music/playbackProxy.md)。
 - 官网发布信息支持 Android / PC 双端配置，推荐接口为 `GET /api/config/releases`；旧 `GET /api/config/check-update` 必须保持 Android 更新信息兼容，不要改成多端结构。
