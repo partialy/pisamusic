@@ -14,6 +14,7 @@ struct ContentView: View {
     )
     @State private var searchHistory = SearchHistoryStore()
     @State private var collectionFavorites = CollectionFavoritesStore()
+    @State private var libraryPlaylists = LibraryPlaylistStore()
     @State private var tabSearch: SearchViewModel
     @AppStorage(PhoneLayoutPreview.storageKey) private var phonePreviewEnabled = false
     #if DEBUG
@@ -53,6 +54,7 @@ struct ContentView: View {
         .environment(presentation)
         .environment(searchHistory)
         .environment(collectionFavorites)
+        .environment(libraryPlaylists)
         .onChange(of: isPhonePreviewActive, initial: true) { _, preview in
             presentation.configure(style: UIDevice.current.userInterfaceIdiom == .pad && !preview ? .slide : .jelly)
         }
@@ -129,6 +131,7 @@ struct ContentView: View {
     .environment(PlayerPresentationCoordinator())
     .environment(SearchHistoryStore())
     .environment(CollectionFavoritesStore())
+    .environment(LibraryPlaylistStore())
 }
 
 #Preview("搜索") {
@@ -141,6 +144,7 @@ struct ContentView: View {
     .environment(PlaybackStore.mock())
     .environment(SearchHistoryStore())
     .environment(CollectionFavoritesStore())
+    .environment(LibraryPlaylistStore())
 }
 
 #Preview("搜索结果") {
@@ -153,5 +157,6 @@ struct ContentView: View {
     .environment(PlaybackStore.mock())
     .environment(SearchHistoryStore())
     .environment(CollectionFavoritesStore())
+    .environment(LibraryPlaylistStore())
 }
 #endif

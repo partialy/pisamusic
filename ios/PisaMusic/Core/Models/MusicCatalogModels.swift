@@ -39,6 +39,7 @@ struct LibraryProfile {
     let name: String
     let signature: String
     let listeningMinutes: Int
+    var level: Int = 2
 }
 
 struct LibraryCatalog {

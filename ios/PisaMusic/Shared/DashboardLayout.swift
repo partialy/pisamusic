@@ -2,17 +2,19 @@ import SwiftUI
 
 struct DashboardScroll<Content: View>: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
+    var spacing: CGFloat = 20
+    var horizontalPadding: CGFloat? = nil
     @ViewBuilder var content: () -> Content
 
     @Environment(\.dockScrollMargin) private var dockScrollMargin
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: spacing) {
                 content()
             }
             .frame(maxWidth: 1120, alignment: .leading)
-            .padding(.horizontal, sizeClass == .regular ? 28 : 16)
+            .padding(.horizontal, horizontalPadding ?? (sizeClass == .regular ? 28 : 16))
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity)
         }

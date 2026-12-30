@@ -2,6 +2,7 @@ import SwiftUI
 
 struct TabNavigationStack<Content: View>: View {
     @Environment(CollectionFavoritesStore.self) private var collectionFavorites
+    @Environment(LibraryPlaylistStore.self) private var libraryPlaylists
     @Binding var path: [AppRoute]
     let catalog: any MusicCatalogRepository
     @ViewBuilder var content: () -> Content
@@ -29,7 +30,7 @@ struct TabNavigationStack<Content: View>: View {
         case .downloads: collection(.downloads, fallback: route)
         case .history: collection(.history, fallback: route)
         case .playlistSquare: PlaylistDirectoryView(title: route.title, collections: catalog.home.playlists)
-        case .playlists: PlaylistDirectoryView(title: route.title, collections: collectionFavorites.merged(with: catalog.library.playlists))
+        case .playlists: PlaylistDirectoryView(title: route.title, collections: collectionFavorites.merged(with: libraryPlaylists.collections(in: catalog.library.playlists)))
         case .musicSpace: PlaylistDirectoryView(title: route.title, collections: catalog.home.playlists)
         case .account: LibraryProfileView(profile: catalog.library.profile)
         default: FeaturePlaceholderView(route: route)
@@ -38,7 +39,7 @@ struct TabNavigationStack<Content: View>: View {
 
     @ViewBuilder
     private func collection(_ reference: MusicCollectionReference, fallback route: AppRoute) -> some View {
-        if let detail = catalog.collection(reference) {
+        if let detail = libraryPlaylists.detail(reference) ?? catalog.collection(reference) {
             MusicCollectionView(detail: detail)
         } else {
             FeaturePlaceholderView(route: route)

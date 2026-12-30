@@ -4,57 +4,80 @@ struct LibraryProfileCard: View {
     let profile: LibraryProfile
     let favoriteCount: Int
     let playlistCount: Int
+    let localCount: Int
+    let layout: LibraryDashboardLayout
 
     var body: some View {
-        NavigationLink(value: AppRoute.account) {
-            VStack(alignment: .leading, spacing: 18) {
-                HStack(spacing: 14) {
-                    MusicArtworkView(asset: "DefaultTrackCover", cornerRadius: 30)
-                        .frame(width: 60, height: 60)
-                        .overlay { Circle().strokeBorder(.white.opacity(0.7), lineWidth: 2) }
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(profile.name)
-                            .font(.title3.weight(.bold))
-                        Text(profile.signature)
-                            .font(.caption)
-                            .foregroundStyle(.white.opacity(0.78))
-                    }
-                    Spacer()
-                    PisaIcon("chevron.right", size: 17)
-                        .foregroundStyle(.white.opacity(0.8))
+        Group {
+            if layout.isWide {
+                HStack(spacing: 24) {
+                    identity
+                    Spacer(minLength: 20)
+                    statistics
+                        .frame(maxWidth: 380)
                 }
+            } else {
+                VStack(alignment: .leading, spacing: 16) {
+                    identity
+                    statistics
+                }
+            }
+        }
+        .padding(.vertical, 8)
+    }
 
-                HStack(spacing: 12) {
-                    statistic("收藏曲目", value: "\(favoriteCount)")
-                    statistic("我的歌单", value: "\(playlistCount)")
-                    statistic("听歌分钟", value: "\(profile.listeningMinutes)")
+    private var identity: some View {
+        NavigationLink(value: AppRoute.account) {
+            HStack(spacing: 16) {
+                MusicArtworkView(asset: "DefaultTrackCover", cornerRadius: 48)
+                    .frame(width: layout.isWide ? 78 : 62, height: layout.isWide ? 78 : 62)
+                    .overlay { Circle().strokeBorder(PisaTheme.brand.opacity(0.22), lineWidth: 3) }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(profile.name)
+                        .font(.title2.bold())
+                        .foregroundStyle(PisaTheme.text)
+                        .lineLimit(1)
+                    Text("Lv \(profile.level) · 累计听歌 \(profile.listeningMinutes) 分钟")
+                        .font(.subheadline)
+                        .foregroundStyle(PisaTheme.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .foregroundStyle(.white)
-            .padding(18)
-            .frame(maxWidth: .infinity)
-            .background {
-                GeometryReader { proxy in
-                    Image("MineHeader")
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: proxy.size.width, height: proxy.size.height)
-                        .clipped()
-                }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
 
-    private func statistic(_ label: String, value: String) -> some View {
-        VStack(spacing: 4) {
-            Text(value)
-                .font(.title3.weight(.bold).monospacedDigit())
+    private var statistics: some View {
+        HStack(spacing: 8) {
+            statistic("收藏曲目", value: favoriteCount)
+            divider
+            statistic("自建与收藏歌单", value: playlistCount)
+            divider
+            statistic("本地与已下载", value: localCount)
+        }
+    }
+
+    private var divider: some View {
+        Rectangle()
+            .fill(PisaTheme.tertiary.opacity(0.24))
+            .frame(width: 1, height: 30)
+            .accessibilityHidden(true)
+    }
+
+    private func statistic(_ label: String, value: Int) -> some View {
+        VStack(spacing: 5) {
+            Text(value.formatted())
+                .font(.title2.weight(.bold).monospacedDigit())
+                .foregroundStyle(PisaTheme.text)
             Text(label)
-                .font(.caption2)
-                .foregroundStyle(.white.opacity(0.75))
+                .font(.caption)
+                .foregroundStyle(PisaTheme.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
     }
 }

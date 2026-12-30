@@ -3,7 +3,7 @@ extension AppRoute {
         switch self {
         case .favorites, .dailyRecommendation, .listenTogether: .rose
         case .search, .musicSpace, .cloud, .localMusic, .account, .notifications: .sky
-        case .collection, .radarPlaylist, .playlistSquare, .radio, .history: .violet
+        case .collection, .radarPlaylist, .playlistSquare, .radio, .history, .favoriteArtists: .violet
         case .downloads, .roaming: .emerald
         case .playlists, .checkIn, .faq, .settings: .amber
         }
@@ -26,6 +26,7 @@ extension AppRoute {
         case .account: "登录后同步音乐"
         case .favorites: "我的红心收藏"
         case .playlists: "自建与收藏"
+        case .favoriteArtists: "收藏的歌手"
         case .localMusic: "设备内音乐"
         case .downloads: "离线播放"
         case .history: "回味听过的歌"
