@@ -567,11 +567,12 @@ class PmLeftNavRailView @JvmOverloads constructor(
     }
 
     private fun refreshShadowPaints() {
-        val night = isNightTheme()
-        val ambientColor = if (night) 0x6B000000 else 0x1A0F172A
-        val contactColor = if (night) 0x45000000 else 0x100F172A
-        ambientShadowPaint.setShadowLayer(dpF(10f), 0f, dpF(3.5f), ambientColor)
-        contactShadowPaint.setShadowLayer(dpF(3.2f), 0f, dpF(1.2f), contactColor)
+        PmCapsuleOuterShadow.configurePaints(
+            ambientPaint = ambientShadowPaint,
+            contactPaint = contactShadowPaint,
+            density = density,
+            isNight = isNightTheme(),
+        )
     }
 
     private fun applyTabVisualColors(highlightedTab: PmFloatingBottomNavView.Tab, animate: Boolean) {

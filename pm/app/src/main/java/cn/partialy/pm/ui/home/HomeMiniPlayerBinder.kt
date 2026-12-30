@@ -89,7 +89,6 @@ class HomeMiniPlayerBinder internal constructor(
         cardRestingYProvider = restingTranslationYProvider,
         cardVisibleProvider = cardVisibleProvider,
     )
-    private val defaultCardElevation = mini.miniPlayerCard.cardElevation
     private val density = activity.resources.displayMetrics.density
 
     private val localMediaCovers = cn.partialy.pm.localmedia.LocalMediaCoverRepository.from(activity)
@@ -573,6 +572,7 @@ class HomeMiniPlayerBinder internal constructor(
             useLiquid -> {
                 card.setCardBackgroundColor(Color.TRANSPARENT)
                 card.cardElevation = 0f
+                card.useLiquidShadowInset = true
                 card.foreground = null
                 glass.featherEdge = PmFeatheredGlassView.FeatherEdge.NONE
                 glass.edgeFeatherEnabled = false
@@ -594,6 +594,7 @@ class HomeMiniPlayerBinder internal constructor(
             useFollowFrosted -> {
                 card.setCardBackgroundColor(Color.TRANSPARENT)
                 card.cardElevation = 0f
+                card.useLiquidShadowInset = false
                 card.foreground = null
                 glass.featherEdge = PmFeatheredGlassView.FeatherEdge.NONE
                 glass.edgeFeatherEnabled = false
@@ -615,6 +616,7 @@ class HomeMiniPlayerBinder internal constructor(
             useWater -> {
                 card.setCardBackgroundColor(Color.TRANSPARENT)
                 card.cardElevation = 0f
+                card.useLiquidShadowInset = false
                 card.foreground = ContextCompat.getDrawable(activity, R.drawable.bg_mini_player_water_stroke)?.mutate()
                 glass.featherEdge = PmFeatheredGlassView.FeatherEdge.NONE
                 glass.edgeFeatherEnabled = false
@@ -642,7 +644,8 @@ class HomeMiniPlayerBinder internal constructor(
                 glass.glassProgress = 0f
                 glass.visibility = View.GONE
                 card.setCardBackgroundColor(ContextCompat.getColor(activity, R.color.home_mini_player_bg))
-                card.cardElevation = defaultCardElevation
+                card.cardElevation = 0f
+                card.useLiquidShadowInset = false
                 card.foreground = null
             }
         }

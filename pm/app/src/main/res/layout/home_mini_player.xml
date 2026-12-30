@@ -7,7 +7,7 @@
     android:translationY="@dimen/home_mini_player_overlap"
     app:cardBackgroundColor="@color/home_mini_player_bg"
     app:cardCornerRadius="48dp"
-    app:cardElevation="4dp"
+    app:cardElevation="0dp"
     app:cardUseCompatPadding="false">
 
     <cn.partialy.pm.ui.widget.PmFeatheredGlassView

@@ -843,6 +843,7 @@ class PmFeatheredGlassView @JvmOverloads constructor(
         }
 
         isRecordingBackdrop = true
+        backdropRecordingDepth++
         val recordingCanvas = node.beginRecording(nodeW, nodeH)
         try {
             recordingCanvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
@@ -877,6 +878,7 @@ class PmFeatheredGlassView @JvmOverloads constructor(
         } finally {
             node.endRecording()
             isRecordingBackdrop = false
+            backdropRecordingDepth = (backdropRecordingDepth - 1).coerceAtLeast(0)
         }
         if (!fromOnDraw && !drewLiveBlur && blurNode?.hasDisplayList() == true) {
             invalidate()
@@ -1030,5 +1032,9 @@ class PmFeatheredGlassView @JvmOverloads constructor(
         private const val FROSTED_LENS_BLUR_DP = 2.2f
         private const val FROSTED_LENS_LIGHT_TINT = 0x28FFFFFF
         private const val FROSTED_LENS_NIGHT_TINT = 0x36141822
+
+        private var backdropRecordingDepth: Int = 0
+        internal val isAnyRecordingBackdrop: Boolean
+            get() = backdropRecordingDepth > 0
     }
 }

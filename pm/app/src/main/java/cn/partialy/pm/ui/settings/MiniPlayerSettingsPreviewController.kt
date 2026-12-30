@@ -213,6 +213,7 @@ internal class MiniPlayerSettingsPreviewController(
                 preview.miniPlayerWaterView.isVisible = true
                 preview.miniPlayerCard.setCardBackgroundColor(Color.TRANSPARENT)
                 preview.miniPlayerCard.cardElevation = 0f
+                preview.miniPlayerCard.useLiquidShadowInset = false
                 preview.miniPlayerCard.foreground =
                     ContextCompat.getDrawable(activity, R.drawable.bg_mini_player_water_stroke)?.mutate()
                 preview.miniPlayerWaterView.drawSolidFallbackBackground = true
@@ -231,6 +232,7 @@ internal class MiniPlayerSettingsPreviewController(
                 preview.miniPlayerWaterView.isVisible = false
                 preview.miniPlayerCard.setCardBackgroundColor(Color.TRANSPARENT)
                 preview.miniPlayerCard.cardElevation = 0f
+                preview.miniPlayerCard.useLiquidShadowInset = true
                 preview.miniPlayerCard.foreground = null
                 preview.miniPlayerGlassView.featherEdge = PmFeatheredGlassView.FeatherEdge.NONE
                 preview.miniPlayerGlassView.edgeFeatherEnabled = false
@@ -256,6 +258,7 @@ internal class MiniPlayerSettingsPreviewController(
                 preview.miniPlayerWaterView.isVisible = false
                 preview.miniPlayerCard.setCardBackgroundColor(Color.TRANSPARENT)
                 preview.miniPlayerCard.cardElevation = 0f
+                preview.miniPlayerCard.useLiquidShadowInset = false
                 preview.miniPlayerCard.foreground = null
                 preview.miniPlayerGlassView.featherEdge = PmFeatheredGlassView.FeatherEdge.NONE
                 preview.miniPlayerGlassView.edgeFeatherEnabled = false
@@ -288,7 +291,8 @@ internal class MiniPlayerSettingsPreviewController(
                 preview.miniPlayerCard.setCardBackgroundColor(
                     ContextCompat.getColor(activity, R.color.home_mini_player_bg),
                 )
-                preview.miniPlayerCard.cardElevation = 3f * density
+                preview.miniPlayerCard.cardElevation = 0f
+                preview.miniPlayerCard.useLiquidShadowInset = false
                 preview.miniPlayerCard.foreground = null
                 applyAccent(MiniPlayerWaterPalette.ICE_BLUE)
             }
