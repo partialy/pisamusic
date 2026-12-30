@@ -10,6 +10,7 @@ export default function PlaybackDownloadPage() {
       policy: <DownloadQuotaPage />,
       permissions: <DownloadPermissionsPage />,
       overview: <SongDownloadsPage view="overview" />,
+      leaderboard: <SongDownloadsPage view="leaderboard" />,
       records: <SongDownloadsPage view="records" />,
       quota: <SongDownloadsPage view="quota" />,
       extraLedger: <ExtraQuotaLedgerTab />,

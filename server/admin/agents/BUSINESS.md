@@ -123,3 +123,5 @@
 - 萤火双登录 V1：KL 登录配置支持 server_login/client_login/both 及默认模式；号池列表按登录方式筛选，按音源显示渠道计数和刷新结果。诊断弹窗仅显示白名单脱敏响应，已审核凭据的设备信息及授权观察周期单独展示。待审复检按现行自动审核策略自动入库，关闭弹窗刷新列表。
 
 - 「文件管理」（`/files`）正下方新增【音质目录】（`/quality-catalog`，`QualityCatalogPage.tsx`），调用 `GET /api/admin/music-sources/quality-catalog` 只读汇总全系统所有音源支持的音质名称、协议键、枚举值、排序权重、可下载状态及直连/服务端查询方式，支持按音源/方式/关键词筛选及导出 Markdown / JSON 便于排查与扩展；KG 与 KL（`kg-lite`）均已扩展至 12 档（含 `viper_atmos`、`viper_clear`、`viper_tape`、`viper_hifi`、`dolby`、`multichannel`、`acappella`、`super`），WY 补充 `wy-level:vivid`。
+
+- 「播放与下载」（`/download-quota`）新增「下载排行榜」Tab（`DownloadLeaderboardTab.tsx`），对接 `GET /api/admin/song-downloads/top-subjects`，提供账号榜与游客设备榜切换、时间周期与自定义北京时间日期范围、音源/平台/关键词筛选，按下载次数、活跃天数、下载批次、最近下载排序及分页、CSV 导出（最多 10000 条）；账号行可直达用户详情的「下载记录」Tab，游客设备行可跳设备详情。用户详情抽屉新增「下载记录」Tab（`UserDownloadsPanel.tsx` 复用 `SongDownloadRecordsTab` 的 `fixedUserId` 模式），仅查询该 `user_id` 的下载流水，支持日期/音源/平台/关键词筛选、分页、详情抽屉与原始记录。排行榜为只读聚合，不提供统计结果增改删。

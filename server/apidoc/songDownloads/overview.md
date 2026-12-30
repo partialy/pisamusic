@@ -133,14 +133,15 @@
 | --- | --- | --- |
 | `/api/admin/song-downloads/overview?days=7\|30\|90` | `GET` | 概览统计、音源/平台占比及零填充日趋势 |
 | `/api/admin/song-downloads/top-songs?days=7\|30\|90\|all&source=all\|kg\|wy\|kw\|cloud&offset&limit` | `GET` | 歌曲下载 Top 排行（标准分页：`{ list, total, offset, limit, hasMore }`） |
-| `/api/admin/song-downloads/records?keyword&source&platform&subjectType&userId&deviceId&startDay&endDay&offset&limit` | `GET` | 用户/设备下载动态流水（标准分页：`{ list, total, offset, limit, hasMore }`） |
+| `/api/admin/song-downloads/top-subjects?subjectType=user\|device&days=7\|30\|90\|all&startDay&endDay&source&platform&keyword&sort=downloads\|activeDays\|batches\|lastDownloadedAt&offset&limit` | `GET` | 下载主体排行榜：账号榜按 `user_id` 聚合，游客设备榜按 `subject_key`（`<kind>:<deviceId>`）聚合；返回 `downloadCount`、`batchCount`、`activeDays`、`uniqueSongs`、`firstDownloadedAt`、`lastDownloadedAt` 及展示名/联系方式（标准分页） |
+| `/api/admin/song-downloads/records?keyword&source&platform&subjectType&userId&deviceId&startDay&endDay&offset&limit` | `GET` | 用户/设备下载动态流水（标准分页：`{ list, total, offset, limit, hasMore }`）；传 `userId` 可查询指定账号的全部下载记录 |
 | `/api/admin/song-downloads/tier-policies` | `GET / PUT` | 读取/保存四档配额、设备模式 `device`（null 跟随当前档位，或日周月总固定上限）、单日下载上限 `dailyHardLimit` 与单次批量下载上限策略（游客、大众用户含 `standardBatchLimit`、新注册赠送额外次数、`vipTiers` 动态多档含 `batchLimit`） |
 | `/api/admin/song-downloads/default-quota` | `GET / PUT` | 兼容入口：读取/保存游客默认配额 |
 | `/api/admin/song-downloads/quotas?subjectType=all\|user\|device&keyword&offset&limit` | `GET` | 分页查询用户/设备配额与用量状态（含 `tierSource` 与 `extraRemaining`） |
 | `/api/admin/song-downloads/quotas/batch` | `PUT` | 批量设置多主体独立覆盖、增减 `extraDelta` 及计数重置（1–500 个主体） |
 | `/api/admin/song-downloads/quotas/:subjectType/:subjectKey` | `GET / PUT` | 读取/设置单个主体独立覆盖、覆盖 `extraBalance` 及计数重置 |
 
-> 分页说明：`/top-songs`、`/records`、`/quotas` 三个分页接口均接收 `offset`（默认 `0`）、`limit` 参数，统一返回 `PaginatedListData<T>` 结构 `{ list, total, offset, limit, hasMore }`。
+> 分页说明：`/top-songs`、`/top-subjects`、`/records`、`/quotas` 四个分页接口均接收 `offset`（默认 `0`）、`limit` 参数，统一返回 `PaginatedListData<T>` 结构 `{ list, total, offset, limit, hasMore }`。`/top-subjects` 的 `startDay` / `endDay` 按北京时间 `YYYY-MM-DD` 生效且优先于 `days`；`keyword` 在账号榜匹配用户 ID / 用户名 / 昵称 / 邮箱，在游客设备榜匹配设备 ID / 设备名 / 主体键。
 
 ## 永久次数流水（v35）
 独立业务账本与 Admin/本人查询详见 [永久下载次数流水](./extraLedger.md)。

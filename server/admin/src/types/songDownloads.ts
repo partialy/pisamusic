@@ -58,6 +58,27 @@ export type TopDownloadedSongItem = {
   lastDownloadedAt: number;
 };
 
+export type DownloadLeaderboardSort = "downloads" | "activeDays" | "batches" | "lastDownloadedAt";
+
+export type DownloadLeaderboardItem = {
+  subjectType: SongDownloadSubjectType;
+  subjectKey: string;
+  userId: string | null;
+  username: string | null;
+  userEmail: string | null;
+  deviceKind: "android" | "desktop" | null;
+  deviceId: string | null;
+  deviceName: string | null;
+  displayName: string;
+  secondaryLabel: string;
+  downloadCount: number;
+  batchCount: number;
+  activeDays: number;
+  uniqueSongs: number;
+  firstDownloadedAt: number;
+  lastDownloadedAt: number;
+};
+
 export type SongDownloadRecordItem = {
   id: string;
   batchId: string;
