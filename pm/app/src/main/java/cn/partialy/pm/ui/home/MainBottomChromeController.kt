@@ -71,6 +71,8 @@ internal class MainBottomChromeController(
     private var secondaryImeSteadyExtraPx: Int = 0
     private var savedMiniExpandedBeforeSecondary: Boolean? = null
     private var tabletDrawerProgress: Float = 0f
+    private var tabletSidebarMorphProgress: Float = 0f
+    private var tabletSidebarMorphOccupiedWidthPx: Int = 0
 
     var onRoamBackClick: (() -> Unit)? = null
     val isRoamActive: Boolean get() = roamMorphProgress > 0.001f
@@ -178,16 +180,40 @@ internal class MainBottomChromeController(
         applyTabletDrawerChromeShift()
     }
 
-    private fun computeTabletDrawerChromeShiftXPx(progress: Float): Float {
-        if (progress <= 0.0001f || activeLeftRailMode || !binding.root.context.isTabletSecondaryDrawerMode()) {
-            return 0f
+    /** 驱动大屏右上角形变侧栏展开/收回时底部悬浮栏与居中迷你播放器同步左移避让。 */
+    fun setTabletSidebarMorphProgress(progress: Float, occupiedRightWidthPx: Int) {
+        val clamped = progress.coerceIn(0f, 1f)
+        val safeOccupied = occupiedRightWidthPx.coerceAtLeast(0)
+        if (kotlin.math.abs(clamped - tabletSidebarMorphProgress) < 0.0001f &&
+            safeOccupied == tabletSidebarMorphOccupiedWidthPx
+        ) {
+            return
         }
+        tabletSidebarMorphProgress = clamped
+        tabletSidebarMorphOccupiedWidthPx = safeOccupied
+        applyTabletDrawerChromeShift()
+    }
+
+    private fun computeTabletDrawerChromeShiftXPx(progress: Float): Float {
         val stageW = binding.mainDrawerPage.width.takeIf { it > 0 }
             ?: resources.displayMetrics.widthPixels
         if (stageW <= 0) return 0f
         val drawerW = PmAdaptiveMetrics.computeActivityDrawerWidthPx(stageW, density)
+        return computeRightPanelChromeShiftXPx(progress, drawerW, stageW)
+    }
+
+    private fun computeRightPanelChromeShiftXPx(
+        progress: Float,
+        occupiedRightWidthPx: Int,
+        stageW: Int,
+    ): Float {
+        if (progress <= 0.0001f || occupiedRightWidthPx <= 0 || stageW <= 0 ||
+            activeLeftRailMode || !binding.root.context.isTabletSecondaryDrawerMode()
+        ) {
+            return 0f
+        }
         val leftSafe = (latestSafeLeftPx + dp(12)).toFloat()
-        val rightBound = (stageW - drawerW - dp(12)).toFloat()
+        val rightBound = (stageW - occupiedRightWidthPx - dp(12)).toFloat()
         val idealShiftX = ((leftSafe + rightBound) * 0.5f - stageW * 0.5f).coerceAtMost(0f)
 
         val maxChromeW = minOf(stageW, resources.getDimensionPixelSize(R.dimen.pm_bottom_chrome_max_width))
@@ -204,7 +230,16 @@ internal class MainBottomChromeController(
     }
 
     private fun applyTabletDrawerChromeShift() {
-        val shiftX = computeTabletDrawerChromeShiftXPx(tabletDrawerProgress)
+        val stageW = binding.mainDrawerPage.width.takeIf { it > 0 }
+            ?: resources.displayMetrics.widthPixels
+        val secondaryShiftX = computeTabletDrawerChromeShiftXPx(tabletDrawerProgress)
+        val sidebarShiftX = computeRightPanelChromeShiftXPx(
+            progress = tabletSidebarMorphProgress,
+            occupiedRightWidthPx = tabletSidebarMorphOccupiedWidthPx,
+            stageW = stageW,
+        )
+        // 同时存在二级抽屉与侧栏形变卡时取更靠左的避让位移
+        val shiftX = minOf(secondaryShiftX, sidebarShiftX)
         val floatingTargetX = if (activeStyle.isFloating && !activeLeftRailMode) shiftX else 0f
         val miniTargetX = if (!activeLeftRailMode) shiftX else 0f
         var changed = false

@@ -95,6 +95,21 @@
                 </FrameLayout>
             </cn.partialy.pm.ui.widget.PmBackdropObservingLayout>
 
+            <View
+                android:id="@+id/tabletMorphDrawerScrim"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:alpha="0"
+                android:background="@color/tablet_morph_drawer_scrim"
+                android:clickable="true"
+                android:contentDescription="@string/close_menu"
+                android:focusable="true"
+                android:visibility="gone"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+
             <cn.partialy.pm.ui.widget.PmFeatheredGlassView
                 android:id="@+id/bottomNavGlassView"
                 android:layout_width="0dp"
@@ -307,6 +322,16 @@
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintWidth_max="@dimen/pm_bottom_chrome_max_width" />
+
+            <cn.partialy.pm.ui.drawer.TabletMorphDrawerOverlay
+                android:id="@+id/tabletMorphDrawerOverlay"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:visibility="gone"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
         </androidx.constraintlayout.widget.ConstraintLayout>
 
         <View

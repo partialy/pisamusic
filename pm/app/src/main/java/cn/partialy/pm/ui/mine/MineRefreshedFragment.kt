@@ -493,7 +493,7 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
 
     private fun setupHeaderActions() {
         binding.mineMenuButton.setOnClickListener {
-            (activity as? MainActivity)?.openMainDrawer()
+            (activity as? MainActivity)?.openMainDrawer(binding.mineMenuButton)
         }
         binding.mineNotificationButton.setOnClickListener {
             openNotificationEntry()

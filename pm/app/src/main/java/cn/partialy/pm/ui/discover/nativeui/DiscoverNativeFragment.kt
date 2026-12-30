@@ -333,7 +333,7 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
         binding.discoverTabletSearchPill?.setOnClickListener { openSearch() }
         binding.discoverNotificationButton?.setOnClickListener { openNotificationEntry() }
         binding.menuButton.setOnClickListener {
-            (activity as? MainActivity)?.openMainDrawer()
+            (activity as? MainActivity)?.openMainDrawer(binding.menuButton)
         }
     }
 

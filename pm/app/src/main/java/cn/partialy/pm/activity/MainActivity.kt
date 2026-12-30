@@ -454,7 +454,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
     private fun handlePendingDiscover(intent: Intent) {
         if (!intent.getBooleanExtra(EXTRA_OPEN_DISCOVER, false)) return
         intent.removeExtra(EXTRA_OPEN_DISCOVER)
-        if (isDrawerActive) binding.root.close()
+        if (isMainDrawerActive()) closeMainDrawer()
         if (isEmbeddedPlayerOpen()) dismissEmbeddedPlayer(immediate = true)
         showDiscoverContent()
     }
@@ -468,7 +468,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
     internal fun applyNavigationRequest(request: MainNavigationRequest) {
         if (request.requestId == lastConsumedNavigationRequestId) return
         lastConsumedNavigationRequestId = request.requestId
-        if (isDrawerActive) binding.root.close()
+        if (isMainDrawerActive()) closeMainDrawer()
         if (isEmbeddedPlayerOpen()) dismissEmbeddedPlayer(immediate = true)
         when (request.destination) {
             MainTopLevelDestination.HOME -> {
@@ -520,7 +520,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
         transitionSpec: PmFragmentTransitionSpec?,
     ): Boolean {
         if (!::secondaryPageNavigator.isInitialized) return false
-        if (isDrawerActive) binding.root.close()
+        if (isMainDrawerActive()) closeMainDrawer()
         if (::topLevelPageTransition.isInitialized && topLevelPageTransition.isTransitionRunning) {
             topLevelPageTransition.snapTo(currentTopLevelDestination)
         }
@@ -609,7 +609,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
         if (::drawerBackCallback.isInitialized) return
         drawerBackCallback = object : OnBackPressedCallback(false) {
             override fun handleOnBackPressed() {
-                binding.root.close()
+                closeMainDrawer()
             }
         }
         onBackPressedDispatcher.addCallback(this, drawerBackCallback)
@@ -845,6 +845,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
         if (::secondaryPageNavigator.isInitialized && secondaryPageNavigator.hasPages) {
             secondaryPageNavigator.clearAll(animated = animate && isTabletSecondaryDrawerMode())
         }
+        if (binding.tabletMorphDrawerOverlay.isDrawerActive) binding.tabletMorphDrawerOverlay.close()
         val changed = currentTopLevelDestination != MainTopLevelDestination.FM
         if (changed) cn.partialy.pm.ui.insets.PmImeActions.hide(this, clearFocus = true)
         currentTopLevelDestination = MainTopLevelDestination.FM
@@ -881,6 +882,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
         if (::secondaryPageNavigator.isInitialized && secondaryPageNavigator.hasPages) {
             secondaryPageNavigator.clearAll(animated = animate && isTabletSecondaryDrawerMode())
         }
+        if (binding.tabletMorphDrawerOverlay.isDrawerActive) binding.tabletMorphDrawerOverlay.close()
         val changed = currentTopLevelDestination != MainTopLevelDestination.ROAM
         if (changed) {
             lastNonRoamDestination = MainTopLevelDestination.nextLastNonRoam(
@@ -932,6 +934,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
         if (::secondaryPageNavigator.isInitialized && secondaryPageNavigator.hasPages) {
             secondaryPageNavigator.clearAll(animated = animate && isTabletSecondaryDrawerMode())
         }
+        if (binding.tabletMorphDrawerOverlay.isDrawerActive) binding.tabletMorphDrawerOverlay.close()
         val changed = currentTopLevelDestination != MainTopLevelDestination.HOME
         if (changed) cn.partialy.pm.ui.insets.PmImeActions.hide(this, clearFocus = true)
         currentTopLevelDestination = MainTopLevelDestination.HOME
@@ -963,6 +966,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
         if (::secondaryPageNavigator.isInitialized && secondaryPageNavigator.hasPages) {
             secondaryPageNavigator.clearAll(animated = animate && isTabletSecondaryDrawerMode())
         }
+        if (binding.tabletMorphDrawerOverlay.isDrawerActive) binding.tabletMorphDrawerOverlay.close()
         val changed = currentTopLevelDestination != MainTopLevelDestination.MINE
         if (changed) cn.partialy.pm.ui.insets.PmImeActions.hide(this, clearFocus = true)
         currentTopLevelDestination = MainTopLevelDestination.MINE
@@ -999,6 +1003,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
         if (::secondaryPageNavigator.isInitialized && secondaryPageNavigator.hasPages) {
             secondaryPageNavigator.clearAll(animated = animate && isTabletSecondaryDrawerMode())
         }
+        if (binding.tabletMorphDrawerOverlay.isDrawerActive) binding.tabletMorphDrawerOverlay.close()
         val changed = currentTopLevelDestination != MainTopLevelDestination.DISCOVER
         if (changed) cn.partialy.pm.ui.insets.PmImeActions.hide(this, clearFocus = true)
         currentTopLevelDestination = MainTopLevelDestination.DISCOVER
@@ -1346,6 +1351,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
         if (::secondaryPageNavigator.isInitialized) secondaryPageNavigator.release()
         topLevelPageTransition.release()
         bottomChromeController.release()
+        binding.tabletMorphDrawerOverlay.release()
         drawerDynamicMenusController?.destroy()
         drawerDynamicMenusController = null
         drawerQuickActions?.destroy()
@@ -1358,20 +1364,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
     }
 
     private fun setupMainDrawer() {
-        binding.root.canSwipeOpen = {
-            !hasSecondaryPages &&
-                (currentTopLevelDestination == MainTopLevelDestination.HOME || isMineContentActive())
-        }
-        binding.root.canSwipeOpenFromContent = { x, y ->
-            if (hasSecondaryPages || !isMineContentActive() ||
-                bottomChromeController.isTouchingBottomChrome(x, y)
-            ) false
-            else {
-                val mine = supportFragmentManager.findFragmentById(R.id.mineContainer) as? MinePageHost
-                mine?.canSwipeOpenDrawerAt(x, y) == true
-            }
-        }
-        binding.root.onDrawerActiveChanged = { active ->
+        val handleDrawerActiveChanged: (Boolean) -> Unit = { active ->
             isDrawerActive = active
             drawerBackCallback.isEnabled = active
             if (active) {
@@ -1380,6 +1373,29 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
             } else if (isMineContentActive()) {
                 val mine = supportFragmentManager.findFragmentById(R.id.mineContainer) as? MinePageHost
                 mine?.restoreSystemBarStyleForCurrentHeader()
+            }
+        }
+        binding.root.canSwipeOpen = {
+            !isTabletSecondaryDrawerMode() &&
+                !hasSecondaryPages &&
+                (currentTopLevelDestination == MainTopLevelDestination.HOME || isMineContentActive())
+        }
+        binding.root.canSwipeOpenFromContent = { x, y ->
+            if (isTabletSecondaryDrawerMode() || hasSecondaryPages || !isMineContentActive() ||
+                bottomChromeController.isTouchingBottomChrome(x, y)
+            ) false
+            else {
+                val mine = supportFragmentManager.findFragmentById(R.id.mineContainer) as? MinePageHost
+                mine?.canSwipeOpenDrawerAt(x, y) == true
+            }
+        }
+        binding.root.onDrawerActiveChanged = handleDrawerActiveChanged
+        binding.tabletMorphDrawerOverlay.apply {
+            bindBackdropSource(binding.mainContentBackdrop)
+            bindScrimView(binding.tabletMorphDrawerScrim)
+            onDrawerActiveChanged = handleDrawerActiveChanged
+            onProgressChanged = { progress, occupiedRightWidthPx ->
+                bottomChromeController.setTabletSidebarMorphProgress(progress, occupiedRightWidthPx)
             }
         }
         ensureDrawerContentInflated()
@@ -1437,14 +1453,14 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
         inflated.drawerLanLinkRow.setOnClickListener {
             runDrawerAction { LanLinkActivity.start(this) }
         }
-        drawerQuickActions = DrawerQuickActions(this, binding.root::closeImmediately).apply {
+        drawerQuickActions = DrawerQuickActions(this, ::closeMainDrawerImmediately).apply {
             bind(inflated)
         }
         drawerDynamicMenusController = DrawerDynamicMenusController(
             activity = this,
             binding = inflated,
             repository = sidebarMenuRepository,
-            closeDrawerImmediately = binding.root::closeImmediately,
+            closeDrawerImmediately = ::closeMainDrawerImmediately,
             openScan = ::startDrawerQrScan,
             openDiscover = { showDiscoverContent() },
         ).apply {
@@ -1695,13 +1711,43 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
         frag?.refreshAccountHeader()
     }
 
-    fun openMainDrawer() = binding.root.open()
+    fun openMainDrawer(anchorView: View? = null) {
+        val drawerBinding = ensureDrawerContentInflated()
+        if (isTabletSecondaryDrawerMode()) {
+            if (::secondaryPageNavigator.isInitialized && secondaryPageNavigator.hasPages) {
+                secondaryPageNavigator.clearAll(animated = true)
+            }
+            binding.tabletMorphDrawerOverlay.open(anchorView, drawerBinding)
+        } else {
+            binding.tabletMorphDrawerOverlay.detachDrawerContentTo(binding.mainDrawerPanel, drawerBinding)
+            binding.root.open()
+        }
+    }
 
-    internal fun isMainDrawerActive(): Boolean = binding.root.isDrawerActive
+    private fun closeMainDrawer() {
+        if (binding.tabletMorphDrawerOverlay.isDrawerActive) {
+            binding.tabletMorphDrawerOverlay.close()
+        }
+        if (binding.root.isDrawerActive) {
+            binding.root.close()
+        }
+    }
+
+    private fun closeMainDrawerImmediately() {
+        if (binding.tabletMorphDrawerOverlay.isDrawerActive) {
+            binding.tabletMorphDrawerOverlay.closeImmediately()
+        }
+        if (binding.root.isDrawerActive) {
+            binding.root.closeImmediately()
+        }
+    }
+
+    internal fun isMainDrawerActive(): Boolean =
+        binding.tabletMorphDrawerOverlay.isDrawerActive || binding.root.isDrawerActive
 
     private fun runDrawerAction(action: () -> Unit) {
         if (isFinishing || isDestroyed || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
-        binding.root.closeImmediately()
+        closeMainDrawerImmediately()
         action()
     }
 
@@ -1722,6 +1768,12 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
                 bottomChromeController.updateSystemSafeInsets(safeLeft, insets.bottom)
                 bottomChromeController.sync(isDiscoverActive = isDiscoverContentActive())
                 binding.mainDrawerPanel.updatePadding(
+                    top = safeTop,
+                    right = safeRight,
+                    bottom = insets.bottom,
+                )
+                binding.tabletMorphDrawerOverlay.updateSystemSafeInsets(
+                    left = safeLeft,
                     top = safeTop,
                     right = safeRight,
                     bottom = insets.bottom,
@@ -1850,7 +1902,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
 
         fun openDiscover(activity: Activity) {
             if (activity is MainActivity) {
-                if (activity.isDrawerActive) activity.binding.root.close()
+                if (activity.isMainDrawerActive()) activity.closeMainDrawer()
                 if (activity.isEmbeddedPlayerOpen()) activity.dismissEmbeddedPlayer(immediate = true)
                 activity.showDiscoverContent()
                 return

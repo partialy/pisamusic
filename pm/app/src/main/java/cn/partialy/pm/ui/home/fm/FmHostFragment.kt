@@ -326,7 +326,7 @@ class FmHostFragment : Fragment(), FmTabHost {
             openNotificationEntry()
         }
         binding.menuButton.setOnClickListener {
-            (activity as? MainActivity)?.openMainDrawer()
+            (activity as? MainActivity)?.openMainDrawer(binding.menuButton)
         }
     }
 
