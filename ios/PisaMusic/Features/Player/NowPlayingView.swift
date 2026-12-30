@@ -17,6 +17,7 @@ struct NowPlayingView: View {
     }
 
     let safeArea: EdgeInsets
+    var viewportSize: CGSize? = nil
     var morphFrame: PlayerJellySpringMath.MorphFrame? = nil
     let close: () -> Void
 
@@ -55,7 +56,10 @@ struct NowPlayingView: View {
         let trackAsset = activeTrack?.artwork ?? "DefaultTrackCover"
 
         GeometryReader { proxy in
-            let wide = PlayerTargetGeometry.usesWideLayout(in: proxy.size, dynamicType: dynamicTypeSize)
+            let size = viewportSize ?? proxy.size
+            let contentWidth = max(1, size.width - safeArea.leading - safeArea.trailing)
+            let contentHeight = max(1, size.height - safeArea.top - safeArea.bottom - PlayerTopChrome.topPadding - PlayerTopChrome.bottomPadding)
+            let wide = PlayerTargetGeometry.usesWideLayout(in: size, dynamicType: dynamicTypeSize)
 
             ZStack(alignment: .top) {
                 FlowingCoverBackgroundView(
@@ -63,6 +67,7 @@ struct NowPlayingView: View {
                     config: playback.flowBackgroundConfig,
                     isPaused: isMorphing
                 )
+                .frame(width: size.width, height: size.height)
 
                 VStack(spacing: 0) {
                     topGrabber(wide: wide)
@@ -79,10 +84,10 @@ struct NowPlayingView: View {
                             showRomanization: $showRomanization,
                             morphFrame: morphFrame,
                             onCoverFrame: { rect, radius in
-                                updateTargetGeometry(in: proxy.size, layout: layout, coverRect: rect, coverCornerRadius: radius)
+                                updateTargetGeometry(in: size, layout: layout, coverRect: rect, coverCornerRadius: radius)
                             },
                             onTitleFrame: { rect, fontSize in
-                                updateTargetGeometry(in: proxy.size, layout: layout, titleRect: rect, titleFontSize: fontSize)
+                                updateTargetGeometry(in: size, layout: layout, titleRect: rect, titleFontSize: fontSize)
                             },
                             onTitleDragStateChanged: { presentation.isTitleSwiping = $0 },
                             onSliderActiveChanged: { presentation.isSliderInteracting = $0 },
@@ -97,9 +102,11 @@ struct NowPlayingView: View {
                             onSeek: { playback.seek(to: $0) }
                         )
                     } else {
-                        portraitBody(availableSize: proxy.size)
+                        portraitBody(availableSize: size)
                     }
                 }
+                .frame(width: viewportSize == nil ? nil : contentWidth,
+                       height: viewportSize == nil ? nil : contentHeight)
                 .padding(.top, safeArea.top + PlayerTopChrome.topPadding)
                 .padding(.bottom, safeArea.bottom + PlayerTopChrome.bottomPadding)
                 .padding(.leading, safeArea.leading)
@@ -111,7 +118,7 @@ struct NowPlayingView: View {
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
             }
-            .frame(width: proxy.size.width, height: proxy.size.height)
+            .frame(width: size.width, height: size.height)
             .onChange(of: wide, initial: true) { _, wide in
                 usesWideLayout = wide
                 if wide { isPureLyricsMode = false }
@@ -119,7 +126,7 @@ struct NowPlayingView: View {
             }
         }
         .coordinateSpace(name: PlayerPresentationHostCoordinateSpace.expandedName)
-        .ignoresSafeArea()
+        .ignoresSafeArea(edges: viewportSize == nil ? .all : [])
         .environment(\.colorScheme, .dark)
         .onChange(of: presentation.isFullyExpanded, initial: true) { _, expanded in
             if expanded, let action = presentation.takePendingMoreAction() {
@@ -561,7 +568,7 @@ struct NowPlayingView: View {
         titleRect: CGRect? = nil,
         titleFontSize: CGFloat? = nil
     ) {
-        guard !presentation.isDragging else { return }
+        guard presentation.style == .jelly, !presentation.isDragging else { return }
         let wide = PlayerTargetGeometry.usesWideLayout(in: viewport, dynamicType: dynamicTypeSize)
         let currentLayout: PlayerTargetGeometry.Layout = wide ? .wide(panelExpanded: panelExpanded) : (panelExpanded ? .compactPanel : .cover)
         guard layout == currentLayout else { return }

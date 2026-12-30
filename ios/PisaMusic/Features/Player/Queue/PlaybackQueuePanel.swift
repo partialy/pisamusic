@@ -13,6 +13,7 @@ struct PlaybackQueuePanel: View {
     @Environment(PlayerPresentationCoordinator.self) private var presentation
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var selection: PlaybackQueueTab
+    var isPopover = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -30,7 +31,7 @@ struct PlaybackQueuePanel: View {
 
             ZStack(alignment: .top) {
                 if selection == .queue {
-                    PlaybackQueueTrackList()
+                    PlaybackQueueTrackList(isPopover: isPopover)
                         .transition(panelTransition(offset: -18))
                 } else {
                     PlaybackQueueHistoryList { entry in

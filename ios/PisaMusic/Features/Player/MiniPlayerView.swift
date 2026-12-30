@@ -120,9 +120,15 @@ struct MiniPlayerView: View {
                         isQueuePresented = true
                     }
                     .popover(isPresented: $isQueuePresented) {
-                        PlaybackQueuePanel(selection: $queueTab)
+                        PlaybackQueuePanel(selection: $queueTab, isPopover: true)
                             .padding(.vertical, 12)
                             .frame(idealWidth: 360, maxWidth: 380, idealHeight: 400, maxHeight: 440)
+                            .background {
+                                if !GlassRenderingSupport.hasLiquidGlassGPU {
+                                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                        .fill(PisaTheme.mutedSurface)
+                                }
+                            }
                             .preferredColorScheme(.dark)
                     }
                 case .favorite:
