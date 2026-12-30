@@ -150,6 +150,9 @@ class PlayerActivity : BaseDownloadActivity() {
         overridePendingTransition(0, 0)
     }
 
+    override fun hasTemporaryOrientationOverride(): Boolean =
+        overlayFragment()?.hasActiveOrientationOverride() == true
+
     private fun overlayFragment(): PlayerOverlayFragment? =
         supportFragmentManager.findFragmentById(R.id.playerFragmentContainer) as? PlayerOverlayFragment
 

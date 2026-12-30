@@ -42,6 +42,8 @@ internal data class PlayerAnchorSnapshot(
     val controlsTopLocalY: Float = 0f,
     val controlsGapToTitlePx: Float = 0f,
     val controlsBitmap: Bitmap? = null,
+    val glassSourceView: cn.partialy.pm.ui.widget.PmFeatheredGlassView? = null,
+    val useLiveGlassBackdrop: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_MINI_SURFACE_COLOR: Int = 0xFF1E2126.toInt()

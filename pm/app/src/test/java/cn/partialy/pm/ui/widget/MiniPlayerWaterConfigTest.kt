@@ -1,6 +1,7 @@
 package cn.partialy.pm.ui.widget
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -8,13 +9,13 @@ import org.junit.Test
 class MiniPlayerWaterConfigTest {
 
     @Test
-    fun `legacy migration respects explicit key and defaults fresh installs to WATER_GLASS`() {
+    fun `legacy migration respects explicit key and defaults fresh installs to FOLLOW_BOTTOM_NAV`() {
         val fresh = MiniPlayerAppearanceConfig.fromJsonOrMigrate(
             rawJson = null,
             hasLegacyGlassKey = false,
             legacyGlassEnabled = true,
         )
-        assertEquals(MiniPlayerBackdropMode.WATER_GLASS, fresh.backdropMode)
+        assertEquals(MiniPlayerBackdropMode.FOLLOW_BOTTOM_NAV, fresh.backdropMode)
         assertEquals(30, fresh.targetFps)
         assertEquals(MiniPlayerAutoRippleFrequency.RECOMMENDED, fresh.autoRippleFrequency)
         assertEquals(3_000L, MiniPlayerAutoRippleFrequency.FAST.intervalMs)
@@ -27,7 +28,7 @@ class MiniPlayerWaterConfigTest {
             hasLegacyGlassKey = true,
             legacyGlassEnabled = true,
         )
-        assertEquals(MiniPlayerBackdropMode.GLASS, legacyOn.backdropMode)
+        assertEquals(MiniPlayerBackdropMode.FOLLOW_BOTTOM_NAV, legacyOn.backdropMode)
 
         val legacyOff = MiniPlayerAppearanceConfig.fromJsonOrMigrate(
             rawJson = null,
@@ -35,6 +36,32 @@ class MiniPlayerWaterConfigTest {
             legacyGlassEnabled = false,
         )
         assertEquals(MiniPlayerBackdropMode.CLASSIC, legacyOff.backdropMode)
+    }
+
+    @Test
+    fun `legacy json keys migrate cleanly to the three new backdrop modes`() {
+        assertEquals(MiniPlayerBackdropMode.FOLLOW_BOTTOM_NAV, MiniPlayerBackdropMode.fromKey("follow_bottom_nav"))
+        assertEquals(MiniPlayerBackdropMode.FOLLOW_BOTTOM_NAV, MiniPlayerBackdropMode.fromKey("glass"))
+        assertEquals(MiniPlayerBackdropMode.FOLLOW_BOTTOM_NAV, MiniPlayerBackdropMode.fromKey("liquid_glass"))
+        assertEquals(MiniPlayerBackdropMode.WATER, MiniPlayerBackdropMode.fromKey("water"))
+        assertEquals(MiniPlayerBackdropMode.WATER, MiniPlayerBackdropMode.fromKey("water_glass"))
+        assertEquals(MiniPlayerBackdropMode.WATER, MiniPlayerBackdropMode.fromKey("water_solid"))
+        assertEquals(MiniPlayerBackdropMode.CLASSIC, MiniPlayerBackdropMode.fromKey("classic"))
+        assertNull(MiniPlayerBackdropMode.fromKey("unknown_mode"))
+
+        val oldLiquid = MiniPlayerAppearanceConfig.fromJsonOrMigrate(
+            rawJson = """{"schemaVersion":1,"backdropMode":"liquid_glass"}""",
+            hasLegacyGlassKey = false,
+            legacyGlassEnabled = false,
+        )
+        assertEquals(MiniPlayerBackdropMode.FOLLOW_BOTTOM_NAV, oldLiquid.backdropMode)
+
+        val oldWater = MiniPlayerAppearanceConfig.fromJsonOrMigrate(
+            rawJson = """{"schemaVersion":1,"backdropMode":"water_solid"}""",
+            hasLegacyGlassKey = false,
+            legacyGlassEnabled = false,
+        )
+        assertEquals(MiniPlayerBackdropMode.WATER, oldWater.backdropMode)
     }
 
     @Test
@@ -68,7 +95,7 @@ class MiniPlayerWaterConfigTest {
     @Test
     fun `json roundtrip preserves custom colors and fps`() {
         val original = MiniPlayerAppearanceConfig(
-            backdropMode = MiniPlayerBackdropMode.WATER_SOLID,
+            backdropMode = MiniPlayerBackdropMode.WATER,
             tintMode = MiniPlayerWaterTintMode.CUSTOM,
             customPrimaryColor = 0xFF10B981.toInt(),
             customAccentColor = 0xFF6EE7B7.toInt(),
@@ -89,7 +116,7 @@ class MiniPlayerWaterConfigTest {
         assertEquals(original, restored)
 
         val reset = restored.resetWaterParamsKeepingModeAndTint()
-        assertEquals(MiniPlayerBackdropMode.WATER_SOLID, reset.backdropMode)
+        assertEquals(MiniPlayerBackdropMode.WATER, reset.backdropMode)
         assertEquals(MiniPlayerWaterTintMode.CUSTOM, reset.tintMode)
         assertNull(reset.customAccentColor)
         assertEquals(14, reset.bubbleCount)
@@ -105,18 +132,14 @@ class MiniPlayerWaterConfigTest {
     }
 
     @Test
-    fun `liquid glass backdrop mode flags and json roundtrip work`() {
-        val liquid = MiniPlayerBackdropMode.LIQUID_GLASS
-        assertTrue(liquid.isGlassEnabled)
-        assertTrue(liquid.isLiquidGlassEnabled)
-        assertTrue(!liquid.isWaterEnabled)
+    fun `backdrop mode helper flags reflect the three new modes`() {
+        assertTrue(MiniPlayerBackdropMode.FOLLOW_BOTTOM_NAV.isFollowBottomNav)
+        assertFalse(MiniPlayerBackdropMode.FOLLOW_BOTTOM_NAV.isWaterEnabled)
 
-        val config = MiniPlayerAppearanceConfig(backdropMode = liquid)
-        val restored = MiniPlayerAppearanceConfig.fromJsonOrMigrate(
-            rawJson = config.toJsonString(),
-            hasLegacyGlassKey = true,
-            legacyGlassEnabled = false,
-        )
-        assertEquals(liquid, restored.backdropMode)
+        assertTrue(MiniPlayerBackdropMode.WATER.isWaterEnabled)
+        assertFalse(MiniPlayerBackdropMode.WATER.isFollowBottomNav)
+
+        assertFalse(MiniPlayerBackdropMode.CLASSIC.isWaterEnabled)
+        assertFalse(MiniPlayerBackdropMode.CLASSIC.isFollowBottomNav)
     }
 }

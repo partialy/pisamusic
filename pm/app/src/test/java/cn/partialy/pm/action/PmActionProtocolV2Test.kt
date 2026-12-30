@@ -1,5 +1,8 @@
 package cn.partialy.pm.action
 
+import cn.partialy.pm.BuildConfig
+import cn.partialy.pm.ReleaseFeatures
+import com.google.gson.JsonParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -101,6 +104,92 @@ class PmActionProtocolV2Test {
         val navFaq = PmActionBinding("pm://action/open_faq?id=42")
         assertFalse(PmActionOverlayCoordinator.isOverlayAction(navFaq))
         assertTrue(PmActionOverlayCoordinator.shouldConfirmAnnouncementAfterAction(navFaq))
+        assertTrue(PmActionOverlayCoordinator.shouldDismissHostSheetAfterAction(navFaq))
+
+        val navFavorites = PmActionBinding("pm://action/open_page?page=favorites")
+        assertTrue(PmActionOverlayCoordinator.shouldDismissHostSheetAfterAction(navFavorites))
+        val navSearch = PmActionBinding("pm://action/search?keyword=music")
+        assertTrue(PmActionOverlayCoordinator.shouldDismissHostSheetAfterAction(navSearch))
+        val navPlaylist = PmActionBinding("pm://action/open_playlist?source=kg&id=123")
+        assertTrue(PmActionOverlayCoordinator.shouldDismissHostSheetAfterAction(navPlaylist))
+        val sleepTimerDialog = PmActionBinding("pm://action/open_dialog?dialog=sleep_timer")
+        assertFalse(PmActionOverlayCoordinator.shouldDismissHostSheetAfterAction(sleepTimerDialog))
+        assertFalse(PmActionOverlayCoordinator.shouldDismissHostSheetAfterAction(overlayPage))
+    }
+
+    @Test
+    fun newNavigationPagesAndSettingsSupportedOnAndroidAndRetiredItemDisabled() {
+        val androidOnlyUris = listOf(
+            "pm://action/open_page?page=fm",
+            "pm://action/open_page?page=roam",
+            "pm://action/open_page?page=home&tab=fm",
+            "pm://action/open_page?page=fm&tab=wy",
+            "pm://action/open_page?page=roam&tab=rank",
+        )
+        androidOnlyUris.forEach { uri ->
+            val parsed = PmActionProtocol.parse(uri)
+            assertTrue("Expected android support for $uri", PmActionProtocol.supports(parsed, "android"))
+            assertFalse("Expected desktop unsupported for $uri", PmActionProtocol.supports(parsed, "desktop"))
+        }
+
+        val newSettings = listOf(
+            "appearance" to "local_mode_priority",
+            "appearance" to "screen_orientation",
+            "appearance" to "bottom_nav_style",
+            "appearance" to "landscape_nav_position",
+            "appearance" to "landscape_immersive_fullscreen",
+            "appearance" to "bottom_nav_liquid_sensor_highlight",
+            "player" to "player_interface_style",
+            "player" to "mini_player_water_tint",
+        )
+        newSettings.forEach { (section, item) ->
+            val parsed = PmActionProtocol.parse("pm://action/open_setting?section=$section&item=$item")
+            assertTrue("Expected android support for $section.$item", PmActionProtocol.supports(parsed, "android"))
+            assertTrue("Expected router support for $section.$item", PmSettingActionRouter.supports(section, item))
+        }
+
+        val retired = PmActionProtocol.parse("pm://action/open_setting?section=player&item=player_cover_linkage")
+        assertFalse(PmActionProtocol.supports(retired, "android"))
+    }
+
+    @Test
+    fun allAndroidSchemaPagesAndSettingsAreCoveredByRouters() {
+        val root = JsonParser.parseString(PmActionSchema.JSON).asJsonObject
+        val actions = root.getAsJsonObject("actions")
+
+        val openPage = actions.getAsJsonObject("open_page")
+        val pageOptions = openPage.getAsJsonObject("params").getAsJsonObject("page").getAsJsonObject("options")
+        val pagePlatforms = openPage.getAsJsonObject("optionPlatforms").getAsJsonObject("page")
+        val gatedPages = buildSet {
+            if (!BuildConfig.DEBUG) add("dev_debug")
+            if (!ReleaseFeatures.LOCAL_MEDIA_BATCH_MATCH) add("local_media_match")
+        }
+        pageOptions.keySet().forEach { page ->
+            val platforms = pagePlatforms.getAsJsonArray(page)?.map { it.asString }
+            val androidAllowed = platforms == null || "android" in platforms
+            if (androidAllowed && page !in gatedPages) {
+                assertTrue("PmPageActionRouter missing page: $page", PmPageActionRouter.supports(page))
+            }
+        }
+
+        val openSetting = actions.getAsJsonObject("open_setting")
+        val constraint = openSetting.getAsJsonArray("paramConstraints").first().asJsonObject
+        val allowedValues = constraint.getAsJsonObject("allowedValues")
+        val valuePlatforms = constraint.getAsJsonObject("valuePlatforms")
+        allowedValues.keySet().forEach { section ->
+            val sectionPlatforms = valuePlatforms.getAsJsonObject(section)
+            allowedValues.getAsJsonArray(section).forEach { elem ->
+                val item = elem.asString
+                val platforms = sectionPlatforms?.getAsJsonArray(item)?.map { it.asString }
+                val androidAllowed = platforms == null || "android" in platforms
+                if (androidAllowed) {
+                    assertTrue(
+                        "PmSettingActionRouter missing setting: $section.$item",
+                        PmSettingActionRouter.supports(section, item),
+                    )
+                }
+            }
+        }
     }
 
     @Test

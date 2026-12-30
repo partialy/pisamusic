@@ -2708,22 +2708,28 @@ class PlayerEngine(
         val dur = exoPlayer?.duration ?: _duration.value
         val playing = exoPlayer?.playWhenReady == true &&
                 (exoPlayer?.isPlaying == true || exoPlayer?.playbackState == Player.STATE_READY)
-        stateStore.save(
+        val songsSnapshot = songs.toList()
+        val playNextSnapshot = playlistManager.playNextQueue.value.toList()
+        val queueSessionId = playlistManager.queueSessionId
+        val queueOrigin = playlistManager.queueOrigin
+        val queueCreatedAt = playlistManager.queueCreatedAt
+        val queueHistoryEligible = playlistManager.queueHistoryEligible
+        lastPersistAtMs = now
+        stateStore.saveAsync {
             PersistedPlayerState(
-                songs = songs.map { it.toPersistedSong() },
+                songs = songsSnapshot.map { it.toPersistedSong() },
                 currentIndex = idx,
                 currentSongUrl = null,
                 positionMs = position,
                 durationMs = dur,
                 playWhenReady = playing,
-                playNextKeys = playlistManager.playNextQueue.value.map(::songIdentityKey),
-                queueSessionId = playlistManager.queueSessionId,
-                queueOrigin = playlistManager.queueOrigin,
-                queueCreatedAt = playlistManager.queueCreatedAt,
-                queueHistoryEligible = playlistManager.queueHistoryEligible,
+                playNextKeys = playNextSnapshot.map(::songIdentityKey),
+                queueSessionId = queueSessionId,
+                queueOrigin = queueOrigin,
+                queueCreatedAt = queueCreatedAt,
+                queueHistoryEligible = queueHistoryEligible,
             )
-        )
-        lastPersistAtMs = now
+        }
     }
 
     /** 启动时在 IO 构造完整逻辑队列，Main 一次性交付且不自动播放。 */

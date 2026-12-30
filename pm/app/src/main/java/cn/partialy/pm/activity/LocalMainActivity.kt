@@ -6,30 +6,35 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
-import android.graphics.Outline
+import android.graphics.Color
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
-import android.view.ViewOutlineProvider
+import android.view.ViewGroup
+import android.view.animation.LinearInterpolator
+import android.widget.FrameLayout
 import androidx.activity.OnBackPressedCallback
 import androidx.core.view.isInvisible
-import androidx.interpolator.view.animation.FastOutSlowInInterpolator
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityLocalMainBinding
 import cn.partialy.pm.ui.home.HomeMiniPlayerBinder
-import cn.partialy.pm.ui.insets.applySystemBarsInsets
+import cn.partialy.pm.ui.insets.PmImeAnimationStrategy
+import cn.partialy.pm.ui.insets.PmImeBindingHandle
+import cn.partialy.pm.ui.insets.PmImePaddingMode
+import cn.partialy.pm.ui.insets.PmImeWindowMode
+import cn.partialy.pm.ui.insets.bindImeInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.localmain.LocalLibraryFragment
 import cn.partialy.pm.ui.localmain.LocalMainHost
 import cn.partialy.pm.ui.localmain.LocalMainMiniPlayerController
 import cn.partialy.pm.ui.localmain.LocalToolsFragment
 import cn.partialy.pm.ui.message.PmMessage
+import cn.partialy.pm.ui.navigation.HyperOsSpringSlideTransitionSpec
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.StateFlow
 import javax.inject.Inject
-import kotlin.math.abs
 
 /**
  * 纯本地模式独立宿主 Activity：
@@ -48,10 +53,12 @@ class LocalMainActivity : BaseActivity(), LocalMainHost {
     private lateinit var binding: ActivityLocalMainBinding
     private lateinit var miniPlayerController: LocalMainMiniPlayerController
     private var miniPlayerBinder: HomeMiniPlayerBinder? = null
+    private var imeBinding: PmImeBindingHandle? = null
 
     private var toolsOpen = false
     private var toolsProgress = 0f
     private var toolsAnimator: ValueAnimator? = null
+    private var transitionScrimView: View? = null
     private var reconnectInProgress: Boolean = false
     private var lastBackPressMs: Long = 0L
     private var localModeReason: String? = null
@@ -75,7 +82,6 @@ class LocalMainActivity : BaseActivity(), LocalMainHost {
 
         miniPlayerController = LocalMainMiniPlayerController(binding).apply { attach() }
 
-        configureLibraryOutline()
         mountFragmentsIfNeeded()
         settlePage()
 
@@ -84,7 +90,14 @@ class LocalMainActivity : BaseActivity(), LocalMainHost {
             startObserving(this@LocalMainActivity)
         }
 
-        binding.localMainRoot.applySystemBarsInsets(onInsetsChanged = miniPlayerController::applyInsets)
+        imeBinding = binding.localMainRoot.bindImeInsets(
+            windowMode = PmImeWindowMode.OBSERVE_ONLY,
+            paddingMode = PmImePaddingMode.NONE,
+            strategy = PmImeAnimationStrategy.ANIMATED_PADDING,
+            onSystemBarsChanged = miniPlayerController::applyInsets,
+            onInsetsApplied = { _, ime -> miniPlayerController.onImeStateChanged(ime) },
+            onFrameUpdate = { ime -> miniPlayerController.onImeStateChanged(ime) },
+        )
 
         onBackPressedDispatcher.addCallback(
             this,
@@ -127,9 +140,14 @@ class LocalMainActivity : BaseActivity(), LocalMainHost {
     }
 
     override fun onDestroy() {
+        imeBinding?.dispose()
+        imeBinding = null
         miniPlayerBinder?.onDestroy()
         miniPlayerBinder = null
         cancelPageTransition()
+        detachScrim()
+        HyperOsSpringSlideTransitionSpec.resetView(binding.localToolsContainer)
+        HyperOsSpringSlideTransitionSpec.resetView(binding.localLibraryContainer)
         miniPlayerController.release()
         super.onDestroy()
     }
@@ -171,34 +189,33 @@ class LocalMainActivity : BaseActivity(), LocalMainHost {
         if (changed) tx.commitNow()
     }
 
-    private fun configureLibraryOutline() = with(binding.localLibraryContainer) {
-        val cornerRadiusPx = resources.displayMetrics.density * COVERED_LIBRARY_RADIUS_DP
-        outlineProvider = object : ViewOutlineProvider() {
-            override fun getOutline(view: View, outline: Outline) {
-                val radius = cornerRadiusPx * toolsProgress / view.scaleX
-                outline.setRoundRect(0, 0, view.width, view.height, radius)
-            }
-        }
-        clipToOutline = true
-    }
-
     private fun transitionPage() = with(binding) {
         cancelPageTransition()
         val target = if (toolsOpen) 1f else 0f
+        val startEased = toolsProgress
         val pageWidth = localContentBackdrop.width
-        if (toolsProgress == target || !ValueAnimator.areAnimatorsEnabled() || pageWidth == 0) {
+        if (startEased == target || !ValueAnimator.areAnimatorsEnabled() || pageWidth <= 0) {
             settlePage()
             return@with
         }
-        renderPageFrame(toolsProgress, pageWidth)
+        val durationMs = if (toolsOpen) {
+            HyperOsSpringSlideTransitionSpec.enterDurationMs
+        } else {
+            HyperOsSpringSlideTransitionSpec.exitDurationMs
+        }
         localLibraryContainer.isInvisible = false
         localToolsContainer.isInvisible = false
+        attachScrimBelowTools(HyperOsSpringSlideTransitionSpec.resolveScrimAlphaForEased(startEased))
+        renderPageFrame(startEased, pageWidth)
         updatePageAccessibility()
-        val animator = ValueAnimator.ofFloat(toolsProgress, target).apply {
-            duration = (PAGE_SLIDE_DURATION_MS * abs(target - toolsProgress)).toLong().coerceAtLeast(1L)
-            interpolator = FastOutSlowInInterpolator()
-            addUpdateListener { animator ->
-                renderPageFrame(animator.animatedValue as Float, pageWidth)
+        val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = durationMs
+            interpolator = LinearInterpolator()
+            addUpdateListener { anim ->
+                val raw = anim.animatedValue as Float
+                val spring = HyperOsSpringSlideTransitionSpec.evaluateSpringProgress(raw)
+                val eased = (startEased + (target - startEased) * spring).coerceIn(0f, 1f)
+                renderPageFrame(eased, pageWidth)
                 miniPlayerController.notifyBackdropChanged()
             }
             addListener(object : AnimatorListenerAdapter() {
@@ -220,21 +237,60 @@ class LocalMainActivity : BaseActivity(), LocalMainHost {
         animator?.cancel()
     }
 
-    private fun renderPageFrame(progress: Float, pageWidth: Int) = with(binding) {
-        toolsProgress = progress
-        val libraryScale = 1f + (COVERED_LIBRARY_SCALE - 1f) * progress
-        localLibraryContainer.scaleX = libraryScale
-        localLibraryContainer.scaleY = libraryScale
-        localLibraryContainer.invalidateOutline()
-        localToolsContainer.translationX = pageWidth * (1f - progress)
+    private fun renderPageFrame(eased: Float, pageWidth: Int) = with(binding) {
+        toolsProgress = eased.coerceIn(0f, 1f)
+        HyperOsSpringSlideTransitionSpec.applyEasedFrame(
+            frontView = localToolsContainer,
+            backView = localLibraryContainer,
+            easedProgress = toolsProgress,
+            containerWidthPx = pageWidth,
+        )
+        updateScrimAlpha(HyperOsSpringSlideTransitionSpec.resolveScrimAlphaForEased(toolsProgress))
     }
 
     private fun settlePage() = with(binding) {
+        toolsProgress = if (toolsOpen) 1f else 0f
+        detachScrim()
+        HyperOsSpringSlideTransitionSpec.resetView(localToolsContainer)
+        HyperOsSpringSlideTransitionSpec.resetView(localLibraryContainer)
         localLibraryContainer.isInvisible = toolsOpen
         localToolsContainer.isInvisible = !toolsOpen
-        renderPageFrame(if (toolsOpen) 1f else 0f, localContentBackdrop.width)
         updatePageAccessibility()
         miniPlayerController.notifyBackdropChanged()
+    }
+
+    private fun attachScrimBelowTools(initialAlpha: Float) {
+        val backdrop = binding.localContentBackdrop
+        val scrim = transitionScrimView ?: View(this).apply {
+            setBackgroundColor(Color.BLACK)
+            isClickable = false
+            isFocusable = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }.also { transitionScrimView = it }
+        (scrim.parent as? ViewGroup)?.removeView(scrim)
+        val toolsIndex = backdrop.indexOfChild(binding.localToolsContainer)
+        if (toolsIndex >= 0) {
+            backdrop.addView(
+                scrim,
+                toolsIndex,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                ),
+            )
+            scrim.alpha = initialAlpha.coerceIn(0f, 1f)
+            scrim.visibility = View.VISIBLE
+        }
+    }
+
+    private fun updateScrimAlpha(alpha: Float) {
+        transitionScrimView?.alpha = alpha.coerceIn(0f, 1f)
+    }
+
+    private fun detachScrim() {
+        val scrim = transitionScrimView ?: return
+        scrim.alpha = 0f
+        (scrim.parent as? ViewGroup)?.removeView(scrim)
     }
 
     private fun updatePageAccessibility() = with(binding) {
@@ -267,9 +323,6 @@ class LocalMainActivity : BaseActivity(), LocalMainHost {
         supportFragmentManager.findFragmentByTag(TAG_TOOLS) as? LocalToolsFragment
 
     companion object {
-        private const val COVERED_LIBRARY_SCALE = 0.95f
-        private const val COVERED_LIBRARY_RADIUS_DP = 16f
-        private const val PAGE_SLIDE_DURATION_MS = 400L
         private const val STATE_TOOLS = 1
         private const val TAG_LIBRARY = "local_library"
         private const val TAG_TOOLS = "local_tools"

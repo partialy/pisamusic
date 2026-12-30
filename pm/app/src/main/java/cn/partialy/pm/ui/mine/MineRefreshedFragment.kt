@@ -71,6 +71,8 @@ import cn.partialy.pm.ui.im.ImFormatters
 import cn.partialy.pm.ui.home.MainBottomChromeHost
 import cn.partialy.pm.ui.home.DrawerSwipeHitPolicy
 import cn.partialy.pm.ui.home.drawerSwipeContains
+import cn.partialy.pm.ui.local.LocalCoverLoader
+import cn.partialy.pm.ui.local.LocalMusicLibrarySource
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.widget.PmAnimatedTextTabs
 import cn.partialy.pm.ui.widget.PmSearchExpandController
@@ -90,7 +92,9 @@ import java.util.Locale
 import javax.inject.Inject
 import kotlin.math.ceil
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -110,6 +114,7 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
     @Inject lateinit var playlistCollectionManager: PlaylistCollectionManager
     @Inject lateinit var favoriteArtistManager: cn.partialy.pm.utils.artist.FavoriteArtistManager
     @Inject lateinit var localSongStore: LocalSongStore
+    @Inject lateinit var localMusicLibrary: LocalMusicLibrarySource
     @Inject lateinit var downloadTaskRepository: DownloadTaskRepository
     @Inject lateinit var musicController: MusicController
     @Inject lateinit var thirdPartyFavoritesRepository: ThirdPartyFavoritesRepository
@@ -268,12 +273,14 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
 
     private fun refreshDeferredContent() {
         refreshLocalMusicCount()
+        preloadLocalMusic()
         viewLifecycleOwner.lifecycleScope.launch {
             thirdPartyFavoritesRepository.refreshSummariesFromDisk()
         }
     }
 
     private var isHostForeground = false
+    private var localMusicPreload: Job? = null
     private var offscreenWarmupIdleHandler: android.os.MessageQueue.IdleHandler? = null
     private var systemSafeLeftPx = 0
     private var leftRailInsetPx = 0
@@ -330,7 +337,8 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         if (isHostForeground) {
             refreshDeferredContent()
         }
-        if ((activity as? MainActivity)?.isMineContentActive() == true) {
+        val mainHost = activity as? MainActivity
+        if (mainHost != null && mainHost.isMineContentActive() && !mainHost.hasSecondaryPages) {
             restoreSystemBarStyleForCurrentHeader()
         }
     }
@@ -846,6 +854,24 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         }
     }
 
+    private fun preloadLocalMusic() {
+        if (localMusicPreload?.isActive == true) return
+        val context = requireContext()
+        localMusicPreload = viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    localMusicLibrary.prepareFirstPage()
+                    val page = localMusicLibrary.preparedFirstPage() ?: return@withContext
+                    LocalCoverLoader.preloadFirstScreen(context, page.tracks.items.map { it.reference })
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // 预读失败时由详情页按需加载。
+            }
+        }
+    }
+
     private fun updateTabletLocalDownloadStat() {
         _binding?.mineTabletStatLocalDownloadsValue?.text =
             (tabletLocalMusicCount + tabletCompletedDownloadCount).toString()
@@ -1262,7 +1288,7 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
 
     private fun applyStatusBarIconStyle(whiteIcons: Boolean) {
         val host = activity as? MainActivity ?: return
-        if (!host.isMineContentActive() || host.isMainDrawerActive()) return
+        if (!host.isMineContentActive() || host.isMainDrawerActive() || host.hasSecondaryPages) return
         val isDarkMode =
             (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
                 Configuration.UI_MODE_NIGHT_YES

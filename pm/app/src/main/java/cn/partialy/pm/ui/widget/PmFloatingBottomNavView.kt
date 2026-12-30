@@ -1057,6 +1057,12 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
         invalidateActiveDroplet()
     }
 
+    fun setBackdropRecordingPaused(paused: Boolean) {
+        singleGlassView.setBackdropRecordingPaused(paused)
+        dualNavGlassView.setBackdropRecordingPaused(paused)
+        dualOrbGlassView.setBackdropRecordingPaused(paused)
+    }
+
     fun updateCoverArtwork(data: Any?, keepPrevious: Boolean) {
         listOf(singleCoverImage, dualCoverImage).forEach { image ->
             val previous = image.drawable.takeIf { keepPrevious }

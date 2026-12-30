@@ -384,8 +384,6 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
             coverGalleryController = AppleCoverGalleryController(
                 pager = galleryPager,
                 counterChip = counterChip,
-                localMediaCovers = host.hostLocalMediaCovers,
-                scope = viewScope,
                 canSwitchTrack = ::canSwipeSwitchTrack,
                 onCommitSong = ::commitGallerySongSelection,
                 onSwitchDenied = {
@@ -661,7 +659,7 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
                     val songKey = songIdentityKey(song)
                     queueController.setCurrentPlayingSong(song)
                     val displaySong = if (song.type == SongType.LOCAL) {
-                        song.copy(embeddedCoverArt = localMediaCovers.read(song))
+                        song.copy(embeddedCoverArt = null)
                     } else {
                         applyLocalMediaFallbacks(song)
                         song
@@ -672,9 +670,14 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
 
                     bindSongUi(displaySong)
                     val bgKey = if (song.type == SongType.LOCAL) "$songKey:cover:$coverVersion" else songKey
+                    val bgModel = if (song.type == SongType.LOCAL) {
+                        SongCoverUrl.buildLocalCoverUrl(song.id, coverVersion)
+                    } else {
+                        SongCoverUrl.getSongCoverData(displaySong, SongCoverUrl.SIZE_XLARGE)
+                    }
                     backgroundController.bind(
                         songKey = bgKey,
-                        model = SongCoverUrl.getSongCoverData(displaySong, SongCoverUrl.SIZE_XLARGE),
+                        model = bgModel,
                     )
                 }
         }
@@ -2612,10 +2615,13 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         val b = _binding ?: return
         morphActive = morphing
         if (morphing) {
+            // 形变期间放开根背景，由 playerMorphBackdrop 与背景图层统一淡出以露出下层真玻璃
+            b.applePlayerRoot.setBackgroundColor(Color.TRANSPARENT)
             cancelPureLyricsTimer()
             cancelProgressFrame()
             if (::backgroundController.isInitialized) backgroundController.onStop()
         } else {
+            b.applePlayerRoot.setBackgroundColor(0xFF0B0C10.toInt())
             coverGalleryController?.setMorphState(morphing = false, sideReveal = 1f, centerReflectionAlpha = 1f)
             b.coverGalleryPager?.translationY = 0f
             b.topGrabberContainer.translationY = 0f

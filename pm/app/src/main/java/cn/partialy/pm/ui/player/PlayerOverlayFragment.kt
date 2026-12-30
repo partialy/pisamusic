@@ -100,6 +100,7 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
     private var jellyController: PlayerJellyTransitionController? = null
     private var interactiveMorphGesture: PlayerInteractiveMorphGesture? = null
     private var dismissRunning = false
+    private var hostOccluded = false
     private var savedLightStatusBars: Boolean? = null
     private var savedLightNavBars: Boolean? = null
     private var savedRequestedOrientation: Int? = null
@@ -123,11 +124,13 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
             embeddedExpanded = true
         } else {
             embeddedExpanded = savedInstanceState.getBoolean(STATE_EMBEDDED_EXPANDED, true)
+            orientationModified = savedInstanceState.getBoolean(STATE_ORIENTATION_MODIFIED, false)
         }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean(STATE_EMBEDDED_EXPANDED, embeddedExpanded)
+        outState.putBoolean(STATE_ORIENTATION_MODIFIED, orientationModified)
         super.onSaveInstanceState(outState)
     }
 
@@ -167,6 +170,7 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
                 morphContainer = binding.playerMorphContainer,
                 backdropView = binding.playerMorphBackdrop,
                 contentView = binding.playerChildContainer,
+                morphGlassSurface = binding.playerMorphGlassSurface,
                 miniSurfaceView = binding.playerMorphMiniSurface,
                 miniControlsView = binding.playerMorphMiniControls,
                 titleGroup = binding.playerMorphTitleGroup,
@@ -186,7 +190,17 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
                 onApplyMorphFrame = { frame, coverDeltaY, titleDeltaY ->
                     activeChildFragment()?.applyMorphFrame(frame, coverDeltaY, titleDeltaY)
                 },
-                onMorphActiveChanged = { morphing -> activeChildFragment()?.onMorphStateChanged(morphing) },
+                onMorphActiveChanged = { morphing ->
+                    val style = SettingsPrefs.getPlayerInterfaceStyle(requireContext())
+                    binding.playerChildContainer.setBackgroundColor(
+                        if (morphing || style == SettingsPrefs.PlayerInterfaceStyle.AppleMusic) {
+                            Color.TRANSPARENT
+                        } else {
+                            Color.BLACK
+                        },
+                    )
+                    activeChildFragment()?.onMorphStateChanged(morphing)
+                },
                 onSystemBarsDarkChanged = { dark -> applyPlayerSystemBars(dark) },
             )
             jellyController = controller
@@ -202,6 +216,7 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
                 travelDistanceProvider = { controller.resolveTravelDistancePx() },
                 onDragStarted = { fromInterrupt ->
                     dismissRunning = false
+                    notifyHostEmbeddedOcclusion(false)
                     controller.beginInteractiveDrag(fromInterrupt)
                 },
                 onDragMoved = { progress ->
@@ -217,6 +232,7 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
                             dismissRunning = false
                             embeddedExpanded = true
                             activeChildFragment()?.onHostResumeActiveRendering()
+                            notifyHostEmbeddedOcclusion(true)
                         },
                     )
                 },
@@ -229,6 +245,7 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
                             dismissRunning = false
                             embeddedExpanded = true
                             activeChildFragment()?.onHostResumeActiveRendering()
+                            notifyHostEmbeddedOcclusion(true)
                         },
                     )
                 },
@@ -254,10 +271,15 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
                 binding.playerOverlayRoot.visibility = View.INVISIBLE
                 binding.playerMorphContainer.doOnPreDraw {
                     if (!isAdded || dismissRunning) return@doOnPreDraw
-                    controller.startExpand()
+                    controller.startExpand(onSettled = {
+                        if (isAdded && embeddedExpanded && !dismissRunning) {
+                            notifyHostEmbeddedOcclusion(true)
+                        }
+                    })
                 }
             } else if (embeddedExpanded) {
                 controller.snapToExpanded()
+                notifyHostEmbeddedOcclusion(true)
             } else {
                 controller.snapToCollapsed()
                 activeChildFragment()?.onHostPauseActiveRendering()
@@ -279,6 +301,7 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
     }
 
     override fun onDestroyView() {
+        notifyHostEmbeddedOcclusion(false)
         interactiveMorphGesture?.cancel()
         interactiveMorphGesture = null
         if (embedded && embeddedExpanded) {
@@ -315,11 +338,19 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
             binding.playerMorphContainer.doOnPreDraw {
                 if (!isAdded || dismissRunning || !embeddedExpanded) return@doOnPreDraw
                 activeChildFragment()?.onHostResumeActiveRendering()
-                jellyController?.startExpand()
+                jellyController?.startExpand(onSettled = {
+                    if (isAdded && embeddedExpanded && !dismissRunning) {
+                        notifyHostEmbeddedOcclusion(true)
+                    }
+                })
             }
         } else {
             activeChildFragment()?.onHostResumeActiveRendering()
-            jellyController?.startExpand()
+            jellyController?.startExpand(onSettled = {
+                if (isAdded && embeddedExpanded && !dismissRunning) {
+                    notifyHostEmbeddedOcclusion(true)
+                }
+            })
         }
     }
 
@@ -422,6 +453,7 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
         }
         if (dismissRunning) return
         dismissRunning = true
+        notifyHostEmbeddedOcclusion(false)
         interactiveMorphGesture?.cancel()
         activity?.window?.clearFlags(FLAG_KEEP_SCREEN_ON)
         val controller = jellyController
@@ -436,6 +468,7 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
     private fun onCollapseFinished() {
         dismissRunning = false
         embeddedExpanded = false
+        notifyHostEmbeddedOcclusion(false)
         activeChildFragment()?.onHostPauseActiveRendering()
         activity?.window?.clearFlags(FLAG_KEEP_SCREEN_ON)
         restoreSystemBars()
@@ -443,6 +476,12 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
         val act = activity as? BaseActivity ?: return
         if (act.isDestroyed) return
         act.onEmbeddedPlayerCollapsed()
+    }
+
+    private fun notifyHostEmbeddedOcclusion(occluded: Boolean) {
+        if (!embedded || hostOccluded == occluded) return
+        hostOccluded = occluded
+        (activity as? BaseActivity)?.notifyEmbeddedPlayerOcclusionChanged(occluded)
     }
 
     private fun sendCancelToChildContainer() {
@@ -482,12 +521,14 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
         }
     }
 
+    internal fun hasActiveOrientationOverride(): Boolean =
+        orientationModified && isExpandedOrMorphing()
+
     private fun restoreOrientationIfNeeded() {
         if (!orientationModified) return
         orientationModified = false
-        val original = savedRequestedOrientation ?: return
         savedRequestedOrientation = null
-        activity?.requestedOrientation = original
+        activity?.let { cn.partialy.pm.ui.adaptive.PmScreenOrientationController.applyTo(it) }
     }
 
     private fun updateKeepScreenOn() {
@@ -507,7 +548,11 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
         if (!isAdded || _binding == null) return false
         val desired = SettingsPrefs.getPlayerInterfaceStyle(requireContext())
         binding.playerChildContainer.setBackgroundColor(
-            if (desired == SettingsPrefs.PlayerInterfaceStyle.AppleMusic) Color.TRANSPARENT else Color.BLACK,
+            if (desired == SettingsPrefs.PlayerInterfaceStyle.AppleMusic || jellyController?.isAnimating == true) {
+                Color.TRANSPARENT
+            } else {
+                Color.BLACK
+            },
         )
         val existing = childFragmentManager.findFragmentById(R.id.playerChildContainer)
         val expectedClass = when (desired) {
@@ -530,6 +575,7 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
         private const val ARG_EMBEDDED = "pm_player_embedded"
         private const val ARG_LISTEN_TOGETHER_ROOM_ID = "pm_player_room_id"
         private const val STATE_EMBEDDED_EXPANDED = "pm_player_embedded_expanded"
+        private const val STATE_ORIENTATION_MODIFIED = "cn.partialy.pm.state.PLAYER_ORIENTATION_MODIFIED"
 
         fun newEmbeddedInstance(listenTogetherRoomId: String? = null): PlayerOverlayFragment =
             PlayerOverlayFragment().apply {

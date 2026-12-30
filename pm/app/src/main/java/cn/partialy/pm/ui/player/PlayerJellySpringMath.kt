@@ -5,6 +5,7 @@ import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlin.math.tanh
 
 /**
  * 单组件双布局连续形变引擎（纯 Kotlin，可单测）：
@@ -31,7 +32,8 @@ internal object PlayerJellySpringMath {
 
     // 舒展起势：145/0.90 理论 50%≈132ms、90%≈283ms、99%≈426ms。
     val EXPAND_SPRING = JellySpringParams(stiffness = 145f, dampingRatio = 0.90f)
-    val COLLAPSE_SPRING = JellySpringParams(stiffness = 280f, dampingRatio = 0.91f)
+    // 对齐参考视频的收起下拉过冲回弹：约 227ms 抵线、294ms 下探峰值、470ms 丝滑回正。
+    val COLLAPSE_SPRING = JellySpringParams(stiffness = 260f, dampingRatio = 0.75f)
     val RESTORE_SPRING = JellySpringParams(stiffness = 240f, dampingRatio = 0.88f)
 
     data class RectBounds(
@@ -166,6 +168,17 @@ internal object PlayerJellySpringMath {
         }
     }
 
+    /** 将收起弹簧的负向过冲进度映射为平滑软封顶的纵向向下位移（在 rawProgress == 0 处保持 C1 速度连续）。 */
+    fun computeCollapseOvershootYPx(
+        rawProgress: Float,
+        travelDistancePx: Float,
+        maxOvershootPx: Float,
+    ): Float {
+        if (rawProgress >= 0f || travelDistancePx <= 0f || maxOvershootPx <= 0f) return 0f
+        val rawDownPx = -rawProgress * travelDistancePx
+        return (maxOvershootPx * tanh((rawDownPx / maxOvershootPx).toDouble())).toFloat()
+    }
+
     /** 1:1 线性跟手公式：向下为正，触边夹紧至 [0, 1]，无橡皮筋与提前硬停。 */
     fun progressFromFingerDrag(
         startProgress: Float,
@@ -238,6 +251,7 @@ internal object PlayerJellySpringMath {
         widthBreathScale: Float = 1f,
         coverInertiaOffsetYPx: Float = 0f,
         titleInertiaOffsetYPx: Float = 0f,
+        useLiveGlassBackdrop: Boolean = false,
     ): MorphFrame {
         val p = progress.coerceIn(0f, 1f)
         val c = 1f - p
@@ -391,12 +405,13 @@ internal object PlayerJellySpringMath {
             artistSuffixAlpha = 0f
         }
 
-        // 单一连续表面混合：由 d 驱动，彻底消除灰白多叠层漂白。
+        // 单一连续表面混合：由 d 驱动，实时玻璃模式下背景平滑淡出至 0 以露出下层真玻璃。
         val surfaceBlend = smoothStep(range(d, 0.12f, 0.92f))
-        val playerBackgroundAlpha = if (miniSurfaceAlphaFraction < 0.99f) {
-            1f - smoothStep(range(d, 0.80f, 1.0f)) * (1f - miniSurfaceAlphaFraction.coerceIn(0f, 1f))
-        } else {
-            1f
+        val playerBackgroundAlpha = when {
+            useLiveGlassBackdrop -> 1f - surfaceBlend
+            miniSurfaceAlphaFraction < 0.99f ->
+                1f - smoothStep(range(d, 0.80f, 1.0f)) * (1f - miniSurfaceAlphaFraction.coerceIn(0f, 1f))
+            else -> 1f
         }
 
         // 分层退场曲线（大封面与歌词主体保持紧凑退场，不与单行标题穿插）。

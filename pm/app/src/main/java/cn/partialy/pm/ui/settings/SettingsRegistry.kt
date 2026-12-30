@@ -84,6 +84,8 @@ internal object SettingsRegistry {
         item(DownloadSettingsActivity::class.java, R.string.settings_download_title, "write_cover", R.string.settings_write_cover, aliases = "内嵌封面")
         item(DownloadSettingsActivity::class.java, R.string.settings_download_title, "write_tags", R.string.settings_write_tag, summary = R.string.settings_write_tags_summary)
         item(DownloadSettingsActivity::class.java, R.string.settings_download_title, "write_lyrics", R.string.settings_write_lyric, aliases = "内嵌歌词")
+        item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "local_mode_priority", R.string.settings_appearance_local_mode_priority_title, summary = R.string.settings_appearance_local_mode_priority_summary, aliases = "本地模式 离线 启动 优先 整体设置")
+        item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "screen_orientation", R.string.settings_appearance_screen_orientation_title, aliases = "横屏 竖屏 自动 旋转 陀螺仪 锁定 方向 整体设置")
         item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "theme_mode", R.string.settings_appearance_theme, aliases = "浅色 深色 跟随系统")
         item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "bottom_nav_style", R.string.settings_appearance_bottom_nav_style_title, aliases = "导航栏 底部导航 经典 单岛 双岛 悬浮 胶囊 封面位置 常驻 自动收起 打开播放界面 双击 长按 点击触感 长按触感 拖动触感 震动")
         item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "landscape_nav_position", R.string.settings_appearance_landscape_nav_position_title, aliases = "横屏 左侧 底部 导航栏 侧边栏 竖排 对联 封面岛")
@@ -211,6 +213,7 @@ internal object SettingsRegistry {
             R.string.settings_group_storage to setOf("folder_access", "storage_mode", "download_location", "probe_directory"),
             R.string.settings_group_files to setOf("file_naming_rule", "download_lyrics", "write_cover", "write_tags", "write_lyrics"))
         "appearance" -> listOf(
+            R.string.settings_group_overall to setOf("local_mode_priority", "screen_orientation"),
             R.string.settings_group_appearance to setOf("theme_mode", "bottom_nav_style", "landscape_nav_position", "landscape_immersive_fullscreen", "splash_color_scheme"),
             R.string.settings_group_glass to setOf("header_frosted_glass", "bottom_nav_frosted_glass", "bottom_nav_liquid_sensor_highlight", "header_edge_feather", "header_feather_height"))
         else -> emptyList()

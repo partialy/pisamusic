@@ -22,6 +22,12 @@
         android:clipChildren="true"
         android:clipToPadding="false">
 
+        <cn.partialy.pm.ui.widget.PmFeatheredGlassView
+            android:id="@+id/playerMorphGlassSurface"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:visibility="gone" />
+
         <View
             android:id="@+id/playerMorphBackdrop"
             android:layout_width="match_parent"
@@ -60,7 +66,7 @@
             android:orientation="vertical"
             android:visibility="gone">
 
-            <LinearLayout
+            <cn.partialy.pm.ui.widget.PmHorizontalFadeLinearLayout
                 android:id="@+id/playerMorphInlineTitleRow"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -73,7 +79,6 @@
                     android:id="@+id/playerMorphSongTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:ellipsize="end"
                     android:includeFontPadding="false"
                     android:maxLines="1"
                     android:singleLine="true"
@@ -86,13 +91,12 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:alpha="0"
-                    android:ellipsize="end"
                     android:includeFontPadding="false"
                     android:maxLines="1"
                     android:singleLine="true"
                     android:textColor="#B8FFFFFF"
                     android:textSize="20sp" />
-            </LinearLayout>
+            </cn.partialy.pm.ui.widget.PmHorizontalFadeLinearLayout>
 
             <TextView
                 android:id="@+id/playerMorphArtistText"

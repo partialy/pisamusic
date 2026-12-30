@@ -177,9 +177,9 @@ internal class PlayerMorphInertia {
             abs(coverLagVel) < 0.01f &&
             abs(titleLagPos - target) < 0.0015f &&
             abs(titleLagVel) < 0.01f &&
-            abs(widthScale - 1f) < 0.0005f &&
-            abs(widthVel) < 0.005f &&
-            abs(smoothedTargetVel) < 0.01f
+            abs(widthScale - 1f) < 0.001f &&
+            abs(widthVel) < 0.015f &&
+            abs(smoothedTargetVel) < 0.12f
     }
 
     private fun stepSpring(

@@ -95,6 +95,7 @@ class LocalSongStore @Inject constructor(
         val now = System.currentTimeMillis()
         val seenIds = mutableSetOf<String>()
         val db = helper.writableDatabase
+        val warmRefs = mutableListOf<String>()
         db.beginTransaction()
         try {
             rows.forEach { row ->
@@ -128,18 +129,22 @@ class LocalSongStore @Inject constructor(
                     createdAt = createdAt,
                     updatedAt = now,
                 )
+                val ref = row.contentUri.ifBlank { row.filePath }
+                if (existing == null && ref.isNotBlank()) warmRefs.add(ref)
             }
             markMissingMediaStoreRowsDeletedLocked(seenIds, now)
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
         }
+        warmRefs.forEach { ref -> runCatching { localMediaCovers.warmEmbeddedCoverBlocking(ref) } }
         notifyLibraryChanged()
     }
 
     fun importSongs(uris: List<Uri>): LocalSongImportResult {
         var imported = 0
         var skipped = 0
+        val warmRefs = mutableListOf<String>()
         val now = System.currentTimeMillis()
         val db = helper.writableDatabase
         db.beginTransaction()
@@ -177,12 +182,14 @@ class LocalSongStore @Inject constructor(
                     createdAt = if (duplicate == null) now else null,
                     updatedAt = now,
                 )
+                warmRefs.add(meta.contentUri)
                 imported++
             }
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
         }
+        warmRefs.forEach { ref -> runCatching { localMediaCovers.warmEmbeddedCoverBlocking(ref) } }
         if (imported > 0) notifyLibraryChanged()
         return LocalSongImportResult(imported, skipped)
     }
@@ -236,7 +243,8 @@ class LocalSongStore @Inject constructor(
         }
         if (readable.isEmpty()) return@withLock LocalSongImportResult(0, 0, wanted.size)
         val existing = buildIdentityIndex()
-        transaction { db ->
+        val warmRefs = mutableListOf<String>()
+        val result = transaction { db ->
             val now = System.currentTimeMillis()
             val readableByKey = readable.associateBy { it.scanKey }
             var imported = 0
@@ -258,12 +266,22 @@ class LocalSongStore @Inject constructor(
                     writeCandidate(candidate, duplicate?.row, id, now)
                     existing.add(candidate, id)
                     imported++
+                    val ref = candidate.contentUri.ifBlank { candidate.filePath }
+                    if (ref.isNotBlank()) warmRefs.add(ref)
                 }
                 if (folder != null) folders.associate(db, folder, id, candidate.contentUri, candidate.scanKey)
             }
             coroutine.ensureActive()
             LocalSongImportResult(imported, skipped, wanted.size - readable.size)
-        }.also { if (it.importedCount > 0) notifyLibraryChanged() }
+        }
+        if (warmRefs.isNotEmpty()) {
+            warmRefs.forEach { ref ->
+                coroutine.ensureActive()
+                runCatching { localMediaCovers.warmEmbeddedCoverBlocking(ref) }
+            }
+        }
+        if (result.importedCount > 0) notifyLibraryChanged()
+        result
     }
 
     suspend fun refreshFolder(folder: LocalMusicFolder): LocalSongImportResult = scannedWrites.withLock {
@@ -274,7 +292,8 @@ class LocalSongStore @Inject constructor(
             check(canOpen(candidate.contentUri))
         }
         val existing = buildIdentityIndex()
-        transaction { db ->
+        val warmRefs = mutableListOf<String>()
+        val result = transaction { db ->
             val now = System.currentTimeMillis()
             val seen = candidates.mapTo(hashSetOf()) { it.scanKey }
             val old = folders.tracks(db, folder)
@@ -289,7 +308,11 @@ class LocalSongStore @Inject constructor(
                     if (removedByUser) return@forEach
                 }
                 val id = duplicate?.row?.recordId ?: candidate.newRecordId()
-                if (duplicate == null || isDeleted(db, id)) added++
+                if (duplicate == null || isDeleted(db, id)) {
+                    added++
+                    val ref = candidate.contentUri.ifBlank { candidate.filePath }
+                    if (ref.isNotBlank()) warmRefs.add(ref)
+                }
                 writeCandidate(candidate, duplicate?.row, id, now)
                 folders.associate(db, folder, id, candidate.contentUri, candidate.scanKey)
             }
@@ -300,7 +323,15 @@ class LocalSongStore @Inject constructor(
             }
             coroutine.ensureActive()
             LocalSongImportResult(added, 0)
-        }.also { notifyLibraryChanged() }
+        }
+        if (warmRefs.isNotEmpty()) {
+            warmRefs.forEach { ref ->
+                coroutine.ensureActive()
+                runCatching { localMediaCovers.warmEmbeddedCoverBlocking(ref) }
+            }
+        }
+        notifyLibraryChanged()
+        result
     }
 
     fun removeFolder(folder: LocalMusicFolder) = transaction { db ->

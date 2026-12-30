@@ -1,15 +1,19 @@
 package cn.partialy.pm.ui.dialog
 
 import android.app.Activity
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.transition.AutoTransition
 import android.transition.TransitionManager
 import android.view.LayoutInflater
+import androidx.activity.ComponentActivity
 import androidx.core.view.isVisible
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.BottomSheetBottomNavStyleSettingsBinding
+import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.settings.labelRes
+import cn.partialy.pm.ui.widget.MiniPlayerBackdropMode
 import cn.partialy.pm.ui.widget.PmSegmentItem
 import cn.partialy.pm.ui.widget.PmSegmentStyle
 import cn.partialy.pm.utils.SettingsPrefs
@@ -39,6 +43,7 @@ internal object BottomNavStyleSettingsBottomSheet {
 
     fun show(
         activity: Activity,
+        currentSong: SongInfo? = null,
         onChanged: () -> Unit,
     ) {
         if (activity.isFinishing || activity.isDestroyed) return
@@ -48,6 +53,7 @@ internal object BottomNavStyleSettingsBottomSheet {
         var currentStyle = SettingsPrefs.getBottomNavStyle(activity)
         var currentLandscapePosition = SettingsPrefs.getLandscapeNavPosition(activity)
         var currentEffect = SettingsPrefs.getBottomNavEffect(activity)
+        var currentMiniConfig = SettingsPrefs.getMiniPlayerAppearanceConfig(activity)
         var currentPersistent = SettingsPrefs.isFloatingNavMiniPlayerPersistent(activity)
         var currentOpenMode = SettingsPrefs.getBottomNavCoverOpenPlayerMode(activity)
 
@@ -83,12 +89,44 @@ internal object BottomNavStyleSettingsBottomSheet {
                     AutoTransition().apply { duration = 220L },
                 )
             }
-            val showSensor = (currentStyle.isFloating || currentLandscapePosition == SettingsPrefs.LandscapeNavPosition.Left) &&
-                (currentEffect == SettingsPrefs.BottomNavEffect.Frosted ||
-                    (currentEffect == SettingsPrefs.BottomNavEffect.LiquidGlass &&
-                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU))
+            val effectSupportsSensor = currentEffect == SettingsPrefs.BottomNavEffect.Frosted ||
+                (currentEffect == SettingsPrefs.BottomNavEffect.LiquidGlass &&
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+            val showSensor = (currentStyle.isFloating ||
+                currentLandscapePosition == SettingsPrefs.LandscapeNavPosition.Left ||
+                currentMiniConfig.backdropMode.isFollowBottomNav) &&
+                effectSupportsSensor
             binding.liquidSensorHighlightDivider.isVisible = showSensor
             binding.liquidSensorHighlightRow.isVisible = showSensor
+        }
+
+        fun renderMiniPlayerBackdropUi(animateLayout: Boolean) {
+            if (animateLayout) {
+                TransitionManager.beginDelayedTransition(
+                    binding.styleSheetContent,
+                    AutoTransition().apply { duration = 220L },
+                )
+            }
+            currentMiniConfig = SettingsPrefs.getMiniPlayerAppearanceConfig(activity)
+            val mode = currentMiniConfig.backdropMode
+            binding.miniPlayerBackdropSummary.text =
+                MiniPlayerAppearanceUiHelper.backdropModeSummary(activity, mode, currentEffect)
+            val isWater = mode.isWaterEnabled
+            binding.miniPlayerWaterOptionsContainer.isVisible = isWater
+            if (isWater) {
+                binding.miniPlayerWaterTintSwatch.background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(MiniPlayerAppearanceUiHelper.waterTintSwatchColor(currentMiniConfig))
+                }
+                binding.miniPlayerWaterTintValue.text =
+                    MiniPlayerAppearanceUiHelper.waterTintLabel(activity, currentMiniConfig.tintMode)
+                val fpsLabel = MiniPlayerAppearanceUiHelper.waterFpsLabel(activity, currentMiniConfig.targetFps)
+                binding.miniPlayerWaterAdvancedValue.text = activity.getString(
+                    R.string.settings_appearance_mini_player_water_advanced_summary,
+                    currentMiniConfig.bubbleCount,
+                    fpsLabel,
+                )
+            }
         }
 
         fun renderStyleDependentUi(style: SettingsPrefs.BottomNavStyle, animateLayout: Boolean) {
@@ -181,8 +219,50 @@ internal object BottomNavStyleSettingsBottomSheet {
             val nextEffect = effects.first { it.name == item.id }
             currentEffect = nextEffect
             SettingsPrefs.setBottomNavEffect(activity, nextEffect)
+            renderMiniPlayerBackdropUi(animateLayout = false)
             renderLiquidSensorVisibility(animateLayout = true)
             onChanged()
+        }
+
+        // 迷你播放器底盘分段器（跟随底栏 / 气泡水 / 经典）
+        val miniModes = MiniPlayerBackdropMode.entries
+        binding.miniPlayerBackdropSegment.setStyle(PmSegmentStyle.Standard)
+        binding.miniPlayerBackdropSegment.submitItems(
+            value = miniModes.map {
+                PmSegmentItem(it.key, MiniPlayerAppearanceUiHelper.backdropModeLabel(activity, it))
+            },
+            selectedId = currentMiniConfig.backdropMode.key,
+            animate = false,
+        )
+        binding.miniPlayerBackdropSegment.onItemSelected = { item ->
+            val nextMode = MiniPlayerBackdropMode.fromKey(item.id)
+                ?: MiniPlayerBackdropMode.FOLLOW_BOTTOM_NAV
+            if (currentMiniConfig.backdropMode != nextMode) {
+                val updated = currentMiniConfig.copy(backdropMode = nextMode)
+                currentMiniConfig = updated
+                SettingsPrefs.setMiniPlayerAppearanceConfig(activity, updated)
+                renderMiniPlayerBackdropUi(animateLayout = true)
+                renderLiquidSensorVisibility(animateLayout = false)
+                onChanged()
+            }
+        }
+        binding.miniPlayerWaterTintRow.setOnClickListener {
+            val host = activity as? ComponentActivity ?: return@setOnClickListener
+            MiniPlayerAppearanceUiHelper.showWaterTintPicker(host) {
+                renderMiniPlayerBackdropUi(animateLayout = false)
+                onChanged()
+            }
+        }
+        binding.miniPlayerWaterAdvancedRow.setOnClickListener {
+            val host = activity as? ComponentActivity ?: return@setOnClickListener
+            MiniPlayerWaterSettingsBottomSheet.show(
+                activity = host,
+                currentSong = currentSong,
+                onSaved = {
+                    renderMiniPlayerBackdropUi(animateLayout = false)
+                    onChanged()
+                },
+            )
         }
 
         binding.liquidSensorHighlightSwitch.isChecked =
@@ -306,6 +386,7 @@ internal object BottomNavStyleSettingsBottomSheet {
         }
         binding.dragHapticRow.setOnClickListener { binding.dragHapticSwitch.toggle() }
 
+        renderMiniPlayerBackdropUi(animateLayout = false)
         renderStyleDependentUi(currentStyle, animateLayout = false)
 
         dialog.setContentView(binding.root)

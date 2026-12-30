@@ -19,6 +19,8 @@ object SettingsPrefs {
     private const val KEY_WRITE_TAGS = "write_tags"
     private const val KEY_WRITE_LYRICS = "write_lyrics"
     private const val KEY_THEME_MODE = "theme_mode"
+    private const val KEY_LOCAL_MODE_PRIORITY = "local_mode_priority"
+    private const val KEY_SCREEN_ORIENTATION_MODE = "screen_orientation_mode"
     private const val KEY_PLAY_MODE = "play_mode"
     private const val KEY_AUDIO_CACHE_MAX_MB = "audio_cache_max_mb"
     private const val KEY_AUDIO_CACHE_MODE = "audio_cache_mode"
@@ -90,6 +92,18 @@ object SettingsPrefs {
         System(0),
         Light(1),
         Dark(2),
+    }
+
+    enum class ScreenOrientationMode(val prefValue: Int) {
+        Auto(0),
+        Landscape(1),
+        Portrait(2),
+        ;
+
+        companion object {
+            fun fromPrefValue(value: Int): ScreenOrientationMode =
+                entries.firstOrNull { it.prefValue == value } ?: Auto
+        }
     }
 
     enum class PlayerInterfaceStyle(val prefValue: Int, val key: String) {
@@ -591,6 +605,22 @@ object SettingsPrefs {
         val shared = prefs(context)
         migrateBottomNavConfig(shared)
         shared.edit().putBoolean(KEY_BOTTOM_NAV_DRAG_HAPTIC, enabled).apply()
+    }
+
+    fun isLocalModePriorityEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_LOCAL_MODE_PRIORITY, false)
+
+    fun setLocalModePriorityEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_LOCAL_MODE_PRIORITY, enabled).apply()
+    }
+
+    fun getScreenOrientationMode(context: Context): ScreenOrientationMode {
+        val value = prefs(context).getInt(KEY_SCREEN_ORIENTATION_MODE, ScreenOrientationMode.Auto.prefValue)
+        return ScreenOrientationMode.fromPrefValue(value)
+    }
+
+    fun setScreenOrientationMode(context: Context, mode: ScreenOrientationMode) {
+        prefs(context).edit().putInt(KEY_SCREEN_ORIENTATION_MODE, mode.prefValue).apply()
     }
 
     fun isMiniPlayerFrostedGlassEnabled(context: Context): Boolean =

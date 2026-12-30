@@ -269,4 +269,84 @@ class PlayerJellySpringMathTest {
         assertEquals(-0.5f, PlayerJellySpringMath.velocityToProgressVelocity(500f, 1000f), 0.001f)
         assertEquals(0f, PlayerJellySpringMath.velocityToProgressVelocity(0f, 1000f), 0.001f)
     }
+
+    @Test
+    fun `live glass backdrop fades player background smoothly down to zero`() {
+        fun sample(c: Float) = PlayerJellySpringMath.evaluateMorphFrame(
+            progress = 1f - c,
+            fullRect = fullRect,
+            miniRect = miniRect,
+            screenCornerRadiusPx = 56f,
+            miniCornerRadiusPx = 37.5f,
+            miniSurfaceAlphaFraction = 0.75f,
+            useLiveGlassBackdrop = true,
+        )
+
+        val high = sample(0.50f)
+        assertEquals(0f, high.dockProgress, 0.001f)
+        assertEquals(1f, high.playerBackgroundAlpha, 0.001f)
+
+        val mid = sample(0.92f)
+        assertTrue("Expected dockProgress in transition range, got ${mid.dockProgress}", mid.dockProgress in 0.1f..0.95f)
+        assertEquals(1f - mid.surfaceBlend, mid.playerBackgroundAlpha, 0.001f)
+
+        val end = sample(1.0f)
+        assertEquals(1f, end.dockProgress, 0.001f)
+        assertEquals(1f, end.surfaceBlend, 0.001f)
+        assertEquals(0f, end.playerBackgroundAlpha, 0.001f)
+    }
+
+    @Test
+    fun `collapse spring produces single vertical overshoot rebound matching reference pacing`() {
+        val density = 3f
+        val travelPx = 680f * density
+        val maxOvershootPx = 14f * density
+
+        assertEquals(0f, PlayerJellySpringMath.computeCollapseOvershootYPx(0f, travelPx, maxOvershootPx), 0.001f)
+        assertEquals(0f, PlayerJellySpringMath.computeCollapseOvershootYPx(0.2f, travelPx, maxOvershootPx), 0.001f)
+        val capped = PlayerJellySpringMath.computeCollapseOvershootYPx(-2f, travelPx, maxOvershootPx)
+        assertTrue("Expected soft cap strictly below maxOvershootPx, got $capped", capped in (maxOvershootPx * 0.99f)..maxOvershootPx)
+
+        var peakOvershootDp = 0f
+        var peakTimeMs = 0
+        var maxSecondaryPositivePx = 0f
+        var sawNegative = false
+        for (ms in 0..580 step 5) {
+            val state = PlayerJellySpringMath.sampleSpring(
+                start = 1f,
+                target = 0f,
+                initialVelocity = 0f,
+                timeSec = ms / 1000f,
+                params = PlayerJellySpringMath.COLLAPSE_SPRING,
+            )
+            if (state.value < 0f) {
+                sawNegative = true
+                val yDp = PlayerJellySpringMath.computeCollapseOvershootYPx(
+                    rawProgress = state.value,
+                    travelDistancePx = travelPx,
+                    maxOvershootPx = maxOvershootPx,
+                ) / density
+                if (yDp > peakOvershootDp) {
+                    peakOvershootDp = yDp
+                    peakTimeMs = ms
+                }
+            } else if (sawNegative) {
+                maxSecondaryPositivePx = maxOf(maxSecondaryPositivePx, state.value * travelPx)
+            }
+        }
+
+        val endState = PlayerJellySpringMath.sampleSpring(
+            start = 1f,
+            target = 0f,
+            initialVelocity = 0f,
+            timeSec = 0.62f,
+            params = PlayerJellySpringMath.COLLAPSE_SPRING,
+        )
+        val endOffsetDp = abs(endState.value * travelPx) / density
+
+        assertTrue("Expected peak time in 200..340ms, got ${peakTimeMs}ms", peakTimeMs in 200..340)
+        assertTrue("Expected overshoot peak in 9..13.5dp, got ${peakOvershootDp}dp", peakOvershootDp in 9f..13.5f)
+        assertTrue("Expected secondary rebound < 1dp, got ${maxSecondaryPositivePx / density}dp", maxSecondaryPositivePx / density < 1f)
+        assertTrue("Expected settled < 0.5dp at 620ms, got ${endOffsetDp}dp", endOffsetDp < 0.5f)
+    }
 }

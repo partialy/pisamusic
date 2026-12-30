@@ -8,6 +8,9 @@ import androidx.fragment.app.FragmentActivity
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.ShareDetailActivity
+import cn.partialy.pm.activity.SongCommentsActivity
+import cn.partialy.pm.activity.base.BaseActivity
+import cn.partialy.pm.activity.base.BaseDownloadActivity
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.toCanonicalSong
 import cn.partialy.pm.player.MusicController
@@ -65,7 +68,7 @@ object SongMoreMenu {
     }
 
     fun show(activity: FragmentActivity, song: SongInfo, deps: SongMoreMenuDependencies) {
-        val actions = buildActionItems(activity, song, deps)
+        val actions = buildActionItems(activity, song, deps, includeComments = true)
         if (actions.isEmpty()) return
         ActionMenuBottomSheet.show(
             activity = activity,
@@ -105,6 +108,7 @@ object SongMoreMenu {
         activity: FragmentActivity,
         song: SongInfo,
         deps: SongMoreMenuDependencies,
+        includeComments: Boolean = false,
     ): List<ActionMenuItem> = buildList {
         val localMode = MusicSourceRuntime.isLocalMode()
         val online = deps.onlineSong ?: song
@@ -149,6 +153,15 @@ object SongMoreMenu {
         if (!localMode && cn.partialy.pm.ui.artist.ArtistNavigator.canOpen(song)) {
             add(ActionMenuItem(R.drawable.ic_vocal_24, "查看歌手") {
                 cn.partialy.pm.ui.artist.ArtistNavigator.openSong(activity, song)
+            })
+        }
+        if (includeComments && activity is BaseActivity && SongOnlineAction.COMMENTS.isAvailable(online)) {
+            add(ActionMenuItem(R.drawable.ic_comment_24, activity.getString(R.string.view_song_comments)) {
+                if (activity is BaseDownloadActivity) {
+                    activity.runOnlineSongAction(song, SongOnlineAction.COMMENTS, expected = online)
+                } else {
+                    SongCommentsActivity.start(activity, online)
+                }
             })
         }
         add(ActionMenuItem(

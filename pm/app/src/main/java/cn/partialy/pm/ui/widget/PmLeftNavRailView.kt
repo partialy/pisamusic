@@ -386,6 +386,10 @@ class PmLeftNavRailView @JvmOverloads constructor(
         }
     }
 
+    fun setBackdropRecordingPaused(paused: Boolean) {
+        glassView.setBackdropRecordingPaused(paused)
+    }
+
     fun release() {
         indicatorAnim?.cancel()
         indicatorAnim = null

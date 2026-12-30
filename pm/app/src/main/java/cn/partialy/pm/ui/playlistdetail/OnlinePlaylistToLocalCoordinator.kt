@@ -24,14 +24,15 @@ import kotlinx.coroutines.launch
 class OnlinePlaylistToLocalCoordinator(
     private val activity: BaseActivity,
     private val model: OnlinePlaylistToLocalViewModel,
+    private val lifecycleOwner: LifecycleOwner = activity,
 ) : DefaultLifecycleObserver {
     private var dialog: Dialog? = null
     private var displayedStage: PlaylistConversionStage? = null
 
     init {
-        activity.lifecycle.addObserver(this)
-        activity.lifecycleScope.launch {
-            activity.repeatOnLifecycle(Lifecycle.State.STARTED) {
+        lifecycleOwner.lifecycle.addObserver(this)
+        lifecycleOwner.lifecycleScope.launch {
+            lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 model.state.collect(::render)
             }
         }
@@ -44,7 +45,7 @@ class OnlinePlaylistToLocalCoordinator(
 
     override fun onDestroy(owner: LifecycleOwner) {
         dismiss()
-        activity.lifecycle.removeObserver(this)
+        lifecycleOwner.lifecycle.removeObserver(this)
     }
 
     private fun dismiss() {
