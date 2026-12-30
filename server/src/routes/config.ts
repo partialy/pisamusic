@@ -1,6 +1,7 @@
 import { AppShareTrackingError, getIdentityAppShare, trackWebsiteDownload, resolveTrackedDownloadTarget } from "../services/appShareTrackingService";
 import { Router } from "express";
 import type { Request } from "express";
+import { isReleasePlatform } from "../config/releasePlatforms";
 
 import {
   readAppConfig,
@@ -18,7 +19,6 @@ import {
   UpdateDownloadProxyError,
   decorateAppUpdateWithBackupProxy,
   decorateDesktopUpdaterConfigWithBackupProxy,
-  decorateReleaseForBackupCheck,
   resolveReleaseProxyDownloadUrl,
 } from "../services/storage/updateDownloadProxyService";
 import { readPublicAnnouncements } from "../services/announcementService";
@@ -30,6 +30,7 @@ import {
   ReleaseQueryValidationError,
   getPublicReleaseDetail,
   getPublicReleaseHistoryPage,
+  getPublicReleases,
 } from "../services/releaseHistoryService";
 import {
   LEGACY_UPDATE_ONLY_ENDPOINTS,
@@ -274,18 +275,14 @@ configRouter.get("/check-update", async (req, res) => {
 });
 
 configRouter.get("/releases", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
   try {
     const { cfg, state } = (await blockedResponse());
     if (state.blocked) {
       res.json(fail(state.reason, -233));
       return;
     }
-    const absolutize = (url: string) => toAbsoluteUrl(url, req);
-    const [android, desktop] = await Promise.all([
-      decorateReleaseForBackupCheck(cfg.releases.android, absolutize),
-      decorateReleaseForBackupCheck(cfg.releases.desktop, absolutize),
-    ]);
-    res.json(ok({ android, desktop }));
+    res.json(ok(await getPublicReleases(cfg.releases, (url) => toAbsoluteUrl(url, req))));
   } catch (e) {
     const message = e instanceof Error ? e.message : "读取配置失败";
     res.status(500).json(fail(message, 500));
@@ -301,11 +298,11 @@ configRouter.get("/releases/backup-download", async (req, res) => {
       return;
     }
     const platformParam = String(req.query.platform ?? "android").trim().toLowerCase();
-    if (platformParam !== "android" && platformParam !== "desktop") {
-      res.status(400).json(fail("platform 仅支持 android 或 desktop", 400));
+    if (!isReleasePlatform(platformParam)) {
+      res.status(400).json(fail("platform 仅支持 android、desktop、ios 或 mac", 400));
       return;
     }
-    const platform = platformParam as "android" | "desktop";
+    const platform = platformParam;
     const release = cfg.releases[platform];
     if (!release || !release.available || !release.downloadUrl) {
       res.status(404).json(fail(`${platform} 下载暂未开放`, 404));
@@ -761,11 +758,11 @@ configRouter.get("/about", async (_req, res) => {
 
 configRouter.get("/download/:platform", async (req, res) => {
   const platformParam = String(req.params.platform ?? "").trim().toLowerCase();
-  if (platformParam !== "android" && platformParam !== "desktop") {
+  if (!isReleasePlatform(platformParam)) {
     res.status(404).json(fail("Not Found", 404));
     return;
   }
-  const platform = platformParam as "android" | "desktop";
+  const platform = platformParam;
 
   try {
     const { cfg, state } = (await blockedResponse());

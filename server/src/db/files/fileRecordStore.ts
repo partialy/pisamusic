@@ -2,6 +2,7 @@ import type { DbTransaction } from "../core/types";
 import { invalidateAppConfigCache } from "../../services/appConfigCache";
 import { getAppDb } from "../appDb";
 import type { ReleasePlatform } from "../system/systemConfigStore";
+import { RELEASE_PLATFORM_LABELS, isReleasePlatform } from "../../config/releasePlatforms";
 import type { PaginatedListData } from "../../types/response";
 import { readStorageProvider, type StorageProvider } from "../../services/storage/types";
 import { buildPaginatedList, normalizePagination } from "../../utils/pagination";
@@ -169,7 +170,7 @@ export function parseFileReferences(raw: string): FileRecordReference[] {
             type,
             id,
             platform:
-              item.platform === "android" || item.platform === "desktop" || item.platform === "win32"
+              isReleasePlatform(item.platform) || item.platform === "win32"
                 ? item.platform
                 : undefined,
             version: typeof item.version === "string" ? item.version : undefined,
@@ -199,7 +200,10 @@ export function serializeFileReferences(refs: FileRecordReference[]): string {
 }
 
 export function fileReferenceLabel(ref: FileRecordReference): string {
-  if (ref.type === "current-release") return `当前${ref.platform === "desktop" ? "PC" : "Android"}发布`;
+  if (ref.type === "current-release") {
+    const label = ref.platform && isReleasePlatform(ref.platform) ? RELEASE_PLATFORM_LABELS[ref.platform] : "Android";
+    return `当前${label}发布`;
+  }
   if (ref.type === "active-desktop-update")
     return `PC 自动更新${ref.version ? ` ${ref.version}` : ""}${ref.fileName ? ` ${ref.fileName}` : ""}`;
   if (ref.type === "cloud-music") return ref.id ? `网盘音乐 ${ref.id}` : "网盘音乐";
@@ -226,7 +230,7 @@ function parseOwnerSnapshot(raw: string): Record<string, unknown> {
 }
 
 export function releasePlatformFromRecord(record: Pick<FileRecordInfo, "platform">): ReleasePlatform {
-  return record.platform === "android" ? "android" : "desktop";
+  return isReleasePlatform(record.platform) ? record.platform : "desktop";
 }
 
 export function isInstallerRecord(record: Pick<FileRecordInfo, "assetType">): boolean {

@@ -1,3 +1,4 @@
+import { WEBSITE_DOWNLOAD_RECORDS_SQL } from "../websiteDownloadPlatformV56";
 import { IM_SQL } from "../imSchema";
 import { USER_DAILY_ACTIVITY_SQL } from "../userDailyActivitySchema";
 import { ADMIN_LOGIN_AUDIT_SQL } from "../adminLoginAuditSchema";
@@ -653,24 +654,7 @@ ON site_visit_records (visit_day);
 CREATE INDEX IF NOT EXISTS idx_site_visit_created
 ON site_visit_records (created_at);
 
-CREATE TABLE IF NOT EXISTS download_records (
-    id              TEXT    PRIMARY KEY,
-    domain          TEXT    NOT NULL DEFAULT '',
-    download_day    TEXT    NOT NULL,
-    platform        TEXT    NOT NULL CHECK (platform IN ('android', 'desktop')),
-    version         TEXT    NOT NULL DEFAULT '',
-    file_record_id  TEXT,
-    ip_address      TEXT    NOT NULL DEFAULT '',
-    referrer        TEXT    NOT NULL DEFAULT '',
-    user_agent      TEXT    NOT NULL DEFAULT '',
-    created_at      INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_download_day_platform
-ON download_records (download_day, platform);
-CREATE INDEX IF NOT EXISTS idx_download_created
-ON download_records (created_at);
-
-CREATE INDEX IF NOT EXISTS idx_download_domain_day ON download_records (domain, download_day);
+${WEBSITE_DOWNLOAD_RECORDS_SQL}
 
 CREATE TABLE IF NOT EXISTS site_page_view_records (
     id TEXT PRIMARY KEY,

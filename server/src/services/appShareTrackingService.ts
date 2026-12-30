@@ -31,6 +31,7 @@ import { readReleaseFileById } from "../db/configStore";
 import { releaseStorageUrl } from "./storage/objectStorage";
 import {
   UpdateDownloadProxyError,
+  isProxySupportedReleaseObject,
   resolveReleaseProxyDownloadUrl,
 } from "./storage/updateDownloadProxyService";
 export class AppShareTrackingError extends Error {
@@ -242,6 +243,9 @@ export async function resolveTrackedDownloadTarget(
     if (!file || file.status !== "uploaded")
       throw new AppShareTrackingError("安装包不存在或已删除", 404);
     if (options?.useBackupProxy) {
+      if (!isProxySupportedReleaseObject(file)) {
+        throw new AppShareTrackingError("当前安装包不支持加速代理下载", 404);
+      }
       try {
         return (await resolveReleaseProxyDownloadUrl(file)).url;
       } catch (err) {
@@ -267,7 +271,7 @@ export async function resolveTrackedDownloadTarget(
     target.password
   )
     throw new AppShareTrackingError("下载地址无效", 500);
-  if (/^\/api\/config\/download\/(android|desktop)\/?$/.test(target.pathname))
+  if (/^\/api\/config\/download\/(android|desktop|ios|mac)\/?$/.test(target.pathname))
     throw new AppShareTrackingError("下载地址配置循环", 500);
   return downloadUrl;
 }

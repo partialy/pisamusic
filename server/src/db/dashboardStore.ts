@@ -218,11 +218,16 @@ export async function readAdminDashboard(
     const point = dailyMap.get(row.day);
     if (point) point.sitePageViews = Number(row.cnt);
   }
+  const downloadsByDay = new Map<string, number>();
+  const downloadsByPlatform = new Map<string, number>();
   for (const row of downloadRows) {
     const point = dailyMap.get(row.day);
     if (!point) continue;
-    if (row.platform === "android") point.androidDownloads = Number(row.cnt);
-    else if (row.platform === "desktop") point.desktopDownloads = Number(row.cnt);
+    const count = Number(row.cnt);
+    downloadsByDay.set(row.day, (downloadsByDay.get(row.day) ?? 0) + count);
+    downloadsByPlatform.set(row.platform, (downloadsByPlatform.get(row.platform) ?? 0) + count);
+    if (row.platform === "android") point.androidDownloads = count;
+    else if (row.platform === "desktop") point.desktopDownloads = count;
   }
   for (const row of songDownloadRows) {
     const point = dailyMap.get(row.day);
@@ -233,8 +238,6 @@ export async function readAdminDashboard(
   let runningDevices = Number(baselineAndroidRow?.cnt ?? 0) + Number(baselineDesktopRow?.cnt ?? 0);
   let siteVisitsRange = 0;
   let sitePageViewsRange = 0;
-  let rangeAndroidDownloads = 0;
-  let rangeDesktopDownloads = 0;
   let songDownloadsRange = 0;
 
   const daily: DashboardDailyPoint[] = [];
@@ -246,15 +249,13 @@ export async function readAdminDashboard(
     point.totalDevices = runningDevices;
     siteVisitsRange += point.siteVisits;
     sitePageViewsRange += point.sitePageViews;
-    rangeAndroidDownloads += point.androidDownloads;
-    rangeDesktopDownloads += point.desktopDownloads;
     songDownloadsRange += point.songDownloads;
     daily.push(point);
   }
 
   const todayPoint = dailyMap.get(today)!;
   const yesterdayPoint = dailyMap.get(yesterday) ?? todayPoint;
-  const downloadsRange = rangeAndroidDownloads + rangeDesktopDownloads;
+  const downloadsRange = [...downloadsByDay.values()].reduce((total, count) => total + count, 0);
 
   const [
     totalUsersRow,
@@ -466,10 +467,10 @@ export async function readAdminDashboard(
       sitePageViewsRange,
       androidDownloadsToday: todayPoint.androidDownloads,
       desktopDownloadsToday: todayPoint.desktopDownloads,
-      downloadsToday: todayPoint.androidDownloads + todayPoint.desktopDownloads,
+      downloadsToday: downloadsByDay.get(todayPoint.date) ?? 0,
       androidDownloadsYesterday: yesterdayPoint.androidDownloads,
       desktopDownloadsYesterday: yesterdayPoint.desktopDownloads,
-      downloadsYesterday: yesterdayPoint.androidDownloads + yesterdayPoint.desktopDownloads,
+      downloadsYesterday: downloadsByDay.get(yesterdayPoint.date) ?? 0,
       downloads7d,
       downloadsRange,
       downloadConversion7d: roundPercent(downloads7d, siteVisits7d),
@@ -510,8 +511,10 @@ export async function readAdminDashboard(
       androidVersions: aggregateTopVersions(androidVersionRows),
       desktopVersions: aggregateTopVersions(desktopVersionRows),
       downloadsByPlatform: [
-        { name: "Android", value: rangeAndroidDownloads },
-        { name: "PC", value: rangeDesktopDownloads },
+        { name: "Android", value: downloadsByPlatform.get("android") ?? 0 },
+        { name: "PC", value: downloadsByPlatform.get("desktop") ?? 0 },
+        { name: "iOS", value: downloadsByPlatform.get("ios") ?? 0 },
+        { name: "Mac", value: downloadsByPlatform.get("mac") ?? 0 },
       ],
     },
     credentialPool,

@@ -1,6 +1,7 @@
 import type { PaginatedListData } from "../types/response";
 import { buildPaginatedList, normalizePagination } from "../utils/pagination";
 import { getAppDb } from "./appDb";
+import type { ReleasePlatform } from "../config/releasePlatforms";
 
 export const WEBSITE_RECORD_TYPES = ["visit", "download"] as const;
 export type WebsiteRecordType = (typeof WEBSITE_RECORD_TYPES)[number];
@@ -28,7 +29,7 @@ export type AdminDownloadListItem = {
   id: string;
   domain: string;
   downloadDay: string;
-  platform: "android" | "desktop";
+  platform: ReleasePlatform;
   version: string;
   fileRecordId: string | null;
   ipAddress: string;
@@ -65,7 +66,7 @@ type DownloadRow = {
   id: string;
   domain: string;
   download_day: string;
-  platform: "android" | "desktop";
+  platform: ReleasePlatform;
   version: string;
   file_record_id: string | null;
   ip_address: string;

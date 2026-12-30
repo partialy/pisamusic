@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { rm } from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { once } from "node:events";
+import express from "express";
+import jwt from "jsonwebtoken";
 import { configManager } from "../../config/configManager";
 import {
   UPDATE_DOWNLOAD_PROXY_BASE_URL_KEY,
@@ -15,6 +17,15 @@ import {
   normalizeUpdateDownloadProxyTtlSeconds,
 } from "../../config/updateDownloadProxy";
 import { initializeDatabase } from "../../db/appDb";
+import { upsertAdminUser } from "../../db/admin/adminUserStore";
+import { readInstallation } from "../../db/installationStore";
+import { createFileRecord } from "../../db/files/fileRecordStore";
+import { DEFAULT_APP_CONFIG } from "../../db/system/systemConfigStore";
+import { AppShareTrackingError, resolveTrackedDownloadTarget } from "../appShareTrackingService";
+import { getPublicReleases } from "../releaseHistoryService";
+import { getAdminJwtSecret, requireAdminJwt } from "../../middleware/requireAdminJwt";
+import { adminUpdatesRouter } from "../../routes/admin/adminUpdatesRouter";
+import { configRouter } from "../../routes/config";
 import {
   UpdateDownloadProxyError,
   buildBackupDesktopFeedUrl,
@@ -128,7 +139,7 @@ test("PC 备用 feed 地址、文件 ID 提取与 R2 对象范围判定", () => 
 });
 
 test("加速代理后台读写、脱敏保护、通用配置隔离与签名分发", async () => {
-  const dbPath = path.join(os.tmpdir(), `pisa-update-proxy-test-${randomUUID()}.db`);
+  const dbPath = path.resolve(__dirname, `../../../data/pisa-update-proxy-test-${randomUUID()}.db`);
   process.env.PISA_APP_DB_PATH = dbPath;
   process.env.DB_TYPE = "SQLITE";
   const db = await initializeDatabase();
@@ -210,6 +221,108 @@ test("加速代理后台读写、脱敏保护、通用配置隔离与签名分�
     assert.equal(resolved.proxied, true);
     assert.ok(resolved.url.startsWith(`${PROXY_ORIGIN}/pisamusic/releases/android/20261220/demo.apk?md5=`));
     assert.equal(resolved.expiresAt, 1797760600000);
+
+    const installer = await createFileRecord({
+      id: randomUUID(), usageType: "release-package", platform: "android", version: "1.0.0", assetType: "installer",
+      provider: "r2", bucket: "cf-r2-public-apac", objectKey: "pisamusic/releases/android/20261220/demo.apk",
+      hash: "", fileName: "demo.apk", mimeType: "application/vnd.android.package-archive", fileSize: 1024,
+    }, db);
+    const externalDownloadUrl = `${API_ORIGIN}/pisa.exe`;
+    const publicReleases = await getPublicReleases({
+      ...DEFAULT_APP_CONFIG.releases,
+      android: { ...DEFAULT_APP_CONFIG.releases.android, available: true, downloadUrl: installer.downloadUrl },
+      desktop: { ...DEFAULT_APP_CONFIG.releases.desktop, available: true, downloadUrl: externalDownloadUrl },
+    }, (url) => url.startsWith("/") ? API_ORIGIN + url : url);
+    assert.equal(publicReleases.android.downloadUrl, API_ORIGIN + installer.downloadUrl);
+    assert.equal(publicReleases.android.backupDownloadAvailable, true);
+    assert.equal(publicReleases.desktop.downloadUrl, externalDownloadUrl);
+    assert.equal(publicReleases.desktop.backupDownloadAvailable, false);
+    for (const platform of ["ios", "mac"] as const) {
+      assert.equal(publicReleases[platform].available, false);
+      assert.equal(publicReleases[platform].backupDownloadAvailable, false);
+      assert.equal(publicReleases[platform].downloadUrl, "");
+    }
+    const trackedBackup = await resolveTrackedDownloadTarget(installer.downloadUrl, installer.id, { useBackupProxy: true });
+    assert.equal(new URL(trackedBackup).origin, PROXY_ORIGIN);
+    assert.equal(await resolveTrackedDownloadTarget(externalDownloadUrl, null), externalDownloadUrl);
+    await assert.rejects(
+      () => resolveTrackedDownloadTarget(externalDownloadUrl, null, { useBackupProxy: true }),
+      (err: unknown) => err instanceof AppShareTrackingError && err.status === 404,
+    );
+
+    const macInstaller = await createFileRecord({
+      id: randomUUID(), usageType: "release-package", platform: "mac", version: "1.0.0", assetType: "installer",
+      provider: "r2", bucket: "cf-r2-public-apac", objectKey: "pisamusic/releases/mac/20261230/demo.dmg",
+      hash: "", fileName: "demo.dmg", mimeType: "application/x-apple-diskimage", fileSize: 1024,
+    }, db);
+    const app = express();
+    app.use(express.json());
+    app.use("/api/config", configRouter);
+    app.use("/api/admin", requireAdminJwt, adminUpdatesRouter);
+    const server = app.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    try {
+      const address = server.address();
+      assert.ok(address && typeof address !== "string");
+      const origin = `http://127.0.0.1:${address.port}`;
+      await db.execute("UPDATE app_installation SET initialized_at=? WHERE id=1", [Date.now()]);
+      await upsertAdminUser({ username: "release-test", passwordHash: "unused" });
+      const installation = await readInstallation(db);
+      assert.ok(installation?.installation_id);
+      const token = jwt.sign({ sub: "release-test", installationId: installation.installation_id }, getAdminJwtSecret(), { expiresIn: "1h" });
+      const release = { latestVersion: "1.0.0", updateTime: "2026-12-30", officialUrl: API_ORIGIN, updateContent: "测试发布", available: true };
+      const readReleases = async () => {
+        const response = await fetch(`${origin}/api/config/releases`);
+        assert.equal(response.status, 200);
+        assert.equal(response.headers.get("cache-control"), "no-store");
+        return (await response.json()).data as Awaited<ReturnType<typeof getPublicReleases>>;
+      };
+      const before = await readReleases();
+      assert.equal(before.ios.available, false);
+      assert.equal(before.mac.available, false);
+      const publish = async (body: object) => fetch(`${origin}/api/admin/publish-update`, {
+        method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body: JSON.stringify({ ...release, ...body }),
+      });
+      const iosUrl = `${API_ORIGIN}/pisa.ipa`;
+      const published = await Promise.all([
+        publish({ platform: "ios", downloadUrl: iosUrl }),
+        publish({ platform: "mac", downloadUrl: macInstaller.downloadUrl, releaseFileId: macInstaller.id }),
+      ]);
+      for (const response of published) assert.equal(response.status, 200, await response.text());
+      const after = await readReleases();
+      assert.equal(after.ios.available, true);
+      assert.equal(after.ios.downloadUrl, iosUrl);
+      assert.equal(after.mac.available, true);
+      assert.equal(after.mac.backupDownloadAvailable, true);
+      assert.equal(after.android.latestVersion, before.android.latestVersion);
+      assert.equal(after.desktop.latestVersion, before.desktop.latestVersion);
+      const iosDownload = await fetch(`${origin}/api/config/download/ios`, { redirect: "manual" });
+      assert.equal(iosDownload.status, 302);
+      assert.equal(iosDownload.headers.get("location"), iosUrl);
+      const macDownload = await fetch(`${origin}/api/config/download/mac?route=backup`, { redirect: "manual" });
+      assert.equal(macDownload.status, 302);
+      assert.equal(new URL(macDownload.headers.get("location")!).origin, PROXY_ORIGIN);
+      const macBackupApi = await fetch(`${origin}/api/config/releases/backup-download?platform=mac`);
+      assert.equal(macBackupApi.status, 200);
+      const macBackupBody = (await macBackupApi.json()) as { success: boolean; data: { platform: string; proxied: boolean; url: string } };
+      assert.equal(macBackupBody.success, true);
+      assert.equal(macBackupBody.data.platform, "mac");
+      assert.equal(macBackupBody.data.proxied, true);
+      assert.equal(new URL(macBackupBody.data.url).origin, PROXY_ORIGIN);
+      const iosBackupApi = await fetch(`${origin}/api/config/releases/backup-download?platform=ios`);
+      assert.equal(iosBackupApi.status, 404);
+      for (const loopPath of ["/api/config/download/ios", "/api/config/download/mac"]) {
+        await assert.rejects(
+          () => resolveTrackedDownloadTarget(loopPath, null),
+          (err: unknown) => err instanceof AppShareTrackingError && err.status === 500,
+        );
+      }
+      const platforms = await db.query<{ platform: string }>("SELECT platform FROM download_records ORDER BY platform");
+      assert.deepEqual(platforms.map(({ platform }) => platform), ["ios", "mac"]);
+    } finally {
+      await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    }
 
     // 清空密钥并关闭代理
     const cleared = await saveAdminUpdateDownloadProxyConfig({

@@ -3,6 +3,7 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { configManager } from "../config/configManager";
 import type { DesktopUpdateAssetType, ReleasePlatform } from "../db/configStore";
+import { RELEASE_PLATFORM_LABELS } from "../config/releasePlatforms";
 
 const PROVIDER = "qiniu" as const;
 const DEFAULT_TOKEN_TTL_SECONDS = 3600;
@@ -12,6 +13,8 @@ export const DEFAULT_ACCOUNT_AVATAR_MAX_BYTES = 5 * 1024 * 1024;
 const ALLOWED_EXTENSIONS: Record<ReleasePlatform, string[]> = {
   android: [".apk", ".aab"],
   desktop: [".exe", ".msi", ".zip", ".7z"],
+  ios: [".ipa"],
+  mac: [".dmg", ".pkg", ".zip"],
 };
 const DESKTOP_UPDATE_ALLOWED_EXTENSIONS = [".yml", ".exe", ".blockmap"];
 const ACCOUNT_AVATAR_ALLOWED_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp"];
@@ -181,7 +184,7 @@ export function validateReleaseFile(platform: ReleasePlatform, fileName: string,
   if (!Number.isFinite(fileSize) || fileSize <= 0) throw new Error("文件大小不正确");
   const ext = getExtension(fileName);
   if (!ALLOWED_EXTENSIONS[platform].includes(ext)) {
-    throw new Error(`${platform === "desktop" ? "PC 版" : "Android"} 安装包仅支持 ${ALLOWED_EXTENSIONS[platform].join("、")}`);
+    throw new Error(`${RELEASE_PLATFORM_LABELS[platform]} 安装包仅支持 ${ALLOWED_EXTENSIONS[platform].join("、")}`);
   }
 }
 

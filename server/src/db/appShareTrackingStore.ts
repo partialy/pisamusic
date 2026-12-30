@@ -176,7 +176,10 @@ export async function recordTrackedDownload(
     if (!record) return;
     const day = toShanghaiDay(now);
     (await db.execute(`INSERT INTO app_share_downloads(id,share_record_id,download_record_id,visitor_hash,download_day,platform,version,file_record_id,attribution_source,triggered_at,safe_referrer_path,safe_user_agent) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, [randomUUID(), record.id, downloadId, attribution.visitorHash ?? null, day, input.platform, input.version, input.fileRecordId, attribution.explicit ? "explicit_code" : "cookie", now, attribution.safeReferrerPath, input.userAgent.slice(0, 512)]));
-    (await db.execute(`UPDATE app_share_records SET download_count=download_count+1,${input.platform === "android" ? "android_download_count" : "desktop_download_count"}=${input.platform === "android" ? "android_download_count" : "desktop_download_count"}+1,last_download_at=? WHERE id=?`, [now, record.id]));
+    await db.execute(`UPDATE app_share_records SET download_count=download_count+1,
+      android_download_count=android_download_count+?, desktop_download_count=desktop_download_count+?,
+      last_download_at=? WHERE id=?`,
+    [Number(input.platform === "android"), Number(input.platform === "desktop"), now, record.id]);
     for (const id of [record.id, ""]) {
       (await bumpDaily(id, day, "all", 0, 0, 1, now));
       (await bumpDaily(id, day, input.platform, 0, 0, 1, now));
