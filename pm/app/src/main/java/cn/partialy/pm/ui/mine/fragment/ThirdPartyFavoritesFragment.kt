@@ -8,7 +8,6 @@ import android.view.ViewGroup
 import androidx.annotation.OptIn
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.isVisible
-import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -30,7 +29,6 @@ import cn.partialy.pm.ui.dialog.PlaylistActionBottomSheet
 import cn.partialy.pm.ui.dialog.SongMoreMenu
 import cn.partialy.pm.ui.dialog.SongMoreMenuDependencies
 import cn.partialy.pm.ui.home.HomeMiniPlayerBinder
-import cn.partialy.pm.ui.insets.PmImeActions
 import cn.partialy.pm.ui.message.MessageHandle
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.mine.playlistSongKey
@@ -44,10 +42,7 @@ import cn.partialy.pm.ui.playlistdetail.PlaylistDetailContentAdapter
 import cn.partialy.pm.ui.playlistdetail.PlaylistDetailHeaderController
 import cn.partialy.pm.ui.playlistdetail.PlaylistDetailInteractionController
 import cn.partialy.pm.ui.playlistdetail.PlaylistHeaderArtwork
-import cn.partialy.pm.ui.search.HostSearchOverlayController
-import cn.partialy.pm.ui.search.PlaylistSongSearchFragment
-import cn.partialy.pm.ui.search.PlaylistSongSearchSession
-import cn.partialy.pm.ui.search.PlaylistSongSearchSessionStore
+import cn.partialy.pm.ui.search.PlaylistSongSearchOwnerFragment
 import cn.partialy.pm.ui.widget.observeSongListPlaybackState
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
 import dagger.hilt.android.AndroidEntryPoint
@@ -56,7 +51,7 @@ import javax.inject.Inject
 
 /** KG / WY / QQ 三方红心收藏详情页（远端只读镜像，红心操作仍写入本 App「我的收藏」）。 */
 @AndroidEntryPoint
-class ThirdPartyFavoritesFragment : Fragment(), PmSecondaryPageFragment {
+class ThirdPartyFavoritesFragment : PlaylistSongSearchOwnerFragment(), PmSecondaryPageFragment {
 
     @Inject lateinit var thirdPartyFavoritesRepository: ThirdPartyFavoritesRepository
     @Inject lateinit var playlistCollectionManager: PlaylistCollectionManager
@@ -67,9 +62,6 @@ class ThirdPartyFavoritesFragment : Fragment(), PmSecondaryPageFragment {
     private var pageHeader: PlaylistDetailHeaderController? = null
     private var contentAdapter: PlaylistDetailContentAdapter? = null
     private var interactionController: PlaylistDetailInteractionController? = null
-    private var searchOverlay: HostSearchOverlayController? = null
-    private var searchSession: PlaylistSongSearchSession? = null
-    private var searchSessionToken: String? = null
     private var miniPlayerBinder: HomeMiniPlayerBinder? = null
     private val batchLongPressGuard = BatchLongPressGuard()
 
@@ -101,8 +93,6 @@ class ThirdPartyFavoritesFragment : Fragment(), PmSecondaryPageFragment {
         onLoveClick = { song ->
             loveManager.toggleLikeStatus(song)
             contentAdapter?.notifySongChanged(song)
-            searchOverlay?.notifySongChanged(song)
-            searchSession?.notifySongChanged(song)
         },
         onMoreClick = ::openSongMoreMenu,
         onSongLongClick = { song ->
@@ -173,30 +163,20 @@ class ThirdPartyFavoritesFragment : Fragment(), PmSecondaryPageFragment {
                 )
             }
         }
-        val overlay = if (sharedHost == null) {
-            HostSearchOverlayController.forSongs(
-                activity = act,
-                binding = binding.searchOverlay,
-                musicController = musicController,
-                underlyingViews = listOf(binding.playlistAppBar, binding.recyclerView, binding.headerBar),
-                isSongLiked = { loveManager.isSongInLoveList(it) },
-                onSongClick = ::playFromSong,
-                onPlayAll = { playAll() },
-                onLoveClick = { song ->
-                    loveManager.toggleLikeStatus(song)
-                    contentAdapter.notifySongChanged(song)
-                    searchOverlay?.notifySongChanged(song)
-                    searchSession?.notifySongChanged(song)
-                },
-                onMoreClick = ::openSongMoreMenu,
-                onVisibilityChanged = { visible ->
-                    interactionController?.setSearchOverlayVisible(visible)
-                },
-                lifecycleOwner = viewLifecycleOwner,
-            ).also { searchOverlay = it }
-        } else {
-            null
-        }
+        val overlay = bindPlaylistSongSearch(
+            activity = act,
+            detailAdapter = contentAdapter,
+            overlayStub = binding.searchOverlayStub.takeIf { sharedHost == null },
+            underlyingViews = { listOf(binding.playlistAppBar, binding.recyclerView, binding.headerBar) },
+            onSongClick = ::playFromSong,
+            onPlayAll = playAll,
+            onLoveClick = { song ->
+                loveManager.toggleLikeStatus(song)
+                contentAdapter.notifySongChanged(song)
+            },
+            onMoreClick = ::openSongMoreMenu,
+            onOverlayVisibilityChanged = { visible -> interactionController?.setSearchOverlayVisible(visible) },
+        )
         val interaction = PlaylistDetailInteractionController.attach(
             activity = act,
             binding = binding,
@@ -206,40 +186,7 @@ class ThirdPartyFavoritesFragment : Fragment(), PmSecondaryPageFragment {
             onToggleCollect = {},
             onSearchRequested = {
                 val hint = getString(R.string.playlist_search_hint_with_title, title)
-                if (sharedHost != null && !act.isEmbeddedPlayerOpen()) {
-                    val activeSession = searchSession ?: PlaylistSongSearchSession(
-                        hint = hint,
-                        initialSongs = contentAdapter.currentSongs,
-                        initialEmptyMessageRes = R.string.loved_songs_empty_hint,
-                        isSongLiked = { loveManager.isSongInLoveList(it) },
-                        onSongClick = ::playFromSong,
-                        onPlayAll = { playAll() },
-                        onLoveClick = { song ->
-                            loveManager.toggleLikeStatus(song)
-                            contentAdapter.notifySongChanged(song)
-                            searchOverlay?.notifySongChanged(song)
-                        },
-                        onMoreClick = ::openSongMoreMenu,
-                    ).also {
-                        searchSession = it
-                        searchSessionToken = PlaylistSongSearchSessionStore.put(it)
-                    }
-                    activeSession.hint = hint
-                    activeSession.updateSongs(contentAdapter.currentSongs, R.string.loved_songs_empty_hint)
-                    val token = searchSessionToken ?: PlaylistSongSearchSessionStore.put(activeSession).also {
-                        searchSessionToken = it
-                    }
-                    sharedHost.pushSecondaryPage(
-                        PlaylistSongSearchFragment.newInstance(token),
-                        PlaylistSongSearchFragment.ROUTE_TAG,
-                    )
-                } else {
-                    overlay?.open(
-                        hint = hint,
-                        songs = contentAdapter.currentSongs,
-                        emptyMessageRes = R.string.loved_songs_empty_hint,
-                    )
-                }
+                openPlaylistSongSearch(hint, sharedHost)
             },
             onBatchRequested = { openBatchSelection(initialSelectedKey = null) },
             searchOverlay = overlay,
@@ -282,7 +229,6 @@ class ThirdPartyFavoritesFragment : Fragment(), PmSecondaryPageFragment {
                 launch {
                     loveManager.loveListFlow.collect {
                         contentAdapter?.notifyDataSetChanged()
-                        searchOverlay?.notifyDataSetChanged()
                     }
                 }
             }
@@ -309,8 +255,6 @@ class ThirdPartyFavoritesFragment : Fragment(), PmSecondaryPageFragment {
             adapter.showInitialLoading()
         } else if (snapshot.hasSynced) {
             adapter.setStaticSongs(snapshot.songs, R.string.loved_songs_empty_hint)
-            searchOverlay?.updateSongs(snapshot.songs, R.string.loved_songs_empty_hint)
-            searchSession?.updateSongs(snapshot.songs, R.string.loved_songs_empty_hint)
         }
     }
 
@@ -473,8 +417,8 @@ class ThirdPartyFavoritesFragment : Fragment(), PmSecondaryPageFragment {
             val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
                 Configuration.UI_MODE_NIGHT_YES
             WindowInsetsControllerCompat(window, page.root).isAppearanceLightNavigationBars = !night
-        } else if (page.searchOverlay.searchInput.hasFocus()) {
-            PmImeActions.hide(page.searchOverlay.searchInput, clearFocus = true)
+        } else {
+            hidePlaylistSongSearchKeyboard()
         }
     }
 
@@ -495,11 +439,6 @@ class ThirdPartyFavoritesFragment : Fragment(), PmSecondaryPageFragment {
         enterTransitionDeferrer.reset()
         manualLoadingHandle?.dismiss()
         manualLoadingHandle = null
-        searchOverlay?.dispose()
-        searchOverlay = null
-        PlaylistSongSearchSessionStore.remove(searchSessionToken)
-        searchSessionToken = null
-        searchSession = null
         interactionController?.dispose()
         interactionController = null
         pageHeader?.dispose()

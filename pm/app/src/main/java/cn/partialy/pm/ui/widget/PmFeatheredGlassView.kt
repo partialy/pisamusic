@@ -278,19 +278,12 @@ class PmFeatheredGlassView @JvmOverloads constructor(
     )
 
     private val preDrawListener = ViewTreeObserver.OnPreDrawListener {
-        if (backdropRecordingPaused) return@OnPreDrawListener true
-        val sourceDirty = isBackdropSourceDirty()
-        val missingDisplayList = blurNode == null || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && blurNode?.hasDisplayList() != true)
-        if (frostedGlassEnabled &&
-            (blurDirty || liquidEffectDirty || sourceDirty || missingDisplayList) &&
-            glassProgress > 0.001f &&
-            isShown &&
-            width > 0 &&
-            height > 0
-        ) {
-            if (blurSupported && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                recordBackdropIfNeeded()
-            }
+        if (backdropRecordingPaused || !frostedGlassEnabled || !isShown ||
+            glassProgress <= 0.001f || width <= 0 || height <= 0 ||
+            !blurSupported || Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+        ) return@OnPreDrawListener true
+        if (blurDirty || liquidEffectDirty || blurNode?.hasDisplayList() != true || isBackdropSourceDirty()) {
+            recordBackdropIfNeeded()
         }
         true
     }

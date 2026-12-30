@@ -37,10 +37,7 @@ import cn.partialy.pm.ui.playlistdetail.PlaylistDetailContentAdapter
 import cn.partialy.pm.ui.playlistdetail.PlaylistDetailHeaderController
 import cn.partialy.pm.ui.playlistdetail.PlaylistDetailInteractionController
 import cn.partialy.pm.ui.playlistdetail.PlaylistHeaderArtwork
-import cn.partialy.pm.ui.search.HostSearchOverlayController
-import cn.partialy.pm.ui.search.PlaylistSongSearchFragment
-import cn.partialy.pm.ui.search.PlaylistSongSearchSession
-import cn.partialy.pm.ui.search.PlaylistSongSearchSessionStore
+import cn.partialy.pm.ui.search.PlaylistSongSearchOwnerFragment
 import cn.partialy.pm.ui.widget.observeSongListPlaybackState
 import cn.partialy.pm.utils.loveUtil.LoveManager
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
@@ -54,7 +51,7 @@ import kotlinx.coroutines.withContext
  * “我的收藏”歌单详情 Fragment（同时支持 MainActivity 二级共享宿主与薄壳 Activity 独立承载）。
  */
 @AndroidEntryPoint
-class LovedSongsPlaylistFragment : Fragment(), PmSecondaryPageFragment {
+class LovedSongsPlaylistFragment : PlaylistSongSearchOwnerFragment(), PmSecondaryPageFragment {
 
     @Inject lateinit var playlistCollectionManager: PlaylistCollectionManager
     @Inject lateinit var loveManager: LoveManager
@@ -68,9 +65,6 @@ class LovedSongsPlaylistFragment : Fragment(), PmSecondaryPageFragment {
     private var headerController: PlaylistDetailHeaderController? = null
     private var contentAdapter: PlaylistDetailContentAdapter? = null
     private var interactionController: PlaylistDetailInteractionController? = null
-    private var searchOverlay: HostSearchOverlayController? = null
-    private var searchSession: PlaylistSongSearchSession? = null
-    private var searchSessionToken: String? = null
     private val batchLongPressGuard = BatchLongPressGuard()
     private val enterTransitionDeferrer = SecondaryEnterTransitionDeferrer()
 
@@ -150,26 +144,17 @@ class LovedSongsPlaylistFragment : Fragment(), PmSecondaryPageFragment {
         val playAll: () -> Unit = {
             contentAdapter?.currentSongs?.takeIf { it.isNotEmpty() }?.let(musicController::setPlayList)
         }
-        val overlay = if (!useSharedMiniPlayer) {
-            HostSearchOverlayController.forSongs(
-                activity = hostActivity,
-                binding = binding.searchOverlay,
-                musicController = musicController,
-                underlyingViews = listOf(binding.playlistAppBar, binding.recyclerView, binding.headerBar),
-                isSongLiked = { loveManager.isSongInLoveList(it) },
-                onSongClick = ::playFromSong,
-                onPlayAll = { playAll() },
-                onLoveClick = { loveManager.toggleLikeStatus(it) },
-                onMoreClick = ::openSongMoreMenu,
-                onVisibilityChanged = { visible ->
-                    interactionController?.setSearchOverlayVisible(visible)
-                },
-                lifecycleOwner = viewLifecycleOwner,
-            ).also { searchOverlay = it }
-        } else {
-            null
-        }
-
+        val overlay = bindPlaylistSongSearch(
+            activity = hostActivity,
+            detailAdapter = adapter,
+            overlayStub = binding.searchOverlayStub.takeIf { !useSharedMiniPlayer },
+            underlyingViews = { listOf(binding.playlistAppBar, binding.recyclerView, binding.headerBar) },
+            onSongClick = ::playFromSong,
+            onPlayAll = playAll,
+            onLoveClick = { loveManager.toggleLikeStatus(it) },
+            onMoreClick = ::openSongMoreMenu,
+            onOverlayVisibilityChanged = { visible -> interactionController?.setSearchOverlayVisible(visible) },
+        )
         val interaction = PlaylistDetailInteractionController.attach(
             activity = hostActivity,
             binding = binding,
@@ -178,37 +163,7 @@ class LovedSongsPlaylistFragment : Fragment(), PmSecondaryPageFragment {
             onPlayAll = playAll,
             onToggleCollect = {},
             onSearchRequested = {
-                val host = secondaryHost
-                if (useSharedMiniPlayer && host != null && !hostActivity.isEmbeddedPlayerOpen()) {
-                    val activeSession = searchSession ?: PlaylistSongSearchSession(
-                        hint = getString(R.string.loved_songs_search_hint),
-                        initialSongs = adapter.currentSongs,
-                        initialEmptyMessageRes = R.string.loved_songs_empty_hint,
-                        isSongLiked = { loveManager.isSongInLoveList(it) },
-                        onSongClick = ::playFromSong,
-                        onPlayAll = { playAll() },
-                        onLoveClick = { loveManager.toggleLikeStatus(it) },
-                        onMoreClick = ::openSongMoreMenu,
-                    ).also {
-                        searchSession = it
-                        searchSessionToken = PlaylistSongSearchSessionStore.put(it)
-                    }
-                    activeSession.hint = getString(R.string.loved_songs_search_hint)
-                    activeSession.updateSongs(adapter.currentSongs, R.string.loved_songs_empty_hint)
-                    val token = searchSessionToken ?: PlaylistSongSearchSessionStore.put(activeSession).also {
-                        searchSessionToken = it
-                    }
-                    host.pushSecondaryPage(
-                        PlaylistSongSearchFragment.newInstance(token),
-                        PlaylistSongSearchFragment.ROUTE_TAG,
-                    )
-                } else {
-                    overlay?.open(
-                        hint = getString(R.string.loved_songs_search_hint),
-                        songs = adapter.currentSongs,
-                        emptyMessageRes = R.string.loved_songs_empty_hint,
-                    )
-                }
+                openPlaylistSongSearch(getString(R.string.loved_songs_search_hint), secondaryHost)
             },
             onBatchRequested = { LovedSongsManagementActivity.start(hostActivity) },
             searchOverlay = overlay,
@@ -267,8 +222,6 @@ class LovedSongsPlaylistFragment : Fragment(), PmSecondaryPageFragment {
                             trackCountText = getString(R.string.playlist_track_count_compact, songs.size),
                         )
                         adapter.setStaticSongs(songs, R.string.loved_songs_empty_hint)
-                        overlay?.updateSongs(songs, R.string.loved_songs_empty_hint)
-                        searchSession?.updateSongs(songs, R.string.loved_songs_empty_hint)
                     }
                 }
             }
@@ -290,11 +243,6 @@ class LovedSongsPlaylistFragment : Fragment(), PmSecondaryPageFragment {
         enterTransitionDeferrer.reset()
         sorting?.dismiss()
         sorting = null
-        searchOverlay?.dispose()
-        searchOverlay = null
-        PlaylistSongSearchSessionStore.remove(searchSessionToken)
-        searchSessionToken = null
-        searchSession = null
         interactionController?.dispose()
         interactionController = null
         headerController?.dispose()

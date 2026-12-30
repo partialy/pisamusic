@@ -1,20 +1,16 @@
 package cn.partialy.pm.ui.cloudmusic
 
-import android.content.res.ColorStateList
 import android.content.res.Configuration
-import android.graphics.Color
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.FrameLayout
-import androidx.core.content.ContextCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
-import androidx.core.widget.ImageViewCompat
 import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
@@ -46,6 +42,7 @@ import cn.partialy.pm.ui.navigation.resolveSecondaryListBottomPadding
 import cn.partialy.pm.ui.navigation.shouldApplySecondarySystemBarAppearance
 import cn.partialy.pm.ui.widget.observeSongListPlaybackState
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
+import cn.partialy.pm.ui.search.configureSongSearchPlayAll
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.flow.collectLatest
@@ -123,24 +120,24 @@ class CloudMusicSearchFragment : Fragment(), PmSecondaryPageFragment {
     }
 
     internal fun requestInitialSearchFocus() {
-        val input = _binding?.searchInput ?: return
+        val input = _binding?.searchContent?.searchInput ?: return
         if (!shouldRequestInitialFocus) return
         shouldRequestInitialFocus = false
         input.post {
             val host = activity ?: return@post
-            if (_binding?.searchInput !== input || host.isFinishing || host.isDestroyed) return@post
+            if (_binding?.searchContent?.searchInput !== input || host.isFinishing || host.isDestroyed) return@post
             if (secondaryHost == null || isSecondaryForeground) PmImeActions.show(input, requestFocus = true)
         }
     }
 
     override fun onResume() {
         super.onResume()
-        _binding?.searchResultsRecyclerView?.applyAppearanceFromPrefs()
+        _binding?.searchContent?.searchResultsRecyclerView?.applyAppearanceFromPrefs()
         if (isSecondaryForeground) applySystemBarAppearance()
     }
 
     override fun onSecondaryBackPressed(): Boolean {
-        val input = _binding?.searchInput ?: return false
+        val input = _binding?.searchContent?.searchInput ?: return false
         if (!input.hasFocus() || imeBinding?.currentState?.imeVisible != true) return false
         PmImeActions.hide(input, clearFocus = true)
         return true
@@ -152,7 +149,7 @@ class CloudMusicSearchFragment : Fragment(), PmSecondaryPageFragment {
             applySystemBarAppearance()
             requestInitialSearchFocus()
         } else {
-            _binding?.searchInput?.takeIf { it.hasFocus() }?.let { PmImeActions.hide(it, clearFocus = true) }
+            _binding?.searchContent?.searchInput?.takeIf { it.hasFocus() }?.let { PmImeActions.hide(it, clearFocus = true) }
         }
     }
 
@@ -169,7 +166,7 @@ class CloudMusicSearchFragment : Fragment(), PmSecondaryPageFragment {
     }
 
     private fun closePage() {
-        PmImeActions.hide(_binding?.searchInput, clearFocus = true)
+        PmImeActions.hide(_binding?.searchContent?.searchInput, clearFocus = true)
         val host = secondaryHost
         if (host != null) {
             host.closeSecondaryPage(this)
@@ -179,24 +176,24 @@ class CloudMusicSearchFragment : Fragment(), PmSecondaryPageFragment {
     }
 
     private fun setupHeader() {
-        binding.searchInput.hint = getString(R.string.cloud_music_search_hint)
-        binding.searchBackButton.setOnClickListener { closePage() }
-        binding.clearSearchButton.setOnClickListener {
-            binding.searchInput.setText("")
-            binding.clearSearchButton.isVisible = false
+        binding.searchContent.searchInput.hint = getString(R.string.cloud_music_search_hint)
+        binding.searchContent.searchBackButton.setOnClickListener { closePage() }
+        binding.searchContent.clearSearchButton.setOnClickListener {
+            binding.searchContent.searchInput.setText("")
+            binding.searchContent.clearSearchButton.isVisible = false
             viewModel.setKeyword("")
         }
 
-        binding.searchInput.doAfterTextChanged { editable ->
+        binding.searchContent.searchInput.doAfterTextChanged { editable ->
             if (isSettingSearchText) return@doAfterTextChanged
             val query = editable?.toString().orEmpty().trim()
-            binding.clearSearchButton.isVisible = !editable.isNullOrEmpty()
+            binding.searchContent.clearSearchButton.isVisible = !editable.isNullOrEmpty()
             viewModel.setKeyword(query)
         }
 
-        binding.searchInput.setOnEditorActionListener { _, actionId, _ ->
+        binding.searchContent.searchInput.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_SEARCH) {
-                hideKeyboard(binding.searchInput)
+                hideKeyboard(binding.searchContent.searchInput)
                 viewModel.searchNow()
                 true
             } else {
@@ -218,7 +215,7 @@ class CloudMusicSearchFragment : Fragment(), PmSecondaryPageFragment {
             onRetryLoadMore = viewModel::loadMore,
         )
 
-        binding.searchResultsRecyclerView.apply {
+        binding.searchContent.searchResultsRecyclerView.apply {
             applyAppearanceFromPrefs()
             layoutManager = LinearLayoutManager(requireContext())
             adapter = listAdapter
@@ -236,20 +233,12 @@ class CloudMusicSearchFragment : Fragment(), PmSecondaryPageFragment {
             })
         }
 
-        binding.playAllBar.sortPlaylistButton.isVisible = false
-        binding.playAllBar.batchPlaylistButton.isVisible = false
-        binding.playAllBar.stickyPlayAllRow.setBackgroundColor(Color.TRANSPARENT)
-        binding.playAllBar.stickyPlayAllRow.setOnClickListener { }
-        binding.playAllBar.btnPlayAllSticky.setOnClickListener {
+        binding.searchContent.playAllBar.configureSongSearchPlayAll {
             val songs = viewModel.state.value.items.filter { it.playable }
             if (songs.isNotEmpty()) {
                 musicController.setPlayListLazy(songs, origin = QueueOriginMetadata("cloud_search", "云端音乐"))
             }
         }
-        ImageViewCompat.setImageTintList(
-            binding.playAllBar.btnPlayAllSticky,
-            ColorStateList.valueOf(ContextCompat.getColor(requireContext(), R.color.primary)),
-        )
     }
 
     private fun observeState() {
@@ -257,18 +246,18 @@ class CloudMusicSearchFragment : Fragment(), PmSecondaryPageFragment {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
                     viewModel.state.collectLatest { state ->
-                        binding.playAllBar.root.isVisible = state.items.isNotEmpty()
-                        binding.searchResultsRecyclerView.isVisible = true
-                        binding.playAllBar.trackCountTextViewSticky.text = getString(
+                        binding.searchContent.playAllBar.root.isVisible = state.items.isNotEmpty()
+                        binding.searchContent.searchResultsRecyclerView.isVisible = true
+                        binding.searchContent.playAllBar.trackCountTextViewSticky.text = getString(
                             R.string.playlist_track_count_compact,
                             state.items.size,
                         )
 
-                        if (!binding.searchInput.hasFocus() && binding.searchInput.text?.toString() != state.keyword) {
+                        if (!binding.searchContent.searchInput.hasFocus() && binding.searchContent.searchInput.text?.toString() != state.keyword) {
                             isSettingSearchText = true
-                            binding.searchInput.setText(state.keyword)
-                            binding.searchInput.setSelection(state.keyword.length)
-                            binding.clearSearchButton.isVisible = state.keyword.isNotEmpty()
+                            binding.searchContent.searchInput.setText(state.keyword)
+                            binding.searchContent.searchInput.setSelection(state.keyword.length)
+                            binding.searchContent.clearSearchButton.isVisible = state.keyword.isNotEmpty()
                             isSettingSearchText = false
                         }
 
@@ -339,7 +328,7 @@ class CloudMusicSearchFragment : Fragment(), PmSecondaryPageFragment {
             strategy = if (sharedHost != null) PmImeAnimationStrategy.NONE else PmImeAnimationStrategy.ANIMATED_PADDING,
             onSystemBarsChanged = { insets ->
                 systemBottomInset = insets.bottom
-                binding.statusBarSpacer.updateLayoutParams { height = insets.top }
+                binding.searchContent.statusBarSpacer.updateLayoutParams { height = insets.top }
                 if (sharedHost == null) {
                     binding.homeMiniPlayer.root.updateLayoutParams<FrameLayout.LayoutParams> {
                         bottomMargin = miniBottomBase + overlapPx + insets.bottom
@@ -375,7 +364,7 @@ class CloudMusicSearchFragment : Fragment(), PmSecondaryPageFragment {
         } else {
             systemBottomInset + miniHeight + miniBottomBase + steadyExtraImePx
         }
-        binding.searchResultsRecyclerView.updatePadding(bottom = resolved)
+        binding.searchContent.searchResultsRecyclerView.updatePadding(bottom = resolved)
     }
 
     private fun hideKeyboard(view: android.view.View) {
@@ -387,8 +376,8 @@ class CloudMusicSearchFragment : Fragment(), PmSecondaryPageFragment {
         miniPlayerLift = null
         imeBinding?.dispose()
         imeBinding = null
-        binding.searchResultsRecyclerView.clearOnScrollListeners()
-        binding.searchResultsRecyclerView.adapter = null
+        binding.searchContent.searchResultsRecyclerView.clearOnScrollListeners()
+        binding.searchContent.searchResultsRecyclerView.adapter = null
         miniPlayerBinder?.onDestroy()
         miniPlayerBinder = null
         _binding = null

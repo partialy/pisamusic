@@ -40,6 +40,26 @@ class MiniPlayerCardView @JvmOverloads constructor(
     var onTouchDownListener: ((x: Float, y: Float) -> Unit)? = null
     var onVisibilityAggregatedListener: ((isVisible: Boolean) -> Unit)? = null
 
+    private var morphHidesAnchor = false
+    private var requestedVisibility = VISIBLE
+
+    /** 形变期间暂存宿主的可见性请求，直到覆盖层交还真实迷你条。 */
+    internal fun setMorphAnchorHidden(hidden: Boolean) {
+        if (morphHidesAnchor == hidden) return
+        if (hidden) requestedVisibility = visibility
+        morphHidesAnchor = hidden
+        setVisibility(requestedVisibility)
+    }
+
+    override fun setVisibility(visibility: Int) {
+        if (morphHidesAnchor) {
+            requestedVisibility = visibility
+            super.setVisibility(if (visibility == VISIBLE) INVISIBLE else visibility)
+        } else {
+            super.setVisibility(visibility)
+        }
+    }
+
     /** 液态玻璃模式时与底部悬浮岛保持相同的内缩轮廓，避免阴影与边缘抗锯齿缝隙。 */
     var useLiquidShadowInset: Boolean = false
         set(value) {

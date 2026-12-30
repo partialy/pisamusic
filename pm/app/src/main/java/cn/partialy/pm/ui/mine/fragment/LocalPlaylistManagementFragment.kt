@@ -43,7 +43,6 @@ internal class LocalPlaylistManagementFragment : PmBatchPageFragment() {
     private var filteredPlaylists: List<CollectedPlaylist> = emptyList()
     private var renderedCount = PAGE_SIZE
     private var filterJob: Job? = null
-    private var hasFlowSnapshot = false
     private var hasLoaded = false
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -79,17 +78,12 @@ internal class LocalPlaylistManagementFragment : PmBatchPageFragment() {
         render()
 
         viewLifecycleOwner.lifecycleScope.launch {
-            val initial = withContext(Dispatchers.IO) {
-                playlistCollectionManager.getAllPlaylists()
-                    .filter { it.type == CollectedPlaylistType.LOCAL }
-            }
-            if (!hasFlowSnapshot) updateSource(initial)
-        }
-        viewLifecycleOwner.lifecycleScope.launch {
+            // 索引加载前的空值不能清掉重建时恢复的选中项。
+            withContext(Dispatchers.IO) { playlistCollectionManager.getAllPlaylists() }
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 playlistCollectionManager.playlistsFlow.collect { playlists ->
-                    hasFlowSnapshot = true
-                    updateSource(playlists.filter { it.type == CollectedPlaylistType.LOCAL })
+                    val local = playlists.filter { it.type == CollectedPlaylistType.LOCAL }
+                    if (!hasLoaded || sourcePlaylists != local) updateSource(local)
                 }
             }
         }
@@ -135,7 +129,7 @@ internal class LocalPlaylistManagementFragment : PmBatchPageFragment() {
 
     private fun setupInteractions() {
         batchController.bindSearch(scope = viewLifecycleOwner.lifecycleScope, debounceMs = FILTER_DEBOUNCE_MS) {
-            runFilter()
+            runFilter(resetWindow = true)
         }
         batchController.setBottomActionListeners(
             onSelectAll = {
@@ -169,7 +163,7 @@ internal class LocalPlaylistManagementFragment : PmBatchPageFragment() {
         runFilter()
     }
 
-    private fun runFilter() {
+    private fun runFilter(resetWindow: Boolean = false) {
         filterJob?.cancel()
         val query = batchController.currentQuery().trim()
         val sourceSnapshot = sourcePlaylists
@@ -185,7 +179,7 @@ internal class LocalPlaylistManagementFragment : PmBatchPageFragment() {
                 }
             }
             filteredPlaylists = filtered
-            renderedCount = PAGE_SIZE
+            if (resetWindow) renderedCount = PAGE_SIZE
             render()
         }
     }
@@ -202,16 +196,12 @@ internal class LocalPlaylistManagementFragment : PmBatchPageFragment() {
 
     private fun render() {
         if (!hasBatchView) return
-        val initialIndex = if (hasLoaded) {
-            pendingInitialScrollId?.let { id ->
-                filteredPlaylists.indexOfFirst { it.id == id }.takeIf { it >= 0 }
-            }
-        } else {
-            null
+        val initialId = pendingInitialScrollId
+        val initialIndex = initialId?.let { id ->
+            filteredPlaylists.indexOfFirst { it.id == id }.takeIf { it >= 0 }
         }
         if (initialIndex != null) {
             renderedCount = maxOf(renderedCount, initialIndex + 1)
-            pendingInitialScrollId = null
         }
         val rendered = filteredPlaylists.take(renderedCount)
         val fallbackCover = MinePlaylistCoverResolver.defaultLocalCoverRes()
@@ -239,9 +229,12 @@ internal class LocalPlaylistManagementFragment : PmBatchPageFragment() {
             )
         }
         adapter.submitList(items) {
-            if (initialIndex != null && hasBatchView) {
-                (binding.batchRecyclerView.layoutManager as? LinearLayoutManager)
-                    ?.scrollToPositionWithOffset(initialIndex, 0)
+            if (initialIndex != null && hasBatchView && pendingInitialScrollId == initialId) {
+                val layoutManager = binding.batchRecyclerView.layoutManager as? LinearLayoutManager
+                if (layoutManager != null) {
+                    layoutManager.scrollToPositionWithOffset(initialIndex, 0)
+                    pendingInitialScrollId = null
+                }
             }
         }
 

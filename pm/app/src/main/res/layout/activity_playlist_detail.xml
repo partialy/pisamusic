@@ -141,9 +141,10 @@
         </androidx.constraintlayout.widget.ConstraintLayout>
     </FrameLayout>
 
-    <include
-        android:id="@+id/searchOverlay"
-        layout="@layout/layout_host_search_overlay"
+    <ViewStub
+        android:id="@+id/searchOverlayStub"
+        android:inflatedId="@+id/searchOverlay"
+        android:layout="@layout/layout_host_search_overlay"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:visibility="gone" />

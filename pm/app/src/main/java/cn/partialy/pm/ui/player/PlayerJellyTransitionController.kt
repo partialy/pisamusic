@@ -283,7 +283,7 @@ internal class PlayerJellyTransitionController(
         onSettledCallback = onSettled
 
         applyCurrentProgress(springStartValue, inertia.step(springStartValue, 0.008f, density))
-        hideActiveAnchorExclusive()
+        hideNonMiniPlayerAnchor()
         startChoreographer()
     }
 
@@ -320,7 +320,7 @@ internal class PlayerJellyTransitionController(
         onSettledCallback = onSettled
 
         applyCurrentProgress(springStartValue, inertia.step(springStartValue, 0.008f, density))
-        hideActiveAnchorExclusive()
+        hideNonMiniPlayerAnchor()
         startChoreographer()
     }
 
@@ -340,7 +340,7 @@ internal class PlayerJellyTransitionController(
         lastInertiaFrameMs = SystemClock.uptimeMillis()
         overlayRoot.visibility = View.VISIBLE
         applyCurrentProgress(progress, inertia.step(progress, 0.008f, density))
-        hideActiveAnchorExclusive()
+        hideNonMiniPlayerAnchor()
         ensureDragInertiaLoop()
     }
 
@@ -406,7 +406,7 @@ internal class PlayerJellyTransitionController(
         onSettledCallback = if (target < 0.5f) onCollapsed else onRestored
 
         applyCurrentProgress(springStartValue, inertia.step(springStartValue, 0.008f, density))
-        hideActiveAnchorExclusive()
+        hideNonMiniPlayerAnchor()
         startChoreographer()
     }
 
@@ -463,9 +463,9 @@ internal class PlayerJellyTransitionController(
         progressVelocity = 0f
         inertia.reset(0f)
 
-        // 同帧交还显示权：先恢复真实迷你条，再隐藏覆盖层，杜绝闪烁与双层重影。
-        restoreAnchorView()
+        // 同帧撤下转场层，再把显示权交还给锚点。
         overlayRoot.visibility = View.GONE
+        restoreAnchorView()
         resetMorphLayers()
         restoreTargetViews()
         notifyMorphActive(false)
@@ -551,7 +551,10 @@ internal class PlayerJellyTransitionController(
         anchorSnapshot = anchor
         targetSnapshot = target
         morphSessionActive = true
-        activeAnchorRef = anchor.anchorView?.takeIf { it.isAttachedToWindow }?.let(::WeakReference)
+        val anchorView = anchor.anchorView?.takeIf { it.isAttachedToWindow }
+        if (activeAnchorRef?.get() !== anchorView) restoreAnchorView()
+        activeAnchorRef = anchorView?.let(::WeakReference)
+        (anchorView as? MiniPlayerCardView)?.setMorphAnchorHidden(true)
 
         backdropView.setBackgroundColor(target?.backdropColor ?: PlayerTargetSnapshot.DEFAULT_BACKDROP_COLOR)
         backdropView.alpha = 1f
@@ -603,10 +606,10 @@ internal class PlayerJellyTransitionController(
         notifyMorphActive(true)
     }
 
-    private fun hideActiveAnchorExclusive() {
-        val anchorView = activeAnchorRef?.get() ?: return
-        if (anchorView.isAttachedToWindow && anchorView.visibility != View.INVISIBLE) {
-            anchorView.visibility = View.INVISIBLE
+    private fun hideNonMiniPlayerAnchor() {
+        val anchor = activeAnchorRef?.get() ?: return
+        if (anchor !is MiniPlayerCardView && anchor.isAttachedToWindow) {
+            anchor.visibility = View.INVISIBLE
         }
     }
 
@@ -1054,12 +1057,16 @@ internal class PlayerJellyTransitionController(
     private fun restoreAnchorView() {
         val anchor = activeAnchorRef?.get() ?: return
         activeAnchorRef = null
-        anchor.alpha = 1f
-        anchor.visibility = View.VISIBLE
         if (anchor is MiniPlayerCardView) {
-            anchor.findViewById<PmFeatheredGlassView>(R.id.miniPlayerGlassView)
-                ?.takeIf { it.visibility == View.VISIBLE }
-                ?.notifyBackdropChanged()
+            anchor.setMorphAnchorHidden(false)
+            if (anchor.isShown) {
+                anchor.findViewById<PmFeatheredGlassView>(R.id.miniPlayerGlassView)
+                    ?.takeIf { it.visibility == View.VISIBLE }
+                    ?.notifyBackdropChanged()
+            }
+        } else {
+            anchor.alpha = 1f
+            anchor.visibility = View.VISIBLE
         }
     }
 
