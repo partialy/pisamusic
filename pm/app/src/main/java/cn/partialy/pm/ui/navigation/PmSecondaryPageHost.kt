@@ -74,7 +74,7 @@ fun Context.isTabletSecondaryDrawerMode(): Boolean =
 /**
  * 判定当前 Context 是否应直接入栈 [cn.partialy.pm.activity.MainActivity] 的二级 Fragment 容器：
  * - 非抽屉布局（手机/竖屏）默认允许；
- * - 大屏横屏抽屉布局下，默认允许（特殊页可通过 [allowInTabletDrawer] = false 显式退出），抽屉已打开时始终允许栈内深跳；
+ * - 大屏横屏抽屉布局下，默认允许。入口可传 [allowInTabletDrawer] = false 避免从根页打开抽屉，已打开时仍支持栈内继续跳转；
  * - 内嵌全屏播放器展开时统一回退独立薄壳 Activity。
  */
 fun Context.canUseMainSecondaryFragment(allowInTabletDrawer: Boolean = true): Boolean {
