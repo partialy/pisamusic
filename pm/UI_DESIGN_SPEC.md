@@ -209,6 +209,7 @@
 
 1. **顶栏对称规则**
    - **一级主 Tab 页（首页 / 我的）**：左侧放页面标题或大号 Tab（选中态下方配 `20×3dp` `#38BDF8 → #0077FF` 渐变短条），右侧统一放置 `🔍 搜索` + `≡ 三条杠菜单（带未读红点）`。
+   - **平板横屏顶栏**：居中主导航与左侧页内分段使用同款 `42dp` 胶囊、`14.5sp` 文字、`4dp` 选中指示器内距、玻璃材质及双层阴影。磨砂与液态玻璃使用同一采样底色限制深浅差异。按实际测量宽度排布，空间不足时左侧分段整体移至下一行，页面内容同步让位。「我的」页按左侧剩余空间截短昵称。
    - **「我的」页滚动联动**：列表滚过名片区（`> 48dp`）时，左上角「我的」上移淡出，原地平滑浮出 `26dp 圆形头像 + 昵称`（点击可平滑回顶）。
    - **二级页**：左放返回箭头 + 标题，右放单个高频操作（如动画搜索钮或重置钮）。
 2. **16px 单层多彩入口卡**
@@ -255,7 +256,7 @@
    - 后续按本规范新建或改造的所有 Android 原生页面，均**必须**响应「设置 → 外观设置」（`AppearanceSettingsActivity` / `SettingsPrefs`）中的以下配置项，并在页面 `onResume()` 时热同步刷新（返回页面即时生效，无需重启 App）；原「布局模式」双轨切换已于 2026-12-20 移除，全站统一使用焕新布局：
      1. **顶栏磨砂**（`SettingsPrefs.isHeaderFrostedGlassEnabled`，默认开启）：仅作用于范式一顶栏；开启时呈现清透实时磨砂玻璃，**关闭时自动释放模糊资源并改为 `100%` 纯色画布底**（浅色 `#FBFBFD` / 深色 `#111318`）。
      2. **底栏效果**（`SettingsPrefs.BottomNavEffect`，默认磨砂）：外观设置和导航栏设置共用该枚举。磨砂使用现有清透材质，液态玻璃在 Android 13 及以上为单岛和双岛增加边缘折射、细微色散和高光。经典通栏选择液态玻璃时使用磨砂并保留顶部羽化。经典效果使用不透明底色并释放模糊资源，通栏继续响应边缘羽化。
-     3. **悬浮播放器磨砂**（`SettingsPrefs.isMiniPlayerFrostedGlassEnabled`，默认开启）：作用于全站底部悬浮迷你播放器（`PmFeatheredGlassView(FeatherEdge.NONE)`）；开启时呈现无羽化实时清透磨砂胶囊（`1dp` 玻璃细描边、去底影），关闭时恢复原实底卡片与阴影。
+     3. **悬浮播放器磨砂**（`SettingsPrefs.isMiniPlayerFrostedGlassEnabled`，默认开启）：作用于全站底部悬浮迷你播放器（`PmFeatheredGlassView(FeatherEdge.NONE)`）；开启时呈现无羽化实时磨砂胶囊（`1dp` 玻璃细描边、去底影），关闭时恢复原实底卡片与阴影。平板横屏宽幅款的磨砂档使用高覆盖率底色，浅色呈乳白，仅保留少量背景透色。上一曲、下一曲用主文字色，未收藏与播放模式用次级文字色。
      4. **边缘羽化**（`SettingsPrefs.isHeaderEdgeFeatherEnabled`，默认开启）：同时作用于范式一顶栏下缘、范式二滚动列表顶部衔接处以及焕新底栏上缘；开启时呈现平滑羽化渐隐，**关闭时取消羽化延展、边缘平整收口**（磨砂关闭 + 羽化开启时仍保留纯色到透明的边缘羽化）。
      5. **羽化程度**（`SettingsPrefs.getHeaderFeatherHeightDp`，范围 `10–40dp`，默认 `16dp`）：控制范式一顶栏底部与焕新底栏顶部羽化延展高度（`PmFeatheredGlassView.applyAppearanceFromPrefs()` / `applyBottomNavAppearanceFromPrefs()` 自动同步并据此重算高度）以及范式二列表顶部 `fadingEdgeLength`（`isHeaderEdgeFeatherEnabled` 为 `false` 时关闭 `verticalFadingEdge`）。
 4. **单层 16dp 渐变入口**：
