@@ -4,6 +4,7 @@ import UIKit
 extension EnvironmentValues {
     @Entry var usesSearchTab = false
     @Entry var dockScrollMargin: CGFloat = 76
+    @Entry var openAccount: () -> Void = {}
 }
 
 struct ContentView: View {
@@ -16,6 +17,7 @@ struct ContentView: View {
     @State private var collectionFavorites = CollectionFavoritesStore()
     @State private var libraryPlaylists = LibraryPlaylistStore()
     @State private var rootSidebar: RootSidebarStore
+    @State private var accountSession: AccountSessionStore
     @State private var tabSearch: SearchViewModel
     @AppStorage(PhoneLayoutPreview.storageKey) private var phonePreviewEnabled = false
     #if DEBUG
@@ -25,7 +27,8 @@ struct ContentView: View {
 
     init(catalog: any MusicCatalogRepository) {
         self.catalog = catalog
-        _rootSidebar = State(initialValue: RootSidebarStore(profile: catalog.library.profile))
+        _rootSidebar = State(initialValue: RootSidebarStore())
+        _accountSession = State(initialValue: AccountSessionStore(demoProfile: catalog.library.profile))
         _tabSearch = State(initialValue: SearchViewModel(catalog: catalog))
     }
 
@@ -38,26 +41,35 @@ struct ContentView: View {
     }
 
     var body: some View {
+        @Bindable var router = router
         PhoneLayoutPreviewHost(enabled: isPhonePreviewActive, onExit: {
             phonePreviewEnabled = false
         }) {
             PlayerPresentationHost {
                 AppTabNavigation(catalog: catalog, compact: usesCompactDockLayout, tabSearch: tabSearch)
                     .overlay(alignment: .bottom) {
-                        if !usesCompactDockLayout {
+                        if !usesCompactDockLayout && !router.hidesMiniPlayer {
                             tabletMiniPlayer
                         }
                     }
             }
         }
-        .environment(\.dockScrollMargin, usesCompactDockLayout ? 0 : MiniPlayerLayout.scrollMargin)
+        .sheet(isPresented: $router.isAccountCardPresented) {
+            AccountAuthView()
+                .presentationSizing(.form)
+                .presentationCornerRadius(30)
+                .presentationDragIndicator(.hidden)
+        }
+        .environment(\.dockScrollMargin, usesCompactDockLayout || router.hidesMiniPlayer ? 0 : MiniPlayerLayout.scrollMargin)
         .environment(\.usesSearchTab, !usesCompactDockLayout)
+        .environment(\.openAccount, openAccount)
         .environment(router)
         .environment(presentation)
         .environment(searchHistory)
         .environment(collectionFavorites)
         .environment(libraryPlaylists)
         .environment(rootSidebar)
+        .environment(accountSession)
         .onChange(of: isPhonePreviewActive, initial: true) { _, preview in
             presentation.configure(style: UIDevice.current.userInterfaceIdiom == .pad && !preview ? .slide : .jelly)
         }
@@ -84,6 +96,16 @@ struct ContentView: View {
             }
         }
         #endif
+    }
+
+    private func openAccount() {
+        if accountSession.isSignedIn {
+            router.open(.account)
+        } else if UIDevice.current.userInterfaceIdiom == .pad && !isPhonePreviewActive {
+            router.isAccountCardPresented = true
+        } else {
+            router.open(.login)
+        }
     }
 
     private var tabletMiniPlayer: some View {
@@ -135,7 +157,9 @@ struct ContentView: View {
     .environment(SearchHistoryStore())
     .environment(CollectionFavoritesStore())
     .environment(LibraryPlaylistStore())
-    .environment(RootSidebarStore(profile: catalog.library.profile))
+    .environment(RootSidebarStore())
+    .environment(AccountSessionStore(demoProfile: catalog.library.profile))
+    .environment(\.openAccount, { router.open(.login) })
 }
 
 #Preview("搜索") {
@@ -149,7 +173,8 @@ struct ContentView: View {
     .environment(SearchHistoryStore())
     .environment(CollectionFavoritesStore())
     .environment(LibraryPlaylistStore())
-    .environment(RootSidebarStore(profile: catalog.library.profile))
+    .environment(RootSidebarStore())
+    .environment(AccountSessionStore(demoProfile: catalog.library.profile))
 }
 
 #Preview("搜索结果") {
@@ -163,6 +188,7 @@ struct ContentView: View {
     .environment(SearchHistoryStore())
     .environment(CollectionFavoritesStore())
     .environment(LibraryPlaylistStore())
-    .environment(RootSidebarStore(profile: catalog.library.profile))
+    .environment(RootSidebarStore())
+    .environment(AccountSessionStore(demoProfile: catalog.library.profile))
 }
 #endif

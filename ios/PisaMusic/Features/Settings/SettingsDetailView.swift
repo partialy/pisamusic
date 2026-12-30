@@ -19,7 +19,7 @@ struct SettingsDetailView: View {
                 case .playback, .audio, .lyrics, .download:
                     SettingsMusicSections(category: category)
                 case .account, .appearance, .player:
-                    SettingsPersonalSections(category: category, profile: library.profile)
+                    SettingsPersonalSections(category: category)
                 default:
                     SettingsUtilitySections(category: category, library: library)
                 }

@@ -8,6 +8,8 @@ extension EnvironmentValues {
 struct RootSidebarMenu: View {
     @Environment(AppRouter.self) private var router
     @Environment(RootSidebarStore.self) private var sidebar
+    @Environment(AccountSessionStore.self) private var account
+    @Environment(\.openAccount) private var openAccount
     @Environment(\.rootSidebarViewportSize) private var viewportSize
     @State private var isPresented = false
     @State private var sourceTab: AppTab?
@@ -33,7 +35,8 @@ struct RootSidebarMenu: View {
         .accessibilityIdentifier("library.sidebar.button")
         .popover(isPresented: $isPresented, attachmentAnchor: .rect(.bounds), arrowEdge: .top) {
             RootSidebarPanel(
-                profile: sidebar.profile,
+                profile: account.profile,
+                isSignedIn: account.isSignedIn,
                 unreadShortcuts: sidebar.unreadShortcuts,
                 onSelect: select
             )
@@ -66,7 +69,11 @@ struct RootSidebarMenu: View {
         pendingRoute = nil
         sourceTab = nil
         if let route, let origin, router.selectedTab == origin {
-            router.open(route)
+            if route == .account {
+                openAccount()
+            } else {
+                router.open(route)
+            }
         }
     }
 }

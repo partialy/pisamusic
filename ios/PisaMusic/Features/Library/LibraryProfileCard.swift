@@ -1,11 +1,12 @@
 import SwiftUI
 
 struct LibraryProfileCard: View {
-    let profile: LibraryProfile
     let favoriteCount: Int
     let playlistCount: Int
     let localCount: Int
     let layout: LibraryDashboardLayout
+    @Environment(AccountSessionStore.self) private var account
+    @Environment(\.openAccount) private var openAccount
 
     var body: some View {
         Group {
@@ -27,18 +28,18 @@ struct LibraryProfileCard: View {
     }
 
     private var identity: some View {
-        NavigationLink(value: AppRoute.account) {
+        Button(action: openAccount) {
             HStack(spacing: 16) {
-                MusicArtworkView(asset: "DefaultTrackCover", cornerRadius: 48)
+                MusicArtworkView(asset: account.isSignedIn ? "DefaultTrackCover" : "AccountAppIcon", cornerRadius: 48)
                     .frame(width: layout.isWide ? 78 : 62, height: layout.isWide ? 78 : 62)
                     .overlay { Circle().strokeBorder(PisaTheme.brand.opacity(0.22), lineWidth: 3) }
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(profile.name)
+                    Text(account.isSignedIn ? account.profile.name : "登录 / 注册")
                         .font(.title2.bold())
                         .foregroundStyle(PisaTheme.text)
                         .lineLimit(1)
-                    Text("Lv \(profile.level) · 累计听歌 \(profile.listeningMinutes) 分钟")
+                    Text(account.isSignedIn ? "Lv \(account.profile.level) · 累计听歌 \(account.profile.listeningMinutes) 分钟" : "登录后同步收藏与歌单")
                         .font(.subheadline)
                         .foregroundStyle(PisaTheme.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -47,6 +48,7 @@ struct LibraryProfileCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("account.library.entry")
     }
 
     private var statistics: some View {

@@ -37,7 +37,11 @@ struct TabNavigationStack<Content: View>: View {
         case .playlistSquare: PlaylistDirectoryView(title: route.title, collections: catalog.home.playlists)
         case .playlists: PlaylistDirectoryView(title: route.title, collections: collectionFavorites.merged(with: libraryPlaylists.collections(in: catalog.library.playlists)))
         case .musicSpace: PlaylistDirectoryView(title: route.title, collections: catalog.home.playlists)
-        case .account: LibraryProfileView(profile: catalog.library.profile)
+        case .account: LibraryProfileView()
+        case .login:
+            AccountAuthView()
+                .toolbarVisibility(.hidden, for: .navigationBar)
+                .toolbarVisibility(.hidden, for: .tabBar)
         default: FeaturePlaceholderView(route: route)
         }
     }

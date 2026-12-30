@@ -48,7 +48,6 @@ struct LibraryView: View {
     private func dashboard(reader: ScrollViewProxy) -> some View {
         DashboardScroll(spacing: layout.isWide ? 24 : 20, horizontalPadding: layout.horizontalPadding) {
             LibraryProfileCard(
-                profile: library.profile,
                 favoriteCount: library.favorites.tracks.count,
                 playlistCount: totalPlaylistCount,
                 localCount: localMusicCount,

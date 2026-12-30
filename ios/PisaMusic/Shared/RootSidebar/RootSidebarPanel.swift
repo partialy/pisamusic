@@ -40,6 +40,7 @@ private struct RootSidebarEntry: Identifiable {
 
 struct RootSidebarPanel: View {
     let profile: LibraryProfile
+    let isSignedIn: Bool
     let unreadShortcuts: Set<AppRoute>
     let onSelect: (AppRoute) -> Void
 
@@ -113,9 +114,9 @@ struct RootSidebarPanel: View {
         HStack(spacing: 12) {
             Button { onSelect(.account) } label: {
                 HStack(spacing: 10) {
-                    MusicArtworkView(asset: "DefaultTrackCover", cornerRadius: 24)
+                    MusicArtworkView(asset: isSignedIn ? "DefaultTrackCover" : "AccountAppIcon", cornerRadius: 24)
                         .frame(width: 48, height: 48)
-                    Text(profile.name)
+                    Text(isSignedIn ? profile.name : "登录 / 注册")
                         .font(.headline)
                         .lineLimit(1)
                     Spacer(minLength: 2)
@@ -125,7 +126,8 @@ struct RootSidebarPanel: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("个人账号")
+            .accessibilityLabel(isSignedIn ? "个人账号" : "登录 / 注册")
+            .accessibilityIdentifier("account.sidebar.entry")
 
             Button { onSelect(.sidebarFeature(.scan)) } label: {
                 HStack(spacing: 6) {

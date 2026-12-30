@@ -3,7 +3,8 @@ import UIKit
 
 struct SettingsPersonalSections: View {
     let category: SettingsCategory
-    let profile: LibraryProfile
+    @Environment(AccountSessionStore.self) private var session
+    @Environment(\.openAccount) private var openAccount
 
     @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .system
     @AppStorage(PhoneLayoutPreview.storageKey) private var phonePreviewEnabled = false
@@ -19,19 +20,25 @@ struct SettingsPersonalSections: View {
 
     @ViewBuilder
     private var accountSections: some View {
-        Section("个人资料") {
-            HStack(spacing: 14) {
-                MusicArtworkView(asset: "DefaultTrackCover", cornerRadius: 28)
-                    .frame(width: 56, height: 56)
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(profile.name).font(.headline)
-                    Text(profile.signature)
-                        .font(.subheadline)
-                        .foregroundStyle(PisaTheme.secondary)
+        if session.isSignedIn {
+            Section("个人资料") {
+                HStack(spacing: 14) {
+                    MusicArtworkView(asset: "DefaultTrackCover", cornerRadius: 28)
+                        .frame(width: 56, height: 56)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(session.profile.name).font(.headline)
+                        Text(session.profile.signature)
+                            .font(.subheadline)
+                            .foregroundStyle(PisaTheme.secondary)
+                    }
                 }
+                LabeledContent("等级", value: "Lv \(session.profile.level)")
+                LabeledContent("累计听歌", value: "\(session.profile.listeningMinutes) 分钟")
             }
-            LabeledContent("等级", value: "Lv \(profile.level)")
-            LabeledContent("累计听歌", value: "\(profile.listeningMinutes) 分钟")
+        } else {
+            Section("个人账号") {
+                Button("登录 / 注册", action: openAccount)
+            }
         }
         Section("账号与安全") {
             SettingsUnavailableRow(title: "账号安全")
@@ -39,6 +46,11 @@ struct SettingsPersonalSections: View {
             LabeledContent("KG 账号", value: "未登录")
             LabeledContent("WY 账号", value: "未登录")
             LabeledContent("QQ 账号", value: "未登录")
+        }
+        if session.isSignedIn {
+            Section {
+                Button("退出登录", role: .destructive) { session.signOut() }
+            }
         }
     }
 

@@ -1,13 +1,14 @@
 import SwiftUI
 
 struct SettingsSidebar: View {
-    let profile: LibraryProfile
     @Binding var query: String
     let selection: SettingsCategory?
     let onSelect: (SettingsCategory) -> Void
     let onExit: () -> Void
 
     @Environment(\.dockScrollMargin) private var dockScrollMargin
+    @Environment(AccountSessionStore.self) private var session
+    @Environment(\.openAccount) private var openAccount
     @FocusState private var searchFocused: Bool
 
     private var searchTerm: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -89,14 +90,16 @@ struct SettingsSidebar: View {
     }
 
     private var account: some View {
-        Button { select(.account) } label: {
+        Button {
+            if session.isSignedIn { select(.account) } else { openAccount() }
+        } label: {
             HStack(spacing: 12) {
-                MusicArtworkView(asset: "DefaultTrackCover", cornerRadius: 24)
+                MusicArtworkView(asset: session.isSignedIn ? "DefaultTrackCover" : "AccountAppIcon", cornerRadius: 24)
                     .frame(width: 48, height: 48)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(profile.name)
+                    Text(session.isSignedIn ? session.profile.name : "登录 / 注册")
                         .font(.headline)
-                    Text("个人账号 · Lv \(profile.level)")
+                    Text(session.isSignedIn ? "个人账号 · Lv \(session.profile.level)" : "登录后同步音乐")
                         .font(.caption)
                         .foregroundStyle(PisaTheme.secondary)
                 }

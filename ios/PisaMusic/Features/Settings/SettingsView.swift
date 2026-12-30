@@ -49,7 +49,6 @@ struct SettingsView: View {
 
     private func sidebar(isWide: Bool) -> some View {
         SettingsSidebar(
-            profile: library.profile,
             query: $query,
             selection: isWide ? navigation.category : nil,
             onSelect: { category in

@@ -12,6 +12,7 @@ enum AppRoute: Hashable {
     case checkIn
     case faq
     case account
+    case login
     case favorites
     case playlists
     case favoriteArtists
@@ -37,6 +38,7 @@ enum AppRoute: Hashable {
         case .checkIn: "签到"
         case .faq: "常见问题"
         case .account: "登录 / 注册"
+        case .login: "登录"
         case .favorites: "收藏曲目"
         case .playlists: "我的歌单"
         case .favoriteArtists: "歌手收藏"
@@ -64,6 +66,7 @@ enum AppRoute: Hashable {
         case .checkIn: "checkmark.seal"
         case .faq: "questionmark.circle"
         case .account: "person.crop.circle"
+        case .login: "person.crop.circle"
         case .favorites: "heart.fill"
         case .playlists: "music.note.list.star"
         case .favoriteArtists: "person"

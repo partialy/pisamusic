@@ -57,6 +57,18 @@ final class AppRouter {
     var discoverPath: [AppRoute] = []
     var libraryPath: [AppRoute] = []
     var searchPath: [AppRoute] = []
+    var isAccountCardPresented = false
+
+    var hidesMiniPlayer: Bool {
+        let route = switch selectedTab {
+        case .home: homePath.last
+        case .radio: radioPath.last
+        case .discover: discoverPath.last
+        case .library: libraryPath.last
+        case .search: searchPath.last
+        }
+        return route == .settings || route == .login
+    }
 
     func select(_ tab: AppTab) {
         guard selectedTab == tab else {

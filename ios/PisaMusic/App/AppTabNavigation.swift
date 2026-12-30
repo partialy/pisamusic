@@ -27,7 +27,7 @@ struct AppTabNavigation: View {
             }
             .tabViewStyle(.tabBarOnly)
             .tabBarMinimizeBehavior(.never)
-            .tabViewBottomAccessory {
+            .tabViewBottomAccessory(isEnabled: !router.hidesMiniPlayer) {
                 FloatingMiniPlayerCard(usesNativeAccessory: true)
             }
         } else {
