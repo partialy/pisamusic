@@ -64,10 +64,19 @@ fun Context.findSecondaryPageHost(): PmSecondaryPageHost? {
     return null
 }
 
-/** 仅手机/非抽屉布局、当前 Context 属于宿主且内嵌全屏播放器未展开时走内嵌 Fragment，其余回退独立薄壳/抽屉。 */
-fun Context.canUseMainSecondaryFragment(): Boolean {
+/** 当前窗口资源是否启用大屏横屏右侧 Fragment 抽屉模式。 */
+fun Context.isTabletSecondaryDrawerMode(): Boolean =
+    resources.getBoolean(R.bool.pm_activity_drawer)
+
+/**
+ * 判定当前 Context 是否应直接入栈 [cn.partialy.pm.activity.MainActivity] 的二级 Fragment 容器：
+ * - 非抽屉布局（手机/竖屏）默认允许；
+ * - 大屏横屏抽屉布局下，仅当入口显式声明 [allowInTabletDrawer] 或抽屉已打开（支持栈内继续深跳）时允许；
+ * - 内嵌全屏播放器展开时统一回退独立薄壳 Activity。
+ */
+fun Context.canUseMainSecondaryFragment(allowInTabletDrawer: Boolean = false): Boolean {
     val host = findSecondaryPageHost() ?: return false
-    if (resources.getBoolean(R.bool.pm_activity_drawer)) return false
     if ((host as? cn.partialy.pm.activity.base.BaseActivity)?.isEmbeddedPlayerOpen() == true) return false
-    return true
+    if (!isTabletSecondaryDrawerMode()) return true
+    return allowInTabletDrawer || host.hasSecondaryPages
 }

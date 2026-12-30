@@ -84,7 +84,19 @@ object HyperOsSpringSlideTransitionSpec : PmFragmentTransitionSpec {
         containerWidthPx: Int,
     ) {
         val eased = resolveEasedProgress(progress, isPush)
-        applyEasedFrame(frontView, backView, eased, containerWidthPx)
+        applyEasedFrame(frontView, backView, eased, containerWidthPx, clipRoundedCorners = true)
+    }
+
+    /** 抽屉容器内子页切换时禁用屏幕大圆角裁剪，避免右边缘出现圆角伪影。 */
+    internal fun applyFrameWithoutRoundedCorners(
+        frontView: View,
+        backView: View?,
+        progress: Float,
+        isPush: Boolean,
+        containerWidthPx: Int,
+    ) {
+        val eased = resolveEasedProgress(progress, isPush)
+        applyEasedFrame(frontView, backView, eased, containerWidthPx, clipRoundedCorners = false)
     }
 
     internal fun applyEasedFrame(
@@ -92,8 +104,11 @@ object HyperOsSpringSlideTransitionSpec : PmFragmentTransitionSpec {
         backView: View?,
         easedProgress: Float,
         containerWidthPx: Int,
+        clipRoundedCorners: Boolean = true,
     ) {
-        ensureRoundedCornerOutline(frontView, containerWidthPx)
+        if (clipRoundedCorners) {
+            ensureRoundedCornerOutline(frontView, containerWidthPx)
+        }
         val eased = easedProgress.coerceIn(0f, 1f)
         val width = containerWidthPx.toFloat().coerceAtLeast(1f)
 

@@ -980,7 +980,10 @@ class PmLeftNavRailView @JvmOverloads constructor(
                             HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING,
                         )
                     }
-                    if (changed || finalTab == PmFloatingBottomNavView.Tab.HOME || finalTab == PmFloatingBottomNavView.Tab.FM) {
+                    if (changed || !wasDragging ||
+                        finalTab == PmFloatingBottomNavView.Tab.HOME ||
+                        finalTab == PmFloatingBottomNavView.Tab.FM
+                    ) {
                         onTabSelected?.invoke(finalTab)
                     }
                     return true

@@ -16,14 +16,19 @@ import androidx.fragment.app.FragmentManager
 import java.util.ArrayList
 
 /**
- * 管理 [cn.partialy.pm.activity.MainActivity] 内的二级 Fragment 页面栈与可插拔进退场动画。
- * - 从根 Tab 推入第一层时同步驱动底部 Chrome（底栏隐藏 + MiniPlayer 16dp 吸底）。
- * - 弹回根 Tab 时同步恢复底部 Chrome 与当前 Tab 的状态栏外观。
+ * 管理 [cn.partialy.pm.activity.MainActivity] 内的二级 Fragment 页面栈与可插拔进退场动画：
+ * - 手机/竖屏模式：全屏入栈，从根 Tab 推入首层时同步驱动底部 Chrome（底栏隐藏 + MiniPlayer 16dp 吸底）；
+ * - 大屏横屏模式（[isTabletDrawerMode] = true）：在导航栏与 MiniPlayer 之下的右侧圆角抽屉内托管页面栈，
+ *   外层抽屉滑动与淡遮罩统一采用 [HyperOsSpringSlideTransitionSpec] 物理弹簧曲线，抽屉内后续深跳继续叠加 Fragment。
  */
 internal class MainSecondaryPageNavigator(
     private val activity: FragmentActivity,
     private val fragmentManager: FragmentManager,
+    private val overlayContainer: FrameLayout,
+    private val drawerScrimView: View,
+    private val drawerHostView: TabletSecondaryDrawerHostView,
     private val container: FrameLayout,
+    private val isTabletDrawerMode: Boolean,
     private val rootContentProvider: () -> View?,
     private val onChromeStateChanged: (
         pageProgress: Float,
@@ -56,9 +61,40 @@ internal class MainSecondaryPageNavigator(
     private var pendingEnterStartRunnable: Runnable? = null
     private var activeEnterPage: PmSecondaryPageFragment? = null
     private var activeEnterAnimating: Boolean = false
+    private var isDismissingToRoot: Boolean = false
 
     val hasPages: Boolean
-        get() = entries.isNotEmpty()
+        get() = entries.isNotEmpty() && !isDismissingToRoot
+
+    init {
+        drawerHostView.setDrawerMode(isTabletDrawerMode)
+        if (isTabletDrawerMode) {
+            drawerScrimView.setOnClickListener {
+                if (hasPages) clearAll(animated = true)
+            }
+            drawerHostView.swipeEnabledProvider = {
+                hasPages && activeAnimator == null && !isDismissingToRoot
+            }
+            drawerHostView.onDragProgress = { progress ->
+                drawerScrimView.alpha = TABLET_DRAWER_MAX_SCRIM_ALPHA * (1f - progress.coerceIn(0f, 1f))
+                onFrameChanged()
+            }
+            drawerHostView.onSwipeDismissRequested = {
+                if (entries.size <= 1) pop(animated = true) else clearAll(animated = true)
+            }
+            drawerHostView.onSwipeCancel = {
+                animateTabletDrawerSettleBack()
+            }
+        } else {
+            drawerScrimView.setOnClickListener(null)
+            drawerScrimView.visibility = View.GONE
+            drawerScrimView.alpha = 0f
+            drawerHostView.swipeEnabledProvider = { false }
+            drawerHostView.onDragProgress = null
+            drawerHostView.onSwipeDismissRequested = null
+            drawerHostView.onSwipeCancel = null
+        }
+    }
 
     fun saveInstanceState(outState: Bundle) {
         outState.putInt(STATE_SEQ, seq)
@@ -90,12 +126,25 @@ internal class MainSecondaryPageNavigator(
                 f.view?.visibility = if (isTop) View.VISIBLE else View.INVISIBLE
                 (f as? PmSecondaryPageFragment)?.onSecondaryPageForegroundChanged(isTop)
             }
+            overlayContainer.visibility = View.VISIBLE
             container.visibility = View.VISIBLE
-            onChromeStateChanged(1f, topHideProgress(), false)
+            if (isTabletDrawerMode) {
+                drawerScrimView.visibility = View.VISIBLE
+                drawerScrimView.alpha = TABLET_DRAWER_MAX_SCRIM_ALPHA
+                setScrimInteractive(true)
+                drawerHostView.translationX = 0f
+                onChromeStateChanged(0f, 0f, false)
+            } else {
+                drawerScrimView.visibility = View.GONE
+                drawerScrimView.alpha = 0f
+                setScrimInteractive(false)
+                drawerHostView.translationX = 0f
+                onChromeStateChanged(1f, topHideProgress(), false)
+            }
             onStackStateChanged(true)
             onFrameChanged()
         } else {
-            container.visibility = View.GONE
+            hideOverlayAndContainer()
             onChromeStateChanged(0f, 0f, false)
             onStackStateChanged(false)
         }
@@ -113,9 +162,14 @@ internal class MainSecondaryPageNavigator(
 
         val spec = PmFragmentTransitions.resolve(routeTag, transitionSpec)
         val fromRoot = entries.isEmpty()
+        val animateOuterDrawer = isTabletDrawerMode && fromRoot
         val prevSuppressed = entries.lastOrNull()?.miniPlayerSuppressed == true
         val previousTop = entries.lastOrNull()?.let { fragmentManager.findFragmentByTag(it.tag) }
-        val backView = if (fromRoot) rootContentProvider() else previousTop?.view
+        val backView = if (fromRoot) {
+            if (isTabletDrawerMode) null else rootContentProvider()
+        } else {
+            previousTop?.view
+        }
 
         val tag = "sec_${++seq}_$routeTag"
         val args = fragment.arguments ?: Bundle()
@@ -124,8 +178,15 @@ internal class MainSecondaryPageNavigator(
 
         (previousTop as? PmSecondaryPageFragment)?.onSecondaryPageForegroundChanged(false)
 
-        val wasContainerGone = container.visibility != View.VISIBLE
+        val wasContainerGone = overlayContainer.visibility != View.VISIBLE || container.visibility != View.VISIBLE
+        overlayContainer.visibility = View.VISIBLE
         container.visibility = View.VISIBLE
+        if (isTabletDrawerMode && fromRoot) {
+            drawerScrimView.visibility = View.VISIBLE
+            drawerScrimView.alpha = 0f
+            setScrimInteractive(true)
+            drawerHostView.translationX = resolveDrawerWidthPx().toFloat()
+        }
         fragmentManager.beginTransaction()
             .add(container.id, fragment, tag)
             .commitNow()
@@ -133,34 +194,51 @@ internal class MainSecondaryPageNavigator(
         val page = fragment as? PmSecondaryPageFragment
         val nextSuppressed = page?.suppressSecondaryMiniPlayerOnEntry == true
         val startHide = if (fromRoot) 0f else if (prevSuppressed) 1f else 0f
-        val rootSuppress = fromRoot && nextSuppressed
+        val rootSuppress = !isTabletDrawerMode && fromRoot && nextSuppressed
         val newEntry = Entry(tag, routeTag, spec, nextSuppressed)
         entries.add(newEntry)
         onStackStateChanged(true)
 
         val frontView = fragment.requireView()
-        val initialWidth = resolveContainerWidthPx()
+        val initialWidth = if (animateOuterDrawer) resolveDrawerWidthPx() else resolveContainerWidthPx()
         if (!ValueAnimator.areAnimatorsEnabled() || initialWidth <= 0) {
             spec.resetView(frontView)
             backView?.let {
                 spec.resetView(it)
                 if (!fromRoot) it.visibility = View.INVISIBLE
             }
-            val endHideNow = if (newEntry.miniPlayerSuppressed) 1f else 0f
-            onChromeStateChanged(1f, endHideNow, rootSuppress)
+            if (isTabletDrawerMode) {
+                drawerHostView.translationX = 0f
+                drawerScrimView.visibility = View.VISIBLE
+                drawerScrimView.alpha = TABLET_DRAWER_MAX_SCRIM_ALPHA
+                onChromeStateChanged(0f, 0f, false)
+            } else {
+                val endHideNow = if (newEntry.miniPlayerSuppressed) 1f else 0f
+                onChromeStateChanged(1f, endHideNow, rootSuppress)
+            }
             page?.onSecondaryEnterTransitionStateChanged(false)
             page?.onSecondaryPageForegroundChanged(true)
             onFrameChanged()
             return true
         }
 
-        // 放到屏幕右侧外并保持 VISIBLE，避免冷启动首次 layout 时在 x=0 闪现且允许首屏提前完成测量绘制
-        val usesScrim = spec.resolveScrimAlpha(1f, isPush = true) > 0.001f ||
-            spec.resolveScrimAlpha(0f, isPush = true) > 0.001f
-        if (usesScrim) {
-            attachScrimBelow(frontView, spec.resolveScrimAlpha(0f, isPush = true))
+        // 放到右侧外并保持 VISIBLE，避免冷启动首次 layout 闪现且允许首屏提前完成测量绘制
+        val usesScrim = !animateOuterDrawer && (
+            spec.resolveScrimAlpha(1f, isPush = true) > 0.001f ||
+                spec.resolveScrimAlpha(0f, isPush = true) > 0.001f
+            )
+        if (animateOuterDrawer) {
+            spec.resetView(frontView)
+            drawerHostView.translationX = initialWidth.toFloat()
+            drawerScrimView.visibility = View.VISIBLE
+            drawerScrimView.alpha = 0f
+            setScrimInteractive(true)
+        } else {
+            if (usesScrim) {
+                attachScrimBelow(frontView, spec.resolveScrimAlpha(0f, isPush = true))
+            }
+            applyInnerTransitionFrame(spec, frontView, backView, progress = 0f, isPush = true, containerWidthPx = initialWidth)
         }
-        spec.applyFrame(frontView, backView, progress = 0f, isPush = true, containerWidthPx = initialWidth)
         frontView.visibility = View.VISIBLE
 
         val finalize: () -> Unit = {
@@ -181,8 +259,15 @@ internal class MainSecondaryPageNavigator(
                 spec.resetView(it)
                 if (!fromRoot) it.visibility = View.INVISIBLE
             }
-            val endHideNow = if (newEntry.miniPlayerSuppressed) 1f else 0f
-            onChromeStateChanged(1f, endHideNow, rootSuppress)
+            if (isTabletDrawerMode) {
+                drawerHostView.translationX = 0f
+                drawerScrimView.visibility = View.VISIBLE
+                drawerScrimView.alpha = TABLET_DRAWER_MAX_SCRIM_ALPHA
+                onChromeStateChanged(0f, 0f, false)
+            } else {
+                val endHideNow = if (newEntry.miniPlayerSuppressed) 1f else 0f
+                onChromeStateChanged(1f, endHideNow, rootSuppress)
+            }
             page?.onSecondaryPageForegroundChanged(true)
             onFrameChanged()
         }
@@ -200,22 +285,31 @@ internal class MainSecondaryPageNavigator(
                 frontView.invalidate()
                 frontView.doOnPreDraw {
                     if (pendingFinishAction !== finalize) return@doOnPreDraw
-                    val width = resolveContainerWidthPx()
+                    val width = if (animateOuterDrawer) resolveDrawerWidthPx() else resolveContainerWidthPx()
                     if (width <= 0 || !ValueAnimator.areAnimatorsEnabled()) {
                         pendingFinishAction = null
                         clearActiveRefs()
                         finalize()
                         return@doOnPreDraw
                     }
-                    spec.applyFrame(frontView, backView, progress = 0f, isPush = true, containerWidthPx = width)
-                    frontView.visibility = View.VISIBLE
-                    val initialEndHide = if (newEntry.miniPlayerSuppressed) 1f else 0f
-                    if (fromRoot || startHide != initialEndHide) {
-                        val initialEased = spec.resolveChromeProgress(0f, isPush = true)
-                        val initialPageProgress = if (fromRoot) initialEased else 1f
-                        val initialHideProgress = startHide + (initialEndHide - startHide) * initialEased
-                        onChromeStateChanged(initialPageProgress, initialHideProgress, rootSuppress)
+                    if (animateOuterDrawer) {
+                        spec.resetView(frontView)
+                        drawerHostView.translationX = width.toFloat()
+                        drawerScrimView.alpha = 0f
+                        onChromeStateChanged(0f, 0f, false)
+                    } else {
+                        applyInnerTransitionFrame(spec, frontView, backView, progress = 0f, isPush = true, containerWidthPx = width)
+                        if (!isTabletDrawerMode) {
+                            val initialEndHide = if (newEntry.miniPlayerSuppressed) 1f else 0f
+                            if (fromRoot || startHide != initialEndHide) {
+                                val initialEased = spec.resolveChromeProgress(0f, isPush = true)
+                                val initialPageProgress = if (fromRoot) initialEased else 1f
+                                val initialHideProgress = startHide + (initialEndHide - startHide) * initialEased
+                                onChromeStateChanged(initialPageProgress, initialHideProgress, rootSuppress)
+                            }
+                        }
                     }
+                    frontView.visibility = View.VISIBLE
 
                     val startAnimator: () -> Unit = {
                         activeEnterPage = page
@@ -224,8 +318,12 @@ internal class MainSecondaryPageNavigator(
 
                         var reanchored = false
                         val animator = ValueAnimator.ofFloat(0f, 1f).apply {
-                            duration = spec.enterDurationMs.coerceAtLeast(1L)
-                            if (spec.useLinearTime) {
+                            duration = if (animateOuterDrawer) {
+                                HyperOsSpringSlideTransitionSpec.enterDurationMs
+                            } else {
+                                spec.enterDurationMs
+                            }.coerceAtLeast(1L)
+                            if (animateOuterDrawer || spec.useLinearTime) {
                                 interpolator = LinearInterpolator()
                             }
                             addUpdateListener { anim ->
@@ -236,14 +334,22 @@ internal class MainSecondaryPageNavigator(
                                     return@addUpdateListener
                                 }
                                 if (p > 0f) reanchored = true
-                                spec.applyFrame(frontView, backView, p, isPush = true, containerWidthPx = width)
-                                if (usesScrim) updateScrimAlpha(spec.resolveScrimAlpha(p, isPush = true))
-                                val currentEndHide = if (newEntry.miniPlayerSuppressed) 1f else 0f
-                                if (fromRoot || startHide != currentEndHide) {
-                                    val eased = spec.resolveChromeProgress(p, isPush = true)
-                                    val pageProgress = if (fromRoot) eased else 1f
-                                    val hideProgress = startHide + (currentEndHide - startHide) * eased
-                                    onChromeStateChanged(pageProgress, hideProgress, rootSuppress)
+                                if (animateOuterDrawer) {
+                                    val eased = HyperOsSpringSlideTransitionSpec.evaluateSpringProgress(p)
+                                    drawerHostView.translationX = width * (1f - eased)
+                                    drawerScrimView.alpha = TABLET_DRAWER_MAX_SCRIM_ALPHA * eased
+                                } else {
+                                    applyInnerTransitionFrame(spec, frontView, backView, p, isPush = true, containerWidthPx = width)
+                                    if (usesScrim) updateScrimAlpha(spec.resolveScrimAlpha(p, isPush = true))
+                                    if (!isTabletDrawerMode) {
+                                        val currentEndHide = if (newEntry.miniPlayerSuppressed) 1f else 0f
+                                        if (fromRoot || startHide != currentEndHide) {
+                                            val eased = spec.resolveChromeProgress(p, isPush = true)
+                                            val pageProgress = if (fromRoot) eased else 1f
+                                            val hideProgress = startHide + (currentEndHide - startHide) * eased
+                                            onChromeStateChanged(pageProgress, hideProgress, rootSuppress)
+                                        }
+                                    }
                                 }
                                 onFrameChanged()
                             }
@@ -329,7 +435,7 @@ internal class MainSecondaryPageNavigator(
         val entry = entries[index]
         if (entry.miniPlayerSuppressed == suppressed) return
         entry.miniPlayerSuppressed = suppressed
-        if (index == entries.lastIndex) {
+        if (!isTabletDrawerMode && index == entries.lastIndex) {
             onMiniPlayerSuppressedAnimated(suppressed)
         }
     }
@@ -345,7 +451,11 @@ internal class MainSecondaryPageNavigator(
             if (target != null && !fragmentManager.isStateSaved) {
                 fragmentManager.beginTransaction().remove(target).commitNowAllowingStateLoss()
             }
-            onChromeStateChanged(if (entries.isNotEmpty()) 1f else 0f, topHideProgress(), false)
+            if (isTabletDrawerMode) {
+                onChromeStateChanged(0f, 0f, false)
+            } else {
+                onChromeStateChanged(if (entries.isNotEmpty()) 1f else 0f, topHideProgress(), false)
+            }
             onStackStateChanged(entries.isNotEmpty())
             return
         }
@@ -353,7 +463,7 @@ internal class MainSecondaryPageNavigator(
     }
 
     fun handleBackPressed(): Boolean {
-        if (entries.isEmpty()) return false
+        if (entries.isEmpty() || isDismissingToRoot) return false
         val topFragment = entries.lastOrNull()?.let { fragmentManager.findFragmentByTag(it.tag) }
         if ((topFragment as? PmSecondaryPageFragment)?.onSecondaryBackPressed() == true) {
             return true
@@ -361,15 +471,70 @@ internal class MainSecondaryPageNavigator(
         return pop(animated = true)
     }
 
-    fun clearAll() {
+    fun clearAll(animated: Boolean = false) {
         finishActiveAnimationImmediately()
         if (entries.isEmpty()) {
-            container.visibility = View.GONE
+            hideOverlayAndContainer()
             onStackStateChanged(false)
             return
         }
+        val shouldAnimateDrawerExit = isTabletDrawerMode &&
+            animated &&
+            ValueAnimator.areAnimatorsEnabled() &&
+            overlayContainer.visibility == View.VISIBLE
+        if (shouldAnimateDrawerExit) {
+            val width = resolveDrawerWidthPx()
+            if (width > 0) {
+                val startX = drawerHostView.translationX
+                val startAlpha = drawerScrimView.alpha
+                isDismissingToRoot = true
+                setScrimInteractive(false)
+                onStackStateChanged(false)
+                entries.lastOrNull()?.let { top ->
+                    (fragmentManager.findFragmentByTag(top.tag) as? PmSecondaryPageFragment)
+                        ?.onSecondaryPageForegroundChanged(false)
+                }
+                val finalize: () -> Unit = {
+                    isDismissingToRoot = false
+                    clearAllImmediately()
+                }
+                pendingFinishAction = finalize
+                val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+                    duration = HyperOsSpringSlideTransitionSpec.exitDurationMs.coerceAtLeast(1L)
+                    interpolator = LinearInterpolator()
+                    addUpdateListener { anim ->
+                        val eased = HyperOsSpringSlideTransitionSpec.evaluateSpringProgress(
+                            anim.animatedValue as Float,
+                        )
+                        drawerHostView.translationX = startX + (width.toFloat() - startX) * eased
+                        drawerScrimView.alpha = startAlpha * (1f - eased)
+                        onFrameChanged()
+                    }
+                    addListener(object : AnimatorListenerAdapter() {
+                        override fun onAnimationEnd(animation: Animator) {
+                            if (activeAnimator === animation) {
+                                activeAnimator = null
+                                if (pendingFinishAction === finalize) {
+                                    pendingFinishAction = null
+                                    clearActiveRefs()
+                                    finalize()
+                                }
+                            }
+                        }
+                    })
+                }
+                activeAnimator = animator
+                animator.start()
+                return
+            }
+        }
+        clearAllImmediately()
+    }
+
+    private fun clearAllImmediately() {
         val toRemove = entries.mapNotNull { fragmentManager.findFragmentByTag(it.tag) }
         entries.clear()
+        isDismissingToRoot = false
         if (!fragmentManager.isStateSaved && toRemove.isNotEmpty()) {
             val tx = fragmentManager.beginTransaction()
             toRemove.forEach {
@@ -378,12 +543,14 @@ internal class MainSecondaryPageNavigator(
             }
             tx.commitNowAllowingStateLoss()
         }
-        rootContentProvider()?.let {
-            PmFragmentTransitions.defaultSpec.resetView(it)
-            HyperOsSpringSlideTransitionSpec.resetView(it)
+        if (!isTabletDrawerMode) {
+            rootContentProvider()?.let {
+                PmFragmentTransitions.defaultSpec.resetView(it)
+                HyperOsSpringSlideTransitionSpec.resetView(it)
+            }
         }
         detachScrim()
-        container.visibility = View.GONE
+        hideOverlayAndContainer()
         onChromeStateChanged(0f, 0f, false)
         onStackStateChanged(false)
         onReturnedToRoot()
@@ -397,6 +564,8 @@ internal class MainSecondaryPageNavigator(
         pendingFinishAction = null
         activeEnterAnimating = false
         activeEnterPage = null
+        isDismissingToRoot = false
+        setScrimInteractive(false)
         detachScrim()
         clearActiveRefs()
     }
@@ -404,24 +573,30 @@ internal class MainSecondaryPageNavigator(
     private fun popTopInternal(topEntry: Entry, animated: Boolean): Boolean {
         val topFragment = fragmentManager.findFragmentByTag(topEntry.tag)
         val toRoot = entries.size == 1
+        val animateOuterDrawer = isTabletDrawerMode && toRoot
         val backFragment = if (!toRoot) {
             fragmentManager.findFragmentByTag(entries[entries.lastIndex - 1].tag)
         } else {
             null
         }
         val frontView = topFragment?.view
-        val backView = if (toRoot) rootContentProvider() else backFragment?.view
+        val backView = if (toRoot) {
+            if (isTabletDrawerMode) null else rootContentProvider()
+        } else {
+            backFragment?.view
+        }
         val spec = topEntry.spec
 
         val backEntry = if (!toRoot) entries.getOrNull(entries.lastIndex - 1) else null
         val fromSuppressed = topEntry.miniPlayerSuppressed
         val startHide = if (fromSuppressed) 1f else 0f
-        val rootSuppress = toRoot && fromSuppressed
+        val rootSuppress = !isTabletDrawerMode && toRoot && fromSuppressed
 
         (topFragment as? PmSecondaryPageFragment)?.onSecondaryPageForegroundChanged(false)
         backView?.visibility = View.VISIBLE
 
         val finalize: () -> Unit = {
+            isDismissingToRoot = false
             detachScrim()
             frontView?.let(spec::resetView)
             backView?.let(spec::resetView)
@@ -430,16 +605,65 @@ internal class MainSecondaryPageNavigator(
                 fragmentManager.beginTransaction().remove(topFragment).commitNowAllowingStateLoss()
             }
             if (entries.isEmpty()) {
-                container.visibility = View.GONE
+                hideOverlayAndContainer()
                 onChromeStateChanged(0f, 0f, false)
                 onStackStateChanged(false)
                 onReturnedToRoot()
             } else {
-                val endHideNow = if (backEntry?.miniPlayerSuppressed == true) 1f else 0f
-                onChromeStateChanged(1f, endHideNow, false)
+                if (isTabletDrawerMode) {
+                    drawerHostView.translationX = 0f
+                    drawerScrimView.visibility = View.VISIBLE
+                    drawerScrimView.alpha = TABLET_DRAWER_MAX_SCRIM_ALPHA
+                    setScrimInteractive(true)
+                    onChromeStateChanged(0f, 0f, false)
+                } else {
+                    val endHideNow = if (backEntry?.miniPlayerSuppressed == true) 1f else 0f
+                    onChromeStateChanged(1f, endHideNow, false)
+                }
                 (backFragment as? PmSecondaryPageFragment)?.onSecondaryPageForegroundChanged(true)
             }
             onFrameChanged()
+        }
+
+        if (animateOuterDrawer) {
+            val width = resolveDrawerWidthPx()
+            if (!animated || !ValueAnimator.areAnimatorsEnabled() || width <= 0) {
+                finalize()
+                return true
+            }
+            val startX = drawerHostView.translationX
+            val startAlpha = drawerScrimView.alpha
+            isDismissingToRoot = true
+            setScrimInteractive(false)
+            onStackStateChanged(false)
+            pendingFinishAction = finalize
+            val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = HyperOsSpringSlideTransitionSpec.exitDurationMs.coerceAtLeast(1L)
+                interpolator = LinearInterpolator()
+                addUpdateListener { anim ->
+                    val eased = HyperOsSpringSlideTransitionSpec.evaluateSpringProgress(
+                        anim.animatedValue as Float,
+                    )
+                    drawerHostView.translationX = startX + (width.toFloat() - startX) * eased
+                    drawerScrimView.alpha = startAlpha * (1f - eased)
+                    onFrameChanged()
+                }
+                addListener(object : AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: Animator) {
+                        if (activeAnimator === animation) {
+                            activeAnimator = null
+                            if (pendingFinishAction === finalize) {
+                                pendingFinishAction = null
+                                clearActiveRefs()
+                                finalize()
+                            }
+                        }
+                    }
+                })
+            }
+            activeAnimator = animator
+            animator.start()
+            return true
         }
 
         val width = resolveContainerWidthPx()
@@ -458,15 +682,17 @@ internal class MainSecondaryPageNavigator(
         if (usesScrim) {
             attachScrimBelow(frontView, spec.resolveScrimAlpha(1f, isPush = false))
         }
-        spec.applyFrame(frontView, backView, progress = 1f, isPush = false, containerWidthPx = width)
-        val initialEndHide = if (backEntry?.miniPlayerSuppressed == true) 1f else 0f
-        if (toRoot || startHide != initialEndHide) {
-            val initialEased = spec.resolveChromeProgress(1f, isPush = false)
-            onChromeStateChanged(
-                if (toRoot) initialEased else 1f,
-                initialEndHide + (startHide - initialEndHide) * initialEased,
-                rootSuppress,
-            )
+        applyInnerTransitionFrame(spec, frontView, backView, progress = 1f, isPush = false, containerWidthPx = width)
+        if (!isTabletDrawerMode) {
+            val initialEndHide = if (backEntry?.miniPlayerSuppressed == true) 1f else 0f
+            if (toRoot || startHide != initialEndHide) {
+                val initialEased = spec.resolveChromeProgress(1f, isPush = false)
+                onChromeStateChanged(
+                    if (toRoot) initialEased else 1f,
+                    initialEndHide + (startHide - initialEndHide) * initialEased,
+                    rootSuppress,
+                )
+            }
         }
 
         val animator = ValueAnimator.ofFloat(1f, 0f).apply {
@@ -476,14 +702,16 @@ internal class MainSecondaryPageNavigator(
             }
             addUpdateListener { anim ->
                 val p = anim.animatedValue as Float
-                spec.applyFrame(frontView, backView, p, isPush = false, containerWidthPx = width)
+                applyInnerTransitionFrame(spec, frontView, backView, p, isPush = false, containerWidthPx = width)
                 if (usesScrim) updateScrimAlpha(spec.resolveScrimAlpha(p, isPush = false))
-                val currentEndHide = if (backEntry?.miniPlayerSuppressed == true) 1f else 0f
-                if (toRoot || startHide != currentEndHide) {
-                    val eased = spec.resolveChromeProgress(p, isPush = false)
-                    val pageProgress = if (toRoot) eased else 1f
-                    val hideProgress = currentEndHide + (startHide - currentEndHide) * eased
-                    onChromeStateChanged(pageProgress, hideProgress, rootSuppress)
+                if (!isTabletDrawerMode) {
+                    val currentEndHide = if (backEntry?.miniPlayerSuppressed == true) 1f else 0f
+                    if (toRoot || startHide != currentEndHide) {
+                        val eased = spec.resolveChromeProgress(p, isPush = false)
+                        val pageProgress = if (toRoot) eased else 1f
+                        val hideProgress = currentEndHide + (startHide - currentEndHide) * eased
+                        onChromeStateChanged(pageProgress, hideProgress, rootSuppress)
+                    }
                 }
                 onFrameChanged()
             }
@@ -504,6 +732,93 @@ internal class MainSecondaryPageNavigator(
         animator.start()
         return true
     }
+
+    private fun animateTabletDrawerSettleBack() {
+        if (!isTabletDrawerMode || !hasPages) return
+        finishActiveAnimationImmediately()
+        val startX = drawerHostView.translationX
+        val startAlpha = drawerScrimView.alpha
+        if (startX == 0f && startAlpha == TABLET_DRAWER_MAX_SCRIM_ALPHA) return
+        val finalize: () -> Unit = {
+            drawerHostView.translationX = 0f
+            drawerScrimView.alpha = TABLET_DRAWER_MAX_SCRIM_ALPHA
+            onFrameChanged()
+        }
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            finalize()
+            return
+        }
+        pendingFinishAction = finalize
+        val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = TABLET_DRAWER_SETTLE_DURATION_MS
+            interpolator = LinearInterpolator()
+            addUpdateListener { anim ->
+                val eased = HyperOsSpringSlideTransitionSpec.evaluateSpringProgress(
+                    anim.animatedValue as Float,
+                )
+                drawerHostView.translationX = startX * (1f - eased)
+                drawerScrimView.alpha = startAlpha + (TABLET_DRAWER_MAX_SCRIM_ALPHA - startAlpha) * eased
+                onFrameChanged()
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (activeAnimator === animation) {
+                        activeAnimator = null
+                        if (pendingFinishAction === finalize) {
+                            pendingFinishAction = null
+                            clearActiveRefs()
+                            finalize()
+                        }
+                    }
+                }
+            })
+        }
+        activeAnimator = animator
+        animator.start()
+    }
+
+    private fun applyInnerTransitionFrame(
+        spec: PmFragmentTransitionSpec,
+        frontView: View,
+        backView: View?,
+        progress: Float,
+        isPush: Boolean,
+        containerWidthPx: Int,
+    ) {
+        if (isTabletDrawerMode && spec === HyperOsSpringSlideTransitionSpec) {
+            HyperOsSpringSlideTransitionSpec.applyFrameWithoutRoundedCorners(
+                frontView = frontView,
+                backView = backView,
+                progress = progress,
+                isPush = isPush,
+                containerWidthPx = containerWidthPx,
+            )
+        } else {
+            spec.applyFrame(frontView, backView, progress, isPush, containerWidthPx)
+        }
+    }
+
+    private fun setScrimInteractive(interactive: Boolean) {
+        drawerScrimView.isClickable = interactive
+        drawerScrimView.isFocusable = interactive
+    }
+
+    private fun hideOverlayAndContainer() {
+        isDismissingToRoot = false
+        drawerHostView.translationX = 0f
+        drawerScrimView.alpha = 0f
+        setScrimInteractive(false)
+        drawerScrimView.visibility = View.GONE
+        container.visibility = View.GONE
+        overlayContainer.visibility = View.GONE
+    }
+
+    private fun resolveDrawerWidthPx(): Int =
+        drawerHostView.resolveDrawerWidthPx(
+            overlayContainer.width.takeIf { it > 0 }
+                ?: (overlayContainer.parent as? View)?.width?.takeIf { it > 0 }
+                ?: activity.resources.displayMetrics.widthPixels,
+        )
 
     private fun finishActiveAnimationImmediately() {
         cancelPendingEnterRunnables()
@@ -593,6 +908,8 @@ internal class MainSecondaryPageNavigator(
         const val STATE_ROUTE_TAGS = "cn.partialy.pm.state.SECONDARY_ROUTE_TAGS"
         const val FIRST_FRAME_REANCHOR_THRESHOLD = 0.12f
         const val FIRST_FRAME_REANCHOR_MS = 8L
+        const val TABLET_DRAWER_MAX_SCRIM_ALPHA = 0.24f
+        const val TABLET_DRAWER_SETTLE_DURATION_MS = 320L
 
         internal fun shouldReanchorFirstEnterFrame(
             rawProgress: Float,

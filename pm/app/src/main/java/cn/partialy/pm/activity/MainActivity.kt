@@ -66,6 +66,7 @@ import cn.partialy.pm.ui.home.HomeMiniPlayerBinder
 import cn.partialy.pm.ui.navigation.MainSecondaryPageNavigator
 import cn.partialy.pm.ui.navigation.PmFragmentTransitionSpec
 import cn.partialy.pm.ui.navigation.PmSecondaryPageHost
+import cn.partialy.pm.ui.navigation.isTabletSecondaryDrawerMode
 import cn.partialy.pm.ui.home.MainBottomChromeController
 import cn.partialy.pm.ui.home.MainBottomChromeHost
 import cn.partialy.pm.ui.home.MiniPlayerPageTransition
@@ -270,7 +271,11 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
         secondaryPageNavigator = MainSecondaryPageNavigator(
             activity = this,
             fragmentManager = supportFragmentManager,
+            overlayContainer = binding.secondaryPageOverlay,
+            drawerScrimView = binding.secondaryDrawerScrim,
+            drawerHostView = binding.secondaryDrawerHost,
             container = binding.secondaryPageContainer,
+            isTabletDrawerMode = isTabletSecondaryDrawerMode(),
             rootContentProvider = { currentTopLevelContainerView() },
             onChromeStateChanged = { pageProgress, miniHideProgress, rootSuppressesMini ->
                 bottomChromeController.setSecondaryChromeState(
@@ -835,7 +840,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
         tab: Int? = null,
     ): cn.partialy.pm.ui.home.fm.FmHostFragment? {
         if (::secondaryPageNavigator.isInitialized && secondaryPageNavigator.hasPages) {
-            secondaryPageNavigator.clearAll()
+            secondaryPageNavigator.clearAll(animated = animate && isTabletSecondaryDrawerMode())
         }
         val changed = currentTopLevelDestination != MainTopLevelDestination.FM
         if (changed) cn.partialy.pm.ui.insets.PmImeActions.hide(this, clearFocus = true)
@@ -871,7 +876,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
         tab: Int? = null,
     ): cn.partialy.pm.ui.roam.RoamHostFragment? {
         if (::secondaryPageNavigator.isInitialized && secondaryPageNavigator.hasPages) {
-            secondaryPageNavigator.clearAll()
+            secondaryPageNavigator.clearAll(animated = animate && isTabletSecondaryDrawerMode())
         }
         val changed = currentTopLevelDestination != MainTopLevelDestination.ROAM
         if (changed) {
@@ -922,7 +927,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
 
     private fun showHomeContent(animate: Boolean = true) {
         if (::secondaryPageNavigator.isInitialized && secondaryPageNavigator.hasPages) {
-            secondaryPageNavigator.clearAll()
+            secondaryPageNavigator.clearAll(animated = animate && isTabletSecondaryDrawerMode())
         }
         val changed = currentTopLevelDestination != MainTopLevelDestination.HOME
         if (changed) cn.partialy.pm.ui.insets.PmImeActions.hide(this, clearFocus = true)
@@ -953,7 +958,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
 
     private fun showMineContent(animate: Boolean = true): MinePageHost? {
         if (::secondaryPageNavigator.isInitialized && secondaryPageNavigator.hasPages) {
-            secondaryPageNavigator.clearAll()
+            secondaryPageNavigator.clearAll(animated = animate && isTabletSecondaryDrawerMode())
         }
         val changed = currentTopLevelDestination != MainTopLevelDestination.MINE
         if (changed) cn.partialy.pm.ui.insets.PmImeActions.hide(this, clearFocus = true)
@@ -989,7 +994,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
         tab: Int? = null,
     ): DiscoverNativeFragment? {
         if (::secondaryPageNavigator.isInitialized && secondaryPageNavigator.hasPages) {
-            secondaryPageNavigator.clearAll()
+            secondaryPageNavigator.clearAll(animated = animate && isTabletSecondaryDrawerMode())
         }
         val changed = currentTopLevelDestination != MainTopLevelDestination.DISCOVER
         if (changed) cn.partialy.pm.ui.insets.PmImeActions.hide(this, clearFocus = true)
@@ -1355,7 +1360,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
                 (currentTopLevelDestination == MainTopLevelDestination.HOME || isMineContentActive())
         }
         binding.root.canSwipeOpenFromContent = { x, y ->
-            if (!isMineContentActive() ||
+            if (hasSecondaryPages || !isMineContentActive() ||
                 bottomChromeController.isTouchingBottomChrome(x, y)
             ) false
             else {

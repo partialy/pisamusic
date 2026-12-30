@@ -64,11 +64,35 @@
                     android:visibility="gone" />
 
                 <FrameLayout
-                    android:id="@+id/secondaryPageContainer"
+                    android:id="@+id/secondaryPageOverlay"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:translationZ="2dp"
-                    android:visibility="gone" />
+                    android:visibility="gone">
+
+                    <View
+                        android:id="@+id/secondaryDrawerScrim"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:alpha="0"
+                        android:background="@android:color/black"
+                        android:clickable="true"
+                        android:contentDescription="@string/pm_activity_drawer_close"
+                        android:focusable="true"
+                        android:visibility="gone" />
+
+                    <cn.partialy.pm.ui.navigation.TabletSecondaryDrawerHostView
+                        android:id="@+id/secondaryDrawerHost"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent">
+
+                        <FrameLayout
+                            android:id="@+id/secondaryPageContainer"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:visibility="gone" />
+                    </cn.partialy.pm.ui.navigation.TabletSecondaryDrawerHostView>
+                </FrameLayout>
             </cn.partialy.pm.ui.widget.PmBackdropObservingLayout>
 
             <cn.partialy.pm.ui.widget.PmFeatheredGlassView

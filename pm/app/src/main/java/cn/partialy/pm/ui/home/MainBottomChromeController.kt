@@ -19,6 +19,7 @@ import cn.partialy.pm.R
 import cn.partialy.pm.databinding.ActivityMainBinding
 import cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics
 import cn.partialy.pm.ui.insets.PmImeState
+import cn.partialy.pm.ui.navigation.isTabletSecondaryDrawerMode
 import cn.partialy.pm.ui.widget.PmFeatheredGlassView
 import cn.partialy.pm.ui.widget.PmFloatingBottomNavView
 import cn.partialy.pm.utils.SettingsPrefs
@@ -1315,32 +1316,41 @@ internal class MainBottomChromeController(
 
     private fun publishBottomContentInset() {
         val miniHeight = resources.getDimensionPixelSize(R.dimen.home_mini_player_height)
-        _secondaryBottomContentInsetFlow.value =
-            miniHeight + dp(16) + latestNavBarInsetBottomPx + secondaryImeSteadyExtraPx + dp(12)
         _leftContentInsetFlow.value = if (activeLeftRailMode) {
             binding.leftNavRailView.visualIslandWidthPx() + dp(12)
         } else {
             0
         }
-        if (activeLeftRailMode) {
-            _bottomContentInsetFlow.value = latestNavBarInsetBottomPx + dp(24)
-            return
-        }
-        if (activeStyle.isFloating) {
-            val floatingHeight = binding.floatingNavView.visualIslandHeightPx()
-            val baseHeight = floatingHeight + dp(10) + latestNavBarInsetBottomPx
-            val extra = if (activePersistent) {
-                dp(8) + resources.getDimensionPixelSize(R.dimen.home_mini_player_height) + dp(12)
-            } else {
-                dp(16)
+        val bottomInset = when {
+            activeLeftRailMode -> latestNavBarInsetBottomPx + dp(24)
+            activeStyle.isFloating -> {
+                val floatingHeight = binding.floatingNavView.visualIslandHeightPx()
+                val baseHeight = floatingHeight + dp(10) + latestNavBarInsetBottomPx
+                val extra = if (activePersistent) {
+                    dp(8) + miniHeight + dp(12)
+                } else {
+                    dp(16)
+                }
+                baseHeight + extra
             }
-            _bottomContentInsetFlow.value = baseHeight + extra
-            return
+            else -> {
+                val navHeight = binding.navigationBar.height.takeIf { it > 0 }
+                    ?: (dp(28) + resources.getDimensionPixelSize(R.dimen.home_bottom_nav_height) +
+                        baseBottomNavPadding + latestNavBarInsetBottomPx)
+                navHeight + dp(44)
+            }
         }
-        val navHeight = binding.navigationBar.height.takeIf { it > 0 }
-            ?: (dp(28) + resources.getDimensionPixelSize(R.dimen.home_bottom_nav_height) +
-                baseBottomNavPadding + latestNavBarInsetBottomPx)
-        _bottomContentInsetFlow.value = navHeight + dp(44)
+        _bottomContentInsetFlow.value = bottomInset
+        val tabletDrawerMode = binding.root.context.isTabletSecondaryDrawerMode()
+        _secondaryBottomContentInsetFlow.value = if (tabletDrawerMode) {
+            if (activeLeftRailMode) {
+                latestNavBarInsetBottomPx + secondaryImeSteadyExtraPx + dp(24)
+            } else {
+                maxOf(bottomInset, miniHeight + dp(16) + latestNavBarInsetBottomPx) + secondaryImeSteadyExtraPx
+            }
+        } else {
+            miniHeight + dp(16) + latestNavBarInsetBottomPx + secondaryImeSteadyExtraPx + dp(12)
+        }
     }
 
     private fun updateBottomNavGlassBounds() {
