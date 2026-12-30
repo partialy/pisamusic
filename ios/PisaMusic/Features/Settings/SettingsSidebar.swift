@@ -5,6 +5,7 @@ struct SettingsSidebar: View {
     @Binding var query: String
     let selection: SettingsCategory?
     let onSelect: (SettingsCategory) -> Void
+    let onExit: () -> Void
 
     @Environment(\.dockScrollMargin) private var dockScrollMargin
     @FocusState private var searchFocused: Bool
@@ -17,9 +18,16 @@ struct SettingsSidebar: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            SettingsPaneHeader(
+                title: "Pisa Music",
+                titleIdentifier: "settings.brand",
+                backIdentifier: "settings.exit",
+                backLabel: "退出设置",
+                onBack: onExit
+            )
             search
                 .padding(.horizontal, 14)
-                .padding(.top, 12)
+                .padding(.top, 4)
                 .padding(.bottom, 8)
 
             ScrollView {

@@ -5,7 +5,6 @@ struct SettingsPersonalSections: View {
     let category: SettingsCategory
     let profile: LibraryProfile
 
-    @Environment(PlaybackStore.self) private var playback
     @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .system
     @AppStorage(PhoneLayoutPreview.storageKey) private var phonePreviewEnabled = false
 
@@ -74,14 +73,6 @@ struct SettingsPersonalSections: View {
         }
     }
 
-    private func flow(_ keyPath: WritableKeyPath<FlowBackgroundConfig, Double>) -> Binding<Double> {
-        Binding(get: { playback.flowBackgroundConfig[keyPath: keyPath] }, set: { value in
-            var config = playback.flowBackgroundConfig
-            config[keyPath: keyPath] = value
-            playback.updateFlowBackgroundConfig(config)
-        })
-    }
-
     @ViewBuilder
     private var playerSections: some View {
         Section("播放器外观") {
@@ -91,10 +82,7 @@ struct SettingsPersonalSections: View {
             LabeledContent("iPhone 播放页转场", value: "弹性形变")
         }
         Section("流光背景") {
-            SettingsSliderRow(title: "光晕强度", valueText: "\(Int(playback.flowBackgroundConfig.glowIntensity * 100))%", value: flow(\.glowIntensity), range: 0.1...1)
-            SettingsSliderRow(title: "流动幅度", valueText: "\(Int(playback.flowBackgroundConfig.motionAmplitude * 100))%", value: flow(\.motionAmplitude), range: 0...1)
-            SettingsSliderRow(title: "流动速度", valueText: String(format: "%.1fx", playback.flowBackgroundConfig.speedMultiplier), value: flow(\.speedMultiplier), range: 0.2...2, step: 0.1)
-            Button("恢复默认") { playback.updateFlowBackgroundConfig(FlowBackgroundConfig()) }
+            SettingsNavigationRow(title: "流光背景", value: "调节参数", destination: .flowBackground)
         }
     }
 }

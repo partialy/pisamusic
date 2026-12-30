@@ -11,6 +11,28 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
     var symbol: String { descriptor.symbol }
     var tint: Color { PisaTheme.adaptive(descriptor.light, descriptor.dark) }
 
+    var overview: String {
+        switch self {
+        case .account: "查看个人资料、听歌统计与账号状态。"
+        case .playback: "管理播放音质、播放模式和定时关闭。"
+        case .audio: "调节播放器的倍速、音高与音效。"
+        case .lyrics: "设置歌词样式、渲染效果和排版。"
+        case .download: "管理下载音质、文件及元数据偏好。"
+        case .appearance: "选择应用主题、界面材质及布局预览。"
+        case .player: "管理播放页的显示、转场与流光背景。"
+        case .data: "查看曲库数据、同步与备份入口。"
+        case .storage: "查看音乐文件与缓存空间。"
+        case .diagnostics: "查看日志及诊断相关工具。"
+        case .labs: "浏览正在开发的实验功能。"
+        case .feedback: "查看意见反馈与支持入口。"
+        case .announcements: "查看应用公告。"
+        case .update: "查看当前应用版本。"
+        case .share: "分享 Pisa Music 应用信息。"
+        case .permissions: "查看应用所需的系统权限。"
+        case .about: "查看应用信息与官方协议。"
+        }
+    }
+
     func matches(_ query: String) -> Bool {
         title.localizedCaseInsensitiveContains(query) ||
         descriptor.keywords.localizedCaseInsensitiveContains(query)

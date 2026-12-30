@@ -10,45 +10,36 @@ struct SettingsMusicSections: View {
     @AppStorage("pisa.settings.download.cover") private var writeCover = true
     @AppStorage("pisa.settings.download.tags") private var writeTags = true
     @AppStorage("pisa.settings.download.embeddedLyrics") private var writeLyrics = false
+    private var lyricPreferences = PlayerLyricPreferences()
+
+    init(category: SettingsCategory) {
+        self.category = category
+    }
 
     var body: some View {
         switch category {
         case .playback: playbackSections
         case .audio: audioSections
-        case .lyrics: PlayerLyricSettingsContent(usesDarkPreview: true)
+        case .lyrics: lyricsSections
         case .download: downloadSections
         default: EmptyView()
         }
     }
 
-    private var quality: Binding<AudioQualityOption> {
-        Binding(get: { playback.selectedQuality }, set: { playback.selectQuality($0) })
-    }
-
-    private var sleepTimer: Binding<Int?> {
-        Binding(get: { playback.sleepTimerMinutes }, set: { playback.setSleepTimer($0) })
-    }
-
     @ViewBuilder
     private var playbackSections: some View {
         Section("音乐播放") {
-            Picker("默认播放音质", selection: quality) {
-                ForEach(AudioQualityOption.allCases) { option in
-                    Text(option.title).tag(option)
-                }
-            }
-            .accessibilityIdentifier("settings.playback.quality")
+            SettingsNavigationRow(title: "默认播放音质", value: playback.selectedQuality.title, destination: .playbackQuality)
             Button {
                 playback.togglePlayMode()
             } label: {
                 LabeledContent("播放模式", value: playback.playMode.title)
             }
-            Picker("定时关闭", selection: sleepTimer) {
-                Text("关闭").tag(Int?.none)
-                ForEach([15, 30, 45, 60], id: \.self) { minutes in
-                    Text("\(minutes) 分钟").tag(Int?.some(minutes))
-                }
-            }
+            SettingsNavigationRow(
+                title: "定时关闭",
+                value: playback.sleepTimerMinutes.map { "\($0) 分钟" } ?? "关闭",
+                destination: .sleepTimer
+            )
         }
         Section {
             Toggle("保持屏幕常亮", isOn: $keepScreenOn)
@@ -61,33 +52,10 @@ struct SettingsMusicSections: View {
         }
     }
 
-    private var speed: Binding<Double> {
-        Binding(get: { playback.tuning.speed }, set: { value in
-            var tuning = playback.tuning
-            tuning.speed = value
-            playback.updateTuning(tuning)
-        })
-    }
-
-    private var pitch: Binding<Int> {
-        Binding(get: { playback.tuning.pitchSemitones }, set: { value in
-            var tuning = playback.tuning
-            tuning.pitchSemitones = value
-            playback.updateTuning(tuning)
-        })
-    }
-
     @ViewBuilder
     private var audioSections: some View {
         Section("基础调音") {
-            SettingsSliderRow(title: "播放倍速", valueText: String(format: "%.1fx", speed.wrappedValue), value: speed, range: 0.5...2.0, step: 0.1)
-            Stepper(value: pitch, in: -6...6) {
-                LabeledContent("升降调", value: pitch.wrappedValue == 0 ? "原调" : "\(pitch.wrappedValue) 半音")
-            }
-            Button("恢复默认") {
-                playback.updateTuning(PlaybackTuning())
-            }
-            .disabled(playback.tuning.isDefault)
+            SettingsNavigationRow(title: "倍速与升降调", value: playback.tuning.badgeText ?? "默认", destination: .audioTuning)
         }
         Section("高级音效") {
             SettingsUnavailableRow(title: "音效预设")
@@ -99,15 +67,19 @@ struct SettingsMusicSections: View {
         }
     }
 
+    private var lyricsSections: some View {
+        Section("播放页歌词") {
+            SettingsNavigationRow(title: "歌词样式与排版", value: lyricPreferences.style.title, destination: .lyricEditor)
+            LabeledContent("字号", value: "\(Int(lyricPreferences.fontSize)) pt")
+            LabeledContent("对齐方式", value: lyricPreferences.alignment.title)
+        }
+    }
+
     @ViewBuilder
     private var downloadSections: some View {
         Section("下载配置") {
             LabeledContent("下载目录", value: "应用内存储")
-            Picker("默认下载音质", selection: $downloadQuality) {
-                ForEach(AudioQualityOption.allCases) { option in
-                    Text(option.title).tag(option)
-                }
-            }
+            SettingsNavigationRow(title: "默认下载音质", value: downloadQuality.title, destination: .downloadQuality)
             SettingsUnavailableRow(title: "文件命名规则")
         }
         Section {

@@ -2,28 +2,19 @@ import SwiftUI
 
 struct SettingsDetailView: View {
     let category: SettingsCategory
+    let subpage: SettingsSubpage?
     let library: LibraryCatalog
-    let showHeading: Bool
 
     @Environment(\.dockScrollMargin) private var dockScrollMargin
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if showHeading {
-                HStack(spacing: 12) {
-                    PisaIcon(category.symbol, size: 27)
-                        .foregroundStyle(category.tint)
-                        .frame(width: 46, height: 46)
-                        .background(category.tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 13))
-                    Text(category.title)
-                        .font(.title2.bold())
-                        .accessibilityIdentifier("settings.detail.title")
+        Form {
+            if let subpage {
+                SettingsNestedSections(page: subpage)
+            } else {
+                Section {
+                    overview
                 }
-                .padding(.horizontal, 24)
-                .padding(.vertical, 14)
-            }
-
-            Form {
                 switch category {
                 case .playback, .audio, .lyrics, .download:
                     SettingsMusicSections(category: category)
@@ -33,12 +24,62 @@ struct SettingsDetailView: View {
                     SettingsUtilitySections(category: category, library: library)
                 }
             }
-            .formStyle(.grouped)
-            .scrollContentBackground(.hidden)
-            .contentMargins(.bottom, dockScrollMargin, for: .scrollContent)
-            .scrollEdgeEffectStyle(.soft, for: .bottom)
-            .tint(PisaTheme.brand)
         }
+        .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
+        .contentMargins(.bottom, dockScrollMargin, for: .scrollContent)
+        .scrollEdgeEffectStyle(.soft, for: .bottom)
+        .tint(PisaTheme.brand)
+    }
+
+    private var overview: some View {
+        HStack(alignment: .top, spacing: 15) {
+            PisaIcon(category.symbol, size: 31)
+                .foregroundStyle(category.tint)
+                .frame(width: 54, height: 54)
+                .background(category.tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 16))
+            VStack(alignment: .leading, spacing: 6) {
+                Text(category.title)
+                    .font(.title2.weight(.bold))
+                Text(category.overview)
+                    .font(.subheadline)
+                    .foregroundStyle(PisaTheme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 10)
+    }
+}
+
+/// 二级设置统一从右侧栈打开，原分类页保留选择状态。
+struct SettingsNavigationRow: View {
+    let title: String
+    let value: String
+    let destination: SettingsSubpage
+
+    @Environment(\.openSettingsDetail) private var openDetail
+
+    var body: some View {
+        Button { openDetail(destination) } label: {
+            HStack(spacing: 8) {
+                Text(title)
+                    .foregroundStyle(PisaTheme.text)
+                Spacer(minLength: 4)
+                if !value.isEmpty {
+                    Text(value)
+                        .foregroundStyle(PisaTheme.secondary)
+                        .lineLimit(1)
+                }
+                PisaIcon("chevron.right", size: 15)
+                    .foregroundStyle(PisaTheme.tertiary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityValue(value)
+        .accessibilityIdentifier("settings.detail.link.\(destination.title)")
     }
 }
 
