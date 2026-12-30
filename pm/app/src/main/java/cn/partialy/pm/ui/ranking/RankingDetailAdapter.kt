@@ -4,6 +4,7 @@ import android.animation.ValueAnimator
 import android.graphics.Color
 import android.view.LayoutInflater
 import android.view.ViewGroup
+import java.lang.ref.WeakReference
 import androidx.core.graphics.ColorUtils
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
@@ -20,6 +21,7 @@ import cn.partialy.pm.ui.widget.SongListItemBinder
 import cn.partialy.pm.ui.widget.SongListItemOptions
 import cn.partialy.pm.ui.widget.SongListPlaybackState
 import cn.partialy.pm.ui.widget.SongListPlaybackStateTarget
+import cn.partialy.pm.ui.widget.coverflow.PmCoverFlowBannerView
 import cn.partialy.pm.ui.widget.coverflow.PmCoverFlowConfig
 import cn.partialy.pm.ui.widget.coverflow.PmCoverFlowIndicatorStyle
 import cn.partialy.pm.ui.widget.coverflow.PmCoverFlowItem
@@ -73,14 +75,33 @@ class RankingDetailAdapter(
 
     private var heroState = RankingHeroState()
     private var tracks: List<RankingTrackItem> = emptyList()
+    private var cachedSongs: List<SongInfo> = emptyList()
     private var footerState = RankingFooterState.HIDDEN
     private var footerTotalCount = 0
     private var playbackState = SongListPlaybackState()
     private var highlightedSongKey: String? = null
     private var highlightToken: Int = 0
+    private var heroBannerRef: WeakReference<PmCoverFlowBannerView>? = null
+    private var heroAutoScrollAllowed: Boolean = true
 
     val currentSongs: List<SongInfo>
-        get() = tracks.map { it.song }
+        get() = cachedSongs
+
+    val hasSongs: Boolean
+        get() = tracks.isNotEmpty()
+
+    fun setHeroBannerAutoScrollAllowed(allowed: Boolean) {
+        if (heroAutoScrollAllowed == allowed) return
+        heroAutoScrollAllowed = allowed
+        heroBannerRef?.get()?.let { banner ->
+            if (allowed) banner.resumeAutoScroll() else banner.pauseAutoScroll()
+        }
+    }
+
+    fun releaseHeroBanner() {
+        heroBannerRef?.get()?.release()
+        heroBannerRef = null
+    }
 
     fun updateHero(next: RankingHeroState) {
         if (heroState == next) return
@@ -96,8 +117,12 @@ class RankingDetailAdapter(
         nextFooterState: RankingFooterState,
         totalCount: Int,
     ) {
+        if (tracks == nextTracks && footerState == nextFooterState && footerTotalCount == totalCount) {
+            return
+        }
         val oldTailCount = tracks.size + if (footerState == RankingFooterState.HIDDEN) 0 else 1
         tracks = nextTracks
+        cachedSongs = nextTracks.map { it.song }
         footerState = nextFooterState
         footerTotalCount = totalCount
         val newTailCount = tracks.size + if (footerState == RankingFooterState.HIDDEN) 0 else 1
@@ -199,6 +224,13 @@ class RankingDetailAdapter(
         }
     }
 
+    override fun onViewAttachedToWindow(holder: RecyclerView.ViewHolder) {
+        super.onViewAttachedToWindow(holder)
+        if (holder is HeroVH) {
+            holder.syncAutoScroll(heroAutoScrollAllowed)
+        }
+    }
+
     override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
         when (holder) {
             is HeroVH -> holder.onRecycled()
@@ -217,6 +249,7 @@ class RankingDetailAdapter(
         private var currentBannerTracks: List<RankingTrackItem> = emptyList()
 
         init {
+            heroBannerRef = WeakReference(binding.heroCoverFlow)
             binding.heroCoverFlow.onActiveIndexChanged = { index, _, _ ->
                 updateActiveTrackCaption(index)
             }
@@ -264,6 +297,12 @@ class RankingDetailAdapter(
                 heroCoverFlow.setItems(state.bannerItems, resetPosition = shouldReset)
             }
             updateActiveTrackCaption(heroCoverFlow.getCurrentIndex())
+            syncAutoScroll(heroAutoScrollAllowed)
+        }
+
+        fun syncAutoScroll(allowed: Boolean) {
+            if (allowed) binding.heroCoverFlow.resumeAutoScroll()
+            else binding.heroCoverFlow.pauseAutoScroll()
         }
 
         private fun updateActiveTrackCaption(index: Int) = with(binding) {

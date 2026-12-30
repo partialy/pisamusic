@@ -4,7 +4,9 @@
     android:id="@+id/rankingArtistRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/mine_refreshed_canvas_bg">
+    android:background="@color/mine_refreshed_canvas_bg"
+    android:clickable="true"
+    android:focusable="true">
 
     <!-- 底层内容容器：供 PmFeatheredGlassView 模糊采样 -->
     <FrameLayout

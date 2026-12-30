@@ -4,6 +4,7 @@ import android.animation.ValueAnimator
 import android.graphics.Color
 import android.view.LayoutInflater
 import android.view.ViewGroup
+import java.lang.ref.WeakReference
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.isVisible
@@ -13,6 +14,7 @@ import cn.partialy.pm.R
 import cn.partialy.pm.databinding.ItemRankingArtistSheetRowBinding
 import cn.partialy.pm.databinding.ItemRankingWyArtistHeroBinding
 import cn.partialy.pm.model.ranking.RankingArtistItem
+import cn.partialy.pm.ui.widget.coverflow.PmCoverFlowBannerView
 import cn.partialy.pm.ui.widget.coverflow.PmCoverFlowConfig
 import cn.partialy.pm.ui.widget.coverflow.PmCoverFlowIndicatorStyle
 import cn.partialy.pm.ui.widget.coverflow.PmCoverFlowItem
@@ -42,9 +44,24 @@ class RankingWyArtistAdapter(
     private var artists: List<RankingArtistItem> = emptyList()
     private var highlightedArtistId: String? = null
     private var highlightToken: Int = 0
+    private var heroBannerRef: WeakReference<PmCoverFlowBannerView>? = null
+    private var heroAutoScrollAllowed: Boolean = true
 
     val currentArtists: List<RankingArtistItem>
         get() = artists
+
+    fun setHeroBannerAutoScrollAllowed(allowed: Boolean) {
+        if (heroAutoScrollAllowed == allowed) return
+        heroAutoScrollAllowed = allowed
+        heroBannerRef?.get()?.let { banner ->
+            if (allowed) banner.resumeAutoScroll() else banner.pauseAutoScroll()
+        }
+    }
+
+    fun releaseHeroBanner() {
+        heroBannerRef?.get()?.release()
+        heroBannerRef = null
+    }
 
     fun updateHero(next: RankingWyArtistHeroState) {
         if (heroState == next) return
@@ -56,6 +73,7 @@ class RankingWyArtistAdapter(
      * 仅更新歌手列表区间，避免重绑 position 0 的 CoverFlow 造成滚动进度重置或闪烁。
      */
     fun submitArtists(nextArtists: List<RankingArtistItem>) {
+        if (artists == nextArtists) return
         val oldCount = artists.size
         artists = nextArtists
         val newCount = artists.size
@@ -120,6 +138,13 @@ class RankingWyArtistAdapter(
         }
     }
 
+    override fun onViewAttachedToWindow(holder: RecyclerView.ViewHolder) {
+        super.onViewAttachedToWindow(holder)
+        if (holder is HeroVH) {
+            holder.syncAutoScroll(heroAutoScrollAllowed)
+        }
+    }
+
     override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
         when (holder) {
             is HeroVH -> holder.onRecycled()
@@ -137,6 +162,7 @@ class RankingWyArtistAdapter(
         private var currentBannerArtists: List<RankingArtistItem> = emptyList()
 
         init {
+            heroBannerRef = WeakReference(binding.artistHeroCoverFlow)
             binding.artistHeroCoverFlow.setConfig(
                 PmCoverFlowConfig(
                     shape = PmCoverFlowShape.SQUARE,
@@ -179,6 +205,12 @@ class RankingWyArtistAdapter(
                 artistHeroCoverFlow.setItems(state.bannerItems, resetPosition = shouldReset)
             }
             updateActiveArtistCaption(artistHeroCoverFlow.getCurrentIndex())
+            syncAutoScroll(heroAutoScrollAllowed)
+        }
+
+        fun syncAutoScroll(allowed: Boolean) {
+            if (allowed) binding.artistHeroCoverFlow.resumeAutoScroll()
+            else binding.artistHeroCoverFlow.pauseAutoScroll()
         }
 
         private fun updateActiveArtistCaption(index: Int) = with(binding) {
