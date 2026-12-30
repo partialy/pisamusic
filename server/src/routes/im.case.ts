@@ -17,7 +17,25 @@ test("IM HTTP：鉴权隔离、no-store、防伪造字段、双端收发审计�
   const { getUserJwtSecret } = await import("../middleware/requireUserJwt.js");
   const { getAdminJwtSecret, requireAdminJwt } = await import("../middleware/requireAdminJwt.js");
   const { encryptionMiddleware, setPlaintextPaths } = await import("../middleware/encryption.js");
-  const { encrypt, decrypt, randomFullKey } = await import("../crypto/aesGcm.js");
+  const { randomFullKey } = await import("../crypto/aesGcm.js");
+  const {
+    buildV2RequestAad,
+    buildV2ResponseAad,
+    computeV2Signature,
+    DEFAULT_DEV_ANDROID_PEPPER_HEX,
+    DEFAULT_LOCAL_DEBUG_CERT_SHA256,
+    decryptV2,
+    deriveAndroidMasterKey,
+    EMPTY_SHA256_HEX,
+    encryptV2,
+    extractRawPathAndQuery,
+    sha256Hex,
+  } = await import("../crypto/encryptionV2.js");
+  const masterKey = deriveAndroidMasterKey(
+    DEFAULT_DEV_ANDROID_PEPPER_HEX,
+    DEFAULT_LOCAL_DEBUG_CERT_SHA256,
+    "cn.partialy.pm.debug",
+  );
   const { imRouter } = await import("./im.js");
   const { adminImRouter } = await import("./adminIm.js");
 
@@ -39,31 +57,52 @@ test("IM HTTP：鉴权隔离、no-store、防伪造字段、双端收发审计�
     url: string,
     options: { auth?: string; method?: string; body?: unknown; expected?: number } = {},
   ) {
+    const method = (options.method ?? "GET").toUpperCase();
     const encryptionKey = randomFullKey();
+    const ts = String(Date.now());
+    const nonce = randomUUID().replace(/-/g, "");
+    const { encodedPath, sortedEncodedQuery } = extractRawPathAndQuery(url);
+    const encData =
+      options.body === undefined
+        ? ""
+        : encryptV2(
+            masterKey,
+            encryptionKey,
+            JSON.stringify({ ts: Number(ts), nonce, p: options.body }),
+            buildV2RequestAad({ method, encodedPath, ts, nonce, platform: "android" }),
+          );
+    const sign = computeV2Signature(masterKey, {
+      method,
+      encodedPath,
+      sortedEncodedQuery,
+      bodyHashHex: encData ? sha256Hex(encData) : EMPTY_SHA256_HEX,
+      ts,
+      nonce,
+      platform: "android",
+      fullKeyHex: encryptionKey,
+    });
     const headers: Record<string, string> = {
       "x-pm-random": encryptionKey,
-      "x-pm-enc-ver": "1",
+      "x-pm-enc-ver": "2",
+      "x-pm-enc-platform": "android",
+      "x-pm-ts": ts,
+      "x-pm-nonce": nonce,
+      "x-pm-sign": sign,
     };
     if (options.auth) headers.Authorization = `Bearer ${options.auth}`;
     if (options.body !== undefined) headers["content-type"] = "application/json";
 
     const response = await fetch(origin + url, {
-      method: options.method ?? "GET",
+      method,
       headers,
-      body:
-        options.body === undefined
-          ? undefined
-          : JSON.stringify({
-              isEnc: true,
-              encData: encrypt(
-                encryptionKey,
-                JSON.stringify({ ts: Date.now(), nonce: randomUUID(), p: options.body }),
-              ),
-            }),
+      body: options.body === undefined ? undefined : JSON.stringify({ isEnc: true, encData }),
     });
     const envelope = (await response.json()) as { encData: string; isEnc: boolean };
     assert.equal(envelope.isEnc, true);
-    const decoded = JSON.parse(decrypt(response.headers.get("x-pm-random")!, envelope.encData));
+    const respKey = response.headers.get("x-pm-random")!;
+    const decoded = JSON.parse(
+      decryptV2(masterKey, respKey, envelope.encData, buildV2ResponseAad(respKey, "android")),
+    );
     assert.equal(response.status, options.expected ?? 200, `${url} ${JSON.stringify(decoded)}`);
     return { response, body: decoded };
   }

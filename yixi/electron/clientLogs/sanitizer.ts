@@ -9,7 +9,7 @@ export const REDACTED = "[REDACTED]";
 export const REDACTED_EMAIL = "[REDACTED_EMAIL]";
 
 const ALWAYS_SENSITIVE_KEY_RE =
-  /^(?:authorization|proxyauthorization|cookie|setcookie|musicu|musica|nmtid|xpmdevicetoken|devicetoken|accesstoken|refreshtoken|idtoken|authtoken|token|password|passwd|pwd|passwordhash|secret|clientsecret|privatekey|apikey|accesskey|credential|credentials|csrf|csrftoken|encdata|signature|sign|xpmrandom|dfid)$/i;
+  /^(?:authorization|proxyauthorization|cookie|setcookie|musicu|musica|nmtid|xpmdevicetoken|devicetoken|accesstoken|refreshtoken|idtoken|authtoken|token|password|passwd|pwd|passwordhash|secret|clientsecret|privatekey|apikey|accesskey|credential|credentials|csrf|csrftoken|encdata|signature|sign|xpmsign|xpmnonce|xpmrandom|dfid)$/i;
 
 const SENSITIVE_KEY_SUFFIX_RE =
   /(?:password|passwd|secret|privatekey|apikey|accesskey|authtoken|accesstoken|refreshtoken|devicetoken|cookie|credential|signature)$/i;

@@ -231,13 +231,13 @@ interface SystemApiService {
         @Header("Authorization") authorization: String?,
     ): cn.partialy.pm.model.UserPermissionsResponse
 
-    @POST("api/config/startup")
+    @POST("api/config/v2/startup")
     suspend fun androidStartup(
         @Header("Authorization") authorization: String?,
         @Body body: AndroidStartupRequest,
     ): AndroidStartupResponse
 
-    @GET("api/config/check-update")
+    @GET("api/config/v2/check-update")
     suspend fun getCheckUpdate(): CheckUpdateResponse
 
     @GET

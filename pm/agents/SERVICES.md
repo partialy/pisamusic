@@ -46,11 +46,11 @@
 
 - 原生反馈页请求 `/api/feedback/uploads` 和提交 `/api/feedback/v3` 时复用 `SystemEncryptionInterceptor`，并显式附加账号 `Authorization`。上传图片到对象存储时使用独立客户端并禁用重定向。
 
-- `SystemEncryptionInterceptor` 只用于 App 自有后端请求（`SystemApiService` 与原生反馈的凭证、提交请求），不得用于第三方音乐接口或文件资源直传。
-- 系统服务端请求会写入 `x-pm-random` / `x-pm-enc-ver`，把 JSON body 加密为 `{isEnc, encData}`，并解密加密响应。
-- `NetworkModule` 的所有 HTTP 日志统一由 `createHttpLogger` 创建：Release 为 NONE，Debug 仅用于调试且必须隐藏 Authorization、x-pm-device-token、x-pm-random、Cookie、Set-Cookie，禁止在日志中同时输出系统密文及其解密随机头。
-- 服务端 AES-GCM、明文路径、时间戳校验和 nonce 防重放逻辑位于 `../server/src/middleware/encryption.ts`。
-- `GatewaySignInterceptor` 只签名匹配 `GatewaySignRuntime` 的第三方网关请求。
+- `SystemEncryptionInterceptor` 只用于 App 自有后端请求（`SystemApiService`、H5 代理、原生反馈与投稿提交链路），不得用于第三方音乐接口或文件资源直传。
+- 系统服务端请求统一升级为 **V2 协议**（`x-pm-enc-ver: 2`、`x-pm-enc-platform: android`、`x-pm-random`、`x-pm-ts`、`x-pm-nonce`、`x-pm-sign`），全部 SHA-256 / HMAC-SHA256 / AES-128-GCM（含 AAD）加解密与签名下沉至纯 C++17 NDK 动态库 `pm/app/src/main/cpp/`（`libpm_crypto.so`，仅导出 `JNI_OnLoad`，通过 `NativeCryptoBridge` 动态注册）；主密钥由分段混淆 Pepper 与 Native 直接读取的 APK 签名证书 SHA-256 + 包名混合派生，并经 `x-pm-server-time` 响应头自动校准本地时钟偏移。Release 变体通过 `app/src/release/res/xml/network_security_config.xml` 保持仅信任系统 CA（禁用户自有 CA）且自家 `partialy.cn` 域名禁止明文降级。
+- `NetworkModule` 的所有 HTTP 日志统一由 `createHttpLogger` 创建：Release 为 NONE，Debug 仅用于调试且必须隐藏 Authorization、x-pm-device-token、x-pm-random、x-pm-sign、x-pm-nonce、Cookie、Set-Cookie，禁止在日志中同时输出系统密文及其解密随机头。
+- 服务端 V2 加解密、明文路径、时间戳校验、先验签后写 nonce 防重放及 V1 受控兼容逻辑位于 `../server/src/crypto/encryptionV2.ts` 与 `../server/src/middleware/encryption.ts`。
+- `GatewaySignInterceptor`、`GatewaySigner` 与 `CookieRequest` 的第三方网关 SHA-256 / HMAC-SHA256 计算及默认兜底密钥均已下沉至 `libpm_crypto.so`（`NativeCryptoBridge.signGateway` / `sha256Base64`），Kotlin 层不再保留明文默认密钥。
 - KG / WY / KW 第三方源 API 不使用系统 AES-GCM 客户端，但可能使用网关签名。
 
 ## 启动本地模式补充

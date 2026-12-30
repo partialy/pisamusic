@@ -1,4 +1,5 @@
-import { createHash, createHmac, randomUUID } from "node:crypto";
+import { randomNonce } from "./encryption";
+import { loadNativeDesktopCrypto } from "./nativeCryptoBridge";
 import type { GatewaySignConfig } from "./types";
 
 const RESERVED_QUERY_KEYS = new Set(["s", "t", "n", "enc"]);
@@ -8,19 +9,20 @@ export function signGatewayUrl(method: string, rawUrl: string, body: string | Bu
   url.searchParams.delete("res-dec");
 
   const timestamp = Date.now().toString();
-  const nonce = randomUUID().replace(/-/g, "");
+  const nonce = randomNonce();
   const bodyBytes = typeof body === "string" ? Buffer.from(body, "utf8") : body;
-  const canonical = [
-    "v2",
+  const native = loadNativeDesktopCrypto();
+  const bodyHashB64 = bodyBytes.length === 0 ? "" : native.nativeSha256Base64(bodyBytes);
+  const signature = native.nativeSignGateway(
     method.toUpperCase(),
     url.pathname,
     canonicalQuery(url),
-    sha256Base64(bodyBytes),
+    bodyHashB64,
     timestamp,
     nonce,
-    config.as,
-  ].join("\n");
-  const signature = createHmac("sha256", config.secret).update(canonical, "utf8").digest("base64");
+    config.as ?? "",
+    config.secret ?? "",
+  );
 
   return {
     url: url.toString(),
@@ -47,11 +49,6 @@ function canonicalQuery(url: URL) {
       values.sort().map((value) => `${javaUrlEncode(key)}=${javaUrlEncode(value)}`)
     )
     .join("&");
-}
-
-function sha256Base64(bytes: Buffer) {
-  if (bytes.length === 0) return "";
-  return createHash("sha256").update(bytes).digest("base64");
 }
 
 function javaUrlEncode(value: string) {

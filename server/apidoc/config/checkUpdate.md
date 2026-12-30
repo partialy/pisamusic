@@ -1,11 +1,13 @@
-# 检查 Android 更新 (兼容旧版)
+# 检查 Android 更新
 
-获取 Android 端最新的版本更新配置。此接口为 Android 客户端旧版更新检查接口（保持旧结构兼容）。
+> **V2 升级说明**：当前及后续版本统一使用 `GET /api/config/v2/check-update`（仅允许 `x-pm-enc-ver: 2`，无 V1 兼容）。旧路径 `GET /api/config/check-update` 仅在 3.8 旧版更新检查维护期保留兼容。
+
+获取 Android 端最新的版本更新配置。
 
 - **请求方法**：`GET`
-- **请求路径**：`/api/config/check-update`
+- **请求路径**：`/api/config/v2/check-update`（旧版维护期：`/api/config/check-update`）
 - **需要鉴权**：否
-- **加密模式**：明文返回
+- **加密模式**：端到端加密 V2（旧路径保留 V1 兼容）
 
 ---
 

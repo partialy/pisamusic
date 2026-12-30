@@ -32,12 +32,16 @@ import {
   getPublicReleaseHistoryPage,
 } from "../services/releaseHistoryService";
 import {
+  LEGACY_UPDATE_ONLY_ENDPOINTS,
   StartupServiceBlockedError,
   StartupValidationError,
   executeAndroidStartup,
+  executeAndroidStartupLegacyUpdateOnly,
   executeDesktopStartup,
+  executeDesktopStartupLegacyUpdateOnly,
   type ExecuteStartupInput,
 } from "../services/startupService";
+import { isAllowLegacyV1All } from "../crypto/encryptionV2";
 import { parseSidebarMenuSchemaVersion, readPublicSidebarMenu } from "../services/sidebarMenuService";
 import { readPublicDiscoverNativeLayout } from "../services/discoverNativeService";
 import { isDiscoverBusinessH5Url, readH5NavConfig, verifyH5PreviewToken } from "../services/businessPagesService";
@@ -89,7 +93,16 @@ function toAbsoluteUrl(url: string, req: Request): string {
   return baseUrl ? `${baseUrl}${url}` : url;
 }
 
-configRouter.get("/bootstrap", async (req, res) => {
+function requireEncV2(res: import("express").Response): boolean {
+  if (res.locals.encVersion === 2) return true;
+  res.status(401).json({
+    ...fail("客户端安全协议版本过低，请更新到最新版本", 401),
+    errorKey: "ENCRYPTION_UPGRADE_REQUIRED",
+  });
+  return false;
+}
+
+async function sendFullBootstrap(req: Request, res: import("express").Response): Promise<void> {
   try {
     const { cfg, state } = (await blockedResponse());
     if (state.blocked) {
@@ -117,6 +130,77 @@ configRouter.get("/bootstrap", async (req, res) => {
     const message = e instanceof Error ? e.message : "读取配置失败";
     res.status(500).json(fail(message, 500));
   }
+}
+
+async function sendCheckUpdate(req: Request, res: import("express").Response): Promise<void> {
+  try {
+    const { cfg, state } = (await blockedResponse());
+    if (state.blocked) {
+      res.json(fail(state.reason, -233));
+      return;
+    }
+    const decorated = await decorateAppUpdateWithBackupProxy(cfg.update, (url) => toAbsoluteUrl(url, req));
+    res.json(ok(decorated));
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "读取配置失败";
+    res.status(500).json(fail(message, 500));
+  }
+}
+
+configRouter.get("/v2/bootstrap", async (req, res) => {
+  if (!requireEncV2(res)) return;
+  await sendFullBootstrap(req, res);
+});
+
+configRouter.post("/v2/startup", async (req, res) => {
+  if (!requireEncV2(res)) return;
+  await handleStartupRequest(req, res, executeAndroidStartup);
+});
+
+configRouter.post("/v2/desktop-startup", async (req, res) => {
+  if (!requireEncV2(res)) return;
+  await handleStartupRequest(req, res, executeDesktopStartup);
+});
+
+configRouter.get("/v2/check-update", async (req, res) => {
+  if (!requireEncV2(res)) return;
+  await sendCheckUpdate(req, res);
+});
+
+configRouter.get("/bootstrap", async (req, res) => {
+  const allowLegacyV1Full = res.locals.encVersion === 1 && isAllowLegacyV1All();
+  if (res.locals.encVersion !== 2 && !allowLegacyV1Full) {
+    try {
+      const { cfg, state } = (await blockedResponse());
+      if (state.blocked) {
+        res.json(fail(state.reason, -233));
+        return;
+      }
+      // 强制防泄露：无论 /api/config/bootstrap 是否仍残留在存量数据库明文白名单中，
+      // 非 V2 请求仅返回不可解析占位端点与桌面端更新配置（保留 3.8 手动检查更新与备用源）。
+      const desktopUpdater = await decorateDesktopUpdaterConfigWithBackupProxy(
+        cfg.bootstrap.updater?.desktop,
+        (url) => toAbsoluteUrl(url, req),
+      );
+      res.json(
+        ok({
+          version: "legacy-update-only",
+          updatedAt: Date.now(),
+          endpoints: { ...LEGACY_UPDATE_ONLY_ENDPOINTS },
+          musicService: { enabledSources: [] },
+          gatewaySign: { secret: "", as: "" },
+          ...(desktopUpdater ? { updater: { desktop: desktopUpdater } } : {}),
+          userPermissions: { downloadEnabled: false },
+        }),
+      );
+      return;
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "读取配置失败";
+      res.status(500).json(fail(message, 500));
+      return;
+    }
+  }
+  await sendFullBootstrap(req, res);
 });
 
 configRouter.get("/user-permissions", async (req, res) => {
@@ -170,26 +254,23 @@ async function handleStartupRequest(
 }
 
 configRouter.post("/startup", async (req, res) => {
-  await handleStartupRequest(req, res, executeAndroidStartup);
+  const executor =
+    res.locals.encVersion === 1 && !isAllowLegacyV1All()
+      ? executeAndroidStartupLegacyUpdateOnly
+      : executeAndroidStartup;
+  await handleStartupRequest(req, res, executor);
 });
 
 configRouter.post("/desktop-startup", async (req, res) => {
-  await handleStartupRequest(req, res, executeDesktopStartup);
+  const executor =
+    res.locals.encVersion === 1 && !isAllowLegacyV1All()
+      ? executeDesktopStartupLegacyUpdateOnly
+      : executeDesktopStartup;
+  await handleStartupRequest(req, res, executor);
 });
 
 configRouter.get("/check-update", async (req, res) => {
-  try {
-    const { cfg, state } = (await blockedResponse());
-    if (state.blocked) {
-      res.json(fail(state.reason, -233));
-      return;
-    }
-    const decorated = await decorateAppUpdateWithBackupProxy(cfg.update, (url) => toAbsoluteUrl(url, req));
-    res.json(ok(decorated));
-  } catch (e) {
-    const message = e instanceof Error ? e.message : "读取配置失败";
-    res.status(500).json(fail(message, 500));
-  }
+  await sendCheckUpdate(req, res);
 });
 
 configRouter.get("/releases", async (req, res) => {

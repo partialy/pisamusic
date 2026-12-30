@@ -48,7 +48,7 @@ import retrofit2.converter.gson.GsonConverterFactory
 @InstallIn(SingletonComponent::class)
 object NetworkModule {
     private fun createHttpLogger() = HttpLoggingInterceptor().apply {
-        listOf("Authorization", "x-pm-device-token", "x-pm-random", "Cookie", "Set-Cookie")
+        listOf("Authorization", "x-pm-device-token", "x-pm-random", "x-pm-sign", "x-pm-nonce", "Cookie", "Set-Cookie")
             .forEach { redactHeader(it) }
         level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BASIC else HttpLoggingInterceptor.Level.NONE
     }

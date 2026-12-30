@@ -1,11 +1,13 @@
 # Android 冷启动聚合配置与初始化
 
-在单次加密请求内完成停服检查、Android 设备上报、系统账号令牌静默校验与刷新、未读专属消息查询，以及 `bootstrap` / `update` / `agreement` / `announcements` 配置聚合下发。PC 桌面端请使用 [`POST /api/config/desktop-startup`](./desktopStartup.md)，原单独接口继续保留兼容历史客户端。
+> **V2 升级说明**：当前及后续版本统一使用 `POST /api/config/v2/startup`（仅允许 `x-pm-enc-ver: 2`，无 V1 兼容）。旧路径 `POST /api/config/startup` 仅在 3.8 旧版更新检查维护期保留，V1 通道下仅返回占位端点（`https://music-runtime.invalid/`）与真实 `update` 更新骨架，不返回任何敏感业务配置。
+
+在单次加密请求内完成停服检查、Android 设备上报、系统账号令牌静默校验与刷新、未读专属消息查询，以及 `bootstrap` / `update` / `agreement` / `announcements` 配置聚合下发。PC 桌面端请使用 [`POST /api/config/v2/desktop-startup`](./desktopStartup.md)，原单独接口继续保留兼容历史客户端。
 
 - **请求方法**：`POST`
-- **请求路径**：`/api/config/startup`
+- **请求路径**：`/api/config/v2/startup`（旧版维护期：`/api/config/startup`）
 - **需要鉴权**：可选 `Authorization: Bearer <UserToken>`（仅刷新已有系统账号登录态，未传或过期不阻断启动）
-- **加密模式**：端到端加密（`x-pm-random` + 信封体）
+- **加密模式**：端到端加密 V2（旧路径 V1 仅返回更新骨架）
 
 ---
 

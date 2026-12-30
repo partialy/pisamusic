@@ -86,7 +86,8 @@ export function normalizeH5ApiPath(value: unknown): string {
     invalid("接口必须为精确 /api 路径，不含查询参数、编码字符或通配符");
   }
   const denied = ["/api/admin", "/api/auth", "/api/device", "/api/setup", "/api/config/startup",
-    "/api/config/desktop-startup", "/api/config/bootstrap", "/api/config/h5-api-proxy"];
+    "/api/config/desktop-startup", "/api/config/bootstrap", "/api/config/v2/startup",
+    "/api/config/v2/desktop-startup", "/api/config/v2/bootstrap", "/api/config/h5-api-proxy"];
   const lower = value.toLowerCase();
   if (denied.some(path => lower === path || lower.startsWith(path + "/"))) invalid("该接口不可向 H5 开放");
   return value;

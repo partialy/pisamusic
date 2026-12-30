@@ -24,6 +24,24 @@ android {
         versionName = "3.8.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        val encV2PepperHex = System.getenv("PM_ENC_V2_PEPPER_HEX")?.trim().orEmpty()
+        externalNativeBuild {
+            cmake {
+                if (encV2PepperHex.isNotEmpty()) {
+                    arguments("-DPM_ENC_V2_PEPPER_HEX=$encV2PepperHex")
+                }
+            }
+        }
+    }
+
+    ndkVersion = "27.1.12297006"
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
 
     val releaseStoreFilePath = System.getenv("PM_RELEASE_STORE_FILE")?.trim().orEmpty()
@@ -55,6 +73,9 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             buildConfigField("String", "SYSTEM_SERVICE_BASE_URL", "\"https://pm.hs.partialy.cn/\"")
+            ndk {
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -69,6 +90,9 @@ android {
             isJniDebuggable = false
             isPseudoLocalesEnabled = false
             buildConfigField("String", "SYSTEM_SERVICE_BASE_URL", "\"http://192.168.9.100:53380/\"")
+            ndk {
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+            }
         }
     }
     compileOptions {

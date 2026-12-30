@@ -1,18 +1,20 @@
 package cn.partialy.pm.network.gateway
 
+import cn.partialy.pm.network.crypto.NativeCryptoBridge
+import cn.partialy.pm.network.crypto.SystemCryptoEngine
 import java.nio.charset.StandardCharsets
-import java.security.MessageDigest
-import java.util.Base64
-import javax.crypto.Mac
-import javax.crypto.spec.SecretKeySpec
 import okhttp3.HttpUrl
 import okhttp3.RequestBody
-import okio.HashingSink
-import okio.blackholeSink
-import okio.buffer
+import okio.Buffer
 
+/**
+ * 第三方网关签名参数规范化与原生桥接：
+ * 所有 SHA-256 与 HMAC-SHA256 计算及默认兜底密钥均已下沉至 libpm_crypto.so。
+ */
 internal object GatewaySigner {
     private val reservedQueryKeys = setOf("s", "t", "n", "enc")
+
+    internal var cryptoEngineProvider: () -> SystemCryptoEngine = { NativeCryptoBridge }
 
     fun buildSignature(
         method: String,
@@ -40,23 +42,16 @@ internal object GatewaySigner {
         nonce: String,
         asValue: String,
         secret: String,
-    ): String {
-        val canonical = listOf(
-            "v2",
-            method.uppercase(),
-            url.encodedPath,
-            canonicalQuery(url),
-            bodySha256Base64,
-            timestamp,
-            nonce,
-            asValue,
-        ).joinToString("\n")
-        val mac = Mac.getInstance("HmacSHA256")
-        mac.init(SecretKeySpec(secret.toByteArray(StandardCharsets.UTF_8), "HmacSHA256"))
-        return Base64.getEncoder().encodeToString(
-            mac.doFinal(canonical.toByteArray(StandardCharsets.UTF_8)),
-        )
-    }
+    ): String = cryptoEngineProvider().signGateway(
+        method = method.uppercase(),
+        encodedPath = url.encodedPath,
+        canonicalQuery = canonicalQuery(url),
+        bodySha256B64 = bodySha256Base64,
+        timestamp = timestamp,
+        nonce = nonce,
+        asValue = asValue,
+        secret = secret,
+    )
 
     fun buildCanonicalString(
         method: String,
@@ -79,12 +74,9 @@ internal object GatewaySigner {
     fun sha256Base64(body: RequestBody): String {
         val length = body.contentLength()
         if (length == 0L) return ""
-        val hashingSink = HashingSink.sha256(blackholeSink())
-        val buffered = hashingSink.buffer()
-        body.writeTo(buffered)
-        buffered.flush()
-        val digest = hashingSink.hash.toByteArray()
-        return if (digest.isEmpty()) "" else Base64.getEncoder().encodeToString(digest)
+        val buffer = Buffer()
+        body.writeTo(buffer)
+        return sha256Base64(buffer.readByteArray())
     }
 
     fun canonicalQuery(url: HttpUrl): String {
@@ -106,8 +98,7 @@ internal object GatewaySigner {
 
     fun sha256Base64(bytes: ByteArray): String {
         if (bytes.isEmpty()) return ""
-        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
-        return Base64.getEncoder().encodeToString(digest)
+        return cryptoEngineProvider().sha256Base64(bytes)
     }
 
     private fun javaUrlEncode(value: String): String {
