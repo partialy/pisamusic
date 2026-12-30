@@ -1680,6 +1680,45 @@ type ElectronIpcApi = {
   fmGetQqSimilar: (
     seedSong: import("./song").Song,
   ) => Promise<import("./fm").QqSimilarBundleDto>;
+  rankingGetHub: (
+    source: import("./ranking").RankingSource,
+    forceRefresh?: boolean,
+  ) => Promise<import("./ranking").RankingHubData>;
+  rankingGetDetail: (payload: {
+    source: import("./ranking").RankingSource;
+    id: string;
+    secondaryId?: number;
+    page?: number;
+    pageSize?: number;
+    updateText?: string;
+    updateCycleSec?: number;
+    isHistoricalVol?: boolean;
+    forceRefresh?: boolean;
+  }) => Promise<import("./ranking").RankingDetailPage>;
+  rankingGetKgVols: (payload: {
+    rankId: string;
+    rankCid?: number;
+    forceRefresh?: boolean;
+  }) => Promise<import("./ranking").RankingVolOption[]>;
+  rankingGetKgNewSongs: (payload: {
+    tab: import("./ranking").KgNewSongTab;
+    page?: number;
+    pageSize?: number;
+    forceRefresh?: boolean;
+  }) => Promise<import("./ranking").RankingTrackItem[]>;
+  rankingGetWyNewSongs: (payload?: {
+    type?: import("./ranking").WyNewSongArea;
+    forceRefresh?: boolean;
+  }) => Promise<import("./ranking").RankingTrackItem[]>;
+  rankingGetWyArtists: (
+    forceRefresh?: boolean,
+  ) => Promise<import("./ranking").RankingArtistItem[]>;
+  rankingGetWyNewAlbums: (
+    forceRefresh?: boolean,
+  ) => Promise<import("./ranking").RankingNewAlbumItem[]>;
+  rankingGetWyNewAlbumsCatalog: (
+    forceRefresh?: boolean,
+  ) => Promise<import("./ranking").RankingWyNewAlbumsData>;
 };
 
 declare global {

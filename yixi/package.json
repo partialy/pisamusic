@@ -55,7 +55,8 @@
     "test:artist": "vitest run --config tests/vitest/vitest.artist.config.ts",
     "test:action": "vitest run --config tests/vitest/vitest.action.config.ts",
     "test:lan-link": "vitest run --config tests/vitest/vitest.lan-link.config.ts",
-    "test:fm": "vitest run --config tests/vitest/vitest.fm.config.ts"
+    "test:fm": "vitest run --config tests/vitest/vitest.fm.config.ts",
+    "test:ranking": "vitest run --config tests/vitest/vitest.ranking.config.ts"
   },
   "dependencies": {
     "@applemusic-like-lyrics/core": "^0.1.3",

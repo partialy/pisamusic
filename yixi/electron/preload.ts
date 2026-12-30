@@ -1089,7 +1089,42 @@ const fmApiIpc = {
     ipcRenderer.invoke("fm:qq-similar", cloneIpcPayload(seedSong)),
 };
 
+const rankingApiIpc = {
+  rankingGetHub: (source: import("../src/types/ranking").RankingSource, forceRefresh?: boolean) =>
+    ipcRenderer.invoke("ranking:hub", source, forceRefresh),
+  rankingGetDetail: (payload: {
+    source: import("../src/types/ranking").RankingSource;
+    id: string;
+    secondaryId?: number;
+    page?: number;
+    pageSize?: number;
+    updateText?: string;
+    updateCycleSec?: number;
+    isHistoricalVol?: boolean;
+    forceRefresh?: boolean;
+  }) => ipcRenderer.invoke("ranking:detail", cloneIpcPayload(payload)),
+  rankingGetKgVols: (payload: { rankId: string; rankCid?: number; forceRefresh?: boolean }) =>
+    ipcRenderer.invoke("ranking:kg-vols", cloneIpcPayload(payload)),
+  rankingGetKgNewSongs: (payload: {
+    tab: import("../src/types/ranking").KgNewSongTab;
+    page?: number;
+    pageSize?: number;
+    forceRefresh?: boolean;
+  }) => ipcRenderer.invoke("ranking:kg-new-songs", cloneIpcPayload(payload)),
+  rankingGetWyNewSongs: (payload?: {
+    type?: import("../src/types/ranking").WyNewSongArea;
+    forceRefresh?: boolean;
+  }) => ipcRenderer.invoke("ranking:wy-new-songs", cloneIpcPayload(payload ?? {})),
+  rankingGetWyArtists: (forceRefresh?: boolean) =>
+    ipcRenderer.invoke("ranking:wy-artists", Boolean(forceRefresh)),
+  rankingGetWyNewAlbums: (forceRefresh?: boolean) =>
+    ipcRenderer.invoke("ranking:wy-new-albums", Boolean(forceRefresh)),
+  rankingGetWyNewAlbumsCatalog: (forceRefresh?: boolean) =>
+    ipcRenderer.invoke("ranking:wy-new-albums-catalog", Boolean(forceRefresh)),
+};
+
 contextBridge.exposeInMainWorld("electronAPI", {
+  ...rankingApiIpc,
   ...fmApiIpc,
   ...audioMatchIpc,
   ...lyricFontIpc,

@@ -77,9 +77,14 @@ export async function executePageAction(
         await pushDesktopRoute(router, "/cloud");
       } else if (tab === "playlist_square") {
         await pushDesktopRoute(router, "/playlist");
+      } else if (tab === "ranking") {
+        await pushDesktopRoute(router, "/ranking");
       } else {
         await pushDesktopRoute(router, "/");
       }
+      return;
+    case "ranking":
+      await pushDesktopRoute(router, "/ranking");
       return;
     case "discover":
       await pushDesktopRoute(router, tab ? { path: "/discover", query: { tab } } : "/discover");

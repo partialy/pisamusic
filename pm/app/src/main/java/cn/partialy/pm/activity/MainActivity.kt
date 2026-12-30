@@ -1816,7 +1816,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
     /** 从首页功能卡进入共享音乐空间。 */
     fun openHomeCloudTab() {
         showHomeContent()
-        selectHomeTab(1, true)
+        selectHomeTab(HomeRefreshedFragment.TAB_CLOUD, true)
     }
 
     companion object {

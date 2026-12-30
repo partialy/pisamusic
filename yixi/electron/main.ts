@@ -25,6 +25,7 @@ import { setupMusicApiIpc } from "./ipc/musicIpc";
 import { setupCustomSourceIpc } from "./ipc/customSourceIpc";
 import { setupArtistIpc } from "./ipc/artistIpc";
 import { registerFmIpc } from "./ipc/fmIpc";
+import { registerRankingIpc } from "./ipc/rankingIpc";
 import { setupThirdPartyFavIpc } from "./ipc/thirdPartyFavIpc";
 import { setupPersistenceIpc } from "./ipc/persistenceIpc";
 import { setupSystemIpc } from "./ipc/systemIpc";
@@ -283,6 +284,7 @@ function setupAppIpc() {
   setupCustomSourceIpc(() => mainWindow, join(currentDir, "custom-source-worker.js"));
   setupArtistIpc();
   registerFmIpc();
+  registerRankingIpc();
   setupThirdPartyFavIpc();
   setupPersistenceIpc();
   setupUtilsIpc();

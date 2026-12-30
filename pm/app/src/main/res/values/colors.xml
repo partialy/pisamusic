@@ -563,4 +563,23 @@
     <color name="home_tablet_checkin_card_start">#FFFFFBF2</color>
     <color name="home_tablet_checkin_card_end">#FFF6FBF7</color>
     <color name="home_tablet_checkin_card_stroke">#1A0F172A</color>
+
+    <!-- 多源排行榜语义色 -->
+    <color name="ranking_card_bg">#FFFFFF</color>
+    <color name="ranking_card_stroke">#120F172A</color>
+    <color name="ranking_cover_stack_back">#180F172A</color>
+    <color name="ranking_cover_stack_mid">#2A0F172A</color>
+    <color name="ranking_rank_1">#EF4444</color>
+    <color name="ranking_rank_2">#F97316</color>
+    <color name="ranking_rank_3">#2563EB</color>
+    <color name="ranking_rank_normal">#8A93A2</color>
+    <color name="ranking_dot_blue">#3B82F6</color>
+    <color name="ranking_dot_red">#EF4444</color>
+    <color name="ranking_dot_green">#10B981</color>
+    <color name="ranking_dot_orange">#F97316</color>
+    <color name="ranking_dot_purple">#8B5CF6</color>
+    <color name="ranking_pill_bg">#F1F4F9</color>
+    <color name="ranking_pill_stroke">#100F172A</color>
+    <color name="ranking_wy_entry_bg">#F6F8FC</color>
+    <color name="ranking_wy_entry_stroke">#120F172A</color>
 </resources>

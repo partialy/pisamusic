@@ -26,8 +26,9 @@ internal object PmPageActionRouter {
                 )
             } else {
                 val tab = when (p["tab"]) {
-                    "cloud" -> 1
-                    "playlist_square" -> 2
+                    "ranking" -> 1
+                    "cloud" -> 2
+                    "playlist_square" -> 3
                     "recommend" -> 0
                     else -> null
                 }
@@ -151,23 +152,29 @@ internal object PmPageActionRouter {
         "listening_footprint" to { ctx, _ -> ListeningFootprintActivity.start(ctx.activity) },
         "lan_link" to { ctx, _ -> LanLinkActivity.start(ctx.activity) },
         "concept_vip" to { ctx, _ -> ConceptVipActivity.start(ctx.activity) },
-        "cloud_music" to { ctx, _ ->
+        "ranking" to { ctx, _ ->
             MainActivity.openNavigation(
                 ctx.activity,
                 MainNavigationRequest(destination = MainTopLevelDestination.HOME, homeTab = 1),
             )
         },
-        "playlist_square" to { ctx, _ ->
+        "cloud_music" to { ctx, _ ->
             MainActivity.openNavigation(
                 ctx.activity,
                 MainNavigationRequest(destination = MainTopLevelDestination.HOME, homeTab = 2),
+            )
+        },
+        "playlist_square" to { ctx, _ ->
+            MainActivity.openNavigation(
+                ctx.activity,
+                MainNavigationRequest(destination = MainTopLevelDestination.HOME, homeTab = 3),
             )
         },
         "playlist_explore" to { ctx, _ -> HomePlaylistExploreActivity.start(ctx.activity) },
         "recommend_playlists" to { ctx, _ ->
             MainActivity.openNavigation(
                 ctx.activity,
-                MainNavigationRequest(destination = MainTopLevelDestination.HOME, homeTab = 2),
+                MainNavigationRequest(destination = MainTopLevelDestination.HOME, homeTab = 3),
             )
         },
         "recommend_songs" to { ctx, _ ->

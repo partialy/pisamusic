@@ -24,6 +24,8 @@ export interface OperationSpec {
   readonly tier: CacheTier;
   readonly preloadable: boolean;
   readonly allowStaleOnError: boolean;
+  readonly defaultTtlMs?: number;
+  readonly defaultStaleMs?: number;
 }
 
 export const CACHE_OPERATION_SPECS = {
@@ -46,16 +48,19 @@ export const CACHE_OPERATION_SPECS = {
   discoverLayout: { tier: "dynamic", preloadable: true, allowStaleOnError: true },
   cloudSearch: { tier: "dynamic", preloadable: false, allowStaleOnError: true },
   cloudTrack: { tier: "dynamic", preloadable: false, allowStaleOnError: true },
+  rankingFast: { tier: "volatile", preloadable: false, allowStaleOnError: true, defaultTtlMs: 5 * 60_000, defaultStaleMs: DAY_MS },
+  rankingMedium: { tier: "dynamic", preloadable: false, allowStaleOnError: true, defaultTtlMs: 20 * 60_000, defaultStaleMs: DAY_MS },
+  rankingSlow: { tier: "dynamic", preloadable: false, allowStaleOnError: true, defaultTtlMs: HOUR_MS, defaultStaleMs: 7 * DAY_MS },
 } as const satisfies Record<string, OperationSpec>;
 
 export type Operation = keyof typeof CACHE_OPERATION_SPECS;
 
-/** 兼容既有导出：各操作所属档位的默认 TTL（毫秒）。 */
+/** 兼容既有导出：各操作默认 TTL（毫秒），优先取操作自定义默认值，否则回落到所属档位默认值。 */
 export const publicCacheTtl: Record<Operation, number> = Object.fromEntries(
-  (Object.keys(CACHE_OPERATION_SPECS) as Operation[]).map((op) => [
-    op,
-    CACHE_TIER_DEFAULTS[CACHE_OPERATION_SPECS[op].tier].ttlMs,
-  ]),
+  (Object.keys(CACHE_OPERATION_SPECS) as Operation[]).map((op) => {
+    const spec: OperationSpec = CACHE_OPERATION_SPECS[op];
+    return [op, spec.defaultTtlMs ?? CACHE_TIER_DEFAULTS[spec.tier].ttlMs];
+  }),
 ) as Record<Operation, number>;
 
 const NAMESPACE_PREFIXES = new Set([
@@ -112,7 +117,7 @@ export function resolveTtlMs(
   if (opOverride !== undefined) return opOverride * 1000;
   const tierOverride = validTtlSec(policy.tierTtlSec?.[spec.tier]);
   if (tierOverride !== undefined) return tierOverride * 1000;
-  return CACHE_TIER_DEFAULTS[spec.tier].ttlMs;
+  return (spec as OperationSpec).defaultTtlMs ?? CACHE_TIER_DEFAULTS[spec.tier].ttlMs;
 }
 
 export function resolveExpiryMs(
@@ -134,8 +139,8 @@ export function resolveStaleUntilMs(
   namespace: string,
   explicitSource?: string,
 ): number {
-  const spec = CACHE_OPERATION_SPECS[operation];
-  const defaultStale = CACHE_TIER_DEFAULTS[spec.tier].staleMs;
+  const spec: OperationSpec = CACHE_OPERATION_SPECS[operation];
+  const defaultStale = spec.defaultStaleMs ?? CACHE_TIER_DEFAULTS[spec.tier].staleMs;
   const ttlMs = resolveTtlMs(operation, policy, namespace, explicitSource);
   return createdAt + Math.max(defaultStale, ttlMs);
 }

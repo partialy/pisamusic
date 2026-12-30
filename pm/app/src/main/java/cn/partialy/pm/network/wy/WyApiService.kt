@@ -68,6 +68,28 @@ interface WyApiService {
         @Query("timestamp") timestamp: Long = System.currentTimeMillis(),
     ): cn.partialy.pm.network.roam.WyStyleSongResponse
 
+    @GET("toplist/detail")
+    suspend fun getToplistDetail(): JsonObject
+
+    @GET("toplist/detail/v2")
+    suspend fun getToplistDetailV2(): JsonObject
+
+    @GET("toplist/artist")
+    suspend fun getToplistArtist(@Query("type") type: Int = 1): JsonObject
+
+    @GET("top/list")
+    suspend fun getTopListTracks(@Query("id") id: String): JsonObject
+
+    @GET("top/song")
+    suspend fun getTopSongsByType(@Query("type") type: Int = 0): JsonObject
+
+    @GET("top/album")
+    suspend fun getTopAlbums(
+        @Query("area") area: String = "ALL",
+        @Query("limit") limit: Int = 12,
+        @Query("offset") offset: Int = 0,
+    ): JsonObject
+
     @GET("lyric/new")
     suspend fun lyric(
         @Query("id") id: Long,

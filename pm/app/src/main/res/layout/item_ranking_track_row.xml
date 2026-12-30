@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="horizontal">
+
+    <TextView
+        android:id="@+id/rankingTrackRankText"
+        android:layout_width="32dp"
+        android:layout_height="wrap_content"
+        android:fontFeatureSettings="tnum"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:textColor="@color/ranking_rank_normal"
+        android:textSize="14sp" />
+
+    <include
+        android:id="@+id/songRow"
+        layout="@layout/item_song_list"
+        android:layout_width="0dp"
+        android:layout_height="56dp"
+        android:layout_weight="1" />
+</LinearLayout>

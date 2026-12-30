@@ -28,6 +28,8 @@ enum class PublicCacheOperation(
     val tier: CacheTier,
     val preloadable: Boolean = false,
     val allowStaleOnError: Boolean = true,
+    val customDefaultTtlMs: Long? = null,
+    val customDefaultStaleMs: Long? = null,
 ) {
     SONG_SEARCH("songSearch", CacheTier.SEMI_STATIC),
     PLAYLIST_SEARCH("playlistSearch", CacheTier.SEMI_STATIC),
@@ -47,10 +49,13 @@ enum class PublicCacheOperation(
     FM_CATALOG("fmCatalog", CacheTier.SEMI_STATIC, preloadable = true),
     DISCOVER_LAYOUT("discoverLayout", CacheTier.DYNAMIC, preloadable = true),
     CLOUD_SEARCH("cloudSearch", CacheTier.DYNAMIC),
-    CLOUD_TRACK("cloudTrack", CacheTier.DYNAMIC);
+    CLOUD_TRACK("cloudTrack", CacheTier.DYNAMIC),
+    RANKING_FAST("rankingFast", CacheTier.VOLATILE, customDefaultTtlMs = 300_000L, customDefaultStaleMs = 86_400_000L),
+    RANKING_MEDIUM("rankingMedium", CacheTier.DYNAMIC, customDefaultTtlMs = 1_200_000L, customDefaultStaleMs = 86_400_000L),
+    RANKING_SLOW("rankingSlow", CacheTier.DYNAMIC, customDefaultTtlMs = 3_600_000L, customDefaultStaleMs = 604_800_000L);
 
-    val ttl: Long get() = tier.defaultTtlMs
-    val maxAge: Long get() = tier.defaultStaleMs
+    val ttl: Long get() = customDefaultTtlMs ?: tier.defaultTtlMs
+    val maxAge: Long get() = customDefaultStaleMs ?: tier.defaultStaleMs
 }
 
 /**
@@ -103,7 +108,7 @@ object RequestCachePolicyResolver {
         val tierOverride = policy.tierTtlSec?.get(operation.tier.policyKey)
             ?.takeIf { it in 0L..MAX_TTL_SEC }
         val seconds = sourceOverride ?: opOverride ?: tierOverride
-        return seconds?.times(1000L) ?: operation.tier.defaultTtlMs
+        return seconds?.times(1000L) ?: operation.ttl
     }
 
     fun isAllowed(
@@ -144,7 +149,7 @@ object RequestCachePolicyResolver {
         explicitSource: String? = null,
     ): Long {
         val ttlMs = resolveTtlMs(operation, policy, namespace, explicitSource)
-        return createdAt + maxOf(operation.tier.defaultStaleMs, ttlMs)
+        return createdAt + maxOf(operation.maxAge, ttlMs)
     }
 
     fun isStaleAllowed(operation: PublicCacheOperation, policy: ClientRequestCachePolicy): Boolean =
