@@ -190,7 +190,9 @@ internal class MainBottomChromeController(
         val rightBound = (stageW - drawerW - dp(12)).toFloat()
         val idealShiftX = ((leftSafe + rightBound) * 0.5f - stageW * 0.5f).coerceAtMost(0f)
 
-        val miniLeft = binding.homeMiniPlayer.root.left.takeIf { it > 0 } ?: (stageW / 2)
+        val maxChromeW = minOf(stageW, resources.getDimensionPixelSize(R.dimen.pm_bottom_chrome_max_width))
+        val fallbackLeft = (stageW - maxChromeW) / 2
+        val miniLeft = binding.homeMiniPlayer.root.left.takeIf { binding.homeMiniPlayer.root.width > 0 } ?: fallbackLeft
         val floatingVisualLeft = if (activeStyle.isFloating && binding.floatingNavView.width > 0) {
             binding.floatingNavView.left + dp(14)
         } else {
@@ -1410,7 +1412,9 @@ internal class MainBottomChromeController(
                     ?: resources.displayMetrics.widthPixels
                 val drawerW = PmAdaptiveMetrics.computeActivityDrawerWidthPx(stageW, density)
                 val fullShiftX = computeTabletDrawerChromeShiftXPx(1f)
-                val miniRight = binding.homeMiniPlayer.root.right.takeIf { it > 0 } ?: stageW
+                val maxChromeW = minOf(stageW, resources.getDimensionPixelSize(R.dimen.pm_bottom_chrome_max_width))
+                val fallbackRight = (stageW + maxChromeW) / 2
+                val miniRight = binding.homeMiniPlayer.root.right.takeIf { binding.homeMiniPlayer.root.width > 0 } ?: fallbackRight
                 val floatingVisualRight = if (activeStyle.isFloating && binding.floatingNavView.width > 0) {
                     binding.floatingNavView.right - dp(14)
                 } else {

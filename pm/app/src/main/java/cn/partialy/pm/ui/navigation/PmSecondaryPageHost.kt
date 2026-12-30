@@ -71,12 +71,32 @@ fun Context.isTabletSecondaryDrawerMode(): Boolean =
 /**
  * 判定当前 Context 是否应直接入栈 [cn.partialy.pm.activity.MainActivity] 的二级 Fragment 容器：
  * - 非抽屉布局（手机/竖屏）默认允许；
- * - 大屏横屏抽屉布局下，仅当入口显式声明 [allowInTabletDrawer] 或抽屉已打开（支持栈内继续深跳）时允许；
+ * - 大屏横屏抽屉布局下，默认允许（特殊页可通过 [allowInTabletDrawer] = false 显式退出），抽屉已打开时始终允许栈内深跳；
  * - 内嵌全屏播放器展开时统一回退独立薄壳 Activity。
  */
-fun Context.canUseMainSecondaryFragment(allowInTabletDrawer: Boolean = false): Boolean {
+fun Context.canUseMainSecondaryFragment(allowInTabletDrawer: Boolean = true): Boolean {
     val host = findSecondaryPageHost() ?: return false
     if ((host as? cn.partialy.pm.activity.base.BaseActivity)?.isEmbeddedPlayerOpen() == true) return false
     if (!isTabletSecondaryDrawerMode()) return true
     return allowInTabletDrawer || host.hasSecondaryPages
+}
+
+/**
+ * 大屏横屏右侧抽屉托管时不覆盖宿主全局状态栏/导航栏图标色，避免影响左侧主屏外观。
+ */
+fun Fragment.shouldApplySecondarySystemBarAppearance(host: PmSecondaryPageHost?): Boolean =
+    host == null || !requireContext().isTabletSecondaryDrawerMode()
+
+/**
+ * 解析二级页在宿主内的最终底部内容留白：
+ * 大屏横屏抽屉模式下若宿主已下发有效留白 [sharedBottomInsetPx]（左侧栏或底栏已左移避开抽屉时更紧凑），
+ * 直接采用宿主值，避免被手机端迷你播放器兜底高度强行抬高。
+ */
+fun Context.resolveSecondaryListBottomPadding(
+    sharedBottomInsetPx: Int,
+    fallbackBottomPx: Int,
+): Int = if (isTabletSecondaryDrawerMode() && sharedBottomInsetPx > 0) {
+    sharedBottomInsetPx
+} else {
+    maxOf(sharedBottomInsetPx, fallbackBottomPx)
 }
