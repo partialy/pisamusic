@@ -6,6 +6,10 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		C90DA1110000000000000001 /* Lottie in Frameworks */ = {isa = PBXBuildFile; productRef = C90DA1110000000000000003 /* Lottie */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
 		801D61BA30E244D400CA2D1B /* PisaMusic.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PisaMusic.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -23,6 +27,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C90DA1110000000000000001 /* Lottie in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -65,6 +70,7 @@
 			);
 			name = PisaMusic;
 			packageProductDependencies = (
+				C90DA1110000000000000003 /* Lottie */,
 			);
 			productName = PisaMusic;
 			productReference = 801D61BA30E244D400CA2D1B /* PisaMusic.app */;
@@ -94,6 +100,9 @@
 			);
 			mainGroup = 801D61B130E244D400CA2D1B;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				C90DA1110000000000000002 /* XCRemoteSwiftPackageReference "lottie-spm" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 801D61BB30E244D400CA2D1B /* Products */;
 			projectDirPath = "";
@@ -328,6 +337,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		C90DA1110000000000000002 /* XCRemoteSwiftPackageReference "lottie-spm" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/airbnb/lottie-spm.git";
+			requirement = {
+				kind = exactVersion;
+				version = 4.6.1;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		C90DA1110000000000000003 /* Lottie */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C90DA1110000000000000002 /* XCRemoteSwiftPackageReference "lottie-spm" */;
+			productName = Lottie;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 801D61B230E244D400CA2D1B /* Project object */;
 }

@@ -5,8 +5,11 @@ struct DailyRecommendationCard: View {
     var minimumHeight: CGFloat = 112
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    private let date = Date()
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(PlayerPresentationCoordinator.self) private var playerPresentation
+    @State private var date = Date()
+    @State private var isVisible = false
+    @State private var isInViewport = true
 
     private var day: Int { Calendar.current.component(.day, from: date) }
     private var theme: DailyRecommendationTheme {
@@ -56,20 +59,32 @@ struct DailyRecommendationCard: View {
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: minimumHeight, alignment: .leading)
             .background {
-                GeometryReader { proxy in
-                    Image(theme.asset)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: proxy.size.width, height: proxy.size.height, alignment: .trailing)
-                        .clipped()
-                        .opacity(dynamicTypeSize.isAccessibilitySize ? 0.45 : 1)
-                }
+                DailyLottieArtwork(
+                    asset: theme.asset,
+                    resourceName: theme.asset + (colorScheme == .dark ? "Dark" : "Light"),
+                    isPlaying: isVisible && isInViewport && scenePhase == .active && !playerPresentation.isActive
+                )
+                .opacity(dynamicTypeSize.isAccessibilitySize ? 0.45 : 1)
             }
             .background(FeatureTone.sky.surface)
             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
+        .onAppear {
+            date = Date()
+            isVisible = true
+        }
+        .onDisappear { isVisible = false }
+        .onScrollVisibilityChange(threshold: 0.05) { visible in
+            isInViewport = visible
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { date = Date() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+            date = Date()
+        }
     }
 }
 
@@ -87,7 +102,7 @@ private struct DailyRecommendationTheme {
     var accent: Color { PisaTheme.adaptive(lightAccent, darkAccent) }
     var foreground: Color { PisaTheme.adaptive(lightForeground, darkForeground) }
 
-    // 与 Android 每周主题及日夜文案对应，使用原 Lottie 的静态画面。
+    // 与 Android 每周 Lottie 主题及日夜文案对应。
     static let week: [Self] = [
         .init(weekday: "周日", asset: "DailyAmber", subtitle: "把时光调成喜欢", darkSubtitle: "慢下来，听自己", action: "静享时光", lightAccent: 0x9A6A12, darkAccent: 0xF8D37C, lightForeground: 0x664B16, darkForeground: 0xFFF1CC),
         .init(weekday: "周一", asset: "DailyAzure", subtitle: "好心情，从音乐开始", darkSubtitle: "让旋律抚平疲惫", action: "开启心情", lightAccent: 0x1565C0, darkAccent: 0x64C8FF, lightForeground: 0x16436C, darkForeground: 0xEAF6FF),
