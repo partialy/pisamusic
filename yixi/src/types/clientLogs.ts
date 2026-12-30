@@ -38,6 +38,7 @@ export type AppFileLogEntry = {
   lineno?: number;
   colno?: number;
   context?: Record<string, unknown> | null;
+  responseBody?: string;
 };
 
 export type RendererErrorReportPayload = {

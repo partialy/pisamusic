@@ -30,6 +30,7 @@ const configTargets = [
   { route: "appShareRecords", section: "app-share-config", title: "App分享", aliases: "appfx App 分享配置 二维码 分享文案 分享图标" },
   { route: "downloadQuota", section: "download-permissions", title: "下载权限", aliases: "xzqx 全局下载权限 用户下载权限 下载授权" },
   { route: "downloadQuota", section: "song-download-overview", title: "概览与排行", aliases: "gqxz 歌曲下载 下载统计 下载趋势 排行" },
+  { route: "downloadQuota", section: "song-download-leaderboard", title: "下载排行榜", aliases: "xzphb 用户排行 谁下载最多 活跃天数 下载次数排行 账号榜 游客设备榜" },
   { route: "downloadQuota", section: "song-download-records", title: "下载流水", aliases: "xzls 歌曲下载 下载记录" },
   { route: "downloadQuota", section: "extra-quota-ledger", title: "永久次数流水", aliases: "永久次数 额外次数 奖励 收支 账本 对账" },
   { route: "downloadQuota", section: "song-download-quota", title: "配额用量明细", aliases: "peylmx 下载用量 用户配额 设备配额" },

@@ -69,6 +69,8 @@ export type AppEventDetails = {
   lineno?: number;
   colno?: number;
   context?: Record<string, unknown>;
+  /** 已由 boundedResponseBody 脱敏并限长（8 KiB）的失败响应正文，仅用于业务结构校验失败等场景。 */
+  responseBody?: string;
 };
 
 type Details = SearchHttpDetails & {
@@ -210,6 +212,9 @@ function buildAppPayload(details: Details): Record<string, unknown> {
   if (app?.context) {
     const safeCtx = sanitizeContextRecord(app.context, { maxDepth: 5, maxKeys: 32, maxStringLen: 1024 });
     if (safeCtx) out.context = safeCtx;
+  }
+  if (typeof app?.responseBody === "string" && app.responseBody) {
+    out.response_body = app.responseBody;
   }
 
   return out;

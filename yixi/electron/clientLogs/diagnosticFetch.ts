@@ -2,7 +2,7 @@ import { beginDiagnostic } from "./capture";
 
 const assetPath = /[.](avif|gif|ico|jpeg|jpg|png|svg|webp|aac|flac|m4a|m3u8|mp3|mp4|ogg|wav|woff2?|ttf|otf|zip)$/i;
 const BODY_READ_TIMEOUT_MS = 800;
-const MAX_RAW_READ_BYTES = 64 * 1024;
+export const MAX_RAW_READ_BYTES = 64 * 1024;
 
 function skip(url: URL, headers: Headers): boolean {
   return !["http:", "https:"].includes(url.protocol) ||

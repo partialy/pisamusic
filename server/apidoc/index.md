@@ -452,6 +452,7 @@
 | 读取/保存游客播放策略 | `GET/PUT` | `/api/admin/song-playback/policy` | [播放计次](./music/playbackProxy.md#游客播放计次) |
 | 获取下载统计概览与日趋势 | `GET` | `/api/admin/song-downloads/overview` | [./songDownloads/overview.md](./songDownloads/overview.md) |
 | 获取歌曲下载 Top 排行 | `GET` | `/api/admin/song-downloads/top-songs` | [./songDownloads/overview.md](./songDownloads/overview.md) |
+| 获取账号/游客设备下载排行榜 | `GET` | `/api/admin/song-downloads/top-subjects` | [./songDownloads/overview.md](./songDownloads/overview.md) |
 | 分页查询用户/设备下载动态 | `GET` | `/api/admin/song-downloads/records` | [./songDownloads/overview.md](./songDownloads/overview.md) |
 | 读取/保存四档配额与 VIP 档位策略 | `GET/PUT` | `/api/admin/song-downloads/tier-policies` | [./songDownloads/overview.md](./songDownloads/overview.md) |
 | 读取/保存默认下载配额（兼容游客） | `GET/PUT` | `/api/admin/song-downloads/default-quota` | [./songDownloads/overview.md](./songDownloads/overview.md) |

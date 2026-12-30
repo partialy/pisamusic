@@ -1,4 +1,8 @@
 import {describe,it,expect,vi,afterEach} from "vitest";
+import {setDiagnosticSink} from "../../clientLogs/capture";
+import {recordAppLog,resetAppLogThrottleForTest} from "../../clientLogs/appLog";
+import {setAppLogFileOptionsForTest} from "../../clientLogs/appLogFile";
+import type {ClientLogEvent} from "../../../src/types/clientLogs";
 import {kgSign,wyEapi,wyWeapi,kgCloudEncrypt,kgCloudDecrypt,decodeKrc} from "./protocol";
 import {decryptQrcHex} from "./qq/qqCrypto";
 import {nativeQqPlaylistDetailPage,nativeQqPlaylistCategories,nativeQqCategoryPlaylists,nativeQqRecommendedPlaylists,nativeQqPlaylistSearch,nativeQqPublicArtistRead} from "./qq/qqClient";
@@ -10,7 +14,12 @@ import {nativeSearchRaw,nativeCloudRequest,nativeKgSuggest,parseKgSuggest,native
 import {musicApiRouteTicket,resolveMusicApiRoute,resolveMusicApiRouteDecision,protocolMusicSource,routeCacheSuffix,canFallbackSearch,requireMusicApiRouteCurrent} from "./routePolicy";
 const sample={a:1,keyword:"Pisa",z:{x:"x"}};
 describe("KG/WY native protocol",()=>{
- afterEach(()=>vi.unstubAllGlobals());
+ afterEach(()=>{
+  vi.unstubAllGlobals();
+  setDiagnosticSink(undefined);
+  setAppLogFileOptionsForTest({disabled:false});
+  resetAppLogThrottleForTest();
+ });
  it("validates QQ anonymous playlist pages, category and recommendation fields",async()=>{
   const envelope=(data:unknown)=>({code:0,req_0:{code:0,data}});
   const fetchMock=vi.fn(async(url:string,options?:RequestInit)=>{
@@ -325,5 +334,45 @@ describe("KG/WY native protocol",()=>{
   const reqBody=JSON.parse(String((fetchMock.mock.calls[0] as any[])[1]?.body));
   expect(reqBody.qualities).toEqual(["128","320","flac","high","viper_atmos","viper_clear","viper_tape","viper_hifi","dolby","multichannel","acappella","super"]);
   expect(res.map(x=>x.quality)).toEqual(["128","viper_clear","viper_tape"]);
+ });
+ it("captures sanitized HTTP 200 response body when playlist structure validation fails",async()=>{
+  const rows:ClientLogEvent[]=[];
+  setDiagnosticSink({scope:()=>"guest",write:(_scope,row)=>rows.push(row)});
+  setAppLogFileOptionsForTest({disabled:true});
+  const body=JSON.stringify({status:1,error_code:0,msg:"special_list removed",token:"tk_secret",data:{special_list:null}});
+  vi.stubGlobal("fetch",vi.fn(async()=>new Response(body,{status:200,headers:{"content-type":"application/json"}})));
+  let caught:any;
+  try{await nativePublicPlaylistList("kg","0",1,30);}catch(e){caught=e;}
+  expect(caught?.message).toBe("歌单推荐分页响应未确认");
+  expect(caught?.responseBody).toContain("special_list removed");
+  expect(caught?.responseBody).not.toContain("tk_secret");
+  expect(Object.keys(caught)).not.toContain("responseBody");
+  recordAppLog({level:"ERROR",process:"main",event:"main_ipc_error",message:`[IPC music:top-playlists] Error: ${caught.message}`,error:caught,ipcChannel:"music:top-playlists"});
+  const crash=rows.find(row=>row.eventName==="main_ipc_error");
+  expect(crash).toBeTruthy();
+  const payload=JSON.parse(crash!.payloadJson);
+  expect(payload.response_body).toContain("special_list removed");
+  expect(payload.response_body).not.toContain("tk_secret");
+  expect(payload.ipcChannel).toBe("music:top-playlists");
+  expect(Buffer.byteLength(payload.response_body,"utf8")).toBeLessThanOrEqual(8192);
+ });
+ it("captures and bounds business-code failure response body",async()=>{
+  const rows:ClientLogEvent[]=[];
+  setDiagnosticSink({scope:()=>"guest",write:(_scope,row)=>rows.push(row)});
+  setAppLogFileOptionsForTest({disabled:true});
+  const body=JSON.stringify({status:0,error_code:20017,msg:"risk control",cookie:"MUSIC_U=abc",detail:"x".repeat(12000)});
+  vi.stubGlobal("fetch",vi.fn(async()=>new Response(body,{status:200,headers:{"content-type":"application/json"}})));
+  let caught:any;
+  try{await nativePublicPlaylistList("kg","0",1,30);}catch(e){caught=e;}
+  expect(caught?.message).toContain("酷狗请求失败");
+  expect(caught?.responseBody).toContain("20017");
+  expect(caught?.responseBody).not.toContain("MUSIC_U=abc");
+  expect(Buffer.byteLength(caught.responseBody,"utf8")).toBeLessThanOrEqual(8192);
+  recordAppLog({level:"ERROR",process:"main",event:"main_ipc_error",message:`[IPC music:top-playlists] Error: ${caught.message}`,error:caught,ipcChannel:"music:top-playlists"});
+  const crash=rows.find(row=>row.eventName==="main_ipc_error");
+  const payload=JSON.parse(crash!.payloadJson);
+  expect(payload.response_body).toContain("20017");
+  expect(payload.response_body).not.toContain("MUSIC_U=abc");
+  expect(Buffer.byteLength(payload.response_body,"utf8")).toBeLessThanOrEqual(8192);
  });
 });
