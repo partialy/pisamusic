@@ -47,11 +47,6 @@ struct ContentView: View {
         }) {
             PlayerPresentationHost {
                 AppTabNavigation(catalog: catalog, compact: usesCompactDockLayout, tabSearch: tabSearch)
-                    .overlay(alignment: .bottom) {
-                        if !usesCompactDockLayout && !router.hidesMiniPlayer {
-                            tabletMiniPlayer
-                        }
-                    }
             }
         }
         .sheet(isPresented: $router.isAccountCardPresented) {
@@ -106,19 +101,6 @@ struct ContentView: View {
         } else {
             router.open(.login)
         }
-    }
-
-    private var tabletMiniPlayer: some View {
-        GeometryReader { proxy in
-            let availableWidth = max(1, proxy.size.width - 2 * MiniPlayerLayout.overlaySideMargin)
-            let layout = MiniPlayerLayout.overlay(availableWidth: availableWidth)
-            FloatingMiniPlayerCard(layout: layout)
-                .id(layout)
-                .frame(width: min(layout.maxWidth, availableWidth))
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-        }
-        .frame(height: MiniPlayerLayout.tablet.height)
-        .padding(.bottom, MiniPlayerLayout.overlayBottomMargin)
     }
 
     #if DEBUG

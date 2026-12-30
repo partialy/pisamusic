@@ -78,6 +78,16 @@ private struct AppTabRoot: View {
     @Environment(AppRouter.self) private var router
 
     var body: some View {
+        navigationContent
+            .overlay(alignment: .bottom) {
+                if !compact && router.selectedTab == tab && !router.hidesMiniPlayer {
+                    TabletMiniPlayerDock()
+                }
+            }
+    }
+
+    @ViewBuilder
+    private var navigationContent: some View {
         @Bindable var router = router
 
         switch tab {

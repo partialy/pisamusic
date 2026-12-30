@@ -14,7 +14,7 @@ enum MiniPlayerLayout: Hashable {
         availableWidth >= 560 ? .tablet : .compact
     }
 
-    var maxWidth: CGFloat { self == .tablet ? 780 : 460 }
+    var maxWidth: CGFloat { self == .tablet ? 640 : 460 }
     var height: CGFloat { self == .tablet ? 64 : 60 }
     var coverSize: CGFloat { self == .tablet ? 42 : 34 }
     var coverCornerRadius: CGFloat { self == .tablet ? 10 : 8 }
