@@ -31,6 +31,7 @@
 - 平板横屏发现页（`layout-w720dp-h500dp-land/fragment_discover_{native,checkin,faq}.xml`）完整镜像首页 `56dp` 顶栏、`36dp` 边距与 `PmGlassSegmentedTabs`（`发现 / 签到 / FAQ`，签到未签红点实时同步至索引 `1`）；Tab 0 发现流由 `ui/discover/nativeui/DiscoverAdaptivePlanner.kt` 驱动 1A 高度亲和智能配对 Bento（按 `Banner + 一起听`（`172dp` 等高、轮播指示点内嵌卡片底部）、`萤火 TOP3 + 听歌足迹`（`296dp` 等高）、`热搜 + 常见问题` 三组亲和配对同排 `1+1`，搭档被 Admin 关闭时孤卡自动回退全宽；公告、服务 `1×4`、跨源新歌 `3` 列纵向网格占满 2 列）；Tab 1 签到采用 `0.92 : 1.08` 左右双栏（左 7 天连签 Hero + 双直达卡 + 规则，右 `20dp` 圆角当月日历卡片，流水弹窗继承 `560dp` 居中限宽）；Tab 2 FAQ 抽离 `ui/discover/qa/QaDetailPanelController.kt` 由手机弹窗与平板右栏共用，采用顶部单行工具栏 + `40% : 60%` Master-Detail 左右分栏（左列表选中高亮，右栏常驻 PmDoc 正文、楼中楼评论与底部 `@回复` 输入栏并适配软键盘 Insets）。
 - 通用对话框 `ui/dialog/PmSlotDialog.kt` 在大屏横屏下把窗口宽度收敛到 `480dp`（链接导入等弹窗适用）；手机端依据 `R.bool.pm_activity_drawer` 保持原 `WRAP_CONTENT` 行为。
 - 横屏播放器使用 `res/layout-land/`，由 `ui/player/controller/PlayerLandscapeImmersiveController.kt` 管理自动沉浸、空白处点击切换和精简播控。沉浸切换期间保持封面和歌词区域尺寸。
+- **大屏横屏侧栏按钮形变悬浮卡片**：`isTabletSecondaryDrawerMode()` 下点击首页/FM/发现/「我的」右上角菜单按钮不再整页推走，改为由 `ui/drawer/TabletMorphDrawerOverlay.kt` 以单元素 GPU 裁剪容器承接按钮→轻磨砂悬浮卡片无缝形变（复用 `Spring1D` 与 `PmCapsuleOuterShadow`：点击 `90ms` 浮起外投影 → 前 `35%` 按钮实底淡为实时磨砂玻璃、三条杠缩放渐隐、角标提前隐去 → 进度 `≥ 88%` 触发 `TabletMorphDrawerContentAnimator` 四段显现：头像+扫一扫 → 四宫格微波浪 → 横栏逐行 → 底部四键 1-2-3-4 弹性依次入场）。主画布原地压暗轻遮罩（`tabletMorphDrawerScrim`），底部悬浮岛与迷你播放器通过 `MainBottomChromeController.setTabletSidebarMorphProgress` 同步左移避让；点击遮罩/返回/切 Tab 时内容速隐后逆向缩回圆形、三条杠复现、阴影消散粘回页面。手机端与平板竖屏保持原有 `MainDrawerRevealLayout` 行为。
 
 ## 导航栏焕新 V2 与通用聚焦式功能引导 PmFeatureGuide V1（2026-12-15）
 
