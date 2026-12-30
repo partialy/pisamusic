@@ -294,6 +294,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
             onMiniPlayerSuppressedAnimated = { suppressed ->
                 bottomChromeController.setSecondaryMiniPlayerSuppressed(suppressed, animate = true)
             },
+            onBeginMiniPlayerTransition = bottomChromeController::beginSecondaryMiniPlayerTransition,
         )
         super.onCreate(savedInstanceState)
         setupDrawerBackCallbackIfNeeded()

@@ -38,7 +38,8 @@ internal class MainSecondaryPageNavigator(
     private val onStackStateChanged: (hasPages: Boolean) -> Unit,
     private val onFrameChanged: () -> Unit,
     private val onReturnedToRoot: () -> Unit,
-    private val onMiniPlayerSuppressedAnimated: (Boolean) -> Unit = {},
+    private val onMiniPlayerSuppressedAnimated: (Boolean) -> Unit,
+    private val onBeginMiniPlayerTransition: () -> Float,
 ) {
     private data class Entry(
         val tag: String,
@@ -163,7 +164,7 @@ internal class MainSecondaryPageNavigator(
         val spec = PmFragmentTransitions.resolve(routeTag, transitionSpec)
         val fromRoot = entries.isEmpty()
         val animateOuterDrawer = isTabletDrawerMode && fromRoot
-        val prevSuppressed = entries.lastOrNull()?.miniPlayerSuppressed == true
+        val startHide = if (isTabletDrawerMode || fromRoot) 0f else onBeginMiniPlayerTransition()
         val previousTop = entries.lastOrNull()?.let { fragmentManager.findFragmentByTag(it.tag) }
         val backView = if (fromRoot) {
             if (isTabletDrawerMode) null else rootContentProvider()
@@ -193,7 +194,6 @@ internal class MainSecondaryPageNavigator(
 
         val page = fragment as? PmSecondaryPageFragment
         val nextSuppressed = page?.suppressSecondaryMiniPlayerOnEntry == true
-        val startHide = if (fromRoot) 0f else if (prevSuppressed) 1f else 0f
         val rootSuppress = !isTabletDrawerMode && fromRoot && nextSuppressed
         val newEntry = Entry(tag, routeTag, spec, nextSuppressed)
         entries.add(newEntry)
@@ -435,7 +435,7 @@ internal class MainSecondaryPageNavigator(
         val entry = entries[index]
         if (entry.miniPlayerSuppressed == suppressed) return
         entry.miniPlayerSuppressed = suppressed
-        if (!isTabletDrawerMode && index == entries.lastIndex) {
+        if (!isTabletDrawerMode && index == entries.lastIndex && pendingFinishAction == null) {
             onMiniPlayerSuppressedAnimated(suppressed)
         }
     }
@@ -450,11 +450,6 @@ internal class MainSecondaryPageNavigator(
             val target = fragmentManager.findFragmentByTag(entry.tag)
             if (target != null && !fragmentManager.isStateSaved) {
                 fragmentManager.beginTransaction().remove(target).commitNowAllowingStateLoss()
-            }
-            if (isTabletDrawerMode) {
-                onChromeStateChanged(0f, 0f, false)
-            } else {
-                onChromeStateChanged(if (entries.isNotEmpty()) 1f else 0f, topHideProgress(), false)
             }
             onStackStateChanged(entries.isNotEmpty())
             return
@@ -589,8 +584,8 @@ internal class MainSecondaryPageNavigator(
 
         val backEntry = if (!toRoot) entries.getOrNull(entries.lastIndex - 1) else null
         val fromSuppressed = topEntry.miniPlayerSuppressed
-        val startHide = if (fromSuppressed) 1f else 0f
-        val rootSuppress = !isTabletDrawerMode && toRoot && fromSuppressed
+        val startHide = if (isTabletDrawerMode) 0f else onBeginMiniPlayerTransition()
+        val rootSuppress = !isTabletDrawerMode && toRoot && (fromSuppressed || startHide > 0f)
 
         (topFragment as? PmSecondaryPageFragment)?.onSecondaryPageForegroundChanged(false)
         backView?.visibility = View.VISIBLE

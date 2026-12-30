@@ -124,8 +124,7 @@ internal class MainBottomChromeController(
             val floatingNav = binding.floatingNavView
             val leftRail = binding.leftNavRailView
             val navActive = navGlass.visibility == View.VISIBLE && navGlass.frostedGlassEnabled
-            val miniActive = miniGlass.visibility == View.VISIBLE && miniGlass.frostedGlassEnabled &&
-                binding.homeMiniPlayer.root.visibility == View.VISIBLE
+            val miniActive = isMiniPlayerBackdropVisible()
             val floatingActive = floatingNav.visibility == View.VISIBLE
             val leftRailActive = leftRail.visibility == View.VISIBLE
             val imeExtra = secondaryImeLiftPx.roundToInt().coerceAtLeast(0)
@@ -233,17 +232,27 @@ internal class MainBottomChromeController(
         miniHideProgress: Float,
         rootTransitionSuppressesMini: Boolean = false,
     ) {
-        secondaryMiniHideAnimator?.cancel()
-        secondaryMiniHideAnimator = null
+        cancelSecondaryMiniHideAnimation()
         secondaryMiniPlayerHideProgress = miniHideProgress.coerceIn(0f, 1f)
         secondaryRootTransitionSuppressesMini = rootTransitionSuppressesMini
-        setSecondaryPageProgress(pageProgress)
+        setSecondaryPageProgress(pageProgress, refreshMiniBackdrop = false)
+    }
+
+    fun beginSecondaryMiniPlayerTransition(): Float {
+        cancelSecondaryMiniHideAnimation()
+        return secondaryMiniPlayerHideProgress
+    }
+
+    private fun cancelSecondaryMiniHideAnimation() {
+        val animator = secondaryMiniHideAnimator
+        // 取消会同步回调 onAnimationEnd，先释放归属以保留当前进度。
+        secondaryMiniHideAnimator = null
+        animator?.cancel()
     }
 
     fun setSecondaryMiniPlayerSuppressed(suppressed: Boolean, animate: Boolean = true) {
         val target = if (suppressed) 1f else 0f
-        secondaryMiniHideAnimator?.cancel()
-        secondaryMiniHideAnimator = null
+        cancelSecondaryMiniHideAnimation()
         val start = secondaryMiniPlayerHideProgress
         if (kotlin.math.abs(target - start) < 0.001f) {
             secondaryMiniPlayerHideProgress = target
@@ -255,7 +264,7 @@ internal class MainBottomChromeController(
             if (isSecondaryPageActive) setSecondaryPageProgress(secondaryPageProgress)
             return
         }
-        secondaryMiniHideAnimator = ValueAnimator.ofFloat(start, target).apply {
+        val animator = ValueAnimator.ofFloat(start, target).apply {
             duration = SECONDARY_MINI_HIDE_DURATION_MS
             interpolator = SECONDARY_MINI_HIDE_INTERPOLATOR
             addUpdateListener { anim ->
@@ -268,15 +277,16 @@ internal class MainBottomChromeController(
                 override fun onAnimationEnd(animation: Animator) {
                     if (secondaryMiniHideAnimator === animation) {
                         secondaryMiniHideAnimator = null
-                        secondaryMiniPlayerHideProgress = target
-                        if (isSecondaryPageActive) {
-                            setSecondaryPageProgress(secondaryPageProgress)
+                        if (secondaryMiniPlayerHideProgress != target) {
+                            secondaryMiniPlayerHideProgress = target
+                            if (isSecondaryPageActive) setSecondaryPageProgress(secondaryPageProgress)
                         }
                     }
                 }
             })
-            start()
         }
+        secondaryMiniHideAnimator = animator
+        animator.start()
     }
 
     fun onHostImeStateChanged(state: PmImeState) {
@@ -316,7 +326,7 @@ internal class MainBottomChromeController(
     }
 
     /** 驱动二级 Fragment 页入退场时的底栏隐藏与共享 Mini 播放器 16dp 吸底及下收/提回联动（兼容全部 4 种底栏形态）。 */
-    fun setSecondaryPageProgress(progress: Float) {
+    private fun setSecondaryPageProgress(progress: Float, refreshMiniBackdrop: Boolean = true) {
         val p = progress.coerceIn(0f, 1f)
         val h = secondaryMiniPlayerHideProgress.coerceIn(0f, 1f)
         secondaryPageProgress = p
@@ -346,11 +356,12 @@ internal class MainBottomChromeController(
                 val railW = (binding.leftNavRailView.width.takeIf { it > 0 } ?: dp(84)).toFloat()
                 val railSlideX = -(railW + latestSafeLeftPx + dp(24))
                 if (p > 0.001f) {
-                    binding.leftNavRailView.visibility = if (p >= 0.999f) View.INVISIBLE else View.VISIBLE
+                    val railAlpha = (1f - p * 1.4f).coerceIn(0f, 1f)
+                    binding.leftNavRailView.visibility = if (railAlpha > 0f) View.VISIBLE else View.INVISIBLE
                     binding.leftNavRailView.translationX = railSlideX * p
-                    binding.leftNavRailView.alpha = (1f - p * 1.4f).coerceIn(0f, 1f)
+                    binding.leftNavRailView.alpha = railAlpha
 
-                    card.visibility = if (h >= 0.999f) View.INVISIBLE else View.VISIBLE
+                    card.visibility = if (hideAlpha <= MINI_BACKDROP_ALPHA_THRESHOLD) View.INVISIBLE else View.VISIBLE
                     card.alpha = hideAlpha
                     card.scaleX = hideScale
                     card.scaleY = hideScale
@@ -390,9 +401,10 @@ internal class MainBottomChromeController(
                 val floatingSlideY = (floatingH + floatingBottomMargin + dp(12)).toFloat()
 
                 if (p > 0.001f) {
-                    binding.floatingNavView.visibility = if (p >= 0.999f) View.INVISIBLE else View.VISIBLE
+                    val navAlpha = (1f - p * 1.4f).coerceIn(0f, 1f)
+                    binding.floatingNavView.visibility = if (navAlpha > 0f) View.VISIBLE else View.INVISIBLE
                     binding.floatingNavView.translationY = floatingSlideY * p
-                    binding.floatingNavView.alpha = (1f - p * 1.4f).coerceIn(0f, 1f)
+                    binding.floatingNavView.alpha = navAlpha
                     binding.homeMiniPlayer.miniPlayerCollapseHost.visibility = View.GONE
 
                     val hiddenOnRoot = !activePersistent && savedMiniExpandedBeforeSecondary != true
@@ -408,7 +420,7 @@ internal class MainBottomChromeController(
                         card.scaleX = finalScale
                         card.scaleY = finalScale
                         card.translationY = computeSecondaryCardBaseTranslationY(p) - imeLift + hideDistancePx * h
-                        card.visibility = if (h >= 0.999f || finalAlpha <= 0.005f) View.INVISIBLE else View.VISIBLE
+                        card.visibility = if (finalAlpha <= MINI_BACKDROP_ALPHA_THRESHOLD) View.INVISIBLE else View.VISIBLE
                     }
                     miniGlass.samplingTranslationYOffset = 0f
                 } else {
@@ -427,7 +439,7 @@ internal class MainBottomChromeController(
                 val navH = (binding.navigationBar.height.takeIf { it > 0 } ?: dp(96)).toFloat()
                 if (p > 0.001f) {
                     val navAlpha = (1f - p * 1.35f).coerceIn(0f, 1f)
-                    val navVis = if (p >= 0.999f) View.INVISIBLE else View.VISIBLE
+                    val navVis = if (navAlpha > 0f) View.VISIBLE else View.INVISIBLE
                     binding.navigationBar.visibility = navVis
                     binding.navigationBar.translationY = navH * p
                     binding.navigationBar.alpha = navAlpha
@@ -435,7 +447,7 @@ internal class MainBottomChromeController(
                     binding.bottomNavGlassView.translationY = navH * p
                     binding.bottomNavGlassView.alpha = navAlpha
 
-                    card.visibility = if (h >= 0.999f) View.INVISIBLE else View.VISIBLE
+                    card.visibility = if (hideAlpha <= MINI_BACKDROP_ALPHA_THRESHOLD) View.INVISIBLE else View.VISIBLE
                     card.alpha = hideAlpha
                     card.scaleX = hideScale
                     card.scaleY = hideScale
@@ -459,7 +471,7 @@ internal class MainBottomChromeController(
                 }
             }
         }
-        if (card.visibility == View.VISIBLE && card.alpha > 0.01f) {
+        if (refreshMiniBackdrop && isMiniPlayerBackdropVisible()) {
             miniGlass.notifyBackdropChanged()
         }
     }
@@ -651,24 +663,21 @@ internal class MainBottomChromeController(
 
     /** 顶层页面（首页 / 发现 / 我的）横向滑动期间逐帧触发底部/左侧悬浮岛液态玻璃与磨砂重采。 */
     fun notifyBottomChromeBackdropChanged() {
-        if (binding.leftNavRailView.visibility == View.VISIBLE) {
+        if (binding.leftNavRailView.visibility == View.VISIBLE && binding.leftNavRailView.alpha > 0f) {
             binding.leftNavRailView.notifyBackdropChanged()
         }
-        if (binding.floatingNavView.visibility == View.VISIBLE) {
+        if (binding.floatingNavView.visibility == View.VISIBLE && binding.floatingNavView.alpha > 0f) {
             binding.floatingNavView.notifyBackdropChanged()
         }
-        if (binding.bottomNavGlassView.visibility == View.VISIBLE && binding.bottomNavGlassView.frostedGlassEnabled) {
-            binding.bottomNavGlassView.notifyBackdropChanged()
+        val navGlass = binding.bottomNavGlassView
+        if (navGlass.visibility == View.VISIBLE && navGlass.alpha > 0f && navGlass.frostedGlassEnabled) {
+            navGlass.notifyBackdropChanged()
         }
         if (binding.classicRoamBackOrb.visibility == View.VISIBLE) {
             binding.classicRoamBackOrbGlass.notifyBackdropChanged()
         }
-        val miniGlass = binding.homeMiniPlayer.miniPlayerGlassView
-        if (binding.homeMiniPlayer.root.visibility == View.VISIBLE &&
-            binding.homeMiniPlayer.miniPlayerCard.visibility == View.VISIBLE &&
-            miniGlass.frostedGlassEnabled
-        ) {
-            miniGlass.notifyBackdropChanged()
+        if (isMiniPlayerBackdropVisible()) {
+            binding.homeMiniPlayer.miniPlayerGlassView.notifyBackdropChanged()
         }
     }
 
@@ -738,6 +747,12 @@ internal class MainBottomChromeController(
         if ((activeLeftRailMode || (activeStyle.isFloating && !activePersistent)) && miniPlayerExpanded) {
             startAutoCollapseCountdown()
         }
+    }
+
+    private fun isMiniPlayerBackdropVisible(): Boolean {
+        val mini = binding.homeMiniPlayer
+        return mini.miniPlayerGlassView.isShown && mini.miniPlayerGlassView.frostedGlassEnabled &&
+            mini.miniPlayerCard.alpha > MINI_BACKDROP_ALPHA_THRESHOLD
     }
 
     fun isMiniPlayerRestingVisible(): Boolean =
@@ -828,8 +843,7 @@ internal class MainBottomChromeController(
     }
 
     fun release() {
-        secondaryMiniHideAnimator?.cancel()
-        secondaryMiniHideAnimator = null
+        cancelSecondaryMiniHideAnimation()
         expandAnimator?.cancel()
         expandAnimator = null
         cancelAutoCollapseCountdown()
@@ -1371,6 +1385,7 @@ internal class MainBottomChromeController(
         private const val LEFT_RAIL_MINI_PLAYER_MAX_WIDTH_FRACTION = 0.40f
         private const val LEFT_RAIL_EXPAND_DURATION_MS = 680L
         private const val LEFT_RAIL_COLLAPSE_DURATION_MS = 560L
+        private const val MINI_BACKDROP_ALPHA_THRESHOLD = 0.01f
         private const val SECONDARY_MINI_HIDE_DURATION_MS = 280L
         private val SECONDARY_MINI_HIDE_INTERPOLATOR = PathInterpolator(0.22f, 1f, 0.36f, 1f)
 
