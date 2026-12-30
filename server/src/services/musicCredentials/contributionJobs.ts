@@ -17,6 +17,7 @@ import { ensureGrowthTask, syncGrowthTaskSchedule } from "./contributorGrowthJob
 import { noteAuthorizationValidation } from "../../db/musicCredentialAuthorizationStore";
 import { CredentialContributeError } from "./contributeService";
 import { checkWindow, contributionFingerprint, validateContribution, type ContributionCheck } from "./contributionValidation";
+import { buildSnapshotFromContributionCheck, saveDiagnosticSnapshotInTx } from "./diagnosticSnapshot";
 import {
   disableCredentialFor20028, disableCredentialFor20028InTx, isKg20028Source, runCredential20028Check, type Kg20028CheckOutcome,
 } from "./kg20028Service";
@@ -350,6 +351,7 @@ async function applyPatrolResult(
       detail: { ...(check.detail ?? {}), attempt, retried: options.isRetryOnly, finalAction: "disabled_20028" },
       now,
     });
+    await saveDiagnosticSnapshotInTx(tx, credential.id, buildSnapshotFromContributionCheck(credential.source, trigger, check, now));
     return { outcome: "disabled", rewarded: 0, granted: 0, rewardFailures: 0 };
   }
 
@@ -359,6 +361,7 @@ async function applyPatrolResult(
       "UPDATE music_source_credentials SET enabled=1,status='healthy',cooldown_until=NULL,last_error=NULL,last_checked_at=?,revision=revision+1,updated_at=? WHERE id=?",
       [now, now, credential.id],
     );
+    await saveDiagnosticSnapshotInTx(tx, credential.id, buildSnapshotFromContributionCheck(credential.source, trigger, check, now));
     await tx.execute(
       "UPDATE music_credential_contributions SET check_status='passed',valid_until=?,next_check_at=?,checked_at=?,check_failures=0,updated_at=? WHERE credential_id=?",
       [check.expiresAt ?? null, nextDaily, now, now, credential.id],
@@ -417,6 +420,7 @@ async function applyPatrolResult(
     "UPDATE music_source_credentials SET enabled=0,status=CASE WHEN ?='expired' THEN 'invalid' ELSE status END,revision=revision+1,updated_at=? WHERE id=?",
     [check.status, now, credential.id],
   );
+  await saveDiagnosticSnapshotInTx(tx, credential.id, buildSnapshotFromContributionCheck(credential.source, trigger, check, now));
   await tx.execute(
     "UPDATE music_credential_contributions SET check_status=?,valid_until=NULL,next_check_at=NULL,checked_at=?,check_failures=?,updated_at=? WHERE credential_id=?",
     [check.status, now, options.isRetryOnly ? 2 : 0, now, credential.id],
@@ -780,6 +784,7 @@ async function applyManualRecheck(
       detail: check.detail ?? undefined,
       now,
     });
+    await saveDiagnosticSnapshotInTx(tx, credential.id, buildSnapshotFromContributionCheck(credential.source, "manual_recheck", check, now));
     return true;
   }
 
@@ -788,6 +793,7 @@ async function applyManualRecheck(
       "UPDATE music_source_credentials SET enabled=1,status='healthy',cooldown_until=NULL,last_error=NULL,last_checked_at=?,revision=revision+1,updated_at=? WHERE id=?",
       [now, now, credential.id],
     );
+    await saveDiagnosticSnapshotInTx(tx, credential.id, buildSnapshotFromContributionCheck(credential.source, "manual_recheck", check, now));
     await tx.execute(
       "UPDATE music_credential_contributions SET check_status='passed',valid_until=?,next_check_at=?,checked_at=?,check_failures=0,manual_disabled=?,updated_at=? WHERE credential_id=?",
       [check.expiresAt ?? null, nextContributionPatrolAt(now, policy.recheckHour), now, resume ? 0 : state.manual_disabled, now, credential.id],
@@ -818,6 +824,7 @@ async function applyManualRecheck(
     "UPDATE music_source_credentials SET enabled=0,status=CASE WHEN ?='expired' THEN 'invalid' ELSE status END,revision=revision+1,updated_at=? WHERE id=?",
     [check.status, now, credential.id],
   );
+  await saveDiagnosticSnapshotInTx(tx, credential.id, buildSnapshotFromContributionCheck(credential.source, "manual_recheck", check, now));
   await tx.execute(
     "UPDATE music_credential_contributions SET check_status=?,valid_until=NULL,next_check_at=NULL,checked_at=?,updated_at=? WHERE credential_id=?",
     [check.status, now, now, credential.id],
@@ -881,6 +888,7 @@ export async function manuallyRecheckContribution(db: DbClient, id: string, acto
     await tx.execute("DELETE FROM music_credential_devices WHERE id IN (SELECT id FROM music_credential_submissions WHERE credential_id=? AND decision='pending')", [id]);
     await tx.execute("UPDATE music_credential_submissions SET decision='rejected',reason=?,candidate_encrypted=NULL,updated_at=? WHERE credential_id=? AND decision='pending'", ["有更新的复检申请", now, id]);
     await insertContributionSubmission(tx, submission);
+    await saveDiagnosticSnapshotInTx(tx, id, buildSnapshotFromContributionCheck(credential.row.source, "manual_recheck", result, now));
     await addContributionValidationLog(tx, {
       credentialId: id, userId, source: credential.row.source,
       trigger: "manual_recheck", result: result.status, reason: result.reason, detail: result.detail ?? null, now, actor,

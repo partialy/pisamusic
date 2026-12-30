@@ -33,6 +33,7 @@ test("QQ 个人检测走签名 Python 直连，资料兜底只读取本人歌单
   assert.deepEqual(result.profile, {
     accountId: "123", nickname: "测试账号", avatarUrl: "https://q1.qlogo.cn/own", isVip: true,
     vipDetails: [{ label: "绿钻 SVIP", status: "active", expiresAt: null, note: "上游未提供到期时间" }],
+    detail: { svip: true, vip: null, hugeVip: null, hugeVipEnd: null },
   });
   assert.ok(!JSON.stringify(result).includes("private"));
 });
@@ -71,7 +72,9 @@ test("网易云资料检查使用已核对的本人 UID 查询会员期限", asy
   assert.equal(result.status, "valid");
   assert.deepEqual(result.profile, {
     accountId: "123", nickname: "测试账号", avatarUrl: "https://p1.music.126.net/avatar", isVip: true,
+    vipExpiresAt: now + 86400000,
     vipDetails: [{ label: "音乐包", status: "active", expiresAt: now + 86400000, rawExpire: now + 86400000 }],
+    detail: { sourceEndpoint: "v2", vipEnd: now + 86400000 },
   });
 });
 

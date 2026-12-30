@@ -1,5 +1,5 @@
 import { DatabaseError, type DbClient } from "../core/types";
-import { MYSQL_TABLES } from "./mysql/tables";
+import { musicCredentialTables } from "./mysql/musicCredentials";
 
 const VERSION = 24;
 const TASK_ID = "upgrade-v24-music-credential-contribute";
@@ -145,7 +145,7 @@ export async function upgradeMysqlMusicCredentialsV24(
     await validateTable(
       client,
       "music_source_credentials",
-      MYSQL_TABLES.find(table => table.name === "music_source_credentials")!.createSql,
+      musicCredentialTables.find(table => table.name === "music_source_credentials")!.createSql,
     );
     await client.execute(
       "UPDATE schema_migrations SET status='applied',completed_at=?,error_code=NULL WHERE version=?",

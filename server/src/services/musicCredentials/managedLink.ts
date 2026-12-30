@@ -81,7 +81,7 @@ export async function fetchManagedMusicLink(db: DbClient, source: CredentialSour
     db.query<ContributionRow>("SELECT * FROM music_credential_contributions WHERE source=?", [source])]);
   const contributionByCredential = new Map(contributions.map(row => [row.credential_id, row]));
   const eligible = (row: ContributionRow | null | undefined, now: number) =>
-    row == null || row.review_status === "approved" && !Number(row.manual_disabled) && row.withdrawn_at === null && Number(row.valid_until) > now;
+    row == null || row.review_status === "approved" && !Number(row.manual_disabled) && row.withdrawn_at === null && (row.valid_until == null || Number(row.valid_until) > now);
   const mode = modeForSource(source, settings);
   const available = pool.candidates(source, rows.map(row => ({
     id: row.id, source: row.source, enabled: Boolean(row.enabled) && eligible(contributionByCredential.get(row.id), Date.now()), status: row.status,
