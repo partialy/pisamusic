@@ -191,6 +191,18 @@ object PmAdaptiveMetrics {
         data class Fraction(val fraction: Float) : ActivityDrawerWidth()
     }
 
+    /** 抽屉外壳避让上层底栏，页面继续处理系统导航栏和输入法留白。 */
+    internal fun computeDrawerBottomOverlapPx(
+        drawerLeftPx: Int,
+        chromeRightPx: Float,
+        chromeHeightFromBottomPx: Int,
+        reservedBottomPx: Int,
+        gapPx: Int,
+    ): Int {
+        if (chromeHeightFromBottomPx <= 0 || chromeRightPx + gapPx <= drawerLeftPx) return 0
+        return (chromeHeightFromBottomPx + gapPx - reservedBottomPx).coerceAtLeast(0)
+    }
+
     /**
      * 宽屏横屏下透明 Activity 侧栏抽屉宽度：
      * - 默认 430dp，支持按固定 dp 或窗口占比覆盖；

@@ -92,8 +92,7 @@ fun Fragment.shouldApplySecondarySystemBarAppearance(host: PmSecondaryPageHost?)
 
 /**
  * 解析二级页在宿主内的最终底部内容留白：
- * 大屏横屏抽屉模式下若宿主已下发有效留白 [sharedBottomInsetPx]（左侧栏或底栏已左移避开抽屉时更紧凑），
- * 直接采用宿主值，避免被手机端迷你播放器兜底高度强行抬高。
+ * 大屏横屏抽屉外壳已经避让重叠的底栏，列表直接采用宿主的系统栏和输入法留白。
  */
 fun Context.resolveSecondaryListBottomPadding(
     sharedBottomInsetPx: Int,

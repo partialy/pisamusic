@@ -155,6 +155,11 @@ internal class TabletSecondaryDrawerHostView @JvmOverloads constructor(
         }
     }
 
+    fun setBottomChromeOverlap(overlapPx: Int) {
+        val resolved = if (drawerMode) overlapPx.coerceAtLeast(0) else 0
+        if (paddingBottom != resolved) updatePadding(bottom = resolved)
+    }
+
     override fun onInterceptTouchEvent(event: MotionEvent): Boolean =
         exitInputBlocked || (drawerMode && super.onInterceptTouchEvent(event))
 

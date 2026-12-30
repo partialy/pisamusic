@@ -8,6 +8,29 @@ import org.junit.Test
 import kotlin.math.roundToInt
 
 class PmAdaptiveMetricsAndImmersiveTest {
+    @Test
+    fun drawerReservesOnlyTheOverlappingChromeAboveExistingSpace() {
+        val narrowDrawerLeft = 800 - PmAdaptiveMetrics.computeActivityDrawerWidthPx(800, 1f)
+        assertEquals(
+            130,
+            PmAdaptiveMetrics.computeDrawerBottomOverlapPx(narrowDrawerLeft, 492f, 140, 16, 6),
+        )
+
+        val wideDrawerLeft = 1000 - PmAdaptiveMetrics.computeActivityDrawerWidthPx(1000, 1f)
+        assertEquals(
+            0,
+            PmAdaptiveMetrics.computeDrawerBottomOverlapPx(wideDrawerLeft, 505f, 140, 16, 6),
+        )
+        assertEquals(
+            0,
+            PmAdaptiveMetrics.computeDrawerBottomOverlapPx(narrowDrawerLeft, 492f, 10, 16, 6),
+        )
+        assertEquals(
+            50,
+            PmAdaptiveMetrics.computeDrawerBottomOverlapPx(narrowDrawerLeft, 492f, 140, 16 + 80, 6),
+        )
+    }
+
 
     @Test
     fun portraitAlwaysKeepsPhoneSpanAndDisablesWideOverrides() {
