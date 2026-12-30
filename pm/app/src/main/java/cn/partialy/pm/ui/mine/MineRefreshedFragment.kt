@@ -41,8 +41,10 @@ import cn.partialy.pm.activity.MainActivity
 import cn.partialy.pm.activity.PlaylistManagementActivity
 import cn.partialy.pm.activity.SearchActivity
 import cn.partialy.pm.activity.ThirdPartyAccountsActivity
-import cn.partialy.pm.activity.ThirdPartyFavoritesActivity
 import cn.partialy.pm.activity.ThirdPartyPlaylistImportActivity
+import cn.partialy.pm.ui.home.TabletTopChromeHost
+import cn.partialy.pm.ui.mine.fragment.ThirdPartyFavoritesFragment
+import cn.partialy.pm.ui.navigation.findSecondaryPageHost
 import cn.partialy.pm.thirdpartyfav.ThirdPartyFavoriteSource
 import cn.partialy.pm.thirdpartyfav.ThirdPartyFavoriteSummary
 import cn.partialy.pm.thirdpartyfav.ThirdPartyFavoritesRepository
@@ -71,6 +73,8 @@ import cn.partialy.pm.ui.im.ImFormatters
 import cn.partialy.pm.ui.home.MainBottomChromeHost
 import cn.partialy.pm.ui.home.DrawerSwipeHitPolicy
 import cn.partialy.pm.ui.home.drawerSwipeContains
+import cn.partialy.pm.ui.local.LocalCoverLoader
+import cn.partialy.pm.ui.local.LocalMusicLibrarySource
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.widget.PmAnimatedTextTabs
 import cn.partialy.pm.ui.widget.PmSearchExpandController
@@ -90,7 +94,9 @@ import java.util.Locale
 import javax.inject.Inject
 import kotlin.math.ceil
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -110,6 +116,7 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
     @Inject lateinit var playlistCollectionManager: PlaylistCollectionManager
     @Inject lateinit var favoriteArtistManager: cn.partialy.pm.utils.artist.FavoriteArtistManager
     @Inject lateinit var localSongStore: LocalSongStore
+    @Inject lateinit var localMusicLibrary: LocalMusicLibrarySource
     @Inject lateinit var downloadTaskRepository: DownloadTaskRepository
     @Inject lateinit var musicController: MusicController
     @Inject lateinit var thirdPartyFavoritesRepository: ThirdPartyFavoritesRepository
@@ -268,15 +275,18 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
 
     private fun refreshDeferredContent() {
         refreshLocalMusicCount()
+        preloadLocalMusic()
         viewLifecycleOwner.lifecycleScope.launch {
             thirdPartyFavoritesRepository.refreshSummariesFromDisk()
         }
     }
 
     private var isHostForeground = false
+    private var localMusicPreload: Job? = null
     private var offscreenWarmupIdleHandler: android.os.MessageQueue.IdleHandler? = null
     private var systemSafeLeftPx = 0
     private var leftRailInsetPx = 0
+    private var tabletTopLeadingWidthPx: Int? = null
 
     private fun applyHorizontalSafeInsets() {
         if (_binding == null) return
@@ -284,6 +294,7 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         _horizontalSafeInsetFlow.value = safeLeftPx to safeRightPx
         if (isTabletLayout) {
             updateHorizontalPaddingIfChanged(binding.headerBar, dp(36) + safeLeftPx, dp(36) + safeRightPx)
+            updateTabletAccountNameWidth()
             updateHorizontalPaddingIfChanged(binding.stickyPlaylistShell, safeLeftPx, safeRightPx)
             updateHorizontalPaddingIfChanged(binding.profileHeroStage, dp(36) + safeLeftPx, dp(36) + safeRightPx)
             updateHorizontalPaddingIfChanged(binding.mineSheetBody, dp(36) + safeLeftPx, dp(36) + safeRightPx)
@@ -292,7 +303,19 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
             updateHorizontalPaddingIfChanged(binding.stickyPlaylistShell, safeLeftPx, safeRightPx)
             updateHorizontalPaddingIfChanged(binding.mineSheetBody, dp(16) + safeLeftPx, dp(16) + safeRightPx)
         }
-        syncResponsiveLayout(force = true)
+        syncResponsiveLayout(force = false)
+    }
+
+    private fun updateTabletAccountNameWidth() {
+        val availableWidth = tabletTopLeadingWidthPx ?: return
+        val b = _binding ?: return
+        val accountEntry = b.mineHeaderAccountEntry
+        val name = b.mineHeaderAccountName
+        val nameMargin = (name.layoutParams as ViewGroup.MarginLayoutParams).marginStart
+        val fixedWidth = accountEntry.paddingStart + accountEntry.paddingEnd +
+            b.mineHeaderAccountAvatar.layoutParams.width + nameMargin
+        val maxNameWidth = (availableWidth - b.headerBar.paddingStart - fixedWidth - dp(4)).coerceAtLeast(0)
+        if (name.maxWidth != maxNameWidth) name.maxWidth = maxNameWidth
     }
 
     private fun updateHorizontalPaddingIfChanged(target: View, left: Int, right: Int) {
@@ -330,7 +353,8 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         if (isHostForeground) {
             refreshDeferredContent()
         }
-        if ((activity as? MainActivity)?.isMineContentActive() == true) {
+        val mainHost = activity as? MainActivity
+        if (mainHost != null && mainHost.isMineContentActive() && !mainHost.hasSecondaryPages) {
             restoreSystemBarStyleForCurrentHeader()
         }
     }
@@ -451,6 +475,15 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         } else {
             resources.getDimensionPixelSize(R.dimen.home_header_bar_height)
         }
+        val tabletHost = activity as? TabletTopChromeHost
+        if (isTabletLayout && tabletHost?.isTabletTopNavMode == true) {
+            viewLifecycleOwner.lifecycleScope.launch {
+                tabletHost.tabletTopChromeSlotFlow.collect { slot ->
+                    tabletTopLeadingWidthPx = slot?.leadingWidthPx
+                    updateTabletAccountNameWidth()
+                }
+            }
+        }
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val safeHoriz = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
@@ -466,7 +499,9 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
                 baseHeaderHeightPx = baseHeaderHeightPx,
                 statusBarTopPx = statusBarTopPx,
             )
-            binding.statusBarSpacer.updateLayoutParams { height = statusBarTopPx }
+            if (binding.statusBarSpacer.layoutParams.height != statusBarTopPx) {
+                binding.statusBarSpacer.updateLayoutParams { height = statusBarTopPx }
+            }
             if (isTabletLayout) {
                 binding.mineTabletHeaderContent?.updatePadding(top = metrics.overlayHeightPx + dp(2))
             }
@@ -482,7 +517,7 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
 
     private fun setupHeaderActions() {
         binding.mineMenuButton.setOnClickListener {
-            (activity as? MainActivity)?.openMainDrawer()
+            (activity as? MainActivity)?.openMainDrawer(binding.mineMenuButton)
         }
         binding.mineNotificationButton.setOnClickListener {
             openNotificationEntry()
@@ -493,10 +528,29 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         binding.profileIdentityContainer.setOnClickListener { openAccountEntry() }
         binding.mineHeaderAccountEntry.setOnClickListener { openAccountEntry() }
         if (isTabletLayout) {
-            binding.mineTabletHeadingText?.alpha = 1f
-            binding.mineTabletHeadingText?.translationY = 0f
+            binding.mineTabletHeadingText?.alpha = 0f
+            binding.mineTabletHeadingText?.isVisible = false
             binding.mineHeaderAccountEntry.alpha = 0f
             binding.mineHeaderAccountEntry.translationY = dp(8).toFloat()
+            refreshTabletHeaderAppearance()
+        }
+    }
+
+    internal fun refreshTabletHeaderAppearance() {
+        if (!isTabletLayout) return
+        val b = _binding ?: return
+        val ctx = context ?: return
+        val effect = SettingsPrefs.getBottomNavEffect(ctx)
+        val fillColor = when (effect) {
+            SettingsPrefs.BottomNavEffect.Classic -> ContextCompat.getColor(ctx, R.color.floating_nav_solid_surface)
+            else -> ContextCompat.getColor(ctx, R.color.floating_nav_glass_surface)
+        }
+        val strokeColor = ContextCompat.getColor(ctx, R.color.mine_refreshed_hairline)
+        b.mineHeaderAccountEntry.background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            cornerRadius = 999f * resources.displayMetrics.density
+            setColor(fillColor)
+            setStroke((1f * resources.displayMetrics.density).toInt().coerceAtLeast(1), strokeColor)
         }
     }
 
@@ -574,7 +628,13 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
                 ThirdPartyAccountsActivity.start(requireActivity(), source.songType)
                 return@setOnClickListener
             }
-            ThirdPartyFavoritesActivity.start(requireActivity(), source)
+            val page = ThirdPartyFavoritesFragment().apply {
+                arguments = ThirdPartyFavoritesFragment.newArguments(source)
+            }
+            requireActivity().findSecondaryPageHost()?.pushSecondaryPage(
+                page,
+                ThirdPartyFavoritesFragment.ROUTE_TAG,
+            )
         }
     }
 
@@ -841,6 +901,24 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
             tabletLocalMusicCount = count
             _binding?.localMusicCountText?.text = getString(R.string.mine_refreshed_count_songs, count)
             updateTabletLocalDownloadStat()
+        }
+    }
+
+    private fun preloadLocalMusic() {
+        if (localMusicPreload?.isActive == true) return
+        val context = requireContext()
+        localMusicPreload = viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    localMusicLibrary.prepareFirstPage()
+                    val page = localMusicLibrary.preparedFirstPage() ?: return@withContext
+                    LocalCoverLoader.preloadFirstScreen(context, page.tracks.items.map { it.reference })
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // 预读失败时由详情页按需加载。
+            }
         }
     }
 
@@ -1260,7 +1338,7 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
 
     private fun applyStatusBarIconStyle(whiteIcons: Boolean) {
         val host = activity as? MainActivity ?: return
-        if (!host.isMineContentActive() || host.isMainDrawerActive()) return
+        if (!host.isMineContentActive() || host.isMainDrawerActive() || host.hasSecondaryPages) return
         val isDarkMode =
             (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
                 Configuration.UI_MODE_NIGHT_YES

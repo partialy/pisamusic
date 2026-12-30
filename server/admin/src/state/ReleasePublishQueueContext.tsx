@@ -28,6 +28,7 @@ import type {
 import {
   DESKTOP_REQUIRED_SLOTS,
   formatReleaseFileSize,
+  RELEASE_PLATFORM_LABELS,
   type DesktopStagedFiles,
 } from "../utils/releaseFormHelpers";
 import { draftToPayload } from "../utils/updatePayload";
@@ -65,10 +66,10 @@ export type ReleasePublishTaskItem = {
   historyId?: string;
   isCurrent: boolean;
   draft: UpdateFormDraft;
-  androidFile?: File | null;
+  packageFile?: File | null;
   desktopFiles?: DesktopStagedFiles;
   existingDesktopAssets?: Partial<Record<DesktopUpdateAssetType, DesktopUpdateAssetInfo>>;
-  uploadedAndroidFile?: ReleaseFileInfo;
+  uploadedPackageFile?: ReleaseFileInfo;
   uploadedDesktopAssets?: Partial<Record<DesktopUpdateAssetType, DesktopUpdateAssetInfo>>;
   mediaFiles?: ReleasePublishMediaInput[];
   previewSequence?: ReleasePreviewSlot[];
@@ -89,7 +90,7 @@ export type EnqueueReleasePublishInput = {
   historyId?: string;
   isCurrent: boolean;
   draft: UpdateFormDraft;
-  androidFile?: File | null;
+  packageFile?: File | null;
   desktopFiles?: DesktopStagedFiles;
   existingDesktopAssets?: Partial<Record<DesktopUpdateAssetType, DesktopUpdateAssetInfo>>;
   mediaFiles?: ReleasePublishMediaInput[];
@@ -178,9 +179,9 @@ export function ReleasePublishQueueProvider({ children }: { children: ReactNode 
       let finalPayload = { ...basePayload };
 
       const pendingUploads: Array<{ key: "package" | DesktopUpdateAssetType; file: File }> = [];
-      if (task.draft.platform === "android") {
-        if (task.androidFile && !task.uploadedAndroidFile) {
-          pendingUploads.push({ key: "package", file: task.androidFile });
+      if (task.draft.platform !== "desktop") {
+        if (task.packageFile && !task.uploadedPackageFile) {
+          pendingUploads.push({ key: "package", file: task.packageFile });
         }
       } else {
         for (const slot of DESKTOP_REQUIRED_SLOTS) {
@@ -202,7 +203,7 @@ export function ReleasePublishQueueProvider({ children }: { children: ReactNode 
       }
       const mediaSizes = mediaFiles.map(item => Math.max(1, (compressedMedia[item.key] ?? item.file).size));
       const mediaTotalBytes = mediaSizes.reduce((sum, size) => sum + size, 0);
-      let uploadedAndroid = task.uploadedAndroidFile;
+      let uploadedPackage = task.uploadedPackageFile;
       const uploadedDesktop: Partial<Record<DesktopUpdateAssetType, DesktopUpdateAssetInfo>> = {
         ...(task.uploadedDesktopAssets ?? {}),
       };
@@ -268,19 +269,19 @@ export function ReleasePublishQueueProvider({ children }: { children: ReactNode 
           errorMessage: undefined,
         }));
 
-        if (task.draft.platform === "android") {
+        if (task.draft.platform !== "desktop") {
           const pkg = pendingUploads[0];
           const releaseFile = await uploadReleasePackage(
             pkg.file,
-            "android",
+            task.draft.platform,
             basePayload.latestVersion,
             (pct) => updateUploadProgress("package", pct),
             signal,
           );
-          uploadedAndroid = releaseFile;
+          uploadedPackage = releaseFile;
           patchTask(taskId, (cur) => ({
             ...cur,
-            uploadedAndroidFile: releaseFile,
+            uploadedPackageFile: releaseFile,
             fileProgress: { ...cur.fileProgress, package: 100 },
           }));
         } else {
@@ -352,15 +353,15 @@ export function ReleasePublishQueueProvider({ children }: { children: ReactNode 
 
       signal.throwIfAborted();
       runningUploadRef.current = null;
-      if (task.draft.platform === "android") {
-        if (uploadedAndroid) {
+      if (task.draft.platform !== "desktop") {
+        if (uploadedPackage) {
           finalPayload = {
             ...finalPayload,
-            downloadUrl: uploadedAndroid.downloadUrl,
+            downloadUrl: uploadedPackage.downloadUrl,
             fileSizeText:
-              finalPayload.fileSizeText || formatReleaseFileSize(uploadedAndroid.fileSize),
-            available: true,
-            releaseFileId: uploadedAndroid.id,
+              finalPayload.fileSizeText || formatReleaseFileSize(uploadedPackage.fileSize),
+            available: task.draft.available,
+            releaseFileId: uploadedPackage.id,
           };
         }
       } else {
@@ -441,7 +442,7 @@ export function ReleasePublishQueueProvider({ children }: { children: ReactNode 
         finishedAt: Date.now(),
       }));
 
-      const platformLabel = task.draft.platform === "desktop" ? "PC 版" : "Android";
+      const platformLabel = RELEASE_PLATFORM_LABELS[task.draft.platform];
       void message.success(
         `${platformLabel} ${finalPayload.latestVersion} ${task.mode === "create" ? "发布成功" : "已保存更新"}`,
       );
@@ -537,7 +538,7 @@ export function ReleasePublishQueueProvider({ children }: { children: ReactNode 
       historyId: input.historyId,
       isCurrent: input.isCurrent,
       draft: input.draft,
-      androidFile: input.androidFile,
+      packageFile: input.packageFile,
       desktopFiles: input.desktopFiles,
       existingDesktopAssets: input.existingDesktopAssets,
       mediaFiles: input.mediaFiles,

@@ -20,6 +20,44 @@ import {
 const bridge = (window as unknown as { desktopLyricWindow?: import("../src/types/desktopLyric").DesktopLyricWindowBridge })
   .desktopLyricWindow;
 
+function reportDesktopLyricError(
+  error: unknown,
+  extra: { filename?: string; lineno?: number; colno?: number; scope: string },
+) {
+  if (!bridge?.reportError) return;
+  const errObj = error instanceof Error ? error : null;
+  const rec = !errObj && error && typeof error === "object" ? (error as Record<string, unknown>) : null;
+  bridge.reportError({
+    process: "desktop-lyric",
+    event: "desktop_lyric_error",
+    level: "ERROR",
+    name: errObj?.name || (typeof rec?.name === "string" ? rec.name : "Error"),
+    message: errObj?.message || (typeof rec?.message === "string" ? rec.message : String(error ?? "Desktop lyric error")),
+    stack: errObj?.stack || (typeof rec?.stack === "string" ? rec.stack : undefined),
+    filename: extra.filename,
+    lineno: extra.lineno,
+    colno: extra.colno,
+    context: { scope: extra.scope },
+    time: new Date().toISOString(),
+  });
+}
+
+window.addEventListener("error", (event: ErrorEvent) => {
+  if (!event.error && !event.message) return;
+  reportDesktopLyricError(event.error ?? new Error(event.message || "Script error"), {
+    scope: "window",
+    filename: event.filename || undefined,
+    lineno: event.lineno || undefined,
+    colno: event.colno || undefined,
+  });
+});
+
+window.addEventListener("unhandledrejection", (event: PromiseRejectionEvent) => {
+  reportDesktopLyricError(event.reason ?? new Error("Unhandled Promise rejection"), {
+    scope: "unhandledrejection",
+  });
+});
+
 const canvas = document.getElementById("lyric-canvas") as HTMLCanvasElement;
 const domStage = document.getElementById("lyric-dom-stage") as HTMLElement | null;
 const liveRegion = document.getElementById("lyric-live") as HTMLElement;

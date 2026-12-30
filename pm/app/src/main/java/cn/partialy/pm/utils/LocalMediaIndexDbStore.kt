@@ -32,6 +32,12 @@ class LocalMediaIndexDbStore(context: Context, databaseName: String = DB_NAME) {
         val source: String,
     )
 
+    data class LocalSourceLyricIndex(
+        val lyric: String,
+        val source: String,
+        val fileSignature: String?,
+    )
+
     fun getLyric(song: SongInfo): String? {
         return getLyricIndex(song)?.lyric
     }
@@ -126,6 +132,94 @@ class LocalMediaIndexDbStore(context: Context, databaseName: String = DB_NAME) {
             db.setTransactionSuccessful()
             return true
         } finally { db.endTransaction() }
+    }
+
+    internal fun upsertLocalEmbeddedCover(song: SongInfo, pathOrNone: String, signature: String): Boolean {
+        if (song.type != SongType.LOCAL || pathOrNone.isBlank() || signature.isBlank()) return false
+        val db = helper.writableDatabase
+        db.beginTransaction()
+        try {
+            val previous = getCover(song)
+            if (previous != null && previous.method != null && previous.fileSignature == signature &&
+                (previous.source == "local_manual_match" || previous.source == "local_auto_match")
+            ) {
+                return false
+            }
+            val values = ContentValues().apply {
+                put("song_key", song.mediaKey())
+                put("song_type", song.type.name)
+                put("song_id", song.id)
+                put("song_name", song.name)
+                put("artist", song.artist)
+                put("cover_source", COVER_SOURCE_LOCAL_EMBEDDED)
+                put("cover_value", pathOrNone)
+                putNull("match_method")
+                putNull("source_type")
+                putNull("source_song_id")
+                put("file_signature", signature)
+                put("resource_revision", (previous?.revision ?: 0L) + 1L)
+                put("updated_at", System.currentTimeMillis())
+            }
+            check(db.insertWithOnConflict("cover_index", null, values, SQLiteDatabase.CONFLICT_REPLACE) != -1L)
+            db.setTransactionSuccessful()
+            return true
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    internal fun upsertLocalSourceLyric(song: SongInfo, lyricOrNone: String, source: String, signature: String) {
+        if (song.type != SongType.LOCAL || signature.isBlank()) return
+        val values = ContentValues().apply {
+            put("song_key", song.mediaKey())
+            put("song_type", song.type.name)
+            put("song_id", song.id)
+            put("song_name", song.name)
+            put("artist", song.artist)
+            put("lyric", lyricOrNone)
+            put("source", source)
+            put("file_signature", signature)
+            put("updated_at", System.currentTimeMillis())
+        }
+        helper.writableDatabase.insertWithOnConflict(
+            "lyric_index",
+            null,
+            values,
+            SQLiteDatabase.CONFLICT_REPLACE,
+        )
+    }
+
+    internal fun getLocalSourceLyric(song: SongInfo): LocalSourceLyricIndex? {
+        if (song.type != SongType.LOCAL) return null
+        helper.readableDatabase.query(
+            "lyric_index",
+            arrayOf("lyric", "source", "file_signature"),
+            "song_key = ?",
+            arrayOf(song.mediaKey()),
+            null,
+            null,
+            null,
+            "1",
+        ).use { cursor ->
+            if (!cursor.moveToFirst()) return null
+            val lyric = cursor.getString(0).orEmpty()
+            val source = cursor.getString(1).orEmpty()
+            val signature = cursor.getString(2)
+            return if (lyric.isNotBlank()) LocalSourceLyricIndex(lyric, source, signature) else null
+        }
+    }
+
+    internal fun invalidateLocalEmbeddedCache(reference: String) {
+        val key = mediaKey(SongType.LOCAL, reference)
+        val db = helper.writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete("cover_index", "song_key = ? AND cover_source = ?", arrayOf(key, COVER_SOURCE_LOCAL_EMBEDDED))
+            db.delete("lyric_index", "song_key = ? AND file_signature IS NOT NULL", arrayOf(key))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
     }
 
     fun getCover(song: SongInfo): CoverIndex? {
@@ -303,6 +397,7 @@ class LocalMediaIndexDbStore(context: Context, databaseName: String = DB_NAME) {
                     artist TEXT NOT NULL,
                     lyric TEXT NOT NULL,
                     source TEXT NOT NULL,
+                    file_signature TEXT,
                     updated_at INTEGER NOT NULL
                 )
                 """.trimIndent()
@@ -347,12 +442,30 @@ class LocalMediaIndexDbStore(context: Context, databaseName: String = DB_NAME) {
                 """.trimIndent())
             }
             if (oldVersion < 4) LocalMediaMatchSchema.upgrade(db)
+            if (oldVersion < 5) {
+                var hasSignature = false
+                db.rawQuery("PRAGMA table_info(lyric_index)", emptyArray()).use { cursor ->
+                    while (cursor.moveToNext()) {
+                        if (cursor.getString(cursor.getColumnIndexOrThrow("name")) == "file_signature") {
+                            hasSignature = true
+                            break
+                        }
+                    }
+                }
+                if (!hasSignature) {
+                    db.execSQL("ALTER TABLE lyric_index ADD COLUMN file_signature TEXT")
+                }
+            }
         }
     }
 
     companion object {
         private const val DB_NAME = "pm_media_index.db"
-        private const val DB_VERSION = 4
+        private const val DB_VERSION = 5
+
+        const val COVER_SOURCE_LOCAL_EMBEDDED = "local_embedded"
+        const val COVER_VALUE_NONE = "__NONE__"
+        const val LYRIC_VALUE_NONE = "__NONE__"
 
         fun mediaKey(type: SongType, id: String): String = "${type.name}:$id"
     }

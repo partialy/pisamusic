@@ -42,8 +42,8 @@ class DeleteDownloadTasksUseCase @Inject constructor(
 
     suspend fun execute(ids: Set<String>, deleteFiles: Boolean): DownloadTaskRemovalResult = deletion.withLock {
         repository.removeTasks(ids.toSet(), deleteFiles) { ref ->
-            val local = musicController.currentSong.value?.takeIf { it.type == SongType.LOCAL }
-            (local != null && DownloadReferenceLeases.overlaps(context, local.id, ref)) ||
+            val local = musicController.currentLocalPlaybackReference
+            (local != null && DownloadReferenceLeases.overlaps(context, local, ref)) ||
                 (!DownloadReadAccess.isContent(ref) && runCatching {
                     DownloadFileLocks.isPlaybackReserved(File(ref))
                 }.getOrDefault(true))

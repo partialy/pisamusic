@@ -17,6 +17,8 @@
     <color name="home_mini_player_bg">#1E2126</color>
     <color name="home_mini_player_title">#F4F6FA</color>
     <color name="home_mini_player_subtitle">#A0A8B4</color>
+    <color name="home_mini_player_tablet_frosted_tint">#E61E2126</color>
+    <color name="tablet_top_tab_backdrop_tint">#CC181C24</color>
     <color name="home_tab_selected">#FFFFFF</color>
     <color name="home_tab_unselected">#8B919B</color>
     <color name="cloud_music_summary_bg">#252830</color>
@@ -96,6 +98,7 @@
     <color name="song_tag_local_border">#85CE61</color>
     <color name="song_tag_local_fill">#243820</color>
     <color name="song_tag_local_text">#95D475</color>
+    <color name="song_downloaded_icon">#4ADE80</color>
     <color name="song_tag_kg_border_dark">#79BBFF</color>
     <color name="song_tag_kg_fill_dark">#33409EFF</color>
     <color name="song_tag_kg_text_dark">#A8D0FF</color>
@@ -488,4 +491,23 @@
     <color name="home_tablet_checkin_card_start">#FF1E222A</color>
     <color name="home_tablet_checkin_card_end">#FF192220</color>
     <color name="home_tablet_checkin_card_stroke">#22FFFFFF</color>
+
+    <!-- 多源排行榜语义色（深色模式） -->
+    <color name="ranking_card_bg">#1A1D24</color>
+    <color name="ranking_card_stroke">#1CFFFFFF</color>
+    <color name="ranking_cover_stack_back">#24FFFFFF</color>
+    <color name="ranking_cover_stack_mid">#38FFFFFF</color>
+    <color name="ranking_rank_1">#F87171</color>
+    <color name="ranking_rank_2">#FB923C</color>
+    <color name="ranking_rank_3">#60A5FA</color>
+    <color name="ranking_rank_normal">#8A93A2</color>
+    <color name="ranking_dot_blue">#60A5FA</color>
+    <color name="ranking_dot_red">#F87171</color>
+    <color name="ranking_dot_green">#34D399</color>
+    <color name="ranking_dot_orange">#FB923C</color>
+    <color name="ranking_dot_purple">#A78BFA</color>
+    <color name="ranking_pill_bg">#232833</color>
+    <color name="ranking_pill_stroke">#1FFFFFFF</color>
+    <color name="ranking_wy_entry_bg">#1F232D</color>
+    <color name="ranking_wy_entry_stroke">#1FFFFFFF</color>
 </resources>

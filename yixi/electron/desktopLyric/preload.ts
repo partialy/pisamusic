@@ -97,6 +97,18 @@ const desktopLyricWindowBridge: DesktopLyricWindowBridge = {
       ipcRenderer.removeListener("desktop-lyric-window:lyric-font-changed", handler);
     };
   },
+  reportError: (payload) => {
+    try {
+      ipcRenderer.send("app:log-error", {
+        ...JSON.parse(JSON.stringify(payload ?? {})),
+        process: "desktop-lyric",
+        event: payload?.event || "desktop_lyric_error",
+        time: payload?.time || new Date().toISOString(),
+      });
+    } catch {
+      /* 忽略日志通道异常 */
+    }
+  },
 };
 
 contextBridge.exposeInMainWorld("desktopLyricWindow", desktopLyricWindowBridge);

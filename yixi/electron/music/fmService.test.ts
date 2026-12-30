@@ -444,4 +444,41 @@ describe("fmService", () => {
     );
     expect(wyRequests).toHaveLength(countBefore);
   });
+
+  it("maps and normalizes KG scene artwork URLs to https", async () => {
+    const service = createFmService({
+      getKgBaseUrl: async () => `${HTTPS}kg.local`,
+      getWyBaseUrl: async () => `${HTTPS}wy.local`,
+      getQqBaseUrl: async () => `${HTTPS}ms.local`,
+      requestKg: async <T>() =>
+        ({
+          data: {
+            scenes: [
+              {
+                scene_id: "focus",
+                scene_name: "专注",
+                tagid: 112807,
+                icon_url: `${HTTP}cdn.local/scene-icon.png`,
+                home_icon_url: "//cdn.local/scene-home-light.png",
+                home_icon_dark_url: `${HTTP}cdn.local/scene-home-dark.png`,
+              },
+            ],
+          },
+        }) as T,
+      requestWy: async <T>() => ({}) as T,
+      requestQq: async <T>() => ({}) as T,
+      now: () => 1700000000000,
+    });
+
+    const scenes = await service.getKgConceptScenes(true);
+    expect(scenes).toHaveLength(1);
+    expect(scenes[0]).toMatchObject({
+      sceneId: "focus",
+      name: "专注",
+      tagId: 112807,
+      iconUrl: `${HTTPS}cdn.local/scene-icon.png`,
+      homeIconUrl: `${HTTPS}cdn.local/scene-home-light.png`,
+      homeIconDarkUrl: `${HTTPS}cdn.local/scene-home-dark.png`,
+    });
+  });
 });

@@ -38,6 +38,8 @@ data class ClientRequestCachePolicy(
     val staleOnError: Boolean = true,
     val epoch: Int = 1,
     val pmDiskMb: Int = 50,
+    val cleanupIntervalMin: Int = 120,
+    val tierTtlSec: Map<String, Long>? = null,
     val ttlSec: Map<String, Long>? = null,
     val sourceTtlSec: Map<String, Long>? = null,
 )
@@ -175,8 +177,8 @@ data class BootstrapKuwoRoutes(
 )
 
 data class GatewaySignConfig(
-    val secret: String = "partialypartialypartialypartialy",
-    val `as`: String = "yixivip",
+    val secret: String = "",
+    val `as`: String = "",
 )
 
 data class CheckUpdateResponse(

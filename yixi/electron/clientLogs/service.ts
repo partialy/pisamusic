@@ -13,6 +13,7 @@ import { ClientLogRepository } from "./repository";
 import { normalizeDiagnosticPolicy,canCapture } from "./policy";
 import { setDiagnosticSink } from "./capture";
 import { chooseLogBatch,acknowledgedIds } from "./batch";
+import { flushAndCloseAppLogFile } from "./appLogFile";
 let repo:ClientLogRepository|undefined,timer:ReturnType<typeof setInterval>|undefined,drainTimer:ReturnType<typeof setTimeout>|undefined;
 let pending:{scope:string;event:ClientLogEvent}[]=[];
 let lastPrune=0,lastRefresh=0,lastAuto=0,stopped=true;
@@ -28,7 +29,6 @@ function policy(force=false){
 }
 function accountScope(){const s=getAccountSession();return s.loggedIn&&s.user?.id?"account:"+createHash("sha256").update(String(s.user.id)).digest("hex"):"guest";}
 export function recordCrashSpool(kind:"main_error"|"renderer_error"){try{let scope="guest";try{scope=accountScope();}catch{}return new CrashSpool(getAppDataPath("crash-spool")).write(kind,scope);}catch{return false;}}
-export function acknowledgeLegacyReport(networkIds:string[],traceIds:string[]){try{if(!repo)return;flush();repo.markUploaded(LEGACY_SCOPE,networkIds);for(const traceId of traceIds)repo.markTraceUploaded(LEGACY_SCOPE,traceId);}catch{}}
 function selectedScope(legacy=false){return legacy===true?LEGACY_SCOPE:accountScope();}
 function actualDiskBytes(){const file=getDatabasePath("client-diagnostics.db");return ["","-wal","-shm"].reduce((n,suffix)=>{try{return n+statSync(file+suffix).size;}catch{return n;}},0);}
 function importLegacy(r: ClientLogRepository) {
@@ -104,7 +104,7 @@ export function startClientLogs(){
   timer=setInterval(()=>void tick().catch(()=>{}),60000);timer.unref?.();
  }catch{repo=undefined;setDiagnosticSink(undefined);}
 }
-export function stopClientLogs(){stopped=true;if(timer)clearInterval(timer);if(errorTimer)clearTimeout(errorTimer);errorTimer=undefined;timer=undefined;setDiagnosticSink(undefined);flush();try{repo?.close();}catch{}repo=undefined;}
+export function stopClientLogs(){stopped=true;if(timer)clearInterval(timer);if(errorTimer)clearTimeout(errorTimer);errorTimer=undefined;timer=undefined;setDiagnosticSink(undefined);flush();try{repo?.close();}catch{}repo=undefined;flushAndCloseAppLogFile();}
 function scopeSnapshot(){const account=getAccountSession();return {account,scope:accountScope(),attempt:currentAuthAttempt(),logGeneration};}
 function sameScope(s:ReturnType<typeof scopeSnapshot>){return !stopped&&s.logGeneration===logGeneration&&currentAuthAttempt()===s.attempt&&accountScope()===s.scope;}
 export function getClientLogStats(legacy=false):ClientLogStats{

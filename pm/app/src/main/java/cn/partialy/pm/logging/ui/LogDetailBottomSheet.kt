@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.graphics.Typeface
 import android.os.Build
 import android.text.SpannableStringBuilder
 import android.text.Spanned
@@ -13,6 +14,7 @@ import android.text.style.ClickableSpan
 import android.view.LayoutInflater
 import android.view.View
 import androidx.core.view.isVisible
+import cn.partialy.pm.BuildConfig
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.BottomSheetLogDetailBinding
 import cn.partialy.pm.logging.db.UnifiedLogItem
@@ -30,6 +32,9 @@ object LogDetailBottomSheet {
         timeline: List<UnifiedLogItem>,
         onUploadTrace: ((String) -> Unit)? = null,
     ) {
+        // 发行版禁止查看日志明细
+        if (!BuildConfig.DEBUG) return
+
         val binding = BottomSheetLogDetailBinding.inflate(LayoutInflater.from(activity))
         val timeFmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
         val shortTimeFmt = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
@@ -37,6 +42,7 @@ object LogDetailBottomSheet {
         val rows = if (traceId == null) emptyList() else (timeline + item).distinctBy { it.stableKey }
             .sortedWith(compareBy<UnifiedLogItem> { it.occurredAt }.thenBy { it.stableKey })
         var selected = item
+        var currentStack: String? = null
 
         fun render(row: UnifiedLogItem) {
             selected = row
@@ -50,8 +56,33 @@ object LogDetailBottomSheet {
             val fields = LogDisplayFormatter.formatDetailFields(row, timeFmt.format(Date(row.occurredAt)))
             binding.detailSummary.isVisible = true
             binding.detailSummary.text = fields.joinToString("\n") { (label, value) -> "$label：$value" }
+
+            val stack = LogDisplayFormatter.extractStackTrace(row)
+            currentStack = stack
             binding.detailJsonBody.isVisible = true
-            binding.detailJsonBody.text = activity.getString(R.string.log_center_detail_admin_hint)
+            if (!stack.isNullOrBlank()) {
+                binding.detailJsonBody.typeface = Typeface.MONOSPACE
+                binding.detailJsonBody.setTextIsSelectable(true)
+                binding.detailJsonBody.setBackgroundResource(R.drawable.bg_data_stat_tile)
+                val pad = (12 * activity.resources.displayMetrics.density).toInt()
+                binding.detailJsonBody.setPadding(pad, pad, pad, pad)
+                binding.detailJsonBody.text = "${activity.getString(R.string.log_center_stack_title)}\n\n$stack"
+            } else {
+                binding.detailJsonBody.typeface = Typeface.DEFAULT
+                binding.detailJsonBody.setTextIsSelectable(false)
+                binding.detailJsonBody.background = null
+                binding.detailJsonBody.setPadding(0, 0, 0, 0)
+                binding.detailJsonBody.text = activity.getString(R.string.log_center_detail_admin_hint)
+            }
+
+            val hasTrace = traceId != null
+            val hasStack = !stack.isNullOrBlank()
+            binding.copyTraceButton.isVisible = hasTrace
+            binding.copyJsonButton.isVisible = hasStack
+            binding.copyJsonButton.text = activity.getString(R.string.log_center_copy_stack)
+            binding.copyButtonsSpacer.isVisible = hasTrace && hasStack
+            binding.copyFullTraceButton.isVisible = false
+
             binding.timelineBody.text = SpannableStringBuilder().apply {
                 rows.forEachIndexed { index, event ->
                     val start = length
@@ -74,8 +105,8 @@ object LogDetailBottomSheet {
             }
         }
 
-        binding.timelineTitle.isVisible = rows.isNotEmpty()
-        binding.timelineBody.isVisible = rows.isNotEmpty()
+        binding.timelineTitle.isVisible = rows.size > 1
+        binding.timelineBody.isVisible = rows.size > 1
         binding.timelineTitle.text = activity.getString(R.string.log_center_trace_timeline_title, rows.size)
         binding.timelineBody.movementMethod = LinkMovementMethod.getInstance()
         render(item)
@@ -85,12 +116,11 @@ object LogDetailBottomSheet {
         PmBottomSheet.applyNavigationBarInsetPadding(binding.root)
         sheet.setOnShowListener { PmBottomSheet.configureExpanded(sheet, maxHeightFraction = 0.85f) }
 
-        binding.copyTraceButton.isVisible = traceId != null
-        binding.copyButtonsSpacer.isVisible = false
-        binding.copyJsonButton.isVisible = false
-        binding.copyFullTraceButton.isVisible = false
         binding.copyTraceButton.setOnClickListener {
             traceId?.let { copyToClipboard(activity, "trace_id", it) }
+        }
+        binding.copyJsonButton.setOnClickListener {
+            currentStack?.let { copyToClipboard(activity, "stack_trace", it) }
         }
         binding.uploadTraceButton.isVisible = traceId != null && onUploadTrace != null
         binding.uploadTraceButton.setOnClickListener {

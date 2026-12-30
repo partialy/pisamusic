@@ -7,7 +7,7 @@
     android:translationY="@dimen/home_mini_player_overlap"
     app:cardBackgroundColor="@color/home_mini_player_bg"
     app:cardCornerRadius="48dp"
-    app:cardElevation="4dp"
+    app:cardElevation="0dp"
     app:cardUseCompatPadding="false">
 
     <cn.partialy.pm.ui.widget.PmFeatheredGlassView
@@ -75,15 +75,15 @@
 
         </FrameLayout>
 
-        <TextView
+        <cn.partialy.pm.ui.widget.MiniPlayerFadingTitleView
             android:id="@+id/miniPlayerSongTitle"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="10dp"
             android:layout_marginEnd="4dp"
             android:layout_weight="1"
-            android:ellipsize="end"
             android:maxLines="1"
+            android:singleLine="true"
             android:text="@string/home_mini_player_hint"
             android:textColor="@color/home_mini_player_title"
             android:textSize="16sp" />

@@ -59,7 +59,7 @@
 - 播放设置页（`PlaybackSettingsActivity`）新增“默认播放音质”`[K]` / `[Y]`（标题旁复用 `SongSourceTagBinder`），与播放页切换音质共用 `SettingsPrefs.getPlaybackQualityKey / setPlaybackQualityKey`；下载设置页（`DownloadSettingsActivity`）新增“默认下载音质”`[K]` / `[Y]`（`SettingsPrefs.getDownloadQualityKey / setDownloadQualityKey`），选项首位额外提供“每次询问”且默认选中，设为固定音质时单曲与批量下载（`BaseDownloadActivity`）该音源直接按默认音质入队。
 - `PlayerStateStore` 使用 SharedPreferences + kotlinx.serialization 持久化跨会话播放状态。
 - 迷你播放器通过 `SongCoverUrl.getSongCoverData(...)` 使用歌曲已有封面。本地队列项缺少 `embeddedCoverArt` 时，由 `HomeMiniPlayerBinder` 在 IO 线程按歌曲的文件路径或 URI 补读内嵌封面，切歌取消旧请求，读取期间保留当前封面。读取不到或解码失败时显示默认封面。
-- 搜索、收藏、本地/已下载、歌单详情、云盘和首页每日推荐的普通歌曲行统一使用 `item_song_list.xml`、`SongListItemBinder` 与 `SongListPlaybackStateObserver`；页面仅通过参数控制收藏/下载/更多按钮。当前歌曲按 `SongType + id` 识别，歌名和歌手使用 primary，封面显示三线频谱，播放时跳动、暂停时静止；按钮颜色不跟随当前态变化。本地/已下载行及其更多菜单均不展示下载、分享。
+- 搜索、收藏、本地/已下载、歌单详情、云盘和首页每日推荐的普通歌曲行统一使用 `item_song_list.xml`、`SongListItemBinder` 与 `SongListPlaybackStateObserver`；页面仅通过参数控制收藏/下载/更多按钮。当前歌曲按 `SongType + id` 识别，歌名和歌手使用 primary，封面显示三线频谱，播放时跳动、暂停时静止；按钮颜色不跟随当前态变化。本地行的原曲操作集中在「更多」菜单，按识别结果和音源能力显示。
 - 除主播放界面外，普通页面的可见内容统一以 `@dimen/pm_page_content_start`（12dp）作为页面左基线；返回箭头与三条杠菜单使用 `Widget.Pm.PageLeadingAction`。页面返回箭头直接使用 `ic_chevron_left_24`。嵌套 RecyclerView 必须按最终可见内容计算，不得把父容器 start padding 与歌曲/歌单 item 的 start padding 重复叠加。
 - 酷狗、网易、自建歌单和“我的收藏”详情统一复用 `ui/playlistdetail/` 的 Header、歌曲内容、搜索和顶栏交互模块；搜索只过滤当前显示，播放仍按完整歌单以及 `type + id` 定位。Header 使用全宽大封面、顶部 scrim、底部羽化渐变、两行以内标题与描述，以及“播放全部 / 收藏”双按钮。禁止加入分享人、VIP、热播等非产品字段。
 - 顶栏动作顺序固定为搜索、分享、更多；分享复用 `ShareBottomSheet`，更多复用 `PlaylistActionBottomSheet`。顶栏和播放横幅的空白区域必须消费点击，只有显式“播放全部”与播放图标可以开始播放。
@@ -177,7 +177,7 @@
 
 - 本地词图 UI：本地页/分组详情三点菜单新增“批量词图/词图任务”，多选操作菜单接入已选记录；范围以 DB 完整快照为准，云盘不显示。配置/人工确认/历史共用 `layout_local_media_match_sheet.xml`（PmSheetLayout + PmBottomSheet）；候选复用多选歌曲行、音源标签和现有歌词解析，预览按需加载，允许 KG 人工重搜、独立确认缺失资源，未选资源跳过。任务中心 `LocalMediaMatchActivity` 使用真实进度、分页/筛选/历史与暂停继续取消重试；确认任务在当前活动任务结束后重新入队。真机 UI 验收待执行。
 
-- 本地词图展示：`LocalMediaCoverRepository` 统一手动图/内嵌图/自动图读取，按本地引用、文件签名、封面版本共享 6MiB LRU（含空图），匹配成功后逐曲失效；`LocalCoverLoader` 订阅对应引用，`LocalCoverViewBinding` 负责普通歌曲行 attach/detach 与生命周期，收藏/歌单歌曲行复用 `SongListItemBinder`，分组及多选复用原加载器。`LocalSongStore` 复用同一 Repository，不修改原文件和 LOCAL 身份。歌词版本沿用 `LocalLyricMatchRepository.versions`，本地页/编辑页“词”标识按有效签名判断，全屏与状态栏沿既有版本重载。迷你播放器按当前曲版本更新，刷新代次屏蔽迟到图；全屏以 displaySong 副本及封面版本刷新 CD/动态色板，同曲不触发切歌动效。`PlayerEngine` 通过 `LocalNotificationArtwork` 仅更新当前匹配 MediaItem 的 MediaMetadata（<=200KiB artworkData），不主动 prepare、seek、重建队列、取链；真实设备的 Media3 无中断及通知显示仍待验证。现有纯文本队列和歌单封面规则不变，避免擅自改布局和覆盖用户自定义歌单封面。资源清理须主动发对应版本通知，不能仅删数据库。
+- 本地词图展示：`LocalMediaCoverRepository` 统一手动图/内嵌图/自动图读取，按本地引用、文件签名、封面版本共享 6MiB LRU（含空图），匹配成功后逐曲失效；`LocalCoverLoader` 订阅对应引用，`LocalCoverViewBinding` 负责普通歌曲行 attach/detach 与生命周期，收藏/歌单歌曲行复用 `SongListItemBinder`，分组及多选复用原加载器。`LocalSongStore` 复用同一 Repository，不修改原文件和 LOCAL 身份。歌词版本沿用 `LocalLyricMatchRepository.versions`，本地页/编辑页“词”标识按有效签名判断，全屏与状态栏沿既有版本重载。迷你播放器按当前曲版本更新，刷新代次屏蔽迟到图；全屏以 displaySong 副本及封面版本刷新 CD/动态色板，同曲不触发切歌动效。`PlayerEngine` 通过 `LocalNotificationArtwork` 仅更新当前匹配 MediaItem 的 MediaMetadata（<=200KiB artworkData），不主动 prepare、seek、重建队列、取链；真实设备的 Media3 无中断及通知显示仍待验证。迷你播放器的队列弹窗与历史详情显式绑定宿主生命周期，和全屏队列共享 SongListItemBinder。本地歌曲行优先读取本机封面，随后使用队列已有内嵌图或缓存缩略图，最后显示占位图。离线模式下队列封面仅使用本地数据和图片缓存。资源清理须主动发对应版本通知，不能仅删数据库。
 
 - 本地词图维护：`localmedia/LocalMediaMaintenance.kt` 单独统计匹配歌词 UTF-8 负载字节、引用封面去重文件大小、孤儿/临时文件和任务记录；存储与缓存经典/新版复用既有分类卡片及选择/确认组件。普通歌词缓存不删除匹配资源。自动清理仅删除 TAG/SEARCH，保留 MANUAL、原始音频和外挂词；活动任务（含暂停）必须结束或取消后才能执行，事务内再次检查。图片发布至映射提交和孤儿回收共用 `LocalMediaCoverStore` publication lock，先锁后 SQLite，禁止反向锁序；仅遍历模块拥有的合法哈希文件与临时文件，不跟随符号链接，保留所有仍被引用的共享文件。启动时回收超过24小时的孤儿，手动回收无宽限期。清理发对应歌词/封面版本通知；历史保留当时状态，重试时重新检查被清除的资源。历史清理保留活动及待确认任务，不删已存词图。日志复用 SOURCE_MATCH，记录任务状态/耗时/错误码，不记录原始路径、歌词、Cookie、上游链接或异常正文。统计是资源逻辑字节，不含 SQLite 页/WAL 开销，不保证等量物理空间即时释放。Android 清理专项测试已编译，待设备执行。
 
@@ -215,6 +215,13 @@
 - 设置 → 歌词设置 → 车载蓝牙歌词；默认关闭。bluetoothlyric/ 独立负责指定设备/自动/手动激活、A2DP 路由、时间轴、限频及配置，MusicService 生命周期管理；不新增服务、不依赖状态栏歌词。
 - PlayerEngine 仅在现有 PlaybackIntentForwardingPlayer 外包装 BluetoothLyricSessionPlayer，使用原 Timeline、Tracks 和当前元数据进行 Session 视图覆盖，禁止为歌词修改真实 MediaItem、缓存键、播放队列或重建 Session。切歌、失去明确蓝牙路由、关闭时恢复原始元数据；旧系统不能确认路由则保守停止。
 - 设备 ID 仅本机保存，排除 Android 备份和迁移，不记录 MAC 或每句歌词。普通行更新默认 500ms 限频、边界调度；LRC 不猜测间奏。诊断明确仅确认媒体会话输出，实际车机必须手工验收。见 [实施计划](../docs/player/2026-12-10-bluetooth-lyric-v1-plan.md)。
+
+## 在线歌曲优先使用本机文件
+
+- `OfflineSongIndex` 通过完成下载记录和有效 `pm-info` 建立原曲关联，`MediaItemFactory` 优先选择可读本机副本，`SongListItemBinder` 在歌手名前展示下载图标。遇到文件缺失、不可读或读取失败时回到缓存和在线流程。
+- 已关联副本通过本地文件引用及现有读锁参与播放和删除保护。歌曲原身份继续用于队列和歌词，手动音质与一起听遵循原播放规则。
+- `LocalOnlineSongResolver` 读取当前本机文件的 `pm-info`，历史下载可通过可信完成记录补足原曲身份。本地列表、经典播放器和类 Apple Music 播放器按原曲能力复用评论页、下载音质面板和分享面板。原曲快照只用于这三项操作，本地路径和内嵌资源留在设备上，切歌后丢弃迟到操作。
+- 从本地副本下载原曲总是打开音质选择。按可读任务的实际音源和音质标记「已下载」，发生换源或降档时另外标记已有的请求档位。只有文件格式可辨时显示本地格式，由用户选择在线档位。酷狗评论缺少混合歌曲 ID 时沿用精确 Hash 核对。
 
 ## 播放物理缓存优先 V2（2026-12-11）
 - `MediaItemFactory` 通过 `PlaybackCacheFirstSelector` 在换源/取链前检查原源当前音质完整物理缓存，再检查同源实际音质与允许的历史换源映射；仅自动音质允许查询旧版同源音质目录，不以试听缓存替代整曲。`PlayerEngine` 激活已准备的队列媒体项时仅做本地缓存复核，未命中保留当前有效 MediaItem。强制原源、一起听、排除候选、音质授权、路由指纹及音源能力继续生效。完整性由 Media3 Span 实时复核，部分/丢失缓存不作为完整命中。

@@ -108,8 +108,14 @@ class QaDetailBottomSheet(
     private fun handleInlineAction(binding: PmActionBinding) {
         val controller = overlayHostController ?: return
         val result = controller.execute(binding)
-        if (!result.success && result.code != "BUSY" && result.code != "LOGIN_REQUIRED") {
-            PmMessage.error(activity, result.message ?: activity.getString(R.string.common_operation_failed))
+        if (!result.success) {
+            if (result.code != "BUSY" && result.code != "LOGIN_REQUIRED") {
+                PmMessage.error(activity, result.message ?: activity.getString(R.string.common_operation_failed))
+            }
+            return
+        }
+        if (PmActionOverlayCoordinator.shouldDismissHostSheetAfterAction(binding)) {
+            dismiss()
         }
     }
 

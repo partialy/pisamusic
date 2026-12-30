@@ -89,8 +89,8 @@ class AudioMetadataRepairer @Inject constructor(
         val lease = DownloadReferenceLeases.exclusive(context, listOf(reference))
             ?: return MetadataWriteResult(MetadataWriteStatus.SKIPPED, "歌曲正在被播放器或其他文件操作使用")
         try {
-            val current = musicController.currentSong.value
-            if (current?.type == SongType.LOCAL && DownloadReferenceLeases.overlaps(context, current.id, reference) ||
+            val current = musicController.currentLocalPlaybackReference
+            if (current != null && DownloadReferenceLeases.overlaps(context, current, reference) ||
                 (!DownloadReadAccess.isContent(reference) && DownloadFileLocks.isPlaybackReserved(File(reference)))) {
                 return MetadataWriteResult(MetadataWriteStatus.SKIPPED, "歌曲正在被播放器使用")
             }
@@ -110,9 +110,9 @@ class AudioMetadataRepairer @Inject constructor(
         if (!file.isFile) return MetadataWriteResult(MetadataWriteStatus.FAILED, "音频文件已不存在")
         // KW 仅补来源字段，不开启原来跳过的歌词、封面和普通标签写入。
         val canWriteMetadata = task.source != SongType.KW
-        val current = musicController.currentSong.value
-        if (current?.type == SongType.LOCAL &&
-            runCatching { File(current.id).canonicalFile == file.canonicalFile }.getOrDefault(false)) {
+        val current = musicController.currentLocalPlaybackReference
+        if (current != null &&
+            runCatching { File(current).canonicalFile == file.canonicalFile }.getOrDefault(false)) {
             return MetadataWriteResult(MetadataWriteStatus.SKIPPED, "歌曲正在被播放器使用")
         }
         val ext = file.extension.lowercase()

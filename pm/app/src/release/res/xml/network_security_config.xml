@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- 仅信任系统预置 CA，拒绝用户自有抓包根证书；保留第三方 HTTP 音频流兼容 -->
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+    <!-- 自有服务端域名强制走 HTTPS，禁止明文降级 -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">partialy.cn</domain>
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </domain-config>
+</network-security-config>

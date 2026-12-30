@@ -17,6 +17,7 @@ import android.view.ViewGroup
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.doOnAttach
+import androidx.core.view.isVisible
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -29,9 +30,12 @@ import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.HomeMiniPlayerBinding
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.network.config.MusicCapability
+import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.player.MusicController
 import cn.partialy.pm.player.songIdentityKey
 import cn.partialy.pm.ui.dialog.PlayerQueueBottomSheet
+import cn.partialy.pm.ui.insets.PmImeActions
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.player.background.CoverFlowPaletteExtractor
 import cn.partialy.pm.ui.widget.MiniPlayerAccentPalette
@@ -74,6 +78,8 @@ class HomeMiniPlayerBinder internal constructor(
     private val onCoverDockToggleClick: (() -> Unit)? = null,
     private val onUserInteraction: (() -> Unit)? = null,
     private val onCollapseClick: (() -> Unit)? = null,
+    private val loveManager: cn.partialy.pm.utils.loveUtil.LoveManager? = null,
+    private val onMoreSongClick: ((SongInfo) -> Unit)? = null,
 ) {
     constructor(
         activity: BaseActivity,
@@ -88,8 +94,11 @@ class HomeMiniPlayerBinder internal constructor(
         cardRestingYProvider = restingTranslationYProvider,
         cardVisibleProvider = cardVisibleProvider,
     )
-    private val defaultCardElevation = mini.miniPlayerCard.cardElevation
     private val density = activity.resources.displayMetrics.density
+
+    private val isWideTabletBar: Boolean
+        get() = mini.miniPlayerPlayModeButton != null
+    private var currentLoveState: Boolean = false
 
     private val localMediaCovers = cn.partialy.pm.localmedia.LocalMediaCoverRepository.from(activity)
     private val coverMotion = MiniPlayerCoverMotion(mini.miniPlayerCover)
@@ -110,6 +119,22 @@ class HomeMiniPlayerBinder internal constructor(
         pressedScale = 0.88f,
         pressedAlpha = 0.80f,
     )
+    private val cardPressFeedback = MiniPlayerPressFeedback.attach(
+        touchTarget = mini.miniPlayerCard,
+        visualTarget = mini.miniPlayerCard,
+        pressedScale = 0.972f,
+        pressedAlpha = 1f,
+        applyAlpha = false,
+        downStiffness = 720f,
+    )
+    private val vinylPressFeedback = MiniPlayerPressFeedback.attach(
+        touchTarget = mini.miniPlayerVinylHost,
+        visualTarget = mini.miniPlayerCard,
+        pressedScale = 0.972f,
+        pressedAlpha = 1f,
+        applyAlpha = false,
+        downStiffness = 720f,
+    )
     private val paletteExtractor = CoverFlowPaletteExtractor()
 
     private var appearanceConfig = SettingsPrefs.getMiniPlayerAppearanceConfig(activity)
@@ -122,10 +147,14 @@ class HomeMiniPlayerBinder internal constructor(
 
     private var lastSongKey: String? = null
     private var hostResumed: Boolean = false
+    private var embeddedPlayerOccluded: Boolean = activity.isEmbeddedPlayerOccluded()
+    private val isHostEffectivelyActive: Boolean
+        get() = hostResumed && !embeddedPlayerOccluded
+    private val embeddedOcclusionListener: (Boolean) -> Unit = ::setEmbeddedPlayerOccluded
     private var viewVisible: Boolean = mini.miniPlayerCard.isShown
     private var liquidLightRegistered: Boolean = false
     private val liquidLightListener = PmGlassLightController.Listener { lx, ly ->
-        if (isMiniLiquidGlassActive()) {
+        if (isMiniSensorHighlightActive()) {
             mini.miniPlayerGlassView.updateLiquidLightDirection(lx, ly)
         }
     }
@@ -134,12 +163,15 @@ class HomeMiniPlayerBinder internal constructor(
     private val hostLifecycleObserver = object : DefaultLifecycleObserver {
         override fun onResume(owner: LifecycleOwner) {
             hostResumed = true
-            floatingNavView?.setHostActive(true)
-            leftNavRailView?.setHostActive(true)
+            floatingNavView?.setHostActive(isHostEffectivelyActive)
+            leftNavRailView?.setHostActive(isHostEffectivelyActive)
             applyMiniPlayerAppearance()
             syncPlaybackButtonState(animateAllowed = false)
+            syncPlayModeIcon()
             syncAnimationActive()
-            reconcileCoverMotion()
+            if (isHostEffectivelyActive) {
+                reconcileCoverMotion()
+            }
         }
 
         override fun onPause(owner: LifecycleOwner) {
@@ -151,6 +183,8 @@ class HomeMiniPlayerBinder internal constructor(
             playbackButtonStateRenderer.stopAnimationsAndResetCache()
             playPressFeedback.resetImmediate()
             queuePressFeedback.resetImmediate()
+            cardPressFeedback.resetImmediate()
+            vinylPressFeedback.resetImmediate()
         }
 
         override fun onStop(owner: LifecycleOwner) {
@@ -182,6 +216,7 @@ class HomeMiniPlayerBinder internal constructor(
                 applyAccentPalette(palette)
             }
         }
+        activity.addEmbeddedPlayerOcclusionListener(embeddedOcclusionListener)
         applyMiniPlayerAppearance()
         if (!mini.miniPlayerCard.isAttachedToWindow) {
             mini.miniPlayerCard.doOnAttach {
@@ -192,6 +227,8 @@ class HomeMiniPlayerBinder internal constructor(
     }
 
     fun setupClicks() {
+        mini.miniPlayerLoveButton?.isVisible = loveManager != null
+        mini.miniPlayerMoreButton?.isVisible = onMoreSongClick != null
         mini.miniPlayerVinylHost.setOnClickListener {
             if (!pageTransition.acceptsClicks) return@setOnClickListener
             if (isLeftRailDockModeProvider()) {
@@ -234,6 +271,57 @@ class HomeMiniPlayerBinder internal constructor(
             if (!pageTransition.acceptsClicks) return@setOnClickListener
             onCollapseClick?.invoke()
         }
+        mini.miniPlayerPrevButton?.setOnClickListener {
+            if (!pageTransition.acceptsClicks) return@setOnClickListener
+            if (musicController.currentSong.value == null) {
+                PmMessage.warning(activity, R.string.home_no_playable_song)
+                return@setOnClickListener
+            }
+            musicController.previous(auto = false)
+        }
+        mini.miniPlayerNextButton?.setOnClickListener {
+            if (!pageTransition.acceptsClicks) return@setOnClickListener
+            if (musicController.currentSong.value == null) {
+                PmMessage.warning(activity, R.string.home_no_playable_song)
+                return@setOnClickListener
+            }
+            musicController.next(auto = false)
+        }
+        mini.miniPlayerPlayModeButton?.setOnClickListener {
+            if (!pageTransition.acceptsClicks) return@setOnClickListener
+            val mode = musicController.togglePlayMode()
+            renderPlayModeIcon(mode)
+            val label = when (mode) {
+                SettingsPrefs.PlayMode.Order -> "顺序播放"
+                SettingsPrefs.PlayMode.Shuffle -> "随机播放"
+                SettingsPrefs.PlayMode.Single -> "单曲循环"
+            }
+            PmMessage.info(activity, "播放模式：$label")
+        }
+        mini.miniPlayerLoveButton?.setOnClickListener {
+            if (!pageTransition.acceptsClicks) return@setOnClickListener
+            val song = musicController.currentSong.value ?: run {
+                PmMessage.warning(activity, R.string.home_no_playable_song)
+                return@setOnClickListener
+            }
+            val manager = loveManager ?: return@setOnClickListener
+            if (!MusicSourceRuntime.can(song.type, MusicCapability.FAVORITE)) {
+                PmMessage.warning(activity, R.string.share_detail_favorite_unavailable)
+                return@setOnClickListener
+            }
+            val liked = manager.toggleLikeStatus(song)
+            renderLoveIcon(liked)
+            PmMessage.success(activity, if (liked) "已加入我的收藏" else "已取消收藏")
+        }
+        mini.miniPlayerMoreButton?.setOnClickListener {
+            if (!pageTransition.acceptsClicks) return@setOnClickListener
+            val song = musicController.currentSong.value ?: run {
+                PmMessage.warning(activity, R.string.home_no_playable_song)
+                return@setOnClickListener
+            }
+            onMoreSongClick?.invoke(song)
+        }
+        syncPlayModeIcon()
     }
 
     fun startObserving(owner: LifecycleOwner) {
@@ -251,6 +339,13 @@ class HomeMiniPlayerBinder internal constructor(
                         handleSongChanged(song)
                     }
                 }
+                if (loveManager != null && mini.miniPlayerLoveButton != null) {
+                    launch {
+                        loveManager.loveListFlow.collect {
+                            syncLoveButtonForCurrentSong(musicController.currentSong.value)
+                        }
+                    }
+                }
                 launch {
                     combine(
                         musicController.playbackState,
@@ -263,7 +358,7 @@ class HomeMiniPlayerBinder internal constructor(
                             playbackState = playbackState,
                             isPlaying = isPlaying,
                             playWhenReady = playWhenReady,
-                            animateAllowed = hostResumed && viewVisible,
+                            animateAllowed = isHostEffectivelyActive && viewVisible,
                         )
                         updatePlayButtonContentDescription(playbackState, isPlaying, playWhenReady)
                         mini.miniPlayerWaterView.setPlaybackState(
@@ -311,6 +406,7 @@ class HomeMiniPlayerBinder internal constructor(
     }
 
     fun onDestroy() {
+        activity.removeEmbeddedPlayerOcclusionListener(embeddedOcclusionListener)
         observeJob?.cancel()
         observeJob = null
         observedOwner?.lifecycle?.removeObserver(hostLifecycleObserver)
@@ -334,6 +430,8 @@ class HomeMiniPlayerBinder internal constructor(
         coverMotion.release()
         playPressFeedback.release()
         queuePressFeedback.release()
+        cardPressFeedback.release()
+        vinylPressFeedback.release()
         playbackButtonStateRenderer.release()
         mini.miniPlayerProgressRing.release()
         mini.miniPlayerCoverProgressRing.release()
@@ -344,6 +442,7 @@ class HomeMiniPlayerBinder internal constructor(
 
     private fun openQueueBottomSheet() {
         if (queueSheetDialog?.isShowing == true) return
+        PmImeActions.hide(activity, clearFocus = true)
         val dialog = PlayerQueueBottomSheet.show(
             activity = activity,
             musicController = musicController,
@@ -364,7 +463,8 @@ class HomeMiniPlayerBinder internal constructor(
     }
 
     private fun launchPlayerFromMini() {
-        PlayerActivity.start(activity)
+        activity.openEmbeddedPlayer(sourceAnchor = mini.miniPlayerCard)
+        PmImeActions.hide(activity, clearFocus = true)
     }
 
     private fun handleSongChanged(song: SongInfo?) {
@@ -379,6 +479,11 @@ class HomeMiniPlayerBinder internal constructor(
             coverPaletteJob = null
             currentCoverPalette = null
             mini.miniPlayerSongTitle.text = activity.getString(R.string.home_mini_player_hint)
+            mini.miniPlayerSongArtist?.apply {
+                text = ""
+                visibility = View.GONE
+            }
+            if (currentLoveState) renderLoveIcon(false)
             mini.miniPlayerCover.load(R.drawable.default_music_cover)
             floatingNavView?.clearCoverArtwork()
             syncWaterTargetPalette(animate = true)
@@ -386,7 +491,16 @@ class HomeMiniPlayerBinder internal constructor(
             return
         }
 
-        mini.miniPlayerSongTitle.text = buildSongArtistText(song.name, song.artist)
+        if (isWideTabletBar) {
+            mini.miniPlayerSongTitle.text = song.name
+            mini.miniPlayerSongArtist?.apply {
+                text = song.artist
+                visibility = if (song.artist.isBlank()) View.GONE else View.VISIBLE
+            }
+            syncLoveButtonForCurrentSong(song)
+        } else {
+            mini.miniPlayerSongTitle.text = buildSongArtistText(song.name, song.artist)
+        }
 
         if (isNewTrack) {
             coverReadJob?.cancel()
@@ -399,25 +513,18 @@ class HomeMiniPlayerBinder internal constructor(
 
         if (song.type == SongType.LOCAL) {
             coverReadJob?.cancel()
-            coverPaletteJob?.cancel()
-            coverPaletteGeneration++
-            currentCoverPalette = null
-            if (isNewTrack) {
-                mini.miniPlayerCover.dispose()
-                floatingNavView?.clearCoverArtwork()
-            }
-            val generation = coverPaletteGeneration
-            coverReadJob = activity.lifecycleScope.launch {
-                val artwork = localMediaCovers.read(song)
-                if (generation == coverPaletteGeneration &&
-                    musicController.currentSong.value?.let(::songIdentityKey) == nextKey) {
-                    loadCover(artwork, keepPrevious = !isNewTrack, songKey = nextKey, generation = generation)
-                }
-            }
+            val version = localMediaCovers.version(song.id)
+            val data = song.embeddedCoverArt ?: SongCoverUrl.buildLocalCoverUrl(song.id, version)
+            loadCover(
+                data = data,
+                keepPrevious = !isNewTrack,
+                songKey = nextKey,
+                generation = coverPaletteGeneration,
+            )
         } else {
             loadCover(
                 data = SongCoverUrl.getSongCoverData(song, SongCoverUrl.SIZE_SMALL),
-                keepPrevious = song.type == SongType.LOCAL,
+                keepPrevious = false,
                 songKey = nextKey,
                 generation = coverPaletteGeneration,
             )
@@ -474,14 +581,38 @@ class HomeMiniPlayerBinder internal constructor(
         }
     }
 
-    private fun isMiniLiquidGlassActive(): Boolean =
-        appearanceConfig.backdropMode.isLiquidGlassEnabled &&
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    fun refreshAppearance() {
+        applyMiniPlayerAppearance()
+    }
+
+    private fun isMiniSensorHighlightActive(): Boolean {
+        if (!appearanceConfig.backdropMode.isFollowBottomNav) return false
+        val navEffect = SettingsPrefs.getBottomNavEffect(activity)
+        return navEffect == SettingsPrefs.BottomNavEffect.Frosted ||
+            (navEffect == SettingsPrefs.BottomNavEffect.LiquidGlass &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+    }
+
+    fun setEmbeddedPlayerOccluded(occluded: Boolean) {
+        if (embeddedPlayerOccluded == occluded) return
+        embeddedPlayerOccluded = occluded
+        floatingNavView?.setHostActive(isHostEffectivelyActive)
+        leftNavRailView?.setHostActive(isHostEffectivelyActive)
+        mini.miniPlayerGlassView.setBackdropRecordingPaused(occluded)
+        syncLiquidLightSensor()
+        syncAnimationActive()
+        if (occluded) {
+            playbackButtonStateRenderer.stopAnimationsAndResetCache()
+        } else if (hostResumed) {
+            syncPlaybackButtonState(animateAllowed = false)
+            reconcileCoverMotion()
+        }
+    }
 
     private fun syncLiquidLightSensor() {
-        val shouldListen = hostResumed &&
+        val shouldListen = isHostEffectivelyActive &&
             viewVisible &&
-            isMiniLiquidGlassActive() &&
+            isMiniSensorHighlightActive() &&
             SettingsPrefs.isBottomNavLiquidSensorHighlightEnabled(activity)
         if (shouldListen) {
             if (!liquidLightRegistered) {
@@ -507,48 +638,109 @@ class HomeMiniPlayerBinder internal constructor(
     private fun applyMiniPlayerAppearance() {
         appearanceConfig = SettingsPrefs.getMiniPlayerAppearanceConfig(activity)
         val mode = appearanceConfig.backdropMode
-        val liquidActive = isMiniLiquidGlassActive()
+        val navEffect = SettingsPrefs.getBottomNavEffect(activity)
         val glass = mini.miniPlayerGlassView
         val water = mini.miniPlayerWaterView
         val card = mini.miniPlayerCard
 
-        if (mode.isGlassEnabled) {
-            card.setCardBackgroundColor(Color.TRANSPARENT)
-            card.cardElevation = 0f
-            glass.featherEdge = PmFeatheredGlassView.FeatherEdge.NONE
-            glass.edgeFeatherEnabled = false
-            glass.liquidGlassEnabled = liquidActive
-            glass.frostedGlassEnabled = true
-            val tintRes = if (mode.isWaterEnabled) {
-                R.color.mini_player_water_glass_surface
-            } else {
-                R.color.mini_player_glass_surface
-            }
-            glass.setSurfaceColors(
-                tintColor = ContextCompat.getColor(activity, tintRes),
-                fallbackColor = ContextCompat.getColor(activity, R.color.home_mini_player_bg),
-            )
-            glass.glassProgress = 1f
-            glass.visibility = View.VISIBLE
-            val (source, excludeBranch) = findBackdropSourceAndExclude(card)
-            glass.bindBackdropSource(source, excludeBranch)
-            glass.notifyBackdropChanged()
+        val useLiquid = mode.isFollowBottomNav &&
+            navEffect == SettingsPrefs.BottomNavEffect.LiquidGlass &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        val useFollowFrosted = mode.isFollowBottomNav &&
+            (navEffect == SettingsPrefs.BottomNavEffect.Frosted ||
+                (navEffect == SettingsPrefs.BottomNavEffect.LiquidGlass &&
+                    Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU))
+        val useWater = mode.isWaterEnabled
+        glass.frostedLensTintOverride = if (isWideTabletBar && useFollowFrosted) {
+            ContextCompat.getColor(activity, R.color.home_mini_player_tablet_frosted_tint)
         } else {
-            glass.liquidGlassEnabled = false
-            glass.bindBackdropSource(null, null)
-            glass.glassProgress = 0f
-            glass.visibility = View.GONE
-            if (mode == MiniPlayerBackdropMode.WATER_SOLID) {
+            null
+        }
+
+        when {
+            useLiquid -> {
                 card.setCardBackgroundColor(Color.TRANSPARENT)
-                card.cardElevation = defaultCardElevation
-            } else {
+                card.cardElevation = 0f
+                card.useLiquidShadowInset = true
+                card.foreground = null
+                glass.featherEdge = PmFeatheredGlassView.FeatherEdge.NONE
+                glass.edgeFeatherEnabled = false
+                glass.useBottomNavLiquidMaterial = true
+                glass.liquidGlassEnabled = true
+                glass.frostedLensEnabled = false
+                glass.frostedLensChromeEnabled = true
+                glass.frostedGlassEnabled = true
+                glass.setSurfaceColors(
+                    tintColor = ContextCompat.getColor(activity, R.color.floating_nav_glass_surface),
+                    fallbackColor = ContextCompat.getColor(activity, R.color.floating_nav_solid_surface),
+                )
+                glass.glassProgress = 1f
+                glass.visibility = View.VISIBLE
+                val (source, excludeBranch) = findBackdropSourceAndExclude(card)
+                glass.bindBackdropSource(source, excludeBranch)
+                glass.notifyBackdropChanged()
+            }
+            useFollowFrosted -> {
+                card.setCardBackgroundColor(Color.TRANSPARENT)
+                card.cardElevation = 0f
+                card.useLiquidShadowInset = false
+                card.foreground = null
+                glass.featherEdge = PmFeatheredGlassView.FeatherEdge.NONE
+                glass.edgeFeatherEnabled = false
+                glass.useBottomNavLiquidMaterial = false
+                glass.liquidGlassEnabled = false
+                glass.frostedLensEnabled = true
+                glass.frostedLensChromeEnabled = true
+                glass.frostedGlassEnabled = true
+                glass.setSurfaceColors(
+                    tintColor = ContextCompat.getColor(activity, R.color.floating_nav_glass_surface),
+                    fallbackColor = ContextCompat.getColor(activity, R.color.floating_nav_solid_surface),
+                )
+                glass.glassProgress = 1f
+                glass.visibility = View.VISIBLE
+                val (source, excludeBranch) = findBackdropSourceAndExclude(card)
+                glass.bindBackdropSource(source, excludeBranch)
+                glass.notifyBackdropChanged()
+            }
+            useWater -> {
+                card.setCardBackgroundColor(Color.TRANSPARENT)
+                card.cardElevation = 0f
+                card.useLiquidShadowInset = false
+                card.foreground = ContextCompat.getDrawable(activity, R.drawable.bg_mini_player_water_stroke)?.mutate()
+                glass.featherEdge = PmFeatheredGlassView.FeatherEdge.NONE
+                glass.edgeFeatherEnabled = false
+                glass.useBottomNavLiquidMaterial = false
+                glass.liquidGlassEnabled = false
+                glass.frostedLensEnabled = true
+                glass.frostedLensChromeEnabled = false
+                glass.frostedGlassEnabled = true
+                glass.setSurfaceColors(
+                    tintColor = ContextCompat.getColor(activity, R.color.mini_player_water_glass_surface),
+                    fallbackColor = ContextCompat.getColor(activity, R.color.home_mini_player_bg),
+                )
+                glass.glassProgress = 1f
+                glass.visibility = View.VISIBLE
+                val (source, excludeBranch) = findBackdropSourceAndExclude(card)
+                glass.bindBackdropSource(source, excludeBranch)
+                glass.notifyBackdropChanged()
+            }
+            else -> {
+                glass.useBottomNavLiquidMaterial = false
+                glass.liquidGlassEnabled = false
+                glass.frostedLensEnabled = false
+                glass.frostedLensChromeEnabled = true
+                glass.bindBackdropSource(null, null)
+                glass.glassProgress = 0f
+                glass.visibility = View.GONE
                 card.setCardBackgroundColor(ContextCompat.getColor(activity, R.color.home_mini_player_bg))
-                card.cardElevation = defaultCardElevation
+                card.cardElevation = 0f
+                card.useLiquidShadowInset = false
+                card.foreground = null
             }
         }
 
-        if (mode.isWaterEnabled) {
-            card.foreground = ContextCompat.getDrawable(activity, R.drawable.bg_mini_player_water_stroke)?.mutate()
+        water.drawSolidFallbackBackground = false
+        if (useWater) {
             water.applyConfig(appearanceConfig)
             water.setPlaybackState(
                 playing = musicController.isPlaying.value,
@@ -563,12 +755,6 @@ class HomeMiniPlayerBinder internal constructor(
             syncWaterTargetPalette(animate = false)
         } else {
             water.applyConfig(appearanceConfig)
-            card.foreground = when {
-                liquidActive -> null
-                mode == MiniPlayerBackdropMode.GLASS || mode == MiniPlayerBackdropMode.LIQUID_GLASS ->
-                    ContextCompat.getDrawable(activity, R.drawable.bg_mini_player_glass_stroke)
-                else -> null
-            }
             applyAccentPalette(MiniPlayerWaterPalette.DEFAULT_BRAND)
         }
         syncLiquidLightSensor()
@@ -615,21 +801,23 @@ class HomeMiniPlayerBinder internal constructor(
             light = palette.light,
             head = palette.ringHead,
         )
-        (mini.miniPlayerPlayButton.background.mutate() as? GradientDrawable)?.setColor(palette.buttonPrimary)
-        mini.miniPlayerPlayButton.imageTintList = ColorStateList.valueOf(Color.WHITE)
+        if (!isWideTabletBar) {
+            (mini.miniPlayerPlayButton.background.mutate() as? GradientDrawable)?.setColor(palette.buttonPrimary)
+            mini.miniPlayerPlayButton.imageTintList = ColorStateList.valueOf(Color.WHITE)
 
-        val queueBgColor = if (isNight) {
-            0x1AFFFFFF
-        } else {
-            ColorUtils.setAlphaComponent(palette.primary, 28)
+            val queueBgColor = if (isNight) {
+                0x1AFFFFFF
+            } else {
+                ColorUtils.setAlphaComponent(palette.primary, 28)
+            }
+            val queueIconColor = if (isNight) {
+                ColorUtils.blendARGB(palette.light, Color.WHITE, 0.72f)
+            } else {
+                palette.primary
+            }
+            (mini.miniPlayerQueueButton.background.mutate() as? GradientDrawable)?.setColor(queueBgColor)
+            mini.miniPlayerQueueButton.imageTintList = ColorStateList.valueOf(queueIconColor)
         }
-        val queueIconColor = if (isNight) {
-            ColorUtils.blendARGB(palette.light, Color.WHITE, 0.72f)
-        } else {
-            palette.primary
-        }
-        (mini.miniPlayerQueueButton.background.mutate() as? GradientDrawable)?.setColor(queueBgColor)
-        mini.miniPlayerQueueButton.imageTintList = ColorStateList.valueOf(queueIconColor)
 
         if (appearanceConfig.backdropMode.isWaterEnabled) {
             val strokeColor = if (isNight) {
@@ -670,10 +858,12 @@ class HomeMiniPlayerBinder internal constructor(
     }
 
     private fun reconcileCoverMotion() {
-        coverMotion.reconcile(
-            songKey = lastSongKey,
-            isPlaying = musicController.isPlaying.value,
-        )
+        if (!isWideTabletBar) {
+            coverMotion.reconcile(
+                songKey = lastSongKey,
+                isPlaying = musicController.isPlaying.value,
+            )
+        }
         floatingNavView?.updatePlaybackState(
             songKey = lastSongKey,
             isPlaying = musicController.isPlaying.value,
@@ -684,11 +874,44 @@ class HomeMiniPlayerBinder internal constructor(
     }
 
     private fun syncAnimationActive() {
-        val active = hostResumed && viewVisible
-        coverMotion.setActive(active)
-        mini.miniPlayerProgressRing.setActive(active)
+        val active = isHostEffectivelyActive && viewVisible
+        coverMotion.setActive(active && !isWideTabletBar)
+        mini.miniPlayerProgressRing.setActive(active && !isWideTabletBar)
         mini.miniPlayerCoverProgressRing.setActive(active && isLeftRailDockModeProvider())
         mini.miniPlayerWaterView.setActive(active)
+    }
+
+    private fun syncPlayModeIcon() {
+        if (mini.miniPlayerPlayModeButton == null) return
+        renderPlayModeIcon(musicController.getPlayMode())
+    }
+
+    private fun renderPlayModeIcon(mode: SettingsPrefs.PlayMode) {
+        val btn = mini.miniPlayerPlayModeButton ?: return
+        val iconRes = when (mode) {
+            SettingsPrefs.PlayMode.Order -> R.drawable.ic_repeat_24
+            SettingsPrefs.PlayMode.Shuffle -> R.drawable.ic_shuffle_24
+            SettingsPrefs.PlayMode.Single -> R.drawable.ic_repeat_one_24
+        }
+        btn.setImageResource(iconRes)
+    }
+
+    private fun syncLoveButtonForCurrentSong(song: SongInfo?) {
+        val manager = loveManager ?: return
+        val liked = song != null && manager.isSongInLoveList(song)
+        if (currentLoveState != liked) renderLoveIcon(liked)
+    }
+
+    private fun renderLoveIcon(liked: Boolean) {
+        currentLoveState = liked
+        val btn = mini.miniPlayerLoveButton ?: return
+        btn.setImageResource(if (liked) R.drawable.ic_love_fill_24 else R.drawable.ic_love_24)
+        val color = if (liked) {
+            Color.parseColor("#F43F5E")
+        } else {
+            ContextCompat.getColor(activity, R.color.home_mini_player_subtitle)
+        }
+        btn.imageTintList = ColorStateList.valueOf(color)
     }
 
     private fun findBackdropSourceAndExclude(card: View): Pair<View?, View?> {

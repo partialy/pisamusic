@@ -19,7 +19,6 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import cn.partialy.pm.R
-import cn.partialy.pm.localmedia.LocalMediaCoverRepository
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.player.songIdentityKey
@@ -29,9 +28,6 @@ import coil.imageLoader
 import coil.request.Disposable
 import coil.request.ImageRequest
 import com.google.android.material.card.MaterialCardView
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sign
@@ -40,15 +36,13 @@ import kotlin.math.sign
  * 类 Apple Music 播放页竖屏「3D 内凹弧面大封面画廊切歌」控制器：
  * - 居中主封面完整正向展示，两侧相邻封面以温和 3D 透视折转并无缝藏于主封面背面，带柔和景深虚化；
  * - 每张卡片佩戴极窄透明玻璃外框，底边留出 7dp 悬浮间隔并附带随动镜像倒影；
- * - 异步复用 [LocalMediaCoverRepository] 解析本地音频内嵌与匹配封面，避免非当前本地曲目退化为默认图；
+ * - 复用统一 `pm-local-cover://` URI 与 Coil 内存/磁盘缓存加载本地音频封面，避免绕过缓存重复解码；
  * - 支持进出转场隐藏居中卡并驱动两侧封面滑入滑出，与外部 [coverCard] 共享元素无缝衔接；
  * - 在 padding / 队列变化后自动校准 LinearLayoutManager 居中偏移，根治首次进入错位。
  */
 internal class AppleCoverGalleryController(
     private val pager: ViewPager2,
     private val counterChip: TextView,
-    private val localMediaCovers: LocalMediaCoverRepository,
-    private val scope: CoroutineScope,
     private val canSwitchTrack: () -> Boolean,
     private val onCommitSong: (SongInfo) -> Unit,
     private val onSwitchDenied: () -> Unit,
@@ -68,6 +62,9 @@ internal class AppleCoverGalleryController(
     private var isGalleryActive = false
     private var hideCenterCard = false
     private var sideRevealProgress = 1f
+    private var morphActive = false
+    private var morphSideReveal = 1f
+    private var morphCenterReflectionAlpha = 1f
     private var scrollState = ViewPager2.SCROLL_STATE_IDLE
     private var suppressSettleCommit = false
     private var lastHapticPosition = -1
@@ -235,7 +232,7 @@ internal class AppleCoverGalleryController(
         if (!active) {
             cancelPendingCommit()
         }
-        pager.isUserInputEnabled = active && !hideCenterCard && sideRevealProgress >= 0.99f
+        pager.isUserInputEnabled = active && !hideCenterCard && sideRevealProgress >= 0.99f && !morphActive
         if (active && activePlayingIndex in songs.indices) {
             snapToIndex(activePlayingIndex)
             realignCurrentPage(forceScroll = true)
@@ -259,8 +256,49 @@ internal class AppleCoverGalleryController(
             cancelPendingCommit()
         }
         sideRevealProgress = sideReveal.coerceIn(0f, 1f)
-        pager.isUserInputEnabled = isGalleryActive && !hideCenterCard && sideRevealProgress >= 0.99f
+        pager.isUserInputEnabled = isGalleryActive && !hideCenterCard && sideRevealProgress >= 0.99f && !morphActive
         syncAttachedChildrenVisuals()
+    }
+
+    /** 播放器收放转场专用接口：仅隐藏居中封面本体，保留倒影独立淡出并独立驱动侧封退场。 */
+    fun setMorphState(
+        morphing: Boolean,
+        sideReveal: Float,
+        centerReflectionAlpha: Float,
+    ) {
+        val nextSide = sideReveal.coerceIn(0f, 1f)
+        val nextRefl = centerReflectionAlpha.coerceIn(0f, 1f)
+        if (morphActive == morphing &&
+            abs(morphSideReveal - nextSide) < 0.001f &&
+            abs(morphCenterReflectionAlpha - nextRefl) < 0.001f
+        ) {
+            return
+        }
+        morphActive = morphing
+        morphSideReveal = nextSide
+        morphCenterReflectionAlpha = nextRefl
+        if (morphing) {
+            cancelPendingCommit()
+        }
+        pager.isUserInputEnabled = isGalleryActive && !hideCenterCard && sideRevealProgress >= 0.99f && !morphActive
+        syncAttachedChildrenVisuals()
+    }
+
+    data class GalleryCenterSnapshot(
+        val cardView: View,
+        val cornerRadiusPx: Float,
+        val drawable: Drawable?,
+    )
+
+    /** 读取当前居中画廊卡片的真实封面 View、圆角与已解码图片。 */
+    fun findCenterCardSnapshot(): GalleryCenterSnapshot? {
+        val rv = innerRecyclerView() ?: return null
+        val lm = rv.layoutManager as? LinearLayoutManager ?: return null
+        val targetIdx = resolveDesiredIdleIndex()
+        if (targetIdx !in songs.indices) return null
+        val itemView = lm.findViewByPosition(targetIdx) ?: return null
+        val holder = rv.getChildViewHolder(itemView) as? GalleryViewHolder ?: return null
+        return holder.createCenterSnapshot()
     }
 
     fun updateGeometry(portraitCoverWidthPx: Int, viewportWidthPx: Int, viewportHeightPx: Int) {
@@ -558,19 +596,30 @@ internal class AppleCoverGalleryController(
         val isCenterItem = (holder != null && holder.bindingAdapterPosition == pager.currentItem) ||
             abs(position) < 0.05f
         if (hideCenterCard && isCenterItem) {
+            holder?.applyMorphCenterState(hideCoverOnly = false, reflectionAlpha = 1f)
             if (page.visibility != View.INVISIBLE) page.visibility = View.INVISIBLE
             return
         }
         if (page.visibility != View.VISIBLE) page.visibility = View.VISIBLE
 
+        if (isCenterItem) {
+            holder?.applyMorphCenterState(
+                hideCoverOnly = morphActive,
+                reflectionAlpha = if (morphActive) morphCenterReflectionAlpha else 1f,
+            )
+        } else {
+            holder?.applyMorphCenterState(hideCoverOnly = false, reflectionAlpha = 1f)
+        }
+
         val t = AppleCoverGalleryMath.computePageTransform(position)
         val isSide = abs(position) >= 0.05f
+        val combinedSideReveal = if (morphActive) sideRevealProgress * morphSideReveal else sideRevealProgress
         val extraOutwardTx = if (isSide) {
-            sign(position) * (1f - sideRevealProgress) * galleryCardSizePx * SIDE_SLIDE_DISTANCE_FACTOR
+            sign(position) * (1f - combinedSideReveal) * galleryCardSizePx * SIDE_SLIDE_DISTANCE_FACTOR
         } else {
             0f
         }
-        val effectiveAlpha = if (isSide) t.alpha * sideRevealProgress else t.alpha
+        val effectiveAlpha = if (isSide) t.alpha * combinedSideReveal else t.alpha
 
         page.cameraDistance = AppleCoverGalleryMath.computeCameraDistancePx(w, density)
         page.pivotX = w * 0.5f
@@ -616,7 +665,7 @@ internal class AppleCoverGalleryController(
         private val reflectionView: AppleCoverReflectionView = itemView.findViewById(R.id.galleryCoverReflection)
 
         private var request: Disposable? = null
-        private var localCoverJob: Job? = null
+        private var boundSongKey: String? = null
         private var boundCacheKey: String? = null
         private var loadGeneration = 0
         var lastTransformPosition: Float = 0f
@@ -682,44 +731,57 @@ internal class AppleCoverGalleryController(
             coverCard.cardElevation = elevationPx
         }
 
+        fun applyMorphCenterState(hideCoverOnly: Boolean, reflectionAlpha: Float) {
+            val targetVis = if (hideCoverOnly) View.INVISIBLE else View.VISIBLE
+            if (coverCard.visibility != targetVis) {
+                coverCard.visibility = targetVis
+            }
+            reflectionView.alpha = reflectionAlpha
+        }
+
+        fun createCenterSnapshot(): GalleryCenterSnapshot? {
+            if (!coverCard.isAttachedToWindow || coverCard.width <= 0 || coverCard.height <= 0) return null
+            return GalleryCenterSnapshot(
+                cardView = coverCard,
+                cornerRadiusPx = coverCard.radius,
+                drawable = coverImage.drawable,
+            )
+        }
+
         fun bind(song: SongInfo, localVersion: Long) {
             val songKey = songIdentityKey(song)
             val cacheKey = if (song.type == SongType.LOCAL) "$songKey:v$localVersion" else songKey
             if (cacheKey == boundCacheKey && coverImage.drawable != null) return
+            val sameSong = boundSongKey == songKey
+            boundSongKey = songKey
             boundCacheKey = cacheKey
             val token = ++loadGeneration
-            localCoverJob?.cancel()
-            localCoverJob = null
             request?.dispose()
             request = null
 
-            if (song.type == SongType.LOCAL && song.embeddedCoverArt == null) {
-                applyFallback(token)
-                localCoverJob = scope.launch {
-                    val bytes = localMediaCovers.read(song)
-                    if (token != loadGeneration) return@launch
-                    if (bytes != null && bytes.isNotEmpty()) {
-                        loadCandidate(listOf(bytes), 0, token)
-                    }
-                }
-                return
+            val candidates: List<Any> = if (song.type == SongType.LOCAL) {
+                listOfNotNull(
+                    song.id.takeIf { it.isNotBlank() }?.let { SongCoverUrl.buildLocalCoverUrl(it, localVersion) },
+                    SongCoverUrl.getRawRemoteCover(song.coverUrl).takeIf { it.isNotBlank() },
+                )
+            } else {
+                SongCoverUrl.getPlayerCoverCandidates(song)
             }
-
-            val candidates = SongCoverUrl.getPlayerCoverCandidates(song)
             if (candidates.isEmpty()) {
                 applyFallback(token)
                 return
             }
-            applyFallback(token)
+            if (!sameSong || coverImage.drawable == null) {
+                applyFallback(token)
+            }
             loadCandidate(candidates, 0, token)
         }
 
         fun recycle() {
             loadGeneration++
-            localCoverJob?.cancel()
-            localCoverJob = null
             request?.dispose()
             request = null
+            boundSongKey = null
             boundCacheKey = null
             reflectionView.clearReflection()
         }

@@ -108,9 +108,9 @@ jobs:
         run: |
           set -euo pipefail
           sdkmanager="$ANDROID_HOME/cmdline-tools/19.0/bin/sdkmanager"
-          # 与 pm/app/build.gradle.kts 的 compileSdk 保持一致。
+          # 与 pm/app/build.gradle.kts 的 compileSdk / NDK / CMake 保持一致。
           (set +o pipefail; yes | "$sdkmanager" --sdk_root="$ANDROID_HOME" --licenses > /dev/null)
-          "$sdkmanager" --sdk_root="$ANDROID_HOME" --install "platforms;android-37.2" "build-tools;37.0.0"
+          "$sdkmanager" --sdk_root="$ANDROID_HOME" --install "platforms;android-37.2" "build-tools;37.0.0" "ndk;27.1.12297006" "cmake;3.22.1"
 
       - name: Decode keystore and assemble signed APK
         working-directory: pm
@@ -120,6 +120,7 @@ jobs:
           PM_RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           PM_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           PM_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          PM_ENC_V2_PEPPER_HEX: ${{ secrets.PM_ENC_V2_PEPPER_HEX }}
         run: |
           set -euo pipefail
           if [[ -z "$ANDROID_KEYSTORE_BASE64" || -z "$PM_RELEASE_STORE_PASSWORD" || -z "$PM_RELEASE_KEY_ALIAS" || -z "$PM_RELEASE_KEY_PASSWORD" ]]; then

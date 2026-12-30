@@ -21,6 +21,7 @@ import {
 } from "antd";
 import {
   BugOutlined,
+  CodeOutlined,
   CopyOutlined,
   DeleteOutlined,
   DownloadOutlined,
@@ -31,7 +32,9 @@ import {
   KeyOutlined,
   PlusOutlined,
   ReloadOutlined,
+  SafetyCertificateOutlined,
   SaveOutlined,
+  ScheduleOutlined,
   UploadOutlined,
 } from "@ant-design/icons";
 import { MODAL_WIDTH } from "../constants/theme";
@@ -65,6 +68,7 @@ import {
   type RefreshTicket,
 } from "../api/musicCredentials";
 import { buildCredentialContributionColumns } from "../components/musicCredentials/credentialContributionColumns";
+import DiagnosticSnapshotPanel from "../components/musicCredentials/DiagnosticSnapshotPanel";
 
 import CredentialLoginPanel from "../components/musicCredentials/CredentialLoginPanel";
 
@@ -177,6 +181,7 @@ export default function MusicCredentialsPage() {
   const [togglingId, setTogglingId] = useState<string>();
   const [deletingId, setDeletingId] = useState<string>();
   const [diagnostic, setDiagnostic] = useState<CredentialRow>();
+  const [snapshotTarget, setSnapshotTarget] = useState<CredentialRow>();
   const [check20028Target, setCheck20028Target] = useState<CredentialRow>();
   const [refreshTaskId, setRefreshTaskId] = useState<string>();
   const [creatingTasks, setCreatingTasks] = useState(false);
@@ -807,7 +812,7 @@ export default function MusicCredentialsPage() {
               onChange: keys => setSelectedCredentialIds(keys.map(String)),
               getCheckboxProps: row => ({ disabled: !canExportCredential(row) }),
             }}
-            scroll={{ x: 980 }}
+            scroll={{ x: 1940 }}
             pagination={{
               current: page,
               pageSize,
@@ -823,6 +828,7 @@ export default function MusicCredentialsPage() {
               {
                 title: "账号名称",
                 dataIndex: "name",
+                width: 160,
                 render: (name: string) => (
                   <span className="font-medium pisa-text-primary">{name}</span>
                 ),
@@ -905,12 +911,23 @@ export default function MusicCredentialsPage() {
                 ),
               },
               {
+                title: "添加时间",
+                dataIndex: "created_at",
+                width: 168,
+                render: (value: number) => (
+                  <span className="pisa-mono pisa-text-tertiary">
+                    {formatDateTime(value)}
+                  </span>
+                ),
+              },
+              {
                 title: "操作",
                 width: 348,
                 fixed: "right",
                 align: "right",
                 render: (_, r) => (
-                  <Space size={2}>
+                  <div className="flex flex-col items-end gap-0.5">
+                    <Space size={2}>
                     <Tooltip title="编辑账号">
                       <Button
                         type="link"
@@ -933,9 +950,7 @@ export default function MusicCredentialsPage() {
                           aria-label="检查20028"
                           icon={<BugOutlined />}
                           onClick={() => setCheck20028Target(r)}
-                        >
-                          20028
-                        </Button>
+                        />
                       </Tooltip>
                     )}
                     {r.submitted_by_user_id ? (
@@ -944,11 +959,10 @@ export default function MusicCredentialsPage() {
                           type="link"
                           size="small"
                           aria-label="投稿会员重检"
+                          icon={<SafetyCertificateOutlined />}
                           loading={recheckingId === r.id}
                           onClick={() => void handleRecheckContribution(r)}
-                        >
-                          重检
-                        </Button>
+                        />
                       </Tooltip>
                     ) : null}
                     <Tooltip
@@ -975,8 +989,18 @@ export default function MusicCredentialsPage() {
                         onClick={() => void startRefresh(r)}
                       />
                     </Tooltip>
+                    </Space>
+                    <Space size={2}>
                     {refreshableSources.has(r.source) && (
-                      <Button type="link" size="small" onClick={() => setRefreshTaskId(r.id)}>任务</Button>
+                      <Tooltip title="刷新任务">
+                        <Button
+                          type="link"
+                          size="small"
+                          aria-label="刷新任务"
+                          icon={<ScheduleOutlined />}
+                          onClick={() => setRefreshTaskId(r.id)}
+                        />
+                      </Tooltip>
                     )}
                     <Tooltip title="刷新历史">
                       <Button
@@ -985,6 +1009,15 @@ export default function MusicCredentialsPage() {
                         aria-label="刷新历史"
                         icon={<HistoryOutlined />}
                         onClick={() => openHistory(r)}
+                      />
+                    </Tooltip>
+                    <Tooltip title="查看识别快照">
+                      <Button
+                        type="link"
+                        size="small"
+                        aria-label="查看识别快照"
+                        icon={<CodeOutlined />}
+                        onClick={() => setSnapshotTarget(r)}
                       />
                     </Tooltip>
                     <Tooltip title="查看 Cookie">
@@ -1035,7 +1068,8 @@ export default function MusicCredentialsPage() {
                         />
                       </Tooltip>
                     </Popconfirm>
-                  </Space>
+                    </Space>
+                  </div>
                 ),
               },
             ]}
@@ -1309,6 +1343,25 @@ export default function MusicCredentialsPage() {
           sourceLabel={value => SOURCE_OPTIONS.find(option => option.value === value)?.label ?? "未知音源"}
           onClose={() => setTransfer(undefined)}
         />
+      )}
+      {snapshotTarget && (
+        <Modal
+          open
+          width={MODAL_WIDTH.md}
+          title={<ModalTitle icon={<CodeOutlined />} title={`检测识别快照 · ${snapshotTarget.name}`} />}
+          onCancel={() => setSnapshotTarget(undefined)}
+          footer={[
+            <Button key="close" onClick={() => setSnapshotTarget(undefined)}>关闭</Button>,
+          ]}
+        >
+          <DiagnosticSnapshotPanel
+            snapshot={{
+              current: snapshotTarget.diagnostic_data_json ?? null,
+              previous: snapshotTarget.prev_diagnostic_data_json ?? null,
+              updatedAt: snapshotTarget.diagnostic_updated_at ?? null,
+            }}
+          />
+        </Modal>
       )}
     </div>
   );

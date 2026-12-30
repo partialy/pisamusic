@@ -6,8 +6,8 @@ export default {
     output: "app",
     app: "."
   },
-  files: ["out/**/*","package.json","public/**/*"],
-  asarUnpack: ["node_modules/sharp/**/*", "node_modules/@img/**/*"],
+  files: ["out/**/*","package.json","public/**/*","native/dist/*.node"],
+  asarUnpack: ["node_modules/sharp/**/*", "node_modules/@img/**/*", "native/dist/*.node"],
   protocols: [
     {
       name: "PisaMusic 一起听邀请",

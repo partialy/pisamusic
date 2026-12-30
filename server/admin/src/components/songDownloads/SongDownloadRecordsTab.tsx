@@ -25,10 +25,11 @@ export const DEFAULT_RECORD_FILTERS: RecordFilters = {
 const PAGE_SIZE = 20;
 const DAY_FORMAT = "YYYY-MM-DD";
 
-export default function SongDownloadRecordsTab({ filters, onFiltersChange, refreshVersion }: {
+export default function SongDownloadRecordsTab({ filters, onFiltersChange, refreshVersion, fixedUserId }: {
   filters: RecordFilters;
   onFiltersChange: (filters: RecordFilters) => void;
   refreshVersion: number;
+  fixedUserId?: string;
 }) {
   const { keyword, source, platform, subjectType, page, dates } = filters;
   const [data, setData] = useState<Awaited<ReturnType<typeof fetchSongDownloadRecords>>>();
@@ -46,7 +47,10 @@ export default function SongDownloadRecordsTab({ filters, onFiltersChange, refre
     setData(undefined);
     void fetchSongDownloadRecords({
       keyword: keyword.trim() || undefined,
-      source, platform, subjectType, startDay, endDay,
+      source, platform,
+      subjectType: fixedUserId ? "user" : subjectType,
+      userId: fixedUserId,
+      startDay, endDay,
       offset: (page - 1) * PAGE_SIZE,
       limit: PAGE_SIZE,
     })
@@ -56,9 +60,9 @@ export default function SongDownloadRecordsTab({ filters, onFiltersChange, refre
       })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [keyword, source, platform, subjectType, startDay, endDay, page, refreshVersion, retry]);
+  }, [keyword, source, platform, subjectType, fixedUserId, startDay, endDay, page, refreshVersion, retry]);
 
-  const columns: ColumnsType<SongDownloadRecordItem> = [
+  const allColumns: ColumnsType<SongDownloadRecordItem> = [
     {
       title: "时间",
       dataIndex: "createdAt",
@@ -102,6 +106,7 @@ export default function SongDownloadRecordsTab({ filters, onFiltersChange, refre
       render: (p: string) => <Tag color={p === "android" ? "green" : "blue"}>{p === "android" ? "Android" : "PC"}</Tag>,
     },
     {
+      key: "subject",
       title: "用户 / 设备",
       render: (_v, r) => (
         <div className="text-xs">
@@ -143,16 +148,17 @@ export default function SongDownloadRecordsTab({ filters, onFiltersChange, refre
       ),
     },
   ];
+  const columns = fixedUserId ? allColumns.filter((column) => column.key !== "subject") : allColumns;
 
   return (
     <section className="pisa-panel">
-      <div className="pisa-panel-head"><h2 className="pisa-panel-title">下载记录</h2></div>
+      <div className="pisa-panel-head"><h2 className="pisa-panel-title">{fixedUserId ? "该用户下载记录" : "下载记录"}</h2></div>
       <div className="pisa-panel-body space-y-3">
         <div className="pisa-toolbar-filters">
           <Input
             allowClear
             aria-label="搜索下载流水"
-            placeholder="歌名 / 歌手 / 用户名 / 设备 ID"
+            placeholder={fixedUserId ? "歌名 / 歌手 / 专辑 / 歌曲 ID" : "歌名 / 歌手 / 用户名 / 设备 ID"}
             prefix={<SearchOutlined />}
             value={keyword}
             onChange={(event) => onFiltersChange({ ...filters, page: 1, keyword: event.target.value })}
@@ -176,17 +182,19 @@ export default function SongDownloadRecordsTab({ filters, onFiltersChange, refre
               { value: "android", label: "Android" },
             ]}
           />
-          <Select
-            aria-label="下载主体"
-            value={subjectType}
-            onChange={(subjectType) => onFiltersChange({ ...filters, page: 1, subjectType })}
-            className="w-32"
-            options={[
-              { value: "all", label: "全部主体" },
-              { value: "user", label: "已登录账号" },
-              { value: "device", label: "游客设备" },
-            ]}
-          />
+          {!fixedUserId && (
+            <Select
+              aria-label="下载主体"
+              value={subjectType}
+              onChange={(subjectType) => onFiltersChange({ ...filters, page: 1, subjectType })}
+              className="w-32"
+              options={[
+                { value: "all", label: "全部主体" },
+                { value: "user", label: "已登录账号" },
+                { value: "device", label: "游客设备" },
+              ]}
+            />
+          )}
           <DatePicker.RangePicker
             aria-label="下载日期范围（北京时间）"
             placeholder={["开始日期", "结束日期"]}
@@ -199,7 +207,9 @@ export default function SongDownloadRecordsTab({ filters, onFiltersChange, refre
             className="max-w-full"
           />
         </div>
-        <p className="m-0 text-xs pisa-text-secondary">日期筛选按北京时间。每条记录对应一首下载歌曲。</p>
+        <p className="m-0 text-xs pisa-text-secondary">
+          日期筛选按北京时间。每条记录对应一首下载歌曲{fixedUserId ? "，仅统计该账号的下载记录。" : "。"}
+        </p>
         {error && <Alert type="error" showIcon message={error} action={<Button size="small" onClick={() => setRetry((value) => value + 1)}>重试</Button>} />}
 
         <RawRecordTable rawEntity="song-download" rawActions={r=>[{key:"detail",label:"查看详情",run:()=>setDetailRecord(r)}]}

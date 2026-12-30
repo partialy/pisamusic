@@ -5,6 +5,8 @@ import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.network.api.SystemApiService
 import cn.partialy.pm.network.auth.AccountSessionStore
+import cn.partialy.pm.network.cache.PublicCacheOperation
+import cn.partialy.pm.network.cache.RequestCacheManager
 import cn.partialy.pm.network.config.ConfigManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
@@ -28,6 +30,7 @@ class CloudMusicRepository @Inject constructor(
     private val systemApiService: SystemApiService,
     private val configManager: ConfigManager,
     @Named("cloud_asset_okhttp") private val cloudAssetClient: OkHttpClient,
+    private val requestCache: RequestCacheManager,
 ) {
     suspend fun getSummary(): CloudMusicSummary = apiCall("获取网盘音乐概览失败") {
         val session = AccountSessionStore.read(context)
@@ -41,29 +44,51 @@ class CloudMusicRepository @Inject constructor(
         )
     }
 
-    suspend fun search(keyword: String, offset: Int, limit: Int): CloudMusicPage =
-        apiCall("搜索网盘音乐失败") {
-            systemApiService.searchCloudMusic(
-                keyword = keyword.trim(),
-                offset = offset.coerceAtLeast(0),
-                limit = limit.coerceIn(1, MAX_PAGE_SIZE),
-            )
-        }.requireData("搜索网盘音乐失败").let { dto ->
-            CloudMusicPage(
-                items = dto.list.map(::toSongInfo),
-                total = dto.total.coerceAtLeast(0),
-                offset = dto.offset.coerceAtLeast(0),
-                hasMore = dto.hasMore,
-            )
+    suspend fun search(keyword: String, offset: Int, limit: Int): CloudMusicPage {
+        val normalizedKeyword = keyword.trim()
+        val safeOffset = offset.coerceAtLeast(0)
+        val safeLimit = limit.coerceIn(1, MAX_PAGE_SIZE)
+        return requestCache.load(
+            operation = PublicCacheOperation.CLOUD_SEARCH,
+            namespace = "cloud|system",
+            params = listOf(normalizedKeyword, safeOffset, safeLimit),
+            valid = { it.items.isNotEmpty() },
+            negative = { it.total == 0 && it.items.isEmpty() },
+            source = "cloud",
+        ) {
+            apiCall("搜索网盘音乐失败") {
+                systemApiService.searchCloudMusic(
+                    keyword = normalizedKeyword,
+                    offset = safeOffset,
+                    limit = safeLimit,
+                )
+            }.requireData("搜索网盘音乐失败").let { dto ->
+                CloudMusicPage(
+                    items = dto.list.map(::toSongInfo),
+                    total = dto.total.coerceAtLeast(0),
+                    offset = dto.offset.coerceAtLeast(0),
+                    hasMore = dto.hasMore,
+                )
+            }
+        }
+    }
+
+    private suspend fun getTrackDtoCached(uuid: String): CloudMusicTrackDto =
+        requestCache.load(
+            operation = PublicCacheOperation.CLOUD_TRACK,
+            namespace = "cloud|system",
+            params = listOf(uuid),
+            valid = { it.uuid.isNotBlank() },
+            source = "cloud",
+        ) {
+            apiCall("获取网盘音乐详情失败") {
+                systemApiService.getCloudMusicTrack(uuid)
+            }.requireData("获取网盘音乐详情失败")
         }
 
-    suspend fun getTrack(uuid: String): SongInfo = apiCall("获取网盘音乐详情失败") {
-        systemApiService.getCloudMusicTrack(uuid)
-    }.requireData("获取网盘音乐详情失败").let(::toSongInfo)
+    suspend fun getTrack(uuid: String): SongInfo = toSongInfo(getTrackDtoCached(uuid))
 
-    suspend fun getTrackFormat(uuid: String): String? = apiCall("获取网盘音乐详情失败") {
-        systemApiService.getCloudMusicTrack(uuid)
-    }.requireData("获取网盘音乐详情失败").format
+    suspend fun getTrackFormat(uuid: String): String? = getTrackDtoCached(uuid).format
         ?.trim()
         ?.lowercase()
         ?.takeIf { it.matches(Regex("[a-z0-9]{1,8}")) }

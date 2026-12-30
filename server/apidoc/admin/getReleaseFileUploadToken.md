@@ -15,8 +15,8 @@
 
 | 字段名 | 类型 | 必填 | 说明与限制 |
 | :--- | :--- | :--- | :--- |
-| `platform` | `string` | 是 | 平台：`android` 或 `desktop` |
-| `fileName` | `string` | 是 | 文件名（Android 必须以 `.apk` 结尾，Desktop 必须以 `.exe` 结尾） |
+| `platform` | `string` | 是 | 平台：`android`、`desktop`、`ios`、`mac` |
+| `fileName` | `string` | 是 | 支持扩展名：Android `.apk`、`.aab`，Windows `.exe`、`.msi`、`.zip`、`.7z`，iOS `.ipa`，Mac `.dmg`、`.pkg`、`.zip` |
 | `fileSize` | `number` | 是 | 文件大小（字节数，APK 限制 ≤ 200MB，EXE 限制 ≤ 500MB） |
 | `mimeType` | `string` | 否 | MIME 类型 |
 

@@ -8,6 +8,7 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import androidx.lifecycle.setViewTreeLifecycleOwner
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.BottomSheetQueueHistoryDetailBinding
 import cn.partialy.pm.model.SongInfo
@@ -36,6 +37,7 @@ internal object QueueHistoryDetailSheet {
     ): Dialog {
         val dialog = PmBottomSheet.createDialog(activity)
         val binding = BottomSheetQueueHistoryDetailBinding.inflate(dialog.layoutInflater)
+        binding.root.setViewTreeLifecycleOwner(activity)
         dialog.setContentView(binding.root)
         PmBottomSheet.applyNavigationBarInsetPadding(binding.root)
         binding.historyTitle.text = item.origin.title ?: activity.getString(R.string.queue_history_title_default)

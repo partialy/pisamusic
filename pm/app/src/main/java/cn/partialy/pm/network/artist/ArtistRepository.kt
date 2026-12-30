@@ -109,8 +109,14 @@ class ArtistRepository @Inject constructor(
         noinline valid: (T) -> Boolean, crossinline loader: suspend (ConfigManager.RuntimeBootstrapState) -> T,
     ): T {
         val state = runtime(source)
-        val result = cache.load(operation, namespace(source, state), params, valid,
-            forceRefresh = fresh) { loader(state).also { verify(source, state) } }
+        val result = cache.load(
+            operation = operation,
+            namespace = namespace(source, state),
+            params = params,
+            valid = valid,
+            forceRefresh = fresh,
+            source = source.name.lowercase(),
+        ) { loader(state).also { verify(source, state) } }
         verify(source, state)
         return result
     }

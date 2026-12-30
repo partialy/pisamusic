@@ -19,6 +19,8 @@ export const schema = {
           "required": true,
           "options": {
             "home": "首页",
+            "fm": "FM 电台",
+            "roam": "随听空间",
             "discover": "发现页面",
             "mine": "我的",
             "library": "我的音乐",
@@ -108,6 +110,13 @@ export const schema = {
           "required": false,
           "options": {
             "recommend": "推荐",
+            "fm": "FM 电台",
+            "kg": "酷狗",
+            "wy": "网易云",
+            "qq": "QQ 音乐",
+            "roam": "随听",
+            "radio": "电台",
+            "rank": "榜单",
             "cloud": "云盘",
             "playlist_square": "歌单广场",
             "feed": "发现",
@@ -176,7 +185,9 @@ export const schema = {
             "favorite_playlists",
             "favorite_artists",
             "kg_account",
-            "wy_account"
+            "wy_account",
+            "fm",
+            "roam"
           ],
           "管理与工具": [
             "playlist_management",
@@ -256,6 +267,12 @@ export const schema = {
           "nfc_center": [
             "android"
           ],
+          "fm": [
+            "android"
+          ],
+          "roam": [
+            "android"
+          ],
           "shortcut_settings": [
             "desktop"
           ],
@@ -275,7 +292,18 @@ export const schema = {
             "home": [
               "recommend",
               "cloud",
-              "playlist_square"
+              "playlist_square",
+              "fm"
+            ],
+            "fm": [
+              "kg",
+              "wy",
+              "qq"
+            ],
+            "roam": [
+              "roam",
+              "radio",
+              "rank"
             ],
             "discover": [
               "feed",
@@ -312,6 +340,11 @@ export const schema = {
             ]
           },
           "valuePlatforms": {
+            "home": {
+              "fm": [
+                "android"
+              ]
+            },
             "mine": {
               "local": [
                 "desktop"
@@ -387,20 +420,28 @@ export const schema = {
             "download_quality_kg": "酷狗下载音质",
             "download_quality_wy": "网易云下载音质",
             "download_concurrency": "同时下载任务数",
+            "local_mode_priority": "本地模式优先",
+            "screen_orientation": "屏幕方向",
             "theme_mode": "深浅色主题",
+            "bottom_nav_style": "底部导航栏样式",
+            "landscape_nav_position": "横屏导航栏位置",
+            "landscape_immersive_fullscreen": "横屏沉浸式全屏",
             "splash_color_scheme": "启动页配色",
             "header_frosted_glass": "顶栏磨砂",
-            "bottom_nav_frosted_glass": "底栏磨砂",
+            "bottom_nav_frosted_glass": "底栏效果",
+            "bottom_nav_liquid_sensor_highlight": "液态高光跟随设备方向",
             "header_edge_feather": "边缘羽化",
             "header_feather_height": "边缘羽化高度",
             "app_background": "应用背景与壁纸",
             "low_power": "低能耗模式",
             "logo_animation": "品牌 Logo 动画",
             "perf_panel": "渲染性能监控面板",
+            "player_interface_style": "播放页风格",
             "player_appearance": "播放页外观",
             "dynamic_background_settings": "动态背景设置",
             "player_cover_linkage": "封面联动转场",
             "mini_player_backdrop": "迷你播放器底盘",
+            "mini_player_water_tint": "气泡水色调",
             "mini_player_water_advanced": "气泡水高级设置",
             "lyric_style": "歌词样式",
             "lyric_colors": "歌词配色预设",
@@ -462,10 +503,16 @@ export const schema = {
               "download_concurrency"
             ],
             "appearance": [
+              "local_mode_priority",
+              "screen_orientation",
               "theme_mode",
+              "bottom_nav_style",
+              "landscape_nav_position",
+              "landscape_immersive_fullscreen",
               "splash_color_scheme",
               "header_frosted_glass",
               "bottom_nav_frosted_glass",
+              "bottom_nav_liquid_sensor_highlight",
               "header_edge_feather",
               "header_feather_height",
               "app_background",
@@ -474,10 +521,12 @@ export const schema = {
               "perf_panel"
             ],
             "player": [
+              "player_interface_style",
               "player_appearance",
               "dynamic_background_settings",
               "player_cover_linkage",
               "mini_player_backdrop",
+              "mini_player_water_tint",
               "mini_player_water_advanced"
             ],
             "lyric": [
@@ -552,6 +601,21 @@ export const schema = {
               ]
             },
             "appearance": {
+              "local_mode_priority": [
+                "android"
+              ],
+              "screen_orientation": [
+                "android"
+              ],
+              "bottom_nav_style": [
+                "android"
+              ],
+              "landscape_nav_position": [
+                "android"
+              ],
+              "landscape_immersive_fullscreen": [
+                "android"
+              ],
               "splash_color_scheme": [
                 "android"
               ],
@@ -559,6 +623,9 @@ export const schema = {
                 "android"
               ],
               "bottom_nav_frosted_glass": [
+                "android"
+              ],
+              "bottom_nav_liquid_sensor_highlight": [
                 "android"
               ],
               "header_edge_feather": [
@@ -581,10 +648,14 @@ export const schema = {
               ]
             },
             "player": {
-              "player_cover_linkage": [
+              "player_interface_style": [
                 "android"
               ],
+              "player_cover_linkage": [],
               "mini_player_backdrop": [
+                "android"
+              ],
+              "mini_player_water_tint": [
                 "android"
               ],
               "mini_player_water_advanced": [

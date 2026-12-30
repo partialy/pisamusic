@@ -20,6 +20,11 @@ data class CrashSpoolRecord(
     val stackTrace: String,
     val appVersion: String = "",
     val accountScope: String = LogEvent.ACCOUNT_SCOPE_GUEST,
+    val eventName: String = "app_crash",
+    val threadName: String = "",
+    val isMainThread: Boolean = true,
+    val methodName: String = "",
+    val traceId: String? = null,
 )
 
 /**

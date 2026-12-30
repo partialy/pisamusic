@@ -11,8 +11,8 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import cn.partialy.pm.ReleaseFeatures
+import cn.partialy.pm.ui.local.LocalMusicLibrarySource
 import cn.partialy.pm.utils.LocalLibraryTrack
-import cn.partialy.pm.utils.LocalSongStore
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -29,7 +29,7 @@ import kotlinx.coroutines.withContext
 @Singleton
 class LocalMediaMatchScheduler @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val songs: LocalSongStore,
+    private val library: LocalMusicLibrarySource,
     private val store: LocalMediaMatchTaskStore,
 ) {
     private val manager get() = WorkManager.getInstance(context)
@@ -54,8 +54,8 @@ class LocalMediaMatchScheduler @Inject constructor(
     suspend fun start(scopeType: String, scopeLabel: String, options: LocalMediaMatchOptions,
         recordIds: Set<String>? = null): LocalMediaMatchJob = withContext(Dispatchers.IO) {
         check(ReleaseFeatures.LOCAL_MEDIA_BATCH_MATCH) { "批量词图暂未开放" }
-        val tracks = if (recordIds == null) songs.queryTrackList()
-            else songs.queryTracksByIds(recordIds).values.toList()
+        val tracks = if (recordIds == null) library.queryTracks()
+            else library.queryTracksByIds(recordIds).values.toList()
         // Snapshot actual file identity before persisting the scope, not at first network request.
         val signatures = tracks.associate { track ->
             kotlinx.coroutines.currentCoroutineContext().ensureActive()

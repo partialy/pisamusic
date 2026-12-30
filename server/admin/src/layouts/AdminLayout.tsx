@@ -13,6 +13,7 @@ import { useAuth } from "../auth/AuthContext";
 import { useAdminConfigWorkspace } from "../state/AdminConfigWorkspaceContext";
 import { useCloudMusicUploadQueue } from "../state/CloudMusicUploadQueueContext";
 import { useReleasePublishQueue } from "../state/ReleasePublishQueueContext";
+import { RELEASE_PLATFORM_LABELS } from "../utils/releaseFormHelpers";
 import { AdminLayoutContext, type AdminPageActions } from "./AdminLayoutContext";
 import { ADMIN_ROUTES, findAdminRouteByPath, type AdminRouteKey } from "../router/adminRoutes";
 import type { AdminSearchResult } from "../router/adminSearch";
@@ -433,7 +434,7 @@ export default function AdminLayout({ isDark, themeMode, onThemeModeChange }: Pr
                 <span className="text-xs font-bold text-slate-800">
                   {releaseStats.active > 0
                     ? activeReleaseTask
-                      ? `发布 ${activeReleaseTask.draft.platform === "desktop" ? "PC" : "Android"} ${activeReleaseTask.draft.version} (${activeReleaseTask.overallPercent}%)`
+                      ? `发布 ${RELEASE_PLATFORM_LABELS[activeReleaseTask.draft.platform]} ${activeReleaseTask.draft.version} (${activeReleaseTask.overallPercent}%)`
                       : `版本发布后台队列 (${releaseStats.active})`
                     : `版本发布有 ${releaseStats.failed} 项失败`}
                 </span>

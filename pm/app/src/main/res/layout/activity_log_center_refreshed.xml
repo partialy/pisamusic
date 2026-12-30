@@ -69,6 +69,7 @@
             </LinearLayout>
 
             <HorizontalScrollView
+                android:id="@+id/categoryFilterBar"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:clipToPadding="false"
@@ -96,6 +97,7 @@
             </HorizontalScrollView>
 
             <LinearLayout
+                android:id="@+id/searchFilterBar"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
@@ -182,6 +184,7 @@
             </LinearLayout>
 
             <LinearLayout
+                android:id="@+id/logListHeaderBar"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
@@ -214,6 +217,7 @@
             </LinearLayout>
 
             <FrameLayout
+                android:id="@+id/logListContainer"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
                 android:layout_weight="1">
@@ -238,6 +242,20 @@
                     android:id="@+id/errorStateView"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/releaseNoticeText"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginHorizontal="16dp"
+                    android:layout_marginTop="4dp"
+                    android:background="@drawable/bg_data_stat_tile"
+                    android:lineSpacingExtra="4dp"
+                    android:padding="16dp"
+                    android:text="@string/log_center_release_hidden_notice"
+                    android:textColor="@color/search_text_secondary"
+                    android:textSize="13sp"
                     android:visibility="gone" />
             </FrameLayout>
 
@@ -276,21 +294,6 @@
                         android:textStyle="bold" />
 
                     <Space android:layout_width="8dp" android:layout_height="1dp" />
-
-                    <TextView
-                        android:id="@+id/btnExportLogs"
-                        android:layout_width="0dp"
-                        android:layout_height="42dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_settings_pill_btn_muted"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:text="@string/log_center_action_export"
-                        android:textColor="@color/search_text_primary"
-                        android:textSize="13sp"
-                        android:textStyle="bold"
-                        android:visibility="gone" />
 
                     <TextView
                         android:id="@+id/btnUploadLogs"

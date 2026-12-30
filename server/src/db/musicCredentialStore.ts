@@ -12,6 +12,7 @@ import { resolveCredentialFingerprint, validateKgLiteCookie } from "../services/
 import { decryptCredential, encryptCredential } from "../services/musicCredentials/secret";
 import type { TaskRow } from "../services/scheduledTasks/types";
 import type { CredentialDiagnosticResult, CredentialDiagnosticStep } from "../services/musicCredentials/diagnosticTypes";
+import { buildSnapshotFromDiagnostic, saveDiagnosticSnapshotInTx } from "../services/musicCredentials/diagnosticSnapshot";
 import { isStoredCredentialSource, REFRESHABLE_CREDENTIAL_SOURCES, type CredentialSource, type CredentialStatus,
   type RefreshableCredentialSource } from "../services/musicCredentials/pool";
 
@@ -22,6 +23,7 @@ interface CredentialRow {
   request_count: number; success_count: number; failure_count: number; last_error: string | null;
   created_at: number; updated_at: number;
   submitted_by_user_id: string | null; account_fingerprint: string | null;
+  diagnostic_data_json: string | null; prev_diagnostic_data_json: string | null; diagnostic_updated_at: number | null;
 }
 type PublicCredential = Omit<CredentialRow, "cookie_encrypted">;
 export type CredentialTransferEntry = {
@@ -38,7 +40,7 @@ export type CredentialTransferStatus = "ready" | "imported" | "duplicate" | "con
 type TransferPlan = { status: CredentialTransferStatus; contributor: TransferContributor | null };
 type TransferAudit = { actor: string; bundleId: string };
 // 旧版本 request_count 含失败；读取以已持久化的成功次数为准，下一次回源自动校正旧列。
-const fields = "id,source,name,enabled,status,priority,revision,cooldown_until,last_used_at,last_checked_at,last_refresh_at,success_count AS request_count,success_count,failure_count,last_error,created_at,updated_at,submitted_by_user_id,account_fingerprint";
+const fields = "id,source,name,enabled,status,priority,revision,cooldown_until,last_used_at,last_checked_at,last_refresh_at,success_count AS request_count,success_count,failure_count,last_error,created_at,updated_at,submitted_by_user_id,account_fingerprint,diagnostic_data_json,prev_diagnostic_data_json,diagnostic_updated_at";
 import { credentialCipherContext as context, readContribution, forUpdate } from "./musicContributionStore";
 import { lockContributionUser, syncContributorCounts } from "./musicContributorStore";
 const diagnosticKey = (id: string) => "musicCredentials.diagnostic." + id;
@@ -218,13 +220,17 @@ export class MusicCredentialStore {
     }
     return this.db.transaction(async tx => {
       const lock = tx.dialect === "mysql" ? " FOR UPDATE" : "";
-      const row = await tx.queryOne<{ revision: number }>("SELECT revision FROM music_source_credentials WHERE id=?" + lock, [id]);
+      const row = await tx.queryOne<{ revision: number; source: CredentialSource }>("SELECT revision,source FROM music_source_credentials WHERE id=?" + lock, [id]);
       if (!row || row.revision !== expectedRevision) return false;
       const upsert = tx.dialect === "mysql"
         ? " ON DUPLICATE KEY UPDATE value_json=VALUES(value_json),updated_at=VALUES(updated_at)"
         : " ON CONFLICT(`key`) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at";
       await tx.execute("INSERT INTO runtime_configs (`key`,name,value_json,updated_at) VALUES(?,?,?,?)" + upsert,
         [diagnosticKey(id), "音源凭据最近检测", JSON.stringify(record), result.checkedAt]);
+      if (isStoredCredentialSource(row.source)) {
+        const snapshot = buildSnapshotFromDiagnostic(row.source, "admin_diagnostic", result);
+        await saveDiagnosticSnapshotInTx(tx, id, snapshot);
+      }
       return true;
     });
   }

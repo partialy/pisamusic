@@ -779,31 +779,31 @@
         </LinearLayout>
 
         <LinearLayout
-            android:id="@+id/drawerReconnectButton"
+            android:id="@+id/drawerSwitchLocalButton"
             android:layout_width="@dimen/main_drawer_footer_action_width"
             android:layout_height="wrap_content"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:clickable="true"
-            android:contentDescription="@string/drawer_reconnect"
+            android:contentDescription="@string/drawer_switch_local"
             android:focusable="true"
             android:gravity="center_horizontal"
             android:orientation="vertical"
             android:paddingVertical="8dp"
-            android:visibility="gone">
+            android:visibility="visible">
 
             <androidx.appcompat.widget.AppCompatImageView
                 android:layout_width="22dp"
                 android:layout_height="22dp"
                 android:contentDescription="@null"
                 android:importantForAccessibility="no"
-                app:srcCompat="@drawable/ic_restart_24"
+                app:srcCompat="@drawable/ic_library_24"
                 app:tint="@color/settings_home_icon_update" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="5dp"
-                android:text="@string/drawer_reconnect"
+                android:text="@string/drawer_switch_local"
                 android:textColor="@color/colorOnBgNormal"
                 android:textSize="12sp" />
         </LinearLayout>

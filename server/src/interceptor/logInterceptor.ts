@@ -1,5 +1,8 @@
 import { Request, Response, NextFunction } from "express";
+import { getRequestId } from "../middleware/requestId";
+
 export const logInterceptor = (req: Request, res: Response, next: NextFunction) => {
-    console.log(`[${new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}] [${req.method}] ${req.url}`);
-    next();
-}
+  const reqId = getRequestId(req, res);
+  console.log(`[${new Date().toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })}] [${reqId}] [${req.method}] ${req.url}`);
+  next();
+};

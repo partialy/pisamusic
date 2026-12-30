@@ -2,7 +2,7 @@ import { beginDiagnostic } from "./capture";
 
 const assetPath = /[.](avif|gif|ico|jpeg|jpg|png|svg|webp|aac|flac|m4a|m3u8|mp3|mp4|ogg|wav|woff2?|ttf|otf|zip)$/i;
 const BODY_READ_TIMEOUT_MS = 800;
-const MAX_RAW_READ_BYTES = 64 * 1024;
+export const MAX_RAW_READ_BYTES = 64 * 1024;
 
 function skip(url: URL, headers: Headers): boolean {
   return !["http:", "https:"].includes(url.protocol) ||
@@ -66,6 +66,7 @@ export async function diagnosticFetch(url: string | URL, options: RequestInit = 
   const request = {url: address.toString(), method: options.method ?? "GET"};
   try {
     const response = await fetch(url, options);
+    const serverRequestId = response.headers.get("x-request-id")?.trim() || undefined;
     const type = response.headers.get("content-type") ?? "";
     if (!/^(audio|video|image)\//i.test(type) && !/^(application\/vnd.apple.mpegurl|application\/x-mpegurl)/i.test(type)) {
       if (response.status >= 400) {
@@ -73,11 +74,12 @@ export async function diagnosticFetch(url: string | URL, options: RequestInit = 
         finish("failed", {
           status: response.status,
           httpFailure: request,
+          serverRequestId,
           responseBody: failureBody?.text,
           responseBodyTruncated: failureBody?.truncated,
         });
       } else {
-        finish("ok", {status: response.status, httpFailure: request});
+        finish("ok", {status: response.status, httpFailure: request, serverRequestId});
       }
     }
     return response;

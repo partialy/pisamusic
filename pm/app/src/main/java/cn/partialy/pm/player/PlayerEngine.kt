@@ -191,6 +191,9 @@ class PlayerEngine(
     private val commentVoiceTakeover = CommentVoiceTakeover()
     private var commentVoiceBlocked = false
     private var qualitySwitchPending = false
+    private var manuallySelectedQualityItem: MediaItem? = null
+    @Volatile internal var currentOfflineFileReference: String? = null
+        private set
     private var lastQualityRebind: Pair<String, Long>? = null
     private val noSourceSkipGuard = NoSourceSkipGuard()
     private var fallbackAttemptSongKey: String? = null
@@ -531,6 +534,8 @@ class PlayerEngine(
          */
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             super.onMediaItemTransition(mediaItem, reason)
+            currentOfflineFileReference = factory.localCopyReference(mediaItem)
+            if (manuallySelectedQualityItem?.mediaId != mediaItem?.mediaId) manuallySelectedQualityItem = null
             if (replacingLocalArtwork && reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) return
             if (commentVoiceTakeover.active) cancelCommentVoice()
             cancelNextTrackPrewarm(clearAttempt = true)
@@ -699,6 +704,9 @@ class PlayerEngine(
 
         override fun onEvents(player: Player, events: Player.Events) {
             if (player !== exoPlayer || released) return
+            if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) {
+                currentOfflineFileReference = factory.localCopyReference(player.currentMediaItem)
+            }
             if (events.contains(Player.EVENT_AVAILABLE_COMMANDS_CHANGED) &&
                 playbackTuning.state.value.reason == TuningBlockReason.UNSUPPORTED &&
                 player.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)
@@ -756,6 +764,12 @@ class PlayerEngine(
             }
             if (cn.partialy.pm.ui.dialog.GuestPlaybackQuotaDialog.handle(error)) {
                 exoPlayer?.pause()
+                return
+            }
+            if (player != null && currentItem != null && factory.isLocalCopyMediaItem(currentItem)) {
+                if (retryWithNativeRendererIfNeeded(error)) return
+                factory.markLocalCopyFailed(currentItem)
+                ensurePlayableAtIndex(player.currentMediaItemIndex, desiredAutoPlay(player), skipLocalCopy = true)
                 return
             }
             if (recoverEffectiveQuality(error)) return
@@ -1584,6 +1598,7 @@ class PlayerEngine(
             val currentCacheQualityKey = currentMediaItem?.let { playbackMediaCache.qualityKeyOf(song, it) }
             val targetCacheQualityKey = factory.effectiveCacheKeyForSelection(song, choice)
             if (currentCacheQualityKey != null && targetCacheQualityKey != null && currentCacheQualityKey == targetCacheQualityKey) {
+                manuallySelectedQualityItem = currentMediaItem
                 SettingsPrefs.setPlaybackQualityKey(context, song.type, choice.toPlaybackQualityKey())
                 persistState(force = true)
                 return true
@@ -1597,6 +1612,7 @@ class PlayerEngine(
             val currentSong = playlistManager.playList.value.getOrNull(index) ?: return false
             if (factory.keyOf(currentSong) != songKey) return false
 
+            manuallySelectedQualityItem = resolved
             replaceMediaItemAndRefreshCurrent(index, resolved, positionMs)
             cancelActiveFullCache()
             player.seekTo(index, positionMs)
@@ -1691,7 +1707,7 @@ class PlayerEngine(
      * 队列媒体项激活入口。占位项或线路变化时重新准备媒体项，并在 Main 线程确认
      * type+id、播放器实例和请求代次仍一致后原子替换对应 MediaItem。
      */
-    fun ensurePlayableAtIndex(index: Int, autoPlay: Boolean) {
+    fun ensurePlayableAtIndex(index: Int, autoPlay: Boolean, skipLocalCopy: Boolean = false) {
         cancelCommentVoice()
         cancelNextTrackPrewarm()
         val token = mediaRefreshGate.next()
@@ -1723,25 +1739,35 @@ class PlayerEngine(
                     0L
                 }
 
-                if (!factory.isPlayableWithFallback(expectedSong)) {
+                val previousItem = expectedPlayer.getMediaItemAt(index)
+                val forceOriginal = isForceOriginalSource(expectedKey)
+                val manualQuality = manuallySelectedQualityItem === previousItem
+                val needsRefresh = skipLocalCopy || needsDeferredRefreshAt(expectedPlayer, index)
+                val mayReplace = needsRefresh || !expectedPlayer.isPlaying || expectedPlayer.currentMediaItemIndex != index
+                if (needsRefresh) pauseBeforeDeferredRefresh(expectedPlayer, index)
+                val localItem = if (mayReplace && !skipLocalCopy && !manualQuality) {
+                    withContext(Dispatchers.IO) { factory.findLocalCopyMediaItem(expectedSong, forceOriginal) }
+                } else null
+                if (!mediaRefreshGate.isLatest(token) || exoPlayer !== expectedPlayer) return@launch
+                if (localItem == null && !factory.isPlayableWithFallback(expectedSong)) {
                     if (expectedPlayer.currentMediaItemIndex == index) expectedPlayer.pause()
                     if (autoPlay) handlePlaybackRequestFailure()
                     return@launch
                 }
-                val needsDeferredRefresh = needsDeferredRefreshAt(expectedPlayer, index)
-                val refreshedMediaItem = if (needsDeferredRefresh) {
-                    pauseBeforeDeferredRefresh(expectedPlayer, index)
+                val refreshedMediaItem = if (localItem != null) {
+                    localItem.takeUnless { it == previousItem }
+                } else if (needsRefresh || (mayReplace && factory.isLocalCopyMediaItem(previousItem))) {
                     withContext(Dispatchers.IO) {
                         factory.createMediaItem(
                             song = expectedSong,
-                            forceOriginalSource = isForceOriginalSource(expectedKey),
+                            forceOriginalSource = forceOriginal,
+                            allowLocalCopy = false,
                         )
                     }
-                } else if (!expectedPlayer.isPlaying || expectedPlayer.currentMediaItemIndex != index) {
+                } else if (mayReplace && !manualQuality) {
                     // Previously prepared queue routes may now have a better complete physical cache.
                     // Probe only local data; a miss preserves the existing MediaItem/short-lived URL.
-                    val previousKey = expectedPlayer.getMediaItemAt(index).localConfiguration?.customCacheKey
-                    val forceOriginal = isForceOriginalSource(expectedKey)
+                    val previousKey = previousItem.localConfiguration?.customCacheKey
                     withContext(Dispatchers.IO) {
                         factory.findCachedMediaItem(expectedSong, forceOriginal = forceOriginal)
                             ?.takeIf { it.localConfiguration?.customCacheKey != previousKey }
@@ -1945,6 +1971,9 @@ class PlayerEngine(
         if (index !in 0 until player.mediaItemCount) return false
         val item = player.getMediaItemAt(index)
         val forceOriginal = isForceOriginalSource(factory.keyOf(song))
+        if (manuallySelectedQualityItem !== item && !factory.isLocalCopyMediaItem(item) &&
+            factory.hasLocalCopy(song, forceOriginal)) return true
+        if (factory.isLocalCopyMediaItem(item)) return !factory.hasCurrentCacheRoute(song, item, forceOriginal)
         if (song.type == SongType.CLOUD || song.isPersonalCloud) {
             return !isFreshPrewarmedCloudItem(item)
         }
@@ -2477,6 +2506,7 @@ class PlayerEngine(
         val song = playlistManager.playList.value.getOrNull(index) ?: return
         if (index !in 0 until player.mediaItemCount) return
         val item = player.getMediaItemAt(index)
+        currentOfflineFileReference = factory.localCopyReference(item)
         if (factory.isPlaceholderMediaItem(item)) return
         val mediaId = factory.keyOf(song)
         val switched = playbackMediaCache.switchedMediaInfoOf(item)
@@ -2678,22 +2708,28 @@ class PlayerEngine(
         val dur = exoPlayer?.duration ?: _duration.value
         val playing = exoPlayer?.playWhenReady == true &&
                 (exoPlayer?.isPlaying == true || exoPlayer?.playbackState == Player.STATE_READY)
-        stateStore.save(
+        val songsSnapshot = songs.toList()
+        val playNextSnapshot = playlistManager.playNextQueue.value.toList()
+        val queueSessionId = playlistManager.queueSessionId
+        val queueOrigin = playlistManager.queueOrigin
+        val queueCreatedAt = playlistManager.queueCreatedAt
+        val queueHistoryEligible = playlistManager.queueHistoryEligible
+        lastPersistAtMs = now
+        stateStore.saveAsync {
             PersistedPlayerState(
-                songs = songs.map { it.toPersistedSong() },
+                songs = songsSnapshot.map { it.toPersistedSong() },
                 currentIndex = idx,
                 currentSongUrl = null,
                 positionMs = position,
                 durationMs = dur,
                 playWhenReady = playing,
-                playNextKeys = playlistManager.playNextQueue.value.map(::songIdentityKey),
-                queueSessionId = playlistManager.queueSessionId,
-                queueOrigin = playlistManager.queueOrigin,
-                queueCreatedAt = playlistManager.queueCreatedAt,
-                queueHistoryEligible = playlistManager.queueHistoryEligible,
+                playNextKeys = playNextSnapshot.map(::songIdentityKey),
+                queueSessionId = queueSessionId,
+                queueOrigin = queueOrigin,
+                queueCreatedAt = queueCreatedAt,
+                queueHistoryEligible = queueHistoryEligible,
             )
-        )
-        lastPersistAtMs = now
+        }
     }
 
     /** 启动时在 IO 构造完整逻辑队列，Main 一次性交付且不自动播放。 */
@@ -2792,6 +2828,7 @@ class PlayerEngine(
         cancelCommentVoice()
         if (released) return
         released = true
+        currentOfflineFileReference = null
         audioAnalysisManager.nativeFallback()
         lyricPrefListener?.let {
             StatusBarLyricPrefs.prefs(context).unregisterOnSharedPreferenceChangeListener(it)

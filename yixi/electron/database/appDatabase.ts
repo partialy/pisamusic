@@ -1,4 +1,4 @@
-import { DownloadRepository } from "./downloadRepository";
+import { DownloadRepository, type DownloadSongOrigin } from "./downloadRepository";
 import { AccountLibraryRepository } from "./accountLibraryRepository";
 import { SyncStateStore } from "./syncStateStore";
 import type { LibraryScope, SyncOperationInput } from "./accountLibraryPolicy";
@@ -8,8 +8,6 @@ import { normalizeLimit, parseJson, stringifyJson } from "./json";
 import {
   toDownloadRecord,
   toLocalSong,
-  toNetworkErrorDetail,
-  toNetworkErrorSummary,
   toUserCloudSong,
 } from "./mappers";
 import {
@@ -18,7 +16,6 @@ import {
   toStringValue,
 } from "./normalizers";
 import { migrateDatabase } from "./schema";
-import { sanitizeNetworkErrorInput } from "../faultReport/sanitizer";
 import { ListeningStore } from "../listening/listeningStore";
 import { PlaybackSourceTraceRepository } from "./playbackSourceTraceRepository";
 import { LocalLyricMatchRepository } from "./localLyricMatchRepository";
@@ -32,13 +29,6 @@ import type {
   LocalLibraryScanMetaRow,
   LocalSongItem,
   LocalSongRow,
-  NetworkErrorDetailRow,
-  NetworkErrorRecordInput,
-  NetworkErrorRecordDetail,
-  NetworkErrorRecordPage,
-  DesktopFaultReportStats,
-  PendingNetworkErrorRecord,
-  NetworkErrorSummaryRow,
   PlayHistoryItem,
   PlayHistoryRow,
   PlaylistSnapshot,
@@ -65,12 +55,6 @@ export type {
   FavoriteSongItem,
   LocalLibraryScanMeta,
   LocalSongItem,
-  NetworkErrorRecordDetail,
-  NetworkErrorRecordInput,
-  NetworkErrorRecordPage,
-  NetworkErrorRecordSummary,
-  DesktopFaultReportStats,
-  PendingNetworkErrorRecord,
   PlayHistoryItem,
   PlaylistSnapshot,
   PlaylistSource,
@@ -432,6 +416,18 @@ export class AppDatabase {
     return rows.map((row) => toLocalSong(row));
   }
 
+  listTaggedLocalFiles(key?: string) {
+    const ignoreCase = Boolean(key && (key.startsWith("kg:") || key.startsWith("kg-lite:")));
+    const filter = key ? `AND ${ignoreCase ? "lower(json_extract(payload_json, '$.sourceTag.key')) = lower(?)" : "json_extract(payload_json, '$.sourceTag.key') = ?"}` : "";
+    return this.db.prepare(`SELECT file_path AS path,
+      json_extract(payload_json, '$.sourceTag.key') AS key,
+      json_extract(payload_json, '$.sourceTag.fileSignature') AS signature
+      FROM local_songs
+      WHERE json_type(payload_json, '$.sourceTag.key') = 'text'
+        AND json_type(payload_json, '$.sourceTag.fileSignature') = 'text' ${filter}
+      ORDER BY title COLLATE NOCASE ASC`).all(...(key ? [key] : [])) as { path: string; key: string; signature: string }[];
+  }
+
   removeLocalSongByFilePath(filePath: string) {
     const normalizedPath = toStringValue(filePath);
     if (!normalizedPath) return false;
@@ -473,7 +469,7 @@ export class AppDatabase {
           song.extension,
           song.size,
           song.mtimeMs,
-          stringifyJson(song.payload),
+          stringifyJson({ ...song.payload, sourceTag: song.sourceTag }),
           song.updatedAt
         );
       });
@@ -557,6 +553,10 @@ export class AppDatabase {
   }
 
   listDownloadRecords(): DownloadRecordItem[] {
+    return this.queryDownloadRecords("");
+  }
+
+  private queryDownloadRecords(filter: string, ...args: string[]): DownloadRecordItem[] {
     const rows = this.db
       .prepare(
         `SELECT id, source, song_id, quality_key, status, download_directory, file_path,
@@ -564,37 +564,47 @@ export class AppDatabase {
                 total_bytes, received_bytes, payload_json, message, completed_at,
                 created_at, updated_at
          FROM download_records
+         ${filter}
          ORDER BY updated_at DESC, id DESC`
       )
-      .all() as DownloadRecordRow[];
+      .all(...args) as DownloadRecordRow[];
     return rows.map((row) => toDownloadRecord(row));
   }
 
-  listDownloadedSongs(): TrackSnapshot[] {
-    const allFiles = this.downloads.files();
-    const files = allFiles.filter(file => this.downloads.task(file.taskId)?.status === "completed");
-    const legacy = this.listDownloadRecords().filter(record => !allFiles.some(file => file.legacyId === record.id));
-    return [...legacy, ...files.map(file => ({
-      ...file,
-      status: "completed",
-      payload: {
-        ...file.payload,
-        ...(Number.isSafeInteger(file.durationMs) && file.durationMs > 0
-          ? { durationMs: file.durationMs, duration: file.durationMs }
-          : {}),
-      },
-    }))]
-      .filter((record) => record.status === "completed" && Boolean(record.filePath))
-      .map((record) => {
-        const payload = normalizeTrackSnapshot(record.payload);
-        return {
+  listCompletedDownloadTracks(origin?: DownloadSongOrigin) {
+    const ignoreCase = origin?.source === "kg" || origin?.source === "kg-lite";
+    const filter = origin ? `AND lower(source) IN (?, ?) AND ${ignoreCase ? "lower(song_id) = lower(?)" : "song_id = ?"}` : "";
+    const args = origin ? [origin.source, origin.source === "kg-lite" ? "kgl" : origin.source, origin.songId] : [];
+    const legacy = this.queryDownloadRecords(`WHERE status = 'completed' ${filter} AND NOT EXISTS (
+      SELECT 1 FROM download_files WHERE legacy_id = download_records.id
+    )`, ...args).map(file => ({ file, identity: undefined, size: undefined, actualSource: undefined, actualQualityKey: undefined }));
+    return [...legacy, ...this.downloads.completedFiles(origin)].flatMap(({ file: record, identity, size, actualSource, actualQualityKey }) => {
+      if (!record.filePath) return [];
+      const payload = normalizeTrackSnapshot(record.payload);
+      const durationMs = "durationMs" in record && Number.isSafeInteger(record.durationMs) && record.durationMs > 0
+        ? record.durationMs : undefined;
+      return [{
+        source: record.source,
+        songId: record.songId,
+        identity,
+        size,
+        qualityKey: record.qualityKey,
+        actualSource,
+        actualQualityKey,
+        track: {
           ...payload,
+          ...(durationMs ? { durationMs, duration: durationMs } : {}),
           source: "local",
-          id: record.filePath || `${record.source}:${record.songId}:${record.qualityKey}`,
+          id: record.filePath,
           urlParam: record.filePath,
           filePath: record.filePath,
-        };
-      });
+        },
+      }];
+    });
+  }
+
+  listDownloadedSongs(): TrackSnapshot[] {
+    return this.listCompletedDownloadTracks().map(record => record.track);
   }
 
   removeDownloadRecordsByFilePath(filePath: string) {
@@ -604,157 +614,9 @@ export class AppDatabase {
     return true;
   }
 
-  addNetworkErrorRecord(input: NetworkErrorRecordInput) {
-    const now = new Date().toISOString();
-    const clientLogId = randomUUID();
-    const sanitized = sanitizeNetworkErrorInput(input);
-    this.db
-      .prepare(
-        `INSERT INTO network_error_records (
-           client_log_id, request_scope, method, request_url, request_path, request_params_json,
-           http_status, business_code, response_json, error_message, created_at, is_uploaded, uploaded_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL)`
-      )
-      .run(
-        clientLogId,
-        sanitized.requestScope,
-        sanitized.method,
-        sanitized.requestUrl,
-        sanitized.requestPath,
-        stringifyJson(sanitized.requestParams ?? null),
-        sanitized.httpStatus ?? null,
-        sanitized.businessCode === undefined || sanitized.businessCode === null ? null : String(sanitized.businessCode),
-        stringifyJson(sanitized.response ?? null),
-        sanitized.errorMessage,
-        now
-      );
-
-    this.db.prepare(
-      `DELETE FROM network_error_records
-       WHERE id NOT IN (
-         SELECT id
-         FROM network_error_records
-         ORDER BY created_at DESC, id DESC
-         LIMIT 1000
-       )`
-    ).run();
-    return clientLogId;
-  }
-
-  getNetworkErrorFaultStats(): DesktopFaultReportStats {
-    const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
-    const row = this.db
-      .prepare(
-        `SELECT
-           COUNT(*) AS total_count,
-           SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS recent_count,
-           SUM(CASE WHEN is_uploaded = 0 THEN 1 ELSE 0 END) AS pending_count,
-           MAX(created_at) AS latest_at,
-           MAX(uploaded_at) AS last_reported_at
-         FROM network_error_records`
-      )
-      .get(cutoff) as {
-        total_count: number;
-        recent_count: number | null;
-        pending_count: number | null;
-        latest_at: string | null;
-        last_reported_at: string | null;
-      };
-    return {
-      totalCount: Number(row.total_count) || 0,
-      recentSevenDaysCount: Number(row.recent_count) || 0,
-      pendingCount: Number(row.pending_count) || 0,
-      latestOccurredAt: toTimestamp(row.latest_at),
-      lastReportedAt: toTimestamp(row.last_reported_at),
-    };
-  }
-
   listLegacyNetworkSummaries(){
     const rows=this.db.prepare("SELECT client_log_id,request_scope,http_status,created_at,is_uploaded FROM network_error_records ORDER BY id ASC LIMIT 1000").all() as {client_log_id:string;request_scope:string;http_status:number|null;created_at:string;is_uploaded:number}[];
     return rows.map(row=>({clientLogId:row.client_log_id,requestScope:row.request_scope,httpStatus:row.http_status,occurredAt:Date.parse(row.created_at),uploaded:row.is_uploaded===1}));
-  }
-
-  listPendingNetworkErrors(limit = 300): PendingNetworkErrorRecord[] {
-    const safeLimit = Math.min(300, Math.max(1, Math.floor(Number(limit) || 300)));
-    const rows = this.db
-      .prepare(
-        `SELECT id, client_log_id, request_scope, method, request_url, request_path,
-                request_params_json, http_status, business_code, response_json,
-                error_message, created_at, is_uploaded, uploaded_at
-         FROM network_error_records
-         WHERE is_uploaded = 0
-         ORDER BY created_at ASC, id ASC
-         LIMIT ?`
-      )
-      .all(safeLimit) as NetworkErrorDetailRow[];
-    return rows.map((row) => ({
-      ...toNetworkErrorDetail(row),
-      clientLogId: row.client_log_id ?? "",
-    })).filter((row) => Boolean(row.clientLogId));
-  }
-
-  markNetworkErrorsUploaded(clientLogIds: string[], uploadedAt = new Date().toISOString()) {
-    const ids = [...new Set(clientLogIds.filter(Boolean))];
-    if (ids.length === 0) return 0;
-    const placeholders = ids.map(() => "?").join(",");
-    const result = this.db
-      .prepare(
-        `UPDATE network_error_records
-         SET is_uploaded = 1, uploaded_at = ?
-         WHERE client_log_id IN (${placeholders})`
-      )
-      .run(uploadedAt, ...ids);
-    return Number(result.changes) || 0;
-  }
-
-  listNetworkErrorRecords(page = 1, pageSize = 10): NetworkErrorRecordPage {
-    const normalizedPageSize = normalizeLimit(pageSize);
-    const normalizedPage = Math.max(Math.floor(Number(page) || 1), 1);
-    const offset = (normalizedPage - 1) * normalizedPageSize;
-    const totalRow = this.db
-      .prepare("SELECT COUNT(*) AS total FROM network_error_records")
-      .get() as { total: number } | undefined;
-    const rows = this.db
-      .prepare(
-        `SELECT id, request_scope, method, request_path, http_status, business_code, error_message, created_at
-         FROM network_error_records
-         ORDER BY created_at DESC, id DESC
-         LIMIT ? OFFSET ?`
-      )
-      .all(normalizedPageSize, offset) as NetworkErrorSummaryRow[];
-
-    return {
-      items: rows.map((row) => toNetworkErrorSummary(row)),
-      total: totalRow?.total ?? 0,
-      page: normalizedPage,
-      pageSize: normalizedPageSize,
-    };
-  }
-
-  getNetworkErrorRecord(id: number): NetworkErrorRecordDetail | null {
-    const row = this.db
-      .prepare(
-        `SELECT id, request_scope, method, request_url, request_path, request_params_json,
-                http_status, business_code, response_json, error_message, created_at
-         FROM network_error_records
-         WHERE id = ?`
-      )
-      .get(id) as NetworkErrorDetailRow | undefined;
-    if (!row) return null;
-    return toNetworkErrorDetail(row);
-  }
-
-  exportNetworkErrorRecords(limit = 10): NetworkErrorRecordDetail[] {
-    const rows = this.db
-      .prepare(
-        `SELECT id, request_scope, method, request_url, request_path, request_params_json,
-                http_status, business_code, response_json, error_message, created_at
-         FROM network_error_records
-         ORDER BY created_at DESC, id DESC
-         LIMIT ?`
-      )
-      .all(normalizeLimit(limit)) as NetworkErrorDetailRow[];
-    return rows.map((row) => toNetworkErrorDetail(row));
   }
 
   private getDownloadRecord(source: string, songId: string, qualityKey: string) {
@@ -775,10 +637,4 @@ export class AppDatabase {
     return this.listFavoriteSongs().find(item => item.source === source && item.trackId === id) ?? null;
   }
 
-}
-
-function toTimestamp(value: string | null) {
-  if (!value) return null;
-  const timestamp = Date.parse(value);
-  return Number.isFinite(timestamp) ? timestamp : null;
 }

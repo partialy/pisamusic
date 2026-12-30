@@ -3,6 +3,7 @@ package cn.partialy.pm.network.login
 import cn.partialy.pm.network.config.ConfigManager
 import cn.partialy.pm.network.gateway.GatewaySignInterceptor
 import cn.partialy.pm.network.gateway.GatewaySigner
+import cn.partialy.pm.network.gateway.JvmGatewayCryptoRule
 import cn.partialy.pm.network.musicservice.MusicServiceApi
 import cn.partialy.pm.network.qq.QqApiService
 import java.io.BufferedInputStream
@@ -22,11 +23,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 
 class ProxySourceLoginProtocolTest {
+    @get:Rule
+    val gatewayCrypto = JvmGatewayCryptoRule()
 
     @Test
     fun serializeQqCredential_handlesLongUidAndLoginTypeSemantics() {

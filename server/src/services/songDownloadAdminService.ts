@@ -1,6 +1,10 @@
 import { getDeviceQuotaOverride } from "../db/deviceDownloadQuotaStore";
 import { configManager } from "../config/configManager";
 import {
+  queryDownloadLeaderboard,
+  type DownloadLeaderboardSort,
+} from "../db/songDownloadLeaderboardStore";
+import {
   batchUpsertQuotaStateOverride,
   getAdminQuotaStateDetail,
   queryQuotaStates,
@@ -76,6 +80,43 @@ export async function getAdminTopDownloadedSongs(query: Record<string, unknown>)
     : "all";
   const { offset, limit } = parsePagination(query.offset, query.limit, 20);
   return queryTopDownloadedSongs({ days, source, offset, limit });
+}
+
+export async function getAdminDownloadLeaderboard(query: Record<string, unknown>) {
+  const subjectType = query.subjectType === "device" ? "device" : "user";
+  const startDay = typeof query.startDay === "string" && /^\d{4}-\d{2}-\d{2}$/.test(query.startDay) ? query.startDay : "";
+  const endDay = typeof query.endDay === "string" && /^\d{4}-\d{2}-\d{2}$/.test(query.endDay) ? query.endDay : "";
+  if (startDay && endDay && startDay > endDay) {
+    throw new SongDownloadValidationError("开始日期不能晚于结束日期");
+  }
+  const days = startDay || endDay ? 30 : (parseDays(query.days ?? 30, true) as number | "all");
+  const source = typeof query.source === "string" && isSongDownloadSource(query.source)
+    ? query.source
+    : "all";
+  const platform = typeof query.platform === "string" && ["all", "android", "desktop"].includes(query.platform)
+    ? query.platform
+    : "all";
+  const keywordRaw = typeof query.keyword === "string" ? query.keyword.trim() : "";
+  if (keywordRaw.length > 100) {
+    throw new SongDownloadValidationError("关键词不能超过 100 个字符");
+  }
+  const sortRaw = typeof query.sort === "string" ? query.sort : "downloads";
+  if (!["downloads", "activeDays", "batches", "lastDownloadedAt"].includes(sortRaw)) {
+    throw new SongDownloadValidationError("sort 参数仅支持 downloads、activeDays、batches、lastDownloadedAt");
+  }
+  const { offset, limit } = parsePagination(query.offset, query.limit, 20);
+  return queryDownloadLeaderboard({
+    subjectType,
+    days,
+    startDay: startDay || undefined,
+    endDay: endDay || undefined,
+    source,
+    platform,
+    keyword: keywordRaw || undefined,
+    sort: sortRaw as DownloadLeaderboardSort,
+    offset,
+    limit,
+  });
 }
 
 export async function getAdminSongDownloadRecords(query: Record<string, unknown>) {

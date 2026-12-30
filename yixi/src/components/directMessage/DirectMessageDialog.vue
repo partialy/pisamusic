@@ -83,7 +83,6 @@ onBeforeUnmount(clearUnlockTimer);
 .direct-message-dialog {
   width: min(560px, calc(100vw - 48px));
   max-height: calc(100vh - 80px);
-  overflow: hidden;
   border-radius: var(--radius-control);
   background-color: var(--color-bg-default);
   color: var(--color-text-default);

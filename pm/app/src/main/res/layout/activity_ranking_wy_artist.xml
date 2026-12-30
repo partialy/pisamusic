@@ -1,0 +1,251 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/rankingArtistRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/mine_refreshed_canvas_bg"
+    android:clickable="true"
+    android:focusable="true">
+
+    <!-- 底层内容容器：供 PmFeatheredGlassView 模糊采样 -->
+    <FrameLayout
+        android:id="@+id/rankingArtistBackdrop"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/mine_refreshed_canvas_bg">
+
+        <cn.partialy.pm.ui.widget.PmTopAmbientBackdropView
+            android:id="@+id/rankingArtistAmbient"
+            android:layout_width="match_parent"
+            android:layout_height="260dp" />
+
+        <cn.partialy.pm.ui.widget.PmBrandSwipeRefreshLayout
+            android:id="@+id/rankingArtistSwipeRefresh"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent">
+
+            <cn.partialy.pm.ui.widget.PmTopFadingRecyclerView
+                android:id="@+id/rankingArtistRecyclerView"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:paddingBottom="104dp" />
+        </cn.partialy.pm.ui.widget.PmBrandSwipeRefreshLayout>
+    </FrameLayout>
+
+    <!-- 范式一：清透磨砂 + 16dp 羽化 -->
+    <cn.partialy.pm.ui.widget.PmFeatheredGlassView
+        android:id="@+id/rankingArtistGlassView"
+        android:layout_width="match_parent"
+        android:layout_height="96dp" />
+
+    <!-- 顶层悬浮顶栏 + 展开式页内搜索框 + 平板地区分段器 -->
+    <LinearLayout
+        android:id="@+id/rankingArtistTopChrome"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <View
+            android:id="@+id/rankingArtistStatusBarSpacer"
+            android:layout_width="match_parent"
+            android:layout_height="0dp" />
+
+        <LinearLayout
+            android:id="@+id/rankingArtistHeaderBar"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="6dp"
+            android:paddingEnd="8dp">
+
+            <ImageButton
+                android:id="@+id/rankingArtistBackBtn"
+                style="@style/Widget.Pm.PageLeadingAction"
+                android:contentDescription="@string/cd_back"
+                android:src="@drawable/ic_chevron_left_24"
+                app:tint="@color/mine_refreshed_text_primary" />
+
+            <TextView
+                android:id="@+id/rankingArtistHeaderTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="2dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="@string/ranking_wy_artist_sheet_title"
+                android:textColor="@color/mine_refreshed_text_primary"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+
+            <!-- 手机端地区下拉选择器 -->
+            <LinearLayout
+                android:id="@+id/rankingArtistAreaSelectButton"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_playlist_cat_anchor_inactive"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="10dp"
+                android:paddingEnd="8dp">
+
+                <TextView
+                    android:id="@+id/rankingArtistAreaSelectLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="@string/ranking_lang_zh"
+                    android:textColor="@color/playlist_cat_anchor_inactive_text"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <ImageView
+                    android:id="@+id/rankingArtistAreaSelectArrow"
+                    android:layout_width="15dp"
+                    android:layout_height="15dp"
+                    android:layout_marginStart="3dp"
+                    android:contentDescription="@null"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_chevron_down_24"
+                    app:tint="@color/playlist_cat_anchor_inactive_text" />
+            </LinearLayout>
+
+            <ImageButton
+                android:id="@+id/rankingArtistSearchBtn"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/search"
+                android:padding="9dp"
+                android:src="@drawable/ic_search_24"
+                app:tint="@color/mine_refreshed_text_primary" />
+        </LinearLayout>
+
+        <!-- 展开式页内搜索过滤条 -->
+        <LinearLayout
+            android:id="@+id/rankingArtistSearchDrawer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="16dp"
+            android:paddingTop="2dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="8dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_search_pill"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp">
+
+                <ImageView
+                    android:layout_width="15dp"
+                    android:layout_height="15dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_search_24"
+                    app:tint="@color/search_text_tertiary" />
+
+                <EditText
+                    android:id="@+id/rankingArtistSearchInput"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:background="@null"
+                    android:hint="@string/ranking_wy_artist_search_hint"
+                    android:imeOptions="actionSearch"
+                    android:importantForAutofill="no"
+                    android:inputType="text"
+                    android:maxLines="1"
+                    android:singleLine="true"
+                    android:textColor="@color/mine_refreshed_text_primary"
+                    android:textColorHint="@color/search_text_tertiary"
+                    android:textSize="13sp" />
+
+                <ImageButton
+                    android:id="@+id/rankingArtistClearSearchBtn"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/search_clear_input_cd"
+                    android:padding="6dp"
+                    android:src="@drawable/ic_close_24dp"
+                    android:visibility="gone"
+                    app:tint="@color/search_text_tertiary" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/rankingArtistCancelSearchBtn"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:layout_marginStart="8dp"
+                android:gravity="center"
+                android:paddingHorizontal="6dp"
+                android:text="@string/cancel"
+                android:textColor="@color/mine_refreshed_brand"
+                android:textSize="13.5sp" />
+        </LinearLayout>
+
+        <!-- 平板端地区分段器 -->
+        <FrameLayout
+            android:id="@+id/rankingArtistTabletAreaContainer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingHorizontal="16dp"
+            android:paddingTop="2dp"
+            android:paddingBottom="8dp"
+            android:visibility="gone">
+
+            <cn.partialy.pm.ui.widget.PmSegmentedControl
+                android:id="@+id/rankingArtistAreaSegment"
+                android:layout_width="match_parent"
+                android:layout_height="32dp" />
+        </FrameLayout>
+    </LinearLayout>
+
+    <cn.partialy.pm.ui.widget.PmLoadingAnimationView
+        android:id="@+id/rankingArtistLoadingView"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:layout_gravity="center"
+        android:visibility="gone" />
+
+    <cn.partialy.pm.ui.widget.PmStateMessageView
+        android:id="@+id/rankingArtistEmptyView"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:text="@string/ranking_wy_artist_empty"
+        android:visibility="gone"
+        app:pmStateKind="listEmpty" />
+
+    <cn.partialy.pm.ui.widget.PmPageErrorView
+        android:id="@+id/rankingArtistErrorView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
+    <!-- 宿主悬浮 MiniPlayer -->
+    <include
+        android:id="@+id/homeMiniPlayer"
+        layout="@layout/home_mini_player"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/home_mini_player_height"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginBottom="@dimen/home_mini_player_bottom_margin" />
+</FrameLayout>

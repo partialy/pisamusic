@@ -69,6 +69,19 @@ interface QqApiService {
         @Query("last_comment_seq_no") cursor: String?,
     ): QqApiResponse<com.google.gson.JsonObject>
 
+    @GET("qq/top/get_category")
+    suspend fun getTopCategory(
+        @Tag runtime: ConfigManager.RuntimeBootstrapState,
+    ): com.google.gson.JsonObject
+
+    @GET("qq/top/{top_id}/detail")
+    suspend fun getTopDetail(
+        @Tag runtime: ConfigManager.RuntimeBootstrapState,
+        @Path("top_id") topId: String,
+        @Query("num") num: Int = 30,
+        @Query("page") page: Int = 1,
+    ): com.google.gson.JsonObject
+
     @GET("qq/song/{mid}/lyric")
     suspend fun getLyric(
         @Tag runtime: ConfigManager.RuntimeBootstrapState,

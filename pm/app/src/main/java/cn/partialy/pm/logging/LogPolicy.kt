@@ -11,7 +11,7 @@ object LogHardLimits {
     const val HARD_LIMIT_MIB = 80
     const val MIN_SOFT_LIMIT_MIB = 10
 
-    const val MAX_EVENT_PAYLOAD_BYTES = 16 * 1024
+    const val MAX_EVENT_PAYLOAD_BYTES = 32 * 1024
     const val MAX_MESSAGE_LENGTH = 1024
 
     const val QUEUE_CAPACITY = 2048

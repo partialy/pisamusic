@@ -2,6 +2,7 @@ import { Router, type Response } from "express";
 import { getAdminAuth } from "../middleware/requireAdminJwt";
 import { adminExtraLedger, adminExtraLedgerDetail, adminExtraLedgerExport, adminExtraLedgerReconcile, adminExtraLedgerSummary } from "../services/extraQuotaLedgerService";
 import {
+  getAdminDownloadLeaderboard,
   getAdminDefaultQuotaLimits,
   getAdminQuotaStates,
   getAdminSongDownloadOverview,
@@ -102,6 +103,14 @@ adminSongDownloadsRouter.get("/top-songs", async (req, res) => {
     return res.json(ok(await getAdminTopDownloadedSongs(req.query as Record<string, unknown>)));
   } catch (error) {
     return handleError(res, error, "读取下载排行失败");
+  }
+});
+
+adminSongDownloadsRouter.get("/top-subjects", async (req, res) => {
+  try {
+    return res.json(ok(await getAdminDownloadLeaderboard(req.query as Record<string, unknown>)));
+  } catch (error) {
+    return handleError(res, error, "读取下载排行榜失败");
   }
 });
 

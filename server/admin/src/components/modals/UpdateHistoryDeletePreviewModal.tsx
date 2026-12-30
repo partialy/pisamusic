@@ -10,8 +10,10 @@ import { MODAL_BODY_SCROLL_CLASS, MODAL_WIDTH } from "../../constants/theme";
 import { ModalTitle } from "../ui/ModalTitle";
 import type {
   FileRecordInfo,
+  ReleasePlatform,
   UpdateHistoryDeletionPreview,
 } from "../../types/config";
+import { RELEASE_PLATFORM_LABELS, RELEASE_PLATFORM_TAG_COLORS } from "../../utils/releaseFormHelpers";
 
 const { Text } = Typography;
 
@@ -40,9 +42,7 @@ function assetTypeText(file: FileRecordInfo): string {
 }
 
 function platformText(platform: string): string {
-  if (platform === "desktop") return "PC 版";
-  if (platform === "android") return "Android";
-  return platform;
+  return RELEASE_PLATFORM_LABELS[platform as ReleasePlatform] ?? platform;
 }
 
 function sortFiles(files: FileRecordInfo[]): FileRecordInfo[] {
@@ -113,7 +113,7 @@ export default function UpdateHistoryDeletePreviewModal({
           className="rounded-md overflow-hidden"
         >
           <Descriptions.Item label="平台">
-            <Tag color={history.platform === "desktop" ? "blue" : "green"}>
+            <Tag color={RELEASE_PLATFORM_TAG_COLORS[history.platform] ?? "default"}>
               {platformText(history.platform)}
             </Tag>
           </Descriptions.Item>

@@ -14,6 +14,7 @@ import { migrateMusicLinkConfig } from "../services/musicSourcesService";
 import { invalidateAppConfigCache } from "../services/appConfigCache";
 import { readPlaintextPaths } from "../db/configStore";
 import { logInterceptor } from "../interceptor/logInterceptor";
+import { requestIdMiddleware } from "../middleware/requestId";
 import { encryptionMiddleware, setPlaintextPaths } from "../middleware/encryption";
 import { createIpRateLimitMiddleware } from "../middleware/ipRateLimit";
 import { clientQaRouter } from "../routes/clientQa";
@@ -95,7 +96,8 @@ const uploadsRoot = path.resolve(process.cwd(), "uploads");
 const discoverRoot = path.resolve(process.cwd(), "discover");
 const staticRoot = path.resolve(process.cwd(), "static");
 
-app.use(cors());
+app.use(cors({ exposedHeaders: ["X-Request-Id"] }));
+app.use(requestIdMiddleware);
 if(role()==="master") app.use("/internal/nodes",express.json({limit:"16kb"}),internalNodesRouter);
 app.use("/internal",(_req,res)=>res.status(404).json(fail("Not Found",404)));
 
@@ -200,7 +202,6 @@ const DEFAULT_PLAINTEXT_PATHS = [
   "/api/health",
   "/api/client/lyric-fonts/catalog",
   "/api/client/lyric-fonts/*/files/*",
-  "/api/config/bootstrap",
   "/api/config/check-update",
   "/api/config/get",
   "/api/config/app-share",

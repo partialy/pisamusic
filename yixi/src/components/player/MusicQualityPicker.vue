@@ -93,7 +93,7 @@ watch(showPopover, (val) => {
 
 function handleSelect(option: QualityAccessOption) {
   if (!option.enabled) {
-    if (option.badge === "仅下载") {
+    if (option.badge === "仅下载" || !option.loginRequired) {
       return;
     }
     showPopover.value = false;

@@ -11,7 +11,7 @@ type DesktopDeclaration = Omit<ReleaseDeclaration, "platform" | "version"> & {
 };
 type Completion = { bucket: string; key: string };
 
-function androidContext(input: ReleaseDeclaration) {
+function releaseContext(input: ReleaseDeclaration) {
   return JSON.stringify(["release", input.platform, input.fileName, input.fileSize]);
 }
 
@@ -21,7 +21,7 @@ function desktopContext(input: DesktopDeclaration) {
 
 export function prepareReleaseUpload(owner: string, input: ReleaseDeclaration) {
   return createStorageUpload({
-    owner, context: androidContext(input), fileSize: input.fileSize, mimeType: input.mimeType,
+    owner, context: releaseContext(input), fileSize: input.fileSize, mimeType: input.mimeType,
     object: { ...storageTarget(storageProvider("large"), "public"), objectKey: buildReleaseObjectKey(input.platform, input.fileName) },
   });
 }
@@ -58,7 +58,7 @@ async function verifiedReleaseObject(owner: string, sessionId: string, context: 
 }
 
 export async function completeReleaseUpload(owner: string, sessionId: string, input: ReleaseDeclaration & Completion) {
-  const object = await verifiedReleaseObject(owner, sessionId, androidContext(input), input);
+  const object = await verifiedReleaseObject(owner, sessionId, releaseContext(input), input);
   return createReleaseUploadRecord({
     ...object, id: sessionId || randomUUID(), platform: input.platform, version: input.version, fileName: input.fileName,
   });

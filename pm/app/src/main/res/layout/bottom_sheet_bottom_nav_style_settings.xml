@@ -44,6 +44,7 @@
 
                 <!-- 导航栏样式：左侧标题 + 右侧三态分段器 -->
                 <LinearLayout
+                    android:id="@+id/styleRow"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center_vertical"
@@ -67,12 +68,14 @@
                 </LinearLayout>
 
                 <View
+                    android:id="@+id/styleRowDivider"
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
                     android:background="@color/comment_border_hairline" />
 
                 <!-- 横屏导航栏位置：底部 / 左侧 -->
                 <LinearLayout
+                    android:id="@+id/landscapeNavPositionRow"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
@@ -110,6 +113,7 @@
                 </LinearLayout>
 
                 <View
+                    android:id="@+id/landscapeNavPositionDivider"
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
                     android:background="@color/comment_border_hairline" />
@@ -158,6 +162,7 @@
                 </LinearLayout>
 
                 <View
+                    android:id="@+id/immersiveFullscreenDivider"
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
                     android:background="@color/comment_border_hairline" />
@@ -233,6 +238,143 @@
                         style="@style/Widget.Pm.SettingsSwitch"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/comment_border_hairline" />
+
+                <!-- 迷你播放器底盘：跟随底栏 / 气泡水 / 经典 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingVertical="10dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="12dp"
+                            android:layout_weight="1"
+                            android:text="@string/settings_appearance_mini_player_backdrop_title"
+                            android:textColor="@color/search_text_primary"
+                            android:textSize="15sp" />
+
+                        <cn.partialy.pm.ui.widget.PmSegmentedControl
+                            android:id="@+id/miniPlayerBackdropSegment"
+                            android:layout_width="192dp"
+                            android:layout_height="32dp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/miniPlayerBackdropSummary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:lineSpacingMultiplier="1.2"
+                        android:textColor="@color/search_text_secondary"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/miniPlayerWaterOptionsContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="@color/comment_border_hairline" />
+
+                    <LinearLayout
+                        android:id="@+id/miniPlayerWaterTintRow"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:minHeight="48dp"
+                        android:orientation="horizontal"
+                        android:paddingVertical="10dp">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="@string/settings_appearance_mini_player_tint_title"
+                            android:textColor="@color/search_text_primary"
+                            android:textSize="14.5sp" />
+
+                        <View
+                            android:id="@+id/miniPlayerWaterTintSwatch"
+                            android:layout_width="12dp"
+                            android:layout_height="12dp"
+                            android:layout_marginEnd="6dp" />
+
+                        <TextView
+                            android:id="@+id/miniPlayerWaterTintValue"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="4dp"
+                            android:textColor="@color/search_text_secondary"
+                            android:textSize="13sp" />
+
+                        <ImageView
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:alpha="0.55"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_chevron_right_24" />
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="@color/comment_border_hairline" />
+
+                    <LinearLayout
+                        android:id="@+id/miniPlayerWaterAdvancedRow"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:minHeight="48dp"
+                        android:orientation="horizontal"
+                        android:paddingVertical="10dp">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="@string/settings_appearance_mini_player_water_advanced_title"
+                            android:textColor="@color/search_text_primary"
+                            android:textSize="14.5sp" />
+
+                        <TextView
+                            android:id="@+id/miniPlayerWaterAdvancedValue"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="4dp"
+                            android:textColor="@color/search_text_secondary"
+                            android:textSize="13sp" />
+
+                        <ImageView
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:alpha="0.55"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_chevron_right_24" />
+                    </LinearLayout>
                 </LinearLayout>
 
                 <!-- 双岛专属：封面位置 -->

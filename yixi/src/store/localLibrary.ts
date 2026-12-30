@@ -1,7 +1,6 @@
 import { defineStore } from "pinia";
 import electronAPI from "@/utils/electron";
-import type { Song } from "@/types/song";
-import { normalizeSong } from "@/utils/song";
+import { normalizeLocalLibrarySong, type LocalLibrarySong } from "@/utils/song";
 import { reportError } from "@/utils/errorReporter";
 
 type ScanStatus = Awaited<ReturnType<ElectronIpc["getLocalLibraryScanStatus"]>>;
@@ -18,7 +17,7 @@ const EMPTY_STATUS: ScanStatus = {
 
 export const useLocalLibraryStore = defineStore("localLibrary", {
   state: () => ({
-    songs: [] as Song[],
+    songs: [] as LocalLibrarySong[],
     status: { ...EMPTY_STATUS } as ScanStatus,
     loaded: false,
   }),
@@ -36,7 +35,7 @@ export const useLocalLibraryStore = defineStore("localLibrary", {
     async loadSongs() {
       try {
         const songs = await electronAPI.listLocalSongs();
-        this.songs = songs.map((song) => normalizeSong(song));
+        this.songs = songs.map(normalizeLocalLibrarySong);
       } catch (error) {
         void reportError(error, { scope: "localLibrary", action: "loadSongs" });
       }

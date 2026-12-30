@@ -26,6 +26,8 @@ import cn.partialy.pm.notification.NotificationCenterActivity
 import cn.partialy.pm.notification.NotificationUnreadStore
 import cn.partialy.pm.ui.drawer.SidebarMenuRepository
 import cn.partialy.pm.ui.home.MainBottomChromeHost
+import cn.partialy.pm.ui.home.TabletTopChromeHost
+import cn.partialy.pm.ui.home.bindTabletLeadingTabs
 import cn.partialy.pm.ui.im.ImFormatters
 import cn.partialy.pm.ui.search.SearchHeaderScrollPolicy
 import cn.partialy.pm.ui.widget.PmAnimatedTextTabs
@@ -41,8 +43,8 @@ import kotlinx.coroutines.launch
 
 /**
  * 焕新首页宿主：
- * - 顶部淡蓝白氛围渐变 + 悬浮清透磨砂（推荐 / 云盘走范式一；歌单走范式二透明固定）
- * - 左侧「推荐 / 云盘 / 歌单」渐变短线指示器 Tab + 右侧搜索与侧栏菜单
+ * - 顶部淡蓝白氛围渐变 + 悬浮清透磨砂（推荐 / 云盘走范式一；排行 / 歌单走范式二透明固定）
+ * - 左侧「推荐 / 排行 / 云盘 / 歌单」渐变短线指示器 Tab + 右侧搜索与侧栏菜单
  */
 @AndroidEntryPoint
 class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
@@ -67,7 +69,7 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
     private var currentTabIndex = 0
     private var pendingTabIndex: Int? = null
     private var pagerUserDragging = false
-    private val tabScrollOffsets = IntArray(3)
+    private val tabScrollOffsets = IntArray(4)
 
     private val _topChromeInsetFlow = MutableStateFlow(0)
     override val topChromeInsetFlow: StateFlow<Int> = _topChromeInsetFlow.asStateFlow()
@@ -89,7 +91,7 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        currentTabIndex = pendingTabIndex ?: savedInstanceState?.getInt(STATE_TAB_INDEX, 0)?.coerceIn(0, 2) ?: 0
+        currentTabIndex = pendingTabIndex ?: savedInstanceState?.getInt(STATE_TAB_INDEX, 0)?.coerceIn(0, 3) ?: 0
         pendingTabIndex = null
         topChromeHeightPx = if (isTabletLayout) {
             dp(56)
@@ -164,7 +166,7 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
     }
 
     override fun selectTab(position: Int, smoothScroll: Boolean) {
-        val target = position.coerceIn(0, 2)
+        val target = position.coerceIn(0, 3)
         if (_binding == null) {
             pendingTabIndex = target
             return
@@ -198,8 +200,8 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
 
     private fun applyHorizontalSafeInsets() {
         val b = _binding ?: return
-        val baseHeaderStartPx = if (isTabletLayout) dp(36) else dp(18)
-        val baseHeaderEndPx = if (isTabletLayout) dp(36) else dp(10)
+        val baseHeaderStartPx = if (isTabletLayout) dp(20) else dp(18)
+        val baseHeaderEndPx = if (isTabletLayout) dp(20) else dp(10)
         val effectiveLeft = systemSafeLeftPx + leftRailInsetPx
         val nextLeft = baseHeaderStartPx + effectiveLeft
         val nextRight = baseHeaderEndPx + systemSafeRightPx
@@ -239,6 +241,19 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
         } else {
             resources.getDimensionPixelSize(R.dimen.home_header_bar_height)
         }
+        var tabletRowOffsetPx = 0
+        fun updateHeaderHeight() {
+            topChromeHeightPx = statusBarTopPx + baseHeaderHeightPx + tabletRowOffsetPx
+            _topChromeInsetFlow.value = topChromeHeightPx
+            updateGlassBounds()
+            syncHeaderGlass(notifyBackdrop = true)
+        }
+        binding.homeTabletSegmentedTabs?.let { tabs ->
+            (activity as? TabletTopChromeHost)?.bindTabletLeadingTabs(viewLifecycleOwner, binding.headerBar, tabs) {
+                tabletRowOffsetPx = it
+                updateHeaderHeight()
+            }
+        }
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
@@ -249,10 +264,7 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
                 binding.statusBarSpacer.updateLayoutParams { height = statusBarTopPx }
             }
             applyHorizontalSafeInsets()
-            topChromeHeightPx = statusBarTopPx + baseHeaderHeightPx
-            _topChromeInsetFlow.value = topChromeHeightPx
-            updateGlassBounds()
-            syncHeaderGlass(notifyBackdrop = true)
+            updateHeaderHeight()
             insets
         }
         ViewCompat.requestApplyInsets(root)
@@ -269,7 +281,7 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
             openNotificationEntry()
         }
         binding.menuButton.setOnClickListener {
-            (activity as? MainActivity)?.openMainDrawer()
+            (activity as? MainActivity)?.openMainDrawer(binding.menuButton)
         }
     }
 
@@ -280,6 +292,7 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
             tabletSegment.setTabs(
                 titles = listOf(
                     getString(R.string.home_tab_recommend),
+                    getString(R.string.home_tab_ranking),
                     getString(R.string.home_tab_favorite),
                     getString(R.string.home_tab_playlist_square),
                 ),
@@ -290,12 +303,17 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
             tabletSegment.onTabSelected = { idx ->
                 selectTab(idx, true)
             }
+            tabletSegment.onLongPressOpenStyleSettings = {
+                (activity as? cn.partialy.pm.ui.home.TabletTopChromeHost)?.openBottomNavStyleSettingsFromTopBar()
+            }
         } else {
             val strip = binding.homeTabStrip ?: return
             val tabRec = binding.tabRecommendContainer ?: return
+            val tabRank = binding.tabRankingContainer ?: return
             val tabCloud = binding.tabCloudContainer ?: return
             val tabSquare = binding.tabSquareContainer ?: return
             val labelRec = binding.tabRecommendLabel ?: return
+            val labelRank = binding.tabRankingLabel ?: return
             val labelCloud = binding.tabCloudLabel ?: return
             val labelSquare = binding.tabSquareLabel ?: return
 
@@ -306,8 +324,8 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
             }
             animatedTabs = PmAnimatedTextTabs(
                 strip = strip,
-                items = listOf(tabRec, tabCloud, tabSquare),
-                labels = listOf(labelRec, labelCloud, labelSquare),
+                items = listOf(tabRec, tabRank, tabCloud, tabSquare),
+                labels = listOf(labelRec, labelRank, labelCloud, labelSquare),
                 selectedColor = ContextCompat.getColor(ctx, R.color.mine_refreshed_text_primary),
                 normalColor = ContextCompat.getColor(ctx, R.color.mine_refreshed_text_tertiary),
                 normalScale = 16f / 20f,
@@ -318,6 +336,7 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
                 updateWeight = true,
             )
             tabRec.setOnClickListener { selectTab(TAB_RECOMMEND, true) }
+            tabRank.setOnClickListener { selectTab(TAB_RANKING, true) }
             tabCloud.setOnClickListener { selectTab(TAB_CLOUD, true) }
             tabSquare.setOnClickListener { selectTab(TAB_SQUARE, true) }
         }
@@ -440,8 +459,8 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
 
     private fun syncHeaderGlass(notifyBackdrop: Boolean) {
         val b = _binding ?: return
-        if (currentTabIndex == TAB_SQUARE) {
-            // 范式二：歌单页顶栏固定透明，永不触发磨砂
+        if (currentTabIndex == TAB_RANKING || currentTabIndex == TAB_SQUARE) {
+            // 范式二：排行与歌单页顶栏固定透明，永不触发磨砂
             b.headerGlassView.glassProgress = 0f
             b.homeTabletSegmentedTabs?.notifyBackdropChanged()
             return
@@ -466,7 +485,8 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
         private const val HOME_OFFSCREEN_WARMUP_DELAY_MS = 500L
         const val STATE_TAB_INDEX = "home.refreshed.tab_index"
         const val TAB_RECOMMEND = 0
-        const val TAB_CLOUD = 1
-        const val TAB_SQUARE = 2
+        const val TAB_RANKING = 1
+        const val TAB_CLOUD = 2
+        const val TAB_SQUARE = 3
     }
 }

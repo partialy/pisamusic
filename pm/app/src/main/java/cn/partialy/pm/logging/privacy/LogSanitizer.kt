@@ -12,14 +12,30 @@ import com.google.gson.JsonPrimitive
 import java.nio.charset.StandardCharsets
 
 /**
- * 结构化日志裁剪器：仅保护用户密码字段并控制单条日志体积上限，保留排障所需的完整 URL、请求头与参数。
+ * 结构化日志脱敏与裁剪器：
+ * - 敏感凭据保留键名并打码为 "[REDACTED]"；
+ * - 文本仅局部替换凭据值与邮箱，不抹掉错误消息、类名、行号、业务码与完整调用堆栈。
  */
 object LogSanitizer {
     private val gson: Gson = GsonBuilder().disableHtmlEscaping().create()
 
-    private val inlinePasswordRegex = Regex(
-        """\b(password|passwd|pwd|password_hash)\s*[:=]\s*[^\s,;'"&]+""",
+    private val bearerRegex = Regex(
+        """\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{4,}""",
         RegexOption.IGNORE_CASE,
+    )
+
+    private val querySensitiveRegex = Regex(
+        """([?&](?:token|access_token|refresh_token|id_token|auth_token|cookie|password|passwd|pwd|secret|sign|signature|api_key|apikey|access_key|credential|music_u|music_a|auth|dfid)=)([^&#\s"'<>]+)""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private val inlineSensitiveKeyRegex = Regex(
+        """(["']?(?:authorization|proxy-authorization|cookie|set-cookie|x-pm-device-token|access[_-]?token|refresh[_-]?token|auth[_-]?token|id[_-]?token|token|password|passwd|pwd|password_hash|secret|signature|credential|api[_-]?key|access[_-]?key|music_u|music_a|dfid)["']?\s*[:=]\s*["']?)(?!\[REDACTED\]|(?:Bearer|Basic)\s+\[REDACTED\])([^\s,;'"}\]]+)""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private val emailRegex = Regex(
+        """\b[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}\b""",
     )
 
     fun sanitizeUrl(rawUrl: String): String {
@@ -30,17 +46,17 @@ object LogSanitizer {
 
     fun sanitizeText(raw: String?, maxLength: Int = LogHardLimits.MAX_MESSAGE_LENGTH): String {
         if (raw.isNullOrEmpty()) return ""
-        val text = inlinePasswordRegex.replace(raw) { match ->
-            val key = match.groupValues.getOrElse(1) { "password" }
-            "$key=${LogFieldPolicy.REDACTED}"
-        }
+        var text = bearerRegex.replace(raw) { m -> "${m.groupValues[1]} ${LogFieldPolicy.REDACTED}" }
+        text = querySensitiveRegex.replace(text) { m -> "${m.groupValues[1]}${LogFieldPolicy.REDACTED}" }
+        text = inlineSensitiveKeyRegex.replace(text) { m -> "${m.groupValues[1]}${LogFieldPolicy.REDACTED}" }
+        text = emailRegex.replace(text, LogFieldPolicy.REDACTED_EMAIL)
         return if (text.length <= maxLength) text else text.take(maxLength)
     }
 
     fun sanitizeThrowableMessage(error: Throwable?): String =
         sanitizeText(error?.message, LogHardLimits.MAX_MESSAGE_LENGTH)
 
-    fun sanitizeStackTrace(error: Throwable?, maxLength: Int = 4096): String {
+    fun sanitizeStackTrace(error: Throwable?, maxLength: Int = 12_000): String {
         if (error == null) return ""
         return sanitizeText(error.stackTraceToString(), maxLength)
     }
@@ -197,6 +213,20 @@ object LogSanitizer {
         var json = gson.toJson(root)
         if (json.toByteArray(StandardCharsets.UTF_8).size <= safeLimit) {
             return json
+        }
+        // 优先压缩 stack_trace 字符串长度，尽量保留其余结构化字段
+        val stackEl = root.get("stack_trace")
+        if (stackEl != null && stackEl.isJsonPrimitive && stackEl.asJsonPrimitive.isString) {
+            var stack = stackEl.asString
+            while (stack.length > 512) {
+                stack = stack.take((stack.length * 0.6).toInt())
+                root.addProperty("stack_trace", "$stack\n...[TRUNCATED]")
+                root.addProperty("_truncated", true)
+                json = gson.toJson(root)
+                if (json.toByteArray(StandardCharsets.UTF_8).size <= safeLimit) {
+                    return json
+                }
+            }
         }
         val keys = root.keySet().filter { it != "_truncated" }
         for (key in keys.reversed()) {

@@ -46,11 +46,11 @@
 
 - 原生反馈页请求 `/api/feedback/uploads` 和提交 `/api/feedback/v3` 时复用 `SystemEncryptionInterceptor`，并显式附加账号 `Authorization`。上传图片到对象存储时使用独立客户端并禁用重定向。
 
-- `SystemEncryptionInterceptor` 只用于 App 自有后端请求（`SystemApiService` 与原生反馈的凭证、提交请求），不得用于第三方音乐接口或文件资源直传。
-- 系统服务端请求会写入 `x-pm-random` / `x-pm-enc-ver`，把 JSON body 加密为 `{isEnc, encData}`，并解密加密响应。
-- `NetworkModule` 的所有 HTTP 日志统一由 `createHttpLogger` 创建：Release 为 NONE，Debug 仅用于调试且必须隐藏 Authorization、x-pm-device-token、x-pm-random、Cookie、Set-Cookie，禁止在日志中同时输出系统密文及其解密随机头。
-- 服务端 AES-GCM、明文路径、时间戳校验和 nonce 防重放逻辑位于 `../server/src/middleware/encryption.ts`。
-- `GatewaySignInterceptor` 只签名匹配 `GatewaySignRuntime` 的第三方网关请求。
+- `SystemEncryptionInterceptor` 只用于 App 自有后端请求（`SystemApiService`、H5 代理、原生反馈与投稿提交链路），不得用于第三方音乐接口或文件资源直传。
+- 系统服务端请求统一升级为 **V2 协议**（`x-pm-enc-ver: 2`、`x-pm-enc-platform: android`、`x-pm-random`、`x-pm-ts`、`x-pm-nonce`、`x-pm-sign`），全部 SHA-256 / HMAC-SHA256 / AES-128-GCM（含 AAD）加解密与签名下沉至纯 C++17 NDK 动态库 `pm/app/src/main/cpp/`（`libpm_crypto.so`，仅导出 `JNI_OnLoad`，通过 `NativeCryptoBridge` 动态注册）；主密钥由分段混淆 Pepper 与 Native 直接读取的 APK 签名证书 SHA-256 + 包名混合派生，并经 `x-pm-server-time` 响应头自动校准本地时钟偏移。Release 变体通过 `app/src/release/res/xml/network_security_config.xml` 保持仅信任系统 CA（禁用户自有 CA）且自家 `partialy.cn` 域名禁止明文降级。
+- `NetworkModule` 的所有 HTTP 日志统一由 `createHttpLogger` 创建：Release 为 NONE，Debug 仅用于调试且必须隐藏 Authorization、x-pm-device-token、x-pm-random、x-pm-sign、x-pm-nonce、Cookie、Set-Cookie，禁止在日志中同时输出系统密文及其解密随机头。
+- 服务端 V2 加解密、明文路径、时间戳校验、先验签后写 nonce 防重放及 V1 受控兼容逻辑位于 `../server/src/crypto/encryptionV2.ts` 与 `../server/src/middleware/encryption.ts`。
+- `GatewaySignInterceptor`、`GatewaySigner` 与 `CookieRequest` 的第三方网关 SHA-256 / HMAC-SHA256 计算及默认兜底密钥均已下沉至 `libpm_crypto.so`（`NativeCryptoBridge.signGateway` / `sha256Base64`），Kotlin 层不再保留明文默认密钥。
 - KG / WY / KW 第三方源 API 不使用系统 AES-GCM 客户端，但可能使用网关签名。
 
 ## 启动本地模式补充
@@ -62,7 +62,7 @@
 ## 全局异常处理补充
 
 - Android 全局未捕获异常统一由 `cn.partialy.pm.utils.GlobalExceptionHandler` 处理，并在 `App.onCreate()` 中通过 `GlobalExceptionHandler.init(this, BuildConfig.DEBUG)` 初始化；不要在 `App` 或 Activity 中再次调用 `Thread.setDefaultUncaughtExceptionHandler` 覆盖它。
-- Debug 模式下主线程异常使用 SafeLooper 风格保护并通过 `PmMinimalDialog` 展示可滚动、可选择、可复制的堆栈；后台线程异常也会记录日志并弹出同样的堆栈提示。Release 模式下主线程致命异常仍交给系统默认处理，避免强行继续运行导致黑屏或卡死。
+- Debug 与 Release 模式均启用主线程 `SafeLooper` 防闪退保护（对 `OutOfMemoryError`/`StackOverflowError` 或 2 秒内连续主线程抛错 >= 5 次触发熔断交还系统，避免死循环假死）。未捕获异常（`uncaught_main_crash` / `uncaught_bg_crash`）以统一 `eventId`/`traceId` 实时写入 `pm_logs.db`（`log_events`）并携带完整脱敏堆栈、线程与触发方法行号，同时同步写入 `CrashSpool` 兜底（同 `eventId` 主键去重）；`recordHandledException` 优先直写 `PmLogger`，仅未就绪时回退 `CrashSpool`。Debug 模式通过 `PmMinimalDialog` 展示可滚动、可选择、可复制的堆栈弹窗；Release 模式不暴露原始堆栈，仅在主线程异常恢复时以 5 秒冷却弹轻提示。
 - `PmMinimalDialog` 的长文本、可选择文本和按钮点击后不关闭能力用于异常弹窗等特殊场景；普通确认弹窗继续保持默认居中短文案和点击按钮关闭的行为。
 
 ## 账号手机号与操作加载态补充
@@ -104,6 +104,7 @@
 ## 独立日志数据库与全链路诊断（PM Logger V1，2026-12-07）
 
 - 2026-12-22 调整采集：日志中心固定展示网络请求、代码报错、播放错误、下载错误，兼容既有数据库和旧分类。业务 HTTP 只在统一拦截器记录，INFO 保存实际请求摘要，ERROR 只保存 HTTP >=400，图片、CDN 音频和文件传输绕过。清理通过单写线程丢弃待写队列、取消进行中的通用上报并清除所有诊断表、旧库日志表和崩溃缓存，逐表计数归零后才算成功。
+- 2026-12-27 日志体系对齐与门禁收口：全部日志仅落库 `pm_logs.db`（不额外写本地 `.log` 文件）；`PmLogger` 放开 `SYSTEM`（`WARN`+）并将单事件 `payloadJson` 上限提升至 32 KiB、堆栈采集上限提升至 12 KiB。`LogFieldPolicy` / `LogSanitizer` 扩展敏感凭据脱敏（`authorization`/`Bearer`/`Basic`/`cookie`/`MUSIC_U`/`token`/`password`/`secret`/`signature`/`dfid` 等保留字段名并打码为 `[REDACTED]`），保留异常类名、业务码与完整调用堆栈。`LogQueryRepository` 修复 `log_events` 的 `uploaded` 状态关联查询，并为历史崩溃补查 `stack_trace`、移除 `requestUrl` 透出。`LogDisplayFormatter` 彻底去除日志中心 URL/域名/IP/路径暴露且不误杀 Java/Kotlin 异常类名。`LogCenterActivity` / `LogCenterViewModel` / `LogDetailBottomSheet` 彻底移除日志导出按钮，且仅 `BuildConfig.DEBUG` 允许查看日志列表与详情（程序报错展示完整堆栈并支持复制堆栈）；Release 发行版不查询也不展示任何日志明细，仅显示容量环与总条数/待上报数统计并保留「清理」与「上报」操作。
 
 - 新增独立 SQLite 数据库 `pm_logs.db`（`logging/db/LogDbOpenHelper.kt` V1，WAL + `foreign_keys=ON`）与统一异步批写引擎（`logging/PmLogger.kt` + `LogDispatcher.kt` 2048 有界队列 / 256 高优保留 / 50 条或 1s 批写），严格 best-effort 不阻塞主线程与音视频回调；崩溃通过 `CrashSpool` 原子落盘并在下次启动幂等导入。
 - 既有四张诊断表（`playback_fault_logs`、`playback_fault_state`、`playback_diagnostic_events`、`playback_source_traces`）由 `LegacyLogMigrator` 在后台按主键分批幂等迁移至 `pm_logs.db` 并保持原 DTO 与接口兼容，日常迁移只读业务主库的旧诊断表，手动全量清理时清空旧表记录。`backup_rules.xml` 与 `data_extraction_rules.xml` 已排除日志库与应急目录。

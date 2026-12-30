@@ -19,6 +19,7 @@ import cn.partialy.pm.ui.widget.SongListPlaybackStateDelegate
 import cn.partialy.pm.ui.widget.SongListPlaybackStateTarget
 import cn.partialy.pm.ui.widget.anchoredmenu.AnchoredPressHelper
 import cn.partialy.pm.utils.LocalLibraryTrack
+import coil.dispose
 import kotlinx.coroutines.Job
 
 internal data class LocalSongRow(val track: LocalLibraryTrack, val badges: LocalTrackBadges?)
@@ -26,7 +27,7 @@ internal data class LocalSongRow(val track: LocalLibraryTrack, val badges: Local
 internal class LocalMusicAdapter(
     private val covers: LocalCoverLoader,
     private val onSongClick: (SongInfo) -> Unit,
-    private val onMoreClick: (View, SongInfo) -> Unit,
+    private val onMoreClick: (View, SongInfo, () -> Boolean) -> Unit,
     private val onSongLongClick: (SongInfo) -> Unit,
 ) : ListAdapter<LocalSongRow, LocalMusicAdapter.ViewHolder>(Diff), SongListPlaybackStateTarget {
     private val playback = SongListPlaybackStateDelegate(
@@ -37,19 +38,19 @@ internal class LocalMusicAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val binding = ItemSongListBinding.inflate(LayoutInflater.from(parent.context), parent, false)
         val density = parent.resources.displayMetrics.density
-        binding.root.updateLayoutParams { height = (60 * density + 0.5f).toInt() }
+        binding.root.updateLayoutParams { height = (LocalCoverLoader.SONG_ROW_HEIGHT_DP * density + 0.5f).toInt() }
         // 本地页面统一去系统水波纹，仅影响本 Adapter 承载的行，不影响其他复用 item_song_list 的页面。
         binding.root.foreground = null
         binding.root.background = null
         binding.btnMore.background = null
-        val coverSize = (46 * density + 0.5f).toInt()
+        val coverSize = LocalCoverLoader.songCoverSizePx(parent.context)
         (binding.coverImageView.parent as View).updateLayoutParams {
             width = coverSize
             height = coverSize
         }
         binding.songNameTextView.textSize = 15f
         binding.songNameTextView.typeface = android.graphics.Typeface.create(binding.songNameTextView.typeface, 600, false)
-        return ViewHolder(binding)
+        return ViewHolder(binding, coverSize)
     }
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) = holder.bind(getItem(position))
@@ -58,9 +59,13 @@ internal class LocalMusicAdapter(
 
     override fun updatePlaybackState(state: SongListPlaybackState) = playback.updatePlaybackState(state)
 
-    inner class ViewHolder(private val binding: ItemSongListBinding) : RecyclerView.ViewHolder(binding.root) {
+    inner class ViewHolder(
+        private val binding: ItemSongListBinding,
+        private val coverSizePx: Int,
+    ) : RecyclerView.ViewHolder(binding.root) {
         private val binder = SongListItemBinder(binding)
         private var cover: Job? = null
+        private var coverReference: String? = null
         private var rowBaseAlpha = 1f
 
         init {
@@ -75,24 +80,35 @@ internal class LocalMusicAdapter(
                 song = row.track.song,
                 options = SongListItemOptions(
                     showLove = false,
-                        localPresentation = true,
+                    localPresentation = true,
                     localBadges = row.badges,
+                    bindCover = false,
                 ),
                 playbackState = playback.state,
                 actions = SongListItemActions(
                     onClick = onSongClick,
-                    onMoreAnchorClick = onMoreClick,
+                    onMoreAnchorClick = { anchor, song ->
+                        onMoreClick(anchor, song) {
+                            anchor.isAttachedToWindow &&
+                                currentList.getOrNull(bindingAdapterPosition)?.track?.recordId == row.track.recordId
+                        }
+                    },
                     onLongClick = onSongLongClick,
                 ),
             )
             rowBaseAlpha = binding.root.alpha
-            cover?.cancel()
-            cover = covers.bind(binding.coverImageView, row.track.reference)
+            if (coverReference != row.track.reference) {
+                cover?.cancel()
+                coverReference = row.track.reference
+                cover = covers.bind(binding.coverImageView, row.track.reference, coverSizePx)
+            }
         }
 
         fun recycle() {
             cover?.cancel()
             cover = null
+            coverReference = null
+            binding.coverImageView.dispose()
         }
     }
 

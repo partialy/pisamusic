@@ -67,6 +67,7 @@ type TrackSnapshot = {
   duration?: number;
   durationMs?: number;
   filePath?: string;
+  localFileKey?: string;
   showKuwoMusicServiceLabel?: boolean;
   musicServiceExtra?: Record<string, string>;
 };
@@ -269,10 +270,6 @@ type BootstrapConfig = {
     vipLevelMax: Record<string, number>;
   };
   userPermissions?: BootstrapUserPermissions;
-  gatewaySign?: {
-    secret: string;
-    as: string;
-  };
   updater?: {
     desktop?: {
       enabled: boolean;
@@ -495,56 +492,6 @@ type PlayHistoryItem = {
   duration: number;
   payload: TrackSnapshot;
   playedAt: string;
-};
-
-type NetworkErrorRecordSummary = {
-  id: number;
-  requestScope: string;
-  method: string;
-  requestPath: string;
-  httpStatus: number | null;
-  businessCode: string | null;
-  errorMessage: string;
-  createdAt: string;
-};
-
-type NetworkErrorRecordDetail = NetworkErrorRecordSummary & {
-  requestUrl: string;
-  requestParams: unknown;
-  response: unknown;
-};
-
-type NetworkErrorRecordPage = {
-  items: NetworkErrorRecordSummary[];
-  total: number;
-  page: number;
-  pageSize: number;
-};
-
-type NetworkErrorExportResult = {
-  exported: boolean;
-  filePath: string | null;
-  count: number;
-};
-
-type DesktopFaultReportStats = {
-  totalCount: number;
-  recentSevenDaysCount: number;
-  pendingCount: number;
-  latestOccurredAt: number | null;
-  lastReportedAt: number | null;
-  pendingTraceCount?: number;
-};
-
-type DesktopFaultReportSubmitResult = {
-  reportId: string | null;
-  acceptedCount: number;
-  duplicateCount: number;
-  receivedCount: number;
-  createdAt: number;
-  remainingCount: number;
-  uploadedTraceCount?: number;
-  remainingTraceCount?: number;
 };
 
 type LogReadResult = {
@@ -923,6 +870,7 @@ type ElectronIpcApi = {
   changeCurrentSong: (currentSong: (TrackSnapshot & { url?: string }) | null) => void;
   releaseLocalPlayback: (song: { id: string; source: string; url?: string }) => void;
   commitLocalPlayback: (song: { id: string; source: string; url?: string }) => Promise<void>;
+  reportLocalPlaybackFailure: (song: { id: string; source: string; url?: string }) => Promise<void>;
   isPlaying: (isPlaying: boolean) => void;
   updateTime: (t: number) => void;
   mediaControl?: (action: "play" | "pause" | "next" | "prev" | "previous", data?: unknown) => void;
@@ -1094,6 +1042,7 @@ type ElectronIpcApi = {
     triggerReason?: string;
     excludedCandidates?: string[];
     forceOriginalSource?: boolean;
+    skipLocalFile?: boolean;
     allowFallback?: boolean;
     kgMixSongId?: string;
   }) => Promise<
@@ -1104,6 +1053,7 @@ type ElectronIpcApi = {
         actualSongId?: string;
         isSwitched?: boolean;
         fromCache?: boolean;
+        fromLocalFile?: boolean;
       }
     | { noAvailableSource: true; originExhausted?: boolean; message: string }
     | import("@/composables/useGuestPlaybackQuota").GuestPlaybackQuotaFailure
@@ -1347,6 +1297,8 @@ type ElectronIpcApi = {
   saveOnlineLyricMatch: (input: import("./localLyricMatch").SaveOnlineLyricMatchPayload) => Promise<void>;
   removeOnlineLyricMatch: (input: import("./localLyricMatch").OnlineLyricTarget) => Promise<{removed:boolean}>;
   listLocalSongs: () => Promise<TrackSnapshot[]>;
+  listLocalPlaybackKeys: () => Promise<string[]>;
+  resolveLocalSongOrigin: (id: string) => Promise<import("./localSongOrigin").LocalSongOrigin | null>;
   getLocalLibraryScanStatus: () => Promise<LocalLibraryScanStatus>;
   refreshLocalLibrary: () => Promise<LocalLibraryScanStatus>;
   localMediaMatchEnabled:()=>Promise<boolean>;
@@ -1411,10 +1363,6 @@ type ElectronIpcApi = {
       memoryMB: number;
     }>;
   }>;
-  listNetworkErrors: (payload?: { page?: number; pageSize?: number }) => Promise<NetworkErrorRecordPage>;
-  getNetworkErrorDetail: (id: number) => Promise<NetworkErrorRecordDetail | null>;
-  exportNetworkErrors: (limit: 10 | 100) => Promise<NetworkErrorExportResult>;
-  getFaultReportStats: () => Promise<DesktopFaultReportStats>;
   getClientLogStats: (legacy?:boolean) => Promise<import("./clientLogs").ClientLogStats>;
   listClientLogs: (query?:import("./clientLogs").ClientLogQuery) => Promise<import("./clientLogs").ClientLogPage>;
   uploadClientLogs: () => Promise<import("./clientLogs").ClientLogUploadResult>;
@@ -1423,7 +1371,6 @@ type ElectronIpcApi = {
   getClientLogTrace:(id:string,legacy?:boolean)=>Promise<import("./clientLogs").ClientLogPage>;
   uploadClientLogTrace:(id:string)=>Promise<import("./clientLogs").ClientLogUploadResult>;
   exportClientLogs: (format?:"json"|"zip",query?:import("./clientLogs").ClientLogQuery) => Promise<boolean>;
-  submitPendingFaultReport: () => Promise<DesktopFaultReportSubmitResult>;
 
   getCloudMusicSummary: () => Promise<import("./cloudMusic").CloudMusicSummary>;
   searchCloudMusic: (input?: {
@@ -1733,6 +1680,45 @@ type ElectronIpcApi = {
   fmGetQqSimilar: (
     seedSong: import("./song").Song,
   ) => Promise<import("./fm").QqSimilarBundleDto>;
+  rankingGetHub: (
+    source: import("./ranking").RankingSource,
+    forceRefresh?: boolean,
+  ) => Promise<import("./ranking").RankingHubData>;
+  rankingGetDetail: (payload: {
+    source: import("./ranking").RankingSource;
+    id: string;
+    secondaryId?: number;
+    page?: number;
+    pageSize?: number;
+    updateText?: string;
+    updateCycleSec?: number;
+    isHistoricalVol?: boolean;
+    forceRefresh?: boolean;
+  }) => Promise<import("./ranking").RankingDetailPage>;
+  rankingGetKgVols: (payload: {
+    rankId: string;
+    rankCid?: number;
+    forceRefresh?: boolean;
+  }) => Promise<import("./ranking").RankingVolOption[]>;
+  rankingGetKgNewSongs: (payload: {
+    tab: import("./ranking").KgNewSongTab;
+    page?: number;
+    pageSize?: number;
+    forceRefresh?: boolean;
+  }) => Promise<import("./ranking").RankingTrackItem[]>;
+  rankingGetWyNewSongs: (payload?: {
+    type?: import("./ranking").WyNewSongArea;
+    forceRefresh?: boolean;
+  }) => Promise<import("./ranking").RankingTrackItem[]>;
+  rankingGetWyArtists: (
+    forceRefresh?: boolean,
+  ) => Promise<import("./ranking").RankingArtistItem[]>;
+  rankingGetWyNewAlbums: (
+    forceRefresh?: boolean,
+  ) => Promise<import("./ranking").RankingNewAlbumItem[]>;
+  rankingGetWyNewAlbumsCatalog: (
+    forceRefresh?: boolean,
+  ) => Promise<import("./ranking").RankingWyNewAlbumsData>;
 };
 
 declare global {

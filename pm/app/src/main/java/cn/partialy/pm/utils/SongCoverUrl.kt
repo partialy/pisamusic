@@ -2,8 +2,12 @@ package cn.partialy.pm.utils
 
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
+import java.net.URI
+import java.net.URLDecoder
+import java.net.URLEncoder
 
 object SongCoverUrl {
+    const val LOCAL_COVER_SCHEME = "pm-local-cover"
     const val SIZE_SMALL = 120
     const val SIZE_MEDIUM = 240
     const val SIZE_LARGE = 360
@@ -50,12 +54,45 @@ object SongCoverUrl {
         }
     }
 
+    fun buildLocalCoverUrl(reference: String, version: Long = 0L): String {
+        val trimmed = reference.trim()
+        if (trimmed.isEmpty()) return ""
+        val encoded = URLEncoder.encode(trimmed, Charsets.UTF_8.name())
+        return "$LOCAL_COVER_SCHEME://track?ref=$encoded&v=${version.coerceAtLeast(0L)}"
+    }
+
+    fun isLocalCoverUrl(rawUrl: String?): Boolean =
+        rawUrl?.trim()?.startsWith("$LOCAL_COVER_SCHEME://", ignoreCase = true) == true
+
+    fun parseLocalCoverReference(rawUrl: String?): String? {
+        val raw = rawUrl?.trim().orEmpty()
+        if (!isLocalCoverUrl(raw)) return null
+        val query = runCatching { URI(raw).rawQuery }.getOrNull().orEmpty()
+        if (query.isEmpty()) return null
+        for (pair in query.split('&')) {
+            val idx = pair.indexOf('=')
+            if (idx <= 0) continue
+            val key = pair.substring(0, idx)
+            if (key == "ref") {
+                val decoded = runCatching {
+                    URLDecoder.decode(pair.substring(idx + 1), Charsets.UTF_8.name())
+                }.getOrNull().orEmpty().trim()
+                return decoded.takeIf { it.isNotEmpty() }
+            }
+        }
+        return null
+    }
+
     fun getSongCover(song: SongInfo, size: Int = SIZE_SMALL, fallback: String = ""): String =
-        getSongCover(song.type, song.coverUrl, size, fallback)
+        if (song.type == SongType.LOCAL) {
+            song.id.takeIf { it.isNotBlank() }?.let { buildLocalCoverUrl(it) } ?: fallback
+        } else {
+            getSongCover(song.type, song.coverUrl, size, fallback)
+        }
 
     fun getSongCover(type: SongType, coverUrl: String?, size: Int = SIZE_SMALL, fallback: String = ""): String =
         when (type) {
-            SongType.LOCAL -> fallback
+            SongType.LOCAL -> coverUrl?.takeIf(::isLocalCoverUrl) ?: fallback
             SongType.KG, SongType.KGL -> getKgImageUrl(coverUrl, size, fallback)
             SongType.WY -> getWyCoverSizeUrl(coverUrl, wySizeOf(size), fallback)
             SongType.KW -> getKuwoCoverUrl(coverUrl, size, fallback)
@@ -82,7 +119,12 @@ object SongCoverUrl {
     /** 播放页取图失败逐级回退，保留原地址；不改写收藏或房间队列中的原始元数据。 */
     fun getPlayerCoverCandidates(song: SongInfo): List<Any> {
         song.embeddedCoverArt?.let { return listOf(it) }
-        if (song.type == SongType.LOCAL) return emptyList()
+        if (song.type == SongType.LOCAL) {
+            return buildList {
+                if (song.id.isNotBlank()) add(buildLocalCoverUrl(song.id))
+                getRawRemoteCover(song.coverUrl).takeIf { it.isNotBlank() }?.let(::add)
+            }
+        }
         val original = song.coverUrl.trim()
         if (original.isEmpty()) return emptyList()
         val sized = listOf(SIZE_PLAYER, SIZE_XLARGE, SIZE_MEDIUM).map {

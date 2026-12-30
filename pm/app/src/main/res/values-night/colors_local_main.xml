@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="local_main_offline_dot">#FBBF24</color>
+    <color name="local_main_offline_pill_bg">#29FBBF24</color>
+    <color name="local_main_offline_pill_stroke">#52FBBF24</color>
+    <color name="local_main_offline_pill_text">#FDE68A</color>
+    <color name="local_main_island_indicator">#1FFFFFFF</color>
+    <color name="local_main_island_stroke">#24FFFFFF</color>
+    <color name="local_main_classic_divider">#12FFFFFF</color>
+</resources>

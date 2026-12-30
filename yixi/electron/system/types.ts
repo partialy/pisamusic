@@ -92,8 +92,16 @@ export type UserPermissionsRefreshData = {
 };
 
 export type ClientRequestCachePolicy = {
-  enabled?: boolean; yixiEnabled?: boolean; dailyEnabled?: boolean; staleOnError?: boolean; epoch?: number;
-  yixiDiskMb?: number; ttlSec?: Record<string, number>; sourceTtlSec?: Record<string, number>;
+  enabled?: boolean;
+  yixiEnabled?: boolean;
+  dailyEnabled?: boolean;
+  staleOnError?: boolean;
+  epoch?: number;
+  yixiDiskMb?: number;
+  cleanupIntervalMin?: number;
+  tierTtlSec?: Record<string, number>;
+  ttlSec?: Record<string, number>;
+  sourceTtlSec?: Record<string, number>;
 };
 
 export type BootstrapConfig = {

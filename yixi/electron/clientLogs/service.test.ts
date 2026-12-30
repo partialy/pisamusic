@@ -13,7 +13,7 @@ vi.mock("../system/systemClient",()=>({
  getCachedBootstrapSync:()=>({loggingPolicy:{schemaVersion:1,revision:1,expiresAt:Date.now()+60000,enabled:true,manualUploadEnabled:true,autoUploadEnabled:true,upload:{mode:"error_and_periodic",intervalMinutes:60,network:r.uploadNetwork,requireBatteryNotLow:false,batchMaxEvents:2,batchMaxBytes:524288,dailyMaxEvents:100,dailyMaxBytes:2097152},modules:{network:{enabled:true,manualUploadEnabled:true,autoUploadEnabled:true,trigger:"error_and_periodic"},playback:{enabled:true,manualUploadEnabled:true,autoUploadEnabled:true,trigger:"error_and_periodic"}}}}),
  getDesktopDeviceClientId:()=>"test-device",getStartupServiceState:()=>({localMode:false,deviceId:"test-device"}),refreshBootstrap:async()=>{},requestSystem:r.request,unwrapResponse:(response:any)=>response
 }));
-import {startClientLogs,stopClientLogs,getClientLogStats,listClientLogs,getClientLogDetail,getClientLogTrace,clearClientLogs,uploadClientLogTrace,uploadClientLogs,acknowledgeLegacyReport,collectClientLogExport} from "./service";
+import {startClientLogs,stopClientLogs,getClientLogStats,listClientLogs,getClientLogDetail,getClientLogTrace,clearClientLogs,uploadClientLogTrace,uploadClientLogs,collectClientLogExport} from "./service";
 import {withDiagnosticTrace,beginDiagnostic,currentDiagnosticTraceId} from "./capture";
 function login(user:string){r.user=user;r.attempt++;}
 function produce(n:number){return withDiagnosticTrace(()=>{const id=currentDiagnosticTraceId()!;for(let i=0;i<n;i++)beginDiagnostic("network_gateway")("failed",{status:502});return id;});}
@@ -50,7 +50,6 @@ describe("diagnostic service integration",()=>{
   for(const call of r.request.mock.calls)expect(call[1].body.events.every((e:any)=>e.traceId===chosen)).toBe(true);
   expect(getClientLogTrace(other).list[0].uploaded).toBe(false);
   expect(listClientLogs({legacy:true}).list[0].uploaded).toBe(false);
-  acknowledgeLegacyReport([historicalId],[]);expect(getClientLogDetail(historicalId,true)?.uploaded).toBe(true);
   clearClientLogs();stopClientLogs();startClientLogs();expect(getClientLogStats(true).total).toBe(0);
  });
  it("clears all accounts, budgets, migration rows, queued writes and stale request callbacks",async()=>{

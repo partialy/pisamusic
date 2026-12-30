@@ -32,10 +32,13 @@ import UpdatePresentationEditor from "./UpdatePresentationEditor";
 import type {
   DesktopUpdateAssetInfo,
   DesktopUpdateAssetType,
+  ReleasePlatform,
   UpdateFormDraft,
 } from "../../types/config";
 import {
   DESKTOP_REQUIRED_SLOTS,
+  RELEASE_PLATFORM_LABELS,
+  SINGLE_RELEASE_PACKAGE_EXTENSIONS,
   formatReleaseFileSize,
   getMissingDesktopSlotLabels,
   type DesktopStagedFiles,
@@ -59,7 +62,7 @@ type Props = {
   isNew: boolean;
   isCurrent: boolean;
   step: 0 | 1;
-  stagedAndroidFile?: File | null;
+  stagedPackageFile?: File | null;
   stagedDesktopFiles: DesktopStagedFiles;
   existingDesktopAssets: Partial<Record<DesktopUpdateAssetType, DesktopUpdateAssetInfo>>;
   loadingExistingAssets: boolean;
@@ -69,9 +72,9 @@ type Props = {
   onBack: () => void;
   onClose: () => void;
   onChange: (next: UpdateFormDraft) => void;
-  onPlatformChange: (platform: "android" | "desktop") => void;
+  onPlatformChange: (platform: ReleasePlatform) => void;
   onSelectFiles: (files: File[]) => void;
-  onClearAndroidFile: () => void;
+  onClearPackageFile: () => void;
   onClearDesktopSlot: (slot: DesktopUpdateAssetType) => void;
   onSubmit: () => void;
 };
@@ -88,7 +91,7 @@ export default function UpdateModal({
   isNew,
   isCurrent,
   step,
-  stagedAndroidFile,
+  stagedPackageFile,
   stagedDesktopFiles,
   existingDesktopAssets,
   loadingExistingAssets,
@@ -100,7 +103,7 @@ export default function UpdateModal({
   onChange,
   onPlatformChange,
   onSelectFiles,
-  onClearAndroidFile,
+  onClearPackageFile,
   onClearDesktopSlot,
   onSubmit,
 }: Props) {
@@ -130,7 +133,8 @@ export default function UpdateModal({
   }, [step]);
 
   const isDesktop = draft.platform === "desktop";
-  const acceptTypes = isDesktop ? ".exe,.yml,.yaml,.blockmap" : ".apk,.aab";
+  const packageExtensions = draft.platform === "desktop" ? [] : SINGLE_RELEASE_PACKAGE_EXTENSIONS[draft.platform];
+  const acceptTypes = isDesktop ? ".exe,.yml,.yaml,.blockmap" : packageExtensions.join(",");
   const missingDesktopSlots = isDesktop
     ? getMissingDesktopSlotLabels(stagedDesktopFiles, existingDesktopAssets)
     : [];
@@ -144,7 +148,7 @@ export default function UpdateModal({
       title={
         <ModalTitle
           icon={<UploadOutlined className="text-blue-500" />}
-          title={isNew ? "发布新版本" : `编辑版本 (${isDesktop ? "PC 版" : "Android"})`}
+          title={isNew ? "发布新版本" : `编辑版本 (${RELEASE_PLATFORM_LABELS[draft.platform]})`}
           extra={
             draft.version ? (
               <Tag color="geekblue" className="font-mono !mr-0">
@@ -187,8 +191,10 @@ export default function UpdateModal({
                     value={draft.platform}
                     disabled={!isNew}
                     optionType="button"
-                    onChange={(e) => onPlatformChange(e.target.value as "android" | "desktop")}
-                    className="flex w-full"
+                    onChange={({ target: { value } }) => {
+                      if (value === "android" || value === "desktop" || value === "ios" || value === "mac") onPlatformChange(value);
+                    }}
+                    className="flex w-full flex-wrap"
                   >
                     <Radio.Button value="android" className="flex-1 text-center">
                       <MobileOutlined className="mr-1.5" />
@@ -196,8 +202,10 @@ export default function UpdateModal({
                     </Radio.Button>
                     <Radio.Button value="desktop" className="flex-1 text-center">
                       <LaptopOutlined className="mr-1.5" />
-                      PC 桌面端
+                      Windows
                     </Radio.Button>
+                    <Radio.Button value="ios" className="flex-1 text-center">iOS</Radio.Button>
+                    <Radio.Button value="mac" className="flex-1 text-center">Mac</Radio.Button>
                   </Radio.Group>
                 </Form.Item>
 
@@ -245,7 +253,7 @@ export default function UpdateModal({
                     <Input
                       value={draft.platformLabel}
                       onChange={(e) => onChange({ ...draft, platformLabel: e.target.value })}
-                      placeholder="Android / PC 版"
+                      placeholder="Android / Windows / iOS / Mac"
                     />
                   </Form.Item>
 
@@ -281,7 +289,7 @@ export default function UpdateModal({
                     </div>
                     <Switch
                       checked={draft.available}
-                      disabled={!isDesktop}
+                      disabled={draft.platform === "android"}
                       onChange={(val) =>
                         onChange({
                           ...draft,
@@ -301,7 +309,7 @@ export default function UpdateModal({
                       <Text type="secondary" className="mt-0.5 block text-[11px]">
                         {isDesktop
                           ? "请多选或分次补齐：latest.yml、.exe 安装包、.blockmap 差分文件。"
-                          : "支持多选后自动选取第一个 .apk（无 .apk 时匹配第一个 .aab）。"}
+                          : `支持 ${packageExtensions.join("、")}。多选时按该顺序优先匹配。`}
                       </Text>
                     </div>
 
@@ -330,15 +338,15 @@ export default function UpdateModal({
 
                   {!isDesktop && (
                     <div className="mt-2.5">
-                      {stagedAndroidFile ? (
+                      {stagedPackageFile ? (
                         <div className="flex items-center justify-between rounded-md border border-[var(--pisa-page-line)] bg-[var(--pisa-page-subtle)] px-3 py-1.5 text-xs">
                           <div className="flex min-w-0 items-center gap-2">
                             <Tag color="blue" className="!mr-0">待后台上传</Tag>
                             <span className="truncate font-medium pisa-text-primary">
-                              {stagedAndroidFile.name}
+                              {stagedPackageFile.name}
                             </span>
                             <span className="shrink-0 font-mono pisa-text-secondary">
-                              {formatReleaseFileSize(stagedAndroidFile.size)}
+                              {formatReleaseFileSize(stagedPackageFile.size)}
                             </span>
                           </div>
                           <Button
@@ -346,7 +354,7 @@ export default function UpdateModal({
                             size="small"
                             danger
                             icon={<DeleteOutlined />}
-                            onClick={onClearAndroidFile}
+                            onClick={onClearPackageFile}
                           >
                             移除
                           </Button>
@@ -357,7 +365,7 @@ export default function UpdateModal({
                         </Tag>
                       ) : (
                         <Text type="secondary" className="text-xs">
-                          尚未选择 Android 安装包文件（也可在下方手动填写直链地址）
+                          尚未选择安装包，也可在下方填写下载地址。
                         </Text>
                       )}
                     </div>
@@ -468,7 +476,7 @@ export default function UpdateModal({
                       placeholder={
                         isDesktop
                           ? "上传后自动生成，或手动输入直链"
-                          : "选择 APK 后自动生成，或手动输入直链"
+                          : "选择安装包后自动生成，或手动输入直链"
                       }
                       className="font-mono text-xs"
                     />
@@ -570,7 +578,7 @@ export default function UpdateModal({
                     ))}
                   </div>
                 ) : (
-                  stagedAndroidFile?.name ||
+                  stagedPackageFile?.name ||
                   (draft.releaseFileId ? "沿用已关联安装包" : draft.downloadUrl || "未配置")
                 ),
               },

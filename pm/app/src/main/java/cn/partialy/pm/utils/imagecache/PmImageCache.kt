@@ -78,6 +78,8 @@ object PmImageCache {
             }
             .components {
                 add(SvgDecoder.Factory())
+                add(PmLocalCoverKeyer(appContext))
+                add(PmLocalCoverFetcher.Factory(appContext))
             }
             .respectCacheHeaders(false)
             .build()

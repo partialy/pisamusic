@@ -87,6 +87,9 @@ class DownloadTaskRepository @Inject constructor(
 
     internal suspend fun awaitTaskSnapshot() = initialization.await()
 
+    internal fun currentTaskSnapshot(): List<DownloadTask>? =
+        if (hasTaskSnapshot) publishedTasks.value else null
+
     internal fun observeTaskSnapshot() = flow {
         awaitTaskSnapshot()
         emitAll(publishedTasks)

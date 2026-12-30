@@ -21,6 +21,17 @@ export function buildProxyTarget(source: "kg" | "kg-lite" | "wy", base: URL, ope
   return target;
 }
 
+export function extractUpstreamRequestId(headers: Headers): string | null {
+  const raw = headers.get("x-music-request-id")?.trim() || headers.get("x-request-id")?.trim();
+  if (!raw) return null;
+  return raw.slice(0, 128);
+}
+
+function parseBodyForLog(bodyText: string): unknown {
+  if (!bodyText) return undefined;
+  try { return JSON.parse(bodyText); } catch { return bodyText.slice(0, 4096); }
+}
+
 export type ProxyReply = MusicLinkResponse & { setCookies: string[] };
 export async function requestProxyJson(target: URL, signing: GatewaySignConfig, options: {
   cookie?: string; credentialHeader?: "X-Music-Credential"; signal?: AbortSignal; fetcher?: typeof fetch; method?: "GET" | "POST"; body?: string; sendUpstreamKey?: boolean; bypassCache?: boolean; onResponse?: (response: RefreshResponse) => void;
@@ -30,26 +41,29 @@ export async function requestProxyJson(target: URL, signing: GatewaySignConfig, 
   const signed = signGatewayUrl(method, target.href, bodyText, signing);
   const signal = options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(5500)]) : AbortSignal.timeout(5500);
   const key = options.sendUpstreamKey === false ? undefined : process.env.MUSIC_PROXY_UPSTREAM_KEY;
+  const reqBodyForLog = parseBodyForLog(bodyText);
   try {
     const response = await (options.fetcher ?? fetch)(signed.url, {
       method, body: bodyText || undefined, headers: { ...signed.headers, ...(bodyText ? { "content-type": "application/json" } : {}), ...(options.cookie ? { [options.credentialHeader ?? "Cookie"]: options.cookie } : {}), ...(options.credentialHeader ? { "Cache-Control": "no-store" } : {}), ...(key ? { "x-key": key } : {}), ...(options.bypassCache ? { "x-apicache-bypass": "1" } : {}) },
       redirect: "manual", signal,
     });
+    const upstreamRequestId = extractUpstreamRequestId(response.headers);
     if (options.onResponse) {
       const captured = await captureRefreshResponse(response);
       options.onResponse(captured);
-      if (captured.truncated || (response.status >= 300 && response.status < 400)) throw new MusicLinkError(502, "音源刷新响应不完整或异常跳转");
+      if (captured.truncated || (response.status >= 300 && response.status < 400)) throw new MusicLinkError(502, "音源刷新响应不完整或异常跳转", { requestUrl: target.href, requestMethod: method, requestBody: reqBodyForLog, upstreamStatus: response.status, upstreamBody: captured.body.slice(0, 4096), upstreamRequestId });
       let body: unknown = null;
-      try { body = JSON.parse(captured.body); } catch { if (response.ok) throw new MusicLinkError(502, "音源响应格式无效"); }
-      return { status: response.status, body, setCookies: captured.setCookies };
+      try { body = JSON.parse(captured.body); } catch { if (response.ok) throw new MusicLinkError(502, "音源响应格式无效", { requestUrl: target.href, requestMethod: method, requestBody: reqBodyForLog, upstreamStatus: response.status, upstreamBody: captured.body.slice(0, 4096), upstreamRequestId }); }
+      return { status: response.status, body, upstreamRequestId, setCookies: captured.setCookies };
     }
     if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get("location");
       await response.body?.cancel().catch(() => {});
-      throw new MusicLinkError(502, "音源返回异常跳转");
+      throw new MusicLinkError(502, "音源返回异常跳转", { requestUrl: target.href, requestMethod: method, requestBody: reqBodyForLog, upstreamStatus: response.status, upstreamBody: location ? { location } : null, upstreamRequestId });
     }
     if (response.headers.get("content-type")?.startsWith("text/html")) {
       await response.body?.cancel().catch(() => {});
-      throw new MusicLinkError(502, "音源暂时需要验证");
+      throw new MusicLinkError(502, "音源暂时需要验证", { requestUrl: target.href, requestMethod: method, requestBody: reqBodyForLog, upstreamStatus: response.status, upstreamBody: { contentType: "text/html" }, upstreamRequestId });
     }
     let body: unknown = null;
     if (response.status !== 204) {
@@ -61,20 +75,27 @@ export async function requestProxyJson(target: URL, signing: GatewaySignConfig, 
             const { done, value } = await stream.read();
             if (done) break;
             size += value.byteLength;
-            if (size > 2 * 1024 * 1024) throw new MusicLinkError(502, "音源响应过大");
+            if (size > 2 * 1024 * 1024) throw new MusicLinkError(502, "音源响应过大", { requestUrl: target.href, requestMethod: method, requestBody: reqBodyForLog, upstreamStatus: response.status, upstreamRequestId });
             chunks.push(value);
           }
         } finally { await stream.cancel().catch(() => {}); stream.releaseLock(); }
-        try { body = JSON.parse(Buffer.concat(chunks).toString("utf8")); }
+        const rawText = Buffer.concat(chunks).toString("utf8");
+        try { body = JSON.parse(rawText); }
         catch {
-          if (response.ok) throw new MusicLinkError(502, "音源响应格式无效");
+          if (response.ok) throw new MusicLinkError(502, "音源响应格式无效", { requestUrl: target.href, requestMethod: method, requestBody: reqBodyForLog, upstreamStatus: response.status, upstreamBody: rawText.slice(0, 4096), upstreamRequestId });
+          body = rawText ? rawText.slice(0, 4096) : null;
         }
       }
     }
-    return { status: response.status, body, setCookies: response.headers.getSetCookie() };
+    return { status: response.status, body, upstreamRequestId, setCookies: response.headers.getSetCookie() };
   } catch (error) {
     if (error instanceof MusicLinkError) throw error;
-    throw new MusicLinkError(502, "音源取链请求失败");
+    throw new MusicLinkError(502, "音源取链请求失败", {
+      requestUrl: target.href,
+      requestMethod: method,
+      requestBody: reqBodyForLog,
+      upstreamBody: { error: error instanceof Error ? error.message : String(error) },
+    });
   }
 }
 

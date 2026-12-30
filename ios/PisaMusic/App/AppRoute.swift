@@ -1,0 +1,72 @@
+enum AppRoute: Hashable {
+    case collection(MusicCollectionSummary)
+    case search(initialQuery: String? = nil)
+    case dailyRecommendation
+    case roaming
+    case musicSpace
+    case radarPlaylist
+    case radio
+    case cloud
+    case playlistSquare
+    case listenTogether
+    case checkIn
+    case faq
+    case account
+    case favorites
+    case playlists
+    case localMusic
+    case downloads
+    case history
+    case notifications
+    case settings
+
+    var title: String {
+        switch self {
+        case .collection(let summary): summary.title
+        case .search: "搜索"
+        case .dailyRecommendation: "每日推荐"
+        case .roaming: "随听空间"
+        case .musicSpace: "音乐空间"
+        case .radarPlaylist: "雷达歌单"
+        case .radio: "FM"
+        case .cloud: "云盘"
+        case .playlistSquare: "歌单广场"
+        case .listenTogether: "一起听"
+        case .checkIn: "签到"
+        case .faq: "常见问题"
+        case .account: "登录 / 注册"
+        case .favorites: "收藏曲目"
+        case .playlists: "我的歌单"
+        case .localMusic: "本地音乐"
+        case .downloads: "下载管理"
+        case .history: "听歌足迹"
+        case .notifications: "通知"
+        case .settings: "设置"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .collection: "music.note.list"
+        case .search: "magnifyingglass"
+        case .dailyRecommendation: "calendar"
+        case .roaming: "record.circle"
+        case .musicSpace: "icloud.fill"
+        case .radarPlaylist: "dot.radiowaves.left.and.right"
+        case .radio: "radio"
+        case .cloud: "icloud"
+        case .playlistSquare: "square.grid.2x2"
+        case .listenTogether: "person.2"
+        case .checkIn: "checkmark.seal"
+        case .faq: "questionmark.circle"
+        case .account: "person.crop.circle"
+        case .favorites: "heart"
+        case .playlists: "music.note.list"
+        case .localMusic: "iphone"
+        case .downloads: "arrow.down.circle"
+        case .history: "clock.arrow.circlepath"
+        case .notifications: "bell"
+        case .settings: "gearshape"
+        }
+    }
+}

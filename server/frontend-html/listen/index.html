@@ -62,6 +62,7 @@
     <link rel="stylesheet" href="/css/style.css" />
     <script src="/tailwind.js"></script>
     <script src="/js/api-base.js"></script>
+    <script src="/js/download-acceleration.js" defer></script>
     <script src="/js/config.js"></script>
     <style>
       @keyframes spin-slow {
@@ -446,7 +447,7 @@
     <!-- 全局下载引导弹窗 -->
     <div id="downloadModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 sm:p-6 select-none animate-fadeIn">
       <div id="modalBackdrop" class="absolute inset-0 bg-slate-950/60 backdrop-blur-sm transition-opacity"></div>
-      <div class="relative w-full max-w-lg rounded-3xl border border-white/40 bg-white/95 p-6 sm:p-8 shadow-2xl shadow-sky-900/20 backdrop-blur-xl transition-all z-10">
+      <div class="relative w-full max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-3xl border border-white/40 bg-white/95 p-6 sm:p-8 shadow-2xl shadow-sky-900/20 backdrop-blur-xl transition-all z-10">
         <button
           type="button"
           id="closeModalBtn"
@@ -528,6 +529,17 @@
               <span>下载</span>
             </div>
           </a>
+          <div class="grid grid-cols-2 gap-3">
+            <a class="pill-cta pill-cta-secondary pill-cta-disabled listen-apple-download" data-apple-download="ios" aria-disabled="true" aria-label="iOS 版本即将开放">
+              <svg class="relative z-10 h-4 w-4 shrink-0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"></rect><path d="M12 18h.01"></path></svg>
+              <span class="relative z-10">iOS 即将开放</span>
+            </a>
+            <a class="pill-cta pill-cta-secondary pill-cta-disabled listen-apple-download" data-apple-download="mac" aria-disabled="true" aria-label="Mac 版本即将开放">
+              <svg class="relative z-10 h-4 w-4 shrink-0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"></rect><line x1="2" x2="22" y1="19" y2="19"></line></svg>
+              <span class="relative z-10">Mac 即将开放</span>
+            </a>
+          </div>
+          <p class="download-acceleration-hint text-center">下载速度太慢？<button type="button" data-open-download-acceleration aria-haspopup="dialog" aria-controls="downloadAccelerationDialog">试试加速下载</button></p>
         </div>
 
         <div class="mt-4 pt-4 border-t border-slate-100 flex flex-col items-center">
@@ -704,7 +716,7 @@
           general: {
             title: "体验 PisaMusic 完整客户端",
             subtitle: "无损音质、桌面透明动感歌词、多源聚合与多端贯通，让每一次听歌都成为享受。",
-            highlight: "双端随身与桌面长伴",
+            highlight: "多端随身与桌面长伴",
           },
         };
 
@@ -719,6 +731,7 @@
         }
 
         function openModal(reason) {
+          window.__pmRefreshAppleDownloads?.();
           tryOpenApp();
           const cfg = REASON_TEXTS[reason] || REASON_TEXTS.general;
           modalHighlight.textContent = cfg.highlight;

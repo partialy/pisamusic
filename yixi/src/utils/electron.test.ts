@@ -188,4 +188,43 @@ describe("cloneForIpc & electronAPI", () => {
     expect(replacement).toHaveBeenCalledTimes(1);
     expect(isProxy(replacement.mock.calls[0][1])).toBe(false);
   });
+
+  it("reports ipcMethod, caller stack and uncloneable arg path when DataCloneError occurs", async () => {
+    const reportError = vi.fn((_payload: unknown) => Promise.resolve(true));
+    const saveQueueSnapshot = vi.fn(() => {
+      const err = new Error("An object could not be cloned.");
+      err.name = "DataCloneError";
+      throw err;
+    });
+    const setSetting = vi.fn(() => Promise.reject(new Error("An object could not be cloned.")));
+
+    (globalThis as { window?: unknown }).window = {
+      location: { hash: "#/fm", pathname: "/" },
+      electronAPI: {
+        reportError,
+        saveQueueSnapshot,
+        setSetting,
+      },
+    };
+
+    const api = getElectronAPI();
+    const badPromise = Promise.resolve("x");
+    expect(() => api.saveQueueSnapshot({ queue: [{ pending: badPromise }] } as any)).toThrow(
+      "An object could not be cloned.",
+    );
+
+    expect(reportError).toHaveBeenCalledTimes(1);
+    const firstPayload = reportError.mock.calls[0][0] as any;
+    expect(firstPayload.event).toBe("renderer_ipc_clone_error");
+    expect(firstPayload.ipcMethod).toBe("saveQueueSnapshot");
+    expect(firstPayload.stack).toContain("electron.test.ts");
+    expect(firstPayload.uncloneableArgs?.[0]?.path).toContain("pending");
+    expect(firstPayload.uncloneableArgs?.[0]?.type).toBe("Promise");
+
+    await expect(api.setSetting("k", { refFn: () => 1 } as any)).rejects.toThrow("An object could not be cloned.");
+    expect(reportError).toHaveBeenCalledTimes(2);
+    const secondPayload = reportError.mock.calls[1][0] as any;
+    expect(secondPayload.ipcMethod).toBe("setSetting");
+    expect(secondPayload.uncloneableArgs?.[0]?.type).toBe("Function");
+  });
 });

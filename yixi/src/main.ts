@@ -11,27 +11,13 @@ import "./styles/theme.main-player.css";
 import "./anim.scss";
 import { createPinia } from "pinia";
 import router from "./router";
-import electronAPI from "./utils/electron";
-import { getUserErrorMessage } from "./utils/userErrorMessage";
+import { installGlobalErrorCapture } from "./utils/globalErrorCapture";
 
 const pinia = createPinia();
 const app = createApp(App);
 
-// Vue 全局错误处理器
-app.config.errorHandler = (error, _vm, info) => {
-  console.error("Vue 全局错误:", error, info);
-  window.$notification?.error({
-    title: getUserErrorMessage(error),
-    duration: 5000,
-  });
-  if (window.electronAPI) {
-    void electronAPI.reportError(error, {
-      scope: "vue",
-      info,
-      status: error && typeof error === "object" && "status" in error ? error.status : undefined,
-    });
-  }
-};
+// 统一安装 Vue + window.error + window.unhandledrejection 全局异常捕获
+installGlobalErrorCapture(app);
 
 app.use(router);
 app.use(pinia);

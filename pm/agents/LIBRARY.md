@@ -24,7 +24,7 @@
 - 主界面侧拉栏只保留“导入歌单 + K/Y 状态标签 + 右箭头”整行入口，进入 `ThirdPartyAccountsActivity`；不再展示独立三方头像、账号双列或清除按钮。标签通过 `SongSourceTagBinder.active` 复用原音源外观，只有与当前会话绑定的校验结果为 VALID 时亮起，其他情况灰色；观察共享账号状态 Flow 自动更新。“定时关闭”由 `SleepTimerManager` 保存目标时间并在进程内倒计时，入口仅在启用或等待本曲结束时显示状态，点击通过 `SleepTimerBottomSheet` 设置、更新或取消。默认四个快捷档位为 5/15/30/60 分钟，必须保持四槽存储并允许在“设置 → 播放设置 → 定时配置”分别改为 1～1439 分钟；Sheet 不显示“快捷时间”标题，快捷项固定为等距 60dp 圆形双行按钮，上方为数字、下方为 `min`，未选中使用透明背景与中性色圆边框/文字，选中使用淡 primary 背景与 primary 边框/文字；“自定义时间”标题固定简化为“自定义”；“播完整首歌再停止”开关不得显示额外说明文案。开关开启后，倒计时结束时若仍在播放则进入等待态，`PlayerEngine` 只在自然自动切歌、单曲循环完成或列表末尾结束时通过 `MusicController.setSongEndedInterceptor` 同步阻止后续自动续播，再由定时管理器暂停并清理状态；手动切歌不得触发。
 - 侧栏功能区使用可滚动容器保留顶部系统账号头；`ui/drawer/DrawerQuickActions` 在链接导入与定时关闭下方提供主题外观、意见反馈、系统公告、检查更新，使用 `ic_sider_*` 图标与设置页同款箭头。主题右侧以日/月/自动图标表示保存的 ThemeMode，复用通用选择器及 SettingsPrefs / AppCompatDelegate；检查更新显示 BuildConfig 版本。打开主题选项弹层前立即收起侧栏，销毁时取消选择任务与弹层。
 - 酷狗手机验证码 / 扫码登录成功后，以登录响应里的 `token`、`userid` 作为主凭据调用 `/login/token` 补齐 `vip_type`、`vip_token`；`vip_token` 允许为空，最终合成 `KUGOU_API_PLATFORM=undefined; token=...; userid=...; vip_type=...; vip_token=...` 后仍统一写入 `MusicCookieManager`。三方账号管理页底部药丸按钮进入 `ThirdPartyPlaylistImportActivity`。支持 KG、WY、QQ，优先读取候选缓存，为缺缓存的已登录平台拉取歌单，支持刷新、搜索、来源筛选、全选/反选及已导入标记。“清除登录”须二次确认。
-- 歌词与封面映射以 `pm_media_index.db` SQLite 数据库建索引，由 `LocalMediaIndexDbStore` 管理；歌词文本可入库，保存当前音源可用的最优原文歌词（KG 优先 KRC，WY 优先 YRC，失败再 LRC），封面大图/内嵌图仍保留在文件或音频标签中，数据库只记录来源和引用。
+- 歌词和封面通过 `LocalMediaIndexDbStore` 写入 `pm_media_index.db`（V5）。词图匹配图和内嵌 WebP 存在 `filesDir/local_media/covers/`，有图和无图记录均按音频文件签名校验。内部封面 URI 交给 Coil，查内存缓存前在后台读取音频签名。同步及分享仍用 `getRawRemoteCover()`。本地歌词每次装载先检查匹配记录与同目录歌词，`__NONE__` 仅缓存当前音频无内嵌歌词。已完成下载先读上次核验的元数据，入场后合并验证请求，按 `task_id + reference + file_signature` 更新 `pm_local_music.db`（V33）的 `download_library_cache`。
 - 歌词解析统一走 `cn.partialy.pm.lyric.LyricParser`，输出 `LyricContent` / `LyricLine` / `LyricWord`。封面紧凑歌词使用 `lineText`，完整歌词页和状态栏歌词在“使用逐字歌词”开关开启且存在逐字时间时使用 `words` 做精准颜色过渡。
 - 主播放器「更多 → 解析器」使用设置图标和现有单选底部弹窗，可在跟随默认、酷狗、网易、QQ 之间切换。`PlaybackLyricParser` 复用当前原文及副词轨，解析失败保留现有歌词，`MusicController` 按播放轮次保留选择，切歌、重播和单曲循环恢复默认。选择仅用于主播放器歌词及其封面简略歌词，不写歌词缓存或偏好。
 - 主播放器「更多 → 播放设置」紧接「解析器」，沿用设置首页在经典和焕新布局下的播放设置图标。`PlaybackSettingsSheet` 与 `PlaybackSettingsActivity` 共用 `PlaybackSettingsControls`，设置屏幕常亮、播放失败处理、无源自动下一曲及与其他应用同时播放。屏幕常亮默认关闭，在设置搜索中可定位，启用后仅由前台 `PlayerActivity` 保持常亮，暂停播放时也生效，离开播放页或进入后台时清除窗口标志。
@@ -169,10 +169,13 @@
 
 ## 本地音乐与目录扫描（2026-12-05）
 
-- `LocalMusicActivity` 使用固定顶栏和独立羽化列表。默认进入「本地」的「全部」，按默认顺序从 SQLite 取首批 30 首，滚近列表末尾追加 30 首。曲库总数独立查询，分组快照在首次进入歌手、专辑或文件夹时生成。搜索和指定排序在后台计算全库结果后分页渲染，播放全部和编辑仍按完整结果处理。KG/WY 使用空数据界面与「编辑列表」占位，已下载管理从缓存页进入 `DownloadManagementActivity`。
+- `LocalMusicActivity` 与纯本地模式的 `LocalLibraryFragment` 共用 `LocalMusicViewModel` 和 `LocalMusicLibrarySource`。曲库合并已导入歌曲与下载目录中由完成记录确认的可读文件，按可信物理引用去重。搜索、排序、分组与播放全部都读取合并结果。「下载管理」通过 `DownloadManagementActivity` 保留任务和历史操作。
+- 下载完成和曲库刷新时，`LocalMusicLibrarySource` 读取已发布文件的音质、内嵌歌词、登记的歌词文件和下载的逐字词索引。历史下载按同一路径补齐。同一个文件已导入时保留原条目和播放引用，补齐缺少的标签。SAF 和 MediaStore 下载按各自的保存目录分组。
+- 批量词图的全部、搜索、分组、已选歌曲及任务详情都可查到已完成下载，后台按原条目 ID、文件引用和签名校验。个人云盘的本地选歌也使用合并曲库。已完成下载以下载任务库为依据，同一文件不重复写入导入库。
 - `LocalMusicScanActivity` 与 `LocalMusicScanViewModel` 复用同一个扫描及导入确认页。媒体库扫描单独申请系统音频读取权限，拒绝后可切换为文件夹扫描。`LocalMusicTreeScanner` 从系统目录选择器取得持久 SAF 读授权，按实际文档树递归扫描。直接导入文件夹保留短音频。扫描结果支持取消、搜索、全选和反选。只有确认导入才写库。
 - `pm_local_music.db` V20 增量持久化真实 SAF 父目录、授权、歌曲关系、目录排除项和音质缓存。导入按文档身份和可验证的物理身份去重，保留既有歌曲播放 ID。文件夹刷新只读取对应目录的直接子项，权限失败或扫描不完整时保留已入库数据。移除只更新本地库，原音频、歌词和既有授权仍可访问。
 - `LocalLyricFileAccess` 按实际父目录读取同名歌词，保留手动匹词优先。歌曲行标签前置，展示 `L`、已验证音质和蓝色「词」。封面按可见行读取，音质和歌词状态在后台分批补齐。
+- 「我的」在后台预读「我的音乐」首批歌曲、排序和歌词标签，并把首屏已索引封面按歌曲行尺寸预解码进共享 Coil 内存缓存。入场可直接绑定仍有效的快照和内存缩略图，缺图读取与迟到的列表更新在转场完成后执行。下载校验合并更新时保留已显示的行和同一引用的封面。重新进入播放界面或重播本地曲目时重新核对同目录歌词。
 
 ## 本地页面个人云盘（2026-12-06）
 

@@ -32,12 +32,25 @@ class NetworkLogInterceptor(
         val accountScope = tag?.accountScope ?: runCatching(accountScopeProvider).getOrDefault(LogEvent.ACCOUNT_SCOPE_GUEST)
         val started = System.nanoTime()
         val generation = logger.captureGeneration()
+        val outboundRequest = if (
+            (clientName == "system" || clientName == "h5_system") &&
+            request.header("X-PM-Trace-Id").isNullOrBlank() &&
+            trace.traceId.isNotBlank()
+        ) {
+            request.newBuilder().header("X-PM-Trace-Id", trace.traceId).build()
+        } else {
+            request
+        }
 
         fun record(response: Response?, error: IOException?) {
             if (response != null && (response.networkResponse == null ||
                     NetworkLogPolicy.isStreamingMedia(response.body?.contentType()) ||
                     NetworkLogPolicy.shouldSkipRequest(response.request))) return
             val status = response?.networkResponse?.code ?: response?.code
+            val serverRequestId = (response?.headers?.get("X-Request-Id")
+                ?: response?.networkResponse?.headers?.get("X-Request-Id"))
+                ?.trim()
+                ?.takeIf { it.isNotBlank() && it.length <= 64 }
             val httpFailed = status != null && status >= 400
             val cancelled = error != null && call.isCanceled()
             val transportFailed = error != null && !cancelled
@@ -69,6 +82,9 @@ class NetworkLogInterceptor(
                         put("path", request.url.encodedPath)
                         put("status", status)
                         put("client", clientName)
+                        if (serverRequestId != null) {
+                            put("server_request_id", serverRequestId)
+                        }
                         if (httpFailed) {
                             response?.let { HttpFailureDetails.responseBody(it) }?.let { put("response_body", it) }
                         }
@@ -80,7 +96,7 @@ class NetworkLogInterceptor(
         }
 
         val response = try {
-            chain.proceed(request)
+            chain.proceed(outboundRequest)
         } catch (error: IOException) {
             record(null, error)
             throw error

@@ -32,6 +32,8 @@ import cn.partialy.pm.ui.discover.qa.DiscoverFaqSubFragment
 import cn.partialy.pm.ui.discover.qa.DiscoverFaqViewModel
 import cn.partialy.pm.ui.drawer.SidebarMenuRepository
 import cn.partialy.pm.ui.home.MainBottomChromeHost
+import cn.partialy.pm.ui.home.TabletTopChromeHost
+import cn.partialy.pm.ui.home.bindTabletLeadingTabs
 import cn.partialy.pm.ui.im.ImFormatters
 import cn.partialy.pm.ui.insets.PmImeActions
 import cn.partialy.pm.ui.search.SearchHeaderScrollPolicy
@@ -255,6 +257,19 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
         } else {
             resources.getDimensionPixelSize(R.dimen.home_header_bar_height)
         }
+        var tabletRowOffsetPx = 0
+        fun updateHeaderHeight() {
+            topChromeHeightPx = statusBarTopPx + baseHeaderHeightPx + tabletRowOffsetPx
+            _topChromeInsetFlow.value = topChromeHeightPx
+            updateGlassBounds()
+            syncHeaderGlass(notifyBackdrop = true)
+        }
+        binding.discoverTabletSegmentedTabs?.let { tabs ->
+            (activity as? TabletTopChromeHost)?.bindTabletLeadingTabs(viewLifecycleOwner, binding.headerBar, tabs) {
+                tabletRowOffsetPx = it
+                updateHeaderHeight()
+            }
+        }
         if (!isTabletLayout) {
             root.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
                 if (_binding != null && (r - l != oldR - oldL || b - t != oldB - oldT)) {
@@ -272,11 +287,8 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
                 if (b.statusBarSpacer.layoutParams.height != statusBarTopPx) {
                     b.statusBarSpacer.updateLayoutParams { height = statusBarTopPx }
                 }
-                topChromeHeightPx = statusBarTopPx + baseHeaderHeightPx
-                _topChromeInsetFlow.value = topChromeHeightPx
                 applyHorizontalSafeInsets()
-                updateGlassBounds()
-                syncHeaderGlass(notifyBackdrop = true)
+                updateHeaderHeight()
             }
             insets
         }
@@ -292,7 +304,7 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
         val effectiveLeft = systemSafeLeftPx + leftRailInsetPx
         _horizontalSafeInsetFlow.value = effectiveLeft to systemSafeRightPx
         if (isTabletLayout) {
-            val baseSide = dp(PmAdaptiveMetrics.TABLET_WIDE_HORIZONTAL_PADDING_DP)
+            val baseSide = dp(20)
             b.headerBar.updatePadding(
                 left = baseSide + effectiveLeft,
                 right = baseSide + systemSafeRightPx,
@@ -333,7 +345,7 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
         binding.discoverTabletSearchPill?.setOnClickListener { openSearch() }
         binding.discoverNotificationButton?.setOnClickListener { openNotificationEntry() }
         binding.menuButton.setOnClickListener {
-            (activity as? MainActivity)?.openMainDrawer()
+            (activity as? MainActivity)?.openMainDrawer(binding.menuButton)
         }
     }
 
@@ -353,6 +365,9 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
             tabletSegment.applyAppearanceFromPrefs()
             tabletSegment.onTabSelected = { idx ->
                 selectTab(idx, true)
+            }
+            tabletSegment.onLongPressOpenStyleSettings = {
+                (activity as? cn.partialy.pm.ui.home.TabletTopChromeHost)?.openBottomNavStyleSettingsFromTopBar()
             }
         } else {
             val strip = binding.discoverTabStrip ?: return

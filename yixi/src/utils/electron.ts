@@ -1,4 +1,6 @@
 import { isRef, toRaw } from "vue";
+import { reportStructuredError, serializeClientError } from "./errorReporter";
+import { captureIpcCallerStack, diagnoseUncloneableArgs, isCloneError } from "./ipcCloneDiagnostics";
 
 type WrappedEntry = { rawFn: (...args: unknown[]) => unknown; wrapped: (...args: unknown[]) => unknown };
 const wrappedMethodCache = new WeakMap<object, Map<PropertyKey, WrappedEntry>>();
@@ -86,6 +88,39 @@ function getRawElectronAPI(): ElectronIpc | undefined {
   return (window as unknown as { electronAPI?: ElectronIpc }).electronAPI;
 }
 
+function reportIpcCloneFailure(
+  methodName: string,
+  error: unknown,
+  rawArgs: unknown[],
+  sanitizedArgs: unknown[] | undefined,
+  callerStack: string,
+) {
+  // reportError 自身失败不递归上报
+  if (methodName === "reportError") return;
+  const serialized = serializeClientError(error);
+  const uncloneableArgs = diagnoseUncloneableArgs(rawArgs, sanitizedArgs);
+  const combinedStack =
+    serialized.stack && serialized.stack.includes("\n    at ")
+      ? `${serialized.stack}\n--- IPC Caller Stack (${methodName}) ---\n${callerStack}`
+      : callerStack;
+
+  void reportStructuredError({
+    process: "renderer",
+    event: "renderer_ipc_clone_error",
+    level: "ERROR",
+    name: serialized.name || "DataCloneError",
+    message: serialized.message || "An object could not be cloned.",
+    stack: combinedStack,
+    ipcMethod: methodName,
+    uncloneableArgs,
+    context: {
+      scope: "ipc",
+      ipcMethod: methodName,
+      argCount: rawArgs.length,
+    },
+  });
+}
+
 /**
  * 检测应用是否在Electron环境中运行
  */
@@ -96,7 +131,9 @@ export const isElectron = (): boolean => {
 /**
  * 获取 Electron API 懒解析动态 Proxy：
  * - 每次调用时解析最新 window.electronAPI，兼容模块加载后才注入/替换 mock 的测试环境；
- * - 对所有非顶层函数参数自动执行 cloneForIpc 深度去代理，并保留二进制对象零拷贝与顶层回调透传。
+ * - 对所有非顶层函数参数自动执行 cloneForIpc 深度去代理，并保留二进制对象零拷贝与顶层回调透传；
+ * - 拦截 contextBridge / ipcRenderer 抛出的 DataCloneError ("An object could not be cloned")，
+ *   自动记录触发方法名、调用点堆栈和不可克隆参数路径后原样抛出。
  */
 export const getElectronAPI = (): ElectronIpc => {
   const placeholder = {} as ElectronIpc;
@@ -117,9 +154,28 @@ export const getElectronAPI = (): ElectronIpc => {
       const existing = cache.get(prop);
       if (existing && existing.rawFn === rawFn) return existing.wrapped;
 
+      const methodName = String(prop);
       const wrapped = (...args: unknown[]) => {
-        const sanitizedArgs = args.map(sanitizeIpcArg);
-        return Reflect.apply(rawFn, rawApi, sanitizedArgs);
+        let sanitizedArgs: unknown[] | undefined;
+        try {
+          sanitizedArgs = args.map(sanitizeIpcArg);
+          const result = Reflect.apply(rawFn, rawApi, sanitizedArgs);
+          if (result && typeof (result as Promise<unknown>).then === "function") {
+            const callerStack = methodName === "reportError" ? "" : captureIpcCallerStack(methodName);
+            return (result as Promise<unknown>).catch((error) => {
+              if (isCloneError(error)) {
+                reportIpcCloneFailure(methodName, error, args, sanitizedArgs, callerStack);
+              }
+              throw error;
+            });
+          }
+          return result;
+        } catch (error) {
+          if (isCloneError(error)) {
+            reportIpcCloneFailure(methodName, error, args, sanitizedArgs, captureIpcCallerStack(methodName));
+          }
+          throw error;
+        }
       };
       cache.set(prop, { rawFn, wrapped });
       return wrapped;

@@ -3,14 +3,19 @@ package cn.partialy.pm.network.config
 import cn.partialy.pm.network.gateway.GatewaySignInterceptor
 import cn.partialy.pm.network.gateway.GatewaySignRuntime
 import cn.partialy.pm.network.gateway.GatewaySigner
+import cn.partialy.pm.network.gateway.JvmGatewayCryptoRule
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
+import org.junit.Rule
 import org.junit.Test
 
 class RuntimeEndpointInterceptorTest {
+    @get:Rule
+    val gatewayCrypto = JvmGatewayCryptoRule()
+
     private val endpoints = ConfigManager.RuntimeEndpoints(
         kgBaseUrl = "https://kg.example.com/gateway/v1/",
         wyBaseUrl = "https://wy.example.com/api/",
@@ -190,7 +195,7 @@ class RuntimeEndpointInterceptorTest {
     fun `unavailable endpoints trigger on-demand recovery and refresh gateway signing state`() {
         val unavailableState = ConfigManager.RuntimeBootstrapState(
             endpoints = ConfigManager.createUnavailableEndpoints(),
-            gatewaySign = ConfigManager.RuntimeGatewaySign("partialypartialypartialypartialy", "yixivip"),
+            gatewaySign = ConfigManager.RuntimeGatewaySign("", ""),
             gatewayEndpointPrefixes = emptySet(),
         )
         val recoveredState = ConfigManager.RuntimeBootstrapState(

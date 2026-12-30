@@ -8,6 +8,9 @@ import androidx.fragment.app.FragmentActivity
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.ShareDetailActivity
+import cn.partialy.pm.activity.SongCommentsActivity
+import cn.partialy.pm.activity.base.BaseActivity
+import cn.partialy.pm.activity.base.BaseDownloadActivity
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.toCanonicalSong
 import cn.partialy.pm.player.MusicController
@@ -29,6 +32,7 @@ data class SongMoreMenuDependencies(
     val onShareClick: ((SongInfo) -> Unit)? = null,
     val onListenTogetherClick: ((SongInfo) -> Unit)? = null,
     val extraItems: List<ActionMenuItem> = emptyList(),
+    val onlineSong: SongInfo? = null,
 )
 
 /**
@@ -64,7 +68,7 @@ object SongMoreMenu {
     }
 
     fun show(activity: FragmentActivity, song: SongInfo, deps: SongMoreMenuDependencies) {
-        val actions = buildActionItems(activity, song, deps)
+        val actions = buildActionItems(activity, song, deps, includeComments = true)
         if (actions.isEmpty()) return
         ActionMenuBottomSheet.show(
             activity = activity,
@@ -104,17 +108,20 @@ object SongMoreMenu {
         activity: FragmentActivity,
         song: SongInfo,
         deps: SongMoreMenuDependencies,
+        includeComments: Boolean = false,
     ): List<ActionMenuItem> = buildList {
-        if (deps.showPlayNext && song.playable && MusicSourceRuntime.can(song.type, MusicCapability.PLAY)) {
+        val localMode = MusicSourceRuntime.isLocalMode()
+        val online = deps.onlineSong ?: song
+        if (deps.showPlayNext && song.playable && (song.type == cn.partialy.pm.model.SongType.LOCAL || MusicSourceRuntime.can(song.type, MusicCapability.PLAY))) {
             add(ActionMenuItem(R.drawable.ic_play_next_24, activity.getString(R.string.song_more_play_next)) {
                 deps.musicController.addPlayNext(song)
                 PmMessage.success(activity, R.string.toast_song_added_to_play_next)
             })
         }
         val liked = deps.loveManager.isSongInLoveList(song)
-        if (deps.showDownload && song.playable && MusicSourceRuntime.can(song.type, MusicCapability.DOWNLOAD)) {
+        if (deps.showDownload && SongOnlineAction.DOWNLOAD.isAvailable(online)) {
             add(ActionMenuItem(R.drawable.ic_download_24, activity.getString(R.string.song_more_download)) {
-                deps.onDownloadClick(song)
+                deps.onDownloadClick(online)
             })
         }
         if (MusicSourceRuntime.can(song.type, MusicCapability.FAVORITE)) add(ActionMenuItem(
@@ -133,17 +140,28 @@ object SongMoreMenu {
         ) {
             showAddToTargets(activity, song, deps.musicController, deps.playlistCollectionManager, deps.allowQueueTarget)
         })
-        deps.onListenTogetherClick?.takeIf { song.supportsListenTogether() && MusicSourceRuntime.can(song.type, MusicCapability.PLAY) }?.let { onListenTogetherClick ->
-            add(ActionMenuItem(
-                R.drawable.ic_listen_together_24,
-                activity.getString(R.string.listen_together_title),
-            ) {
-                onListenTogetherClick(song)
-            })
+        if (!localMode) {
+            deps.onListenTogetherClick?.takeIf { song.supportsListenTogether() && MusicSourceRuntime.can(song.type, MusicCapability.PLAY) }?.let { onListenTogetherClick ->
+                add(ActionMenuItem(
+                    R.drawable.ic_listen_together_24,
+                    activity.getString(R.string.listen_together_title),
+                ) {
+                    onListenTogetherClick(song)
+                })
+            }
         }
-        if (cn.partialy.pm.ui.artist.ArtistNavigator.canOpen(song)) {
+        if (!localMode && cn.partialy.pm.ui.artist.ArtistNavigator.canOpen(song)) {
             add(ActionMenuItem(R.drawable.ic_vocal_24, "查看歌手") {
                 cn.partialy.pm.ui.artist.ArtistNavigator.openSong(activity, song)
+            })
+        }
+        if (includeComments && activity is BaseActivity && SongOnlineAction.COMMENTS.isAvailable(online)) {
+            add(ActionMenuItem(R.drawable.ic_comment_24, activity.getString(R.string.view_song_comments)) {
+                if (activity is BaseDownloadActivity) {
+                    activity.runOnlineSongAction(song, SongOnlineAction.COMMENTS, expected = online)
+                } else {
+                    SongCommentsActivity.start(activity, online)
+                }
             })
         }
         add(ActionMenuItem(
@@ -152,18 +170,20 @@ object SongMoreMenu {
         ) {
             ShareDetailActivity.startSongDetail(activity, song.toCanonicalSong())
         })
-        if (deps.showShare && MusicSourceRuntime.canShareSong(song.type, song.id)) {
+        if (deps.showShare && SongOnlineAction.SHARE.isAvailable(online)) {
             add(ActionMenuItem(
                 R.drawable.ic_share_24,
                 activity.getString(R.string.song_more_share),
             ) {
-                deps.onShareClick?.invoke(song) ?: ShareBottomSheet.showSong(activity, song)
+                deps.onShareClick?.invoke(online) ?: ShareBottomSheet.showSong(activity, online)
             })
         }
-        cn.partialy.pm.nfc.ui.NfcUiLauncher.songAction(song)?.let { action ->
-            add(ActionMenuItem(R.drawable.ic_nfc_24, "写入 NFC") {
-                cn.partialy.pm.nfc.ui.NfcUiLauncher.write(activity, action, song.name, song.artist)
-            })
+        if (!localMode) {
+            cn.partialy.pm.nfc.ui.NfcUiLauncher.songAction(song)?.let { action ->
+                add(ActionMenuItem(R.drawable.ic_nfc_24, "写入 NFC") {
+                    cn.partialy.pm.nfc.ui.NfcUiLauncher.write(activity, action, song.name, song.artist)
+                })
+            }
         }
         addAll(deps.extraItems)
     }

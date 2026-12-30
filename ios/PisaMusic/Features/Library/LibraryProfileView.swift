@@ -1,0 +1,21 @@
+import SwiftUI
+
+struct LibraryProfileView: View {
+    let profile: LibraryProfile
+
+    var body: some View {
+        Form {
+            Section("个人资料") {
+                LabeledContent("昵称", value: profile.name)
+                LabeledContent("签名", value: profile.signature)
+            }
+            Section("听歌统计") {
+                LabeledContent("听歌时长", value: "\(profile.listeningMinutes) 分钟")
+            }
+        }
+        .contentMargins(.bottom, 76, for: .scrollContent)
+        .scrollEdgeEffectStyle(.soft, for: .bottom)
+        .navigationTitle("我的资料")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}

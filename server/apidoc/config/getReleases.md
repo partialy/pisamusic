@@ -1,6 +1,6 @@
-# 获取双端最新发布信息
+# 获取各平台最新发布信息
 
-获取 Android 端与 PC 桌面端最新的版本发布信息与下载地址，官网及客户端多端更新检查推荐使用此接口。
+获取 Android、Windows、iOS、Mac 的最新发布信息与下载能力。`android` 和 `desktop` 字段继续兼容现有客户端。下方示例中的 iOS、Mac 尚无版本，管理端发布并开放下载后会返回对应安装包地址。
 
 - **请求方法**：`GET`
 - **请求路径**：`/api/config/releases`
@@ -27,7 +27,8 @@
       "updateContent": "1. 优化播放体验\n2. 修复已知问题",
       "platformLabel": "Android",
       "fileSizeText": "45.8 MB",
-      "available": true
+      "available": true,
+      "backupDownloadAvailable": true
     },
     "desktop": {
       "latestVersion": "1.5.0",
@@ -38,7 +39,32 @@
       "updateContent": "1. 新增无损音质缓存\n2. 优化本地歌单加载",
       "platformLabel": "PC 桌面版",
       "fileSizeText": "89.2 MB",
-      "available": true
+      "available": true,
+      "backupDownloadAvailable": false
+    },
+    "ios": {
+      "latestVersion": "",
+      "updateTime": "",
+      "forceUpdate": false,
+      "downloadUrl": "",
+      "officialUrl": "",
+      "updateContent": "",
+      "platformLabel": "iOS",
+      "fileSizeText": "",
+      "available": false,
+      "backupDownloadAvailable": false
+    },
+    "mac": {
+      "latestVersion": "",
+      "updateTime": "",
+      "forceUpdate": false,
+      "downloadUrl": "",
+      "officialUrl": "",
+      "updateContent": "",
+      "platformLabel": "Mac",
+      "fileSizeText": "",
+      "available": false,
+      "backupDownloadAvailable": false
     }
   },
   "success": true
@@ -50,7 +76,8 @@
 | 字段名 | 类型 | 说明 |
 | :--- | :--- | :--- |
 | `android` | `object` | Android 端发布信息 |
-| `desktop` | `object` | PC 桌面端发布信息 |
+| `desktop` | `object` | Windows 发布信息，沿用现有协议键 |
+| `ios` / `mac` | `object` | iOS、Mac 发布信息，尚未发布或关闭下载时 `available=false` |
 | `*.latestVersion` | `string` | 最新版本号 |
 | `*.updateTime` | `string` | 更新时间 |
 | `*.forceUpdate` | `boolean` | 是否强制更新 |
@@ -60,3 +87,6 @@
 | `*.platformLabel` | `string` | 平台显示标签 |
 | `*.fileSizeText` | `string` | 安装包文件大小说明 |
 | `*.available` | `boolean` | 是否开放下载 |
+| `*.backupDownloadAvailable` | `boolean` | 当前安装包是否可通过现有 R2 备用线路下载 |
+
+官网主下载使用 `GET /api/config/download/:platform`。用户选择加速时，仅对同时返回 `available=true` 和 `backupDownloadAvailable=true` 的平台使用同一路径并附加 `route=backup`。两条线路均经官网的下载统计入口，访客归因参数继续透传。

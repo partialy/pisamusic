@@ -29,6 +29,8 @@ import {
 import {
   DESKTOP_REQUIRED_SLOTS,
   formatReleaseFileSize,
+  RELEASE_PLATFORM_LABELS,
+  RELEASE_PLATFORM_TAG_COLORS,
 } from "../../utils/releaseFormHelpers";
 
 const { Text } = Typography;
@@ -161,16 +163,17 @@ export default function ReleasePublishQueueModal() {
           <div className="max-h-[60vh] overflow-y-auto rounded-md border border-[var(--pisa-page-line)] divide-y divide-[var(--pisa-page-line)] bg-[var(--pisa-page-surface)]">
             {tasks.map((task) => {
               const isDesktop = task.draft.platform === "desktop";
+              const isComputer = isDesktop || task.draft.platform === "mac";
               return (
                 <div key={task.id} className="p-4 space-y-2.5 hover:bg-[var(--pisa-page-hover)] transition-colors">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <Tag
-                        color={isDesktop ? "blue" : "green"}
-                        icon={isDesktop ? <LaptopOutlined /> : <MobileOutlined />}
+                        color={RELEASE_PLATFORM_TAG_COLORS[task.draft.platform]}
+                        icon={isComputer ? <LaptopOutlined /> : <MobileOutlined />}
                         className="!mr-0"
                       >
-                        {isDesktop ? "PC 版" : "Android"}
+                        {RELEASE_PLATFORM_LABELS[task.draft.platform]}
                       </Tag>
                       <Text strong className="font-mono text-sm pisa-text-primary">
                         {task.draft.version}
@@ -241,16 +244,16 @@ export default function ReleasePublishQueueModal() {
                   </div>
 
                   {/* 子文件进度明细 */}
-                  {!isDesktop && task.androidFile && (
+                  {!isDesktop && task.packageFile && (
                     <div className="rounded-md bg-[var(--pisa-page-subtle)] border border-[var(--pisa-page-line)] px-3 py-2 text-[11px]">
                       <div className="flex items-center justify-between gap-2">
                         <span className="truncate pisa-text-primary">
-                          安装包：{task.androidFile.name}（
-                          {formatReleaseFileSize(task.androidFile.size)}）
+                          安装包：{task.packageFile.name}（
+                          {formatReleaseFileSize(task.packageFile.size)}）
                         </span>
                         <span className="font-mono pisa-text-secondary shrink-0">
-                          {task.uploadedAndroidFile
-                            ? `已登记（${task.uploadedAndroidFile.provider === "r2" ? "R2" : "七牛"}）`
+                          {task.uploadedPackageFile
+                            ? `已登记（${task.uploadedPackageFile.provider === "r2" ? "R2" : "七牛"}）`
                             : `${task.fileProgress.package ?? 0}%`}
                         </span>
                       </div>

@@ -40,6 +40,7 @@ export type LocalSongItem = {
   size: number;
   mtimeMs: number;
   payload: TrackSnapshot;
+  sourceTag?: { key: string; fileSignature: string };
   updatedAt: string;
 };
 
@@ -199,54 +200,6 @@ export type UserCloudSongItem = {
   updatedAt: string;
 };
 
-export type NetworkErrorRecordInput = {
-  requestScope: "system" | "gateway";
-  method: string;
-  requestUrl: string;
-  requestPath: string;
-  requestParams?: unknown;
-  httpStatus?: number | null;
-  businessCode?: number | string | null;
-  response?: unknown;
-  errorMessage: string;
-};
-
-export type NetworkErrorRecordSummary = {
-  id: number;
-  requestScope: string;
-  method: string;
-  requestPath: string;
-  httpStatus: number | null;
-  businessCode: string | null;
-  errorMessage: string;
-  createdAt: string;
-};
-
-export type NetworkErrorRecordDetail = NetworkErrorRecordSummary & {
-  requestUrl: string;
-  requestParams: unknown;
-  response: unknown;
-};
-
-export type NetworkErrorRecordPage = {
-  items: NetworkErrorRecordSummary[];
-  total: number;
-  page: number;
-  pageSize: number;
-};
-
-export type PendingNetworkErrorRecord = NetworkErrorRecordDetail & {
-  clientLogId: string;
-};
-
-export type DesktopFaultReportStats = {
-  totalCount: number;
-  recentSevenDaysCount: number;
-  pendingCount: number;
-  latestOccurredAt: number | null;
-  lastReportedAt: number | null;
-};
-
 export type SettingRow = {
   key: string;
   value_json: string;
@@ -400,26 +353,6 @@ export type DownloadRecordRow = {
   completed_at: string;
   created_at: string;
   updated_at: string;
-};
-
-export type NetworkErrorSummaryRow = {
-  id: number;
-  request_scope: string;
-  method: string;
-  request_path: string;
-  http_status: number | null;
-  business_code: string | null;
-  error_message: string;
-  created_at: string;
-};
-
-export type NetworkErrorDetailRow = NetworkErrorSummaryRow & {
-  client_log_id?: string;
-  request_url: string;
-  request_params_json: string;
-  response_json: string;
-  is_uploaded?: number;
-  uploaded_at?: string | null;
 };
 
 export type ListeningActiveCheckpoint = {

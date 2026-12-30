@@ -10,6 +10,7 @@ internal enum class MainTopLevelDestination(val savedValue: String) {
     ROAM("roam"),
     DISCOVER("discover"),
     MINE("mine"),
+    SEARCH("search"),
     ;
 
     val isRoam: Boolean get() = this == ROAM

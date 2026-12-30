@@ -146,13 +146,8 @@ internal object MiniPlayerWaterSettingsBottomSheet {
 
         fun updatePreview(animatePalette: Boolean = true) {
             val safe = draft.normalized()
-            val previewWaterConfig = safe.copy(
-                backdropMode = if (safe.backdropMode.isWaterEnabled) {
-                    MiniPlayerBackdropMode.WATER_SOLID
-                } else {
-                    MiniPlayerBackdropMode.WATER_SOLID
-                },
-            )
+            val previewWaterConfig = safe.copy(backdropMode = MiniPlayerBackdropMode.WATER)
+            preview.miniPlayerWaterView.drawSolidFallbackBackground = true
             preview.miniPlayerWaterView.applyConfig(previewWaterConfig)
             preview.miniPlayerWaterView.setPlaybackState(
                 playing = previewPlaying,
@@ -305,25 +300,11 @@ internal object MiniPlayerWaterSettingsBottomSheet {
         }
 
         if (currentSong != null) {
-            if (currentSong.type == SongType.LOCAL && currentSong.embeddedCoverArt?.isNotEmpty() != true) {
-                activity.lifecycleScope.launch {
-                    val bytes = withContext(Dispatchers.IO) {
-                        AudioEmbeddedArtReader.readEmbeddedCoverBytes(activity, currentSong.id)
-                    }
-                    preview.miniPlayerCover.load(currentSong.embeddedCoverArt ?: bytes) {
-                        placeholder(R.drawable.default_music_cover)
-                        error(R.drawable.default_music_cover)
-                        fallback(R.drawable.default_music_cover)
-                        listener(onSuccess = { _, result -> extractPreviewPalette(result.drawable) })
-                    }
-                }
-            } else {
-                preview.miniPlayerCover.load(SongCoverUrl.getSongCoverData(currentSong, SongCoverUrl.SIZE_SMALL)) {
-                    placeholder(R.drawable.default_music_cover)
-                    error(R.drawable.default_music_cover)
-                    fallback(R.drawable.default_music_cover)
-                    listener(onSuccess = { _, result -> extractPreviewPalette(result.drawable) })
-                }
+            preview.miniPlayerCover.load(SongCoverUrl.getSongCoverData(currentSong, SongCoverUrl.SIZE_SMALL)) {
+                placeholder(R.drawable.default_music_cover)
+                error(R.drawable.default_music_cover)
+                fallback(R.drawable.default_music_cover)
+                listener(onSuccess = { _, result -> extractPreviewPalette(result.drawable) })
             }
         } else {
             preview.miniPlayerCover.setImageResource(R.drawable.default_music_cover)

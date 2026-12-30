@@ -69,8 +69,8 @@
         @batch-media-match="openMediaTasks"
         @scroll="emit('scroll', $event)"
         @scroll-to-top="emit('scrollToTop', $event)"
-        @remove-song="prepareSongDelete([$event], 'local')"
-        @batch-remove="prepareSongDelete($event, 'local')"
+        @remove-song="prepareSongDelete([$event])"
+        @batch-remove="prepareSongDelete($event)"
       />
       <n-empty v-else class="empty-state" description="暂无本地歌曲" />
     </div>

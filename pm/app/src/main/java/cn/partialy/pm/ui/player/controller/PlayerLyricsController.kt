@@ -270,6 +270,11 @@ internal class PlayerLyricsController(
         if (::lyricsAdapter.isInitialized) {
             updateTime(currentPlaybackPositionMs())
         }
+        val song = musicController.currentSong.value ?: return
+        val key = lyricLoadKey ?: return
+        if (song.type == SongType.LOCAL && isCurrentPlayback(key) && lyricLoadJob?.isActive != true) {
+            reloadLyrics(song, key, showLoading = false)
+        }
     }
 
     private fun refreshIfNeeded(song: SongInfo?, key: LyricLoadKey?) {
@@ -286,7 +291,7 @@ internal class PlayerLyricsController(
         if (roundChanged) {
             parserPickerJob?.cancel()
             val original = defaultLyric
-            if (key != null && previousKey?.copy(playbackRound = key.playbackRound) == key &&
+            if (song?.type != SongType.LOCAL && key != null && previousKey?.copy(playbackRound = key.playbackRound) == key &&
                 original != null && lyricLoadJob?.isActive != true
             ) {
                 submitLyrics(original)

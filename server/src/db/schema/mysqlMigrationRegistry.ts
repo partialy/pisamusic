@@ -50,12 +50,13 @@ import { upgradeMysqlImV47 } from "./imV47Migration";
 import { upgradeMysqlPmDocV48 } from "./pmDocV48Migration";
 import { notificationTables } from "./notificationSchema";
 import { lyricFontSubmissionTables, lyricFontTables } from "./lyricFontSchema";
-import { schemaFingerprintV50, schemaFingerprintV51, schemaFingerprintV52, schemaFingerprintV53, schemaFingerprintV54 } from "./version";
+import { schemaFingerprintV50, schemaFingerprintV51, schemaFingerprintV52, schemaFingerprintV53, schemaFingerprintV54, schemaFingerprintV55, schemaFingerprintV56 } from "./version";
 import { upgradeMysqlNotificationActionStateV51 } from "./notificationActionStateV51Migration";
 import { upgradeMysqlMusicLinkLogsV50 } from "./musicLinkLogsV50Migration";
 import { upgradeMysqlUpdateHistoryV54 } from "./updateHistoryV54Migration";
 import { upgradeMysqlUpdateHistoryV55 } from "./updateHistoryV55Migration";
-import { MYSQL_TABLES, MYSQL_TABLES_V54 } from "./mysql/tables";
+import { upgradeMysqlMusicCredentialDiagnosticV57 } from "./musicCredentialDiagnosticV57Migration";
+import { MYSQL_TABLES, MYSQL_TABLES_V54, MYSQL_TABLES_V55 } from "./mysql/tables";
 import { credentialAuthorizationTables } from "./credentialAuthorizationSchema";
 import { kgCredentialDeviceTable } from "./kgCredentialDeviceSchema";
 import { adminLoginAuditTable } from "./adminLoginAuditSchema";
@@ -326,9 +327,20 @@ export function mysqlMigrationRegistry(client: DbClient, validateRecoveryTable: 
     } },
     { version: 55, up: async (row) => {
       if (Number(row.version) === 54 && row.fingerprint !== schemaFingerprintV54) throw new DatabaseError("DB_SCHEMA_NOT_READY", "v54 Schema 指纹不匹配");
-      const table = MYSQL_TABLES.find((item) => item.name === "update_history");
+      const table = MYSQL_TABLES_V55.find((item) => item.name === "update_history");
       if (!table) throw new DatabaseError("DB_SCHEMA_NOT_READY", "缺少 update_history 表定义");
-      await upgradeMysqlUpdateHistoryV55(client, schemaFingerprint, validateRecoveryTable, table);
+      await upgradeMysqlUpdateHistoryV55(client, schemaFingerprintV55, validateRecoveryTable, table);
+    } },
+    { version: 56, up: async (row) => {
+      if (Number(row.version) === 55 && row.fingerprint !== schemaFingerprintV55) throw new DatabaseError("DB_SCHEMA_NOT_READY", "v55 Schema 指纹不匹配");
+      // MySQL 的 platform 已是 VARCHAR，只推进版本账本。
+      await upgradeMysqlTables(client, schemaFingerprintV56, validateRecoveryTable, 56, "upgrade-v56-website-download-platforms", []);
+    } },
+    { version: 57, up: async (row) => {
+      if (Number(row.version) === 56 && row.fingerprint !== schemaFingerprintV56) throw new DatabaseError("DB_SCHEMA_NOT_READY", "v56 Schema 指纹不匹配");
+      const table = MYSQL_TABLES.find((item) => item.name === "music_source_credentials");
+      if (!table) throw new DatabaseError("DB_SCHEMA_NOT_READY", "缺少 music_source_credentials 表定义");
+      await upgradeMysqlMusicCredentialDiagnosticV57(client, schemaFingerprint, validateRecoveryTable, table);
     } },
   ];
 }

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_main_nav_library">曲库</string>
+    <string name="local_main_nav_tools">工具</string>
+    <string name="local_main_reconnect_short">重连</string>
+    <string name="local_main_reconnect_cd">重新连接服务端</string>
+    <string name="local_main_press_back_again">再按一次返回桌面</string>
+
+    <string name="local_main_local_empty_hint">离线模式下可随时扫描设备音频或导入本地文件夹收听。</string>
+
+    <string name="local_main_tools_title">离线工具</string>
+    <string name="local_main_hero_title">纯本地模式</string>
+    <string name="local_main_hero_badge">离线</string>
+    <string name="local_main_hero_sub">当前未连接服务端</string>
+    <string name="local_main_hero_cta">重新连接</string>
+
+    <string name="local_main_section_features">离线功能</string>
+    <string name="local_main_feature_lan_title">内网组播</string>
+    <string name="local_main_feature_lan_sub">局域网多设备同播</string>
+    <string name="local_main_feature_sleep_title">定时关闭</string>
+    <string name="local_main_feature_sleep_off">未开启</string>
+    <string name="local_main_feature_sleep_remaining">%1$s 后停止</string>
+    <string name="local_main_feature_sleep_waiting">本曲结束后停止</string>
+    <string name="local_main_feature_analysis_title">音频分析</string>
+    <string name="local_main_feature_analysis_sub">PCM 频谱与节拍</string>
+    <string name="local_main_feature_scan_title">扫描与导入</string>
+    <string name="local_main_feature_scan_sub">扫描曲库 / 文件夹</string>
+
+    <string name="local_main_section_settings">本地设置</string>
+    <string name="local_main_group_audio">音频与播放</string>
+    <string name="local_main_group_appearance">界面与外观</string>
+    <string name="local_main_group_storage">存储与系统</string>
+    <string name="local_main_setting_backup">本地数据备份</string>
+    <string name="local_main_setting_logs">本地日志</string>
+</resources>

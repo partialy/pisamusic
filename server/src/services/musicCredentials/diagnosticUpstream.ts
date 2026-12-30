@@ -147,11 +147,14 @@ async function checkQq(read: Read, cookies: Map<string, string>, mode: Credentia
     euin ? optional(read("qq/user/" + encodeURIComponent(euin) + "/homepage")) : null,
   ]);
   const member = qqData(memberResponse), identity = objectValue(member.identity);
-  const huge = flag(identity.huge_vip), end = parseBeijingDateTime(identity.huge_vip_end);
+  const now = Date.now();
+  const svip = flag(member.svip), vip = flag(identity.vip), huge = flag(identity.huge_vip);
+  const end = parseBeijingDateTime(identity.huge_vip_end);
   const rawEnd = identity.huge_vip_end;
-  const hugeKnown = huge !== null && ((end === undefined && (rawEnd == null || rawEnd === "" || rawEnd === 0 || rawEnd === "0")) || (end !== undefined && huge === (end > Date.now())));
-  const flags = [flag(member.svip), flag(identity.vip), hugeKnown ? huge : null];
+  const hugeKnown = huge !== null && ((end === undefined && (rawEnd == null || rawEnd === "" || rawEnd === 0 || rawEnd === "0")) || (end !== undefined && huge === (end > now)));
+  const flags = [svip, vip, hugeKnown ? huge : null];
   const isVip = flags.includes(true) ? true : flags.every(value => value === false) ? false : null;
+  const vipExpiresAt = huge === true && end !== undefined && end > now ? end : undefined;
   const home = objectValue(qqData(homepageResponse).base_info);
   let appearance = safeAppearance("qq", undefined, undefined);
   if (euin && decodeQqEuin(home.encrypted_uin) === euin) appearance = safeAppearance("qq", home.name, home.avatar);
@@ -165,7 +168,11 @@ async function checkQq(read: Read, cookies: Map<string, string>, mode: Credentia
       if (appearance.nickname && appearance.avatarUrl) break;
     }
   }
-  return finishProfile(accountId, appearance, isVip, { vipDetails: buildQqVipDetails(member, Date.now()) });
+  return finishProfile(accountId, appearance, isVip, {
+    vipExpiresAt,
+    vipDetails: buildQqVipDetails(member, now),
+    detail: { svip, vip, hugeVip: huge, hugeVipEnd: end ?? null },
+  });
 }
 
 async function checkKg(read: Read, cookies: Map<string, string>, mode: CredentialDiagnosticMode, lite = false): Promise<Result> {
@@ -288,7 +295,13 @@ async function checkWy(read: Read, cookies: Map<string, string>, mode: Credentia
   const expiry = productKeys.map(key => !Object.hasOwn(data,key) ? null : data[key] === null ? 0 : objectValue(data[key]).expireTime);
   const now = typeof data.now === "number" && Number.isFinite(data.now) && data.now >= 1e12 ? data.now : Date.now();
   const isVip = !v2Confirmed ? null : expiry.some(value => typeof value === "number" && Number.isFinite(value) && value > now) ? true : expiry.every(value => typeof value === "number" && Number.isFinite(value) && value >= 0) ? false : null;
-  return finishProfile(id, safeAppearance("wy", profile.nickname, profile.avatarUrl), isVip, { vipDetails: buildWyVipDetails(data, Date.now()) });
+  const validExpiries = expiry.filter((value): value is number => typeof value === "number" && Number.isFinite(value) && value > 0);
+  const maxEnd = validExpiries.length ? Math.max(...validExpiries) : undefined;
+  return finishProfile(id, safeAppearance("wy", profile.nickname, profile.avatarUrl), isVip, {
+    vipExpiresAt: isVip === true ? maxEnd : undefined,
+    vipDetails: buildWyVipDetails(data, Date.now()),
+    detail: { sourceEndpoint: "v2", vipEnd: maxEnd ?? null },
+  });
 }
 
 export async function diagnoseCredential(source: DiagnosticSource, mode: CredentialDiagnosticMode, cookie: string, bootstrap: BootstrapConfig,

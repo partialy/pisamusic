@@ -8,6 +8,8 @@ import { getAppDatabase } from "../database";
 import type { LocalLibraryScanMeta, LocalSongItem, TrackSnapshot } from "../database/appDatabase";
 import { logger } from "../utils/logger";
 import {readMatchedMedia} from "./matchedMediaStore";
+import { localFileKey, localFileSignature, readPlaybackFile } from "./localPlaybackFile";
+import { readLocalSourceKey } from "./localSourceTag";
 
 type LocalSettingRecord = {
   scanDirectory?: string;
@@ -31,6 +33,7 @@ type AudioFileCandidate = {
   extension: string;
   size: number;
   mtimeMs: number;
+  signature?: string;
 };
 
 const LOCAL_SETTING_KEY = "local-setting";
@@ -54,8 +57,16 @@ export function getLocalLibraryScanStatus() {
   return { ...status };
 }
 
-export function listLocalSongs() {
-  return getAppDatabase().listLocalSongs().map((item) => ({ ...item.payload, durationMs: item.duration * 1000 }));
+export async function listLocalSongs() {
+  const tracks = getAppDatabase().listLocalSongs();
+  const songs: (TrackSnapshot & { localFileKey?: string })[] = [];
+  for (let offset = 0; offset < tracks.length; offset += 12) {
+    songs.push(...await Promise.all(tracks.slice(offset, offset + 12).map(async item => {
+      const file = await readPlaybackFile(item.filePath);
+      return { ...item.payload, durationMs: item.duration * 1000, localFileKey: file && localFileKey(file) };
+    })));
+  }
+  return songs;
 }
 
 export async function getLocalSongCover(filePath: string) {
@@ -214,14 +225,15 @@ async function walkDirectory(directory: string, files: AudioFileCandidate[]) {
     if (!AUDIO_EXTENSIONS.has(extension)) continue;
 
     try {
-      const info = await stat(filePath);
+      const info = await stat(filePath, { bigint: true });
       files.push({
         filePath,
         directory,
         fileName: entry.name,
         extension: extension.slice(1),
-        size: info.size,
-        mtimeMs: info.mtimeMs,
+        size: Number(info.size),
+        mtimeMs: Number(info.mtimeMs),
+        signature: localFileSignature(info),
       });
     } catch {
       // 文件扫描期间被移动或删除时跳过，下一次扫描会重新同步。
@@ -231,9 +243,10 @@ async function walkDirectory(directory: string, files: AudioFileCandidate[]) {
 
 function createFingerprint(directories: string[], files: AudioFileCandidate[]) {
   const hash = createHash("sha256");
+  hash.update("pm-info-v2\n");
   hash.update(JSON.stringify(directories));
   files.forEach((file) => {
-    hash.update(`${file.filePath}|${file.size}|${Math.round(file.mtimeMs)}\n`);
+    hash.update(`${file.filePath}|${file.signature || `${file.size}:${file.mtimeMs}`}\n`);
   });
   return hash.digest("hex");
 }
@@ -256,6 +269,7 @@ async function buildLocalSong(file: AudioFileCandidate): Promise<LocalSongItem> 
   let artist = fallback.artist;
   let album = "";
   let duration = 0;
+  let sourceTag: LocalSongItem["sourceTag"];
 
   try {
     const metadata = await parseFile(file.filePath, { duration: true });
@@ -263,6 +277,10 @@ async function buildLocalSong(file: AudioFileCandidate): Promise<LocalSongItem> 
     artist = firstString(metadata.common.artist) || firstString(metadata.common.artists) || artist;
     album = firstString(metadata.common.album);
     duration = metadata.format.duration ? Math.round(metadata.format.duration) : 0;
+    const key = metadata.format.container && metadata.format.codec ? readLocalSourceKey(metadata.native) : undefined;
+    if (key && file.signature && localFileSignature(await stat(file.filePath, { bigint: true })) === file.signature) {
+      sourceTag = { key, fileSignature: file.signature };
+    }
   } catch {
     // 标签读取失败时使用文件名兜底，避免单个坏文件中断整次扫描。
   }
@@ -294,6 +312,7 @@ async function buildLocalSong(file: AudioFileCandidate): Promise<LocalSongItem> 
     size: file.size,
     mtimeMs: file.mtimeMs,
     payload,
+    sourceTag,
     updatedAt: new Date().toISOString(),
   };
 }

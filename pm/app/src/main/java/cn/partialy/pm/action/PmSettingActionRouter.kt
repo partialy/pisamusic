@@ -30,17 +30,25 @@ internal object PmSettingActionRouter {
         ("download" to "download_quality_wy") to Entry("网易云下载音质", "下载设置", destination = DownloadSettingsActivity::class.java, itemId = "download_quality_wy"),
 
         // appearance
+        ("appearance" to "local_mode_priority") to Entry("本地模式优先", "外观设置", destination = AppearanceSettingsActivity::class.java, itemId = "local_mode_priority"),
+        ("appearance" to "screen_orientation") to Entry("屏幕方向", "外观设置", destination = AppearanceSettingsActivity::class.java, itemId = "screen_orientation"),
         ("appearance" to "theme_mode") to Entry("深浅色主题", "外观设置", destination = AppearanceSettingsActivity::class.java, itemId = "theme_mode"),
+        ("appearance" to "bottom_nav_style") to Entry("底部导航栏样式", "外观设置", destination = AppearanceSettingsActivity::class.java, itemId = "bottom_nav_style"),
+        ("appearance" to "landscape_nav_position") to Entry("横屏导航栏位置", "外观设置", destination = AppearanceSettingsActivity::class.java, itemId = "landscape_nav_position"),
+        ("appearance" to "landscape_immersive_fullscreen") to Entry("横屏沉浸式全屏", "外观设置", destination = AppearanceSettingsActivity::class.java, itemId = "landscape_immersive_fullscreen"),
         ("appearance" to "splash_color_scheme") to Entry("启动页配色", "外观设置", destination = AppearanceSettingsActivity::class.java, itemId = "splash_color_scheme"),
         ("appearance" to "header_frosted_glass") to Entry("顶栏磨砂", "外观设置", destination = AppearanceSettingsActivity::class.java, itemId = "header_frosted_glass"),
         ("appearance" to "bottom_nav_frosted_glass") to Entry("底栏效果", "外观设置", destination = AppearanceSettingsActivity::class.java, itemId = "bottom_nav_frosted_glass"),
+        ("appearance" to "bottom_nav_liquid_sensor_highlight") to Entry("液态高光跟随设备方向", "外观设置", destination = AppearanceSettingsActivity::class.java, itemId = "bottom_nav_liquid_sensor_highlight"),
         ("appearance" to "header_edge_feather") to Entry("边缘羽化", "外观设置", destination = AppearanceSettingsActivity::class.java, itemId = "header_edge_feather"),
         ("appearance" to "header_feather_height") to Entry("边缘羽化高度", "外观设置", destination = AppearanceSettingsActivity::class.java, itemId = "header_feather_height"),
 
         // player
+        ("player" to "player_interface_style") to Entry("播放页风格", "播放器设置", destination = PlayerSettingsActivity::class.java, itemId = "player_interface_style"),
         ("player" to "player_appearance") to Entry("播放页外观", "播放器设置", destination = PlayerSettingsActivity::class.java, itemId = "player_appearance"),
         ("player" to "dynamic_background_settings") to Entry("动态背景设置", "播放器设置", destination = PlayerSettingsActivity::class.java, itemId = "dynamic_background_settings"),
         ("player" to "mini_player_backdrop") to Entry("迷你播放器底盘", "播放器设置", destination = PlayerSettingsActivity::class.java, itemId = "mini_player_backdrop"),
+        ("player" to "mini_player_water_tint") to Entry("气泡水色调", "播放器设置", destination = PlayerSettingsActivity::class.java, itemId = "mini_player_water_tint"),
         ("player" to "mini_player_water_advanced") to Entry("气泡水高级设置", "播放器设置", destination = PlayerSettingsActivity::class.java, itemId = "mini_player_water_advanced"),
 
         // lyric

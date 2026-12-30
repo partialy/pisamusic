@@ -37,12 +37,13 @@ object AudioSourceTag {
         when (tag) {
             is AbstractID3v2Tag -> readId3(tag)
             is Id3SupportingTag -> tag.getID3Tag()?.let(::readId3)
-            is Mp4Tag -> tag.getFirst(MP4_KEY).takeIf(String::isNotEmpty)
+            is Mp4Tag -> tag.fields.asSequence().filter { it.id == MP4_KEY }
+                .mapNotNull { (it as? TagTextField)?.content }.uniqueValue()
             else -> tag?.fields?.asSequence()
                 ?.filter { it.id.equals(KEY, ignoreCase = true) }
                 ?.mapNotNull { (it as? TagTextField)?.content }
-                ?.firstOrNull()
-        }?.trim()
+                ?.uniqueValue()
+        }
 
     @JvmStatic
     fun write(tag: Tag, value: String) {
@@ -76,8 +77,14 @@ object AudioSourceTag {
         val key = if (tag is ID3v22Tag) "TXX" else "TXXX"
         return tag.getFields(key).asSequence()
             .mapNotNull { (it as? AbstractID3v2Frame)?.body as? FrameBodyTXXX }
-            .firstOrNull { it.description.equals(KEY, ignoreCase = true) }
-            ?.firstTextValue
+            .filter { it.description.equals(KEY, ignoreCase = true) }
+            .map { it.firstTextValue }.uniqueValue()
+    }
+
+    private fun Sequence<String>.uniqueValue(): String? {
+        val values = map(String::trim).filter(String::isNotEmpty).distinct().take(2).toList()
+        require(values.size <= 1) { "来源字段存在冲突" }
+        return values.firstOrNull()
     }
 
     private fun writeId3(tag: AbstractID3v2Tag, value: String) {

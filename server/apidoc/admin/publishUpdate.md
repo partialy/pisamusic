@@ -1,6 +1,6 @@
-# 发布新版本 (Android / PC)
+# 发布新版本
 
-发布 Android 或 PC 桌面端新版本。发布后会自动更新系统当前发布配置，写入发布历史记录，若指定了七牛安装包 ID 则自动关联并更新文件引用。
+发布 Android、Windows、iOS 或 Mac 新版本。服务端更新对应平台的当前发布配置并写入历史记录，指定安装包 ID 时更新文件引用。iOS 支持 IPA 或下载链接，Mac 支持 DMG、PKG、ZIP 或下载链接，开放下载后官网自动启用入口。
 
 - **请求方法**：`POST`
 - **请求路径**：`/api/admin/publish-update`
@@ -21,7 +21,7 @@
 
 | 字段名 | 类型 | 必填 | 说明与限制 |
 | :--- | :--- | :--- | :--- |
-| `platform` | `string` | 是 | 平台：`android` 或 `desktop` |
+| `platform` | `string` | 是 | 平台：`android`、`desktop`、`ios`、`mac`。 |
 | `latestVersion` | `string` | 是 | 版本号（如 "2.2.0"） |
 | `updateTime` | `string` | 是 | 发布时间（如 "2026-08-27"） |
 | `forceUpdate` | `boolean` | 否 | 是否强制更新 |

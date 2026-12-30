@@ -13,6 +13,7 @@ import cn.partialy.pm.logging.LogCategory
 import cn.partialy.pm.logging.PmLoggerRuntime
 import cn.partialy.pm.model.DownloadQualityChoice
 import cn.partialy.pm.model.SongInfo
+import cn.partialy.pm.model.SongType
 import cn.partialy.pm.player.diagnostic.PlaybackControlSource
 import cn.partialy.pm.player.cache.PlaybackMediaCache
 import cn.partialy.pm.player.source.ActivePlaybackSourceState
@@ -82,6 +83,7 @@ class MusicController @Inject constructor(
     playbackSourceResolver: PlaybackSourceResolver,
     private val playbackSourceStateStore: PlaybackSourceStateStore,
     localMediaCovers: cn.partialy.pm.localmedia.LocalMediaCoverRepository,
+    private val offlineSongs: cn.partialy.pm.localmedia.OfflineSongIndex,
 ) {
     private val factory = MediaItemFactory(
         context = context,
@@ -89,6 +91,7 @@ class MusicController @Inject constructor(
         playUrlGetter = playUrlGetter,
         playbackSourceResolver = playbackSourceResolver,
         playbackSourceStateStore = playbackSourceStateStore,
+        offlineSongs = offlineSongs,
     )
     private val playlistManager = PlaylistManager(factory)
     private val engine: PlayerEngine
@@ -106,6 +109,9 @@ class MusicController @Inject constructor(
     private var playJob: Job? = null
     private var replacementGeneration = 0L
     private var replacementPending = false
+
+    val currentLocalPlaybackReference: String?
+        get() = engine.currentOfflineFileReference ?: currentSong.value?.takeIf { it.type == SongType.LOCAL }?.id
     private var roomActive = false
     private val historyRepository = QueueHistoryRepository(context)
     private val historyRestoreGate = LatestRequestGate()
@@ -233,6 +239,7 @@ class MusicController @Inject constructor(
 
     /** App 启动或回到前台时立即恢复队列、拉起媒体服务并复位暂停通知的手划抑制。 */
     fun onAppForeground(isColdLaunch: Boolean = false) {
+        if (!isColdLaunch) offlineSongs.refreshAvailability()
         engine.restoreIfPossible()
         serviceCoordinator.ensureStarted(if (isColdLaunch) "app_startup" else "app_foreground")
         serviceCoordinator.notifyAppForeground()

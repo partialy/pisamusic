@@ -86,6 +86,15 @@ class MiniPlayerSparklingWaterView @JvmOverloads constructor(
     private var nextRippleSlot = 0
 
     private var config = MiniPlayerAppearanceConfig()
+
+    /** 设置预览等无实时磨砂背景的场景下绘制柔和实底渐变。 */
+    var drawSolidFallbackBackground: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            lastShaderPrimary = 0
+            invalidate()
+        }
     private var isPlaying = false
     private var isBuffering = false
     private var playWhenReady = false
@@ -361,8 +370,8 @@ class MiniPlayerSparklingWaterView @JvmOverloads constructor(
         val dark = isNightTheme()
         val reduceMotion = !ValueAnimator.areAnimatorsEnabled()
 
-        // 0. 气泡水纯底模式：绘制极淡液体渐变底色
-        if (config.backdropMode == MiniPlayerBackdropMode.WATER_SOLID) {
+        // 0. 实底渐变背景（用于设置预览等无实时磨砂背景的场景）
+        if (drawSolidFallbackBackground) {
             canvas.drawRect(0f, 0f, w, h, solidBgPaint)
         }
 
@@ -852,8 +861,8 @@ class MiniPlayerSparklingWaterView @JvmOverloads constructor(
         lastShaderGlow = p.glow
 
         val h = height.toFloat()
-        // 实底纯水模式背景渐变
-        if (config.backdropMode == MiniPlayerBackdropMode.WATER_SOLID) {
+        // 实底渐变背景（用于设置预览等无实时磨砂背景的场景）
+        if (drawSolidFallbackBackground) {
             val topBg = if (dark) {
                 ColorUtils.blendARGB(0xFF161F2C.toInt(), p.primary, 0.08f)
             } else {

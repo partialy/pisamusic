@@ -11,7 +11,7 @@
           @click="switchMineTab(item.key)"
         >
           {{ item.label }}
-          <span>{{ item.meta }}</span>
+          <span v-if="item.meta !== undefined">{{ item.meta }}</span>
         </button>
       </div>
     </div>
@@ -34,7 +34,6 @@
         <MineDownloadPanel
           v-else-if="activeTab === 'download'"
           @scroll="handleScrollableContentScroll"
-          @scroll-to-top="handleScrollableContentTop"
           @wheel="handleScrollableContentWheel"
           @expand-header="expandHeader"
         />
@@ -85,7 +84,7 @@ const tabTransitionName = computed(
   () => getPageTransitionMeta(themeStore.pageTransition).transitionName || undefined,
 );
 const { accounts } = useCookieAccountStatus();
-const { mergedLocalSongs, downloadedSongs } = useLocalDownloadLibrary();
+const { mergedLocalSongs } = useLocalDownloadLibrary();
 
 const {
   isHeaderCollapsed,
@@ -107,14 +106,14 @@ function resolveMineTab(raw: unknown): MineTab {
 const activeTab = ref<MineTab>(resolveMineTab(route.query.tab));
 
 const tabs = computed(() => {
-  const list: { key: MineTab; label: string; meta: string | number }[] = [
+  const list: { key: MineTab; label: string; meta?: string | number }[] = [
     { key: "local", label: "本地歌曲", meta: mergedLocalSongs.value.length },
     {
       key: "playlist",
       label: "歌单",
       meta: store.initialized ? store.playlists.length : store.playlists.length || "待加载",
     },
-    { key: "download", label: "下载", meta: downloadedSongs.value.length },
+    { key: "download", label: "下载管理" },
   ];
   if ((accounts.kg.loggedIn || accounts.wy.loggedIn)) {
     list.push({

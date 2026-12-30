@@ -340,6 +340,7 @@ suspend fun showDownloadQualityConfirmDialog(
     options: List<DownloadQualityOption>,
     selectedQualityKey: String? = null,
     song: SongInfo? = null,
+    localQualityLabel: String? = null,
 ): DownloadQualityOption? {
     if (options.isEmpty()) return null
     return suspendCancellableCoroutine { cont ->
@@ -350,6 +351,10 @@ suspend fun showDownloadQualityConfirmDialog(
             song = song,
             fallbackTitle = context.getString(R.string.download_current_song),
             fallbackSubtitle = songSubtitle,
+            subtitle = localQualityLabel?.let { label ->
+                listOfNotNull(song?.artist?.takeIf(String::isNotBlank), context.getString(R.string.download_quality_local_format, label))
+                    .joinToString(" · ")
+            },
         )
 
         val initialIndex = options.indexOfFirst {
@@ -365,6 +370,7 @@ suspend fun showDownloadQualityConfirmDialog(
         )
 
         var confirmed = false
+        binding.downloadQualityConfirmButton.isEnabled = options.any { it.enabled }
         binding.downloadQualityCancelButton.setOnClickListener {
             dialog.dismiss()
         }

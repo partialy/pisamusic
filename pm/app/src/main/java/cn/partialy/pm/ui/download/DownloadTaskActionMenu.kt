@@ -50,6 +50,7 @@ object DownloadTaskActionMenu {
         onRetry: () -> Unit,
         onCleanup: (() -> Unit)? = null,
         onDismiss: (() -> Unit)? = null,
+        allowOnlineRetry: Boolean = !cn.partialy.pm.network.config.MusicSourceRuntime.isLocalMode(),
     ): PmAnchoredPopupHandle {
         val context = anchor.context
         val items = buildTaskMenuItems(
@@ -62,6 +63,7 @@ object DownloadTaskActionMenu {
             onDelete = onDelete,
             onRetry = onRetry,
             onCleanup = onCleanup,
+            allowOnlineRetry = allowOnlineRetry,
         )
         return PmAnchoredMenu.show(
             anchor = anchor,
@@ -86,6 +88,7 @@ object DownloadTaskActionMenu {
         onDelete: () -> Unit,
         onRetry: () -> Unit,
         onCleanup: (() -> Unit)? = null,
+        allowOnlineRetry: Boolean = !cn.partialy.pm.network.config.MusicSourceRuntime.isLocalMode(),
     ): List<PmAnchoredMenuItem> {
         val items = mutableListOf<PmAnchoredMenuItem>()
         if (task.status == DownloadTaskStatus.COMPLETED && file.readable) {
@@ -111,11 +114,13 @@ object DownloadTaskActionMenu {
                 )
             }
         } else if (task.status != DownloadTaskStatus.COMPLETED || file.availability == DownloadArtifactAvailability.MISSING) {
-            items += PmAnchoredMenuItem(
-                title = context.getString(R.string.download_details_retry),
-                iconRes = R.drawable.ic_download_24,
-                onClick = onRetry,
-            )
+            if (allowOnlineRetry) {
+                items += PmAnchoredMenuItem(
+                    title = context.getString(R.string.download_details_retry),
+                    iconRes = R.drawable.ic_download_24,
+                    onClick = onRetry,
+                )
+            }
             if (task.status == DownloadTaskStatus.FAILED && file.readable && canRepairArtifact(task)) {
                 items += PmAnchoredMenuItem(
                     title = context.getString(R.string.download_management_repair_action),

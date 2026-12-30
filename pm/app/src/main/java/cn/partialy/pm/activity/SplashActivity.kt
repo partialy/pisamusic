@@ -45,7 +45,7 @@ import javax.inject.Inject
 
 /**
  * 原生启动页：焕新 Lottie 品牌区 + 三层椭圆柔光背景，状态栏隐藏。
- * 结合 SWR 服务发现缓存优先，在单次 `POST /api/config/startup` 内完成必须配置拉取与启动上下文聚合：
+ * 结合 SWR 服务发现缓存优先，在单次 `POST /api/config/v2/startup` 内完成必须配置拉取与启动上下文聚合：
  * - 若返回 `-233` 或设备封禁 `locked`，立即跳转全屏 [ServiceInterceptActivity]；
  * - 否则立即进入 [MainActivity]，由 [MainStartupCoordinator] 消费内存快照零等待按需弹窗。
  */
@@ -76,7 +76,12 @@ class SplashActivity : AppCompatActivity() {
 
         setupRefreshedSplash()
 
-        tryBootstrap()
+        val isReconnect = intent.getBooleanExtra(EXTRA_RECONNECT, false)
+        if (!isReconnect && SettingsPrefs.isLocalModePriorityEnabled(this)) {
+            enterLocalModeImmediately(localModeReason = null, skipMinDisplay = true)
+        } else {
+            tryBootstrap()
+        }
 
         onBackPressedDispatcher.addCallback(
             this,
@@ -244,7 +249,7 @@ class SplashActivity : AppCompatActivity() {
     }
 
     private fun enterLocalModeImmediately(
-        localModeReason: String,
+        localModeReason: String?,
         skipMinDisplay: Boolean = false,
     ) {
         if (hasNavigated) return
@@ -254,7 +259,40 @@ class SplashActivity : AppCompatActivity() {
         configManager.enterLocalMode()
         bootstrapJob?.cancel()
         if (!isFinishing && !isDestroyed) {
-            startMainActivity(localModeReason, skipMinDisplay = skipMinDisplay)
+            startLocalMainActivity(localModeReason, skipMinDisplay = skipMinDisplay)
+        }
+    }
+
+    private fun startLocalMainActivity(
+        localModeReason: String?,
+        skipMinDisplay: Boolean = false,
+    ) {
+        if (openingMain) return
+        openingMain = true
+        lifecycleScope.launch {
+            try {
+                loveManager.awaitPreloaded()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                openingMain = false
+                hasNavigated = false
+                showErrorDialog(e.message ?: "收藏数据读取失败")
+                return@launch
+            }
+            if (!skipMinDisplay && ValueAnimator.areAnimatorsEnabled()) {
+                val elapsedMs = SystemClock.elapsedRealtime() - refreshedShownAtElapsedMs
+                val remainingMs = REFRESHED_MIN_DISPLAY_MS - elapsedMs
+                if (remainingMs > 0L) {
+                    delay(remainingMs)
+                }
+            }
+            LocalMainActivity.start(
+                context = this@SplashActivity,
+                localModeReason = localModeReason,
+            )
+            pendingScanLink = null
+            finish()
         }
     }
 

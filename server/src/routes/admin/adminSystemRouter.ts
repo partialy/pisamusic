@@ -1,4 +1,5 @@
 import { Router, type Request } from "express";
+import { RELEASE_PLATFORMS } from "../../config/releasePlatforms";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import {
@@ -322,17 +323,13 @@ function normalizeReleaseInput(
 function normalizeReleases(input: unknown): { ok: true; value: Partial<ReleaseConfig> } | { ok: false; msg: string } {
   if (!isRecord(input)) return { ok: false, msg: "releases 必须是对象" };
   const releases: Partial<ReleaseConfig> = {};
-  if ("android" in input) {
-    const android = normalizeReleaseInput(input.android, "android");
-    if (!android.ok) return android;
-    releases.android = android.value;
+  for (const platform of RELEASE_PLATFORMS) {
+    if (!(platform in input)) continue;
+    const release = normalizeReleaseInput(input[platform], platform);
+    if (!release.ok) return release;
+    releases[platform] = release.value;
   }
-  if ("desktop" in input) {
-    const desktop = normalizeReleaseInput(input.desktop, "desktop");
-    if (!desktop.ok) return desktop;
-    releases.desktop = desktop.value;
-  }
-  if (!releases.android && !releases.desktop) return { ok: false, msg: "releases 至少需要包含 android 或 desktop" };
+  if (Object.keys(releases).length === 0) return { ok: false, msg: "releases 至少需要包含一个发布平台" };
   return { ok: true, value: releases };
 }
 

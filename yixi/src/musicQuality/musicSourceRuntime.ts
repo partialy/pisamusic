@@ -434,21 +434,24 @@ export function getKgLiteServiceBaseUrl(
   return normalizeMusicServiceBaseUrl(raw);
 }
 
-/** 剥离下发给 Renderer 的 kg-lite 真实上游地址，由 Main 先行校验可用性。 */
-export function sanitizeBootstrapForRenderer<T extends BootstrapConfigLike>(bootstrap: T): T {
-  const kgLite = bootstrap?.musicSources?.sources?.["kg-lite"];
-  if (!kgLite || !bootstrap.musicSources?.sources) return bootstrap;
+/** Renderer 只接收展示和能力判定所需的配置。 */
+export function sanitizeBootstrapForRenderer<T extends BootstrapConfigLike & { gatewaySign?: unknown }>(
+  bootstrap: T,
+): Omit<T, "gatewaySign"> {
+  const { gatewaySign: _gatewaySign, ...rendererBootstrap } = bootstrap;
+  const kgLite = rendererBootstrap.musicSources?.sources?.["kg-lite"];
+  if (!kgLite || !rendererBootstrap.musicSources?.sources) return rendererBootstrap;
   const validUrl = normalizeMusicServiceBaseUrl(kgLite.serviceBaseUrl);
   const endpointConfigured = typeof kgLite.endpointConfigured === "boolean"
     ? kgLite.endpointConfigured
     : Boolean(validUrl);
   const { serviceBaseUrl: _stripped, ...rest } = kgLite;
   return {
-    ...bootstrap,
+    ...rendererBootstrap,
     musicSources: {
-      ...bootstrap.musicSources,
+      ...rendererBootstrap.musicSources,
       sources: {
-        ...bootstrap.musicSources.sources,
+        ...rendererBootstrap.musicSources.sources,
         "kg-lite": {
           ...rest,
           enabled: Boolean(kgLite.enabled),

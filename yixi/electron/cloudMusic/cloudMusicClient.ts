@@ -4,6 +4,7 @@ import { storageHttpsAddress, uploadStorageObject } from "../system/uploadStorag
 import { getCachedBootstrapSync, requestSystem, resolveSystemAssetUrl, unwrapResponse } from "../system/systemClient";
 import { canMusicSource } from "../../src/musicQuality/musicSourceRuntime";
 import { requestMusicProxy } from "../music/playbackLinkClient";
+import { publicRequestCache } from "../requestCache/cacheManager";
 import type {
   CloudMusicAssetReserveRequest,
   CloudMusicAssetUploadTicket,
@@ -26,22 +27,32 @@ export async function searchCloudMusic(input: {
   offset?: number;
   limit?: number;
 }): Promise<CloudMusicSearchResult> {
-  const params = new URLSearchParams();
-  if (input.keyword && input.keyword.trim()) {
-    params.set("keyword", input.keyword.trim());
-  }
-  if (typeof input.offset === "number" && input.offset >= 0) {
-    params.set("offset", String(input.offset));
-  }
+  const keyword = input.keyword?.trim() ?? "";
+  const offset = typeof input.offset === "number" && input.offset >= 0 ? input.offset : 0;
   const limit = typeof input.limit === "number" ? Math.min(100, Math.max(1, input.limit)) : 20;
-  params.set("limit", String(limit));
 
-  const query = params.toString();
-  const path = query ? `/api/cloud-music/v2/search?${query}` : "/api/cloud-music/v2/search";
-  const response = await requestSystem<CloudMusicSearchResult>(path);
-  const result = unwrapResponse(response);
-
-  return parseCloudMusicPage(result, normalizeCloudTrackCover);
+  return publicRequestCache.load<CloudMusicSearchResult>(
+    "cloudSearch",
+    "cloud|system",
+    [keyword, offset, limit],
+    (res) => Array.isArray(res?.list) && res.list.length > 0,
+    async () => {
+      const params = new URLSearchParams();
+      if (keyword) params.set("keyword", keyword);
+      params.set("offset", String(offset));
+      params.set("limit", String(limit));
+      const query = params.toString();
+      const path = query ? `/api/cloud-music/v2/search?${query}` : "/api/cloud-music/v2/search";
+      const response = await requestSystem<CloudMusicSearchResult>(path);
+      const result = unwrapResponse(response);
+      return parseCloudMusicPage(result, normalizeCloudTrackCover);
+    },
+    (res) => res,
+    true,
+    false,
+    (res) => Array.isArray(res?.list) && res.list.length === 0 && res.total === 0,
+    "cloud",
+  );
 }
 
 export async function getCloudMusicTrackDetail(uuid: string): Promise<CloudMusicTrackDto> {
@@ -49,9 +60,24 @@ export async function getCloudMusicTrackDetail(uuid: string): Promise<CloudMusic
   if (!cleanUuid) {
     throw new Error("曲目 UUID 不能为空");
   }
-  const response = await requestSystem<CloudMusicTrackDto>(`/api/cloud-music/tracks/${encodeURIComponent(cleanUuid)}`);
-  const track = unwrapResponse(response);
-  return normalizeCloudTrackCover(track);
+  return publicRequestCache.load<CloudMusicTrackDto>(
+    "cloudTrack",
+    "cloud|system",
+    [cleanUuid],
+    (track) => Boolean(track?.uuid),
+    async () => {
+      const response = await requestSystem<CloudMusicTrackDto>(
+        `/api/cloud-music/tracks/${encodeURIComponent(cleanUuid)}`,
+      );
+      const track = unwrapResponse(response);
+      return normalizeCloudTrackCover(track);
+    },
+    (track) => track,
+    true,
+    false,
+    () => false,
+    "cloud",
+  );
 }
 
 export async function getCloudMusicPlayUrl(uuid: string): Promise<CloudMusicResourceUrl> {

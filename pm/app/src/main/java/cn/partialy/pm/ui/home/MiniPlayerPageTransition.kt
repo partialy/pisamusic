@@ -236,7 +236,10 @@ internal class MiniPlayerPageTransition(
                 card.translationY = restingY + bottomDelta
                 card.alpha = 1f
                 card.visibility = View.VISIBLE
-                cardGlassView?.samplingTranslationYOffset = card.translationY - restingY
+                cardGlassView?.let { glass ->
+                    glass.samplingTranslationYOffset = card.translationY - restingY
+                    glass.notifyBackdropChanged()
+                }
             }
             activeCompanions.forEach { companion ->
                 companion.view.translationY = when (companion.direction) {
@@ -245,14 +248,23 @@ internal class MiniPlayerPageTransition(
                 }
                 companion.view.alpha = 1f
                 companion.view.visibility = View.VISIBLE
-                (companion.view as? PmFloatingBottomNavView)?.setSamplingTranslationYOffset(
-                    companion.view.translationY - companion.restingY,
-                )
+                (companion.view as? PmFeatheredGlassView)?.notifyBackdropChanged()
+                (companion.view as? PmFloatingBottomNavView)?.let { floating ->
+                    floating.setSamplingTranslationYOffset(
+                        if (floating.usesLiveMotionBackdrop()) {
+                            0f
+                        } else {
+                            companion.view.translationY - companion.restingY
+                        },
+                    )
+                    floating.notifyBackdropChanged()
+                }
             }
             animateGroup(
                 cardTargetY = restingY,
                 companionTargetY = { it.restingY },
                 targetAlpha = 1f,
+                liveMotionBackdrop = true,
                 timeMs = 500L,
                 curve = if (bounceOnEnter) enterBounceCurve else enterSmoothCurve,
                 onEnd = ::reset,
@@ -277,7 +289,8 @@ internal class MiniPlayerPageTransition(
                     CompanionTarget.Direction.UP -> companion.restingY - topDelta
                 }
             },
-            targetAlpha = 0f,
+            targetAlpha = 1f,
+            liveMotionBackdrop = false,
             timeMs = 170L,
             curve = exitCurve,
         ) {
@@ -335,7 +348,8 @@ internal class MiniPlayerPageTransition(
                 maxHeight = maxOf(maxHeight, companion.view.height)
             }
         }
-        return (decorBottom - minTop).coerceAtLeast(maxHeight.toFloat()) + card.elevation
+        return (decorBottom - minTop).coerceAtLeast(maxHeight.toFloat()) +
+            maxOf(card.elevation * 3f, 24f * activity.resources.displayMetrics.density)
     }
 
     private fun topOffscreenDelta(): Float {
@@ -354,13 +368,15 @@ internal class MiniPlayerPageTransition(
             maxBottom = maxOf(maxBottom, restingTop + companion.view.height)
             maxHeight = maxOf(maxHeight, companion.view.height)
         }
-        return (maxBottom - decorTop).coerceAtLeast(maxHeight.toFloat())
+        return (maxBottom - decorTop).coerceAtLeast(maxHeight.toFloat()) +
+            24f * activity.resources.displayMetrics.density
     }
 
     private fun animateGroup(
         cardTargetY: Float,
         companionTargetY: (TrackedCompanion) -> Float,
         targetAlpha: Float,
+        liveMotionBackdrop: Boolean,
         timeMs: Long,
         curve: PathInterpolator,
         onEnd: () -> Unit,
@@ -388,9 +404,18 @@ internal class MiniPlayerPageTransition(
                     companion.view.translationY = fromY + (toY - fromY) * fraction
                     val startAlpha = companionAlphas[index]
                     companion.view.alpha = startAlpha + (targetAlpha - startAlpha) * clamped
-                    (companion.view as? PmFloatingBottomNavView)?.setSamplingTranslationYOffset(
-                        companion.view.translationY - companion.restingY,
-                    )
+                    (companion.view as? PmFloatingBottomNavView)?.let { floating ->
+                        if (liveMotionBackdrop && floating.usesLiveMotionBackdrop()) {
+                            floating.setSamplingTranslationYOffset(0f)
+                            if (companion.view.alpha > 0.01f) {
+                                floating.notifyBackdropChanged()
+                            }
+                        } else {
+                            floating.setSamplingTranslationYOffset(
+                                companion.view.translationY - companion.restingY,
+                            )
+                        }
+                    }
                 }
             }
             doOnEnd {

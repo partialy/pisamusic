@@ -97,6 +97,34 @@ interface KgApiService {
     @GET("top/song")
     suspend fun getNewSongs(): BaseResponse<List<NewSongInfo>>
 
+    /** 排行榜目录列表，withsong=1 返回前三首预览。 */
+    @GET("rank/list")
+    suspend fun getRankList(@Query("withsong") withSong: Int = 1): com.google.gson.JsonObject
+
+    /** 单个榜单曲目分页，rankid 与 rank_cid 需成对使用。 */
+    @GET("rank/audio")
+    suspend fun getRankAudio(
+        @Query("rankid") rankId: String,
+        @Query("rank_cid") rankCid: Long? = null,
+        @Query("page") page: Int = 1,
+        @Query("pagesize") pageSize: Int = 30,
+    ): com.google.gson.JsonObject
+
+    /** 榜单往期期数列表。 */
+    @GET("rank/vol")
+    suspend fun getRankVol(
+        @Query("rankid") rankId: String,
+        @Query("rank_cid") rankCid: Long? = null,
+    ): com.google.gson.JsonObject
+
+    /** 新歌速递按语种 Tab 分页（all/chinese/eu/korea/japan）。 */
+    @GET("top/song")
+    suspend fun getTopSongsByTab(
+        @Query("tab") tab: String = "all",
+        @Query("page") page: Int = 1,
+        @Query("pagesize") pageSize: Int = 30,
+    ): com.google.gson.JsonObject
+
     @GET("search/suggest")
     suspend fun getLinkKeyword(
         @Query("keywords") keywords: String

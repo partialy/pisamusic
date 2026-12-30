@@ -14,6 +14,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
+import cn.partialy.pm.activity.LocalPlaylistManagementActivity
 import cn.partialy.pm.activity.PlaylistManagementActivity
 import cn.partialy.pm.databinding.FragmentMineRefreshedPlaylistPageBinding
 import cn.partialy.pm.model.CollectedPlaylist
@@ -95,7 +96,14 @@ class MineRefreshedPlaylistPageFragment : Fragment() {
                 )
             },
             onLongClick = if (local) {
-                null
+                { playlist ->
+                    if (longPressGuard.acquire()) {
+                        LocalPlaylistManagementActivity.start(
+                            requireActivity(),
+                            playlist.id,
+                        )
+                    }
+                }
             } else {
                 { playlist ->
                     if (longPressGuard.acquire()) {

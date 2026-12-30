@@ -49,6 +49,7 @@ class App : Application(), coil.ImageLoaderFactory {
     @Inject lateinit var legacyLogMigrator: LegacyLogMigrator
     @Inject lateinit var logRetentionManager: LogRetentionManager
     @Inject lateinit var logUploadRepository: LogUploadRepository
+    @Inject lateinit var requestCacheManager: cn.partialy.pm.network.cache.RequestCacheManager
     @Inject lateinit var kgRepository: KgRepository
     @Inject lateinit var localMediaMatchScheduler: cn.partialy.pm.localmedia.LocalMediaMatchScheduler
     @Inject lateinit var localMediaMaintenance: cn.partialy.pm.localmedia.LocalMediaMaintenance
@@ -66,6 +67,7 @@ class App : Application(), coil.ImageLoaderFactory {
         if (android.os.Process.isIsolated()) return
         super.onCreate()
         cn.partialy.pm.ui.adaptive.PmActivityEmbedding.initialize(this)
+        cn.partialy.pm.ui.adaptive.PmScreenOrientationController.install(this)
         TagOptionSingleton.getInstance().isAndroid = true
         MusicSourceRuntime.bind(configManager::getRuntimeBootstrapState, configManager::isLocalMode)
         serviceDiscoveryManager.prepareCachedOriginSync()
@@ -125,6 +127,11 @@ class App : Application(), coil.ImageLoaderFactory {
         bindLoggingPolicyRuntime()
         legacyLogMigrator.startAsync()
         logRetentionManager.scheduleMaintenance()
+        cn.partialy.pm.network.cache.RequestCacheMaintenanceScheduler.onAppStartup(
+            this,
+            requestCacheManager,
+            appScope,
+        )
         DownloadManager.getInstance(applicationContext)
         appScope.launch { kgRepository.fetchDfidOnStartup() }
         appScope.launch {
@@ -167,6 +174,12 @@ class App : Application(), coil.ImageLoaderFactory {
                     appLaunchBroadcastRequested = true
                     musicController.onAppForeground(isColdLaunch = coldLaunch)
                     songRecognitionFloatingOverlayController.onAppForegroundChanged(true)
+                    if (!coldLaunch) {
+                        cn.partialy.pm.network.cache.RequestCacheMaintenanceScheduler.onAppForeground(
+                            requestCacheManager,
+                            appScope,
+                        )
+                    }
                 }
             }
 
@@ -174,6 +187,10 @@ class App : Application(), coil.ImageLoaderFactory {
                 startedActivityCount = (startedActivityCount - 1).coerceAtLeast(0)
                 if (startedActivityCount == 0) {
                     songRecognitionFloatingOverlayController.onAppForegroundChanged(false)
+                    cn.partialy.pm.network.cache.RequestCacheMaintenanceScheduler.onAppBackground(
+                        requestCacheManager,
+                        appScope,
+                    )
                 }
             }
 
@@ -205,6 +222,10 @@ class App : Application(), coil.ImageLoaderFactory {
                 val loggedIn = AccountSessionStore.read(this@App).loggedIn
                 logUploadRepository.syncAutoUploadWindow(loggedIn && policy.isAutoUploadEffective())
                 LogUploadScheduler.syncWithPolicy(this@App, policy, loggedIn)
+                cn.partialy.pm.network.cache.RequestCacheMaintenanceScheduler.schedulePeriodic(
+                    this@App,
+                    requestCacheManager.currentCleanupIntervalMinutes(),
+                )
             }
         }
     }

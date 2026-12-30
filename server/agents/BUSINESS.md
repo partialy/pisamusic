@@ -4,6 +4,8 @@
 
 ## 文件管理、版本发布与云盘资产
 
+- Android、Windows、iOS 与 Mac 分别管理当前发布、安装包和版本历史。空版本或关闭下载的平台显示即将开放。`desktop` 保留为 Windows 更新链路的协议键。SQLite V56 扩展官网下载统计的平台约束，保留旧记录。[发布接口](../apidoc/config/getReleases.md)
+
 - 对象存储由 `services/storage/` 统一处理，Admin 在运行策略独立配置大文件和小文件，默认为七牛。用途决定可见性。安装包和图片及歌词走公开桶，云盘音频走私有桶。共享桶的写入、读取和回收均校验 `pisamusic/` 前缀。历史对象从 `file_records` 读取已登记的供应商和桶。R2 预签名与分片签发使用服务端配置的 S3 地址，公开读取使用公开域名。
 - Schema v25 新增 `storage_upload_sessions` 和 `cloud_music_deletions`，按所有者与业务用途保存供应商、key 和分片账本。确认实际上传大小后再登记引用。过期回收走维护门禁，保留物理删除失败项。客户端兼容与部署见[对象存储接口](../apidoc/storage/overview.md)。
 - 歌词字体 R2 单次直传使用签名 SHA-256 请求头、禁止覆盖。保存核对 R2 摘要、大小和 MIME，按相同 ETag 读取文件头后登记原私有对象。Schema V53 保存回执与字体和文件引用同事务提交。七牛路径沿用原转存。见[歌词字体接口](../apidoc/lyricFonts/index.md)。

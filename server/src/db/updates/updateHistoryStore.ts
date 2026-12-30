@@ -2,6 +2,7 @@ import type { DbTransaction } from "../core/types";
 import type { StorageProvider } from "../../services/storage/types";
 import { invalidateAppConfigCache } from "../../services/appConfigCache";
 import { getAppDb } from "../appDb";
+import { isReleasePlatform } from "../../config/releasePlatforms";
 import {
   DESKTOP_UPDATE_PLATFORM,
   addFileReference,
@@ -31,7 +32,7 @@ import {
   normalizeButtonText,
   normalizeHexColor,
   replaceCurrentUpdate,
-  replaceReleases,
+  replaceRelease,
   type AppUpdate,
   type ReleaseInfo,
   type ReleasePlatform,
@@ -303,7 +304,6 @@ export async function publishUpdate(
   releaseFileId?: string | null,
 ): Promise<UpdateHistoryItem> {
   const db = getAppDb();
-  const current = await readAppConfig();
   const initialRelease = normalizeRelease(platform, update, platform === "android" ? update : undefined);
   const releaseFile = releaseFileId
     ? await readReleaseFileById(releaseFileId)
@@ -345,10 +345,7 @@ export async function publishUpdate(
     if (platform === "android") {
       await replaceCurrentUpdate(tx, appUpdateFromRelease(release));
     }
-    await replaceReleases(tx, {
-      android: platform === "android" ? release : current.releases.android,
-      desktop: platform === "desktop" ? release : current.releases.desktop,
-    });
+    await replaceRelease(tx, platform, release);
     await insertUpdateHistory(tx, item);
     await removeFileReferences(tx, (ref) => ref.type === "current-release" && ref.platform === platform);
     if (releaseFile) {
@@ -456,10 +453,7 @@ export async function updatePublishedUpdate(
       if (platform === "android") {
         await replaceCurrentUpdate(tx, appUpdateFromRelease(currentRelease));
       }
-      await replaceReleases(tx, {
-        android: platform === "android" ? currentRelease : current.releases.android,
-        desktop: platform === "desktop" ? currentRelease : current.releases.desktop,
-      });
+      await replaceRelease(tx, platform, currentRelease);
       await removeFileReferences(tx, (ref) => ref.type === "current-release" && ref.platform === platform);
       if (releaseFile) {
         await addFileReference(tx, releaseFile.id, {
@@ -653,7 +647,7 @@ export async function readUpdateHistory(db: DbTransaction = getAppDb()): Promise
   }>;
 
   return rows.map((row) => {
-    const platform: ReleasePlatform = row.platform === "desktop" ? "desktop" : "android";
+    const platform: ReleasePlatform = isReleasePlatform(row.platform) ? row.platform : "android";
     const releaseFile: ReleaseFileInfo | null =
       row.file_id && row.provider && row.bucket && row.object_key && row.file_name && row.mime_type
         ? releaseFileFromRecord(

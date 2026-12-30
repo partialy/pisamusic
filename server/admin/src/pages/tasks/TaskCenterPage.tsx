@@ -29,6 +29,7 @@ import { useCloudMusicUploadQueue } from "../../state/CloudMusicUploadQueueConte
 import { useReleasePublishQueue } from "../../state/ReleasePublishQueueContext";
 import type { CloudMusicUploadTaskPhase } from "../../types/cloudMusic";
 import type { ReleasePublishTaskPhase } from "../../state/ReleasePublishQueueContext";
+import { RELEASE_PLATFORM_LABELS } from "../../utils/releaseFormHelpers";
 import FileMigrationTasksPanel from "./FileMigrationTasksPanel";
 
 const { Text } = Typography;
@@ -146,7 +147,7 @@ export default function TaskCenterPage() {
     }));
 
     const mappedRelease: UnifiedTaskRow[] = releaseTasks.map((task) => {
-      const platformLabel = task.draft.platform === "desktop" ? "PC 版" : "Android";
+      const platformLabel = RELEASE_PLATFORM_LABELS[task.draft.platform];
       const modeLabel = task.mode === "create" ? "新版本发布" : "编辑版本更新";
       return {
         rowKey: `release:${task.id}`,

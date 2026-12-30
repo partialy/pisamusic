@@ -64,8 +64,10 @@ internal class ClassicCdArtworkLoader(
         cache.get(key)?.let { return it }
 
         val candidates: List<Any> = if (song.type == SongType.LOCAL && song.embeddedCoverArt == null) {
-            val bytes = withContext(Dispatchers.IO) { localMediaCovers.read(song) }
-            if (bytes != null && bytes.isNotEmpty()) listOf(bytes) else emptyList()
+            buildList {
+                if (song.id.isNotBlank()) add(SongCoverUrl.buildLocalCoverUrl(song.id, localVersion))
+                SongCoverUrl.getRawRemoteCover(song.coverUrl).takeIf { it.isNotBlank() }?.let(::add)
+            }
         } else {
             SongCoverUrl.getPlayerCoverCandidates(song)
         }

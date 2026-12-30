@@ -14,13 +14,14 @@ object SongInfoHeaderBinder {
         song: SongInfo?,
         fallbackTitle: CharSequence? = null,
         fallbackSubtitle: CharSequence? = null,
+        subtitle: CharSequence? = null,
     ) {
         val cover = root.findViewById<ImageView>(R.id.songInfoCoverView)
         val title = root.findViewById<TextView>(R.id.songInfoTitleView)
         val artist = root.findViewById<TextView>(R.id.songInfoArtistView)
 
         title.text = song?.name ?: fallbackTitle ?: ""
-        artist.text = song?.artist ?: fallbackSubtitle ?: ""
+        artist.text = subtitle ?: song?.artist ?: fallbackSubtitle ?: ""
         artist.visibility = if (artist.text.isNullOrBlank()) View.GONE else View.VISIBLE
 
         val coverData = song?.let { SongCoverUrl.getSongCoverData(it, SongCoverUrl.SIZE_SMALL) }

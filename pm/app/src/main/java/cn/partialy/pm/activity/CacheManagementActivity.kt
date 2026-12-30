@@ -143,7 +143,7 @@ class CacheManagementActivity : BaseActivity() {
         localMediaRow.apply {
             title.text = getString(R.string.cache_category_local_media)
             desc.text = "持久化的匹配歌词与封面，不属于普通缓存；清理仅删除所选自动资源，保留手动匹配及原音乐文件。"
-            btnManage.visibility = if (ReleaseFeatures.LOCAL_MEDIA_BATCH_MATCH) View.VISIBLE else View.GONE
+            btnManage.visibility = if (ReleaseFeatures.LOCAL_MEDIA_BATCH_MATCH && !runtimeConfigManager.isLocalMode()) View.VISIBLE else View.GONE
             btnManage.text = "任务"
             btnManage.setOnClickListener { LocalMediaMatchActivity.open(this@CacheManagementActivity) }
             btnClean.setOnClickListener { chooseLocalMediaCleanup() }
@@ -172,6 +172,9 @@ class CacheManagementActivity : BaseActivity() {
                         PublicCacheOperation.PLAYLIST_DETAIL to "歌单详情",
                         PublicCacheOperation.PLAYLIST_TRACKS to "歌单曲目",
                         PublicCacheOperation.FM_CATALOG to "FM 目录",
+                        PublicCacheOperation.DISCOVER_LAYOUT to "发现页布局",
+                        PublicCacheOperation.CLOUD_SEARCH to "云盘搜索",
+                        PublicCacheOperation.CLOUD_TRACK to "云盘曲目详情",
                     )
                     val picked = showSettingsOptionPicker(
                         context = this@CacheManagementActivity,
