@@ -6,7 +6,7 @@ enum PlayerPresentationHostCoordinateSpace {
     nonisolated static let expandedName = "PisaExpandedPlayer"
 }
 
-/// 窗口级播放器宿主：建立统一命名坐标空间，叠放单组件连续果冻形变层。
+/// 窗口级播放器宿主：建立统一命名坐标空间，按设备叠放播放页过渡层。
 struct PlayerPresentationHost<Content: View>: View {
     @Environment(PlayerPresentationCoordinator.self) private var presentation
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -30,16 +30,20 @@ struct PlayerPresentationHost<Content: View>: View {
                     let origin = fullProxy.frame(in: .named(PlayerPresentationHostCoordinateSpace.name)).origin
                     let destinationSize = isPhoneLayoutPreview ? PhoneLayoutPreview.size : fullProxy.size
                     let destination = CGRect(origin: .zero, size: destinationSize)
-                    let usesNativeAccessory = isPhoneLayoutPreview
-                        || UIDevice.current.userInterfaceIdiom == .phone || horizontalSizeClass == .compact
-                    let source = presentation.anchorGeometry?.offsetBy(dx: -origin.x, dy: -origin.y)
-                        ?? PlayerAnchorGeometry.fallback(in: destination.size, safeArea: safe, usesNativeAccessory: usesNativeAccessory)
+                    if presentation.style == .slide {
+                        TabletPlayerSlideOverlay(destination: destination, safeArea: safe)
+                    } else {
+                        let usesNativeAccessory = isPhoneLayoutPreview
+                            || UIDevice.current.userInterfaceIdiom == .phone || horizontalSizeClass == .compact
+                        let source = presentation.anchorGeometry?.offsetBy(dx: -origin.x, dy: -origin.y)
+                            ?? PlayerAnchorGeometry.fallback(in: destination.size, safeArea: safe, usesNativeAccessory: usesNativeAccessory)
 
-                    PlayerTransitionOverlay(
-                        anchor: source,
-                        destination: destination,
-                        safeArea: safe
-                    )
+                        PlayerTransitionOverlay(
+                            anchor: source,
+                            destination: destination,
+                            safeArea: safe
+                        )
+                    }
                 }
                 .ignoresSafeArea()
             }

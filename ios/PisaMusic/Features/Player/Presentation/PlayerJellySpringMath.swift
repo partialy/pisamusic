@@ -144,14 +144,15 @@ enum PlayerJellySpringMath {
         progress: Double,
         velocityY: CGFloat,
         travelDistance: CGFloat,
-        stationaryThreshold: CGFloat = 140
+        stationaryThreshold: CGFloat = 140,
+        dismissProgressThreshold: Double = 0.5
     ) -> Double {
         let p = min(1, max(0, progress))
         if abs(velocityY) < stationaryThreshold {
-            return p < 0.5 ? 0 : 1
+            return p < dismissProgressThreshold ? 0 : 1
         }
         let projected = p + velocityToProgressVelocity(velocityY: velocityY, travelDistance: travelDistance) * releaseProjectionSec
-        return projected < 0.5 ? 0 : 1
+        return projected < dismissProgressThreshold ? 0 : 1
     }
 
     static func evaluateMorphFrame(

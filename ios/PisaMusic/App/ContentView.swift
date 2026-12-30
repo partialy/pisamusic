@@ -9,7 +9,9 @@ extension EnvironmentValues {
 struct ContentView: View {
     let catalog: any MusicCatalogRepository
     @State private var router = AppRouter()
-    @State private var presentation = PlayerPresentationCoordinator()
+    @State private var presentation = PlayerPresentationCoordinator(
+        style: UIDevice.current.userInterfaceIdiom == .pad ? .slide : .jelly
+    )
     @State private var searchHistory = SearchHistoryStore()
     @State private var collectionFavorites = CollectionFavoritesStore()
     @State private var tabSearch: SearchViewModel
@@ -51,10 +53,8 @@ struct ContentView: View {
         .environment(presentation)
         .environment(searchHistory)
         .environment(collectionFavorites)
-        .onChange(of: isPhonePreviewActive) { _, _ in
-            presentation.dismiss(reduceMotion: true)
-            presentation.anchorGeometry = nil
-            presentation.targetGeometry = nil
+        .onChange(of: isPhonePreviewActive, initial: true) { _, preview in
+            presentation.configure(style: UIDevice.current.userInterfaceIdiom == .pad && !preview ? .slide : .jelly)
         }
         #if DEBUG
         .task {
@@ -63,6 +63,7 @@ struct ContentView: View {
             if UIDevice.current.userInterfaceIdiom == .pad,
                ProcessInfo.processInfo.arguments.contains("--preview-phone-layout") {
                 phonePreviewEnabled = true
+                presentation.configure(style: .jelly)
             }
             guard let target = PreviewLaunchTarget.selected else { return }
             switch target {

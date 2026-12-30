@@ -20,15 +20,11 @@ struct PlayerTransitionOverlay: View {
     @ScaledMetric(relativeTo: .subheadline) private var miniTitleFontSize: CGFloat = 15
     @ScaledMetric(relativeTo: .caption) private var miniArtistFontSize: CGFloat = 12
 
-    @State private var dragStartProgress: Double = 1.0
-    @State private var dragAnchorY: CGFloat = 0
-    @GestureState private var isDismissGestureActive = false
-
     var body: some View {
-        if presentation.isActive || presentation.isMorphing {
+        if presentation.isActive || presentation.isTransitioning {
             let progress = presentation.progress
             let inertia = presentation.inertiaSnapshot
-            let morphActive = presentation.isMorphing || presentation.isDragging || presentation.isSpringRunning || progress < 0.999
+            let morphActive = presentation.isTransitioning || presentation.isDragging || presentation.isSpringRunning || progress < 0.999
             let palette = CoverColorExtractor.palette(for: playback.currentTrack?.artwork ?? "DefaultTrackCover")
             let wide = PlayerTargetGeometry.usesWideLayout(in: destination.size, dynamicType: dynamicTypeSize)
             let panelExpanded = lyricsExpanded || presentation.isQueuePanelPresented
@@ -202,18 +198,7 @@ struct PlayerTransitionOverlay: View {
                 )
             }
             .frame(width: destination.width, height: destination.height, alignment: .topLeading)
-            .contentShape(Rectangle())
-            .simultaneousGesture(interactiveDismissGesture)
-            .defersSystemGestures(on: .top)
-            .onChange(of: isDismissGestureActive) { _, active in
-                guard !active, presentation.isDragging else { return }
-                // 形变过程中手势可能被系统取消，仍需将卡片交给弹簧收尾。
-                Task { @MainActor in
-                    await Task.yield()
-                    guard !isDismissGestureActive, presentation.isDragging else { return }
-                    finishDismissDrag(velocityY: 0)
-                }
-            }
+            .modifier(PlayerDismissGestureModifier(travelDistance: dismissTravelDistance))
         }
     }
 
@@ -233,66 +218,11 @@ struct PlayerTransitionOverlay: View {
         .accessibilityHidden(true)
     }
 
-    private var interactiveDismissGesture: some Gesture<DragGesture.Value> {
-        DragGesture(minimumDistance: 8, coordinateSpace: .named(PlayerPresentationHostCoordinateSpace.name))
-            .updating($isDismissGestureActive) { _, active, _ in
-                active = true
-            }
-            .onChanged { value in
-                if !presentation.isDragging {
-                    let start = value.startLocation
-                    let startsInLyrics = presentation.lyricsInteractionFrame?.contains(start) ?? presentation.isLyricsScrolling
-                    let startsInQueue = presentation.queueInteractionFrame?.contains(start) == true
-                    let vertical = value.translation.height
-                    // 歌词和队列按触摸起点独占滚动，播控周围的留白也能起拖。
-                    guard !startsInLyrics, !startsInQueue,
-                          !presentation.isSliderInteracting, !presentation.isGalleryDragging, !presentation.isTitleSwiping,
-                          abs(vertical) > abs(value.translation.width) * 1.25 else { return }
-
-                    let interruptsTransition = presentation.isSpringRunning || presentation.isMorphing
-                    if interruptsTransition {
-                        guard presentation.progress > 0.02 else { return }
-                    } else {
-                        guard vertical > 6 else { return }
-                    }
-                    dragStartProgress = presentation.progress
-                    dragAnchorY = start.y
-                    presentation.beginInteractiveDrag(fromInterrupt: interruptsTransition)
-                }
-
-                let delta = value.location.y - dragAnchorY
-                let nextProgress = PlayerJellySpringMath.progressFromFingerDrag(
-                    startProgress: dragStartProgress,
-                    dragDeltaY: delta,
-                    travelDistance: dismissTravelDistance
-                )
-                // 触边维持手势并重锚，反拉即刻 1:1 响应无死区。
-                if (nextProgress <= 0 && delta > 0) || (nextProgress >= 1 && delta < 0) {
-                    dragStartProgress = nextProgress
-                    dragAnchorY = value.location.y
-                }
-                presentation.updateInteractiveDrag(progress: nextProgress)
-            }
-            .onEnded { value in
-                guard presentation.isDragging else { return }
-                presentation.updateInteractiveDrag(progress: PlayerJellySpringMath.progressFromFingerDrag(
-                    startProgress: dragStartProgress,
-                    dragDeltaY: value.location.y - dragAnchorY,
-                    travelDistance: dismissTravelDistance
-                ))
-                finishDismissDrag(velocityY: value.velocity.height)
-            }
-    }
-
     private var dismissTravelDistance: CGFloat {
         PlayerJellySpringMath.computeTravelDistance(
             fullTop: destination.minY,
             miniTop: anchor.containerRect.minY,
             containerHeight: destination.height
         )
-    }
-
-    private func finishDismissDrag(velocityY: CGFloat) {
-        presentation.finishInteractiveDrag(velocityY: velocityY, travelDistance: dismissTravelDistance, reduceMotion: reduceMotion)
     }
 }
