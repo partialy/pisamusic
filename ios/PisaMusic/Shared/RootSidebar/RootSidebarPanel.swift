@@ -41,6 +41,7 @@ private struct RootSidebarEntry: Identifiable {
 struct RootSidebarPanel: View {
     let profile: LibraryProfile
     let isSignedIn: Bool
+    let avatarAsset: String
     let unreadShortcuts: Set<AppRoute>
     let onSelect: (AppRoute) -> Void
 
@@ -114,7 +115,7 @@ struct RootSidebarPanel: View {
         HStack(spacing: 12) {
             Button { onSelect(.account) } label: {
                 HStack(spacing: 10) {
-                    MusicArtworkView(asset: isSignedIn ? "DefaultTrackCover" : "AccountAppIcon", cornerRadius: 24)
+                    MusicArtworkView(asset: avatarAsset, cornerRadius: 24)
                         .frame(width: 48, height: 48)
                     Text(isSignedIn ? profile.name : "登录 / 注册")
                         .font(.headline)
@@ -170,7 +171,7 @@ struct RootSidebarPanel: View {
                         .fill(PisaTheme.canvas.opacity(0.88))
                         .frame(width: 48, height: 48)
                     if entry.usesAvatar {
-                        MusicArtworkView(asset: "DefaultTrackCover", cornerRadius: 4)
+                        MusicArtworkView(asset: avatarAsset, cornerRadius: 4)
                             .frame(width: 26, height: 26)
                     } else {
                         PisaIcon(entry.symbol, size: 25)

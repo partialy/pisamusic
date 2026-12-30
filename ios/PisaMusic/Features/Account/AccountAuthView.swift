@@ -290,7 +290,11 @@ struct AccountAuthView: View {
         focusedField = nil
         showsPassword = false
         if case .signIn(let displayName) = result {
-            account.signIn(displayName: displayName)
+            account.signIn(
+                displayName: displayName,
+                email: form.method == .email ? form.identifier.trimmingCharacters(in: .whitespacesAndNewlines) : "",
+                phone: form.method == .phone ? form.identifier.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+            )
             dismiss()
         }
     }

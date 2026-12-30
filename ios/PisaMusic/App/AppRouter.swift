@@ -40,6 +40,12 @@ enum HomeSection: String, CaseIterable, Identifiable {
     var id: Self { self }
 }
 
+enum AccountCard: Hashable, Identifiable {
+    case login, profile
+
+    var id: Self { self }
+}
+
 /// 每个窗口拥有独立导航状态，切换主入口时保留各自的返回栈。
 @Observable
 final class AppRouter {
@@ -57,7 +63,7 @@ final class AppRouter {
     var discoverPath: [AppRoute] = []
     var libraryPath: [AppRoute] = []
     var searchPath: [AppRoute] = []
-    var isAccountCardPresented = false
+    var accountCard: AccountCard?
 
     var hidesMiniPlayer: Bool {
         let route = switch selectedTab {
@@ -67,7 +73,7 @@ final class AppRouter {
         case .library: libraryPath.last
         case .search: searchPath.last
         }
-        return route == .settings || route == .login
+        return route == .settings || route == .login || route == .account
     }
 
     func select(_ tab: AppTab) {

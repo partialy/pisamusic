@@ -23,7 +23,7 @@ struct SettingsPersonalSections: View {
         if session.isSignedIn {
             Section("个人资料") {
                 HStack(spacing: 14) {
-                    MusicArtworkView(asset: "DefaultTrackCover", cornerRadius: 28)
+                    MusicArtworkView(asset: session.avatarAsset, cornerRadius: 28)
                         .frame(width: 56, height: 56)
                     VStack(alignment: .leading, spacing: 5) {
                         Text(session.profile.name).font(.headline)
@@ -34,6 +34,7 @@ struct SettingsPersonalSections: View {
                 }
                 LabeledContent("等级", value: "Lv \(session.profile.level)")
                 LabeledContent("累计听歌", value: "\(session.profile.listeningMinutes) 分钟")
+                Button("编辑个人资料", action: openAccount)
             }
         } else {
             Section("个人账号") {

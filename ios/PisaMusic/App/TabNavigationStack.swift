@@ -37,7 +37,10 @@ struct TabNavigationStack<Content: View>: View {
         case .playlistSquare: PlaylistDirectoryView(title: route.title, collections: catalog.home.playlists)
         case .playlists: PlaylistDirectoryView(title: route.title, collections: collectionFavorites.merged(with: libraryPlaylists.collections(in: catalog.library.playlists)))
         case .musicSpace: PlaylistDirectoryView(title: route.title, collections: catalog.home.playlists)
-        case .account: LibraryProfileView()
+        case .account:
+            AccountProfileView(library: catalog.library, isCard: false)
+                .toolbarVisibility(.hidden, for: .navigationBar)
+                .toolbarVisibility(.hidden, for: .tabBar)
         case .login:
             AccountAuthView()
                 .toolbarVisibility(.hidden, for: .navigationBar)

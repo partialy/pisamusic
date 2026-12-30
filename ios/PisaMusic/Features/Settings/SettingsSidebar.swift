@@ -94,7 +94,7 @@ struct SettingsSidebar: View {
             if session.isSignedIn { select(.account) } else { openAccount() }
         } label: {
             HStack(spacing: 12) {
-                MusicArtworkView(asset: session.isSignedIn ? "DefaultTrackCover" : "AccountAppIcon", cornerRadius: 24)
+                MusicArtworkView(asset: session.avatarAsset, cornerRadius: 24)
                     .frame(width: 48, height: 48)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(session.isSignedIn ? session.profile.name : "登录 / 注册")

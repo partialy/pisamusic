@@ -37,7 +37,7 @@ enum AppRoute: Hashable {
         case .listenTogether: "一起听"
         case .checkIn: "签到"
         case .faq: "常见问题"
-        case .account: "登录 / 注册"
+        case .account: "我的资料"
         case .login: "登录"
         case .favorites: "收藏曲目"
         case .playlists: "我的歌单"

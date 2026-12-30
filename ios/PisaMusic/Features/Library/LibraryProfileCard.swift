@@ -30,7 +30,7 @@ struct LibraryProfileCard: View {
     private var identity: some View {
         Button(action: openAccount) {
             HStack(spacing: 16) {
-                MusicArtworkView(asset: account.isSignedIn ? "DefaultTrackCover" : "AccountAppIcon", cornerRadius: 48)
+                MusicArtworkView(asset: account.avatarAsset, cornerRadius: 48)
                     .frame(width: layout.isWide ? 78 : 62, height: layout.isWide ? 78 : 62)
                     .overlay { Circle().strokeBorder(PisaTheme.brand.opacity(0.22), lineWidth: 3) }
 

@@ -49,8 +49,8 @@ struct ContentView: View {
                 AppTabNavigation(catalog: catalog, compact: usesCompactDockLayout, tabSearch: tabSearch)
             }
         }
-        .sheet(isPresented: $router.isAccountCardPresented) {
-            AccountAuthView()
+        .sheet(item: $router.accountCard) { card in
+            accountCardContent(card)
                 .presentationSizing(.form)
                 .presentationCornerRadius(30)
                 .presentationDragIndicator(.hidden)
@@ -94,12 +94,18 @@ struct ContentView: View {
     }
 
     private func openAccount() {
-        if accountSession.isSignedIn {
-            router.open(.account)
-        } else if UIDevice.current.userInterfaceIdiom == .pad && !isPhonePreviewActive {
-            router.isAccountCardPresented = true
+        if UIDevice.current.userInterfaceIdiom == .pad && !isPhonePreviewActive {
+            router.accountCard = accountSession.isSignedIn ? .profile : .login
         } else {
-            router.open(.login)
+            router.open(accountSession.isSignedIn ? .account : .login)
+        }
+    }
+
+    @ViewBuilder
+    private func accountCardContent(_ card: AccountCard) -> some View {
+        switch card {
+        case .login: AccountAuthView()
+        case .profile: AccountProfileView(library: catalog.library, isCard: true)
         }
     }
 
