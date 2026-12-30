@@ -5,6 +5,7 @@ import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlin.math.tanh
 
 /**
  * 单组件双布局连续形变引擎（纯 Kotlin，可单测）：
@@ -31,7 +32,8 @@ internal object PlayerJellySpringMath {
 
     // 舒展起势：145/0.90 理论 50%≈132ms、90%≈283ms、99%≈426ms。
     val EXPAND_SPRING = JellySpringParams(stiffness = 145f, dampingRatio = 0.90f)
-    val COLLAPSE_SPRING = JellySpringParams(stiffness = 280f, dampingRatio = 0.91f)
+    // 对齐参考视频的收起下拉过冲回弹：约 227ms 抵线、294ms 下探峰值、470ms 丝滑回正。
+    val COLLAPSE_SPRING = JellySpringParams(stiffness = 260f, dampingRatio = 0.75f)
     val RESTORE_SPRING = JellySpringParams(stiffness = 240f, dampingRatio = 0.88f)
 
     data class RectBounds(
@@ -164,6 +166,17 @@ internal object PlayerJellySpringMath {
         } else {
             (containerHeightPx * FALLBACK_TRAVEL_FRACTION).coerceAtLeast(1f)
         }
+    }
+
+    /** 将收起弹簧的负向过冲进度映射为平滑软封顶的纵向向下位移（在 rawProgress == 0 处保持 C1 速度连续）。 */
+    fun computeCollapseOvershootYPx(
+        rawProgress: Float,
+        travelDistancePx: Float,
+        maxOvershootPx: Float,
+    ): Float {
+        if (rawProgress >= 0f || travelDistancePx <= 0f || maxOvershootPx <= 0f) return 0f
+        val rawDownPx = -rawProgress * travelDistancePx
+        return (maxOvershootPx * tanh((rawDownPx / maxOvershootPx).toDouble())).toFloat()
     }
 
     /** 1:1 线性跟手公式：向下为正，触边夹紧至 [0, 1]，无橡皮筋与提前硬停。 */

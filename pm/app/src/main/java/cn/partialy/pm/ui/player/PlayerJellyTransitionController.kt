@@ -6,7 +6,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Outline
-import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
@@ -26,8 +25,10 @@ import androidx.core.graphics.ColorUtils
 import cn.partialy.pm.R
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.ui.widget.MiniPlayerCardView
+import cn.partialy.pm.ui.widget.MiniPlayerFadingTitleView
 import cn.partialy.pm.ui.widget.PmFeatheredGlassView
 import cn.partialy.pm.ui.widget.PmFloatingBottomNavView
+import cn.partialy.pm.ui.widget.PmHorizontalFadeLinearLayout
 import java.lang.ref.WeakReference
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -49,7 +50,7 @@ internal class PlayerJellyTransitionController(
     private val miniSurfaceView: View,
     private val miniControlsView: ImageView,
     private val titleGroup: ViewGroup,
-    private val inlineTitleRow: ViewGroup,
+    private val inlineTitleRow: PmHorizontalFadeLinearLayout,
     private val titleView: TextView,
     private val artistSuffixView: TextView,
     private val artistView: TextView,
@@ -66,13 +67,13 @@ internal class PlayerJellyTransitionController(
 ) {
     private val density = overlayRoot.resources.displayMetrics.density
     private val minValidTravelPx = MIN_VALID_TRAVEL_DP * density
+    private val maxCollapseOvershootPx = MAX_COLLAPSE_OVERSHOOT_DP * density
     private val collisionBufferPx = TITLE_COLLISION_BUFFER_DP * density
     private val coverTitleGapPx = COVER_TITLE_GAP_DP * density
     private val controlsSlideDistancePx = CONTROLS_SLIDE_DISTANCE_DP * density
     private val miniSurfaceDrawable = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
     }
-    private val titleClipRect = Rect()
     private val inertia = PlayerMorphInertia()
     private var lastInertiaFrameMs = 0L
     private var inertiaLoopRunning = false
@@ -180,13 +181,24 @@ internal class PlayerJellyTransitionController(
                 timeSec = elapsedSec,
                 params = springParams,
             )
-            val clamped = state.value.coerceIn(0f, 1f)
+            val rawValue = state.value
+            val clamped = rawValue.coerceIn(0f, 1f)
             progress = clamped
             progressVelocity = state.velocity
+            val collapseOvershootYPx = if (springTarget < 0.5f && rawValue < 0f) {
+                PlayerJellySpringMath.computeCollapseOvershootYPx(
+                    rawProgress = rawValue,
+                    travelDistancePx = resolveTravelDistancePx(),
+                    maxOvershootPx = maxCollapseOvershootPx,
+                )
+            } else {
+                0f
+            }
             val snap = inertia.step(clamped, dtSec, density)
-            applyCurrentProgress(clamped, snap)
+            applyCurrentProgress(clamped, snap, collapseOvershootYPx)
 
-            val mainSettled = abs(clamped - springTarget) < SETTLE_POSITION_EPS &&
+            // 使用未夹紧值判稳，避免在下探最低点（velocity == 0, clamped == 0）误判已停稳而截断回弹。
+            val mainSettled = abs(rawValue - springTarget) < SETTLE_POSITION_EPS &&
                 abs(state.velocity) < SETTLE_VELOCITY_EPS
             val inertiaSettled = inertia.isSettled(springTarget)
             val timedOut = elapsedSec >= MAX_SPRING_DURATION_SEC
@@ -521,6 +533,9 @@ internal class PlayerJellyTransitionController(
         morphContainer.alpha = 1f
         morphContainer.scaleX = 1f
         morphContainer.scaleY = 1f
+        morphContainer.translationX = 0f
+        morphContainer.translationY = 0f
+        morphContainer.rotation = 0f
         morphContainer.elevation = 0f
         morphContainer.clipToOutline = false
         morphContainer.invalidateOutline()
@@ -722,7 +737,7 @@ internal class PlayerJellyTransitionController(
             sharedTitleConfigured = true
         } else {
             titleGroup.visibility = View.GONE
-            inlineTitleRow.clipBounds = null
+            inlineTitleRow.clearDynamicRightFade()
             sharedTitleConfigured = false
         }
     }
@@ -730,6 +745,7 @@ internal class PlayerJellyTransitionController(
     private fun applyCurrentProgress(
         p: Float,
         inertiaSnap: PlayerMorphInertia.InertiaSnapshot,
+        collapseOvershootYPx: Float = 0f,
     ) {
         val anchor = anchorSnapshot ?: return
         val target = targetSnapshot
@@ -773,12 +789,15 @@ internal class PlayerJellyTransitionController(
             useLiveGlassBackdrop = anchor.useLiveGlassBackdrop,
         )
 
-        // 1. 独占渲染容器：alpha 恒为 1f；展开起步直接承接实际按压缩放并顺滑抬起。
+        // 1. 独占渲染容器：alpha 恒为 1f；收起下探与回弹全程保持 1:1 刚性比例，仅施加纵向位移。
         morphContainer.alpha = 1f
         morphContainer.pivotX = frame.cardBounds.centerX
         morphContainer.pivotY = frame.cardBounds.centerY
         morphContainer.scaleX = frame.pressLiftScale
         morphContainer.scaleY = frame.pressLiftScale
+        morphContainer.translationX = 0f
+        morphContainer.translationY = collapseOvershootYPx
+        morphContainer.rotation = 0f
         morphContainer.elevation = frame.cardElevationPx
 
         // 2. 外框圆角矩形（GPU Outline 裁切，绝不缩放 contentView）。
@@ -904,12 +923,12 @@ internal class PlayerJellyTransitionController(
             titleGroup.scaleY = frame.titleScale
 
             if (frame.availableTitleWidthPx > 0f && frame.titleScale > 0.05f) {
-                val unscaledMaxW = (frame.availableTitleWidthPx / frame.titleScale).roundToInt().coerceAtLeast(1)
-                val rowH = inlineTitleRow.height.takeIf { it > 0 } ?: (titleView.lineHeight * 2).coerceAtLeast(1)
-                titleClipRect.set(0, 0, unscaledMaxW, rowH)
-                inlineTitleRow.clipBounds = titleClipRect
+                inlineTitleRow.setDynamicRightFade(
+                    clipRightPx = frame.availableTitleWidthPx / frame.titleScale,
+                    fadeWidthPx = (MiniPlayerFadingTitleView.DEFAULT_FADE_WIDTH_DP * density) / frame.titleScale,
+                )
             } else {
-                inlineTitleRow.clipBounds = null
+                inlineTitleRow.clearDynamicRightFade()
             }
         }
 
@@ -989,7 +1008,7 @@ internal class PlayerJellyTransitionController(
         coverImage.rotation = 0f
         coverImage.setImageDrawable(null)
 
-        inlineTitleRow.clipBounds = null
+        inlineTitleRow.clearDynamicRightFade()
         titleGroup.setLayerType(View.LAYER_TYPE_NONE, null)
         titleGroup.visibility = View.GONE
         titleGroup.scaleX = 1f
@@ -1438,10 +1457,11 @@ internal class PlayerJellyTransitionController(
 
     private companion object {
         const val MIN_VALID_TRAVEL_DP = 120f
+        const val MAX_COLLAPSE_OVERSHOOT_DP = 14f
         const val TITLE_COLLISION_BUFFER_DP = 18f
         const val COVER_TITLE_GAP_DP = 10f
         const val CONTROLS_SLIDE_DISTANCE_DP = 14f
-        const val MAX_SPRING_DURATION_SEC = 0.72f
+        const val MAX_SPRING_DURATION_SEC = 0.78f
         const val SETTLE_POSITION_EPS = 0.002f
         const val SETTLE_VELOCITY_EPS = 0.02f
     }
