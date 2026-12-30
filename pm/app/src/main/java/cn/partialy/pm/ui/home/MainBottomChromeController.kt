@@ -1226,9 +1226,7 @@ internal class MainBottomChromeController(
             card.scaleY = targetScaleY
 
             if (p <= 0.001f && !activePersistent) {
-                if (card.visibility != View.INVISIBLE) {
-                    card.visibility = View.INVISIBLE
-                }
+                card.visibility = View.INVISIBLE
                 binding.homeMiniPlayer.miniPlayerGlassView.samplingTranslationYOffset = 0f
             } else {
                 val becameVisible = card.visibility != View.VISIBLE
