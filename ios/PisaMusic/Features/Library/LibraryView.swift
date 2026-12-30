@@ -3,12 +3,32 @@ import SwiftUI
 struct LibraryView: View {
     let library: LibraryCatalog
     @Environment(CollectionFavoritesStore.self) private var collectionFavorites
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private let topAnchor = "library.top"
 
     private var playlists: [MusicCollectionSummary] { collectionFavorites.merged(with: library.playlists) }
 
     var body: some View {
+        ScrollViewReader { reader in
+            dashboard
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbarBackground(.hidden, for: .navigationBar)
+                .toolbar {
+                    RootTitleToolbarItem(tab: .library) {
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
+                            reader.scrollTo(topAnchor, anchor: .top)
+                        }
+                    }
+                    RootToolbar()
+                }
+        }
+    }
+
+    private var dashboard: some View {
         DashboardScroll {
             LibraryProfileCard(profile: library.profile, favoriteCount: library.favorites.tracks.count, playlistCount: playlists.count)
+                .id(topAnchor)
 
             VStack(alignment: .leading, spacing: 9) {
                 FeatureCard(route: .favorites, subtitle: "\(library.favorites.tracks.count) 首 · 我的红心收藏", tone: .rose, prominent: true)
@@ -36,17 +56,6 @@ struct LibraryView: View {
                 DashboardSectionHeader(title: "更多")
                 FeatureGrid(routes: [.history, .notifications, .settings, .faq])
             }
-        }
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Text("我的")
-                    .font(.headline.bold())
-                    .foregroundStyle(PisaTheme.text)
-            }
-            .sharedBackgroundVisibility(.hidden)
-            RootToolbar()
         }
     }
 }
