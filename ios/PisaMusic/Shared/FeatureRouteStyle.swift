@@ -5,7 +5,7 @@ extension AppRoute {
         case .search, .musicSpace, .cloud, .localMusic, .account, .notifications, .sidebarFeature: .sky
         case .collection, .radarPlaylist, .playlistSquare, .radio, .history, .favoriteArtists: .violet
         case .downloads, .roaming: .emerald
-        case .playlists, .checkIn, .faq, .settings: .amber
+        case .playlists, .checkIn, .faq, .settings, .settingsCategory: .amber
         }
     }
 
@@ -32,6 +32,7 @@ extension AppRoute {
         case .history: "回味听过的歌"
         case .notifications: "站内消息"
         case .settings: "应用与外观"
+        case .settingsCategory(let category): category.title
         case .sidebarFeature(let feature): feature.title
         }
     }

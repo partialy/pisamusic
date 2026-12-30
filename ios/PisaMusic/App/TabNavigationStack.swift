@@ -25,7 +25,8 @@ struct TabNavigationStack<Content: View>: View {
     private func destination(_ route: AppRoute) -> some View {
         switch route {
         case .search(let initialQuery): SearchView(catalog: catalog, initialQuery: initialQuery)
-        case .settings: SettingsView()
+        case .settings: SettingsView(library: catalog.library)
+        case .settingsCategory(let category): SettingsView(library: catalog.library, initialCategory: category)
         case .collection(let summary): collection(summary.reference, fallback: route)
         case .dailyRecommendation: collection(.daily, fallback: route)
         case .radarPlaylist: collection(.radar, fallback: route)
