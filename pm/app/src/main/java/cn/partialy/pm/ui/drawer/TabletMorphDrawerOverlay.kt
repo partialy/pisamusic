@@ -22,6 +22,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
+import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.MainDrawerContentBinding
@@ -89,6 +90,7 @@ class TabletMorphDrawerOverlay @JvmOverloads constructor(
     private var contentTriggered = false
     private var closeDelayRunnable: Runnable? = null
     private var liftAnimator: ValueAnimator? = null
+    private var pendingOpenLayoutListener: OnLayoutChangeListener? = null
 
     // 红点 / 未读气泡替身（在 cardContainer 外层绘制，避免被动态圆角裁切）
     private var badgeDotVisible = false
@@ -217,7 +219,7 @@ class TabletMorphDrawerOverlay @JvmOverloads constructor(
         setWillNotDraw(false)
         clipChildren = false
         clipToPadding = false
-        visibility = GONE
+        visibility = INVISIBLE
         isClickable = false
         isFocusable = false
         refreshThemeColors()
@@ -255,9 +257,34 @@ class TabletMorphDrawerOverlay @JvmOverloads constructor(
 
     fun open(anchorButton: View?, drawerBinding: MainDrawerContentBinding) {
         if (width <= 0 || height <= 0) {
-            post { open(anchorButton, drawerBinding) }
+            cancelPendingOpen()
+            if (visibility == GONE) visibility = INVISIBLE
+            val listener = object : OnLayoutChangeListener {
+                override fun onLayoutChange(
+                    v: View,
+                    left: Int,
+                    top: Int,
+                    right: Int,
+                    bottom: Int,
+                    oldLeft: Int,
+                    oldTop: Int,
+                    oldRight: Int,
+                    oldBottom: Int,
+                ) {
+                    if (right - left <= 0 || bottom - top <= 0) return
+                    removeOnLayoutChangeListener(this)
+                    if (pendingOpenLayoutListener === this) {
+                        pendingOpenLayoutListener = null
+                        open(anchorButton, drawerBinding)
+                    }
+                }
+            }
+            pendingOpenLayoutListener = listener
+            addOnLayoutChangeListener(listener)
+            requestLayout()
             return
         }
+        cancelPendingOpen()
         cancelCloseDelay()
         refreshThemeColors()
         glassView.frostedGlassEnabled = SettingsPrefs.isHeaderFrostedGlassEnabled(context)
@@ -286,7 +313,13 @@ class TabletMorphDrawerOverlay @JvmOverloads constructor(
             contentTriggered = false
             updateScrimVisibility(true)
         }
-        glassView.notifyBackdropChanged()
+        if (glassView.width > 0 && glassView.height > 0) {
+            glassView.notifyBackdropChanged()
+        } else {
+            cardContainer.doOnLayout {
+                if (isDrawerActive || targetOpen) glassView.notifyBackdropChanged()
+            }
+        }
 
         targetOpen = true
         if (!ValueAnimator.areAnimatorsEnabled()) {
@@ -307,6 +340,7 @@ class TabletMorphDrawerOverlay @JvmOverloads constructor(
     }
 
     fun close() {
+        cancelPendingOpen()
         if (!isDrawerActive && !targetOpen) return
         cancelCloseDelay()
         targetOpen = false
@@ -334,6 +368,7 @@ class TabletMorphDrawerOverlay @JvmOverloads constructor(
     }
 
     fun closeImmediately() {
+        cancelPendingOpen()
         cancelCloseDelay()
         stopLiftAnimator()
         morphSpring.stop()
@@ -362,6 +397,7 @@ class TabletMorphDrawerOverlay @JvmOverloads constructor(
     }
 
     fun release() {
+        cancelPendingOpen()
         cancelCloseDelay()
         stopLiftAnimator()
         morphSpring.stop()
@@ -478,6 +514,7 @@ class TabletMorphDrawerOverlay @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
+        cancelPendingOpen()
         cancelCloseDelay()
         stopLiftAnimator()
         morphSpring.stop()
@@ -524,7 +561,7 @@ class TabletMorphDrawerOverlay @JvmOverloads constructor(
         restoreHiddenAnchor()
         attachedBinding?.let { contentAnimator.restoreAllImmediate(it) }
         glassView.setBackdropRecordingPaused(true)
-        visibility = GONE
+        visibility = INVISIBLE
         updateScrimVisibility(false)
         onProgressChanged(0f, 0)
         setActive(false)
@@ -687,6 +724,11 @@ class TabletMorphDrawerOverlay @JvmOverloads constructor(
     private fun stopLiftAnimator() {
         liftAnimator?.cancel()
         liftAnimator = null
+    }
+
+    private fun cancelPendingOpen() {
+        pendingOpenLayoutListener?.let { removeOnLayoutChangeListener(it) }
+        pendingOpenLayoutListener = null
     }
 
     private fun cancelCloseDelay() {
