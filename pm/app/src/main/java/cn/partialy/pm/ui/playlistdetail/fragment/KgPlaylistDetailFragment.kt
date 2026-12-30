@@ -47,6 +47,9 @@ import cn.partialy.pm.ui.playlistdetail.PlaylistHeaderArtwork
 import cn.partialy.pm.ui.playlistdetail.missingPlayableSongs
 import cn.partialy.pm.ui.playlistdetail.resolveDynamicBatchSize
 import cn.partialy.pm.ui.search.HostSearchOverlayController
+import cn.partialy.pm.ui.search.PlaylistSongSearchFragment
+import cn.partialy.pm.ui.search.PlaylistSongSearchSession
+import cn.partialy.pm.ui.search.PlaylistSongSearchSessionStore
 import cn.partialy.pm.ui.widget.observeSongListPlaybackState
 import cn.partialy.pm.utils.loveUtil.LoveManager
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
@@ -82,6 +85,8 @@ class KgPlaylistDetailFragment : Fragment(), PmSecondaryPageFragment {
     private var contentAdapter: PlaylistDetailContentAdapter? = null
     private var interactionController: PlaylistDetailInteractionController? = null
     private var searchOverlay: HostSearchOverlayController? = null
+    private var searchSession: PlaylistSongSearchSession? = null
+    private var searchSessionToken: String? = null
 
     private val batchLongPressGuard = BatchLongPressGuard()
     private var pagingPlaylistId: String = ""
@@ -172,6 +177,7 @@ class KgPlaylistDetailFragment : Fragment(), PmSecondaryPageFragment {
                 loveManager.toggleLikeStatus(song)
                 contentAdapter?.notifySongChanged(song)
                 searchOverlay?.notifySongChanged(song)
+                searchSession?.notifySongChanged(song)
             },
             onMoreClick = ::openSongMoreMenu,
             onSongLongClick = { song ->
@@ -221,25 +227,30 @@ class KgPlaylistDetailFragment : Fragment(), PmSecondaryPageFragment {
                 enrichCurrentPlaylistQueueIfActive()
             }
         }
-        val overlay = HostSearchOverlayController.forSongs(
-            activity = hostActivity,
-            binding = binding.searchOverlay,
-            musicController = musicController,
-            underlyingViews = listOf(binding.playlistAppBar, binding.recyclerView, binding.headerBar),
-            isSongLiked = { loveManager.isSongInLoveList(it) },
-            onSongClick = ::playPlaylistFromSong,
-            onPlayAll = { playAll() },
-            onLoveClick = { song ->
-                loveManager.toggleLikeStatus(song)
-                contentAdapter?.notifySongChanged(song)
-                searchOverlay?.notifySongChanged(song)
-            },
-            onMoreClick = ::openSongMoreMenu,
-            onVisibilityChanged = { visible ->
-                interactionController?.setSearchOverlayVisible(visible)
-            },
-            lifecycleOwner = viewLifecycleOwner,
-        ).also { searchOverlay = it }
+        val overlay = if (!useSharedMiniPlayer) {
+            HostSearchOverlayController.forSongs(
+                activity = hostActivity,
+                binding = binding.searchOverlay,
+                musicController = musicController,
+                underlyingViews = listOf(binding.playlistAppBar, binding.recyclerView, binding.headerBar),
+                isSongLiked = { loveManager.isSongInLoveList(it) },
+                onSongClick = ::playPlaylistFromSong,
+                onPlayAll = { playAll() },
+                onLoveClick = { song ->
+                    loveManager.toggleLikeStatus(song)
+                    contentAdapter?.notifySongChanged(song)
+                    searchOverlay?.notifySongChanged(song)
+                    searchSession?.notifySongChanged(song)
+                },
+                onMoreClick = ::openSongMoreMenu,
+                onVisibilityChanged = { visible ->
+                    interactionController?.setSearchOverlayVisible(visible)
+                },
+                lifecycleOwner = viewLifecycleOwner,
+            ).also { searchOverlay = it }
+        } else {
+            null
+        }
 
         val interaction = PlaylistDetailInteractionController.attach(
             activity = hostActivity,
@@ -266,7 +277,37 @@ class KgPlaylistDetailFragment : Fragment(), PmSecondaryPageFragment {
                 } else {
                     getString(R.string.loved_songs_search_hint)
                 }
-                overlay.open(hint, adapter.currentSongs, R.string.playlist_detail_search_empty)
+                val host = secondaryHost
+                if (useSharedMiniPlayer && host != null && !hostActivity.isEmbeddedPlayerOpen()) {
+                    val activeSession = searchSession ?: PlaylistSongSearchSession(
+                        hint = hint,
+                        initialSongs = adapter.currentSongs,
+                        initialEmptyMessageRes = R.string.playlist_detail_search_empty,
+                        isSongLiked = { loveManager.isSongInLoveList(it) },
+                        onSongClick = ::playPlaylistFromSong,
+                        onPlayAll = { playAll() },
+                        onLoveClick = { song ->
+                            loveManager.toggleLikeStatus(song)
+                            contentAdapter?.notifySongChanged(song)
+                            searchOverlay?.notifySongChanged(song)
+                        },
+                        onMoreClick = ::openSongMoreMenu,
+                    ).also {
+                        searchSession = it
+                        searchSessionToken = PlaylistSongSearchSessionStore.put(it)
+                    }
+                    activeSession.hint = hint
+                    activeSession.updateSongs(adapter.currentSongs, R.string.playlist_detail_search_empty)
+                    val token = searchSessionToken ?: PlaylistSongSearchSessionStore.put(activeSession).also {
+                        searchSessionToken = it
+                    }
+                    host.pushSecondaryPage(
+                        PlaylistSongSearchFragment.newInstance(token),
+                        PlaylistSongSearchFragment.ROUTE_TAG,
+                    )
+                } else {
+                    overlay?.open(hint, adapter.currentSongs, R.string.playlist_detail_search_empty)
+                }
             },
             searchOverlay = overlay,
             useSharedHostMiniPlayer = useSharedMiniPlayer,
@@ -315,7 +356,8 @@ class KgPlaylistDetailFragment : Fragment(), PmSecondaryPageFragment {
             }
             if (cachedSongs.isNotEmpty()) {
                 adapter.setStaticSongs(cachedSongs, R.string.no_data)
-                overlay.updateSongs(adapter.currentSongs, R.string.playlist_detail_search_empty)
+                overlay?.updateSongs(adapter.currentSongs, R.string.playlist_detail_search_empty)
+                searchSession?.updateSongs(adapter.currentSongs, R.string.playlist_detail_search_empty)
                 playlistApiTotalCount = cachedSongs.size
                 header.updateHeader(
                     trackCountText = getString(R.string.playlist_track_count_compact, cachedSongs.size),
@@ -362,6 +404,9 @@ class KgPlaylistDetailFragment : Fragment(), PmSecondaryPageFragment {
         miniPlayerBinder = null
         searchOverlay?.dispose()
         searchOverlay = null
+        PlaylistSongSearchSessionStore.remove(searchSessionToken)
+        searchSessionToken = null
+        searchSession = null
         interactionController?.dispose()
         interactionController = null
         headerController?.dispose()
@@ -493,7 +538,7 @@ class KgPlaylistDetailFragment : Fragment(), PmSecondaryPageFragment {
                     val adapter = contentAdapter
                     val header = headerController
                     val overlay = searchOverlay
-                    if (adapter != null && header != null && overlay != null) {
+                    if (adapter != null && header != null) {
                         if (detailItem != null) {
                             val t = detailItem.name.ifBlank { "" }
                             val d = detailItem.intro.ifBlank { detailItem.tags }.ifBlank { "" }
@@ -527,7 +572,8 @@ class KgPlaylistDetailFragment : Fragment(), PmSecondaryPageFragment {
                                 apiPage = 1,
                                 apiPageSize = FIRST_PAGE_SIZE,
                             )
-                            overlay.updateSongs(adapter.currentSongs, R.string.playlist_detail_search_empty)
+                            overlay?.updateSongs(adapter.currentSongs, R.string.playlist_detail_search_empty)
+                            searchSession?.updateSongs(adapter.currentSongs, R.string.playlist_detail_search_empty)
                             if (raw.size >= FIRST_PAGE_SIZE) {
                                 loadAllRemainingTracks(playlistId, raw.size, total, raw.map { it.pageKey() }, forceRefresh)
                             } else {
@@ -588,6 +634,7 @@ class KgPlaylistDetailFragment : Fragment(), PmSecondaryPageFragment {
                     val songs = raw.mapNotNull { it.toSongInfoOrNull() }
                     contentAdapter?.appendFromApi(songs, totalCount, page, pageSize)
                     searchOverlay?.updateSongs(contentAdapter?.currentSongs.orEmpty(), R.string.playlist_detail_search_empty)
+                    searchSession?.updateSongs(contentAdapter?.currentSongs.orEmpty(), R.string.playlist_detail_search_empty)
                     enrichCurrentPlaylistQueueIfActive()
                     offset += raw.size
                     if (raw.size < pageSize) break

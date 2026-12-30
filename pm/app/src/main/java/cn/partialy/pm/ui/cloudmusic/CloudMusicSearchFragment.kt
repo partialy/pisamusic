@@ -1,12 +1,14 @@
 package cn.partialy.pm.ui.cloudmusic
 
 import android.content.res.ColorStateList
+import android.content.res.Configuration
+import android.graphics.Color
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
-import androidx.constraintlayout.widget.ConstraintLayout
+import android.widget.FrameLayout
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.isVisible
@@ -131,6 +133,7 @@ class CloudMusicSearchFragment : Fragment(), PmSecondaryPageFragment {
 
     override fun onResume() {
         super.onResume()
+        _binding?.searchResultsRecyclerView?.applyAppearanceFromPrefs()
         if (isSecondaryForeground) applySystemBarAppearance()
     }
 
@@ -154,9 +157,11 @@ class CloudMusicSearchFragment : Fragment(), PmSecondaryPageFragment {
     private fun applySystemBarAppearance() {
         val root = _binding?.root ?: return
         if (hostActivity.isEmbeddedPlayerOpen()) return
+        val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
         WindowInsetsControllerCompat(hostActivity.window, root).apply {
-            isAppearanceLightStatusBars = true
-            isAppearanceLightNavigationBars = true
+            isAppearanceLightStatusBars = !night
+            isAppearanceLightNavigationBars = !night
         }
     }
 
@@ -172,7 +177,7 @@ class CloudMusicSearchFragment : Fragment(), PmSecondaryPageFragment {
 
     private fun setupHeader() {
         binding.searchInput.hint = getString(R.string.cloud_music_search_hint)
-        binding.cancelButton.setOnClickListener { closePage() }
+        binding.searchBackButton.setOnClickListener { closePage() }
         binding.clearSearchButton.setOnClickListener {
             binding.searchInput.setText("")
             binding.clearSearchButton.isVisible = false
@@ -211,6 +216,7 @@ class CloudMusicSearchFragment : Fragment(), PmSecondaryPageFragment {
         )
 
         binding.searchResultsRecyclerView.apply {
+            applyAppearanceFromPrefs()
             layoutManager = LinearLayoutManager(requireContext())
             adapter = listAdapter
             itemAnimator = null
@@ -229,6 +235,7 @@ class CloudMusicSearchFragment : Fragment(), PmSecondaryPageFragment {
 
         binding.playAllBar.sortPlaylistButton.isVisible = false
         binding.playAllBar.batchPlaylistButton.isVisible = false
+        binding.playAllBar.stickyPlayAllRow.setBackgroundColor(Color.TRANSPARENT)
         binding.playAllBar.stickyPlayAllRow.setOnClickListener { }
         binding.playAllBar.btnPlayAllSticky.setOnClickListener {
             val songs = viewModel.state.value.items.filter { it.playable }
@@ -331,7 +338,7 @@ class CloudMusicSearchFragment : Fragment(), PmSecondaryPageFragment {
                 systemBottomInset = insets.bottom
                 binding.statusBarSpacer.updateLayoutParams { height = insets.top }
                 if (sharedHost == null) {
-                    binding.homeMiniPlayer.root.updateLayoutParams<ConstraintLayout.LayoutParams> {
+                    binding.homeMiniPlayer.root.updateLayoutParams<FrameLayout.LayoutParams> {
                         bottomMargin = miniBottomBase + overlapPx + insets.bottom
                     }
                 }

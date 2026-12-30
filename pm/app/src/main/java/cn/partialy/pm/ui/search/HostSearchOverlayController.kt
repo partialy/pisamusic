@@ -4,6 +4,7 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.view.View
 import android.view.animation.PathInterpolator
 import android.view.inputmethod.EditorInfo
@@ -56,7 +57,7 @@ class HostSearchOverlayController private constructor(
 
     init {
         binding.searchOverlayRoot.setOnClickListener { }
-        binding.cancelButton.setOnClickListener { close() }
+        binding.searchBackButton.setOnClickListener { close() }
         binding.clearSearchButton.setOnClickListener {
             binding.searchInput.text?.clear()
             binding.searchInput.requestFocus()
@@ -175,7 +176,7 @@ class HostSearchOverlayController private constructor(
         disposed = true
         cancelAnimator()
         resetVisualState()
-        binding.cancelButton.setOnClickListener(null)
+        binding.searchBackButton.setOnClickListener(null)
         binding.clearSearchButton.setOnClickListener(null)
         binding.searchOverlayRoot.setOnClickListener(null)
         binding.searchResultsRecyclerView.adapter = null
@@ -345,13 +346,14 @@ class HostSearchOverlayController private constructor(
             controller.songsAdapter = adapter
             lifecycleOwner.observeSongListPlaybackState(musicController, adapter)
             binding.searchResultsRecyclerView.apply {
+                applyAppearanceFromPrefs()
                 layoutManager = LinearLayoutManager(activity)
                 this.adapter = adapter
                 itemAnimator = null
             }
             binding.playAllBar.sortPlaylistButton.isVisible = false
             binding.playAllBar.batchPlaylistButton.isVisible = false
-            binding.playAllBar.stickyPlayAllRow.setBackgroundResource(R.drawable.bg_playlist_search_play_all)
+            binding.playAllBar.stickyPlayAllRow.setBackgroundColor(Color.TRANSPARENT)
             binding.playAllBar.stickyPlayAllRow.setOnClickListener { }
             binding.playAllBar.btnPlayAllSticky.setOnClickListener {
                 val list = adapter.currentSongs

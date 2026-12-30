@@ -2,6 +2,7 @@ package cn.partialy.pm.activity
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
 import android.widget.FrameLayout
 import androidx.activity.OnBackPressedCallback
@@ -23,7 +24,9 @@ class CloudMusicSearchActivity : BaseDownloadActivity() {
         super.onCreate(savedInstanceState)
         val container = FrameLayout(this).apply { id = R.id.secondaryActivityFragmentContainer }
         setDrawerContentView(container, savedInstanceState, onDrawerEntered = ::onPageEntered)
-        enableEdgeToEdgeSystemBars(lightStatusBarIcons = true, lightNavigationBarIcons = true)
+        val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        enableEdgeToEdgeSystemBars(lightStatusBarIcons = !night, lightNavigationBarIcons = !night)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (page?.onSecondaryBackPressed() != true) finish()

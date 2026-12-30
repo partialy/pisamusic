@@ -47,6 +47,9 @@ import cn.partialy.pm.ui.playlistdetail.PlaylistDetailHeaderController
 import cn.partialy.pm.ui.playlistdetail.PlaylistDetailInteractionController
 import cn.partialy.pm.ui.playlistdetail.PlaylistHeaderArtwork
 import cn.partialy.pm.ui.search.HostSearchOverlayController
+import cn.partialy.pm.ui.search.PlaylistSongSearchFragment
+import cn.partialy.pm.ui.search.PlaylistSongSearchSession
+import cn.partialy.pm.ui.search.PlaylistSongSearchSessionStore
 import cn.partialy.pm.ui.widget.observeSongListPlaybackState
 import cn.partialy.pm.utils.loveUtil.LoveManager
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
@@ -76,6 +79,8 @@ class MusicServicePlaylistDetailFragment : Fragment(), PmSecondaryPageFragment {
     private var adapter: PlaylistDetailContentAdapter? = null
     private var interaction: PlaylistDetailInteractionController? = null
     private var searchOverlay: HostSearchOverlayController? = null
+    private var searchSession: PlaylistSongSearchSession? = null
+    private var searchSessionToken: String? = null
     private var miniPlayer: HomeMiniPlayerBinder? = null
 
     private lateinit var source: MusicServiceSource
@@ -141,6 +146,7 @@ class MusicServicePlaylistDetailFragment : Fragment(), PmSecondaryPageFragment {
                 loveManager.toggleLikeStatus(song)
                 adapter?.notifySongChanged(song)
                 searchOverlay?.notifySongChanged(song)
+                searchSession?.notifySongChanged(song)
             },
             onMoreClick = { song ->
                 val act = activity ?: return@PlaylistDetailContentAdapter
@@ -163,37 +169,42 @@ class MusicServicePlaylistDetailFragment : Fragment(), PmSecondaryPageFragment {
         binding.recyclerView.itemAnimator = null
         viewLifecycleOwner.observeSongListPlaybackState(musicController, contentAdapter)
 
-        val overlay = HostSearchOverlayController.forSongs(
-            activity = hostActivity,
-            binding = binding.searchOverlay,
-            musicController = musicController,
-            underlyingViews = listOf(binding.playlistAppBar, binding.recyclerView, binding.headerBar),
-            isSongLiked = { loveManager.isSongInLoveList(it) },
-            onSongClick = { play(it) },
-            onPlayAll = { play(null) },
-            onLoveClick = { song ->
-                loveManager.toggleLikeStatus(song)
-                adapter?.notifySongChanged(song)
-                searchOverlay?.notifySongChanged(song)
-            },
-            onMoreClick = { song ->
-                val act = activity ?: return@forSongs
-                SongMoreMenu.show(
-                    act,
-                    song,
-                    SongMoreMenuDependencies(
-                        musicController = musicController,
-                        loveManager = loveManager,
-                        playlistCollectionManager = manager,
-                        onDownloadClick = { (act as? BaseDownloadActivity)?.startSongDownloadFlow(it) },
-                    ),
-                )
-            },
-            onVisibilityChanged = { visible ->
-                interaction?.setSearchOverlayVisible(visible)
-            },
-            lifecycleOwner = viewLifecycleOwner,
-        ).also { searchOverlay = it }
+        val overlay = if (!useSharedMiniPlayer) {
+            HostSearchOverlayController.forSongs(
+                activity = hostActivity,
+                binding = binding.searchOverlay,
+                musicController = musicController,
+                underlyingViews = listOf(binding.playlistAppBar, binding.recyclerView, binding.headerBar),
+                isSongLiked = { loveManager.isSongInLoveList(it) },
+                onSongClick = { play(it) },
+                onPlayAll = { play(null) },
+                onLoveClick = { song ->
+                    loveManager.toggleLikeStatus(song)
+                    adapter?.notifySongChanged(song)
+                    searchOverlay?.notifySongChanged(song)
+                    searchSession?.notifySongChanged(song)
+                },
+                onMoreClick = { song ->
+                    val act = activity ?: return@forSongs
+                    SongMoreMenu.show(
+                        act,
+                        song,
+                        SongMoreMenuDependencies(
+                            musicController = musicController,
+                            loveManager = loveManager,
+                            playlistCollectionManager = manager,
+                            onDownloadClick = { (act as? BaseDownloadActivity)?.startSongDownloadFlow(it) },
+                        ),
+                    )
+                },
+                onVisibilityChanged = { visible ->
+                    interaction?.setSearchOverlayVisible(visible)
+                },
+                lifecycleOwner = viewLifecycleOwner,
+            ).also { searchOverlay = it }
+        } else {
+            null
+        }
 
         val interactionController = PlaylistDetailInteractionController.attach(
             activity = hostActivity,
@@ -209,7 +220,49 @@ class MusicServicePlaylistDetailFragment : Fragment(), PmSecondaryPageFragment {
                 } else {
                     getString(R.string.loved_songs_search_hint)
                 }
-                overlay.open(hint, contentAdapter.currentSongs, R.string.playlist_detail_search_empty)
+                val host = secondaryHost
+                if (useSharedMiniPlayer && host != null && !hostActivity.isEmbeddedPlayerOpen()) {
+                    val activeSession = searchSession ?: PlaylistSongSearchSession(
+                        hint = hint,
+                        initialSongs = contentAdapter.currentSongs,
+                        initialEmptyMessageRes = R.string.playlist_detail_search_empty,
+                        isSongLiked = { loveManager.isSongInLoveList(it) },
+                        onSongClick = { play(it) },
+                        onPlayAll = { play(null) },
+                        onLoveClick = { song ->
+                            loveManager.toggleLikeStatus(song)
+                            adapter?.notifySongChanged(song)
+                            searchOverlay?.notifySongChanged(song)
+                        },
+                        onMoreClick = { song ->
+                            val act = activity ?: return@PlaylistSongSearchSession
+                            SongMoreMenu.show(
+                                act,
+                                song,
+                                SongMoreMenuDependencies(
+                                    musicController = musicController,
+                                    loveManager = loveManager,
+                                    playlistCollectionManager = manager,
+                                    onDownloadClick = { (act as? BaseDownloadActivity)?.startSongDownloadFlow(it) },
+                                ),
+                            )
+                        },
+                    ).also {
+                        searchSession = it
+                        searchSessionToken = PlaylistSongSearchSessionStore.put(it)
+                    }
+                    activeSession.hint = hint
+                    activeSession.updateSongs(contentAdapter.currentSongs, R.string.playlist_detail_search_empty)
+                    val token = searchSessionToken ?: PlaylistSongSearchSessionStore.put(activeSession).also {
+                        searchSessionToken = it
+                    }
+                    host.pushSecondaryPage(
+                        PlaylistSongSearchFragment.newInstance(token),
+                        PlaylistSongSearchFragment.ROUTE_TAG,
+                    )
+                } else {
+                    overlay?.open(hint, contentAdapter.currentSongs, R.string.playlist_detail_search_empty)
+                }
             },
             onBatchRequested = { openBatch() },
             searchOverlay = overlay,
@@ -288,7 +341,8 @@ class MusicServicePlaylistDetailFragment : Fragment(), PmSecondaryPageFragment {
                 enterTransitionDeferrer.runOrDefer(this@MusicServicePlaylistDetailFragment, secondaryHost) {
                     if (_binding == null) return@runOrDefer
                     contentAdapter.setStaticSongs(songs, R.string.no_data)
-                    overlay.updateSongs(songs, R.string.playlist_detail_search_empty)
+                    overlay?.updateSongs(songs, R.string.playlist_detail_search_empty)
+                    searchSession?.updateSongs(songs, R.string.playlist_detail_search_empty)
                     headerController.updateHeader(
                         trackCountText = getString(R.string.playlist_track_count_compact, songs.size),
                         description = playlist.intro,
@@ -327,6 +381,9 @@ class MusicServicePlaylistDetailFragment : Fragment(), PmSecondaryPageFragment {
         miniPlayer = null
         searchOverlay?.dispose()
         searchOverlay = null
+        PlaylistSongSearchSessionStore.remove(searchSessionToken)
+        searchSessionToken = null
+        searchSession = null
         interaction?.dispose()
         interaction = null
         header?.dispose()
