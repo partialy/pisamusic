@@ -19,8 +19,8 @@ import dagger.hilt.android.AndroidEntryPoint
 
 /**
  * 酷狗歌单详情薄壳 Activity：
- * - 在 MainActivity 手机端宿主内直接入栈 [KgPlaylistDetailFragment]（共享底栏与 Mini 播放器）；
- * - 大屏抽屉或尚未迁移的旧二级页继续走本薄壳承载同一个 Fragment。
+ * - 在 MainActivity 宿主内（含大屏横屏右侧 Fragment 抽屉）直接入栈 [KgPlaylistDetailFragment]（共享底栏与 Mini 播放器）；
+ * - 非宿主入口或内嵌全屏播放器展开时继续走本薄壳承载同一个 Fragment。
  */
 @AndroidEntryPoint
 class PlaylistDetailActivity : BaseDownloadActivity() {
@@ -78,7 +78,7 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
             publicOnly: Boolean = false,
             transitionSpec: PmFragmentTransitionSpec? = null,
         ) {
-            if (context.canUseMainSecondaryFragment()) {
+            if (context.canUseMainSecondaryFragment(allowInTabletDrawer = true)) {
                 val host = context.findSecondaryPageHost()
                 if (host != null && host.pushSecondaryPage(
                         fragment = KgPlaylistDetailFragment.newInstance(

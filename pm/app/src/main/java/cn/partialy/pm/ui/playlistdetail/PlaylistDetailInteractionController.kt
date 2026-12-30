@@ -22,6 +22,7 @@ import cn.partialy.pm.ui.insets.PmImeBindingHandle
 import cn.partialy.pm.ui.insets.PmImePaddingMode
 import cn.partialy.pm.ui.insets.PmImeWindowMode
 import cn.partialy.pm.ui.insets.bindImeInsets
+import cn.partialy.pm.ui.navigation.isTabletSecondaryDrawerMode
 import cn.partialy.pm.ui.search.HostSearchOverlayController
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredHorizontalAlign
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredPopupHandle
@@ -268,7 +269,11 @@ class PlaylistDetailInteractionController private constructor(
     private fun applyResolvedBottomPadding() {
         val fallbackBottom = miniHeightPx + miniBottomBase + latestSystemBottomPx
         val resolvedBottom = if (useSharedHostMiniPlayer) {
-            maxOf(externalBottomInsetPx, fallbackBottom)
+            if (activity.isTabletSecondaryDrawerMode() && externalBottomInsetPx > 0) {
+                externalBottomInsetPx
+            } else {
+                maxOf(externalBottomInsetPx, fallbackBottom)
+            }
         } else {
             fallbackBottom + steadyExtraImePx
         }
@@ -295,7 +300,9 @@ class PlaylistDetailInteractionController private constructor(
         applySearchButtonTint()
         binding.shareButton.setColorFilter(iconColor)
         binding.moreButton.setColorFilter(iconColor)
-        if (foregroundActive && !searchOverlayVisible) {
+        if (foregroundActive && !searchOverlayVisible &&
+            !(useSharedHostMiniPlayer && activity.isTabletSecondaryDrawerMode())
+        ) {
             insetsController.isAppearanceLightStatusBars = !isDarkMode && chrome.useSurfaceIcons
         }
     }
