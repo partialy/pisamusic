@@ -28,12 +28,19 @@ import cn.partialy.pm.ui.widget.SongListPlaybackStateDelegate
 import cn.partialy.pm.ui.widget.SongListPlaybackStateTarget
 import java.text.Collator
 import java.util.Locale
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 enum class PlaylistSortOrder {
     DEFAULT,
     TITLE_ASC,
     ARTIST_ASC,
 }
+
+internal class PlaylistDetailSongSnapshot(
+    val songs: List<SongInfo>,
+    val loading: Boolean,
+)
 
 class PlaylistDetailContentAdapter(
     private val onSongClick: (SongInfo) -> Unit,
@@ -43,8 +50,11 @@ class PlaylistDetailContentAdapter(
     private val onSongLongClick: ((SongInfo) -> Unit)? = null,
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>(), SongListPlaybackStateTarget {
 
+    private val _searchSongs = MutableStateFlow(PlaylistDetailSongSnapshot(emptyList(), loading = true))
+    internal val searchSongs = _searchSongs.asStateFlow()
+
     val currentSongs: List<SongInfo>
-        get() = getSortedSongs()
+        get() = _searchSongs.value.songs
 
     val visibleSongCount: Int
         get() = visibleRows.size
@@ -53,6 +63,8 @@ class PlaylistDetailContentAdapter(
         private set
 
     private var allSongs: List<SongInfo> = emptyList()
+    private var lastSortedSource = allSongs
+    private var lastSortOrder = sortOrder
     private var visibleRows: List<PlaylistDetailSongRow> = emptyList()
     private var query: String = ""
     private var phase: Phase = Phase.InitialLoading
@@ -93,6 +105,17 @@ class PlaylistDetailContentAdapter(
         if (query == normalized) return
         query = normalized
         rebuildRows()
+    }
+
+    internal fun setSearchResults(query: String, rows: List<PlaylistDetailSongRow>, loading: Boolean) {
+        this.query = query
+        visibleRows = rows
+        phase = when {
+            loading -> Phase.InitialLoading
+            rows.isEmpty() -> Phase.Empty
+            else -> Phase.Content
+        }
+        notifyDataSetChanged()
     }
 
     fun setStaticSongs(songs: List<SongInfo>, @StringRes emptyMessageRes: Int) {
@@ -226,11 +249,22 @@ class PlaylistDetailContentAdapter(
     }
 
     private fun rebuildRows() {
-        val sorted = getSortedSongs()
+        val previous = _searchSongs.value
+        val sorted = if (lastSortedSource !== allSongs || lastSortOrder != sortOrder) {
+            lastSortedSource = allSongs
+            lastSortOrder = sortOrder
+            getSortedSongs()
+        } else {
+            previous.songs
+        }
         visibleRows = if (phase == Phase.Content) {
             filterPlaylistSongRows(sorted, query)
         } else {
             emptyList()
+        }
+        val loading = phase == Phase.InitialLoading
+        if (previous.songs !== sorted || previous.loading != loading) {
+            _searchSongs.value = PlaylistDetailSongSnapshot(sorted, loading)
         }
         notifyDataSetChanged()
     }
