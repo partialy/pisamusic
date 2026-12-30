@@ -76,6 +76,8 @@ server/web-admin/
 server/web-h5/
 server/web-user/
 server/.env
+pm/.env
+yixi/.env
 server/data/
 server/feedback.json
 
