@@ -15,6 +15,7 @@ struct ContentView: View {
     @State private var searchHistory = SearchHistoryStore()
     @State private var collectionFavorites = CollectionFavoritesStore()
     @State private var libraryPlaylists = LibraryPlaylistStore()
+    @State private var rootSidebar: RootSidebarStore
     @State private var tabSearch: SearchViewModel
     @AppStorage(PhoneLayoutPreview.storageKey) private var phonePreviewEnabled = false
     #if DEBUG
@@ -24,6 +25,7 @@ struct ContentView: View {
 
     init(catalog: any MusicCatalogRepository) {
         self.catalog = catalog
+        _rootSidebar = State(initialValue: RootSidebarStore(profile: catalog.library.profile))
         _tabSearch = State(initialValue: SearchViewModel(catalog: catalog))
     }
 
@@ -55,6 +57,7 @@ struct ContentView: View {
         .environment(searchHistory)
         .environment(collectionFavorites)
         .environment(libraryPlaylists)
+        .environment(rootSidebar)
         .onChange(of: isPhonePreviewActive, initial: true) { _, preview in
             presentation.configure(style: UIDevice.current.userInterfaceIdiom == .pad && !preview ? .slide : .jelly)
         }
@@ -132,6 +135,7 @@ struct ContentView: View {
     .environment(SearchHistoryStore())
     .environment(CollectionFavoritesStore())
     .environment(LibraryPlaylistStore())
+    .environment(RootSidebarStore(profile: catalog.library.profile))
 }
 
 #Preview("搜索") {
@@ -145,6 +149,7 @@ struct ContentView: View {
     .environment(SearchHistoryStore())
     .environment(CollectionFavoritesStore())
     .environment(LibraryPlaylistStore())
+    .environment(RootSidebarStore(profile: catalog.library.profile))
 }
 
 #Preview("搜索结果") {
@@ -158,5 +163,6 @@ struct ContentView: View {
     .environment(SearchHistoryStore())
     .environment(CollectionFavoritesStore())
     .environment(LibraryPlaylistStore())
+    .environment(RootSidebarStore(profile: catalog.library.profile))
 }
 #endif

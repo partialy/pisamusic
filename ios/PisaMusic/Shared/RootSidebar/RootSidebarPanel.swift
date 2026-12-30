@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// 根据 Android 侧栏使用相同的图标语义、顺序及深浅色着色。
-private enum LibrarySidebarTint {
+private enum RootSidebarTint {
     case blue, teal, orange, cyan, violet, green
 
     var color: Color {
@@ -16,16 +16,16 @@ private enum LibrarySidebarTint {
     }
 }
 
-private struct LibrarySidebarEntry: Identifiable {
+private struct RootSidebarEntry: Identifiable {
     let title: String
     let symbol: String
-    let tint: LibrarySidebarTint
+    let tint: RootSidebarTint
     let route: AppRoute
     var usesAvatar = false
 
     var id: String { title }
 
-    init(_ title: String, _ symbol: String, _ tint: LibrarySidebarTint, _ route: AppRoute, usesAvatar: Bool = false) {
+    init(_ title: String, _ symbol: String, _ tint: RootSidebarTint, _ route: AppRoute, usesAvatar: Bool = false) {
         self.title = title
         self.symbol = symbol
         self.tint = tint
@@ -33,19 +33,19 @@ private struct LibrarySidebarEntry: Identifiable {
         self.usesAvatar = usesAvatar
     }
 
-    init(_ feature: LibraryMenuFeature, tint: LibrarySidebarTint) {
-        self.init(feature.title, feature.symbol, tint, .libraryMenu(feature))
+    init(_ feature: RootSidebarFeature, tint: RootSidebarTint) {
+        self.init(feature.title, feature.symbol, tint, .sidebarFeature(feature))
     }
 }
 
-struct LibrarySidebarPanel: View {
+struct RootSidebarPanel: View {
     let profile: LibraryProfile
     let unreadShortcuts: Set<AppRoute>
     let onSelect: (AppRoute) -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    private static let shortcuts: [LibrarySidebarEntry] = [
+    private static let shortcuts: [RootSidebarEntry] = [
         .init(.checkUpdate, tint: .orange),
         .init("主题外观", "paintpalette", .teal, .settings),
         .init("个人资料", "person.crop.circle", .blue, .account, usesAvatar: true),
@@ -53,7 +53,7 @@ struct LibrarySidebarPanel: View {
         .init(.feedback, tint: .cyan),
     ]
 
-    private static let features: [LibrarySidebarEntry] = [
+    private static let features: [RootSidebarEntry] = [
         .init(.recognition, tint: .blue),
         .init(.importPlaylists, tint: .teal),
         .init(.contribution, tint: .orange),
@@ -62,7 +62,7 @@ struct LibrarySidebarPanel: View {
         .init("站内通知", "bell", .teal, .notifications),
     ]
 
-    private static let bottomEntries: [LibrarySidebarEntry] = [
+    private static let bottomEntries: [RootSidebarEntry] = [
         .init(.scan, tint: .blue),
         .init(.feedback, tint: .cyan),
         .init("设置", "gearshape", .violet, .settings),
@@ -127,10 +127,10 @@ struct LibrarySidebarPanel: View {
             .buttonStyle(.plain)
             .accessibilityLabel("个人账号")
 
-            Button { onSelect(.libraryMenu(.scan)) } label: {
+            Button { onSelect(.sidebarFeature(.scan)) } label: {
                 HStack(spacing: 6) {
                     PisaIcon("qrcode.viewfinder", size: 21)
-                        .foregroundStyle(LibrarySidebarTint.blue.color)
+                        .foregroundStyle(RootSidebarTint.blue.color)
                     Text("扫一扫")
                         .font(.subheadline.weight(.medium))
                 }
@@ -160,7 +160,7 @@ struct LibrarySidebarPanel: View {
         }
     }
 
-    private func shortcut(_ entry: LibrarySidebarEntry) -> some View {
+    private func shortcut(_ entry: RootSidebarEntry) -> some View {
         Button { onSelect(entry.route) } label: {
             VStack(spacing: 6) {
                 ZStack {
@@ -196,7 +196,7 @@ struct LibrarySidebarPanel: View {
         .accessibilityValue(unreadShortcuts.contains(entry.route) ? "有新内容" : "")
     }
 
-    private func featureRow(_ entry: LibrarySidebarEntry) -> some View {
+    private func featureRow(_ entry: RootSidebarEntry) -> some View {
         Button { onSelect(entry.route) } label: {
             HStack(spacing: 13) {
                 PisaIcon(entry.symbol, size: 23)
@@ -204,7 +204,7 @@ struct LibrarySidebarPanel: View {
                 Text(entry.title)
                     .font(.subheadline)
                 Spacer(minLength: 4)
-                if entry.route == .libraryMenu(.importPlaylists) {
+                if entry.route == .sidebarFeature(.importPlaylists) {
                     sourceTags
                 }
                 PisaIcon("chevron.right", size: 16)

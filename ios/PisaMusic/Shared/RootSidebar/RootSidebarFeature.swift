@@ -1,5 +1,5 @@
 /// 侧栏暂未接入服务的独立功能入口，统一由现有导航栈展示占位页。
-enum LibraryMenuFeature: String, Hashable {
+enum RootSidebarFeature: String, Hashable {
     case scan = "扫一扫"
     case recognition = "听歌识曲"
     case importPlaylists = "导入歌单"

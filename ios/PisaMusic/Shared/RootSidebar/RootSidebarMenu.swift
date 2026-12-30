@@ -1,14 +1,17 @@
 import SwiftUI
 
-/// 使用系统锚点呈现富内容卡片，菜单关闭后再进入原生导航栈。
-struct LibrarySidebarMenu: View {
-    let profile: LibraryProfile
-    let viewportSize: CGSize
+extension EnvironmentValues {
+    @Entry var rootSidebarViewportSize: CGSize = .zero
+}
 
+/// 使用系统锚点呈现富内容卡片，菜单关闭后再进入原生导航栈。
+struct RootSidebarMenu: View {
     @Environment(AppRouter.self) private var router
+    @Environment(RootSidebarStore.self) private var sidebar
+    @Environment(\.rootSidebarViewportSize) private var viewportSize
     @State private var isPresented = false
+    @State private var sourceTab: AppTab?
     @State private var pendingRoute: AppRoute?
-    @State private var unreadShortcuts: Set<AppRoute> = [.settings, .account]
 
     private var cardWidth: CGFloat {
         let width = viewportSize.width > 0 ? viewportSize.width : PhoneLayoutPreview.size.width
@@ -22,15 +25,16 @@ struct LibrarySidebarMenu: View {
 
     var body: some View {
         Button {
+            sourceTab = router.selectedTab
             isPresented = true
         } label: {
             Label { Text("菜单") } icon: { PisaIcon.image(for: "line.3.horizontal") }
         }
         .accessibilityIdentifier("library.sidebar.button")
         .popover(isPresented: $isPresented, attachmentAnchor: .rect(.bounds), arrowEdge: .top) {
-            LibrarySidebarPanel(
-                profile: profile,
-                unreadShortcuts: unreadShortcuts,
+            RootSidebarPanel(
+                profile: sidebar.profile,
+                unreadShortcuts: sidebar.unreadShortcuts,
                 onSelect: select
             )
             .frame(width: cardWidth, height: cardHeight)
@@ -51,15 +55,17 @@ struct LibrarySidebarMenu: View {
     }
 
     private func select(_ route: AppRoute) {
-        unreadShortcuts.remove(route)
+        sidebar.markRead(route)
         pendingRoute = route
         isPresented = false
     }
 
     private func completeSelection() {
-        guard let route = pendingRoute else { return }
+        let route = pendingRoute
+        let origin = sourceTab
         pendingRoute = nil
-        if router.selectedTab == .library {
+        sourceTab = nil
+        if let route, let origin, router.selectedTab == origin {
             router.open(route)
         }
     }

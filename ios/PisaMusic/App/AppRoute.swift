@@ -20,7 +20,7 @@ enum AppRoute: Hashable {
     case history
     case notifications
     case settings
-    case libraryMenu(LibraryMenuFeature)
+    case sidebarFeature(RootSidebarFeature)
 
     var title: String {
         switch self {
@@ -45,7 +45,7 @@ enum AppRoute: Hashable {
         case .history: "听歌足迹"
         case .notifications: "通知"
         case .settings: "设置"
-        case .libraryMenu(let feature): feature.title
+        case .sidebarFeature(let feature): feature.title
         }
     }
 
@@ -72,7 +72,7 @@ enum AppRoute: Hashable {
         case .history: "clock.arrow.circlepath"
         case .notifications: "bell"
         case .settings: "gearshape"
-        case .libraryMenu(let feature): feature.symbol
+        case .sidebarFeature(let feature): feature.symbol
         }
     }
 }

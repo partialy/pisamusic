@@ -3,6 +3,7 @@ import SwiftUI
 struct TabNavigationStack<Content: View>: View {
     @Environment(CollectionFavoritesStore.self) private var collectionFavorites
     @Environment(LibraryPlaylistStore.self) private var libraryPlaylists
+    @State private var rootViewportSize: CGSize = .zero
     @Binding var path: [AppRoute]
     let catalog: any MusicCatalogRepository
     @ViewBuilder var content: () -> Content
@@ -10,6 +11,10 @@ struct TabNavigationStack<Content: View>: View {
     var body: some View {
         NavigationStack(path: $path) {
             content()
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+                    rootViewportSize = size
+                }
+                .environment(\.rootSidebarViewportSize, rootViewportSize)
                 .navigationDestination(for: AppRoute.self) { route in
                     destination(route)
                 }

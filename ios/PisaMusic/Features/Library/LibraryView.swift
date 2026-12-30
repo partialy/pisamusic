@@ -7,7 +7,7 @@ struct LibraryView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @State private var viewportSize: CGSize = .zero
+    @State private var viewportWidth: CGFloat = 0
     @State private var playlistTab: LibraryPlaylistTab = .local
 
     private let topAnchor = "library.top"
@@ -15,7 +15,7 @@ struct LibraryView: View {
 
     private var layout: LibraryDashboardLayout {
         LibraryDashboardLayout(
-            viewportWidth: viewportSize.width,
+            viewportWidth: viewportWidth,
             isRegularWidth: sizeClass == .regular,
             isAccessibilitySize: dynamicTypeSize.isAccessibilitySize
         )
@@ -40,7 +40,7 @@ struct LibraryView: View {
                             reader.scrollTo(topAnchor, anchor: .top)
                         }
                     }
-                    RootToolbar(libraryProfile: library.profile, menuViewportSize: viewportSize)
+                    RootToolbar()
                 }
         }
     }
@@ -86,8 +86,8 @@ struct LibraryView: View {
                 FeatureGrid(routes: [.cloud, .history, .notifications, .settings, .faq])
             }
         }
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
-            viewportSize = size
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+            viewportWidth = width
         }
     }
 }

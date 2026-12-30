@@ -2,7 +2,7 @@ extension AppRoute {
     var tone: FeatureTone {
         switch self {
         case .favorites, .dailyRecommendation, .listenTogether: .rose
-        case .search, .musicSpace, .cloud, .localMusic, .account, .notifications, .libraryMenu: .sky
+        case .search, .musicSpace, .cloud, .localMusic, .account, .notifications, .sidebarFeature: .sky
         case .collection, .radarPlaylist, .playlistSquare, .radio, .history, .favoriteArtists: .violet
         case .downloads, .roaming: .emerald
         case .playlists, .checkIn, .faq, .settings: .amber
@@ -32,7 +32,7 @@ extension AppRoute {
         case .history: "回味听过的歌"
         case .notifications: "站内消息"
         case .settings: "应用与外观"
-        case .libraryMenu(let feature): feature.title
+        case .sidebarFeature(let feature): feature.title
         }
     }
 }
