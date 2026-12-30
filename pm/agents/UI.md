@@ -8,7 +8,7 @@
 - 「联系作者 / 消息」（`ImConversationListActivity`）大屏横屏采用微信式单 Activity 一体左右双栏（`layout-w720dp-h500dp-land/activity_im_conversations.xml`，左 `36%` 会话列表 + `1dp` 分割线 + 右 `64%` 内嵌 `ui/im/ImChatFragment.kt` 与空态占位，不依赖系统 Activity Embedding 分屏，彻底消除多窗口闪屏与占位竞态）：左栏支持选中态高亮、作者端搜索与内联切换「历史归档会话」，普通用户首屏自动在右栏展开官方聊天；从顶部横幅或系统通知直达 `ImChatActivity` 时以右侧 `430dp` 抽屉壳托管同一份 `ImChatFragment`（手机/竖屏全屏托管）。`PmActivityEmbedding` 全站统一登记 `alwaysExpand`。启动页、主宿主、横屏播放器、扫码、图片编辑器、全屏内嵌网页、服务拦截与 NFC 中转保持全屏或系统原生行为。
 - `SubSettingsActivity`、`SettingsActivity`、`LoginActivity` 默认 `openAsDrawer=true`，其余直接继承 `BaseActivity` 的抽屉页在 `onCreate` 调 `setDrawerContentView`，子类自定义关闭转场覆写 `applyFinishTransition()` 而不覆写 `finish()`，避免打断 `PmActivityDrawer` 300ms 退场动画。
 - `ui/adaptive/PmActivityDrawer.kt` 复用 `SideSheetSwipeContainer`，支持点遮罩、右滑及原页面返回按钮关闭，保留页面内可横滑控件的手势。通过 Insets 避让右侧系统区域。窗口切换使用静止动画，全屏遮罩原地从透明线性淡入到目标浓度，关闭时线性淡回透明，只有抽屉内容水平移动。打开和关闭时，遮罩淡入淡出与抽屉滑动各使用 300ms 线性动画。关闭系统过渡动画或 Animator 时，抽屉直接显示和关闭。
-- 歌单和三方红心收藏详情共用 `ui/search/HostSearchOverlayController` 与 `layout_host_search_overlay.xml`。搜索层位于顶栏之上、迷你播放器之下，使用 320ms 进入、280ms 退出的纵深视差转场，随搜索状态更新状态栏图标色。我的音乐本地与云盘主 Tab 切换采用 300ms 双向错层滑入淡出，二级 Tab 与工具条采用 260ms 入场。歌单收藏保留页内搜索与来源筛选。
+- 歌单和三方红心收藏详情在手机端主宿主内点击搜索时，通过 `ui/search/PlaylistSongSearchFragment.kt` 与 `PlaylistSongSearchSessionStore.kt` 推入二级 Fragment 栈（接入 HyperOS 物理弹簧转场、淡蓝白氛围底、左返回箭头 + 搜索胶囊与顶部羽化）；大屏抽屉及独立入口继续使用已同步升级同款氛围样式的 `ui/search/HostSearchOverlayController` 与 `layout_host_search_overlay.xml`（位于顶栏之上、迷你播放器之下，320ms 进入、280ms 退出，随搜索状态更新状态栏图标色）。云盘搜索（`CloudMusicSearchFragment` / `activity_loved_songs_search.xml`）同步升级为同款氛围样式并动态适配深浅色状态栏图标色。我的音乐本地与云盘主 Tab 切换采用 300ms 双向错层滑入淡出，二级 Tab 与工具条采用 260ms 入场。歌单收藏保留页内搜索与来源筛选。
 - 全局搜索空关键词入口与云盘搜索在抽屉入场完成后自动弹键盘，关闭抽屉时同步收起已聚焦输入框的键盘。全局搜索带关键词启动继续直接执行搜索。云盘投稿和投稿记录继续使用同一个 ActivityResultLauncher 接收结果，提交变更后刷新云盘列表。大屏验收覆盖遮罩关闭、右滑、搜索结果打开歌单及返回原抽屉，并对照竖屏的原全屏入口。
 
 ## 二级页面导航
@@ -17,9 +17,10 @@
 - 大屏抽屉和非主宿主入口通过原 Activity 承载相同页面。打开全屏播放器后进入歌手主页也走原 Activity，返回时回到当前播放器。K、Y、QQ 的红心收藏共用 `ThirdPartyFavoritesFragment`，保留各来源登录检查、缓存、刷新和批量操作入口。
 - 首页歌单分类探索、分类列表和歌单详情共用二级栈。返回分类列表保留列表位置，返回分类探索保留筛选和分组位置，页内搜索优先收起。分类列表的加载更多指示和回顶部按钮避开共享迷你播放器。听歌足迹复用共享迷你播放器，抽屉及独立页面继续使用自己的迷你播放器。
 - 全局搜索与云盘搜索在主宿主内入栈，空关键词等转场结束后聚焦输入框，带关键词的全局搜索直接展示搜索状态。搜索页及各页内搜索弹出键盘时，通过逐帧 IME 动画（同评论输入栏的 `WindowInsetsAnimationCompat` 管线）丝滑顶起共享或独立迷你播放器，收起时平滑落回，并在动画稳态更新列表底部安全留白。从结果打开歌单或歌手后返回时保留结果页。歌曲评论固定保留输入栏，入栈时隐藏共享迷你播放器，退出后按下一页状态恢复。搜索和评论保留原 Activity 的大屏抽屉与独立入口。从全屏播放器打开时通过独立页面返回当前播放器。
-- 歌单管理与本地歌单管理、歌单曲目批量管理、红心批量管理及本地歌单编辑沿用二级栈。批量页面共用 `PmBatchPageFragment` 和 `PmBatchSelectionController`，管理和编辑期间隐藏共享迷你播放器。编辑保留封面选取与统一压缩、草稿退出确认和保存后返回。列表和详情继续通过歌单数据流接收变更。
+- 歌单管理与本地歌单管理、歌单曲目批量管理、红心批量管理、歌手/专辑歌曲批量操作（`ArtistSongBatchFragment`）及本地歌单编辑沿用二级栈。批量页面共用 `PmBatchPageFragment` 和 `PmBatchSelectionController`，进退场由 `MainSecondaryPageNavigator` 与 `MainBottomChromeController` 按连续隐藏进度（`secondaryMiniPlayerHideProgress`）同步驱动底栏与共享迷你播放器丝滑向下收起/向上提回（兼容经典/单岛/双岛/左侧栏 4 形态，根页未展开的悬浮岛无鬼影，页内动态抑制态使用 280ms 补间）。「我的」界面本地歌单支持长按直达 `LocalPlaylistManagementFragment` 并预选定位该歌单。编辑保留封面选取与统一压缩、草稿退出确认和保存后返回。列表和详情继续通过歌单数据流接收变更。
 - 单曲「更多」底部面板为支持评论的歌曲显示「查看评论」。操作在面板关闭后通过已有歌曲在线动作打开评论页，复用原曲身份校验及评论页的导航回退。
 - 二级 Fragment 导航栈全局默认转场已切换为 `HyperOsSpringSlideTransitionSpec`（500ms 线性时间轴驱动二阶物理弹簧、4:1 前后视差、最大 50% 纯黑遮罩、前景物理屏幕圆角裁剪与结束后 Outline 精准还原）；重型异步列表页（KG/WY/其他音源歌单详情、歌手主页、专辑详情、三方红心收藏、歌单分类探索、分类列表、听歌足迹、歌曲评论）通过 `SecondaryEnterTransitionDeferrer` 统一支持 80ms 入场门控及动画期间重型渲染顺延/按 key 合并落地。
+- 迷你播放器卡片（`MiniPlayerCardView`）清零原生 `CardView` elevation，统一通过父容器 overlay 复用 `PmCapsuleOuterShadow` 外镂空双层柔光阴影（与底部悬浮岛、左侧导航栏完全对齐昼夜参数，液态玻璃模式内缩轮廓，磨砂背景采样期间自动避让以免阴影污染玻璃内部）。
 
 ## 大屏布局
 
