@@ -15,6 +15,7 @@ import { beijingDay, dayAt, nextContributionPatrolAt, readContributionPolicy } f
 import { type PublicUser } from "../../db/userStore";
 import { buildPaginatedList, normalizePagination } from "../../utils/pagination";
 import { checkWindow, contributionFingerprint, validateContribution, type ContributionCheck } from "./contributionValidation";
+import { buildSnapshotFromContributionCheck, saveDiagnosticSnapshotInTx } from "./diagnosticSnapshot";
 import { resolveCredentialFingerprint, validateContributedCookie } from "./fingerprint";
 import { decryptCredential, encryptCredential } from "./secret";
 import { isCredentialSource, type CredentialSource } from "./pool";
@@ -185,6 +186,7 @@ export async function contributeUserCredential(user: PublicUser, raw: unknown, a
           mode: "auto", check: check.status, ...checkWindow(policy, check, now), now,
         }, row.credential_id);
         if (!success) throw new CredentialContributeError("投稿账号已更新，请刷新后重试", 409);
+        await saveDiagnosticSnapshotInTx(tx, row.credential_id, buildSnapshotFromContributionCheck(source, "submit", check, now));
         if (state?.manual_disabled) row.reason = "资料已校验，账号仍由管理员停用";
       }
       if(isKgDeviceSource(source)&&device.dfid){
@@ -317,6 +319,11 @@ export async function decideContributionSubmission(id: string, raw: unknown, act
           cookie: candidateCookie, fingerprint: canonical, name: user?.email && !user.email.endsWith("@phone.invalid") ? user.email : user?.phone || user?.username || row.user_id,
           mode: automatic?"auto":"manual", check: check.status === "passed" ? "passed" : "manual", ...window, now,
         }, credentialId)) throw new CredentialContributeError("投稿账号版本已变更", 409);
+        await saveDiagnosticSnapshotInTx(
+          tx,
+          credentialId,
+          buildSnapshotFromContributionCheck(row.source, automatic ? "auto_review" : "manual_review", check, now),
+        );
         if(isKgDeviceSource(row.source)){
           await assertKgDeviceIdentity(tx,credentialId,row.source,candidateCookie);
           await moveKgDevice(tx,row.id,credentialId,row.source,candidateCookie);

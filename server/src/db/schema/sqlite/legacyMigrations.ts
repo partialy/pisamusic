@@ -429,6 +429,15 @@ function prepareMusicCredentialsColumns(db: DatabaseSync) {
   if (!cols.has("account_fingerprint")) {
     db.exec(`ALTER TABLE music_source_credentials ADD COLUMN account_fingerprint TEXT`);
   }
+  if (!cols.has("diagnostic_data_json")) {
+    db.exec(`ALTER TABLE music_source_credentials ADD COLUMN diagnostic_data_json TEXT`);
+  }
+  if (!cols.has("prev_diagnostic_data_json")) {
+    db.exec(`ALTER TABLE music_source_credentials ADD COLUMN prev_diagnostic_data_json TEXT`);
+  }
+  if (!cols.has("diagnostic_updated_at")) {
+    db.exec(`ALTER TABLE music_source_credentials ADD COLUMN diagnostic_updated_at INTEGER`);
+  }
 }
 
 function migrateContributionTables(db: DatabaseSync) {

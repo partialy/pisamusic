@@ -274,10 +274,21 @@ export async function restoreAdminCredential20028(id: string, body: unknown, act
 }
 
 export async function getAdminCredentialDiagnostic(id: string) {
-  const saved = await new MusicCredentialStore(getAppDb()).readDiagnostic(id);
-  if (!saved) throw new CredentialAdminError("账号不存在", 404);
+  const db = getAppDb();
+  const store = new MusicCredentialStore(db);
+  const [saved, row] = await Promise.all([store.readDiagnostic(id), store.read(id)]);
+  if (!saved || !row) throw new CredentialAdminError("账号不存在", 404);
   if (!isDiagnosticSource(saved.source)) throw new CredentialAdminError("该音源暂不支持账号检测");
-  return { lastResult: saved.lastResult, device: await readKgCredentialDeviceSummary(getAppDb(),id), authorization:publicAuthorization(await readCredentialAuthorization(getAppDb(),id)) };
+  return {
+    lastResult: saved.lastResult,
+    device: await readKgCredentialDeviceSummary(db, id),
+    authorization: publicAuthorization(await readCredentialAuthorization(db, id)),
+    diagnosticSnapshot: {
+      current: row.diagnostic_data_json ?? null,
+      previous: row.prev_diagnostic_data_json ?? null,
+      updatedAt: row.diagnostic_updated_at == null ? null : Number(row.diagnostic_updated_at),
+    },
+  };
 }
 
 export async function getAdminCredentialDiagnosticResponse(id: string, input: unknown) {
