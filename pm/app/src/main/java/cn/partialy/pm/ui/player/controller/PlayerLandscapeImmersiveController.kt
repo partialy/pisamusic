@@ -309,7 +309,7 @@ internal class PlayerLandscapeImmersiveController(
     }
 
     /**
-     * 只读触摸旁路（由 PlayerActivity.dispatchTouchEvent 喂入，不拦截任何手势）。
+     * 宿主分发触摸时同步传入事件，保持原有手势链路。
      */
     fun onRootTouchEvent(event: MotionEvent) {
         if (released || !resumed) return

@@ -94,7 +94,7 @@ internal object PmPageActionRouter {
         "player" to { ctx, _ ->
             val baseAct = ctx.activity as? cn.partialy.pm.activity.base.BaseActivity
             if (baseAct == null || !baseAct.openEmbeddedPlayer()) {
-                PlayerActivity.start(ctx.activity)
+                ctx.activity.startActivity(PlayerLaunchRequest.createIntent(ctx.activity))
             }
         },
         "announcements" to { ctx, _ -> launch(ctx.activity, SettingAnnouncementsActivity::class.java) },

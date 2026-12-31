@@ -24,7 +24,6 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
-import android.view.animation.OvershootInterpolator
 import android.view.animation.PathInterpolator
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -41,7 +40,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.AudioEffectsActivity
 import cn.partialy.pm.activity.LanLinkActivity
-import cn.partialy.pm.activity.PlayerActivity
 import cn.partialy.pm.activity.ShareDetailActivity
 import cn.partialy.pm.activity.StatusBarLyricSettingsActivity
 import cn.partialy.pm.databinding.FragmentPlayerAppleMusicBinding
@@ -74,7 +72,6 @@ import cn.partialy.pm.ui.player.LyricSettingsSheet
 import cn.partialy.pm.ui.player.PlaybackSettingsSheet
 import cn.partialy.pm.ui.player.PlaybackTuningSheet
 import cn.partialy.pm.ui.player.PlayerActionGrid
-import cn.partialy.pm.ui.player.PlayerBehindScaleCoordinator
 import cn.partialy.pm.ui.player.PlayerHostBridge
 import cn.partialy.pm.ui.player.PlayerJellySpringMath
 import cn.partialy.pm.ui.player.PlayerPageHostFragment
@@ -130,7 +127,6 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
     private lateinit var accompanistHost: AccompanistLyricsHost
     private lateinit var coverRequestBinder: SongCoverRequestBinder
     private lateinit var playbackButtonStateRenderer: PlaybackButtonStateRenderer
-    private lateinit var pullDismissController: ApplePullDismissController
     private lateinit var titleSwipeSwitchController: AppleTitleSwipeSwitchController
     private var coverGalleryController: AppleCoverGalleryController? = null
 
@@ -140,7 +136,6 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
     private val pureLyricsInterpolator = PathInterpolator(0.28f, 0.08f, 0.28f, 1.0f)
     private val silkyInterpolator = PathInterpolator(0.33f, 0.05f, 0.35f, 1f)
     private val coverSpringInterpolator = PathInterpolator(0.2f, 0.9f, 0.25f, 1.04f)
-    private val coverEntranceInterpolator = OvershootInterpolator(1.55f)
 
     private var isLandscapeLayout = false
     private var lyricsExpanded = false
@@ -170,8 +165,6 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
     private var galleryTransitionAnimator: ValueAnimator? = null
     private var galleryTransitionProgress: Float = 0f
     private var galleryTransitionRunning = false
-    private var pendingEntranceCoverAnimation = false
-    private var coverEntranceAnimator: ValueAnimator? = null
     private var portraitTransitionAnimator: ValueAnimator? = null
     private var portraitTransitionProgress: Float = 0f
     private var portraitTransitionRunning = false
@@ -332,29 +325,6 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
             scope = viewScope,
         ).apply { startObserving() }
 
-        // 6. 整页下拉跟手收起控制器（独立 PlayerActivity 模式下生效；嵌入模式由外层统一交互形变手势接管）
-        pullDismissController = ApplePullDismissController(
-            cardView = binding.applePlayerRoot,
-            backdropView = binding.pullDismissBackdrop,
-            isEnabled = { !host.isEmbeddedOverlay && (!isLandscapeLayout || PmAdaptiveMetrics.isTablet(activity)) },
-            canStartAt = ::canStartPullDismissAt,
-            onDragStateChanged = { dragging ->
-                if (dragging) cancelPureLyricsTimer() else schedulePureLyricsTimerIfEligible()
-            },
-            onPullProgressChanged = { dismissProgress ->
-                host.onPlayerPullProgressChanged(dismissProgress)
-            },
-            onDismissRequested = { offsetY, cornerPx ->
-                host.requestPullDismissCollapse(offsetY, cornerPx)
-            },
-            onDismissCompleted = {
-                if (!host.isEmbeddedOverlay) {
-                    PlayerBehindScaleCoordinator.restoreImmediate()
-                }
-                host.finishPlayerImmediately()
-            },
-        )
-
         // 7. 大封面态左右滑动标题+歌手区切歌控制器（竖屏大封面态 + 横屏生效）
         titleSwipeSwitchController = AppleTitleSwipeSwitchController(
             container = binding.coverSongTextContainer,
@@ -365,7 +335,6 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
                     !scrubbingProgress &&
                     !portraitTransitionRunning &&
                     !galleryTransitionRunning &&
-                    !pullDismissController.isClosing &&
                     (isLandscapeLayout || !lyricsExpanded)
             },
             canSwitch = { canSwipeSwitchTrack() },
@@ -404,26 +373,11 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         applyPhoneLandscapeLayoutOverrides()
         applyTransportLayoutMode(force = true)
         applyInsets()
-        val shouldAnimateCoverEntrance = savedInstanceState == null &&
-            !host.isEmbeddedOverlay &&
-            ValueAnimator.areAnimatorsEnabled() &&
-            musicController.isPlaying.value &&
-            (isLandscapeLayout || !lyricsExpanded)
-        if (shouldAnimateCoverEntrance) {
-            pendingEntranceCoverAnimation = true
-            coverPlayingApplied = true
-            binding.coverCard.scaleX = COVER_ENTRANCE_START_SCALE
-            binding.coverCard.scaleY = COVER_ENTRANCE_START_SCALE
-            binding.coverCard.cardElevation = 6f * resources.displayMetrics.density
-            syncPortraitCoverReflection(COVER_ENTRANCE_START_SCALE)
-        }
         updateGalleryModeIcon(false)
         applyLyricsExpandedState(expanded = lyricsExpanded, animated = false)
         syncVolumeSliderFromSystem()
         observeState()
-        scheduleEntranceCoverAnimationIfNeeded()
 
-        listenTogetherController.consumePendingJoin(activity.intent, PlayerActivity.EXTRA_LISTEN_TOGETHER_ROOM_ID)
     }
 
     private fun setupInteractions() {
@@ -432,11 +386,7 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         val listenTogetherManager = host.hostListenTogetherManager
 
         binding.topGrabberContainer.setOnClickListener {
-            if (!host.isEmbeddedOverlay && pullDismissController.isInteractiveEnabled()) {
-                pullDismissController.triggerDismiss()
-            } else {
-                host.requestClosePlayer()
-            }
+            host.requestClosePlayer()
         }
         binding.collapsePlayerButton?.setOnClickListener {
             host.requestClosePlayer()
@@ -1476,70 +1426,12 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         }
     }
 
-    private fun scheduleEntranceCoverAnimationIfNeeded() {
-        if (!pendingEntranceCoverAnimation || _binding == null) return
-        binding.coverCard.doOnPreDraw {
-            val b = _binding ?: return@doOnPreDraw
-            if (!pendingEntranceCoverAnimation || !host.hostMusicController.isPlaying.value || portraitTransitionRunning) {
-                return@doOnPreDraw
-            }
-            val card = b.coverCard
-            if (card.width > 0 && card.height > 0) {
-                card.pivotX = card.width * 0.5f
-                card.pivotY = card.height * 0.5f
-            }
-            val density = resources.displayMetrics.density
-            val startElevation = 6f * density
-            val targetElevation = 18f * density
-            coverEntranceAnimator?.cancel()
-            var cancelled = false
-            coverEntranceAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-                startDelay = COVER_ENTRANCE_DELAY_MS
-                duration = COVER_ENTRANCE_DURATION_MS
-                interpolator = coverEntranceInterpolator
-                addUpdateListener {
-                    val cur = _binding ?: return@addUpdateListener
-                    val v = it.animatedValue as Float
-                    val scale = COVER_ENTRANCE_START_SCALE + (1f - COVER_ENTRANCE_START_SCALE) * v
-                    cur.coverCard.scaleX = scale
-                    cur.coverCard.scaleY = scale
-                    cur.coverCard.cardElevation = lerp(startElevation, targetElevation, v.coerceIn(0f, 1f))
-                    syncPortraitCoverReflection(scale)
-                }
-                addListener(object : AnimatorListenerAdapter() {
-                    override fun onAnimationCancel(animation: Animator) {
-                        cancelled = true
-                    }
-
-                    override fun onAnimationEnd(animation: Animator) {
-                        coverEntranceAnimator = null
-                        if (!cancelled) {
-                            pendingEntranceCoverAnimation = false
-                        }
-                    }
-                })
-                start()
-            }
-        }
-    }
-
-    private fun cancelEntranceCoverAnimation() {
-        pendingEntranceCoverAnimation = false
-        coverEntranceAnimator?.cancel()
-        coverEntranceAnimator = null
-    }
-
     private fun applyCoverPlaybackScale(isPlaying: Boolean, animated: Boolean) {
         if (portraitTransitionRunning || galleryModeEnabled || galleryTransitionRunning) {
             coverPlayingApplied = isPlaying
             return
         }
-        if (pendingEntranceCoverAnimation && isPlaying && !animated) {
-            coverPlayingApplied = true
-            return
-        }
         if (coverPlayingApplied == isPlaying && animated) return
-        cancelEntranceCoverAnimation()
         coverPlayingApplied = isPlaying
         val targetScale = if (isPlaying) 1.0f else COVER_PAUSED_SCALE
         val targetElevation = (if (isPlaying) 18f else 6f) * resources.displayMetrics.density
@@ -1656,7 +1548,6 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         galleryTransitionAnimator = null
         card.animate().cancel()
         coverElevationAnimator?.cancel()
-        cancelEntranceCoverAnimation()
 
         val canAnimate = animated && ValueAnimator.areAnimatorsEnabled()
         if (!canAnimate) {
@@ -1922,7 +1813,6 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         lyricsStage.animate().cancel()
         coverCard.animate().cancel()
         coverElevationAnimator?.cancel()
-        cancelEntranceCoverAnimation()
 
         // 双舞台常驻 INVISIBLE/VISIBLE，避免 GONE 造成过期/零坐标；已有有效尺寸时同帧同步起飞，杜绝首帧闪烁
         val bigCoverNow = measureUnscaledBoundsInContent(coverCard)
@@ -2323,9 +2213,6 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         if (::titleSwipeSwitchController.isInitialized && titleSwipeSwitchController.onDispatchTouchEvent(ev)) {
             return true
         }
-        if (::pullDismissController.isInitialized && pullDismissController.onDispatchTouchEvent(ev)) {
-            return true
-        }
         if (isLandscapeLayout || !lyricsExpanded) return false
 
         if (isPureLyricsMode) {
@@ -2375,7 +2262,7 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
 
     override fun onStart() {
         super.onStart()
-        if (host.isEmbeddedOverlay && !host.isEmbeddedExpanded) return
+        if (!host.isEmbeddedExpanded) return
         started = true
         backgroundController.onStart()
         updateLyricsRenderingActive()
@@ -2388,7 +2275,7 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
 
     override fun onResume() {
         super.onResume()
-        if (host.isEmbeddedOverlay && !host.isEmbeddedExpanded) return
+        if (!host.isEmbeddedExpanded) return
         backgroundController.setConfig(SettingsPrefs.getPlayerFlowBackgroundConfig(host.hostActivity))
         lyricsController.onLyricSettingsChanged()
         listenTogetherController.onResume()
@@ -2699,9 +2586,9 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         }
     }
 
-    override fun onHostNewIntent(intent: Intent) {
+    override fun onHostJoinRoom(roomId: String) {
         if (::listenTogetherController.isInitialized) {
-            listenTogetherController.consumePendingJoin(intent, PlayerActivity.EXTRA_LISTEN_TOGETHER_ROOM_ID)
+            listenTogetherController.queueJoin(roomId)
         }
     }
 
@@ -2712,7 +2599,6 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
     }
 
     override fun onHostBackPressed(): Boolean {
-        if (::pullDismissController.isInitialized && pullDismissController.isClosing) return true
         if (::queueController.isInitialized && queueController.handleBackPressed()) return true
         if (!isLandscapeLayout && galleryModeEnabled) {
             setGalleryModeEnabled(false, animated = true)
@@ -2721,17 +2607,6 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         // 手机横屏按返回键回归竖屏；大屏横屏与竖屏仍收起整个播放界面
         if (isPhoneLandscape()) {
             host.requestToggleScreenOrientation()
-            return true
-        }
-        return false
-    }
-
-    override fun onHostFinishRequested(): Boolean {
-        if (host.isEmbeddedOverlay) return false
-        if (!::pullDismissController.isInitialized) return false
-        if (pullDismissController.isClosing) return true
-        if (pullDismissController.isInteractiveEnabled()) {
-            pullDismissController.triggerDismiss()
             return true
         }
         return false
@@ -2749,7 +2624,6 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         galleryTransitionAnimator?.cancel()
         galleryTransitionAnimator = null
         galleryTransitionRunning = false
-        cancelEntranceCoverAnimation()
         portraitTransitionGeneration++
         portraitTransitionAnimator?.cancel()
         portraitTransitionAnimator = null
@@ -2760,7 +2634,6 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         coverGalleryController = null
         _binding?.coverReflectionView?.clearReflection()
         if (::titleSwipeSwitchController.isInitialized) titleSwipeSwitchController.release()
-        if (::pullDismissController.isInitialized) pullDismissController.release()
         if (::playbackButtonStateRenderer.isInitialized) playbackButtonStateRenderer.release()
         if (::lyricsController.isInitialized) lyricsController.release()
         if (::listenTogetherController.isInitialized) listenTogetherController.release()
@@ -3323,8 +3196,5 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         private const val PURE_LYRICS_IDLE_MS = 5_000L
         private const val PROGRESS_TICK_INTERVAL_MS = 80L
         private const val COVER_PAUSED_SCALE = 0.86f
-        private const val COVER_ENTRANCE_START_SCALE = 0.82f
-        private const val COVER_ENTRANCE_DELAY_MS = 280L
-        private const val COVER_ENTRANCE_DURATION_MS = 600L
     }
 }

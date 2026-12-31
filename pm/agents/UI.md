@@ -6,7 +6,7 @@
 
 - 「设置 → 外观设置 → 屏幕方向」提供竖屏（默认）和横屏。旧版「自动」按竖屏读取，已有横屏偏好继续生效。竖屏锁定正向，横屏可在左右两侧翻转。
 - `AndroidManifest.xml` 将启动页预设为竖屏，`ui/adaptive/PmScreenOrientationController.kt` 在新页面创建前应用用户设置。扫码和锁屏页各自管理方向。
-- 全屏播放器的旋转按钮临时改变宿主方向，播放器随页面重建恢复该方向。收起嵌入播放器后恢复当前全局设置，关闭独立播放页后由返回的页面应用其方向。
+- 全屏播放器的旋转按钮临时改变宿主方向，播放器随页面重建恢复该方向。收起播放页后恢复当前全局设置。
 - 验收覆盖横持设备冷启动和返回应用、全新安装和旧版「自动」升级、设置横屏后重启，以及在两种全局方向下手动旋转播放页再退出。
 
 ## 大屏横屏页面抽屉
@@ -219,9 +219,9 @@
 - `ui/discover/qa/` 提供搜索、详情、提问与本人历史，详情 Sheet 展示答案、评论和楼中楼，输入栏固定在底部。行内 `ActionBinding` 走已有分发器，兑换码 Sheet 关闭后恢复问答。
 - `network/qa/` 复用系统加密请求与账号会话。内容、评论权限及分页契约见 [FAQ V2](../../server/apidoc/faq/overview.md#原生问答接口)。
 
-## 播放器独立 Fragment 与单进度连续形变转场（2026-12-27）
+## 全屏播放 Fragment 与连续形变转场
 
-- `ui/player/PlayerOverlayFragment.kt` + `res/layout/fragment_player_overlay.xml` + `res/values/ids_player_overlay.xml`（`pm_player_overlay_container`）统一承载 `ClassicPlayerFragment` / `AppleMusicPlayerFragment`，支持内嵌全屏覆盖层（`embedded = true`）与独立宿主（`embedded = false`）双模式；`PlayerActivity` 瘦身为薄壳，保留通知栏、NFC、深链等外部入口。
+- `ui/player/PlayerOverlayFragment.kt` + `res/layout/fragment_player_overlay.xml` + `res/values/ids_player_overlay.xml`（`pm_player_overlay_container`）统一承载 `ClassicPlayerFragment` / `AppleMusicPlayerFragment`。系统媒体通知和应用内入口共用[播放界面入口](PLAYBACK.md#播放界面入口)。
 - `BaseActivity` 在 `android.R.id.content` 层按 `elevation = 64dp` 常驻热复用挂载全屏覆盖层（`openEmbeddedPlayer` / `isEmbeddedPlayerOpen` / `onEmbeddedPlayerCollapsed` / `onEmbeddedPlayerDismissed`）：宿主页保持 `1.0` 静止无压暗无涂黑，收起仅隐藏容器、暂停渲染与停帧并禁用返回回调，二次打开复用热视图树；同时按 `resolveDefaultEmbeddedPlayerAnchor()` 对接 `MiniPlayerCardView` 与 `PmFloatingBottomNavView` 封面圆岛。
 - `PlayerJellySpringMath`、`PlayerMorphInertia`、`PlayerMorphModels`、`PlayerInteractiveMorphGesture` 与 `PlayerJellyTransitionController` 采用单组件双布局连续形变：形变由 `overlayRoot` 独占绘制（`MiniPlayerCardView` 暂存宿主的可见性请求，真实迷你条暂停旋转。下探和回弹停稳后，同帧隐藏转场层并应用最近的宿主可见性。`morphContainer.alpha` 恒为 `1f`）；封面中心基于不旋转的 `miniPlayerVinylHost` 测量且仅旋转内部 `coverImage`；高度比 `r = H / h` 驱动自适应单行收拢系数 `d`（`3.6h → 1.4h` 排成单行锚定 `cardTop`，`1.4h → 1.0h` 锁定内部行仅收底边并叠加 `0..0.10h` 速度拖尾）；单一主歌名与行内歌手后缀 `playerMorphInlineTitleRow` 全程可见，按混合背景亮度保持可读对比并使用 GPU `clipBounds` 零抖动避让右侧控件；`EXPAND_SPRING = (145, 0.90)` 从实际按压缩放顺滑抬起，实底迷你模式下播放器背景保持 `1.0` 不透明（仅玻璃/水波尾段让出透明度）；`HomeMiniPlayerBinder` 按压反馈关闭透明度写入防止竞争。
 - 在覆盖层内触发歌曲下载依赖宿主继承 `BaseDownloadActivity`（`DownloadManagementActivity`、`FavoritePlaylistsActivity` 已升级），`PlayerOverlayFragment` 通过公开方法 `startSongsDownloadFlow` 调起下载流程。

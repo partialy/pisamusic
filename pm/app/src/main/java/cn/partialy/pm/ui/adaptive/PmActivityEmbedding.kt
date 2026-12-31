@@ -67,7 +67,6 @@ import cn.partialy.pm.activity.OnlinePlaylistBatchActivity
 import cn.partialy.pm.activity.PermissionSettingsActivity
 import cn.partialy.pm.activity.PlaybackCacheSongsActivity
 import cn.partialy.pm.activity.PlaybackSettingsActivity
-import cn.partialy.pm.activity.PlayerActivity
 import cn.partialy.pm.activity.PlayerSettingsActivity
 import cn.partialy.pm.activity.PlayerThemeActivity
 import cn.partialy.pm.activity.PlaylistDetailActivity
@@ -199,7 +198,6 @@ object PmActivityEmbedding {
             DownloadSettingsActivity::class.java,
             DataManagementActivity::class.java,
             WebContentActivity::class.java,
-            PlayerActivity::class.java,
             SplashActivity::class.java,
             LoginActivity::class.java,
             AccountAssistActivity::class.java,

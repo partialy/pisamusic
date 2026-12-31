@@ -7,15 +7,6 @@
     android:layout_height="match_parent"
     android:background="@android:color/transparent">
 
-    <!-- 下拉收起时的背后动态黑色遮罩：0%→50% 高度线性淡出至完全透明，露出底层原页面 -->
-    <View
-        android:id="@+id/pullDismissBackdrop"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:alpha="0"
-        android:background="#000000"
-        android:visibility="gone" />
-
     <androidx.coordinatorlayout.widget.CoordinatorLayout
         android:id="@+id/applePlayerRoot"
         android:layout_width="match_parent"

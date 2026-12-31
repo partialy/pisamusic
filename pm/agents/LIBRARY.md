@@ -27,7 +27,7 @@
 - 歌词和封面通过 `LocalMediaIndexDbStore` 写入 `pm_media_index.db`（V5）。词图匹配图和内嵌 WebP 存在 `filesDir/local_media/covers/`，有图和无图记录均按音频文件签名校验。内部封面 URI 交给 Coil，查内存缓存前在后台读取音频签名。同步及分享仍用 `getRawRemoteCover()`。本地歌词每次装载先检查匹配记录与同目录歌词，`__NONE__` 仅缓存当前音频无内嵌歌词。已完成下载先读上次核验的元数据，入场后合并验证请求，按 `task_id + reference + file_signature` 更新 `pm_local_music.db`（V33）的 `download_library_cache`。
 - 歌词解析统一走 `cn.partialy.pm.lyric.LyricParser`，输出 `LyricContent` / `LyricLine` / `LyricWord`。封面紧凑歌词使用 `lineText`，完整歌词页和状态栏歌词在“使用逐字歌词”开关开启且存在逐字时间时使用 `words` 做精准颜色过渡。
 - 主播放器「更多 → 解析器」使用设置图标和现有单选底部弹窗，可在跟随默认、酷狗、网易、QQ 之间切换。`PlaybackLyricParser` 复用当前原文及副词轨，解析失败保留现有歌词，`MusicController` 按播放轮次保留选择，切歌、重播和单曲循环恢复默认。选择仅用于主播放器歌词及其封面简略歌词，不写歌词缓存或偏好。
-- 主播放器「更多 → 播放设置」紧接「解析器」，沿用设置首页在经典和焕新布局下的播放设置图标。`PlaybackSettingsSheet` 与 `PlaybackSettingsActivity` 共用 `PlaybackSettingsControls`，设置屏幕常亮、播放失败处理、无源自动下一曲及与其他应用同时播放。屏幕常亮默认关闭，在设置搜索中可定位，启用后仅由前台 `PlayerActivity` 保持常亮，暂停播放时也生效，离开播放页或进入后台时清除窗口标志。
+- 主播放器「更多 → 播放设置」紧接「解析器」，沿用设置首页在经典和焕新布局下的播放设置图标。`PlaybackSettingsSheet` 与 `PlaybackSettingsActivity` 共用 `PlaybackSettingsControls`，设置屏幕常亮、播放失败处理、无源自动下一曲及与其他应用同时播放。屏幕常亮默认关闭，在设置搜索中可定位，启用后由前台的全屏播放 Fragment 保持常亮，暂停播放时也生效，离开播放页或进入后台时清除窗口标志。
 - 播放页切换到任意非空歌曲后先显示“正在加载歌词...”，歌词请求采用最新歌曲优先并用 `songIdentityKey(type + id)` 拒绝旧请求迟到结果；无歌词或加载失败继续落到“暂无歌词”。
 - 「歌词样式」的 Accompanist-Lyric 位于默认下方，复用现有样式设置持久化。完整歌词页和样式 Sheet 预览通过 `AccompanistLyricsHost` 局部挂载 Compose，沿用 PM 解析结果及逐字开关。PM 的 `AccompanistLyricsViewport` 管理列表和当前行定位，逐字行继续使用上游测量、换行与绘制，横向居中按每个视觉行的宽度计算。Sheet 在显示前将 Dialog 自己的生命周期和保存状态宿主注册到窗口 DecorView。真实时间轴支持点击歌词并经过一起听的跳转入口，加载、无歌词和无真实时间轴仍由原生组件展示。渲染随歌词页或预览可见性暂停。依赖使用 lyrics-ui 1.0.19 及其配套 lyrics-core 0.4.5。独立参数保存于 `LyricEffectConfig.accompanist`，含横向左/中/右、字号、字重、当前行上/中/下、歌词颜色、叠加提亮、非当前行模糊（Android 12+）和前奏/间奏呼吸点参数，完整歌词与两级预览即时应用。参数 Sheet 与主歌词设置共用 `Widget.Pm.SettingsSwitch`、`Widget.Pm.LyricSettings.Segment` 和 `Widget.Pm.LyricSettings.SeekBar`，动态开关通过 XML 加载同款轨道与滑块。内置渲染帧率仅用于原渲染器。
 - 播放页卡拉 OK View 支持用户上下滑动浏览歌词，浏览时中线行可点击跳转播放；用户无操作 3 秒后恢复自动滚动。歌词样式设置中包含“播放时候逐字放大”开关（默认关闭）与“歌词收尾特效”开关（默认开启，`LyricDisplayPrefs.isOutroEffectEnabled`），均仅影响自研 `KaraokeLyricsView`；开启收尾特效且播完最后一句（KRC/YRC 取最大人声 `endTime`，LRC 按末句 `startTime + 4s` 估算）剩余大于 5 秒时，由 `KaraokeOutroDisintegrationEngine` 追加「歌名 - 歌手」并在亮相 1.2s 后逐步像素瓦解飘散。
@@ -161,10 +161,10 @@
 
 ## 本地歌曲手动歌词匹配（2026-12-03 更新）
 
-- 本地歌曲无有效歌词时，完整歌词页提供查找入口；播放页更多操作支持重新匹配、解除匹配。已移除旧全屏 `LocalLyricMatchActivity`，改为在 `PlayerActivity` 直接弹出 `LocalLyricMatchBottomSheet`：顶栏左侧「匹配歌词」、右侧复用 `layout_search_source_dropdown.xml` 的音源下拉选择器（默认 `KG`，列出 `SongSearchRepository.lyricSources()` 全部支持源）、直接铺在 Sheet 上的关键词搜索框与搜索按钮。
+- 本地歌曲无有效歌词时，完整歌词页提供查找入口；播放页更多操作支持重新匹配、解除匹配。已移除旧全屏 `LocalLyricMatchActivity`，改为在播放页直接弹出 `LocalLyricMatchBottomSheet`：顶栏左侧「匹配歌词」、右侧复用 `layout_search_source_dropdown.xml` 的音源下拉选择器（默认 `KG`，列出 `SongSearchRepository.lyricSources()` 全部支持源）、直接铺在 Sheet 上的关键词搜索框与搜索按钮。
 - 每次只按当前选中音源懒加载前 3 条候选并并发拉取歌词（15 秒超时），同一关键词按音源做内存缓存；仅展示成功解析出有效歌词的候选（1~3 张），通过 `LyricMatchCardDeckView` 实现 iOS 后台风格纯阴影不透明卡片堆叠与弹性左右滑动切换（浅色/深色主蓝淡渐变实心卡片、3 卡默认第 1 候选居中、2 卡隐藏左侧、滑出/未入卡线性 30% 透明过渡、封面+歌名+缩放按钮+歌手+时长/模式、5 行歌词预览、底部无边框磨砂「使用此歌词」按钮及胶囊指示点），点击右上角 `ic_scale_max_24` 按钮后卡片以线性动画扩展覆盖搜索框至指示点区域（按钮切换为主蓝色 `ic_scale_min_24`），禁用左右滑动并支持滚动查看带开始时间（`mm:ss`）的全部歌词，点击经 `PmMinimalDialog` 确认后保存。搜索无结果或全部候选解析失败时展示统一的搜索空态插画；连接失败或超时用网络插画，保留切换音源的操作。
 - `LocalMediaIndexDbStore` V3 新增 `local_lyric_match`，按 LOCAL 原始引用保存主词、翻译、音译和候选来源，手动记录优先于旧本地歌词索引、文件及缓存；不再自动按关键词匹配酷狗歌词。清普通歌词缓存不删除手动记录，解除匹配不删除原文件或旧缓存。
-- `LocalLyricMatchRepository` 在数据库写入成功后发布按歌曲身份区分的变更版本，`PlayerActivity` 与 `StatusBarLyricOverlayController` 同曲重读歌词，不 Seek、不重新取链。未改变播放器及歌词渲染算法。
+- `LocalLyricMatchRepository` 在数据库写入成功后发布按歌曲身份区分的变更版本，播放页与 `StatusBarLyricOverlayController` 同曲重读歌词，不 Seek、不重新取链。未改变播放器及歌词渲染算法。
 - 在线歌曲在播放页更多操作中复用匹配歌词 Sheet，无词时也可从歌词页进入。手动匹配按原音源和歌曲 ID 保存在本机，优先用于主播放器、状态栏和蓝牙歌词。恢复原歌词仅删除对应手动记录并同曲重读，本地文件匹配的列表、统计及自动批处理仅处理 `LOCAL` 记录。
 
 ## 本地音乐与目录扫描（2026-12-05）

@@ -2,7 +2,6 @@ package cn.partialy.pm.ui.player
 
 import android.animation.ValueAnimator
 import android.app.Dialog
-import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.MotionEvent
@@ -19,7 +18,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import cn.partialy.pm.R
-import cn.partialy.pm.activity.PlayerActivity
 import cn.partialy.pm.activity.PlayerThemeActivity
 import cn.partialy.pm.databinding.ActivityPlayerBinding
 import cn.partialy.pm.listen.toSongInfo
@@ -275,12 +273,11 @@ internal class ClassicPlayerFragment : Fragment(), PlayerPageHostFragment {
         }
 
         observePlaybackState()
-        listenTogetherController.consumePendingJoin(activity.intent, PlayerActivity.EXTRA_LISTEN_TOGETHER_ROOM_ID)
     }
 
     override fun onStart() {
         super.onStart()
-        if (host.isEmbeddedOverlay && !host.isEmbeddedExpanded) return
+        if (!host.isEmbeddedExpanded) return
         if (::themeController.isInitialized) themeController.onStart()
         if (::pages.isInitialized) pages.setStarted(true)
         if (::lyricsController.isInitialized) lyricsController.onStart()
@@ -289,7 +286,7 @@ internal class ClassicPlayerFragment : Fragment(), PlayerPageHostFragment {
 
     override fun onResume() {
         super.onResume()
-        if (host.isEmbeddedOverlay && !host.isEmbeddedExpanded) return
+        if (!host.isEmbeddedExpanded) return
         if (::themeController.isInitialized) themeController.onResume()
         if (::lyricsController.isInitialized) lyricsController.onLyricSettingsChanged()
         if (::listenTogetherController.isInitialized) listenTogetherController.onResume()
@@ -340,9 +337,9 @@ internal class ClassicPlayerFragment : Fragment(), PlayerPageHostFragment {
         landscapeImmersiveController?.onWindowFocusChanged(hasFocus)
     }
 
-    override fun onHostNewIntent(intent: Intent) {
+    override fun onHostJoinRoom(roomId: String) {
         if (::listenTogetherController.isInitialized) {
-            listenTogetherController.consumePendingJoin(intent, PlayerActivity.EXTRA_LISTEN_TOGETHER_ROOM_ID)
+            listenTogetherController.queueJoin(roomId)
         }
     }
 
@@ -555,7 +552,6 @@ internal class ClassicPlayerFragment : Fragment(), PlayerPageHostFragment {
         return PlayerJellySpringMath.RectBounds(left, top, left + w, top + h)
     }
 
-    override fun onHostFinishRequested(): Boolean = false
 
     private fun observePlaybackState() {
         val musicController = host.hostMusicController

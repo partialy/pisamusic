@@ -5,6 +5,7 @@
 ## 强制边界
 
 - 屏幕方向默认锁定竖屏。设置和全屏播放页共用统一方向控制，详见[屏幕方向](agents/UI.md#屏幕方向)。
+- 全屏播放页使用内嵌 Fragment。系统媒体通知、NFC、一起听与应用内入口遵循[播放界面入口](agents/PLAYBACK.md#播放界面入口)。
 - 页面复用现有组件、ViewBinding 和共享状态，长任务由应用级协调器持有。UI 设计参考[设计规范](UI_DESIGN_SPEC.md)及[组件索引](components.md)；对页面进行精调时，若与设计规范冲突，以精调结果为准并同步更新 `UI_DESIGN_SPEC.md`。自本版本起已移除经典页面布局及布局模式设置，统一使用焕新布局。
 - 听歌识曲历史在同一 Activity 内切换，最近识别预览沿用列表滑动过渡，其他识曲状态直接切换。历史页的返回键和右上角历史按钮均回到当前识曲会话，重新识别先清除上一轮结果并进入新会话。入口见 `app/src/main/java/cn/partialy/pm/recognition/` 下的 `SongRecognitionActivity.kt` 和 `SongRecognitionSessionManager.kt`。
 - 听歌识曲采用进程级会话管理器独立调度 Y/K 请求，复用[双源识曲调度](../server/apidoc/audio/match.md#调度与上游细节)。`PcmAudioRecorder.kt` 最多缓存 15 秒音频，截止时取消在途协程并释放录音。

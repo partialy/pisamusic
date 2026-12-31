@@ -243,7 +243,7 @@ internal class PlayerThemeController(
     }
 
     /**
-     * 全屏只读触摸旁路（由 PlayerActivity.dispatchTouchEvent 喂入，绝不消费或拦截任何事件）。
+     * 观察宿主分发的全屏触摸事件，保持原有手势链路。
      */
     fun onRootTouchEvent(event: MotionEvent) {
         if (released || !resumed) return

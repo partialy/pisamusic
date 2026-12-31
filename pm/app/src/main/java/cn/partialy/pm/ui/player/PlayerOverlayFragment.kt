@@ -1,6 +1,5 @@
 package cn.partialy.pm.ui.player
 
-import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
@@ -15,7 +14,6 @@ import androidx.core.view.doOnPreDraw
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
-import cn.partialy.pm.activity.PlayerActivity
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.audioeffect.AudioEffectsManager
 import cn.partialy.pm.databinding.FragmentPlayerOverlayBinding
@@ -47,11 +45,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
- * 统一全屏播放页容器 Fragment：
- * - 嵌入模式（embedded=true）：常驻热复用挂载于 [BaseActivity] 的 `android.R.id.content` 顶层，
- *   配合 [PlayerJellyTransitionController] 与 [PlayerInteractiveMorphGesture] 实现
- *   单进度 1:1 跟手、四层共享元素连续形变与接近临界阻尼收尾；
- * - 独立模式（embedded=false）：由外部入口薄壳 [PlayerActivity] 承载，保持通知栏/NFC/DeepLink 兼容。
+ * 全屏播放页挂载于 [BaseActivity] 的内容顶层，展开和收起共用同一宿主及迷你播放器。
  */
 @AndroidEntryPoint
 class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
@@ -88,15 +82,9 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
     private var _binding: FragmentPlayerOverlayBinding? = null
     private val binding get() = _binding!!
 
-    private val embedded: Boolean
-        get() = arguments?.getBoolean(ARG_EMBEDDED, true) ?: true
-
-    override val isEmbeddedOverlay: Boolean
-        get() = embedded
-
     private var embeddedExpanded: Boolean = true
     override val isEmbeddedExpanded: Boolean
-        get() = !embedded || embeddedExpanded
+        get() = embeddedExpanded
 
     private var jellyController: PlayerJellyTransitionController? = null
     private var interactiveMorphGesture: PlayerInteractiveMorphGesture? = null
@@ -124,6 +112,7 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
             embeddedExpanded = true
         } else {
             embeddedExpanded = savedInstanceState.getBoolean(STATE_EMBEDDED_EXPANDED, true)
+            pendingRoomId = savedInstanceState.getString(STATE_PENDING_ROOM_ID)
             if (savedInstanceState.containsKey(STATE_TEMPORARY_ORIENTATION)) {
                 temporaryOrientation = ScreenOrientationMode.fromPrefValue(
                     savedInstanceState.getInt(STATE_TEMPORARY_ORIENTATION),
@@ -134,6 +123,7 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean(STATE_EMBEDDED_EXPANDED, embeddedExpanded)
+        pendingRoomId?.let { outState.putString(STATE_PENDING_ROOM_ID, it) }
         temporaryOrientation?.let { outState.putInt(STATE_TEMPORARY_ORIENTATION, it.prefValue) }
         super.onSaveInstanceState(outState)
     }
@@ -152,152 +142,143 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
         val hostAct = hostActivity
         hostAct.musicController.ensurePlaybackService()
 
-        if (embedded && embeddedExpanded) {
+        if (embeddedExpanded) {
             captureSystemBarsBaseline(hostAct)
         }
 
         syncFragmentForCurrentStyle(allowStateLoss = false)
-        pendingRoomId?.takeIf { it.isNotBlank() }?.let { roomId ->
-            pendingRoomId = null
-            binding.root.post {
-                if (!isAdded) return@post
-                activeChildFragment()?.onHostNewIntent(
-                    Intent().putExtra(PlayerActivity.EXTRA_LISTEN_TOGETHER_ROOM_ID, roomId),
+        dispatchPendingRoomJoin()
+
+        val controller = PlayerJellyTransitionController(
+            overlayRoot = binding.playerOverlayRoot,
+            scrimView = binding.playerOverlayScrim,
+            morphContainer = binding.playerMorphContainer,
+            backdropView = binding.playerMorphBackdrop,
+            contentView = binding.playerChildContainer,
+            morphGlassSurface = binding.playerMorphGlassSurface,
+            miniSurfaceView = binding.playerMorphMiniSurface,
+            miniLeadingControlsView = binding.playerMorphMiniLeadingControls,
+            miniControlsView = binding.playerMorphMiniControls,
+            titleGroup = binding.playerMorphTitleGroup,
+            inlineTitleRow = binding.playerMorphInlineTitleRow,
+            titleView = binding.playerMorphSongTitle,
+            artistSuffixView = binding.playerMorphArtistSuffix,
+            artistView = binding.playerMorphArtistText,
+            vinylRingView = binding.playerMorphVinylRing,
+            coverCard = binding.playerMorphCoverCard,
+            coverImage = binding.playerMorphCoverImage,
+            anchorViewProvider = { hostAct.currentEmbeddedPlayerAnchor() },
+            currentSongProvider = { musicController.currentSong.value },
+            playbackBadgeKeyProvider = {
+                "${musicController.isPlaying.value}:${musicController.playbackState.value}:${musicController.playWhenReadyFlow.value}"
+            },
+            targetSnapshotProvider = { activeChildFragment()?.provideMorphTargetSnapshot(binding.playerOverlayRoot) },
+            onApplyMorphFrame = { frame, coverDeltaY, titleDeltaY ->
+                activeChildFragment()?.applyMorphFrame(frame, coverDeltaY, titleDeltaY)
+            },
+            onMorphActiveChanged = { morphing ->
+                val style = SettingsPrefs.getPlayerInterfaceStyle(requireContext())
+                binding.playerChildContainer.setBackgroundColor(
+                    if (morphing || style == SettingsPrefs.PlayerInterfaceStyle.AppleMusic) {
+                        Color.TRANSPARENT
+                    } else {
+                        Color.BLACK
+                    },
                 )
-            }
+                activeChildFragment()?.onMorphStateChanged(morphing)
+            },
+            onSystemBarsDarkChanged = { dark -> applyPlayerSystemBars(dark) },
+        )
+        jellyController = controller
+
+        interactiveMorphGesture = PlayerInteractiveMorphGesture(
+            rootView = binding.playerOverlayRoot,
+            canStartAt = { rawX, rawY ->
+                embeddedExpanded && !dismissRunning &&
+                    activeChildFragment()?.canStartInteractiveMorphAt(rawX, rawY) == true
+            },
+            isMorphRunning = { controller.isSpringRunning },
+            currentMorphProgress = { controller.currentProgress },
+            travelDistanceProvider = { controller.resolveTravelDistancePx() },
+            onDragStarted = { fromInterrupt ->
+                dismissRunning = false
+                notifyHostEmbeddedOcclusion(false)
+                controller.beginInteractiveDrag(fromInterrupt)
+            },
+            onDragMoved = { progress ->
+                controller.updateInteractiveDrag(progress)
+            },
+            onDragEnded = { targetProgress, velocityY ->
+                dismissRunning = targetProgress < 0.5f
+                controller.finishInteractiveDrag(
+                    targetProgress = targetProgress,
+                    velocityYPxPerSec = velocityY,
+                    onCollapsed = { onCollapseFinished() },
+                    onRestored = {
+                        dismissRunning = false
+                        embeddedExpanded = true
+                        activeChildFragment()?.onHostResumeActiveRendering()
+                        notifyHostEmbeddedOcclusion(true)
+                    },
+                )
+            },
+            onDragCancelled = { currentProgress ->
+                dismissRunning = currentProgress < 0.5f
+                controller.handleDragCancelled(
+                    currentProgress = currentProgress,
+                    onCollapsed = { onCollapseFinished() },
+                    onRestored = {
+                        dismissRunning = false
+                        embeddedExpanded = true
+                        activeChildFragment()?.onHostResumeActiveRendering()
+                        notifyHostEmbeddedOcclusion(true)
+                    },
+                )
+            },
+            onCancelChildTouches = { sendCancelToChildContainer() },
+        )
+
+        // 切歌或播放态变更时失效静止快照与按钮条缓存，确保下次收起落向最新位置。
+        lastObservedSongKey = musicController.currentSong.value?.let(::songIdentityKey)
+        viewLifecycleOwner.lifecycleScope.launch {
+            musicController.currentSong
+                .map { it?.let(::songIdentityKey) }
+                .distinctUntilChanged()
+                .collect { key ->
+                    if (key != lastObservedSongKey) {
+                        lastObservedSongKey = key
+                        controller.invalidateEndpointsForStateChange()
+                    }
+                }
         }
 
-        if (embedded) {
-            val controller = PlayerJellyTransitionController(
-                overlayRoot = binding.playerOverlayRoot,
-                scrimView = binding.playerOverlayScrim,
-                morphContainer = binding.playerMorphContainer,
-                backdropView = binding.playerMorphBackdrop,
-                contentView = binding.playerChildContainer,
-                morphGlassSurface = binding.playerMorphGlassSurface,
-                miniSurfaceView = binding.playerMorphMiniSurface,
-                miniLeadingControlsView = binding.playerMorphMiniLeadingControls,
-                miniControlsView = binding.playerMorphMiniControls,
-                titleGroup = binding.playerMorphTitleGroup,
-                inlineTitleRow = binding.playerMorphInlineTitleRow,
-                titleView = binding.playerMorphSongTitle,
-                artistSuffixView = binding.playerMorphArtistSuffix,
-                artistView = binding.playerMorphArtistText,
-                vinylRingView = binding.playerMorphVinylRing,
-                coverCard = binding.playerMorphCoverCard,
-                coverImage = binding.playerMorphCoverImage,
-                anchorViewProvider = { hostAct.currentEmbeddedPlayerAnchor() },
-                currentSongProvider = { musicController.currentSong.value },
-                playbackBadgeKeyProvider = {
-                    "${musicController.isPlaying.value}:${musicController.playbackState.value}:${musicController.playWhenReadyFlow.value}"
-                },
-                targetSnapshotProvider = { activeChildFragment()?.provideMorphTargetSnapshot(binding.playerOverlayRoot) },
-                onApplyMorphFrame = { frame, coverDeltaY, titleDeltaY ->
-                    activeChildFragment()?.applyMorphFrame(frame, coverDeltaY, titleDeltaY)
-                },
-                onMorphActiveChanged = { morphing ->
-                    val style = SettingsPrefs.getPlayerInterfaceStyle(requireContext())
-                    binding.playerChildContainer.setBackgroundColor(
-                        if (morphing || style == SettingsPrefs.PlayerInterfaceStyle.AppleMusic) {
-                            Color.TRANSPARENT
-                        } else {
-                            Color.BLACK
-                        },
-                    )
-                    activeChildFragment()?.onMorphStateChanged(morphing)
-                },
-                onSystemBarsDarkChanged = { dark -> applyPlayerSystemBars(dark) },
-            )
-            jellyController = controller
-
-            interactiveMorphGesture = PlayerInteractiveMorphGesture(
-                rootView = binding.playerOverlayRoot,
-                canStartAt = { rawX, rawY ->
-                    embeddedExpanded && !dismissRunning &&
-                        activeChildFragment()?.canStartInteractiveMorphAt(rawX, rawY) == true
-                },
-                isMorphRunning = { controller.isSpringRunning },
-                currentMorphProgress = { controller.currentProgress },
-                travelDistanceProvider = { controller.resolveTravelDistancePx() },
-                onDragStarted = { fromInterrupt ->
-                    dismissRunning = false
-                    notifyHostEmbeddedOcclusion(false)
-                    controller.beginInteractiveDrag(fromInterrupt)
-                },
-                onDragMoved = { progress ->
-                    controller.updateInteractiveDrag(progress)
-                },
-                onDragEnded = { targetProgress, velocityY ->
-                    dismissRunning = targetProgress < 0.5f
-                    controller.finishInteractiveDrag(
-                        targetProgress = targetProgress,
-                        velocityYPxPerSec = velocityY,
-                        onCollapsed = { onCollapseFinished() },
-                        onRestored = {
-                            dismissRunning = false
-                            embeddedExpanded = true
-                            activeChildFragment()?.onHostResumeActiveRendering()
-                            notifyHostEmbeddedOcclusion(true)
-                        },
-                    )
-                },
-                onDragCancelled = { currentProgress ->
-                    dismissRunning = currentProgress < 0.5f
-                    controller.handleDragCancelled(
-                        currentProgress = currentProgress,
-                        onCollapsed = { onCollapseFinished() },
-                        onRestored = {
-                            dismissRunning = false
-                            embeddedExpanded = true
-                            activeChildFragment()?.onHostResumeActiveRendering()
-                            notifyHostEmbeddedOcclusion(true)
-                        },
-                    )
-                },
-                onCancelChildTouches = { sendCancelToChildContainer() },
-            )
-
-            // 切歌或播放态变更时失效静止快照与按钮条缓存，确保下次收起落向最新位置。
-            lastObservedSongKey = musicController.currentSong.value?.let(::songIdentityKey)
-            viewLifecycleOwner.lifecycleScope.launch {
-                musicController.currentSong
-                    .map { it?.let(::songIdentityKey) }
-                    .distinctUntilChanged()
-                    .collect { key ->
-                        if (key != lastObservedSongKey) {
-                            lastObservedSongKey = key
-                            controller.invalidateEndpointsForStateChange()
-                        }
+        if (savedInstanceState == null) {
+            // 等待目标布局可用再显示并接手，避免首帧闪烁或隐藏真实迷你条过早。
+            binding.playerOverlayRoot.visibility = View.INVISIBLE
+            binding.playerMorphContainer.doOnPreDraw {
+                if (!isAdded || dismissRunning) return@doOnPreDraw
+                controller.startExpand(onSettled = {
+                    if (isAdded && embeddedExpanded && !dismissRunning) {
+                        notifyHostEmbeddedOcclusion(true)
                     }
+                })
             }
-
-            if (savedInstanceState == null) {
-                // 等待目标布局可用再显示并接手，避免首帧闪烁或隐藏真实迷你条过早。
-                binding.playerOverlayRoot.visibility = View.INVISIBLE
-                binding.playerMorphContainer.doOnPreDraw {
-                    if (!isAdded || dismissRunning) return@doOnPreDraw
-                    controller.startExpand(onSettled = {
-                        if (isAdded && embeddedExpanded && !dismissRunning) {
-                            notifyHostEmbeddedOcclusion(true)
-                        }
-                    })
-                }
-            } else if (embeddedExpanded) {
-                controller.snapToExpanded()
-                notifyHostEmbeddedOcclusion(true)
-            } else {
-                controller.snapToCollapsed()
-                activeChildFragment()?.onHostPauseActiveRendering()
-                hostAct.onEmbeddedPlayerCollapsed()
-            }
+        } else if (embeddedExpanded) {
+            controller.snapToExpanded()
+            notifyHostEmbeddedOcclusion(true)
+        } else {
+            controller.snapToCollapsed()
+            activeChildFragment()?.onHostPauseActiveRendering()
+            hostAct.onEmbeddedPlayerCollapsed()
         }
     }
 
     override fun onResume() {
         super.onResume()
-        if (embedded && !embeddedExpanded) return
+        if (!embeddedExpanded) return
         updateKeepScreenOn()
         syncFragmentForCurrentStyle(allowStateLoss = true)
+        dispatchPendingRoomJoin()
     }
 
     override fun onPause() {
@@ -309,7 +290,7 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
         notifyHostEmbeddedOcclusion(false)
         interactiveMorphGesture?.cancel()
         interactiveMorphGesture = null
-        if (embedded && embeddedExpanded) {
+        if (embeddedExpanded) {
             restoreSystemBars()
             if (activity?.isChangingConfigurations != true) {
                 restoreOrientationIfNeeded()
@@ -322,17 +303,16 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
     }
 
     fun isExpandedOrMorphing(): Boolean =
-        !embedded || embeddedExpanded || (jellyController?.isAnimating == true)
+        embeddedExpanded || (jellyController?.isAnimating == true)
 
     /** 热保活二次打开入口：跳过布局 inflate 与 Fragment 重建，沿真实路径反向展开。 */
     fun expandEmbedded(listenTogetherRoomId: String? = null) {
-        if (!embedded || !isAdded || _binding == null) return
         if (!listenTogetherRoomId.isNullOrBlank()) {
-            activeChildFragment()?.onHostNewIntent(
-                Intent().putExtra(PlayerActivity.EXTRA_LISTEN_TOGETHER_ROOM_ID, listenTogetherRoomId),
-            )
+            pendingRoomId = listenTogetherRoomId
         }
+        if (!isAdded || _binding == null) return
         if (embeddedExpanded && !dismissRunning && jellyController?.isAnimating != true) {
+            dispatchPendingRoomJoin()
             return
         }
         dismissRunning = false
@@ -340,6 +320,7 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
         captureSystemBarsBaseline(hostActivity)
         updateKeepScreenOn()
         val replaced = syncFragmentForCurrentStyle(allowStateLoss = true)
+        dispatchPendingRoomJoin()
         if (replaced) {
             binding.playerOverlayRoot.visibility = View.INVISIBLE
             binding.playerMorphContainer.doOnPreDraw {
@@ -362,19 +343,7 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
     }
 
     override fun requestClosePlayer() {
-        if (embedded) {
-            requestDismiss(immediate = false)
-        } else {
-            activity?.finish()
-        }
-    }
-
-    override fun finishPlayerImmediately() {
-        if (embedded) {
-            requestDismiss(immediate = true)
-        } else {
-            (activity as? PlayerActivity)?.finishStandaloneImmediately() ?: activity?.finish()
-        }
+        requestDismiss(immediate = false)
     }
 
     override fun requestToggleScreenOrientation() {
@@ -388,7 +357,7 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
     }
 
     override fun requestUpdateKeepScreenOn() {
-        if (!embedded || embeddedExpanded) {
+        if (embeddedExpanded) {
             updateKeepScreenOn()
         }
     }
@@ -401,21 +370,9 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
         syncFragmentForCurrentStyle(allowStateLoss = true)
     }
 
-    override fun onPlayerPullProgressChanged(dismissProgress: Float) {
-        if (!embedded) {
-            PlayerBehindScaleCoordinator.applyBehindProgress(1f - dismissProgress)
-        }
-    }
-
-    override fun requestPullDismissCollapse(currentOffsetY: Float, currentCornerRadiusPx: Float): Boolean {
-        if (!embedded) return false
-        requestDismiss(immediate = false)
-        return true
-    }
-
     fun dispatchHostTouchEvent(ev: MotionEvent): Boolean {
         if (!isExpandedOrMorphing()) return false
-        if (embedded && interactiveMorphGesture?.onDispatchTouchEvent(ev) == true) {
+        if (interactiveMorphGesture?.onDispatchTouchEvent(ev) == true) {
             return true
         }
         if (dismissRunning && jellyController?.isAnimating != true) return true
@@ -437,23 +394,18 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
         activeChildFragment()?.onHostWindowFocusChanged(hasFocus)
     }
 
-    fun onHostNewIntent(intent: Intent) {
-        syncFragmentForCurrentStyle(allowStateLoss = true)
-        activeChildFragment()?.onHostNewIntent(intent)
-    }
-
-    fun onHostFinishRequested(): Boolean =
-        isExpandedOrMorphing() && activeChildFragment()?.onHostFinishRequested() == true
-
-    fun pauseActiveRendering() {
-        activeChildFragment()?.onHostPauseActiveRendering()
+    private fun dispatchPendingRoomJoin() {
+        if (pendingRoomId == null) return
+        binding.root.post {
+            if (!isAdded || !embeddedExpanded || _binding == null) return@post
+            val roomId = pendingRoomId ?: return@post
+            val player = activeChildFragment() ?: return@post
+            pendingRoomId = null
+            player.onHostJoinRoom(roomId)
+        }
     }
 
     fun requestDismiss(immediate: Boolean = false) {
-        if (!embedded) {
-            activity?.finish()
-            return
-        }
         if (dismissRunning) return
         dismissRunning = true
         notifyHostEmbeddedOcclusion(false)
@@ -482,7 +434,7 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
     }
 
     private fun notifyHostEmbeddedOcclusion(occluded: Boolean) {
-        if (!embedded || hostOccluded == occluded) return
+        if (hostOccluded == occluded) return
         hostOccluded = occluded
         (activity as? BaseActivity)?.notifyEmbeddedPlayerOcclusionChanged(occluded)
     }
@@ -569,34 +521,24 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
         val tx = childFragmentManager.beginTransaction()
             .setCustomAnimations(android.R.anim.fade_in, android.R.anim.fade_out)
             .replace(R.id.playerChildContainer, fragment, desired.key)
-        if (allowStateLoss) tx.commitAllowingStateLoss() else tx.commit()
+        if (allowStateLoss) tx.commitAllowingStateLoss() else tx.commitNow()
         return true
     }
 
     companion object {
-        private const val ARG_EMBEDDED = "pm_player_embedded"
         private const val ARG_LISTEN_TOGETHER_ROOM_ID = "pm_player_room_id"
         private const val STATE_EMBEDDED_EXPANDED = "pm_player_embedded_expanded"
+        private const val STATE_PENDING_ROOM_ID = "pm_player_pending_room_id"
         private const val STATE_TEMPORARY_ORIENTATION = "cn.partialy.pm.state.PLAYER_TEMPORARY_ORIENTATION"
 
         fun newEmbeddedInstance(listenTogetherRoomId: String? = null): PlayerOverlayFragment =
             PlayerOverlayFragment().apply {
                 arguments = Bundle().apply {
-                    putBoolean(ARG_EMBEDDED, true)
                     if (!listenTogetherRoomId.isNullOrBlank()) {
                         putString(ARG_LISTEN_TOGETHER_ROOM_ID, listenTogetherRoomId)
                     }
                 }
             }
 
-        fun newStandaloneInstance(listenTogetherRoomId: String? = null): PlayerOverlayFragment =
-            PlayerOverlayFragment().apply {
-                arguments = Bundle().apply {
-                    putBoolean(ARG_EMBEDDED, false)
-                    if (!listenTogetherRoomId.isNullOrBlank()) {
-                        putString(ARG_LISTEN_TOGETHER_ROOM_ID, listenTogetherRoomId)
-                    }
-                }
-            }
     }
 }

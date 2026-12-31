@@ -30,7 +30,7 @@ import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import cn.partialy.pm.R
-import cn.partialy.pm.activity.PlayerActivity
+import cn.partialy.pm.activity.PlayerLaunchRequest
 import cn.partialy.pm.player.MusicController
 import cn.partialy.pm.player.PlaybackServiceCoordinator
 import cn.partialy.pm.statusbarlyric.StatusBarLyricOverlayController
@@ -641,7 +641,7 @@ class MusicService : MediaLibraryService() {
 
     private fun createPlayerPendingIntent(): PendingIntent =
         PendingIntent.getActivity(
-            this, 0, PlayerActivity.createLaunchIntent(this),
+            this, 0, PlayerLaunchRequest.createIntent(this),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 

@@ -18,9 +18,17 @@
 
 - KG 歌曲/歌单从接口 DTO、搜索行到 SongInfo、收藏/同步、一起听和分享必须保留原始封面（含 `{size}` 模板），禁止在转换或播放入口固定为 120/240。显示、通知与封面下载时统一调用 `SongCoverUrl` 指定尺寸；播放封面首选 720，列表按 120/240 取图。历史固定尺寸封面仅对已知 KG CDN 的 `/stdmusic/<尺寸>/` 段按需替换，不改未知域名或任意数字路径，不批量改写历史数据库。
 
-- 播放器中央采用 `ViewPager2` 固定双页：封面/CD/三行歌词与完整歌词；`PlayerPagesController` 管理视图，`PlayerActivity` 统一分发歌曲、歌词和媒体位置，两页不重复订阅或请求。顶部中央只显示分页指示器，现有功能栏、进度条和控制区保持独立。进入播放页默认显示封面页，不再持久化记忆歌词页，仅配置重建时优先恢复短期 Bundle，切歌不跳页；关闭播放页时在 `finish()` 与 `isFinishing` 的 `onPause()` 提前停帧，避免高刷歌词与动态背景在退场动画期间抢占 RenderThread。
-- `PlayerActivity` 保留为生命周期与依赖注入宿主壳，业务职责已拆分至 `ui/player/controller/`：`PlayerListenTogetherController`（一起听胶囊、Sheet 与扫码切房）、`PlayerLyricsController`（歌词加载、三套渲染器、中线 Seek 与本地匹配入口）、`PlayerQueueSheetController` + `PlayerQueueAdapter`（底部队列 Sheet 与搜索）及 `PlayerControlsController`（控制栏、音质选择器与四列宫格）。
-- 从迷你播放器（`HomeMiniPlayerBinder` → `PlayerActivity.startFromMiniCover`）进入播放页时，受「设置 → 播放器设置 → 封面联动」（`SettingsPrefs.isPlayerCoverLinkageEnabled`，默认开启）控制：开启时 `PlayerActivity` 使用透明窗体主题 `Theme.Pm.Player` 与 `PlayerCoverTransitionController`，启动时单封面隐身交棒并伴随迷你条整体轻沉微动、播放页封面从 1:1 正圆尺寸及实时旋转角按柔和线性曲线（进场 520ms / 退场 460ms）放大归位为 12dp 圆角方形，进场完成后静默复位迷你条；在封面页退出时迷你条整体保持静止，仅单封面纯透明淡入交叉接棒（无缩放裁切与闪动），关闭开关、非迷你入口进入或在完整歌词页退出时自动降级为原 `slide_up`/`slide_down` 转场。播放页左上角返回键移除点击涟漪。
+## 播放界面入口
+
+- 系统媒体通知的 PendingIntent 由 `service/MusicService.kt` 创建，经 `activity/PlayerLaunchRequest.kt` 直达 `MainActivity`。主界面复用已有任务，在恢复到前台后消费请求并挂载内嵌播放页。纯本地模式交给 `LocalMainActivity` 承载，收起回到当前曲库界面。
+- 应用内入口优先在当前宿主展开 `PlayerOverlayFragment`。NFC、深链及一起听需要跨宿主时复用主界面入口，房间号由播放 Fragment 转发至加入流程。返回键、下拉和收起按钮沿用同窗口形变，收起后显示宿主页面。
+- 验收覆盖播放通知冷、热启动，从非主界面或纯本地曲库唤起，连续点击通知后只展开一层，收起、旋转重建和一起听切房。
+
+## 播放器界面与交互
+
+- 播放器中央采用 `ViewPager2` 固定双页：封面/CD/三行歌词与完整歌词；`PlayerPagesController` 管理视图，播放页子 Fragment 统一分发歌曲、歌词和媒体位置，两页不重复订阅或请求。顶部中央只显示分页指示器，现有功能栏、进度条和控制区保持独立。进入播放页默认显示封面页，不再持久化记忆歌词页，仅配置重建时优先恢复短期 Bundle，切歌不跳页；全屏覆盖层收起或进入后台后暂停歌词与动态背景渲染。
+- `PlayerOverlayFragment` 向两套播放器提供宿主能力，播放页控制器位于 `ui/player/controller/`：`PlayerListenTogetherController`（一起听胶囊、Sheet 与扫码切房）、`PlayerLyricsController`（歌词加载、三套渲染器、中线 Seek 与本地匹配入口）、`PlayerQueueSheetController` + `PlayerQueueAdapter`（底部队列 Sheet 与搜索）及 `PlayerControlsController`（控制栏、音质选择器与四列宫格）。
+- 从迷你播放器或系统通知进入时使用同一套[连续形变转场](UI.md#全屏播放-fragment-与连续形变转场)。
 - 封面页复用 `PlayerCoverStageLayout`：左侧方形封面在前，右侧 CD 直径为封面边长的 90%，CD 中心对齐封面右边缘，露出约半张盘；整体按实际组合宽度居中，并受剩余高度约束。`CompactDiscView` 管理旋转生命周期，`CompactDiscRenderer` 绘制亮色金属外圈、较宽间距的约 20 道同心纹、68% 半径的圆形封面、半透明黑色内圈和黑色中心孔。CD 与背景共用 `CoverFlowPaletteExtractor.extractColors()` 异步获取原始主色，外圈保留色相、降低饱和度并提高亮度，黑白封面接近白色；CD 取色不套用背景的深色/偏蓝规则。共用封面请求位图和切歌代次守卫，不重复请求；取色、Shader 和裁剪矩阵仅在封面/尺寸变化时计算，材质、高光与内层封面整盘同步旋转；暂停保留角度，隐藏或系统禁动画时停帧，detach 取消取色，释放时清除封面引用。
 - 封面右侧中央通过 `PlayerCoverNotchEdge` 接入现有 ShapeableImageView 遮罩，内凹透明半圆直径为 CD 中心黑点的 1.125 倍，露出完整黑点及少量外侧遮罩。实际切换歌曲时封面向右、CD 向左，用 1 秒同时居中合拢，停留 1 秒，再用 1 秒展开，共 3 秒；缺口随合拢同步闭合以完全遮住 CD。首次绑定、同歌曲元信息刷新及隐藏页面不触发；动画内或相邻切歌间隔小于 2 秒的连切仅更新最新歌曲，不重启、排队或延长本轮动画，跨动画结束边界的连点也合并。切页、离开/销毁及视图隐藏时取消并恢复初始位置，系统禁动画时保持静态。
 - 播放设置「拟真CD机」默认关闭。开启后经典竖屏长按封面的 `ClassicCoverCdSwitcherController` 从轮播移除当前播放项，新盘吞入时旧盘经圆角遮罩向上飞离窗口，交换成功后旧盘从窗口底部缓出回到原选中槽位（自动收起时省略归位）。`ClassicCdEjectionAnimation` 独立管理旧盘渲染和取消；本机播放列表由播放器在准备成功后交换两项位置，一起听使用房主权威队列和精确队列项 ID，等待确认后恢复轮播。系统禁动画时仍执行交换；取消、超时或拒绝由实际队列恢复。
@@ -36,18 +44,18 @@
 - 歌词配色预设按样式和颜色设置项（Slot）独立维护：`ui/player/lyricstyle/LyricColorPresetRegistry` 按样式注册独立 Slot（非默认样式全部支持 Alpha `#AARRGGBB`，仅默认样式未高亮歌词保持 `#RRGGBB`）；`LyricStyleColorPresetsRepository` 复用 `LyricEffectConfigRepository.sharedStore` 并独立持久化至 `app_config`（键 `lyric.color_presets.<styleId>.<slotKey>`，默认样式代理至 `LyricDisplayPrefs`），播放器与状态栏共享六款特效色板、独立选色；编辑/删除只同步匹配旧颜色的激活色，恢复默认只重置发起端选色，保留另一端选色和非颜色参数；默认状态栏双色保持独立；`LyricColorPresetsActivity` 现为原生全屏 Edge-to-Edge 渐变页（无外层卡片，支持 3 列胶囊色板、右上角三点菜单展开「编辑 / 重置」及长按颜色进入编辑态显示删除图标、焦点分组定位高亮），并复用通用原生 `ColorPickerBottomSheet`（HSV 2D 面板 + 居中 RGBA 数值 + Hue/Alpha 滑条 + Hex 输入）编辑或新增颜色；状态栏歌词与歌词颜色管理均复用原生取色器，不再保留旧 H5 取色资源。
 - 主歌词特效配置统一存入 `pm_local_music.db` v17 新增的通用 SQLite 配置表 `app_config`（由 `utils/localdata/AppConfigStore` 提供线程安全内存缓存、按 `namespace` 归类及 `migrateOnce` 迁移能力，供后续迁入其他设置项）；`ui/player/lyricstyle/LyricEffectConfigRepository` 管理 `lyric.effect_config` 的归一化读写与单样式重置。
 - `KaraokeLyricsView` 已按职责拆分为 `ui/player/lyricstyle/` 下的 `KaraokeLyricLayoutEngine`（折行、字素级时间插值、视觉行 `RowSweepTimeline` 与相对基线 `EffectLineLayout` / `RowDualLayout` 缓存）、`KaraokeBrowseController`（手势/惯性/3 秒自动回弹）、`LyricV2ScrollController`（统一驱动默认及全部 6 款内置特效，移植自 Accompanist v2 的 650ms FastOutSlowIn + 三次多项式速度衔接 Retargeting + 240Hz 耦合弹簧链，焦点行领跑、上方已唱行按距离递减直推并向上耦合挤压传递（带防重叠护栏）、下方待唱行呈耦合波浪传导）、`LyricFrameRateLimiter`（Choreographer 限帧）、`SecondaryLyricCanvasDrawer`（为默认样式提供 V2 跨折行软边 `DST_IN` 推进与 1dp 微浮起，为其余 6 款特效分别实现对应风格的副歌词推进效果）及 7 款独立 Canvas 渲染器（含默认 `DefaultLyricLineRenderer`——采用 `RowSweepTimeline` 整行 `"M"` 宽度软边渐变遮罩 `DST_IN` 推进与 700ms 轻盈微浮起，以及打字机、水墨流光、律动弹跳、聚光灯离屏模糊缓存、星尘霓虹、海浪翻滚）。主播放页内置样式统一由 `KaraokeLyricsView` 渲染并共用 V2 滚动动画；`CompactLyricsView` 保持原实现不变；`onDraw` 使用单帧 $O(V)$ 前缀和排版，`LyricsFadeLayout` 使用原生硬件垂直边缘淡出替代全屏 `saveLayer`。
-- 完整歌词页的默认和 6 款内置特效由 `KaraokeInterludeDots` 在严格大于 5 秒的前奏或 KRC/YRC 句间空档作为按需展开的独立视觉行（`KaraokeVisualTimeline`）参与级联弹簧滚动，绘制逐个渐亮至纯白的三点间奏灯并伴随 3 秒周期慢速呼吸缩放（0.88x～1.22x）。`PlayerActivity` 传入歌词格式，LRC 只判断前奏。Canvas 复用现有毫秒进度和级联滚动，暂停冻结、Seek 重算，浏览行号和跳转只对应歌词原行。Accompanist-Lyric 沿用其呼吸点组件与样式参数。
+- 完整歌词页的默认和 6 款内置特效由 `KaraokeInterludeDots` 在严格大于 5 秒的前奏或 KRC/YRC 句间空档作为按需展开的独立视觉行（`KaraokeVisualTimeline`）参与级联弹簧滚动，绘制逐个渐亮至纯白的三点间奏灯并伴随 3 秒周期慢速呼吸缩放（0.88x～1.22x）。播放页歌词控制器传入歌词格式，LRC 只判断前奏。Canvas 复用现有毫秒进度和级联滚动，暂停冻结、Seek 重算，浏览行号和跳转只对应歌词原行。Accompanist-Lyric 沿用其呼吸点组件与样式参数。
 - 歌词设置预览由 `ui/player/LyricPreviewController` 管理独立 8 秒无声样本时钟，默认逐行复用 `LyricsAdapter`，默认逐字或内置特效复用 `KaraokeLyricsView`，Accompanist-Lyric 使用 `AccompanistLyricsHost`，禁止读取或修改真实播放器进度；样式/模式/参数更新保留模拟进度。`LyricSettingsSheetWindow` 负责宿主/IME 可见性、颜色管理返回刷新和尺寸分配；打开二级参数 Sheet 时暂停外层预览，关闭后恢复；暂停必须停止预览 tick 与渲染器帧，关闭必须释放。系统禁动画时静态高亮；大字号按实际换行高度扩展预览；小窗口先压缩预览，无法同时保留完整当前行与设置操作区时临时隐藏并暂停预览。
 - 歌词设置继续使用 `LyricDisplayPrefs` 即时保存及原播放器刷新回调；`LyricSettingsStepper` 统一数字输入与长按，字号 12–30sp、放大增量 2–8sp，非法输入恢复最后有效值，失焦/完成/关闭提交，松手、边界或离开界面停止长按。
 
-- `MusicController` 是 UI 和 Service 使用的统一播放器门面，也是 App 级播放单例；`MusicService` 只负责托管 `PlayerEngine` 的 `MediaSession`（`addSession()` + `setSessionActivity()` 指向 `PlayerActivity`）、发布系统媒体通知和状态栏歌词，不在 `onDestroy()` 中释放播放器。只有明确的应用级退出 / 进程级清理流程才调用 `MusicController.release()`。
+- `MusicController` 是 UI 和 Service 使用的统一播放器门面，也是 App 级播放单例；`MusicService` 只负责托管 `PlayerEngine` 的 `MediaSession`（`addSession()` + `setSessionActivity()` 指向播放页唤起请求）、发布系统媒体通知和状态栏歌词，不在 `onDestroy()` 中释放播放器。只有明确的应用级退出 / 进程级清理流程才调用 `MusicController.release()`。
 - 媒体通知由 Media3 默认 `DefaultMediaNotificationProvider` 发布（沿用通知 id 13 与 `music_channel` 渠道、小图标 `ic_pm_icon`），标题/歌手/封面取自 `MediaItem.MediaMetadata`，上一首/下一首取自 `Player` 命令；禁止恢复手写 `PlayerNotificationManager` 或自行 `startForeground()`。会话 id 固定为 `PisamusicMusicSession`，播放器因音频渲染器策略重建时通过 `MediaSession.setPlayer()` 更换底层播放器，保留会话与共享缓存；媒体会话通知本身豁免 Android 13+ 的通知权限，工程内不要依赖通知权限保证播放通知可见。
 - `PlaybackServiceCoordinator` 在界面进入、真实播放请求与实际播放状态变化时协调 `MusicService` 启动，服务实例令牌防止旧实例销毁覆盖新实例，启动失败记录诊断且限频；进程级播放期间每 30 秒检查服务实例令牌，正常不重复启动；不强行绕过系统后台启动限制。`MusicService` 使用 Media3 默认前台超时；Media3 1.11+ 通过 `onConnectAsync` 明确授予可信控制器/本进程读取时间线、当前媒体项、元数据及播放操作权限，连接时提供收藏和状态栏歌词两项 `SessionCommand` 与按钮布局，播放器重建及状态变化同步布局，仍禁止外部插入/替换任意业务队列。`MediaSessionWatchdog` 每 30 秒检查未受抑制的真实播放/缓冲状态，通知首次未发布或发布后丢失均以 30/60/120 秒退避重试，通知控制器断开时限频重建服务绑定；暂停、音频焦点抑制及通知渠道明确禁用时不强制重发，不绕过系统前台服务限制。健康日志记录控制器连接/断开、通知权限/渠道、前台服务状态和启动拒绝。正常检查不联网、不抢音频焦点。`PlayerEngine` 使用 `WAKE_MODE_LOCAL` 与 `WAKE_LOCK`；`MediaButtonReceiver` 和 `onPlaybackResumption` 复用已有冷启动队列恢复任务，不自动恢复普通冷启动播放；使用 `MediaLibraryService` / `MediaLibrarySession` 和平台 MediaBrowser 双入口；会话仍由 PlayerEngine 持有。普通媒体库仅空根，系统最近播放树交由 Media3；仅可信控制器或本进程接入，拒绝外部任意 URI、队列插入及替换。`isForPlayback=false` 只读取当前歌曲或本地持久化快照的标题与歌手，不触发恢复或取链；真实续播恢复队列并刷新当前媒体项（包括云盘临时地址），使用请求代次、暂停代次、播放器及队列身份防止迟到结果。普通主界面/播放页仍恢复队列但不自动播放。
 - `PlaylistManager` 管理播放列表、当前下标、下一首队列和 `StateFlow`；主列表与“下一首播放”队列都按 `SongType + songId` 识别歌曲，同一音源同一歌曲不得重复入队，已有占位歌曲执行插播时应移动到目标位置而不是复制。
 - `PlayerEngine` 管理 ExoPlayer、MediaSession、播放事件、进度、播放模式和状态持久化。媒体通知使用 Media3 1.11.1 的 `MediaSession.setMediaButtonPreferences` 只下发收藏切换和状态栏歌词开关两个 `SessionCommand` 按钮（自定义图标走 `setCustomIconResId`），上一曲/播放暂停/下一曲由 Media3 按 playerCommands 默认生成并进入紧凑视图，不再自行实现三大按钮，否则 action 超过系统显示上限会截断末尾按钮；收藏态由 `MusicController` 注入的 `LoveManager` 回调提供，歌词开关直接读写 `StatusBarLyricPrefs`（`StatusBarLyricOverlayController` 监听 prefs 自动生效），会话重建及后连接控制器都要重新下发按钮。
 - 播放队列非空时，MediaSession 在队尾也发布 `COMMAND_SEEK_TO_NEXT` 和 `COMMAND_SEEK_TO_NEXT_MEDIA_ITEM`。两种命令都走 `PlayerEngine.next(manual = true)`，优先消费插播队列，单曲循环下手动下一曲可从队尾回到队首。系统保留下一曲的位置，收藏保持第一个自定义动作。
 - `SongType.CLOUD` 使用稳定的 `source + uuid` 进入普通歌曲队列和播放状态；队列及持久化只保存稳定歌曲信息，实际播放、自动/手动切歌和恢复当前歌曲前由 `PlayerEngine` 重新请求临时播放地址并原子替换对应 MediaItem。Cloud 播放地址不得提前为整批队列签发，也不得写入收藏、歌单、分享或播放状态。
-- 主播放页使用 `PlaybackButtonStateRenderer` 默认 `ROTATING_ICON` 模式（`STATE_BUFFERING` 显示 `ic_loading_loop_24` 并以 1.5 秒周期旋转）；全站 52dp 悬浮迷你播放器（`HomeMiniPlayerBinder`）使用 `EXTERNAL_RING` 模式，内部复用原生 500ms AVD 播放/暂停形变（缓冲期跟随 `playWhenReadyFlow`），外圈 42dp `MiniPlayerProgressRingView` 负责显示真实播放进度与 160ms 防抖的 195° 彗星缓冲流光。迷你播放器黑胶旋转（`MiniPlayerCoverMotion`）、进度环与气泡水底盘（`MiniPlayerSparklingWaterView`）受 `RESUMED` + `onVisibilityAggregated` 双门控，防止透明主题 `PlayerActivity` 打开时宿主页后台刷帧。
+- 主播放页使用 `PlaybackButtonStateRenderer` 默认 `ROTATING_ICON` 模式（`STATE_BUFFERING` 显示 `ic_loading_loop_24` 并以 1.5 秒周期旋转）；全站 52dp 悬浮迷你播放器（`HomeMiniPlayerBinder`）使用 `EXTERNAL_RING` 模式，内部复用原生 500ms AVD 播放/暂停形变（缓冲期跟随 `playWhenReadyFlow`），外圈 42dp `MiniPlayerProgressRingView` 负责显示真实播放进度与 160ms 防抖的 195° 彗星缓冲流光。迷你播放器黑胶旋转（`MiniPlayerCoverMotion`）、进度环与气泡水底盘（`MiniPlayerSparklingWaterView`）受 `RESUMED` + `onVisibilityAggregated` 双门控，全屏播放页覆盖时由宿主暂停迷你播放器渲染。
 - 主播放页播放键使用 `bg_play_pause_circle.xml` 的半透明径向渐变、细边与圆形按压波纹，配白色图标。径向渐变在缓冲按钮旋转时保持圆底观感稳定。
 - `PlayerEngine` 默认使用 Media3 原生音频渲染器；只有宽声场处理确实启用时才接入 `AudioEffectsRenderersFactory`，音频渲染异常时应回退到原生渲染器并对当前歌曲重试一次。
 - `MediaItemFactory` 创建延迟解析的 `MediaItem`。
@@ -102,7 +110,7 @@
 ## 一起听补充
 
 - Android 端一起听代码集中在 `listen/` 模块，包含 HTTP 仓库、Socket.IO 客户端、状态管理和服务端字段模型；播放器页只负责展示入口、房间面板和播放控制意图转发。
-- 一起听二维码与扫码链接统一由 `ListenTogetherScanLink` 生成和解析：分享链接使用 `https://pisamusic.partialy.cn/scan?type=listen-together-join&roomId=<房间号>`，外部唤起使用 `pisamusic://scan`。侧栏扫码、播放器扫码和 Scheme 冷启动最终都交给 `PlayerActivity` 的同一加入流程；跨房间必须先确认、验证目标房间并等待旧房间离开 ACK。
+- 一起听二维码与扫码链接统一由 `ListenTogetherScanLink` 生成和解析：分享链接使用 `https://pisamusic.partialy.cn/scan?type=listen-together-join&roomId=<房间号>`，外部唤起使用 `pisamusic://scan`。侧栏扫码、播放器扫码和 Scheme 冷启动最终都交给播放 Fragment 的同一加入流程；跨房间必须先确认、验证目标房间并等待旧房间离开 ACK。
 - 播放器页一起听底部面板里的房间名、房间号、邀请码输入框使用 Material `TextInputLayout` 浮动标签样式；房间名默认值通过 `TextInputLayout.placeholderText` 承载，创建时空输入回退该占位值。
 - 一起听 HTTP 接口沿用外层服务端地址；`GET /api/listen-together/config` 是明文接口，使用独立明文 Retrofit client；`POST /api/listen-together/rooms` 和 `GET /api/listen-together/rooms/:roomId` 继续走 `SystemApiService` 的 AES-GCM 加密链路。创建房间遇到 `USER_ALREADY_HAS_ROOM` 时先由播放器弹确认框，用户确认后才带 `replaceExisting=true` 重新创建。
 - 一起听实时连接使用 `io.socket:socket.io-client`，连接时通过 Socket.IO `auth.token` 传 `Bearer <userToken>`；账号切换、退出房间、被踢出或房间销毁时必须断开 socket 并清空本地一起听状态。
@@ -161,7 +169,7 @@
 - 独立协议 pm://action/nfc/play_song、play_playlist、play_favorites，支持 KG/WY/QQ/KW 在线音源、本机收藏及 KL 单曲。KW 单曲必须含 songname，只走 W（KwRepository）第一页 20 条精确 RID。标签保存稳定标识。
 - NFC 中心单曲/歌单选择复用 SearchActivity；搜索结果和详情更多菜单通过统一 Launcher 回到已有 NFC 中心或创建中心，再进入写入页，不维护专用搜索页面。
 - nfc/protocol、nfc/playback、nfc/hardware、nfc/ui 负责协议校验、解析、写入校验与 NDEF/AAR 读写；单曲校验强制回源，不取播放链接、不扣次数；未校验时写入前自动校验。读写页前台拦截标签、覆盖确认校验同一标签、写后回读，格式化后可能需要重新贴近验证。`NfcCenterActivity` 挂载单层顶部硬件状态卡（`view_nfc_center_header_refreshed.xml`，复用 `ic_nfc_24`），`NfcWriteActivity` 统一使用焕新布局 `activity_nfc_write_refreshed.xml`。
-- NfcEntryActivity 仅处理 NDEF_DISCOVERED；MainStartupCoordinator 通过启动强制检查后消费待执行动作；NfcActionCoordinator 去重、取消旧动作、校验账号代次及一起听状态；MusicController 使用现有播放路径和队列提交边界，成功进入 PlayerActivity。冷/热启动、实体标签兼容性与四音源真机实际播放待验收。
+- NfcEntryActivity 仅处理 NDEF_DISCOVERED；MainStartupCoordinator 通过启动强制检查后消费待执行动作；NfcActionCoordinator 去重、取消旧动作、校验账号代次及一起听状态；MusicController 使用现有播放路径和队列提交边界，成功后展开播放 Fragment。冷/热启动、实体标签兼容性与四音源真机实际播放待验收。
 
 ### 本地词图（V1）
 

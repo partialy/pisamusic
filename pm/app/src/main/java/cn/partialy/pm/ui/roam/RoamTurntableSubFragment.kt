@@ -21,7 +21,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.util.UnstableApi
 import cn.partialy.pm.R
-import cn.partialy.pm.activity.PlayerActivity
+import cn.partialy.pm.activity.PlayerLaunchRequest
 import cn.partialy.pm.audioanalysis.AudioAnalysisManager
 import cn.partialy.pm.databinding.FragmentRoamTurntableBinding
 import cn.partialy.pm.localmedia.LocalMediaCoverRepository
@@ -136,7 +136,8 @@ class RoamTurntableSubFragment : Fragment() {
             if (viewModel.roamActiveSong.value != null) {
                 val hostAct = activity as? cn.partialy.pm.activity.base.BaseActivity
                 if (hostAct == null || !hostAct.openEmbeddedPlayer(sourceAnchor = view)) {
-                    PlayerActivity.start(requireActivity())
+                    val activity = requireActivity()
+                    activity.startActivity(PlayerLaunchRequest.createIntent(activity))
                 }
             }
         }

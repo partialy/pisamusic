@@ -4,7 +4,8 @@ import android.os.SystemClock
 import cn.partialy.pm.network.auth.AccountSessionStore
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
-import cn.partialy.pm.activity.PlayerActivity
+import cn.partialy.pm.activity.MainActivity
+import cn.partialy.pm.activity.PlayerLaunchRequest
 import cn.partialy.pm.listen.ListenTogetherManager
 import cn.partialy.pm.logging.LogCategory
 import cn.partialy.pm.logging.PmLoggerRuntime
@@ -104,7 +105,9 @@ class NfcActionCoordinator @Inject constructor(
                 if (ok && eligible()) {
                     log("nfc_playback_applied")
                     applied = true
-                    PlayerActivity.start(activity)
+                    if (activity !is MainActivity || !activity.openEmbeddedPlayer()) {
+                        activity.startActivity(PlayerLaunchRequest.createIntent(activity))
+                    }
                 } else if (eligible()) PmMessage.error(activity, "NFC 播放失败")
             } catch (cancel: CancellationException) {
                 throw cancel

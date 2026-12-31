@@ -1,7 +1,6 @@
 package cn.partialy.pm.ui.player.controller
 
 import android.app.Dialog
-import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.view.View
@@ -145,13 +144,6 @@ internal class PlayerListenTogetherController(
         }
     }
 
-    fun consumePendingJoin(intent: Intent?, extraKey: String) {
-        val roomId = intent?.getStringExtra(extraKey)?.trim().orEmpty()
-        if (roomId.isEmpty()) return
-        intent?.removeExtra(extraKey)
-        queueJoin(roomId)
-    }
-
     fun handleScanContent(raw: String) {
         when (val action = ListenTogetherScanLink.parse(raw)) {
             is ListenTogetherScanLink.Action.JoinRoom -> queueJoin(action.roomId)
@@ -180,7 +172,7 @@ internal class PlayerListenTogetherController(
         dismissDialogs()
     }
 
-    private fun queueJoin(roomId: String) {
+    fun queueJoin(roomId: String) {
         pendingListenTogetherRoomId = roomId
         waitingForListenTogetherLogin = false
         attemptPendingJoin()

@@ -19,7 +19,7 @@ import cn.partialy.pm.activity.CredentialContributionLoginActivity
 import cn.partialy.pm.activity.ListeningFootprintActivity
 import cn.partialy.pm.activity.LoginActivity
 import cn.partialy.pm.activity.MainActivity
-import cn.partialy.pm.activity.PlayerActivity
+import cn.partialy.pm.activity.PlayerLaunchRequest
 import cn.partialy.pm.activity.SearchActivity
 import cn.partialy.pm.announcement.AnnouncementActionExecutor
 import cn.partialy.pm.announcement.AnnouncementDetailBottomSheet
@@ -384,7 +384,7 @@ class DiscoverFeedSubFragment : Fragment(), DiscoverBlockCallbacks {
                 dialog.dismiss()
                 val baseAct = act as? cn.partialy.pm.activity.base.BaseActivity
                 if (baseAct == null || !baseAct.openEmbeddedPlayer(listenTogetherRoomId = roomId)) {
-                    PlayerActivity.startForListenTogetherJoin(act, roomId)
+                    act.startActivity(PlayerLaunchRequest.createIntent(act, roomId))
                 }
             }
             .show()

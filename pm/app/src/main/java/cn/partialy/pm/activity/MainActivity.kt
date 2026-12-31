@@ -373,11 +373,17 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
         // Hilt 字段注入（如 nfcCoordinator）在 super.onCreate 中完成，须在其后读取
         skipFeatureGuideForLaunchAction = intent.getStringExtra(EXTRA_SETTINGS_ACTION) == ACTION_SETTINGS_ANNOUNCEMENTS ||
             intent.getBooleanExtra(EXTRA_OPEN_DISCOVER, false) ||
+            PlayerLaunchRequest.isPending(intent) ||
             MainNavigationRequest.hasPending(intent) ||
             nfcCoordinator.hasPending() ||
             !intent.getStringExtra(EXTRA_SCAN_LINK).isNullOrBlank()
 
         applyLocalModeFromIntent(intent)
+        if (PlayerLaunchRequest.isPending(intent) && SettingsPrefs.isLocalModePriorityEnabled(this) &&
+            !configManager.hasFreshBootstrapInProcess()
+        ) {
+            configManager.enterLocalMode()
+        }
         if (isLocalMode()) configManager.enterLocalMode()
 
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = true, lightNavigationBarIcons = true)
@@ -418,6 +424,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
                 savedInstanceState = savedInstanceState,
                 skipStartupNotices = intent.getStringExtra(EXTRA_SETTINGS_ACTION) == ACTION_SETTINGS_ANNOUNCEMENTS ||
                     intent.getBooleanExtra(EXTRA_OPEN_DISCOVER, false) ||
+                    PlayerLaunchRequest.isPending(intent) ||
                     MainNavigationRequest.hasPending(intent) ||
                     nfcCoordinator.hasPending() ||
                     savedInstanceState != null,
@@ -1721,7 +1728,14 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
 
     override fun onPostResume() {
         super.onPostResume()
+        if (PlayerLaunchRequest.isPending(intent) && isLocalMode() && !isFinishing) {
+            startActivity(PlayerLaunchRequest.createIntent(this, PlayerLaunchRequest.roomId(intent), localMode = true))
+            consumePlayerLaunchIntent()
+            finish()
+            return
+        }
         restoreNarrowSearchWhenReady()
+        openPlayerFromLaunchIntent()
         window.decorView.post {
             permissionGuide.refresh()
             tryShowBottomNavGuideIfReady()

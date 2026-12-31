@@ -1,6 +1,5 @@
 package cn.partialy.pm.ui.player
 
-import android.content.Intent
 import android.view.MotionEvent
 import android.view.ViewGroup
 import cn.partialy.pm.R
@@ -44,7 +43,6 @@ internal interface PlayerHostBridge {
     val hostSleepTimerManager: SleepTimerManager
 
     fun requestClosePlayer()
-    fun finishPlayerImmediately()
     fun requestToggleScreenOrientation()
     fun requestUpdateKeepScreenOn()
     fun requestLaunchListenTogetherScanner(options: ScanOptions)
@@ -65,24 +63,18 @@ internal interface PlayerHostBridge {
             PmMessage.warning(hostActivity, R.string.music_source_action_unavailable)
         }
     }
-    val isEmbeddedOverlay: Boolean get() = false
-    val isEmbeddedExpanded: Boolean get() = true
-    fun onPlayerPullProgressChanged(dismissProgress: Float) {
-        PlayerBehindScaleCoordinator.applyBehindProgress(1f - dismissProgress)
-    }
-    fun requestPullDismissCollapse(currentOffsetY: Float, currentCornerRadiusPx: Float): Boolean = false
+    val isEmbeddedExpanded: Boolean
 }
 
 /**
- * 播放页子 Fragment（经典 / 类 Apple Music）统一契约，供单宿主 PlayerActivity / PlayerOverlayFragment 转发事件。
+ * 播放页子 Fragment（经典 / 类 Apple Music）统一契约，由 PlayerOverlayFragment 转发事件。
  */
 internal interface PlayerPageHostFragment {
     fun onHostDispatchTouchEvent(ev: MotionEvent): Boolean = false
     fun onHostWindowFocusChanged(hasFocus: Boolean) {}
-    fun onHostNewIntent(intent: Intent) {}
+    fun onHostJoinRoom(roomId: String) {}
     fun onHostListenTogetherScanResult(contents: String) {}
     fun onHostBackPressed(): Boolean = false
-    fun onHostFinishRequested(): Boolean = false
     fun onHostPauseActiveRendering() {}
     fun onHostResumeActiveRendering() {}
     fun canStartInteractiveMorphAt(rawX: Float, rawY: Float): Boolean = false

@@ -1,5 +1,6 @@
 package cn.partialy.pm.activity.base
 
+import android.content.Intent
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
@@ -22,6 +23,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.AppActivityTransitions
 import cn.partialy.pm.activity.PlaybackSettingsActivity
+import cn.partialy.pm.activity.PlayerLaunchRequest
 import cn.partialy.pm.activity.ServiceInterceptActivity
 import cn.partialy.pm.listen.ListenTogetherManager
 import cn.partialy.pm.model.AndroidStartupRequest
@@ -39,7 +41,6 @@ import cn.partialy.pm.ui.home.MiniPlayerPageTransition
 import cn.partialy.pm.ui.home.StartupAgreementPrefs
 import cn.partialy.pm.ui.insets.PmImeActions
 import cn.partialy.pm.ui.navigation.PmSecondaryPageFragment
-import cn.partialy.pm.ui.player.PlayerBehindScaleCoordinator
 import cn.partialy.pm.ui.player.PlayerOverlayFragment
 import java.lang.ref.WeakReference
 import cn.partialy.pm.util.DeviceInfoCollector
@@ -83,12 +84,16 @@ open class BaseActivity : AppCompatActivity() {
     private var embeddedPlayerAnchorRef: WeakReference<View>? = null
     private var embeddedPlayerBackCallback: OnBackPressedCallback? = null
     private var embeddedPlayerOccluded: Boolean = false
+    private var playerLaunchConsumed = false
     private val embeddedPlayerOcclusionListeners = LinkedHashSet<(Boolean) -> Unit>()
     protected open val allowGlobalLandscapeImmersive: Boolean = true
     private var lastGlobalLandscapeImmersiveApplied: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState?.getBoolean(STATE_PLAYER_LAUNCH_CONSUMED) == true) {
+            consumePlayerLaunchIntent()
+        }
         restoredActivity = savedInstanceState != null
         miniPlayerPageId = savedInstanceState?.getString(STATE_MINI_PLAYER_PAGE)
         syncLandscapeImmersiveFullscreen()
@@ -160,6 +165,24 @@ open class BaseActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         miniPlayerPageId?.let { outState.putString(STATE_MINI_PLAYER_PAGE, it) }
+        outState.putBoolean(STATE_PLAYER_LAUNCH_CONSUMED, playerLaunchConsumed)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        playerLaunchConsumed = false
+    }
+
+    protected fun openPlayerFromLaunchIntent() {
+        if (!PlayerLaunchRequest.isPending(intent)) return
+        if (openEmbeddedPlayer(listenTogetherRoomId = PlayerLaunchRequest.roomId(intent), commitImmediately = true)) {
+            consumePlayerLaunchIntent()
+        }
+    }
+
+    protected fun consumePlayerLaunchIntent() {
+        PlayerLaunchRequest.clear(intent)
+        playerLaunchConsumed = true
     }
 
     override fun onStart() {
@@ -181,7 +204,6 @@ open class BaseActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         syncLandscapeImmersiveFullscreen()
-        PlayerBehindScaleCoordinator.onHostActivityResumed(this)
         revalidateRestoredRuntimeIfNeeded()
     }
 
@@ -239,7 +261,7 @@ open class BaseActivity : AppCompatActivity() {
         return true
     }
 
-    internal open fun temporaryScreenOrientation(): SettingsPrefs.ScreenOrientationMode? =
+    internal fun temporaryScreenOrientation(): SettingsPrefs.ScreenOrientationMode? =
         embeddedPlayerFragment()?.activeScreenOrientation()
 
     protected open fun resolveDefaultEmbeddedPlayerAnchor(): View? =
@@ -253,25 +275,28 @@ open class BaseActivity : AppCompatActivity() {
     fun openEmbeddedPlayer(
         sourceAnchor: View? = null,
         listenTogetherRoomId: String? = null,
+        commitImmediately: Boolean = false,
     ): Boolean {
         if (isFinishing || isDestroyed || supportFragmentManager.isStateSaved) return false
-        embeddedPlayerAnchorRef = (sourceAnchor ?: resolveDefaultEmbeddedPlayerAnchor())?.let(::WeakReference)
+        val existing = embeddedPlayerFragment()
+        if (sourceAnchor != null || existing?.isExpandedOrMorphing() != true) {
+            embeddedPlayerAnchorRef = (sourceAnchor ?: resolveDefaultEmbeddedPlayerAnchor())?.let(::WeakReference)
+        }
         val container = ensureEmbeddedPlayerContainer()
         container.visibility = View.VISIBLE
         container.bringToFront()
         attachEmbeddedPlayerBackCallback()
-        val existing = embeddedPlayerFragment()
         if (existing != null) {
             existing.expandEmbedded(listenTogetherRoomId)
             return true
         }
-        supportFragmentManager.beginTransaction()
+        val transaction = supportFragmentManager.beginTransaction()
             .replace(
                 R.id.pm_player_overlay_container,
                 PlayerOverlayFragment.newEmbeddedInstance(listenTogetherRoomId),
                 TAG_EMBEDDED_PLAYER,
             )
-            .commit()
+        if (commitImmediately) transaction.commitNow() else transaction.commit()
         return true
     }
 
@@ -531,6 +556,7 @@ open class BaseActivity : AppCompatActivity() {
 
     private companion object {
         const val STATE_MINI_PLAYER_PAGE = "cn.partialy.pm.state.MINI_PLAYER_PAGE"
+        const val STATE_PLAYER_LAUNCH_CONSUMED = "cn.partialy.pm.state.PLAYER_LAUNCH_CONSUMED"
         const val TAG_EMBEDDED_PLAYER = "cn.partialy.pm.tag.EMBEDDED_PLAYER"
     }
 }

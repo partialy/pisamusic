@@ -75,7 +75,7 @@ object PmActionDispatcher {
                 throw PmActionException("INVALID_PARAMS", "房间号格式无效")
             val baseAct = ctx.activity as? BaseActivity
             if (baseAct == null || !baseAct.openEmbeddedPlayer(listenTogetherRoomId = id)) {
-                PlayerActivity.startForListenTogetherJoin(ctx.activity, id)
+                ctx.activity.startActivity(PlayerLaunchRequest.createIntent(ctx.activity, id))
             }
         },
         "set_theme" to { ctx, p ->
