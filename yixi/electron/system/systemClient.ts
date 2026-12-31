@@ -492,6 +492,10 @@ export async function executeDesktopStartup(options: { signal?: AbortSignal; req
     ? { ...result.bootstrap, userPermissions: result.userPermissions }
     : result.bootstrap;
   persistBootstrapCache(nextBootstrap);
+  maybePurgeKlAutoIfDenied(
+    result.account.status === "refreshed" && Boolean(result.account.session),
+    nextBootstrap.userPermissions?.modules,
+  );
   deviceMessageToken = result.device.messageToken;
 
   let accountBanMessage: string | undefined;
