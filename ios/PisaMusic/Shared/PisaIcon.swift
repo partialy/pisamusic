@@ -121,6 +121,7 @@ struct PisaIcon: View {
         "square.and.pencil": "ic_edit_24",
         "doc.on.doc": "ic_copy_24",
         "camera": "ic_camera_24",
+        "clipboard": "ic_paste_24",
         "sparkles": "ic_sider_theme_24",
         "calendar": "ic_mine_watermark_star_24",
         "record.circle": "ic_nav_roam_24",

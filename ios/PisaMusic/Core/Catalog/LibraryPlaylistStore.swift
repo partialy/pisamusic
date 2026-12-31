@@ -16,7 +16,7 @@ final class LibraryPlaylistStore {
     }
 
     @discardableResult
-    func create(title: String) -> MusicCollectionSummary? {
+    func create(title: String, tracks: [TrackSummary] = []) -> MusicCollectionSummary? {
         let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return nil }
         let summary = MusicCollectionSummary(
@@ -24,9 +24,9 @@ final class LibraryPlaylistStore {
             title: name,
             subtitle: "自建歌单",
             artwork: "DefaultPlaylistCover",
-            trackCount: 0
+            trackCount: tracks.count
         )
-        created.insert(MusicCollectionDetail(summary: summary, tracks: []), at: 0)
+        created.insert(MusicCollectionDetail(summary: summary, tracks: tracks), at: 0)
         return summary
     }
 

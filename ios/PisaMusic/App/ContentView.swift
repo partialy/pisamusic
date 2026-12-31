@@ -5,6 +5,7 @@ extension EnvironmentValues {
     @Entry var usesSearchTab = false
     @Entry var dockScrollMargin: CGFloat = 76
     @Entry var openAccount: () -> Void = {}
+    @Entry var openAccountFeature: (AccountFeature) -> Void = { _ in }
 }
 
 struct ContentView: View {
@@ -18,6 +19,8 @@ struct ContentView: View {
     @State private var libraryPlaylists = LibraryPlaylistStore()
     @State private var rootSidebar: RootSidebarStore
     @State private var accountSession: AccountSessionStore
+    @State private var redemption = RedemptionStore()
+    @State private var thirdPartyAccounts = ThirdPartyAccountStore()
     @State private var tabSearch: SearchViewModel
     @AppStorage(PhoneLayoutPreview.storageKey) private var phonePreviewEnabled = false
     #if DEBUG
@@ -51,13 +54,11 @@ struct ContentView: View {
         }
         .sheet(item: $router.accountCard) { card in
             accountCardContent(card)
-                .presentationSizing(.form)
-                .presentationCornerRadius(30)
-                .presentationDragIndicator(.hidden)
         }
         .environment(\.dockScrollMargin, usesCompactDockLayout || router.hidesMiniPlayer ? 0 : MiniPlayerLayout.scrollMargin)
         .environment(\.usesSearchTab, !usesCompactDockLayout)
         .environment(\.openAccount, openAccount)
+        .environment(\.openAccountFeature, openAccountFeature)
         .environment(router)
         .environment(presentation)
         .environment(searchHistory)
@@ -65,6 +66,8 @@ struct ContentView: View {
         .environment(libraryPlaylists)
         .environment(rootSidebar)
         .environment(accountSession)
+        .environment(redemption)
+        .environment(thirdPartyAccounts)
         .onChange(of: isPhonePreviewActive, initial: true) { _, preview in
             presentation.configure(style: UIDevice.current.userInterfaceIdiom == .pad && !preview ? .slide : .jelly)
         }
@@ -86,6 +89,13 @@ struct ContentView: View {
             case .radio: router.select(.radio)
             case .discover: router.select(.discover)
             case .settings: router.open(.settings)
+            case .redemption:
+                accountSession.signIn()
+                router.select(.library)
+                openAccountFeature(.redemption)
+            case .thirdPartyAccounts:
+                router.select(.library)
+                openAccountFeature(.thirdPartyAccounts)
             case .playlist:
                 if let playlist = catalog.home.playlists.first { router.open(.collection(playlist)) }
             }
@@ -101,11 +111,29 @@ struct ContentView: View {
         }
     }
 
+    private func openAccountFeature(_ feature: AccountFeature) {
+        if UIDevice.current.userInterfaceIdiom == .pad && !isPhonePreviewActive {
+            router.accountCard = .feature(feature)
+        } else {
+            router.open(.accountFeature(feature))
+        }
+    }
+
     @ViewBuilder
     private func accountCardContent(_ card: AccountCard) -> some View {
         switch card {
-        case .login: AccountAuthView()
-        case .profile: AccountProfileView(library: catalog.library, isCard: true)
+        case .login:
+            AccountAuthView()
+                .presentationSizing(.form)
+                .presentationCornerRadius(30)
+                .presentationDragIndicator(.hidden)
+        case .profile:
+            AccountProfileView(library: catalog.library, isCard: true)
+                .presentationSizing(.form)
+                .presentationCornerRadius(30)
+                .presentationDragIndicator(.hidden)
+        case .feature(let feature):
+            AccountFeatureSheet(feature: feature, library: catalog.library)
         }
     }
 
@@ -147,7 +175,10 @@ struct ContentView: View {
     .environment(LibraryPlaylistStore())
     .environment(RootSidebarStore())
     .environment(AccountSessionStore(demoProfile: catalog.library.profile))
+    .environment(RedemptionStore())
+    .environment(ThirdPartyAccountStore())
     .environment(\.openAccount, { router.open(.login) })
+    .environment(\.openAccountFeature, { router.open(.accountFeature($0)) })
 }
 
 #Preview("搜索") {
@@ -163,6 +194,8 @@ struct ContentView: View {
     .environment(LibraryPlaylistStore())
     .environment(RootSidebarStore())
     .environment(AccountSessionStore(demoProfile: catalog.library.profile))
+    .environment(RedemptionStore())
+    .environment(ThirdPartyAccountStore())
 }
 
 #Preview("搜索结果") {
@@ -178,5 +211,7 @@ struct ContentView: View {
     .environment(LibraryPlaylistStore())
     .environment(RootSidebarStore())
     .environment(AccountSessionStore(demoProfile: catalog.library.profile))
+    .environment(RedemptionStore())
+    .environment(ThirdPartyAccountStore())
 }
 #endif

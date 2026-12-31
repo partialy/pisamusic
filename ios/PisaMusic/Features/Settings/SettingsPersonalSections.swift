@@ -5,6 +5,8 @@ struct SettingsPersonalSections: View {
     let category: SettingsCategory
     @Environment(AccountSessionStore.self) private var session
     @Environment(\.openAccount) private var openAccount
+    @Environment(\.openAccountFeature) private var openAccountFeature
+    @Environment(ThirdPartyAccountStore.self) private var thirdPartyAccounts
 
     @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .system
     @AppStorage(PhoneLayoutPreview.storageKey) private var phonePreviewEnabled = false
@@ -43,10 +45,16 @@ struct SettingsPersonalSections: View {
         }
         Section("账号与安全") {
             SettingsUnavailableRow(title: "账号安全")
-            SettingsUnavailableRow(title: "第三方账号")
-            LabeledContent("KG 账号", value: "未登录")
-            LabeledContent("WY 账号", value: "未登录")
-            LabeledContent("QQ 账号", value: "未登录")
+            Button { openAccountFeature(.thirdPartyAccounts) } label: {
+                LabeledContent("第三方账号") {
+                    PisaIcon("chevron.right", size: 16)
+                        .foregroundStyle(PisaTheme.secondary)
+                }
+            }
+            .accessibilityIdentifier("settings.thirdParty")
+            LabeledContent("KG 账号", value: thirdPartyAccounts.status(for: .kg))
+            LabeledContent("WY 账号", value: thirdPartyAccounts.status(for: .wy))
+            LabeledContent("QQ 账号", value: thirdPartyAccounts.status(for: .qq))
         }
         if session.isSignedIn {
             Section {

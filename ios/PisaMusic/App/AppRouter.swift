@@ -42,6 +42,7 @@ enum HomeSection: String, CaseIterable, Identifiable {
 
 enum AccountCard: Hashable, Identifiable {
     case login, profile
+    case feature(AccountFeature)
 
     var id: Self { self }
 }
@@ -73,7 +74,10 @@ final class AppRouter {
         case .library: libraryPath.last
         case .search: searchPath.last
         }
-        return route == .settings || route == .login || route == .account
+        return switch route {
+        case .settings, .login, .account, .accountFeature: true
+        default: false
+        }
     }
 
     func select(_ tab: AppTab) {

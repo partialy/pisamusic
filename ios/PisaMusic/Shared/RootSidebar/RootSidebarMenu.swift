@@ -10,6 +10,7 @@ struct RootSidebarMenu: View {
     @Environment(RootSidebarStore.self) private var sidebar
     @Environment(AccountSessionStore.self) private var account
     @Environment(\.openAccount) private var openAccount
+    @Environment(\.openAccountFeature) private var openAccountFeature
     @Environment(\.rootSidebarViewportSize) private var viewportSize
     @State private var isPresented = false
     @State private var sourceTab: AppTab?
@@ -72,6 +73,8 @@ struct RootSidebarMenu: View {
         if let route, let origin, router.selectedTab == origin {
             if route == .account {
                 openAccount()
+            } else if route == .sidebarFeature(.importPlaylists) {
+                openAccountFeature(.thirdPartyAccounts)
             } else {
                 router.open(route)
             }

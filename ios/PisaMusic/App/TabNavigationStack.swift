@@ -45,6 +45,10 @@ struct TabNavigationStack<Content: View>: View {
             AccountAuthView()
                 .toolbarVisibility(.hidden, for: .navigationBar)
                 .toolbarVisibility(.hidden, for: .tabBar)
+        case .accountFeature(let feature):
+            AccountFeatureView(feature: feature, library: catalog.library, isCard: false)
+                .toolbarVisibility(.hidden, for: .navigationBar)
+                .toolbarVisibility(.hidden, for: .tabBar)
         default: FeaturePlaceholderView(route: route)
         }
     }

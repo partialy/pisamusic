@@ -9,6 +9,8 @@ struct LibraryShortcutCards: View {
 
     @Environment(AppRouter.self) private var router
     @Environment(PlaybackStore.self) private var playback
+    @Environment(ThirdPartyAccountStore.self) private var thirdPartyAccounts
+    @Environment(\.openAccountFeature) private var openAccountFeature
 
     var body: some View {
         if layout.isWide {
@@ -112,35 +114,42 @@ struct LibraryShortcutCards: View {
         Group {
             if layout.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 8) {
-                    sourceStatus("KG", color: .blue)
-                    sourceStatus("WY", color: .red)
-                    sourceStatus("QQ", color: .green)
+                    sourceStatus(.kg, color: .blue)
+                    sourceStatus(.wy, color: .red)
+                    sourceStatus(.qq, color: .green)
                 }
             } else {
                 HStack(spacing: 10) {
-                    sourceStatus("KG", color: .blue)
+                    sourceStatus(.kg, color: .blue)
                     Divider().frame(height: 20)
-                    sourceStatus("WY", color: .red)
+                    sourceStatus(.wy, color: .red)
                     Divider().frame(height: 20)
-                    sourceStatus("QQ", color: .green)
+                    sourceStatus(.qq, color: .green)
                 }
             }
         }
     }
 
-    private func sourceStatus(_ label: String, color: Color) -> some View {
-        HStack(spacing: 6) {
-            Text(label)
-                .font(.caption2.bold())
-                .foregroundStyle(.white)
-                .frame(width: 25, height: 25)
-                .background(color.gradient, in: RoundedRectangle(cornerRadius: 8))
-            Text("未登录")
-                .font(.caption)
-                .foregroundStyle(PisaTheme.secondary)
-                .fixedSize(horizontal: true, vertical: false)
+    private func sourceStatus(_ provider: ThirdPartyProvider, color: Color) -> some View {
+        Button {
+            openAccountFeature(.thirdPartyAccounts)
+        } label: {
+            HStack(spacing: 6) {
+                Text(provider.rawValue)
+                    .font(.caption2.bold())
+                    .foregroundStyle(.white)
+                    .frame(width: 25, height: 25)
+                    .background(color.gradient, in: RoundedRectangle(cornerRadius: 8))
+                Text(thirdPartyAccounts.status(for: provider))
+                    .font(.caption)
+                    .foregroundStyle(PisaTheme.secondary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
         }
-        .frame(maxWidth: .infinity)
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("library.thirdParty.\(provider.rawValue)")
     }
 
     private var shortcuts: some View {

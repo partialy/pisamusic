@@ -24,6 +24,7 @@ private struct AccountProfileContent: View {
     @Environment(CollectionFavoritesStore.self) private var favorites
     @Environment(LibraryPlaylistStore.self) private var playlists
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openAccountFeature) private var openAccountFeature
     @FocusState private var signatureFocused: Bool
     @State private var draft: AccountProfileDetails
     @State private var editor: AccountProfileEditField?
@@ -115,10 +116,8 @@ private struct AccountProfileContent: View {
         } message: {
             Text("请重新登录模拟账号。密码没有保存。")
         }
-        .alert("兑换码中心", isPresented: $redemptionPresented) {
-            Button("知道了", role: .cancel) {}
-        } message: {
-            Text("兑换码服务暂未接入。")
+        .sheet(isPresented: $redemptionPresented) {
+            AccountFeatureSheet(feature: .redemption, library: library)
         }
     }
 
@@ -291,7 +290,11 @@ private struct AccountProfileContent: View {
                 }
                 .padding(.horizontal, 4)
             }
-            Button("兑换码中心") { redemptionPresented = true }
+            Button("兑换码中心") {
+                if isCard { redemptionPresented = true }
+                else { openAccountFeature(.redemption) }
+            }
+                .accessibilityIdentifier("profile.redemption")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(PisaTheme.brand)
                 .frame(maxWidth: .infinity, minHeight: 48)
