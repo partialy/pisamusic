@@ -35,6 +35,8 @@
 - 大屏验收覆盖未保存的歌单修改后点遮罩、右滑及切 Tab，退场中旋转重建，窄窗口评论输入和批量操作，以及深色模式三方红心的宿主导航栏图标。
 - 迷你播放器卡片（`MiniPlayerCardView`）清零原生 `CardView` elevation，统一通过父容器 overlay 复用 `PmCapsuleOuterShadow` 外镂空双层柔光阴影（与底部悬浮岛、左侧导航栏完全对齐昼夜参数，液态玻璃模式内缩轮廓，磨砂背景采样期间自动避让以免阴影污染玻璃内部）。
 
+- 全局搜索提交后清除输入框焦点并收起键盘。系统返回优先收起可见键盘或恢复大屏搜索折叠的顶栏，其余情况直接交给页面导航。
+
 ## 大屏布局
 
 - `ui/adaptive/PmAdaptiveMetrics.kt` 统一计算窗口断点、网格列数和侧边弹层尺寸。首页推荐、「我的」和云盘按可用宽度调整布局，设置主页支持双栏。Activity 分栏规则由 `ui/adaptive/PmActivityEmbedding.kt` 集中注册，业务弹层按窗口宽度复用 `ui/dialog/PmSideSheetDialog.kt`。

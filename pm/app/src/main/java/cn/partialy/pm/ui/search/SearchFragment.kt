@@ -307,7 +307,7 @@ class SearchFragment : Fragment(), PmSecondaryPageFragment {
 
     override fun onSecondaryBackPressed(): Boolean {
         val input = _binding?.searchEditText ?: return false
-        if (!input.hasFocus() && chrome?.isImeVisible != true && !isTabletTopNavCollapsed) return false
+        if (chrome?.isImeVisible != true && !isTabletTopNavCollapsed) return false
         PmImeActions.hide(input, clearFocus = true)
         tabletSearchImeVisible = false
         syncTabletSearchCollapseState(animate = true)
@@ -1065,7 +1065,7 @@ class SearchFragment : Fragment(), PmSecondaryPageFragment {
     }
 
     private fun hideKeyboard() {
-        PmImeActions.hide(binding.searchEditText, clearFocus = isTabletTopLevel)
+        PmImeActions.hide(binding.searchEditText, clearFocus = true)
         if (isTabletTopLevel) {
             tabletSearchImeVisible = false
             syncTabletSearchCollapseState(animate = true)
