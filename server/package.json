@@ -20,6 +20,7 @@
     "test:runtime-config": "pnpm build && node --test dist/config/runtimeConfigP0.spec.js",
     "test:sync": "pnpm build && node --test dist/services/librarySortSync.case.js dist/services/playlistSourceSync.case.js",
     "test:download-quota": "pnpm build && node --test dist/services/musicLinks/finalization.case.js dist/db/songDownloadDailyHardLimit.case.js dist/services/userPermissionService.case.js",
+    "test:permissions": "pnpm build && node --test dist/services/permissionCenter.case.js dist/services/userPermissionService.case.js",
     "test:pm-doc": "pnpm build && node --test dist/services/pmDocService.case.js dist/db/schema/pmDocV48Migration.case.js",
     "test:api-rules": "pnpm build && node --test dist/routes/apiRules.case.js",
     "test:nodes": "pnpm build && node --test dist/bootstrap/startup.case.js dist/services/nodes/config.case.js dist/services/musicLinks/centralizedCache.case.js dist/services/nodes/integration.case.js dist/services/musicLinks/cacheRedisRuntime.case.js",

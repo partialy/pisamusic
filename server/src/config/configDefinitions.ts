@@ -28,7 +28,7 @@ import {
   parseStoredVipAccessPolicy,
   validateStoredAccessPolicyDefaults,
   validateStoredVipAccessPolicy,
-} from "./accessPolicy";
+} from "./accessPolicySchema";
 
 function parseNumberInRange(val: unknown, min?: number, max?: number, def = 0): number {
   const num = typeof val === "number" ? val : Number(val);
