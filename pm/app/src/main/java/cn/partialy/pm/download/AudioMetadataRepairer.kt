@@ -14,6 +14,7 @@ import cn.partialy.pm.model.SongType
 import cn.partialy.pm.player.MusicController
 import cn.partialy.pm.utils.AudioMetadataEmbedder
 import cn.partialy.pm.utils.AudioMediaScanner
+import cn.partialy.pm.utils.AudioQualityTag
 import cn.partialy.pm.utils.AudioSourceTag
 import cn.partialy.pm.utils.LocalMediaIndexDbStore
 import cn.partialy.pm.utils.SettingsPrefs
@@ -135,6 +136,9 @@ class AudioMetadataRepairer @Inject constructor(
         val existingSource = AudioSourceTag.read(tag)
         val sourceInfo = expectedSource.takeIf { existingSource == null }
         val sourceConflict = expectedSource != null && existingSource != null && existingSource != expectedSource
+        val expectedQuality = AudioQualityTag.fromDownloadQualityKey(task.actualDownloadQualityKey ?: task.qualityKey)
+        val existingQuality = AudioQualityTag.read(tag)
+        val qualityInfo = expectedQuality.takeIf { existingQuality == null && !sourceConflict }
         val local = song.copy(id = localReference, type = SongType.LOCAL)
         val oldLyrics = field(FieldKey.LYRICS)
         val oldParsed = LyricParser.parseBest(oldLyrics, "embedded")
@@ -170,14 +174,14 @@ class AudioMetadataRepairer @Inject constructor(
             "已有来源字段与下载记录不同，已保留原值".takeIf { sourceConflict },
         )) }
         if (listOf(title, artist, album, lyrics).all(String::isBlank) &&
-            (cover == null || cover.isEmpty()) && sourceInfo == null) {
+            (cover == null || cover.isEmpty()) && sourceInfo == null && qualityInfo == null) {
             if (!privateStage) AudioMediaScanner.refresh(context, file)
             return if (warnings.isNotEmpty()) MetadataWriteResult(MetadataWriteStatus.PARTIAL, warnings.joinToString("；"))
             else MetadataWriteResult(MetadataWriteStatus.SKIPPED, "没有需要补写的信息")
         }
         repository.updateMetadata(task.id, MetadataWriteResult(MetadataWriteStatus.PENDING))
         withContext(NonCancellable) {
-            AudioMetadataEmbedder.embedSafely(file, title, artist, album, lyrics, cover, sourceInfo)?.let(warnings::add)
+            AudioMetadataEmbedder.embedSafely(file, title, artist, album, lyrics, cover, sourceInfo, qualityInfo)?.let(warnings::add)
             if (!privateStage) AudioMediaScanner.refresh(context, file)
         }
         return if (warnings.isNotEmpty()) MetadataWriteResult(MetadataWriteStatus.PARTIAL, warnings.joinToString("；"))

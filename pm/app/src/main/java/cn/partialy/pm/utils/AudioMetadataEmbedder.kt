@@ -44,6 +44,7 @@ object AudioMetadataEmbedder {
         val warning: String?,
         val coverWritten: Boolean,
         val sourceWritten: Boolean,
+        val qualityWritten: Boolean = false,
     )
 
     /** 清理 UTF-8/UTF-16 BOM 与 CRLF，避免 ID3 UTF-16 回读剥离 BOM 导致写后校验失败。 */
@@ -67,10 +68,12 @@ object AudioMetadataEmbedder {
         lyric: String?,
         coverBytes: ByteArray?,
         sourceInfo: String? = null,
-    ): String? = embedInternal(file, title, artist, album, lyric, coverBytes, sourceInfo).warning
+        qualityInfo: String? = null,
+    ): String? = embedInternal(file, title, artist, album, lyric, coverBytes, sourceInfo, qualityInfo).warning
 
     /** 下载也只改同目录副本，标签失败时保留刚下载的原音频。 */
     @JvmStatic
+    @JvmOverloads
     fun embedSafely(
         file: File,
         title: String,
@@ -79,10 +82,11 @@ object AudioMetadataEmbedder {
         lyric: String?,
         coverBytes: ByteArray?,
         sourceInfo: String?,
+        qualityInfo: String? = null,
     ): String? {
-        var outcome = EmbedOutcome(warning = null, coverWritten = false, sourceWritten = false)
+        var outcome = EmbedOutcome(warning = null, coverWritten = false, sourceWritten = false, qualityWritten = false)
         AudioFileTransaction.replace(file, { staging ->
-            outcome = embedInternal(staging, title, artist, album, lyric, coverBytes, sourceInfo)
+            outcome = embedInternal(staging, title, artist, album, lyric, coverBytes, sourceInfo, qualityInfo)
         }, { candidate ->
             AudioMetadataVerifier.verify(
                 candidate,
@@ -92,6 +96,7 @@ object AudioMetadataEmbedder {
                 lyric,
                 expectedCover = outcome.coverWritten,
                 expectedSourceInfo = sourceInfo.takeIf { outcome.sourceWritten },
+                expectedQualityInfo = qualityInfo.takeIf { outcome.qualityWritten },
             )
         })
         return outcome.warning
@@ -105,6 +110,7 @@ object AudioMetadataEmbedder {
         lyric: String?,
         coverBytes: ByteArray?,
         sourceInfo: String?,
+        qualityInfo: String? = null,
     ): EmbedOutcome {
         TagOptionSingleton.getInstance().isAndroid = true
         val titleStr = sanitizeText(title)
@@ -112,10 +118,11 @@ object AudioMetadataEmbedder {
         val albumStr = sanitizeText(album)
         val lyricStr = sanitizeText(lyric)
         val sourceStr = sanitizeText(sourceInfo)
+        val qualityStr = AudioQualityTag.normalize(sanitizeText(qualityInfo)).orEmpty()
         val hasCover = coverBytes != null && coverBytes.isNotEmpty()
         if (titleStr.isEmpty() && artistStr.isEmpty() && albumStr.isEmpty() &&
-            lyricStr.isEmpty() && !hasCover && sourceStr.isEmpty()) {
-            return EmbedOutcome(warning = null, coverWritten = false, sourceWritten = false)
+            lyricStr.isEmpty() && !hasCover && sourceStr.isEmpty() && qualityStr.isEmpty()) {
+            return EmbedOutcome(warning = null, coverWritten = false, sourceWritten = false, qualityWritten = false)
         }
 
         val ext = file.extension.lowercase()
@@ -171,11 +178,22 @@ object AudioMetadataEmbedder {
             }
         }
 
+        var qualityWritten = false
+        if (qualityStr.isNotEmpty()) {
+            try {
+                AudioQualityTag.write(tag, qualityStr)
+                qualityWritten = true
+            } catch (_: Exception) {
+                // 音质字段为辅助元数据，格式不支持时不阻断主流程。
+            }
+        }
+
         audioFile.commit()
         return EmbedOutcome(
             warning = warnings.takeIf { it.isNotEmpty() }?.joinToString("；"),
             coverWritten = coverWritten,
             sourceWritten = sourceWritten,
+            qualityWritten = qualityWritten,
         )
     }
 

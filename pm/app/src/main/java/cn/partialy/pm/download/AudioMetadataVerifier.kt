@@ -3,6 +3,7 @@ package cn.partialy.pm.download
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import cn.partialy.pm.utils.AudioMetadataEmbedder
+import cn.partialy.pm.utils.AudioQualityTag
 import cn.partialy.pm.utils.AudioSourceTag
 import org.jaudiotagger.audio.AudioFileIO
 import org.jaudiotagger.tag.FieldKey
@@ -135,6 +136,7 @@ object AudioMetadataVerifier {
         lyric: String?,
         expectedCover: Boolean,
         expectedSourceInfo: String? = null,
+        expectedQualityInfo: String? = null,
     ): Boolean = runCatching {
         TagOptionSingleton.getInstance().isAndroid = true
         val audio = AudioFileIO.read(file)
@@ -145,13 +147,15 @@ object AudioMetadataVerifier {
             return AudioMetadataEmbedder.sanitizeText(tag?.getFirst(key)) == normalizedExpected
         }
         val expectedSource = AudioMetadataEmbedder.sanitizeText(expectedSourceInfo)
+        val expectedQuality = AudioQualityTag.normalize(AudioMetadataEmbedder.sanitizeText(expectedQualityInfo))
         file.length() > 0 && audio.audioHeader != null &&
             check(FieldKey.TITLE, title) &&
             check(FieldKey.ARTIST, artist) &&
             check(FieldKey.ALBUM, album) &&
             check(FieldKey.LYRICS, lyric) &&
             (!expectedCover || hasValidArtwork(tag)) &&
-            (expectedSource.isEmpty() || AudioSourceTag.read(tag) == expectedSource)
+            (expectedSource.isEmpty() || AudioSourceTag.read(tag) == expectedSource) &&
+            (expectedQuality == null || AudioQualityTag.read(tag) == expectedQuality)
     }.getOrDefault(false)
 
     private fun hasValidArtwork(tag: Tag?): Boolean {

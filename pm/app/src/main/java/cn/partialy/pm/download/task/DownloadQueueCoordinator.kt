@@ -651,6 +651,7 @@ class DownloadQueueCoordinator @Inject constructor(
                     resumeInfo = resumeInfo,
                     localAllowed = currentResource.localAllowed,
                     downloadSource = currentResource.actualSource ?: request.song.type,
+                    qualityKey = currentResource.choice.toPlaybackQualityKey(),
                     callback = object : DownloadManager.DownloadCallback {
                         override fun beginProcessing(originalFile: File, effectiveFile: File): Boolean {
                             repository.withAttempt(id, request.generation) {

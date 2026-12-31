@@ -123,6 +123,7 @@ object DownloadTransferKernel {
         album: String,
         lyric: String,
         sourceInfo: String?,
+        qualityInfo: String? = null,
         requestHeaders: Map<String, String>,
         callback: Callback,
         localAllowed: (() -> Boolean)? = null,
@@ -150,6 +151,7 @@ object DownloadTransferKernel {
                         album = album,
                         lyric = lyric,
                         sourceInfo = sourceInfo,
+                        qualityInfo = qualityInfo,
                         requestHeaders = requestHeaders,
                         downloadDir = downloadDir,
                         file = targetFile,
@@ -180,6 +182,7 @@ object DownloadTransferKernel {
         album: String,
         lyric: String,
         sourceInfo: String?,
+        qualityInfo: String?,
         requestHeaders: Map<String, String>,
         downloadDir: File,
         file: File,
@@ -315,13 +318,14 @@ object DownloadTransferKernel {
                     }
                     try {
                         if (title.isBlank() && artist.isBlank() && album.isBlank() &&
-                            lyric.isBlank() && (cover == null || cover.isEmpty()) && sourceInfo.isNullOrBlank()
+                            lyric.isBlank() && (cover == null || cover.isEmpty()) &&
+                            sourceInfo.isNullOrBlank() && qualityInfo.isNullOrBlank()
                         ) {
                             metadataStatus = if (coverWarning != null) "PARTIAL" else "SKIPPED"
                             metadataWarning = coverWarning
                         } else {
                             val sourceWarning = AudioMetadataEmbedder.embedSafely(
-                                activeStaged, title, artist, album, lyric, cover, sourceInfo,
+                                activeStaged, title, artist, album, lyric, cover, sourceInfo, qualityInfo,
                             )
                             metadataStatus = if (coverWarning != null || sourceWarning != null) "PARTIAL" else "SUCCESS"
                             metadataWarning = listOfNotNull(coverWarning, sourceWarning)

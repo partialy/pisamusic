@@ -58,6 +58,7 @@ class DownloadManager private constructor(private val context: Context) {
         callback: DownloadCallback,
         resumeInfo: DownloadResumeInfo? = null,
         downloadSource: SongType = songInfo.type,
+        qualityKey: String? = null,
         localAllowed: (() -> Boolean)? = null,
     ) {
         if (resumeInfo != null) DownloadTransferKernel.setResumeInfo(taskId, resumeInfo)
@@ -68,6 +69,7 @@ class DownloadManager private constructor(private val context: Context) {
             emptyList()
         }
         val sourceInfo = AudioSourceTag.value(songInfo.type, songInfo.id)
+        val qualityInfo = AudioQualityTag.fromDownloadQualityKey(qualityKey)
         val title = if (embedMetadata && SettingsPrefs.isWriteTagsEnabled(context)) songInfo.name else ""
         val artist = if (embedMetadata && SettingsPrefs.isWriteTagsEnabled(context)) songInfo.artist else ""
         val album = if (embedMetadata && SettingsPrefs.isWriteTagsEnabled(context)) (songInfo.album ?: "") else ""
@@ -166,12 +168,13 @@ class DownloadManager private constructor(private val context: Context) {
             fileName = fileName,
             targetDirectory = targetDirectory,
             coverCandidates = coverCandidates,
-            embedMetadata = embedMetadata || sourceInfo != null,
+            embedMetadata = embedMetadata || sourceInfo != null || qualityInfo != null,
             title = title,
             artist = artist,
             album = album,
             lyric = lyric,
             sourceInfo = sourceInfo,
+            qualityInfo = qualityInfo,
             requestHeaders = if(localAllowed==null)musicServiceMediaHeaders(downloadSource,url)else emptyMap(),
             localAllowed = localAllowed,
             callback = kernelCallback,
