@@ -2,6 +2,7 @@ import SwiftUI
 
 struct MusicCollectionView: View {
     let detail: MusicCollectionDetail
+    var onClose: (() -> Void)? = nil
     @Environment(PlaybackStore.self) private var playback
     @Environment(CollectionFavoritesStore.self) private var favorites
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -17,7 +18,12 @@ struct MusicCollectionView: View {
         return false
     }
 
-    private var usesImmersiveHero: Bool { sizeClass == .compact }
+    private var isThirdPartyFavorites: Bool {
+        if case .thirdPartyFavorites = detail.summary.reference { return true }
+        return false
+    }
+
+    private var usesImmersiveHero: Bool { sizeClass == .compact || onClose != nil }
 
     private var tracks: [TrackSummary] { state.visibleTracks(in: detail.tracks) }
     private var animation: Animation? { reduceMotion ? nil : .snappy(duration: 0.28) }
@@ -144,6 +150,18 @@ struct MusicCollectionView: View {
     @ToolbarContentBuilder
     private func collectionToolbar(heroHeight: CGFloat, titleWidth: CGFloat, reader: ScrollViewProxy) -> some ToolbarContent {
         let titleOpacity = state.isSearching ? 1 : Double(min(1, max(0, (scrollOffset - heroHeight + 88) / 64)))
+        if let onClose {
+            ToolbarItem(placement: .topBarLeading) {
+                Button {
+                    searchFocused = false
+                    onClose()
+                } label: {
+                    PisaIcon("chevron.left", size: 22)
+                }
+                .accessibilityLabel("返回")
+                .accessibilityIdentifier("collection.drawer.back")
+            }
+        }
         ToolbarItem(placement: sizeClass == .regular ? .topBarLeading : .principal) {
             Button {
                 withAnimation(animation) {
@@ -165,10 +183,12 @@ struct MusicCollectionView: View {
         }
         .sharedBackgroundVisibility(.hidden)
         ToolbarItemGroup(placement: .topBarTrailing) {
-            ShareLink(item: detail.summary.title + "\n" + detail.summary.subtitle) {
-                PisaIcon("square.and.arrow.up")
+            if !isThirdPartyFavorites {
+                ShareLink(item: detail.summary.title + "\n" + detail.summary.subtitle) {
+                    PisaIcon("square.and.arrow.up")
+                }
+                .accessibilityLabel("分享歌单")
             }
-            .accessibilityLabel("分享歌单")
             Button(action: openSearch) { PisaIcon("magnifyingglass") }
                 .accessibilityLabel("歌单内搜索")
             Menu {

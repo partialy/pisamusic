@@ -63,6 +63,7 @@ struct MockMusicCatalog: MusicCatalogRepository {
         case .daily: return detail(.daily, title: "每日推荐", subtitle: "今天的好声音", artwork: "HomeCloudFeature", tracks: home.tracks)
         case .radar: return detail(.radar, title: "雷达歌单", subtitle: "同频好歌探索", artwork: "HomeRadarFeature", tracks: select(["mock-05", "mock-08", "mock-03", "mock-06"]))
         case .favorites: return favorites
+        case .thirdPartyFavorites(let provider): return thirdPartyFavorites(provider)
         case .cloud: return cloud
         case .local: return local
         case .downloads: return downloads
@@ -95,6 +96,36 @@ struct MockMusicCatalog: MusicCatalogRepository {
 
     private var favorites: MusicCollectionDetail {
         detail(.favorites, title: "我的收藏", subtitle: "红心收藏", artwork: "FavoritesCover", tracks: select(["mock-03", "mock-01", "mock-06", "mock-08"]))
+    }
+
+    private func thirdPartyFavorites(_ provider: ThirdPartyProvider) -> MusicCollectionDetail? {
+        let ids: [String]
+        let source: MusicSearchSource
+        switch provider {
+        case .kg:
+            ids = ["mock-02", "mock-03", "mock-05", "mock-06", "mock-01", "mock-08"]
+            source = .kugou
+        case .wy:
+            ids = ["mock-01", "mock-04", "mock-07", "mock-08", "mock-03", "mock-05"]
+            source = .netease
+        case .qq:
+            ids = ["mock-08", "mock-06", "mock-04", "mock-02", "mock-07", "mock-01"]
+            source = .qq
+        default:
+            return nil
+        }
+        let songs = select(ids).map { item in
+            var track = item
+            track.sourceTag = source.badge
+            return track
+        }
+        return detail(
+            .thirdPartyFavorites(provider),
+            title: "\(provider.title)收藏",
+            subtitle: "红心收藏 · \(songs.count) 首 · 模拟数据",
+            artwork: songs.first?.artwork ?? "FavoritesCover",
+            tracks: songs
+        )
     }
 
     private var cloud: MusicCollectionDetail {

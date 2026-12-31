@@ -3,9 +3,9 @@ import SwiftUI
 /// 设置作为单一主栈页面，内部分类与多级详情由独立路由管理。
 struct SettingsView: View {
     let library: LibraryCatalog
+    var onExit: (() -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.usesSearchTab) private var usesSearchTab
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var navigation = SettingsNavigationState()
@@ -43,7 +43,6 @@ struct SettingsView: View {
         .background { AmbientBackdrop() }
         .foregroundStyle(PisaTheme.text)
         .toolbarVisibility(.hidden, for: .navigationBar)
-        .toolbarVisibility(usesSearchTab ? .hidden : .automatic, for: .tabBar)
         .environment(\.openSettingsDetail, openDetail)
     }
 
@@ -56,7 +55,9 @@ struct SettingsView: View {
                     navigation.select(category)
                 }
             },
-            onExit: { dismiss() }
+            onExit: {
+                if let onExit { onExit() } else { dismiss() }
+            }
         )
     }
 

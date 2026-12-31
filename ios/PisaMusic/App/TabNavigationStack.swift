@@ -26,14 +26,8 @@ struct TabNavigationStack<Content: View>: View {
         switch route {
         case .search(let initialQuery): SearchView(catalog: catalog, initialQuery: initialQuery)
         case .settings: SettingsView(library: catalog.library)
-        case .collection(let summary): collection(summary.reference, fallback: route)
-        case .dailyRecommendation: collection(.daily, fallback: route)
-        case .radarPlaylist: collection(.radar, fallback: route)
-        case .favorites: collection(.favorites, fallback: route)
-        case .cloud: collection(.cloud, fallback: route)
-        case .localMusic: collection(.local, fallback: route)
-        case .downloads: collection(.downloads, fallback: route)
-        case .history: collection(.history, fallback: route)
+        case .collection, .dailyRecommendation, .radarPlaylist, .favorites, .thirdPartyFavorites, .cloud, .localMusic, .downloads, .history:
+            MusicCollectionDestination(route: route, catalog: catalog)
         case .playlistSquare: PlaylistDirectoryView(title: route.title, collections: catalog.home.playlists)
         case .playlists: PlaylistDirectoryView(title: route.title, collections: collectionFavorites.merged(with: libraryPlaylists.collections(in: catalog.library.playlists)))
         case .musicSpace: PlaylistDirectoryView(title: route.title, collections: catalog.home.playlists)
@@ -53,12 +47,4 @@ struct TabNavigationStack<Content: View>: View {
         }
     }
 
-    @ViewBuilder
-    private func collection(_ reference: MusicCollectionReference, fallback route: AppRoute) -> some View {
-        if let detail = libraryPlaylists.detail(reference) ?? catalog.collection(reference) {
-            MusicCollectionView(detail: detail)
-        } else {
-            FeaturePlaceholderView(route: route)
-        }
-    }
 }

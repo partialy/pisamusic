@@ -65,19 +65,47 @@ final class AppRouter {
     var libraryPath: [AppRoute] = []
     var searchPath: [AppRoute] = []
     var accountCard: AccountCard?
+    private(set) var settingsPresented = false
+    var settingsPath: [AppRoute] = []
+
+    private var selectedPath: [AppRoute] {
+        get {
+            switch selectedTab {
+            case .home: homePath
+            case .radio: radioPath
+            case .discover: discoverPath
+            case .library: libraryPath
+            case .search: searchPath
+            }
+        }
+        set {
+            switch selectedTab {
+            case .home: homePath = newValue
+            case .radio: radioPath = newValue
+            case .discover: discoverPath = newValue
+            case .library: libraryPath = newValue
+            case .search: searchPath = newValue
+            }
+        }
+    }
+
+    var activeRoute: AppRoute? { selectedPath.last }
 
     var hidesMiniPlayer: Bool {
-        let route = switch selectedTab {
-        case .home: homePath.last
-        case .radio: radioPath.last
-        case .discover: discoverPath.last
-        case .library: libraryPath.last
-        case .search: searchPath.last
-        }
-        return switch route {
-        case .settings, .login, .account, .accountFeature: true
+        switch activeRoute {
+        case .login, .account, .accountFeature: true
         default: false
         }
+    }
+
+    func closeSettings() {
+        settingsPresented = false
+        settingsPath.removeAll()
+    }
+
+    func closeCollectionDrawer() {
+        guard activeRoute?.usesCollectionDrawer == true else { return }
+        selectedPath.removeLast()
     }
 
     func select(_ tab: AppTab) {
@@ -97,13 +125,16 @@ final class AppRouter {
     }
 
     func open(_ route: AppRoute) {
-        switch selectedTab {
-        case .home where homePath.last != route: homePath.append(route)
-        case .radio where radioPath.last != route: radioPath.append(route)
-        case .discover where discoverPath.last != route: discoverPath.append(route)
-        case .library where libraryPath.last != route: libraryPath.append(route)
-        case .search where searchPath.last != route: searchPath.append(route)
-        default: break
+        if route == .settings {
+            settingsPresented = true
+            return
         }
+
+        if settingsPresented {
+            if settingsPath.last != route { settingsPath.append(route) }
+            return
+        }
+
+        if selectedPath.last != route { selectedPath.append(route) }
     }
 }

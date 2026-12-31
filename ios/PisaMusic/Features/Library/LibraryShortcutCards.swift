@@ -62,6 +62,7 @@ struct LibraryShortcutCards: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("library.favorites.detail")
 
                 Button {
                     if let track = tracks.first {
@@ -132,7 +133,11 @@ struct LibraryShortcutCards: View {
 
     private func sourceStatus(_ provider: ThirdPartyProvider, color: Color) -> some View {
         Button {
-            openAccountFeature(.thirdPartyAccounts)
+            if thirdPartyAccounts.accounts[provider]?.validity == .valid {
+                router.open(.thirdPartyFavorites(provider))
+            } else {
+                openAccountFeature(.thirdPartyAccounts)
+            }
         } label: {
             HStack(spacing: 6) {
                 Text(provider.rawValue)
@@ -149,6 +154,7 @@ struct LibraryShortcutCards: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("\(provider.title)收藏，\(thirdPartyAccounts.status(for: provider))")
         .accessibilityIdentifier("library.thirdParty.\(provider.rawValue)")
     }
 

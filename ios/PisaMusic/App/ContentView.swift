@@ -50,7 +50,7 @@ struct ContentView: View {
             phonePreviewEnabled = false
         }) {
             PlayerPresentationHost {
-                AppTabNavigation(catalog: catalog, compact: usesCompactDockLayout, tabSearch: tabSearch)
+                AppNavigationPresentationHost(catalog: catalog, compact: usesCompactDockLayout, tabSearch: tabSearch)
             }
             .pisaCardNotifications(cardNotifications)
         }

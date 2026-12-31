@@ -7,6 +7,7 @@ enum MusicCollectionReference: Hashable {
     case daily
     case radar
     case favorites
+    case thirdPartyFavorites(ThirdPartyProvider)
     case cloud
     case local
     case downloads

@@ -15,6 +15,7 @@ enum AppRoute: Hashable {
     case login
     case accountFeature(AccountFeature)
     case favorites
+    case thirdPartyFavorites(ThirdPartyProvider)
     case playlists
     case favoriteArtists
     case localMusic
@@ -42,6 +43,7 @@ enum AppRoute: Hashable {
         case .login: "登录"
         case .accountFeature(let feature): feature.title
         case .favorites: "收藏曲目"
+        case .thirdPartyFavorites(let provider): "\(provider.title)收藏"
         case .playlists: "我的歌单"
         case .favoriteArtists: "歌手收藏"
         case .localMusic: "本地音乐"
@@ -70,7 +72,7 @@ enum AppRoute: Hashable {
         case .account: "person.crop.circle"
         case .login: "person.crop.circle"
         case .accountFeature(let feature): feature.symbol
-        case .favorites: "heart.fill"
+        case .favorites, .thirdPartyFavorites: "heart.fill"
         case .playlists: "music.note.list.star"
         case .favoriteArtists: "person"
         case .localMusic: "music.note"
@@ -79,6 +81,31 @@ enum AppRoute: Hashable {
         case .notifications: "bell"
         case .settings: "gearshape"
         case .sidebarFeature(let feature): feature.symbol
+        }
+    }
+
+    var collectionReference: MusicCollectionReference? {
+        switch self {
+        case .collection(let summary): summary.reference
+        case .dailyRecommendation: .daily
+        case .radarPlaylist: .radar
+        case .favorites: .favorites
+        case .thirdPartyFavorites(let provider): .thirdPartyFavorites(provider)
+        case .cloud: .cloud
+        case .localMusic: .local
+        case .downloads: .downloads
+        case .history: .history
+        default: nil
+        }
+    }
+
+    var usesCollectionDrawer: Bool {
+        switch self {
+        case .collection(let summary):
+            if case .playlist = summary.reference { return true }
+            return false
+        case .favorites, .thirdPartyFavorites, .radarPlaylist: return true
+        default: return false
         }
     }
 }
