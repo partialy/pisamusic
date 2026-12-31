@@ -13,15 +13,7 @@ struct MusicCollectionDestination: View {
            let detail = libraryPlaylists.detail(reference) ?? catalog.collection(reference) {
             MusicCollectionView(detail: detail, onClose: onClose)
         } else {
-            FeaturePlaceholderView(route: route)
-                .toolbar {
-                    if let onClose {
-                        ToolbarItem(placement: .topBarLeading) {
-                            Button(action: onClose) { PisaIcon("chevron.left", size: 22) }
-                                .accessibilityLabel("返回")
-                        }
-                    }
-                }
+            FeaturePlaceholderView(route: route, onClose: onClose)
         }
     }
 }

@@ -2,7 +2,18 @@ import SwiftUI
 import UIKit
 
 enum PisaTheme {
-    static let canvas = adaptive(0xFBFBFD, 0x111318)
+    private static let lightCanvas: UInt32 = 0xFBFBFD
+    private static let darkCanvas: UInt32 = 0x111318
+    static let canvas = adaptive(lightCanvas, darkCanvas)
+
+    static func canvas(for scheme: ColorScheme) -> Color {
+        let value = scheme == .dark ? darkCanvas : lightCanvas
+        return Color(
+            red: Double((value >> 16) & 255) / 255,
+            green: Double((value >> 8) & 255) / 255,
+            blue: Double(value & 255) / 255
+        )
+    }
     static let mutedSurface = adaptive(0xF2F4F8, 0x1E222B)
     static let text = adaptive(0x14171F, 0xF4F6FB)
     static let secondary = adaptive(0x646C7A, 0x9AA3B2)

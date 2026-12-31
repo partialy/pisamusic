@@ -6,8 +6,6 @@ struct MusicCollectionView: View {
     @Environment(PlaybackStore.self) private var playback
     @Environment(CollectionFavoritesStore.self) private var favorites
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.dockScrollMargin) private var dockScrollMargin
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var state = CollectionDetailState()
     @State private var scrollOffset: CGFloat = 0
@@ -36,12 +34,12 @@ struct MusicCollectionView: View {
             let maxHeroHeight = wide ? max(180, geometry.size.height * 0.40) : 340
             let totalHeroHeight = min(maxHeroHeight, max(200, width * 0.87))
             let heroHeight = usesImmersiveHero ? max(120, totalHeroHeight - heroTopInset) : totalHeroHeight
-            let immersiveChrome = usesImmersiveHero && !state.isSearching && scrollOffset < max(0, heroHeight - 12)
+            let chrome = PisaDetailChrome.artwork(
+                offset: scrollOffset, height: heroHeight, immersive: usesImmersiveHero, searching: state.isSearching
+            )
             let titleWidth = sizeClass == .regular
                 ? min(160, max(76, (geometry.size.width - 530) / 2))
                 : min(180, max(72, geometry.size.width - 220))
-            let chromeForeground = immersiveChrome || colorScheme == .dark
-                ? Color.white.opacity(0.96) : Color.black.opacity(0.92)
 
             ScrollViewReader { reader in
                 collectionScroll(width: width, heroHeight: heroHeight, reader: reader)
@@ -50,20 +48,30 @@ struct MusicCollectionView: View {
                             immersiveBackdrop(totalHeight: totalHeroHeight, viewportHeight: geometry.size.height)
                         }
                     }
-                    .scrollEdgeEffectHidden(true, for: .top)
-                    .toolbar {
-                        collectionToolbar(heroHeight: heroHeight, titleWidth: titleWidth, foreground: chromeForeground, reader: reader)
+                    .pisaDetailNavigation(
+                        title: detail.summary.title,
+                        chrome: chrome,
+                        titleWidth: titleWidth,
+                        titleAccessibilityLabel: "回到歌单顶部",
+                        backIdentifier: "collection.drawer.back",
+                        onClose: onClose.map { close in
+                            {
+                                searchFocused = false
+                                close()
+                            }
+                        },
+                        onTitleTap: {
+                            withAnimation(animation) {
+                                reader.scrollTo(state.isSearching ? "collection.actions" : "collection.header", anchor: .top)
+                            }
+                        }
+                    ) {
+                        collectionToolbarActions
                     }
-                    .toolbarBackground(immersiveChrome ? Color.clear : PisaTheme.canvas, for: .navigationBar)
-                    .toolbarBackgroundVisibility(immersiveChrome ? .hidden : .visible, for: .navigationBar)
-                    .toolbarColorScheme(immersiveChrome ? .dark : colorScheme, for: .navigationBar)
-                    .tint(chromeForeground)
             }
         }
         .background(PisaTheme.canvas)
         .foregroundStyle(PisaTheme.text)
-        .navigationTitle("")
-        .navigationBarTitleDisplayMode(.inline)
     }
 
     private func immersiveBackdrop(totalHeight: CGFloat, viewportHeight: CGFloat) -> some View {
@@ -87,16 +95,10 @@ struct MusicCollectionView: View {
     }
 
     private func collectionScroll(width: CGFloat, heroHeight: CGFloat, reader: ScrollViewProxy) -> some View {
-        ScrollView {
+        PisaDetailScroll(contentWidth: width, maximumTrackedOffset: heroHeight, onOffsetChange: { offset in
+            scrollOffset = offset
+        }) {
             collectionContent(heroHeight: heroHeight)
-                .frame(width: width)
-                .frame(maxWidth: .infinity)
-                .padding(.bottom, 12)
-        }
-        .onScrollGeometryChange(for: CGFloat.self) { scroll in
-            min(heroHeight, max(0, scroll.contentOffset.y + scroll.contentInsets.top))
-        } action: { _, value in
-            scrollOffset = value
         }
         .onChange(of: state.query) { _, _ in
             state.updateSelection(in: tracks)
@@ -109,87 +111,49 @@ struct MusicCollectionView: View {
         .animation(animation, value: state.isSelecting)
         .animation(animation, value: state.isSearching)
         .animation(animation, value: state.order)
-        .scrollDismissesKeyboard(.interactively)
-        .contentMargins(.bottom, dockScrollMargin, for: .scrollContent)
-        .scrollEdgeEffectStyle(.soft, for: .bottom)
     }
 
+    @ViewBuilder
     private func collectionContent(heroHeight: CGFloat) -> some View {
         let visibleTracks = tracks
-        return LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
-            if !state.isSearching {
-                CollectionDetailHeader(
-                    summary: detail.summary, artworkHeight: heroHeight, scrollOffset: scrollOffset,
-                    usesArtworkBackdrop: usesImmersiveHero,
-                    isCollectible: isPlaylist, isCollected: favorites.contains(detail.summary),
-                    canPlay: !visibleTracks.isEmpty, onPlay: { play(visibleTracks) }, onCollect: toggleCollection
-                )
-                .id("collection.header")
-                .transition(.opacity)
-            }
+        if !state.isSearching {
+            CollectionDetailHeader(
+                summary: detail.summary, artworkHeight: heroHeight, scrollOffset: scrollOffset,
+                usesArtworkBackdrop: usesImmersiveHero,
+                isCollectible: isPlaylist, isCollected: favorites.contains(detail.summary),
+                canPlay: !visibleTracks.isEmpty, onPlay: { play(visibleTracks) }, onCollect: toggleCollection
+            )
+            .id("collection.header")
+            .transition(.opacity)
+        }
 
-            Section {
-                if visibleTracks.isEmpty {
-                    ContentUnavailableView(
-                        state.query.isEmpty ? "暂无歌曲" : "未找到歌曲",
-                        systemImage: state.query.isEmpty ? "music.note" : "magnifyingglass",
-                        description: Text(state.query.isEmpty ? "歌单中的歌曲将在这里展示" : "试试其他歌曲名或歌手名")
-                    )
-                    .padding(.vertical, 28)
-                } else {
-                    ForEach(visibleTracks) { track in
-                        CompactTrackRow(track: track, queue: visibleTracks, selection: selection(for: track), queueTitle: detail.summary.title)
-                            .padding(.horizontal, 16)
-                            .accessibilityIdentifier("collection.track.\(track.id)")
-                    }
-                }
-            } header: {
-                CollectionTrackActions(
-                    state: $state, tracks: visibleTracks,
-                    play: play, enqueue: enqueue, favorite: favorite,
-                    closeSearch: closeSearch, searchFocused: $searchFocused
+        Section {
+            if visibleTracks.isEmpty {
+                ContentUnavailableView(
+                    state.query.isEmpty ? "暂无歌曲" : "未找到歌曲",
+                    systemImage: state.query.isEmpty ? "music.note" : "magnifyingglass",
+                    description: Text(state.query.isEmpty ? "歌单中的歌曲将在这里展示" : "试试其他歌曲名或歌手名")
                 )
-                .id("collection.actions")
+                .padding(.vertical, 28)
+            } else {
+                ForEach(visibleTracks) { track in
+                    CompactTrackRow(track: track, queue: visibleTracks, selection: selection(for: track), queueTitle: detail.summary.title)
+                        .padding(.horizontal, 16)
+                        .accessibilityIdentifier("collection.track.\(track.id)")
+                }
             }
+        } header: {
+            CollectionTrackActions(
+                state: $state, tracks: visibleTracks,
+                play: play, enqueue: enqueue, favorite: favorite,
+                closeSearch: closeSearch, searchFocused: $searchFocused
+            )
+            .id("collection.actions")
         }
     }
 
     @ToolbarContentBuilder
-    private func collectionToolbar(heroHeight: CGFloat, titleWidth: CGFloat, foreground: Color, reader: ScrollViewProxy) -> some ToolbarContent {
-        let titleOpacity = state.isSearching ? 1 : Double(min(1, max(0, (scrollOffset - heroHeight + 88) / 64)))
-        if let onClose {
-            ToolbarItem(placement: .topBarLeading) {
-                Button {
-                    searchFocused = false
-                    onClose()
-                } label: {
-                    PisaIcon("chevron.left", size: 22)
-                }
-                .accessibilityLabel("返回")
-                .accessibilityIdentifier("collection.drawer.back")
-            }
-        }
-        ToolbarItem(placement: .topBarLeading) {
-            Button {
-                withAnimation(animation) {
-                    reader.scrollTo(state.isSearching ? "collection.actions" : "collection.header", anchor: .top)
-                }
-            } label: {
-                Text(detail.summary.title)
-                    .font(.headline)
-                    .foregroundStyle(foreground)
-                    .lineLimit(1)
-                    .frame(maxWidth: titleWidth, alignment: .leading)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .opacity(titleOpacity)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("回到歌单顶部")
-            .accessibilityValue(detail.summary.title)
-            .accessibilityHidden(titleOpacity < 0.5)
-            .allowsHitTesting(titleOpacity >= 0.5)
-        }
-        .sharedBackgroundVisibility(.hidden)
+    private var collectionToolbarActions: some ToolbarContent {
         ToolbarItemGroup(placement: .topBarTrailing) {
             if !isThirdPartyFavorites {
                 ShareLink(item: detail.summary.title + "\n" + detail.summary.subtitle) {

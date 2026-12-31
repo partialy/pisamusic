@@ -2,6 +2,7 @@ import SwiftUI
 
 struct FeaturePlaceholderView: View {
     let route: AppRoute
+    var onClose: (() -> Void)? = nil
 
     var body: some View {
         ContentUnavailableView {
@@ -10,7 +11,7 @@ struct FeaturePlaceholderView: View {
             Text("功能正在开发中")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .navigationTitle(route.title)
-        .navigationBarTitleDisplayMode(.inline)
+        .background(PisaTheme.canvas)
+        .pisaDetailNavigation(title: route.title, onClose: onClose)
     }
 }
