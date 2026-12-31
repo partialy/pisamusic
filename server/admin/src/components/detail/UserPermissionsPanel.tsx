@@ -1,19 +1,26 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Alert, Button, Input, Segmented, Space, Spin, Tag, message } from "antd";
+import { Alert, Button, Input, Space, Spin, Tag, message } from "antd";
 import { ReloadOutlined, RollbackOutlined, SaveOutlined } from "@ant-design/icons";
 import { updateAdminUserRestriction } from "../../api/client";
-import { fetchPermissionUserDetail, savePermissionUserBundle } from "../../api/permissions";
+import {
+  fetchPermissionPolicies,
+  fetchPermissionUserDetail,
+  savePermissionUserBundle,
+} from "../../api/permissions";
 import { FEATURE_PERMISSION_ITEMS, PAGE_PERMISSION_ITEMS } from "../../constants/permissions";
 import type { AdminUserDetail, AdminUserListItem, AdminUserRestriction } from "../../types/config";
 import type {
+  AccessPolicyDefaults,
   AdminUserPermissionDetail,
   PermissionEffectiveState,
   PermissionMode,
   PermissionModuleKey,
+  VipAccessPolicy,
 } from "../../types/permissions";
 import { formatTimestamp } from "../../utils/date";
 import UserRestrictionModal from "../modals/UserRestrictionModal";
+import { PermissionEffectiveTag, PermissionModeSegmented } from "../permissions/PermissionShared";
 
 type DraftState = {
   playMode: PermissionMode;
@@ -31,18 +38,28 @@ function draftFromDetail(detail: AdminUserPermissionDetail): DraftState {
   };
 }
 
-function renderEffectiveTag(eff: PermissionEffectiveState) {
-  if (eff.source === "banned") {
-    return <Tag color="error" style={{ marginInlineEnd: 0 }}>封禁</Tag>;
+function previewCoreEffective(
+  detail: AdminUserPermissionDetail,
+  mode: PermissionMode,
+  globalDefault: boolean,
+  vipPolicy: VipAccessPolicy | null,
+): PermissionEffectiveState {
+  if (detail.accountStatus === "banned") return { allowed: false, source: "banned" };
+  const base = mode === "allow" ? true : mode === "deny" ? false : globalDefault;
+  if (!base && detail.vipActive && vipPolicy?.allowOverrideUserPlaybackDownloadDeny) {
+    return { allowed: true, source: "vip" };
   }
-  if (eff.source === "vip") {
-    return <Tag color="gold" style={{ marginInlineEnd: 0 }}>允许 · VIP</Tag>;
-  }
-  return eff.allowed ? (
-    <Tag color="success" style={{ marginInlineEnd: 0 }}>允许</Tag>
-  ) : (
-    <Tag color="error" style={{ marginInlineEnd: 0 }}>禁止</Tag>
-  );
+  return { allowed: base, source: mode === "inherit" ? "default" : mode };
+}
+
+function previewModuleEffective(
+  detail: AdminUserPermissionDetail,
+  mode: PermissionMode,
+  globalDefault: boolean,
+): PermissionEffectiveState {
+  if (detail.accountStatus === "banned") return { allowed: false, source: "banned" };
+  const allowed = mode === "allow" ? true : mode === "deny" ? false : globalDefault;
+  return { allowed, source: mode === "inherit" ? "default" : mode };
 }
 
 function PermissionRow({
@@ -67,18 +84,10 @@ function PermissionRow({
         {hint ? <div className="text-xs pisa-text-tertiary">{hint}</div> : null}
       </div>
       <Space size={12} wrap>
-        <Segmented<PermissionMode>
-          size="small"
-          disabled={disabled}
-          value={mode}
-          onChange={onChange}
-          options={[
-            { label: "关", value: "deny" },
-            { label: "全局", value: "inherit" },
-            { label: "开", value: "allow" },
-          ]}
-        />
-        <div className="w-[84px] text-right">{renderEffectiveTag(effective)}</div>
+        <PermissionModeSegmented value={mode} disabled={disabled} onChange={onChange} />
+        <div className="w-[84px] text-right">
+          <PermissionEffectiveTag state={effective} />
+        </div>
       </Space>
     </div>
   );
@@ -93,6 +102,8 @@ export default function UserPermissionsPanel({
 }) {
   const navigate = useNavigate();
   const [detail, setDetail] = useState<AdminUserPermissionDetail | null>(null);
+  const [defaults, setDefaults] = useState<AccessPolicyDefaults | null>(null);
+  const [vipPolicy, setVipPolicy] = useState<VipAccessPolicy | null>(null);
   const [draft, setDraft] = useState<DraftState | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -104,9 +115,16 @@ export default function UserPermissionsPanel({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetchPermissionUserDetail(user.id);
-      setDetail(res);
-      setDraft(draftFromDetail(res));
+      const [userRes, policyRes] = await Promise.all([
+        fetchPermissionUserDetail(user.id),
+        fetchPermissionPolicies().catch(() => null),
+      ]);
+      setDetail(userRes);
+      setDraft(draftFromDetail(userRes));
+      if (policyRes) {
+        setDefaults(policyRes.defaults);
+        setVipPolicy(policyRes.vip);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "加载用户权限失败");
     } finally {
@@ -211,6 +229,18 @@ export default function UserPermissionsPanel({
     banExpiresAt: detail.banExpiresAt,
   };
 
+  const effectivePlay = defaults
+    ? previewCoreEffective(detail, draft.playMode, defaults.core.play, vipPolicy)
+    : detail.effectivePlay;
+  const effectiveDownload = defaults
+    ? previewCoreEffective(detail, draft.downloadMode, defaults.core.download, vipPolicy)
+    : detail.effectiveDownload;
+
+  const resolveModuleState = (key: PermissionModuleKey): PermissionEffectiveState => {
+    if (!defaults) return detail.effectiveModules[key];
+    return previewModuleEffective(detail, draft.moduleModes[key] ?? "inherit", defaults.modules[key]);
+  };
+
   return (
     <div className="space-y-4 pb-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -221,6 +251,7 @@ export default function UserPermissionsPanel({
           <Button size="small" icon={<RollbackOutlined />} disabled={saving} onClick={resetAllInherit}>
             全部重置为全局
           </Button>
+          {dirty ? <Tag color="warning" style={{ marginInlineEnd: 0 }}>有未保存修改</Tag> : null}
         </Space>
         <Button
           type="primary"
@@ -280,14 +311,14 @@ export default function UserPermissionsPanel({
           <PermissionRow
             label="允许播放"
             mode={draft.playMode}
-            effective={detail.effectivePlay}
+            effective={effectivePlay}
             disabled={saving}
             onChange={(playMode) => setDraft((prev) => (prev ? { ...prev, playMode } : prev))}
           />
           <PermissionRow
             label="允许下载"
             mode={draft.downloadMode}
-            effective={detail.effectiveDownload}
+            effective={effectiveDownload}
             disabled={saving}
             onChange={(downloadMode) => setDraft((prev) => (prev ? { ...prev, downloadMode } : prev))}
           />
@@ -306,7 +337,7 @@ export default function UserPermissionsPanel({
               label={item.label}
               hint={item.hint}
               mode={draft.moduleModes[item.key] ?? "inherit"}
-              effective={detail.effectiveModules[item.key]}
+              effective={resolveModuleState(item.key)}
               disabled={saving}
               onChange={(mode) => setModuleMode(item.key, mode)}
             />
@@ -326,7 +357,7 @@ export default function UserPermissionsPanel({
               label={item.label}
               hint={item.hint}
               mode={draft.moduleModes[item.key] ?? "inherit"}
-              effective={detail.effectiveModules[item.key]}
+              effective={resolveModuleState(item.key)}
               disabled={saving}
               onChange={(mode) => setModuleMode(item.key, mode)}
             />

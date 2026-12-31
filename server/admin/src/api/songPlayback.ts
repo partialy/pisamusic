@@ -14,14 +14,15 @@ export type PlaybackQualityPolicy = {
   lowestQualityRouteEnabled: boolean;
   wyRealIp: string;
 };
-async function qualityRequest(policy?: PlaybackQualityPolicy): Promise<PlaybackQualityPolicy> {
+async function qualityRequest(policy?: Partial<PlaybackQualityPolicy>): Promise<PlaybackQualityPolicy> {
   const res = await fetchWithAuth("/api/admin/song-playback/quality-policy", policy ? { method: "PUT", body: JSON.stringify(policy) } : undefined);
   const body = await parseJson<PlaybackQualityPolicy>(res);
   if (!res.ok || !body.success || !body.data) throw new Error(body.msg || "播放音质策略请求失败");
   return body.data;
 }
 export const fetchPlaybackQualityPolicy = () => qualityRequest();
-export const savePlaybackQualityPolicy = (policy: PlaybackQualityPolicy) => qualityRequest(policy);
+export const savePlaybackQualityPolicy = (policy: Partial<PlaybackQualityPolicy>) =>
+  qualityRequest({ wyRealIp: policy.wyRealIp });
 
 export type PlaybackSourceFallbackMode = "prefer" | "failure";
 export type PlaybackFallbackCandidateSource = "kg-lite" | "kw" | "wy" | "qq";

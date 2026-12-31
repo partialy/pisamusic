@@ -1,6 +1,6 @@
 import { describeAction, definition, parseAction } from "../shared/pmAction/protocol";
 import { useEffect, useState, type ReactNode } from "react";
-import { useLocation, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
   Button,
   Empty,
@@ -157,6 +157,7 @@ function SidebarMenuEditor({ config, setConfig }: {
   config: SidebarMenuConfig;
   setConfig: SystemSettingsEditor<SidebarMenuConfig>["change"];
 }) {
+  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<MenuTab>("list");
   const [view, setView] = useState<"edit" | "preview">("edit");
   const [params] = useSearchParams();
@@ -548,6 +549,8 @@ function SidebarMenuEditor({ config, setConfig }: {
                           {config.builtinItems.map((item) => {
                             const meta = SIDEBAR_BUILTIN_META.find((m) => m.key === item.key);
                             const displayName = item.name.trim() || meta?.defaultName || item.key;
+                            const permissionControlled =
+                              item.key === "firefly" || item.key === "kl_auto" || item.key === "contact_author";
                             return (
                               <div
                                 key={item.key}
@@ -559,27 +562,37 @@ function SidebarMenuEditor({ config, setConfig }: {
                                     {item.name.trim() && (
                                       <Tag color="blue">已改名（原：{meta?.defaultName}）</Tag>
                                     )}
-                                    {!item.enabled && <Tag color="default">已隐藏</Tag>}
+                                    {!permissionControlled && !item.enabled && <Tag color="default">已隐藏</Tag>}
                                     {builtinIconLabel(item)}
                                   </div>
                                   <div className="text-xs pisa-text-secondary">{meta?.description}</div>
                                 </div>
                                 <Space size={4} wrap>
-                                  <Switch
-                                    size="small"
-                                    aria-label={`显示${displayName}`}
-                                    checked={item.enabled}
-                                    checkedChildren="显示"
-                                    unCheckedChildren="隐藏"
-                                    onChange={(checked) => {
-                                      setConfig((prev) => ({
-                                        ...prev,
-                                        builtinItems: prev.builtinItems.map((b) =>
-                                          b.key === item.key ? { ...b, enabled: checked } : b,
-                                        ),
-                                      }));
-                                    }}
-                                  />
+                                  {permissionControlled ? (
+                                    <Button
+                                      size="small"
+                                      type="link"
+                                      onClick={() => navigate("/permissions?tab=defaults")}
+                                    >
+                                      在权限配置控制显隐
+                                    </Button>
+                                  ) : (
+                                    <Switch
+                                      size="small"
+                                      aria-label={`显示${displayName}`}
+                                      checked={item.enabled}
+                                      checkedChildren="显示"
+                                      unCheckedChildren="隐藏"
+                                      onChange={(checked) => {
+                                        setConfig((prev) => ({
+                                          ...prev,
+                                          builtinItems: prev.builtinItems.map((b) =>
+                                            b.key === item.key ? { ...b, enabled: checked } : b,
+                                          ),
+                                        }));
+                                      }}
+                                    />
+                                  )}
                                   <Button
                                     size="small"
                                     icon={<EditOutlined />}

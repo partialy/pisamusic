@@ -1,40 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Button, Skeleton, Space, Switch, message } from "antd";
+import { Alert, Button, Skeleton, Space, Tag, message } from "antd";
 import { ReloadOutlined, SaveOutlined } from "@ant-design/icons";
 import { fetchPermissionPolicies, savePermissionDefaults } from "../../api/permissions";
 import { FEATURE_PERMISSION_ITEMS, PAGE_PERMISSION_ITEMS } from "../../constants/permissions";
 import { useAdminLayout } from "../../layouts/AdminLayoutContext";
 import type { AccessPolicyDefaults, PermissionModuleKey } from "../../types/permissions";
-
-function SwitchRow({
-  label,
-  hint,
-  checked,
-  disabled,
-  onChange,
-}: {
-  label: string;
-  hint?: string;
-  checked: boolean;
-  disabled?: boolean;
-  onChange: (checked: boolean) => void;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-4 rounded-lg border border-[var(--pisa-page-line)] bg-[var(--pisa-page-subtle)] px-3.5 py-2.5">
-      <div className="min-w-0">
-        <div className="text-sm font-medium pisa-text-primary">{label}</div>
-        {hint ? <div className="mt-0.5 text-xs pisa-text-tertiary">{hint}</div> : null}
-      </div>
-      <Switch
-        checked={checked}
-        disabled={disabled}
-        checkedChildren="开"
-        unCheckedChildren="关"
-        onChange={onChange}
-      />
-    </div>
-  );
-}
+import { PermissionSwitchRow } from "./PermissionShared";
 
 export default function DefaultPermissionsTab() {
   const { registerPageActions } = useAdminLayout();
@@ -122,39 +93,41 @@ export default function DefaultPermissionsTab() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-end gap-2">
-        <Button icon={<ReloadOutlined />} loading={loading} disabled={saving} onClick={() => void load()}>
-          刷新
-        </Button>
-        <Button
-          type="primary"
-          icon={<SaveOutlined />}
-          loading={saving}
-          disabled={!dirty}
-          onClick={() => void handleSave()}
-        >
-          保存
-        </Button>
-      </div>
-
       <section className="pisa-panel">
         <div className="pisa-panel-head">
-          <h2 className="pisa-panel-title">播放与下载</h2>
+          <Space size={8} wrap>
+            <h2 className="pisa-panel-title">播放与下载</h2>
+            {dirty ? <Tag color="warning" style={{ marginInlineEnd: 0 }}>有未保存修改</Tag> : null}
+          </Space>
+          <Space size={8}>
+            <Button icon={<ReloadOutlined />} loading={loading} disabled={saving} onClick={() => void load()}>
+              刷新
+            </Button>
+            <Button
+              type="primary"
+              icon={<SaveOutlined />}
+              loading={saving}
+              disabled={!dirty}
+              onClick={() => void handleSave()}
+            >
+              保存
+            </Button>
+          </Space>
         </div>
         <div className="pisa-panel-body grid grid-cols-1 gap-3 md:grid-cols-3">
-          <SwitchRow
+          <PermissionSwitchRow
             label="允许播放"
             checked={draft.core.play}
             disabled={saving}
             onChange={(v) => setCore("play", v)}
           />
-          <SwitchRow
+          <PermissionSwitchRow
             label="允许下载"
             checked={draft.core.download}
             disabled={saving}
             onChange={(v) => setCore("download", v)}
           />
-          <SwitchRow
+          <PermissionSwitchRow
             label="非 VIP 允许自由选择播放音质"
             hint="关闭后路由至最低音质"
             checked={draft.core.nonVipFreePlaybackQuality}
@@ -173,7 +146,7 @@ export default function DefaultPermissionsTab() {
         </div>
         <div className="pisa-panel-body grid grid-cols-1 gap-3 md:grid-cols-2">
           {PAGE_PERMISSION_ITEMS.map((item) => (
-            <SwitchRow
+            <PermissionSwitchRow
               key={item.key}
               label={item.label}
               hint={item.hint}
@@ -194,7 +167,7 @@ export default function DefaultPermissionsTab() {
         </div>
         <div className="pisa-panel-body grid grid-cols-1 gap-3 md:grid-cols-2">
           {FEATURE_PERMISSION_ITEMS.map((item) => (
-            <SwitchRow
+            <PermissionSwitchRow
               key={item.key}
               label={item.label}
               hint={item.hint}

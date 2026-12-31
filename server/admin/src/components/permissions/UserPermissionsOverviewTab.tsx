@@ -3,7 +3,6 @@ import {
   Button,
   Input,
   Modal,
-  Segmented,
   Select,
   Space,
   Table,
@@ -23,9 +22,9 @@ import { MODAL_WIDTH } from "../../constants/theme";
 import { useAdminLayout } from "../../layouts/AdminLayoutContext";
 import { useOpenDetail } from "../detail/detailContext";
 import { ModalTitle } from "../ui/ModalTitle";
+import { PermissionEffectiveTag, PermissionModeSegmented } from "./PermissionShared";
 import type {
   AdminUserPermissionRow,
-  PermissionEffectiveState,
   PermissionMode,
   PermissionStats,
   UserPermissionTargetKey,
@@ -47,20 +46,6 @@ const DEFAULT_STATS: PermissionStats = {
   denyCount: 0,
   bannedCount: 0,
 };
-
-function renderEffectiveTag(eff: PermissionEffectiveState) {
-  if (eff.source === "banned") {
-    return <Tag color="error" style={{ marginInlineEnd: 0 }}>封禁</Tag>;
-  }
-  if (eff.source === "vip") {
-    return <Tag color="gold" style={{ marginInlineEnd: 0 }}>允许 · VIP</Tag>;
-  }
-  return eff.allowed ? (
-    <Tag color="success" style={{ marginInlineEnd: 0 }}>允许</Tag>
-  ) : (
-    <Tag color="error" style={{ marginInlineEnd: 0 }}>禁止</Tag>
-  );
-}
 
 export default function UserPermissionsOverviewTab() {
   const { registerPageActions, getTabState, setTabState } = useAdminLayout();
@@ -189,13 +174,13 @@ export default function UserPermissionsOverviewTab() {
       title: "播放",
       width: 100,
       align: "center",
-      render: (_v, r) => renderEffectiveTag(r.effectivePlay),
+      render: (_v, r) => <PermissionEffectiveTag state={r.effectivePlay} />,
     },
     {
       title: "下载",
       width: 100,
       align: "center",
-      render: (_v, r) => renderEffectiveTag(r.effectiveDownload),
+      render: (_v, r) => <PermissionEffectiveTag state={r.effectiveDownload} />,
     },
     {
       title: "页面 / 功能特例",
@@ -422,15 +407,11 @@ export default function UserPermissionsOverviewTab() {
           </div>
           <div>
             <div className="mb-1.5 text-sm font-medium pisa-text-primary">档位</div>
-            <Segmented<PermissionMode>
+            <PermissionModeSegmented
               block
+              size="middle"
               value={batchMode}
               onChange={(v) => setBatchMode(v)}
-              options={[
-                { label: "关", value: "deny" },
-                { label: "全局", value: "inherit" },
-                { label: "开", value: "allow" },
-              ]}
             />
           </div>
           <div>
