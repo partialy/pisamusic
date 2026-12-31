@@ -17,7 +17,7 @@ struct LibraryPlaylistSection: View {
     @State private var newTitle = ""
     @State private var isCreating = false
     @State private var pendingRemoval: Set<MusicCollectionReference> = []
-    @State private var isConfirmingRemoval = false
+    @State private var removalDialog: PisaDialog?
 
     private var local: [MusicCollectionSummary] { localStore.collections(in: catalogPlaylists) }
     private var favorites: [MusicCollectionSummary] { favoriteStore.favorites }
@@ -37,6 +37,12 @@ struct LibraryPlaylistSection: View {
                 onCreate: { newTitle = ""; isCreating = true },
                 onRemove: { requestRemoval(selected) }
             )
+            .pisaTextPrompt("新建歌单", isPresented: $isCreating, text: $newTitle, placeholder: "歌单名称", confirmTitle: "创建") { title in
+                if localStore.create(title: title) != nil {
+                    tab = .local
+                    query = ""
+                }
+            }
 
             if filtered.isEmpty {
                 ContentUnavailableView(
@@ -71,22 +77,7 @@ struct LibraryPlaylistSection: View {
         .onChange(of: filtered.map(\.reference)) { _, references in
             selected.formIntersection(references)
         }
-        .alert("新建歌单", isPresented: $isCreating) {
-            TextField("歌单名称", text: $newTitle)
-            Button("取消", role: .cancel) {}
-            Button("创建") {
-                if localStore.create(title: newTitle) != nil {
-                    tab = .local
-                    query = ""
-                }
-            }
-        }
-        .alert(tab == .local ? "移除本地歌单" : "取消收藏", isPresented: $isConfirmingRemoval) {
-            Button("取消", role: .cancel) { pendingRemoval.removeAll() }
-            Button("移除", role: .destructive, action: removePending)
-        } message: {
-            Text("确认移除选中的 \(pendingRemoval.count) 个歌单？")
-        }
+        .pisaDialog($removalDialog)
     }
 
     private func item(_ collection: MusicCollectionSummary) -> some View {
@@ -113,7 +104,14 @@ struct LibraryPlaylistSection: View {
     private func requestRemoval(_ references: Set<MusicCollectionReference>) {
         guard !references.isEmpty else { return }
         pendingRemoval = references
-        isConfirmingRemoval = true
+        removalDialog = PisaDialog(
+            title: tab == .local ? "移除本地歌单" : "取消收藏",
+            message: "确认移除选中的 \(references.count) 个歌单？",
+            confirmTitle: "移除",
+            destructive: true,
+            onCancel: { pendingRemoval.removeAll() },
+            onConfirm: removePending
+        )
     }
 
     private func removePending() {

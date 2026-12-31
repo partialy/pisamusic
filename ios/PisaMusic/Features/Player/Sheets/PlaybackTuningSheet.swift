@@ -59,11 +59,6 @@ struct PlaybackTuningSheet: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
-        .presentationDetents([.medium])
-        .presentationDragIndicator(.visible)
-        .presentationCornerRadius(34)
-        .presentationBackground(.thinMaterial)
         .onAppear {
             speed = playback.tuning.speed
             pitch = playback.tuning.pitchSemitones

@@ -3,7 +3,7 @@ import SwiftUI
 /// 一级分类与图标颜色对照 Android SettingsRegistry。
 enum SettingsCategory: String, CaseIterable, Identifiable {
     case account, playback, audio, lyrics, download
-    case appearance, player, data, storage, diagnostics, labs
+    case appearance, player, data, storage, diagnostics, labs, developer
     case feedback, announcements, update, share, permissions, about
 
     var id: Self { self }
@@ -24,6 +24,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .storage: "查看音乐文件与缓存空间。"
         case .diagnostics: "查看日志及诊断相关工具。"
         case .labs: "浏览正在开发的实验功能。"
+        case .developer: "验收通用界面组件与交互效果。"
         case .feedback: "查看意见反馈与支持入口。"
         case .announcements: "查看应用公告。"
         case .update: "查看当前应用版本。"
@@ -62,6 +63,8 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
             ("日志与诊断", "waveform.path", 0xDE7D68, 0xF3A091, "日志中心 故障 上报 诊断日志 导出")
         case .labs:
             ("实验室", "wrench", 0x84909E, 0xAAB5C3, "自定义音源 音频分析 NFC 音乐贴纸")
+        case .developer:
+            ("开发者界面", "wrench", 0x6879DA, 0xA0ACF2, "组件 验收 弹窗 提示 通知 对话框 玻璃")
         case .feedback:
             ("意见反馈", "bubble.left", 0x0B9EAC, 0x55D1DF, "问题反馈 反馈历史 联系作者")
         case .announcements:
@@ -90,7 +93,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
         switch self {
         case .music: [.playback, .audio, .lyrics, .download]
         case .personal: [.appearance, .player]
-        case .data: [.data, .storage, .diagnostics, .labs]
+        case .data: [.data, .storage, .diagnostics, .labs, .developer]
         case .support: [.feedback, .announcements, .update, .share, .permissions, .about]
         }
     }

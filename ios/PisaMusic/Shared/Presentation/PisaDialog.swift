@@ -8,26 +8,42 @@ struct PisaDialog: Identifiable {
     var confirmTitle = "确定"
     var cancelTitle: String? = "取消"
     var destructive = false
+    var onCancel: (() -> Void)? = nil
     let onConfirm: () -> Void
-
-    fileprivate var alert: Alert {
-        let confirm: Alert.Button = destructive
-            ? .destructive(Text(confirmTitle), action: onConfirm)
-            : .default(Text(confirmTitle), action: onConfirm)
-        if let cancelTitle {
-            return Alert(
-                title: Text(title),
-                message: message.map { Text($0) },
-                primaryButton: confirm,
-                secondaryButton: .cancel(Text(cancelTitle))
-            )
-        }
-        return Alert(title: Text(title), message: message.map { Text($0) }, dismissButton: confirm)
-    }
 }
 
 extension View {
     func pisaDialog(_ dialog: Binding<PisaDialog?>) -> some View {
-        alert(item: dialog) { $0.alert }
+        let isPresented = Binding(
+            get: { dialog.wrappedValue != nil },
+            set: { presented in
+                if !presented { dialog.wrappedValue = nil }
+            }
+        )
+        return alert(dialog.wrappedValue?.title ?? "", isPresented: isPresented, presenting: dialog.wrappedValue) { current in
+            if let cancelTitle = current.cancelTitle {
+                Button(cancelTitle, role: .cancel) { current.onCancel?() }
+            }
+            Button(current.confirmTitle, role: current.destructive ? .destructive : nil, action: current.onConfirm)
+        } message: { current in
+            if let message = current.message {
+                Text(message)
+            }
+        }
+    }
+
+    func pisaTextPrompt(
+        _ title: String,
+        isPresented: Binding<Bool>,
+        text: Binding<String>,
+        placeholder: String,
+        confirmTitle: String = "确定",
+        onConfirm: @escaping (String) -> Void
+    ) -> some View {
+        alert(title, isPresented: isPresented) {
+            TextField(placeholder, text: text)
+            Button("取消", role: .cancel) {}
+            Button(confirmTitle) { onConfirm(text.wrappedValue) }
+        }
     }
 }

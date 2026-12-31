@@ -43,18 +43,7 @@ struct RootSidebarMenu: View {
                 onSelect: select
             )
             .frame(width: cardWidth, height: cardHeight)
-            .background {
-                if !GlassRenderingSupport.hasLiquidGlassGPU {
-                    RoundedRectangle(cornerRadius: 28, style: .continuous)
-                        .fill(PisaTheme.mutedSurface)
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                                .strokeBorder(PisaTheme.tertiary.opacity(0.2), lineWidth: 1)
-                        }
-                        .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
-                }
-            }
-            .presentationCompactAdaptation(.popover)
+            .pisaPopoverSurface(keepsPopoverInCompact: true)
             .onDisappear(perform: completeSelection)
         }
     }

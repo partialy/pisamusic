@@ -8,6 +8,8 @@ struct SettingsPersonalSections: View {
     @Environment(\.openAccountFeature) private var openAccountFeature
     @Environment(ThirdPartyAccountStore.self) private var thirdPartyAccounts
 
+    @State private var logoutDialog: PisaDialog?
+
     @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .system
     @AppStorage(PhoneLayoutPreview.storageKey) private var phonePreviewEnabled = false
 
@@ -58,7 +60,16 @@ struct SettingsPersonalSections: View {
         }
         if session.isSignedIn {
             Section {
-                Button("退出登录", role: .destructive) { session.signOut() }
+                Button("退出登录", role: .destructive) {
+                    logoutDialog = PisaDialog(
+                        title: "退出登录",
+                        message: "确认退出当前账号？",
+                        confirmTitle: "退出登录",
+                        destructive: true,
+                        onConfirm: { session.signOut() }
+                    )
+                }
+                .pisaDialog($logoutDialog)
             }
         }
     }

@@ -41,10 +41,5 @@ struct QualityPickerSheet: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
-        .presentationDetents([.medium])
-        .presentationDragIndicator(.visible)
-        .presentationCornerRadius(34)
-        .presentationBackground(.thinMaterial)
     }
 }

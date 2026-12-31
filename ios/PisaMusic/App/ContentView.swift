@@ -21,6 +21,7 @@ struct ContentView: View {
     @State private var accountSession: AccountSessionStore
     @State private var redemption = RedemptionStore()
     @State private var thirdPartyAccounts = ThirdPartyAccountStore()
+    @State private var cardNotifications = PisaCardNotificationCenter()
     @State private var tabSearch: SearchViewModel
     @AppStorage(PhoneLayoutPreview.storageKey) private var phonePreviewEnabled = false
     #if DEBUG
@@ -51,6 +52,7 @@ struct ContentView: View {
             PlayerPresentationHost {
                 AppTabNavigation(catalog: catalog, compact: usesCompactDockLayout, tabSearch: tabSearch)
             }
+            .pisaCardNotifications(cardNotifications)
         }
         .sheet(item: $router.accountCard) { card in
             accountCardContent(card)
@@ -69,6 +71,7 @@ struct ContentView: View {
         .environment(accountSession)
         .environment(redemption)
         .environment(thirdPartyAccounts)
+        .environment(cardNotifications)
         .onChange(of: isPhonePreviewActive, initial: true) { _, preview in
             presentation.configure(style: UIDevice.current.userInterfaceIdiom == .pad && !preview ? .slide : .jelly)
         }

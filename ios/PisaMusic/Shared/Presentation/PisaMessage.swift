@@ -39,6 +39,8 @@ struct PisaMessageText: View {
 private struct PisaToastModifier: ViewModifier {
     @Binding var message: PisaMessage?
     let identifier: String
+    let topInset: CGFloat
+    let duration: TimeInterval
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
@@ -49,13 +51,13 @@ private struct PisaToastModifier: ViewModifier {
                     .padding(.vertical, 11)
                     .nativeGlassSurface(in: Capsule(), fallbackFill: PisaTheme.canvas.opacity(0.92))
                     .padding(.horizontal, 18)
-                    .padding(.top, 64)
+                    .padding(.top, topInset)
                     .accessibilityIdentifier(identifier)
                     .allowsHitTesting(false)
                     .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
                     .task(id: current.id) {
                         do {
-                            try await Task.sleep(for: .seconds(5))
+                            try await Task.sleep(for: .seconds(duration))
                             if message?.id == current.id { message = nil }
                         } catch {}
                     }
@@ -66,7 +68,12 @@ private struct PisaToastModifier: ViewModifier {
 }
 
 extension View {
-    func pisaToast(_ message: Binding<PisaMessage?>, identifier: String = "pisa.toast") -> some View {
-        modifier(PisaToastModifier(message: message, identifier: identifier))
+    func pisaToast(
+        _ message: Binding<PisaMessage?>,
+        identifier: String = "pisa.toast",
+        topInset: CGFloat = 64,
+        duration: TimeInterval = 5
+    ) -> some View {
+        modifier(PisaToastModifier(message: message, identifier: identifier, topInset: topInset, duration: duration))
     }
 }

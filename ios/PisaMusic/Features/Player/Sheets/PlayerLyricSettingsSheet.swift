@@ -16,9 +16,6 @@ struct PlayerLyricSettingsSheet: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
     }
 }
 

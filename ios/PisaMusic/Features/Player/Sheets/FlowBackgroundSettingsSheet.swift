@@ -40,11 +40,6 @@ struct FlowBackgroundSettingsSheet: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
-        .presentationDetents([.medium])
-        .presentationDragIndicator(.visible)
-        .presentationCornerRadius(34)
-        .presentationBackground(.thinMaterial)
         .onAppear {
             glowIntensity = playback.flowBackgroundConfig.glowIntensity
             motionAmplitude = playback.flowBackgroundConfig.motionAmplitude

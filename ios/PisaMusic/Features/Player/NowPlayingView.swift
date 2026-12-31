@@ -41,8 +41,7 @@ struct NowPlayingView: View {
     @State private var usesWideLayout = false
     @State private var bottomPanelHeight: CGFloat = 236
     @State private var pureLyricsTask: Task<Void, Never>? = nil
-    @State private var toastMessage: String? = nil
-    @State private var toastTask: Task<Void, Never>? = nil
+    @State private var toastMessage: PisaMessage?
 
     @State private var activeSheet: Sheet?
     @State private var queueTab: PlaybackQueueTab = .queue
@@ -111,14 +110,9 @@ struct NowPlayingView: View {
                 .padding(.bottom, safeArea.bottom + PlayerTopChrome.bottomPadding)
                 .padding(.leading, safeArea.leading)
                 .padding(.trailing, safeArea.trailing)
-
-                if let toastMessage {
-                    toastBanner(toastMessage)
-                        .padding(.top, safeArea.top + 52)
-                        .transition(.move(edge: .top).combined(with: .opacity))
-                }
             }
             .frame(width: size.width, height: size.height)
+            .pisaToast($toastMessage, identifier: "player.toast", topInset: safeArea.top + 52, duration: 1.8)
             .onChange(of: wide, initial: true) { _, wide in
                 usesWideLayout = wide
                 if wide { isPureLyricsMode = false }
@@ -168,7 +162,7 @@ struct NowPlayingView: View {
         }
         .onDisappear {
             cancelPureLyricsTimer()
-            toastTask?.cancel()
+            toastMessage = nil
             presentation.isTitleSwiping = false
             presentation.isLyricsScrolling = false
             presentation.isGalleryDragging = false
@@ -180,7 +174,12 @@ struct NowPlayingView: View {
             if sheet != nil { cancelPureLyricsTimer() }
         }
         .sheet(item: $activeSheet, onDismiss: playerSheetDidDismiss) { sheet in
-            Group {
+            PisaModal(
+                size: sheet == .lyricSettings ? .form : .compact,
+                phoneDetents: sheet == .lyricSettings ? [.large] : [.medium],
+                tabletIdealHeight: 400,
+                usesMaterial: sheet != .lyricSettings
+            ) {
                 switch sheet {
                 case .quality:
                     QualityPickerSheet()
@@ -195,6 +194,7 @@ struct NowPlayingView: View {
                 }
             }
             .environment(playback)
+            .preferredColorScheme(.dark)
         }
     }
 
@@ -467,27 +467,8 @@ struct NowPlayingView: View {
         }
     }
 
-    private func toastBanner(_ message: String) -> some View {
-        Text(message)
-            .font(.subheadline.weight(.medium))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 9)
-            .nativeGlassSurface(in: Capsule(), tint: .black.opacity(0.32))
-    }
-
-    private func showToast(_ message: String) {
-        toastTask?.cancel()
-        withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
-            toastMessage = message
-        }
-        toastTask = Task { @MainActor in
-            try? await Task.sleep(for: .seconds(1.8))
-            guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.24)) {
-                toastMessage = nil
-            }
-        }
+    private func showToast(_ message: String, tone: PisaMessage.Tone = .info) {
+        toastMessage = PisaMessage(message, tone: tone)
     }
 
     private func playerSheetDidDismiss() {
@@ -499,15 +480,15 @@ struct NowPlayingView: View {
         switch action {
         case .favorite:
             playback.toggleFavoriteCurrent()
-            showToast(playback.isFavorite(activeTrack) ? "已加入喜欢" : "已取消喜欢")
+            showToast(playback.isFavorite(activeTrack) ? "已加入喜欢" : "已取消喜欢", tone: .success)
         case .listenTogether:
             showToast("一起听房间将在后续版本开放")
         case .addToPlaylist:
-            showToast("演示模式暂不支持写入歌单")
+            showToast("演示模式暂不支持写入歌单", tone: .warning)
         case .sleepTimer:
             activeSheet = .sleepTimer
         case .download:
-            showToast("已加入模拟下载队列")
+            showToast("已加入模拟下载队列", tone: .success)
         case .tuning:
             activeSheet = .tuning
         case .effects:

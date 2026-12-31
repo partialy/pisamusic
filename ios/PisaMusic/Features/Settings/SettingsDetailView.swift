@@ -8,6 +8,14 @@ struct SettingsDetailView: View {
     @Environment(\.dockScrollMargin) private var dockScrollMargin
 
     var body: some View {
+        if category == .developer && subpage == nil {
+            DeveloperComponentsView()
+        } else {
+            settingsForm
+        }
+    }
+
+    private var settingsForm: some View {
         Form {
             if let subpage {
                 SettingsNestedSections(page: subpage)

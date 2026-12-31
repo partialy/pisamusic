@@ -7,6 +7,8 @@ struct PisaModal<Content: View>: View {
 
     var size: Size = .form
     var phoneDetents: Set<PresentationDetent> = [.medium, .large]
+    var tabletIdealHeight: CGFloat? = nil
+    var usesMaterial = false
     @ViewBuilder var content: () -> Content
 
     @Environment(\.isPhoneLayoutPreview) private var phonePreview
@@ -16,6 +18,14 @@ struct PisaModal<Content: View>: View {
     }
 
     var body: some View {
+        if usesMaterial {
+            presentedContent.presentationBackground(.thinMaterial)
+        } else {
+            presentedContent
+        }
+    }
+
+    private var presentedContent: some View {
         Group {
             if usesBottomSheet {
                 content()
@@ -25,7 +35,7 @@ struct PisaModal<Content: View>: View {
                 switch size {
                 case .compact:
                     content()
-                        .frame(idealWidth: 480, maxWidth: 500)
+                        .frame(idealWidth: 480, maxWidth: 500, idealHeight: tabletIdealHeight, maxHeight: tabletIdealHeight)
                         .presentationSizing(.fitted)
                         .presentationDragIndicator(.hidden)
                 case .form:

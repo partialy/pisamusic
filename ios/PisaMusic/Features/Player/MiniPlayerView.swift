@@ -123,12 +123,7 @@ struct MiniPlayerView: View {
                         PlaybackQueuePanel(selection: $queueTab, isPopover: true)
                             .padding(.vertical, 12)
                             .frame(idealWidth: 360, maxWidth: 380, idealHeight: 400, maxHeight: 440)
-                            .background {
-                                if !GlassRenderingSupport.hasLiquidGlassGPU {
-                                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                                        .fill(PisaTheme.mutedSurface)
-                                }
-                            }
+                            .pisaPopoverSurface(cornerRadius: 24)
                             .preferredColorScheme(.dark)
                     }
                 case .favorite:
