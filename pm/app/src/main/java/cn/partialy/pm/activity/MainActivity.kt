@@ -1861,7 +1861,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
         inflated.drawerHeaderScanButton.setOnClickListener { startDrawerQrScan() }
         inflated.drawerScanButton.setOnClickListener { startDrawerQrScan() }
         inflated.drawerFeedbackButton.setOnClickListener {
-            runDrawerAction { FeedbackActivity.start(this) }
+            runDrawerAction { FeedbackFragment.start(this) }
         }
         inflated.drawerSwitchLocalButton.setOnClickListener { runDrawerAction(::switchToLocalMode) }
         inflated.drawerBottomBar.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
@@ -1872,7 +1872,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
             runDrawerAction { cn.partialy.pm.recognition.SongRecognitionActivity.start(this) }
         }
         inflated.drawerImportPlaylistsRow.setOnClickListener {
-            runDrawerAction { ThirdPartyAccountsActivity.start(this) }
+            runDrawerAction { ThirdPartyAccountsFragment.start(this) }
         }
         inflated.drawerContributionRow.setOnClickListener {
             runDrawerAction { CredentialContributionLoginActivity.start(this) }

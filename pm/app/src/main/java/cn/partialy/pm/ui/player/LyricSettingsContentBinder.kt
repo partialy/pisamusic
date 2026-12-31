@@ -16,9 +16,9 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import cn.partialy.pm.R
-import cn.partialy.pm.activity.LyricColorPresetsActivity
-import cn.partialy.pm.activity.LyricFontPickerActivity
-import cn.partialy.pm.activity.StatusBarLyricSettingsActivity
+import cn.partialy.pm.activity.LyricColorPresetsFragment
+import cn.partialy.pm.activity.LyricFontPickerFragment
+import cn.partialy.pm.activity.StatusBarLyricSettingsFragment
 import cn.partialy.pm.databinding.BottomSheetLyricSettingsBinding
 import cn.partialy.pm.lyric.SecondaryLyricMode
 import cn.partialy.pm.statusbarlyric.StatusBarLyricPrefs
@@ -296,14 +296,14 @@ internal object LyricSettingsContentBinder {
             preview.setVisible(false)
             fontStepper.stop()
             enlargedStepper.stop()
-            StatusBarLyricSettingsActivity.start(activity)
+            StatusBarLyricSettingsFragment.start(activity)
         }
 
         binding.lyricSettingsFontRow.setOnClickListener {
             preview.setVisible(false)
             fontStepper.stop()
             enlargedStepper.stop()
-            LyricFontPickerActivity.start(activity)
+            LyricFontPickerFragment.start(activity)
         }
 
         binding.lyricSettingsStyleRow.setOnClickListener {
@@ -368,7 +368,7 @@ internal object LyricSettingsContentBinder {
             preview.setVisible(false)
             fontStepper.stop()
             enlargedStepper.stop()
-            LyricColorPresetsActivity.start(
+            LyricColorPresetsFragment.start(
                 activity,
                 styleId = LyricEffectStyleId.DEFAULT,
                 focusSlotKey = slotKey,
@@ -390,7 +390,7 @@ internal object LyricSettingsContentBinder {
                 preview.setVisible(false)
                 fontStepper.stop()
                 enlargedStepper.stop()
-                StatusBarLyricSettingsActivity.start(activity)
+                StatusBarLyricSettingsFragment.start(activity)
                 return@setOnCheckedChangeListener
             }
             val current = StatusBarLyricPrefs.read(activity)

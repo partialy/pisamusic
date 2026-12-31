@@ -31,7 +31,7 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.AccountProfileActivity
-import cn.partialy.pm.activity.FeedbackActivity
+import cn.partialy.pm.activity.FeedbackFragment
 import cn.partialy.pm.activity.ListeningFootprintActivity
 import cn.partialy.pm.activity.LoginActivity
 import cn.partialy.pm.activity.LovedSongsPlaylistActivity
@@ -185,7 +185,7 @@ class RecommendedSongsRefreshedFragment : BaseSongFragment(), HomeRefreshedAppea
         binding.recommendErrorView.setActions(
             onRetry = { viewModel.refresh() },
             secondaryLabel = R.string.drawer_feedback,
-            onSecondary = { FeedbackActivity.start(requireContext()) },
+            onSecondary = { FeedbackFragment.start(requireContext()) },
         )
         super.onViewCreated(view, savedInstanceState)
     }

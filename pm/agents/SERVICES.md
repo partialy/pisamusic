@@ -57,7 +57,7 @@
 
 - `SplashActivity` 启动检查遇到没网、服务不可用或服务端 `appAvailable=false` 时进入本地模式，由 `MainActivity` 以非阻塞提示告知用户；设备封禁仍必须阻止进入。
 - 已接受协议的 Splash 启动 server bootstrap 总等待预算为 10 秒；页面停留超过 3 秒时显示原生“本地模式进入”按钮，点击后立即以本地模式进入，并继续保留冷启动扫码链接传递。
-- 设置-关于页（`SettingAboutActivity`）通过 `GET /api/config/about` 一次性合并拉取应用信息、联系方式、服务协议与隐私政策，点击三项入口均复用 `PmBottomSheet` + `PmSheetLayout`（固定底栏、仅内容区滚动、85% 高度上限）弹出展示：联系我们复用 `AnnouncementContentRenderer`（支持加粗、颜色、换行、点击复制与图片，不再依赖动态配置 `pm-contact-us` 与 WebView），服务协议与隐私政策以纯文本带换行展示。Splash 的协议同意与软件不可用提示使用 `PmMinimalDialog`；更新提示仍保留现有 HTML sheet。
+- 设置-关于页（`SettingAboutFragment`）通过 `GET /api/config/about` 一次性合并拉取应用信息、联系方式、服务协议与隐私政策，点击三项入口均复用 `PmBottomSheet` + `PmSheetLayout`（固定底栏、仅内容区滚动、85% 高度上限）弹出展示：联系我们复用 `AnnouncementContentRenderer`（支持加粗、颜色、换行、点击复制与图片，不再依赖动态配置 `pm-contact-us` 与 WebView），服务协议与隐私政策以纯文本带换行展示。Splash 的协议同意与软件不可用提示使用 `PmMinimalDialog`；更新提示仍保留现有 HTML sheet。
 
 ## 全局异常处理补充
 
@@ -96,21 +96,21 @@
 
 ## 投稿人身份与三方账号投稿（2026-12-06）
 
-- `PublicUser.isContributor` 仅作为纯投稿人身份展示（不授予或修改 VIP 权限、音质及配额）；`MineRefreshedFragment`、`MineFragment` 与 `FavoritesSyncSettingsActivity` 在有效状态旁展示「投稿人」徽章。
-- `ThirdPartyAccountsActivity` 与 `MusicCredentialContributionRepository` 接入 `/api/music-credentials/precheck` 预查、UUID 幂等键投稿、撤回及 `mine` 列表；账号卡片展示轻量投稿状态，我的投稿弹窗支持查看近期奖励明细。
+- `PublicUser.isContributor` 仅作为纯投稿人身份展示（不授予或修改 VIP 权限、音质及配额）；`MineRefreshedFragment`、`MineFragment` 与 `FavoritesSyncSettingsFragment` 在有效状态旁展示「投稿人」徽章。
+- `ThirdPartyAccountsFragment` 与 `MusicCredentialContributionRepository` 接入 `/api/music-credentials/precheck` 预查、UUID 幂等键投稿、撤回及 `mine` 列表；账号卡片展示轻量投稿状态，我的投稿弹窗支持查看近期奖励明细。
 
 - 网关签名拦截器与 CookieRequest 统一使用 HTTP 请求头 `res-dec: 1`，签名前移除 URL 中的同名协议参数，防止 Python 原生接口严格参数校验返回 422。
 
 ## 独立日志数据库与全链路诊断（PM Logger V1，2026-12-07）
 
 - 2026-12-22 调整采集：日志中心固定展示网络请求、代码报错、播放错误、下载错误，兼容既有数据库和旧分类。业务 HTTP 只在统一拦截器记录，INFO 保存实际请求摘要，ERROR 只保存 HTTP >=400，图片、CDN 音频和文件传输绕过。清理通过单写线程丢弃待写队列、取消进行中的通用上报并清除所有诊断表、旧库日志表和崩溃缓存，逐表计数归零后才算成功。
-- 2026-12-27 日志体系对齐与门禁收口：全部日志仅落库 `pm_logs.db`（不额外写本地 `.log` 文件）；`PmLogger` 放开 `SYSTEM`（`WARN`+）并将单事件 `payloadJson` 上限提升至 32 KiB、堆栈采集上限提升至 12 KiB。`LogFieldPolicy` / `LogSanitizer` 扩展敏感凭据脱敏（`authorization`/`Bearer`/`Basic`/`cookie`/`MUSIC_U`/`token`/`password`/`secret`/`signature`/`dfid` 等保留字段名并打码为 `[REDACTED]`），保留异常类名、业务码与完整调用堆栈。`LogQueryRepository` 修复 `log_events` 的 `uploaded` 状态关联查询，并为历史崩溃补查 `stack_trace`、移除 `requestUrl` 透出。`LogDisplayFormatter` 彻底去除日志中心 URL/域名/IP/路径暴露且不误杀 Java/Kotlin 异常类名。`LogCenterActivity` / `LogCenterViewModel` / `LogDetailBottomSheet` 彻底移除日志导出按钮，且仅 `BuildConfig.DEBUG` 允许查看日志列表与详情（程序报错展示完整堆栈并支持复制堆栈）；Release 发行版不查询也不展示任何日志明细，仅显示容量环与总条数/待上报数统计并保留「清理」与「上报」操作。
+- 2026-12-27 日志体系对齐与门禁收口：全部日志仅落库 `pm_logs.db`（不额外写本地 `.log` 文件）；`PmLogger` 放开 `SYSTEM`（`WARN`+）并将单事件 `payloadJson` 上限提升至 32 KiB、堆栈采集上限提升至 12 KiB。`LogFieldPolicy` / `LogSanitizer` 扩展敏感凭据脱敏（`authorization`/`Bearer`/`Basic`/`cookie`/`MUSIC_U`/`token`/`password`/`secret`/`signature`/`dfid` 等保留字段名并打码为 `[REDACTED]`），保留异常类名、业务码与完整调用堆栈。`LogQueryRepository` 修复 `log_events` 的 `uploaded` 状态关联查询，并为历史崩溃补查 `stack_trace`、移除 `requestUrl` 透出。`LogDisplayFormatter` 彻底去除日志中心 URL/域名/IP/路径暴露且不误杀 Java/Kotlin 异常类名。`LogCenterFragment` / `LogCenterViewModel` / `LogDetailBottomSheet` 彻底移除日志导出按钮，且仅 `BuildConfig.DEBUG` 允许查看日志列表与详情（程序报错展示完整堆栈并支持复制堆栈）；Release 发行版不查询也不展示任何日志明细，仅显示容量环与总条数/待上报数统计并保留「清理」与「上报」操作。
 
 - 新增独立 SQLite 数据库 `pm_logs.db`（`logging/db/LogDbOpenHelper.kt` V1，WAL + `foreign_keys=ON`）与统一异步批写引擎（`logging/PmLogger.kt` + `LogDispatcher.kt` 2048 有界队列 / 256 高优保留 / 50 条或 1s 批写），严格 best-effort 不阻塞主线程与音视频回调；崩溃通过 `CrashSpool` 原子落盘并在下次启动幂等导入。
 - 既有四张诊断表（`playback_fault_logs`、`playback_fault_state`、`playback_diagnostic_events`、`playback_source_traces`）由 `LegacyLogMigrator` 在后台按主键分批幂等迁移至 `pm_logs.db` 并保持原 DTO 与接口兼容，日常迁移只读业务主库的旧诊断表，手动全量清理时清空旧表记录。`backup_rules.xml` 与 `data_extraction_rules.xml` 已排除日志库与应急目录。
 - 网络日志只写方法、域名、路径、状态和耗时等摘要字段。业务错误与代码报错按现有脱敏策略保存诊断字段。访客仅可本地查看、导出、清理，账号日志按 `account_scope` 隔离，切号或登出取消旧批次。
 - 搜索、账号和取链等业务 HTTP 共用 `NetworkLogInterceptor`，独立客户端也从请求层接入。上报请求绕过采集，防止上报递归。
-- 入口整合在「设置 → 日志与诊断」与独立 `LogCenterActivity`（统一使用方案 A 无框直铺焕新布局 `activity_log_center_refreshed.xml` / `item_log_entry_refreshed.xml`，Keyset 分页、分类/等级/Trace 筛选、基于 `PmSheetLayout` 固定底栏的 `LogDetailBottomSheet` 链路详情、单链路上报、SAF ZIP 导出与全量清理）；`FeedbackActivity` 新增默认关闭的「附带近期脱敏诊断日志」开关，仅关联脱敏批次 `batchId` 且失败不阻塞反馈提交。
+- 入口整合在「设置 → 日志与诊断」与独立 `LogCenterFragment`（统一使用方案 A 无框直铺焕新布局 `activity_log_center_refreshed.xml` / `item_log_entry_refreshed.xml`，Keyset 分页、分类/等级/Trace 筛选、基于 `PmSheetLayout` 固定底栏的 `LogDetailBottomSheet` 链路详情、单链路上报、SAF ZIP 导出与全量清理）；`FeedbackFragment` 新增默认关闭的「附带近期脱敏诊断日志」开关，仅关联脱敏批次 `batchId` 且失败不阻塞反馈提交。
 - `BootstrapConfigData.loggingPolicy` 随启动配置持久化至 `BootstrapRuntimePrefs` 并映射到 `ConfigManager.RuntimeBootstrapState`，由 `App.kt` 订阅并原子更新 `LogPolicyStore`（强制钳制编译期硬上限、正式包禁止持久 DEBUG），同步驱动 `LogUploadScheduler`（WorkManager 周期 + 15s 防抖错误触发，严格校验过期时间、未来事件窗口与 UTC 每日条数/流量预算）。事件字典见 `../docs/2026-12-07/PM日志事件字典V1.md`。
 
 ### PM Logger V2（2026-12-11）

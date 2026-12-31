@@ -41,6 +41,7 @@ internal class MainSecondaryPageNavigator(
     private val onMiniPlayerSuppressedAnimated: (Boolean) -> Unit,
     private val onBeginMiniPlayerTransition: () -> Float,
     private val onTabletDrawerProgressChanged: ((Float) -> Unit)? = null,
+    private val hostedInMain: Boolean = true,
 ) {
     private data class Entry(
         val tag: String,
@@ -78,6 +79,9 @@ internal class MainSecondaryPageNavigator(
 
     val hasPages: Boolean
         get() = entries.isNotEmpty() && !isDismissingToRoot
+
+    val topPage: Fragment?
+        get() = entries.lastOrNull()?.let { fragmentManager.findFragmentByTag(it.tag) }
 
     init {
         drawerHostView.setDrawerMode(isTabletDrawerMode)
@@ -201,7 +205,7 @@ internal class MainSecondaryPageNavigator(
 
         val tag = "sec_${++seq}_$routeTag"
         val args = fragment.arguments ?: Bundle()
-        args.putBoolean(ARG_HOSTED_IN_MAIN_SECONDARY, true)
+        args.putBoolean(ARG_HOSTED_IN_MAIN_SECONDARY, hostedInMain)
         fragment.arguments = args
 
         (previousTop as? PmSecondaryPageFragment)?.onSecondaryPageForegroundChanged(false)
@@ -688,6 +692,7 @@ internal class MainSecondaryPageNavigator(
                     onChromeStateChanged(1f, endHideNow, false)
                 }
                 (backFragment as? PmSecondaryPageFragment)?.onSecondaryPageForegroundChanged(true)
+                onStackStateChanged(true)
             }
             onFrameChanged()
         }

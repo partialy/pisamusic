@@ -5,7 +5,7 @@ import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.Lifecycle
 import cn.partialy.pm.R
-import cn.partialy.pm.activity.PermissionSettingsActivity
+import cn.partialy.pm.activity.PermissionSettingsFragment
 import cn.partialy.pm.ui.banner.BannerDismissReason
 import cn.partialy.pm.ui.banner.BannerHandle
 import cn.partialy.pm.ui.banner.BannerPriority
@@ -64,7 +64,7 @@ internal class FirstLaunchPermissionCoordinator(
         )
         if (banner == null) {
             banner = PmNotificationBanner.show(activity, spec,
-                onClick = { if (!requests.inFlight) PermissionSettingsActivity.start(activity) },
+                onClick = { if (!requests.inFlight) PermissionSettingsFragment.start(activity) },
                 onDismiss = { reason ->
                     banner = null
                     if (reason == BannerDismissReason.SWIPE) {

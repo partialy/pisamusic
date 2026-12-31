@@ -20,7 +20,7 @@ import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
-import cn.partialy.pm.activity.ThirdPartyAccountsActivity
+import cn.partialy.pm.activity.ThirdPartyAccountsFragment
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivitySongCommentsBinding
 import cn.partialy.pm.listen.ListenTogetherManager
@@ -544,7 +544,7 @@ class SongCommentsFragment : Fragment(), PmSecondaryPageFragment {
             confirmText = getString(R.string.song_comment_login),
             onConfirm = {
                 returningFromLogin = true
-                ThirdPartyAccountsActivity.start(requireActivity())
+                ThirdPartyAccountsFragment.start(requireActivity())
             },
         )
     }

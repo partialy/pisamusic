@@ -484,7 +484,7 @@ class PlaylistImportActivity : BaseActivity() {
     }
 
     private fun markKugouLoginSuccess() {
-        setResult(RESULT_OK, Intent().putExtra(ThirdPartyAccountsActivity.EXTRA_LOGGED_IN_SOURCE, "kg"))
+        setResult(RESULT_OK, Intent().putExtra(ThirdPartyAccountsFragment.EXTRA_LOGGED_IN_SOURCE, "kg"))
     }
 
     override fun applyFinishTransition() {

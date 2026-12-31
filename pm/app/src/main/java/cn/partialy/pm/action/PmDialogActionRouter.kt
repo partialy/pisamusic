@@ -74,7 +74,7 @@ internal object PmDialogActionRouter {
         val activity = ctx.activity
         val d = deps(activity)
         when (dialog) {
-            "feedback" -> FeedbackActivity.start(activity)
+            "feedback" -> FeedbackFragment.start(activity)
             "sleep_timer" -> {
                 val host = activity as? AppCompatActivity ?: unavailable()
                 SleepTimerBottomSheet.show(host, d.sleepTimer(), ctx.onOverlayDismiss)

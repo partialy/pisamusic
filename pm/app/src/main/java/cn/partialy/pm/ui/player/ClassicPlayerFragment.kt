@@ -18,7 +18,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import cn.partialy.pm.R
-import cn.partialy.pm.activity.PlayerThemeActivity
+import cn.partialy.pm.activity.PlayerThemeFragment
 import cn.partialy.pm.databinding.ActivityPlayerBinding
 import cn.partialy.pm.listen.toSongInfo
 import cn.partialy.pm.model.SongInfo
@@ -722,7 +722,7 @@ internal class ClassicPlayerFragment : Fragment(), PlayerPageHostFragment {
                 themeQuickSheet = null
                 landscapeImmersiveController?.onOverlayBlockingChanged(hasAnyBlockingOverlay())
             },
-            onMore = { PlayerThemeActivity.start(activity) },
+            onMore = { PlayerThemeFragment.start(activity) },
         )
     }
 

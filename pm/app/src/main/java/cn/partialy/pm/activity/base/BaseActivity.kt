@@ -22,7 +22,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.AppActivityTransitions
-import cn.partialy.pm.activity.PlaybackSettingsActivity
+import cn.partialy.pm.activity.PlaybackSettingsFragment
 import cn.partialy.pm.activity.PlayerLaunchRequest
 import cn.partialy.pm.activity.ServiceInterceptActivity
 import cn.partialy.pm.listen.ListenTogetherManager
@@ -506,7 +506,7 @@ open class BaseActivity : AppCompatActivity() {
             message = getString(R.string.playback_link_failed_message),
             cancelText = getString(R.string.dialog_i_know),
             confirmText = getString(R.string.playback_link_failed_open_settings),
-            onConfirm = { PlaybackSettingsActivity.start(this, highlightFailureHandling = true) },
+            onConfirm = { PlaybackSettingsFragment.start(this, highlightFailureHandling = true) },
         )
     }
 

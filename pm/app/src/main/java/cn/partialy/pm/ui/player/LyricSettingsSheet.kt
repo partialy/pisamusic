@@ -14,8 +14,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import cn.partialy.pm.R
-import cn.partialy.pm.activity.LyricColorPresetsActivity
-import cn.partialy.pm.activity.StatusBarLyricSettingsActivity
+import cn.partialy.pm.activity.LyricColorPresetsFragment
+import cn.partialy.pm.activity.StatusBarLyricSettingsFragment
 import cn.partialy.pm.databinding.BottomSheetLyricSettingsBinding
 import cn.partialy.pm.lyric.SecondaryLyricMode
 import cn.partialy.pm.statusbarlyric.StatusBarLyricPrefs

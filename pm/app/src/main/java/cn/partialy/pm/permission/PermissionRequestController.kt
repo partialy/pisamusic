@@ -1,21 +1,28 @@
 package cn.partialy.pm.permission
 
 import androidx.activity.ComponentActivity
+import androidx.activity.result.ActivityResultCaller
+import androidx.fragment.app.Fragment
 import androidx.activity.result.contract.ActivityResultContracts
 
 /** 每个 Activity 独立注册 launcher，禁止同时发起多个系统授权流程。 */
-internal class PermissionRequestController(
-    private val activity: ComponentActivity,
+internal class PermissionRequestController private constructor(
+    caller: ActivityResultCaller,
+    private val activityProvider: () -> ComponentActivity,
     private val onChanged: () -> Unit,
 ) {
+    constructor(activity: ComponentActivity, onChanged: () -> Unit) : this(activity, { activity }, onChanged)
+    constructor(fragment: Fragment, onChanged: () -> Unit) : this(fragment, fragment::requireActivity, onChanged)
+
+    private val activity get() = activityProvider()
     var inFlight: Boolean = false
         private set
     private val prefs by lazy { PermissionGuidePrefs(activity) }
-    private val runtime = activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+    private val runtime = caller.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         inFlight = false
         onChanged()
     }
-    private val settings = activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+    private val settings = caller.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         inFlight = false
         onChanged()
     }

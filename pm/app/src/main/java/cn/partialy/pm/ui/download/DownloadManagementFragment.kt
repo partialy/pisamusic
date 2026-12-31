@@ -35,7 +35,7 @@ import androidx.viewpager2.adapter.FragmentStateAdapter
 import androidx.viewpager2.widget.ViewPager2
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
-import cn.partialy.pm.activity.DownloadSettingsActivity
+import cn.partialy.pm.activity.DownloadSettingsFragment
 import cn.partialy.pm.databinding.ActivityDownloadManagementBinding
 import cn.partialy.pm.download.AudioMetadataRepairer
 import cn.partialy.pm.download.storage.DownloadArtifactAvailability
@@ -747,7 +747,7 @@ class DownloadManagementFragment : Fragment(), PmSecondaryPageFragment, Download
         items += PmAnchoredMenuItem(
             title = getString(R.string.download_ui_settings),
             iconRes = R.drawable.ic_settings_24,
-            onClick = { DownloadSettingsActivity.start(host) },
+            onClick = { DownloadSettingsFragment.start(host) },
         )
         dismissAnchoredMenus()
         popup = PmAnchoredMenu.show(

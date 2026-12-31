@@ -1,5 +1,6 @@
 package cn.partialy.pm.nfc.ui
 
+import cn.partialy.pm.activity.SettingsActivity
 import android.content.Context
 import android.content.Intent
 import cn.partialy.pm.model.CanonicalPlaylist
@@ -29,14 +30,9 @@ object NfcUiLauncher {
     /** 从任意更多菜单回到已存在的 NFC 中心，或新建中心，再进入统一写入页。 */
     fun write(context: Context, action: NfcAction, title: String, subtitle: String = "") {
         val uri = NfcActionProtocol.build(action)
-        if (context is NfcCenterActivity) {
-            openWriter(context, action, title, subtitle)
-            return
-        }
         cn.partialy.pm.activity.AppActivityTransitions.startDrawerPage(
             context,
-            Intent(context, NfcCenterActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            SettingsActivity.pageIntent(context, NfcCenterFragment::class.java).apply {
                 putExtra(EXTRA_TARGET_URI, uri)
                 putExtra(EXTRA_TARGET_TITLE, title)
                 putExtra(EXTRA_TARGET_SUBTITLE, subtitle)

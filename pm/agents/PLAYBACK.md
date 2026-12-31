@@ -41,7 +41,7 @@
 - `PlayerProgressController` 使用共享快照驱动主播放器原生 `SeekBar`，按毫秒展示和换算拖动位置，时间文案按秒更新。仅在播放页可见且播放时请求绘制帧，系统关闭动画时随快照更新。拖动期间采用控件本地预览，取消手势、切歌或退场时丢弃旧操作，提交统一走 `ListenTogetherManager.requestSeek()`。Canvas 特效与迷你播放器可直接复用 `playbackClockSnapshot.value.positionAt()`。
 
 - 播放页歌词设置 Sheet 与一起听共用主题背景、卡片和圆形步进器，分显示、排版、颜色和效果四区；顶部固定深色渐变预览，下方单独滚动，Sheet 上限为可用窗口约 80%。显示设置区在“状态栏歌词”下方提供“歌词样式”（默认/Accompanist-Lyric/打字机/水墨流光/律动弹跳/聚光灯/星尘霓虹/海浪翻滚，复用 `showSettingsOptionPicker`）、“样式参数”（Accompanist-Lyric 和支持专属参数的内置特效显示，弹出 `LyricStyleParamsBottomSheet` 独立调节动效与专属色板并支持恢复默认）和“渲染帧率”（内置渲染器支持 30/60/90/120/无限制，默认无限制跟随屏幕刷新率，复用 `showSettingsOptionPicker`）。
-- 歌词配色预设按样式和颜色设置项（Slot）独立维护：`ui/player/lyricstyle/LyricColorPresetRegistry` 按样式注册独立 Slot（非默认样式全部支持 Alpha `#AARRGGBB`，仅默认样式未高亮歌词保持 `#RRGGBB`）；`LyricStyleColorPresetsRepository` 复用 `LyricEffectConfigRepository.sharedStore` 并独立持久化至 `app_config`（键 `lyric.color_presets.<styleId>.<slotKey>`，默认样式代理至 `LyricDisplayPrefs`），播放器与状态栏共享六款特效色板、独立选色；编辑/删除只同步匹配旧颜色的激活色，恢复默认只重置发起端选色，保留另一端选色和非颜色参数；默认状态栏双色保持独立；`LyricColorPresetsActivity` 现为原生全屏 Edge-to-Edge 渐变页（无外层卡片，支持 3 列胶囊色板、右上角三点菜单展开「编辑 / 重置」及长按颜色进入编辑态显示删除图标、焦点分组定位高亮），并复用通用原生 `ColorPickerBottomSheet`（HSV 2D 面板 + 居中 RGBA 数值 + Hue/Alpha 滑条 + Hex 输入）编辑或新增颜色；状态栏歌词与歌词颜色管理均复用原生取色器，不再保留旧 H5 取色资源。
+- 歌词配色预设按样式和颜色设置项（Slot）独立维护：`ui/player/lyricstyle/LyricColorPresetRegistry` 按样式注册独立 Slot（非默认样式全部支持 Alpha `#AARRGGBB`，仅默认样式未高亮歌词保持 `#RRGGBB`）；`LyricStyleColorPresetsRepository` 复用 `LyricEffectConfigRepository.sharedStore` 并独立持久化至 `app_config`（键 `lyric.color_presets.<styleId>.<slotKey>`，默认样式代理至 `LyricDisplayPrefs`），播放器与状态栏共享六款特效色板、独立选色；编辑/删除只同步匹配旧颜色的激活色，恢复默认只重置发起端选色，保留另一端选色和非颜色参数；默认状态栏双色保持独立；`LyricColorPresetsFragment` 现为原生全屏 Edge-to-Edge 渐变页（无外层卡片，支持 3 列胶囊色板、右上角三点菜单展开「编辑 / 重置」及长按颜色进入编辑态显示删除图标、焦点分组定位高亮），并复用通用原生 `ColorPickerBottomSheet`（HSV 2D 面板 + 居中 RGBA 数值 + Hue/Alpha 滑条 + Hex 输入）编辑或新增颜色；状态栏歌词与歌词颜色管理均复用原生取色器，不再保留旧 H5 取色资源。
 - 主歌词特效配置统一存入 `pm_local_music.db` v17 新增的通用 SQLite 配置表 `app_config`（由 `utils/localdata/AppConfigStore` 提供线程安全内存缓存、按 `namespace` 归类及 `migrateOnce` 迁移能力，供后续迁入其他设置项）；`ui/player/lyricstyle/LyricEffectConfigRepository` 管理 `lyric.effect_config` 的归一化读写与单样式重置。
 - `KaraokeLyricsView` 已按职责拆分为 `ui/player/lyricstyle/` 下的 `KaraokeLyricLayoutEngine`（折行、字素级时间插值、视觉行 `RowSweepTimeline` 与相对基线 `EffectLineLayout` / `RowDualLayout` 缓存）、`KaraokeBrowseController`（手势/惯性/3 秒自动回弹）、`LyricV2ScrollController`（统一驱动默认及全部 6 款内置特效，移植自 Accompanist v2 的 650ms FastOutSlowIn + 三次多项式速度衔接 Retargeting + 240Hz 耦合弹簧链，焦点行领跑、上方已唱行按距离递减直推并向上耦合挤压传递（带防重叠护栏）、下方待唱行呈耦合波浪传导）、`LyricFrameRateLimiter`（Choreographer 限帧）、`SecondaryLyricCanvasDrawer`（为默认样式提供 V2 跨折行软边 `DST_IN` 推进与 1dp 微浮起，为其余 6 款特效分别实现对应风格的副歌词推进效果）及 7 款独立 Canvas 渲染器（含默认 `DefaultLyricLineRenderer`——采用 `RowSweepTimeline` 整行 `"M"` 宽度软边渐变遮罩 `DST_IN` 推进与 700ms 轻盈微浮起，以及打字机、水墨流光、律动弹跳、聚光灯离屏模糊缓存、星尘霓虹、海浪翻滚）。主播放页内置样式统一由 `KaraokeLyricsView` 渲染并共用 V2 滚动动画；`CompactLyricsView` 保持原实现不变；`onDraw` 使用单帧 $O(V)$ 前缀和排版，`LyricsFadeLayout` 使用原生硬件垂直边缘淡出替代全屏 `saveLayer`。
 - 完整歌词页的默认和 6 款内置特效由 `KaraokeInterludeDots` 在严格大于 5 秒的前奏或 KRC/YRC 句间空档作为按需展开的独立视觉行（`KaraokeVisualTimeline`）参与级联弹簧滚动，绘制逐个渐亮至纯白的三点间奏灯并伴随 3 秒周期慢速呼吸缩放（0.88x～1.22x）。播放页歌词控制器传入歌词格式，LRC 只判断前奏。Canvas 复用现有毫秒进度和级联滚动，暂停冻结、Seek 重算，浏览行号和跳转只对应歌词原行。Accompanist-Lyric 沿用其呼吸点组件与样式参数。
@@ -64,7 +64,7 @@
 - PisaMusic 系统账号 VIP 仅由外层 `server` 的公开 `vip` / `vipExpiresAt` / `vipLevel` 下发并由 `AccountSessionStore` 内部保存（`vipLevel` 仅用于内部本地权益匹配如批量下载上限）；它与 `MusicCookieManager` 管理的 KG / WY 第三方账号及其 VIP 完全分离。除“我的”页可在邮箱下为有效 VIP 显示金色纯到期时间标签外，Android 其他页面、侧拉栏、弹窗均不得展示系统 VIP 等级或标识。
 - 播放与下载音质分离：取消系统会员档位限制，旧 Bootstrap nonVipQualityCount 仅兼容（固定 5）。前端音质选择器不锁定，允许保存高音质偏好并保持显示用户所选偏好；开启路由时实际播放取链与 Media3 本地缓存键强制按最低档位执行，VIP、本地音乐与网盘及下载目录保持独立。WY 统一优先使用下发的 `playbackQuality.wyRealIp`。服务端 `X-PM-Playback-Quality` 与请求不一致时（`wy-br` / `wy-level` 先做等价归一化避免误判）强制刷新权限并重绑有效档位而非混写，已有未知来源缓存使用新版本键隔离。**权限策略不再在播放期间或回到前台时定时/轮询刷新，统一仅由启动聚合、账号变化、主动刷新及服务端音质策略不一致纠偏驱动；听歌统计冷启动复用 batch 上报返回的 `summary` 且移除 `MineFragment.onResume` 自动请求；云盘与歌单广场改为首次真正可见时懒加载且云盘搜索不重复拉取 `summary`；`ConfigManager` 提供全局 Single-flight 账号/设备凭证刷新，进程回收直进 `MainActivity` 时统一走单次聚合 `POST /api/config/startup` 恢复快照。**
 - 批量下载由启动配置 `bootstrap.batchDownload`（`ConfigManager.getBatchDownloadPolicy()`，持久化至 `BootstrapRuntimeCache`）结合 `BatchDownloadPolicy` 本地校验：未登录用户禁止批量下载，三类批量管理页操作菜单中的“下载”项置灰，点击提示“该功能需登录使用”并跳转 `LoginActivity`（单曲下载仍走游客下载配额）；已登录用户按过滤本地/不可播/去重后的实际需下载数（`plan.validCount`）校验上限（注册用户默认 10 首、VIP1 默认 100 首，高阶 VIP 按 `vipLevel` 匹配并向下回落），超出拦截并提示“为防止触发接口限流，单次下载最多n首！”，超过 100 首且未超当前 VIP 上限时保留二次确认。
-- 播放设置页（`PlaybackSettingsActivity`）新增“默认播放音质”`[K]` / `[Y]`（标题旁复用 `SongSourceTagBinder`），与播放页切换音质共用 `SettingsPrefs.getPlaybackQualityKey / setPlaybackQualityKey`；下载设置页（`DownloadSettingsActivity`）新增“默认下载音质”`[K]` / `[Y]`（`SettingsPrefs.getDownloadQualityKey / setDownloadQualityKey`），选项首位额外提供“每次询问”且默认选中，设为固定音质时单曲与批量下载（`BaseDownloadActivity`）该音源直接按默认音质入队。
+- 播放设置页（`PlaybackSettingsFragment`）新增“默认播放音质”`[K]` / `[Y]`（标题旁复用 `SongSourceTagBinder`），与播放页切换音质共用 `SettingsPrefs.getPlaybackQualityKey / setPlaybackQualityKey`；下载设置页（`DownloadSettingsFragment`）新增“默认下载音质”`[K]` / `[Y]`（`SettingsPrefs.getDownloadQualityKey / setDownloadQualityKey`），选项首位额外提供“每次询问”且默认选中，设为固定音质时单曲与批量下载（`BaseDownloadActivity`）该音源直接按默认音质入队。
 - `PlayerStateStore` 使用 SharedPreferences + kotlinx.serialization 持久化跨会话播放状态。
 - 迷你播放器通过 `SongCoverUrl.getSongCoverData(...)` 使用歌曲已有封面。本地队列项缺少 `embeddedCoverArt` 时，由 `HomeMiniPlayerBinder` 在 IO 线程按歌曲的文件路径或 URI 补读内嵌封面，切歌取消旧请求，读取期间保留当前封面。读取不到或解码失败时显示默认封面。
 - 搜索、收藏、本地/已下载、歌单详情、云盘和首页每日推荐的普通歌曲行统一使用 `item_song_list.xml`、`SongListItemBinder` 与 `SongListPlaybackStateObserver`；页面仅通过参数控制收藏/下载/更多按钮。当前歌曲按 `SongType + id` 识别，歌名和歌手使用 primary，封面显示三线频谱，播放时跳动、暂停时静止；按钮颜色不跟随当前态变化。本地行的原曲操作集中在「更多」菜单，按识别结果和音源能力显示。
@@ -76,9 +76,9 @@
 - 本地歌单和“我的收藏”不可重复收藏，Header 显示禁用的“已收藏”。“我的收藏”右上角搜索入口进入 `LovedSongsSearchActivity` 独立页面；独立搜索页按歌名或歌手实时过滤展示，但单击结果与“播放全部”都必须使用按当前排序排列的完整收藏列表作为播放队列。
 - 2026-12-15 歌曲排序见 [跨端排序契约](../../agents/CROSS_MODULE.md#歌曲列表排序2026-12-15)。自建歌单、我的收藏和本地音乐（全部及独立分组）共用 `librarysort/LibrarySortController`、`LibrarySort`。详情与批量页用同一排序菜单；仅这三类批量页接入 `BatchSongDrag`，按行尾手柄拖动，勾选保留。搜索过滤时禁拖，松手校验原列表和排序版本后按完整列表持久化；普通多选、云盘和在线歌单保持原行为。首次选择手动保存当前完整顺序，后续切换恢复上次手动记录。快捷播放及 NFC 收藏播放通过 `LoveManager.playbackSongs()` 读取当前顺序。
 - `pm_local_music.db` V30 新增 `library_sort_preferences`、`library_sort_items`、`library_sort_bootstrap`。排序与原始顺序独立；本机曲库用 recordId，分组区分 groupKey，未登录与本机曲库不入 outbox。账号歌单/收藏经 `LibrarySortStore` 同事务保存排序和 outbox，`SyncManager` 按服务端能力独立发送，升级按账号完整对账；大列表用 `sync/LibrarySortUpload.kt` 分块，超时重试保留 opId。真实路径和 LOCAL 收藏位置不上传，不重排正在播放的队列。
-- 播放页 3D 音效入口进入 `AudioEffectsActivity`；音效配置集中在 `audioeffect/` 模块，本地通过 SharedPreferences + kotlinx.serialization 保存，不同步到服务端。`AudioEffectsManager` 绑定 ExoPlayer `audioSessionId` 后使用系统 `DynamicsProcessing` / `Equalizer`、`BassBoost` 生效；宽声场由 Media3 `StereoWidenerAudioProcessor` 在 `DefaultAudioSink` 前做双声道 PCM Mid/Side 处理，处理器旁路时不能直接把同一个 `ByteBuffer` 作为源和目标复制。新增音效能力优先扩展该模块，不要把 AudioEffect 生命周期放进 Activity。
+- 播放页 3D 音效入口进入 `AudioEffectsFragment`；音效配置集中在 `audioeffect/` 模块，本地通过 SharedPreferences + kotlinx.serialization 保存，不同步到服务端。`AudioEffectsManager` 绑定 ExoPlayer `audioSessionId` 后使用系统 `DynamicsProcessing` / `Equalizer`、`BassBoost` 生效；宽声场由 Media3 `StereoWidenerAudioProcessor` 在 `DefaultAudioSink` 前做双声道 PCM Mid/Side 处理，处理器旁路时不能直接把同一个 `ByteBuffer` 作为源和目标复制。新增音效能力优先扩展该模块，不要把 AudioEffect 生命周期放进 Activity。
 - 普通在线歌曲播放失败继续沿用“播放失败处理”（暂停或切换本地 / 已缓存 / 已下载列表）；播放行为分组新增默认开启的“无源自动下一曲”。仅在换源解析终态 NoAvailableSourceException 且原音源实际取链失败时保留原 Message 并自动下一曲；插播优先，遵循顺序/随机队列，单曲循环也跳过无源项，一轮失败曲目不重复尝试。用户手动操作或实际播放后重置；关闭开关、一起听、暂停恢复、过期请求、账号及配额终态错误不自动跳转。prefer 模式在原有 15 秒总预算内预留原源取链时间。
-- `BaseActivity` 的取链失败暂停弹窗提供「知道了」和「打开设置」。打开设置后复用 `SubSettingsActivity` 的设置项定位与 `SettingsTargetPulse`，滚动并闪烁高亮「播放失败处理」。
+- `BaseActivity` 的取链失败暂停弹窗提供「知道了」和「打开设置」。打开设置后复用 `SubSettingsFragment` 的设置项定位与 `SettingsTargetPulse`，滚动并闪烁高亮「播放失败处理」。
 - 在线播放缓存只通过 `player/cache/PlaybackMediaCache` 门面访问：队列项先在 IO 登记 descriptor / catalog，再一次性交付 `pmcache://media/<cacheKey>` 逻辑 URI；Main 不得按歌曲写物理缓存目录或 prepare 占位 URI。缓存身份固定为规范化 `source + songId + qualityKey`，每个在线 `MediaItem` 绑定构造时冻结的实际音质，目录同步从当前 player item 校验，不得用之后变化的全局音质偏好推断。
 - Cloud 音质固定为唯一的“默认”档（`cloud:default`），不参与 KG / WY / KW VIP 音质策略；是否可播放只看歌曲 `playable` 与 server 实时响应。Cloud 必须旁路 `PlaybackMediaCache`，每次播放、切歌和下载临近使用时重新取 URL，避免持久缓存或旧签名绕过后台禁用状态。
 - 真实播放 URL 只存在进程内 TTL 注册表，不写入目录或持久化；LOCAL 的 `content://` / file URI 必须旁路播放缓存。仅已知总长、从字节 0 开始连续完整覆盖的 `READY` 项可进入已缓存回退，未知总长、缺口或部分字节一律排除。
@@ -89,14 +89,14 @@
 - 仅 Partial 可自动恢复由 `AudioCoexistenceController` 自己创建并确认的 CJ 策略暂停；Off 的焦点丢失与恢复完全由 Media3 音频焦点处理，不具备控制器恢复资格。任何后续用户、系统、通知栏、耳机 noisy、睡眠定时器或一起听暂停都必须撤销自动恢复资格与异步待播放任务。
 - 明确 PLAY/PAUSE 必须幂等，toggle 只用于真正的 PLAY_PAUSE 动作，并依据 playWhenReady 而不是 isPlaying 判断用户意图。
 - 播放诊断事件保存在 pm_local_music.db 的 playback_diagnostic_events；只记录离散控制/状态、source+songId 和无敏感信息的设备状态，最多 300 条，不上传 URL、token、Cookie、歌词或本地路径。
-- 通用二级设置页继承 `SubSettingsActivity`，使用 `SubSettingsSection` / `SubSettingsItem` 声明无图标的 Option、Navigation、Info 和 Switch 列表；下载、歌词、同步等新二级设置优先复用该模板，不要复制 Activity 外壳和列表绑定逻辑。
-- “设置 - 下载设置”由 `DownloadSettingsActivity` 聚合下载位置、文件名命名规则、默认下载音质（KG / WY）、下载歌词、写入封面、写入标签和写入歌词；主设置页只保留一个“下载设置”入口。下载歌词是独立同目录文件选项，固定为关闭、逐字歌词、逐行歌词、全部四态：逐字模式无逐字时回退逐行，全部模式保存所有可用版本；KG 使用 KRC/LRC、WY 使用 YRC/LRC、云盘保留服务端 LRC/TXT，KW 当前无歌词来源。歌词文件使用音频实际 basename，下载后的本地读取顺序为 KRC/YRC、LRC、TXT；原“写入歌词”仅控制音频标签内嵌，二者不得混用。二级设置项的 `summary` 可选，不传时保持单行居中，传入时标题在上、较小且较淡的说明在下。
+- 通用二级设置页继承 `SubSettingsFragment`，使用 `SubSettingsSection` / `SubSettingsItem` 声明无图标的 Option、Navigation、Info 和 Switch 列表；下载、歌词、同步等新二级设置优先复用该模板，不要复制 Activity 外壳和列表绑定逻辑。
+- “设置 - 下载设置”由 `DownloadSettingsFragment` 聚合下载位置、文件名命名规则、默认下载音质（KG / WY）、下载歌词、写入封面、写入标签和写入歌词；主设置页只保留一个“下载设置”入口。下载歌词是独立同目录文件选项，固定为关闭、逐字歌词、逐行歌词、全部四态：逐字模式无逐字时回退逐行，全部模式保存所有可用版本；KG 使用 KRC/LRC、WY 使用 YRC/LRC、云盘保留服务端 LRC/TXT，KW 当前无歌词来源。歌词文件使用音频实际 basename，下载后的本地读取顺序为 KRC/YRC、LRC、TXT；原“写入歌词”仅控制音频标签内嵌，二者不得混用。二级设置项的 `summary` 可选，不传时保持单行居中，传入时标题在上、较小且较淡的说明在下。
 - 下载任务仓库在后台恢复 `pm_download_tasks.db`。下载管理「已完成」先从任务快照读取 30 条，冷启动时可经 SQLite 索引读取首批记录，恢复期间按最近一条记录续查，恢复后切换到完整任务快照。搜索、总数、批量选择、清理和播放全部基于完整任务结果，任务文件可用性继续随可见行检查。
 - 歌曲下载统一先写入 `download/task/DownloadTaskRepository`，再由 `DownloadManager` / `DownloadTransferKernel` 执行；任务状态覆盖准备、下载、文件处理、完成、失败与取消，音频目标路径和实际歌词 sidecar 路径必须随任务持久化。下载管理读取同一仓库提供的首批记录与任务快照，批量下载复用同一任务入口。任务记录保存在独立 `pm_download_tasks.db`；重启后按任务状态与已验证的文件恢复，传输中断暂停，保存中断可仅重试保存。
 - 歌曲下载入队前由 `DownloadQueueCoordinator` 联合 `download/quota/SongDownloadQuotaRepository` 统一门禁：先按本地已存在/活跃队列预过滤，仅对实际需新建任务的曲目按批次调用加密接口 `POST /api/song-downloads/v2/prepare` 预检配额（不扣次）；联网失败或配额不足时阻断入队，并由 `BaseDownloadActivity` 调用 `SongDownloadQuotaDialog`（复用 `PmMinimalDialog`）提示剩余配额。
-- “设置 - 状态栏歌词”直接进入 StatusBarLyricSettingsActivity；普通歌词样式、颜色预设仅由播放页歌词设置 Sheet 调整。
-- 全局歌词字体由 `ui/player/font/`（`LyricFontModels`、`LyricFontStore`、`LyricFontManager`）统一托管，支持系统默认、SAF 本地导入 `.ttf/.otf` 与从 `/api/client/lyric-fonts/catalog` 按需下载（≤25 MiB、魔数/SHA-256/`Typeface.createFromFile` 校验与损坏回退）；入口位于歌词设置「歌词字体」（`LyricFontPickerActivity`，支持大屏右侧抽屉）。所选字体全局同步生效于主播放器 `KaraokeLyricsView`、`LyricsAdapter`、`AccompanistLyricsHost`、设置预览 `LyricPreviewController`、封面双行歌词 `CompactLyricsView` 及状态栏歌词 `StatusBarLyricView`（含动态高度重算与热刷新）。
-- “设置 - 数据管理”由 `DataSettingsActivity` 聚合收藏与同步、缓存管理、导入与导出，顺序固定为“收藏与同步、缓存管理、导入与导出”；“收藏与同步”进入 `FavoritesSyncSettingsActivity`，展示登录状态、最近同步、错误状态并提供“立即同步 / 去登录”入口；原 `DataManagementActivity` 的页面标题改为“导入与导出”，继续负责本地收藏和歌单的备份、恢复及清除，并承载故障统计与上报。主设置页入口顺序为播放设置、状态栏歌词、下载设置、外观主题、数据管理、更多设置；Debug 构建中的开发者调试位于反馈之前。
+- “设置 - 状态栏歌词”直接进入 StatusBarLyricSettingsFragment；普通歌词样式、颜色预设仅由播放页歌词设置 Sheet 调整。
+- 全局歌词字体由 `ui/player/font/`（`LyricFontModels`、`LyricFontStore`、`LyricFontManager`）统一托管，支持系统默认、SAF 本地导入 `.ttf/.otf` 与从 `/api/client/lyric-fonts/catalog` 按需下载（≤25 MiB、魔数/SHA-256/`Typeface.createFromFile` 校验与损坏回退）；入口位于歌词设置「歌词字体」（`LyricFontPickerFragment`，支持大屏右侧抽屉）。所选字体全局同步生效于主播放器 `KaraokeLyricsView`、`LyricsAdapter`、`AccompanistLyricsHost`、设置预览 `LyricPreviewController`、封面双行歌词 `CompactLyricsView` 及状态栏歌词 `StatusBarLyricView`（含动态高度重算与热刷新）。
+- “设置 - 数据管理”由 `DataManagementFragment` 聚合收藏与同步、缓存管理、导入与导出，顺序固定为“收藏与同步、缓存管理、导入与导出”；“收藏与同步”进入 `FavoritesSyncSettingsFragment`，展示登录状态、最近同步、错误状态并提供“立即同步 / 去登录”入口；原 `DataManagementFragment` 的页面标题改为“导入与导出”，继续负责本地收藏和歌单的备份、恢复及清除，并承载故障统计与上报。主设置页入口顺序为播放设置、状态栏歌词、下载设置、外观主题、数据管理、更多设置；Debug 构建中的开发者调试位于反馈之前。
 - “导入与导出”页保留本地数据的收藏歌曲、歌单总数、数据占用三项指标；歌单与收藏、播放日志卡片采用图标加标题左侧、操作按钮右侧的左右布局，歌单与收藏使用同款“导入 / 导出”按钮，页面不展示额外说明文案；故障上报以同款卡片承载统计和上报按钮。前三张卡片标题左侧统一使用 `data_icon_local.webp`、`data_icon_playlist.webp`、`data_icon_diagnostics.webp` 渐变图标。
 
 ## 播放故障上报
@@ -104,7 +104,7 @@
 - `fault/` 模块负责播放取链诊断、应用崩溃留存、敏感字段脱敏、SQLite 持久化和故障批次上报；`playback_fault_logs` 位于 `pm_local_music.db`，记录 KG / WY / KW 取链失败、空/非法 URL、在线歌曲 ExoPlayer 播放失败，以及 `GlobalExceptionHandler` 同步落盘的未捕获崩溃/关键异常堆栈（`scene="app_crash"`，向旧服务端上报若遇 scene 拒绝则自动降级 `play_url` 保留堆栈），最多保留 300 条。
 - `PlaylistCollectionManager.addNetworkPlaylist` 与 `FavoritePlaylistsDbStore` 将网络收藏与三方歌单导入统一按规范源类型（`KG` / `WY`）判重、落库与删除，并兼容历史 `IMPORT_KG` / `IMPORT_WY` 记录，避免类型不匹配触发 `NoSuchElementException`。
 - 播放请求通过 `PlaybackTraceInterceptor` 在 Gateway 签名后采集真实请求地址、参数、`n` nonce 和限长响应；内部追踪头发出请求前必须移除。下载请求不启用追踪，成功取链的追踪信息随 URL 缓存以关联后续播放器错误。
-- 设置页“播放设置”进入 `PlaybackSettingsActivity`，其中“播放切换”继续沿用原自动切换列表行为；“更多设置”当前只提示暂未开放；Debug 构建中的“开发者调试”位于“反馈”之前；故障上报已合并到 `DataManagementActivity` 的“导入与导出”页，展示当前总数、最近 7 天、待上报数、最近错误和上次上报时间。
+- 设置页“播放设置”进入 `PlaybackSettingsFragment`，其中“播放切换”继续沿用原自动切换列表行为；“更多设置”当前只提示暂未开放；Debug 构建中的“开发者调试”位于“反馈”之前；故障上报已合并到 `DataManagementFragment` 的“导入与导出”页，展示当前总数、最近 7 天、待上报数、最近错误和上次上报时间。
 - 故障上传走 `SystemApiService` 的 AES-GCM `POST /api/fault-reports`。未登录可匿名上报，登录时只携带 Bearer token 供服务端绑定用户 ID；成功后只能按本次提交的日志 UUID 更新 `is_upload=1`，不能全表无条件更新。
 
 ## 一起听补充
@@ -168,7 +168,7 @@
 ## NFC 音乐贴纸 V1（2026-12-08）
 - 独立协议 pm://action/nfc/play_song、play_playlist、play_favorites，支持 KG/WY/QQ/KW 在线音源、本机收藏及 KL 单曲。KW 单曲必须含 songname，只走 W（KwRepository）第一页 20 条精确 RID。标签保存稳定标识。
 - NFC 中心单曲/歌单选择复用 SearchActivity；搜索结果和详情更多菜单通过统一 Launcher 回到已有 NFC 中心或创建中心，再进入写入页，不维护专用搜索页面。
-- nfc/protocol、nfc/playback、nfc/hardware、nfc/ui 负责协议校验、解析、写入校验与 NDEF/AAR 读写；单曲校验强制回源，不取播放链接、不扣次数；未校验时写入前自动校验。读写页前台拦截标签、覆盖确认校验同一标签、写后回读，格式化后可能需要重新贴近验证。`NfcCenterActivity` 挂载单层顶部硬件状态卡（`view_nfc_center_header_refreshed.xml`，复用 `ic_nfc_24`），`NfcWriteActivity` 统一使用焕新布局 `activity_nfc_write_refreshed.xml`。
+- nfc/protocol、nfc/playback、nfc/hardware、nfc/ui 负责协议校验、解析、写入校验与 NDEF/AAR 读写；单曲校验强制回源，不取播放链接、不扣次数；未校验时写入前自动校验。读写页前台拦截标签、覆盖确认校验同一标签、写后回读，格式化后可能需要重新贴近验证。`NfcCenterFragment` 挂载单层顶部硬件状态卡（`view_nfc_center_header_refreshed.xml`，复用 `ic_nfc_24`），`NfcWriteActivity` 统一使用焕新布局 `activity_nfc_write_refreshed.xml`。
 - NfcEntryActivity 仅处理 NDEF_DISCOVERED；MainStartupCoordinator 通过启动强制检查后消费待执行动作；NfcActionCoordinator 去重、取消旧动作、校验账号代次及一起听状态；MusicController 使用现有播放路径和队列提交边界，成功后展开播放 Fragment。冷/热启动、实体标签兼容性与四音源真机实际播放待验收。
 
 ### 本地词图（V1）
@@ -206,7 +206,7 @@
 ## 播放器主题 V1.1
 
 - 新初始化的 player.theme.profile 默认 REFRESHED / winter-snow；旧动态歌词背景仍保留在 classic.background，已有 Profile 不覆盖，损坏配置安全回退经典。播放器主题独立于全局布局模式。
-- 经典、黑胶封面点击共用 PlayerThemeQuickSheet；简略歌词及左右滑动继续进入歌词页。快捷面板展示内置、三个经典背景、已安装兼容主题、自定义主题，点击即保存并保持面板；更多关闭后进入 PlayerThemeActivity。
+- 经典、黑胶封面点击共用 PlayerThemeQuickSheet；简略歌词及左右滑动继续进入歌词页。快捷面板展示内置、三个经典背景、已安装兼容主题、自定义主题，点击即保存并保持面板；更多关闭后进入 PlayerThemeFragment。
 - 主题预览由 ThemeThumbnailResolver / ThemeThumbnailBinder 统一加载静态截图，支持 thumbnailAsset、约定 assets/preview.webp 及可选 thumbnailUrl，缺失或失败回退 Canvas。气泡水暂用冬雪截图，默认 classic-disc，水环资源仍可供自定义黑胶使用。
 - SongCoverRequestBinder 使用独立 Coil 请求和显式尺寸（256–1024px），不依赖隐藏经典舞台的测量；保留候选回退、generation、禁止硬件位图、显示层 crossfade。舞台共享最终 Drawable，不重复请求封面。
 
@@ -234,7 +234,7 @@
 ## 播放物理缓存优先 V2（2026-12-11）
 - `MediaItemFactory` 通过 `PlaybackCacheFirstSelector` 在换源/取链前检查原源当前音质完整物理缓存，再检查同源实际音质与允许的历史换源映射；仅自动音质允许查询旧版同源音质目录，不以试听缓存替代整曲。`PlayerEngine` 激活已准备的队列媒体项时仅做本地缓存复核，未命中保留当前有效 MediaItem。强制原源、一起听、排除候选、音质授权、路由指纹及音源能力继续生效。完整性由 Media3 Span 实时复核，部分/丢失缓存不作为完整命中。
 - 本地库 v29 新增 `playback_cache_aliases`，保存请求缓存键和实际物理键，不保存 URL，不依赖换源匹配 TTL；每个请求键最多 32 条历史映射，物理目录删除触发映射清理。旧索引不搬迁、不删除；无法还原的历史换源映射仍沿用现有匹配缓存及正常网络回退。路由变化不绕过原资源身份校验。
-- `CacheManagementActivity` 歌曲缓存新增查看入口，`PlaybackCacheSongsActivity` 原生列表支持本地分页、歌曲/歌手/专辑/音源/ID 搜索、完整/部分筛选、详情及缓存键复制；以 Media3 快照复核状态和字节数，不读取源站 URL，不请求封面/元数据网络接口。诊断通过 `PlaybackCacheDiagnostics` 记录 `media_cache_hit`、`media_cache_miss`、`media_cache_alias_hit`、`media_cache_range_hit`、`media_cache_invalid`；分片事件由 Media3 实际读取回调产生，保留音源、音质、缓存键摘要和实际读取字节。
+- `CacheManagementFragment` 歌曲缓存新增查看入口，`PlaybackCacheSongsFragment` 原生列表支持本地分页、歌曲/歌手/专辑/音源/ID 搜索、完整/部分筛选、详情及缓存键复制；以 Media3 快照复核状态和字节数，不读取源站 URL，不请求封面/元数据网络接口。诊断通过 `PlaybackCacheDiagnostics` 记录 `media_cache_hit`、`media_cache_miss`、`media_cache_alias_hit`、`media_cache_range_hit`、`media_cache_invalid`；分片事件由 Media3 实际读取回调产生，保留音源、音质、缓存键摘要和实际读取字节。
 
 - 2026-12-12：KG 搜索联想仅走 NativeMusicClient /v2/getSearchTip（searchtip.kugou.com 路由），使用匿名原生签名与独立公共缓存命名空间 kg|native-v1|suggest；失败不回退网关，普通歌曲搜索策略不变。
 

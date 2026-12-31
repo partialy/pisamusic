@@ -13,7 +13,7 @@
 
 - 窗口 `sw ≥ 600dp`、`w ≥ 680dp` 且横屏时，主宿主内的二级 Fragment 进入[右侧抽屉栈](#二级页面导航)，独立二级 Activity 使用透明抽屉主题 `Theme.Pm.ActivityDrawer`。独立入口走 `AppActivityTransitions.startDrawerPage`、`launchDrawerPage` 或 `startConfiguredPage`，由 `BaseActivity.setDrawerContentView` 承载，并在 `PmActivityEmbedding` 中登记 `alwaysExpand`。手机和竖屏使用原全屏转场。
 - 「联系作者 / 消息」（`ImConversationListActivity`）大屏横屏采用微信式单 Activity 一体左右双栏（`layout-w720dp-h500dp-land/activity_im_conversations.xml`，左 `36%` 会话列表 + `1dp` 分割线 + 右 `64%` 内嵌 `ui/im/ImChatFragment.kt` 与空态占位，不依赖系统 Activity Embedding 分屏，彻底消除多窗口闪屏与占位竞态）：左栏支持选中态高亮、作者端搜索与内联切换「历史归档会话」，普通用户首屏自动在右栏展开官方聊天；从顶部横幅或系统通知直达 `ImChatActivity` 时以右侧 `430dp` 抽屉壳托管同一份 `ImChatFragment`（手机/竖屏全屏托管）。`PmActivityEmbedding` 全站统一登记 `alwaysExpand`。启动页、主宿主、横屏播放器、扫码、图片编辑器、全屏内嵌网页、服务拦截与 NFC 中转保持全屏或系统原生行为。
-- `SubSettingsActivity`、`SettingsActivity`、`LoginActivity` 默认 `openAsDrawer=true`，其余直接继承 `BaseActivity` 的抽屉页在 `onCreate` 调 `setDrawerContentView`，子类自定义关闭转场覆写 `applyFinishTransition()` 而不覆写 `finish()`，避免打断 `PmActivityDrawer` 300ms 退场动画。
+- `SubSettingsFragment`、`SettingsActivity`、`LoginActivity` 默认 `openAsDrawer=true`，其余直接继承 `BaseActivity` 的抽屉页在 `onCreate` 调 `setDrawerContentView`，子类自定义关闭转场覆写 `applyFinishTransition()` 而不覆写 `finish()`，避免打断 `PmActivityDrawer` 300ms 退场动画。
 - `ui/adaptive/PmActivityDrawer.kt` 复用 `SideSheetSwipeContainer`，支持点遮罩、右滑及原页面返回按钮关闭，保留页面内可横滑控件的手势。通过 Insets 避让右侧系统区域。窗口切换使用静止动画，全屏遮罩原地从透明线性淡入到目标浓度，关闭时线性淡回透明，只有抽屉内容水平移动。打开和关闭时，遮罩淡入淡出与抽屉滑动各使用 300ms 线性动画。关闭系统过渡动画或 Animator 时，抽屉直接显示和关闭。
 - 歌单与三方红心详情在主宿主内打开搜索时，由 `PlaylistSongSearchOwnerFragment` 推入 `PlaylistSongSearchFragment`，大屏 Fragment 抽屉内也使用同一栈。搜索页保存详情 Fragment 标签和关键词，重建后向恢复的详情页订阅歌曲与操作。独立 Activity 继续用 `HostSearchOverlayController` 提供 320ms 进场和 280ms 退场。两条路径共用 `PlaylistSongSearchResults`，空查询隐藏结果，非空查询防抖后在后台筛选并只应用当前查询和快照。歌单搜索、覆盖层和云盘搜索复用 `layout_playlist_song_search_content.xml` 的氛围背景、搜索框、播放栏与羽化列表，云盘继续按系统昼夜模式设置状态栏图标色。我的音乐本地与云盘主 Tab 切换采用 300ms 双向错层滑入淡出，二级 Tab 与工具条采用 260ms 入场。歌单收藏保留页内搜索与来源筛选。
 - 全局搜索空关键词入口与云盘搜索在抽屉入场完成后自动弹键盘，关闭抽屉时同步收起已聚焦输入框的键盘。全局搜索带关键词启动继续直接执行搜索。云盘投稿和投稿记录继续使用同一个 ActivityResultLauncher 接收结果，提交变更后刷新云盘列表。大屏验收覆盖遮罩关闭、右滑、搜索结果打开歌单及返回原抽屉，并对照竖屏的原全屏入口。
@@ -29,13 +29,19 @@
 - 单曲「更多」底部面板为支持评论的歌曲显示「查看评论」。操作在面板关闭后通过已有歌曲在线动作打开评论页，复用原曲身份校验及评论页的导航回退。
 - 二级 Fragment 导航栈全局默认转场已切换为 `HyperOsSpringSlideTransitionSpec`（500ms 线性时间轴驱动二阶物理弹簧、4:1 前后视差、最大 50% 纯黑遮罩、前景物理屏幕圆角裁剪与结束后 Outline 精准还原）；重型异步列表页（KG/WY/其他音源歌单详情、歌手主页、专辑详情、三方红心收藏、歌单分类探索、分类列表、听歌足迹、歌曲评论）通过 `SecondaryEnterTransitionDeferrer` 统一支持 80ms 入场门控及动画期间重型渲染顺延/按 key 合并落地。
 - **大屏横屏通用 Fragment 右侧抽屉**共用 `R.id.secondaryPageContainer`，位于导航栏和迷你播放器下方。抽屉宽 `430dp`、最大为窗口的 90%，左侧圆角为 `20dp`，纯黑遮罩最大透明度为 `0.24`。入退场和手势复位沿用 HyperOS 弹簧，栈内切换由抽屉外壳负责裁圆角。抽屉复用 `SideSheetSwipeContainer` 的手势仲裁，右侧安全区只由外壳消费一次。
-- 主宿主的 28 个可直接进入的 Fragment 和栈内歌单搜索共用该容器。入口可传 `allowInTabletDrawer = false` 保留大屏根入口的独立 Activity，栈内仍支持深跳。抽屉内的页面保留当前主屏系统栏图标色。此前移除的排行榜、网易云歌手榜、新碟上架、云盘搜索与三方红心薄壳由主宿主直接入栈。
+- 主宿主的二级 Fragment 和栈内歌单搜索共用该容器。入口可传 `allowInTabletDrawer = false` 保留大屏根入口的独立 Activity，栈内仍支持深跳。抽屉内的页面保留当前主屏系统栏图标色。此前移除的排行榜、网易云歌手榜、新碟上架、云盘搜索与三方红心薄壳由主宿主直接入栈。
 - 点遮罩、右滑和切换主 Tab 前均检查栈内退出确认。取消保留原页，确认后接续原操作。整栈退场开始即禁用抽屉内容输入，并从保存状态排除退场页面。重建后仅栈顶页面可见。
 - 底部浮动栏和迷你播放器随抽屉平移，磨砂按转场帧统一刷新。较窄窗口或经典底栏导致横向重叠时，抽屉外壳统一缩短内容区，覆盖列表、评论输入和批量操作栏。页面继续自行处理系统栏和输入法留白。
 - 大屏验收覆盖未保存的歌单修改后点遮罩、右滑及切 Tab，退场中旋转重建，窄窗口评论输入和批量操作，以及深色模式三方红心的宿主导航栏图标。
 - 迷你播放器卡片（`MiniPlayerCardView`）清零原生 `CardView` elevation，统一通过父容器 overlay 复用 `PmCapsuleOuterShadow` 外镂空双层柔光阴影（与底部悬浮岛、左侧导航栏完全对齐昼夜参数，液态玻璃模式内缩轮廓，磨砂背景采样期间自动避让以免阴影污染玻璃内部）。
 
 - 全局搜索提交后清除输入框焦点并收起键盘。系统返回优先收起可见键盘或恢复大屏搜索折叠的顶栏，其余情况直接交给页面导航。
+
+## 设置导航
+
+- `SettingsActivity` 承载设置首页和子页，入栈和返回复用 `MainSecondaryPageNavigator` 的 HyperOS 弹簧转场。大屏作为一个设置抽屉打开，抽屉内部共用同一 Fragment 栈。当前页面保持 Resumed，栈底保留浏览状态，旋转或主题重建后恢复页面栈。
+- 设置搜索、快捷动作、侧栏和播放器等外置入口通过统一路由携带页面与定位参数。首次打开即可展示目标 Fragment，返回时先回设置首页。个人资料使用 `AccountProfileActivity`，登录和系统授权继续走各自入口。
+- 验收覆盖外部直达、设置搜索定位、嵌套返回、关闭系统动画、横屏、旋转重建和主题切换，并检查下载目录、蓝牙授权和导入导出等结果仍由发起页面接收。
 
 ## 大屏布局
 
@@ -57,7 +63,7 @@
 
 ## 导航栏焕新 V2 与通用聚焦式功能引导 PmFeatureGuide V1（2026-12-15）
 
-- **通用聚焦式功能引导（强制复用）**：位于 `pm/app/src/main/java/cn/partialy/pm/ui/guide/`（`PmFeatureGuide`、`PmFeatureGuideOverlay`、`FeatureGuideSpec`、`FeatureGuideMaskView`、`FeatureGuidePositioner`、`FeatureGuidePrefs`、`FeatureGuideCoordinator`、`FeatureGuideMotion`）。后续所有新功能聚焦式遮罩引导统一复用 `PmFeatureGuide.show()` / `complete()`，禁止在业务页面自行实现遮罩或截屏高亮。组件挂载于 Activity 根级 `decorView`，原生 Canvas + `EVEN_ODD` 真实 View 镂空（多目标 `Path.Op.UNION` 合并防重叠反色），支持 `BlockAll` / `PassThroughTarget` 真实手势透传、上/下/左/右/自动定位与指向箭头、Insets 安全区、昼夜主题及独立 `pm_feature_guides` 持久化（仅用户确认/关闭/返回/业务完成记录，切后台/销毁不误标）。Debug 页 `DevDebugActivity` 提供单目标透传预览、多目标拦截预览与引导记录重置入口。
+- **通用聚焦式功能引导（强制复用）**：位于 `pm/app/src/main/java/cn/partialy/pm/ui/guide/`（`PmFeatureGuide`、`PmFeatureGuideOverlay`、`FeatureGuideSpec`、`FeatureGuideMaskView`、`FeatureGuidePositioner`、`FeatureGuidePrefs`、`FeatureGuideCoordinator`、`FeatureGuideMotion`）。后续所有新功能聚焦式遮罩引导统一复用 `PmFeatureGuide.show()` / `complete()`，禁止在业务页面自行实现遮罩或截屏高亮。组件挂载于 Activity 根级 `decorView`，原生 Canvas + `EVEN_ODD` 真实 View 镂空（多目标 `Path.Op.UNION` 合并防重叠反色），支持 `BlockAll` / `PassThroughTarget` 真实手势透传、上/下/左/右/自动定位与指向箭头、Insets 安全区、昼夜主题及独立 `pm_feature_guides` 持久化（仅用户确认/关闭/返回/业务完成记录，切后台/销毁不误标）。Debug 页 `DevDebugFragment` 提供单目标透传预览、多目标拦截预览与引导记录重置入口。
 - **导航栏焕新 V2**：`PmFloatingBottomNavView` + `MainBottomChromeController` + `TopLevelPageTransitionController` + `BottomNavStyleSettingsBottomSheet` + `BottomNavFeatureGuide`。配置版本号 `bottom_nav_config_version = 2` 执行一次性迁移（老版本首次升级与全新安装均只迁移一次为：单岛、迷你播放器非常驻、封面长按打开播放界面、点击/长按/拖动触感全开；迁移完成后用户主动切回经典或改任意项均不再被重置）。经典/单岛/双岛底栏全部支持 300ms 长按呼出「导航栏设置」Sheet；点击底栏切换「首页 / 发现 / 我的」时由 `TopLevelPageTransitionController` 驱动与首页顶栏分段器同款的 `320ms` `MAC_DOCK_EASE` 横向推入/推出整页过渡（支持首次挂载 `OneShotPreDrawListener` 防掉帧、中途折返按剩余距离无缝接力及每帧同步重采底部液态玻璃/磨砂，且非液态玻璃悬浮岛指示器对齐点击果冻缩放脉冲）；设置内所有分段器采用「左标题 + 右分段器」布局，常驻开启时「打开播放界面」置灰且点击提示无需设置。底栏首次焕新引导（`bottom_nav_refresh_v2`）在 `MainStartupCoordinator.onStartupFinished` 且无启动弹窗/权限请求/跳转动作/侧栏遮挡时以 `PassThroughTarget` 展示，长按打开设置时调用 `BottomNavFeatureGuide.complete()` 永久收口。
 
 ## 离线曲库与工具
@@ -177,9 +183,9 @@
 
 - 图片通过 `/api/feedback/uploads` 获取对象存储凭证，上传后由 `/api/feedback/v3` 绑定图片会话。头像、账号歌单封面与云盘投稿申领上传凭证时携带 `uploadProtocol=2`，客户端按返回的 POST、PUT 或分片协议处理；云盘音频分片从 Content URI 读取区间。见[对象存储协议](../../server/apidoc/storage/overview.md)。
 
-- 提交、记录页、未读红点与汇总弹窗全部要求登录：`FeedbackActivity` 与 `FeedbackHistoryActivity` 在 `onCreate` 用 `registerForActivityResult` 拉起 `LoginActivity`，登录成功后继续原意图，取消则 `finish`。新版 `FeedbackActivity` 上报 `/api/feedback/v3`，提交前再次复查 `AccountSessionStore.loggedIn`，401 提示重新登录并保留草稿。
+- 提交、记录页、未读红点与汇总弹窗全部要求登录：`FeedbackFragment` 与 `FeedbackHistoryFragment` 在 `onCreate` 用 `registerForActivityResult` 拉起 `LoginActivity`，登录成功后继续原意图，取消则 `finish`。新版 `FeedbackFragment` 上报 `/api/feedback/v3`，提交前再次复查 `AccountSessionStore.loggedIn`，401 提示重新登录并保留草稿。
 - 表单由后端配置驱动（`GET /api/config/feedback-form`，内存缓存 + 默认值兜底见 `feedback/FeedbackFormRepository.kt`）。经典和焕新模式共用 `include_feedback_type_picker.xml`，在右侧通过 `PmAnchoredSelect` 选择反馈类型，下方显示选中类型的 `hint`。描述字数上限、图片数量与单张大小按配置动态生效。表单包含反馈类型、描述、图片、四行备注和可选的「附带日志」。提交返回 400 时强制刷新一次配置再提示重试。
-- `FeedbackActivity` 在提交前批量处理所有已选图片，最长边限制为 1920 像素，WebP 输出不超过 1MiB 与服务端配置的较小值。按实际输出大小校验单张上限，整批通过后申请凭证并上传。转换失败使用统一提示，保留草稿和已选图片。
+- `FeedbackFragment` 在提交前批量处理所有已选图片，最长边限制为 1920 像素，WebP 输出不超过 1MiB 与服务端配置的较小值。按实际输出大小校验单张上限，整批通过后申请凭证并上传。转换失败使用统一提示，保留草稿和已选图片。
 - 记录页 `FeedbackHistoryRepository` 仅使用账号 JWT（`GET /api/feedback`、`GET /api/feedback/:id`），遇到 401 刷新账号 Token 重试一次；仅实际打开已回复未读记录详情才提交 `POST /api/feedback/replies/mark-read { ids: [id] }`；独立进程协程合流，成功逐条更新，失败可重开重试，marked=0 查询详情对账。状态三态为 `pending`（未处理）/ `replied`（已回复）/ `processed`（已关闭），详情展示回复文字、回复图片、备注与回复时间。
 - 未读来源：启动聚合 `unreadFeedbackReplies { total, limit, items }` 只对当前登录账号下发，`FeedbackUnreadStore` 是唯一状态源（`StateFlow<Int>`）。`FeedbackReplyCoordinator` 在专属消息流程之后、公告之前汇总弹一次（进程内只出示一次，热刷新不重复；展示、关闭、查看列表均不标读），点「查看」仅跳记录页；抽屉 `drawerFeedbackButton` 与动态菜单 `app_action=feedback` 项共用该状态渲染红点，未登录不显示。
 
@@ -195,7 +201,7 @@
 
 ## 设置中心焕新（2026-12-07）
 
-- SettingsActivity、SubSettingsActivity 与缓存/同步/导入导出/歌词颜色/状态栏歌词等设置页面统一加载独立 *_refreshed.xml（经典布局已移除），原业务配置、入口、权限检查、数据与播放行为保持不变。设置首页焕新为共享页内搜索、账号信息、无独立底色的全宽分组，顶栏按「我的」三层磨砂叠加与滚动策略；二级页共享 SubSettingsItem 与 SubSettingsAdapter，SettingsSectionGrouping 统一展示功能分组，未知设置项原样保留。复杂页使用现有通栏控件、灰底说明及与首页统一的三层磨砂顶栏。
+- SettingsActivity、SubSettingsFragment 与缓存/同步/导入导出/歌词颜色/状态栏歌词等设置页面统一加载独立 *_refreshed.xml（经典布局已移除），原业务配置、入口、权限检查、数据与播放行为保持不变。设置首页焕新为共享页内搜索、账号信息、无独立底色的全宽分组，顶栏按「我的」三层磨砂叠加与滚动策略；二级页共享 SubSettingsItem 与 SubSettingsAdapter，SettingsSectionGrouping 统一展示功能分组，未知设置项原样保留。复杂页使用现有通栏控件、灰底说明及与首页统一的三层磨砂顶栏。
 - 设置搜索仅本地，SettingsSearchIndex 维护真实标题、稳定 item ID、路径及深层 View ID；新增或删除设置项时同步索引和可见性条件。音源质量/下载能力及 Debug 专属入口分别过滤。搜索只导航和高亮，不触发开关、清理或其他副作用。
 - SettingsHeaderController 复用 PmTopAmbientBackdropView、PmFeatheredGlassView 和现有 Insets 扩展，支持实时外观设置；SettingsBandController 复用同一 SettingsHeaderController；SettingsTargetPulse 采用 overlay 高亮避免覆盖控件背景。状态栏歌词采用原生经典/焕新布局与共享控件，不再使用 H5 或 JSBridge。
 - 焕新设置所有层使用 pm_glass_fallback_surface，与氛围渐变终点一致；首次布局前预留顶栏空间，RecyclerView 短列表保持透明顶栏，实际滚动以首条装饰边界为准。
@@ -205,9 +211,9 @@
 ## PM 设置中心 V2（2026-12-08）
 
 - 一级入口顺序：个人账号、播放设置、音效设置、状态栏歌词、下载设置、外观设置、播放器设置、数据管理、存储与缓存、日志与诊断、实验室（NFC 音乐贴纸）、问题反馈、公告、检查更新、分享应用、关于我们；开发者调试仅 Debug，设备 ID 固定底部。经典与焕新首页共同消费 SettingsRegistry，搜索由 SettingsSearchIndex 与 SettingsNavigator 负责，保留稳定 item ID 及 View ID。
-- 个人资料与账号安全同页分组；播放失败处理保留原业务逻辑；主题归入外观设置，动态背景、封面联动及迷你播放器归入 PlayerSettingsActivity。非气泡水模式不展示色调和高级参数，不清空保存值。
-- 音效首页保留总开关、预设、运行状态、A/B；基础调音和 PEQ、音色增强、空间音效、环境混响、输出与保护分别由 AudioEffectModuleActivity 展示，共享 AudioEffectsManager，不重建音频链。普通歌词设置仅保留播放器快捷 Sheet 与 LyricSettingsContentBinder。状态栏歌词使用 StatusBarLyricControls、StatusBarLyricPrefs 与 ColorPickerBottomSheet，保持位置、宽度、五档字号、十套配色、权限及悬浮预览契约，新增独立样式、参数、换行动画与帧率设置；默认样式显示原双色区，其他样式通过参数 Sheet 配色，重置不关闭总开关。
-- 数据管理保留收藏同步入口、备份与概览；CacheManagementActivity 提升一级；DiagnosticsSettingsActivity 独立承载日志中心、故障上报与诊断导出。关于我们不再重复提供检查更新。
+- 个人资料与账号安全同页分组；播放失败处理保留原业务逻辑；主题归入外观设置，动态背景、封面联动及迷你播放器归入 PlayerSettingsFragment。非气泡水模式不展示色调和高级参数，不清空保存值。
+- 音效首页保留总开关、预设、运行状态、A/B；基础调音和 PEQ、音色增强、空间音效、环境混响、输出与保护分别由 AudioEffectModuleFragment 展示，共享 AudioEffectsManager，不重建音频链。普通歌词设置仅保留播放器快捷 Sheet 与 LyricSettingsContentBinder。状态栏歌词使用 StatusBarLyricControls、StatusBarLyricPrefs 与 ColorPickerBottomSheet，保持位置、宽度、五档字号、十套配色、权限及悬浮预览契约，新增独立样式、参数、换行动画与帧率设置；默认样式显示原双色区，其他样式通过参数 Sheet 配色，重置不关闭总开关。
+- 数据管理保留收藏同步入口、备份与概览；CacheManagementFragment 提升一级；DiagnosticsSettingsFragment 独立承载日志中心、故障上报与诊断导出。关于我们不再重复提供检查更新。
 - 原配置 Key、数据库、服务端协议不变。设置搜索支持模块导航、原生控件及背景/气泡水 Sheet 定位；设备及 DSP 播放连续性仍需真机验收。
 
 ## 权限管理与顶部通知卡片 V1（2026-12-10）

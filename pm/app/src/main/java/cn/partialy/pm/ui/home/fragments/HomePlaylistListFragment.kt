@@ -15,7 +15,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
-import cn.partialy.pm.activity.FeedbackActivity
+import cn.partialy.pm.activity.FeedbackFragment
 import cn.partialy.pm.activity.PlaylistDetailActivity
 import cn.partialy.pm.activity.SearchActivity
 import cn.partialy.pm.activity.base.BaseActivity
@@ -185,7 +185,7 @@ class HomePlaylistListFragment : Fragment(), PmSecondaryPageFragment {
         binding.errorView.setActions(
             onRetry = { viewModel.refresh() },
             secondaryLabel = R.string.drawer_feedback,
-            onSecondary = { FeedbackActivity.start(requireActivity()) },
+            onSecondary = { FeedbackFragment.start(requireActivity()) },
         )
     }
 
