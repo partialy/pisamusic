@@ -652,6 +652,10 @@ class ConfigManager @Inject constructor(
             }
         }
         check(discoveryAccepted && generationAccepted) { "启动状态已更新，拒绝应用过期配置" }
+        val loggedIn = appContext?.let { cn.partialy.pm.network.auth.AccountSessionStore.read(it).loggedIn } == true
+        if (loggedIn && bootstrapData.userPermissions?.modules?.get("kl_auto") == false) {
+            appContext?.let { cn.partialy.pm.conceptvip.ConceptVipService.purgeAutoData(it) }
+        }
     }
 
     private fun BootstrapConfigData.toRuntimeBootstrapState(): RuntimeBootstrapState {

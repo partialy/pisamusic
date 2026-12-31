@@ -337,7 +337,13 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
             )
             tabRec.setOnClickListener { selectTab(TAB_RECOMMEND, true) }
             tabRank.setOnClickListener { selectTab(TAB_RANKING, true) }
-            tabCloud.setOnClickListener { selectTab(TAB_CLOUD, true) }
+            val cloudAllowed = cn.partialy.pm.network.config.MusicSourceRuntime.isModuleEnabled("cloud_music")
+            tabCloud.isVisible = cloudAllowed
+            tabCloud.setOnClickListener {
+                if (cn.partialy.pm.network.config.MusicSourceRuntime.guardModule(requireActivity(), "cloud_music")) {
+                    selectTab(TAB_CLOUD, true)
+                }
+            }
             tabSquare.setOnClickListener { selectTab(TAB_SQUARE, true) }
         }
 
