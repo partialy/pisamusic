@@ -17,7 +17,6 @@
     <color name="home_mini_player_bg">#1E2126</color>
     <color name="home_mini_player_title">#F4F6FA</color>
     <color name="home_mini_player_subtitle">#A0A8B4</color>
-    <color name="bottom_chrome_frosted_tint">#E61E2126</color>
     <color name="tablet_top_tab_backdrop_tint">#CC181C24</color>
     <color name="home_tab_selected">#FFFFFF</color>
     <color name="home_tab_unselected">#8B919B</color>
@@ -272,8 +271,8 @@
     <color name="lyric_match_lyric_line_text">#FFE5E9F0</color>
     <color name="lyric_match_dot_inactive">#4DA0A8B4</color>
 
-    <!-- PM 范式一通用顶栏清透磨砂底色（对齐 UI_DESIGN_SPEC.md §3.1） -->
-    <color name="pm_glass_surface">#BF111318</color>
+    <!-- PM 顶栏与底栏共用的磨砂底色（见 UI_DESIGN_SPEC.md §3.1） -->
+    <color name="pm_glass_surface">#E61E2126</color>
     <color name="pm_glass_fallback_surface">#111318</color>
     <color name="floating_nav_glass_surface">#BF1A1F2A</color>
     <color name="floating_nav_solid_surface">#F5181C26</color>

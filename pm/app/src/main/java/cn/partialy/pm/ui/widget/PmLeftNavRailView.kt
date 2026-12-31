@@ -497,7 +497,7 @@ class PmLeftNavRailView @JvmOverloads constructor(
         val dropletActive = liquidActive || frostedLensActive
         val night = isNightTheme()
         val glassTint = ContextCompat.getColor(context, R.color.floating_nav_glass_surface)
-        val frostedTint = if (frostedLensActive) ContextCompat.getColor(context, R.color.bottom_chrome_frosted_tint) else null
+        val frostedTint = if (frostedLensActive) ContextCompat.getColor(context, R.color.pm_glass_surface) else null
         val solidBg = ContextCompat.getColor(context, R.color.floating_nav_solid_surface)
         val fallbackBg = ContextCompat.getColor(context, R.color.pm_glass_fallback_surface)
 

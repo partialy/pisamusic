@@ -651,7 +651,7 @@ class HomeMiniPlayerBinder internal constructor(
                     Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU))
         val useWater = mode.isWaterEnabled
         glass.frostedLensTintOverride = if (useFollowFrosted) {
-            ContextCompat.getColor(activity, R.color.bottom_chrome_frosted_tint)
+            ContextCompat.getColor(activity, R.color.pm_glass_surface)
         } else {
             null
         }
