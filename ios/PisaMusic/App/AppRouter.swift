@@ -52,7 +52,7 @@ enum AccountCard: Hashable, Identifiable {
 final class AppRouter {
     var selectedTab: AppTab = .home {
         didSet {
-            if selectedTab != oldValue { collectionDrawerRoute = nil }
+            if selectedTab != oldValue { closeDetailDrawer() }
             if selectedTab != .search && selectedTab != selectedPrimaryTab {
                 selectedPrimaryTab = selectedTab
             }
@@ -68,8 +68,9 @@ final class AppRouter {
     var accountCard: AccountCard?
     private(set) var settingsPresented = false
     var settingsPath: [AppRoute] = []
-    private(set) var collectionDrawerRoute: AppRoute?
-    private var collectionDrawerEnabled = false
+    private(set) var detailDrawerRoute: AppRoute?
+    var detailDrawerPath: [AppRoute] = []
+    private var detailDrawerEnabled = false
 
     private var selectedPath: [AppRoute] {
         get {
@@ -108,24 +109,33 @@ final class AppRouter {
         settingsPath.removeAll()
     }
 
-    func presentsCollectionDrawer(_ route: AppRoute) -> Bool {
-        collectionDrawerEnabled && route.usesCollectionDrawer && !settingsPresented
+    func presentsDetailDrawer(_ route: AppRoute) -> Bool {
+        detailDrawerEnabled && route.usesDetailDrawer && !settingsPresented
     }
 
-    func closeCollectionDrawer() {
-        collectionDrawerRoute = nil
+    func closeDetailDrawer() {
+        // 退场期间保留子栈，避免原生 pop 与面板滑出同时发生。
+        detailDrawerRoute = nil
     }
 
-    /// 窗口尺寸改变时在抽屉与导航栈之间交接当前详情。
-    func configureCollectionDrawer(enabled: Bool) {
-        guard collectionDrawerEnabled != enabled else { return }
-        collectionDrawerEnabled = enabled
-        if enabled, let route = activeRoute, route.usesCollectionDrawer {
-            selectedPath.removeLast()
-            collectionDrawerRoute = route
-        } else if !enabled, let route = collectionDrawerRoute {
-            collectionDrawerRoute = nil
-            if selectedPath.last != route { selectedPath.append(route) }
+    func clearClosedDetailDrawerPath() {
+        if detailDrawerRoute == nil { detailDrawerPath.removeAll() }
+    }
+
+    /// 宽窄窗口切换时完整交接连续的详情栈，保留返回顺序。
+    func configureDetailDrawer(enabled: Bool) {
+        guard detailDrawerEnabled != enabled else { return }
+        detailDrawerEnabled = enabled
+        if enabled {
+            let routes = Array(selectedPath.reversed().prefix(while: { $0.usesDetailDrawer }).reversed())
+            guard let first = routes.first else { return }
+            selectedPath.removeLast(routes.count)
+            detailDrawerPath = Array(routes.dropFirst())
+            detailDrawerRoute = first
+        } else if let first = detailDrawerRoute {
+            let routes = [first] + detailDrawerPath
+            closeDetailDrawer()
+            selectedPath.append(contentsOf: routes)
         }
     }
 
@@ -156,12 +166,19 @@ final class AppRouter {
             return
         }
 
-        if presentsCollectionDrawer(route) {
-            collectionDrawerRoute = route
+        if presentsDetailDrawer(route) {
+            if let root = detailDrawerRoute {
+                if (detailDrawerPath.last ?? root) != route {
+                    detailDrawerPath.append(route)
+                }
+            } else {
+                detailDrawerPath.removeAll()
+                detailDrawerRoute = route
+            }
             return
         }
 
-        collectionDrawerRoute = nil
+        closeDetailDrawer()
         if selectedPath.last != route { selectedPath.append(route) }
     }
 }

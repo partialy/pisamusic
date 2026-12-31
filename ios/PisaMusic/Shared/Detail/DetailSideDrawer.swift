@@ -1,38 +1,35 @@
 import SwiftUI
 import UIKit
 
-/// 详情面板只处理展示与收起，目录、歌曲和播放操作复用 MusicCollectionView。
-struct CollectionSideDrawer: View {
-    let route: AppRoute
-    let catalog: any MusicCatalogRepository
+/// 通用详情抽屉只处理布局、跟手滑动及收起。
+struct DetailSideDrawer<Content: View>: View {
     let width: CGFloat
     let onClose: () -> Void
+    @ViewBuilder var content: () -> Content
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dragOffset: CGFloat = 0
     @State private var isClosing = false
 
     var body: some View {
-        NavigationStack {
-            MusicCollectionDestination(route: route, catalog: catalog, onClose: close)
-        }
-        .environment(\.horizontalSizeClass, .compact)
-        .environment(\.dockScrollMargin, 0)
-        .frame(width: width)
-        .frame(maxHeight: .infinity)
-        .background {
-            PisaTheme.canvas.ignoresSafeArea(.container, edges: .vertical)
-        }
-        .shadow(color: .black.opacity(0.20), radius: 18, x: -5)
-        .offset(x: dragOffset)
-        .gesture(CollectionDrawerPan(
-            onChanged: { dragOffset = min(width, max(0, $0)) },
-            onEnded: finishDrag,
-            onCancelled: resetDrag
-        ))
-        .accessibilityIdentifier("collection.drawer")
-        .accessibilityAddTraits(.isModal)
-        .accessibilityAction(.escape, close)
+        content()
+            .environment(\.horizontalSizeClass, .compact)
+            .environment(\.dockScrollMargin, 0)
+            .frame(width: width)
+            .frame(maxHeight: .infinity)
+            .background {
+                PisaTheme.canvas.ignoresSafeArea(.container, edges: .vertical)
+            }
+            .shadow(color: .black.opacity(0.20), radius: 18, x: -5)
+            .offset(x: dragOffset)
+            .gesture(DetailDrawerPan(
+                onChanged: { dragOffset = min(width, max(0, $0)) },
+                onEnded: finishDrag,
+                onCancelled: resetDrag
+            ))
+            .accessibilityIdentifier("detail.drawer")
+            .accessibilityAddTraits(.isModal)
+            .accessibilityAction(.escape, close)
     }
 
     private func finishDrag(distance: CGFloat, velocity: CGFloat) {
@@ -59,7 +56,7 @@ struct CollectionSideDrawer: View {
 }
 
 /// 只在向右横拖时识别，成功识别后取消按钮触摸，纵向滚动继续由列表处理。
-private struct CollectionDrawerPan: UIGestureRecognizerRepresentable {
+private struct DetailDrawerPan: UIGestureRecognizerRepresentable {
     let onChanged: (CGFloat) -> Void
     let onEnded: (CGFloat, CGFloat) -> Void
     let onCancelled: () -> Void

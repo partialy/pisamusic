@@ -17,7 +17,7 @@ struct AppNavigationPresentationHost: View {
     var body: some View {
         GeometryReader { geometry in
             let drawerEnabled = !compact && geometry.size.width >= 680 && !dynamicTypeSize.isAccessibilitySize
-            let hasOverlay = router.collectionDrawerRoute != nil || router.settingsPresented
+            let hasOverlay = router.detailDrawerRoute != nil || router.settingsPresented
 
             AppTabNavigation(catalog: catalog, compact: compact, tabSearch: tabSearch)
                 .allowsHitTesting(!hasOverlay)
@@ -30,7 +30,7 @@ struct AppNavigationPresentationHost: View {
                     var transaction = Transaction(animation: nil)
                     transaction.disablesAnimations = true
                     withTransaction(transaction) {
-                        router.configureCollectionDrawer(enabled: enabled)
+                        router.configureDetailDrawer(enabled: enabled)
                     }
                 }
         }
@@ -40,22 +40,23 @@ struct AppNavigationPresentationHost: View {
         @Bindable var router = router
 
         return ZStack(alignment: .trailing) {
-            if router.collectionDrawerRoute != nil {
+            if router.detailDrawerRoute != nil {
                 Color.black.opacity(0.24)
                     .ignoresSafeArea(.container)
-                    .onTapGesture(perform: router.closeCollectionDrawer)
+                    .onTapGesture(perform: router.closeDetailDrawer)
                     .accessibilityHidden(true)
                     .transition(.opacity)
                     .zIndex(1)
             }
 
-            if let route = router.collectionDrawerRoute {
-                CollectionSideDrawer(
-                    route: route, catalog: catalog,
-                    width: min(430, width),
-                    onClose: router.closeCollectionDrawer
-                )
+            if let route = router.detailDrawerRoute {
+                DetailSideDrawer(width: min(430, width), onClose: router.closeDetailDrawer) {
+                    TabNavigationStack(path: $router.detailDrawerPath, catalog: catalog, tracksRootViewport: false) {
+                        AppRouteDestination(route: route, catalog: catalog, onClose: router.closeDetailDrawer)
+                    }
+                }
                 .id(route)
+                .onDisappear(perform: router.clearClosedDetailDrawerPath)
                 .allowsHitTesting(!router.settingsPresented)
                 .accessibilityHidden(router.settingsPresented)
                 .transition(reduceMotion ? .opacity : .move(edge: .trailing))
@@ -63,7 +64,7 @@ struct AppNavigationPresentationHost: View {
             }
 
             if router.settingsPresented {
-                TabNavigationStack(path: $router.settingsPath, catalog: catalog) {
+                TabNavigationStack(path: $router.settingsPath, catalog: catalog, tracksRootViewport: false) {
                     SettingsView(library: catalog.library, onExit: router.closeSettings)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -76,7 +77,7 @@ struct AppNavigationPresentationHost: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
-        .animation(presentationAnimation, value: router.collectionDrawerRoute)
+        .animation(presentationAnimation, value: router.detailDrawerRoute)
         .animation(presentationAnimation, value: router.settingsPresented)
     }
 }

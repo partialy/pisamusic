@@ -7,6 +7,7 @@ struct DailyRecommendationCard: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.scenePhase) private var scenePhase
     @Environment(PlayerPresentationCoordinator.self) private var playerPresentation
+    @Environment(AppRouter.self) private var router: AppRouter?
     @State private var date = Date()
     @State private var isVisible = false
     @State private var isInViewport = true
@@ -17,7 +18,7 @@ struct DailyRecommendationCard: View {
     }
 
     var body: some View {
-        NavigationLink(value: AppRoute.dailyRecommendation) {
+        AppRouteLink(route: AppRoute.dailyRecommendation) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 9) {
                     VStack(spacing: 1) {
@@ -62,7 +63,7 @@ struct DailyRecommendationCard: View {
                 DailyLottieArtwork(
                     asset: theme.asset,
                     resourceName: theme.asset + (colorScheme == .dark ? "Dark" : "Light"),
-                    isPlaying: isVisible && isInViewport && scenePhase == .active && !playerPresentation.isActive
+                    isPlaying: isVisible && isInViewport && scenePhase == .active && !playerPresentation.isActive && router?.detailDrawerRoute == nil && router?.settingsPresented != true
                 )
                 .opacity(dynamicTypeSize.isAccessibilitySize ? 0.45 : 1)
             }

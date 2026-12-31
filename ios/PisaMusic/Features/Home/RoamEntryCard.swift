@@ -5,7 +5,7 @@ struct RoamEntryCard: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        NavigationLink(value: AppRoute.roaming) {
+        AppRouteLink(route: AppRoute.roaming) {
             HStack {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("随听空间")

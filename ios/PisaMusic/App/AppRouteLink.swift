@@ -8,10 +8,10 @@ struct AppRouteLink<Label: View>: View {
     @Environment(AppRouter.self) private var router: AppRouter?
 
     var body: some View {
-        if let router, router.presentsCollectionDrawer(route) {
-            Button { router.open(route) } label: { label() }
+        if let router, router.presentsDetailDrawer(route) {
+            Button { router.open(route) } label: { label().contentShape(Rectangle()) }
         } else {
-            NavigationLink(value: route, label: label)
+            NavigationLink(value: route) { label().contentShape(Rectangle()) }
         }
     }
 }

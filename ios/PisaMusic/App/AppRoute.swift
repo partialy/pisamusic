@@ -99,13 +99,11 @@ enum AppRoute: Hashable {
         }
     }
 
-    var usesCollectionDrawer: Bool {
+    /// 账号、设置与专用搜索入口保留各自的展示方式。
+    var usesDetailDrawer: Bool {
         switch self {
-        case .collection(let summary):
-            if case .playlist = summary.reference { return true }
-            return false
-        case .favorites, .thirdPartyFavorites, .radarPlaylist: return true
-        default: return false
+        case .search, .settings, .account, .login, .accountFeature: false
+        default: true
         }
     }
 }
