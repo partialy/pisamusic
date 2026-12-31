@@ -145,9 +145,14 @@ class SongCommentRepository @Inject internal constructor(
         if (session != null || !MusicSourceRuntime.can(source, MusicCapability.PLAY) ||
             (source == SongType.WY && sort == CommentSort.RECOMMEND)) return loader().also { configManager.requireMusicApiRouteCurrent(ticket) }
         val namespace = "${configManager.isLocalMode()}|${decision.cacheNamespace}"
+        val cacheVersion = when {
+            source == SongType.QQ -> 7
+            source == SongType.WY && parent == null -> 6
+            else -> 5
+        }
         val cached = requestCache.load<CommentPage>(
             if (parent == null) PublicCacheOperation.COMMENTS else PublicCacheOperation.COMMENT_REPLIES,
-            namespace, listOf(id, sort.name, page, cursor, parent?.id, parent?.specialId, if (source == SongType.QQ) 7 else 5, epoch),
+            namespace, listOf(id, sort.name, page, cursor, parent?.id, parent?.specialId, cacheVersion, epoch),
             { result -> result.items.isNotEmpty() && result.items.all { item ->
                 item.audioUrl.isNullOrBlank() && item.images.isNullOrEmpty() && !item.avatar.contains('?')
             } },
@@ -188,17 +193,32 @@ class SongCommentRepository @Inject internal constructor(
         val response = native.wyComments(id, sort.upstream, page, PAGE_SIZE, cursor, cookie, parent?.id)
         check(response.string("code") == "200")
         val data = checkNotNull(response.obj("data"))
-        val items = data.objects("comments").mapNotNull { mapKgWyComment(it, false, parent == null, ownerId, cookie.isNotBlank()) }
-        val nextCursor = data.string(if (parent == null) "cursor" else "time").takeIf(::isValidId)
-        val needsCursor = parent != null || sort == CommentSort.LATEST
-        return CommentPage(
-            items, data.number("totalCount"),
-            items.isNotEmpty() && data.string("hasMore") == "true" && (!needsCursor || nextCursor != null && nextCursor != cursor),
-            nextCursor.takeIf { needsCursor },
-        )
+        return mapWyCommentPage(data, sort, cursor, isReply = parent != null, ownerId = ownerId, authenticated = cookie.isNotBlank())
     }
 
     private companion object { const val PAGE_SIZE = 20 }
+}
+
+internal fun mapWyCommentPage(
+    data: JsonObject,
+    sort: CommentSort,
+    cursor: String?,
+    isReply: Boolean,
+    ownerId: String? = null,
+    authenticated: Boolean = false,
+): CommentPage {
+    val comments = data.objects("comments")
+    val items = comments.mapNotNull { mapKgWyComment(it, false, !isReply, ownerId, authenticated) }
+    val nextCursor = when {
+        isReply -> data.string("time").takeIf(::isValidId)
+        sort == CommentSort.LATEST -> data.string("cursor").takeIf(::isValidId)
+            ?: comments.lastOrNull()?.string("time")?.takeIf(::isValidId)
+        else -> null
+    }
+    val needsCursor = isReply || sort == CommentSort.LATEST
+    val hasMore = items.isNotEmpty() && data.bool("hasMore") == true &&
+        (!needsCursor || nextCursor != null && nextCursor != cursor)
+    return CommentPage(items, data.number("totalCount"), hasMore, nextCursor)
 }
 
 private val commentNumericId = Regex("[1-9][0-9]{0,18}")

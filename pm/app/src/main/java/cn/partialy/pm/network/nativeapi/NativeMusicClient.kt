@@ -889,17 +889,7 @@ class NativeMusicClient @Inject internal constructor(
             val effectiveCookie = map.entries.joinToString("; ") { "${it.key}=${it.value}" }
             wy(
                 "/api/v2/resource/comments",
-                mapOf(
-                    "threadId" to "R_SO_4_$songId",
-                    "pageNo" to page,
-                    "pageSize" to pageSize,
-                    "sortType" to when (sortUpstream) {
-                        1 -> 99
-                        2 -> 2
-                        else -> 3
-                    },
-                    "cursor" to cursor.orEmpty(),
-                ),
+                wyCommentListParams(songId, sortUpstream, page, pageSize, cursor),
                 cookie = effectiveCookie, privateRead = cookie.isNotBlank(),
             )
         } else {
@@ -987,4 +977,19 @@ class NativeMusicClient @Inject internal constructor(
             else -> error("不支持的网易云盘操作")
         }
     }
+}
+
+internal fun wyCommentListParams(
+    songId: String, sortUpstream: Int, page: Int, pageSize: Int, cursor: String?,
+): Map<String, Any> {
+    val offset = (page - 1L) * pageSize
+    val (sortType, requestCursor) = when (sortUpstream) {
+        1 -> 99 to offset
+        2 -> 2 to "normalHot#$offset"
+        else -> 3 to (cursor ?: "0")
+    }
+    return mapOf(
+        "threadId" to "R_SO_4_$songId", "pageNo" to page, "pageSize" to pageSize,
+        "sortType" to sortType, "cursor" to requestCursor,
+    )
 }

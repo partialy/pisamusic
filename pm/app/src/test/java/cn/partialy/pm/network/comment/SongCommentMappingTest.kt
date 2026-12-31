@@ -1,5 +1,6 @@
 package cn.partialy.pm.network.comment
 
+import cn.partialy.pm.network.nativeapi.wyCommentListParams
 import cn.partialy.pm.ui.comment.CommentTextFormatter
 import com.google.gson.JsonParser
 import org.junit.Assert.assertEquals
@@ -9,6 +10,37 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SongCommentMappingTest {
+    @Test fun wyRootCommentsUseDifferentCursorsForEachSort() {
+        val recommended = wyCommentListParams("100", CommentSort.RECOMMEND.upstream, 2, 20, null)
+        assertEquals(99, recommended.getValue("sortType"))
+        assertEquals(20L, recommended.getValue("cursor"))
+
+        val hot = wyCommentListParams("100", CommentSort.HOT.upstream, 3, 20, null)
+        assertEquals(2, hot.getValue("sortType"))
+        assertEquals("normalHot#40", hot.getValue("cursor"))
+
+        val latest = wyCommentListParams("100", CommentSort.LATEST.upstream, 2, 20, "1704087653000")
+        assertEquals(3, latest.getValue("sortType"))
+        assertEquals("1704087653000", latest.getValue("cursor"))
+        assertEquals("0", wyCommentListParams("100", CommentSort.LATEST.upstream, 1, 20, null).getValue("cursor"))
+    }
+
+    @Test fun wyLatestFallsBackToLastCommentTimeAndStopsOnRepeatedCursor() {
+        val data = JsonParser.parseString("""{"hasMore":true,"totalCount":40,"comments":[
+            {"commentId":101,"time":1704087654000},{"commentId":102,"time":1704087653000}
+        ]}""").asJsonObject
+        val page = mapWyCommentPage(data, CommentSort.LATEST, null, isReply = false)
+        assertTrue(page.hasMore)
+        assertEquals("1704087653000", page.cursor)
+        assertFalse(mapWyCommentPage(data, CommentSort.LATEST, page.cursor, isReply = false).hasMore)
+
+        data.addProperty("cursor", "1704087652000")
+        assertEquals("1704087652000", mapWyCommentPage(data, CommentSort.LATEST, page.cursor, isReply = false).cursor)
+        val hot = mapWyCommentPage(data, CommentSort.HOT, null, isReply = false)
+        assertTrue(hot.hasMore)
+        assertNull(hot.cursor)
+    }
+
     @Test fun replyRankingIncludesLaterPagesAndKeepsTiesInLoadingOrder() {
         val first = comment("""{"commentId":100,"likedCount":8}""", kg = false)
         val second = comment("""{"commentId":101,"likedCount":2}""", kg = false)
