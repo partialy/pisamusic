@@ -5,43 +5,16 @@ struct ThirdPartyAccountsView: View {
     let isCard: Bool
     @Environment(ThirdPartyAccountStore.self) private var store
     @Environment(\.dismiss) private var dismiss
-    @State private var action: PendingAction?
-    @State private var notice: String?
+    @State private var loginRequest: ThirdPartyLoginRequest?
+    @State private var dialog: PisaDialog?
+    @State private var notice: PisaMessage?
     @State private var importPresented = false
-
-    private enum PendingAction: Identifiable {
-        case signIn(ThirdPartyProvider)
-        case clear(ThirdPartyProvider?)
-
-        var id: String {
-            switch self {
-            case .signIn(let provider): "login-\(provider.rawValue)"
-            case .clear(let provider): "clear-\(provider?.rawValue ?? "all")"
-            }
-        }
-
-        var title: String {
-            switch self {
-            case .signIn(let provider): "\(provider.title)登录"
-            case .clear: "清除登录"
-            }
-        }
-
-        var message: String {
-            switch self {
-            case .signIn(let provider): "模拟登录\(provider.title)，无需真实账号或凭据。"
-            case .clear(let provider):
-                if let provider { "确定清除\(provider.title)的模拟登录信息？" }
-                else { "确定清除全部第三方模拟登录信息？" }
-            }
-        }
-    }
 
     var body: some View {
         @Bindable var store = store
 
         VStack(spacing: 0) {
-            AccountFeatureHeader(title: "三方账号管理", isCard: isCard, onBack: dismiss.callAsFunction) {
+            PisaModalHeader(title: "三方账号管理", showsClose: isCard, titleIdentifier: "accountFeature.title", backIdentifier: "accountFeature.back", onBack: dismiss.callAsFunction) {
                 Menu {
                     Button {
                         refresh()
@@ -50,7 +23,7 @@ struct ThirdPartyAccountsView: View {
                     }
                     .disabled(store.accounts.isEmpty)
                     Button(role: .destructive) {
-                        action = .clear(nil)
+                        confirmClear()
                     } label: {
                         Label("全部清除", systemImage: "trash")
                     }
@@ -85,13 +58,6 @@ struct ThirdPartyAccountsView: View {
                     .padding(14)
                     .background(PisaTheme.mutedSurface.opacity(0.8), in: RoundedRectangle(cornerRadius: 16))
 
-                    if let notice {
-                        Text(notice)
-                            .font(.footnote)
-                            .foregroundStyle(PisaTheme.brand)
-                            .accessibilityIdentifier("thirdParty.notice")
-                    }
-
                     VStack(spacing: 0) {
                         ForEach(ThirdPartyProvider.allCases) { provider in
                             accountRow(provider)
@@ -113,18 +79,9 @@ struct ThirdPartyAccountsView: View {
             }
             .scrollBounceBehavior(.basedOnSize)
 
-            Button {
+            PisaActionButton(title: "导入歌单", symbol: "square.and.arrow.down") {
                 importPresented = true
-            } label: {
-                HStack(spacing: 8) {
-                    PisaIcon("square.and.arrow.down", size: 23)
-                    Text("导入歌单").font(.headline)
-                }
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .background(store.importProviders.isEmpty ? PisaTheme.tertiary : PisaTheme.brand, in: Capsule())
             }
-            .buttonStyle(.plain)
             .disabled(store.importProviders.isEmpty)
             .accessibilityIdentifier("thirdParty.import")
             .frame(maxWidth: 520)
@@ -133,28 +90,21 @@ struct ThirdPartyAccountsView: View {
         }
         .foregroundStyle(PisaTheme.text)
         .background(PisaTheme.canvas.ignoresSafeArea())
-        .alert(item: $action) { pending in
-            switch pending {
-            case .signIn(let provider):
-                Alert(title: Text(pending.title), message: Text(pending.message),
-                      primaryButton: .default(Text("模拟登录")) {
-                    store.signIn(provider)
-                    notice = "\(provider.title)模拟登录成功"
-                }, secondaryButton: .cancel(Text("取消")))
-            case .clear(let provider):
-                Alert(title: Text(pending.title), message: Text(pending.message),
-                      primaryButton: .destructive(Text("确认清除")) {
-                    store.clear(provider)
-                    notice = "已清除\(provider?.title ?? "全部三方账号")模拟登录"
-                }, secondaryButton: .cancel(Text("取消")))
+        .pisaDialog($dialog)
+        .pisaToast($notice, identifier: "thirdParty.notice")
+        .sheet(item: $loginRequest) { request in
+            PisaModal(size: .compact, phoneDetents: [.height(520), .large]) {
+                ThirdPartyLoginView(request: request) {
+                    notice = .init("\(request.provider.title)模拟登录成功", tone: .success)
+                }
             }
         }
         .sheet(isPresented: $importPresented) {
-            ThirdPartyPlaylistImportView(library: library) { count in
-                notice = "已模拟导入 \(count) 个歌单"
+            PisaModal {
+                ThirdPartyPlaylistImportView(library: library) { count in
+                    notice = .init("已模拟导入 \(count) 个歌单", tone: .success)
+                }
             }
-            .presentationSizing(.form)
-            .presentationCornerRadius(26)
         }
     }
 
@@ -165,30 +115,35 @@ struct ThirdPartyAccountsView: View {
     @ViewBuilder
     private func accountRow(_ provider: ThirdPartyProvider) -> some View {
         if let account = store.accounts[provider] {
-            Menu {
-                Button {
-                    refresh(provider)
-                } label: { Label("刷新", systemImage: "arrow.clockwise") }
-                Button {
-                    action = .signIn(provider)
-                } label: { Label("重新登录", systemImage: "person.crop.circle") }
-                if provider == .kl {
-                    Button("从 KLAUTO 导入") {
-                        store.signIn(provider)
-                        notice = "已模拟从 KLAUTO 导入账号"
+            if account.validity == .expired {
+                HStack(spacing: 0) {
+                    Button { openLogin(provider) } label: {
+                        ThirdPartyAccountRow(provider: provider, account: account, showsMore: false)
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("thirdParty.account.\(provider.rawValue)")
+
+                    Menu {
+                        accountActions(provider)
+                    } label: {
+                        PisaIcon("ellipsis", size: 23)
+                            .foregroundStyle(PisaTheme.secondary)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("更多账号操作")
+                    .accessibilityIdentifier("thirdParty.account.more.\(provider.rawValue)")
                 }
-                Button(role: .destructive) {
-                    action = .clear(provider)
-                } label: { Label("清除", systemImage: "trash") }
-            } label: {
-                ThirdPartyAccountRow(provider: provider, account: account)
+            } else {
+                Menu {
+                    accountActions(provider)
+                } label: {
+                    ThirdPartyAccountRow(provider: provider, account: account)
+                }
+                .accessibilityIdentifier("thirdParty.account.\(provider.rawValue)")
             }
-            .accessibilityIdentifier("thirdParty.account.\(provider.rawValue)")
         } else {
-            Button {
-                action = .signIn(provider)
-            } label: {
+            Button { openLogin(provider) } label: {
                 ThirdPartyAccountRow(provider: provider, account: nil)
             }
             .buttonStyle(.plain)
@@ -196,12 +151,41 @@ struct ThirdPartyAccountsView: View {
         }
     }
 
+    @ViewBuilder
+    private func accountActions(_ provider: ThirdPartyProvider) -> some View {
+        Button { refresh(provider) } label: { Label("刷新", systemImage: "arrow.clockwise") }
+        Button { openLogin(provider) } label: { Label("重新登录", systemImage: "person.crop.circle") }
+        if provider == .kl {
+            Button("从 KLAUTO 导入") { openLogin(provider, method: .klAuto) }
+        }
+        Button(role: .destructive) { confirmClear(provider) } label: {
+            Label("清除", systemImage: "trash")
+        }
+    }
+
+    private func openLogin(_ provider: ThirdPartyProvider, method: ThirdPartyLoginMethod? = nil) {
+        loginRequest = ThirdPartyLoginRequest(provider: provider, method: method)
+    }
+
+    private func confirmClear(_ provider: ThirdPartyProvider? = nil) {
+        let name = provider?.title ?? "全部三方账号"
+        dialog = PisaDialog(
+            title: "清除登录",
+            message: "确定清除\(name)的模拟登录信息？",
+            confirmTitle: "确认清除",
+            destructive: true
+        ) {
+            store.clear(provider)
+            notice = .init("已清除\(name)模拟登录", tone: .success)
+        }
+    }
+
     private func refresh(_ provider: ThirdPartyProvider? = nil) {
         let result = store.refresh(provider)
         if result.failure == 0 {
-            notice = "模拟刷新成功"
+            notice = .init("模拟刷新成功", tone: .success)
         } else {
-            notice = "模拟刷新完成，\(result.failure) 个账号过期，请重新登录。"
+            notice = .init("模拟刷新完成，\(result.failure) 个账号过期，请重新登录。", tone: .warning)
         }
     }
 }

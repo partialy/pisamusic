@@ -35,6 +35,7 @@ struct ThirdPartySourceBadge: View {
 struct ThirdPartyAccountRow: View {
     let provider: ThirdPartyProvider
     let account: ThirdPartyAccount?
+    var showsMore = true
 
     var body: some View {
         HStack(spacing: 12) {
@@ -64,8 +65,10 @@ struct ThirdPartyAccountRow: View {
                         .foregroundStyle(account.validity == .expired ? FeatureTone.rose.accent : PisaTheme.secondary)
                 }
                 Spacer(minLength: 4)
-                PisaIcon("ellipsis", size: 23)
-                    .foregroundStyle(PisaTheme.secondary)
+                if showsMore {
+                    PisaIcon("ellipsis", size: 23)
+                        .foregroundStyle(PisaTheme.secondary)
+                }
             } else {
                 Text(provider.title).font(.subheadline.weight(.medium))
                 Spacer(minLength: 4)

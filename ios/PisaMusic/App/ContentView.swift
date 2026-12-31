@@ -59,6 +59,7 @@ struct ContentView: View {
         .environment(\.usesSearchTab, !usesCompactDockLayout)
         .environment(\.openAccount, openAccount)
         .environment(\.openAccountFeature, openAccountFeature)
+        .environment(\.isPhoneLayoutPreview, isPhonePreviewActive)
         .environment(router)
         .environment(presentation)
         .environment(searchHistory)
@@ -112,7 +113,7 @@ struct ContentView: View {
     }
 
     private func openAccountFeature(_ feature: AccountFeature) {
-        if UIDevice.current.userInterfaceIdiom == .pad && !isPhonePreviewActive {
+        if feature == .redemption || (UIDevice.current.userInterfaceIdiom == .pad && !isPhonePreviewActive) {
             router.accountCard = .feature(feature)
         } else {
             router.open(.accountFeature(feature))
@@ -123,15 +124,9 @@ struct ContentView: View {
     private func accountCardContent(_ card: AccountCard) -> some View {
         switch card {
         case .login:
-            AccountAuthView()
-                .presentationSizing(.form)
-                .presentationCornerRadius(30)
-                .presentationDragIndicator(.hidden)
+            PisaModal { AccountAuthView() }
         case .profile:
-            AccountProfileView(library: catalog.library, isCard: true)
-                .presentationSizing(.form)
-                .presentationCornerRadius(30)
-                .presentationDragIndicator(.hidden)
+            PisaModal { AccountProfileView(library: catalog.library, isCard: true) }
         case .feature(let feature):
             AccountFeatureSheet(feature: feature, library: catalog.library)
         }

@@ -100,7 +100,7 @@ struct AccountProfileEditor: View {
                         }
                     }
                     if let error {
-                        Text(error).font(.footnote).foregroundStyle(.red)
+                        PisaMessageText(message: .init(error, tone: .error))
                     }
                 }
                 .padding(.vertical, 8)

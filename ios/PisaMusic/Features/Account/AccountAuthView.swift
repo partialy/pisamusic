@@ -108,20 +108,11 @@ struct AccountAuthView: View {
             }
 
             if let message = form.message {
-                Text(message.text)
-                    .font(.footnote)
-                    .foregroundStyle(message.isError ? Color.red : PisaTheme.brand)
+                PisaMessageText(message: .init(message.text, tone: message.isError ? .error : .info))
                     .accessibilityIdentifier("auth.message")
             }
 
-            Button(action: submit) {
-                Text(form.page.submitTitle)
-                    .font(.headline.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: 50)
-                    .background(PisaTheme.brand, in: Capsule())
-            }
-            .buttonStyle(.plain)
+            PisaActionButton(title: form.page.submitTitle, height: 50, action: submit)
             .accessibilityIdentifier("auth.submit")
 
             if form.page == .login {
@@ -140,7 +131,7 @@ struct AccountAuthView: View {
     }
 
     private var identifierField: some View {
-        AccountInputRow(symbol: form.method == .password ? "person.crop.circle" : form.method.symbol, focused: focusedField == .identifier) {
+        PisaInputRow(symbol: form.method == .password ? "person.crop.circle" : form.method.symbol, focused: focusedField == .identifier) {
             TextField(form.method.contactTitle, text: $form.identifier)
                 .keyboardType(form.method == .phone ? .phonePad : form.method == .email ? .emailAddress : .default)
                 .textInputAutocapitalization(.never)
@@ -155,7 +146,7 @@ struct AccountAuthView: View {
     }
 
     private var usernameField: some View {
-        AccountInputRow(symbol: "person.crop.circle", focused: focusedField == .username) {
+        PisaInputRow(symbol: "person.crop.circle", focused: focusedField == .username) {
             TextField("用户名", text: $form.username)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -167,7 +158,7 @@ struct AccountAuthView: View {
     }
 
     private var passwordField: some View {
-        AccountInputRow(symbol: "lock", focused: focusedField == .password) {
+        PisaInputRow(symbol: "lock", focused: focusedField == .password) {
             Group {
                 if showsPassword {
                     TextField(form.page == .reset ? "新密码" : "密码", text: $form.password)
@@ -196,7 +187,7 @@ struct AccountAuthView: View {
     }
 
     private var codeField: some View {
-        AccountInputRow(symbol: "checkmark.shield", focused: focusedField == .code) {
+        PisaInputRow(symbol: "checkmark.shield", focused: focusedField == .code) {
             TextField("验证码", text: $form.code)
                 .keyboardType(.numberPad)
                 .focused($focusedField, equals: .code)
@@ -296,30 +287,6 @@ struct AccountAuthView: View {
                 phone: form.method == .phone ? form.identifier.trimmingCharacters(in: .whitespacesAndNewlines) : ""
             )
             dismiss()
-        }
-    }
-}
-
-private struct AccountInputRow<Content: View>: View {
-    let symbol: String
-    let focused: Bool
-    @ViewBuilder var content: () -> Content
-
-    var body: some View {
-        HStack(spacing: 12) {
-            PisaIcon(symbol, size: 22)
-                .foregroundStyle(focused ? PisaTheme.brand : PisaTheme.secondary)
-                .accessibilityHidden(true)
-            content()
-        }
-        .font(.body)
-        .padding(.horizontal, 14)
-        .frame(minHeight: 54)
-        .background(PisaTheme.mutedSurface, in: RoundedRectangle(cornerRadius: 14))
-        .overlay {
-            RoundedRectangle(cornerRadius: 14)
-                .strokeBorder(focused ? PisaTheme.brand.opacity(0.8) : PisaTheme.tertiary.opacity(0.18), lineWidth: 1)
-                .allowsHitTesting(false)
         }
     }
 }

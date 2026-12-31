@@ -35,7 +35,7 @@ struct ThirdPartyPlaylistImportView: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            AccountFeatureHeader(title: "导入歌单", isCard: true, onBack: dismiss.callAsFunction) {
+            PisaModalHeader(title: "导入歌单", titleIdentifier: "accountFeature.title", backIdentifier: "accountFeature.back", onBack: dismiss.callAsFunction) {
                 Button("导入 (\(selected.count))", action: importSelected)
                     .font(.subheadline.weight(.semibold))
                     .disabled(selected.isEmpty)

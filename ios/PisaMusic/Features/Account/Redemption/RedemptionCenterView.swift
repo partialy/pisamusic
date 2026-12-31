@@ -5,6 +5,7 @@ struct RedemptionCenterView: View {
     let isCard: Bool
     @Environment(RedemptionStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.isPhoneLayoutPreview) private var phonePreview
     @FocusState private var inputFocused: Bool
     @State private var code = ""
     @State private var feedback: String?
@@ -25,7 +26,7 @@ struct RedemptionCenterView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            AccountFeatureHeader(title: page.title, isCard: isCard, returnsToParent: page != .entry, onBack: back) {
+            PisaModalHeader(title: page.title, showsClose: isCard && page == .entry, titleIdentifier: "accountFeature.title", backIdentifier: "accountFeature.back", onBack: back) {
                 if inputFocused {
                     Button("完成") { inputFocused = false }
                         .font(.subheadline.weight(.semibold))
@@ -35,7 +36,14 @@ struct RedemptionCenterView: View {
             }
             Group {
                 switch page {
-                case .entry: entry
+                case .entry:
+                    if UIDevice.current.userInterfaceIdiom == .phone || phonePreview {
+                        ScrollView { entry }
+                            .scrollDismissesKeyboard(.interactively)
+                            .frame(idealHeight: 250, maxHeight: 320)
+                    } else {
+                        entry
+                    }
                 case .rules:
                     ScrollView { rules }
                         .frame(idealHeight: 250, maxHeight: isCard ? 310 : .infinity)
@@ -96,21 +104,12 @@ struct RedemptionCenterView: View {
             }
 
             if let feedback {
-                Text(feedback)
-                    .font(.footnote)
-                    .foregroundStyle(succeeded ? FeatureTone.emerald.accent : FeatureTone.rose.accent)
+                PisaMessageText(message: .init(feedback, tone: succeeded ? .success : .error))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("redemption.feedback")
             }
 
-            Button(action: redeem) {
-                Text("兑换")
-                    .font(.headline)
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: 46)
-                    .background(PisaTheme.brand, in: Capsule())
-            }
-            .buttonStyle(.plain)
+            PisaActionButton(title: "兑换", height: 46, action: redeem)
             .accessibilityIdentifier("redemption.submit")
 
             HStack {

@@ -24,15 +24,12 @@ private struct AccountProfileContent: View {
     @Environment(CollectionFavoritesStore.self) private var favorites
     @Environment(LibraryPlaylistStore.self) private var playlists
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.openAccountFeature) private var openAccountFeature
     @FocusState private var signatureFocused: Bool
     @State private var draft: AccountProfileDetails
     @State private var editor: AccountProfileEditField?
-    @State private var notice: String?
-    @State private var closeConfirmation = false
-    @State private var logoutConfirmation = false
+    @State private var notice: PisaMessage?
+    @State private var dialog: PisaDialog?
     @State private var passwordChanged = false
-    @State private var passwordConfirmation = false
     @State private var redemptionPresented = false
 
     init(library: LibraryCatalog, isCard: Bool, details: AccountProfileDetails) {
@@ -46,13 +43,6 @@ private struct AccountProfileContent: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            if let notice {
-                Text(notice)
-                    .font(.footnote)
-                    .foregroundStyle(PisaTheme.brand)
-                    .accessibilityIdentifier("profile.notice")
-                    .padding(.bottom, 6)
-            }
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     hero
@@ -88,34 +78,26 @@ private struct AccountProfileContent: View {
         .sheet(item: $editor, onDismiss: {
             if passwordChanged {
                 passwordChanged = false
-                passwordConfirmation = true
+                dialog = PisaDialog(
+                    title: "模拟密码已修改",
+                    message: "请重新登录模拟账号。密码没有保存。",
+                    confirmTitle: "重新登录",
+                    cancelTitle: nil,
+                    onConfirm: signOut
+                )
             }
         }) { field in
-            AccountProfileEditor(field: field, details: draft) { updated in
-                draft = updated
-                notice = nil
-            } onPasswordChanged: {
-                passwordChanged = true
+            PisaModal {
+                AccountProfileEditor(field: field, details: draft) { updated in
+                    draft = updated
+                    notice = nil
+                } onPasswordChanged: {
+                    passwordChanged = true
+                }
             }
-            .presentationDetents([.medium, .large])
-            .presentationCornerRadius(26)
-            .presentationDragIndicator(.visible)
         }
-        .alert("放弃未保存的修改？", isPresented: $closeConfirmation) {
-            Button("继续编辑", role: .cancel) {}
-            Button("放弃修改", role: .destructive) { dismiss() }
-        }
-        .alert("退出登录", isPresented: $logoutConfirmation) {
-            Button("取消", role: .cancel) {}
-            Button("退出登录", role: .destructive, action: signOut)
-        } message: {
-            Text("退出当前模拟账号，未保存的修改将丢失。")
-        }
-        .alert("模拟密码已修改", isPresented: $passwordConfirmation) {
-            Button("重新登录", action: signOut)
-        } message: {
-            Text("请重新登录模拟账号。密码没有保存。")
-        }
+        .pisaDialog($dialog)
+        .pisaToast($notice, identifier: "profile.notice")
         .sheet(isPresented: $redemptionPresented) {
             AccountFeatureSheet(feature: .redemption, library: library)
         }
@@ -251,7 +233,7 @@ private struct AccountProfileContent: View {
         ProfileSection(title: "账号安全", tone: .rose) {
             ProfileRow(title: "用户 ID", value: draft.id, symbol: "doc.on.doc") {
                 UIPasteboard.general.string = draft.id
-                notice = "用户 ID 已复制"
+                notice = .init("用户 ID 已复制", tone: .success)
             }
             .accessibilityIdentifier("profile.copyID")
             ProfileRow(title: "登录名", value: draft.loginName, action: { openEditor(.loginName) })
@@ -290,40 +272,49 @@ private struct AccountProfileContent: View {
                 }
                 .padding(.horizontal, 4)
             }
-            Button("兑换码中心") {
-                if isCard { redemptionPresented = true }
-                else { openAccountFeature(.redemption) }
+            PisaActionButton(title: "兑换码中心", style: .secondary) {
+                signatureFocused = false
+                redemptionPresented = true
             }
-                .accessibilityIdentifier("profile.redemption")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(PisaTheme.brand)
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .background(PisaTheme.brand.opacity(0.10), in: Capsule())
-                .buttonStyle(.plain)
+            .accessibilityIdentifier("profile.redemption")
 
-            Button("退出登录", role: .destructive) { logoutConfirmation = true }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(FeatureTone.rose.accent)
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .background(FeatureTone.rose.accent.opacity(0.08), in: Capsule())
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("profile.logout")
+            PisaActionButton(title: "退出登录", style: .destructive) {
+                signatureFocused = false
+                dialog = PisaDialog(
+                    title: "退出登录",
+                    message: "退出当前模拟账号，未保存的修改将丢失。",
+                    confirmTitle: "退出登录",
+                    destructive: true,
+                    onConfirm: signOut
+                )
+            }
+            .accessibilityIdentifier("profile.logout")
         }
     }
 
     private func save() {
         signatureFocused = false
         guard draft.signature.count <= 200 else {
-            notice = "个性签名最多 200 字。"
+            notice = .init("个性签名最多 200 字。", tone: .error)
             return
         }
         account.saveProfile(draft)
-        notice = "资料已保存"
+        notice = .init("资料已保存", tone: .success)
     }
 
     private func requestClose() {
         signatureFocused = false
-        if hasChanges { closeConfirmation = true } else { dismiss() }
+        if hasChanges {
+            dialog = PisaDialog(
+                title: "放弃未保存的修改？",
+                confirmTitle: "放弃修改",
+                cancelTitle: "继续编辑",
+                destructive: true,
+                onConfirm: { dismiss() }
+            )
+        } else {
+            dismiss()
+        }
     }
 
     private func openEditor(_ field: AccountProfileEditField) {
