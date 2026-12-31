@@ -8,29 +8,11 @@ struct AppTabNavigation: View {
 
     @Environment(AppRouter.self) private var router
 
-    private var compactSelection: Binding<AppTab> {
-        Binding(get: { router.selectedPrimaryTab }, set: { router.select($0) })
-    }
-
     var body: some View {
         @Bindable var router = router
 
         if compact {
-            TabView(selection: compactSelection) {
-                ForEach(AppTab.primaryTabs) { tab in
-                    Tab(value: tab) {
-                        compactTabRoot(tab)
-                            .toolbarVisibility(router.hidesCompactNavigation ? .hidden : .visible, for: .tabBar)
-                    } label: {
-                        Label { Text(tab.title) } icon: { PisaIcon.image(for: tab.symbol) }
-                    }
-                }
-            }
-            .tabViewStyle(.tabBarOnly)
-            .tabBarMinimizeBehavior(.never)
-            .tabViewBottomAccessory(isEnabled: !router.hidesMiniPlayer) {
-                FloatingMiniPlayerCard(usesNativeAccessory: true)
-            }
+            CompactAppTabNavigation(catalog: catalog, tabSearch: tabSearch)
         } else {
             TabView(selection: $router.selectedTab) {
                 ForEach(AppTab.primaryTabs) { tab in
@@ -52,6 +34,55 @@ struct AppTabNavigation: View {
         }
     }
 
+    private func tabRoot(_ tab: AppTab) -> some View {
+        AppTabRoot(catalog: catalog, tab: tab, compact: compact, tabSearch: tabSearch)
+    }
+}
+
+/// 底栏持续挂载在同一个原生 TabView 上，用动画事务统一改变导航栏和附件的位置。
+private struct CompactAppTabNavigation: View {
+    let catalog: any MusicCatalogRepository
+    let tabSearch: SearchViewModel
+
+    @Environment(AppRouter.self) private var router
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var navigationHidden: Bool?
+
+    private var selection: Binding<AppTab> {
+        Binding(get: { router.selectedPrimaryTab }, set: { router.select($0) })
+    }
+
+    private var hidesNavigation: Bool {
+        navigationHidden ?? router.hidesCompactNavigation
+    }
+
+    var body: some View {
+        TabView(selection: selection) {
+            ForEach(AppTab.primaryTabs) { tab in
+                Tab(value: tab) {
+                    compactTabRoot(tab)
+                        .toolbarVisibility(hidesNavigation ? .hidden : .visible, for: .tabBar)
+                } label: {
+                    Label { Text(tab.title) } icon: { PisaIcon.image(for: tab.symbol) }
+                }
+            }
+        }
+        .tabViewStyle(.tabBarOnly)
+        .tabBarMinimizeBehavior(.never)
+        .tabViewBottomAccessory(isEnabled: !router.hidesMiniPlayer) {
+            FloatingMiniPlayerCard(usesNativeAccessory: true)
+        }
+        .onChange(of: router.hidesCompactNavigation, initial: true) { old, hidden in
+            if navigationHidden == nil || old == hidden {
+                navigationHidden = hidden
+            } else {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.36)) {
+                    navigationHidden = hidden
+                }
+            }
+        }
+    }
+
     private func compactTabRoot(_ tab: AppTab) -> some View {
         let showsSearch = router.selectedTab == .search && router.selectedPrimaryTab == tab
         return ZStack {
@@ -66,7 +97,7 @@ struct AppTabNavigation: View {
     }
 
     private func tabRoot(_ tab: AppTab) -> some View {
-        AppTabRoot(catalog: catalog, tab: tab, compact: compact, tabSearch: tabSearch)
+        AppTabRoot(catalog: catalog, tab: tab, compact: true, tabSearch: tabSearch)
     }
 }
 
