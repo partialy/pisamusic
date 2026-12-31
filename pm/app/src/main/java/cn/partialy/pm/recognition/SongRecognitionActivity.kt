@@ -101,6 +101,10 @@ class SongRecognitionActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!cn.partialy.pm.network.config.MusicSourceRuntime.guardModule(this, "song_recognition")) {
+            finish()
+            return
+        }
         binding = ActivitySongRecognitionBinding.inflate(layoutInflater)
         setDrawerContentView(
             binding.root,

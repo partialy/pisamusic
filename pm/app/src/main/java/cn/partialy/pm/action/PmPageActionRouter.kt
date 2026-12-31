@@ -10,6 +10,7 @@ import cn.partialy.pm.activity.setting.SettingAboutActivity
 import cn.partialy.pm.activity.setting.SettingAnnouncementsActivity
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.network.auth.AccountSessionStore
+import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.nfc.ui.NfcCenterActivity
 import cn.partialy.pm.ui.cloudmusic.submission.CloudMusicSubmissionSection
 import cn.partialy.pm.ui.dialog.RedemptionCodeBottomSheet
@@ -27,7 +28,10 @@ internal object PmPageActionRouter {
             } else {
                 val tab = when (p["tab"]) {
                     "ranking" -> 1
-                    "cloud" -> 2
+                    "cloud" -> {
+                        if (!MusicSourceRuntime.guardModule(ctx.activity, "cloud_music")) return@to
+                        2
+                    }
                     "playlist_square" -> 3
                     "recommend" -> 0
                     else -> null
@@ -106,6 +110,7 @@ internal object PmPageActionRouter {
             }
         },
         "contact_author" to { ctx, _ ->
+            if (!MusicSourceRuntime.guardModule(ctx.activity, "contact_author")) return@to
             if (AccountSessionStore.read(ctx.activity).loggedIn) {
                 ImConversationListActivity.start(ctx.activity, preferDrawer = ctx.preferDrawer)
             } else {
@@ -129,9 +134,14 @@ internal object PmPageActionRouter {
         "login" to { ctx, _ -> LoginActivity.start(ctx.activity, preferDrawer = ctx.preferDrawer) },
         "register" to { ctx, _ -> AccountAssistActivity.start(ctx.activity, AccountAssistActivity.MODE_REGISTER) },
         "reset_password" to { ctx, _ -> AccountAssistActivity.start(ctx.activity, AccountAssistActivity.MODE_RESET) },
-        "feedback" to { ctx, _ -> FeedbackActivity.start(ctx.activity) },
+        "feedback" to { ctx, _ ->
+            if (MusicSourceRuntime.guardModule(ctx.activity, "feedback")) {
+                FeedbackActivity.start(ctx.activity)
+            }
+        },
         "about" to { ctx, _ -> launch(ctx.activity, SettingAboutActivity::class.java) },
         "checkin" to { ctx, _ ->
+            if (!MusicSourceRuntime.guardModule(ctx.activity, "checkin")) return@to
             MainActivity.openNavigation(
                 ctx.activity,
                 MainNavigationRequest(
@@ -151,7 +161,15 @@ internal object PmPageActionRouter {
         },
         "listening_footprint" to { ctx, _ -> ListeningFootprintActivity.start(ctx.activity) },
         "lan_link" to { ctx, _ -> LanLinkActivity.start(ctx.activity) },
-        "concept_vip" to { ctx, _ -> ConceptVipActivity.start(ctx.activity) },
+        "concept_vip" to { ctx, _ ->
+            val session = AccountSessionStore.read(ctx.activity)
+            if (!session.loggedIn || session.token.isBlank()) {
+                cn.partialy.pm.ui.message.PmMessage.warning(ctx.activity, "请先登录后使用")
+                LoginActivity.start(ctx.activity, preferDrawer = ctx.preferDrawer)
+            } else if (MusicSourceRuntime.guardModule(ctx.activity, "kl_auto")) {
+                ConceptVipActivity.start(ctx.activity)
+            }
+        },
         "ranking" to { ctx, _ ->
             MainActivity.openNavigation(
                 ctx.activity,
@@ -159,6 +177,7 @@ internal object PmPageActionRouter {
             )
         },
         "cloud_music" to { ctx, _ ->
+            if (!MusicSourceRuntime.guardModule(ctx.activity, "cloud_music")) return@to
             MainActivity.openNavigation(
                 ctx.activity,
                 MainNavigationRequest(destination = MainTopLevelDestination.HOME, homeTab = 2),
@@ -204,6 +223,7 @@ internal object PmPageActionRouter {
         "favorites_management" to { ctx, _ -> LovedSongsManagementActivity.start(ctx.activity) },
         "third_party_playlist_import" to { ctx, _ -> ThirdPartyPlaylistImportActivity.start(ctx.activity) },
         "cloud_music_submission" to { ctx, p ->
+            if (!MusicSourceRuntime.guardModule(ctx.activity, "cloud_music")) return@to
             val section = if (p["tab"] == "history") {
                 CloudMusicSubmissionSection.HISTORY
             } else {
@@ -212,6 +232,7 @@ internal object PmPageActionRouter {
             CloudMusicSubmissionActivity.start(ctx.activity, section)
         },
         "credential_contribution" to { ctx, p ->
+            if (!MusicSourceRuntime.guardModule(ctx.activity, "firefly")) return@to
             val tab = when (p["tab"]) {
                 "mine" -> CredentialContributionLoginActivity.TAB_MINE
                 "rewards" -> CredentialContributionLoginActivity.TAB_REWARDS
@@ -219,7 +240,11 @@ internal object PmPageActionRouter {
             }
             CredentialContributionLoginActivity.start(ctx.activity, tab)
         },
-        "redemption" to { ctx, _ -> RedemptionCodeBottomSheet.show(ctx.activity, ctx.onOverlayDismiss) },
+        "redemption" to { ctx, _ ->
+            if (MusicSourceRuntime.guardModule(ctx.activity, "redemption")) {
+                RedemptionCodeBottomSheet.show(ctx.activity, ctx.onOverlayDismiss)
+            }
+        },
         "feedback_history" to { ctx, _ -> FeedbackHistoryActivity.start(ctx.activity) },
         "cached_songs" to { ctx, _ -> PlaybackCacheSongsActivity.start(ctx.activity) },
         "local_media_match" to { ctx, _ ->
@@ -229,7 +254,11 @@ internal object PmPageActionRouter {
             LocalMediaMatchActivity.open(ctx.activity)
         },
         "local_music_scan" to { ctx, _ -> LocalMusicScanActivity.start(ctx.activity) },
-        "custom_source" to { ctx, _ -> launch(ctx.activity, CustomSourceActivity::class.java) },
+        "custom_source" to { ctx, _ ->
+            if (MusicSourceRuntime.guardModule(ctx.activity, "custom_source")) {
+                launch(ctx.activity, CustomSourceActivity::class.java)
+            }
+        },
         "audio_analysis" to { ctx, _ -> AudioAnalysisActivity.start(ctx.activity) },
         "nfc_center" to { ctx, _ -> NfcCenterActivity.start(ctx.activity) },
         "log_center" to { ctx, _ -> LogCenterActivity.start(ctx.activity) },

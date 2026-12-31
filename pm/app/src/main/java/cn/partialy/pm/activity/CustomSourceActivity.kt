@@ -89,6 +89,11 @@ class CustomSourceActivity : BaseActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (!cn.partialy.pm.network.config.MusicSourceRuntime.guardModule(this, "custom_source")) {
+            super.onCreate(savedInstanceState)
+            finish()
+            return
+        }
         val root = layoutInflater.inflate(R.layout.activity_custom_source_refreshed, null) as ViewGroup
         setDrawerContentView(root, savedInstanceState)
         super.onCreate(savedInstanceState)

@@ -50,6 +50,7 @@ class BusinessResourceRouting @Inject constructor(
 ){
     fun revision():Long=manager.snapshot().revision
     fun mode(song:SongInfo,purpose:ResourcePurpose):ProviderMode {
+        if(!MusicSourceRuntime.isModuleEnabled("custom_source"))return ProviderMode.builtin
         if(song.isPersonalCloud||LxProtocolAdapter.platform(song.type.toCanonicalSource())==null)return ProviderMode.builtin
         val state=manager.snapshot()
         return if(state.enabled)state.modeFor(purpose)else ProviderMode.builtin
@@ -68,6 +69,7 @@ class BusinessResourceRouting @Inject constructor(
         if(source==null||quality==null||song.isPersonalCloud){if(lockedIdentity!=null)throw ResourceResolveException("ROUTE_CHANGED");return null}
         val generation=AccountSessionStore.libraryGeneration
         fun allowed():Boolean{
+            if(!MusicSourceRuntime.isModuleEnabled("custom_source"))return false
             if(generation!=AccountSessionStore.libraryGeneration||!song.availableForPlayback)return false
             val capability=if(purpose==ResourcePurpose.PLAY)MusicCapability.PLAY else MusicCapability.DOWNLOAD
             if(!MusicSourceRuntime.can(song.type,capability))return false

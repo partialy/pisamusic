@@ -135,6 +135,14 @@ internal class ConceptVipAccountStore(context: Context, private val personal: Bo
         current.userid
     }
 
+    /** 仅清空 KLAUTO (auto) 作用域本地加密凭据，严禁触碰 personal 作用域。 */
+    fun clearAuto(): List<String> = synchronized(LOCK) {
+        if (personal) return@synchronized emptyList()
+        val removed = runCatching { read().map { it.userid } }.getOrDefault(emptyList())
+        runCatching { target.delete() }
+        removed
+    }
+
     fun commit(account: ConceptVipAccount, expectedRevision: String?): ConceptVipAccount? = synchronized(LOCK) {
         account.validate()
         val accounts = read()

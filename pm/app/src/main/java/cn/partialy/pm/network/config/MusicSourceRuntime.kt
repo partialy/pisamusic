@@ -90,6 +90,19 @@ object MusicSourceRuntime {
 
     fun isLocalMode(): Boolean = localProvider?.invoke() == true
 
+    const val PERMISSION_DENIED_MESSAGE = "该功能暂未开放"
+
+    fun isPlayEnabled(): Boolean = stateProvider?.invoke()?.userPermissions?.isPlayEnabled() != false
+
+    fun isModuleEnabled(key: String): Boolean =
+        stateProvider?.invoke()?.userPermissions?.isModuleEnabled(key) != false
+
+    fun guardModule(activity: android.app.Activity, key: String): Boolean {
+        if (isModuleEnabled(key)) return true
+        cn.partialy.pm.ui.message.PmMessage.warning(activity, PERMISSION_DENIED_MESSAGE)
+        return false
+    }
+
     fun can(type: SongType, capability: MusicCapability): Boolean =
         can(type, capability, stateProvider?.invoke(), localProvider?.invoke() == true)
 
@@ -101,6 +114,7 @@ object MusicSourceRuntime {
     ): Boolean {
         if (type == SongType.LOCAL) return capability in builtInCapabilities(SongType.LOCAL)
         if (localMode && capability !in setOf(MusicCapability.FAVORITE, MusicCapability.PLAYLIST)) return false
+        if (capability == MusicCapability.PLAY && state?.userPermissions?.isPlayEnabled() == false) return false
         if (capability == MusicCapability.DOWNLOAD && state?.userPermissions?.downloadEnabled == false) return false
         if (type == SongType.CLOUD) {
             if (capability != MusicCapability.DOWNLOAD) return true

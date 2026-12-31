@@ -157,7 +157,27 @@ class ConceptVipCheckinService : Service() {
         ConceptVipAutoConfigStore(applicationContext).read().notify
     }.getOrDefault(true)
 
+    @dagger.hilt.EntryPoint
+    @dagger.hilt.InstallIn(dagger.hilt.components.SingletonComponent::class)
+    interface PermissionEntryPoint {
+        fun configManager(): cn.partialy.pm.network.config.ConfigManager
+    }
+
+    private suspend fun verifyKlAutoPermission(): Boolean {
+        val token = cn.partialy.pm.network.auth.AccountSessionStore.read(applicationContext).token
+        val configManager = dagger.hilt.android.EntryPointAccessors.fromApplication(
+            applicationContext,
+            PermissionEntryPoint::class.java,
+        ).configManager()
+        val result = configManager.verifyKlAutoLivePermission(token)
+        return result == cn.partialy.pm.network.config.ConfigManager.KlAutoLiveCheckResult.ALLOWED
+    }
+
     private suspend fun runManualAccounts(targetUids: List<String>) {
+        if (!verifyKlAutoPermission()) {
+            postLog(ConceptVipLogEvent.warn(cn.partialy.pm.network.config.MusicSourceRuntime.PERMISSION_DENIED_MESSAGE))
+            return
+        }
         val service = ConceptVipService(applicationContext)
         val allById = runCatching { service.list() }.getOrDefault(emptyList()).associateBy { it.userid }
         val targets = targetUids.distinct().mapNotNull { allById[it] }
@@ -200,6 +220,9 @@ class ConceptVipCheckinService : Service() {
     }
 
     private suspend fun runScheduledAccounts(trigger: String, label: String) {
+        if (!verifyKlAutoPermission()) {
+            return
+        }
         val config = ConceptVipAutoConfigStore(applicationContext).read()
         val service = ConceptVipService(applicationContext)
         val allAccounts = runCatching { service.list() }.getOrDefault(emptyList())

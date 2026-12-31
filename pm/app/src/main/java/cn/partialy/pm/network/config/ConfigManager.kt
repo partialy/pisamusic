@@ -538,7 +538,16 @@ class ConfigManager @Inject constructor(
         }
         if (fromHome && bearerToken != cn.partialy.pm.network.auth.TokenManager.getToken()) return
         val payload = response.data
-        val nextPermissions = BootstrapUserPermissions(downloadEnabled = payload.downloadEnabled)
+        val nextPermissions = BootstrapUserPermissions(
+            policyRevision = payload.policyRevision,
+            playEnabled = payload.playEnabled,
+            downloadEnabled = payload.downloadEnabled,
+            modules = payload.modules,
+            vipPrivileges = payload.vipPrivileges,
+        )
+        val nextFallback = payload.playbackSourceFallback?.let {
+            PlaybackSourcePolicySnapshot.fromDto(it)
+        }
         synchronized(runtimeStateLock) {
             if (localMode || runtimeGeneration != attemptGeneration) return
             val current = runtimeBootstrapState.value
@@ -563,6 +572,7 @@ class ConfigManager @Inject constructor(
                 nonVipQualityCount = payload.playbackQuality?.nonVipQualityCount?.takeIf { it in 1..5 } ?: current.nonVipQualityCount,
                 lowestQualityRouteEnabled = payload.playbackQuality?.lowestQualityRouteEnabled ?: current.lowestQualityRouteEnabled,
                 wyRealIp = payload.playbackQuality?.wyRealIp?.trim() ?: current.wyRealIp,
+                playbackSourceFallback = nextFallback ?: current.playbackSourceFallback,
             )
             bootstrapRuntimeCache.readBootstrap()?.let { cached ->
                 bootstrapRuntimeCache.saveBootstrap(
@@ -570,9 +580,38 @@ class ConfigManager @Inject constructor(
                         userPermissions = nextPermissions,
                         musicSources = nextSources ?: cached.musicSources,
                         playbackQuality = payload.playbackQuality ?: cached.playbackQuality,
+                        playbackSourceFallback = payload.playbackSourceFallback ?: cached.playbackSourceFallback,
                     ),
                 )
             }
+        }
+        if (!bearerToken.isNullOrBlank() && payload.modules?.get("kl_auto") == false) {
+            appContext?.let { cn.partialy.pm.conceptvip.ConceptVipService.purgeAutoData(it) }
+        }
+    }
+
+    enum class KlAutoLiveCheckResult {
+        ALLOWED,
+        UNAUTHENTICATED,
+        DENIED,
+        UNKNOWN,
+    }
+
+    suspend fun verifyKlAutoLivePermission(bearerToken: String?): KlAutoLiveCheckResult {
+        val clean = bearerToken?.trim().orEmpty()
+        if (clean.isEmpty()) return KlAutoLiveCheckResult.UNAUTHENTICATED
+        if (localMode || !isRuntimeAvailable()) return KlAutoLiveCheckResult.UNKNOWN
+        return try {
+            refreshUserPermissions(clean)
+            if (MusicSourceRuntime.isModuleEnabled("kl_auto")) {
+                KlAutoLiveCheckResult.ALLOWED
+            } else {
+                KlAutoLiveCheckResult.DENIED
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            KlAutoLiveCheckResult.UNKNOWN
         }
     }
 

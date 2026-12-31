@@ -74,7 +74,10 @@ internal object PmDialogActionRouter {
         val activity = ctx.activity
         val d = deps(activity)
         when (dialog) {
-            "feedback" -> FeedbackActivity.start(activity)
+            "feedback" -> {
+                if (!cn.partialy.pm.network.config.MusicSourceRuntime.guardModule(activity, "feedback")) return
+                FeedbackActivity.start(activity)
+            }
             "sleep_timer" -> {
                 val host = activity as? AppCompatActivity ?: unavailable()
                 SleepTimerBottomSheet.show(host, d.sleepTimer(), ctx.onOverlayDismiss)
@@ -87,6 +90,7 @@ internal object PmDialogActionRouter {
             }
             "theme" -> showThemePicker(activity, ctx.onOverlayDismiss)
             "listen_together" -> {
+                if (!cn.partialy.pm.network.config.MusicSourceRuntime.guardModule(activity, "listen_together")) return
                 val host = activity as? BaseActivity ?: unavailable()
                 requireLogin(host)
                 val openScan: () -> Unit = ctx.openScan ?: {
@@ -101,6 +105,7 @@ internal object PmDialogActionRouter {
                 ).show()
             }
             "redemption_history" -> {
+                if (!cn.partialy.pm.network.config.MusicSourceRuntime.guardModule(activity, "redemption")) return
                 val host = activity as? FragmentActivity ?: unavailable()
                 requireLogin(host)
                 val repo = d.redemptionRepository()
@@ -110,6 +115,7 @@ internal object PmDialogActionRouter {
                 }
             }
             "checkin_history" -> {
+                if (!cn.partialy.pm.network.config.MusicSourceRuntime.guardModule(activity, "checkin")) return
                 val host = activity as? FragmentActivity ?: unavailable()
                 requireLogin(host)
                 CheckinHistorySheet.show(
@@ -141,6 +147,7 @@ internal object PmDialogActionRouter {
                 )
             }
             "ask_question" -> {
+                if (!cn.partialy.pm.network.config.MusicSourceRuntime.guardModule(activity, "qa_interaction")) return
                 MainActivity.openNavigation(
                     activity,
                     MainNavigationRequest(

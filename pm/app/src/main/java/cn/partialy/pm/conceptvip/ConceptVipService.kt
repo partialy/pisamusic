@@ -313,4 +313,29 @@ internal class ConceptVipService(context: Context, private val personal: Boolean
         }
         autoConfigStore.read()
     }
+
+    companion object {
+        /** 仅在服务端明确返回 kl_auto == false 时调用：停止后台任务、撤销闹钟并清空 auto 作用域账号与历史。 */
+        fun purgeAutoData(context: Context) {
+            val app = context.applicationContext
+            runCatching { cn.partialy.pm.conceptvip.schedule.ConceptVipCheckinService.stop(app) }
+            runCatching { ConceptVipAlarmScheduler.cancel(app) }
+            runCatching { ConceptVipAutoConfigStore(app).save(ConceptVipAutoSettings()) }
+            val removed = runCatching { ConceptVipAccountStore(app, personal = false).clearAuto() }.getOrDefault(emptyList())
+            val refresh = ConceptVipRefreshStore(java.io.File(app.noBackupFilesDir, "concept-vip-refresh-state.json"))
+            runCatching {
+                ConceptVipHistoryStore(app).use { history ->
+                    removed.forEach { uid ->
+                        runCatching { history.deleteByUser(uid) }
+                        runCatching { refresh.remove(uid) }
+                    }
+                }
+            }
+            runCatching {
+                cn.partialy.pm.conceptvip.checkin.ConceptVipLogBus.clearDay(
+                    cn.partialy.pm.conceptvip.checkin.ConceptVipLogArchive(app),
+                )
+            }
+        }
+    }
 }

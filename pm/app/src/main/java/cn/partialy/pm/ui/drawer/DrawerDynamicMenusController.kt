@@ -60,6 +60,7 @@ class DrawerDynamicMenusController(
         val item = latestState.findBuiltin(SidebarBuiltinKeys.CONTACT_AUTHOR)
         val builtinEnabled = item.enabled ?: SidebarBuiltinKeys.defaultEnabled(item.key)
         val visible = !latestState.isLocalMode &&
+            cn.partialy.pm.network.config.MusicSourceRuntime.isModuleEnabled("contact_author") &&
             latestImState.isEffectiveEntryVisible(
                 loggedIn = latestLoggedIn,
                 sidebarBuiltinEnabled = builtinEnabled,
@@ -81,6 +82,8 @@ class DrawerDynamicMenusController(
     }
 
     private fun renderBuiltinItems(state: SidebarMenuUiState) {
+        binding.drawerSongRecognitionRow.isVisible =
+            !state.isLocalMode && cn.partialy.pm.network.config.MusicSourceRuntime.isModuleEnabled("song_recognition")
         applyBuiltinRow(
             rowView = binding.drawerImportPlaylistsRow,
             iconView = binding.drawerImportPlaylistsIcon,
@@ -97,6 +100,9 @@ class DrawerDynamicMenusController(
             defaultTitleResId = R.string.contribution_title,
             defaultIconResId = R.drawable.ic_share_24,
         )
+        if (!cn.partialy.pm.network.config.MusicSourceRuntime.isModuleEnabled("firefly")) {
+            binding.drawerContributionRow.isVisible = false
+        }
         applyBuiltinRow(
             rowView = binding.drawerConceptVipRow,
             iconView = binding.drawerConceptVipIcon,
@@ -105,6 +111,9 @@ class DrawerDynamicMenusController(
             defaultTitleResId = R.string.drawer_kl_auto,
             defaultIconResId = R.drawable.ic_firefly_crown,
         )
+        if (!cn.partialy.pm.network.config.MusicSourceRuntime.isModuleEnabled("kl_auto")) {
+            binding.drawerConceptVipRow.isVisible = false
+        }
         applyBuiltinRow(
             rowView = binding.drawerLinkImportRow,
             iconView = binding.drawerLinkImportIcon,

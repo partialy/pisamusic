@@ -70,6 +70,8 @@ import java.time.format.DateTimeFormatter
 class ConceptVipActivity : BaseActivity() {
     override val defaultActivityTransitionEnabled = false
 
+    @javax.inject.Inject lateinit var configManager: cn.partialy.pm.network.config.ConfigManager
+
     private lateinit var binding: ActivityConceptVipBinding
     private lateinit var service: ConceptVipService
     private val personal = false
@@ -98,6 +100,20 @@ class ConceptVipActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!personal) {
+            val session = cn.partialy.pm.network.auth.AccountSessionStore.read(this)
+            if (!session.loggedIn || session.token.isBlank()) {
+                PmMessage.warning(this, "请先登录后使用")
+                LoginActivity.start(this)
+                finish()
+                return
+            }
+            if (!cn.partialy.pm.network.config.MusicSourceRuntime.isModuleEnabled("kl_auto")) {
+                PmMessage.warning(this, cn.partialy.pm.network.config.MusicSourceRuntime.PERMISSION_DENIED_MESSAGE)
+                finish()
+                return
+            }
+        }
         binding = ActivityConceptVipBinding.inflate(layoutInflater)
         setDrawerContentView(binding.root, savedInstanceState)
         service = ConceptVipService(this, personal)
@@ -124,8 +140,56 @@ class ConceptVipActivity : BaseActivity() {
             buildLogSection()
             observeRunStateAndLogs()
             loadInitialLogs()
+            verifyKlAutoOnEnter()
         }
         refresh()
+    }
+
+    private fun verifyKlAutoOnEnter() {
+        lifecycleScope.launch {
+            val token = cn.partialy.pm.network.auth.AccountSessionStore.read(this@ConceptVipActivity).token
+            when (configManager.verifyKlAutoLivePermission(token)) {
+                cn.partialy.pm.network.config.ConfigManager.KlAutoLiveCheckResult.UNAUTHENTICATED -> {
+                    PmMessage.warning(this@ConceptVipActivity, "请先登录后使用")
+                    LoginActivity.start(this@ConceptVipActivity)
+                    finish()
+                }
+                cn.partialy.pm.network.config.ConfigManager.KlAutoLiveCheckResult.DENIED -> {
+                    PmMessage.warning(this@ConceptVipActivity, cn.partialy.pm.network.config.MusicSourceRuntime.PERMISSION_DENIED_MESSAGE)
+                    finish()
+                }
+                else -> Unit
+            }
+        }
+    }
+
+    private suspend fun ensureKlAutoLivePermission(): Boolean {
+        if (personal) return true
+        val session = cn.partialy.pm.network.auth.AccountSessionStore.read(this)
+        if (!session.loggedIn || session.token.isBlank()) {
+            PmMessage.warning(this, "请先登录后使用")
+            LoginActivity.start(this)
+            finish()
+            return false
+        }
+        return when (configManager.verifyKlAutoLivePermission(session.token)) {
+            cn.partialy.pm.network.config.ConfigManager.KlAutoLiveCheckResult.ALLOWED -> true
+            cn.partialy.pm.network.config.ConfigManager.KlAutoLiveCheckResult.UNAUTHENTICATED -> {
+                PmMessage.warning(this, "请先登录后使用")
+                LoginActivity.start(this)
+                finish()
+                false
+            }
+            cn.partialy.pm.network.config.ConfigManager.KlAutoLiveCheckResult.DENIED -> {
+                PmMessage.warning(this, cn.partialy.pm.network.config.MusicSourceRuntime.PERMISSION_DENIED_MESSAGE)
+                finish()
+                false
+            }
+            cn.partialy.pm.network.config.ConfigManager.KlAutoLiveCheckResult.UNKNOWN -> {
+                PmMessage.warning(this, "无法校验权限，请检查网络后重试")
+                false
+            }
+        }
     }
 
     private fun cardBackground(radiusDp: Int = 20): GradientDrawable = GradientDrawable().apply {
@@ -319,13 +383,16 @@ class ConceptVipActivity : BaseActivity() {
             PmMessage.warning(this, "请先添加账号")
             return
         }
-        expandLogPanel()
         if (ConceptVipRunLock.running.value) {
             PmMessage.info(this, "已有领取任务正在执行中，可在下方日志查看实时进度")
             return
         }
-        ConceptVipCheckinService.startManual(this, targetUids)
-        PmMessage.info(this, "已开始后台领取，切出页面仍会继续执行")
+        lifecycleScope.launch {
+            if (!ensureKlAutoLivePermission()) return@launch
+            expandLogPanel()
+            ConceptVipCheckinService.startManual(this@ConceptVipActivity, targetUids)
+            PmMessage.info(this@ConceptVipActivity, "已开始后台领取，切出页面仍会继续执行")
+        }
     }
 
     private fun cancelActiveCheckin() {
@@ -786,6 +853,7 @@ class ConceptVipActivity : BaseActivity() {
     private fun chooseImport() {
         if (actionBusy || activeSheet != null) return
         lifecycleScope.launch {
+            if (!ensureKlAutoLivePermission()) return@launch
             try {
                 val choices = service.transferChoices()
                 if (choices.isEmpty()) {
@@ -815,17 +883,21 @@ class ConceptVipActivity : BaseActivity() {
 
     private fun login(target: String?) {
         if (activeSheet != null) return
-        activeSheet = ConceptVipLoginSheet.show(
-            activity = this,
-            service = service,
-            target = target,
-            onCompleted = {
-                refresh()
-            },
-            onDismiss = {
-                activeSheet = null
-            },
-        )
+        lifecycleScope.launch {
+            if (!ensureKlAutoLivePermission()) return@launch
+            if (activeSheet != null || isFinishing || isDestroyed) return@launch
+            activeSheet = ConceptVipLoginSheet.show(
+                activity = this@ConceptVipActivity,
+                service = service,
+                target = target,
+                onCompleted = {
+                    refresh()
+                },
+                onDismiss = {
+                    activeSheet = null
+                },
+            )
+        }
     }
 
     override fun onDestroy() {

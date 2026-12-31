@@ -1988,6 +1988,11 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
             return
         }
         val room = ListenTogetherScanLink.parse(raw)
+        if (room is ListenTogetherScanLink.Action.JoinRoom &&
+            !cn.partialy.pm.network.config.MusicSourceRuntime.guardModule(this, "listen_together")
+        ) {
+            return
+        }
         val share = if (room == null) ShareLink.parse(raw) else null
         val uri = when {
             room is ListenTogetherScanLink.Action.JoinRoom -> PmActionProtocol.build("join_room", mapOf("room_id" to room.roomId))

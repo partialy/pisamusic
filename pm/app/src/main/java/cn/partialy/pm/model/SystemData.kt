@@ -105,9 +105,24 @@ data class BootstrapPlaybackSourceFallbackRule(
 )
 
 
-data class BootstrapUserPermissions(
-    val downloadEnabled: Boolean = true,
+data class BootstrapVipPrivileges(
+    val unrestrictedPlaybackQuality: Boolean = false,
+    val bypassPlaybackFallback: Boolean = false,
+    val bypassDownloadFallback: Boolean = false,
+    val bypassDailyHardLimit: Boolean = false,
+    val bypassDeviceQuota: Boolean = false,
 )
+
+data class BootstrapUserPermissions(
+    val policyRevision: Int? = null,
+    val playEnabled: Boolean? = null,
+    val downloadEnabled: Boolean = true,
+    val modules: Map<String, Boolean>? = null,
+    val vipPrivileges: BootstrapVipPrivileges? = null,
+) {
+    fun isPlayEnabled(): Boolean = playEnabled != false
+    fun isModuleEnabled(key: String): Boolean = modules?.get(key) != false
+}
 
 data class BootstrapPlaybackQuality(
     val nonVipQualityCount: Int? = null,
@@ -116,9 +131,14 @@ data class BootstrapPlaybackQuality(
 )
 
 data class UserPermissionsRefreshData(
+    val policyRevision: Int? = null,
+    val playEnabled: Boolean? = null,
     val downloadEnabled: Boolean = true,
+    val modules: Map<String, Boolean>? = null,
+    val vipPrivileges: BootstrapVipPrivileges? = null,
     val musicSources: BootstrapMusicSources? = null,
     val playbackQuality: BootstrapPlaybackQuality? = null,
+    val playbackSourceFallback: BootstrapPlaybackSourceFallback? = null,
 )
 
 data class UserPermissionsResponse(
