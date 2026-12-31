@@ -112,7 +112,7 @@
             android:exported="true"
             android:launchMode="singleTop"
             android:theme="@style/Theme.App.Splash"
-            android:screenOrientation="fullSensor"
+            android:screenOrientation="portrait"
             tools:ignore="DiscouragedApi">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

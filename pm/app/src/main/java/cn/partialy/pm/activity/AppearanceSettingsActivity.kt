@@ -231,18 +231,13 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
     }
 
     private fun screenOrientationLabel(mode: SettingsPrefs.ScreenOrientationMode): String = when (mode) {
-        SettingsPrefs.ScreenOrientationMode.Auto -> getString(R.string.settings_appearance_screen_orientation_auto)
         SettingsPrefs.ScreenOrientationMode.Landscape -> getString(R.string.settings_appearance_screen_orientation_landscape)
         SettingsPrefs.ScreenOrientationMode.Portrait -> getString(R.string.settings_appearance_screen_orientation_portrait)
     }
 
     private fun showScreenOrientationPicker() {
         lifecycleScope.launch {
-            val modes = listOf(
-                SettingsPrefs.ScreenOrientationMode.Auto,
-                SettingsPrefs.ScreenOrientationMode.Landscape,
-                SettingsPrefs.ScreenOrientationMode.Portrait,
-            )
+            val modes = SettingsPrefs.ScreenOrientationMode.entries
             val current = SettingsPrefs.getScreenOrientationMode(this@AppearanceSettingsActivity)
             val picked = showSettingsOptionPicker(
                 context = this@AppearanceSettingsActivity,
@@ -252,21 +247,19 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
                         id = mode.name,
                         label = screenOrientationLabel(mode),
                         summary = when (mode) {
-                            SettingsPrefs.ScreenOrientationMode.Auto ->
-                                getString(R.string.settings_appearance_screen_orientation_auto_summary)
                             SettingsPrefs.ScreenOrientationMode.Landscape ->
                                 getString(R.string.settings_appearance_screen_orientation_landscape_summary)
                             SettingsPrefs.ScreenOrientationMode.Portrait ->
                                 getString(R.string.settings_appearance_screen_orientation_portrait_summary)
                         },
-                        badge = if (mode == SettingsPrefs.ScreenOrientationMode.Auto) {
+                        badge = if (mode == SettingsPrefs.ScreenOrientationMode.Portrait) {
                             getString(R.string.settings_option_badge_default)
                         } else {
                             null
                         },
                     )
                 },
-                selectedIndex = modes.indexOf(current).coerceAtLeast(0),
+                selectedIndex = modes.indexOf(current),
             ) ?: return@launch
             val next = modes.firstOrNull { it.name == picked.id } ?: return@launch
             SettingsPrefs.setScreenOrientationMode(this@AppearanceSettingsActivity, next)

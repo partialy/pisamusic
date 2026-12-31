@@ -95,14 +95,13 @@ object SettingsPrefs {
     }
 
     enum class ScreenOrientationMode(val prefValue: Int) {
-        Auto(0),
-        Landscape(1),
         Portrait(2),
+        Landscape(1),
         ;
 
         companion object {
             fun fromPrefValue(value: Int): ScreenOrientationMode =
-                entries.firstOrNull { it.prefValue == value } ?: Auto
+                entries.firstOrNull { it.prefValue == value } ?: Portrait
         }
     }
 
@@ -615,7 +614,7 @@ object SettingsPrefs {
     }
 
     fun getScreenOrientationMode(context: Context): ScreenOrientationMode {
-        val value = prefs(context).getInt(KEY_SCREEN_ORIENTATION_MODE, ScreenOrientationMode.Auto.prefValue)
+        val value = prefs(context).getInt(KEY_SCREEN_ORIENTATION_MODE, ScreenOrientationMode.Portrait.prefValue)
         return ScreenOrientationMode.fromPrefValue(value)
     }
 

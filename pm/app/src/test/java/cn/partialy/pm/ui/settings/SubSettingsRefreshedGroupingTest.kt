@@ -29,7 +29,7 @@ class SubSettingsRefreshedGroupingTest {
             id = "appearance",
             items = listOf(
                 SubSettingsItem.Switch("local_mode_priority", "本地模式优先", false),
-                SubSettingsItem.Option("screen_orientation", "屏幕方向", "自动"),
+                SubSettingsItem.Option("screen_orientation", "屏幕方向", "竖屏"),
                 SubSettingsItem.Option("theme_mode", "主题", "浅色"),
                 SubSettingsItem.Switch("header_frosted_glass", "顶栏磨砂", true),
                 SubSettingsItem.Stepper("header_feather_height", "羽化程度", 16, 10..40),

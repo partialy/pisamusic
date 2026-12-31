@@ -5,19 +5,14 @@ import android.app.Application
 import android.content.pm.ActivityInfo
 import android.os.Bundle
 import cn.partialy.pm.activity.PortraitCaptureActivity
-import cn.partialy.pm.activity.SplashActivity
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.lockscreen.LockScreenActivity
 import cn.partialy.pm.utils.SettingsPrefs
 import java.lang.ref.WeakReference
 
 /**
- * 全局屏幕方向控制器：
- * - 自动：保持各页面默认行为（[SplashActivity] 沿用 Manifest 的 `fullSensor`，其余页面 `UNSPECIFIED`）；
- * - 横屏：锁定横屏并支持左右翻转（`SENSOR_LANDSCAPE`）；
- * - 竖屏：锁定竖屏（`PORTRAIT`）；
- * - 扫码（[PortraitCaptureActivity]）与锁屏（[LockScreenActivity]）豁免；
- * - 全屏播放器主动旋屏期间保留临时覆盖，退出播放器时由调用方恢复全局方向。
+ * 默认锁定竖屏，横屏设置允许在两侧横屏之间翻转。
+ * 扫码与锁屏各自管理方向。全屏播放器的手动方向优先于设置，退出后恢复全局方向。
  */
 object PmScreenOrientationController {
 
@@ -28,14 +23,18 @@ object PmScreenOrientationController {
         if (installed) return
         installed = true
         application.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
-            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
-                trackActivity(activity)
+            override fun onActivityPreCreated(activity: Activity, savedInstanceState: Bundle?) {
                 if (savedInstanceState == null) {
                     applyTo(activity)
                 }
             }
 
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+                trackActivity(activity)
+            }
+
             override fun onActivityPostCreated(activity: Activity, savedInstanceState: Bundle?) {
+                // 重建时等播放器恢复临时方向，再重新应用。
                 applyTo(activity)
             }
 
@@ -59,12 +58,7 @@ object PmScreenOrientationController {
 
     internal fun resolveRequestedOrientation(
         mode: SettingsPrefs.ScreenOrientationMode,
-        isSplash: Boolean = false,
     ): Int = when (mode) {
-        SettingsPrefs.ScreenOrientationMode.Auto -> {
-            if (isSplash) ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
-            else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        }
         SettingsPrefs.ScreenOrientationMode.Landscape -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         SettingsPrefs.ScreenOrientationMode.Portrait -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
     }
@@ -77,8 +71,8 @@ object PmScreenOrientationController {
         mode: SettingsPrefs.ScreenOrientationMode = SettingsPrefs.getScreenOrientationMode(activity),
     ) {
         if (activity.isFinishing || activity.isDestroyed || isExemptActivity(activity)) return
-        if ((activity as? BaseActivity)?.hasTemporaryOrientationOverride() == true) return
-        val target = resolveRequestedOrientation(mode, isSplash = activity is SplashActivity)
+        val effectiveMode = (activity as? BaseActivity)?.temporaryScreenOrientation() ?: mode
+        val target = resolveRequestedOrientation(effectiveMode)
         if (activity.requestedOrientation != target) {
             runCatching { activity.requestedOrientation = target }
         }

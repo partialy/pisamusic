@@ -20,6 +20,7 @@ import cn.partialy.pm.activity.base.BaseDownloadActivity
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.player.PlayerBehindScaleCoordinator
 import cn.partialy.pm.ui.player.PlayerOverlayFragment
+import cn.partialy.pm.utils.SettingsPrefs
 import dagger.hilt.android.AndroidEntryPoint
 import kotlin.math.roundToLong
 
@@ -150,8 +151,8 @@ class PlayerActivity : BaseDownloadActivity() {
         overridePendingTransition(0, 0)
     }
 
-    override fun hasTemporaryOrientationOverride(): Boolean =
-        overlayFragment()?.hasActiveOrientationOverride() == true
+    override fun temporaryScreenOrientation(): SettingsPrefs.ScreenOrientationMode? =
+        overlayFragment()?.activeScreenOrientation()
 
     private fun overlayFragment(): PlayerOverlayFragment? =
         supportFragmentManager.findFragmentById(R.id.playerFragmentContainer) as? PlayerOverlayFragment

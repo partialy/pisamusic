@@ -239,8 +239,8 @@ open class BaseActivity : AppCompatActivity() {
         return true
     }
 
-    internal open fun hasTemporaryOrientationOverride(): Boolean =
-        embeddedPlayerFragment()?.hasActiveOrientationOverride() == true
+    internal open fun temporaryScreenOrientation(): SettingsPrefs.ScreenOrientationMode? =
+        embeddedPlayerFragment()?.activeScreenOrientation()
 
     protected open fun resolveDefaultEmbeddedPlayerAnchor(): View? =
         findViewById<View>(R.id.miniPlayerCard)?.takeIf { it.isShown }

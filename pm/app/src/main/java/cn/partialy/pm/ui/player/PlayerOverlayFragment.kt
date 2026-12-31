@@ -1,7 +1,6 @@
 package cn.partialy.pm.ui.player
 
 import android.content.Intent
-import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
@@ -31,10 +30,12 @@ import cn.partialy.pm.network.search.SongSearchRepository
 import cn.partialy.pm.player.MusicController
 import cn.partialy.pm.player.SleepTimerManager
 import cn.partialy.pm.player.songIdentityKey
+import cn.partialy.pm.ui.adaptive.PmScreenOrientationController
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.player.apple.AppleMusicPlayerFragment
 import cn.partialy.pm.utils.LocalMediaIndexDbStore
 import cn.partialy.pm.utils.SettingsPrefs
+import cn.partialy.pm.utils.SettingsPrefs.ScreenOrientationMode
 import cn.partialy.pm.utils.loveUtil.LoveManager
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
 import com.journeyapps.barcodescanner.ScanContract
@@ -103,8 +104,7 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
     private var hostOccluded = false
     private var savedLightStatusBars: Boolean? = null
     private var savedLightNavBars: Boolean? = null
-    private var savedRequestedOrientation: Int? = null
-    private var orientationModified = false
+    private var temporaryOrientation: ScreenOrientationMode? = null
     private var pendingRoomId: String? = null
     private var lastObservedSongKey: String? = null
 
@@ -124,13 +124,17 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
             embeddedExpanded = true
         } else {
             embeddedExpanded = savedInstanceState.getBoolean(STATE_EMBEDDED_EXPANDED, true)
-            orientationModified = savedInstanceState.getBoolean(STATE_ORIENTATION_MODIFIED, false)
+            if (savedInstanceState.containsKey(STATE_TEMPORARY_ORIENTATION)) {
+                temporaryOrientation = ScreenOrientationMode.fromPrefValue(
+                    savedInstanceState.getInt(STATE_TEMPORARY_ORIENTATION),
+                )
+            }
         }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean(STATE_EMBEDDED_EXPANDED, embeddedExpanded)
-        outState.putBoolean(STATE_ORIENTATION_MODIFIED, orientationModified)
+        temporaryOrientation?.let { outState.putInt(STATE_TEMPORARY_ORIENTATION, it.prefValue) }
         super.onSaveInstanceState(outState)
     }
 
@@ -307,7 +311,9 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
         interactiveMorphGesture = null
         if (embedded && embeddedExpanded) {
             restoreSystemBars()
-            restoreOrientationIfNeeded()
+            if (activity?.isChangingConfigurations != true) {
+                restoreOrientationIfNeeded()
+            }
         }
         jellyController?.release()
         jellyController = null
@@ -373,16 +379,12 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
 
     override fun requestToggleScreenOrientation() {
         val act = activity ?: return
-        if (savedRequestedOrientation == null) {
-            savedRequestedOrientation = act.requestedOrientation
-        }
-        orientationModified = true
-        val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        act.requestedOrientation = if (isLandscape) {
-            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        temporaryOrientation = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            ScreenOrientationMode.Portrait
         } else {
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            ScreenOrientationMode.Landscape
         }
+        PmScreenOrientationController.applyTo(act)
     }
 
     override fun requestUpdateKeepScreenOn() {
@@ -522,14 +524,13 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
         }
     }
 
-    internal fun hasActiveOrientationOverride(): Boolean =
-        orientationModified && isExpandedOrMorphing()
+    internal fun activeScreenOrientation(): ScreenOrientationMode? =
+        temporaryOrientation.takeIf { isExpandedOrMorphing() }
 
     private fun restoreOrientationIfNeeded() {
-        if (!orientationModified) return
-        orientationModified = false
-        savedRequestedOrientation = null
-        activity?.let { cn.partialy.pm.ui.adaptive.PmScreenOrientationController.applyTo(it) }
+        if (temporaryOrientation == null) return
+        temporaryOrientation = null
+        activity?.let { PmScreenOrientationController.applyTo(it) }
     }
 
     private fun updateKeepScreenOn() {
@@ -576,7 +577,7 @@ class PlayerOverlayFragment : Fragment(), PlayerHostBridge {
         private const val ARG_EMBEDDED = "pm_player_embedded"
         private const val ARG_LISTEN_TOGETHER_ROOM_ID = "pm_player_room_id"
         private const val STATE_EMBEDDED_EXPANDED = "pm_player_embedded_expanded"
-        private const val STATE_ORIENTATION_MODIFIED = "cn.partialy.pm.state.PLAYER_ORIENTATION_MODIFIED"
+        private const val STATE_TEMPORARY_ORIENTATION = "cn.partialy.pm.state.PLAYER_TEMPORARY_ORIENTATION"
 
         fun newEmbeddedInstance(listenTogetherRoomId: String? = null): PlayerOverlayFragment =
             PlayerOverlayFragment().apply {
