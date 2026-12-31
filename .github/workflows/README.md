@@ -44,7 +44,7 @@
 
 ### 需配置的 GitHub Secrets（Environment: `android-release`）
 
-在仓库 `Settings → Environments → android-release` 或 `Settings → Secrets and variables → Actions` 的 Repository secrets 中配置以下四项：
+在仓库 `Settings → Environments → android-release` 或 `Settings → Secrets and variables → Actions` 的 Repository secrets 中配置以下各项：
 
 | Secret 名称 | 说明 |
 | --- | --- |
@@ -52,6 +52,7 @@
 | `ANDROID_KEYSTORE_PASSWORD` | JKS 密钥库密码 |
 | `ANDROID_KEY_ALIAS` | 签名密钥别名 |
 | `ANDROID_KEY_PASSWORD` | 签名密钥密码 |
+| `PM_ENC_V2_PEPPER_HEX` | 与服务端 Android 发布配置对应的密钥，使用 64 个十六进制字符 |
 
 流水线在临时目录还原 JKS，并映射到现有 Gradle `PM_RELEASE_STORE_FILE`、`PM_RELEASE_STORE_PASSWORD`、`PM_RELEASE_KEY_ALIAS` 和 `PM_RELEASE_KEY_PASSWORD` 环境变量。签名文件在构建步骤退出时清理。
 

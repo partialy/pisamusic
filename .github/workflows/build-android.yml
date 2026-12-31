@@ -128,6 +128,11 @@ jobs:
             exit 1
           fi
 
+          if [[ ! "$PM_ENC_V2_PEPPER_HEX" =~ ^[0-9a-fA-F]{64}$ ]]; then
+            echo "::error::请配置 PM_ENC_V2_PEPPER_HEX 发布密钥 Secret（64 个十六进制字符）"
+            exit 1
+          fi
+
           umask 077
           export PM_RELEASE_STORE_FILE="$RUNNER_TEMP/pm-release.jks"
           trap 'rm -f -- "$PM_RELEASE_STORE_FILE"' EXIT
