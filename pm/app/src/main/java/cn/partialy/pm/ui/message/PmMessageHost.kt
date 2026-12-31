@@ -33,6 +33,7 @@ import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.doOnAttach
 import cn.partialy.pm.R
 import cn.partialy.pm.ui.insets.PmImeAnimationController
 import cn.partialy.pm.ui.insets.PmImeInsetsPolicy
@@ -56,6 +57,7 @@ internal object PmMessageHost {
     private var foreground = WeakReference<Activity>(null)
     private var active = WeakReference<Overlay>(null)
     private var activeLoading: PendingLoading? = null
+    private var persistentLoading: PendingLoading? = null
     private val dialogs = mutableListOf<WeakReference<Dialog>>()
 
     private val runtimeListener = object : PmOverlayRuntime.Listener {
@@ -75,7 +77,7 @@ internal object PmMessageHost {
             if (!interactiveAndUnlocked) {
                 // 息屏或锁屏时隐藏悬浮窗；普通消息直接结束，Loading 保留待解锁回前台恢复。
                 val current = active.get()
-                if (current != null && current.isSystemOverlay) {
+                if (current != null && (current.isSystemOverlay || current.type == MessageType.LOADING)) {
                     current.remove()
                 }
             } else {
@@ -87,8 +89,8 @@ internal object PmMessageHost {
             val current = active.get()
             if (current != null && current.isSystemOverlay) {
                 current.rebindHostActivity(activity)
-            } else if (activity != null && current == null && activeLoading != null) {
-                tryRestorePendingLoading()
+            } else if (activity != null && current == null && (activeLoading != null || persistentLoading != null)) {
+                activity.window.decorView.doOnAttach { tryRestorePendingLoading() }
             }
         }
 
@@ -178,7 +180,14 @@ internal object PmMessageHost {
 
     fun dismiss(id: Long) = onMain {
         if (activeLoading?.id == id) activeLoading = null
+        if (persistentLoading?.id == id) persistentLoading = null
         active.get()?.takeIf { it.id == id }?.dismiss()
+    }
+
+    fun showPersistentLoading(handle: MessageHandle, text: String) {
+        if (handle.dismissed.get() || text.isBlank()) return
+        persistentLoading = PendingLoading(handle.id, text, SystemClock.uptimeMillis())
+        tryRestorePendingLoading()
     }
 
     fun show(
@@ -253,14 +262,10 @@ internal object PmMessageHost {
     }
 
     private fun tryRestorePendingLoading() {
-        val pending = activeLoading ?: return
+        val pending = activeLoading ?: persistentLoading ?: return
+        if (active.get() != null) return
         if (!PmOverlayRuntime.isAppInForeground() || !PmOverlayRuntime.isScreenInteractiveAndUnlocked()) return
-        val current = active.get()
-        if (current != null && current.type.priority >= MessageType.LOADING.priority) {
-            if (current.id == pending.id) return
-            return
-        }
-        val activity = foreground.get() ?: PmOverlayRuntime.currentForegroundActivity()
+        val activity = (foreground.get() ?: PmOverlayRuntime.currentForegroundActivity())
             ?.takeIf { !it.isFinishing && !it.isDestroyed }
         if (PmOverlayRuntime.canDrawOverlays() &&
             showAsSystemOverlay(activity, null, pending.id, MessageType.LOADING, pending.text, pending.createdAt, 0L)
@@ -656,7 +661,10 @@ internal object PmMessageHost {
                     decor.setTag(R.id.pm_message_host, null)
                 }
             }
-            if (active.get() === this) active.clear()
+            if (active.get() === this) {
+                active.clear()
+                if (persistentLoading != null) main.post { tryRestorePendingLoading() }
+            }
             try {
                 manager.removeViewImmediate(root)
             } catch (_: IllegalArgumentException) {

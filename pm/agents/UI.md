@@ -126,7 +126,7 @@
 ## 品牌加载动画（强制）
 - 所有 PM 原生业务等待态（首屏、列表、分页、投稿、登录、弹窗、请求、图片加载及按钮等待）统一复用 `ui/widget/PmLoadingAnimationView`，资源为昼夜同名 `raw/pisamusic_loading.json` / `raw-night/pisamusic_loading.json`。轻加载用 `PmMessage.loading()`，阻塞任务用 `PmLoadingDialog.show()`；不得再新增不确定进度的系统 ProgressBar、CircularProgressIndicator、旋转 loading 图标或自造普通转圈。
 - 动画仅在可见时加载、循环；不可见、离屏、宿主销毁时停止，系统动画关闭或解析失败使用静态回退。列表保留原有空态、错误态与分页行为。真实百分比（下载、上传、配额、容量、播放进度）及播放控件自身状态不当作普通页面加载；下拉刷新必须使用 PmBrandSwipeRefreshLayout，保留系统手势及刷新位置契约。
-- 换源解析使用 `PlaybackSourceStateStore.loading` + `MusicController.playbackSourceLoading` + `App.observePlaybackSourceLoading()` 进程级监听并调用 `PmMessage.loading(R.string.pm_source_loading_message)`，延迟 200ms、请求 ID 隔离、finally 清理；已授悬浮窗权限时跨 Activity 切换持续展示不闪烁，切后台隐藏、回前台自动恢复；不为启动静默恢复和后台缓存弹提示。
+- 换源解析与[自定义音源取链](PLAYBACK.md#自定义音源取链提示)使用 `PlaybackSourceStateStore.loading`、`MusicController.playbackSourceLoading` 和 `App.observePlaybackSourceLoading()` 进程级监听，延迟 200ms、按请求 ID 隔离、在 finally 清理。已授悬浮窗权限时跨 Activity 切换持续展示，切后台隐藏、回前台自动恢复。启动静默恢复和后台预热不弹提示。
 - 新增或重构加载 UI 后必须全局检索 ProgressBar、CircularProgressIndicator、ic_loading_loop_24、旋转动画及 CSS spinner，按用途确认是否为业务等待态；业务等待态不得引入非品牌转圈。Gradle preBuild 执行 verifyBrandLoadingUsage 检查原生普通进度圈。内置 H5 的 Message 加载统一使用 assets/shared/brand-loading.js 与离线 Lottie Web；更新原生品牌 JSON 时同步生成 brand-loading-data.js，不使用 CDN。
 
 ## 开发规范

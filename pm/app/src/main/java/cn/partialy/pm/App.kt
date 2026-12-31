@@ -6,6 +6,7 @@ import cn.partialy.pm.ui.dialog.PmLoadingDialog
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.overlay.PmOverlayRuntime
 import androidx.appcompat.app.AppCompatDelegate
+import cn.partialy.pm.customsource.model.CustomSourceLimits
 import cn.partialy.pm.logging.PmLogger
 import cn.partialy.pm.logging.PmLoggerRuntime
 import cn.partialy.pm.logging.cleanup.LogRetentionManager
@@ -24,8 +25,11 @@ import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jaudiotagger.tag.TagOptionSingleton
 import javax.inject.Inject
 
@@ -151,13 +155,24 @@ class App : Application(), coil.ImageLoaderFactory {
         appScope.launch(Dispatchers.Main.immediate) {
             musicController.playbackSourceLoading.collectLatest { request ->
                 if (request == null) return@collectLatest
-                kotlinx.coroutines.delay(200L)
-                if (musicController.playbackSourceLoading.value?.id != request.id) return@collectLatest
-                val handle = PmMessage.loading(R.string.pm_source_loading_message)
-                try {
-                    kotlinx.coroutines.awaitCancellation()
-                } finally {
-                    handle.dismiss()
+                suspend fun showLoading() {
+                    delay(200L)
+                    if (musicController.playbackSourceLoading.value?.id != request.id) return
+                    val handle = if (request.usesCustomSource) {
+                        PmMessage.persistentLoading(R.string.pm_loading_message)
+                    } else {
+                        PmMessage.loading(R.string.pm_source_loading_message)
+                    }
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        handle.dismiss()
+                    }
+                }
+                if (request.usesCustomSource) {
+                    withTimeoutOrNull(CustomSourceLimits.TIMEOUT_MS) { showLoading() }
+                } else {
+                    showLoading()
                 }
             }
         }

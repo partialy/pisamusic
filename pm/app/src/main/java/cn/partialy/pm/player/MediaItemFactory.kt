@@ -163,17 +163,25 @@ class MediaItemFactory(
         forceOriginalSource: Boolean = false,
         allowLocalCopy: Boolean = true,
     ): MediaItem {
-        // Only actual playback resolution; queue placeholders, offline restoration and background prewarm never show UI.
-        val showLoading = allowNetwork && triggerReason != "restore" && triggerReason != "prewarm" &&
-            (forceOriginalSource || shouldUseSourceFallback(song))
         currentCoroutineContext().ensureActive()
-        val loadingId = if (showLoading) playbackSourceStateStore.beginLoading(keyOf(song)) else null
+        return cn.partialy.pm.logging.trace.withPlaybackDiagnosticScope("prepare_media", song.type.name) {
+            createMediaItemInternal(song, allowNetwork, excludedCandidates, triggerReason, forceOriginalSource, allowLocalCopy)
+        }
+    }
+
+    private suspend inline fun <T> withSourceLoading(
+        song: SongInfo,
+        enabled: Boolean,
+        mode: ProviderMode,
+        resolve: () -> T,
+    ): T {
+        currentCoroutineContext().ensureActive()
+        if (!enabled) return resolve()
+        val loadingId = playbackSourceStateStore.beginLoading(keyOf(song), usesCustomSource = mode != ProviderMode.builtin)
         return try {
-            cn.partialy.pm.logging.trace.withPlaybackDiagnosticScope("prepare_media", song.type.name) {
-                createMediaItemInternal(song, allowNetwork, excludedCandidates, triggerReason, forceOriginalSource, allowLocalCopy)
-            }
+            resolve()
         } finally {
-            loadingId?.let(playbackSourceStateStore::endLoading)
+            playbackSourceStateStore.endLoading(loadingId)
         }
     }
 
@@ -268,9 +276,16 @@ class MediaItemFactory(
         }
         }
         val localChoice=savedPlaybackQualityChoice(song)?:MusicQualityAccessPolicy.defaultChoice(song.type)?:cn.partialy.pm.model.playbackOptionsForSongType(song.type).firstOrNull{playUrlGetter.isPlaybackChoiceAllowed(song.type,it.choice)}?.choice
-        val result=executeProviderOrder(mode,
-            local={localChoice?.let{routing.local(song,it,ResourcePurpose.PLAY)}},
-            builtin={builtin()},canFallback=::canFallbackFromServer)
+        val showLoading = allowNetwork && triggerReason != "restore" && triggerReason != "prewarm" &&
+            (mode != ProviderMode.builtin || forceOriginalSource || shouldUseSourceFallback(song))
+        val result = withSourceLoading(song, showLoading, mode) {
+            executeProviderOrder(
+                mode,
+                local = { localChoice?.let { routing.local(song, it, ResourcePurpose.PLAY) } },
+                builtin = ::builtin,
+                canFallback = ::canFallbackFromServer,
+            )
+        }
         return when(result){
             is ProviderResult.Builtin->result.value.also{if(mode!=ProviderMode.builtin)selectedBuiltinRoutes[it]=routing.revision()}
             is ProviderResult.Local->buildMediaItem(song,CustomPlaybackHandles.register(song,requireNotNull(localChoice).toPlaybackQualityKey(),result.value))
@@ -398,21 +413,26 @@ class MediaItemFactory(
         }
         val routing=playUrlGetter.customRouting
         val mode=routing.mode(song,ResourcePurpose.PLAY)
-        val result=executeProviderOrder(mode,
-            local={routing.local(song,effectiveChoice,ResourcePurpose.PLAY)},
-            builtin={
-                if(mode==ProviderMode.builtin_first){
-                    val resolved=playUrlGetter.getUrl(song,effectiveChoice,allowFallback=false)
-                    if(!resolved.url.startsWith("http://")&&!resolved.url.startsWith("https://")){
-                        if(isExplicitNoMediaResponse(resolved.trace))throw NoAvailableSourceException()
-                        throw IllegalStateException("原音源播放地址获取失败")
+        val result = withSourceLoading(song, mode != ProviderMode.builtin, mode) {
+            executeProviderOrder(
+                mode,
+                local = { routing.local(song, effectiveChoice, ResourcePurpose.PLAY) },
+                builtin = {
+                    if (mode == ProviderMode.builtin_first) {
+                        val resolved = playUrlGetter.getUrl(song, effectiveChoice, allowFallback = false)
+                        if (!resolved.url.startsWith("http://") && !resolved.url.startsWith("https://")) {
+                            if (isExplicitNoMediaResponse(resolved.trace)) throw NoAvailableSourceException()
+                            throw IllegalStateException("原音源播放地址获取失败")
+                        }
+                        playbackMediaCache.bindResolvedOrigin(song, qualityKey, resolved.url)
+                    } else if (effectiveChoice is DownloadQualityChoice.MusicService || effectiveChoice is DownloadQualityChoice.KugouLite) {
+                        playbackMediaCache.prepareOrigin(song, qualityKey)
                     }
-                    playbackMediaCache.bindResolvedOrigin(song,qualityKey,resolved.url)
-                }else if(effectiveChoice is DownloadQualityChoice.MusicService || effectiveChoice is DownloadQualityChoice.KugouLite){
-                    playbackMediaCache.prepareOrigin(song,qualityKey)
-                }
-                playbackMediaCache.mediaItem(song,qualityKey)
-            },canFallback=::canFallbackFromServer)
+                    playbackMediaCache.mediaItem(song, qualityKey)
+                },
+                canFallback = ::canFallbackFromServer,
+            )
+        }
         return when(result){
             is ProviderResult.Builtin->result.value.also{if(mode!=ProviderMode.builtin)selectedBuiltinRoutes[it]=routing.revision()}
             is ProviderResult.Local->buildMediaItem(song,CustomPlaybackHandles.register(song,effectiveChoice.toPlaybackQualityKey(),result.value))
