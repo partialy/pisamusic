@@ -10,6 +10,7 @@ import {
   type CheckinDayRewardConfig,
 } from "../db/checkinStore";
 import { getDownloadQuotaSnapshot } from "../db/songDownloadStore";
+import { resolveUserPermissions } from "../db/userPermissionStore";
 import type { PublicUser } from "../db/userStore";
 import type { DeviceMessageIdentity } from "../middleware/deviceMessageToken";
 import { getBeijingPeriodKeys, shiftBeijingDayKey } from "../utils/beijingTime";
@@ -79,6 +80,8 @@ export async function getCheckinStatusForClient(params: {
 }) {
   const nowMs = params.nowMs ?? Date.now();
   const config = getActiveCheckinConfig();
+  const permissions = await resolveUserPermissions(params.user?.id ?? null);
+  const checkinEnabled = permissions.modules.checkin;
   const periods = getBeijingPeriodKeys(nowMs);
   const todayKey = periods.dayKey;
   const monthKey = periods.monthKey;
@@ -86,7 +89,7 @@ export async function getCheckinStatusForClient(params: {
 
   if (!params.user) {
     return {
-      enabled: config.enabled,
+      enabled: checkinEnabled,
       serverDay: todayKey,
       monthKey,
       rulesNote: config.rulesNote,
@@ -134,7 +137,7 @@ export async function getCheckinStatusForClient(params: {
   const todayReward: CheckinDayRewardConfig | null = config.rewards[activeDayIndex] ?? config.rewards[0] ?? null;
 
   return {
-    enabled: config.enabled,
+    enabled: checkinEnabled,
     serverDay: todayKey,
     monthKey,
     rulesNote: config.rulesNote,

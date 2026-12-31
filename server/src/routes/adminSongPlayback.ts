@@ -20,12 +20,14 @@ adminSongPlaybackRouter.put("/quality-policy", async (req, res) => {
   if (rawRealIp !== undefined && !validWyRealIp(rawRealIp)) {
     return res.status(400).json(fail("网易云 realIP 必须为合法 IPv4 地址或留空", 400));
   }
-  const nextRoute = rawRoute !== undefined ? rawRoute : current.lowestQualityRouteEnabled;
   const nextRealIp = rawRealIp !== undefined ? rawRealIp.trim() : current.wyRealIp;
-  await configManager.setMany([
-    { key: "songPlayback.lowestQualityRouteEnabled", value: nextRoute },
+  const changes: Array<{ key: string; value: boolean | string }> = [
     { key: "songPlayback.wyRealIp", value: nextRealIp },
-  ]);
+  ];
+  if (rawRoute !== undefined) {
+    changes.push({ key: "songPlayback.lowestQualityRouteEnabled", value: rawRoute });
+  }
+  await configManager.setMany(changes);
   return res.json(ok(getPlaybackQualityPolicy(), "播放音质策略已保存"));
 });
 adminSongPlaybackRouter.get("/policy", (_req, res) => res.json(ok(getGuestPlaybackPolicy())));

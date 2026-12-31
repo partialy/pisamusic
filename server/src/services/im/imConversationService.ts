@@ -1,5 +1,6 @@
 import type { DbClient, DbTransaction } from "../../db/core/types";
 import { getAppDb } from "../../db/appDb";
+import { resolveUserPermissions } from "../../db/userPermissionStore";
 import {
   findOrCreateAuthorConversationTx,
   listAuthorConversationsPage,
@@ -287,10 +288,16 @@ export async function listUserConversations(
   const archived = query.archived === true || query.archived === "true" || query.archived === "1";
   const keyword = typeof query.keyword === "string" ? query.keyword.trim() : undefined;
 
-  const settings = await readImSettings(db);
+  const [settings, permissions] = await Promise.all([
+    readImSettings(db),
+    resolveUserPermissions(userId, db),
+  ]);
   const validAuthor = await readValidAuthorUser(settings.authorUserId, db);
   const role = resolveImRole(userId, settings);
-  const effectiveEnabled = settings.enabled && Boolean(validAuthor) && settings.authorEpoch > 0;
+  const effectiveEnabled =
+    Boolean(validAuthor) &&
+    settings.authorEpoch > 0 &&
+    (role === "author" || permissions.modules.contact_author);
   const officialProfile = validAuthor ? resolveEffectiveOfficialProfile(settings, validAuthor) : null;
 
   if (archived) {

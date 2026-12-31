@@ -39,9 +39,6 @@ export function assertSupportedConversationType(type: unknown): "author" {
 export const AuthorConversationPolicy: ConversationPolicy = {
   type: "author",
   assertCanCreate(actorUserId, settings) {
-    if (!settings.enabled) {
-      throw new ImError("IM_DISABLED", "联系作者功能暂未开放", 403);
-    }
     if (!settings.authorUserId || settings.authorEpoch <= 0) {
       throw new ImError("IM_AUTHOR_UNAVAILABLE", "当前暂未配置可用作者账号", 400);
     }
@@ -62,9 +59,6 @@ export const AuthorConversationPolicy: ConversationPolicy = {
   },
   assertCanSend(actorUserId, conv, isMember, settings) {
     this.assertCanRead(actorUserId, conv, isMember);
-    if (!settings.enabled) {
-      throw new ImError("IM_DISABLED", "联系作者功能已关闭，暂不可发送消息", 403);
-    }
     if (!settings.authorUserId || settings.authorEpoch <= 0) {
       throw new ImError("IM_AUTHOR_UNAVAILABLE", "当前作者账号不可用", 400);
     }
@@ -92,9 +86,6 @@ export async function assertImEnabledAndAuthorAvailable(
   settings: ImSettingsRecord,
   db: DbTransaction,
 ) {
-  if (!settings.enabled) {
-    throw new ImError("IM_DISABLED", "联系作者功能暂未开放", 403);
-  }
   const author = await readValidAuthorUser(settings.authorUserId, db);
   if (!author || settings.authorEpoch <= 0) {
     throw new ImError("IM_AUTHOR_UNAVAILABLE", "当前作者账号不可用或已被封禁", 400);

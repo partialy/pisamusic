@@ -1,5 +1,6 @@
 import type { DbClient, DbTransaction } from "../../db/core/types";
 import { getAppDb } from "../../db/appDb";
+import { resolveUserPermissions } from "../../db/userPermissionStore";
 import { isAccountBanned } from "../userAccountPolicy";
 import {
   IM_DEFAULT_ATTACHMENT_FILTER_MODE,
@@ -348,10 +349,16 @@ export async function getUserImConfig(
   userId: string,
   db: DbTransaction = getAppDb(),
 ): Promise<UserImConfigDto> {
-  const settings = await readImSettings(db);
+  const [settings, permissions] = await Promise.all([
+    readImSettings(db),
+    resolveUserPermissions(userId, db),
+  ]);
   const validAuthor = await readValidAuthorUser(settings.authorUserId, db);
-  const effectiveEnabled = settings.enabled && Boolean(validAuthor) && settings.authorEpoch > 0;
   const role: ImRole = validAuthor && validAuthor.id === userId ? "author" : "user";
+  const effectiveEnabled =
+    Boolean(validAuthor) &&
+    settings.authorEpoch > 0 &&
+    (role === "author" || permissions.modules.contact_author);
   const author = validAuthor ? resolveEffectiveOfficialProfile(settings, validAuthor) : null;
   const mute = await readUserActiveMute(userId, Date.now(), db);
   return {
@@ -560,7 +567,7 @@ export async function updateAdminImConfig(
       }
     }
 
-    if (nextEnabled && !nextAuthorUser) {
+    if (input.enabled === true && !nextAuthorUser) {
       throw new ImError("IM_AUTHOR_UNAVAILABLE", "开启即时通讯前必须绑定有效的未封禁系统账号作为作者", 400);
     }
 

@@ -1,5 +1,6 @@
 import type { DbClient, DbTransaction } from "../../db/core/types";
 import { getAppDb } from "../../db/appDb";
+import { resolveUserPermissions } from "../../db/userPermissionStore";
 import {
   lockConversationByIdTx,
   markMemberReadThroughTx,
@@ -111,9 +112,16 @@ export async function getUserUnreadSummary(
   userId: string,
   db: DbTransaction = getAppDb(),
 ): Promise<ImUnreadSummaryDto> {
-  const settings = await readImSettings(db);
+  const [settings, permissions] = await Promise.all([
+    readImSettings(db),
+    resolveUserPermissions(userId, db),
+  ]);
   const validAuthor = await readValidAuthorUser(settings.authorUserId, db);
-  const effectiveEnabled = settings.enabled && Boolean(validAuthor) && settings.authorEpoch > 0;
+  const isAuthor = Boolean(validAuthor && validAuthor.id === userId);
+  const effectiveEnabled =
+    Boolean(validAuthor) &&
+    settings.authorEpoch > 0 &&
+    (isAuthor || permissions.modules.contact_author);
   return readUserUnreadTotals(
     {
       userId,
@@ -193,10 +201,16 @@ export async function buildStartupImSummary(
   }
 
   try {
-    const settings = await readImSettings(db);
+    const [settings, permissions] = await Promise.all([
+      readImSettings(db),
+      resolveUserPermissions(userId, db),
+    ]);
     const validAuthor = await readValidAuthorUser(settings.authorUserId, db);
-    const effectiveEnabled = settings.enabled && Boolean(validAuthor) && settings.authorEpoch > 0;
     const role: ImRole = validAuthor && validAuthor.id === userId ? "author" : "user";
+    const effectiveEnabled =
+      Boolean(validAuthor) &&
+      settings.authorEpoch > 0 &&
+      (role === "author" || permissions.modules.contact_author);
 
     if (!effectiveEnabled || !validAuthor) {
       return {
