@@ -10,7 +10,7 @@ vi.mock("electron",()=>({safeStorage:{
   decryptString:(b:Buffer)=>b.toString("utf8"),
 }}));
 vi.mock("../../core/appPaths",()=>({getAppDataPath:(...paths:string[])=>join(env.root,...paths)}));
-import {commitAccount,importKlAccount,readAccounts,removeAccount,type ConceptVipAccount} from "./store";
+import {clearAutoAccounts,commitAccount,importKlAccount,readAccounts,removeAccount,type ConceptVipAccount} from "./store";
 const fixture:ConceptVipAccount={userid:"123",token:"fixture-source",dfid:"source-dfid",mid:"source-mid",nickname:"Source",autoCheckinEnabled:true,credentialRevision:"seed"};
 beforeEach(()=>{env.root=mkdtempSync(join(tmpdir(),"kl-scope-test-"));});
 afterEach(()=>{rmSync(env.root,{recursive:true,force:true});});
@@ -51,6 +51,14 @@ describe("independent KL account scopes",()=>{
     expect(readAccounts("personal")).toHaveLength(1);
     expect(readAccounts("personal")[0].userid).toBe("123");
     expect(readAccounts("personal")[0].autoCheckinEnabled).toBe(false);
+  });
+  it("clearAutoAccounts wipes only auto scope and never touches personal scope",()=>{
+    const auto=commitAccount(fixture)!;
+    const personal=commitAccount({...fixture,userid:"789",token:"personal-keep"},undefined,"personal")!;
+    const removed=clearAutoAccounts();
+    expect(removed).toEqual([auto.userid]);
+    expect(readAccounts("auto")).toEqual([]);
+    expect(readAccounts("personal")).toEqual([personal]);
   });
 });
 
