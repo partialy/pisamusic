@@ -21,7 +21,6 @@ import cn.partialy.pm.R
 import cn.partialy.pm.activity.SearchActivity
 import cn.partialy.pm.activity.SubSettingsFragment
 import cn.partialy.pm.nfc.protocol.NfcAction
-import cn.partialy.pm.nfc.protocol.NfcActionProtocol
 import cn.partialy.pm.ui.dialog.PmBottomSheet
 import cn.partialy.pm.ui.settings.SettingsTone
 import cn.partialy.pm.ui.settings.SubSettingsItem
@@ -75,21 +74,6 @@ class NfcCenterFragment : SubSettingsFragment() {
             message = NFC_INTRO_CONTENT,
             onDismiss = { infoDialog = null },
         )
-    }
-
-    override fun onSettingsPageBecameActive() {
-        openPendingWrite()
-    }
-
-    private fun openPendingWrite() {
-        val raw = pageArguments.getString(NfcUiLauncher.EXTRA_TARGET_URI) ?: return
-        val title = pageArguments.getString(NfcUiLauncher.EXTRA_TARGET_TITLE).orEmpty()
-        val subtitle = pageArguments.getString(NfcUiLauncher.EXTRA_TARGET_SUBTITLE).orEmpty()
-        // Consume once; recreating the center must not reopen the writer.
-        pageArguments.remove(NfcUiLauncher.EXTRA_TARGET_URI)
-        pageArguments.remove(NfcUiLauncher.EXTRA_TARGET_TITLE)
-        pageArguments.remove(NfcUiLauncher.EXTRA_TARGET_SUBTITLE)
-        NfcActionProtocol.parse(raw)?.let { NfcUiLauncher.openWriter(settingsHost, it, title, subtitle) }
     }
 
     override fun createRefreshedHeaderView(parent: ViewGroup): View =
@@ -173,7 +157,7 @@ class NfcCenterFragment : SubSettingsFragment() {
             "hardware" -> if (NfcAdapter.getDefaultAdapter(settingsHost) != null) startActivity(Intent(Settings.ACTION_NFC_SETTINGS))
             "song" -> SearchActivity.start(settingsHost)
             "playlist" -> SearchActivity.start(settingsHost, preferPlaylist = true)
-            "favorites" -> NfcUiLauncher.openWriter(settingsHost, NfcAction.PlayFavorites, "我的收藏", "播放本机最新收藏")
+            "favorites" -> NfcUiLauncher.write(settingsHost, NfcAction.PlayFavorites, "我的收藏", "播放本机最新收藏")
             "read" -> NfcUiLauncher.read(settingsHost)
         }
     }

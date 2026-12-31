@@ -403,7 +403,7 @@
 - 原配置 Key、数据库、服务端协议不变。设置搜索支持模块导航、原生控件及背景/气泡水 Sheet 定位；设备及 DSP 播放连续性仍需真机验收。
 
 ## NFC 音乐贴纸
-- NFC 中心：nfc/ui/NfcCenterFragment.kt，复用 SubSettingsFragment 的焕新布局和设置磨砂顶栏。
+- NFC 中心：`nfc/ui/NfcCenterFragment.kt`，复用 `SubSettingsFragment` 的焕新布局和设置磨砂顶栏。搜索结果的更多菜单直接打开 `NfcWriteActivity`，读写页关闭后返回调用页。
 - 单曲/歌单选择与读写：现有 SearchActivity、activity_nfc_write.xml、ic_nfc_24.xml；复用 PmLoadingDialog、PmMinimalDialog、PmMessage 及 SheetButton 样式。MVP 原生简易界面，后续可统一精调。
 
 ## 本地音乐批量词图
