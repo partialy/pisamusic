@@ -30,7 +30,23 @@ class ArtistMappersTest {
     @Test fun wyAlbumTrack() {
         val song = ArtistMappers.song(SongType.WY, fixture("wy-album-track"))!!
         assertEquals("6452", song.artists!!.first().key.artistId)
+        assertEquals("周杰伦", song.artist)
+        assertTrue(song.coverUrl.startsWith("https://"))
         assertTrue(song.id.isNotBlank())
+    }
+
+    @Test fun wyArtistTrackWithFullFieldNames() {
+        val row = JsonParser.parseString(
+            """{"id":101,"name":"歌曲","duration":183000,
+                "artists":[{"id":12,"name":"主唱"},{"id":13,"name":"合作歌手"}],
+                "album":{"id":14,"name":"专辑","picUrl":"http://p1.music.126.net/cover.jpg"}}""",
+        ).asJsonObject
+        val song = ArtistMappers.song(SongType.WY, row)!!
+        assertEquals("主唱、合作歌手", song.artist)
+        assertEquals(listOf("12", "13"), song.artists.orEmpty().map { it.key.artistId })
+        assertEquals("专辑", song.album)
+        assertEquals("https://p1.music.126.net/cover.jpg", song.coverUrl)
+        assertEquals(183000L, song.durationMs)
     }
 
     @Test fun qqAlbumTrack() {

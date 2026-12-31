@@ -170,7 +170,8 @@ class ArtistRepository @Inject constructor(
         val p = cursor(source, nextKey)
         val n = pageSize.coerceIn(1, 100)
         val id = key.artistId
-        return publicLoad(source, PublicCacheOperation.PLAYLIST_TRACKS, listOf("artist-songs", id, role.name, sort.name, p, n), fresh,
+        val cacheKey = if (source == SongType.WY) "artist-songs-v2" else "artist-songs"
+        return publicLoad(source, PublicCacheOperation.PLAYLIST_TRACKS, listOf(cacheKey, id, role.name, sort.name, p, n), fresh,
             { page: ArtistPage<SongInfo> -> page.items.all { it.type == source } }) { state ->
             val body = when (source) {
                 SongType.KG -> read(source, state, "artist/audios/new", mapOf("id" to id, "page" to "$p", "pagesize" to "$n", "sort" to if (sort == ArtistSongSort.HOT) "hot" else "new"))
@@ -308,7 +309,8 @@ class ArtistRepository @Inject constructor(
         val id = key.albumId
         val p = cursor(source, nextKey)
         val n = pageSize.coerceIn(1, 100)
-        return publicLoad(source, PublicCacheOperation.PLAYLIST_TRACKS, listOf("album-tracks", id, p, n), fresh,
+        val cacheKey = if (source == SongType.WY) "album-tracks-v2" else "album-tracks"
+        return publicLoad(source, PublicCacheOperation.PLAYLIST_TRACKS, listOf(cacheKey, id, p, n), fresh,
             { page: ArtistPage<SongInfo> -> page.items.all { it.type == source } }) { state ->
             val body = when (source) {
                 SongType.KG -> read(source, state, "album/songs", mapOf("id" to id, "page" to "$p", "pagesize" to "$n"))

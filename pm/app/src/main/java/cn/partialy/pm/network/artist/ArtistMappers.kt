@@ -4,6 +4,8 @@ import cn.partialy.pm.model.*
 import cn.partialy.pm.network.qq.QqSongDto
 import cn.partialy.pm.network.qq.QqTrackMapper
 import cn.partialy.pm.network.search.toSearchTrackRow
+import cn.partialy.pm.network.wy.WyAlbumDto
+import cn.partialy.pm.network.wy.WyArtistDto
 import cn.partialy.pm.network.wy.WySongDto
 import com.google.gson.Gson
 import com.google.gson.JsonArray
@@ -114,11 +116,33 @@ internal object ArtistMappers {
     }
 
     fun song(source: SongType, row: JsonObject): SongInfo? = when (source) {
-        SongType.WY -> gson.fromJson(row, WySongDto::class.java)?.toSearchTrackRow()?.toSongInfo()
+        SongType.WY -> wySong(row)
         SongType.QQ -> gson.fromJson(row.obj("song_info") ?: row.obj("song") ?: row, QqSongDto::class.java)
             ?.let(QqTrackMapper::toSearchTrackRow)?.toSongInfo()
         SongType.KG -> kgSong(row)
         else -> null
+    }
+
+    private fun wySong(row: JsonObject): SongInfo? {
+        val id = row.count("id")?.takeIf { it > 0 } ?: return null
+        val name = row.str("name") ?: return null
+        val artists = row.arr("ar").ifEmpty { row.arr("artists") }.mapNotNull { artist ->
+            val artistName = artist.str("name") ?: return@mapNotNull null
+            WyArtistDto(id = artist.count("id") ?: 0, name = artistName)
+        }
+        val album = row.obj("al")
+        val legacyAlbum = row.obj("album")
+        val albumInfo = (album ?: legacyAlbum)?.let {
+            WyAlbumDto(
+                id = it.count("id") ?: 0,
+                name = album?.str("name") ?: legacyAlbum?.str("name").orEmpty(),
+                picUrl = cover(album?.str("picUrl")) ?: cover(legacyAlbum?.str("picUrl")),
+            )
+        }
+        return WySongDto(
+            id = id, name = name, ar = artists, al = albumInfo,
+            dt = row.count("dt"), duration = row.count("duration"),
+        ).toSearchTrackRow()?.toSongInfo()
     }
 
     private fun kgSong(row: JsonObject): SongInfo? {
