@@ -28,7 +28,7 @@ struct CollectionTrackActions: View {
         .padding(.vertical, 4)
         .background(PisaTheme.canvas)
         .overlay(alignment: .bottom) {
-            Rectangle().fill(PisaTheme.secondary.opacity(0.13)).frame(height: 0.5)
+            Rectangle().fill(PisaTheme.secondary.opacity(0.07)).frame(height: 0.5)
         }
     }
 

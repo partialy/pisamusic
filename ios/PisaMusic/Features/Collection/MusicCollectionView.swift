@@ -6,6 +6,7 @@ struct MusicCollectionView: View {
     @Environment(PlaybackStore.self) private var playback
     @Environment(CollectionFavoritesStore.self) private var favorites
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dockScrollMargin) private var dockScrollMargin
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var state = CollectionDetailState()
@@ -36,7 +37,11 @@ struct MusicCollectionView: View {
             let totalHeroHeight = min(maxHeroHeight, max(200, width * 0.87))
             let heroHeight = usesImmersiveHero ? max(120, totalHeroHeight - heroTopInset) : totalHeroHeight
             let immersiveChrome = usesImmersiveHero && !state.isSearching && scrollOffset < max(0, heroHeight - 12)
-            let titleWidth = min(160, max(76, (geometry.size.width - 530) / 2))
+            let titleWidth = sizeClass == .regular
+                ? min(160, max(76, (geometry.size.width - 530) / 2))
+                : min(180, max(72, geometry.size.width - 220))
+            let chromeForeground = immersiveChrome || colorScheme == .dark
+                ? Color.white.opacity(0.96) : Color.black.opacity(0.92)
 
             ScrollViewReader { reader in
                 collectionScroll(width: width, heroHeight: heroHeight, reader: reader)
@@ -45,17 +50,19 @@ struct MusicCollectionView: View {
                             immersiveBackdrop(totalHeight: totalHeroHeight, viewportHeight: geometry.size.height)
                         }
                     }
-                    .scrollEdgeEffectHidden(immersiveChrome, for: .top)
-                    .toolbar { collectionToolbar(heroHeight: heroHeight, titleWidth: titleWidth, reader: reader) }
+                    .scrollEdgeEffectHidden(true, for: .top)
+                    .toolbar {
+                        collectionToolbar(heroHeight: heroHeight, titleWidth: titleWidth, foreground: chromeForeground, reader: reader)
+                    }
                     .toolbarBackground(immersiveChrome ? Color.clear : PisaTheme.canvas, for: .navigationBar)
-                    .toolbarBackground(.visible, for: .navigationBar)
-                    .toolbarColorScheme(immersiveChrome ? .dark : nil, for: .navigationBar)
-                    .tint(immersiveChrome ? .white : PisaTheme.text)
+                    .toolbarBackgroundVisibility(immersiveChrome ? .hidden : .visible, for: .navigationBar)
+                    .toolbarColorScheme(immersiveChrome ? .dark : colorScheme, for: .navigationBar)
+                    .tint(chromeForeground)
             }
         }
         .background(PisaTheme.canvas)
         .foregroundStyle(PisaTheme.text)
-        .navigationTitle(sizeClass == .regular ? "" : detail.summary.title)
+        .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -148,7 +155,7 @@ struct MusicCollectionView: View {
     }
 
     @ToolbarContentBuilder
-    private func collectionToolbar(heroHeight: CGFloat, titleWidth: CGFloat, reader: ScrollViewProxy) -> some ToolbarContent {
+    private func collectionToolbar(heroHeight: CGFloat, titleWidth: CGFloat, foreground: Color, reader: ScrollViewProxy) -> some ToolbarContent {
         let titleOpacity = state.isSearching ? 1 : Double(min(1, max(0, (scrollOffset - heroHeight + 88) / 64)))
         if let onClose {
             ToolbarItem(placement: .topBarLeading) {
@@ -162,7 +169,7 @@ struct MusicCollectionView: View {
                 .accessibilityIdentifier("collection.drawer.back")
             }
         }
-        ToolbarItem(placement: sizeClass == .regular ? .topBarLeading : .principal) {
+        ToolbarItem(placement: .topBarLeading) {
             Button {
                 withAnimation(animation) {
                     reader.scrollTo(state.isSearching ? "collection.actions" : "collection.header", anchor: .top)
@@ -170,9 +177,10 @@ struct MusicCollectionView: View {
             } label: {
                 Text(detail.summary.title)
                     .font(.headline)
+                    .foregroundStyle(foreground)
                     .lineLimit(1)
-                    .frame(width: sizeClass == .regular ? titleWidth : nil, alignment: .leading)
-                    .fixedSize(horizontal: sizeClass == .regular, vertical: false)
+                    .frame(maxWidth: titleWidth, alignment: .leading)
+                    .fixedSize(horizontal: true, vertical: false)
                     .opacity(titleOpacity)
             }
             .buttonStyle(.plain)
