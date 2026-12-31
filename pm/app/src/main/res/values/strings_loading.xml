@@ -6,4 +6,6 @@
     <string name="dev_debug_loading_light">轻加载</string>
     <string name="dev_debug_loading_fullscreen">全屏遮罩</string>
     <string name="pm_source_loading_message">正在获取数据...</string>
+    <string name="pm_custom_source_slow_message">自定义音源响应较慢...</string>
+    <string name="pm_kugou_fallback_slow_message">正在寻找可用源...</string>
 </resources>

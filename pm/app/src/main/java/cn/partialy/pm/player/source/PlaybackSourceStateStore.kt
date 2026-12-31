@@ -6,10 +6,23 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.time.TimeSource
 
 @Singleton
 class PlaybackSourceStateStore @Inject constructor() {
-    data class LoadingRequest(val id: Long, val songKey: String, val usesCustomSource: Boolean)
+    enum class LoadingKind { SOURCE, CUSTOM_SOURCE, KUGOU_FALLBACK }
+
+    data class LoadingPhase(
+        val kind: LoadingKind,
+        val startedAt: TimeSource.Monotonic.ValueTimeMark = TimeSource.Monotonic.markNow(),
+    )
+
+    data class LoadingRequest(
+        val id: Long,
+        val songKey: String,
+        val usesCustomSource: Boolean,
+        val phase: LoadingPhase,
+    )
 
     private val lock = Any()
     private var loadingSequence = 0L
@@ -18,8 +31,15 @@ class PlaybackSourceStateStore @Inject constructor() {
 
     fun beginLoading(songKey: String, usesCustomSource: Boolean = false): Long = synchronized(lock) {
         val id = ++loadingSequence
-        _loading.value = LoadingRequest(id, songKey, usesCustomSource)
+        _loading.value = LoadingRequest(id, songKey, usesCustomSource, LoadingPhase(LoadingKind.SOURCE))
         id
+    }
+
+    fun updateLoadingKind(id: Long?, kind: LoadingKind) = synchronized(lock) {
+        val current = _loading.value
+        if (current != null && current.id == id && current.phase.kind != kind) {
+            _loading.value = current.copy(phase = LoadingPhase(kind))
+        }
     }
 
     fun endLoading(id: Long) = synchronized(lock) {

@@ -30,6 +30,7 @@ import cn.partialy.pm.player.cache.PlaybackCacheFirstSelector
 import cn.partialy.pm.player.source.PlaybackSourceResolveRequest
 import cn.partialy.pm.player.source.PlaybackSourceResolver
 import cn.partialy.pm.player.source.PlaybackSourceStateStore
+import cn.partialy.pm.player.source.PlaybackSourceStateStore.LoadingKind
 import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.utils.SongCoverUrl
 import kotlinx.coroutines.currentCoroutineContext
@@ -173,13 +174,13 @@ class MediaItemFactory(
         song: SongInfo,
         enabled: Boolean,
         mode: ProviderMode,
-        resolve: () -> T,
+        resolve: (Long?) -> T,
     ): T {
         currentCoroutineContext().ensureActive()
-        if (!enabled) return resolve()
+        if (!enabled) return resolve(null)
         val loadingId = playbackSourceStateStore.beginLoading(keyOf(song), usesCustomSource = mode != ProviderMode.builtin)
         return try {
-            resolve()
+            resolve(loadingId)
         } finally {
             playbackSourceStateStore.endLoading(loadingId)
         }
@@ -204,8 +205,11 @@ class MediaItemFactory(
         val mode=if(cacheEligible&&song.availableForPlayback&&playUrlGetter.isSourceEnabled(song.type)&&keyOf(song) !in excludedCandidates)
             routing.mode(song,ResourcePurpose.PLAY) else ProviderMode.builtin
         if(!allowNetwork&&mode!=ProviderMode.builtin)return createPlaceholderMediaItem(song)
-        suspend fun builtin():MediaItem {
-        if (!forceOriginalSource && shouldUseSourceFallback(song)) {
+        val useSourceFallback = !forceOriginalSource && shouldUseSourceFallback(song)
+        suspend fun builtin(loadingId: Long?): MediaItem {
+        val kind = if (useSourceFallback && song.type == SongType.KG) LoadingKind.KUGOU_FALLBACK else LoadingKind.SOURCE
+        playbackSourceStateStore.updateLoadingKind(loadingId, kind)
+        if (useSourceFallback) {
             require(song.availableForPlayback) { "song is disabled" }
             val resolver = requireNotNull(playbackSourceResolver)
             val resolved = resolver.resolve(
@@ -277,12 +281,17 @@ class MediaItemFactory(
         }
         val localChoice=savedPlaybackQualityChoice(song)?:MusicQualityAccessPolicy.defaultChoice(song.type)?:cn.partialy.pm.model.playbackOptionsForSongType(song.type).firstOrNull{playUrlGetter.isPlaybackChoiceAllowed(song.type,it.choice)}?.choice
         val showLoading = allowNetwork && triggerReason != "restore" && triggerReason != "prewarm" &&
-            (mode != ProviderMode.builtin || forceOriginalSource || shouldUseSourceFallback(song))
-        val result = withSourceLoading(song, showLoading, mode) {
+            (mode != ProviderMode.builtin || forceOriginalSource || useSourceFallback)
+        val result = withSourceLoading(song, showLoading, mode) { loadingId ->
             executeProviderOrder(
                 mode,
-                local = { localChoice?.let { routing.local(song, it, ResourcePurpose.PLAY) } },
-                builtin = ::builtin,
+                local = {
+                    localChoice?.let {
+                        playbackSourceStateStore.updateLoadingKind(loadingId, LoadingKind.CUSTOM_SOURCE)
+                        routing.local(song, it, ResourcePurpose.PLAY)
+                    }
+                },
+                builtin = { builtin(loadingId) },
                 canFallback = ::canFallbackFromServer,
             )
         }
@@ -413,11 +422,15 @@ class MediaItemFactory(
         }
         val routing=playUrlGetter.customRouting
         val mode=routing.mode(song,ResourcePurpose.PLAY)
-        val result = withSourceLoading(song, mode != ProviderMode.builtin, mode) {
+        val result = withSourceLoading(song, mode != ProviderMode.builtin, mode) { loadingId ->
             executeProviderOrder(
                 mode,
-                local = { routing.local(song, effectiveChoice, ResourcePurpose.PLAY) },
+                local = {
+                    playbackSourceStateStore.updateLoadingKind(loadingId, LoadingKind.CUSTOM_SOURCE)
+                    routing.local(song, effectiveChoice, ResourcePurpose.PLAY)
+                },
                 builtin = {
+                    playbackSourceStateStore.updateLoadingKind(loadingId, LoadingKind.SOURCE)
                     if (mode == ProviderMode.builtin_first) {
                         val resolved = playUrlGetter.getUrl(song, effectiveChoice, allowFallback = false)
                         if (!resolved.url.startsWith("http://") && !resolved.url.startsWith("https://")) {

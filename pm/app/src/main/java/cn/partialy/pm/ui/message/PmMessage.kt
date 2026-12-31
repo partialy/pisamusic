@@ -40,11 +40,18 @@ object PmMessage {
         show(activity, MessageType.LOADING, text, 0L, dialog)
 
     /** 前台加载提示，临时消息结束后继续显示，直到调用方关闭。 */
-    internal fun persistentLoading(@StringRes text: Int): MessageHandle {
+    internal fun persistentLoading(@StringRes text: Int, onShown: (() -> Unit)? = null): MessageHandle {
         val message = PmMessageHost.resolveText(text)?.toString() ?: return MessageHandle(-1)
         val handle = MessageHandle(sequence.incrementAndGet())
-        PmMessageHost.onMain { PmMessageHost.showPersistentLoading(handle, message) }
+        PmMessageHost.onMain { PmMessageHost.showPersistentLoading(handle, message, onShown) }
         return handle
+    }
+
+    internal fun updatePersistentLoading(handle: MessageHandle, @StringRes text: Int) {
+        val message = PmMessageHost.resolveText(text)?.toString() ?: return
+        PmMessageHost.onMain {
+            if (!handle.dismissed.get()) PmMessageHost.updatePersistentLoading(handle.id, message)
+        }
     }
 
     fun info(text: CharSequence, durationMs: Long = 2_000L): MessageHandle =
