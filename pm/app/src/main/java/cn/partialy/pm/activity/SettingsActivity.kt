@@ -24,6 +24,7 @@ class SettingsActivity : BaseActivity() {
     private lateinit var binding: ActivitySettingsHostBinding
     private lateinit var navigator: MainSecondaryPageNavigator
     private var pendingRoute: Intent? = null
+    private var fragmentsStarted = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -61,6 +62,18 @@ class SettingsActivity : BaseActivity() {
         if (savedInstanceState == null) openRoute(intent)
     }
 
+    override fun onStart() {
+        super.onStart()
+        // FragmentManager 此时才能创建子页视图，直达页直接参与首帧和 Activity 转场。
+        fragmentsStarted = true
+        dispatchPendingRoute(animate = false)
+    }
+
+    override fun onStop() {
+        fragmentsStarted = false
+        super.onStop()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -69,9 +82,13 @@ class SettingsActivity : BaseActivity() {
 
     override fun onPostResume() {
         super.onPostResume()
+        dispatchPendingRoute()
+    }
+
+    private fun dispatchPendingRoute(animate: Boolean = true) {
         val route = pendingRoute ?: return
         pendingRoute = null
-        openRoute(route)
+        openRoute(route, animate)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -89,9 +106,9 @@ class SettingsActivity : BaseActivity() {
         else navigator.close(page)
     }
 
-    internal fun openRoute(request: Intent): Boolean {
+    internal fun openRoute(request: Intent, animate: Boolean = true): Boolean {
         if (request.component?.className != SettingsActivity::class.java.name) return false
-        if (!::navigator.isInitialized || supportFragmentManager.isStateSaved) {
+        if (!fragmentsStarted || supportFragmentManager.isStateSaved) {
             pendingRoute = Intent(request)
             return true
         }
@@ -107,7 +124,7 @@ class SettingsActivity : BaseActivity() {
         currentFocus?.let { PmImeActions.hide(it, clearFocus = true) }
         val page = supportFragmentManager.fragmentFactory.instantiate(classLoader, type.name)
         page.arguments = args
-        return navigator.push(page, type.simpleName, HyperOsSpringSlideTransitionSpec)
+        return navigator.push(page, type.simpleName, HyperOsSpringSlideTransitionSpec, animate = animate)
     }
 
     private fun syncPageLifecycle(hasPages: Boolean) {

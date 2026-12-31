@@ -186,6 +186,7 @@ internal class MainSecondaryPageNavigator(
         fragment: Fragment,
         routeTag: String,
         transitionSpec: PmFragmentTransitionSpec? = null,
+        animate: Boolean = true,
     ): Boolean {
         if (activity.isFinishing || activity.isDestroyed || fragmentManager.isStateSaved) {
             return false
@@ -232,7 +233,7 @@ internal class MainSecondaryPageNavigator(
 
         val frontView = fragment.requireView()
         val initialWidth = if (animateOuterDrawer) resolveDrawerWidthPx() else resolveContainerWidthPx()
-        if (!ValueAnimator.areAnimatorsEnabled() || initialWidth <= 0) {
+        if (!animate || !ValueAnimator.areAnimatorsEnabled() || initialWidth <= 0) {
             spec.resetView(frontView)
             backView?.let {
                 spec.resetView(it)
