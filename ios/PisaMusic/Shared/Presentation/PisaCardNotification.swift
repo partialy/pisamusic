@@ -48,7 +48,7 @@ struct PisaNotificationCard: View {
     let onAction: () -> Void
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .center, spacing: 12) {
             Image(systemName: icon)
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(notification.tone.color)
