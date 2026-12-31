@@ -24,6 +24,11 @@ data class LocalAudioMetadata(
     val durationMs: Long? = null,
     val hasEmbeddedLyrics: Boolean = false,
     val sourceTag: LocalSourceTag = LocalSourceTag(),
+    val pmQuality: String = "",
+    val bitrateKbps: Int = 0,
+    val sampleRateHz: Int = 0,
+    val bitDepth: Int = 0,
+    val channelCount: Int = 0,
 ) {
     val durationSeconds: Int?
         get() = durationMs?.div(1000)?.takeIf { it in 1L..Int.MAX_VALUE.toLong() }?.toInt()
@@ -37,6 +42,11 @@ data class LocalAudioMetadata(
         if (sourceTag.state == LocalSourceTagState.UNKNOWN || sourceTag.state == LocalSourceTagState.UNREADABLE) {
             if (other.sourceTag.state == LocalSourceTagState.UNKNOWN) sourceTag else other.sourceTag
         } else sourceTag,
+        pmQuality.ifBlank { other.pmQuality },
+        if (bitrateKbps > 0) bitrateKbps else other.bitrateKbps,
+        if (sampleRateHz > 0) sampleRateHz else other.sampleRateHz,
+        if (bitDepth > 0) bitDepth else other.bitDepth,
+        if (channelCount > 0) channelCount else other.channelCount,
     )
 
     internal val isComplete: Boolean
@@ -95,6 +105,18 @@ object LocalAudioMetadataReader {
             sourceTag = runCatching {
                 LocalSourceTag.parse(AudioSourceTag.readStrict(audio.tag), System.currentTimeMillis(), signature)
             }.getOrElse { unreadable().sourceTag },
+            pmQuality = AudioQualityTag.read(audio.tag).orEmpty(),
+            bitrateKbps = runCatching { audio.audioHeader?.bitRateAsNumber?.toInt()?.takeIf { it > 0 } ?: 0 }.getOrDefault(0),
+            sampleRateHz = runCatching { audio.audioHeader?.sampleRateAsNumber?.takeIf { it > 0 } ?: 0 }.getOrDefault(0),
+            bitDepth = runCatching { audio.audioHeader?.bitsPerSample?.takeIf { it > 0 } ?: 0 }.getOrDefault(0),
+            channelCount = runCatching {
+                val ch = audio.audioHeader?.channels.orEmpty().lowercase()
+                when {
+                    ch.contains("mono") || ch == "1" -> 1
+                    ch.contains("stereo") || ch == "2" -> 2
+                    else -> ch.toIntOrNull()?.takeIf { it > 0 } ?: 0
+                }
+            }.getOrDefault(0),
         )
     }
 

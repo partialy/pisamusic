@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cn.partialy.pm.lyric.LocalLyricMatchRepository
 import cn.partialy.pm.ui.local.LocalAudioGrade
+import cn.partialy.pm.ui.local.LocalAudioSpecs
 import cn.partialy.pm.ui.local.LocalMusicLibrarySource
 import cn.partialy.pm.ui.local.LocalTrackBadges
 import cn.partialy.pm.ui.local.LocalTrackMetadata
@@ -474,13 +475,18 @@ class LocalMusicViewModel @Inject constructor(
         }
     }
 
+    private fun needsBackfill(track: LocalLibraryTrack): Boolean =
+        track.recordId.isNotBlank() &&
+            !track.recordId.startsWith("download:") &&
+            (track.hasLyrics < 0 || track.specs.gradeVersion < LocalAudioSpecs.CURRENT_GRADE_VERSION)
+
     private fun backfillPage(rows: List<LocalSongRow>) {
-        val legacy = rows.map { it.track }.filter { it.hasLyrics < 0 && it.recordId.isNotBlank() }
+        val legacy = rows.map { it.track }.filter(::needsBackfill)
         backfill(legacy, attachFolders = true)
     }
 
     private fun backfillGroupBadges(tracks: List<LocalLibraryTrack>) {
-        backfill(tracks.filter { it.hasLyrics < 0 && it.recordId.isNotBlank() }, attachFolders = false)
+        backfill(tracks.filter(::needsBackfill), attachFolders = false)
     }
 
     private fun backfill(tracks: List<LocalLibraryTrack>, attachFolders: Boolean) {
@@ -514,7 +520,7 @@ class LocalMusicViewModel @Inject constructor(
         patches: Map<String, LocalTrackMetadata.BackfillResult>,
     ): LocalLibraryTrack {
         val patch = patches[track.recordId] ?: return track
-        return track.copy(audioGrade = patch.gradeName, hasLyrics = patch.hasLyrics)
+        return track.copy(audioGrade = patch.gradeName, hasLyrics = patch.hasLyrics, specs = patch.specs)
     }
 
     companion object {

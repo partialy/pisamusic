@@ -76,6 +76,7 @@ class LocalMusicLibrarySource @Inject constructor(
         val pmSource: String?,
         val pmSourceId: String?,
         val sourceTagState: Int,
+        val specs: LocalAudioSpecs = LocalAudioSpecs(),
     )
 
     internal fun currentDownloadsSnapshot(): List<Download>? = lastDownloadsSnapshot
@@ -202,7 +203,8 @@ class LocalMusicLibrarySource @Inject constructor(
             if (cached != null &&
                 cached.reference == reference &&
                 !currentSignature.isNullOrBlank() &&
-                cached.fileSignature == currentSignature
+                cached.fileSignature == currentSignature &&
+                cached.specs.gradeVersion >= LocalAudioSpecs.CURRENT_GRADE_VERSION
             ) {
                 result.add(cachedDownload(task, cached))
                 continue
@@ -233,6 +235,7 @@ class LocalMusicLibrarySource @Inject constructor(
                         pmSource = probed.sourceTag.source?.name,
                         pmSourceId = probed.sourceTag.songId,
                         sourceTagState = probed.sourceTag.state.code,
+                        specs = probed.specs,
                     ),
                 )
             }
@@ -285,6 +288,7 @@ class LocalMusicLibrarySource @Inject constructor(
                 songId = row.pmSourceId,
                 signature = row.fileSignature,
             ),
+            specs = row.specs,
         )
         return Download(task.id, track, row.fileSignature)
     }
@@ -300,6 +304,8 @@ class LocalMusicLibrarySource @Inject constructor(
                     "task_id", "reference", "file_signature", "title", "artist", "album",
                     "duration_ms", "mime_type", "display_name", "audio_grade", "has_lyrics",
                     "pm_source", "pm_source_id", "source_tag_state",
+                    "sample_rate_hz", "bit_depth", "bitrate_kbps", "channel_count",
+                    "audio_codec", "pm_quality", "file_status", "file_status_checked_at", "grade_version",
                 ),
                 selection,
                 args,
@@ -324,6 +330,17 @@ class LocalMusicLibrarySource @Inject constructor(
                         pmSource = if (cursor.isNull(11)) null else cursor.getString(11),
                         pmSourceId = if (cursor.isNull(12)) null else cursor.getString(12),
                         sourceTagState = cursor.getInt(13),
+                        specs = LocalAudioSpecs(
+                            sampleRateHz = cursor.getInt(14),
+                            bitDepth = cursor.getInt(15),
+                            bitrateKbps = cursor.getInt(16),
+                            channelCount = cursor.getInt(17),
+                            audioCodec = cursor.getString(18).orEmpty(),
+                            pmQuality = cursor.getString(19).orEmpty(),
+                            fileStatus = LocalFileStatus.fromCode(cursor.getInt(20)),
+                            fileStatusCheckedAt = cursor.getLong(21),
+                            gradeVersion = cursor.getInt(22),
+                        ),
                     )
                     map[row.taskId] = row
                 }
@@ -354,6 +371,15 @@ class LocalMusicLibrarySource @Inject constructor(
                         put("pm_source", row.pmSource)
                         put("pm_source_id", row.pmSourceId)
                         put("source_tag_state", row.sourceTagState)
+                        put("sample_rate_hz", row.specs.sampleRateHz)
+                        put("bit_depth", row.specs.bitDepth)
+                        put("bitrate_kbps", row.specs.bitrateKbps)
+                        put("channel_count", row.specs.channelCount)
+                        put("audio_codec", row.specs.audioCodec)
+                        put("pm_quality", row.specs.pmQuality)
+                        put("file_status", row.specs.fileStatus.code)
+                        put("file_status_checked_at", row.specs.fileStatusCheckedAt)
+                        put("grade_version", row.specs.gradeVersion)
                         put("updated_at", now)
                     }
                     db.insertWithOnConflict("download_library_cache", null, values, SQLiteDatabase.CONFLICT_REPLACE)
@@ -417,19 +443,39 @@ class LocalMusicLibrarySource @Inject constructor(
             val file = DownloadTaskFileReader.readBlocking(context, task, withCover = false)
             if (!file.readable) return null
             val track = downloadTrack(task, file.song, file.displayName)
-            val grade = LocalTrackMetadata.probeGrade(context, reference, track.mimeType)
+            val meta = file.metadata
+            val grade = LocalTrackMetadata.probeGrade(
+                context = context,
+                reference = reference,
+                mimeTypeHint = track.mimeType,
+                pmQualityHint = meta?.pmQuality?.ifBlank {
+                    cn.partialy.pm.utils.AudioQualityTag.fromDownloadQualityKey(task.actualDownloadQualityKey ?: task.qualityKey).orEmpty()
+                } ?: cn.partialy.pm.utils.AudioQualityTag.fromDownloadQualityKey(task.actualDownloadQualityKey ?: task.qualityKey).orEmpty(),
+                bitrateKbpsHint = meta?.bitrateKbps ?: 0,
+                sampleRateHint = meta?.sampleRateHz ?: 0,
+                bitDepthHint = meta?.bitDepth ?: 0,
+                channelCountHint = meta?.channelCount ?: 0,
+            )
             if (!grade.readable) return null
-            val hasLyrics = file.metadata?.hasEmbeddedLyrics == true ||
+            val hasLyrics = meta?.hasEmbeddedLyrics == true ||
                 LocalLyricFileAccess.hasDownloadLyrics(context, task, reference) ||
                 mediaIndex.getWordLyricIndex(file.song)?.let { lyric ->
                     (lyric.source.startsWith("download_") || lyric.source.startsWith("repair_")) &&
                         LyricParser.parseBest(lyric.lyric, source = lyric.source).hasWordTiming
                 } == true
             if (!downloads.isCurrentFile(task.id, reference)) return null
+            val resolvedSourceTag = meta?.sourceTag?.takeIf { it.state == LocalSourceTagState.PRESENT }
+                ?.copy(checkedAt = 0)
+                ?: if (task.source != SongType.LOCAL && task.songId.isNotBlank()) {
+                    LocalSourceTag(LocalSourceTagState.PRESENT, task.source, task.songId)
+                } else {
+                    meta?.sourceTag?.copy(checkedAt = 0) ?: LocalSourceTag()
+                }
             return track.copy(
                 audioGrade = grade.grade?.name.orEmpty(),
                 hasLyrics = if (hasLyrics) 1 else 0,
-                sourceTag = file.metadata?.sourceTag?.copy(checkedAt = 0) ?: LocalSourceTag(),
+                sourceTag = resolvedSourceTag,
+                specs = grade.specs,
             )
         }
     }
@@ -502,6 +548,8 @@ class LocalMusicLibrarySource @Inject constructor(
                 tracks += track.copy(
                     audioGrade = track.audioGrade.ifBlank { downloaded.audioGrade },
                     hasLyrics = if (downloaded.hasLyrics == 1) 1 else track.hasLyrics,
+                    sourceTag = if (track.sourceTag.source != null) track.sourceTag else downloaded.sourceTag,
+                    specs = if (track.specs.gradeVersion >= downloaded.specs.gradeVersion) track.specs else downloaded.specs,
                     downloadFolder = downloaded.downloadFolder,
                 )
                 taskIds[track.recordId] = group.mapTo(mutableSetOf()) { it.taskId }
@@ -541,6 +589,8 @@ class LocalMusicLibrarySource @Inject constructor(
         mimeType = track.mimeType,
         audioGrade = track.audioGrade,
         hasLyrics = track.hasLyrics,
+        sourceTag = track.sourceTag,
+        specs = track.specs,
     )
 
     private companion object {

@@ -80,7 +80,7 @@ object PersonalCloudFormatters {
         if (raw.isEmpty()) return null
         val ext = if ('.' in raw) raw.substringAfterLast('.') else raw
         return when (ext) {
-            "flac" -> LocalAudioGrade.FLAC
+            "flac" -> LocalAudioGrade.SQ
             "mp3" -> LocalAudioGrade.MP3
             else -> null
         }

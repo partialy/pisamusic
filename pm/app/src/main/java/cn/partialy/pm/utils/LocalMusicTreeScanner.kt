@@ -115,9 +115,19 @@ internal class LocalMusicTreeScanner(private val context: Context) {
                 val filtered = filterShort && audio.durationMs?.let { it < 60_000L } == true
                 val inode = DownloadReadAccess.physicalKey(context, reference)
                 if (inode != null && !physical.add(inode)) continue
-                val gradeName = if (filtered) "" else {
-                    LocalTrackMetadata.probeGrade(context, reference, child.mime).grade?.name.orEmpty()
+                val gradeProfile = if (filtered) null else {
+                    LocalTrackMetadata.probeGrade(
+                        context = context,
+                        reference = reference,
+                        mimeTypeHint = child.mime,
+                        pmQualityHint = audio.pmQuality,
+                        bitrateKbpsHint = audio.bitrateKbps,
+                        sampleRateHint = audio.sampleRateHz,
+                        bitDepthHint = audio.bitDepth,
+                        channelCountHint = audio.channelCount,
+                    )
                 }
+                val gradeName = gradeProfile?.grade?.name.orEmpty()
                 val hasLyrics = if (filtered) -1 else {
                     val base = child.name.substringBeforeLast('.', "").lowercase(Locale.ROOT)
                     val foundLyric = audio.hasEmbeddedLyrics || lyricSiblings[base].orEmpty().any { (ext, lyricUri) ->
@@ -132,7 +142,8 @@ internal class LocalMusicTreeScanner(private val context: Context) {
                     artist = audio.artist.orEmpty(), duration = audio.durationMs,
                     size = child.size, mimeType = child.mime, displayName = child.name,
                     isExisting = false, album = audio.album, folder = parent, physicalKey = inode,
-                    filteredOut = filtered, audioGrade = gradeName, hasLyrics = hasLyrics, sourceTag = audio.sourceTag,
+                    filteredOut = filtered, audioGrade = gradeName, hasLyrics = hasLyrics,
+                    sourceTag = audio.sourceTag, specs = gradeProfile?.specs ?: cn.partialy.pm.ui.local.LocalAudioSpecs(),
                 ))
                 if (filtered) {
                     filteredShort++

@@ -19,7 +19,8 @@ class LocalTrackBadgeRulesTest {
     @Test
     fun `audio grade parses persisted enum names and ignores blank or unknown`() {
         assertEquals(LocalAudioGrade.MP3, LocalAudioGrade.fromStorage("MP3"))
-        assertEquals(LocalAudioGrade.FLAC, LocalAudioGrade.fromStorage("FLAC"))
+        assertEquals(LocalAudioGrade.SQ, LocalAudioGrade.fromStorage("FLAC"))
+        assertEquals(LocalAudioGrade.SQ, LocalAudioGrade.fromStorage("SQ"))
         assertEquals(LocalAudioGrade.HI_RES, LocalAudioGrade.fromStorage("HI_RES"))
         assertEquals(LocalAudioGrade.BIT_32, LocalAudioGrade.fromStorage("BIT_32"))
         assertNull(LocalAudioGrade.fromStorage(""))
@@ -29,12 +30,13 @@ class LocalTrackBadgeRulesTest {
     }
 
     @Test
-    fun `lossless grade classifies 32bit hi-res and standard cd audio`() {
+    fun `lossless grade classifies 32bit master hi-res 24bit and standard cd audio`() {
         assertEquals(LocalAudioGrade.BIT_32, LocalTrackMetadata.losslessGrade(32, 44_100))
         assertEquals(LocalAudioGrade.HI_RES, LocalTrackMetadata.losslessGrade(24, 48_000))
-        assertEquals(LocalAudioGrade.HI_RES, LocalTrackMetadata.losslessGrade(24, 96_000))
+        assertEquals(LocalAudioGrade.MASTER_96K, LocalTrackMetadata.losslessGrade(24, 96_000))
+        assertEquals(LocalAudioGrade.MASTER_192K, LocalTrackMetadata.losslessGrade(24, 192_000))
+        assertEquals(LocalAudioGrade.BIT_24, LocalTrackMetadata.losslessGrade(24, 44_100))
         assertNull(LocalTrackMetadata.losslessGrade(16, 44_100))
-        assertNull(LocalTrackMetadata.losslessGrade(24, 44_100))
         assertNull(LocalTrackMetadata.losslessGrade(32, 0))
     }
 
@@ -84,7 +86,7 @@ class LocalTrackBadgeRulesTest {
 
         assertEquals(LocalTrackBadges(LocalAudioGrade.HI_RES, hasLyrics = true, readable = true), merged[withFileLyrics.song.id])
         assertEquals(LocalTrackBadges(LocalAudioGrade.MP3, hasLyrics = true, readable = true), merged[withoutFileLyrics.song.id])
-        assertEquals(LocalTrackBadges(LocalAudioGrade.FLAC, hasLyrics = false, readable = true), merged[legacyUnchecked.song.id])
+        assertEquals(LocalTrackBadges(LocalAudioGrade.SQ, hasLyrics = false, readable = true), merged[legacyUnchecked.song.id])
 
         // 清除手动匹配后，原文件带歌词的歌曲仍保留「词」标，无文件歌词的歌曲熄灭「词」标。
         val cleared = LocalMusicViewModel.buildBadgesFromSnapshot(

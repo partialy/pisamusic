@@ -97,6 +97,7 @@ internal class LocalMusicDbOpenHelper(context: Context, databaseName: String = D
         if (oldVersion < 30) cn.partialy.pm.librarysort.LibrarySortStore.createSchema(db)
         if (oldVersion < 31) cn.partialy.pm.thirdpartyfav.ThirdPartyFavoriteStore.createSchema(db)
         if (oldVersion < 33) createDownloadLibraryCacheTable(db)
+        if (oldVersion < 34) upgradeLocalAudioSpecsV34(db)
     }
 
     private fun createLocalPlaylistTables(db: SQLiteDatabase) {
@@ -506,6 +507,15 @@ internal class LocalMusicDbOpenHelper(context: Context, databaseName: String = D
                 source_tag_state INTEGER NOT NULL DEFAULT 0,
                 source_tag_checked_at INTEGER NOT NULL DEFAULT 0,
                 source_tag_signature TEXT,
+                sample_rate_hz INTEGER NOT NULL DEFAULT 0,
+                bit_depth INTEGER NOT NULL DEFAULT 0,
+                bitrate_kbps INTEGER NOT NULL DEFAULT 0,
+                channel_count INTEGER NOT NULL DEFAULT 0,
+                audio_codec TEXT NOT NULL DEFAULT '',
+                pm_quality TEXT NOT NULL DEFAULT '',
+                file_status INTEGER NOT NULL DEFAULT 0,
+                file_status_checked_at INTEGER NOT NULL DEFAULT 0,
+                grade_version INTEGER NOT NULL DEFAULT 0,
                 is_deleted INTEGER NOT NULL DEFAULT 0,
                 created_at INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL
@@ -604,10 +614,33 @@ internal class LocalMusicDbOpenHelper(context: Context, databaseName: String = D
                 pm_source TEXT,
                 pm_source_id TEXT,
                 source_tag_state INTEGER NOT NULL DEFAULT 0,
+                sample_rate_hz INTEGER NOT NULL DEFAULT 0,
+                bit_depth INTEGER NOT NULL DEFAULT 0,
+                bitrate_kbps INTEGER NOT NULL DEFAULT 0,
+                channel_count INTEGER NOT NULL DEFAULT 0,
+                audio_codec TEXT NOT NULL DEFAULT '',
+                pm_quality TEXT NOT NULL DEFAULT '',
+                file_status INTEGER NOT NULL DEFAULT 0,
+                file_status_checked_at INTEGER NOT NULL DEFAULT 0,
+                grade_version INTEGER NOT NULL DEFAULT 0,
                 updated_at INTEGER NOT NULL
             )
             """.trimIndent(),
         )
+    }
+
+    private fun upgradeLocalAudioSpecsV34(db: SQLiteDatabase) {
+        for (table in listOf("local_songs", "download_library_cache")) {
+            addColumnIfMissing(db, table, "sample_rate_hz", "INTEGER NOT NULL DEFAULT 0")
+            addColumnIfMissing(db, table, "bit_depth", "INTEGER NOT NULL DEFAULT 0")
+            addColumnIfMissing(db, table, "bitrate_kbps", "INTEGER NOT NULL DEFAULT 0")
+            addColumnIfMissing(db, table, "channel_count", "INTEGER NOT NULL DEFAULT 0")
+            addColumnIfMissing(db, table, "audio_codec", "TEXT NOT NULL DEFAULT ''")
+            addColumnIfMissing(db, table, "pm_quality", "TEXT NOT NULL DEFAULT ''")
+            addColumnIfMissing(db, table, "file_status", "INTEGER NOT NULL DEFAULT 0")
+            addColumnIfMissing(db, table, "file_status_checked_at", "INTEGER NOT NULL DEFAULT 0")
+            addColumnIfMissing(db, table, "grade_version", "INTEGER NOT NULL DEFAULT 0")
+        }
     }
 
     companion object {
@@ -616,7 +649,7 @@ internal class LocalMusicDbOpenHelper(context: Context, databaseName: String = D
             sharedInstance ?: LocalMusicDbOpenHelper(context.applicationContext).also { sharedInstance = it }
         }
         const val DB_NAME = "pm_local_music.db"
-        private const val DB_VERSION = 33
+        private const val DB_VERSION = 34
     }
 
     /** V21：将音频等级与本地歌词标记持久化到 local_songs，迁移旧表数据后删除无用旧表 local_music_audio_profiles。 */

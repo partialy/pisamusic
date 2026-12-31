@@ -2,9 +2,16 @@
 <resources>
     <color name="pm_local_music_canvas">#FBFBFD</color>
     <color name="pm_local_badge_mp3">#2278D4</color>
+    <color name="pm_local_badge_hq">#0D9488</color>
     <color name="pm_local_badge_flac">#7C3AED</color>
+    <color name="pm_local_badge_sq">#7C3AED</color>
+    <color name="pm_local_badge_24bit">#4F46E5</color>
     <color name="pm_local_badge_hires">#985C00</color>
+    <color name="pm_local_badge_dolby">#0891B2</color>
+    <color name="pm_local_badge_96k">#D97706</color>
+    <color name="pm_local_badge_192k">#B45309</color>
     <color name="pm_local_badge_32bit">#C01966</color>
+    <color name="pm_local_badge_dsd">#9333EA</color>
     <color name="pm_local_badge_lyric">#1456B8</color>
     <color name="pm_local_ring_track">#160F172A</color>
     <color name="pm_local_source_kg">#3B9EFF</color>

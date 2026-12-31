@@ -13,6 +13,8 @@ import cn.partialy.pm.download.storage.DownloadReadAccess
 import cn.partialy.pm.lyric.LocalLyricFileAccess
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.ui.local.LocalAudioSpecs
+import cn.partialy.pm.ui.local.LocalFileStatus
 import cn.partialy.pm.ui.local.LocalTrackMetadata
 import cn.partialy.pm.utils.localdata.readLocalSongPage
 import cn.partialy.pm.utils.localdata.LocalMusicDbOpenHelper
@@ -58,6 +60,7 @@ data class LocalSongScanCandidate(
     val audioGrade: String = "",
     val hasLyrics: Int = -1,
     val sourceTag: LocalSourceTag = LocalSourceTag(),
+    val specs: LocalAudioSpecs = LocalAudioSpecs(),
 )
 
 data class DownloadLibraryFolder(val key: String, val path: String)
@@ -74,6 +77,7 @@ data class LocalLibraryTrack(
     val hasLyrics: Int = -1,
     val sourceTag: LocalSourceTag = LocalSourceTag(),
     val downloadFolder: DownloadLibraryFolder? = null,
+    val specs: LocalAudioSpecs = LocalAudioSpecs(),
 )
 
 @Singleton
@@ -126,6 +130,7 @@ class LocalSongStore @Inject constructor(
                     audioGrade = row.audioGrade,
                     hasLyrics = row.hasLyrics,
                     sourceTag = row.sourceTag,
+                    specs = row.specs,
                     createdAt = createdAt,
                     updatedAt = now,
                 )
@@ -179,6 +184,7 @@ class LocalSongStore @Inject constructor(
                     audioGrade = meta.audioGrade,
                     hasLyrics = meta.hasLyrics,
                     sourceTag = meta.sourceTag,
+                    specs = meta.specs,
                     createdAt = if (duplicate == null) now else null,
                     updatedAt = now,
                 )
@@ -420,6 +426,7 @@ class LocalSongStore @Inject constructor(
             audioGrade = audioGrade,
             hasLyrics = hasLyrics,
             sourceTag = sourceTag,
+            specs = specs,
         )
 
     internal fun withFolders(tracks: List<LocalLibraryTrack>): List<LocalLibraryTrack> =
@@ -435,6 +442,7 @@ class LocalSongStore @Inject constructor(
                 val values = ContentValues().apply {
                     put("audio_grade", result.gradeName)
                     put("has_lyrics", result.hasLyrics)
+                    putAudioSpecs(result.specs)
                 }
                 db.update(TABLE, values, "id = ?", arrayOf(recordId))
             }
@@ -484,6 +492,7 @@ class LocalSongStore @Inject constructor(
             audioGrade = candidate.audioGrade.ifBlank { previous?.audioGrade.orEmpty() },
             hasLyrics = if (candidate.hasLyrics >= 0) candidate.hasLyrics else (previous?.hasLyrics ?: -1),
             sourceTag = candidate.sourceTag,
+            specs = if (candidate.specs.gradeVersion > 0) candidate.specs else (previous?.specs ?: LocalAudioSpecs()),
             createdAt = if (previous == null) now else null,
             updatedAt = now,
         )
@@ -714,9 +723,19 @@ class LocalSongStore @Inject constructor(
                 val duration = cursor.getNullableLong(durationCol) ?: metadata.durationMs
                 val filtered = filterShortSongs && !shouldKeepByDuration(duration, true)
                 val probeRef = contentUri.ifBlank { path }
-                val audioGrade = if (!filtered && probeRef.isNotBlank()) {
-                    LocalTrackMetadata.probeGrade(context, probeRef, mimeType).grade?.name.orEmpty()
-                } else ""
+                val gradeProfile = if (!filtered && probeRef.isNotBlank()) {
+                    LocalTrackMetadata.probeGrade(
+                        context = context,
+                        reference = probeRef,
+                        mimeTypeHint = mimeType,
+                        pmQualityHint = metadata.pmQuality,
+                        bitrateKbpsHint = metadata.bitrateKbps,
+                        sampleRateHint = metadata.sampleRateHz,
+                        bitDepthHint = metadata.bitDepth,
+                        channelCountHint = metadata.channelCount,
+                    )
+                } else null
+                val audioGrade = gradeProfile?.grade?.name.orEmpty()
                 val foundLyric = !filtered && (
                     metadata.hasEmbeddedLyrics ||
                         hasMediaStoreSiblingLyrics(contentUri, path, displayName, fileDirCache)
@@ -738,6 +757,7 @@ class LocalSongStore @Inject constructor(
                         audioGrade = audioGrade,
                         hasLyrics = if (filtered) -1 else if (foundLyric) 1 else 0,
                         sourceTag = metadata.sourceTag,
+                        specs = gradeProfile?.specs ?: LocalAudioSpecs(),
                         filteredOut = filtered,
                     ),
                 )
@@ -797,7 +817,17 @@ class LocalSongStore @Inject constructor(
 
         val mimeType = context.contentResolver.getType(uri).orEmpty()
         val mediaMeta = LocalAudioMetadataReader.read(context, uri, displayName)
-        val audioGrade = LocalTrackMetadata.probeGrade(context, contentUri, mimeType).grade?.name.orEmpty()
+        val gradeProfile = LocalTrackMetadata.probeGrade(
+            context = context,
+            reference = contentUri,
+            mimeTypeHint = mimeType,
+            pmQualityHint = mediaMeta.pmQuality,
+            bitrateKbpsHint = mediaMeta.bitrateKbps,
+            sampleRateHint = mediaMeta.sampleRateHz,
+            bitDepthHint = mediaMeta.bitDepth,
+            channelCountHint = mediaMeta.channelCount,
+        )
+        val audioGrade = gradeProfile.grade?.name.orEmpty()
         val foundLyric = mediaMeta.hasEmbeddedLyrics ||
             (displayName.isNotBlank() && LocalLyricFileAccess.hasMediaSiblingLyrics(context, uri, displayName))
         return ImportedSongMetadata(
@@ -812,6 +842,7 @@ class LocalSongStore @Inject constructor(
             audioGrade = audioGrade,
             hasLyrics = if (foundLyric) 1 else 0,
             sourceTag = mediaMeta.sourceTag,
+            specs = gradeProfile.specs,
         )
     }
 
@@ -831,6 +862,7 @@ class LocalSongStore @Inject constructor(
         audioGrade: String? = null,
         hasLyrics: Int? = null,
         sourceTag: LocalSourceTag = LocalSourceTag(),
+        specs: LocalAudioSpecs? = null,
         createdAt: Long?,
         updatedAt: Long,
     ) {
@@ -842,6 +874,7 @@ class LocalSongStore @Inject constructor(
             existingMeta != null -> existingMeta.hasLyrics
             else -> -1
         }
+        val resolvedSpecs = specs?.takeIf { it.gradeVersion > 0 } ?: existingMeta?.specs ?: LocalAudioSpecs()
         val values = ContentValues().apply {
             put("id", id)
             put("origin", origin)
@@ -858,6 +891,7 @@ class LocalSongStore @Inject constructor(
             put("audio_grade", resolvedGrade)
             put("has_lyrics", resolvedHasLyrics)
             putSourceTag(sourceTag)
+            putAudioSpecs(resolvedSpecs)
             put("is_deleted", 0)
             put("created_at", createdAt ?: existingMeta?.createdAt ?: updatedAt)
             put("updated_at", updatedAt)
@@ -865,16 +899,33 @@ class LocalSongStore @Inject constructor(
         check(db.insertWithOnConflict(TABLE, null, values, SQLiteDatabase.CONFLICT_REPLACE) != -1L)
     }
 
+    private fun ContentValues.putAudioSpecs(specs: LocalAudioSpecs) {
+        put("sample_rate_hz", specs.sampleRateHz)
+        put("bit_depth", specs.bitDepth)
+        put("bitrate_kbps", specs.bitrateKbps)
+        put("channel_count", specs.channelCount)
+        put("audio_codec", specs.audioCodec)
+        put("pm_quality", specs.pmQuality)
+        put("file_status", specs.fileStatus.code)
+        put("file_status_checked_at", specs.fileStatusCheckedAt)
+        put("grade_version", specs.gradeVersion)
+    }
+
     private data class ExistingRowMeta(
         val createdAt: Long,
         val audioGrade: String,
         val hasLyrics: Int,
+        val specs: LocalAudioSpecs,
     )
 
     private fun readExistingMetaLocked(id: String): ExistingRowMeta? {
         helper.readableDatabase.query(
             TABLE,
-            arrayOf("created_at", "audio_grade", "has_lyrics"),
+            arrayOf(
+                "created_at", "audio_grade", "has_lyrics",
+                "sample_rate_hz", "bit_depth", "bitrate_kbps", "channel_count",
+                "audio_codec", "pm_quality", "file_status", "file_status_checked_at", "grade_version",
+            ),
             "id = ?",
             arrayOf(id),
             null,
@@ -887,6 +938,17 @@ class LocalSongStore @Inject constructor(
                 createdAt = cursor.getLong(0),
                 audioGrade = cursor.getString(1).orEmpty(),
                 hasLyrics = cursor.getInt(2),
+                specs = LocalAudioSpecs(
+                    sampleRateHz = cursor.getInt(3),
+                    bitDepth = cursor.getInt(4),
+                    bitrateKbps = cursor.getInt(5),
+                    channelCount = cursor.getInt(6),
+                    audioCodec = cursor.getString(7).orEmpty(),
+                    pmQuality = cursor.getString(8).orEmpty(),
+                    fileStatus = LocalFileStatus.fromCode(cursor.getInt(9)),
+                    fileStatusCheckedAt = cursor.getLong(10),
+                    gradeVersion = cursor.getInt(11),
+                ),
             )
         }
     }
@@ -982,6 +1044,17 @@ class LocalSongStore @Inject constructor(
                 getLong(getColumnIndexOrThrow("source_tag_checked_at")),
                 getString(getColumnIndexOrThrow("source_tag_signature")),
             ),
+            specs = LocalAudioSpecs(
+                sampleRateHz = getInt(getColumnIndexOrThrow("sample_rate_hz")),
+                bitDepth = getInt(getColumnIndexOrThrow("bit_depth")),
+                bitrateKbps = getInt(getColumnIndexOrThrow("bitrate_kbps")),
+                channelCount = getInt(getColumnIndexOrThrow("channel_count")),
+                audioCodec = getString(getColumnIndexOrThrow("audio_codec")).orEmpty(),
+                pmQuality = getString(getColumnIndexOrThrow("pm_quality")).orEmpty(),
+                fileStatus = LocalFileStatus.fromCode(getInt(getColumnIndexOrThrow("file_status"))),
+                fileStatusCheckedAt = getLong(getColumnIndexOrThrow("file_status_checked_at")),
+                gradeVersion = getInt(getColumnIndexOrThrow("grade_version")),
+            ),
         )
     }
 
@@ -1012,6 +1085,7 @@ class LocalSongStore @Inject constructor(
             audioGrade = audioGrade,
             hasLyrics = hasLyrics,
             sourceTag = sourceTag,
+            specs = specs,
         )
     }
 
@@ -1047,6 +1121,7 @@ class LocalSongStore @Inject constructor(
         val audioGrade: String = "",
         val hasLyrics: Int = -1,
         val sourceTag: LocalSourceTag = LocalSourceTag(),
+        val specs: LocalAudioSpecs = LocalAudioSpecs(),
         val filteredOut: Boolean = false,
     )
 
@@ -1062,6 +1137,7 @@ class LocalSongStore @Inject constructor(
         val audioGrade: String = "",
         val hasLyrics: Int = -1,
         val sourceTag: LocalSourceTag = LocalSourceTag(),
+        val specs: LocalAudioSpecs = LocalAudioSpecs(),
     )
 
     private data class DuplicateRow(
@@ -1103,6 +1179,8 @@ class LocalSongStore @Inject constructor(
             "audio_grade",
             "has_lyrics",
             "pm_source", "pm_source_id", "source_tag_state", "source_tag_checked_at", "source_tag_signature",
+            "sample_rate_hz", "bit_depth", "bitrate_kbps", "channel_count",
+            "audio_codec", "pm_quality", "file_status", "file_status_checked_at", "grade_version",
             "is_deleted",
             "created_at",
             "updated_at",
