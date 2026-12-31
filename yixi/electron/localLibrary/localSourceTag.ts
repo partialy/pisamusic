@@ -1,6 +1,10 @@
 import { isAllSongSource, type OnlineMusicSource } from "../../src/musicQuality/musicSourceRuntime";
 
 const SOURCE_TAG_IDS = new Set(["pm-info", "txxx:pm-info", "----:cn.partialy.pm:pm-info"]);
+const QUALITY_TAG_IDS = new Set(["pm-quality", "txxx:pm-quality", "----:cn.partialy.pm:pm-quality"]);
+const VALID_PM_QUALITIES = new Set([
+  "dsd", "32bit", "192k", "96k", "dolby", "hires", "24bit", "sq", "hq", "mp3", "aac", "ogg", "opus",
+]);
 
 export type LocalSourceTagResult =
   | { state: "absent" }
@@ -54,4 +58,23 @@ export function readLocalSourceTag(native: Record<string, { id: string; value: u
 export function readLocalSourceKey(native: Record<string, { id: string; value: unknown }[]>): string | undefined {
   const tag = readLocalSourceTag(native);
   return tag.state === "present" ? tag.key : undefined;
+}
+
+export function normalizePmQuality(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const v = raw.trim().toLowerCase();
+  if (!v) return undefined;
+  if (v === "lossless" || v === "flac") return "sq";
+  if (v === "spatial" || v === "atmos") return "dolby";
+  if (v === "master") return "96k";
+  return VALID_PM_QUALITIES.has(v) ? v : undefined;
+}
+
+export function readLocalQualityTag(native: Record<string, { id: string; value: unknown }[]>): string | undefined {
+  const tags = Object.values(native).flat().filter(tag => QUALITY_TAG_IDS.has(tag.id.toLowerCase()));
+  for (const tag of tags) {
+    const normalized = normalizePmQuality(tag.value);
+    if (normalized) return normalized;
+  }
+  return undefined;
 }

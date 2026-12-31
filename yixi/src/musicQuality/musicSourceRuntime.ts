@@ -181,7 +181,7 @@ export const MUSIC_SOURCE_TAG_META: Record<
   qq: { shortLabel: "Q", label: "QQ音乐", color: "#2E713C" },
   soda: { shortLabel: "S", label: "汽水音乐", color: "#23714B" },
   migu: { shortLabel: "M", label: "咪咕音乐", color: "#DA868C" },
-  qianqian: { shortLabel: "千", label: "千千音乐", color: "#749CCE" },
+  qianqian: { shortLabel: "QI", label: "千千音乐", color: "#749CCE" },
   fivesing: { shortLabel: "5", label: "5sing", color: "#AC92CB" },
   bilibili: { shortLabel: "B", label: "哔哩哔哩", color: "#DD85AE" },
   apple: { shortLabel: "A", label: "Apple Music", color: "#DE717A" },

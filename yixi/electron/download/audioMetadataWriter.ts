@@ -34,8 +34,12 @@ export type AudioMetadataWriteResult = {
 };
 
 const PM_INFO_FIELD = "pm-info";
+const PM_QUALITY_FIELD = "pm-quality";
 const MP4_PM_INFO_MEAN = "cn.partialy.pm";
 const FLAC_MAX_BLOCK_LENGTH = 0xffffff;
+const VALID_PM_QUALITIES = new Set([
+  "dsd", "32bit", "192k", "96k", "dolby", "hires", "24bit", "sq", "hq", "mp3", "aac", "ogg", "opus",
+]);
 
 export function sanitizeMetadataText(value: string): string {
   return value
@@ -51,6 +55,66 @@ export function formatPmInfo(source: string, songId: string) {
   const normalizedId = songId.trim();
   if (!normalizedSource || normalizedSource === "local" || !normalizedId) return "";
   return `${normalizedSource}:${normalizedId}`;
+}
+
+export function formatPmQuality(qualityKey: string): string {
+  const raw = qualityKey.trim().toLowerCase();
+  if (!raw) return "";
+  const sep = raw.indexOf(":");
+  const value = sep >= 0 ? raw.slice(sep + 1) : raw;
+  switch (value) {
+    case "jymaster":
+    case "master":
+    case "viper_tape":
+    case "super":
+      return "96k";
+    case "dolby":
+    case "spatial":
+    case "jyeffect":
+    case "sky":
+    case "vivid":
+    case "viper_atmos":
+    case "atmos":
+    case "atmos_51":
+    case "atmos_71":
+    case "dts_x":
+    case "multichannel":
+      return "dolby";
+    case "hires":
+    case "high_res":
+    case "viper_hifi":
+      return "hires";
+    case "high":
+      return raw.startsWith("kg:") || raw.startsWith("kg-lite:") ? "hires" : "hq";
+    case "lossless":
+    case "flac":
+    case "999000":
+    case "sq":
+    case "viper_clear":
+      return "sq";
+    case "320":
+    case "320000":
+    case "exhigh":
+    case "ogg_320":
+    case "ultra":
+      return "hq";
+    case "aac_48":
+    case "aac_96":
+    case "aac_192":
+      return "aac";
+    case "ogg_96":
+    case "ogg_192":
+      return "ogg";
+    case "128":
+    case "128000":
+    case "192000":
+    case "standard":
+    case "higher":
+    case "low":
+      return "mp3";
+    default:
+      return VALID_PM_QUALITIES.has(value) ? value : "";
+  }
 }
 
 /** 修复专用补缺入口：只传缺失普通字段与 pm-info，已有歌词帧及标签由写后核验兜底保护。 */
@@ -75,9 +139,10 @@ export async function fillMissingAudioMetadata(filePath: string, metadata: Audio
     await writeTags(filePath, tags);
   }
   const pmInfo = formatPmInfo(metadata.source, metadata.songId);
+  const pmQuality = formatPmQuality(metadata.qualityKey);
   const result = await writeAudioMetadata(filePath, metadata,
     { embedTags: false, embedCover: options.embedCover && !common.picture?.length,
-    customFields: pmInfo ? "missing" : "preserve",
+    customFields: pmInfo || pmQuality ? "missing" : "preserve",
     embedLyrics: options.embedLyrics && !common.lyrics?.length && originalMp3Lyrics.length === 0,
     targetId3Major });
   if (!result.ok) throw new Error(result.warnings.join("；"));
@@ -169,8 +234,9 @@ async function writeAudioMetadataInPlace(
     }
 
     const pmInfo = formatPmInfo(sanitized.source, sanitized.songId);
+    const pmQuality = formatPmQuality(sanitized.qualityKey);
     const needCustom = (options.embedLyrics && Boolean(sanitized.lyrics))
-      || (options.customFields !== "preserve" && Boolean(pmInfo));
+      || (options.customFields !== "preserve" && (Boolean(pmInfo) || Boolean(pmQuality)));
     if (needCustom) {
       const customResult = await writeFormatSpecificMetadata(filePath, sanitized, options, targetId3Major);
       warnings.push(...customResult.warnings);
@@ -277,20 +343,30 @@ async function writeMp3CustomMetadata(
   const buffer = await readFile(filePath);
   const parsed = parseId3Tag(buffer);
   const pmInfo = formatPmInfo(metadata.source, metadata.songId);
+  const pmQuality = formatPmQuality(metadata.qualityKey);
   const replaceLyrics = Boolean(options.embedLyrics && metadata.lyrics);
   const replacePmInfo = Boolean(pmInfo) && options.customFields !== "preserve" && options.customFields !== "missing";
+  const replacePmQuality = Boolean(pmQuality) && options.customFields !== "preserve" && options.customFields !== "missing";
   const hasPmInfo = parsed.frames.some(
     (frame) => frame.id === "TXXX" && readId3TxxxDescription(frame.data).toLowerCase() === PM_INFO_FIELD
   );
+  const hasPmQuality = parsed.frames.some(
+    (frame) => frame.id === "TXXX" && readId3TxxxDescription(frame.data).toLowerCase() === PM_QUALITY_FIELD
+  );
   const frames = parsed.frames.filter((frame) => {
     if (frame.id === "USLT") return !replaceLyrics;
-    if (frame.id === "TXXX" && replacePmInfo) {
-      return readId3TxxxDescription(frame.data).toLowerCase() !== PM_INFO_FIELD;
+    if (frame.id === "TXXX") {
+      const desc = readId3TxxxDescription(frame.data).toLowerCase();
+      if (replacePmInfo && desc === PM_INFO_FIELD) return false;
+      if (replacePmQuality && desc === PM_QUALITY_FIELD) return false;
     }
     return true;
   });
   if (pmInfo && options.customFields !== "preserve" && !(options.customFields === "missing" && hasPmInfo)) {
     frames.push(createTxxxFrame(PM_INFO_FIELD, pmInfo));
+  }
+  if (pmQuality && options.customFields !== "preserve" && !(options.customFields === "missing" && hasPmQuality)) {
+    frames.push(createTxxxFrame(PM_QUALITY_FIELD, pmQuality));
   }
   if (replaceLyrics) {
     frames.push(createUsltFrame(metadata.lyrics));
@@ -679,10 +755,16 @@ function upsertVorbisCommentBlock(
     entries = parsed.entries;
   }
   const pmInfo = formatPmInfo(metadata.source, metadata.songId);
+  const pmQuality = formatPmQuality(metadata.qualityKey);
   const hasPmInfo = entries.some((entry) => entry.key.toLowerCase() === PM_INFO_FIELD);
+  const hasPmQuality = entries.some((entry) => entry.key.toLowerCase() === PM_QUALITY_FIELD);
   if (pmInfo && options.customFields !== "preserve" && !(options.customFields === "missing" && hasPmInfo)) {
     entries = entries.filter((entry) => entry.key.toLowerCase() !== PM_INFO_FIELD);
     entries.push({ key: PM_INFO_FIELD, value: pmInfo });
+  }
+  if (pmQuality && options.customFields !== "preserve" && !(options.customFields === "missing" && hasPmQuality)) {
+    entries = entries.filter((entry) => entry.key.toLowerCase() !== PM_QUALITY_FIELD);
+    entries.push({ key: PM_QUALITY_FIELD, value: pmQuality });
   }
   if (options.embedLyrics && metadata.lyrics) {
     entries = entries.filter((entry) => entry.key.toUpperCase() !== "LYRICS");
@@ -804,17 +886,24 @@ function upsertIlstMetadata(
 ) {
   const atoms = parseMp4Atoms(ilstContent, 0, ilstContent.length);
   const pmInfo = formatPmInfo(metadata.source, metadata.songId);
+  const pmQuality = formatPmQuality(metadata.qualityKey);
   const replaceLyrics = Boolean(options.embedLyrics && metadata.lyrics);
   const replacePmInfo = Boolean(pmInfo) && options.customFields !== "preserve" && options.customFields !== "missing";
-  const hasPmInfo = atoms.some((atom) => isPmInfoAtom(atom));
+  const replacePmQuality = Boolean(pmQuality) && options.customFields !== "preserve" && options.customFields !== "missing";
+  const hasPmInfo = atoms.some((atom) => isPmFieldAtom(atom, PM_INFO_FIELD));
+  const hasPmQuality = atoms.some((atom) => isPmFieldAtom(atom, PM_QUALITY_FIELD));
   const filtered = atoms.filter((atom) => {
     if (atom.type === "©lyr") return !replaceLyrics;
-    if (replacePmInfo && isPmInfoAtom(atom)) return false;
+    if (replacePmInfo && isPmFieldAtom(atom, PM_INFO_FIELD)) return false;
+    if (replacePmQuality && isPmFieldAtom(atom, PM_QUALITY_FIELD)) return false;
     return true;
   });
   const additions: Buffer[] = [];
   if (pmInfo && options.customFields !== "preserve" && !(options.customFields === "missing" && hasPmInfo)) {
     additions.push(createFreeformAtom(PM_INFO_FIELD, pmInfo, MP4_PM_INFO_MEAN));
+  }
+  if (pmQuality && options.customFields !== "preserve" && !(options.customFields === "missing" && hasPmQuality)) {
+    additions.push(createFreeformAtom(PM_QUALITY_FIELD, pmQuality, MP4_PM_INFO_MEAN));
   }
   if (replaceLyrics) {
     additions.push(createMp4TextAtom("©lyr", metadata.lyrics));
@@ -822,14 +911,14 @@ function upsertIlstMetadata(
   return Buffer.concat([...filtered.map((atom) => atom.raw), ...additions]);
 }
 
-function isPmInfoAtom(atom: Mp4Atom) {
+function isPmFieldAtom(atom: Mp4Atom, fieldName: string) {
   if (atom.type !== "----") return false;
   const children = parseMp4Atoms(atom.content, 0, atom.content.length);
   const mean = children.find((child) => child.type === "mean");
   const name = children.find((child) => child.type === "name");
   if (!name) return false;
   const nameText = readMp4MeanNameText(name.content).trim().toLowerCase();
-  if (nameText !== PM_INFO_FIELD) return false;
+  if (nameText !== fieldName) return false;
   const meanText = mean ? readMp4MeanNameText(mean.content).trim().toLowerCase() : "";
   return !meanText || meanText === MP4_PM_INFO_MEAN;
 }
