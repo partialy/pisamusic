@@ -53,6 +53,7 @@ import cn.partialy.pm.activity.ShareDetailActivity
 import cn.partialy.pm.activity.SidebarLoginActivity
 import cn.partialy.pm.activity.SongCommentsActivity
 import cn.partialy.pm.activity.SplashActivity
+import cn.partialy.pm.activity.ThirdPartyAccountsActivity
 import cn.partialy.pm.activity.ThirdPartyPlaylistImportActivity
 import cn.partialy.pm.activity.WebContentActivity
 import cn.partialy.pm.activity.WyPlaylistDetailActivity
@@ -150,6 +151,7 @@ object PmActivityEmbedding {
             HomePlaylistListActivity::class.java,
             CloudMusicSubmissionActivity::class.java,
             AccountProfileActivity::class.java,
+            ThirdPartyAccountsActivity::class.java,
             ThirdPartyPlaylistImportActivity::class.java,
             PlaylistImportActivity::class.java,
             SidebarLoginActivity::class.java,

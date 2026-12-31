@@ -279,7 +279,7 @@ internal object PmPageActionRouter {
         "cache_management" to { ctx, _ -> CacheManagementFragment.start(ctx.activity) },
         "data_management" to { ctx, _ -> DataManagementFragment.start(ctx.activity) },
         "favorites_sync" to { ctx, _ -> FavoritesSyncSettingsFragment.start(ctx.activity) },
-        "third_party_accounts" to { ctx, _ -> ThirdPartyAccountsFragment.start(ctx.activity) },
+        "third_party_accounts" to { ctx, _ -> ThirdPartyAccountsActivity.start(ctx.activity) },
         "labs_settings" to { ctx, _ -> LabsSettingsFragment.start(ctx.activity) },
         "diagnostics_settings" to { ctx, _ -> DiagnosticsSettingsFragment.start(ctx.activity) },
         "permission_settings" to { ctx, _ -> PermissionSettingsFragment.start(ctx.activity) },

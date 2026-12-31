@@ -41,7 +41,7 @@ import cn.partialy.pm.activity.LovedSongsPlaylistActivity
 import cn.partialy.pm.activity.MainActivity
 import cn.partialy.pm.activity.PlaylistManagementActivity
 import cn.partialy.pm.activity.SearchActivity
-import cn.partialy.pm.activity.ThirdPartyAccountsFragment
+import cn.partialy.pm.activity.ThirdPartyAccountsActivity
 import cn.partialy.pm.activity.ThirdPartyPlaylistImportActivity
 import cn.partialy.pm.ui.home.TabletTopChromeHost
 import cn.partialy.pm.ui.mine.fragment.ThirdPartyFavoritesFragment
@@ -626,7 +626,7 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
                     requireActivity(),
                     getString(R.string.mine_third_party_fav_login_required, source.badgeText),
                 )
-                ThirdPartyAccountsFragment.start(requireActivity(), source.songType)
+                ThirdPartyAccountsActivity.start(requireActivity(), source.songType)
                 return@setOnClickListener
             }
             val page = ThirdPartyFavoritesFragment().apply {

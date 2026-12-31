@@ -1,6 +1,5 @@
 package cn.partialy.pm.activity
 
-import cn.partialy.pm.ui.settings.SettingsPageFragment
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -9,7 +8,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
-import androidx.fragment.app.viewModels
+import androidx.activity.viewModels
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
@@ -19,6 +18,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import cn.partialy.pm.R
+import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityThirdPartyAccountsBinding
 import cn.partialy.pm.databinding.ItemThirdPartyAccountBinding
 import cn.partialy.pm.model.SongType
@@ -66,7 +66,7 @@ import java.util.Locale
 import javax.inject.Inject
 
 @AndroidEntryPoint
-class ThirdPartyAccountsFragment : SettingsPageFragment() {
+class ThirdPartyAccountsActivity : BaseActivity() {
     private val model: ThirdPartyAccountsViewModel by viewModels()
     @Inject lateinit var webSessionStore: WebMusicSessionStore
     @Inject lateinit var unifiedLoginEngine: UnifiedLoginEngine
@@ -79,19 +79,19 @@ class ThirdPartyAccountsFragment : SettingsPageFragment() {
     private var renderingRefreshSettings = false
     private val avatarRequests = mutableMapOf<ImageView, Disposable>()
     private val login = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == android.app.Activity.RESULT_OK) {
+        if (result.resultCode == RESULT_OK) {
             val source = result.data?.getStringExtra(EXTRA_LOGGED_IN_SOURCE)
             if (source != null) model.onSourceLoggedIn(source, result.data?.getStringExtra(EXTRA_CHECKED_SESSION_KEY))
         }
     }
 
-    override fun createPage(savedInstanceState: Bundle?) {
+    override fun onCreate(savedInstanceState: Bundle?) {
         binding = ActivityThirdPartyAccountsBinding.inflate(layoutInflater)
-        setPageContentView(binding.root)
-        super.createPage(savedInstanceState)
+        setDrawerContentView(binding.root, savedInstanceState)
+        super.onCreate(savedInstanceState)
         recreated = savedInstanceState != null
         val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-        settingsHost.enableEdgeToEdgeSystemBars(lightStatusBarIcons = !night, lightNavigationBarIcons = !night)
+        enableEdgeToEdgeSystemBars(lightStatusBarIcons = !night, lightNavigationBarIcons = !night)
         binding.root.bindImeInsets(
             windowMode = PmImeWindowMode.ROOT_IME_PADDING,
             paddingMode = PmImePaddingMode.EXTRA_OVER_NAV,
@@ -102,13 +102,13 @@ class ThirdPartyAccountsFragment : SettingsPageFragment() {
                 binding.bottomActions.updatePadding(bottom = dp(16) + bars.bottom)
             },
         )
-        binding.backButton.setOnClickListener { closePage() }
+        binding.backButton.setOnClickListener { finish() }
         binding.moreButton.setOnClickListener { showMenu() }
-        binding.importButton.setOnClickListener { ThirdPartyPlaylistImportActivity.start(settingsHost) }
+        binding.importButton.setOnClickListener { ThirdPartyPlaylistImportActivity.start(this) }
         binding.autoRefreshSwitch.setOnCheckedChangeListener { _, enabled ->
             if (!renderingRefreshSettings) model.setAutoRefresh(enabled)
         }
-        viewLifecycleOwner.lifecycleScope.launch {
+        lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
                     combine(model.states, model.clearing, model.refreshState) { accounts, clearing, refresh ->
@@ -118,20 +118,20 @@ class ThirdPartyAccountsFragment : SettingsPageFragment() {
                 launch {
                     model.events.collect { event ->
                         when (event) {
-                            ThirdPartyAccountsEvent.NETWORK_ERROR -> PmMessage.error(settingsHost, R.string.third_party_accounts_network_error)
-                            ThirdPartyAccountsEvent.CLEAR_FAILED -> PmMessage.error(settingsHost, R.string.third_party_accounts_clear_failed)
-                            ThirdPartyAccountsEvent.CLEARED -> PmMessage.success(settingsHost, R.string.drawer_clear_third_party_login_done)
+                            ThirdPartyAccountsEvent.NETWORK_ERROR -> PmMessage.error(this@ThirdPartyAccountsActivity, R.string.third_party_accounts_network_error)
+                            ThirdPartyAccountsEvent.CLEAR_FAILED -> PmMessage.error(this@ThirdPartyAccountsActivity, R.string.third_party_accounts_clear_failed)
+                            ThirdPartyAccountsEvent.CLEARED -> PmMessage.success(this@ThirdPartyAccountsActivity, R.string.drawer_clear_third_party_login_done)
                             is ThirdPartyAccountsEvent.RefreshFailed -> PmMessage.error(
-                                settingsHost,
+                                this@ThirdPartyAccountsActivity,
                                 getString(
                                     R.string.third_party_accounts_refresh_failed,
                                     event.sources.map { it.uppercase(Locale.ROOT) }.distinct().joinToString("、"),
                                 ),
                             )
-                            ThirdPartyAccountsEvent.REFRESHED -> PmMessage.success(settingsHost, R.string.third_party_accounts_refreshed)
+                            ThirdPartyAccountsEvent.REFRESHED -> PmMessage.success(this@ThirdPartyAccountsActivity, R.string.third_party_accounts_refreshed)
                             ThirdPartyAccountsEvent.SETTINGS_FAILED -> {
                                 render(model.states.value, model.clearing.value, model.refreshState.value)
-                                PmMessage.error(settingsHost, R.string.third_party_accounts_settings_failed)
+                                PmMessage.error(this@ThirdPartyAccountsActivity, R.string.third_party_accounts_settings_failed)
                             }
                         }
                     }
@@ -145,8 +145,8 @@ class ThirdPartyAccountsFragment : SettingsPageFragment() {
         renderWebAccounts(model.clearing.value || model.refreshState.value.refreshing)
         model.validateOnResume(recreated = firstResume && recreated)
         if (firstResume && !recreated) {
-            val requested = pageArguments.getString(EXTRA_LOGIN_SOURCE)
-            pageArguments.remove(EXTRA_LOGIN_SOURCE)
+            val requested = intent.getStringExtra(EXTRA_LOGIN_SOURCE)
+            intent.removeExtra(EXTRA_LOGIN_SOURCE)
             requested?.let { value -> SongType.entries.firstOrNull { it.name == value } }
                 ?.takeIf { it in setOf(SongType.KG, SongType.KGL, SongType.WY, SongType.QQ) }
                 ?.let(::openLogin)
@@ -216,7 +216,7 @@ class ThirdPartyAccountsFragment : SettingsPageFragment() {
         row.moreButton.isEnabled = !busy
         row.root.setOnClickListener {
             if (busy) return@setOnClickListener
-            if (!has) WyWebPlaylistLoginActivity.startWebSource(settingsHost, source)
+            if (!has) WyWebPlaylistLoginActivity.startWebSource(this, source)
             else showExtraWebAccountMenu(source)
         }
         row.moreButton.setOnClickListener {
@@ -226,9 +226,9 @@ class ThirdPartyAccountsFragment : SettingsPageFragment() {
 
     private fun showExtraWebAccountMenu(source: WebMusicLoginSource) {
         accountMenu?.dismiss()
-        accountMenu = ActionMenuBottomSheet.show(settingsHost, listOf(
+        accountMenu = ActionMenuBottomSheet.show(this, listOf(
             ActionMenuItem(R.drawable.ic_restart_24, getString(R.string.qq_web_login_again)) {
-                WyWebPlaylistLoginActivity.startWebSource(settingsHost, source)
+                WyWebPlaylistLoginActivity.startWebSource(this, source)
             },
             ActionMenuItem(R.drawable.ic_delete_24, getString(R.string.third_party_accounts_clear), R.color.pm_dialog_danger) {
                 confirmClearExtraWeb(source)
@@ -242,16 +242,16 @@ class ThirdPartyAccountsFragment : SettingsPageFragment() {
 
     private fun confirmClearExtraWeb(source: WebMusicLoginSource) {
         val attempt = webSessionStore.begin(source)
-        confirmation = PmMinimalDialog.show(settingsHost,
+        confirmation = PmMinimalDialog.show(this,
             title = getString(R.string.drawer_clear_third_party_login_confirm_title),
             message = getString(R.string.third_party_accounts_clear_confirm, getString(source.platformNameRes)),
             cancelText = getString(R.string.cancel), confirmText = getString(R.string.dialog_ok),
-            confirmColor = ContextCompat.getColor(settingsHost, R.color.pm_dialog_danger),
+            confirmColor = ContextCompat.getColor(this, R.color.pm_dialog_danger),
             onConfirm = {
                 if (webSessionStore.isCurrent(attempt)) {
                     webSessionStore.clear(source)
                     renderWebAccounts(false)
-                    PmMessage.success(settingsHost, R.string.drawer_clear_third_party_login_done)
+                    PmMessage.success(this, R.string.drawer_clear_third_party_login_done)
                 }
             })
     }
@@ -275,7 +275,7 @@ class ThirdPartyAccountsFragment : SettingsPageFragment() {
             else -> R.string.third_party_accounts_unchecked
         })
         row.statusTextView.text = if (account?.validity == ThirdPartyLoginValidity.VALID && profile?.isVip == null) "会员状态待确认" else baseStatus
-        row.statusTextView.setTextColor(ContextCompat.getColor(settingsHost,
+        row.statusTextView.setTextColor(ContextCompat.getColor(this,
             if (loggedIn && expired) R.color.pm_dialog_danger else R.color.text_secondary))
         row.checkingProgress.isVisible = account?.checking == true
         row.moreButton.isVisible = loggedIn
@@ -312,23 +312,23 @@ class ThirdPartyAccountsFragment : SettingsPageFragment() {
         val webFallback: (() -> Unit)? = when (type) {
             SongType.WY -> {
                 {
-                    val intent = WyWebPlaylistLoginActivity.loginIntent(settingsHost)
-                    if (AppActivityTransitions.canOpenDrawer(settingsHost)) {
-                        AppActivityTransitions.launchDrawerPage(settingsHost, login, intent)
+                    val intent = WyWebPlaylistLoginActivity.loginIntent(this)
+                    if (AppActivityTransitions.canOpenDrawer(this)) {
+                        AppActivityTransitions.launchDrawerPage(this, login, intent)
                     } else {
                         login.launch(intent)
-                        PlaylistLoginNavTransitions.applyOpenFromCaller(settingsHost)
+                        PlaylistLoginNavTransitions.applyOpenFromCaller(this)
                     }
                 }
             }
             SongType.QQ -> {
                 {
-                    val intent = WyWebPlaylistLoginActivity.loginIntent(settingsHost, WebMusicLoginSource.QQ)
-                    if (AppActivityTransitions.canOpenDrawer(settingsHost)) {
-                        AppActivityTransitions.launchDrawerPage(settingsHost, login, intent)
+                    val intent = WyWebPlaylistLoginActivity.loginIntent(this, WebMusicLoginSource.QQ)
+                    if (AppActivityTransitions.canOpenDrawer(this)) {
+                        AppActivityTransitions.launchDrawerPage(this, login, intent)
                     } else {
                         login.launch(intent)
-                        PlaylistLoginNavTransitions.applyOpenFromCaller(settingsHost)
+                        PlaylistLoginNavTransitions.applyOpenFromCaller(this)
                     }
                 }
             }
@@ -339,14 +339,14 @@ class ThirdPartyAccountsFragment : SettingsPageFragment() {
         } else null
 
         ThirdPartyLoginBottomSheet(
-            activity = settingsHost,
+            activity = this,
             engine = unifiedLoginEngine,
             source = sourceKey,
             title = "登录 ${platformName(type)}",
             onAuthorized = { sessionId ->
                 model.saveUnifiedLogin(sessionId) { ok, err ->
-                    if (ok) PmMessage.success(settingsHost, "登录成功")
-                    else PmMessage.error(settingsHost, err ?: "保存登录凭据失败")
+                    if (ok) PmMessage.success(this, "登录成功")
+                    else PmMessage.error(this, err ?: "保存登录凭据失败")
                 }
             },
             onWebFallback = webFallback,
@@ -355,14 +355,14 @@ class ThirdPartyAccountsFragment : SettingsPageFragment() {
     }
 
     private fun showImportKlFromAutoDialog() {
-        viewLifecycleOwner.lifecycleScope.launch {
+        lifecycleScope.launch {
             val choices = runCatching { model.listKlAutoChoices() }.getOrDefault(emptyList())
             if (choices.isEmpty()) {
-                PmMessage.info(settingsHost, "KLAUTO 中暂无可导入的有效账号")
+                PmMessage.info(this@ThirdPartyAccountsActivity, "KLAUTO 中暂无可导入的有效账号")
                 return@launch
             }
             val selected = showSettingsOptionPicker(
-                settingsHost,
+                this@ThirdPartyAccountsActivity,
                 "从 KLAUTO 导入（将整槽覆盖 KL 三方账号）",
                 choices.map {
                     SettingsOption(
@@ -377,13 +377,13 @@ class ThirdPartyAccountsFragment : SettingsPageFragment() {
             val currentKl = model.states.value.firstOrNull { it.source == KlPersonalAccountRepository.SOURCE_KL }
             val performImport = {
                 model.importKlFromAuto(choice) { ok ->
-                    if (ok) PmMessage.success(settingsHost, "导入成功")
-                    else PmMessage.error(settingsHost, "导入失败，请检查账号状态")
+                    if (ok) PmMessage.success(this@ThirdPartyAccountsActivity, "导入成功")
+                    else PmMessage.error(this@ThirdPartyAccountsActivity, "导入失败，请检查账号状态")
                 }
             }
             if (currentKl?.loggedIn == true) {
                 confirmation = PmMinimalDialog.show(
-                    settingsHost,
+                    this@ThirdPartyAccountsActivity,
                     title = "覆盖 KL 三方账号",
                     message = "导入将覆盖当前 KL 三方账号（UID ${currentKl.profile?.userId ?: "-"}），不影响 KLAUTO。",
                     cancelText = getString(R.string.cancel),
@@ -432,7 +432,7 @@ class ThirdPartyAccountsFragment : SettingsPageFragment() {
                 confirmClear(account, type)
             })
         }
-        accountMenu = ActionMenuBottomSheet.show(settingsHost, actions, bindHeader = { root ->
+        accountMenu = ActionMenuBottomSheet.show(this, actions, bindHeader = { root ->
             root.findViewById<TextView>(R.id.songInfoTitleView).text = name
             root.findViewById<TextView>(R.id.songInfoArtistView).text = platformName(type)
             val avatar = root.findViewById<ShapeableImageView>(R.id.songInfoCoverView)
@@ -448,11 +448,11 @@ class ThirdPartyAccountsFragment : SettingsPageFragment() {
     private fun confirmClear(account: ThirdPartyAccountState, type: SongType) {
         if (confirmation?.isShowing == true || model.clearing.value || model.refreshState.value.refreshing) return
         val platform = platformName(type)
-        confirmation = PmMinimalDialog.show(settingsHost,
+        confirmation = PmMinimalDialog.show(this,
             title = getString(R.string.drawer_clear_third_party_login_confirm_title),
             message = getString(R.string.third_party_accounts_clear_confirm, platform),
             cancelText = getString(R.string.cancel), confirmText = getString(R.string.dialog_ok),
-            confirmColor = ContextCompat.getColor(settingsHost, R.color.pm_dialog_danger),
+            confirmColor = ContextCompat.getColor(this, R.color.pm_dialog_danger),
             onConfirm = { model.clear(account) },
         )
     }
@@ -461,11 +461,11 @@ class ThirdPartyAccountsFragment : SettingsPageFragment() {
         if (confirmation?.isShowing == true || model.clearing.value || model.refreshState.value.refreshing) return
         val expected = model.states.value.filter { it.source in MusicCookieManager.sources }
         if (expected.none { it.loggedIn }) return
-        confirmation = PmMinimalDialog.show(settingsHost,
+        confirmation = PmMinimalDialog.show(this,
             title = getString(R.string.drawer_clear_third_party_login_confirm_title),
             message = getString(R.string.third_party_accounts_clear_kg_wy_confirm),
             cancelText = getString(R.string.cancel), confirmText = getString(R.string.dialog_ok),
-            confirmColor = ContextCompat.getColor(settingsHost, R.color.pm_dialog_danger),
+            confirmColor = ContextCompat.getColor(this, R.color.pm_dialog_danger),
             onConfirm = { model.clearAll(expected) },
         )
     }
@@ -479,14 +479,14 @@ class ThirdPartyAccountsFragment : SettingsPageFragment() {
         }
     }
 
-    override fun onDestroyView() {
+    override fun onDestroy() {
         menu?.dismissImmediate()
         menu = null
         accountMenu?.dismiss()
         confirmation?.dismiss()
         avatarRequests.values.forEach { it.dispose() }
         avatarRequests.clear()
-        super.onDestroyView()
+        super.onDestroy()
     }
 
     private fun dp(value: Int): Int = (resources.displayMetrics.density * value).toInt()
@@ -498,7 +498,7 @@ class ThirdPartyAccountsFragment : SettingsPageFragment() {
         private const val EXTRA_LOGIN_SOURCE = "third_party_login_source"
 
         fun start(context: Context, loginSource: SongType? = null) {
-            val intent = SettingsActivity.pageIntent(context, ThirdPartyAccountsFragment::class.java).apply {
+            val intent = Intent(context, ThirdPartyAccountsActivity::class.java).apply {
                 loginSource?.let { putExtra(EXTRA_LOGIN_SOURCE, it.name) }
             }
             AppActivityTransitions.startDrawerPage(context, intent, useMiniPlayerTransition = false)

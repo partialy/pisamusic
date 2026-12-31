@@ -282,7 +282,7 @@ class WyWebPlaylistLoginActivity : BaseActivity() {
         lifecycleScope.launch {
             wyCookieRepository.saveLoginSession(sanitizedWyCookie)
                 .onSuccess {
-                    setResult(RESULT_OK, Intent().putExtra(ThirdPartyAccountsFragment.EXTRA_LOGGED_IN_SOURCE, "wy"))
+                    setResult(RESULT_OK, Intent().putExtra(ThirdPartyAccountsActivity.EXTRA_LOGGED_IN_SOURCE, "wy"))
                     cn.partialy.pm.ui.message.PmMessageFlow.showSuccessThenFinish(
                         this@WyWebPlaylistLoginActivity,
                         getString(R.string.playlist_import_cookie_saved),
@@ -361,8 +361,8 @@ class WyWebPlaylistLoginActivity : BaseActivity() {
                 when (outcome) {
                     is QqSessionImportOutcome.Saved -> {
                         setResult(RESULT_OK, Intent()
-                            .putExtra(ThirdPartyAccountsFragment.EXTRA_LOGGED_IN_SOURCE, source.sourceKey)
-                            .putExtra(ThirdPartyAccountsFragment.EXTRA_CHECKED_SESSION_KEY, outcome.sessionKey))
+                            .putExtra(ThirdPartyAccountsActivity.EXTRA_LOGGED_IN_SOURCE, source.sourceKey)
+                            .putExtra(ThirdPartyAccountsActivity.EXTRA_CHECKED_SESSION_KEY, outcome.sessionKey))
                         val message = if (outcome.hasProfile) R.string.qq_web_login_verified else R.string.qq_web_login_profile_unavailable
                         cn.partialy.pm.ui.message.PmMessageFlow.showSuccessThenFinish(this@WyWebPlaylistLoginActivity, message)
                     }

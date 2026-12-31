@@ -317,6 +317,12 @@
 
 
         <activity
+            android:name=".activity.ThirdPartyAccountsActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Pm.ActivityDrawer"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".activity.ThirdPartyPlaylistImportActivity"
             android:exported="false"
             android:theme="@style/Theme.Pm.ActivityDrawer"

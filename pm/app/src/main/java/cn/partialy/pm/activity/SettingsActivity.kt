@@ -175,7 +175,6 @@ class SettingsActivity : BaseActivity() {
             FeedbackHistoryFragment::class.java,
             SettingAnnouncementsFragment::class.java,
             SettingAboutFragment::class.java,
-            ThirdPartyAccountsFragment::class.java,
             CustomSourceFragment::class.java,
             AudioAnalysisFragment::class.java,
             NfcCenterFragment::class.java,

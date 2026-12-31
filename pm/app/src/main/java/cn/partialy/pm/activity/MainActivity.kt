@@ -1872,7 +1872,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
             runDrawerAction { cn.partialy.pm.recognition.SongRecognitionActivity.start(this) }
         }
         inflated.drawerImportPlaylistsRow.setOnClickListener {
-            runDrawerAction { ThirdPartyAccountsFragment.start(this) }
+            runDrawerAction { ThirdPartyAccountsActivity.start(this) }
         }
         inflated.drawerContributionRow.setOnClickListener {
             runDrawerAction { CredentialContributionLoginActivity.start(this) }
