@@ -151,13 +151,11 @@ object PmImageCache {
         runCatching { sharedImageLoader?.memoryCache?.remove(MemoryCache.Key(key)) }
     }
 
-    /** 获取当前图片缓存占用统计（含历史默认目录残留，便于存储页准确展示）。 */
+    /** 在 IO 线程统计现存文件，避免磁盘缓存索引仍计入已被系统清理的条目。 */
     fun snapshot(context: Context): ImageCacheSnapshot {
-        val currentBytes = sharedDiskCache?.let { runCatching { it.size }.getOrNull() }
-            ?: AppStorageInspector.directorySize(cacheDir(context))
-        val legacyBytes = AppStorageInspector.directorySize(legacyCacheDir(context))
         return ImageCacheSnapshot(
-            usedBytes = (currentBytes + legacyBytes).coerceAtLeast(0L),
+            usedBytes = AppStorageInspector.directorySize(cacheDir(context)) +
+                AppStorageInspector.directorySize(legacyCacheDir(context)),
             maxBytes = MAX_DISK_CACHE_BYTES,
         )
     }
