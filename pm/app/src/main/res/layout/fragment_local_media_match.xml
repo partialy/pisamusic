@@ -39,7 +39,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:paddingHorizontal="4dp"
-                android:text="词图任务"
+                android:text="@string/local_media_match_title"
                 android:textColor="@color/search_text_primary"
                 android:textSize="19sp"
                 android:textStyle="bold" />

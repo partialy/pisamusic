@@ -9,5 +9,7 @@ internal interface LocalMainHost {
     val bottomContentInsetFlow: StateFlow<Int>
     fun requestReconnect()
     fun setToolsOpen(open: Boolean)
+    fun openLocalMediaMatchTasks(jobId: String?): Boolean
+    fun closeLocalMediaMatchTasks(): Boolean
     fun notifyLocalLibraryMutated()
 }

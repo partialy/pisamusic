@@ -49,6 +49,7 @@ internal data class LocalMusicLibrary(
     val artists: List<LocalMusicGroup>,
     val albums: List<LocalMusicGroup>,
     val folders: List<LocalMusicGroup>,
+    val groupsReady: Boolean = true,
 ) {
     fun groups(tab: LocalMusicTab): List<LocalMusicGroup> = when (tab) {
         LocalMusicTab.ALL -> emptyList()
@@ -58,7 +59,7 @@ internal data class LocalMusicLibrary(
     }
 
     companion object {
-        val Empty = LocalMusicLibrary(emptyList(), emptyList(), emptyList(), emptyList())
+        val Empty = LocalMusicLibrary(emptyList(), emptyList(), emptyList(), emptyList(), groupsReady = false)
 
         fun from(tracks: List<LocalLibraryTrack>): LocalMusicLibrary {
             val artists = tracks.groupBy { it.song.artist.trim().takeUnless { name -> name.equals("<unknown>", true) }.orEmpty() }
@@ -129,9 +130,8 @@ class LocalMusicViewModel @Inject constructor(
     private var nextOffset = 0
     private var seen = emptySet<String>()
     private var filteredTracks: List<LocalLibraryTrack>? = null
-    private var groupReady = false
     private var groupsRequested = false
-    val groupsReady: Boolean get() = groupReady
+    val groupsReady: Boolean get() = library.value.groupsReady
     internal val hasFirstPageReady: Boolean
         get() = !allPage.value.loading && pageQuery != null
     internal val allLibraryAvailable: Boolean
@@ -365,7 +365,7 @@ class LocalMusicViewModel @Inject constructor(
     }
 
     internal fun ensureGroups() {
-        if (cloud || localTab == LocalMusicTab.ALL || groupsRequested) return
+        if (cloud || groupsRequested || (localTab == LocalMusicTab.ALL && !hasFirstPageReady)) return
         groupsRequested = true
         mutableLoading.value = true
         val completed = downloads
@@ -375,7 +375,6 @@ class LocalMusicViewModel @Inject constructor(
                     val tracks = source.merge(songStore.queryLibrary(), completed).tracks
                     LocalMusicLibrary.from(tracks) to buildBadgesFromSnapshot(tracks, manualMatches.matchedKeys())
                 }
-                groupReady = true
                 mutableBadges.value = badges
                 mutableLibrary.value = next
                 mutableTotal.value = next.tracks.size
@@ -440,7 +439,6 @@ class LocalMusicViewModel @Inject constructor(
         pageQuery = null
         groupsRequested = false
         if (!keepVisible) {
-            groupReady = false
             mutableTotal.value = null
             mutableLibrary.value = LocalMusicLibrary.Empty
             mutableBadges.value = emptyMap()

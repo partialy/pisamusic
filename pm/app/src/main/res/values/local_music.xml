@@ -20,6 +20,7 @@
     <string name="local_music_tab_cloud">云盘</string>
     <string name="local_music_tab_all">全部</string>
     <string name="local_music_tab_artists">歌手</string>
+    <string name="local_media_match_title">词图任务</string>
     <string name="local_music_tab_albums">专辑</string>
     <string name="local_music_tab_folders">文件夹</string>
     <string name="local_music_count"> %1$d</string>

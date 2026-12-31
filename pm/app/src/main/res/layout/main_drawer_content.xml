@@ -796,7 +796,7 @@
                 android:layout_height="22dp"
                 android:contentDescription="@null"
                 android:importantForAccessibility="no"
-                app:srcCompat="@drawable/ic_library_24"
+                app:srcCompat="@drawable/ic_trans_24"
                 app:tint="@color/settings_home_icon_update" />
 
             <TextView
