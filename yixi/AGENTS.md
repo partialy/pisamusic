@@ -18,6 +18,7 @@
 ## 构建与验证
 
 - 从根目录执行 `pnpm --dir yixi dev`、`pnpm --dir yixi build`。`build:t` 包含类型检查，Windows 打包用 `build:win` 和 `verify:asar`。
+- 原生模块构建优先读取 `yixi/.env` 的发布密钥，缺项时读取进程环境，两处均缺失时中止构建。配置和验证见[桌面端打包](agents/ENGINEERING.md#常用命令)。
 - 专项见 [package.json](package.json)。Vitest 配置集中在 `tests/vitest/`，新增专项沿用该目录，测试源码随对应业务模块维护。同步、IM、公共缓存分别用 `test:sync`、`test:im`、`test:request-cache`。
 
 ## 按任务阅读
