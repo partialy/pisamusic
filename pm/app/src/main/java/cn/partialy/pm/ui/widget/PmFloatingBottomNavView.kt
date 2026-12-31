@@ -629,6 +629,8 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
         if (wantDark != roamDarkSurfaceApplied) {
             roamDarkSurfaceApplied = wantDark
             if (wantDark) {
+                singleLiquidDroplet.backdropSampleTint = Color.TRANSPARENT
+                dualLiquidDroplet.backdropSampleTint = Color.TRANSPARENT
                 listOf(singleGlassView, dualNavGlassView).forEach { glass ->
                     glass.forceDarkSurface = true
                     glass.setSurfaceColors(ROAM_DARK_GLASS_TINT, ROAM_DARK_FALLBACK_BG)
@@ -980,10 +982,13 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
         }
         val night = isNightTheme()
         val glassTint = ContextCompat.getColor(context, R.color.floating_nav_glass_surface)
+        val frostedTint = if (frostedLensActive) ContextCompat.getColor(context, R.color.bottom_chrome_frosted_tint) else null
         val solidBg = ContextCompat.getColor(context, R.color.floating_nav_solid_surface)
         val fallbackBg = ContextCompat.getColor(context, R.color.pm_glass_fallback_surface)
         singleLiquidDroplet.setFallbackBaseColor(fallbackBg)
         dualLiquidDroplet.setFallbackBaseColor(fallbackBg)
+        singleLiquidDroplet.backdropSampleTint = frostedTint ?: Color.TRANSPARENT
+        dualLiquidDroplet.backdropSampleTint = frostedTint ?: Color.TRANSPARENT
         singleLiquidDroplet.renderMode = dropletRenderMode
         dualLiquidDroplet.renderMode = dropletRenderMode
         singlePillCard.clipToOutline = !dropletActive
@@ -998,6 +1003,7 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
             glass.edgeFeatherEnabled = false
             glass.liquidGlassEnabled = liquidActive
             glass.frostedLensEnabled = frostedLensActive
+            glass.frostedLensTintOverride = frostedTint
             glass.frostedGlassEnabled = effect != SettingsPrefs.BottomNavEffect.Classic
             glass.setSurfaceColors(glassTint, solidBg)
             glass.glassProgress = 1f

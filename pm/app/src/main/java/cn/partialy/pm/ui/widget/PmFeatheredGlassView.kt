@@ -341,6 +341,10 @@ class PmFeatheredGlassView @JvmOverloads constructor(
 
     /** 经典通栏在选择液态玻璃时使用磨砂，羽化继续由外观设置控制。 */
     fun applyBottomNavAppearanceFromPrefs() {
+        val tint = ContextCompat.getColor(context, R.color.bottom_chrome_frosted_tint)
+        if (glassTintColor != tint) {
+            setSurfaceColors(tint, fallbackBaseColor)
+        }
         frostedGlassEnabled = SettingsPrefs.getBottomNavEffect(context) != SettingsPrefs.BottomNavEffect.Classic
         edgeFeatherEnabled = SettingsPrefs.isHeaderEdgeFeatherEnabled(context)
         featherHeightDp = SettingsPrefs.getHeaderFeatherHeightDp(context)
@@ -698,10 +702,10 @@ class PmFeatheredGlassView @JvmOverloads constructor(
         frostedChromeRect.set(0f, drawTop, w, drawTop + totalH)
         if (cachedFrostedChromeKey != key) {
             cachedFrostedChromeKey = key
-            frostedTintPaint.color = frostedLensTintOverride ?: when {
-                forceDarkSurface -> glassTintColor
-                nightNow -> FROSTED_LENS_NIGHT_TINT
-                else -> FROSTED_LENS_LIGHT_TINT
+            frostedTintPaint.color = if (forceDarkSurface) {
+                glassTintColor
+            } else {
+                frostedLensTintOverride ?: if (nightNow) FROSTED_LENS_NIGHT_TINT else FROSTED_LENS_LIGHT_TINT
             }
             val glossTopColor = if (nightNow || forceDarkSurface) 0x10FFFFFF else 0x1CFFFFFF
             frostedGlossPaint.shader = LinearGradient(

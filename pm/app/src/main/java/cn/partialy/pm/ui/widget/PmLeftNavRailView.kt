@@ -295,6 +295,7 @@ class PmLeftNavRailView @JvmOverloads constructor(
         if (wantDark != roamDarkSurfaceApplied) {
             roamDarkSurfaceApplied = wantDark
             if (wantDark) {
+                liquidDroplet.backdropSampleTint = Color.TRANSPARENT
                 glassView.forceDarkSurface = true
                 glassView.setSurfaceColors(
                     PmFloatingBottomNavView.ROAM_DARK_GLASS_TINT,
@@ -496,10 +497,12 @@ class PmLeftNavRailView @JvmOverloads constructor(
         val dropletActive = liquidActive || frostedLensActive
         val night = isNightTheme()
         val glassTint = ContextCompat.getColor(context, R.color.floating_nav_glass_surface)
+        val frostedTint = if (frostedLensActive) ContextCompat.getColor(context, R.color.bottom_chrome_frosted_tint) else null
         val solidBg = ContextCompat.getColor(context, R.color.floating_nav_solid_surface)
         val fallbackBg = ContextCompat.getColor(context, R.color.pm_glass_fallback_surface)
 
         liquidDroplet.setFallbackBaseColor(fallbackBg)
+        liquidDroplet.backdropSampleTint = frostedTint ?: Color.TRANSPARENT
         liquidDroplet.renderMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             PmBottomNavLiquidDroplet.RenderMode.LIQUID_REFRACTION
         } else {
@@ -513,6 +516,7 @@ class PmLeftNavRailView @JvmOverloads constructor(
         glassView.edgeFeatherEnabled = false
         glassView.liquidGlassEnabled = liquidActive
         glassView.frostedLensEnabled = frostedLensActive
+        glassView.frostedLensTintOverride = frostedTint
         glassView.frostedGlassEnabled = effect != SettingsPrefs.BottomNavEffect.Classic
         glassView.setSurfaceColors(glassTint, solidBg)
         glassView.glassProgress = 1f

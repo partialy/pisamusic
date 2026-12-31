@@ -650,8 +650,8 @@ class HomeMiniPlayerBinder internal constructor(
                 (navEffect == SettingsPrefs.BottomNavEffect.LiquidGlass &&
                     Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU))
         val useWater = mode.isWaterEnabled
-        glass.frostedLensTintOverride = if (isWideTabletBar && useFollowFrosted) {
-            ContextCompat.getColor(activity, R.color.home_mini_player_tablet_frosted_tint)
+        glass.frostedLensTintOverride = if (useFollowFrosted) {
+            ContextCompat.getColor(activity, R.color.bottom_chrome_frosted_tint)
         } else {
             null
         }

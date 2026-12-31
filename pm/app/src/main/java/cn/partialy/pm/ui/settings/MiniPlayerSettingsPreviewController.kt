@@ -201,6 +201,11 @@ internal class MiniPlayerSettingsPreviewController(
             (navEffect == SettingsPrefs.BottomNavEffect.Frosted ||
                 (navEffect == SettingsPrefs.BottomNavEffect.LiquidGlass &&
                     Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU))
+        preview.miniPlayerGlassView.frostedLensTintOverride = if (useFollowFrosted) {
+            ContextCompat.getColor(activity, R.color.bottom_chrome_frosted_tint)
+        } else {
+            null
+        }
 
         when {
             mode.isWaterEnabled -> {
