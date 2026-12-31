@@ -68,7 +68,7 @@ struct HomeView: View {
         if hasRoomForSections && !dynamicTypeSize.isAccessibilitySize {
             // ToolbarItem 的初次提议宽度可能比实际左侧空间小，按窗口量测选择固定宽度控件。
             SectionTabs(items: HomeSection.allCases, selection: sectionSelection)
-                .frame(width: horizontalSizeClass == .regular ? segmentedControlWidth : nil)
+                .frame(width: segmentedControlWidth)
                 .fixedSize(horizontal: true, vertical: false)
                 .accessibilityLabel("首页栏目")
         } else {
