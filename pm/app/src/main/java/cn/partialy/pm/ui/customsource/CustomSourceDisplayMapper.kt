@@ -1,5 +1,6 @@
 package cn.partialy.pm.ui.customsource
 
+import cn.partialy.pm.ui.widget.SongSourceTagBinder
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
@@ -35,14 +36,7 @@ internal object CustomSourceDisplayMapper {
     fun modeLabel(mode: ProviderMode): String =
         providerModes.firstOrNull { it.mode == mode }?.label ?: "自定义优先"
 
-    fun platformLabel(source: String): String = when (source.lowercase(Locale.US)) {
-        "kg" -> "KG"
-        "wy" -> "WY"
-        "tx", "qq" -> "QQ"
-        "kw" -> "KW"
-        "mg", "migu" -> "MG"
-        else -> source.uppercase(Locale.US)
-    }
+    fun platformLabel(source: String): String = SongSourceTagBinder.fullLabel(source.uppercase(Locale.US))
 
     fun qualityLabel(quality: String, detailed: Boolean = false): String = when (quality) {
         "128k" -> if (detailed) "标准 128k" else "128k"

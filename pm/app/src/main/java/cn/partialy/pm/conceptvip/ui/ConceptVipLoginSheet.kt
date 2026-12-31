@@ -157,7 +157,7 @@ internal object ConceptVipLoginSheet {
             setPrimaryButtonEnabled(true)
             binding.primaryButton.text = activity.getString(R.string.contribution_get_qr)
             setStatus(activity.getString(R.string.contribution_get_qr))
-            setHint("点击下方按钮获取酷狗概念版登录二维码")
+            setHint("点击下方按钮获取 KL 登录二维码")
         }
 
         fun startQrFlow() {

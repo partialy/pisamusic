@@ -75,21 +75,22 @@ internal class FavoritePlaylistGridAdapter(
         }
 
         private fun bindSourceBadge(type: CollectedPlaylistType) {
-            val (letter, colorHex) = when (type) {
-                CollectedPlaylistType.KG, CollectedPlaylistType.IMPORT_KG -> "K" to 0xE01C7ED6.toInt()
-                CollectedPlaylistType.WY, CollectedPlaylistType.IMPORT_WY -> "Y" to 0xE0E03131.toInt()
-                CollectedPlaylistType.QQ -> "Q" to 0xE0188C4B.toInt()
-                CollectedPlaylistType.KW -> "W" to 0xE0D97706.toInt()
-                CollectedPlaylistType.SODA -> "S" to 0xE00F766E.toInt()
-                CollectedPlaylistType.MIGU -> "M" to 0xE0B83260.toInt()
-                CollectedPlaylistType.QIANQIAN -> "千" to 0xE0295D9C.toInt()
-                CollectedPlaylistType.FIVESING -> "5" to 0xE069498E.toInt()
-                CollectedPlaylistType.BILIBILI -> "B" to 0xE0B83280.toInt()
-                CollectedPlaylistType.APPLE -> "A" to 0xE0A9243B.toInt()
-                CollectedPlaylistType.JAMENDO -> "J" to 0xE05942A2.toInt()
-                CollectedPlaylistType.JOOX -> "X" to 0xE0087450.toInt()
-                CollectedPlaylistType.LOCAL -> "" to Color.TRANSPARENT
+            val colorHex = when (type) {
+                CollectedPlaylistType.KG, CollectedPlaylistType.IMPORT_KG -> 0xE01C7ED6.toInt()
+                CollectedPlaylistType.WY, CollectedPlaylistType.IMPORT_WY -> 0xE0E03131.toInt()
+                CollectedPlaylistType.QQ -> 0xE0188C4B.toInt()
+                CollectedPlaylistType.KW -> 0xE0D97706.toInt()
+                CollectedPlaylistType.SODA -> 0xE00F766E.toInt()
+                CollectedPlaylistType.MIGU -> 0xE0B83260.toInt()
+                CollectedPlaylistType.QIANQIAN -> 0xE0295D9C.toInt()
+                CollectedPlaylistType.FIVESING -> 0xE069498E.toInt()
+                CollectedPlaylistType.BILIBILI -> 0xE0B83280.toInt()
+                CollectedPlaylistType.APPLE -> 0xE0A9243B.toInt()
+                CollectedPlaylistType.JAMENDO -> 0xE05942A2.toInt()
+                CollectedPlaylistType.JOOX -> 0xE0087450.toInt()
+                CollectedPlaylistType.LOCAL -> Color.TRANSPARENT
             }
+            val letter = MineRefreshedPlaylistsAdapter.sourceBadgeLabel(binding.root.context, type).orEmpty()
             binding.sourceTagView.isVisible = letter.isNotEmpty()
             if (letter.isEmpty()) return
             binding.sourceTagView.text = letter

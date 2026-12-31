@@ -237,7 +237,7 @@ class DownloadSettingsActivity : SubSettingsActivity() {
                 context = this@DownloadSettingsActivity,
                 title = getString(
                     R.string.settings_download_quality_picker_title,
-                    qualitySourceDisplayName(this@DownloadSettingsActivity, type),
+                    qualitySourceDisplayName(type),
                 ),
                 askLabel = getString(R.string.settings_download_quality_ask),
                 options = options,

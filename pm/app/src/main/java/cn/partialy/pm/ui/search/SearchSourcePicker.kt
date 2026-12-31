@@ -72,19 +72,10 @@ internal class SearchSourcePicker(
     }
 
     private fun searchSourceDisplayName(source: SearchSource): String = when (source) {
-        SearchSource.KGL -> "酷狗概念版"
         SearchSource.KW -> context.getString(R.string.search_source_kw_name)
         SearchSource.KUWO_MUSIC_SERVICE -> context.getString(R.string.search_source_kw_music_service_name)
-        SearchSource.QQ -> context.getString(R.string.search_source_qq_name)
-        SearchSource.SODA -> context.getString(R.string.search_source_soda_name)
-        SearchSource.MIGU -> context.getString(R.string.search_source_migu_name)
-        SearchSource.QIANQIAN -> context.getString(R.string.search_source_qianqian_name)
-        SearchSource.FIVESING -> context.getString(R.string.search_source_fivesing_name)
-        SearchSource.BILIBILI -> context.getString(R.string.search_source_bilibili_name)
         SearchSource.APPLE -> context.getString(R.string.search_source_apple_name)
-        SearchSource.JAMENDO -> context.getString(R.string.search_source_jamendo_name)
-        SearchSource.JOOX -> context.getString(R.string.search_source_joox_name)
-        SearchSource.KG, SearchSource.WY -> source.name
+        else -> SongSourceTagBinder.fullLabel(source.songType)
     }
 
     private fun showSourceDropdown() {
@@ -96,7 +87,7 @@ internal class SearchSourcePicker(
             PmAnchoredSelectOption(
                 value = source,
                 label = null,
-                bindLeadingTag = { tag -> bindTag(tag, source) },
+                bindLeadingTag = { tag -> bindTag(tag, source, useFullLabel = true) },
                 contentDescription = context.getString(
                     R.string.search_source_option_cd,
                     searchSourceDisplayName(source),
@@ -117,11 +108,12 @@ internal class SearchSourcePicker(
         )
     }
 
-    fun bindTag(tag: TextView, source: SearchSource) {
+    fun bindTag(tag: TextView, source: SearchSource, useFullLabel: Boolean = false) {
         SongSourceTagBinder.bind(
             tag,
             source.songType,
             showKuwoMusicServiceLabel = source.showsMusicServiceKuwoLabel,
+            useFullLabel = useFullLabel,
         )
     }
 

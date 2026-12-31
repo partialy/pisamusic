@@ -1,5 +1,6 @@
 package cn.partialy.pm.ui.mine
 
+import cn.partialy.pm.ui.widget.SongSourceTagBinder
 import cn.partialy.pm.player.history.QueueOriginMetadata
 import android.content.res.Configuration
 import android.graphics.Color
@@ -1298,24 +1299,9 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         b.sourceFilterScroll.setSelectedId(_collectedSourceFlow.value, scrollToSelected = false)
     }
 
-    private fun sourceFilterLabel(key: String): String = getString(
-        when (key) {
-            MineRefreshedPlaylistRules.SOURCE_ALL -> R.string.mine_refreshed_source_all
-            "kg" -> R.string.mine_refreshed_source_kg
-            "wy" -> R.string.mine_refreshed_source_wy
-            "qq" -> R.string.mine_refreshed_source_qq
-            "kw" -> R.string.mine_refreshed_source_kw
-            "soda" -> R.string.mine_refreshed_source_soda
-            "migu" -> R.string.mine_refreshed_source_migu
-            "qianqian" -> R.string.mine_refreshed_source_qianqian
-            "fivesing" -> R.string.mine_refreshed_source_fivesing
-            "bilibili" -> R.string.mine_refreshed_source_bilibili
-            "apple" -> R.string.mine_refreshed_source_apple
-            "jamendo" -> R.string.mine_refreshed_source_jamendo
-            "joox" -> R.string.mine_refreshed_source_joox
-            else -> R.string.mine_refreshed_source_all
-        },
-    )
+    private fun sourceFilterLabel(key: String): String =
+        if (key == MineRefreshedPlaylistRules.SOURCE_ALL) getString(R.string.mine_refreshed_source_all)
+        else SongSourceTagBinder.fullLabel(key)
 
     private fun sourceDotColor(key: String): Int? {
         val colorRes = when (key) {

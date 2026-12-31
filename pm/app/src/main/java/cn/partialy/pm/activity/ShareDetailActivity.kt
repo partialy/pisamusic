@@ -457,23 +457,8 @@ class ShareDetailActivity : BaseActivity() {
     }
 
     private fun sourceLabel(source: String): String =
-        when (source.trim().lowercase()) {
-            "kg" -> getString(R.string.search_source_kg)
-            "kg-lite" -> "酷狗概念版"
-            "wy" -> getString(R.string.search_source_wy)
-            "kw" -> getString(R.string.search_source_kw)
-            "qq" -> getString(R.string.search_source_qq_name)
-            "soda" -> getString(R.string.search_source_soda_name)
-            "migu" -> getString(R.string.search_source_migu_name)
-            "qianqian" -> getString(R.string.search_source_qianqian_name)
-            "fivesing" -> getString(R.string.search_source_fivesing_name)
-            "bilibili" -> getString(R.string.search_source_bilibili_name)
-            "apple" -> getString(R.string.search_source_apple_name)
-            "jamendo" -> getString(R.string.search_source_jamendo_name)
-            "joox" -> getString(R.string.search_source_joox_name)
-            "local" -> getString(R.string.source_local_music)
-            else -> source.ifBlank { getString(R.string.account_profile_value_placeholder) }
-        }
+        if (source.equals("local", ignoreCase = true)) getString(R.string.source_local_music)
+        else SongSourceTagBinder.fullLabel(source).ifBlank { getString(R.string.account_profile_value_placeholder) }
 
     private enum class PlaylistSecondaryAction {
         Share,

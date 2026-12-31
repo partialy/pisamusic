@@ -14,8 +14,8 @@ internal object PmSettingActionRouter {
         ("playback" to "keep_screen_on") to Entry("保持屏幕常亮", "播放设置", destination = PlaybackSettingsActivity::class.java, itemId = "keep_screen_on"),
         ("playback" to "audio_coexistence") to Entry("音频焦点与共存", "播放设置", destination = PlaybackSettingsActivity::class.java, itemId = "audio_coexistence"),
         ("playback" to "auto_switch_list") to Entry("自动切换播放列表", "播放设置", destination = PlaybackSettingsActivity::class.java, itemId = "auto_switch_list"),
-        ("playback" to "playback_quality_kg") to Entry("酷狗播放音质", "播放设置", destination = PlaybackSettingsActivity::class.java, itemId = "playback_quality_kg"),
-        ("playback" to "playback_quality_wy") to Entry("网易云播放音质", "播放设置", destination = PlaybackSettingsActivity::class.java, itemId = "playback_quality_wy"),
+        ("playback" to "playback_quality_kg") to Entry("KG 播放音质", "播放设置", destination = PlaybackSettingsActivity::class.java, itemId = "playback_quality_kg"),
+        ("playback" to "playback_quality_wy") to Entry("WY 播放音质", "播放设置", destination = PlaybackSettingsActivity::class.java, itemId = "playback_quality_wy"),
 
         // download
         ("download" to "download_location") to Entry("下载目录", "下载设置", destination = DownloadSettingsActivity::class.java, itemId = "download_location"),
@@ -26,8 +26,8 @@ internal object PmSettingActionRouter {
         ("download" to "write_lyrics") to Entry("写入内嵌歌词", "下载设置", destination = DownloadSettingsActivity::class.java, itemId = "write_lyrics"),
         ("download" to "folder_access") to Entry("目录访问权限", "下载设置", destination = DownloadSettingsActivity::class.java, itemId = "folder_access"),
         ("download" to "storage_mode") to Entry("下载存储模式", "下载设置", destination = DownloadSettingsActivity::class.java, itemId = "storage_mode"),
-        ("download" to "download_quality_kg") to Entry("酷狗下载音质", "下载设置", destination = DownloadSettingsActivity::class.java, itemId = "download_quality_kg"),
-        ("download" to "download_quality_wy") to Entry("网易云下载音质", "下载设置", destination = DownloadSettingsActivity::class.java, itemId = "download_quality_wy"),
+        ("download" to "download_quality_kg") to Entry("KG 下载音质", "下载设置", destination = DownloadSettingsActivity::class.java, itemId = "download_quality_kg"),
+        ("download" to "download_quality_wy") to Entry("WY 下载音质", "下载设置", destination = DownloadSettingsActivity::class.java, itemId = "download_quality_wy"),
 
         // appearance
         ("appearance" to "local_mode_priority") to Entry("本地模式优先", "外观设置", destination = AppearanceSettingsActivity::class.java, itemId = "local_mode_priority"),

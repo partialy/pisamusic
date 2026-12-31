@@ -1,5 +1,6 @@
 package cn.partialy.pm.ui.listening
 
+import cn.partialy.pm.ui.widget.SongSourceTagBinder
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
@@ -245,12 +246,12 @@ class ListeningFootprintFragment : Fragment(), PmSecondaryPageFragment {
         // 构建音源筛选胶囊
         val sourceChips = listOf(
             ListeningFootprintUiState.SOURCE_ALL to "全部音源",
-            "kg" to "KG",
-            "kg-lite" to "KL",
-            "wy" to "WY",
-            "cloud" to "C",
-            "local" to "L",
-            "kw" to "KW",
+            "kg" to SongSourceTagBinder.fullLabel("kg"),
+            "kg-lite" to SongSourceTagBinder.fullLabel("kg-lite"),
+            "wy" to SongSourceTagBinder.fullLabel("wy"),
+            "cloud" to SongSourceTagBinder.fullLabel("cloud"),
+            "local" to SongSourceTagBinder.fullLabel("local"),
+            "kw" to SongSourceTagBinder.fullLabel("kw"),
         )
         binding.tracksSourceChips.removeAllViews()
         sourceChips.forEachIndexed { idx, (key, label) ->
@@ -631,15 +632,16 @@ class ListeningFootprintFragment : Fragment(), PmSecondaryPageFragment {
         val legendParts = ArrayList<String>(sources.size)
         sources.forEachIndexed { idx, item ->
             val pct = (item.ratio * 100.0).roundToInt().coerceAtLeast(1)
-            val (label, color) = when (item.source.lowercase(Locale.ROOT)) {
-                "kg" -> "KG" to 0xFF38BDF8.toInt()
-                "kg-lite" -> "KL" to 0xFFA855F7.toInt()
-                "wy" -> "WY" to 0xFFF43F5E.toInt()
-                "cloud" -> "C" to 0xFF14B8A6.toInt()
-                "local" -> "L" to 0xFF8B5CF6.toInt()
-                "kw" -> "KW" to 0xFFF59E0B.toInt()
-                else -> "—" to 0xFF64748B.toInt()
+            val color = when (item.source.lowercase(Locale.ROOT)) {
+                "kg" -> 0xFF38BDF8.toInt()
+                "kg-lite" -> 0xFFA855F7.toInt()
+                "wy" -> 0xFFF43F5E.toInt()
+                "cloud" -> 0xFF14B8A6.toInt()
+                "local" -> 0xFF67C23A.toInt()
+                "kw" -> 0xFFF59E0B.toInt()
+                else -> 0xFF64748B.toInt()
             }
+            val label = SongSourceTagBinder.fullLabel(item.source).ifBlank { "—" }
             legendParts.add("$label $pct%")
             bar.addView(
                 View(requireContext()).apply {

@@ -35,9 +35,9 @@
     <string name="download_details_metadata_failed">信息写入失败</string>
     <string name="download_details_metadata_skipped">未写入</string>
     <string name="download_details_metadata_interrupted">信息处理已中断</string>
-    <string name="download_details_source_kg">酷狗</string>
-    <string name="download_details_source_wy">网易云</string>
-    <string name="download_details_source_kw">酷我</string>
+    <string name="download_details_source_kg">KG</string>
+    <string name="download_details_source_wy">WY</string>
+    <string name="download_details_source_kw">KW</string>
     <string name="download_details_source_cloud">云盘</string>
     <string name="download_details_source_local">本地</string>
     <string name="download_details_file_permission">文件访问权限不足，请重新授权</string>

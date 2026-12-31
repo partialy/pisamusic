@@ -1,5 +1,6 @@
 package cn.partialy.pm.ui.mine
 
+import cn.partialy.pm.ui.widget.SongSourceTagBinder
 import android.content.Context
 import android.view.LayoutInflater
 import android.view.View
@@ -20,6 +21,8 @@ import cn.partialy.pm.databinding.ItemMineRefreshedPlaylistCardBinding
 import cn.partialy.pm.databinding.ItemMineRefreshedPlaylistRowBinding
 import cn.partialy.pm.model.CollectedPlaylist
 import cn.partialy.pm.model.CollectedPlaylistType
+import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.fromCanonicalSourceOrNull
 import cn.partialy.pm.model.toCanonicalSource
 import cn.partialy.pm.utils.SongCoverUrl
 import coil.load
@@ -267,23 +270,8 @@ internal class MineRefreshedPlaylistsAdapter(
             }
         }
 
-        fun sourceBadgeLabel(context: Context, type: CollectedPlaylistType): String? {
-            val res = when (MineRefreshedPlaylistRules.normalizedOnlineSource(type)) {
-                "kg" -> R.string.mine_refreshed_source_badge_kg
-                "wy" -> R.string.mine_refreshed_source_badge_wy
-                "qq" -> R.string.mine_refreshed_source_badge_qq
-                "kw" -> R.string.mine_refreshed_source_badge_kw
-                "soda" -> R.string.mine_refreshed_source_badge_soda
-                "migu" -> R.string.mine_refreshed_source_badge_migu
-                "qianqian" -> R.string.mine_refreshed_source_badge_qianqian
-                "fivesing" -> R.string.mine_refreshed_source_badge_fivesing
-                "bilibili" -> R.string.mine_refreshed_source_badge_bilibili
-                "apple" -> R.string.mine_refreshed_source_badge_apple
-                "jamendo" -> R.string.mine_refreshed_source_badge_jamendo
-                "joox" -> R.string.mine_refreshed_source_badge_joox
-                else -> return null
-            }
-            return context.getString(res)
-        }
+        fun sourceBadgeLabel(context: Context, type: CollectedPlaylistType): String? =
+            SongType.fromCanonicalSourceOrNull(MineRefreshedPlaylistRules.normalizedOnlineSource(type))
+                ?.let { SongSourceTagBinder.shortLabel(context, it) }
     }
 }

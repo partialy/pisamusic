@@ -96,7 +96,7 @@ class PlaybackSettingsActivity : SubSettingsActivity() {
                 options = options,
                 title = getString(
                     R.string.settings_playback_quality_picker_title,
-                    qualitySourceDisplayName(this@PlaybackSettingsActivity, type),
+                    qualitySourceDisplayName(type),
                 ),
                 selectedQualityKey = currentChoice?.toPlaybackQualityKey(),
 

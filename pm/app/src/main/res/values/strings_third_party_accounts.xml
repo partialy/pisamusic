@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="third_party_accounts_title">三方账号管理</string>
-    <string name="third_party_accounts_kg">酷狗音乐</string>
-    <string name="third_party_accounts_wy">网易云音乐</string>
+    <string name="third_party_accounts_kg">KG</string>
+    <string name="third_party_accounts_wy">WY</string>
     <string name="third_party_accounts_valid">有效</string>
     <string name="third_party_accounts_expired">过期</string>
     <string name="third_party_accounts_unchecked">未校验</string>
@@ -27,24 +27,24 @@
     <string name="third_party_accounts_network_error">网络错误，状态更新失败</string>
     <string name="third_party_accounts_clear_failed">清除失败，请重试</string>
     <string name="third_party_accounts_clear_confirm">确定清除%1$s账号的登录信息吗？</string>
-    <string name="third_party_accounts_qq">QQ音乐</string>
-    <string name="third_party_accounts_migu">咪咕音乐</string>
-    <string name="third_party_accounts_fivesing">5sing</string>
-    <string name="third_party_accounts_qianqian">千千音乐</string>
-    <string name="qq_web_login_title">QQ音乐网页登录</string>
-    <string name="migu_web_login_title">咪咕音乐网页登录</string>
-    <string name="fivesing_web_login_title">5sing网页登录</string>
-    <string name="qianqian_web_login_title">千千音乐网页登录</string>
+    <string name="third_party_accounts_qq">QQ</string>
+    <string name="third_party_accounts_migu">MG</string>
+    <string name="third_party_accounts_fivesing">5S</string>
+    <string name="third_party_accounts_qianqian">QI</string>
+    <string name="qq_web_login_title">QQ 网页登录</string>
+    <string name="migu_web_login_title">MG 网页登录</string>
+    <string name="fivesing_web_login_title">5S 网页登录</string>
+    <string name="qianqian_web_login_title">QI 网页登录</string>
     <string name="qq_web_login_unavailable">当前无法使用网页登录，请更新 Android System WebView</string>
-    <string name="qq_web_login_missing">请先在 QQ音乐官网完成登录，再点击导入 Cookie</string>
+    <string name="qq_web_login_missing">请先在 QQ 官网完成登录，再点击导入 Cookie</string>
     <string name="web_music_login_missing">请先在%1$s官网完成登录，再点击导入 Cookie</string>
     <string name="qq_web_login_saved">登录凭据已安全保存，待校验</string>
-    <string name="qq_web_login_checking">正在校验 QQ 音乐登录并获取资料…</string>
-    <string name="qq_web_login_verified">QQ 音乐登录已验证</string>
-    <string name="qq_web_login_profile_unavailable">QQ 音乐登录已验证，部分资料暂未获取</string>
-    <string name="qq_web_login_expired">QQ 音乐登录已过期，请重新登录后再导入</string>
-    <string name="qq_web_login_check_failed">QQ 音乐登录校验失败，请重试</string>
-    <string name="qq_web_login_session_changed">QQ 音乐登录会话已变更，请重新打开登录页</string>
+    <string name="qq_web_login_checking">正在校验 QQ 登录并获取资料…</string>
+    <string name="qq_web_login_verified">QQ 登录已验证</string>
+    <string name="qq_web_login_profile_unavailable">QQ 登录已验证，部分资料暂未获取</string>
+    <string name="qq_web_login_expired">QQ 登录已过期，请重新登录后再导入</string>
+    <string name="qq_web_login_check_failed">QQ 登录校验失败，请重试</string>
+    <string name="qq_web_login_session_changed">QQ 登录会话已变更，请重新打开登录页</string>
     <string name="qq_web_login_save_failed">保存登录凭据失败，请重试</string>
     <string name="qq_web_login_saved_status">凭据已保存，待校验</string>
     <string name="qq_web_login_again">重新登录</string>
@@ -60,5 +60,5 @@
     <string name="third_party_accounts_contribute_duplicate">请勿重复投稿，如需取消投稿请前往反馈提交</string>
     <string name="third_party_accounts_go_feedback">前往</string>
     <string name="third_party_accounts_clear_kg_wy">清除 KG/WY 登录</string>
-    <string name="third_party_accounts_clear_kg_wy_confirm">确定清除酷狗和网易云账号的登录信息吗？</string>
+    <string name="third_party_accounts_clear_kg_wy_confirm">确定清除 KG 和 WY 账号的登录信息吗？</string>
 </resources>

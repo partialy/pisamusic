@@ -12,7 +12,10 @@ import cn.partialy.pm.utils.SongCoverUrl
 import coil.load
 import cn.partialy.pm.databinding.ItemListeningFootprintTrackBinding
 import cn.partialy.pm.listening.ListeningTrackStatDto
+import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.fromCanonicalSourceOrNull
 import cn.partialy.pm.ui.discover.nativeui.DiscoverSemanticPalette
+import cn.partialy.pm.ui.widget.SongSourceTagBinder
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -82,9 +85,10 @@ internal class ListeningFootprintTrackAdapter(
 
         // 3. 歌名、音源徽标、歌手与专辑
         b.trackTitle.text = item.title.ifBlank { "未知歌曲" }
-        val (srcLabel, srcToneKey) = sourceMeta(item.source)
-        val srcTone = DiscoverSemanticPalette.tone(ctx, srcToneKey)
-        b.trackSourceTag.text = srcLabel
+        val type = SongType.fromCanonicalSourceOrNull(item.source)
+        val srcTone = DiscoverSemanticPalette.tone(ctx, sourceTone(item.source))
+        b.trackSourceTag.text = type?.let { SongSourceTagBinder.shortLabel(ctx, it) } ?: "—"
+        b.trackSourceTag.contentDescription = type?.let { SongSourceTagBinder.fullLabel(it) }
         b.trackSourceTag.setTextColor(srcTone.accent)
         b.trackSourceTag.background = GradientDrawable().apply {
             cornerRadius = 5f * density
@@ -147,14 +151,14 @@ internal class ListeningFootprintTrackAdapter(
         }
     }
 
-    private fun sourceMeta(source: String): Pair<String, String> = when (source.lowercase(Locale.ROOT)) {
-        "kg" -> "KG" to "sky"
-        "kg-lite" -> "KL" to "violet"
-        "wy" -> "WY" to "rose"
-        "kw" -> "KW" to "amber"
-        "cloud" -> "C" to "emerald"
-        "local" -> "L" to "violet"
-        else -> "—" to "sky"
+    private fun sourceTone(source: String): String = when (source.lowercase(Locale.ROOT)) {
+        "kg" -> "sky"
+        "kg-lite" -> "violet"
+        "wy" -> "rose"
+        "kw" -> "amber"
+        "cloud" -> "emerald"
+        "local" -> "emerald"
+        else -> "sky"
     }
 
     class Holder(val binding: ItemListeningFootprintTrackBinding) : RecyclerView.ViewHolder(binding.root)

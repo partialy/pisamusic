@@ -785,14 +785,11 @@ internal class ArtistProfileFragment : Fragment(), PmSecondaryPageFragment {
     private fun showSourceSelector() {
         val current = viewModel.state.value.ref ?: return
         val options = listOf(SongType.KG, SongType.WY, SongType.QQ).map { src ->
-            val cdName = when (src) {
-                SongType.QQ -> getString(R.string.search_source_qq_name)
-                else -> src.name
-            }
+            val cdName = SongSourceTagBinder.fullLabel(src)
             PmAnchoredSelectOption(
                 value = src,
                 label = null,
-                bindLeadingTag = { tag -> SongSourceTagBinder.bind(tag, src) },
+                bindLeadingTag = { tag -> SongSourceTagBinder.bind(tag, src, useFullLabel = true) },
                 contentDescription = getString(R.string.search_source_option_cd, cdName),
                 enabled = repository.available(src),
             )
