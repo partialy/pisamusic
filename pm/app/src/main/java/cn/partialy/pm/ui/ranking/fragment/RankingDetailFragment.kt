@@ -1,7 +1,6 @@
 package cn.partialy.pm.ui.ranking.fragment
 
 import android.app.Dialog
-import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Typeface
 import android.os.Bundle
@@ -990,10 +989,9 @@ class RankingDetailFragment : Fragment(), PmSecondaryPageFragment {
             putInt(EXTRA_UPDATE_CYCLE_SEC, item.updateCycleSec)
         }
 
-        fun newWyNewSongsArguments(context: Context): Bundle = Bundle().apply {
+        fun newWyNewSongsArguments(): Bundle = Bundle().apply {
             putString(EXTRA_MODE, MODE_WY_NEW_SONGS)
             putString(EXTRA_SOURCE, RankingSource.WY.name)
-            putString(EXTRA_TITLE, context.getString(R.string.ranking_default_wy_new_songs))
         }
     }
 }

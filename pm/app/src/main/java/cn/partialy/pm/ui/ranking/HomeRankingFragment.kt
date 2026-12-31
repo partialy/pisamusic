@@ -578,13 +578,11 @@ class HomeRankingFragment : Fragment(), HomeRefreshedAppearanceObserver {
     }
 
     private fun openWyNewSongsDetail() {
+        val host = activity?.findSecondaryPageHost() ?: return
         val page = RankingDetailFragment().apply {
-            arguments = RankingDetailFragment.newWyNewSongsArguments(requireContext())
+            arguments = RankingDetailFragment.newWyNewSongsArguments()
         }
-        requireActivity().findSecondaryPageHost()?.pushSecondaryPage(
-            page,
-            RankingDetailFragment.ROUTE_TAG_WY_NEW_SONGS,
-        )
+        host.pushSecondaryPage(page, RankingDetailFragment.ROUTE_TAG_WY_NEW_SONGS)
     }
 
     private fun playChartTopTracks(item: RankingSummaryItem) {
