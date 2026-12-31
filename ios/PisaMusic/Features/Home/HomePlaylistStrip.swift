@@ -43,7 +43,7 @@ private struct HomePlaylistTile: View {
     }
 
     var body: some View {
-        NavigationLink(value: AppRoute.collection(playlist)) {
+        AppRouteLink(route: AppRoute.collection(playlist)) {
             VStack(alignment: .leading, spacing: 6) {
                 MusicArtworkView(asset: playlist.artwork, cornerRadius: 12)
                     .frame(width: width, height: width)

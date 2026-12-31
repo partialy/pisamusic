@@ -106,6 +106,10 @@ final class AppRouter {
         settingsPath.removeAll()
     }
 
+    func presentsCollectionDrawer(_ route: AppRoute) -> Bool {
+        collectionDrawerEnabled && route.usesCollectionDrawer && !settingsPresented
+    }
+
     func closeCollectionDrawer() {
         collectionDrawerRoute = nil
     }
@@ -150,7 +154,7 @@ final class AppRouter {
             return
         }
 
-        if collectionDrawerEnabled && route.usesCollectionDrawer {
+        if presentsCollectionDrawer(route) {
             collectionDrawerRoute = route
             return
         }

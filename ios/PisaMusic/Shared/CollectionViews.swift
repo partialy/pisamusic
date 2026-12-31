@@ -4,7 +4,7 @@ struct CollectionTile: View {
     let collection: MusicCollectionSummary
 
     var body: some View {
-        NavigationLink(value: AppRoute.collection(collection)) {
+        AppRouteLink(route: AppRoute.collection(collection)) {
             VStack(alignment: .leading, spacing: 7) {
                 MusicArtworkView(asset: collection.artwork, cornerRadius: 16)
                 Text(collection.title)
@@ -40,7 +40,7 @@ struct CollectionRow: View {
     let collection: MusicCollectionSummary
 
     var body: some View {
-        NavigationLink(value: AppRoute.collection(collection)) {
+        AppRouteLink(route: AppRoute.collection(collection)) {
             HStack(spacing: 12) {
                 MusicArtworkView(asset: collection.artwork, cornerRadius: 12)
                     .frame(width: 48, height: 48)

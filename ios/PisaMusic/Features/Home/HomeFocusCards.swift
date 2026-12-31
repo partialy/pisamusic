@@ -46,7 +46,7 @@ struct HomeFocusCards: View {
     }
 
     private func spaciousCard(_ route: AppRoute, tone: FeatureTone) -> some View {
-        NavigationLink(value: route) {
+        AppRouteLink(route: route) {
             VStack(alignment: .leading, spacing: 6) {
                 FeatureIcon(symbol: route.symbol, tone: tone, size: 40)
                 Spacer(minLength: 0)

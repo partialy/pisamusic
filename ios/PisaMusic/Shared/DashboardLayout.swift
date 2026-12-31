@@ -46,7 +46,7 @@ struct FeatureCard: View {
     var prominent = false
 
     var body: some View {
-        NavigationLink(value: route) {
+        AppRouteLink(route: route) {
             HStack(spacing: 10) {
                 FeatureIcon(symbol: route.symbol, tone: tone, size: prominent ? 42 : 34)
                 VStack(alignment: .leading, spacing: 4) {
@@ -111,7 +111,7 @@ struct DashboardSectionHeader: View {
                 .accessibilityAddTraits(.isHeader)
             Spacer()
             if let destination {
-                NavigationLink(value: destination) {
+                AppRouteLink(route: destination) {
                     HStack(spacing: 3) {
                         Text("查看更多")
                         PisaIcon("chevron.right", size: 22)
