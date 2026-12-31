@@ -94,8 +94,10 @@ object MusicSourceRuntime {
 
     fun isPlayEnabled(): Boolean = stateProvider?.invoke()?.userPermissions?.isPlayEnabled() != false
 
-    fun isModuleEnabled(key: String): Boolean =
-        stateProvider?.invoke()?.userPermissions?.isModuleEnabled(key) != false
+    fun isModuleEnabled(
+        key: String,
+        state: ConfigManager.RuntimeBootstrapState? = stateProvider?.invoke(),
+    ): Boolean = state?.userPermissions?.isModuleEnabled(key) != false
 
     fun guardModule(activity: android.app.Activity, key: String): Boolean {
         if (isModuleEnabled(key)) return true

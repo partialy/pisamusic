@@ -172,4 +172,38 @@ class MusicSourceRuntimeTest {
         assertTrue(MusicSourceRuntime.can(SongType.KW, MusicCapability.PLAYLIST_RECOMMENDED, state))
         assertFalse(MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAYLIST_CATEGORY, state, localMode = true))
     }
+
+    @Test
+    fun userPlayAndModulePermissionsControlPlaybackAndNativeEntries() {
+        val sources = BootstrapMusicSources(
+            sources = mapOf(
+                "kg" to BootstrapMusicSource(true, false, listOf("search", "play", "download", "share"), null),
+                "cloud" to BootstrapMusicSource(true, false, listOf("play", "download"), null),
+            ),
+            kuwo = null,
+        )
+        val playDenied = legacy.copy(
+            musicSources = sources,
+            userPermissions = BootstrapUserPermissions(
+                playEnabled = false,
+                downloadEnabled = true,
+                modules = mapOf(
+                    "kl_auto" to false,
+                    "cloud_music" to true,
+                    "listen_together" to false,
+                    "custom_source" to false,
+                ),
+            ),
+        )
+        assertFalse(MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAY, playDenied))
+        assertFalse(MusicSourceRuntime.can(SongType.CLOUD, MusicCapability.PLAY, playDenied))
+        assertTrue(MusicSourceRuntime.can(SongType.LOCAL, MusicCapability.PLAY, playDenied))
+        assertTrue(MusicSourceRuntime.can(SongType.KG, MusicCapability.DOWNLOAD, playDenied))
+        assertFalse(MusicSourceRuntime.isModuleEnabled("kl_auto", playDenied))
+        assertFalse(MusicSourceRuntime.isModuleEnabled("listen_together", playDenied))
+        assertFalse(MusicSourceRuntime.isModuleEnabled("custom_source", playDenied))
+        assertTrue(MusicSourceRuntime.isModuleEnabled("cloud_music", playDenied))
+        // 未显式下发时默认放行（兼容旧版本）
+        assertTrue(MusicSourceRuntime.isModuleEnabled("checkin", playDenied))
+    }
 }
