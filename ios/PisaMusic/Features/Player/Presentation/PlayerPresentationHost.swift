@@ -9,6 +9,7 @@ enum PlayerPresentationHostCoordinateSpace {
 /// 窗口级播放器宿主：建立统一命名坐标空间，按设备叠放播放页过渡层。
 struct PlayerPresentationHost<Content: View>: View {
     @Environment(PlayerPresentationCoordinator.self) private var presentation
+    @Environment(AppRouter.self) private var router
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.isPhoneLayoutPreview) private var isPhoneLayoutPreview
     @ViewBuilder var content: () -> Content
@@ -36,7 +37,12 @@ struct PlayerPresentationHost<Content: View>: View {
                         let usesNativeAccessory = isPhoneLayoutPreview
                             || UIDevice.current.userInterfaceIdiom == .phone || horizontalSizeClass == .compact
                         let source = presentation.anchorGeometry?.offsetBy(dx: -origin.x, dy: -origin.y)
-                            ?? PlayerAnchorGeometry.fallback(in: destination.size, safeArea: safe, usesNativeAccessory: usesNativeAccessory)
+                            ?? PlayerAnchorGeometry.fallback(
+                                in: destination.size,
+                                safeArea: safe,
+                                usesNativeAccessory: usesNativeAccessory,
+                                compactNavigationHidden: router.hidesCompactNavigation
+                            )
 
                         PlayerTransitionOverlay(
                             anchor: source,

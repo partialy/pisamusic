@@ -20,6 +20,7 @@ struct AppTabNavigation: View {
                 ForEach(AppTab.primaryTabs) { tab in
                     Tab(value: tab) {
                         compactTabRoot(tab)
+                            .toolbarVisibility(router.hidesCompactNavigation ? .hidden : .visible, for: .tabBar)
                     } label: {
                         Label { Text(tab.title) } icon: { PisaIcon.image(for: tab.symbol) }
                     }

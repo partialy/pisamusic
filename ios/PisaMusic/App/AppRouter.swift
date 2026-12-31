@@ -94,6 +94,8 @@ final class AppRouter {
 
     var activeRoute: AppRoute? { selectedPath.last }
 
+    var hidesCompactNavigation: Bool { activeRoute != nil || selectedTab == .search }
+
     var hidesMiniPlayer: Bool {
         switch activeRoute {
         case .login, .account, .accountFeature: true

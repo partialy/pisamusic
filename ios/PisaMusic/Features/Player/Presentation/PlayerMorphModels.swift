@@ -19,13 +19,18 @@ struct PlayerAnchorGeometry: Equatable {
         return shifted
     }
 
-    static func fallback(in size: CGSize, safeArea: EdgeInsets, usesNativeAccessory: Bool) -> PlayerAnchorGeometry {
+    static func fallback(
+        in size: CGSize,
+        safeArea: EdgeInsets,
+        usesNativeAccessory: Bool,
+        compactNavigationHidden: Bool = false
+    ) -> PlayerAnchorGeometry {
         let safeWidth = size.width - safeArea.leading - safeArea.trailing
         let sideMargin = usesNativeAccessory ? 16 : MiniPlayerLayout.overlaySideMargin
         let availableWidth = max(1, safeWidth - sideMargin * 2)
         let layout: MiniPlayerLayout = usesNativeAccessory ? .compact : .overlay(availableWidth: availableWidth)
         let width = min(layout.maxWidth, availableWidth)
-        let bottomMargin = usesNativeAccessory ? 60 : MiniPlayerLayout.overlayBottomMargin
+        let bottomMargin = usesNativeAccessory ? (compactNavigationHidden ? 0 : 60) : MiniPlayerLayout.overlayBottomMargin
         let x = safeArea.leading + (safeWidth - width) * 0.5
         let y = max(0, size.height - safeArea.bottom - bottomMargin - layout.height)
         return estimated(in: CGRect(x: x, y: y, width: width, height: layout.height), layout: layout)
