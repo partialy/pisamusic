@@ -48,11 +48,11 @@ async function openLogin(mode: "pc" | "mobile") {
   try {
     const result = await wyOpenLoginWindow(mode);
     if (!result.saved || !result.hasMusicU) {
-      window.$message.warning("未检测到网易云登录 Cookie");
+      window.$message.warning("未检测到 WY 登录 Cookie");
       return;
     }
     const profile = await getCookieAccountProfile("wy");
-    window.$message.success("网易云登录 Cookie 已保存");
+    window.$message.success("WY 登录 Cookie 已保存");
     emit("loginSuccess", profile);
   } catch (error) {
     window.$message.error(getUserErrorMessage(error));

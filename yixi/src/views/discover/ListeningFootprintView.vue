@@ -25,7 +25,7 @@
         <div v-else-if="!tracks.length && !trackError" class="empty">暂无曲目</div>
         <div v-for="track in tracks" :key="track.source+':'+track.songId" class="track-row">
           <ListeningTrackCover :track="track" />
-          <div class="track-name"><strong>{{ track.title || "未知歌曲" }} <span class="source-tag">{{ listeningSourceLabel(track.source) }}</span></strong><small>{{ track.artist || "未知歌手" }}</small></div>
+          <div class="track-name"><strong>{{ track.title || "未知歌曲" }} <span class="source-tag" :title="listeningSourceLabel(track.source)" :style="{ color: getSourceTagColor(track.source) }">{{ getSourceTagLabel(track.source) }}</span></strong><small>{{ track.artist || "未知歌手" }}</small></div>
           <div class="track-meta"><strong>{{ Math.floor(track.listenedMs/60000) }} 分钟</strong><small>{{ track.playCount }} 次播放</small></div>
         </div>
         <div v-if="trackError" class="empty">{{ trackError }} <n-button size="small" @click="loadTracks">重试</n-button></div>
@@ -41,6 +41,7 @@ import {NButton,NSelect} from "naive-ui";
 import {useRouter} from "vue-router";
 import {useUserStore} from "@/store";
 import {useAccountLoginDialog} from "@/composables/useAccountLoginDialog";
+import { getSourceTagColor, getSourceTagLabel } from "@/musicQuality/musicSourceRuntime";
 import {LISTENING_SOURCE_LABELS,listeningSourceLabel,type ListeningInsights,type ListeningSummary,type ListeningTrackStat,type ListeningTrackQuery,type ListeningSource} from "@/types/listening";
 import ListeningInsightsPanel from "@/components/discover/ListeningInsightsPanel.vue";
 import ListeningTrackCover from "@/components/discover/ListeningTrackCover.vue";

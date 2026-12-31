@@ -25,7 +25,7 @@ function parseKgUserPlaylistPage(response: unknown): CookieUserPlaylistPage {
   const status = root.status !== undefined ? Number(root.status) : 1;
   const errorCode = root.error_code !== undefined ? Number(root.error_code) : 0;
   if (status !== 1 || (Number.isFinite(errorCode) && errorCode !== 0)) {
-    throw new Error(scalar(root.msg) || scalar(root.message) || "拉取酷狗歌单失败，请检查登录状态");
+    throw new Error(scalar(root.msg) || scalar(root.message) || "拉取 KG 歌单失败，请检查登录状态");
   }
 
   const data = toRecord(root.data);
@@ -75,7 +75,7 @@ function parseWyUserPlaylistPage(response: unknown): CookieUserPlaylistPage {
   const root = toRecord(response);
   const code = root.code !== undefined ? Number(root.code) : 200;
   if (code !== 200) {
-    throw new Error(scalar(root.msg) || scalar(root.message) || "拉取网易云歌单失败，请检查登录状态");
+    throw new Error(scalar(root.msg) || scalar(root.message) || "拉取 WY 歌单失败，请检查登录状态");
   }
 
   const rawItems = toArray(root.playlist);

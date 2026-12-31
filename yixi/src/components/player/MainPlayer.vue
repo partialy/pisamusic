@@ -265,6 +265,7 @@
 </template>
 
 <script setup lang="ts">
+import { getSourceDisplayName } from "@/musicQuality/musicSourceRuntime";
 import SongTitle from "@/components/common/SongTitle.vue";
 import { ref, computed, onMounted, watch, onBeforeUnmount, nextTick } from 'vue';
 import { useRouter } from 'vue-router';
@@ -365,7 +366,7 @@ const isCurrentSongSwitched = computed(() => {
 const showSourceSwitchModal = ref(false);
 const revertingSource = ref(false);
 const sourceSwitchMessage = computed(() => {
-    const sourceCode = (currentSong.value?.source || 'kg').toUpperCase();
+    const sourceCode = getSourceDisplayName(currentSong.value?.source || 'kg', currentSong.value?.showKuwoMusicServiceLabel);
     return `为减轻${sourceCode}源压力，系统自动使用不同源同版本歌曲替代，“换”表示歌曲已换源播放，若发现与同源有出入，请点击回源即可使用${sourceCode}源`;
 });
 

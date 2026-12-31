@@ -22,7 +22,7 @@
       <div v-if="activeTab === 'qr'" class="qr-panel">
         <n-spin v-if="qrLoading" />
         <template v-else-if="!session && !qrError">
-          <p class="hint-text">点击下方按钮获取酷狗概念版登录二维码</p>
+          <p class="hint-text">点击下方按钮获取 KL 登录二维码</p>
           <n-button type="primary" block @click="startQr">获取二维码</n-button>
         </template>
         <div v-if="session?.qrUrl" class="qr-quiet">
@@ -146,7 +146,7 @@ let pollTimer: ReturnType<typeof setTimeout> | undefined;
 let countdownTimer: ReturnType<typeof setInterval> | undefined;
 
 const statusText: Record<ConceptVipQrView["state"], string> = {
-  waiting: "请使用酷狗扫码登录",
+  waiting: "请使用 KG 扫码登录",
   confirming: "已扫码，请在手机上确认",
   expired: "二维码已过期",
   unknown: "登录状态暂无法确认",

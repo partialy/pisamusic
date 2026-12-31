@@ -15,13 +15,13 @@
         </template>
 
         <div class="debug-actions">
-          <n-button secondary @click="showCookie('kg')">查看酷狗 Cookie</n-button>
-          <n-button secondary @click="showCookie('wy')">查看网易 Cookie</n-button>
+          <n-button secondary @click="showCookie('kg')">查看 KG Cookie</n-button>
+          <n-button secondary @click="showCookie('wy')">查看 WY Cookie</n-button>
           <n-button type="primary" secondary :loading="cookieApiLoading === 'kg'" @click="testCookieApi('kg')">
-            酷狗 /user/detail
+            KG /user/detail
           </n-button>
           <n-button type="primary" secondary :loading="cookieApiLoading === 'wy'" @click="testCookieApi('wy')">
-            网易 /user/account
+            WY /user/account
           </n-button>
         </div>
 
@@ -123,7 +123,7 @@ async function exportCookies() {
 }
 
 function sourceLabel(source: CookieSource) {
-  return source === "kg" ? "酷狗" : "网易";
+  return source === "kg" ? "KG" : "WY";
 }
 
 function prettyJson(value: unknown) {

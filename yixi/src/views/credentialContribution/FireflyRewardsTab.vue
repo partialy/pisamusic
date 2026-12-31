@@ -124,7 +124,7 @@ const filterOptions: { value: RewardSourceFilter; label: string; tagStyle?: Segm
   { value: "", label: "全部" },
   ...FIREFLY_SOURCES.map((s) => ({
     value: s.id,
-    label: s.shortLabel,
+    label: s.name,
     tagStyle: { color: s.color, bgColor: s.bgColor, borderColor: s.borderColor },
   })),
 ];

@@ -420,7 +420,7 @@ import {
   resolveLyricMatchSources,
   type LyricPreviewResult,
 } from "@/lyricMatch/lyricMatchPolicy";
-import { getSourceTagLabel } from "@/musicQuality/musicSourceRuntime";
+import { getSourceDisplayName } from "@/musicQuality/musicSourceRuntime";
 import { useRuntimeConfigStore } from "@/store/runtimeConfig";
 import type { LocalLyricPayload, LocalLyricSource } from "@/types/localLyricMatch";
 import type { Song } from "@/types/song";
@@ -571,7 +571,7 @@ const diagnosticsText = computed(() => {
 });
 
 function sourceLabel(source: LocalLyricSource): string {
-  return getSourceTagLabel(source, source === "kw");
+  return getSourceDisplayName(source, source === "kw");
 }
 
 function durationText(ms: number): string {

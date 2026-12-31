@@ -7,7 +7,7 @@
             <n-input
               v-model:value="phoneForm.mobile"
               maxlength="11"
-              placeholder="请输入酷狗绑定手机号" />
+              placeholder="请输入 KG 绑定手机号" />
           </n-form-item>
           <n-form-item label="验证码" required>
             <div class="code-row">
@@ -46,7 +46,7 @@
           <div class="qr-box" :class="{ confirming: qrStatus === 'confirming' }">
             <n-spin v-if="qrLoading" />
             <QrcodeVue v-else-if="qrUrl" :value="qrUrl" :size="200" :margin="3" />
-            <img v-else-if="qrImage" :src="qrImage" alt="酷狗登录二维码" />
+            <img v-else-if="qrImage" :src="qrImage" alt="KG 登录二维码" />
             <div v-else class="qr-placeholder">二维码未加载</div>
             <div v-if="qrExpired" class="qr-mask">
               <span>二维码已过期</span>
@@ -97,7 +97,7 @@ const qrUrl=ref("");
 const smsCandidates=ref<{userid:string;nickname:string}[]>([]);
 const qrLoginId = ref("");
 const qrStatus = ref<"waiting" | "confirming" | "expired" | "success" | "failed">("waiting");
-const qrMessage = ref("打开酷狗音乐 App 扫码登录");
+const qrMessage = ref("打开 KG App 扫码登录");
 const qrAvatar = ref("");
 let countdownTimer: ReturnType<typeof setInterval> | null = null;
 let qrTimer: ReturnType<typeof setInterval> | null = null;
@@ -141,7 +141,7 @@ async function submitPhoneLogin(selectedUserid?:string) {
     const profile = await kgLoginWithCode(phoneForm.mobile, phoneForm.code.trim(),selectedUserid);
     if("state" in profile){smsCandidates.value=profile.candidates;return;}
     smsCandidates.value=[];phoneForm.code="";
-    window.$message.success("酷狗登录 Cookie 已保存");
+    window.$message.success("KG 登录 Cookie 已保存");
     emit("loginSuccess", profile);
   } catch (error) {
     window.$message.error(getUserErrorMessage(error));
@@ -164,7 +164,7 @@ async function startQrLogin() {
     if(generation!==qrGeneration)return;
     qrImage.value = snapshot.qrcodeImg;qrUrl.value=snapshot.qrUrl??"";
     qrLoginId.value = snapshot.loginId;
-    qrMessage.value = "打开酷狗音乐 App 扫码登录";
+    qrMessage.value = "打开 KG App 扫码登录";
     qrTimer = setInterval(() => {
       void checkQrStatus();
     }, 3000);
@@ -190,7 +190,7 @@ async function checkQrStatus() {
     }
     if (result.status === "success" && result.saved) {
       clearQrTimer();
-      window.$message.success("酷狗登录 Cookie 已保存");
+      window.$message.success("KG 登录 Cookie 已保存");
       emit("loginSuccess", {
         source: "kg",
         loggedIn: true,

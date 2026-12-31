@@ -27,6 +27,7 @@
 </template>
 
 <script setup lang="ts">
+import { getSourceDisplayName } from "@/musicQuality/musicSourceRuntime";
 import { computed } from "vue";
 import { useRoute } from "vue-router";
 import { NIcon, NTag } from "naive-ui";
@@ -43,23 +44,23 @@ const status = computed(() => accounts[source.value]);
 
 const sourceConfig = {
   kg: {
-    sourceName: "酷狗音乐",
+    sourceName: getSourceDisplayName("kg"),
     title: "KG 个人数据",
     color: "#0062ff",
     icon: KGIcon,
     features: [
-      { title: "我的歌单", description: "后续展示账号创建和收藏的酷狗歌单。", icon: ListMusic },
+      { title: "我的歌单", description: "后续展示账号创建和收藏的 KG 歌单。", icon: ListMusic },
       { title: "云盘与资产", description: "预留云盘、会员资源和个人曲库入口。", icon: Sparkles },
       { title: "专属推荐", description: "后续接入登录态下的每日推荐和私人口味。", icon: Radio },
     ],
   },
   wy: {
-    sourceName: "网易云音乐",
+    sourceName: getSourceDisplayName("wy"),
     title: "WY 个人数据",
     color: "#d71920",
     icon: NeteaseIcon,
     features: [
-      { title: "我的歌单", description: "后续展示网易云创建、收藏和协作歌单。", icon: ListMusic },
+      { title: "我的歌单", description: "后续展示 WY 创建、收藏和协作歌单。", icon: ListMusic },
       { title: "喜欢的音乐", description: "预留红心歌曲、最近播放和收藏内容入口。", icon: Heart },
       { title: "每日推荐", description: "后续接入登录态下的推荐歌单和歌曲。", icon: Radio },
     ],

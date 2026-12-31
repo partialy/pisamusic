@@ -1,8 +1,8 @@
 <template>
   <div class="mine-cloud-panel">
     <div class="toolbar">
-      <n-button round :type="source==='kg'?'primary':'default'" :disabled="!accounts.kg.loggedIn||cloudAction" @click="source='kg'">酷狗云盘</n-button>
-      <n-button round :type="source==='wy'?'primary':'default'" :disabled="!accounts.wy.loggedIn||cloudAction" @click="source='wy'">网易云盘</n-button>
+      <n-button round :type="source==='kg'?'primary':'default'" :disabled="!accounts.kg.loggedIn||cloudAction" @click="source='kg'">KG 云盘</n-button>
+      <n-button round :type="source==='wy'?'primary':'default'" :disabled="!accounts.wy.loggedIn||cloudAction" @click="source='wy'">WY 盘</n-button>
       <n-button round :loading="loading" :disabled="cloudAction" @click="load(1)"><template #icon><RefreshCw :size="18"/></template>刷新</n-button>
       <n-button round :disabled="!filtered.length||listenTogether.enabled" @click="commands.playAll(filtered)"><template #icon><Play :size="18"/></template>播放本页</n-button>
       <n-button round :disabled="!filtered.length||cloudAction" @click="toggleBatch"><template #icon><SquarePen :size="18"/></template>{{batchMode?'退出多选':'多选'}}</n-button>

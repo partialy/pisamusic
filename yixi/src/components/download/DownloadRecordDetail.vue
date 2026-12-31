@@ -10,8 +10,8 @@
         <n-alert v-if="detail.file && !detail.stat.exists" type="warning" :bordered="false">{{ getUserErrorMessage(detail.stat.error) }}</n-alert>
         <dl class="detail-fields"><template v-for="field in fields" :key="field.label"><dt>{{ field.label }}</dt><dd><button class="copy-field" :title="'点击复制' + field.label" @click="copy(field.value)">{{ field.value }}</button></dd></template></dl>
         <dl v-if="detail.task.downloadResolution" class="detail-fields resolution-fields">
-          <dt>原始音源</dt><dd><n-tag size="tiny" :color="{textColor:getSourceTagColor(detail.task.source),borderColor:getSourceTagColor(detail.task.source),color:'transparent'}">{{ getSourceTagLabel(detail.task.source) }}</n-tag></dd>
-          <dt>实际音源</dt><dd><n-tag size="tiny" :color="{textColor:getSourceTagColor(detail.task.downloadResolution.actualSource),borderColor:getSourceTagColor(detail.task.downloadResolution.actualSource),color:'transparent'}">{{ getSourceTagLabel(detail.task.downloadResolution.actualSource) }}</n-tag></dd>
+          <dt>原始音源</dt><dd><n-tag size="tiny" :color="{textColor:getSourceTagColor(detail.task.source),borderColor:getSourceTagColor(detail.task.source),color:'transparent'}">{{ getSourceDisplayName(detail.task.source) }}</n-tag></dd>
+          <dt>实际音源</dt><dd><n-tag size="tiny" :color="{textColor:getSourceTagColor(detail.task.downloadResolution.actualSource),borderColor:getSourceTagColor(detail.task.downloadResolution.actualSource),color:'transparent'}">{{ getSourceDisplayName(detail.task.downloadResolution.actualSource) }}</n-tag></dd>
           <dt>实际音质</dt><dd>{{ qualityLabel(detail.task.downloadResolution.actualQualityKey) }}</dd>
           <dt>下载方式</dt><dd>{{ detail.task.downloadResolution.switched ? '自动换源' : '原源下载' }}</dd>
           <dt>音质降级</dt><dd>{{ detail.task.downloadResolution.downgraded ? '是' : '否' }}</dd>
@@ -33,7 +33,7 @@ import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import SongTitle from "@/components/common/SongTitle.vue";
 import { computed, ref, watch, onBeforeUnmount } from "vue";
 import { NAlert, NButton, NEmpty, NIcon, NImage, NSpin, NTag } from "naive-ui";
-import { getSourceTagLabel, getSourceTagColor } from "@/musicQuality/musicSourceRuntime";
+import { getSourceDisplayName, getSourceTagColor } from "@/musicQuality/musicSourceRuntime";
 import { FolderOpen, Info, RefreshCw, Wrench } from "lucide-vue-next";
 import defaultCover from "@/assets/images/default-cover.webp";
 import AppModal from "@/components/common/AppModal.vue";

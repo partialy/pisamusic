@@ -370,7 +370,7 @@
                 <span class="candidate-sub">{{ candidate.singer || "未知歌手" }}</span>
               </div>
               <div class="candidate-meta">
-                <span class="source-chip">{{ candidate.source.toUpperCase() }}</span>
+                <span class="source-chip">{{ getSourceTagLabel(candidate.source) }}</span>
                 <span>{{ formatDurationMs(candidate.durationMs) }}</span>
                 <span class="score-chip">匹配度 {{ candidate.score }}</span>
               </div>
@@ -383,7 +383,7 @@
         <div class="review-preview-pane">
           <div class="pane-header">
             <span>词图预览</span>
-            <span v-if="selectedCandidate" class="pane-count">{{ selectedCandidate.source.toUpperCase() }}</span>
+            <span v-if="selectedCandidate" class="pane-count">{{ getSourceDisplayName(selectedCandidate.source) }}</span>
           </div>
 
           <div v-if="!selectedCandidate" class="preview-placeholder">
@@ -435,6 +435,7 @@
 </template>
 
 <script setup lang="ts">
+import { getSourceDisplayName, getSourceTagLabel } from "@/musicQuality/musicSourceRuntime";
 import { computed, ref, watch, onBeforeUnmount } from "vue";
 import { NButton, NCheckbox, NEmpty, NInput, NProgress, NSpin } from "naive-ui";
 import { CheckCircle2, Database, Pause, Play, RefreshCw, Search, Sparkles, Square, Trash2 } from "lucide-vue-next";

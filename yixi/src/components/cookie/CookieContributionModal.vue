@@ -31,7 +31,7 @@
           <div class="tw-mb-2 tw-text-xs tw-font-semibold tw-opacity-70">近期奖励发放记录</div>
           <div class="tw-divide-y tw-divide-black/5">
             <div v-for="r in page.rewards.slice(0, 10)" :key="`${r.credential_id}-${r.day_key}`" class="tw-flex tw-items-center tw-justify-between tw-py-2 tw-text-xs">
-              <span>{{ r.day_key }} · {{ r.source.toUpperCase() }} · 有效 {{ r.eligible_count }} 次</span>
+              <span>{{ r.day_key }} · {{ getSourceTagLabel(r.source) }} · 有效 {{ r.eligible_count }} 次</span>
               <span>+{{ r.amount }} 次（{{ rewardStatusLabels[r.status] ?? r.status }}）</span>
             </div>
           </div>
@@ -48,6 +48,7 @@
 </template>
 
 <script setup lang="ts">
+import { getSourceDisplayName, getSourceTagLabel } from "@/musicQuality/musicSourceRuntime";
 import { computed } from "vue";
 import ContributorGrowthSummary from "@/components/user/ContributorGrowthSummary.vue";
 import { NButton, NModal, NSpin, NTag } from "naive-ui";
@@ -70,14 +71,14 @@ const rows = computed(() => [
     .filter((r) => r.withdrawn_at == null)
     .map((r) => ({
       id: r.id,
-      label: `${r.source.toUpperCase()} · ${r.enabled ? "已启用" : "已停用"} · 今日 ${r.todayCount} 次`,
+      label: `${getSourceDisplayName(r.source)} · ${r.enabled ? "已启用" : "已停用"} · 今日 ${r.todayCount} 次`,
       sub: formatNextCheck(r.next_check_at),
     })),
   ...(props.page?.submissions ?? [])
     .filter((s) => s.decision === "pending")
     .map((s) => ({
       id: s.submissionId,
-      label: `${s.source.toUpperCase()} · 待审核`,
+      label: `${getSourceDisplayName(s.source)} · 待审核`,
       sub: s.reason || "",
     })),
 ]);

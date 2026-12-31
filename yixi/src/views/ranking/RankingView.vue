@@ -148,7 +148,7 @@
                   <n-icon :component="Mic2" :size="22" />
                 </div>
                 <div class="wy-entry-meta">
-                  <span class="wy-entry-title">云音乐歌手榜</span>
+                  <span class="wy-entry-title">WY 歌手榜</span>
                   <span class="wy-entry-desc">{{ currentHub?.wyArtistUpdateText || "查看热门歌手排名与主页" }}</span>
                 </div>
                 <n-icon :component="ChevronRight" :size="18" class="wy-entry-arrow" />
@@ -477,7 +477,7 @@ const showWyDerivedSection = computed(() => {
   if (activeSource.value !== "wy" || !currentHub.value) return false;
   if (!normalizedFilter.value) return true;
   return (
-    "云音乐歌手榜".includes(normalizedFilter.value) ||
+    "WY 歌手榜".includes(normalizedFilter.value) ||
     "新歌速递".includes(normalizedFilter.value) ||
     filteredWyAlbums.value.length > 0
   );
