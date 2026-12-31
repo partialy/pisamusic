@@ -12,15 +12,9 @@ import cn.partialy.pm.model.toCanonicalSource
 import cn.partialy.pm.model.toPlaybackQualityKey
 import cn.partialy.pm.network.api.PlaybackQualityChangedException
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeout
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -109,8 +103,7 @@ class PlaybackSourceResolver internal constructor(
         val allowNetwork: Boolean,
     )
 
-    private val inFlightScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val inFlight = ConcurrentHashMap<InFlightKey, Deferred<ResolvedPlaybackSource>>()
+    private val inFlight = PlaybackSourceInFlight<InFlightKey, ResolvedPlaybackSource>()
 
     /** 一起听活跃态跳过换源调度时，补充记录一条决策轨迹。 */
     internal fun recordListenTogetherSkipped(
@@ -161,27 +154,11 @@ class PlaybackSourceResolver internal constructor(
             allowNetwork = request.allowNetwork,
         )
 
-        val existing = inFlight[key]
-        if (existing != null && existing.isActive) {
-            return existing.await()
-        }
-
-        val parent = kotlin.coroutines.coroutineContext[cn.partialy.pm.logging.trace.RequestTraceContext]
-        val deferred = inFlightScope.async(parent ?: kotlin.coroutines.EmptyCoroutineContext) {
-            try {
-                cn.partialy.pm.logging.trace.withPlaybackDiagnosticScope("resolve", song.type.name) {
-                    resolveInternal(request)
-                }
-            } finally {
-                inFlight.remove(key)
+        return inFlight.await(key) {
+            cn.partialy.pm.logging.trace.withPlaybackDiagnosticScope("resolve", song.type.name) {
+                resolveInternal(request)
             }
         }
-        val raced = inFlight.putIfAbsent(key, deferred)
-        if (raced != null && raced.isActive) {
-            deferred.cancel()
-            return raced.await()
-        }
-        return deferred.await()
     }
 
     private suspend fun resolveInternal(request: PlaybackSourceResolveRequest): ResolvedPlaybackSource {

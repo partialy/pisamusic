@@ -149,6 +149,7 @@ class MusicController @Inject constructor(
             audioAnalysisManager = audioAnalysisManager,
             onNext = { next() },
             onPrevious = { previous() },
+            onManualTrackChange = ::cancelDirectPlayRequest,
             onHardPauseObserved = ::cancelPendingDirectPlay,
             onPlaybackEvent = { event -> _playbackEvents.tryEmit(event) },
             onPlayerChanged = { player -> _playerEvents.tryEmit(player) },
@@ -334,6 +335,7 @@ class MusicController @Inject constructor(
         forceReplace: Boolean = false,
         archivePrevious: Boolean = true,
     ) {
+        cancelDirectPlayRequest()
         historyRestoreGate.invalidate()
         engine.onManualPlayRequested(source)
         engine.invalidatePendingMediaRefresh()
@@ -379,6 +381,7 @@ class MusicController @Inject constructor(
             continuation.resumeWith(Result.success(false))
             return@suspendCancellableCoroutine
         }
+        cancelDirectPlayRequest()
         historyRestoreGate.invalidate()
         engine.onManualPlayRequested(PlaybackControlSource.NFC)
         engine.invalidatePendingMediaRefresh()
@@ -405,6 +408,7 @@ class MusicController @Inject constructor(
             continuation.resumeWith(Result.success(null))
             return@suspendCancellableCoroutine
         }
+        cancelDirectPlayRequest()
         historyRestoreGate.invalidate()
         engine.onManualPlayRequested(PlaybackControlSource.APP_UI)
         engine.invalidatePendingMediaRefresh()
@@ -560,13 +564,14 @@ class MusicController @Inject constructor(
             if (previous !== currentJob) previous?.cancel()
             nextToken
         }
+        val isLatest = {
+            playRequestGate.isLatest(token) && engine.isMediaRefreshCurrent(mediaToken) && currentJob.isActive && canApply()
+        }
         return try {
             val applied = playlistManager.playSingleLatest(
                 song = songInfo,
                 autoPlay = autoPlay,
-                isLatest = {
-                    playRequestGate.isLatest(token) && engine.isMediaRefreshCurrent(mediaToken) && currentJob.isActive && canApply()
-                },
+                isLatest = isLatest,
                 cdSwap = cdSwap,
                 onApplied = onApplied,
             )
@@ -578,11 +583,10 @@ class MusicController @Inject constructor(
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
+            if (!isLatest()) return false
             error.printStackTrace()
             NoAvailableSourceException.find(error)?.let { noSource ->
-                if (playRequestGate.isLatest(token) && engine.isMediaRefreshCurrent(mediaToken) && currentJob.isActive && canApply()) {
-                    engine.handleNoAvailableSource(noSource, songInfo, autoPlay)
-                }
+                engine.handleNoAvailableSource(noSource, songInfo, autoPlay)
                 return false
             }
             if (!cn.partialy.pm.ui.dialog.GuestPlaybackQuotaDialog.handle(error) && autoPlay) engine.handlePlaybackRequestFailure()
@@ -732,8 +736,7 @@ class MusicController @Inject constructor(
     }
 
     fun clearPlayList() {
-        nfcResolutionGate.invalidate()
-        historyRestoreGate.invalidate()
+        cancelPendingDirectPlay()
         engine.invalidatePendingMediaRefresh()
         engine.cancelActiveFullCache()
         engine.cancelCommentVoice()
@@ -778,6 +781,10 @@ class MusicController @Inject constructor(
     private fun cancelPendingDirectPlay() {
         nfcResolutionGate.invalidate()
         historyRestoreGate.invalidate()
+        cancelDirectPlayRequest()
+    }
+
+    private fun cancelDirectPlayRequest() {
         synchronized(playJobLock) {
             playRequestGate.invalidate()
             playJob?.cancel()

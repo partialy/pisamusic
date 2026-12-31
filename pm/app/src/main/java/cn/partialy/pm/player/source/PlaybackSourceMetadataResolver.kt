@@ -4,15 +4,10 @@ import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.model.toCanonicalSource
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.withTimeout
-import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -34,8 +29,7 @@ class PlaybackSourceMetadataResolver internal constructor(
         normalizer = PlaybackSourceNormalizer(),
         clockMillis = System::currentTimeMillis,
     )
-    private val inFlightScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val trackInFlight = ConcurrentHashMap<String, Deferred<MetadataResolveOutcome>>()
+    private val trackInFlight = PlaybackSourceInFlight<String, MetadataResolveOutcome>()
 
     suspend fun resolveOriginMetadata(
         song: SongInfo,
@@ -103,24 +97,9 @@ class PlaybackSourceMetadataResolver internal constructor(
         }
 
         val flightKey = "$accountScope|$routeFp|$canonicalHash|${song.kgMixSongId.orEmpty()}"
-        val existing = trackInFlight[flightKey]
-        if (existing != null && existing.isActive) {
-            return existing.await()
+        return trackInFlight.await(flightKey) {
+            resolveTrackRemote(song, canonicalHash, routeFp, accountScope, startedAt, deadlineMs)
         }
-
-        val deferred = inFlightScope.async {
-            try {
-                resolveTrackRemote(song, canonicalHash, routeFp, accountScope, startedAt, deadlineMs)
-            } finally {
-                trackInFlight.remove(flightKey)
-            }
-        }
-        val raced = trackInFlight.putIfAbsent(flightKey, deferred)
-        if (raced != null && raced.isActive) {
-            deferred.cancel()
-            return raced.await()
-        }
-        return deferred.await()
     }
 
     private suspend fun resolveTrackRemote(
@@ -271,7 +250,7 @@ class PlaybackSourceMetadataResolver internal constructor(
                 try {
                     val fetched = withTimeout(remaining) {
                         toFetch.map { (id, expectedName) ->
-                            inFlightScope.async {
+                            async {
                                 val res = gateway.fetchArtistDetail(id)
                                 Triple(id, expectedName, res)
                             }
