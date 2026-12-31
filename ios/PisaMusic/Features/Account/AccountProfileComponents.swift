@@ -37,7 +37,7 @@ struct ProfileSection<Content: View>: View {
     @ViewBuilder var content: () -> Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 Capsule().fill(tone.accent).frame(width: 4, height: 16)
                 Text(title)
@@ -45,12 +45,6 @@ struct ProfileSection<Content: View>: View {
                     .accessibilityAddTraits(.isHeader)
             }
             VStack(spacing: 0, content: content)
-                .background(PisaTheme.canvas, in: RoundedRectangle(cornerRadius: 16))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 16)
-                        .strokeBorder(PisaTheme.tertiary.opacity(0.14), lineWidth: 1)
-                        .allowsHitTesting(false)
-                }
         }
     }
 }
@@ -77,7 +71,6 @@ struct ProfileRowLabel: View {
                     .foregroundStyle(PisaTheme.tertiary)
             }
         }
-        .padding(.horizontal, 14)
         .frame(minHeight: 49)
         .contentShape(Rectangle())
     }

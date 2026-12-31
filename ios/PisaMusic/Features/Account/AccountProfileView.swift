@@ -218,7 +218,6 @@ private struct AccountProfileContent: View {
         ProfileSection(title: "个人资料", tone: .sky) {
             ProfileRow(title: "昵称", value: draft.nickname, action: { openEditor(.nickname) })
                 .accessibilityIdentifier("profile.nickname")
-            Divider()
             Menu {
                 Picker("性别", selection: $draft.gender) {
                     ForEach(AccountGender.allCases) { gender in
@@ -229,14 +228,12 @@ private struct AccountProfileContent: View {
                 ProfileRowLabel(title: "性别", value: draft.gender.rawValue, symbol: "chevron.right")
             }
             .accessibilityIdentifier("profile.gender")
-            Divider()
             ProfileRow(
                 title: "生日",
                 value: draft.birthday?.formatted(.dateTime.year().month().day().locale(Locale(identifier: "zh_CN"))) ?? "未设置",
                 action: { openEditor(.birthday) }
             )
             .accessibilityIdentifier("profile.birthday")
-            Divider()
             VStack(alignment: .leading, spacing: 9) {
                 Text("个性签名").font(.subheadline.weight(.medium))
                 TextField("输入签名，留空可清除", text: $draft.signature, axis: .vertical)
@@ -248,7 +245,6 @@ private struct AccountProfileContent: View {
                     .background(PisaTheme.mutedSurface, in: RoundedRectangle(cornerRadius: 12))
             }
             .padding(.vertical, 12)
-            .padding(.horizontal, 14)
         }
     }
 
@@ -259,16 +255,12 @@ private struct AccountProfileContent: View {
                 notice = "用户 ID 已复制"
             }
             .accessibilityIdentifier("profile.copyID")
-            Divider()
             ProfileRow(title: "登录名", value: draft.loginName, action: { openEditor(.loginName) })
                 .accessibilityIdentifier("profile.loginName")
-            Divider()
             ProfileRow(title: "绑定邮箱", value: draft.maskedEmail, action: { openEditor(.email) })
                 .accessibilityIdentifier("profile.email")
-            Divider()
             ProfileRow(title: "绑定手机号", value: draft.maskedPhone, action: { openEditor(.phone) })
                 .accessibilityIdentifier("profile.phone")
-            Divider()
             ProfileRow(title: "修改密码", value: "修改后需重新登录", action: { openEditor(.password) })
                 .accessibilityIdentifier("profile.password")
         }
@@ -277,7 +269,6 @@ private struct AccountProfileContent: View {
     private var informationSection: some View {
         ProfileSection(title: "账号信息", tone: .violet) {
             ProfileRowLabel(title: "注册时间", value: draft.createdAt.formatted(.dateTime.year().month().day().locale(Locale(identifier: "zh_CN"))))
-            Divider()
             ProfileRowLabel(title: "上次登录时间", value: draft.lastLoginAt.formatted(.dateTime.year().month().day().hour().minute().locale(Locale(identifier: "zh_CN"))))
         }
     }
