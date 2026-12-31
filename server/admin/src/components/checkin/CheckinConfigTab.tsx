@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Input, InputNumber, Select, Switch, Table, Typography } from "antd";
+import { useNavigate } from "react-router-dom";
+import { Button, Input, InputNumber, Select, Table, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import type { CheckinConfig, CheckinDayRewardConfig, CheckinRewardType } from "../../api/checkin";
 import { fetchTierPolicies } from "../../api/songDownloads";
@@ -14,6 +15,7 @@ type Props = {
 };
 
 export default function CheckinConfigTab({ config, onChange }: Props) {
+  const navigate = useNavigate();
   const [vipTiers, setVipTiers] = useState<VipTierConfig[]>([]);
   useEffect(() => {
     let active = true;
@@ -134,13 +136,11 @@ export default function CheckinConfigTab({ config, onChange }: Props) {
   return (
     <>
       <SystemConfigPanel section="checkin-rules" title="每日签到规则">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="m-0 text-sm pisa-text-primary">启用每日签到</p>
-          <Switch
-            aria-label="启用每日签到"
-            checked={config.enabled}
-            onChange={(enabled) => onChange((previous) => ({ ...previous, enabled }))}
-          />
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--pisa-page-line)] bg-[var(--pisa-page-subtle)] px-3.5 py-2 text-xs pisa-text-secondary">
+          <span>签到功能的开启与关闭已统一在「权限配置」中管理。</span>
+          <Button size="small" type="link" className="!px-0" onClick={() => navigate("/permissions?tab=defaults")}>
+            前往权限配置
+          </Button>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>

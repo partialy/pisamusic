@@ -9,6 +9,7 @@ export type AdminRouteKey =
   | "benefitGrants"
   | "verificationCodes"
   | "listeningLevels"
+  | "permissions"
   | "downloadPermissions"
   | "downloadQuota"
   | "devices"
@@ -202,6 +203,16 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     subGroupKey: "account_identity",
     groupTitle: GROUP_TITLE_MAP.account_group,
     subGroupTitle: SUBGROUP_TITLE_MAP.account_identity,
+    hideGlobalActions: true,
+  },
+  {
+    key: "permissions",
+    path: "/permissions",
+    title: "权限配置",
+    groupKey: "account_group",
+    subGroupKey: "account_permission",
+    groupTitle: GROUP_TITLE_MAP.account_group,
+    subGroupTitle: SUBGROUP_TITLE_MAP.account_permission,
     hideGlobalActions: true,
   },
   {

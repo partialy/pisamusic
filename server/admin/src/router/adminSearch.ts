@@ -3,6 +3,7 @@ import { ADMIN_ROUTES, type AdminRouteKey } from "./adminRoutes";
 const initials: Record<AdminRouteKey, string> = {
   dashboard: "ybp", interfaceManagement: "jkgl music-service 接口网关 接口面板", apiDocs: "jkwd", tasks: "rwzx", users: "yhgl VIP pjyy sx 私信 会员运营 批量权益 发放福利 权益记录", benefitGrants: "qyff 权益发放记录 批次 福利",
   verificationCodes: "yzmjl", listeningLevels: "tgdj",
+  permissions: "qxpz 权限配置 基础默认 VIP特权 用户权限",
   downloadPermissions: "xzqx", downloadQuota: "bfyxz", devices: "sbgl", imInbox: "lxzz sjx 联系作者 收件箱 即时通讯 消息会话 禁言名单 im inbox",
   musicSources: "yypz", musicCredentials: "yypj", musicCredentialPool: "hp pz", musicCache: "hcgl",
   musicLinkLogs: "qlrz", playbackSourceTraces: "hyrz 换源日志 换源流程 自动换源", cloudMusic: "wpyy", files: "wjgl", qualityCatalog: "yzml 音质目录 音质枚举 蝰蛇 母带 quality catalog", shares: "fxgl",

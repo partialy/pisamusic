@@ -10,9 +10,13 @@ export const ADMIN_PAGE_TABS: Partial<Record<AdminRouteKey, readonly InnerTab[]>
     { key: "appShareRecords", value: "records", label: "分享记录", sections: [] },
     { key: "appShare", value: "config", label: "App分享", sections: ["app-share-config"] },
   ],
+  permissions: [
+    { key: "permissions", value: "defaults", label: "基础默认", sections: ["permission-defaults"] },
+    { key: "permissions", value: "vip", label: "VIP 特权", sections: ["permission-vip"] },
+    { key: "permissions", value: "users", label: "用户权限", sections: ["download-permissions", "permission-users"] },
+  ],
   downloadQuota: [
     { key: "downloadQuota", value: "policy", label: "播放与下载配置", sections: ["guest-playback", "playback-quality", "source-fallback", "download-source-fallback", "download-quality-mapping", "download-tiers"] },
-    { key: "downloadPermissions", value: "permissions", label: "下载权限", sections: ["download-permissions"] },
     { key: "songDownloads", value: "overview", label: "概览与排行", sections: ["song-download-overview"] },
     { key: "songDownloads", value: "leaderboard", label: "下载排行榜", sections: ["song-download-leaderboard"] },
     { key: "songDownloads", value: "records", label: "下载流水", sections: ["song-download-records"] },
@@ -75,7 +79,7 @@ export function getAdminPageStateKeys(route: AdminRouteKey): AdminRouteKey[] {
 
 export const LEGACY_ADMIN_PAGE_TABS = [
   { key: "appShare", path: "/app-share", parent: "appShareRecords", parentPath: "/app-share-records", tab: "config" },
-  { key: "downloadPermissions", path: "/download-permissions", parent: "downloadQuota", parentPath: "/download-quota", tab: "permissions" },
+  { key: "downloadPermissions", path: "/download-permissions", parent: "permissions", parentPath: "/permissions", tab: "users" },
   { key: "songDownloads", path: "/song-downloads", parent: "downloadQuota", parentPath: "/download-quota", tab: "overview" },
   { key: "h5ApiProxy", path: "/system/h5-api-proxy", parent: "businessPages", parentPath: "/business-pages", tab: "proxy" },
   { key: "systemAvailability", path: "/system/availability", parent: "systemBasics", parentPath: "/system/basic", tab: "availability" },

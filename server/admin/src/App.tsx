@@ -55,6 +55,7 @@ const LyricFontsPage = lazy(() => import("./pages/LyricFontsPage"));
 const H5ConfigPage = lazy(() => import("./pages/H5ConfigPage"));
 const DiscoverConfigPage = lazy(() => import("./pages/DiscoverConfigPage"));
 const AppShareWorkspacePage = lazy(() => import("./pages/AppShareWorkspacePage"));
+const PermissionCenterPage = lazy(() => import("./pages/users/PermissionCenterPage"));
 const PlaybackDownloadPage = lazy(() => import("./pages/users/PlaybackDownloadPage"));
 const RedemptionCodesPage = lazy(() => import("./pages/RedemptionCodesPage"));
 const CheckinManagementPage = lazy(() => import("./pages/CheckinManagementPage"));
@@ -147,6 +148,7 @@ export default function App() {
               <Route path="/vip-operations" element={<Navigate to="/users" replace />} />
               <Route path="/verification-codes" element={<VerificationCodesRoute />} />
               <Route path="/listening-levels" element={<ListeningLevelsRoute />} />
+              <Route path="/permissions" element={<PermissionCenterPage />} />
               <Route path="/download-quota" element={<PlaybackDownloadPage />} />
               <Route path="/devices" element={<DevicesPage />} />
               <Route path="/im-inbox" element={<ImInboxPage />} />

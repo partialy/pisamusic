@@ -388,19 +388,11 @@ export default function SystemImConfigPage({ onSaved }: SystemImConfigPageProps)
           <h2 className="pisa-panel-title">功能开关与官方作者账号</h2>
         </div>
         <div className="pisa-panel-body space-y-4">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <div className="font-medium pisa-text-primary">启用即时通讯（联系作者）</div>
-              <p className="mt-1 text-xs pisa-text-secondary">
-                默认关闭；开启前必须绑定有效且未封禁的系统账号。关闭后在线连接会立即断开，历史记录不会删除。
-              </p>
-            </div>
-            <Switch
-              checked={draft.enabled}
-              onChange={(enabled) => setDraft({ ...draft, enabled })}
-              checkedChildren="开启"
-              unCheckedChildren="关闭"
-            />
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--pisa-page-line)] bg-[var(--pisa-page-subtle)] px-3.5 py-2.5 text-xs pisa-text-secondary">
+            <span>「联系作者」功能的开启与用户权限已统一在「权限配置」中管理。</span>
+            <Button size="small" type="link" className="!px-0" onClick={() => navigate("/permissions?tab=defaults")}>
+              前往权限配置
+            </Button>
           </div>
 
           <div className="rounded-lg border border-[var(--pisa-page-line)] bg-[var(--pisa-page-subtle)] p-3.5">

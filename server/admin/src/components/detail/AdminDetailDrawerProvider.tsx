@@ -8,6 +8,7 @@ import {fetchAdminUserDetail,fetchDeviceDetail,fetchDesktopDeviceDetail} from ".
 import {DetailContext,type Target} from "./detailContext";
 import {useDetailQuery} from "./useDetailQuery";
 import UserOverview from "./UserOverview";
+import UserPermissionsPanel from "./UserPermissionsPanel";
 import DeviceOverview from "./DeviceOverview";
 import UserAssetsPanel from "./UserAssetsPanel";
 import UserDownloadsPanel from "./UserDownloadsPanel";
@@ -26,6 +27,7 @@ function UserContent({target}:{target:Extract<Target,{type:"user"}>}){
  if(!q.value)return <Spin/>;
  return <Tabs className="pisa-detail-tabs" activeKey={tab} onChange={setTab} items={[
  {key:"overview",label:"基本信息",children:<><Button loading={q.loading} onClick={q.refresh}>刷新</Button><UserOverview user={q.value}/></>},
+ {key:"permissions",label:"权限配置",children:<UserPermissionsPanel user={q.value} onUserUpdated={q.refresh}/>},
  {key:"assets",label:"资产与同步",children:<UserAssetsPanel user={q.value}/>},
  {key:"downloads",label:"下载记录",children:<UserDownloadsPanel userId={target.id}/>},
  {key:"devices",label:"关联设备",children:<UserDeviceRelationsPanel path={path+"/devices"} mode="devices"/>},
