@@ -393,6 +393,8 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         }
 
         binding.listenTogetherChip.setOnClickListener { listenTogetherController.showSheet() }
+        val listenTogetherAllowed = MusicSourceRuntime.isModuleEnabled("listen_together")
+        binding.listenTogetherButton.visibility = if (listenTogetherAllowed) View.VISIBLE else View.GONE
         binding.listenTogetherButton.setOnClickListener { listenTogetherController.showSheet() }
         binding.sleepTimerButton?.setOnClickListener {
             SleepTimerBottomSheet.show(activity, host.hostSleepTimerManager)

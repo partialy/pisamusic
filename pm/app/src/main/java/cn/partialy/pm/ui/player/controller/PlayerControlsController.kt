@@ -114,6 +114,8 @@ internal class PlayerControlsController(
         }
         binding.listenTogetherChip.setOnClickListener { onOpenListenTogether() }
         PlayerPressScale.attach(binding.listenTogetherChip, pressedScale = 0.92f)
+        binding.listenTogetherButton.visibility =
+            if (MusicSourceRuntime.isModuleEnabled("listen_together")) View.VISIBLE else View.GONE
         binding.listenTogetherButton.setOnClickListener { onOpenListenTogether() }
         binding.playerActionsButton.setOnClickListener { openPlayerActions() }
 

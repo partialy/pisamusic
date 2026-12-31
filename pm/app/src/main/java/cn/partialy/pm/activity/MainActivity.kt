@@ -1861,7 +1861,11 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
         inflated.drawerHeaderScanButton.setOnClickListener { startDrawerQrScan() }
         inflated.drawerScanButton.setOnClickListener { startDrawerQrScan() }
         inflated.drawerFeedbackButton.setOnClickListener {
-            runDrawerAction { FeedbackActivity.start(this) }
+            runDrawerAction {
+                if (cn.partialy.pm.network.config.MusicSourceRuntime.guardModule(this, "feedback")) {
+                    FeedbackActivity.start(this)
+                }
+            }
         }
         inflated.drawerSwitchLocalButton.setOnClickListener { runDrawerAction(::switchToLocalMode) }
         inflated.drawerBottomBar.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
