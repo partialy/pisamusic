@@ -8,9 +8,11 @@ import { CredentialContributeError, contributeUserCredential, getUserContributio
 import { Appeal20028Error, appealCredential20028 } from "../services/musicCredentials/kg20028Service";
 import { CredentialKeyError } from "../services/musicCredentials/secret";
 import { contributionLogin, recoverContributionLogin } from "../services/musicCredentials/contributionLoginService";
+import { requireModulePermission } from "../middleware/requireModulePermission";
 import { fail, ok } from "../types/response";
 
 export const musicCredentialsRouter = Router();
+musicCredentialsRouter.use(requireModulePermission("firefly"));
 
 musicCredentialsRouter.use((_req, res, next) => {
   res.set("Cache-Control", "private, no-store");

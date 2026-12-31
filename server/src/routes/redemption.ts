@@ -2,9 +2,11 @@ import { Router } from "express";
 import { deviceMessageIdentityFromRequest } from "../middleware/deviceMessageToken";
 import { getUserAuth, requireUserJwt, type UserAuthedRequest } from "../middleware/requireUserJwt";
 import { redeemCodeForUser, getMyRedemptionHistory, RedemptionValidationError } from "../services/redemptionService";
+import { requireModulePermission } from "../middleware/requireModulePermission";
 import { fail, ok } from "../types/response";
 
 export const redemptionRouter = Router();
+redemptionRouter.use(requireModulePermission("redemption"));
 
 redemptionRouter.get("/history", requireUserJwt, async (req: UserAuthedRequest, res) => {
   try {

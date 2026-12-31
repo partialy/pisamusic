@@ -2,6 +2,7 @@ import type { Request, Response } from "express";
 import { Router } from "express";
 import { applySyncChanges, listSyncChanges, SyncValidationError, SyncSnapshotExpiredError, type SyncAuth } from "../services/syncService";
 import { getUserAuth, requireUserJwt, type UserAuthedRequest } from "../middleware/requireUserJwt";
+import { requireModulePermission } from "../middleware/requireModulePermission";
 import { fail, ok } from "../types/response";
 
 export const syncRouter = Router();
@@ -35,7 +36,7 @@ function handleError(res: Response, error: unknown, fallback: string): void {
   res.status(status).json(fail(status === 500 ? fallback : message, status));
 }
 
-syncRouter.use(requireUserJwt, attachSyncAuth);
+syncRouter.use(requireUserJwt, requireModulePermission("cloud_sync"), attachSyncAuth);
 
 syncRouter.get("/changes", async (req: SyncRequest, res) => {
   try {

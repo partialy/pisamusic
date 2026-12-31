@@ -6,10 +6,12 @@ import {
   readListenTogetherConfig,
 } from "../services/listenTogetherService";
 import { getUserAuth, requireUserJwt, type UserAuthedRequest } from "../middleware/requireUserJwt";
+import { requireModulePermission } from "../middleware/requireModulePermission";
 import { ListenTogetherError } from "../realtime/listenTogether/listenTogetherTypes";
 import { fail, ok } from "../types/response";
 
 export const listenTogetherRouter = Router();
+listenTogetherRouter.use(requireModulePermission("listen_together"));
 
 function handleError(res: Response, error: unknown, fallback: string): void {
   if (error instanceof ListenTogetherError) {

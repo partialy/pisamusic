@@ -1,8 +1,10 @@
 import { Router } from "express";
+import { requireModulePermission } from "../middleware/requireModulePermission";
 import { AudioMatchError, matchAudioPcm, type AudioMatchMode } from "../services/audioMatch/audioMatchService";
 import { fail, ok } from "../types/response";
 
 export const audioMatchRouter = Router();
+audioMatchRouter.use(requireModulePermission("song_recognition"));
 
 audioMatchRouter.post("/match", async (req, res) => {
   try {

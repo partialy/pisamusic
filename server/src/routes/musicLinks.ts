@@ -13,6 +13,7 @@ import { isDynamicQualitySource, queryDownloadQualities } from "../services/musi
 import { queryKgLiteQualities } from "../services/musicLinks/kgLitePrivilege";
 import { isPlaybackVip, normalizePlaybackQuality } from "../services/musicLinks/playbackQualityPolicy";
 import { getPlaybackQualityPolicy } from "../config/playbackQualityPolicy";
+import { resolveUserPermissions } from "../db/userPermissionStore";
 import { LINK_SOURCES, MusicLinkError, type LinkSource, type LinkVariant } from "../services/musicLinks/types";
 import { fail, ok } from "../types/response";
 import { readAppConfig } from "../db/configStore";
@@ -85,13 +86,17 @@ function linkRoute(variant?: LinkVariant) {
       const requestedKey = request.value ? (source === "wy" ? "wy-" + quality : source) + ":" + request.value : null;
       trace.song(request.id, requestedKey);
       trace.setStage('quality');
-      const vip = isPlaybackVip(identity.user);
+      const permissions = await resolveUserPermissions(identity.user?.id ?? null);
+      if (!permissions.playEnabled) {
+        throw new MusicLinkError(403, "当前账号暂无播放权限");
+      }
+      const bypassLowestQuality = permissions.vipPrivileges.unrestrictedPlaybackQuality;
       if (source === "kg-lite") {
         trace.setStage('quota');
         const result = await resolvePlaybackWithQuota(
           identity,
           source,
-          () => resolveMusicLink({ ...request, kgLiteVip: vip }, "play", trace, identity.user ? { durationMs: request.durationMs ?? null } : undefined),
+          () => resolveMusicLink({ ...request, kgLiteVip: bypassLowestQuality }, "play", trace, identity.user ? { durationMs: request.durationMs ?? null } : undefined),
           trace,
         );
         resultStatus = result.status >= 200 && result.status < 300 && Boolean(extractMediaUrl(source, result.body)) ? 'success' : 'failed';
@@ -100,7 +105,7 @@ function linkRoute(variant?: LinkVariant) {
         return res.status(result.status).json(result.body);
       }
       const { bootstrap } = await readAppConfig();
-      const effective = normalizePlaybackQuality(request, vip, getPlaybackQualityPolicy(), bootstrap.musicSources?.qualities[source]);
+      const effective = normalizePlaybackQuality(request, bypassLowestQuality, getPlaybackQualityPolicy(), bootstrap.musicSources?.qualities[source]);
       if (effective.routedToLowest) {
         trace.add("quality_route", { mode: "lowest", requested: requestedKey, effective: effective.quality ?? null });
       }
@@ -161,13 +166,14 @@ musicLinksRouter.get("/kg-lite/song/qualities", async (req, res) => {
   try {
     const identity = await resolveDeviceCaller(req, res);
     if (!identity) return;
+    const permissions = await resolveUserPermissions(identity.user?.id ?? null);
     const result = await queryKgLiteQualities(
       {
         hash: req.query.hash,
         album_id: req.query.album_id,
         album_audio_id: req.query.album_audio_id,
       },
-      isPlaybackVip(identity.user),
+      permissions.vipPrivileges.unrestrictedPlaybackQuality,
     );
     return res.json(ok(result));
   } catch (error) {

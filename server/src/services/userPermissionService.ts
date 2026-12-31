@@ -1,18 +1,42 @@
+import {
+  AccessPolicyValidationError,
+  getAccessPolicyDefaults,
+  getVipAccessPolicy,
+  isPermissionModuleKey,
+  isUserPermissionTargetKey,
+  normalizePermissionMode,
+  PERMISSION_DENIED_MESSAGE,
+  saveAccessPolicyDefaults,
+  saveVipAccessPolicy,
+  type AccessPolicyDefaults,
+  type PermissionMode,
+  type PermissionModuleKey,
+  type UserPermissionTargetKey,
+  type VipAccessPolicy,
+} from "../config/accessPolicy";
 import type { PublicMusicSources } from "../config/musicSources";
 import { readAppConfig, type BootstrapConfig } from "../db/configStore";
+import { disconnectImUserSockets } from "../realtime/im/imPublisher";
+import { disconnectAccountSockets } from "../realtime/listenTogether/listenTogetherPublisher";
 import { sendTemplatedNotification } from "./notificationService";
 import {
   batchSetUserDownloadPermissions,
+  batchSetUserPermissionTarget,
   getGlobalDownloadDefaultEnabled,
   getUserPermissionStats,
   listAdminUserPermissions,
   normalizeDownloadPermissionMode,
+  readAdminUserPermissionDetail,
   resolveUserPermissions,
+  saveUserPermissionBundle,
   setGlobalDownloadDefaultEnabled,
   setUserDownloadPermission,
+  type AdminUserPermissionDetail,
   type DownloadPermissionMode,
   type PublicUserPermissions,
+  type ResolvedUserPermissions,
   type UserPermissionGlobalSummary,
+  type UserPermissionStats,
 } from "../db/userPermissionStore";
 
 export class UserPermissionValidationError extends Error {
@@ -22,6 +46,19 @@ export class UserPermissionValidationError extends Error {
     super(message);
     this.name = "UserPermissionValidationError";
     this.statusCode = statusCode;
+  }
+}
+
+export class PermissionDeniedError extends Error {
+  readonly statusCode = 403;
+  readonly errorCode = "PERMISSION_DENIED";
+
+  constructor(
+    public readonly permissionKey: UserPermissionTargetKey,
+    message = PERMISSION_DENIED_MESSAGE,
+  ) {
+    super(message);
+    this.name = "PermissionDeniedError";
   }
 }
 
@@ -41,60 +78,158 @@ function normalizeRemark(value: unknown): string {
   return trimmed;
 }
 
-function parseModeRequired(value: unknown): DownloadPermissionMode {
+function parseModeRequired(value: unknown, fieldLabel = "downloadMode"): DownloadPermissionMode {
   const mode = normalizeDownloadPermissionMode(value);
   if (!mode) {
-    throw new UserPermissionValidationError("downloadMode 必须是 inherit、allow 或 deny");
+    throw new UserPermissionValidationError(`${fieldLabel} 必须是 inherit、allow 或 deny`);
   }
   return mode;
 }
 
 /**
- * 将用户级权限投影到启动配置副本，绝不修改传入的共享对象。
- * 禁用下载时剥离全部第三方音源的 download 能力；网盘与客户端本地判断结合 userPermissions.downloadEnabled 生效。
+ * 校验用户是否具备指定模块权限；无权抛出统一 403 错误「该功能暂未开放」。
+ */
+export async function assertUserModuleAccess(
+  userId: string | null,
+  moduleKey: PermissionModuleKey,
+): Promise<ResolvedUserPermissions> {
+  const resolved = await resolveUserPermissions(userId);
+  if (!resolved.modules[moduleKey]) {
+    throw new PermissionDeniedError(moduleKey, PERMISSION_DENIED_MESSAGE);
+  }
+  return resolved;
+}
+
+/**
+ * 将用户级权限 + VIP 动态特权投影到启动配置副本，绝不修改传入的共享冻结对象。
  */
 export function applyUserPermissionsToBootstrap(
   bootstrap: BootstrapConfig,
   permissions: PublicUserPermissions,
 ): BootstrapConfig {
-  if (permissions.downloadEnabled || !bootstrap.musicSources) {
-    return {
-      ...bootstrap,
-      userPermissions: permissions,
+  const playEnabled = permissions.playEnabled ?? true;
+  const downloadEnabled = permissions.downloadEnabled;
+  const vip = permissions.vipPrivileges;
+
+  let nextMusicSources = bootstrap.musicSources;
+  if (nextMusicSources && (!playEnabled || !downloadEnabled)) {
+    const sources = Object.fromEntries(
+      Object.entries(nextMusicSources.sources).map(([id, source]) => [
+        id,
+        {
+          ...source,
+          capabilities: source.capabilities.filter((cap) => {
+            if (!downloadEnabled && cap === "download") return false;
+            if (!playEnabled && cap === "play") return false;
+            return true;
+          }),
+        },
+      ]),
+    ) as PublicMusicSources["sources"];
+    nextMusicSources = {
+      ...nextMusicSources,
+      sources,
     };
   }
-  const sources = Object.fromEntries(
-    Object.entries(bootstrap.musicSources.sources).map(([id, source]) => [
-      id,
-      {
-        ...source,
-        capabilities: source.capabilities.filter((cap) => cap !== "download"),
+
+  let nextPlaybackQuality = bootstrap.playbackQuality;
+  if (nextPlaybackQuality) {
+    const routeLowest = !getAccessPolicyDefaults().core.nonVipFreePlaybackQuality && !(vip?.unrestrictedPlaybackQuality ?? false);
+    nextPlaybackQuality = {
+      ...nextPlaybackQuality,
+      lowestQualityRouteEnabled: routeLowest,
+    };
+  }
+
+  let nextPlaybackSourceFallback = bootstrap.playbackSourceFallback;
+  if (nextPlaybackSourceFallback && vip?.bypassPlaybackFallback && nextPlaybackSourceFallback.rules?.kg) {
+    nextPlaybackSourceFallback = {
+      ...nextPlaybackSourceFallback,
+      rules: {
+        ...nextPlaybackSourceFallback.rules,
+        kg: {
+          ...nextPlaybackSourceFallback.rules.kg,
+          enabled: false,
+        },
       },
-    ]),
-  ) as PublicMusicSources["sources"];
+    };
+  }
 
   return {
     ...bootstrap,
-    musicSources: {
-      ...bootstrap.musicSources,
-      sources,
-    },
+    ...(nextMusicSources ? { musicSources: nextMusicSources } : {}),
+    ...(nextPlaybackQuality ? { playbackQuality: nextPlaybackQuality } : {}),
+    ...(nextPlaybackSourceFallback ? { playbackSourceFallback: nextPlaybackSourceFallback } : {}),
     userPermissions: permissions,
   };
 }
 
 export async function getPublicUserPermissionsPayload(userId: string | null): Promise<{
+  policyRevision: number;
+  playEnabled: boolean;
   downloadEnabled: boolean;
+  modules: Record<PermissionModuleKey, boolean>;
+  vipPrivileges: NonNullable<PublicUserPermissions["vipPrivileges"]>;
   playbackQuality?: BootstrapConfig["playbackQuality"];
+  playbackSourceFallback?: BootstrapConfig["playbackSourceFallback"];
   musicSources?: PublicMusicSources;
 }> {
   const [cfg, permissions] = await Promise.all([readAppConfig(), resolveUserPermissions(userId)]);
   const projected = applyUserPermissionsToBootstrap(cfg.bootstrap, permissions);
   return {
+    policyRevision: permissions.policyRevision,
+    playEnabled: permissions.playEnabled,
     downloadEnabled: permissions.downloadEnabled,
+    modules: permissions.modules,
+    vipPrivileges: permissions.vipPrivileges,
     playbackQuality: projected.playbackQuality,
+    playbackSourceFallback: projected.playbackSourceFallback,
     ...(projected.musicSources ? { musicSources: projected.musicSources } : {}),
   };
+}
+
+export async function getAdminPermissionPolicies(): Promise<{
+  defaults: AccessPolicyDefaults;
+  vip: VipAccessPolicy;
+  stats: UserPermissionStats;
+}> {
+  return {
+    defaults: getAccessPolicyDefaults(),
+    vip: getVipAccessPolicy(),
+    stats: await getUserPermissionStats(),
+  };
+}
+
+export async function saveAdminPermissionDefaults(body: unknown) {
+  try {
+    const defaults = await saveAccessPolicyDefaults(body);
+    return {
+      defaults,
+      vip: getVipAccessPolicy(),
+      stats: await getUserPermissionStats(),
+    };
+  } catch (error) {
+    if (error instanceof AccessPolicyValidationError) {
+      throw new UserPermissionValidationError(error.message, error.statusCode);
+    }
+    throw error;
+  }
+}
+
+export async function saveAdminPermissionVip(body: unknown) {
+  try {
+    const vip = await saveVipAccessPolicy(body);
+    return {
+      defaults: getAccessPolicyDefaults(),
+      vip,
+      stats: await getUserPermissionStats(),
+    };
+  } catch (error) {
+    if (error instanceof AccessPolicyValidationError) {
+      throw new UserPermissionValidationError(error.message, error.statusCode);
+    }
+    throw error;
+  }
 }
 
 export async function getAdminUserPermissionsGlobal(): Promise<UserPermissionGlobalSummary> {
@@ -129,14 +264,131 @@ export async function getAdminUserPermissionsPage(query: Record<string, unknown>
   )
     ? (rawEffective as "all" | "enabled" | "disabled")
     : "all";
+  const rawScope = typeof query.scope === "string" ? query.scope.trim() : "all";
+  const scope = (["all", "override", "allow", "deny", "banned"] as const).includes(
+    rawScope as "all" | "override" | "allow" | "deny" | "banned",
+  )
+    ? (rawScope as "all" | "override" | "allow" | "deny" | "banned")
+    : "all";
+  const rawTargetKey = typeof query.targetKey === "string" ? query.targetKey.trim() : "all";
+  const targetKey =
+    rawTargetKey === "all" || isUserPermissionTargetKey(rawTargetKey)
+      ? (rawTargetKey as "all" | UserPermissionTargetKey)
+      : "all";
 
   return listAdminUserPermissions({
     keyword,
     mode,
     effective,
+    scope,
+    targetKey,
     offset: query.offset,
     limit: query.limit,
   });
+}
+
+export async function getAdminUserPermissionDetail(userId: string): Promise<AdminUserPermissionDetail> {
+  const cleanUserId = String(userId ?? "").trim();
+  if (!cleanUserId) {
+    throw new UserPermissionValidationError("userId 不能为空");
+  }
+  const detail = await readAdminUserPermissionDetail(cleanUserId);
+  if (!detail) {
+    throw new UserPermissionValidationError("用户不存在", 404);
+  }
+  return detail;
+}
+
+export async function saveAdminUserPermissionBundle(userId: string, body: unknown) {
+  const cleanUserId = String(userId ?? "").trim();
+  if (!cleanUserId) {
+    throw new UserPermissionValidationError("userId 不能为空");
+  }
+  if (!isRecord(body)) {
+    throw new UserPermissionValidationError("请求体必须是对象");
+  }
+  const playMode = body.playMode === undefined ? "inherit" : parseModeRequired(body.playMode, "playMode");
+  const downloadMode = body.downloadMode === undefined ? "inherit" : parseModeRequired(body.downloadMode, "downloadMode");
+  const remark = normalizeRemark(body.remark);
+
+  const moduleModes: Partial<Record<PermissionModuleKey, Exclude<PermissionMode, "inherit">>> = {};
+  if (body.moduleModes !== undefined) {
+    if (!isRecord(body.moduleModes)) {
+      throw new UserPermissionValidationError("moduleModes 必须是对象");
+    }
+    for (const [key, val] of Object.entries(body.moduleModes)) {
+      if (!isPermissionModuleKey(key)) {
+        throw new UserPermissionValidationError(`未知的权限模块: ${key}`);
+      }
+      const mode = normalizePermissionMode(val);
+      if (!mode) {
+        throw new UserPermissionValidationError(`moduleModes.${key} 必须是 inherit、allow 或 deny`);
+      }
+      if (mode !== "inherit") {
+        moduleModes[key] = mode;
+      }
+    }
+  }
+
+  const found = await saveUserPermissionBundle({
+    userId: cleanUserId,
+    playMode,
+    downloadMode,
+    moduleModes,
+    remark,
+  });
+  if (!found) {
+    throw new UserPermissionValidationError("用户不存在", 404);
+  }
+
+  const after = await resolveUserPermissions(cleanUserId);
+  if (!after.modules.contact_author) {
+    disconnectImUserSockets(cleanUserId);
+  }
+  if (!after.modules.listen_together) {
+    disconnectAccountSockets(cleanUserId);
+  }
+
+  return getAdminUserPermissionDetail(cleanUserId);
+}
+
+export async function saveAdminBatchPermissionTarget(body: unknown) {
+  if (!isRecord(body)) {
+    throw new UserPermissionValidationError("请求体必须是对象");
+  }
+  if (!Array.isArray(body.userIds) || body.userIds.length === 0 || body.userIds.length > 500) {
+    throw new UserPermissionValidationError("userIds 必须为 1 到 500 条非空数组");
+  }
+  const userIds = body.userIds.map((id) => (typeof id === "string" ? id.trim() : "")).filter(Boolean);
+  if (!userIds.length) {
+    throw new UserPermissionValidationError("userIds 不能为空");
+  }
+  if (!isUserPermissionTargetKey(body.targetKey)) {
+    throw new UserPermissionValidationError("targetKey 不受支持");
+  }
+  const mode = parseModeRequired(body.mode, "mode");
+  const remark = normalizeRemark(body.remark);
+
+  const result = await batchSetUserPermissionTarget({
+    userIds,
+    targetKey: body.targetKey,
+    mode,
+    remark,
+  });
+
+  if ((body.targetKey === "contact_author" || body.targetKey === "listen_together") && mode === "deny") {
+    const skipped = new Set(result.skippedIds);
+    for (const uid of [...new Set(userIds)]) {
+      if (skipped.has(uid)) continue;
+      if (body.targetKey === "contact_author") disconnectImUserSockets(uid);
+      if (body.targetKey === "listen_together") disconnectAccountSockets(uid);
+    }
+  }
+
+  return {
+    ...result,
+    stats: await getUserPermissionStats(),
+  };
 }
 
 function formatDownloadModeLabel(mode: DownloadPermissionMode): string {

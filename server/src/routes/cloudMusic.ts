@@ -26,10 +26,12 @@ import {
   type CloudMusicUploadSessionRequest,
   type CloudMusicUserSubmitInput,
 } from "../services/cloudMusicService";
+import { requireModulePermission } from "../middleware/requireModulePermission";
 import { fail, ok } from "../types/response";
 import { normalizePagination } from "../utils/pagination";
 
 export const cloudMusicRouter = Router();
+cloudMusicRouter.use(requireModulePermission("cloud_music"));
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

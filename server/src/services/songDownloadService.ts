@@ -1,6 +1,7 @@
 import {getDeviceDownloadQuota} from "../db/deviceDownloadQuotaStore";
 import type { DeviceMessageIdentity } from "../middleware/deviceMessageToken";
 import type { PublicUser } from "../db/userStore";
+import { resolveUserPermissions } from "../db/userPermissionStore";
 import {
   getDownloadQuotaSnapshot,
   isSongDownloadSource,
@@ -140,7 +141,15 @@ export async function queryCurrentSongDownloadQuota(params: {
   user: PublicUser | null;
 }): Promise<SongDownloadQuotaSnapshot> {
   const subject = resolveSubject(params.deviceIdentity, params.user);
-  const quota=await getDownloadQuotaSnapshot(subject.subjectType, subject.subjectKey);
+  const [quota, permissions] = await Promise.all([
+    getDownloadQuotaSnapshot(subject.subjectType, subject.subjectKey),
+    resolveUserPermissions(params.user?.id ?? null),
+  ]);
   const deviceQuota=await getDeviceDownloadQuota(params.deviceIdentity,quota);
-  return {...quota,deviceQuota};
+  return {
+    ...quota,
+    deviceQuota,
+    ...(permissions.vipPrivileges.bypassDailyHardLimit ? { dailyHardLimitBypassed: true } : {}),
+    ...(permissions.vipPrivileges.bypassDeviceQuota ? { deviceQuotaBypassed: true } : {}),
+  };
 }

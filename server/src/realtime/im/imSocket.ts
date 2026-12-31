@@ -1,5 +1,6 @@
 import type { ExtendedError, Namespace, Socket } from "socket.io";
 import { readUserAccountRestriction } from "../../db/userStore";
+import { resolveUserPermissions } from "../../db/userPermissionStore";
 import { verifyAccountSession } from "../../middleware/requireUserJwt";
 import { isMaintenanceMode } from "../../operations/maintenance";
 import { isInstallationReady } from "../../services/setupService";
@@ -82,18 +83,22 @@ export function registerImNamespace(nsp: Namespace): void {
     }
 
     try {
-      const settings = await readImSettings();
-      if (!settings.enabled) {
-        return next(authError("IM_DISABLED"));
-      }
+      const [settings, permissions] = await Promise.all([
+        readImSettings(),
+        resolveUserPermissions(session.user.id),
+      ]);
       const author = await readValidAuthorUser(settings.authorUserId);
       if (!author || settings.authorEpoch <= 0) {
         return next(authError("IM_AUTHOR_UNAVAILABLE"));
       }
+      const isAuthor = author.id === session.user.id;
+      if (!isAuthor && !permissions.modules.contact_author) {
+        return next(authError("IM_DISABLED"));
+      }
 
       socket.data.imUserId = session.user.id;
       socket.data.imAuthorEpoch = settings.authorEpoch;
-      socket.data.imIsAuthor = author.id === session.user.id;
+      socket.data.imIsAuthor = isAuthor;
 
       await socket.join(imUserRoom(session.user.id));
 
@@ -132,11 +137,11 @@ export function registerImNamespace(nsp: Namespace): void {
         return;
       }
       try {
-        const [restriction, settings] = await Promise.all([
+        const [restriction, permissions] = await Promise.all([
           readUserAccountRestriction(userId),
-          readImSettings(),
+          resolveUserPermissions(userId),
         ]);
-        if (!restriction || isAccountBanned(restriction) || !settings.enabled) {
+        if (!restriction || isAccountBanned(restriction) || (!isAuthorAtConnect && !permissions.modules.contact_author)) {
           socket.disconnect(true);
           return;
         }

@@ -455,14 +455,29 @@ configRouter.get("/desktop-updates/:platform/:arch/:fileName", async (req, res) 
 });
 
 configRouter.get("/discover", async (_req, res) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  res.vary("Authorization");
   try {
     const { cfg, state } = (await blockedResponse());
     if (state.blocked) {
       res.json(fail(state.reason, -233));
       return;
     }
-    const nativeLayout = await readPublicDiscoverNativeLayout((url) => toAbsoluteUrl(url, _req));
-    res.json(ok({ ...cfg.discover, businessH5: isDiscoverBusinessH5Url(cfg.discover.url), nativeLayout }));
+    const rawToken = tokenFromRequest(_req);
+    const user = rawToken ? await verifyUserToken(rawToken) : null;
+    const [nativeLayout, permissions] = await Promise.all([
+      readPublicDiscoverNativeLayout((url) => toAbsoluteUrl(url, _req)),
+      resolveUserPermissions(user?.id ?? null),
+    ]);
+    const filteredLayout = {
+      ...nativeLayout,
+      modules: nativeLayout.modules.map((mod) => {
+        if (mod.id === "firefly_top3" && !permissions.modules.firefly) return { ...mod, enabled: false };
+        if (mod.id === "listen_together" && !permissions.modules.listen_together) return { ...mod, enabled: false };
+        return mod;
+      }),
+    };
+    res.json(ok({ ...cfg.discover, businessH5: isDiscoverBusinessH5Url(cfg.discover.url), nativeLayout: filteredLayout }));
   } catch (e) {
     const message = e instanceof Error ? e.message : "读取配置失败";
     res.status(500).json(fail(message, 500));
@@ -470,14 +485,33 @@ configRouter.get("/discover", async (_req, res) => {
 });
 
 configRouter.get("/sidebar-menu", async (req, res) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  res.vary("Authorization");
   try {
     const { state } = await blockedResponse();
     if (state.blocked) {
       res.json(fail(state.reason, -233));
       return;
     }
+    const rawToken = tokenFromRequest(req);
+    const user = rawToken ? await verifyUserToken(rawToken) : null;
     const schemaVersion = parseSidebarMenuSchemaVersion(req.query.schemaVersion);
-    res.json(ok(await readPublicSidebarMenu((url) => toAbsoluteUrl(url, req), schemaVersion)));
+    const [menu, permissions] = await Promise.all([
+      readPublicSidebarMenu((url) => toAbsoluteUrl(url, req), schemaVersion),
+      resolveUserPermissions(user?.id ?? null),
+    ]);
+    const projectedMenu = menu.builtinItems
+      ? {
+          ...menu,
+          builtinItems: menu.builtinItems.map((item) => {
+            if (item.key === "firefly") return { ...item, enabled: permissions.modules.firefly };
+            if (item.key === "kl_auto") return { ...item, enabled: permissions.modules.kl_auto };
+            if (item.key === "contact_author") return { ...item, enabled: permissions.modules.contact_author };
+            return item;
+          }),
+        }
+      : menu;
+    res.json(ok(projectedMenu));
   } catch (e) {
     const message = e instanceof Error ? e.message : "读取侧栏菜单配置失败";
     res.status(500).json(fail(message, 500));

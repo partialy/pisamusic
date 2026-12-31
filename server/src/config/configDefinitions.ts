@@ -19,6 +19,16 @@ import { createDefaultDownloadQualityMappingConfig, parseStoredDownloadQualityMa
 import { INTERFACE_MANAGEMENT_URL_KEY, normalizeInterfaceManagementUrl } from "./interfaceManagement";
 import { validateStorageSelection } from "./storageEnvironment";
 import { UPDATE_DOWNLOAD_PROXY_CONFIG_DEFINITIONS } from "./updateDownloadProxy";
+import {
+  ACCESS_POLICY_DEFAULTS_KEY,
+  ACCESS_POLICY_VIP_KEY,
+  createDefaultAccessPolicyDefaults,
+  createDefaultVipAccessPolicy,
+  parseStoredAccessPolicyDefaults,
+  parseStoredVipAccessPolicy,
+  validateStoredAccessPolicyDefaults,
+  validateStoredVipAccessPolicy,
+} from "./accessPolicy";
 
 function parseNumberInRange(val: unknown, min?: number, max?: number, def = 0): number {
   const num = typeof val === "number" ? val : Number(val);
@@ -786,6 +796,34 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
     adminEditable: true,
     parse: (v) => (typeof v === "boolean" ? v : v === "false" || v === 0 || v === "0" ? false : Boolean(v ?? true)),
     validate: (v) => (typeof v === "boolean" ? null : "必须为布尔值"),
+  },
+  {
+    key: ACCESS_POLICY_DEFAULTS_KEY,
+    group: "song_download",
+    groupLabel: "权限配置",
+    label: "基础默认权限策略",
+    description: "全员默认播放、下载、音质路由与原生页面/功能准入配置",
+    type: "json",
+    defaultValue: createDefaultAccessPolicyDefaults() as unknown as ConfigJsonValue,
+    adminVisible: false,
+    owner: "permissions",
+    adminEditable: true,
+    parse: (v) => parseStoredAccessPolicyDefaults(v) as unknown as ConfigJsonValue,
+    validate: validateStoredAccessPolicyDefaults,
+  },
+  {
+    key: ACCESS_POLICY_VIP_KEY,
+    group: "song_download",
+    groupLabel: "权限配置",
+    label: "VIP 动态特权策略",
+    description: "有效 VIP 动态特权开关（默认全关，运行时生效）",
+    type: "json",
+    defaultValue: createDefaultVipAccessPolicy() as unknown as ConfigJsonValue,
+    adminVisible: false,
+    owner: "permissions",
+    adminEditable: true,
+    parse: (v) => parseStoredVipAccessPolicy(v) as unknown as ConfigJsonValue,
+    validate: validateStoredVipAccessPolicy,
   },
   {
     key: "auth.defaultAvatarFileId",

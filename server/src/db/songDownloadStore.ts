@@ -65,7 +65,9 @@ export type SongDownloadQuotaSnapshot = {
   tierSource: SongDownloadTierSource;
   extraRemaining: number;
   dailyHardLimit?: QuotaDimensionSnapshot;
+  dailyHardLimitBypassed?: boolean;
   deviceQuota?: DeviceDownloadQuota;
+  deviceQuotaBypassed?: boolean;
   daily: QuotaDimensionSnapshot;
   weekly: QuotaDimensionSnapshot;
   monthly: QuotaDimensionSnapshot;
@@ -605,10 +607,12 @@ export async function acquireDownloadQuotaInTx(
       };
     }
 
-    const permissions = await resolveUserPermissions(input.userId, tx);
+    const permissions = await resolveUserPermissions(input.userId, tx, nowMs);
     if (!permissions.downloadEnabled) {
       throw new SongDownloadPermissionDeniedError("当前账号暂无下载权限");
     }
+    const enforceDailyHardLimit = !permissions.vipPrivileges.bypassDailyHardLimit;
+    const enforceDeviceQuota = !permissions.vipPrivileges.bypassDeviceQuota;
 
     let sources = await readStoredMusicSources(tx);
     if (!sources && input.items.some(({ source }) => !["kg", "wy", "kw", "cloud"].includes(source))) {
@@ -653,7 +657,7 @@ export async function acquireDownloadQuotaInTx(
     ), periods.dayKey);
 
     if(device) beforeSnapshot.deviceQuota=await getDeviceDownloadQuota(device,beforeSnapshot,tx,nowMs);
-    if (exceedsDailyDownloadLimit(beforeSnapshot, requiredCount)) {
+    if (enforceDailyHardLimit && exceedsDailyDownloadLimit(beforeSnapshot, requiredCount)) {
       return {
         allowed: false, deduplicated: false, batchId: null, chargedCount: 0,
         regularChargedCount: 0, extraChargedCount: 0, requiredCount,
@@ -662,7 +666,7 @@ export async function acquireDownloadQuotaInTx(
     }
 
     // 3. 混合拼额度：常规优先，常规不够用额外补足；额外不计入天/周/月/总
-    const regularAvailable = Math.min(computeRegularRemaining(beforeSnapshot)??Infinity,deviceRegularRemaining(beforeSnapshot.deviceQuota));
+    const regularAvailable = Math.min(computeRegularRemaining(beforeSnapshot)??Infinity, enforceDeviceQuota ? deviceRegularRemaining(beforeSnapshot.deviceQuota) : Infinity);
     const regularCharged = Math.min(requiredCount,regularAvailable);
     const extraCharged = requiredCount - regularCharged;
 

@@ -1,4 +1,6 @@
 import { normalizeListenTogetherQueueData } from "../../services/listenTogetherQueueService";
+import { PERMISSION_DENIED_MESSAGE } from "../../config/accessPolicy";
+import { resolveUserPermissions } from "../../db/userPermissionStore";
 import type { Server } from "socket.io";
 import { getRoom, getUserSockets } from "../../db/listenTogetherStore";
 import {
@@ -165,6 +167,10 @@ export function registerListenTogetherSocket(io: Server, socket: AuthedRealtimeS
 
   socket.on(listenTogetherClientEvents.join, async (payload: unknown, ack?: AckFn) => {
     try {
+      const permissions = await resolveUserPermissions(user.userId);
+      if (!permissions.modules.listen_together) {
+        throw new ListenTogetherError(PERMISSION_DENIED_MESSAGE, "NO_PERMISSION", 403);
+      }
       const result = (await joinListenTogetherRoom(user, roomIdFromPayload(payload)));
       const roomName = listenRoomName(result.room.roomId);
       socket.join(roomName);
@@ -198,6 +204,10 @@ export function registerListenTogetherSocket(io: Server, socket: AuthedRealtimeS
 
   socket.on(listenTogetherClientEvents.sync, async (payload: unknown, ack?: AckFn) => {
     try {
+      const permissions = await resolveUserPermissions(user.userId);
+      if (!permissions.modules.listen_together) {
+        throw new ListenTogetherError(PERMISSION_DENIED_MESSAGE, "NO_PERMISSION", 403);
+      }
       const result = (await syncListenTogetherRoom(user, roomIdFromPayload(payload)));
       socket.join(listenRoomName(result.room.roomId));
       ackOk(ack, { room: result.room, serverTime: result.serverTime });

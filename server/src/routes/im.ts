@@ -1,5 +1,6 @@
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { getUserAuth, requireUserJwt, type UserAuthedRequest } from "../middleware/requireUserJwt";
+import { requireModulePermission } from "../middleware/requireModulePermission";
 import { createStorageUploadsRouter } from "./storageUploads";
 import { getUserImConfig, readImSettings } from "../services/im/imConfigService";
 import { resolveImRole } from "../services/im/imAccessService";
@@ -79,6 +80,14 @@ export function handleImRouteError(res: Response, error: unknown, fallback: stri
 
 imRouter.use(noStore);
 imRouter.use(requireUserJwt);
+imRouter.use(
+  requireModulePermission("contact_author", {
+    exemptUser: async (userId) => {
+      const settings = await readImSettings();
+      return resolveImRole(userId, settings) === "author";
+    },
+  }),
+);
 imRouter.use("/uploads", createStorageUploadsRouter((req) => `user:${getUserAuth(req as UserAuthedRequest).userId}`));
 
 imRouter.get("/config", async (req: UserAuthedRequest, res) => {

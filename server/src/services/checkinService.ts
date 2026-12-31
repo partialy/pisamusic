@@ -160,9 +160,6 @@ export async function submitDailyCheckin(params: {
 }) {
   const nowMs = params.nowMs ?? Date.now();
   const config = getActiveCheckinConfig();
-  if (!config.enabled) {
-    throw new CheckinServiceError("每日签到活动暂未开放", 403);
-  }
 
   const todayKey = getBeijingPeriodKeys(nowMs).dayKey;
   const yesterdayKey = shiftBeijingDayKey(nowMs, -1);

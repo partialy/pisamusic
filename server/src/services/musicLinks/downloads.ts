@@ -104,6 +104,7 @@ export function resolveRequestedDownloadTier(
 async function checkPermission(caller: SongDownloadCaller, tx?: DbTransaction) {
   const permission = await resolveUserPermissions(caller.user?.id ?? null, tx);
   if (!permission.downloadEnabled) throw new MusicLinkError(403, "当前账号暂无下载权限");
+  return permission;
 }
 
 function maximumBatch(caller: SongDownloadCaller): number {
@@ -119,7 +120,7 @@ export async function prepareMusicDownloads(caller: SongDownloadCaller, body: un
   const input = parseSongDownloadRequest({ ...caller, body });
   const supportsKgLite = objectValue(body).supportsKgLiteFallback === true;
   if (input.items.some(item => !supports(item.source))) throw new MusicLinkError(403, "批次包含不支持下载的音源");
-  await checkPermission(caller);
+  const permission = await checkPermission(caller);
   const maximum = maximumBatch(caller);
   if (input.items.length > maximum) throw new MusicLinkError(400, `单次最多下载 ${maximum} 首`);
 
@@ -148,7 +149,7 @@ export async function prepareMusicDownloads(caller: SongDownloadCaller, body: un
       .sort((a, b) => b.rank - a.rank)];
     manifest[taskId] = {
       item,
-      ...(protocol===3?{requestFingerprint,fallback:createFallbackSnapshot(bootstrap,item,supportsKgLite)}:{}),
+      ...(protocol===3?{requestFingerprint,fallback:permission.vipPrivileges.bypassDownloadFallback?undefined:createFallbackSnapshot(bootstrap,item,supportsKgLite)}:{}),
       candidates: candidates.map(tier => {
         const variant = source === "wy" ? tier.key.startsWith("wy-br:") ? "br" : "level" : "quality";
         return {
@@ -167,8 +168,10 @@ export async function prepareMusicDownloads(caller: SongDownloadCaller, body: un
   const serialized = JSON.stringify(Object.fromEntries(Object.entries(manifest).sort(([a], [b]) => a.localeCompare(b))));
   if (existing && existing.manifest_json !== serialized) throw new MusicLinkError(409, "批次任务已变化，请重新创建");
   const quota = await queryCurrentSongDownloadQuota(caller);
-  const remaining = Math.min(deviceRegularRemaining(quota.deviceQuota),...[quota.daily, quota.weekly, quota.monthly, quota.total].map(part => part.remaining ?? Infinity));
-  const hardExceeded = exceedsDailyDownloadLimit(quota, input.items.length);
+  const enforceDeviceQuota = !permission.vipPrivileges.bypassDeviceQuota;
+  const enforceDailyHardLimit = !permission.vipPrivileges.bypassDailyHardLimit;
+  const remaining = Math.min(enforceDeviceQuota ? deviceRegularRemaining(quota.deviceQuota) : Infinity,...[quota.daily, quota.weekly, quota.monthly, quota.total].map(part => part.remaining ?? Infinity));
+  const hardExceeded = enforceDailyHardLimit && exceedsDailyDownloadLimit(quota, input.items.length);
   const allowed = !hardExceeded && (remaining + quota.extraRemaining >= input.items.length);
   if (allowed && !existing) {
     await insertMusicDownloadPlan(key, serialized);
@@ -212,7 +215,7 @@ export async function getPreparedDownloadLink(
   const input = objectValue(body);
   const taskId = readId(input.taskId);
   const key = planKey(caller, readId(input.clientBatchId), protocol);
-  await checkPermission(caller);
+  const permission = await checkPermission(caller);
   const saved = await readMusicDownloadPlan(key);
   if (!saved) throw new MusicLinkError(404, "下载批次不存在或身份已变化");
   const manifest = JSON.parse(saved.manifest_json) as Manifest;
@@ -224,8 +227,10 @@ export async function getPreparedDownloadLink(
   if(trace)trace.row.source=originSource;
   trace?.song(task.item.songId,task.candidates[0]?.key??null);
   const quota=await queryCurrentSongDownloadQuota(caller);
-  if(exceedsDailyDownloadLimit(quota,1)) throw new MusicDownloadQuotaError(quota,"DAILY_DOWNLOAD_LIMIT_EXCEEDED");
-  const regularRemaining=Math.min(deviceRegularRemaining(quota.deviceQuota),...[quota.daily,quota.weekly,quota.monthly,quota.total].map(d=>d.remaining??Infinity));
+  const enforceDailyHardLimit = !permission.vipPrivileges.bypassDailyHardLimit;
+  const enforceDeviceQuota = !permission.vipPrivileges.bypassDeviceQuota;
+  if(enforceDailyHardLimit && exceedsDailyDownloadLimit(quota,1)) throw new MusicDownloadQuotaError(quota,"DAILY_DOWNLOAD_LIMIT_EXCEEDED");
+  const regularRemaining=Math.min(enforceDeviceQuota ? deviceRegularRemaining(quota.deviceQuota) : Infinity,...[quota.daily,quota.weekly,quota.monthly,quota.total].map(d=>d.remaining??Infinity));
   if(regularRemaining+quota.extraRemaining<1) throw new MusicDownloadQuotaError(quota);
   const savedIssued = JSON.parse(saved.issued_json) as Issued;
   const previous = Object.prototype.hasOwnProperty.call(savedIssued, taskId) ? savedIssued[taskId] : undefined;

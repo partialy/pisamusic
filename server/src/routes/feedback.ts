@@ -15,6 +15,7 @@ import {
   type FeedbackFormConfig,
 } from "../services/feedbackFormConfigService";
 import { deleteFeedbackImage, FEEDBACK_IMAGE_PATH, finishFeedbackImage, prepareFeedbackImage, relayFeedbackImage } from "../services/feedbackImageService";
+import { requireModulePermission } from "../middleware/requireModulePermission";
 import { fail, ok } from "../types/response";
 
 export const feedbackRouter = Router();
@@ -250,7 +251,7 @@ feedbackRouter.get("/:id", requireUserJwt, async (req: UserAuthedRequest, res) =
   }
 });
 
-feedbackRouter.post("/uploads", requireUserJwt, async (req, res) => {
+feedbackRouter.post("/uploads", requireUserJwt, requireModulePermission("feedback"), async (req, res) => {
   try {
     const config = await readFeedbackFormConfig();
     const ticket = await prepareFeedbackImage(getUserAuth(req).userId, Number(req.body?.fileSize), String(req.body?.mimeType ?? ""), config.maxImageBytes);
@@ -260,7 +261,7 @@ feedbackRouter.post("/uploads", requireUserJwt, async (req, res) => {
   }
 });
 
-feedbackRouter.post("/v3", requireUserJwt, async (req, res) => {
+feedbackRouter.post("/v3", requireUserJwt, requireModulePermission("feedback"), async (req, res) => {
   try {
     return res.json(ok(await saveFeedbackFromRequest(req, await readFeedbackFormConfig(), true), "提交成功"));
   } catch (error) {
@@ -268,6 +269,6 @@ feedbackRouter.post("/v3", requireUserJwt, async (req, res) => {
   }
 });
 
-feedbackRouter.post("/v2", ...createSubmitHandlers());
+feedbackRouter.post("/v2", requireUserJwt, requireModulePermission("feedback"), ...createSubmitHandlers().slice(1));
 /** 旧路径保留：强制登录、忽略 contact，字段按当前配置校验 */
-feedbackRouter.post("/", ...createSubmitHandlers());
+feedbackRouter.post("/", requireUserJwt, requireModulePermission("feedback"), ...createSubmitHandlers().slice(1));

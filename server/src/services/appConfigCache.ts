@@ -18,6 +18,8 @@ export const APP_CONFIG_DERIVED_RUNTIME_KEYS: ReadonlySet<string> = new Set([
   "songPlayback.lowestQualityRouteEnabled",
   "songPlayback.wyRealIp",
   "songPlayback.sourceFallbackPolicy",
+  "userPermission.defaults",
+  "userPermission.vip",
   "clientLogging.policy",
   ...REQUEST_CACHE_DEFINITIONS.map(def => def.key),
 ]);

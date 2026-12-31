@@ -4,9 +4,10 @@ import { IM_SQL } from "./imSchema";
 import { upgradeSqliteImSettingsV46 } from "./imSettingsV46Migration";
 import { upgradeSqliteImV47 } from "./imV47Migration";
 import { upgradeSqlitePmDocV48 } from "./pmDocV48Migration";
-import { schemaFingerprintV50, schemaFingerprintV52, schemaFingerprintV53, schemaFingerprintV54, schemaFingerprintV55, schemaFingerprintV56 } from "./version";
+import { schemaFingerprintV50, schemaFingerprintV52, schemaFingerprintV53, schemaFingerprintV54, schemaFingerprintV55, schemaFingerprintV56, schemaFingerprintV57 } from "./version";
 import { upgradeSqliteWebsiteDownloadPlatforms } from "./websiteDownloadPlatformV56";
 import { upgradeSqliteMusicCredentialDiagnosticV57 } from "./musicCredentialDiagnosticV57Migration";
+import { upgradeSqliteUserPermissionV58 } from "./userPermissionV58Migration";
 import { NOTIFICATION_SQL } from "./notificationSchema";
 import { LYRIC_FONT_SQL, LYRIC_FONT_SUBMISSION_SQL } from "./lyricFontSchema";
 import { upgradeSqliteNotificationActionStateV51 } from "./notificationActionStateV51Migration";
@@ -63,7 +64,8 @@ const incremental = [
   { version: 54, previousFingerprint: schemaFingerprintV53, fingerprint: schemaFingerprintV54, up: upgradeSqliteUpdateHistoryV54 },
   { version: 55, previousFingerprint: schemaFingerprintV54, fingerprint: schemaFingerprintV55, up: upgradeSqliteUpdateHistoryV55 },
   { version: 56, previousFingerprint: schemaFingerprintV55, fingerprint: schemaFingerprintV56, up: upgradeSqliteWebsiteDownloadPlatforms },
-  { version: 57, previousFingerprint: schemaFingerprintV56, fingerprint: schemaFingerprint, up: upgradeSqliteMusicCredentialDiagnosticV57 },
+  { version: 57, previousFingerprint: schemaFingerprintV56, fingerprint: schemaFingerprintV57, up: upgradeSqliteMusicCredentialDiagnosticV57 },
+  { version: 58, previousFingerprint: schemaFingerprintV57, fingerprint: schemaFingerprint, up: upgradeSqliteUserPermissionV58 },
 ];
 
 /** 所有动作均由调用方持有 SQLite 跨进程写锁，失败整体回滚。 */

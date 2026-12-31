@@ -47,6 +47,7 @@ import { createStorageUploadsRouter } from "./storageUploads";
 import { adminUpdatesRouter } from "./admin/adminUpdatesRouter";
 import { adminUsersRouter } from "./adminUsers";
 import { adminUserPermissionsRouter } from "./adminUserPermissions";
+import { adminPermissionsRouter } from "./adminPermissions";
 import { adminVerificationCodesRouter } from "./adminVerificationCodes";
 import { adminWebsiteRecordsRouter } from "./adminWebsiteRecords";
 
@@ -96,6 +97,7 @@ adminRouter.use("/scheduled-tasks", adminScheduledTasksRouter);
 adminRouter.use("/users", adminUsersRouter);
 adminRouter.use("/raw-records", adminRawRecordsRouter);
 adminRouter.use("/user-permissions", adminUserPermissionsRouter);
+adminRouter.use("/permissions", adminPermissionsRouter);
 adminRouter.use("/verification-codes", adminVerificationCodesRouter);
 adminRouter.use("/website-records", adminWebsiteRecordsRouter);
 adminRouter.use("/runtime-config", adminRuntimeConfigRouter);

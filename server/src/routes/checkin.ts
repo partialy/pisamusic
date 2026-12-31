@@ -15,9 +15,11 @@ import {
   getMyCheckinHistory,
   submitDailyCheckin,
 } from "../services/checkinService";
+import { requireModulePermission } from "../middleware/requireModulePermission";
 import { fail, ok } from "../types/response";
 
 export const checkinRouter = Router();
+checkinRouter.use(requireModulePermission("checkin"));
 
 checkinRouter.get("/status", async (req: Request, res: Response) => {
   try {

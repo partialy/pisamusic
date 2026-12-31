@@ -217,6 +217,11 @@ async function executeStartupCommon<TDevice extends DeviceReportResult>(params: 
     buildStartupNotificationSummary(authedUser?.id ?? null),
   ]);
 
+  const effectiveIm: StartupImSummary =
+    !userPermissions.modules.contact_author && im.role !== "author"
+      ? { ...im, available: false, enabled: false }
+      : im;
+
   return {
     cfg,
     bootstrap: applyUserPermissionsToBootstrap(cfg.bootstrap, userPermissions),
@@ -226,9 +231,26 @@ async function executeStartupCommon<TDevice extends DeviceReportResult>(params: 
     account,
     unreadMessages,
     unreadFeedbackReplies,
-    im,
+    im: effectiveIm,
     notifications,
     agreement: buildAgreementPayload(cfg, body.agreementVersion),
+  };
+}
+
+function projectSidebarMenuWithPermissions(
+  sidebarMenu: PublicSidebarMenuConfig,
+  permissions: PublicUserPermissions,
+): PublicSidebarMenuConfig {
+  const modules = permissions.modules;
+  if (!modules || !sidebarMenu.builtinItems) return sidebarMenu;
+  return {
+    ...sidebarMenu,
+    builtinItems: sidebarMenu.builtinItems.map((item) => {
+      if (item.key === "firefly") return { ...item, enabled: modules.firefly };
+      if (item.key === "kl_auto") return { ...item, enabled: modules.kl_auto };
+      if (item.key === "contact_author") return { ...item, enabled: modules.contact_author };
+      return item;
+    }),
   };
 }
 
@@ -241,7 +263,7 @@ export async function executeAndroidStartup(
 ): Promise<AndroidStartupResult> {
   const body = asObject(input.rawBody);
   const schemaVersion = parseSidebarMenuSchemaVersion(body.sidebarMenuSchemaVersion);
-  const [common, sidebarMenu] = await Promise.all([
+  const [common, rawSidebarMenu] = await Promise.all([
     executeStartupCommon({
       input,
       deviceKind: "android",
@@ -249,6 +271,7 @@ export async function executeAndroidStartup(
     }),
     readPublicSidebarMenu(input.absolutizeUrl, schemaVersion),
   ]);
+  const sidebarMenu = projectSidebarMenuWithPermissions(rawSidebarMenu, common.userPermissions);
 
   const update: AppUpdate = await decorateAppUpdateWithBackupProxy(
     common.cfg.update,
@@ -448,7 +471,7 @@ export async function executeDesktopStartup(
 ): Promise<DesktopStartupResult> {
   const body = asObject(input.rawBody);
   const schemaVersion = parseSidebarMenuSchemaVersion(body.sidebarMenuSchemaVersion);
-  const [common, sidebarMenu] = await Promise.all([
+  const [common, rawSidebarMenu] = await Promise.all([
     executeStartupCommon({
       input,
       deviceKind: "desktop",
@@ -456,6 +479,7 @@ export async function executeDesktopStartup(
     }),
     readPublicSidebarMenu(input.absolutizeUrl, schemaVersion),
   ]);
+  const sidebarMenu = projectSidebarMenuWithPermissions(rawSidebarMenu, common.userPermissions);
 
   const desktopRelease = common.cfg.releases.desktop;
   const [update, decoratedDesktopUpdater] = await Promise.all([

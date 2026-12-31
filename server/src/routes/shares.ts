@@ -6,6 +6,7 @@ import {
   type ShareType,
 } from "../db/shareStore";
 import { getUserAuth, requireUserJwt, type UserAuthedRequest } from "../middleware/requireUserJwt";
+import { requireModulePermission } from "../middleware/requireModulePermission";
 import { fail, ok } from "../types/response";
 
 export const sharesRouter = Router();
@@ -21,7 +22,7 @@ function buildAppUrl(uuid: string): string {
   return `pisamusic://scan?type=${MUSIC_SHARE_TYPE}&uuid=${encodeURIComponent(uuid)}`;
 }
 
-sharesRouter.post("/", requireUserJwt, async (req: UserAuthedRequest, res) => {
+sharesRouter.post("/", requireUserJwt, requireModulePermission("music_share"), async (req: UserAuthedRequest, res) => {
   try {
     const auth = getUserAuth(req);
     const type = String(req.body?.type ?? "") as ShareType;
