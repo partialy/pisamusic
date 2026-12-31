@@ -1,9 +1,9 @@
 package cn.partialy.pm.ui.customsource
 
 import cn.partialy.pm.customsource.ScriptImportPreview
+import cn.partialy.pm.customsource.CustomSourcePlatformProbe
 import cn.partialy.pm.customsource.model.CustomSourceRecord
 import cn.partialy.pm.customsource.model.CustomSourceRegistry
-import cn.partialy.pm.customsource.model.SourceCapability
 
 enum class CustomSourcePreviewIntent {
     IMPORT_FILE,
@@ -23,10 +23,14 @@ data class CustomSourcePreviewState(
 )
 
 data class CustomSourceTestSummary(
-    val ok: Boolean,
-    val capabilities: List<SourceCapability>,
-    val message: String,
-    val testedAt: Long,
+    val platforms: List<CustomSourcePlatformProbe> = emptyList(),
+    val error: String? = null,
+)
+
+data class CustomSourceTestState(
+    val sha256: String,
+    val running: Boolean,
+    val summary: CustomSourceTestSummary? = null,
 )
 
 data class CustomSourceUiState(
@@ -40,7 +44,7 @@ data class CustomSourceUiState(
     val busyScriptId: String? = null,
     val busyAction: String? = null,
     val activePreview: CustomSourcePreviewState? = null,
-    val testResults: Map<String, CustomSourceTestSummary> = emptyMap(),
+    val tests: Map<String, CustomSourceTestState> = emptyMap(),
     val capabilities: CustomSourceCapabilityFlags = CustomSourceCapabilityFlags(
         isolatedRuntimeReady = false,
         playbackRoutingReady = false,
@@ -50,8 +54,8 @@ data class CustomSourceUiState(
     val scripts: List<CustomSourceRecord>
         get() = registry.scripts.sortedBy { it.priority }
 
-    fun testResultFor(record: CustomSourceRecord): CustomSourceTestSummary? =
-        testResults["${record.id}:${record.sha256}"]
+    fun testFor(record: CustomSourceRecord): CustomSourceTestState? =
+        tests[record.id]?.takeIf { it.sha256 == record.sha256 }
 
     fun findScript(id: String): CustomSourceRecord? =
         registry.scripts.firstOrNull { it.id == id }
@@ -67,7 +71,7 @@ enum class CustomSourceMessageType {
 sealed interface CustomSourceUiEvent {
     data class ShowMessage(val type: CustomSourceMessageType, val text: String) : CustomSourceUiEvent
     data object ShowPreviewSheet : CustomSourceUiEvent
-    data object CloseImportSheet : CustomSourceUiEvent
+    data class CloseImportSheet(val backgroundTestStarted: Boolean) : CustomSourceUiEvent
     data class OpenCodeSheet(val title: String, val code: String) : CustomSourceUiEvent
     data class RequestSafExport(val scriptId: String, val suggestedFileName: String) : CustomSourceUiEvent
 }

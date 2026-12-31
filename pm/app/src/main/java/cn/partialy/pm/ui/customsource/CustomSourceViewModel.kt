@@ -33,7 +33,7 @@ class CustomSourceViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
-        CustomSourceUiState(capabilities = gateway.capabilityFlags)
+        CustomSourceUiState(capabilities = gateway.capabilityFlags, tests = gateway.tests.value)
     )
     val uiState: StateFlow<CustomSourceUiState> = _uiState.asStateFlow()
 
@@ -50,6 +50,9 @@ class CustomSourceViewModel @Inject constructor(
                     if (snapshot.revision > state.registry.revision) state.copy(registry = snapshot) else state
                 }
             }
+        }
+        viewModelScope.launch {
+            gateway.tests.collect { tests -> _uiState.update { it.copy(tests = tests) } }
         }
         refresh(silent = false)
     }
@@ -367,10 +370,10 @@ class CustomSourceViewModel @Inject constructor(
                     CustomSourcePreviewIntent.CHECK_UPDATE,
                     CustomSourcePreviewIntent.UPDATE_FILE,
                     CustomSourcePreviewIntent.UPDATE_URL -> "音源更新完成"
-                    else -> "音源已导入（默认停用）"
+                    else -> null
                 }
-                emitMessage(CustomSourceMessageType.SUCCESS, text)
-                _events.emit(CustomSourceUiEvent.CloseImportSheet)
+                if (text != null) emitMessage(CustomSourceMessageType.SUCCESS, text)
+                _events.emit(CustomSourceUiEvent.CloseImportSheet(backgroundTestStarted = active.targetId == null))
             } catch (e: CancellationException) {
                 _uiState.update { it.copy(confirming = false) }
                 throw e
@@ -407,46 +410,7 @@ class CustomSourceViewModel @Inject constructor(
             )
             return
         }
-        _uiState.update { it.copy(busyScriptId = record.id, busyAction = "test") }
-        val key = "${record.id}:${record.sha256}"
-        viewModelScope.launch {
-            try {
-                val capabilities = gateway.testSource(record.id)
-                val summary = CustomSourceTestSummary(
-                    ok = true,
-                    capabilities = capabilities,
-                    message = "隔离初始化与能力校验通过（仅验证脚本加载与声明能力，不代表真实歌曲播放成功）",
-                    testedAt = System.currentTimeMillis(),
-                )
-                _uiState.update {
-                    it.copy(
-                        busyScriptId = null,
-                        busyAction = null,
-                        testResults = it.testResults + (key to summary),
-                    )
-                }
-                emitMessage(CustomSourceMessageType.SUCCESS, "隔离初始化与能力校验通过")
-            } catch (e: CancellationException) {
-                _uiState.update { it.copy(busyScriptId = null, busyAction = null) }
-                throw e
-            } catch (e: Throwable) {
-                val msg = CustomSourceDisplayMapper.formatError(e)
-                val summary = CustomSourceTestSummary(
-                    ok = false,
-                    capabilities = emptyList(),
-                    message = msg,
-                    testedAt = System.currentTimeMillis(),
-                )
-                _uiState.update {
-                    it.copy(
-                        busyScriptId = null,
-                        busyAction = null,
-                        testResults = it.testResults + (key to summary),
-                    )
-                }
-                emitMessage(CustomSourceMessageType.ERROR, msg)
-            }
-        }
+        gateway.testSource(record)
     }
 
     fun readCode(record: CustomSourceRecord) {

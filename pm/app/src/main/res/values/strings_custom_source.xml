@@ -53,6 +53,17 @@
     <string name="custom_source_field_sha256">SHA-256</string>
 
     <string name="custom_source_action_test">测试音源</string>
+    <string name="custom_source_field_test_results">测试结果</string>
+    <string name="custom_source_test_empty">尚未测试</string>
+    <string name="custom_source_test_running">正在测试播放取链…</string>
+    <string name="custom_source_test_background">正在后台测试脚本，完成后通知</string>
+    <string name="custom_source_test_complete">检测完成，%1$d/%2$d 可用，平均耗时 %3$ss</string>
+    <string name="custom_source_test_complete_without_average">检测完成，0/%1$d 可用</string>
+    <string name="custom_source_test_incomplete">检测未完成，%1$s</string>
+    <string name="custom_source_test_success">成功 1/%1$d</string>
+    <string name="custom_source_test_first_failure">首次 %1$s</string>
+    <string name="custom_source_test_time">TTL %1$ss</string>
+    <string name="custom_source_test_failure">失败 %1$d/%1$d · %2$s · 可能无效</string>
     <string name="custom_source_action_test_pending">测试音源（待接入）</string>
     <string name="custom_source_action_check_update">检查更新</string>
     <string name="custom_source_action_update_file">本地文件更新</string>

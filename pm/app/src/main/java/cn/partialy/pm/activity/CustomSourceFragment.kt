@@ -200,7 +200,12 @@ class CustomSourceFragment : SettingsPageFragment() {
                                 )
                             }
                         }
-                        CustomSourceUiEvent.CloseImportSheet -> importSheet?.dismiss()
+                        is CustomSourceUiEvent.CloseImportSheet -> {
+                            importSheet?.dismiss()
+                            if (event.backgroundTestStarted) {
+                                PmMessage.info(settingsHost, R.string.custom_source_test_background)
+                            }
+                        }
                         is CustomSourceUiEvent.OpenCodeSheet -> {
                             codeDialog?.dismiss()
                             codeDialog = CustomSourceCodeSheet.show(settingsHost, event.title, event.code)

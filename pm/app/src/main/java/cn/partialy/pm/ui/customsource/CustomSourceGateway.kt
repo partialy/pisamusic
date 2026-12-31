@@ -5,7 +5,6 @@ import cn.partialy.pm.customsource.ScriptImportPreview
 import cn.partialy.pm.customsource.model.CustomSourceRecord
 import cn.partialy.pm.customsource.model.CustomSourceRegistry
 import cn.partialy.pm.customsource.model.ProviderMode
-import cn.partialy.pm.customsource.model.SourceCapability
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -31,6 +30,7 @@ data class CustomSourceCapabilityFlags(
 interface CustomSourceGateway {
     val capabilityFlags: CustomSourceCapabilityFlags
     val registry: StateFlow<CustomSourceRegistry>
+    val tests: StateFlow<Map<String, CustomSourceTestState>>
 
     suspend fun snapshot(): CustomSourceRegistry
     suspend fun configure(enabled: Boolean, mode: ProviderMode): CustomSourceRegistry
@@ -45,16 +45,18 @@ interface CustomSourceGateway {
     suspend fun cancelPreview(token: String)
     suspend fun readCode(id: String): String
     suspend fun exportScript(id: String, openOutput: () -> OutputStream)
-    suspend fun testSource(id: String): List<SourceCapability>
+    fun testSource(record: CustomSourceRecord)
     suspend fun delete(id: String): CustomSourceRegistry
 }
 
 @Singleton
 class DefaultCustomSourceGateway @Inject constructor(
     private val manager: CustomSourceManager,
+    private val testCoordinator: CustomSourceTestCoordinator,
 ) : CustomSourceGateway {
 
     override val registry: StateFlow<CustomSourceRegistry> get() = manager.registry
+    override val tests: StateFlow<Map<String, CustomSourceTestState>> get() = testCoordinator.tests
     override val capabilityFlags = CustomSourceCapabilityFlags(
         isolatedRuntimeReady = true,
         playbackRoutingReady = true,
@@ -115,7 +117,7 @@ class DefaultCustomSourceGateway @Inject constructor(
 
     override suspend fun confirmImport(token: String): CustomSourceRecord =
         withContext(Dispatchers.IO) {
-            manager.confirmImport(token)
+            manager.confirmImport(token) { testCoordinator.start(it, announce = false) }
         }
 
     override suspend fun cancelPreview(token: String) = withContext(Dispatchers.IO) {
@@ -135,10 +137,7 @@ class DefaultCustomSourceGateway @Inject constructor(
             }
         }
 
-    override suspend fun testSource(id: String): List<SourceCapability> =
-        withContext(Dispatchers.IO) {
-            manager.test(id)
-        }
+    override fun testSource(record: CustomSourceRecord) = testCoordinator.start(record)
 
     override suspend fun delete(id: String): CustomSourceRegistry = withContext(Dispatchers.IO) {
         manager.delete(id)

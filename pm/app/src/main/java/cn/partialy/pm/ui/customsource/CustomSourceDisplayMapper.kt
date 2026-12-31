@@ -123,6 +123,9 @@ internal object CustomSourceDisplayMapper {
         return SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(timestampMs))
     }
 
+    fun formatProbeSeconds(elapsedMs: Long): String =
+        String.format(Locale.ROOT, "%.3f", elapsedMs / 1000.0).trimEnd('0').trimEnd('.')
+
     fun formatError(error: Throwable): String = cn.partialy.pm.customsource.CustomSourceErrors.describe(error)
 
     private fun dp(context: Context, value: Float): Int =
