@@ -3,6 +3,7 @@ import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import { useFeedbackDialog } from "@/composables/useFeedbackDialog";
 import { useRedemptionDialog } from "@/composables/useRedemptionDialog";
 import { useQaStore } from "@/store/qa";
+import { useRuntimeConfigStore } from "@/store/runtimeConfig";
 import { useUserStore } from "@/store/user";
 import { useActionDialogs } from "./actionDialogs";
 import { pushDesktopRoute } from "./pageActionRouter";
@@ -26,9 +27,11 @@ export async function executeDialogAction(
   params: { dialog: string },
 ): Promise<void> {
   const dialogs = useActionDialogs();
+  const runtimeConfig = useRuntimeConfigStore();
   const user = useUserStore();
   switch (params.dialog) {
     case "feedback":
+      if (!runtimeConfig.guardModule("feedback")) return;
       useFeedbackDialog().openFeedbackDialog("bug");
       return;
     case "sleep_timer":
@@ -41,12 +44,15 @@ export async function executeDialogAction(
       dialogs.openTheme();
       return;
     case "listen_together":
+      if (!runtimeConfig.guardModule("listen_together")) return;
       dialogs.openListenTogether();
       return;
     case "redemption_history":
+      if (!runtimeConfig.guardModule("redemption")) return;
       useRedemptionDialog().openRedemptionHistory(user.isLogin);
       return;
     case "checkin_history":
+      if (!runtimeConfig.guardModule("checkin")) return;
       requireLoginThen(() => dialogs.openCheckinHistory());
       return;
     case "extra_quota_history":
@@ -60,6 +66,7 @@ export async function executeDialogAction(
       });
       return;
     case "ask_question":
+      if (!runtimeConfig.guardModule("qa_interaction")) return;
       requireLoginThen(() => {
         void pushDesktopRoute(router, { path: "/discover", query: { tab: "faq" } }).then(() => {
           useQaStore().openAskDrawer();

@@ -22,9 +22,13 @@ export type BootstrapBatchDownloadConfig = {
   vipLevelMax: Record<string, number>;
 };
 
-export type BootstrapUserPermissions = {
-  downloadEnabled: boolean;
-};
+import type {
+  BootstrapUserPermissions as RuntimeBootstrapUserPermissions,
+  BootstrapVipPrivileges,
+  PermissionModuleKey,
+} from "../../src/musicQuality/musicSourceRuntime";
+
+export type BootstrapUserPermissions = RuntimeBootstrapUserPermissions;
 
 export type BootstrapMusicQuality = {
   key: string;
@@ -86,8 +90,13 @@ export type BootstrapPlaybackSourceFallback = {
 };
 
 export type UserPermissionsRefreshData = {
+  policyRevision?: number;
+  playEnabled?: boolean;
   playbackQuality?: BootstrapPlaybackQuality;
+  playbackSourceFallback?: BootstrapPlaybackSourceFallback;
   downloadEnabled: boolean;
+  modules?: Partial<Record<PermissionModuleKey, boolean>>;
+  vipPrivileges?: BootstrapVipPrivileges;
   musicSources?: BootstrapMusicSources;
 };
 

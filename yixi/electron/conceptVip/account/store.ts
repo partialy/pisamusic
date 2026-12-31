@@ -115,6 +115,20 @@ export function removeAccount(userid: string, expectedRevision: string, scope: K
   writeAccounts(all.filter(a => a.userid !== userid),scope);
   return true;
 }
+/** 仅清理 KLAUTO (auto) 作用域本地加密凭据，严禁触碰 personal 作用域。 */
+export function clearAutoAccounts(): string[] {
+  let removedUids: string[] = [];
+  try {
+    removedUids = readAccounts("auto").map((a) => a.userid);
+  } catch {
+    removedUids = [];
+  }
+  const target = filePath("auto");
+  if (existsSync(target)) {
+    try { unlinkSync(target); } catch {}
+  }
+  return removedUids;
+}
 export function publicAccounts(scope: KlAccountScope = "auto") {
   return readAccounts(scope).map(({userid, nickname, dfid, autoCheckinEnabled}) => ({
     userid, nickname, hasDeviceBinding: Boolean(dfid), autoCheckinEnabled,

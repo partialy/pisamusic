@@ -1,4 +1,4 @@
-import { publicAccounts, readAccounts, removeAccount, updateAccount, commitAccount } from "./account/store";
+import { clearAutoAccounts, publicAccounts, readAccounts, removeAccount, updateAccount, commitAccount } from "./account/store";
 import { ConceptVipDirectClient, deviceFromGuid } from "./api/directClient";
 import { ConceptVipCheckinApi } from "./api/checkinApi";
 import { readVip } from "./api/response";
@@ -113,6 +113,16 @@ export const conceptVipService = {
     refreshStore.remove(userid);
     if (!removeAccount(userid, a.credentialRevision)) throw new Error("账号已变更");
     return publicAccounts();
+  },
+
+  purgeAutoAccounts() {
+    const removedUids = clearAutoAccounts();
+    const hStore = historyStore();
+    for (const uid of removedUids) {
+      try { hStore.deleteByUser(uid); } catch {}
+      try { refreshStore.remove(uid); } catch {}
+    }
+    return removedUids;
   },
 
   refreshStates(): Record<string, ConceptVipRefreshRecord> {

@@ -45,7 +45,7 @@
         </div>
 
         <div class="header-actions">
-          <n-button size="small" secondary @click="openRedemptionDialog()">兑换码</n-button>
+          <n-button size="small" secondary @click="handleOpenRedemption()">兑换码</n-button>
           <n-button
             size="small"
             secondary
@@ -159,7 +159,7 @@ import QaAskDrawer from "@/components/discover/QaAskDrawer.vue";
 import QaDetailDrawer from "@/components/discover/QaDetailDrawer.vue";
 import QaMyQuestionsDrawer from "@/components/discover/QaMyQuestionsDrawer.vue";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
-import { useDiscoverStore, useQaStore, useUserStore } from "@/store";
+import { useDiscoverStore, useQaStore, useRuntimeConfigStore, useUserStore } from "@/store";
 import type { CheckinStatus } from "@/types/discoverNative";
 import type { QaDiscoverTab } from "@/types/qa";
 import electronAPI from "@/utils/electron";
@@ -173,6 +173,7 @@ const router = useRouter();
 const { openRedemptionDialog } = useRedemptionDialog();
 const discoverStore = useDiscoverStore();
 const qaStore = useQaStore();
+const runtimeConfig = useRuntimeConfigStore();
 const userStore = useUserStore();
 const { openAccountLogin } = useAccountLoginDialog();
 
@@ -185,7 +186,12 @@ const activeTabIndex = computed(() => Math.max(0, TAB_ORDER.indexOf(qaStore.acti
 
 const enabledModules = computed(() =>
   [...discoverStore.layout.modules]
-    .filter((mod) => mod.enabled)
+    .filter((mod) => {
+      if (!mod.enabled) return false;
+      if (mod.id === "firefly_top3" && !runtimeConfig.hasModule("firefly")) return false;
+      if (mod.id === "listen_together" && !runtimeConfig.hasModule("listen_together")) return false;
+      return true;
+    })
     .sort((a, b) => a.sortOrder - b.sortOrder),
 );
 
@@ -250,7 +256,13 @@ function ensureFaqDataLoaded() {
   }
 }
 
+function handleOpenRedemption() {
+  if (!runtimeConfig.guardModule("redemption")) return;
+  openRedemptionDialog();
+}
+
 function selectTab(tab: QaDiscoverTab, options?: { syncUrl?: boolean }) {
+  if (tab === "checkin" && !runtimeConfig.guardModule("checkin")) return;
   if (scrollContainerRef.value) {
     qaStore.saveTabScroll(qaStore.activeTab, scrollContainerRef.value.scrollTop);
   }
@@ -309,6 +321,7 @@ function handleOpenMine() {
 }
 
 function handleOpenAsk() {
+  if (!runtimeConfig.guardModule("qa_interaction")) return;
   if (!userStore.isLogin) {
     openAccountLogin();
     return;

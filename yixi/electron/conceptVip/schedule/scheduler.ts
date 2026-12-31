@@ -1,11 +1,16 @@
 import { app, BrowserWindow, net, Notification, powerMonitor } from "electron";
 import { getAppDataPath } from "../../core/appPaths";
+import {
+  registerKlAutoRevokedHandler,
+  verifyKlAutoLivePermission,
+} from "../../system/systemClient";
 import { FileLogArchive, makeLogEvent, type ConceptVipLogEvent } from "../checkin/logStore";
 import type { ConceptVipCheckinOutcome } from "../checkin/runner";
 import { conceptVipService, type RefreshFlowResult } from "../service";
 import {
   computeNextPick,
   createAutoConfigStore,
+  defaultAutoSettings,
   type ConceptVipAutoSettings,
 } from "./autoConfig";
 import { businessDay } from "./policy";
@@ -192,6 +197,26 @@ export function cancelActiveConceptVipCheckin(): boolean {
   return true;
 }
 
+/** 仅当服务端明确返回 kl_auto === false 时调用：中止任务、清空 auto 作用域账号与调度配置。 */
+export function purgeConceptVipAutoState(): void {
+  activeController?.abort();
+  startupPending = false;
+  try {
+    autoConfigStore.save(defaultAutoSettings());
+  } catch {}
+  try {
+    logArchive.clearDay();
+  } catch {}
+  try {
+    conceptVipService.purgeAutoAccounts();
+  } catch {}
+  broadcast("concept-vip:logs-cleared", null);
+}
+
+registerKlAutoRevokedHandler(() => {
+  purgeConceptVipAutoState();
+});
+
 export async function runManualTokenRefresh(uid: string): Promise<RefreshFlowResult> {
   if (running) throw new Error("已有任务正在执行中，请稍候");
   const controller = new AbortController();
@@ -247,6 +272,10 @@ export async function runManualConceptVipCheckin(uids: string[]): Promise<Concep
 
 async function runScheduled(trigger: "startup" | "alarm"): Promise<boolean> {
   if (stopping || !net.isOnline()) return false;
+  const permStatus = await verifyKlAutoLivePermission();
+  if (permStatus !== "allowed") {
+    return permStatus === "denied";
+  }
   const label = trigger === "startup" ? "启动补领" : "定时领取";
   const settings = autoConfigStore.read();
   const checkinEnabled = trigger === "startup" ? settings.openToCheckin : settings.autoEnabled;

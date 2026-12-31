@@ -61,7 +61,7 @@
           </template>
         </SearchHistoryPopover>
       </div>
-      <n-tooltip trigger="hover" placement="bottom">
+      <n-tooltip v-if="runtimeConfig.hasModule('song_recognition')" trigger="hover" placement="bottom">
         <template #trigger>
           <n-button
             secondary
@@ -545,7 +545,7 @@ const dropDownOptions = computed<DropdownOption[]>(() => [
   },
 ]);
 
-const showImEntry = computed(() => isLogin.value && imStore.isEnabled);
+const showImEntry = computed(() => isLogin.value && imStore.isEnabled && runtimeConfig.hasModule("contact_author"));
 const showNotificationEntry = computed(() => isLogin.value && !isLocalMode.value);
 const imUnreadCount = computed(() => (showImEntry.value ? Math.max(0, imStore.totalUnreadCount) : 0));
 const notificationUnreadCount = computed(() =>

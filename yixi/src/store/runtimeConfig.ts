@@ -11,10 +11,13 @@ import {
   canShareOnlineSong,
   getKuwoRouteConfig,
   getMusicSourceTrialLabel,
+  PERMISSION_DENIED_MESSAGE,
   type BootstrapConfigLike,
   type BootstrapMusicSources,
   type BootstrapPlaybackSourceFallbackLike,
+  type BootstrapVipPrivileges,
   type MusicCapability,
+  type PermissionModuleKey,
 } from "@/musicQuality/musicSourceRuntime";
 
 type RuntimeEndpoints = {
@@ -36,7 +39,10 @@ export const useRuntimeConfigStore = defineStore("runtimeConfig", {
     error: "",
     endpoints: null as RuntimeEndpoints | null,
     batchDownloadPolicy: normalizeBatchDownloadPolicy(null) as BatchDownloadPolicy,
+    playEnabled: true,
     downloadEnabled: true,
+    permissionModules: {} as Partial<Record<PermissionModuleKey, boolean>>,
+    vipPrivileges: {} as BootstrapVipPrivileges,
     nonVipQualityCount: 1,
     lowestQualityRouteEnabled: false,
     wyRealIp: "116.25.146.177",
@@ -53,7 +59,12 @@ export const useRuntimeConfigStore = defineStore("runtimeConfig", {
         endpoints: state.msBaseUrl ? { msBaseUrl: state.msBaseUrl } : {},
         musicService: { enabledSources: state.musicServiceEnabledSources },
         musicSources: state.musicSources ?? undefined,
-        userPermissions: { downloadEnabled: state.downloadEnabled },
+        userPermissions: {
+          playEnabled: state.playEnabled,
+          downloadEnabled: state.downloadEnabled,
+          modules: state.permissionModules,
+          vipPrivileges: state.vipPrivileges,
+        },
         playbackQuality: {
           nonVipQualityCount: state.nonVipQualityCount,
           lowestQualityRouteEnabled: state.lowestQualityRouteEnabled,
@@ -88,12 +99,33 @@ export const useRuntimeConfigStore = defineStore("runtimeConfig", {
       return getKuwoRouteConfig(this.bootstrapSnapshot);
     },
 
+    hasModule(key: PermissionModuleKey): boolean {
+      const val = this.permissionModules[key];
+      return val !== false;
+    },
+
+    guardModule(key: PermissionModuleKey): boolean {
+      if (this.hasModule(key)) return true;
+      window.$message?.warning?.(PERMISSION_DENIED_MESSAGE);
+      return false;
+    },
+
     applyBootstrap(bootstrap: (BootstrapConfigLike & { batchDownload?: { standardMax?: number; vipLevelMax?: Record<string, number> } | null }) | null | undefined) {
       if (!bootstrap) return;
       if (bootstrap.batchDownload) {
         this.batchDownloadPolicy = normalizeBatchDownloadPolicy(bootstrap.batchDownload);
       }
+      this.playEnabled = bootstrap.userPermissions?.playEnabled !== false;
       this.downloadEnabled = bootstrap.userPermissions?.downloadEnabled !== false;
+      this.permissionModules = bootstrap.userPermissions?.modules
+        ? { ...bootstrap.userPermissions.modules }
+        : {};
+      this.vipPrivileges = bootstrap.userPermissions?.vipPrivileges
+        ? { ...bootstrap.userPermissions.vipPrivileges }
+        : {};
+      if (bootstrap.playbackSourceFallback !== undefined) {
+        this.playbackSourceFallback = bootstrap.playbackSourceFallback ?? null;
+      }
       const count = bootstrap.playbackQuality?.nonVipQualityCount;
       this.nonVipQualityCount = typeof count === 'number' && Number.isInteger(count) && count >= 1 && count <= 5 ? count : 1;
       this.lowestQualityRouteEnabled = bootstrap.playbackQuality?.lowestQualityRouteEnabled === true;

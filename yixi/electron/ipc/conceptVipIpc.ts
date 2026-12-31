@@ -1,4 +1,5 @@
 import { ipcMain } from "electron";
+import { assertKlAutoLivePermission } from "../system/systemClient";
 import { conceptVipService as service } from "../conceptVip/service";
 import { personalKlService, checkedKlScope, klImportChoices, transferKlAccount, getPersonalKlAccountProfile, clearPersonalKlAccount } from "../conceptVip/personalAccountService";
 const scoped = (scope: unknown = "auto") => checkedKlScope(scope) === "personal" ? personalKlService : service;
@@ -21,17 +22,24 @@ export function setupConceptVipIpc() {
   registered = true;
   ipcMain.handle("concept-vip:list", (_event, scope?: unknown) => scoped(scope).list());
   ipcMain.handle("concept-vip:import-choices", (_event, scope: unknown) => klImportChoices(checkedKlScope(scope)));
-  ipcMain.handle("concept-vip:import-account", (_event, scope: unknown, uid: string, from: string, to: string|null) => {
+  ipcMain.handle("concept-vip:import-account", async (_event, scope: unknown, uid: string, from: string, to: string|null) => {
     const target=checkedKlScope(scope);
-    if(target==="auto"&&getConceptVipRunState().running)throw Error("KLAUTO 正在运行，请结束后导入");
+    if(target==="auto"){
+      await assertKlAutoLivePermission();
+      if(getConceptVipRunState().running)throw Error("KLAUTO 正在运行，请结束后导入");
+    }
     return transferKlAccount(target,uid,from,to);
   });
-  ipcMain.handle("concept-vip:qr-start", (_event, uid?: string, scope?: unknown) => scoped(scope).startQr(uid));
+  ipcMain.handle("concept-vip:qr-start", async (_event, uid?: string, scope?: unknown) => {
+    if (checkedKlScope(scope) === "auto") await assertKlAutoLivePermission();
+    return scoped(scope).startQr(uid);
+  });
   ipcMain.handle("concept-vip:qr-poll", (_event, id: string, scope?: unknown) => scoped(scope).pollQr(id));
   ipcMain.handle("concept-vip:qr-cancel", (_event, id?: string, scope?: unknown) => scoped(scope).cancelQr(id));
-  ipcMain.handle("concept-vip:sms-send", (_event, mobile: string, uid?: string, scope?: unknown) =>
-    scoped(scope).sendSms(mobile, uid),
-  );
+  ipcMain.handle("concept-vip:sms-send", async (_event, mobile: string, uid?: string, scope?: unknown) => {
+    if (checkedKlScope(scope) === "auto") await assertKlAutoLivePermission();
+    return scoped(scope).sendSms(mobile, uid);
+  });
   ipcMain.handle("concept-vip:sms-verify", (_event, code: string, selectedUserid?: string, scope?: unknown) =>
     scoped(scope).verifySms(code, selectedUserid),
   );
@@ -51,7 +59,10 @@ export function setupConceptVipIpc() {
   ipcMain.handle("concept-vip:bind-device", (_event, uid: string) => service.bindDevice(uid));
 
   // 完整直连领取、实时日志、月历与自动调度
-  ipcMain.handle("concept-vip:run-checkin", (_event, uids: string[]) => runManualConceptVipCheckin(uids));
+  ipcMain.handle("concept-vip:run-checkin", async (_event, uids: string[]) => {
+    await assertKlAutoLivePermission();
+    return runManualConceptVipCheckin(uids);
+  });
   ipcMain.handle("concept-vip:cancel-checkin", () => cancelActiveConceptVipCheckin());
   ipcMain.handle("concept-vip:run-state", () => getConceptVipRunState());
   ipcMain.handle("concept-vip:today-records", () => service.todayRecords());
@@ -64,9 +75,10 @@ export function setupConceptVipIpc() {
     service.syncMonthRecords(uid, month),
   );
   ipcMain.handle("concept-vip:auto-settings-get", () => getAutoCheckinSettings());
-  ipcMain.handle("concept-vip:auto-settings-save", (_event, settings: unknown) =>
-    saveAutoCheckinSettings(settings),
-  );
+  ipcMain.handle("concept-vip:auto-settings-save", async (_event, settings: unknown) => {
+    await assertKlAutoLivePermission();
+    return saveAutoCheckinSettings(settings);
+  });
 
   // 本地 Token 续票状态与手动刷新
   ipcMain.handle("concept-vip:refresh-states", () => service.refreshStates());

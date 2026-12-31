@@ -140,10 +140,14 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { useRouter } from "vue-router";
 import KlImportModal from "./KlImportModal.vue";
 const importShow=ref(false);
 import { NAlert, NButton, NDropdown, NEmpty, NSpace, NTag } from "naive-ui";
 import AppConfirmDialog from "@/components/common/AppConfirmDialog.vue";
+import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
+import { useRuntimeConfigStore, useUserStore } from "@/store";
+import { PERMISSION_DENIED_MESSAGE } from "@/musicQuality/musicSourceRuntime";
 import electronAPI from "@/utils/electron";
 import type {
   ConceptVipAccountView,
@@ -159,6 +163,11 @@ import ConceptVipCalendarModal from "./ConceptVipCalendarModal.vue";
 import ConceptVipLoginModal from "./ConceptVipLoginModal.vue";
 
 defineOptions({ name: "ConceptVipView" });
+
+const router = useRouter();
+const userStore = useUserStore();
+const runtimeConfig = useRuntimeConfigStore();
+const { openAccountLogin } = useAccountLoginDialog();
 
 const accounts = ref<ConceptVipAccountView[]>([]);
 const todayRecords = ref<Record<string, ConceptVipDailyRecord>>({});
@@ -453,6 +462,21 @@ async function onLoginCompleted(payload: { hasDeviceBinding: boolean }) {
 }
 
 onMounted(async () => {
+  if (!userStore.isLogin) {
+    window.$message?.warning?.("请先登录后使用");
+    openAccountLogin();
+    void router.replace("/");
+    return;
+  }
+  const latestBootstrap = await electronAPI.refreshUserPermissions?.().catch(() => null);
+  if (latestBootstrap) {
+    runtimeConfig.applyBootstrap(latestBootstrap);
+  }
+  if (!runtimeConfig.hasModule("kl_auto")) {
+    window.$message?.warning?.(PERMISSION_DENIED_MESSAGE);
+    void router.replace("/");
+    return;
+  }
   await refresh();
   if (runState.value.running) {
     logExpanded.value = true;

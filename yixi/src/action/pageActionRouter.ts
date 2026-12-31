@@ -9,6 +9,7 @@ import { useCommonStore } from "@/store/commonStore";
 import { useEqualizerStore } from "@/store/equalizerStore";
 import { useImStore } from "@/store/im";
 import { useNotificationStore } from "@/store/notifications";
+import { useRuntimeConfigStore } from "@/store/runtimeConfig";
 import { useUserStore } from "@/store/user";
 import { useActionDialogs } from "./actionDialogs";
 import { ProtocolError } from "./protocol";
@@ -27,10 +28,12 @@ export async function executePageAction(
   params: { page: string; tab?: string },
 ): Promise<void> {
   const { page, tab } = params;
+  const runtimeConfig = useRuntimeConfigStore();
   const login = () => useAccountLoginDialog().openAccountLogin();
 
   switch (page) {
     case "redemption":
+      if (!runtimeConfig.guardModule("redemption")) return;
       useRedemptionDialog().openRedemptionDialog();
       return;
     case "player":
@@ -54,6 +57,7 @@ export async function executePageAction(
       }
       return;
     case "feedback":
+      if (!runtimeConfig.guardModule("feedback")) return;
       useFeedbackDialog().openFeedbackDialog("bug");
       return;
     case "feedback_history":
@@ -74,6 +78,7 @@ export async function executePageAction(
       return;
     case "home":
       if (tab === "cloud") {
+        if (!runtimeConfig.guardModule("cloud_music")) return;
         await pushDesktopRoute(router, "/cloud");
       } else if (tab === "playlist_square") {
         await pushDesktopRoute(router, "/playlist");
@@ -87,9 +92,11 @@ export async function executePageAction(
       await pushDesktopRoute(router, "/ranking");
       return;
     case "discover":
+      if (tab === "checkin" && !runtimeConfig.guardModule("checkin")) return;
       await pushDesktopRoute(router, tab ? { path: "/discover", query: { tab } } : "/discover");
       return;
     case "checkin":
+      if (!runtimeConfig.guardModule("checkin")) return;
       await pushDesktopRoute(router, { path: "/discover", query: { tab: "checkin" } });
       return;
     case "faq":
@@ -141,9 +148,16 @@ export async function executePageAction(
       await pushDesktopRoute(router, "/discover/listening");
       return;
     case "concept_vip":
+      if (!useUserStore().isLogin) {
+        window.$message?.warning?.("请先登录后使用");
+        login();
+        return;
+      }
+      if (!runtimeConfig.guardModule("kl_auto")) return;
       await pushDesktopRoute(router, "/concept-vip");
       return;
     case "cloud_music":
+      if (!runtimeConfig.guardModule("cloud_music")) return;
       await pushDesktopRoute(router, "/cloud");
       return;
     case "playlist_square":
@@ -163,12 +177,14 @@ export async function executePageAction(
       await pushDesktopRoute(router, "/wy");
       return;
     case "cloud_music_submission":
+      if (!runtimeConfig.guardModule("cloud_music")) return;
       await pushDesktopRoute(router, {
         path: "/cloud/submit",
         query: { tab: tab === "history" ? "history" : "submit" },
       });
       return;
     case "credential_contribution":
+      if (!runtimeConfig.guardModule("firefly")) return;
       await pushDesktopRoute(
         router,
         tab ? { path: "/credential-contribution", query: { tab } } : "/credential-contribution",
@@ -210,6 +226,7 @@ export async function executePageAction(
       }
       return;
     case "contact_author":
+      if (!runtimeConfig.guardModule("contact_author")) return;
       if (useUserStore().isLogin) {
         void useImStore().openImModal();
       } else {
@@ -220,6 +237,7 @@ export async function executePageAction(
       useActionDialogs().openLanLink();
       return;
     case "custom_source":
+      if (!runtimeConfig.guardModule("custom_source")) return;
       useSettingsDialog().openSettingsDialog({ group: "lab", anchor: "custom-source" });
       return;
     case "about":

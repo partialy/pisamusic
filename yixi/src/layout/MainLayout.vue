@@ -86,7 +86,7 @@ import "@/css/pageTransitions.css";
 import { useCookieAccountStatus } from "@/composables/useCookieAccountStatus";
 import { useStartupBrandTransition } from "@/composables/useStartupBrandTransition";
 import { useStartupPopupGate } from "@/composables/useStartupPopupGate";
-import { useSidebarMenuStore } from "@/store";
+import { useRuntimeConfigStore, useSidebarMenuStore } from "@/store";
 import { useThemeStore } from "@/store/theme";
 import { getPageTransitionMeta } from "@/theme/pageTransitionOptions";
 import electronAPI from "@/utils/electron";
@@ -96,6 +96,7 @@ const router = useRouter();
 const route = useRoute();
 const actionDialogs = useActionDialogs();
 const themeStore = useThemeStore();
+const runtimeConfig = useRuntimeConfigStore();
 const sidebarMenuStore = useSidebarMenuStore();
 const { triggerStartupPopupHotRefresh } = useStartupPopupGate();
 const pageTransitionName = computed(
@@ -230,7 +231,7 @@ const menuOptions = computed<MenuOption[]>(() => {
     { label: "FM电台", key: "fm", icon: renderMenuIcon(Radio) },
     { label: "歌单", key: "playlist", icon: renderMenuIcon(ListMusic) },
     { label: "收藏", key: "favorite", icon: renderMenuIcon(Heart) },
-    { label: "云盘", key: "cloud", icon: renderMenuIcon(Cloud) },
+    ...(runtimeConfig.hasModule("cloud_music") ? [{ label: "云盘", key: "cloud", icon: renderMenuIcon(Cloud) }] : []),
     { label: "我的", key: "mine", icon: renderMenuIcon(UserRound) },
     ...cookieAccountMenuOptions.value,
   ];
@@ -240,7 +241,7 @@ const menuOptions = computed<MenuOption[]>(() => {
   }
 
   items.push({ label: "发现", key: "discover", icon: renderMenuIcon(Compass) });
-  if (sidebarMenuStore.showBuiltinEntry("kl_auto")) {
+  if (runtimeConfig.hasModule("kl_auto") && sidebarMenuStore.showBuiltinEntry("kl_auto")) {
     const builtin = sidebarMenuStore.builtinItem("kl_auto");
     items.push({
       label: sidebarBuiltinLabel(builtin, "KLAUTO"),
@@ -249,7 +250,7 @@ const menuOptions = computed<MenuOption[]>(() => {
     });
   }
 
-  if (sidebarMenuStore.showFireflyEntry) {
+  if (runtimeConfig.hasModule("firefly") && sidebarMenuStore.showFireflyEntry) {
     const builtin = sidebarMenuStore.fireflyBuiltinItem;
     const label = builtin?.name?.trim() || "萤火计划";
     items.push({

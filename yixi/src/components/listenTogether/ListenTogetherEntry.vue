@@ -1,6 +1,6 @@
 <template>
   <button
-    v-if="!headless"
+    v-if="!headless && runtimeConfig.hasModule('listen_together')"
     type="button"
     class="listen-entry"
     :class="{ active: listenTogether.enabled, overlay: variant === 'overlay', disabled: serviceUnavailable }"
@@ -41,7 +41,7 @@ import AppModal from "@/components/common/AppModal.vue";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { NAvatar } from "naive-ui";
 import { Headphones } from "lucide-vue-next";
-import { useListenTogetherStore, useUserStore } from "@/store";
+import { useListenTogetherStore, useRuntimeConfigStore, useUserStore } from "@/store";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import {
   decideListenTogetherInvite,
@@ -64,6 +64,7 @@ const props = withDefaults(defineProps<{
 });
 
 const listenTogether = useListenTogetherStore();
+const runtimeConfig = useRuntimeConfigStore();
 const userStore = useUserStore();
 const { openAccountLogin } = useAccountLoginDialog();
 const actionDialogs = useActionDialogs();
@@ -101,6 +102,7 @@ const entryTitle = computed(() => {
 });
 
 function handleEntryClick(): void {
+  if (!runtimeConfig.guardModule("listen_together")) return;
   if (serviceUnavailable.value) {
     window.$message?.warning?.("在线服务不可用，一起听暂不可用");
     return;
@@ -113,6 +115,7 @@ function handleEntered(): void {
 }
 
 function receiveInvite(invite: ListenTogetherInvite): void {
+  if (!runtimeConfig.guardModule("listen_together")) return;
   inviteSequence += 1;
   pendingInvite.value = invite;
   inviteRoomId.value = invite.roomId;

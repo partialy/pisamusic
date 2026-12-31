@@ -72,7 +72,11 @@ import type {
 } from "./types";
 import type { DirectMessageUnreadPage } from "../../src/types/directMessage";
 import { createEmptySidebarMenuConfig, type PublicSidebarMenuConfig } from "../../src/types/sidebarMenu";
-import { sanitizeBootstrapForRenderer } from "../../src/musicQuality/musicSourceRuntime";
+import {
+  PERMISSION_DENIED_MESSAGE,
+  sanitizeBootstrapForRenderer,
+  type PermissionModuleKey,
+} from "../../src/musicQuality/musicSourceRuntime";
 import { protectBootstrapForCache, restoreBootstrapFromCache, type CachedBootstrapConfig } from "./bootstrapGatewayCache";
 import {
   registerTrustedH5OriginsFromAnnouncements,
@@ -182,8 +186,102 @@ export function getCachedBootstrapSync(): BootstrapConfig | null {
   return readBootstrapCacheFromDb();
 }
 
+let klAutoRevokedHandler: (() => void) | null = null;
+
+export function registerKlAutoRevokedHandler(handler: () => void): void {
+  klAutoRevokedHandler = handler;
+}
+
+function maybePurgeKlAutoIfDenied(
+  loggedIn: boolean,
+  modules: Partial<Record<PermissionModuleKey, boolean>> | undefined,
+): void {
+  if (loggedIn && modules && modules.kl_auto === false) {
+    try {
+      klAutoRevokedHandler?.();
+    } catch {
+      // 忽略清理异常，不阻断主流程
+    }
+  }
+}
+
 export function isDownloadPermissionEnabled(): boolean {
   return readBootstrapCacheFromDb()?.userPermissions?.downloadEnabled !== false;
+}
+
+export function isPlayPermissionEnabled(): boolean {
+  return readBootstrapCacheFromDb()?.userPermissions?.playEnabled !== false;
+}
+
+export function isModulePermissionEnabled(key: PermissionModuleKey): boolean {
+  const modules = readBootstrapCacheFromDb()?.userPermissions?.modules;
+  if (!modules || typeof modules[key] !== "boolean") return true;
+  return modules[key] === true;
+}
+
+export async function verifyKlAutoLivePermission(): Promise<"allowed" | "unauthenticated" | "denied" | "unknown"> {
+  const session = getAccountSession();
+  if (!session.loggedIn || !session.token) {
+    return "unauthenticated";
+  }
+  if (startupServiceState.localMode) {
+    return "unknown";
+  }
+  try {
+    const response = await requestSystem<UserPermissionsRefreshData>("/api/config/user-permissions", {
+      method: "GET",
+      token: session.token,
+      recordFailure: false,
+    });
+    const data = unwrapResponse(response);
+    const current = readBootstrapCacheFromDb();
+    if (current) {
+      const next: BootstrapConfig = {
+        ...current,
+        userPermissions: {
+          policyRevision: data.policyRevision,
+          playEnabled: data.playEnabled !== false,
+          downloadEnabled: data.downloadEnabled !== false,
+          ...(data.modules ? { modules: data.modules } : {}),
+          ...(data.vipPrivileges ? { vipPrivileges: data.vipPrivileges } : {}),
+        },
+        ...(data.musicSources
+          ? {
+              musicSources: {
+                ...data.musicSources,
+                apiRouteMode: current.musicSources?.apiRouteMode,
+                apiRouteRevision: current.musicSources?.apiRouteRevision,
+              },
+            }
+          : {}),
+        ...(data.playbackQuality ? { playbackQuality: data.playbackQuality } : {}),
+        ...(data.playbackSourceFallback ? { playbackSourceFallback: data.playbackSourceFallback } : {}),
+      };
+      persistBootstrapCache(next);
+      if (startupSnapshot) startupSnapshot.bootstrap = next;
+      notifyRuntimeConfigChanged();
+    }
+    if (data.modules && data.modules.kl_auto === false) {
+      maybePurgeKlAutoIfDenied(true, data.modules);
+      return "denied";
+    }
+    return "allowed";
+  } catch {
+    return "unknown";
+  }
+}
+
+export async function assertKlAutoLivePermission(): Promise<void> {
+  const status = await verifyKlAutoLivePermission();
+  if (status === "unauthenticated") {
+    throw new Error("请先登录后使用");
+  }
+  if (status === "denied") {
+    throw new Error(PERMISSION_DENIED_MESSAGE);
+  }
+  if (status === "unknown") {
+    throw new Error("无法校验权限，请检查网络后重试");
+  }
 }
 
 export async function refreshUserPermissions(): Promise<RendererBootstrapConfig | null> {
@@ -213,18 +311,26 @@ export async function refreshUserPermissions(): Promise<RendererBootstrapConfig 
       if (!current) return null;
       const next: BootstrapConfig = {
         ...current,
-        userPermissions: { downloadEnabled: data.downloadEnabled !== false },
+        userPermissions: {
+          policyRevision: data.policyRevision,
+          playEnabled: data.playEnabled !== false,
+          downloadEnabled: data.downloadEnabled !== false,
+          ...(data.modules ? { modules: data.modules } : {}),
+          ...(data.vipPrivileges ? { vipPrivileges: data.vipPrivileges } : {}),
+        },
         ...(data.musicSources ? { musicSources: {
           ...data.musicSources,
           apiRouteMode: current.musicSources?.apiRouteMode,
           apiRouteRevision: current.musicSources?.apiRouteRevision,
         } } : {}),
         ...(data.playbackQuality ? { playbackQuality: data.playbackQuality } : {}),
+        ...(data.playbackSourceFallback ? { playbackSourceFallback: data.playbackSourceFallback } : {}),
       };
       persistBootstrapCache(next);
       if (startupSnapshot) {
         startupSnapshot.bootstrap = next;
       }
+      maybePurgeKlAutoIfDenied(Boolean(session.loggedIn && session.token), data.modules);
       notifyRuntimeConfigChanged();
       return sanitizeBootstrapForRenderer(next);
     } catch (error) {

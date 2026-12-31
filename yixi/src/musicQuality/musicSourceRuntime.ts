@@ -44,8 +44,37 @@ export type MusicCapability =
   | "playlistCategory"
   | "accountLogin";
 
+export type PermissionModuleKey =
+  | "cloud_music"
+  | "song_recognition"
+  | "firefly"
+  | "kl_auto"
+  | "contact_author"
+  | "custom_source"
+  | "listen_together"
+  | "checkin"
+  | "redemption"
+  | "feedback"
+  | "qa_interaction"
+  | "music_share"
+  | "cloud_sync";
+
+export const PERMISSION_DENIED_MESSAGE = "该功能暂未开放";
+
+export type BootstrapVipPrivileges = {
+  unrestrictedPlaybackQuality?: boolean;
+  bypassPlaybackFallback?: boolean;
+  bypassDownloadFallback?: boolean;
+  bypassDailyHardLimit?: boolean;
+  bypassDeviceQuota?: boolean;
+};
+
 export type BootstrapUserPermissions = {
+  policyRevision?: number;
+  playEnabled?: boolean;
   downloadEnabled: boolean;
+  modules?: Partial<Record<PermissionModuleKey, boolean>>;
+  vipPrivileges?: BootstrapVipPrivileges;
 };
 
 export type BootstrapMusicQuality = {
@@ -294,6 +323,9 @@ export function canMusicSource(
   if (!isAllSongSource(source)) return false;
   if (source === "local") {
     return LOCAL_CAPABILITIES.has(capability);
+  }
+  if (capability === "play" && bootstrap?.userPermissions?.playEnabled === false) {
+    return false;
   }
   if (capability === "download" && bootstrap?.userPermissions?.downloadEnabled === false) {
     return false;

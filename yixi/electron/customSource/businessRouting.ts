@@ -1,6 +1,13 @@
 import {createHash} from "node:crypto";
 import {identityRevision} from "../account/accountIdentity";
-import {getCachedBootstrapSync,getStartupServiceState,isDownloadPermissionEnabled,SystemPayloadError} from "../system/systemClient";
+import {
+  getCachedBootstrapSync,
+  getStartupServiceState,
+  isDownloadPermissionEnabled,
+  isModulePermissionEnabled,
+  isPlayPermissionEnabled,
+  SystemPayloadError,
+} from "../system/systemClient";
 import {canMusicSource} from "../../src/musicQuality/musicSourceRuntime";
 import {isQualitySource,isQualityKeyAllowed} from "../../src/musicQuality/musicQualityPolicy";
 import {getCurrentQualityAccessLevel} from "../music/qualityAccess";
@@ -26,6 +33,7 @@ export function qualityForKey(key?:string):LxQuality|undefined{
 }
 const trackId=(track:BusinessTrack)=>String(track.urlParam||track.id||"");
 export function customMode(track:BusinessTrack,purpose:ResourcePurpose):ProviderMode{
+ if(!isModulePermissionEnabled("custom_source"))return "builtin";
  const state=getCustomSourceService()?.manager.snapshot();
  if(!state?.enabled||!toLxPlatform(track.source)||/^pc:/.test(trackId(track)))return "builtin";
  return modeFor(state,purpose);
@@ -48,7 +56,9 @@ export async function resolveLocalResource(track:BusinessTrack,purpose:ResourceP
  const allowed=()=>{
   const bootstrap=getCachedBootstrapSync();
   return revision===identityRevision()&&track.availableForPlayback!==false&&!!bootstrap&&
+   isModulePermissionEnabled("custom_source")&&
    canMusicSource(track.source,purpose,bootstrap,!!getStartupServiceState().localMode)&&
+   (purpose!=="play"||isPlayPermissionEnabled())&&
    (purpose!=="download"||isDownloadPermissionEnabled())&&isQualitySource(track.source)&&
    isQualityKeyAllowed(track.source,track.qualityKey,getCurrentQualityAccessLevel(),bootstrap,purpose==="download");
  };

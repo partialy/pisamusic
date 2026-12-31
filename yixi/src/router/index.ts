@@ -3,6 +3,9 @@ import MainLayout from "../layout/MainLayout.vue";
 import { consumeLegacyRedemptionRoute } from "./redemptionRoute";
 import { consumeLegacySettingsRoute } from "./settingsRoute";
 import { openLegacyMediaDetail } from "@/share/mediaDetailRoute";
+import { useRuntimeConfigStore } from "@/store/runtimeConfig";
+import { useUserStore } from "@/store/user";
+import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 
 const routes: Array<RouteRecordRaw> = [
   {
@@ -248,6 +251,29 @@ router.beforeEach((to, from, next) => {
     openLegacyMediaDetail(to.query);
     next({ path: from.path && from.path !== "/media/detail" ? from.path : "/", query: from.path === "/media/detail" ? {} : from.query, replace: true });
     return;
+  }
+  const runtimeConfig = useRuntimeConfigStore();
+  if (to.path === "/cloud" || to.path.startsWith("/cloud/")) {
+    if (!runtimeConfig.guardModule("cloud_music")) {
+      next(false);
+      return;
+    }
+  } else if (to.path === "/credential-contribution") {
+    if (!runtimeConfig.guardModule("firefly")) {
+      next(false);
+      return;
+    }
+  } else if (to.path === "/concept-vip") {
+    if (!useUserStore().isLogin) {
+      window.$message?.warning?.("请先登录后使用");
+      useAccountLoginDialog().openAccountLogin();
+      next(false);
+      return;
+    }
+    if (!runtimeConfig.guardModule("kl_auto")) {
+      next(false);
+      return;
+    }
   }
   if (to.meta.title) {
     document.title = `${to.meta.title}`;

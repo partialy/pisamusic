@@ -1,6 +1,6 @@
 <template>
   <div class="settings-stack advance-setting">
-    <CustomSourceSettings data-setting-id="custom-source" />
+    <CustomSourceSettings v-if="runtimeConfig.hasModule('custom_source')" data-setting-id="custom-source" />
     <ClientLogSection data-setting-id="logs" />
     <SettingSection data-setting-id="analysis-slot" title="音频分析实验室" description="查看当前歌曲实时波形、频谱、节拍与采样质量。">
       <template #actions><n-button secondary @click="openAudioAnalysisLab">打开实验室</n-button></template>
@@ -56,7 +56,8 @@ import CustomSourceSettings from "@/components/customSource/CustomSourceSettings
 
 const router = useRouter();
 const { closeSettingsDialog } = useSettingsDialog();
-const { isDev } = storeToRefs(useRuntimeConfigStore());
+const runtimeConfig = useRuntimeConfigStore();
+const { isDev } = storeToRefs(runtimeConfig);
 
 function openAudioAnalysisLab() {
   closeSettingsDialog();
