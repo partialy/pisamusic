@@ -1,6 +1,8 @@
 package cn.partialy.pm.customsource
 
 import cn.partialy.pm.customsource.model.CustomSourceLimits
+import cn.partialy.pm.customsource.model.CustomSourcePlatformProbe
+import cn.partialy.pm.customsource.model.CustomSourceProbeAttempt
 import cn.partialy.pm.customsource.model.CustomSourceRecord
 import cn.partialy.pm.customsource.runtime.IsolatedRuntimeClient
 import cn.partialy.pm.customsource.runtime.LxRuntimeRequest
@@ -18,9 +20,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import kotlin.time.TimeSource
-
-data class CustomSourceProbeAttempt(val elapsedMs: Long, val failure: String?)
-data class CustomSourcePlatformProbe(val source: String, val attempts: List<CustomSourceProbeAttempt>)
 
 /** 仅验证脚本能否返回合规格式的链接。探测请求不参与正式取链路由及熔断统计。 */
 class CustomSourceProbe @Inject constructor(

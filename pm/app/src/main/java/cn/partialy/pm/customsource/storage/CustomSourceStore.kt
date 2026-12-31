@@ -74,6 +74,48 @@ class CustomSourceStore(private val root: File) {
     }
     @Synchronized fun readCode(id: String): String = row(id).let { readVersion(it.id, it.sha256) }
     @Synchronized fun readPreviousCode(id: String): String = row(id).let { readVersion(it.id, it.previousSha256 ?: error("NO_PREVIOUS_VERSION")) }
+
+    private fun testResultFile(id: String, sha: String) = AtomicFile(File(root, "scripts/$id/$sha.probe.json"))
+
+    @Synchronized fun readTestResult(id: String, sha: String): CustomSourceTestSummary? {
+        val record = state.scripts.firstOrNull { it.id == id && it.sha256 == sha } ?: return null
+        return try {
+            testResultFile(record.id, record.sha256).openRead().bufferedReader(Charsets.UTF_8).use { reader ->
+                gson.fromJson(reader, CustomSourceTestSummary::class.java)?.takeIf { result ->
+                    val sources = record.capabilities.map { it.source }.toSet()
+                    if (result.error != null) {
+                        result.error.isNotBlank() && result.platforms.isEmpty()
+                    } else {
+                        result.platforms.size == sources.size && result.platforms.map { it.source }.toSet() == sources &&
+                            result.platforms.all { platform ->
+                                platform.attempts.size in 1..2 && platform.attempts.all { it.elapsedMs >= 0L }
+                            }
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    @Synchronized fun writeTestResult(id: String, sha: String, result: CustomSourceTestSummary) {
+        val record = state.scripts.firstOrNull { it.id == id && it.sha256 == sha } ?: return
+        val file = testResultFile(record.id, record.sha256)
+        val output = file.startWrite()
+        try {
+            output.write(gson.toJson(result).toByteArray(Charsets.UTF_8))
+            file.finishWrite(output)
+        } catch (error: Throwable) {
+            file.failWrite(output)
+            throw error
+        }
+    }
+
+    private fun deleteVersion(id: String, sha: String) {
+        File(root, "scripts/$id/$sha.js").delete()
+        testResultFile(id, sha).delete()
+    }
+
     @Synchronized fun updateValidated(id: String, script: String, caps: List<SourceCapability>, expectedRevision: Long, importUrl: String? = null): CustomSourceRecord {
         require(state.revision == expectedRevision) { "IMPORT_STALE" }
         require(script.toByteArray(Charsets.UTF_8).size <= CustomSourceLimits.MAX_SCRIPT_BYTES) { "SCRIPT_TOO_LARGE" }
@@ -89,12 +131,12 @@ class CustomSourceStore(private val root: File) {
         try { out.write(script.toByteArray(Charsets.UTF_8)); atomic.finishWrite(out) }
         catch (e: Throwable) { atomic.failWrite(out); throw e }
         commit(state.copy(scripts = state.scripts.map { if(it.id == id) updated else it }))
-        old.previousSha256?.takeIf { it != sha && it.matches(Regex("[a-f0-9]{64}")) }?.let { File(root, "scripts/$id/$it.js").delete() }
+        old.previousSha256?.takeIf { it != sha && it.matches(Regex("[a-f0-9]{64}")) }?.let { deleteVersion(id, it) }
         return snapshot().scripts.first { it.id == id }
     }
     @Synchronized fun remove(id: String) {
         val old = row(id)
         commit(state.copy(scripts = state.scripts.filterNot { it.id == id }.mapIndexed { index, row -> row.copy(priority = index) }))
-        listOfNotNull(old.sha256, old.previousSha256).filter { it.matches(Regex("[a-f0-9]{64}")) }.forEach { File(root, "scripts/$id/$it.js").delete() }
+        listOfNotNull(old.sha256, old.previousSha256).filter { it.matches(Regex("[a-f0-9]{64}")) }.forEach { deleteVersion(id, it) }
     }
 }

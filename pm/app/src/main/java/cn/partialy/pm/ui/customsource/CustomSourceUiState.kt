@@ -1,9 +1,9 @@
 package cn.partialy.pm.ui.customsource
 
 import cn.partialy.pm.customsource.ScriptImportPreview
-import cn.partialy.pm.customsource.CustomSourcePlatformProbe
 import cn.partialy.pm.customsource.model.CustomSourceRecord
 import cn.partialy.pm.customsource.model.CustomSourceRegistry
+import cn.partialy.pm.customsource.model.CustomSourceTestSummary
 
 enum class CustomSourcePreviewIntent {
     IMPORT_FILE,
@@ -20,11 +20,6 @@ data class CustomSourcePreviewState(
     val targetId: String? = null,
     val targetName: String? = null,
     val sourceUrl: String? = null,
-)
-
-data class CustomSourceTestSummary(
-    val platforms: List<CustomSourcePlatformProbe> = emptyList(),
-    val error: String? = null,
 )
 
 data class CustomSourceTestState(

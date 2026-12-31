@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import cn.partialy.pm.R
 import cn.partialy.pm.customsource.model.CustomSourceRecord
+import cn.partialy.pm.customsource.model.CustomSourceTestSummary
 import cn.partialy.pm.databinding.SheetCustomSourceDetailBinding
 import cn.partialy.pm.ui.dialog.PmBottomSheet
 import cn.partialy.pm.ui.message.PmMessage

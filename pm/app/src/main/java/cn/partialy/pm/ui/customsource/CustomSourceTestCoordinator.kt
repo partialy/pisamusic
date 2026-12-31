@@ -7,12 +7,15 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import cn.partialy.pm.R
+import cn.partialy.pm.customsource.CustomSourceManager
 import cn.partialy.pm.customsource.CustomSourceProbe
 import cn.partialy.pm.customsource.model.CustomSourceRecord
+import cn.partialy.pm.customsource.model.CustomSourceTestSummary
 import cn.partialy.pm.customsource.storage.CustomSourceStore
 import cn.partialy.pm.ui.banner.BannerSpec
 import cn.partialy.pm.ui.banner.PmNotificationBanner
@@ -25,6 +28,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -38,11 +44,32 @@ class CustomSourceTestCoordinator @Inject constructor(
     @ApplicationContext private val context: Context,
     private val probe: CustomSourceProbe,
     private val store: CustomSourceStore,
+    manager: CustomSourceManager,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val testLock = Mutex()
     private val _tests = MutableStateFlow<Map<String, CustomSourceTestState>>(emptyMap())
     internal val tests = _tests.asStateFlow()
+
+    init {
+        scope.launch {
+            manager.registry.map { registry -> registry.scripts.associate { it.id to it.sha256 } }
+                .distinctUntilChanged()
+                .collectLatest { versions ->
+                    val saved = withContext(Dispatchers.IO) {
+                        buildMap {
+                            versions.forEach { (id, sha) ->
+                                store.readTestResult(id, sha)?.let { summary ->
+                                    put(id, CustomSourceTestState(sha, running = false, summary = summary))
+                                }
+                            }
+                        }
+                    }
+                    if (manager.registry.value.scripts.associate { it.id to it.sha256 } != versions) return@collectLatest
+                    _tests.update { current -> saved + current.filter { (id, test) -> versions[id] == test.sha256 } }
+                }
+        }
+    }
 
     fun start(record: CustomSourceRecord, announce: Boolean = true) {
         scope.launch {
@@ -63,12 +90,20 @@ class CustomSourceTestCoordinator @Inject constructor(
                     CustomSourceTestSummary(error = CustomSourceDisplayMapper.formatError(error).lineSequence().first())
                 }
                 if (_tests.value[record.id]?.sha256 != record.sha256) return@withLock
+                val saveError = withContext(Dispatchers.IO) {
+                    runCatching { store.writeTestResult(record.id, record.sha256, summary) }.exceptionOrNull()
+                }
+                if (_tests.value[record.id]?.sha256 != record.sha256) return@withLock
                 if (store.snapshot().scripts.none { it.id == record.id && it.sha256 == record.sha256 }) {
                     _tests.update { it - record.id }
                     return@withLock
                 }
                 _tests.update {
                     it + (record.id to CustomSourceTestState(record.sha256, running = false, summary = summary))
+                }
+                if (saveError != null) {
+                    Log.w("CustomSourceTest", "检测结果保存失败", saveError)
+                    PmMessage.warning(R.string.custom_source_test_save_failed)
                 }
                 notifyCompletion(record, summary)
             }
