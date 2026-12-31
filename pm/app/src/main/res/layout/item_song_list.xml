@@ -103,8 +103,19 @@
                 android:layout_marginStart="3dp"
                 android:visibility="gone"
                 app:layout_constraintBottom_toBottomOf="@id/singerTextView"
-                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintEnd_toStartOf="@id/songLinkedSourceTagTextView"
                 app:layout_constraintStart_toEndOf="@id/singerTextView"
+                app:layout_constraintTop_toTopOf="@id/singerTextView" />
+
+            <TextView
+                android:id="@+id/songLinkedSourceTagTextView"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="3dp"
+                android:visibility="gone"
+                app:layout_constraintBottom_toBottomOf="@id/singerTextView"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toEndOf="@id/songSourceTagTextView"
                 app:layout_constraintTop_toTopOf="@id/singerTextView" />
         </androidx.constraintlayout.widget.ConstraintLayout>
 

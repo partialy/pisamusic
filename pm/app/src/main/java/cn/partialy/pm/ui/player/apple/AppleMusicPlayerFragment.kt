@@ -767,6 +767,7 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
             binding.lyricsArtistText?.isClickable = canOpenArtist
 
             if (song == null) {
+                observeLinkedLocalSourceForPlayer(null)
                 SongSourceTagBinder.hide(binding.songSourceTagTextView)
                 binding.lyricsSongSourceTagTextView?.let(SongSourceTagBinder::hide)
                 bindSourceSwitchTag(false)
@@ -774,6 +775,12 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
                 SongSourceTagBinder.bind(binding.songSourceTagTextView, song.type, SongSourceTagBinder.Surface.ON_DARK)
                 binding.lyricsSongSourceTagTextView?.let {
                     SongSourceTagBinder.bind(it, song.type, SongSourceTagBinder.Surface.ON_DARK)
+                }
+                if (song.type == SongType.LOCAL) {
+                    observeLinkedLocalSourceForPlayer(song)
+                } else {
+                    observeLinkedLocalSourceForPlayer(null)
+                    bindSourceSwitchTag(lastSourceSwitched)
                 }
             }
         }
@@ -798,7 +805,44 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
         updateQualityBadge(song)
     }
 
+    private var linkedLocalSourceJob: Job? = null
+    private var lastSourceSwitched: Boolean = false
+
+    private fun observeLinkedLocalSourceForPlayer(song: SongInfo?) {
+        linkedLocalSourceJob?.cancel()
+        linkedLocalSourceJob = null
+        if (song == null || song.type != SongType.LOCAL) return
+        val offlineIndex = cn.partialy.pm.localmedia.OfflineSongIndex.from(requireContext())
+        bindLinkedLocalSourceTag(offlineIndex.linkedSource(song))
+        linkedLocalSourceJob = viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                offlineIndex.observeLinkedSource(song).collect { linked ->
+                    if (host.hostMusicController.currentSong.value?.let { it.type == SongType.LOCAL && it.id == song.id } == true) {
+                        bindLinkedLocalSourceTag(linked)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun bindLinkedLocalSourceTag(linked: SongType?) {
+        val coverTag = binding.songSourceSwitchTagTextView
+        val lyricsTag = binding.lyricsSongSourceSwitchTagTextView
+        coverTag.setOnClickListener(null)
+        coverTag.isClickable = false
+        lyricsTag?.setOnClickListener(null)
+        lyricsTag?.isClickable = false
+        if (linked != null && linked != SongType.LOCAL) {
+            SongSourceTagBinder.bind(coverTag, linked, SongSourceTagBinder.Surface.ON_DARK, suppressTrialLabel = true)
+            lyricsTag?.let { SongSourceTagBinder.bind(it, linked, SongSourceTagBinder.Surface.ON_DARK, suppressTrialLabel = true) }
+        } else {
+            SongSourceTagBinder.hide(coverTag)
+            lyricsTag?.let(SongSourceTagBinder::hide)
+        }
+    }
+
     private fun bindSourceSwitchTag(switched: Boolean) {
+        lastSourceSwitched = switched
         val coverTag = binding.songSourceSwitchTagTextView
         val lyricsTag = binding.lyricsSongSourceSwitchTagTextView
         if (switched) {
@@ -809,6 +853,11 @@ internal class AppleMusicPlayerFragment : Fragment(), PlayerPageHostFragment {
                 it.setOnClickListener { showSourceSwitchSheet() }
             }
         } else {
+            val current = host.hostMusicController.currentSong.value
+            if (current != null && current.type == SongType.LOCAL) {
+                bindLinkedLocalSourceTag(cn.partialy.pm.localmedia.OfflineSongIndex.from(requireContext()).linkedSource(current))
+                return
+            }
             SongSourceTagBinder.hide(coverTag)
             coverTag.setOnClickListener(null)
             coverTag.isClickable = false

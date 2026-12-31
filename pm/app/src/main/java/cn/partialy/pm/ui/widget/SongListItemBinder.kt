@@ -38,6 +38,7 @@ data class SongListItemOptions(
     val showKuwoMusicServiceLabel: Boolean = false,
     val localPresentation: Boolean = false,
     val localBadges: LocalTrackBadges? = null,
+    val linkedLocalSource: SongType? = null,
     val bindCover: Boolean = true,
 )
 
@@ -71,14 +72,23 @@ class SongListItemBinder(private val binding: ItemSongListBinding) {
     private val offlineSongs by lazy { OfflineSongIndex.from(binding.root.context) }
     private var downloadedSong: SongInfo? = null
     private var downloadBadgeJob: Job? = null
+    private var observedLocalSong: SongInfo? = null
+    private var observedLocalPlayable: Boolean = true
+    private var observedLocalPresentation: Boolean = false
+    private var linkedSourceJob: Job? = null
 
     init {
         binding.root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-            override fun onViewAttachedToWindow(view: View) = observeDownloadBadge()
+            override fun onViewAttachedToWindow(view: View) {
+                observeDownloadBadge()
+                observeLinkedLocalSource()
+            }
 
             override fun onViewDetachedFromWindow(view: View) {
                 downloadBadgeJob?.cancel()
                 downloadBadgeJob = null
+                linkedSourceJob?.cancel()
+                linkedSourceJob = null
             }
         })
     }
@@ -107,6 +117,9 @@ class SongListItemBinder(private val binding: ItemSongListBinding) {
         songNameTextView.text = displayTitle ?: song.name
         singerTextView.text = if (song.type == SongType.LOCAL && !song.playable) "当前设备无文件" else displayArtist ?: song.artist
         applyTextColors(isCurrent)
+        val resolvedLinkedSource = if (song.type == SongType.LOCAL) {
+            options.linkedLocalSource ?: offlineSongs.linkedSource(song)
+        } else null
         SongSourceTagBinder.bind(
             songSourceTagTextView,
             song.type,
@@ -114,13 +127,34 @@ class SongListItemBinder(private val binding: ItemSongListBinding) {
             showKuwoMusicServiceLabel = options.showKuwoMusicServiceLabel,
             personalCloud = song.isPersonalCloud,
         )
+        if (!options.localPresentation && resolvedLinkedSource != null) {
+            SongSourceTagBinder.bind(
+                songLinkedSourceTagTextView,
+                resolvedLinkedSource,
+                active = playable,
+                suppressTrialLabel = true,
+            )
+        } else {
+            SongSourceTagBinder.hide(songLinkedSourceTagTextView)
+        }
         defaultSongSubtitle.isVisible = !options.localPresentation
         localSongSubtitle.isVisible = options.localPresentation
         bindDownloadBadge(song.takeUnless { options.localPresentation || it.type == SongType.LOCAL || it.isPersonalCloud })
+        bindLinkedLocalSource(
+            song = song.takeIf { it.type == SongType.LOCAL && options.linkedLocalSource == null },
+            playable = playable,
+            localPresentation = options.localPresentation,
+        )
         if (options.localPresentation) {
             localSinger.text = displayArtist ?: song.artist
             localSinger.setTextColor(singerTextView.textColors)
-            SongSourceTagBinder.bind(localSourceTag, song.type, active = playable, personalCloud = song.isPersonalCloud)
+            SongSourceTagBinder.bind(
+                localSourceTag,
+                song.type,
+                active = playable,
+                personalCloud = song.isPersonalCloud,
+                linkedLocalSource = resolvedLinkedSource,
+            )
             PmLocalBadgeBinder.bindGrade(localGradeTag, options.localBadges?.grade)
             PmLocalBadgeBinder.bindLyric(localLyricTag, options.localBadges?.hasLyrics == true)
         }
@@ -185,6 +219,50 @@ class SongListItemBinder(private val binding: ItemSongListBinding) {
         downloadBadgeJob = owner.lifecycleScope.launch {
             owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 offlineSongs.observe(song).collect { binding.downloadedSongIcon.isVisible = it }
+            }
+        }
+    }
+
+    private fun bindLinkedLocalSource(song: SongInfo?, playable: Boolean, localPresentation: Boolean) {
+        if (observedLocalSong?.id == song?.id &&
+            observedLocalPlayable == playable &&
+            observedLocalPresentation == localPresentation
+        ) return
+        observedLocalSong = song
+        observedLocalPlayable = playable
+        observedLocalPresentation = localPresentation
+        observeLinkedLocalSource()
+    }
+
+    private fun observeLinkedLocalSource() {
+        linkedSourceJob?.cancel()
+        val song = observedLocalSong ?: return
+        val root = binding.root
+        if (!root.isAttachedToWindow) return
+        val owner = root.findViewTreeLifecycleOwner() ?: return
+        val playable = observedLocalPlayable
+        val localPresentation = observedLocalPresentation
+        linkedSourceJob = owner.lifecycleScope.launch {
+            owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                offlineSongs.observeLinkedSource(song).collect { linked ->
+                    if (localPresentation) {
+                        SongSourceTagBinder.bind(
+                            binding.localSourceTag,
+                            SongType.LOCAL,
+                            active = playable,
+                            linkedLocalSource = linked,
+                        )
+                    } else if (linked != null) {
+                        SongSourceTagBinder.bind(
+                            binding.songLinkedSourceTagTextView,
+                            linked,
+                            active = playable,
+                            suppressTrialLabel = true,
+                        )
+                    } else {
+                        SongSourceTagBinder.hide(binding.songLinkedSourceTagTextView)
+                    }
+                }
             }
         }
     }

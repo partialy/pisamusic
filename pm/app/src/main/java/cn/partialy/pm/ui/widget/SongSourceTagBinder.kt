@@ -34,6 +34,8 @@ object SongSourceTagBinder {
         showKuwoMusicServiceLabel: Boolean = false,
         personalCloud: Boolean = false,
         accountStatus: Boolean = false,
+        linkedLocalSource: SongType? = null,
+        suppressTrialLabel: Boolean = false,
     ) {
         val ctx = tagView.context
         val inactive = ContextCompat.getColor(ctx, R.color.text_secondary)
@@ -48,8 +50,18 @@ object SongSourceTagBinder {
             type == SongType.WY -> "YC"
             else -> null
         }
-        val sourceLabel = if (accountStatus && type == SongType.KGL) "L" else personalCloudLabel ?: if (wideKuwoLabel) ctx.getString(R.string.source_tag_kw_music_service) else label(ctx, type)
-        val trialLabel = if (accountStatus || personalCloudLabel != null) null else MusicSourceRuntime.trialLabel(type, ctx.getString(R.string.music_source_trial_default))
+        val compactLocalLabel = if (type == SongType.LOCAL && linkedLocalSource != null && linkedLocalSource != SongType.LOCAL) {
+            compactLocalLinkedLabel(ctx, linkedLocalSource)
+        } else null
+        val sourceLabel = when {
+            compactLocalLabel != null -> compactLocalLabel
+            accountStatus && type == SongType.KGL -> "L"
+            personalCloudLabel != null -> personalCloudLabel
+            wideKuwoLabel -> ctx.getString(R.string.source_tag_kw_music_service)
+            else -> label(ctx, type)
+        }
+        val trialLabel = if (accountStatus || personalCloudLabel != null || compactLocalLabel != null || suppressTrialLabel) null
+            else MusicSourceRuntime.trialLabel(type, ctx.getString(R.string.music_source_trial_default))
         tagView.text = if (trialLabel != null) ctx.getString(R.string.music_source_trial_tag, sourceLabel, trialLabel) else sourceLabel
         tagView.setTextColor(text)
         tagView.includeFontPadding = false
@@ -58,7 +70,7 @@ object SongSourceTagBinder {
         val padH = dp(ctx, 3f).toInt()
         val padV = dp(ctx, 0.5f).toInt().coerceAtLeast(1)
         tagView.minimumHeight = 0
-        if (personalCloudLabel != null || wideKuwoLabel || trialLabel != null) {
+        if (compactLocalLabel != null || personalCloudLabel != null || wideKuwoLabel || trialLabel != null) {
             tagView.setPadding(padH, padV, padH, padV)
             tagView.gravity = Gravity.CENTER
             tagView.minimumHeight = dp(ctx, SINGLE_LETTER_TAG_SIZE_DP).toInt()
@@ -70,7 +82,8 @@ object SongSourceTagBinder {
             tagView.updateSize(sizePx, sizePx)
         } else {
             tagView.setPadding(padH, padV, padH, padV)
-            tagView.gravity = Gravity.NO_GRAVITY
+            tagView.gravity = Gravity.CENTER
+            tagView.minimumHeight = dp(ctx, SINGLE_LETTER_TAG_SIZE_DP).toInt()
             tagView.updateSize(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         tagView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
@@ -157,8 +170,16 @@ object SongSourceTagBinder {
         },
     )
 
+    private fun compactLocalLinkedLabel(context: android.content.Context, linked: SongType): String {
+        val suffix = when (linked) {
+            SongType.KGL -> "L"
+            else -> label(context, linked)
+        }
+        return "${label(context, SongType.LOCAL)}$suffix"
+    }
+
     private fun SongType.isSingleLetterTag(): Boolean =
-        this != SongType.KGL && this != SongType.JAMENDO && this != SongType.JOOX
+        this != SongType.KGL && this != SongType.QIANQIAN && this != SongType.JAMENDO && this != SongType.JOOX
 
     private fun TextView.updateSize(width: Int, height: Int) {
         layoutParams = layoutParams.apply {

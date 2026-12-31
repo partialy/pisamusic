@@ -48,6 +48,7 @@ data class PmBatchSongItem(
     val artist: String,
     val subtitleExtra: String? = null,
     val sourceType: SongType? = null,
+    val linkedLocalSource: SongType? = null,
     val sourcePlayable: Boolean = true,
     val localGrade: LocalAudioGrade? = null,
     val hasLyrics: Boolean = false,

@@ -628,6 +628,16 @@ internal class ClassicPlayerFragment : Fragment(), PlayerPageHostFragment {
             }
         }
 
+        viewLifecycleOwner.lifecycleScope.launch {
+            val offlineIndex = cn.partialy.pm.localmedia.OfflineSongIndex.from(requireContext())
+            musicController.currentSong.collectLatest { song ->
+                if (song == null || song.type != SongType.LOCAL) return@collectLatest
+                offlineIndex.observeLinkedSource(song).collect { linked ->
+                    pages.bindLinkedLocalSource(linked)
+                }
+            }
+        }
+
         cdSwitcherController?.let { switcher ->
             viewLifecycleOwner.lifecycleScope.launch {
                 combine(

@@ -107,10 +107,34 @@ internal class PlayerPagesController(
             else SongSourceTagBinder.bind(tag, song.type, SongSourceTagBinder.Surface.ON_DARK)
         }
         if (song == null) {
+            currentLinkedLocalSource = null
             bindSourceSwitch(false)
+        } else if (song.type == cn.partialy.pm.model.SongType.LOCAL) {
+            bindLinkedLocalSource(cn.partialy.pm.localmedia.OfflineSongIndex.from(context).linkedSource(song))
+        } else {
+            currentLinkedLocalSource = null
+            bindSourceSwitch(lastSourceSwitched)
         }
         coverRequest.bind(song, crossfade = changed)
         coverStageController.onSongBound(key, switchingSong)
+    }
+
+    private var currentLinkedLocalSource: cn.partialy.pm.model.SongType? = null
+    private var lastSourceSwitched: Boolean = false
+
+    fun bindLinkedLocalSource(linked: cn.partialy.pm.model.SongType?) {
+        currentLinkedLocalSource = linked?.takeIf { it != cn.partialy.pm.model.SongType.LOCAL }
+        for (switchTag in listOf(cover.songSourceSwitchTagTextView, lyrics.songSourceSwitchTagTextView)) {
+            switchTag.setOnClickListener(null)
+            switchTag.isClickable = false
+            updateSwitchTagTouchDelegate(switchTag, visible = false)
+            val target = currentLinkedLocalSource
+            if (target != null) {
+                SongSourceTagBinder.bind(switchTag, target, SongSourceTagBinder.Surface.ON_DARK, suppressTrialLabel = true)
+            } else {
+                SongSourceTagBinder.hide(switchTag)
+            }
+        }
     }
 
     fun setOnSourceSwitchClickListener(listener: (() -> Unit)?) {
@@ -121,6 +145,11 @@ internal class PlayerPagesController(
     }
 
     fun bindSourceSwitch(switched: Boolean) {
+        lastSourceSwitched = switched
+        if (!switched && songKey?.startsWith("${cn.partialy.pm.model.SongType.LOCAL}:") == true) {
+            bindLinkedLocalSource(currentLinkedLocalSource)
+            return
+        }
         for (switchTag in listOf(cover.songSourceSwitchTagTextView, lyrics.songSourceSwitchTagTextView)) {
             if (switched) {
                 SongSourceTagBinder.bindSwitchTag(switchTag, SongSourceTagBinder.Surface.ON_DARK)

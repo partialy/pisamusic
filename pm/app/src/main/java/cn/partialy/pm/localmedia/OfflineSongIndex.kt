@@ -71,41 +71,66 @@ class OfflineSongIndex @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val checks = MutableStateFlow(0L)
     private val downloadedKeys = MutableStateFlow(emptySet<OnlineSongKey>())
+    private val downloadedLinkedSources = MutableStateFlow<Map<String, SongType>>(emptyMap())
     private val imported = MutableStateFlow<ImportedSnapshot?>(null)
+    private val importedLinkedSources = MutableStateFlow<Map<String, SongType>>(emptyMap())
     private val failedFiles = ConcurrentHashMap<String, String>()
 
     init {
         scope.launch {
             val completed = downloads.observeTaskSnapshot().map(::completedDownloads).distinctUntilChanged()
             combine(completed, checks) { copies, _ -> copies }.collectLatest { copies ->
-                downloadedKeys.value = buildSet {
-                    for (copy in copies) {
-                        currentCoroutineContext().ensureActive()
-                        if (openDownloaded(copy) != null) add(copy.key)
+                val keys = mutableSetOf<OnlineSongKey>()
+                val linked = mutableMapOf<String, SongType>()
+                for (copy in copies) {
+                    currentCoroutineContext().ensureActive()
+                    if (openDownloaded(copy) != null) {
+                        keys.add(copy.key)
+                        linked[DownloadReadAccess.referenceKey(context, copy.reference)] = copy.key.source
                     }
                 }
+                downloadedKeys.value = keys
+                downloadedLinkedSources.value = linked
             }
         }
         scope.launch {
             combine(localSongs.libraryRevision, checks) { revision, _ -> revision }.collectLatest { revision ->
                 try {
                     val tracks = mutableMapOf<OnlineSongKey, MutableList<LocalLibraryTrack>>()
+                    val linked = mutableMapOf<String, SongType>()
                     for (track in localSongs.queryTrackList()) {
                         currentCoroutineContext().ensureActive()
                         val key = openImported(track)?.first ?: continue
                         tracks.getOrPut(key) { mutableListOf() }.add(track)
+                        linked[DownloadReadAccess.referenceKey(context, track.reference)] = key.source
                     }
                     imported.value = ImportedSnapshot(revision, tracks)
+                    importedLinkedSources.value = linked
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
                     imported.value = ImportedSnapshot(revision, emptyMap())
+                    importedLinkedSources.value = emptyMap()
                 }
             }
         }
     }
 
     internal fun refreshAvailability() = checks.update { it + 1 }
+
+    internal fun linkedSource(song: SongInfo): SongType? {
+        if (song.type != SongType.LOCAL) return null
+        val refKey = DownloadReadAccess.referenceKey(context, song.id)
+        return importedLinkedSources.value[refKey] ?: downloadedLinkedSources.value[refKey]
+    }
+
+    internal fun observeLinkedSource(song: SongInfo) = combine(importedLinkedSources, downloadedLinkedSources) { imp, dl ->
+        if (song.type != SongType.LOCAL) null
+        else {
+            val refKey = DownloadReadAccess.referenceKey(context, song.id)
+            imp[refKey] ?: dl[refKey]
+        }
+    }.distinctUntilChanged()
 
     internal fun hasCopy(song: SongInfo): Boolean {
         val key = OnlineSongKey.from(song) ?: return false

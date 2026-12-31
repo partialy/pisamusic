@@ -331,6 +331,7 @@ class LocalMusicEditActivity : BaseActivity() {
                 },
                 artist = row.artist.ifBlank { getString(R.string.local_music_scan_unknown_artist) },
                 sourceType = SongType.LOCAL,
+                linkedLocalSource = row.sourceTag.source,
                 localGrade = LocalAudioGrade.fromStorage(row.audioGrade),
                 hasLyrics = row.hasLyrics == 1 || mediaKey in matchedLyricKeys,
                 localCoverReference = playId,

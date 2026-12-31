@@ -82,6 +82,7 @@ internal class LocalMusicAdapter(
                     showLove = false,
                     localPresentation = true,
                     localBadges = row.badges,
+                    linkedLocalSource = row.track.sourceTag.source,
                     bindCover = false,
                 ),
                 playbackState = playback.state,

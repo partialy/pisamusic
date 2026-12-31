@@ -420,6 +420,7 @@ class LocalMusicScanActivity : BaseActivity() {
                 artist = candidate.artist.ifBlank { unknownArtist },
                 subtitleExtra = extra,
                 sourceType = SongType.LOCAL,
+                linkedLocalSource = candidate.sourceTag.source,
                 localGrade = LocalAudioGrade.fromStorage(candidate.audioGrade),
                 hasLyrics = candidate.hasLyrics == 1,
                 localCoverReference = coverRef,
