@@ -52,6 +52,7 @@ enum AccountCard: Hashable, Identifiable {
 final class AppRouter {
     var selectedTab: AppTab = .home {
         didSet {
+            if selectedTab != oldValue { collectionDrawerRoute = nil }
             if selectedTab != .search && selectedTab != selectedPrimaryTab {
                 selectedPrimaryTab = selectedTab
             }
@@ -67,6 +68,8 @@ final class AppRouter {
     var accountCard: AccountCard?
     private(set) var settingsPresented = false
     var settingsPath: [AppRoute] = []
+    private(set) var collectionDrawerRoute: AppRoute?
+    private var collectionDrawerEnabled = false
 
     private var selectedPath: [AppRoute] {
         get {
@@ -104,8 +107,20 @@ final class AppRouter {
     }
 
     func closeCollectionDrawer() {
-        guard activeRoute?.usesCollectionDrawer == true else { return }
-        selectedPath.removeLast()
+        collectionDrawerRoute = nil
+    }
+
+    /// 窗口尺寸改变时在抽屉与导航栈之间交接当前详情。
+    func configureCollectionDrawer(enabled: Bool) {
+        guard collectionDrawerEnabled != enabled else { return }
+        collectionDrawerEnabled = enabled
+        if enabled, let route = activeRoute, route.usesCollectionDrawer {
+            selectedPath.removeLast()
+            collectionDrawerRoute = route
+        } else if !enabled, let route = collectionDrawerRoute {
+            collectionDrawerRoute = nil
+            if selectedPath.last != route { selectedPath.append(route) }
+        }
     }
 
     func select(_ tab: AppTab) {
@@ -135,6 +150,12 @@ final class AppRouter {
             return
         }
 
+        if collectionDrawerEnabled && route.usesCollectionDrawer {
+            collectionDrawerRoute = route
+            return
+        }
+
+        collectionDrawerRoute = nil
         if selectedPath.last != route { selectedPath.append(route) }
     }
 }

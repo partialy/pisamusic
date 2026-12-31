@@ -17,10 +17,7 @@ struct CollectionSideDrawer: View {
             MusicCollectionDestination(route: route, catalog: catalog, onClose: close)
         }
         .environment(\.horizontalSizeClass, .compact)
-        .environment(\.dockScrollMargin, MiniPlayerLayout.scrollMargin)
-        .overlay(alignment: .bottom) {
-            TabletMiniPlayerDock()
-        }
+        .environment(\.dockScrollMargin, 0)
         .frame(width: width)
         .frame(maxHeight: .infinity)
         .background {
