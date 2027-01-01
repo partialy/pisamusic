@@ -554,6 +554,48 @@
             android:layout_height="1dp"
             android:background="@color/search_hairline" />
 
+        <!-- 更换封面入口 -->
+        <LinearLayout
+            android:id="@+id/rowChangeCover"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:minHeight="@dimen/local_song_detail_row_min_height"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/local_song_detail_change_cover"
+                android:textColor="@color/search_text_secondary"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/valChangeCoverStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/local_song_detail_cover_none"
+                android:textColor="@color/search_text_primary"
+                android:textSize="13sp" />
+
+            <ImageView
+                android:id="@+id/iconChangeCoverArrow"
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:layout_marginStart="6dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_chevron_right_24" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/search_hairline" />
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

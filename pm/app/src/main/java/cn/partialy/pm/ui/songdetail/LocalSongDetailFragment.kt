@@ -52,6 +52,8 @@ import cn.partialy.pm.sync.LocalSyncTrackStore
 import cn.partialy.pm.ui.dialog.ImagePreviewDialog
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.dialog.SongMoreMenu
+import cn.partialy.pm.ui.imageeditor.PmImageEditorContract
+import cn.partialy.pm.ui.imageeditor.PmImageEditorRequest
 import cn.partialy.pm.ui.local.LocalMusicLibrarySource
 import cn.partialy.pm.ui.local.showLocalSongRemoveConfirmation
 import cn.partialy.pm.ui.local.viewModels.LocalMusicViewModel
@@ -85,17 +87,53 @@ internal class LocalSongDetailFragment : Fragment() {
     @Inject lateinit var localOnlineSongs: LocalOnlineSongResolver
     @Inject lateinit var lyricMatches: LocalLyricMatchRepository
     @Inject lateinit var metadataEditCoordinator: LocalSongMetadataEditCoordinator
+    @Inject lateinit var coverSearchService: LocalSongCoverSearchService
+
+    private sealed class PendingCoverConsent {
+        data class Remote(val track: cn.partialy.pm.utils.LocalLibraryTrack, val source: SongInfo, val resolution: CoverResolution) : PendingCoverConsent()
+        data class LocalImage(val track: cn.partialy.pm.utils.LocalLibraryTrack, val uri: Uri, val resolution: CoverResolution) : PendingCoverConsent()
+    }
 
     private val model: LocalMusicViewModel by viewModels()
     private val deleteLauncher = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         model.onFileDeleteConfirmed(result.resultCode == Activity.RESULT_OK)
     }
     private var pendingWriteRequest: LocalSongMetadataEditRequest? = null
+    private var pendingCoverConsent: PendingCoverConsent? = null
+    private var pendingLocalCoverResolution: CoverResolution = CoverResolution.DEFAULT
     private val writeConsentLauncher = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-        val pending = pendingWriteRequest ?: return@registerForActivityResult
-        pendingWriteRequest = null
         val approved = result.resultCode == Activity.RESULT_OK
-        metadataEditCoordinator.submit(pending.copy(writeToAudioFile = approved && pending.writeToAudioFile))
+        pendingWriteRequest?.let { pending ->
+            pendingWriteRequest = null
+            metadataEditCoordinator.submit(pending.copy(writeToAudioFile = approved && pending.writeToAudioFile))
+            return@registerForActivityResult
+        }
+        pendingCoverConsent?.let { pending ->
+            pendingCoverConsent = null
+            when (pending) {
+                is PendingCoverConsent.Remote ->
+                    metadataEditCoordinator.submitRemoteCoverReplace(pending.track, pending.source, pending.resolution, writeToAudioFile = approved)
+                is PendingCoverConsent.LocalImage ->
+                    metadataEditCoordinator.submitLocalImageCoverReplace(pending.track, pending.uri, pending.resolution, writeToAudioFile = approved)
+            }
+        }
+    }
+    private val cropCoverLauncher = registerForActivityResult(PmImageEditorContract()) { result ->
+        val outputUri = result?.items?.firstOrNull()?.outputUri ?: return@registerForActivityResult
+        val track = currentData?.track ?: return@registerForActivityResult
+        dispatchLocalImageCover(track, outputUri, pendingLocalCoverResolution)
+    }
+    private val pickLocalImageLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null || !isAdded) return@registerForActivityResult
+        cropCoverLauncher.launch(
+            PmImageEditorRequest(
+                uris = listOf(uri),
+                confirmButtonText = getString(R.string.local_song_detail_cover_crop_confirm),
+                enableCrop = true,
+                enableDoodle = false,
+                enableMosaic = false,
+            ),
+        )
     }
     private val filePermissionController = PermissionRequestController(this) {
         refreshFileAccessEntry()
@@ -247,6 +285,7 @@ internal class LocalSongDetailFragment : Fragment() {
         secondary.btnAutoMatch.setOnClickListener { openMatchOptions() }
         secondary.btnEditTags.setOnClickListener { requestEditMetadata() }
         secondary.rowFileAccess.setOnClickListener { openFileAccessPermission() }
+        secondary.rowChangeCover.setOnClickListener { requestChangeCover() }
         secondary.cardCoverMatch.setOnClickListener { openMatchOptions() }
         secondary.cardLyricMatch.setOnClickListener { openMatchOptions() }
         secondary.cardSourceLink.setOnClickListener {
@@ -337,6 +376,112 @@ internal class LocalSongDetailFragment : Fragment() {
         metadataEditCoordinator.submit(request)
     }
 
+    private fun requestChangeCover() {
+        val data = currentData?.takeIf { it.status == LocalDetailStatus.AVAILABLE } ?: return
+        val host = activity ?: return
+        if (metadataEditCoordinator.isTrackCurrentlyPlaying(data.track.reference)) {
+            PmMinimalDialog.Builder(host)
+                .setTitle(getString(R.string.local_song_detail_edit_playing_title))
+                .setMessage(getString(R.string.local_song_detail_edit_playing_message))
+                .setCancelButton(getString(R.string.cancel))
+                .setConfirmButton(getString(R.string.dialog_ok)) {
+                    releasePlayingTrack(data.track.reference)
+                    openCoverPickerSheet(data)
+                }
+                .show()
+            return
+        }
+        openCoverPickerSheet(data)
+    }
+
+    private fun openCoverPickerSheet(data: LocalSongDetailData) {
+        val host = activity ?: return
+        val track = data.track
+        val initialTitle = data.embedded?.title?.takeIf(String::isNotBlank) ?: track.song.name
+        val initialArtist = data.embedded?.artist?.takeIf(String::isNotBlank) ?: track.song.artist
+        LocalCoverPickerSheet.show(
+            activity = host,
+            track = track,
+            initialTitle = initialTitle,
+            initialArtist = initialArtist,
+            searchService = coverSearchService,
+            onSelectRemote = { sourceSong, resolution ->
+                dispatchRemoteCover(track, sourceSong, resolution)
+            },
+            onPickLocal = { resolution ->
+                pendingLocalCoverResolution = resolution
+                runCatching { pickLocalImageLauncher.launch("image/*") }
+                    .onFailure { PmMessage.warning(this, R.string.local_song_detail_cover_read_failed) }
+            },
+        )
+    }
+
+    private fun dispatchRemoteCover(
+        track: cn.partialy.pm.utils.LocalLibraryTrack,
+        sourceSong: SongInfo,
+        resolution: CoverResolution,
+    ) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val capability = withContext(Dispatchers.IO) {
+                metadataEditCoordinator.checkWriteCapability(track)
+            }
+            if (capability is LocalSongWriteCapability.NeedsMediaStoreConsent &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isAdded
+            ) {
+                val host = activity ?: return@launch
+                val launched = runCatching {
+                    val sender = MediaStore.createWriteRequest(
+                        host.contentResolver,
+                        listOf(capability.mediaUri),
+                    ).intentSender
+                    pendingCoverConsent = PendingCoverConsent.Remote(track, sourceSong, resolution)
+                    writeConsentLauncher.launch(IntentSenderRequest.Builder(sender).build())
+                }.isSuccess
+                if (launched) return@launch
+                pendingCoverConsent = null
+            }
+            metadataEditCoordinator.submitRemoteCoverReplace(
+                track = track,
+                sourceSong = sourceSong,
+                resolution = resolution,
+                writeToAudioFile = capability is LocalSongWriteCapability.Writable,
+            )
+        }
+    }
+
+    private fun dispatchLocalImageCover(
+        track: cn.partialy.pm.utils.LocalLibraryTrack,
+        imageUri: Uri,
+        resolution: CoverResolution,
+    ) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val capability = withContext(Dispatchers.IO) {
+                metadataEditCoordinator.checkWriteCapability(track)
+            }
+            if (capability is LocalSongWriteCapability.NeedsMediaStoreConsent &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isAdded
+            ) {
+                val host = activity ?: return@launch
+                val launched = runCatching {
+                    val sender = MediaStore.createWriteRequest(
+                        host.contentResolver,
+                        listOf(capability.mediaUri),
+                    ).intentSender
+                    pendingCoverConsent = PendingCoverConsent.LocalImage(track, imageUri, resolution)
+                    writeConsentLauncher.launch(IntentSenderRequest.Builder(sender).build())
+                }.isSuccess
+                if (launched) return@launch
+                pendingCoverConsent = null
+            }
+            metadataEditCoordinator.submitLocalImageCoverReplace(
+                track = track,
+                imageUri = imageUri,
+                resolution = resolution,
+                writeToAudioFile = capability is LocalSongWriteCapability.Writable,
+            )
+        }
+    }
+
     private fun openMatchOptions() {
         val data = currentData?.takeIf { it.status == LocalDetailStatus.AVAILABLE } ?: return
         val host = activity ?: return
@@ -376,6 +521,7 @@ internal class LocalSongDetailFragment : Fragment() {
             strokeDp = 0.6f,
         )
         s.iconFileAccessArrow.setColorFilter(ContextCompat.getColor(ctx, R.color.search_text_tertiary))
+        s.iconChangeCoverArrow.setColorFilter(ContextCompat.getColor(ctx, R.color.search_text_tertiary))
     }
 
     private fun openFileAccessPermission() {
@@ -590,14 +736,16 @@ internal class LocalSongDetailFragment : Fragment() {
             formatDuration(ctx, track.song.durationMs),
         )
 
-        s.attachCoverSub.setText(
-            when {
-                data.coverMatched -> R.string.local_song_detail_cover_matched
-                coverBytes != null -> R.string.local_song_detail_cover_embedded
-                available -> R.string.local_song_detail_cover_pending
-                else -> R.string.local_song_detail_cover_none
-            },
-        )
+        val coverStatusRes = when {
+            data.coverMatched -> R.string.local_song_detail_cover_matched
+            coverBytes != null -> R.string.local_song_detail_cover_embedded
+            available -> R.string.local_song_detail_cover_pending
+            else -> R.string.local_song_detail_cover_none
+        }
+        s.attachCoverSub.setText(coverStatusRes)
+        s.valChangeCoverStatus.setText(coverStatusRes)
+        s.rowChangeCover.isEnabled = available
+        s.rowChangeCover.alpha = if (available) 1f else 0.45f
         s.attachLyricSub.setText(
             when {
                 data.matchedLyrics -> R.string.local_song_detail_lyric_matched
