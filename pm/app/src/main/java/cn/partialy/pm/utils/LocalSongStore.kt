@@ -449,6 +449,38 @@ class LocalSongStore @Inject constructor(
         }
     }
 
+    /** 更新本地曲库中的歌曲元信息并触发库变更通知，驱动列表与歌手/专辑分组自动刷新。 */
+    fun updateSongMetadata(
+        recordId: String,
+        reference: String,
+        title: String,
+        artist: String,
+        album: String?,
+    ): Boolean {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isEmpty()) return false
+        val cleanArtist = artist.trim()
+        val cleanAlbum = album?.trim().orEmpty()
+        val now = System.currentTimeMillis()
+        val updated = transaction { db ->
+            val values = ContentValues().apply {
+                put("title", cleanTitle)
+                put("artist", cleanArtist)
+                put("album", cleanAlbum)
+                put("updated_at", now)
+            }
+            var count = if (recordId.isNotBlank() && !recordId.startsWith("download:")) {
+                db.update(TABLE, values, "id = ?", arrayOf(recordId))
+            } else 0
+            if (count == 0 && reference.isNotBlank()) {
+                count = db.update(TABLE, values, "content_uri = ? OR file_path = ?", arrayOf(reference, reference))
+            }
+            count
+        }
+        if (updated > 0) notifyLibraryChanged()
+        return updated > 0
+    }
+
     private inline fun <T> transaction(block: (SQLiteDatabase) -> T): T {
         val db = helper.writableDatabase
         db.beginTransaction()

@@ -514,4 +514,53 @@ internal class LocalPlaylistDbStore(context: Context) {
         helper.writableDatabase.delete("local_playlist_tombstones", "account_id=? AND playlist_id=?", arrayOf(account.current(), playlistId))
     }
 
+    /** 更新所有自建歌单中匹配的本地曲目显示信息，返回受影响的歌单 ID 集合。 */
+    fun updateLocalSongMetadata(songIds: Set<String>, title: String, artist: String, album: String?): Set<String> {
+        val ids = songIds.filter(String::isNotBlank)
+        if (ids.isEmpty()) return emptySet()
+        val scope = account.current()
+        val now = System.currentTimeMillis()
+        val placeholders = ids.joinToString(",") { "?" }
+        val args = arrayOf(scope, SongType.LOCAL.name) + ids.toTypedArray()
+        return transaction { db ->
+            val affected = linkedSetOf<String>()
+            val rows = mutableListOf<Triple<String, SongInfo, Long>>()
+            db.query(
+                "local_playlist_songs",
+                null,
+                "account_id = ? AND song_type = ? AND song_id IN ($placeholders)",
+                args,
+                null,
+                null,
+                null,
+            ).use { cursor ->
+                val plIdx = cursor.getColumnIndexOrThrow("playlist_id")
+                val orderIdx = cursor.getColumnIndexOrThrow("sort_order")
+                while (cursor.moveToNext()) {
+                    rows.add(Triple(cursor.getString(plIdx), cursor.toSongInfo(), cursor.getLong(orderIdx)))
+                }
+            }
+            for ((playlistId, song, order) in rows) {
+                val next = song.copy(name = title, artist = artist, album = album)
+                val canonical = next.toCanonicalSong()
+                val values = ContentValues().apply {
+                    put("name", next.name)
+                    put("singer", canonical.singer)
+                    put("artist", next.artist)
+                    put("album", next.album)
+                    put("payload_json", gson.toJson(canonical))
+                    put("updated_at", now)
+                }
+                val updated = db.update(
+                    "local_playlist_songs",
+                    values,
+                    "account_id = ? AND playlist_id = ? AND song_type = ? AND song_id = ?",
+                    arrayOf(scope, playlistId, SongType.LOCAL.name, song.id),
+                )
+                if (updated > 0) affected.add(playlistId)
+            }
+            affected
+        }
+    }
+
 }

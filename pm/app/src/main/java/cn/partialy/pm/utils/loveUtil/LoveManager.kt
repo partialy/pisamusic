@@ -354,6 +354,27 @@ class LoveManager @Inject constructor(@ApplicationContext private val context: C
         }
     }
 
+    /** 后台异步联动更新已收藏的本地歌曲元数据，不阻塞主线程。 */
+    fun updateLocalSongMetadata(songIds: Set<String>, title: String, artist: String, album: String?): Int {
+        val ids = songIds.filter(String::isNotBlank).toSet()
+        if (ids.isEmpty()) return 0
+        ensureLoaded()
+        return synchronized(lock) {
+            val dbUpdated = db.updateLocalSongMetadata(ids, title, artist, album)
+            var memUpdated = 0
+            for (id in ids) {
+                val key = "${SongType.LOCAL.name}:$id"
+                val existing = songsByKey[key] ?: continue
+                songsByKey[key] = existing.copy(name = title, artist = artist, album = album)
+                memUpdated++
+            }
+            if (dbUpdated > 0 || memUpdated > 0) {
+                refreshFlowLocked()
+            }
+            maxOf(dbUpdated, memUpdated)
+        }
+    }
+
     private fun SongInfo.storageKey(): String = "${type.name}:$id"
 
     private companion object {
