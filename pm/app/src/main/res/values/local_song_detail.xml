@@ -80,6 +80,11 @@
     <string name="local_song_detail_modified_at">%1$tY-%1$tm-%1$td %1$tH:%1$tM:%1$tS</string>
 
     <string name="local_song_detail_tag_title">嵌入标签 (ID3 / Vorbis)</string>
+    <string name="local_song_detail_file_access">授权访问文件</string>
+    <string name="local_song_detail_file_access_granted">已授权</string>
+    <string name="local_song_detail_file_access_partial">部分授权 · 去开启</string>
+    <string name="local_song_detail_file_access_denied">未开启 · 去授权</string>
+    <string name="local_song_detail_file_access_open_failed">无法打开系统权限设置页</string>
     <string name="local_song_detail_tag_name">标题</string>
     <string name="local_song_detail_tag_artist">歌手</string>
     <string name="local_song_detail_tag_album">专辑</string>

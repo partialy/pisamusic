@@ -43,6 +43,11 @@ import cn.partialy.pm.model.toCanonicalSong
 import cn.partialy.pm.model.toSongInfo
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
+import cn.partialy.pm.permission.PermissionRegistry
+import cn.partialy.pm.permission.PermissionRequestController
+import cn.partialy.pm.permission.PermissionStatus
+import cn.partialy.pm.permission.PmPermission
+import cn.partialy.pm.permission.PmPermissionManager
 import cn.partialy.pm.sync.LocalSyncTrackStore
 import cn.partialy.pm.ui.dialog.ImagePreviewDialog
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
@@ -92,6 +97,10 @@ internal class LocalSongDetailFragment : Fragment() {
         val approved = result.resultCode == Activity.RESULT_OK
         metadataEditCoordinator.submit(pending.copy(writeToAudioFile = approved && pending.writeToAudioFile))
     }
+    private val filePermissionController = PermissionRequestController(this) {
+        refreshFileAccessEntry()
+        startLoad()
+    }
 
     private var primaryBinding: ContentLocalSongDetailPrimaryBinding? = null
     private var secondaryBinding: ContentLocalSongDetailSecondaryBinding? = null
@@ -138,7 +147,13 @@ internal class LocalSongDetailFragment : Fragment() {
         canonical = snapshot
         renderLoading(snapshot)
         bindCommonActions(primary, secondary)
+        refreshFileAccessEntry()
         observeMetadataEdits()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshFileAccessEntry()
     }
 
     private fun observeMetadataEdits() {
@@ -231,6 +246,7 @@ internal class LocalSongDetailFragment : Fragment() {
         }
         secondary.btnAutoMatch.setOnClickListener { openMatchOptions() }
         secondary.btnEditTags.setOnClickListener { requestEditMetadata() }
+        secondary.rowFileAccess.setOnClickListener { openFileAccessPermission() }
         secondary.cardCoverMatch.setOnClickListener { openMatchOptions() }
         secondary.cardLyricMatch.setOnClickListener { openMatchOptions() }
         secondary.cardSourceLink.setOnClickListener {
@@ -336,6 +352,47 @@ internal class LocalSongDetailFragment : Fragment() {
             scopeLabel = getString(R.string.local_song_detail_match_scope),
             tracks = listOf(data.track),
         )
+    }
+
+    /** 实时检测并渲染「授权访问文件」权限状态（已授权 / 部分授权 / 未开启）。 */
+    private fun refreshFileAccessEntry() {
+        val s = secondaryBinding ?: return
+        val ctx = context ?: return
+        val status = PmPermissionManager.status(ctx, PmPermission.FILES)
+        val (labelRes, tintColor) = when (status) {
+            PermissionStatus.GRANTED -> R.string.local_song_detail_file_access_granted to
+                ContextCompat.getColor(ctx, R.color.personal_cloud_status_done_text)
+            PermissionStatus.PARTIALLY_GRANTED -> R.string.local_song_detail_file_access_partial to
+                ContextCompat.getColor(ctx, R.color.mine_card_amber_icon_end)
+            else -> R.string.local_song_detail_file_access_denied to
+                ContextCompat.getColor(ctx, R.color.search_brand)
+        }
+        s.valFileAccessStatus.setText(labelRes)
+        s.valFileAccessStatus.setTextColor(tintColor)
+        s.valFileAccessStatus.background = rounded(
+            color = ColorUtils.setAlphaComponent(tintColor, 26),
+            radiusDp = 999f,
+            strokeColor = ColorUtils.setAlphaComponent(tintColor, 76),
+            strokeDp = 0.6f,
+        )
+        s.iconFileAccessArrow.setColorFilter(ContextCompat.getColor(ctx, R.color.search_text_tertiary))
+    }
+
+    private fun openFileAccessPermission() {
+        val host = activity ?: return
+        val status = PmPermissionManager.status(host, PmPermission.FILES)
+        if (status.actionable) {
+            if (!filePermissionController.request(PmPermission.FILES, allowSettings = true)) {
+                PmMessage.warning(this, R.string.local_song_detail_file_access_open_failed)
+            }
+            return
+        }
+        val opened = PermissionRegistry.settingsIntents(host, PmPermission.FILES).any { intent ->
+            runCatching { startActivity(intent) }.isSuccess
+        }
+        if (!opened) {
+            PmMessage.warning(this, R.string.local_song_detail_file_access_open_failed)
+        }
     }
 
     private fun copyText(value: String) {
