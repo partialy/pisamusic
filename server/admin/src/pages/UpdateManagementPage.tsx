@@ -212,6 +212,9 @@ export default function UpdateManagementPage() {
         current.latestVersion === item.version &&
         current.updateTime === item.updateTime &&
         current.forceUpdate === item.forceUpdate &&
+        (item.platform !== "android" ||
+          (current.minSupportedVersion ?? (current.forceUpdate ? current.latestVersion : null)) ===
+          (item.minSupportedVersion ?? (item.forceUpdate ? item.version : null))) &&
         current.downloadUrl === item.downloadUrl &&
         current.officialUrl === item.officialUrl &&
         current.updateContent === item.updateContent
@@ -477,6 +480,10 @@ export default function UpdateManagementPage() {
       void message.error("请填写版本号、发布时间、官网地址、平台显示名和更新日志");
       return;
     }
+    if (payload.platform === "android" && payload.minSupportedVersion === "") {
+      void message.error("请填写最低可用版本");
+      return;
+    }
     if (current.draft.platform !== "desktop") {
       if (!current.packageFile && !payload.downloadUrl) {
         void message.error(`请选择 ${RELEASE_PLATFORM_LABELS[current.draft.platform]} 安装包或填写直接下载地址`);
@@ -629,6 +636,8 @@ export default function UpdateManagementPage() {
       {editor && (
         <UpdateModal
           draft={editor.draft}
+          currentAndroidMinimumVersion={appConfigServer.releases.android.minSupportedVersion ??
+            (appConfigServer.releases.android.forceUpdate ? appConfigServer.releases.android.latestVersion : null)}
           pendingIcon={editor.pendingIcon}
           previewItems={editor.previewItems}
           onSelectIcon={handleSelectIcon}

@@ -143,9 +143,11 @@ export default function UpdateTab({
       title: "更新模式",
       dataIndex: "forceUpdate",
       key: "forceUpdate",
-      width: 110,
+      width: 160,
       align: "center",
-      render: (force: boolean) => (
+      render: (force: boolean, record) => record.platform === "android" && record.minSupportedVersion && !force
+        ? <Tag color="orange">低于 {record.minSupportedVersion} 强制更新</Tag>
+        : (
         <Tag color={force ? "error" : "success"}>
           {force ? "强制更新" : "普通更新"}
         </Tag>

@@ -9,6 +9,7 @@ export function historyItemToDraft(item: UpdateHistoryItem): UpdateFormDraft {
     version: item.version,
     updateTime: item.updateTime,
     forceUpdate: item.forceUpdate,
+    ...(item.platform === "android" ? { minSupportedVersion: item.minSupportedVersion ?? (item.forceUpdate ? item.version : null) } : {}),
     downloadUrl: item.downloadUrl,
     officialUrl: item.officialUrl,
     updateContent: item.updateContent,
@@ -34,6 +35,8 @@ export function appUpdateToDraft(u: AppUpdatePayload): UpdateFormDraft {
     version: u.latestVersion,
     updateTime: u.updateTime,
     forceUpdate: u.forceUpdate,
+    ...((u.platform ?? "android") === "android"
+      ? { minSupportedVersion: u.minSupportedVersion ?? (u.forceUpdate ? u.latestVersion : null) } : {}),
     downloadUrl: u.downloadUrl,
     officialUrl: u.officialUrl,
     updateContent: u.updateContent,
@@ -66,7 +69,9 @@ export function draftToPayload(d: UpdateFormDraft): AppUpdatePayload {
     platform: d.platform,
     latestVersion: d.version.trim(),
     updateTime: d.updateTime.trim(),
-    forceUpdate: d.forceUpdate,
+    forceUpdate: d.platform === "android" ? false : d.forceUpdate,
+    ...(d.platform === "android" && d.minSupportedVersion !== undefined
+      ? { minSupportedVersion: d.minSupportedVersion?.trim() ?? null } : {}),
     downloadUrl: d.downloadUrl.trim(),
     officialUrl: d.officialUrl.trim(),
     updateContent: d.updateContent.trim(),
