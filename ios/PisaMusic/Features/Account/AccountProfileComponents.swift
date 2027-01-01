@@ -2,7 +2,7 @@ import SwiftUI
 
 struct ProfileStatistic: View {
     let title: String
-    let value: Int
+    let value: Int?
     let symbol: String
     let tone: FeatureTone
 
@@ -13,7 +13,7 @@ struct ProfileStatistic: View {
                     .foregroundStyle(tone.accent)
                     .frame(width: 32, height: 32)
                     .background(tone.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
-                Text(value.formatted())
+                Text(value?.formatted() ?? "—")
                     .font(.title3.bold().monospacedDigit())
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)

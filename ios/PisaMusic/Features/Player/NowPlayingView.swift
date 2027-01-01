@@ -480,7 +480,9 @@ struct NowPlayingView: View {
         switch action {
         case .favorite:
             playback.toggleFavoriteCurrent()
-            showToast(playback.isFavorite(activeTrack) ? "已加入喜欢" : "已取消喜欢", tone: .success)
+            if !playback.usesAccountFavorites(for: activeTrack) {
+                showToast(playback.isFavorite(activeTrack) ? "已加入喜欢" : "已取消喜欢", tone: .success)
+            }
         case .listenTogether:
             showToast("一起听房间将在后续版本开放")
         case .addToPlaylist:

@@ -3,10 +3,11 @@ import SwiftUI
 /// 收藏概览与常用资产入口。宽窗口左大卡、右双行四卡，紧凑窗口纵向排列。
 struct LibraryShortcutCards: View {
     let library: LibraryCatalog
-    let favoritePlaylistCount: Int
+    let favoritePlaylistCount: Int?
     let layout: LibraryDashboardLayout
     let onFavoritePlaylists: () -> Void
 
+    @Environment(AccountLibraryStore.self) private var accountLibrary
     @Environment(AppRouter.self) private var router
     @Environment(PlaybackStore.self) private var playback
     @Environment(LocalMusicStore.self) private var localMusic
@@ -34,7 +35,7 @@ struct LibraryShortcutCards: View {
     }
 
     private var favoriteCard: some View {
-        let tracks = library.favorites.tracks
+        let tracks = accountLibrary.isActive ? accountLibrary.favorites.tracks : library.favorites.tracks
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 14) {
                 Button {
@@ -47,7 +48,7 @@ struct LibraryShortcutCards: View {
                                 Text("我的收藏")
                                     .font(.headline.bold())
                                     .foregroundStyle(PisaTheme.text)
-                                Text("\(tracks.count) 首")
+                                Text(accountLibrary.isActive && accountLibrary.current == nil ? "—" : "\(tracks.count) 首")
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(FeatureTone.rose.accent)
                             }
@@ -108,7 +109,7 @@ struct LibraryShortcutCards: View {
     }
 
     private var recentFavorite: String {
-        guard let track = library.favorites.tracks.first else { return "收藏喜欢的歌曲" }
+        guard let track = (accountLibrary.isActive ? accountLibrary.favorites.tracks : library.favorites.tracks).first else { return "收藏喜欢的歌曲" }
         return "最近喜欢 · \(track.title) - \(track.artist)"
     }
 
@@ -134,7 +135,7 @@ struct LibraryShortcutCards: View {
 
     private func sourceStatus(_ provider: ThirdPartyProvider, color: Color) -> some View {
         Button {
-            if thirdPartyAccounts.accounts[provider]?.validity == .valid {
+            if !accountLibrary.isActive && thirdPartyAccounts.accounts[provider]?.validity == .valid {
                 router.open(.thirdPartyFavorites(provider))
             } else {
                 openAccountFeature(.thirdPartyAccounts)
@@ -146,7 +147,7 @@ struct LibraryShortcutCards: View {
                     .foregroundStyle(.white)
                     .frame(width: 25, height: 25)
                     .background(color.gradient, in: RoundedRectangle(cornerRadius: 8))
-                Text(thirdPartyAccounts.status(for: provider))
+                Text(accountLibrary.isActive ? "待接入" : thirdPartyAccounts.status(for: provider))
                     .font(.caption)
                     .foregroundStyle(PisaTheme.secondary)
                     .lineLimit(1)
@@ -162,14 +163,14 @@ struct LibraryShortcutCards: View {
     private var shortcuts: some View {
         let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: layout.isAccessibilitySize ? 1 : 2)
         return LazyVGrid(columns: columns, spacing: 10) {
-            LibraryShortcutCard(title: "歌单收藏", subtitle: "\(favoritePlaylistCount) 个", symbol: "music.note.list.star", tone: .amber, action: onFavoritePlaylists)
-            LibraryShortcutCard(title: "歌手收藏", subtitle: "0 位", symbol: "person", tone: .violet) {
+            LibraryShortcutCard(title: "歌单收藏", subtitle: favoritePlaylistCount.map { "\($0) 个" } ?? "—", symbol: "music.note.list.star", tone: .amber, action: onFavoritePlaylists)
+            LibraryShortcutCard(title: "歌手收藏", subtitle: accountLibrary.isActive ? "待接入" : "0 位", symbol: "person", tone: .violet) {
                 router.open(.favoriteArtists)
             }
-            LibraryShortcutCard(title: "我的音乐", subtitle: "\(localMusic.tracks.count) 首", symbol: "music.note", tone: .sky) {
+            LibraryShortcutCard(title: "我的音乐", subtitle: accountLibrary.isActive ? "本地曲库" : "\(localMusic.tracks.count) 首", symbol: "music.note", tone: .sky) {
                 router.open(.localMusic)
             }
-            LibraryShortcutCard(title: "下载管理", subtitle: "\(library.downloads.tracks.count) 首", symbol: "arrow.down.circle", tone: .emerald) {
+            LibraryShortcutCard(title: "下载管理", subtitle: accountLibrary.isActive ? "本机下载" : "\(library.downloads.tracks.count) 首", symbol: "arrow.down.circle", tone: .emerald) {
                 router.open(.downloads)
             }
         }

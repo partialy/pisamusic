@@ -1,0 +1,142 @@
+import Foundation
+
+struct LibrarySyncPayload: Codable {
+    var id: String?
+    var source: String?
+    var name: String?
+    var singer: String?
+    var album: String?
+    var cover: String?
+    var urlParam: String?
+    var duration: Double?
+    var durationMs: Double?
+    var song_count: Int?
+    var favoritedAt: Int64?
+    var sortOrder: Int?
+    var mode: String?
+    var orderedKeys: [String]?
+
+    init(id: String? = nil, source: String? = nil, name: String? = nil, singer: String? = nil,
+         album: String? = nil, cover: String? = nil, urlParam: String? = nil, duration: Double? = nil,
+         song_count: Int? = nil, favoritedAt: Int64? = nil) {
+        self.id = id; self.source = source; self.name = name; self.singer = singer; self.album = album
+        self.cover = cover; self.urlParam = urlParam; self.duration = duration; self.song_count = song_count; self.favoritedAt = favoritedAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Key.self)
+        func string(_ names: String...) -> String? {
+            for name in names {
+                let key = Key(stringValue: name)
+                if let value = try? c.decode(String.self, forKey: key), !value.isEmpty { return value }
+                if let value = try? c.decode(Int64.self, forKey: key) { return String(value) }
+                if let value = try? c.decode(Double.self, forKey: key), value.isFinite { return String(value) }
+            }
+            return nil
+        }
+        id = string("id"); source = string("source"); name = string("name", "title"); singer = string("singer", "artist", "author")
+        album = string("album"); cover = string("cover", "coverUrl", "pic", "image"); urlParam = string("urlParam", "url_param")
+        duration = string("duration").flatMap(Double.init); durationMs = string("durationMs").flatMap(Double.init)
+        song_count = string("song_count", "songCount", "count").flatMap(Int.init)
+        favoritedAt = string("favoritedAt").flatMap(Int64.init); sortOrder = string("sortOrder").flatMap(Int.init)
+        mode = string("mode"); orderedKeys = try? c.decode([String].self, forKey: Key(stringValue: "orderedKeys"))
+    }
+
+    private struct Key: CodingKey {
+        let stringValue: String
+        var intValue: Int? { nil }
+        init(stringValue: String) { self.stringValue = stringValue }
+        init?(intValue: Int) { return nil }
+    }
+}
+
+struct LibrarySyncRecord: Decodable {
+    let version: Int64
+    let itemType: String
+    let itemKey: String
+    let action: String
+    let payload: LibrarySyncPayload?
+    let serverUpdatedAt: Int64?
+}
+
+struct LibrarySyncChange: Encodable {
+    let opId = UUID().uuidString.lowercased()
+    let itemType: String
+    let itemKey: String
+    let action: String
+    let payload: LibrarySyncPayload?
+    let baseVersion: Int64?
+    let clientUpdatedAt = ISO8601DateFormatter().string(from: .now)
+}
+
+private struct LibrarySyncPage: Decodable {
+    let mode: String
+    let snapshotVersion: Int64?
+    let items: [LibrarySyncRecord]?
+    let changes: [LibrarySyncRecord]
+    let cursor: String?
+    let hasMore: Bool
+}
+private struct LibraryPushRequest: Encodable { let changes: [LibrarySyncChange] }
+private struct LibraryPushResult: Decodable { let accepted: Int; let skipped: Int }
+private struct ListeningTrackPage: Decodable { let list: [ListeningTrack]; let total: Int; let hasMore: Bool }
+struct ListeningTrack: Decodable {
+    let source: String
+    let songId: String
+    let title: String
+    let artist: String
+    let album: String
+    let coverUrl: String?
+    let durationMs: Double?
+}
+
+final class AccountLibraryAPI {
+    private let system: SystemAPIClient
+    private let device: DeviceIdentityService
+    init(system: SystemAPIClient, device: DeviceIdentityService) { self.system = system; self.device = device }
+
+    /// 完整读取协议 2 快照；直到末页才替换旧数据，过期快照重新读取一次。
+    func snapshot(token: String) async throws -> [LibrarySyncRecord] {
+        do { return try await loadSnapshot(token: token) }
+        catch let error as APIError where error.httpStatus == 409 { return try await loadSnapshot(token: token) }
+    }
+
+    private func loadSnapshot(token: String) async throws -> [LibrarySyncRecord] {
+        let identity = try await device.credentials()
+        var all: [LibrarySyncRecord] = []
+        var cursor: String?
+        var snapshotVersion: Int64?
+        repeat {
+            try Task.checkCancellation()
+            var query = [URLQueryItem(name: "since", value: "0"), .init(name: "protocol", value: "2"), .init(name: "librarySort", value: "1"), .init(name: "limit", value: "500")]
+            if let snapshotVersion, let cursor {
+                query += [.init(name: "snapshotVersion", value: String(snapshotVersion)), .init(name: "cursor", value: cursor)]
+            }
+            let page: LibrarySyncPage = try await system.request(.get, path: "/api/sync/changes", query: query,
+                credentials: .init(userToken: token, deviceID: identity.id))
+            guard page.mode == "snapshot", let version = page.snapshotVersion, snapshotVersion == nil || snapshotVersion == version else { throw APIError.invalidResponse }
+            snapshotVersion = version
+            all += page.items ?? page.changes
+            if page.hasMore {
+                guard let next = page.cursor, next != cursor else { throw APIError.invalidResponse }
+                cursor = next
+            } else { cursor = nil }
+        } while cursor != nil
+        return all
+    }
+
+    func push(_ changes: [LibrarySyncChange], token: String) async throws {
+        guard !changes.isEmpty else { return }
+        let identity = try await device.credentials()
+        for start in stride(from: 0, to: changes.count, by: 500) {
+            let batch = Array(changes[start..<min(start + 500, changes.count)])
+            let result: LibraryPushResult = try await system.request(.post, path: "/api/sync/changes", body: LibraryPushRequest(changes: batch), credentials: .init(userToken: token, deviceID: identity.id))
+            guard result.accepted + result.skipped == batch.count else { throw APIError.invalidResponse }
+        }
+    }
+
+    func recentTracks(token: String) async throws -> [ListeningTrack] {
+        let page: ListeningTrackPage = try await system.request(.get, path: "/api/listening/tracks", query: [.init(name: "sort", value: "lastListenedAt"), .init(name: "limit", value: "100")], credentials: .init(userToken: token))
+        return page.list
+    }
+}

@@ -6,6 +6,8 @@ import Observation
 final class PlaybackStore {
     @ObservationIgnored private var service: any PlaybackService
     private(set) var snapshot: PlaybackSnapshot
+    private var accountLibrary: AccountLibraryStore?
+    @ObservationIgnored private var favoriteFeedback: ((String, Bool) -> Void)?
 
     init(service: any PlaybackService) {
         self.service = service
@@ -29,8 +31,16 @@ final class PlaybackStore {
     var lastSwitchDirection: TrackSwitchDirection { snapshot.lastSwitchDirection }
     var switchRevision: Int { snapshot.switchRevision }
 
+    func configureAccountLibrary(_ library: AccountLibraryStore, feedback: ((String, Bool) -> Void)? = nil) {
+        accountLibrary = library
+        favoriteFeedback = feedback
+    }
+
+    func usesAccountFavorites(for track: TrackSummary?) -> Bool { accountLibrary?.isActive == true && track?.syncID != nil }
+
     func isFavorite(_ track: TrackSummary?) -> Bool {
         guard let track else { return false }
+        if usesAccountFavorites(for: track) { return accountLibrary?.contains(track) == true }
         return snapshot.favoriteTrackIDs.contains(track.id)
     }
 
@@ -106,16 +116,38 @@ final class PlaybackStore {
     }
 
     func toggleFavorite(_ track: TrackSummary) {
+        if usesAccountFavorites(for: track), let library = accountLibrary {
+            let enabled = !library.contains(track)
+            syncFavorites([track], enabled: enabled, library: library)
+            return
+        }
         service.toggleFavorite(track.id)
         snapshot = service.snapshot
     }
 
     func favoriteAll(_ tracks: [TrackSummary]) {
+        if let library = accountLibrary, library.isActive {
+            let actual = tracks.filter { $0.syncSource != nil }
+            if !actual.isEmpty { syncFavorites(actual, enabled: true, library: library) }
+        }
         var seen = snapshot.favoriteTrackIDs
-        for track in tracks where seen.insert(track.id).inserted {
+        for track in tracks where !usesAccountFavorites(for: track) && seen.insert(track.id).inserted {
             service.toggleFavorite(track.id)
         }
         snapshot = service.snapshot
+    }
+
+    private func syncFavorites(_ tracks: [TrackSummary], enabled: Bool, library: AccountLibraryStore) {
+        if tracks.contains(where: { $0.syncSource == "local" }) {
+            favoriteFeedback?("本地占位歌曲无法同步收藏", false)
+            return
+        }
+        Task {
+            do {
+                try await library.setFavorites(tracks, enabled: enabled)
+                favoriteFeedback?(enabled ? "收藏已同步" : "已取消收藏", true)
+            } catch is CancellationError {} catch { favoriteFeedback?(error.localizedDescription, false) }
+        }
     }
 
     func selectQuality(_ option: AudioQualityOption) {

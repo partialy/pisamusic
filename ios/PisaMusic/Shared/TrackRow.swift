@@ -16,7 +16,7 @@ struct TrackRow: View {
                 playback.play(track, queue: queue, queueTitle: queueTitle)
             } label: {
                 HStack(spacing: 11) {
-                    TrackPlaybackArtwork(asset: track.artwork, cornerRadius: 12, state: state)
+                    TrackPlaybackArtwork(asset: track.artwork, cornerRadius: 12, state: state, remoteURL: track.remoteArtworkURL)
                         .frame(width: 46, height: 46)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(track.title)

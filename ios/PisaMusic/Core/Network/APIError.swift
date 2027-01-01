@@ -7,6 +7,9 @@ enum APIError: LocalizedError {
     case encryption
     case signingConfiguration
     case storage
+    case imageInvalid
+    case imageCompression
+    case imageUpload
     case server(status: Int, code: Int, key: String?, message: String, retryAfter: Int?)
 
     var errorKey: String? {
@@ -31,6 +34,9 @@ enum APIError: LocalizedError {
         case .invalidResponse: "服务返回的数据格式有误"
         case .signingConfiguration: "当前构建缺少签名配置，请联系开发者"
         case .encryption: "请求加密或响应验签失败"
+        case .imageInvalid: "图片格式或尺寸不符合要求，请重新选择"
+        case .imageCompression: "图片压缩失败，请重新选择"
+        case .imageUpload: "头像上传失败，请重试"
         case .storage: "安全凭据存储不可用，请重新打开应用"
         case .server(let status, let code, let key, let message, _):
             switch key {

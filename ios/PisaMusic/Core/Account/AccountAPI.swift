@@ -17,6 +17,7 @@ struct ServerAccountUser: Codable {
     let gender: String?
     let birthday: String?
     let bio: String?
+    let usernameChangesRemainingToday: Int?
 
     var displayName: String {
         let name = nickname?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

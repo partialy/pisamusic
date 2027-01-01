@@ -21,6 +21,9 @@ struct MusicCollectionSummary: Identifiable, Hashable {
     let artwork: String
     let trackCount: Int
     var playCount: Int? = nil
+    var remoteArtworkURL: URL? = nil
+    var syncItemKey: String? = nil
+    var syncItemType: String? = nil
 
     var id: MusicCollectionReference { reference }
 }

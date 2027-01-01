@@ -39,7 +39,7 @@ struct CollectionDetailHeader: View {
                 Color.clear.frame(height: artworkHeight)
             } else {
                 CollectionHeroArtwork(
-                    artwork: summary.artwork, height: artworkHeight, scrollOffset: scrollOffset
+                    artwork: summary.artwork, height: artworkHeight, scrollOffset: scrollOffset, remoteURL: summary.remoteArtworkURL
                 )
             }
         }
@@ -92,13 +92,19 @@ struct CollectionHeroArtwork: View {
     let height: CGFloat
     let scrollOffset: CGFloat
     var immersive = false
+    var remoteURL: URL? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { proxy in
-            Image(artwork)
-                .resizable()
-                .scaledToFill()
+            Group {
+                if let remoteURL {
+                    AsyncImage(url: remoteURL) { phase in
+                        if let image = phase.image { image.resizable().scaledToFill() }
+                        else { Image(artwork).resizable().scaledToFill() }
+                    }
+                } else { Image(artwork).resizable().scaledToFill() }
+            }
                 .frame(width: proxy.size.width, height: proxy.size.height + 64)
                 .offset(y: -32 + (reduceMotion ? 0 : min(32, max(0, scrollOffset * 0.12))))
                 .clipped()

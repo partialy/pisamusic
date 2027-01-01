@@ -4,6 +4,8 @@ struct MusicCollectionView: View {
     let detail: MusicCollectionDetail
     var onClose: (() -> Void)? = nil
     @Environment(PlaybackStore.self) private var playback
+    @Environment(AccountLibraryStore.self) private var accountLibrary
+    @Environment(PisaCardNotificationCenter.self) private var notifications
     @Environment(CollectionFavoritesStore.self) private var favorites
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -120,7 +122,7 @@ struct MusicCollectionView: View {
             CollectionDetailHeader(
                 summary: detail.summary, artworkHeight: heroHeight, scrollOffset: scrollOffset,
                 usesArtworkBackdrop: usesImmersiveHero,
-                isCollectible: isPlaylist, isCollected: favorites.contains(detail.summary),
+                isCollectible: isPlaylist && detail.summary.syncItemType != "user_playlist", isCollected: isCollected,
                 canPlay: !visibleTracks.isEmpty, onPlay: { play(visibleTracks) }, onCollect: toggleCollection
             )
             .id("collection.header")
@@ -130,9 +132,9 @@ struct MusicCollectionView: View {
         Section {
             if visibleTracks.isEmpty {
                 ContentUnavailableView(
-                    state.query.isEmpty ? "暂无歌曲" : "未找到歌曲",
+                    state.query.isEmpty ? (detail.summary.syncItemType == "favorite_playlist" && detail.summary.trackCount > 0 ? "音源曲目待接入" : "暂无歌曲") : "未找到歌曲",
                     systemImage: state.query.isEmpty ? "music.note" : "magnifyingglass",
-                    description: Text(state.query.isEmpty ? "歌单中的歌曲将在这里展示" : "试试其他歌曲名或歌手名")
+                    description: Text(state.query.isEmpty ? (detail.summary.syncItemType == "favorite_playlist" && detail.summary.trackCount > 0 ? "歌单收藏已同步，音源曲目尚未加载" : "歌单中的歌曲将在这里展示") : "试试其他歌曲名或歌手名")
                 )
                 .padding(.vertical, 28)
             } else {
@@ -172,10 +174,10 @@ struct MusicCollectionView: View {
                     Label { Text("下一首播放全部") } icon: { PisaIcon.image(for: "text.line.first.and.arrowtriangle.forward") }
                 }
                 .disabled(tracks.isEmpty)
-                if isPlaylist {
+                if isPlaylist && detail.summary.syncItemType != "user_playlist" {
                     Button(action: toggleCollection) {
-                        Label { Text(favorites.contains(detail.summary) ? "取消收藏" : "收藏歌单") } icon: {
-                            PisaIcon.image(for: favorites.contains(detail.summary) ? "heart.fill" : "heart")
+                        Label { Text(isCollected ? "取消收藏" : "收藏歌单") } icon: {
+                            PisaIcon.image(for: isCollected ? "heart.fill" : "heart")
                         }
                     }
                 }
@@ -198,7 +200,22 @@ struct MusicCollectionView: View {
         playback.favoriteAll(tracks)
     }
 
+    private var isCollected: Bool {
+        if accountLibrary.isActive, detail.summary.syncItemType == "favorite_playlist" {
+            return accountLibrary.collected.contains { $0.reference == detail.summary.reference }
+        }
+        return favorites.contains(detail.summary)
+    }
+
     private func toggleCollection() {
+        if accountLibrary.isActive, detail.summary.syncItemType == "favorite_playlist" {
+            guard isCollected else { return }
+            Task {
+                do { try await accountLibrary.remove([detail.summary.reference]); notifications.post(.init(title: "歌单", message: "已取消收藏", tone: .success)) }
+                catch { notifications.post(.init(title: "歌单", message: error.localizedDescription, tone: .error)) }
+            }
+            return
+        }
         withAnimation(animation) { favorites.toggle(detail.summary) }
     }
 

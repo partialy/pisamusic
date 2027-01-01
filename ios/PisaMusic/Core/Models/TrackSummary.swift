@@ -10,4 +10,8 @@ struct TrackSummary: Identifiable, Hashable, Codable {
     var qualityLabel: String = "SQ 无损"
     var sourceTag: String? = nil
     var lyrics: [LyricLine] = []
+    var remoteArtworkURL: URL? = nil
+    var syncSource: String? = nil
+    var syncID: String? = nil
+    var syncURLParam: String? = nil
 }

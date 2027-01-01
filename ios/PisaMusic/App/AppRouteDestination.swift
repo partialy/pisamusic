@@ -6,6 +6,7 @@ struct AppRouteDestination: View {
     let catalog: any MusicCatalogRepository
     var onClose: (() -> Void)? = nil
 
+    @Environment(AccountLibraryStore.self) private var accountLibrary
     @Environment(CollectionFavoritesStore.self) private var collectionFavorites
     @Environment(LibraryPlaylistStore.self) private var libraryPlaylists
 
@@ -26,7 +27,7 @@ struct AppRouteDestination: View {
         case .playlists:
             PlaylistDirectoryView(
                 title: route.title,
-                collections: collectionFavorites.merged(with: libraryPlaylists.collections(in: catalog.library.playlists)),
+                collections: accountLibrary.isActive ? accountLibrary.owned + accountLibrary.collected : collectionFavorites.merged(with: libraryPlaylists.collections(in: catalog.library.playlists)),
                 onClose: onClose
             )
         case .account:

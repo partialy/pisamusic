@@ -12,6 +12,8 @@ final class PisaNetworkServices {
     let device: DeviceIdentityService
     let gateway: MusicGatewayClient
     let account: AccountAPI
+    let profile: AccountProfileAPI
+    let library: AccountLibraryAPI
 
     init(environment: APIEnvironment, metadata: DeviceMetadata, signingMaterial: SystemSigningMaterial? = nil) {
         self.environment = environment
@@ -23,5 +25,7 @@ final class PisaNetworkServices {
         self.device = device
         gateway = MusicGatewayClient(system: system)
         account = AccountAPI(system: system, device: device)
+        profile = AccountProfileAPI(system: system, device: device)
+        library = AccountLibraryAPI(system: system, device: device)
     }
 }

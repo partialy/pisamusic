@@ -9,6 +9,9 @@ final class AccountSessionStore {
     private(set) var details: AccountProfileDetails?
     private var session: ServerAccountSession?
     private var revision = 0
+    private(set) var identityGeneration = 0
+    private(set) var listeningSummary: ListeningSummary?
+    private(set) var isUpdatingProfile = false
     private var didRestore = false
 
     private let sessionKey = "account-session-v1"
@@ -26,6 +29,7 @@ final class AccountSessionStore {
     private var revokedKey: String { "account.signedOut.\(services.environment.rawValue)" }
     var isSignedIn: Bool { details != nil }
     var hasRealSession: Bool { session != nil }
+    var userID: String? { session?.user.id }
     var avatarAsset: String { details?.avatarAsset ?? "AccountAppIcon" }
     var avatarURL: URL? { details?.avatarURL }
     var profile: LibraryProfile {
@@ -33,8 +37,8 @@ final class AccountSessionStore {
         return LibraryProfile(
             name: details.nickname,
             signature: details.signature,
-            listeningMinutes: hasRealSession ? 0 : demoProfile.listeningMinutes,
-            level: hasRealSession ? 0 : demoProfile.level
+            listeningMinutes: hasRealSession ? (listeningSummary?.totalMinutes ?? 0) : demoProfile.listeningMinutes,
+            level: hasRealSession ? (listeningSummary?.level.level ?? 0) : demoProfile.level
         )
     }
 
@@ -49,6 +53,10 @@ final class AccountSessionStore {
         try services.vault.save(result, for: sessionKey)
         UserDefaults.standard.set(false, forKey: revokedKey)
         revision += 1
+        if session?.user.id != result.user.id {
+            identityGeneration += 1
+            listeningSummary = nil
+        }
         session = result
         details = AccountProfileDetails(serverUser: result.user, environment: services.environment)
     }
@@ -82,9 +90,75 @@ final class AccountSessionStore {
     }
     #endif
 
-    func saveProfile(_ draft: AccountProfileDetails) {
-        guard isSignedIn, !hasRealSession else { return }
-        details = draft
+    func refreshProfile() async throws {
+        guard var cached = session, cached.isValid else { return }
+        let expected = revision
+        cached.user = try await services.account.currentUser(token: cached.token)
+        guard revision == expected, !Task.isCancelled else { return }
+        try accept(cached)
+    }
+
+    func refreshListening() async throws {
+        guard let session, session.isValid else { return }
+        let generation = identityGeneration
+        let value = try await services.profile.listening(token: session.token)
+        guard !Task.isCancelled, generation == identityGeneration else { throw CancellationError() }
+        listeningSummary = value
+    }
+
+    func saveProfile(_ draft: AccountProfileDetails) async throws {
+        guard let saved = details, saved.id == draft.id else { throw APIError.invalidRequest }
+        guard hasRealSession else { details = draft; return }
+        let patch = draft.patch(from: saved)
+        guard !patch.isEmpty else { return }
+        try await commitProfile { session, _ in try await services.profile.update(patch, token: session.token) }
+    }
+
+    func requestProfileCode(_ contact: AccountContact) async throws -> AccountCodeReceipt {
+        guard let session, session.isValid else { throw APIError.invalidRequest }
+        let generation = identityGeneration
+        let receipt = try await services.profile.sendCode(to: contact, token: session.token)
+        guard generation == identityGeneration, !Task.isCancelled else { throw CancellationError() }
+        return receipt
+    }
+
+    func bindContact(_ contact: AccountContact, code: String) async throws {
+        try await commitProfile { session, _ in try await services.profile.bind(contact, code: code, token: session.token) }
+    }
+
+    func replaceAvatar(_ image: CompressedUserImage) async throws {
+        try await commitProfile { session, validate in
+            try await services.profile.uploadAvatar(image, token: session.token, validateSession: validate)
+        }
+    }
+
+    func resetAvatar() async throws {
+        try await commitProfile { session, _ in try await services.profile.update(.init(avatarKey: "default"), token: session.token) }
+    }
+
+    func changePassword(current: String, new: String) async throws {
+        guard let session, session.isValid, !isUpdatingProfile else { throw APIError.invalidRequest }
+        let generation = identityGeneration
+        isUpdatingProfile = true
+        defer { isUpdatingProfile = false }
+        try await services.profile.changePassword(current: current, new: new, token: session.token)
+        guard generation == identityGeneration else { throw CancellationError() }
+        signOut()
+    }
+
+    private func commitProfile(_ operation: (ServerAccountSession, () throws -> Void) async throws -> ServerAccountSession) async throws {
+        guard let session, session.isValid, !isUpdatingProfile else { throw APIError.invalidRequest }
+        let generation = identityGeneration
+        isUpdatingProfile = true
+        defer { isUpdatingProfile = false }
+        let validate = { [self] in
+            try Task.checkCancellation()
+            guard identityGeneration == generation else { throw CancellationError() }
+        }
+        let updated = try await operation(session, validate)
+        try validate()
+        guard updated.user.id == session.user.id else { throw APIError.invalidResponse }
+        try accept(updated)
     }
 
     func signOut() {
@@ -92,6 +166,8 @@ final class AccountSessionStore {
         UserDefaults.standard.set(true, forKey: revokedKey)
         try? services.vault.remove(sessionKey)
         revision += 1
+        identityGeneration += 1
+        listeningSummary = nil
         session = nil
         details = nil
     }

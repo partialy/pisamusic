@@ -36,8 +36,8 @@ struct SettingsPersonalSections: View {
                             .foregroundStyle(PisaTheme.secondary)
                     }
                 }
-                LabeledContent("等级", value: session.hasRealSession ? "待同步" : "Lv \(session.profile.level)")
-                LabeledContent("累计听歌", value: session.hasRealSession ? "待同步" : "\(session.profile.listeningMinutes) 分钟")
+                LabeledContent("等级", value: session.hasRealSession ? (session.listeningSummary.map { "Lv \($0.level.level)" } ?? "待同步") : "Lv \(session.profile.level)")
+                LabeledContent("累计听歌", value: session.hasRealSession ? (session.listeningSummary.map { "\($0.totalMinutes) 分钟" } ?? "待同步") : "\(session.profile.listeningMinutes) 分钟")
                 Button("编辑个人资料", action: openAccount)
             }
         } else {

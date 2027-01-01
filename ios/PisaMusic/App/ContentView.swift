@@ -20,6 +20,8 @@ struct ContentView: View {
     @State private var localMusic: LocalMusicStore
     @State private var rootSidebar: RootSidebarStore
     @State private var accountSession: AccountSessionStore
+    @State private var accountLibrary: AccountLibraryStore
+    @Environment(PlaybackStore.self) private var playback
     @State private var redemption = RedemptionStore()
     @State private var thirdPartyAccounts = ThirdPartyAccountStore()
     @State private var cardNotifications = PisaCardNotificationCenter()
@@ -34,7 +36,9 @@ struct ContentView: View {
     init(catalog: any MusicCatalogRepository) {
         self.catalog = catalog
         _rootSidebar = State(initialValue: RootSidebarStore())
-        _accountSession = State(initialValue: AccountSessionStore(demoProfile: catalog.library.profile))
+        let account = AccountSessionStore(demoProfile: catalog.library.profile)
+        _accountSession = State(initialValue: account)
+        _accountLibrary = State(initialValue: AccountLibraryStore(account: account))
         _tabSearch = State(initialValue: SearchViewModel(catalog: catalog))
         _localMusic = State(initialValue: LocalMusicStore(library: catalog.library))
     }
@@ -73,12 +77,19 @@ struct ContentView: View {
         .environment(localMusic)
         .environment(rootSidebar)
         .environment(accountSession)
+        .environment(accountLibrary)
         .environment(redemption)
         .environment(thirdPartyAccounts)
         .environment(cardNotifications)
         .environment(contactAuthor)
         .task {
             await accountSession.restore()
+        }
+        .task(id: accountSession.identityGeneration) {
+            playback.configureAccountLibrary(accountLibrary) { message, success in
+                cardNotifications.post(.init(title: "收藏", message: message, tone: success ? .success : .error))
+            }
+            await accountLibrary.refresh()
         }
         .onChange(of: isPhonePreviewActive, initial: true) { _, preview in
             presentation.configure(style: UIDevice.current.userInterfaceIdiom == .pad && !preview ? .slide : .jelly)
@@ -174,6 +185,7 @@ struct ContentView: View {
 #Preview("首页内容 · 轻量") {
     @Previewable @State var router = AppRouter()
     let catalog = MockMusicCatalog()
+    let account = AccountSessionStore(demoProfile: catalog.library.profile)
 
     TabNavigationStack(path: Binding(get: { router.homePath }, set: { router.homePath = $0 }), catalog: catalog) {
         HomeView(feed: catalog.home)
@@ -186,7 +198,9 @@ struct ContentView: View {
     .environment(LibraryPlaylistStore())
     .environment(LocalMusicStore(library: catalog.library))
     .environment(RootSidebarStore())
-    .environment(AccountSessionStore(demoProfile: catalog.library.profile))
+    .environment(account)
+    .environment(AccountLibraryStore(account: account))
+    .environment(PisaCardNotificationCenter())
     .environment(RedemptionStore())
     .environment(ThirdPartyAccountStore())
     .environment(\.openAccount, { router.open(.login) })
@@ -196,6 +210,7 @@ struct ContentView: View {
 #Preview("搜索") {
     @Previewable @State var path: [AppRoute] = []
     let catalog = MockMusicCatalog()
+    let account = AccountSessionStore(demoProfile: catalog.library.profile)
 
     TabNavigationStack(path: $path, catalog: catalog) {
         SearchView(catalog: catalog)
@@ -206,7 +221,9 @@ struct ContentView: View {
     .environment(LibraryPlaylistStore())
     .environment(LocalMusicStore(library: catalog.library))
     .environment(RootSidebarStore())
-    .environment(AccountSessionStore(demoProfile: catalog.library.profile))
+    .environment(account)
+    .environment(AccountLibraryStore(account: account))
+    .environment(PisaCardNotificationCenter())
     .environment(RedemptionStore())
     .environment(ThirdPartyAccountStore())
 }
@@ -214,6 +231,7 @@ struct ContentView: View {
 #Preview("搜索结果") {
     @Previewable @State var path: [AppRoute] = []
     let catalog = MockMusicCatalog()
+    let account = AccountSessionStore(demoProfile: catalog.library.profile)
 
     TabNavigationStack(path: $path, catalog: catalog) {
         SearchView(catalog: catalog, initialQuery: "晨间")
@@ -224,7 +242,9 @@ struct ContentView: View {
     .environment(LibraryPlaylistStore())
     .environment(LocalMusicStore(library: catalog.library))
     .environment(RootSidebarStore())
-    .environment(AccountSessionStore(demoProfile: catalog.library.profile))
+    .environment(account)
+    .environment(AccountLibraryStore(account: account))
+    .environment(PisaCardNotificationCenter())
     .environment(RedemptionStore())
     .environment(ThirdPartyAccountStore())
 }

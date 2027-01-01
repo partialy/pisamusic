@@ -6,11 +6,12 @@ struct MusicCollectionDestination: View {
     let catalog: any MusicCatalogRepository
     var onClose: (() -> Void)? = nil
 
+    @Environment(AccountLibraryStore.self) private var accountLibrary
     @Environment(LibraryPlaylistStore.self) private var libraryPlaylists
 
     var body: some View {
         if let reference = route.collectionReference,
-           let detail = libraryPlaylists.detail(reference) ?? catalog.collection(reference) {
+           let detail = accountLibrary.detail(reference) ?? libraryPlaylists.detail(reference) ?? catalog.collection(reference) {
             MusicCollectionView(detail: detail, onClose: onClose)
         } else {
             FeaturePlaceholderView(route: route, onClose: onClose)

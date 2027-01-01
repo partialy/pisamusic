@@ -5,6 +5,7 @@ struct LibraryPlaylistSection: View {
     let layout: LibraryDashboardLayout
     @Binding var tab: LibraryPlaylistTab
 
+    @Environment(AccountLibraryStore.self) private var accountLibrary
     @Environment(LibraryPlaylistStore.self) private var localStore
     @Environment(CollectionFavoritesStore.self) private var favoriteStore
     @Environment(AppRouter.self) private var router
@@ -18,9 +19,10 @@ struct LibraryPlaylistSection: View {
     @State private var isCreating = false
     @State private var pendingRemoval: Set<MusicCollectionReference> = []
     @State private var removalDialog: PisaDialog?
+    @State private var notice: PisaMessage?
 
-    private var local: [MusicCollectionSummary] { localStore.collections(in: catalogPlaylists) }
-    private var favorites: [MusicCollectionSummary] { favoriteStore.favorites }
+    private var local: [MusicCollectionSummary] { accountLibrary.isActive ? accountLibrary.owned : localStore.collections(in: catalogPlaylists) }
+    private var favorites: [MusicCollectionSummary] { accountLibrary.isActive ? accountLibrary.collected : favoriteStore.favorites }
     private var collections: [MusicCollectionSummary] { tab == .local ? local : favorites }
     private var filtered: [MusicCollectionSummary] {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -38,12 +40,15 @@ struct LibraryPlaylistSection: View {
                 onRemove: { requestRemoval(selected) }
             )
             .pisaTextPrompt("新建歌单", isPresented: $isCreating, text: $newTitle, placeholder: "歌单名称", confirmTitle: "创建") { title in
-                if localStore.create(title: title) != nil {
-                    tab = .local
-                    query = ""
-                }
+                if accountLibrary.isActive {
+                    Task {
+                        do { try await accountLibrary.create(title: title); tab = .local; query = "" }
+                        catch { notice = .init(error.localizedDescription, tone: .error) }
+                    }
+                } else if localStore.create(title: title) != nil { tab = .local; query = "" }
             }
 
+            if accountLibrary.isActive && accountLibrary.isMutating { ProgressView("正在同步歌单") }
             if filtered.isEmpty {
                 ContentUnavailableView(
                     query.isEmpty ? "暂无歌单" : "未找到歌单",
@@ -78,6 +83,7 @@ struct LibraryPlaylistSection: View {
             selected.formIntersection(references)
         }
         .pisaDialog($removalDialog)
+        .pisaToast($notice)
     }
 
     private func item(_ collection: MusicCollectionSummary) -> some View {
@@ -115,6 +121,15 @@ struct LibraryPlaylistSection: View {
     }
 
     private func removePending() {
+        if accountLibrary.isActive {
+            let references = pendingRemoval
+            pendingRemoval.removeAll()
+            Task {
+                do { try await accountLibrary.remove(references); selected.subtract(references) }
+                catch { notice = .init(error.localizedDescription, tone: .error) }
+            }
+            return
+        }
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
             if tab == .local {
                 localStore.remove(pendingRemoval)

@@ -49,7 +49,8 @@ enum APIEnvironment: String {
     func avatarURL(_ value: String?) -> URL? {
         guard let value, !value.isEmpty else { return nil }
         if value.hasPrefix("/") && !value.hasPrefix("//") {
-            return try? systemURL(path: value)
+            guard let url = URL(string: value, relativeTo: baseURL)?.absoluteURL, url.host == baseURL.host, url.scheme == baseURL.scheme, url.port == baseURL.port else { return nil }
+            return url
         }
         guard let url = URL(string: value), url.scheme?.lowercased() == "https",
               url.host != nil, url.user == nil, url.password == nil else { return nil }

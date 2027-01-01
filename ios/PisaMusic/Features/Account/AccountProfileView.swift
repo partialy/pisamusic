@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import PhotosUI
 
 struct AccountProfileView: View {
     let library: LibraryCatalog
@@ -21,6 +22,7 @@ private struct AccountProfileContent: View {
     let isCard: Bool
 
     @Environment(AccountSessionStore.self) private var account
+    @Environment(AccountLibraryStore.self) private var accountLibrary
     @Environment(CollectionFavoritesStore.self) private var favorites
     @Environment(LibraryPlaylistStore.self) private var playlists
     @Environment(\.dismiss) private var dismiss
@@ -29,7 +31,9 @@ private struct AccountProfileContent: View {
     @State private var editor: AccountProfileEditField?
     @State private var notice: PisaMessage?
     @State private var dialog: PisaDialog?
-    @State private var passwordChanged = false
+    @State private var operation: Task<Void, Never>?
+    @State private var photoPickerPresented = false
+    @State private var selectedPhoto: PhotosPickerItem?
     @State private var redemptionPresented = false
 
     init(library: LibraryCatalog, isCard: Bool, details: AccountProfileDetails) {
@@ -38,7 +42,8 @@ private struct AccountProfileContent: View {
         _draft = State(initialValue: details)
     }
 
-    private var hasChanges: Bool { account.details != draft }
+    private var hasChanges: Bool { account.details.map { !draft.patch(from: $0).isEmpty } ?? false }
+    private var isBusy: Bool { operation != nil || account.isUpdatingProfile }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -51,10 +56,6 @@ private struct AccountProfileContent: View {
                     securitySection
                     informationSection
                     actions
-                    Text(account.hasRealSession ? "账号资料已同步，编辑功能待接入" : "当前为本地模拟资料")
-                        .font(.caption)
-                        .foregroundStyle(PisaTheme.tertiary)
-                        .frame(maxWidth: .infinity)
                 }
                 .frame(maxWidth: 500)
                 .padding(.horizontal, 22)
@@ -74,25 +75,30 @@ private struct AccountProfileContent: View {
             }
             .ignoresSafeArea()
         }
-        .interactiveDismissDisabled(hasChanges)
-        .sheet(item: $editor, onDismiss: {
-            if passwordChanged {
-                passwordChanged = false
-                dialog = PisaDialog(
-                    title: "模拟密码已修改",
-                    message: "请重新登录模拟账号。密码没有保存。",
-                    confirmTitle: "重新登录",
-                    cancelTitle: nil,
-                    onConfirm: signOut
-                )
-            }
-        }) { field in
+        .interactiveDismissDisabled(hasChanges || isBusy)
+        .photosPicker(isPresented: $photoPickerPresented, selection: $selectedPhoto, matching: .images)
+        .onChange(of: selectedPhoto) { _, item in
+            guard let item else { return }
+            uploadAvatar(item)
+            selectedPhoto = nil
+        }
+        .task { try? await account.refreshProfile() }
+        .onChange(of: account.details) { old, new in
+            guard let old, let new, old.id == new.id, new.id == draft.id else { return }
+            if draft.patch(from: old).isEmpty { draft = new }
+            else { mergeCommittedFields() }
+        }
+        .onDisappear { operation?.cancel() }
+        .sheet(item: $editor) { field in
             PisaModal {
                 AccountProfileEditor(field: field, details: draft) { updated in
                     draft = updated
                     notice = nil
+                } onContactChanged: {
+                    mergeCommittedFields()
+                    notice = .init("绑定已更新", tone: .success)
                 } onPasswordChanged: {
-                    passwordChanged = true
+                    dismiss()
                 }
             }
         }
@@ -119,6 +125,7 @@ private struct AccountProfileContent: View {
             .buttonStyle(.plain)
             .accessibilityLabel(isCard ? "关闭个人资料" : "返回")
             .accessibilityIdentifier("profile.close")
+            .disabled(isBusy)
 
             Text("我的资料")
                 .font(.headline)
@@ -126,7 +133,7 @@ private struct AccountProfileContent: View {
                 .accessibilityIdentifier("profile.title")
 
             Button(action: save) {
-                Text("保存")
+                Text(isBusy ? "处理中" : "保存")
                     .font(.subheadline.weight(.semibold))
                     .padding(.horizontal, 15)
                     .frame(minHeight: 44)
@@ -134,7 +141,7 @@ private struct AccountProfileContent: View {
                     .nativeGlassSurface(in: Capsule(), interactive: hasChanges, fallbackFill: PisaTheme.canvas)
             }
             .buttonStyle(.plain)
-            .disabled(!hasChanges || account.hasRealSession)
+            .disabled(!hasChanges || isBusy)
             .accessibilityIdentifier("profile.save")
         }
         .padding(.horizontal, 18)
@@ -145,10 +152,9 @@ private struct AccountProfileContent: View {
     private var hero: some View {
         VStack(spacing: 10) {
             Menu {
-                Picker("头像样式", selection: $draft.avatarAsset) {
-                    Text("默认头像").tag("AccountAppIcon")
-                    Text("唱片头像").tag("DefaultTrackCover")
-                    Text("音乐封面").tag("DefaultPlaylistCover")
+                Button { photoPickerPresented = true } label: { Label("从相册选择", systemImage: "photo") }
+                if draft.avatarKey != "default" {
+                    Button("恢复默认头像", role: .destructive) { resetAvatar() }
                 }
             } label: {
                 ZStack(alignment: .bottom) {
@@ -166,7 +172,7 @@ private struct AccountProfileContent: View {
                     .nativeGlassSurface(in: Capsule(), interactive: true, fallbackFill: PisaTheme.canvas)
                 }
             }
-            .disabled(account.hasRealSession)
+            .disabled(isBusy || !account.hasRealSession)
             .accessibilityLabel("更换头像")
             .accessibilityIdentifier("profile.avatar")
 
@@ -190,9 +196,9 @@ private struct AccountProfileContent: View {
 
     private var statistics: some View {
         HStack(spacing: 9) {
-            ProfileStatistic(title: "收藏歌曲", value: library.favorites.tracks.count, symbol: "heart.fill", tone: .rose)
-            ProfileStatistic(title: "收藏歌单", value: favorites.favorites.count, symbol: "music.note.list.star", tone: .amber)
-            ProfileStatistic(title: "自建歌单", value: playlists.collections(in: library.playlists).count, symbol: "music.note", tone: .sky)
+            ProfileStatistic(title: "收藏歌曲", value: accountLibrary.isActive ? accountLibrary.current?.favorites.tracks.count : library.favorites.tracks.count, symbol: "heart.fill", tone: .rose)
+            ProfileStatistic(title: "收藏歌单", value: accountLibrary.isActive ? accountLibrary.current?.collected.count : favorites.favorites.count, symbol: "music.note.list.star", tone: .amber)
+            ProfileStatistic(title: "自建歌单", value: accountLibrary.isActive ? accountLibrary.current?.owned.count : playlists.collections(in: library.playlists).count, symbol: "music.note", tone: .sky)
         }
     }
 
@@ -209,7 +215,7 @@ private struct AccountProfileContent: View {
             } label: {
                 ProfileRowLabel(title: "性别", value: draft.gender.rawValue, symbol: "chevron.right")
             }
-            .disabled(account.hasRealSession)
+            .disabled(isBusy)
             .accessibilityIdentifier("profile.gender")
             ProfileRow(
                 title: "生日",
@@ -223,7 +229,7 @@ private struct AccountProfileContent: View {
                     .font(.subheadline)
                     .lineLimit(2...4)
                     .focused($signatureFocused)
-                    .disabled(account.hasRealSession)
+                    .disabled(isBusy)
                     .accessibilityIdentifier("profile.signature")
                     .padding(12)
                     .background(PisaTheme.mutedSurface, in: RoundedRectangle(cornerRadius: 12))
@@ -280,6 +286,7 @@ private struct AccountProfileContent: View {
                 redemptionPresented = true
             }
             .accessibilityIdentifier("profile.redemption")
+            .disabled(isBusy)
 
             PisaActionButton(title: "退出登录", style: .destructive) {
                 signatureFocused = false
@@ -292,18 +299,60 @@ private struct AccountProfileContent: View {
                 )
             }
             .accessibilityIdentifier("profile.logout")
+            .disabled(isBusy)
         }
     }
 
     private func save() {
-        guard !account.hasRealSession else { return }
+        guard !isBusy else { return }
         signatureFocused = false
-        guard draft.signature.count <= 200 else {
-            notice = .init("个性签名最多 200 字。", tone: .error)
-            return
+        guard draft.signature.utf16.count <= 160 else { notice = .init("个性签名最多 160 字。", tone: .error); return }
+        run {
+            try await account.saveProfile(draft)
+            if let details = account.details { draft = details }
+            notice = .init("资料已保存", tone: .success)
         }
-        account.saveProfile(draft)
-        notice = .init("资料已保存", tone: .success)
+    }
+
+    private func uploadAvatar(_ item: PhotosPickerItem) {
+        let generation = account.identityGeneration
+        run {
+            guard let input = try await item.loadTransferable(type: Data.self) else { throw APIError.imageInvalid }
+            let image = try await Task.detached(priority: .userInitiated) { try UserImageCompression.compress(input, policy: .avatar) }.value
+            try Task.checkCancellation()
+            guard account.identityGeneration == generation else { throw CancellationError() }
+            try await account.replaceAvatar(image)
+            mergeCommittedFields()
+            notice = .init("头像已更新", tone: .success)
+        }
+    }
+
+    private func resetAvatar() {
+        run {
+            try await account.resetAvatar()
+            mergeCommittedFields()
+            notice = .init("头像已恢复默认", tone: .success)
+        }
+    }
+
+    private func mergeCommittedFields() {
+        guard let saved = account.details, saved.id == draft.id else { return }
+        draft.email = saved.email
+        draft.phone = saved.phone
+        draft.avatarKey = saved.avatarKey
+        draft.avatarURL = saved.avatarURL
+        draft.usernameChangesRemainingToday = saved.usernameChangesRemainingToday
+    }
+
+    private func run(_ action: @escaping () async throws -> Void) {
+        guard !isBusy else { return }
+        notice = nil
+        operation = Task {
+            defer { operation = nil }
+            do { try await action() }
+            catch is CancellationError {}
+            catch { notice = .init(error.localizedDescription, tone: .error) }
+        }
     }
 
     private func requestClose() {
@@ -322,10 +371,7 @@ private struct AccountProfileContent: View {
     }
 
     private func openEditor(_ field: AccountProfileEditField) {
-        guard !account.hasRealSession else {
-            notice = .init("资料编辑功能暂未接入", tone: .info)
-            return
-        }
+        guard !isBusy else { return }
         signatureFocused = false
         editor = field
     }

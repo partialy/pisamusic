@@ -26,7 +26,7 @@ struct CompactTrackRow: View {
                             .frame(width: 26)
                             .contentTransition(.symbolEffect(.replace))
                     }
-                    TrackPlaybackArtwork(asset: track.artwork, cornerRadius: 7, state: state)
+                    TrackPlaybackArtwork(asset: track.artwork, cornerRadius: 7, state: state, remoteURL: track.remoteArtworkURL)
                         .frame(width: librarySource == nil ? 40 : 46, height: librarySource == nil ? 40 : 46)
 
                     VStack(alignment: .leading, spacing: 3) {

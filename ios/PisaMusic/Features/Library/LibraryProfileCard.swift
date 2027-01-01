@@ -1,9 +1,9 @@
 import SwiftUI
 
 struct LibraryProfileCard: View {
-    let favoriteCount: Int
-    let playlistCount: Int
-    let localCount: Int
+    let favoriteCount: Int?
+    let playlistCount: Int?
+    let localCount: Int?
     let layout: LibraryDashboardLayout
     @Environment(AccountSessionStore.self) private var account
     @Environment(\.openAccount) private var openAccount
@@ -39,7 +39,7 @@ struct LibraryProfileCard: View {
                         .font(.title2.bold())
                         .foregroundStyle(PisaTheme.text)
                         .lineLimit(1)
-                    Text(account.hasRealSession ? (account.profile.signature.isEmpty ? "个人账号" : account.profile.signature) : (account.isSignedIn ? "Lv \(account.profile.level) · 累计听歌 \(account.profile.listeningMinutes) 分钟" : "登录后同步收藏与歌单"))
+                    Text(account.hasRealSession ? (account.listeningSummary.map { "Lv \($0.level.level) · 累计听歌 \($0.totalMinutes) 分钟" } ?? "个人账号") : (account.isSignedIn ? "Lv \(account.profile.level) · 累计听歌 \(account.profile.listeningMinutes) 分钟" : "登录后同步收藏与歌单"))
                         .font(.subheadline)
                         .foregroundStyle(PisaTheme.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -68,9 +68,9 @@ struct LibraryProfileCard: View {
             .accessibilityHidden(true)
     }
 
-    private func statistic(_ label: String, value: Int) -> some View {
+    private func statistic(_ label: String, value: Int?) -> some View {
         VStack(spacing: 5) {
-            Text(value.formatted())
+            Text(value?.formatted() ?? "—")
                 .font(.title2.weight(.bold).monospacedDigit())
                 .foregroundStyle(PisaTheme.text)
             Text(label)

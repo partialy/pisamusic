@@ -158,7 +158,7 @@ struct PlaybackQueueTrackList: View {
                 playback.selectTrack(at: item.index)
             } label: {
                 HStack(spacing: 11) {
-                    TrackPlaybackArtwork(asset: item.track.artwork, cornerRadius: 8, state: state)
+                    TrackPlaybackArtwork(asset: item.track.artwork, cornerRadius: 8, state: state, remoteURL: item.track.remoteArtworkURL)
                         .frame(width: 46, height: 46)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(item.track.title)
