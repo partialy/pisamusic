@@ -672,9 +672,11 @@ class ConfigManager @Inject constructor(
 
     suspend fun refreshSidebarMenu() {
         if (localMode) return
+        val account = permissionRequestAccount()
         val response = systemCall("侧栏菜单读取失败") {
-            systemApiService.getSidebarMenu()
+            systemApiService.getSidebarMenu(account.token?.let { "Bearer $it" })
         }
+        if (localMode || account != permissionRequestAccount()) return
         if (!response.success || response.code != 0) {
             throw ApiException(response.code, response.msg.ifBlank { "侧栏菜单读取失败" })
         }

@@ -14,8 +14,22 @@ import cn.partialy.pm.model.BootstrapPlaybackSourceFallback
 import cn.partialy.pm.model.BootstrapUserPermissions
 import cn.partialy.pm.model.ClientRequestCachePolicy
 import com.google.gson.Gson
+import com.google.gson.JsonParser
 import org.json.JSONArray
 import org.json.JSONObject
+
+internal object BootstrapPermissionCacheCodec {
+    private val gson = Gson()
+
+    fun encode(permissions: BootstrapUserPermissions): String = gson.toJson(permissions)
+
+    fun decode(raw: String): BootstrapUserPermissions? = runCatching {
+        val json = JsonParser.parseString(raw).asJsonObject
+        val permissions = gson.fromJson(json, BootstrapUserPermissions::class.java)
+        val downloadEnabled = json.get("downloadEnabled")?.takeIf { it.isJsonPrimitive }?.asString
+        permissions.copy(downloadEnabled = !downloadEnabled.equals("false", ignoreCase = true))
+    }.getOrNull()
+}
 
 /**
  * 最近一次在线成功下发的 Bootstrap 运行时配置及主动本地模式标记的持久化抽象。
@@ -92,11 +106,8 @@ class BootstrapRuntimePrefs private constructor(
                 },
                 batchDownload = batchDownload,
                 downloadProtocolVersion = root.optInt("downloadProtocolVersion", 2),
-                userPermissions = root.optJSONObject("userPermissions")?.let { obj ->
-                    BootstrapUserPermissions(
-                        downloadEnabled = obj.optBoolean("downloadEnabled", true),
-                    )
-                },
+                userPermissions = root.optJSONObject("userPermissions")
+                    ?.let { BootstrapPermissionCacheCodec.decode(it.toString()) },
                 playbackQuality = root.optJSONObject("playbackQuality")?.let { obj ->
                     runCatching {
                         Gson().fromJson(obj.toString(), BootstrapPlaybackQuality::class.java)
@@ -163,7 +174,7 @@ class BootstrapRuntimePrefs private constructor(
             data.userPermissions?.let { permissions ->
                 put(
                     "userPermissions",
-                    JSONObject().put("downloadEnabled", permissions.downloadEnabled),
+                    JSONObject(BootstrapPermissionCacheCodec.encode(permissions)),
                 )
             }
             data.playbackQuality?.let { quality ->
