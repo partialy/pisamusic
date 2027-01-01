@@ -21,5 +21,6 @@
 
 - MySQL 连接池的预处理语句缓存上限见 [数据库运行规范](agents/RUNTIME.md)。
 - 数据库升级与版本校验 V2：沿用现有版本账本，FAST/FULL、CLI 和 Admin 检查入口见 [Schema V2](apidoc/databaseMigration/schema.md)。
+- 权限中心初始策略继承旧下载、最低音质、签到、IM 和侧栏功能开关，显式保存后由权限中心接管。V58 的 MySQL 扩列可继续处理已经创建、尚未收紧约束的列。
 
 - 功能分离部署 V1：主机/从机内网 HTTP 注册与取链调度，参见 [节点管理](apidoc/admin/nodes.md)。

@@ -6,6 +6,7 @@ import {
   isPlainObject,
   parseStoredAccessPolicyDefaults,
   parseStoredVipAccessPolicy,
+  usesLegacyAccessPolicyDefaults,
   validateAccessPolicyDefaultsUpdate,
   validateVipAccessPolicyUpdate,
   type AccessPolicyDefaults,
@@ -17,8 +18,8 @@ export * from "./accessPolicySchema";
 export function getAccessPolicyDefaults(manager: RuntimeConfigManager = configManager): AccessPolicyDefaults {
   const stored = manager.get<unknown>(ACCESS_POLICY_DEFAULTS_KEY, null);
   const parsed = parseStoredAccessPolicyDefaults(stored);
-  if (stored === null) {
-    // 兼容未显式写入 userPermission.defaults 的存量环境，继承旧配置键状态
+  if (usesLegacyAccessPolicyDefaults(parsed)) {
+    // 初始化会写入修订号 1，首次显式保存后才停止继承旧配置。
     const legacyDownload = manager.get<boolean>("userPermission.downloadDefaultEnabled", true);
     const legacyLowestRoute = manager.get<boolean>("songPlayback.lowestQualityRouteEnabled", false);
     const legacyCheckin = manager.get<Record<string, unknown>>("checkin.config", {});

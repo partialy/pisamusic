@@ -13,6 +13,8 @@ import {
   type ConfigItemDTO,
   type ConfigJsonValue,
 } from "./configTypes";
+import { ACCESS_POLICY_DEFAULTS_KEY, parseStoredAccessPolicyDefaults, usesLegacyAccessPolicyDefaults } from "./accessPolicySchema";
+import { readLegacyAccessModuleDefaults } from "../db/legacyAccessPolicyStore";
 
 function hasSecretValue(val: ConfigJsonValue | undefined): boolean {
   if (typeof val === "string") return val.trim().length > 0;
@@ -65,6 +67,14 @@ export class RuntimeConfigManager {
     }
 
     // 2. 比对 definition，缺少的在单一事务中持久化默认值
+    const accessPolicyDefinition = this.definitionMap.get(ACCESS_POLICY_DEFAULTS_KEY);
+    const storedAccessPolicy = dbMap.get(ACCESS_POLICY_DEFAULTS_KEY)?.value;
+    const accessPolicy = accessPolicyDefinition
+      ? parseStoredAccessPolicyDefaults(storedAccessPolicy ?? accessPolicyDefinition.defaultValue)
+      : null;
+    const inheritedAccessPolicy = accessPolicy && usesLegacyAccessPolicyDefaults(accessPolicy)
+      ? { ...accessPolicy, modules: { ...accessPolicy.modules, ...await readLegacyAccessModuleDefaults(db) } }
+      : null;
     this.memoryMap.clear();
     this.updatedAtMap.clear();
     const toInsert: { key: string; name: string; valueJson: string; updatedAt: number }[] = [];
@@ -72,15 +82,18 @@ export class RuntimeConfigManager {
 
     for (const def of this.definitions) {
       const existing = dbMap.get(def.key);
+      const policyWithLegacyDefaults = def.key === ACCESS_POLICY_DEFAULTS_KEY && inheritedAccessPolicy
+        ? inheritedAccessPolicy as unknown as ConfigJsonValue
+        : undefined;
       if (existing !== undefined) {
-        const normalized = def.parse ? def.parse(existing.value) : existing.value;
+        const normalized = policyWithLegacyDefaults ?? (def.parse ? def.parse(existing.value) : existing.value);
         this.memoryMap.set(def.key, normalized);
         this.updatedAtMap.set(def.key, existing.updatedAt);
         if (!existing.name || existing.name !== def.label) {
           toUpdateName.push({ key: def.key, name: def.label });
         }
       } else {
-        const normalized = def.parse ? def.parse(def.defaultValue) : def.defaultValue;
+        const normalized = policyWithLegacyDefaults ?? (def.parse ? def.parse(def.defaultValue) : def.defaultValue);
         toInsert.push({
           key: def.key,
           name: def.label,

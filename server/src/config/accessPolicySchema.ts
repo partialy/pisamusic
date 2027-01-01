@@ -127,6 +127,10 @@ export function createDefaultAccessPolicyDefaults(): AccessPolicyDefaults {
   };
 }
 
+export function usesLegacyAccessPolicyDefaults(policy: AccessPolicyDefaults): boolean {
+  return policy.revision === 1;
+}
+
 export function createDefaultVipAccessPolicy(): VipAccessPolicy {
   return {
     schemaVersion: 1,

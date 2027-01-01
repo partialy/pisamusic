@@ -69,12 +69,12 @@ export async function upgradeMysqlUserPermissionV58(
     throw new DatabaseError("DB_SCHEMA_NOT_READY", "用户权限中心迁移账本不匹配");
   }
 
-  const existing = new Set(
+  const existing = new Map(
     (
-      await client.query<{ name: string }>(
-        "SELECT COLUMN_NAME AS name FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='user_permissions'",
+      await client.query<{ name: string; nullable: string }>(
+        "SELECT COLUMN_NAME AS name, IS_NULLABLE AS nullable FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='user_permissions'",
       )
-    ).map((row) => row.name),
+    ).map((row) => [row.name, row.nullable] as const),
   );
   if (!existing.size || (!ledger && userPermissionV58ExtraCols.some((col) => existing.has(col.name)))) {
     throw new DatabaseError("DB_SCHEMA_CONFLICT", "用户权限表结构异常：user_permissions");
@@ -96,8 +96,10 @@ export async function upgradeMysqlUserPermissionV58(
       );
     }
     if (!existing.has("module_modes_json")) {
-      // MySQL 5.7 TEXT 列不支持 DEFAULT 字面量，先加可空列回填 '{}' 再改 NOT NULL
       await client.execute("ALTER TABLE `user_permissions` ADD COLUMN `module_modes_json` TEXT NULL");
+    }
+    // MySQL 5.7 的 DDL 独立提交，重试时继续完成已建可空列的回填和收紧。
+    if (existing.get("module_modes_json") !== "NO") {
       await client.execute("UPDATE `user_permissions` SET `module_modes_json` = '{}' WHERE `module_modes_json` IS NULL");
       await client.execute("ALTER TABLE `user_permissions` MODIFY COLUMN `module_modes_json` TEXT NOT NULL");
     }

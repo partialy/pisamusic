@@ -181,7 +181,7 @@ function normalizeStoredItem(raw: Partial<SidebarMenuStoredItem>, index: number)
   };
 }
 
-function normalizeStoredBuiltinItems(rawList: unknown): SidebarBuiltinItemStored[] {
+export function normalizeStoredBuiltinItems(rawList: unknown): SidebarBuiltinItemStored[] {
   const byKey = new Map<SidebarBuiltinKey, Partial<SidebarBuiltinItemStored>>();
   if (Array.isArray(rawList)) {
     for (const entry of rawList) {

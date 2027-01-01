@@ -17,7 +17,9 @@ import { getPlaybackQualityPolicy } from "../config/playbackQualityPolicy";
 import { initializeDatabase } from "../db/appDb";
 import { readAppConfig } from "../db/configStore";
 import { SqliteClient } from "../db/core/sqliteClient";
-import { upgradeSqliteUserPermissionV58 } from "../db/schema/userPermissionV58Migration";
+import type { DbClient } from "../db/core/types";
+import { upgradeMysqlUserPermissionV58, upgradeSqliteUserPermissionV58 } from "../db/schema/userPermissionV58Migration";
+import { MYSQL_TABLES } from "../db/schema/mysql/tables";
 import { acquireDownloadQuotaTx, SongDownloadPermissionDeniedError } from "../db/songDownloadStore";
 import { resolveUserPermissions } from "../db/userPermissionStore";
 import { createUser, readUserById, toPublicUser, writeUserAccountRestriction } from "../db/userStore";
@@ -66,7 +68,7 @@ async function resetSharedState(db: Awaited<ReturnType<typeof initializeDatabase
   await db.execute("PRAGMA foreign_keys = OFF");
   try {
     const tables = await db.query<{ name: string }>(
-      "SELECT name FROM sqlite_master WHERE type = 'table' AND (name LIKE 'song_download_%' OR name IN ('user_permissions', 'users', 'runtime_configs'))",
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND (name LIKE 'song_download_%' OR name IN ('user_permissions', 'users', 'runtime_configs', 'im_settings', 'sidebar_menu_config'))",
     );
     for (const t of tables) {
       await db.execute(`DELETE FROM "${t.name}"`);
@@ -144,6 +146,79 @@ test("1. 基础默认与 VIP 特权默认值、校验及旧配置键同步", asy
     assert.equal(vipSaved.vip.allowUnrestrictedPlaybackQuality, true);
     assert.equal(getVipAccessPolicy().allowOverrideUserPlaybackDownloadDeny, true);
   });
+});
+
+test("存量开关和自动初始化的权限配置兼容，首次保存后以权限中心为准", async () => {
+  await withTempDb(async (db) => {
+    await db.execute("INSERT INTO im_settings (id, enabled) VALUES (1, 1)");
+    await db.execute("INSERT INTO sidebar_menu_config (id, config_json, updated_at) VALUES (1, ?, 0)", [
+      JSON.stringify({ builtinItems: [
+        { key: "firefly", enabled: false },
+        { key: "kl_auto", enabled: true },
+        { key: "contact_author", enabled: false },
+      ] }),
+    ]);
+    for (const [key, value] of [
+      ["userPermission.downloadDefaultEnabled", false],
+      ["songPlayback.lowestQualityRouteEnabled", true],
+      ["checkin.config", { enabled: false }],
+    ] as const) {
+      await db.execute("UPDATE runtime_configs SET value_json = ? WHERE `key` = ?", [JSON.stringify(value), key]);
+    }
+    for (const removeAutoSeed of [false, true]) {
+      if (removeAutoSeed) await db.execute("DELETE FROM runtime_configs WHERE `key` = 'userPermission.defaults'");
+      await configManager.initialize();
+      const defaults = getAccessPolicyDefaults();
+      assert.equal(defaults.revision, 1);
+      assert.deepEqual(defaults.core, { play: true, download: false, nonVipFreePlaybackQuality: false });
+      assert.equal(defaults.modules.checkin, false);
+      assert.equal(defaults.modules.firefly, false);
+      assert.equal(defaults.modules.kl_auto, true);
+      assert.equal(defaults.modules.contact_author, true);
+    }
+
+    const defaults = getAccessPolicyDefaults();
+    await saveAdminPermissionDefaults({
+      core: { ...defaults.core, download: true },
+      modules: { ...defaults.modules, contact_author: false, kl_auto: false, firefly: true },
+    });
+    await configManager.initialize();
+    const saved = getAccessPolicyDefaults();
+    assert.equal(saved.core.download, true);
+    assert.equal(saved.modules.contact_author, false);
+    assert.equal(saved.modules.kl_auto, false);
+    assert.equal(saved.modules.firefly, true);
+  });
+});
+
+test("MySQL V58 从已建可空列继续回填，并保留已有权限", async () => {
+  const table = MYSQL_TABLES.find(({ name }) => name === "user_permissions")!;
+  const fingerprint = "fixture-v58";
+  let status = "failed";
+  let nullable = "YES";
+  const stored: Array<string | null> = [null, '{"kl_auto":"allow"}'];
+  const client = {
+    async queryOne() {
+      return { status, task_id: "upgrade-v58-user-permissions-center", fingerprint, created_objects_json: '["user_permissions"]' };
+    },
+    async query() {
+      return [{ name: "play_mode", nullable: "NO" }, { name: "module_modes_json", nullable }];
+    },
+    async execute(sql: string) {
+      assert.doesNotMatch(sql, /ADD COLUMN/);
+      if (sql.includes("status='applying'")) status = "applying";
+      if (sql.includes("SET `module_modes_json` = '{}'")) stored[0] ??= "{}";
+      if (sql.includes("MODIFY COLUMN")) {
+        assert.ok(stored.every((value) => value !== null));
+        nullable = "NO";
+      }
+      if (sql.includes("status='applied'")) status = "applied";
+      return { affectedRows: 1 };
+    },
+  } as unknown as DbClient;
+  await upgradeMysqlUserPermissionV58(client, fingerprint, async () => assert.equal(nullable, "NO"), table);
+  assert.equal(status, "applied");
+  assert.deepEqual(stored, ["{}", '{"kl_auto":"allow"}']);
 });
 
 test("2. 三层裁决优先级矩阵：封禁 > 单用户三态 > VIP动态特权(仅播/下) > 基础默认", async () => {
