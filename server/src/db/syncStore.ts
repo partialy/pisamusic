@@ -83,10 +83,16 @@ export async function findItems(tx: DbTransaction, userId: string, keys: Pick<Sy
 /** 使用精确前缀比较，避免歌单 ID 中的 SQL LIKE 通配符扩大删除范围。 */
 export async function findPlaylistTracks(tx: DbTransaction, userId: string, playlistIds: string[]): Promise<SyncItemRow[]> {
   if (!playlistIds.length) return [];
-  const ids = [...new Set(playlistIds)];
+  // 父键为 local:ID 时，Android / 桌面端曲目使用 ID|source:id；兼容历史带前缀的曲目键。
+  const ids = [...new Set(playlistIds.flatMap(id => id.startsWith("local:") ? [id.slice(6), id] : [id]))];
   const prefix = tx.dialect === "mysql" ? "LEFT(item_key,?)=?" : "substr(item_key,1,?)=?";
-  return tx.query<SyncItemRow>(`SELECT * FROM user_sync_items WHERE user_id=? AND item_type='playlist_track' AND deleted=0 AND (${ids.map(() => prefix).join(" OR ")})`,
-    [userId, ...ids.flatMap(id => [Array.from(id + "|").length, id + "|"])]);
+  const rows: SyncItemRow[] = [];
+  for (let offset = 0; offset < ids.length; offset += 100) {
+    const batch = ids.slice(offset, offset + 100);
+    rows.push(...await tx.query<SyncItemRow>(`SELECT * FROM user_sync_items WHERE user_id=? AND item_type='playlist_track' AND deleted=0 AND (${batch.map(() => prefix).join(" OR ")})`,
+      [userId, ...batch.flatMap(id => [Array.from(id + "|").length, id + "|"])]));
+  }
+  return rows;
 }
 async function insertBatch(tx: DbTransaction, table: string, fields: string[], rows: SqlValue[][], suffix = ""): Promise<void> {
   // 限制单条 SQL 参数数及包体积；每批最多 100 行。

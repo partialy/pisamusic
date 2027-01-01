@@ -76,3 +76,19 @@ test("本机文件与私有字段不得入云，父歌单删除派生排序墓�
   assert.deepEqual((await pull(start.version)).changes.map(c => c.action), ["delete", "delete"]);
   assert.equal((await push(sort("late", manual, scope))).rejectedItems[0].reason, "parent_deleted");
 });
+
+
+test("自建歌单 local:ID 删除原始 ID 曲目并拒绝迟到写入", async t => {
+  const { db, push, pull } = setup();
+  t.after(() => db.close());
+  const parent = { opId: "parent", itemType: "user_playlist", itemKey: "local:p", action: "upsert", payload: { id: "p", source: "local", name: "测试" }, clientUpdatedAt: "100" };
+  const track = { opId: "track", itemType: "playlist_track", itemKey: "p|wy:1", action: "upsert", payload: { source: "wy", id: "1", name: "测试" }, clientUpdatedAt: "101" };
+  const start = await push(parent, track);
+  const removed = await push({ ...parent, opId: "delete-parent", action: "delete", clientUpdatedAt: "102" });
+  assert.equal(removed.accepted, 1);
+  assert.deepEqual((await pull(start.version)).changes.map(change => [change.itemType, change.itemKey, change.action]), [
+    ["user_playlist", "local:p", "delete"], ["playlist_track", "p|wy:1", "delete"],
+  ]);
+  const late = await push({ ...track, opId: "late-track", clientUpdatedAt: "103" });
+  assert.equal(late.rejectedItems[0].reason, "parent_deleted");
+});

@@ -25,3 +25,7 @@
 - 功能分离部署 V1：主机/从机内网 HTTP 注册与取链调度，参见 [节点管理](apidoc/admin/nodes.md)。
 
 - iOS / iPadOS 使用独立 V2 平台与构建环境密钥，配置及派生见 [加密协议](apidoc/common/overview.md#23-v2-密钥派生aad-与签名规范)。
+
+- iOS V2 自定义账号头像必须通过受管上传会话确认，现有账号头像和默认头像沿用原引用。见 [更新用户资料](apidoc/user/updateProfile.md)。
+
+- 用户同步自建歌单父键 `local:ID` 与曲目原始 `ID|source:id` 统一解析，删除父项同事务派生曲目墓碑并保留历史键兼容。见 [同步推送](apidoc/sync/pushSyncChanges.md)。

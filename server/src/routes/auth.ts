@@ -457,6 +457,10 @@ authRouter.patch("/profile", requireUserJwt, async (req: UserAuthedRequest, res)
       }
       patch.avatarKey = avatarKey;
       const avatarSession = normalizeText(req.body.avatarSessionId, 36);
+      // iOS 自定义头像统一使用受管上传会话，已有头像和默认头像仍可直接引用。
+      if (res.locals.encPlatform === "ios" && avatarKey !== "default" && avatarKey !== current.avatarKey && !avatarSession) {
+        return res.status(400).json(fail("更换头像需要有效的上传会话", 400));
+      }
       if (avatarSession) patch.avatarFileId = await verifyAccountAvatar(current.id, avatarSession, avatarKey);
     }
 
