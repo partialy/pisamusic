@@ -13,7 +13,7 @@ import {
   type ConfigItemDTO,
   type ConfigJsonValue,
 } from "./configTypes";
-import { ACCESS_POLICY_DEFAULTS_KEY, parseStoredAccessPolicyDefaults, usesLegacyAccessPolicyDefaults } from "./accessPolicySchema";
+import { ACCESS_POLICY_DEFAULTS_KEY, parseStoredAccessPolicyDefaults, usesLegacyAccessPolicyDefaults, type AccessPolicyDefaults } from "./accessPolicySchema";
 import { readLegacyAccessModuleDefaults } from "../db/legacyAccessPolicyStore";
 
 function hasSecretValue(val: ConfigJsonValue | undefined): boolean {
@@ -138,6 +138,12 @@ export class RuntimeConfigManager {
       return (Array.isArray(val) ? val : defaultValue) as unknown as T;
     }
     return (val as unknown as T) ?? defaultValue;
+  }
+
+  public updateLegacyAccessModules(modules: Partial<AccessPolicyDefaults["modules"]>): void {
+    const policy = parseStoredAccessPolicyDefaults(this.memoryMap.get(ACCESS_POLICY_DEFAULTS_KEY));
+    if (!usesLegacyAccessPolicyDefaults(policy)) return;
+    this.memoryMap.set(ACCESS_POLICY_DEFAULTS_KEY, { ...policy, modules: { ...policy.modules, ...modules } });
   }
 
   public async set<T extends ConfigJsonValue>(key: string, value: T): Promise<void> {

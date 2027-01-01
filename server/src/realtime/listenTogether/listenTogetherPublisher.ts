@@ -6,7 +6,7 @@ import {
 
 let publisherIo: Server | null = null;
 
-export function initListenTogetherPublisher(io: Server): void {
+export function initListenTogetherPublisher(io: Server | null): void {
   publisherIo = io;
 }
 

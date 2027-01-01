@@ -197,9 +197,13 @@ test("IM 实时事件（/im & /im-admin）、单向在线态、启动私有未�
   const { buildStartupImSummary } = await import("../../services/im/imUnreadService.js");
   const { imPresenceService } = await import("../../services/im/imPresenceService.js");
   const { updateAdminUserRestriction } = await import("../../services/adminUserRestrictionService.js");
+  const { configManager } = await import("../../config/configManager.js");
+  const { getAccessPolicyDefaults } = await import("../../config/accessPolicy.js");
+  const { saveAdminPermissionDefaults } = await import("../../services/userPermissionService.js");
   const { publishImConfigChanged, publishImMessage, resetImPublisher } = await import("./imPublisher.js");
 
   const db = await initializeDatabase();
+  await configManager.initialize();
   const httpServer = createServer();
   const io = initRealtimeServer(httpServer);
   httpServer.listen(0, "127.0.0.1");
@@ -435,6 +439,14 @@ test("IM 实时事件（/im & /im-admin）、单向在线态、启动私有未�
     const afterDisableStartup = await buildStartupImSummary("rt-user-a", (u) => u, db);
     assert.equal(afterDisableStartup.enabled, false);
     assert.equal(afterDisableStartup.unreadCount, 0);
+
+    const defaults = getAccessPolicyDefaults();
+    await saveAdminPermissionDefaults({ core: defaults.core, modules: { ...defaults.modules, contact_author: true } });
+    const reconnected = await MiniSocketIoClient.connect(wsOrigin, "/im", { token: userAToken });
+    socketsToClose.push(reconnected);
+    publishImConfigChanged(cfgDisabled);
+    const configChanged = await reconnected.waitForEvent<{ enabled: boolean }>("im:config_changed");
+    assert.equal(configChanged.enabled, true);
   } finally {
     for (const c of socketsToClose) c.close();
     imPresenceService.clearAll();

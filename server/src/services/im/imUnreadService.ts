@@ -175,10 +175,11 @@ export async function buildStartupImSummary(
   userId: string | null,
   absolutizeUrl: (url: string) => string = (u) => u,
   db: DbTransaction = getAppDb(),
+  contactAuthorAllowed?: Promise<boolean>,
 ): Promise<StartupImSummary> {
   if (!userId) {
     return {
-      available: true,
+      available: contactAuthorAllowed ? await contactAuthorAllowed : true,
       enabled: false,
       role: "guest",
       author: null,
@@ -201,20 +202,20 @@ export async function buildStartupImSummary(
   }
 
   try {
-    const [settings, permissions] = await Promise.all([
+    const [settings, allowed] = await Promise.all([
       readImSettings(db),
-      resolveUserPermissions(userId, db),
+      contactAuthorAllowed ?? resolveUserPermissions(userId, db).then((permissions) => permissions.modules.contact_author),
     ]);
     const validAuthor = await readValidAuthorUser(settings.authorUserId, db);
     const role: ImRole = validAuthor && validAuthor.id === userId ? "author" : "user";
     const effectiveEnabled =
       Boolean(validAuthor) &&
       settings.authorEpoch > 0 &&
-      (role === "author" || permissions.modules.contact_author);
+      (role === "author" || allowed);
 
     if (!effectiveEnabled || !validAuthor) {
       return {
-        available: true,
+        available: role === "author" || allowed,
         enabled: false,
         role,
         author: null,

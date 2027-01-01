@@ -1,3 +1,4 @@
+import { getAccessPolicyDefaults, usesLegacyAccessPolicyDefaults } from "../../config/accessPolicy";
 import type { Namespace } from "socket.io";
 import { buildMessagePreview } from "../../db/imStore";
 import { readImSettings, type UpdateAdminImConfigResult } from "../../services/im/imConfigService";
@@ -231,7 +232,8 @@ export async function publishImUserPresence(userId: string, online: boolean): Pr
   if (!imNsp && !imAdminNsp) return;
   try {
     const settings = await readImSettings();
-    if (!settings.enabled || !settings.authorUserId || settings.authorEpoch <= 0) return;
+    if (!settings.authorUserId || settings.authorEpoch <= 0 ||
+      (usesLegacyAccessPolicyDefaults(getAccessPolicyDefaults()) && !settings.enabled)) return;
     if (userId === settings.authorUserId) return;
 
     const payload: ImPresenceEventPayload = { userId, online };
@@ -245,8 +247,11 @@ export async function publishImUserPresence(userId: string, online: boolean): Pr
 export function publishImConfigChanged(result: UpdateAdminImConfigResult): void {
   if (!imNsp && !imAdminNsp) return;
   const cfg = result.config;
+  const legacy = usesLegacyAccessPolicyDefaults(getAccessPolicyDefaults());
+  const authorAvailable = Boolean(cfg.authorAccount && !cfg.authorAccount.banned && cfg.authorEpoch > 0);
+  const enabled = authorAvailable && (!legacy || cfg.enabled);
   const basePayload: Omit<ImConfigChangedPayload, "persistentWsEnabled"> = {
-    enabled: cfg.enabled,
+    enabled,
     authorEpoch: cfg.authorEpoch,
     configRevision: cfg.configRevision,
     profileRevision: cfg.profileRevision,
@@ -267,7 +272,7 @@ export function publishImConfigChanged(result: UpdateAdminImConfigResult): void 
   };
 
   // 按账号定向计算 persistentWsEnabled：当前仅绑定作者命中长连接资格，避免广播给普通用户
-  const authorPersistent = Boolean(cfg.enabled && cfg.authorUserId && cfg.authorEpoch > 0 && cfg.authorPersistentWsEnabled);
+  const authorPersistent = enabled && cfg.authorPersistentWsEnabled;
   if (cfg.authorUserId) {
     const authorRoom = imUserRoom(cfg.authorUserId);
     imNsp?.to(authorRoom).emit(imServerEvents.configChanged, {
@@ -300,7 +305,7 @@ export function publishImConfigChanged(result: UpdateAdminImConfigResult): void 
   }
 
   // 功能关闭：立即断开所有 /im 用户连接；换绑作者：踢出前任与新任作者连接以强制重鉴权切换角色
-  if (!cfg.enabled) {
+  if (!enabled) {
     imNsp?.disconnectSockets(true);
     return;
   }

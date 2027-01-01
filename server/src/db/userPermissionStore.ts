@@ -16,6 +16,7 @@ import type { PaginatedListData } from "../types/response";
 import { buildPaginatedList, normalizePagination } from "../utils/pagination";
 import { getAppDb } from "./appDb";
 import type { DbClient, DbTransaction } from "./core/types";
+import { permissionModeSql } from "./userPermissionQueries";
 
 export type DownloadPermissionMode = PermissionMode;
 
@@ -110,6 +111,7 @@ export type ListAdminUserPermissionsParams = {
 };
 
 const GLOBAL_DOWNLOAD_DEFAULT_KEY = "userPermission.downloadDefaultEnabled";
+const activeBanSql = "u.account_status = 'banned' AND (u.ban_expires_at IS NULL OR u.ban_expires_at > ?)";
 
 export function getGlobalDownloadDefaultEnabled(): boolean {
   return getAccessPolicyDefaults().core.download;
@@ -351,37 +353,29 @@ export async function getUserPermissionStats(
   db: DbClient | DbTransaction = getAppDb(),
 ): Promise<UserPermissionStats> {
   const nowMs = Date.now();
-  const [userRow, bannedRow, permRows] = await Promise.all([
-    db.queryOne<{ total_users: number }>("SELECT COUNT(*) AS total_users FROM users"),
-    db.queryOne<{ banned_count: number }>(
-      "SELECT COUNT(*) AS banned_count FROM users WHERE account_status = 'banned' AND (ban_expires_at IS NULL OR ban_expires_at > ?)",
+  const modes = permissionModeSql(db.dialect, "p");
+  const countItems = (mode: "allow" | "deny") =>
+    modes.columns.map((column) => `CASE WHEN ${column} = '${mode}' THEN 1 ELSE 0 END`).join(" + ");
+  const [users, stats] = await Promise.all([
+    db.queryOne<{ total_users: number; banned_count: number }>(
+      `SELECT COUNT(*) AS total_users,
+              SUM(CASE WHEN ${activeBanSql} THEN 1 ELSE 0 END) AS banned_count
+         FROM users u`,
       [nowMs],
     ),
-    db.query<{ play_mode: string; download_mode: string; module_modes_json: string }>(
-      "SELECT play_mode, download_mode, module_modes_json FROM user_permissions",
+    db.queryOne<{ override_count: number; allow_count: number; deny_count: number }>(
+      `SELECT SUM(CASE WHEN ${modes.any("IN ('allow', 'deny')")} THEN 1 ELSE 0 END) AS override_count,
+              SUM(${countItems("allow")}) AS allow_count,
+              SUM(${countItems("deny")}) AS deny_count
+         FROM user_permissions p`,
     ),
   ]);
-  let overrideCount = 0;
-  let allowCount = 0;
-  let denyCount = 0;
-  for (const row of permRows) {
-    const play = normalizePermissionMode(row.play_mode) ?? "inherit";
-    const download = normalizePermissionMode(row.download_mode) ?? "inherit";
-    const modules = parseModuleModesJson(row.module_modes_json);
-    const allModes: PermissionMode[] = [play, download, ...Object.values(modules)];
-    const hasOverride = allModes.some((m) => m !== "inherit");
-    if (hasOverride) overrideCount += 1;
-    for (const m of allModes) {
-      if (m === "allow") allowCount += 1;
-      else if (m === "deny") denyCount += 1;
-    }
-  }
   return {
-    totalUsers: Number(userRow?.total_users) || 0,
-    overrideCount,
-    allowCount,
-    denyCount,
-    bannedCount: Number(bannedRow?.banned_count) || 0,
+    totalUsers: Number(users?.total_users) || 0,
+    overrideCount: Number(stats?.override_count) || 0,
+    allowCount: Number(stats?.allow_count) || 0,
+    denyCount: Number(stats?.deny_count) || 0,
+    bannedCount: Number(users?.banned_count) || 0,
   };
 }
 
@@ -449,12 +443,6 @@ function mapJoinRowToItem(
   };
 }
 
-function matchesTargetMode(item: AdminUserPermissionItem, key: UserPermissionTargetKey): PermissionMode {
-  if (key === "play") return item.playMode;
-  if (key === "download") return item.downloadMode;
-  return item.moduleModes[key] ?? "inherit";
-}
-
 export async function listAdminUserPermissions(
   params: ListAdminUserPermissionsParams,
   db: DbClient | DbTransaction = getAppDb(),
@@ -478,16 +466,43 @@ export async function listAdminUserPermissions(
     args.push(like, like, like, like, like);
   }
 
+  const modes = permissionModeSql(db.dialect, "p");
+  const downloadMode = modes.forTarget("download");
+  const hasOverride = "IN ('allow', 'deny')";
+  const isDownloadOverride = `COALESCE(${downloadMode} ${hasOverride}, 0)`;
   if (params.scope === "banned") {
-    where.push("u.account_status = 'banned' AND (u.ban_expires_at IS NULL OR u.ban_expires_at > ?)");
+    where.push(activeBanSql);
     args.push(nowMs);
   } else if (params.scope === "override") {
-    where.push("p.user_id IS NOT NULL");
+    where.push(modes.any(hasOverride));
+  } else if (params.scope === "allow" || params.scope === "deny") {
+    where.push(modes.any(`= '${params.scope}'`));
+  }
+  if (params.targetKey && params.targetKey !== "all") {
+    where.push(`${modes.forTarget(params.targetKey)} ${hasOverride}`);
+  }
+  if (params.mode === "override" || params.mode === "inherit") {
+    where.push(params.mode === "override" ? isDownloadOverride : `NOT ${isDownloadOverride}`);
+  } else if (params.mode === "allow" || params.mode === "deny") {
+    where.push(`${downloadMode} = ?`);
+    args.push(params.mode);
+  }
+  if (params.effective === "enabled" || params.effective === "disabled") {
+    const base = defaults.core.download ? `NOT COALESCE(${downloadMode} = 'deny', 0)` : `COALESCE(${downloadMode} = 'allow', 0)`;
+    const vip = vipPolicy.allowOverrideUserPlaybackDownloadDeny
+      ? " OR (COALESCE(u.vip_enabled, 0) <> 0 AND COALESCE(u.vip_expires_at > ?, 0))"
+      : "";
+    const effective = `(NOT COALESCE(${activeBanSql}, 0) AND (${base}${vip}))`;
+    where.push(params.effective === "enabled" ? effective : `NOT ${effective}`);
+    args.push(nowMs);
+    if (vip) args.push(nowMs);
   }
 
   const whereClause = where.length ? `WHERE ${where.join(" AND ")}` : "";
   const fromClause = "FROM users u LEFT JOIN user_permissions p ON p.user_id = u.id";
-  const rows = await db.query<AdminPermissionJoinRow>(
+  const [total, rows] = await Promise.all([
+    db.queryOne<{ total: number }>(`SELECT COUNT(*) AS total ${fromClause} ${whereClause}`, args),
+    db.query<AdminPermissionJoinRow>(
     `SELECT
        u.id AS user_id,
        u.username,
@@ -508,57 +523,13 @@ export async function listAdminUserPermissions(
      ${whereClause}
      ORDER BY CASE WHEN p.user_id IS NOT NULL THEN 0 ELSE 1 END ASC,
               COALESCE(p.updated_at, 0) DESC,
-              u.created_at DESC`,
-    args,
-  );
+              u.created_at DESC, u.id DESC
+     LIMIT ? OFFSET ?`,
+      [...args, limit, offset],
+    ),
+  ]);
 
-  let mapped = rows.map((row) => mapJoinRowToItem(row, defaults, vipPolicy, nowMs));
-
-  // 兼容旧版下载权限筛选参数
-  if (params.mode && params.mode !== "all") {
-    mapped = mapped.filter((item) => {
-      if (params.mode === "override") return item.downloadMode !== "inherit";
-      return item.downloadMode === params.mode;
-    });
-  }
-  if (params.effective === "enabled") {
-    mapped = mapped.filter((item) => item.effectiveDownloadEnabled);
-  } else if (params.effective === "disabled") {
-    mapped = mapped.filter((item) => !item.effectiveDownloadEnabled);
-  }
-
-  // 新版多维筛选
-  if (params.scope === "allow") {
-    mapped = mapped.filter(
-      (item) =>
-        item.playMode === "allow" ||
-        item.downloadMode === "allow" ||
-        Object.values(item.moduleModes).includes("allow"),
-    );
-  } else if (params.scope === "deny") {
-    mapped = mapped.filter(
-      (item) =>
-        item.playMode === "deny" ||
-        item.downloadMode === "deny" ||
-        Object.values(item.moduleModes).includes("deny"),
-    );
-  } else if (params.scope === "override") {
-    mapped = mapped.filter(
-      (item) =>
-        item.playMode !== "inherit" ||
-        item.downloadMode !== "inherit" ||
-        Object.keys(item.moduleModes).length > 0,
-    );
-  }
-
-  if (params.targetKey && params.targetKey !== "all") {
-    const key = params.targetKey;
-    mapped = mapped.filter((item) => matchesTargetMode(item, key) !== "inherit");
-  }
-
-  const total = mapped.length;
-  const pageItems = mapped.slice(offset, offset + limit);
-  return buildPaginatedList(pageItems, total, offset, limit);
+  return buildPaginatedList(rows.map((row) => mapJoinRowToItem(row, defaults, vipPolicy, nowMs)), Number(total?.total) || 0, offset, limit);
 }
 
 export async function readAdminUserPermissionDetail(

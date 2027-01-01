@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import type { Request, Response } from "express";
+import type { Server } from "socket.io";
 import {
   getAccessPolicyDefaults,
   getVipAccessPolicy,
@@ -18,12 +19,20 @@ import { initializeDatabase } from "../db/appDb";
 import { readAppConfig } from "../db/configStore";
 import { SqliteClient } from "../db/core/sqliteClient";
 import type { DbClient } from "../db/core/types";
+import { deleteRoom, removeUserSocket } from "../db/listenTogetherStore";
 import { upgradeMysqlUserPermissionV58, upgradeSqliteUserPermissionV58 } from "../db/schema/userPermissionV58Migration";
 import { MYSQL_TABLES } from "../db/schema/mysql/tables";
 import { acquireDownloadQuotaTx, SongDownloadPermissionDeniedError } from "../db/songDownloadStore";
 import { resolveUserPermissions } from "../db/userPermissionStore";
 import { createUser, readUserById, toPublicUser, writeUserAccountRestriction } from "../db/userStore";
 import { requireModulePermission } from "../middleware/requireModulePermission";
+import { listenTogetherClientEvents } from "../realtime/listenTogether/listenTogetherEvents";
+import { accountSocketRoom, initListenTogetherPublisher } from "../realtime/listenTogether/listenTogetherPublisher";
+import { registerListenTogetherSocket } from "../realtime/listenTogether/listenTogetherSocket";
+import { userFromPublicUser } from "../realtime/listenTogether/listenTogetherTypes";
+import type { AuthedRealtimeSocket } from "../realtime/socketTypes";
+import { createListenTogetherRoom, joinListenTogetherRoom } from "./listenTogetherService";
+import { readSidebarMenuForUser } from "./sidebarMenuService";
 import { queryCurrentSongDownloadQuota } from "./songDownloadService";
 import { executeAndroidStartup } from "./startupService";
 import {
@@ -175,6 +184,9 @@ test("存量开关和自动初始化的权限配置兼容，首次保存后以�
       assert.equal(defaults.modules.firefly, false);
       assert.equal(defaults.modules.kl_auto, true);
       assert.equal(defaults.modules.contact_author, true);
+      const menu = await readSidebarMenuForUser(null, (url) => url, 3);
+      assert.equal(menu.builtinItems?.find(({ key }) => key === "contact_author")?.enabled, false);
+      assert.equal(menu.builtinItems?.find(({ key }) => key === "kl_auto")?.enabled, true);
     }
 
     const defaults = getAccessPolicyDefaults();
@@ -340,6 +352,13 @@ test("3. 空行自动清理、批量单目标更新与多维筛选", async () =>
     // 多维筛选：按 targetKey = kl_auto 查到 2 人，按 targetKey = feedback 仅查到 u1
     const pageKl = await getAdminUserPermissionsPage({ scope: "override", targetKey: "kl_auto" });
     assert.equal(pageKl.total, 2);
+    const klFirst = await getAdminUserPermissionsPage({ scope: "override", targetKey: "kl_auto", limit: 1 });
+    const klNext = await getAdminUserPermissionsPage({ scope: "override", targetKey: "kl_auto", offset: 1, limit: 1 });
+    assert.equal(klFirst.total, 2);
+    assert.deepEqual([...klFirst.list, ...klNext.list], pageKl.list);
+    assert.equal(batchRes.stats.overrideCount, 2);
+    assert.equal(batchRes.stats.allowCount, 2);
+    assert.equal(batchRes.stats.denyCount, 2);
     const pageFb = await getAdminUserPermissionsPage({ scope: "deny", targetKey: "feedback" });
     assert.equal(pageFb.total, 1);
     assert.equal(pageFb.list[0]?.userId, u1.id);
@@ -353,6 +372,57 @@ test("3. 空行自动清理、批量单目标更新与多维筛选", async () =>
     });
     const row = await db.queryOne("SELECT user_id FROM user_permissions WHERE user_id = ?", [u1.id]);
     assert.equal(row, null);
+  });
+});
+
+test("一起听关闭时撤销房间内普通账号并继续允许单独放行账号", async () => {
+  await withTempDb(async () => {
+    const host = toPublicUser(await createUser({ email: "host@example.invalid", username: "listen_host", passwordHash: "h" }));
+    const allowed = toPublicUser(await createUser({ email: "allowed@example.invalid", username: "listen_allowed", passwordHash: "h" }));
+    await saveAdminUserPermissionBundle(allowed.id, { moduleModes: { listen_together: "allow" } });
+
+    const disconnected: string[] = [];
+    const io = {
+      in: (key: string) => ({ disconnectSockets: () => disconnected.push(key) }),
+    } as unknown as Server;
+    initListenTogetherPublisher(io);
+
+    function packetFixture(userId: string) {
+      let middleware!: (packet: unknown[], next: () => void) => Promise<void>;
+      const socket = {
+        id: userId,
+        connected: true,
+        data: { user: { userId } },
+        use: (hook: typeof middleware) => { middleware = hook; },
+        on: () => {},
+      } as unknown as AuthedRealtimeSocket;
+      registerListenTogetherSocket(io, socket);
+      return async (event: string) => {
+        let result: unknown;
+        await middleware([event, {}, (ack: unknown) => { result = ack; }], () => { result = "accepted"; });
+        return result;
+      };
+    }
+    const hostPacket = packetFixture(host.id);
+    const allowedPacket = packetFixture(allowed.id);
+    const room = await createListenTogetherRoom(host, { roomName: "权限回归" });
+    try {
+      await joinListenTogetherRoom(userFromPublicUser(allowed), room.roomId);
+      assert.equal(await hostPacket(listenTogetherClientEvents.play), "accepted");
+      const defaults = getAccessPolicyDefaults();
+      await saveAdminPermissionDefaults({ core: defaults.core, modules: { ...defaults.modules, listen_together: false } });
+      assert.deepEqual(disconnected, [accountSocketRoom(host.id)]);
+      assert.deepEqual(await hostPacket(listenTogetherClientEvents.queue), {
+        success: false, code: 403, msg: PERMISSION_DENIED_MESSAGE, errorMsg: "NO_PERMISSION", data: null,
+      });
+      assert.equal(await allowedPacket(listenTogetherClientEvents.play), "accepted");
+      assert.equal(await hostPacket(listenTogetherClientEvents.leave), "accepted");
+    } finally {
+      deleteRoom(room.roomId);
+      removeUserSocket(host.id, host.id);
+      removeUserSocket(allowed.id, allowed.id);
+      initListenTogetherPublisher(null);
+    }
   });
 });
 

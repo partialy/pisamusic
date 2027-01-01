@@ -16,6 +16,7 @@ import {
 } from "../config/accessPolicy";
 import type { PublicMusicSources } from "../config/musicSources";
 import { readAppConfig, type BootstrapConfig } from "../db/configStore";
+import { getUserSockets, listRooms } from "../db/listenTogetherStore";
 import { disconnectImUserSockets } from "../realtime/im/imPublisher";
 import { disconnectAccountSockets } from "../realtime/listenTogether/listenTogetherPublisher";
 import { sendTemplatedNotification } from "./notificationService";
@@ -202,7 +203,16 @@ export async function getAdminPermissionPolicies(): Promise<{
 
 export async function saveAdminPermissionDefaults(body: unknown) {
   try {
+    const wasListeningEnabled = getAccessPolicyDefaults().modules.listen_together;
     const defaults = await saveAccessPolicyDefaults(body);
+    if (wasListeningEnabled && !defaults.modules.listen_together) {
+      const members = new Set(listRooms().flatMap((room) => room.members.map((member) => member.userId)));
+      for (const userId of members) {
+        if (getUserSockets(userId).length && !(await resolveUserPermissions(userId)).modules.listen_together) {
+          disconnectAccountSockets(userId);
+        }
+      }
+    }
     return {
       defaults,
       vip: getVipAccessPolicy(),
@@ -376,7 +386,8 @@ export async function saveAdminBatchPermissionTarget(body: unknown) {
     remark,
   });
 
-  if ((body.targetKey === "contact_author" || body.targetKey === "listen_together") && mode === "deny") {
+  if ((body.targetKey === "contact_author" || body.targetKey === "listen_together") &&
+    (mode === "deny" || (mode === "inherit" && !getAccessPolicyDefaults().modules[body.targetKey]))) {
     const skipped = new Set(result.skippedIds);
     for (const uid of [...new Set(userIds)]) {
       if (skipped.has(uid)) continue;

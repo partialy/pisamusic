@@ -1,5 +1,5 @@
 import { normalizeListenTogetherQueueData } from "../../services/listenTogetherQueueService";
-import { PERMISSION_DENIED_MESSAGE } from "../../config/accessPolicy";
+import { getAccessPolicyDefaults, PERMISSION_DENIED_MESSAGE } from "../../config/accessPolicy";
 import { resolveUserPermissions } from "../../db/userPermissionStore";
 import type { Server } from "socket.io";
 import { getRoom, getUserSockets } from "../../db/listenTogetherStore";
@@ -30,6 +30,9 @@ import {
 type AckFn = (response: ListenTogetherAck) => void;
 
 type LeaveResult = Awaited<ReturnType<typeof leaveListenTogetherRoom>>;
+const protectedEvents = new Set<string>(
+  Object.values(listenTogetherClientEvents).filter((event) => event !== listenTogetherClientEvents.leave),
+);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -164,13 +167,27 @@ function registerQueueEvent(io: Server, socket: AuthedRealtimeSocket): void {
 export function registerListenTogetherSocket(io: Server, socket: AuthedRealtimeSocket): void {
   const user = socket.data.user;
   connectListenTogetherSocket(user.userId, socket.id);
-
-  socket.on(listenTogetherClientEvents.join, async (payload: unknown, ack?: AckFn) => {
+  let checkedRevision: number | undefined;
+  socket.use(async ([event, ...args], next) => {
+    if (!protectedEvents.has(event)) return next();
+    const defaults = getAccessPolicyDefaults();
+    const needsFreshPermission = event === listenTogetherClientEvents.join || event === listenTogetherClientEvents.sync;
+    if (!needsFreshPermission && (defaults.modules.listen_together || checkedRevision === defaults.revision)) return next();
     try {
       const permissions = await resolveUserPermissions(user.userId);
       if (!permissions.modules.listen_together) {
         throw new ListenTogetherError(PERMISSION_DENIED_MESSAGE, "NO_PERMISSION", 403);
       }
+      if (!defaults.modules.listen_together) checkedRevision = defaults.revision;
+      if (socket.connected) next();
+    } catch (error) {
+      const ack = args.at(-1);
+      if (typeof ack === "function") ackError(ack as AckFn, error);
+    }
+  });
+
+  socket.on(listenTogetherClientEvents.join, async (payload: unknown, ack?: AckFn) => {
+    try {
       const result = (await joinListenTogetherRoom(user, roomIdFromPayload(payload)));
       const roomName = listenRoomName(result.room.roomId);
       socket.join(roomName);
@@ -204,10 +221,6 @@ export function registerListenTogetherSocket(io: Server, socket: AuthedRealtimeS
 
   socket.on(listenTogetherClientEvents.sync, async (payload: unknown, ack?: AckFn) => {
     try {
-      const permissions = await resolveUserPermissions(user.userId);
-      if (!permissions.modules.listen_together) {
-        throw new ListenTogetherError(PERMISSION_DENIED_MESSAGE, "NO_PERMISSION", 403);
-      }
       const result = (await syncListenTogetherRoom(user, roomIdFromPayload(payload)));
       socket.join(listenRoomName(result.room.roomId));
       ackOk(ack, { room: result.room, serverTime: result.serverTime });

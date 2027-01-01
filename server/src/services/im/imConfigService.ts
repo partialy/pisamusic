@@ -1,4 +1,5 @@
 import type { DbClient, DbTransaction } from "../../db/core/types";
+import { configManager } from "../../config/configManager";
 import { getAppDb } from "../../db/appDb";
 import { resolveUserPermissions } from "../../db/userPermissionStore";
 import { isAccountBanned } from "../userAccountPolicy";
@@ -474,7 +475,7 @@ export async function updateAdminImConfig(
   );
   const parsedNickOverride = normalizeNicknameOverride(input.officialNicknameOverride);
 
-  return db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     const current = await ensureImSettingsRowTx(tx);
     if (current.configRevision !== expectedRevision) {
       throw new ImError(
@@ -725,6 +726,10 @@ export async function updateAdminImConfig(
       },
     };
   });
+  if (typeof input.enabled === "boolean") {
+    configManager.updateLegacyAccessModules({ contact_author: result.config.enabled });
+  }
+  return result;
 }
 
 /** 当被绑定为作者的系统账号在外部修改了昵称或头像且对应覆盖留空时，递增 profileRevision 保持实时同步。 */

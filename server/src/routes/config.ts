@@ -43,7 +43,7 @@ import {
   type ExecuteStartupInput,
 } from "../services/startupService";
 import { isAllowLegacyV1All } from "../crypto/encryptionV2";
-import { parseSidebarMenuSchemaVersion, readPublicSidebarMenu } from "../services/sidebarMenuService";
+import { parseSidebarMenuSchemaVersion, readSidebarMenuForUser } from "../services/sidebarMenuService";
 import { readPublicDiscoverNativeLayout } from "../services/discoverNativeService";
 import { isDiscoverBusinessH5Url, readH5NavConfig, verifyH5PreviewToken } from "../services/businessPagesService";
 import { fail, ok } from "../types/response";
@@ -496,22 +496,7 @@ configRouter.get("/sidebar-menu", async (req, res) => {
     const rawToken = tokenFromRequest(req);
     const user = rawToken ? await verifyUserToken(rawToken) : null;
     const schemaVersion = parseSidebarMenuSchemaVersion(req.query.schemaVersion);
-    const [menu, permissions] = await Promise.all([
-      readPublicSidebarMenu((url) => toAbsoluteUrl(url, req), schemaVersion),
-      resolveUserPermissions(user?.id ?? null),
-    ]);
-    const projectedMenu = menu.builtinItems
-      ? {
-          ...menu,
-          builtinItems: menu.builtinItems.map((item) => {
-            if (item.key === "firefly") return { ...item, enabled: permissions.modules.firefly };
-            if (item.key === "kl_auto") return { ...item, enabled: permissions.modules.kl_auto };
-            if (item.key === "contact_author") return { ...item, enabled: permissions.modules.contact_author };
-            return item;
-          }),
-        }
-      : menu;
-    res.json(ok(projectedMenu));
+    res.json(ok(await readSidebarMenuForUser(user?.id ?? null, (url) => toAbsoluteUrl(url, req), schemaVersion)));
   } catch (e) {
     const message = e instanceof Error ? e.message : "读取侧栏菜单配置失败";
     res.status(500).json(fail(message, 500));

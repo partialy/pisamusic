@@ -1,7 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { parseBinding, type ActionBinding } from "../shared/pmAction/protocol";
 import path from "node:path";
+import { getAccessPolicyDefaults, usesLegacyAccessPolicyDefaults } from "../config/accessPolicy";
+import { configManager } from "../config/configManager";
 import { createFileRecord, readFileRecordById } from "../db/configStore";
+import { getLegacySidebarPermissions } from "../db/legacyAccessPolicyStore";
+import { resolveUserPermissions, type ResolvedUserPermissions } from "../db/userPermissionStore";
 import {
   DEFAULT_SIDEBAR_BADGE_RULE,
   SIDEBAR_BADGE_MAX_MINUTE,
@@ -94,6 +98,40 @@ export type PublicSidebarMenuConfig = {
   };
   updatedAt: number;
 };
+
+export function projectSidebarMenuPermissions(
+  menu: PublicSidebarMenuConfig,
+  modules: ResolvedUserPermissions["modules"],
+): PublicSidebarMenuConfig {
+  if (!menu.builtinItems) return menu;
+  const legacy = usesLegacyAccessPolicyDefaults(getAccessPolicyDefaults());
+  return {
+    ...menu,
+    builtinItems: menu.builtinItems.map((item) => {
+      switch (item.key) {
+        case "firefly":
+        case "kl_auto":
+          return { ...item, enabled: modules[item.key] };
+        case "contact_author":
+          return { ...item, enabled: modules.contact_author && (!legacy || item.enabled) };
+        default:
+          return item;
+      }
+    }),
+  };
+}
+
+export async function readSidebarMenuForUser(
+  userId: string | null,
+  absolutizeUrl: (url: string) => string,
+  schemaVersion: number,
+): Promise<PublicSidebarMenuConfig> {
+  const [menu, permissions] = await Promise.all([
+    readPublicSidebarMenu(absolutizeUrl, schemaVersion),
+    resolveUserPermissions(userId),
+  ]);
+  return projectSidebarMenuPermissions(menu, permissions.modules);
+}
 
 export type AdminSidebarBuiltinItem = SidebarBuiltinItemStored & {
   iconUrl: string;
@@ -513,7 +551,8 @@ export async function readAdminSidebarMenu(): Promise<AdminSidebarMenuConfig> {
 
 export async function saveManagedSidebarMenu(body: unknown): Promise<AdminSidebarMenuConfig> {
   const normalized = await normalizeSidebarMenuConfig(body);
-  await saveSidebarMenuConfig(normalized);
+  const saved = await saveSidebarMenuConfig(normalized);
+  configManager.updateLegacyAccessModules(getLegacySidebarPermissions(saved.builtinItems));
   return readAdminSidebarMenu();
 }
 

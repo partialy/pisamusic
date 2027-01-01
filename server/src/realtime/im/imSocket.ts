@@ -87,14 +87,14 @@ export function registerImNamespace(nsp: Namespace): void {
         readImSettings(),
         resolveUserPermissions(session.user.id),
       ]);
+      if (session.user.id !== settings.authorUserId && !permissions.modules.contact_author) {
+        return next(authError("IM_DISABLED"));
+      }
       const author = await readValidAuthorUser(settings.authorUserId);
       if (!author || settings.authorEpoch <= 0) {
         return next(authError("IM_AUTHOR_UNAVAILABLE"));
       }
       const isAuthor = author.id === session.user.id;
-      if (!isAuthor && !permissions.modules.contact_author) {
-        return next(authError("IM_DISABLED"));
-      }
 
       socket.data.imUserId = session.user.id;
       socket.data.imAuthorEpoch = settings.authorEpoch;

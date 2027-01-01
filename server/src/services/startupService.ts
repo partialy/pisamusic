@@ -26,6 +26,7 @@ import {
 import {
   parseSidebarMenuSchemaVersion,
   readPublicSidebarMenu,
+  projectSidebarMenuPermissions,
   type PublicSidebarMenuConfig,
 } from "./sidebarMenuService";
 import {
@@ -196,6 +197,7 @@ async function executeStartupCommon<TDevice extends DeviceReportResult>(params: 
   const authedUser = auth && !auth.ban ? auth.user : null;
 
   if (authedUser) await associateReportedDevice(device,authedUser.id,params.input.clientIp);
+  const permissions = resolveUserPermissions(authedUser?.id ?? null);
   const [account, unreadMessages, userPermissions, unreadFeedbackReplies, im, notifications] = await Promise.all([
     resolveAccountPayload(rawToken, auth),
     listUnreadForIdentity(
@@ -205,22 +207,22 @@ async function executeStartupCommon<TDevice extends DeviceReportResult>(params: 
       },
       body.unreadMessageLimit ?? body.directMessageLimit,
     ),
-    resolveUserPermissions(authedUser?.id ?? null),
+    permissions,
     // 反馈未读只按当前登录账号下发，与设备无关；未登录返回空
     listUnreadFeedbackReplies(
       authedUser?.id ?? null,
       parseUnreadFeedbackReplyLimit(body.unreadFeedbackReplyLimit),
     ),
     // 私有 IM 摘要按登录账号实时读取，不建立 WS，异常不伪装为 0
-    buildStartupImSummary(authedUser?.id ?? null, params.input.absolutizeUrl),
+    buildStartupImSummary(
+      authedUser?.id ?? null,
+      params.input.absolutizeUrl,
+      undefined,
+      permissions.then((value) => value.modules.contact_author),
+    ),
     // 站内通知中心未读摘要按登录账号实时读取
     buildStartupNotificationSummary(authedUser?.id ?? null),
   ]);
-
-  const effectiveIm: StartupImSummary =
-    !userPermissions.modules.contact_author && im.role !== "author"
-      ? { ...im, available: false, enabled: false }
-      : im;
 
   return {
     cfg,
@@ -231,26 +233,9 @@ async function executeStartupCommon<TDevice extends DeviceReportResult>(params: 
     account,
     unreadMessages,
     unreadFeedbackReplies,
-    im: effectiveIm,
+    im,
     notifications,
     agreement: buildAgreementPayload(cfg, body.agreementVersion),
-  };
-}
-
-function projectSidebarMenuWithPermissions(
-  sidebarMenu: PublicSidebarMenuConfig,
-  permissions: PublicUserPermissions,
-): PublicSidebarMenuConfig {
-  const modules = permissions.modules;
-  if (!modules || !sidebarMenu.builtinItems) return sidebarMenu;
-  return {
-    ...sidebarMenu,
-    builtinItems: sidebarMenu.builtinItems.map((item) => {
-      if (item.key === "firefly") return { ...item, enabled: modules.firefly };
-      if (item.key === "kl_auto") return { ...item, enabled: modules.kl_auto };
-      if (item.key === "contact_author") return { ...item, enabled: modules.contact_author };
-      return item;
-    }),
   };
 }
 
@@ -271,7 +256,7 @@ export async function executeAndroidStartup(
     }),
     readPublicSidebarMenu(input.absolutizeUrl, schemaVersion),
   ]);
-  const sidebarMenu = projectSidebarMenuWithPermissions(rawSidebarMenu, common.userPermissions);
+  const sidebarMenu = projectSidebarMenuPermissions(rawSidebarMenu, common.userPermissions.modules);
 
   const update: AppUpdate = await decorateAppUpdateWithBackupProxy(
     common.cfg.update,
@@ -479,7 +464,7 @@ export async function executeDesktopStartup(
     }),
     readPublicSidebarMenu(input.absolutizeUrl, schemaVersion),
   ]);
-  const sidebarMenu = projectSidebarMenuWithPermissions(rawSidebarMenu, common.userPermissions);
+  const sidebarMenu = projectSidebarMenuPermissions(rawSidebarMenu, common.userPermissions.modules);
 
   const desktopRelease = common.cfg.releases.desktop;
   const [update, decoratedDesktopUpdater] = await Promise.all([
