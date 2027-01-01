@@ -9,6 +9,10 @@
 - **需要鉴权**：否
 - **加密模式**：端到端加密 V2（旧路径保留 V1 兼容）
 
+可选查询参数 `currentVersion` 为客户端当前版本，例如 `3.9.0`，`3.9` 与 `3.9.0` 等价。未提供有效版本时，V2 检查沿用发布版本的强更标记，旧路径以 `3.8.0` 判定。
+
+例如最新版本为 `3.9.1`、最低可用版本为 `3.9.0` 时，`3.8.0` 收到强更，`3.9.0` 收到可跳过更新，已达最新版本的客户端不提示。
+
 ---
 
 ## 响应数据
@@ -21,6 +25,7 @@
   "msg": "ok",
   "data": {
     "latestVersion": "2.1.0",
+    "minSupportedVersion": null,
     "updateTime": "2026-08-20",
     "forceUpdate": false,
     "downloadUrl": "https://pisamusic.partialy.cn/api/config/release-files/f_abc123/download",
@@ -40,7 +45,8 @@
 | :--- | :--- | :--- |
 | `latestVersion` | `string` | 最新版本号 |
 | `updateTime` | `string` | 更新发布日期 |
-| `forceUpdate` | `boolean` | 是否强制更新 |
+| `forceUpdate` | `boolean` | 当前客户端是否必须更新 |
+| `minSupportedVersion` | `string \| null` | 最低可用版本。低于该值必须更新，`null` 表示无门槛 |
 | `downloadUrl` | `string` | 绝对下载地址（若为相对路径服务端会自动转换为绝对 URL） |
 | `officialUrl` | `string` | 官网首页链接 |
 | `updateContent` | `string` | 更新日志正文 |

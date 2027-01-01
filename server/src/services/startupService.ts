@@ -11,6 +11,7 @@ import { verifyAccountSession } from "../middleware/requireUserJwt";
 import { touchUserLastLoginAt } from "../db/userStore";
 import { listUnreadFeedbackReplies, type UnreadFeedbackReplies } from "../db/feedbackStore";
 import { readPublicAnnouncements } from "./announcementService";
+import { androidUpdateForClient } from "./androidUpdatePolicy";
 import {
   reportAndroidDevice,
   associateReportedDevice,
@@ -251,7 +252,7 @@ export async function executeAndroidStartup(
   ]);
 
   const update: AppUpdate = await decorateAppUpdateWithBackupProxy(
-    common.cfg.update,
+    androidUpdateForClient(common.cfg.update, asObject(body.device).appVersion),
     input.absolutizeUrl,
   );
 
@@ -284,8 +285,9 @@ export async function executeAndroidStartupLegacyUpdateOnly(
   if (blockState.blocked) {
     throw new StartupServiceBlockedError(blockState.reason);
   }
+  const body = asObject(input.rawBody);
   const update: AppUpdate = await decorateAppUpdateWithBackupProxy(
-    cfg.update,
+    androidUpdateForClient(cfg.update, asObject(body.device).appVersion, true),
     input.absolutizeUrl,
   );
   const now = Date.now();

@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { AndroidUpdatePolicyError } from "../../services/androidUpdatePolicy";
 import { randomUUID } from "node:crypto";
 import { getAdminAuth } from "../../middleware/requireAdminJwt";
 import { validateDesktopUpdateManifest } from "../../services/storage/desktopUpdateValidation";
@@ -66,6 +67,8 @@ function normalizePayload(
   const officialUrl = String(b.officialUrl ?? "").trim();
   const updateContent = String(b.updateContent ?? "").trim();
   const forceUpdate = Boolean(b.forceUpdate);
+  const minSupportedVersion = b.minSupportedVersion;
+  if (platform === "android" && minSupportedVersion != null && typeof minSupportedVersion !== "string") return null;
   const platformLabel = String(b.platformLabel ?? RELEASE_PLATFORM_LABELS[platform]).trim();
   const fileSizeText = String(b.fileSizeText ?? "").trim();
   const available = Boolean(b.available) && Boolean(downloadUrl);
@@ -90,6 +93,8 @@ function normalizePayload(
       latestVersion,
       updateTime,
       forceUpdate,
+      ...(platform === "android" && (typeof minSupportedVersion === "string" || minSupportedVersion === null)
+        ? { minSupportedVersion } : {}),
       downloadUrl,
       officialUrl,
       updateContent,
@@ -457,10 +462,14 @@ adminUpdatesRouter.post("/publish-update", async (req, res) => {
     const payload = normalizePayload(req.body);
     if (!payload) return res.status(400).json(fail("发布信息不完整", 400));
     const history = await publishUpdate(payload.release, randomUUID(), payload.platform, payload.releaseFileId);
-    return res.json(ok({ id: history.id, update: payload.release, platform: payload.platform }, "发布成功"));
+    const update = payload.platform === "android"
+      ? { ...payload.release, minSupportedVersion: history.minSupportedVersion, forceUpdate: history.forceUpdate }
+      : payload.release;
+    return res.json(ok({ id: history.id, update, platform: payload.platform }, "发布成功"));
   } catch (e) {
     const message = e instanceof Error ? e.message : "发布更新失败";
-    return res.status(500).json(fail(message, 500));
+    const status = e instanceof AndroidUpdatePolicyError ? 400 : 500;
+    return res.status(status).json(fail(message, status));
   }
 });
 
@@ -476,12 +485,14 @@ adminUpdatesRouter.put("/update-history/:id", async (req, res) => {
       payload.platform,
       payload.releaseFileId,
     );
-    return res.json(
-      ok({ id: history.id, update: payload.release, platform: payload.platform, history }, "发布记录已保存"),
-    );
+    const update = payload.platform === "android"
+      ? { ...payload.release, minSupportedVersion: history.minSupportedVersion, forceUpdate: history.forceUpdate }
+      : payload.release;
+    return res.json(ok({ id: history.id, update, platform: payload.platform, history }, "发布记录已保存"));
   } catch (e) {
     const message = e instanceof Error ? e.message : "保存发布记录失败";
-    const status = message === "发布记录不存在" ? 404 : message === "发布记录平台不能修改" ? 400 : 500;
+    const status = message === "发布记录不存在" ? 404
+      : e instanceof AndroidUpdatePolicyError || message === "发布记录平台不能修改" ? 400 : 500;
     return res.status(status).json(fail(message, status));
   }
 });

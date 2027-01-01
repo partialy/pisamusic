@@ -1,6 +1,7 @@
 import type { DbTransaction } from "../core/types";
 import type { StorageProvider } from "../../services/storage/types";
 import { invalidateAppConfigCache } from "../../services/appConfigCache";
+import { minimumAndroidVersion, resolveAndroidReleasePolicy } from "../../services/androidUpdatePolicy";
 import { getAppDb } from "../appDb";
 import { isReleasePlatform } from "../../config/releasePlatforms";
 import {
@@ -28,7 +29,7 @@ import {
   boolToDb,
   normalizePreviewImages,
   normalizeRelease,
-  readAppConfig,
+  readAppConfigWithDb,
   normalizeButtonText,
   normalizeHexColor,
   replaceCurrentUpdate,
@@ -44,6 +45,7 @@ export type UpdateHistoryItem = {
   version: string;
   updateTime: string;
   forceUpdate: boolean;
+  minSupportedVersion?: string | null;
   downloadUrl: string;
   officialUrl: string;
   updateContent: string;
@@ -297,6 +299,13 @@ export async function findDesktopInstallerForVersion(version: string): Promise<R
   return installer ? await readReleaseFileById(installer.id) : null;
 }
 
+async function readReleaseConfigForWrite(tx: DbTransaction, platform: ReleasePlatform) {
+  if (platform === "android" && tx.dialect === "mysql") {
+    await tx.queryOne("SELECT id FROM app_settings WHERE id = 1 FOR UPDATE");
+  }
+  return readAppConfigWithDb(tx);
+}
+
 export async function publishUpdate(
   update: AppUpdate,
   historyId: string,
@@ -313,35 +322,39 @@ export async function publishUpdate(
   if (releaseFileId && !releaseFile) throw new Error("安装包文件不存在");
   if (releaseFile && releaseFile.status !== "uploaded") throw new Error("安装包文件已删除");
   if (releaseFile && releaseFile.platform !== platform) throw new Error("安装包文件平台不匹配");
-  const release = releaseFile
+  const preparedRelease = releaseFile
     ? normalizeRelease(
         platform,
         { ...update, downloadUrl: releaseFile.downloadUrl },
         platform === "android" ? { ...update, downloadUrl: releaseFile.downloadUrl } : undefined,
       )
     : initialRelease;
-  const item: UpdateHistoryItem = {
-    id: historyId,
-    platform,
-    version: release.latestVersion,
-    updateTime: release.updateTime,
-    forceUpdate: release.forceUpdate,
-    downloadUrl: release.downloadUrl,
-    officialUrl: release.officialUrl,
-    updateContent: release.updateContent,
-    appName: release.appName,
-    appIconUrl: release.appIconUrl,
-    previewImages: release.previewImages ?? [],
-    skipButtonText: release.skipButtonText,
-    skipButtonColor: release.skipButtonColor,
-    updateButtonText: release.updateButtonText,
-    updateButtonColor: release.updateButtonColor,
-    backupButtonText: release.backupButtonText,
-    backupButtonColor: release.backupButtonColor,
-    releaseFileId: releaseFile?.id ?? null,
-    releaseFile: releaseFile ? { ...releaseFile, historyId } : null,
-  };
-  await db.transaction(async (tx) => {
+  const item = await db.transaction(async (tx) => {
+    const release = platform === "android"
+      ? resolveAndroidReleasePolicy(preparedRelease, (await readReleaseConfigForWrite(tx, platform)).update)
+      : preparedRelease;
+    const item: UpdateHistoryItem = {
+      id: historyId,
+      platform,
+      version: release.latestVersion,
+      updateTime: release.updateTime,
+      forceUpdate: release.forceUpdate,
+      ...(platform === "android" ? { minSupportedVersion: release.minSupportedVersion } : {}),
+      downloadUrl: release.downloadUrl,
+      officialUrl: release.officialUrl,
+      updateContent: release.updateContent,
+      appName: release.appName,
+      appIconUrl: release.appIconUrl,
+      previewImages: release.previewImages ?? [],
+      skipButtonText: release.skipButtonText,
+      skipButtonColor: release.skipButtonColor,
+      updateButtonText: release.updateButtonText,
+      updateButtonColor: release.updateButtonColor,
+      backupButtonText: release.backupButtonText,
+      backupButtonColor: release.backupButtonColor,
+      releaseFileId: releaseFile?.id ?? null,
+      releaseFile: releaseFile ? { ...releaseFile, historyId } : null,
+    };
     if (platform === "android") {
       await replaceCurrentUpdate(tx, appUpdateFromRelease(release));
     }
@@ -362,6 +375,7 @@ export async function publishUpdate(
         version: release.latestVersion,
       });
     }
+    return item;
   });
   invalidateAppConfigCache();
   return item;
@@ -372,6 +386,11 @@ function releaseMatchesHistory(release: ReleaseInfo, item: UpdateHistoryItem): b
     release.latestVersion === item.version &&
     release.updateTime === item.updateTime &&
     release.forceUpdate === item.forceUpdate &&
+    (item.platform !== "android" || minimumAndroidVersion(release) === minimumAndroidVersion({
+      latestVersion: item.version,
+      minSupportedVersion: item.minSupportedVersion,
+      forceUpdate: item.forceUpdate,
+    })) &&
     release.downloadUrl === item.downloadUrl &&
     release.officialUrl === item.officialUrl &&
     release.updateContent === item.updateContent
@@ -385,37 +404,41 @@ export async function updatePublishedUpdate(
   releaseFileId?: string | null,
 ): Promise<UpdateHistoryItem> {
   const db = getAppDb();
-  const current = await readAppConfig();
-  const existing = (await readUpdateHistory()).find((item) => item.id === historyId);
-  if (!existing) throw new Error("发布记录不存在");
-  if (existing.platform !== platform) throw new Error("发布记录平台不能修改");
-
   const releaseFile = releaseFileId ? await readReleaseFileById(releaseFileId) : null;
   if (releaseFileId && !releaseFile) throw new Error("安装包文件不存在");
   if (releaseFile && releaseFile.status !== "uploaded") throw new Error("安装包文件已删除");
   if (releaseFile && releaseFile.platform !== platform) throw new Error("安装包文件平台不匹配");
 
   const initialRelease = normalizeRelease(platform, update, platform === "android" ? update : undefined);
-  const release = releaseFile
+  const preparedRelease = releaseFile
     ? normalizeRelease(
         platform,
         { ...update, downloadUrl: releaseFile.downloadUrl },
         platform === "android" ? { ...update, downloadUrl: releaseFile.downloadUrl } : undefined,
       )
     : initialRelease;
-  const shouldSyncCurrent = releaseMatchesHistory(current.releases[platform], existing);
-  const currentRelease =
-    shouldSyncCurrent && !release.fileSizeText
+  const shouldSyncCurrent = await db.transaction(async (tx) => {
+    const current = await readReleaseConfigForWrite(tx, platform);
+    const existing = (await readUpdateHistory(tx)).find((item) => item.id === historyId);
+    if (!existing) throw new Error("发布记录不存在");
+    if (existing.platform !== platform) throw new Error("发布记录平台不能修改");
+    const release = platform === "android"
+      ? resolveAndroidReleasePolicy(preparedRelease, {
+        latestVersion: existing.version,
+        minSupportedVersion: existing.minSupportedVersion,
+        forceUpdate: existing.forceUpdate,
+      })
+      : preparedRelease;
+    const shouldSyncCurrent = releaseMatchesHistory(current.releases[platform], existing);
+    const currentRelease = shouldSyncCurrent && !release.fileSizeText
       ? { ...release, fileSizeText: current.releases[platform].fileSizeText }
       : release;
-
-  await db.transaction(async (tx) => {
     await tx.execute(
       `UPDATE update_history
        SET version = ?, update_time = ?, force_update = ?, download_url = ?, official_url = ?, update_content = ?,
            release_file_id = ?, app_name = ?, app_icon_url = ?, preview_images_json = ?,
            skip_button_text = ?, skip_button_color = ?, update_button_text = ?, update_button_color = ?,
-           backup_button_text = ?, backup_button_color = ?
+           backup_button_text = ?, backup_button_color = ?, min_supported_version = ?
        WHERE id = ?`,
       [
         release.latestVersion,
@@ -434,6 +457,7 @@ export async function updatePublishedUpdate(
         normalizeHexColor(release.updateButtonColor) ?? null,
         normalizeButtonText(release.backupButtonText) ?? null,
         normalizeHexColor(release.backupButtonColor) ?? null,
+        platform === "android" ? release.minSupportedVersion ?? null : null,
         historyId,
       ],
     );
@@ -463,6 +487,7 @@ export async function updatePublishedUpdate(
         });
       }
     }
+    return shouldSyncCurrent;
   });
   if (shouldSyncCurrent) {
     invalidateAppConfigCache();
@@ -551,14 +576,14 @@ export async function insertUpdateHistory(db: DbTransaction, item: UpdateHistory
           id, platform, version, update_time, force_update, download_url, official_url, update_content,
           release_file_id, app_name, app_icon_url, preview_images_json,
           skip_button_text, skip_button_color, update_button_text, update_button_color,
-          backup_button_text, backup_button_color, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE id = id`
+          backup_button_text, backup_button_color, created_at, min_supported_version
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE id = id`
       : `INSERT OR IGNORE INTO update_history (
           id, platform, version, update_time, force_update, download_url, official_url, update_content,
           release_file_id, app_name, app_icon_url, preview_images_json,
           skip_button_text, skip_button_color, update_button_text, update_button_color,
-          backup_button_text, backup_button_color, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          backup_button_text, backup_button_color, created_at, min_supported_version
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       item.id,
       item.platform,
@@ -579,6 +604,7 @@ export async function insertUpdateHistory(db: DbTransaction, item: UpdateHistory
       normalizeButtonText(item.backupButtonText) ?? null,
       normalizeHexColor(item.backupButtonColor) ?? null,
       createdAt,
+      item.platform === "android" ? item.minSupportedVersion ?? null : null,
     ],
   );
 }
@@ -611,6 +637,7 @@ export async function readUpdateHistory(db: DbTransaction = getAppDb()): Promise
     version: string;
     update_time: string;
     force_update: number;
+    min_supported_version?: string | null;
     download_url: string;
     official_url: string;
     update_content: string;
@@ -682,6 +709,8 @@ export async function readUpdateHistory(db: DbTransaction = getAppDb()): Promise
       version: row.version,
       updateTime: row.update_time,
       forceUpdate: Boolean(row.force_update),
+      ...(platform === "android" && row.min_supported_version != null
+        ? { minSupportedVersion: row.min_supported_version } : {}),
       downloadUrl: row.download_url,
       officialUrl: row.official_url,
       updateContent: row.update_content,

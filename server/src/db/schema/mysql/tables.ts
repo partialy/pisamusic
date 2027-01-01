@@ -65,6 +65,7 @@ import { lyricFontSubmissionTables, lyricFontTables } from "../lyricFontSchema";
 import { withUpdateHistoryV54Columns } from "../updateHistoryV54Migration";
 import { withUpdateHistoryV55Columns } from "../updateHistoryV55Migration";
 import { withMusicCredentialDiagnosticV57Columns } from "../musicCredentialDiagnosticV57Migration";
+import { withAndroidUpdatePolicyV58 } from "../androidUpdatePolicyV58Migration";
 export const MYSQL_TABLES_V45: readonly SchemaTable[] = [...MYSQL_TABLES_V44, ...imTablesV45];
 export const MYSQL_TABLES_V46: readonly SchemaTable[] = [...MYSQL_TABLES_V44, ...imTablesV46];
 export const MYSQL_TABLES_V47: readonly SchemaTable[] = [...MYSQL_TABLES_V44, ...imTables];
@@ -75,4 +76,5 @@ export const MYSQL_TABLES_V52: readonly SchemaTable[] = [...MYSQL_TABLES_V51, ..
 export const MYSQL_TABLES_V53: readonly SchemaTable[] = [...MYSQL_TABLES_V52, ...lyricFontSubmissionTables];
 export const MYSQL_TABLES_V54: readonly SchemaTable[] = MYSQL_TABLES_V53.map(withUpdateHistoryV54Columns);
 export const MYSQL_TABLES_V55: readonly SchemaTable[] = MYSQL_TABLES_V54.map(withUpdateHistoryV55Columns);
-export const MYSQL_TABLES: readonly SchemaTable[] = MYSQL_TABLES_V55.map(withMusicCredentialDiagnosticV57Columns);
+export const MYSQL_TABLES_V57: readonly SchemaTable[] = MYSQL_TABLES_V55.map(withMusicCredentialDiagnosticV57Columns);
+export const MYSQL_TABLES: readonly SchemaTable[] = MYSQL_TABLES_V57.map(withAndroidUpdatePolicyV58);

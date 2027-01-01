@@ -10,6 +10,7 @@
 - 双端的 Server 管理取链共用媒体地址缓存。已授权的本地和自定义音源按独立策略解析，不申请 Server 代理配额。每次成功下载取链均独立扣次（含重签、同任务与缓存命中）；预检不扣次，旧本地任务缺批次时重新预检。各音源的路由和回退条件见[取链代理](../server/apidoc/music/playbackProxy.md)。
 - 官网发布信息支持 Android / PC 双端配置，推荐接口为 `GET /api/config/releases`；旧 `GET /api/config/check-update` 必须保持 Android 更新信息兼容，不要改成多端结构。
 - 更新弹窗三类按钮的可选文案与颜色按版本存储在 `update_history`（Schema V55），由 Admin 发布并供双端展示；字段与默认回退规则见[检查更新](../server/apidoc/config/checkUpdate.md)。
+- Android 最新版本与最低可用版本独立配置。新版本默认继承门槛，服务端按启动或检查请求的当前版本计算 `forceUpdate`。3.8 时代的旧检查入口缺省按 3.8.0 判定。见[检查更新](../server/apidoc/config/checkUpdate.md)。
 - PC 自动升级使用 `electron-updater` 的 generic feed，服务端公开 `/api/config/desktop-updates/win32/x64/latest.yml` 和同目录文件下载入口；自动更新资源统一存储在 `file_records` 表，由后台上传 `latest.yml`、安装包 EXE 和可选 blockmap 后启用，不要手写 `latest.yml`。
 - Android 首页第二个 Tab 固定为“云盘”，PC 桌面端左侧导航在“收藏”与“我的”之间固定为“云盘”Tab；双端均通过外层 `server` 的 `/api/cloud-music/*` 浏览、搜索和播放独立 `cloud` 音源；列表分页固定每页 20 条，音质只有 `cloud:default`。`active` 可播放，`disabled` 只允许搜索和查看；客户端实际播放、切歌和下载前即时获取签名 URL，不把临时 URL 写入收藏、歌单、分享、播放状态或持久缓存。云盘歌曲支持一起听，使用 `source=cloud` 与稳定 UUID 作为歌曲身份，各设备独立签发播放地址，房间歌曲及队列不得携带临时播放 URL 或本地路径；LOCAL 音源仍禁止一起听。
 

@@ -13,7 +13,7 @@ import { mysqlExpectedFingerprint } from "./validator";
 import { readLatestLedger, VALIDATION_REVISION } from "./ledger";
 import { SCHEMA_VERSION, schemaFingerprint, schemaFingerprintV38, schemaFingerprintV41, schemaFingerprintV42, schemaFingerprintV43, schemaFingerprintV44, schemaFingerprintV45, schemaFingerprintV46, schemaFingerprintV49, schemaFingerprintV50 } from "./version";
 import { mysqlMigrationRegistry, runMysqlMigrations, type MigrationRow } from "./mysqlMigrationRegistry";
-import { schemaFingerprintV52, schemaFingerprintV55 } from "./version";
+import { schemaFingerprintV52, schemaFingerprintV55, schemaFingerprintV57 } from "./version";
 import { WEBSITE_DOWNLOAD_RECORDS_SQL } from "./websiteDownloadPlatformV56";
 
 process.env.DB_STARTUP_VALIDATION="FAST";
@@ -32,6 +32,27 @@ test("SQLite fresh baseline and FAST use only three read queries",async()=>{
     await db.withSchemaLock(tx=>prepareSqliteStartup({...tx,queryOne:async(sql,p)=>{seen.push(sql);return tx.queryOne(sql,p);},query:async(sql,p)=>{seen.push(sql);return tx.query(sql,p);},execute:async(sql,p)=>{seen.push(sql);return tx.execute(sql,p);}},fp,async()=>{throw Error("unexpected legacy bootstrap");}));
     assert.equal(seen.length,3);assert.ok(!seen.some(sql=>/PRAGMA|CREATE|UPDATE|sqlite_master|INFORMATION_SCHEMA/i.test(sql)));
   }finally{await db.close();}
+});
+
+test("SQLite V57 升级保留原 Android 强更标记并新增最低版本列", async () => {
+  const { db, boot } = await fixture();
+  try {
+    await db.execute("ALTER TABLE release_info DROP COLUMN min_supported_version");
+    await db.execute("ALTER TABLE update_history DROP COLUMN min_supported_version");
+    await db.execute(
+      "INSERT OR REPLACE INTO release_info(platform,latest_version,update_time,force_update,download_url,official_url,update_content,platform_label,file_size_text,available,updated_at) VALUES('android','3.9.0','2027-01-01',1,'https://example.test/app.apk','https://example.test','更新','Android','',1,1)",
+    );
+    await db.execute("UPDATE schema_migrations SET version=57,fingerprint=?,validation_revision=NULL", [schemaFingerprintV57]);
+    await boot();
+    const release = await db.queryOne<{ force_update: number; min_supported_version: string | null }>(
+      "SELECT force_update,min_supported_version FROM release_info WHERE platform='android'",
+    );
+    assert.equal(release?.force_update, 1);
+    assert.equal(release?.min_supported_version, null);
+    assert.equal((await readLatestLedger(db))?.version, SCHEMA_VERSION);
+  } finally {
+    await db.close();
+  }
 });
 
 test("SQLite V55 官网下载统计升级保留旧记录并支持 iOS、Mac", async () => {
