@@ -25,8 +25,7 @@ struct TrackRow: View {
                     }
                     Spacer(minLength: 0)
                     if playback.currentTrack?.id == track.id {
-                        Image(systemName: playback.isPlaying ? "waveform" : "pause.circle")
-                            .font(.caption.weight(.semibold))
+                        PisaIcon(playback.isPlaying ? "waveform" : "pause.circle", size: 17)
                             .foregroundStyle(PisaTheme.brand)
                     }
                 }
@@ -35,18 +34,32 @@ struct TrackRow: View {
             }
             .buttonStyle(.plain)
 
-            Menu {
-                Button("播放", systemImage: "play.fill") { playback.play(track, queue: queue) }
-                Button("下一首播放", systemImage: "text.line.first.and.arrowtriangle.forward") { playback.enqueueNext(track) }
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(PisaTheme.secondary)
-                    .frame(width: 32, height: 44)
-                    .contentShape(Rectangle())
-                    .accessibilityLabel("更多操作")
-            }
+            TrackRowMenu(track: track, queue: queue)
         }
         .padding(.vertical, 3)
+    }
+}
+
+struct TrackRowMenu: View {
+    let track: TrackSummary
+    let queue: [TrackSummary]
+    var symbol = "ellipsis"
+    @Environment(PlaybackStore.self) private var playback
+
+    var body: some View {
+        Menu {
+            Button { playback.play(track, queue: queue) } label: {
+                Label { Text("播放") } icon: { PisaIcon.image(for: "play.fill") }
+            }
+            Button { playback.enqueueNext(track) } label: {
+                Label { Text("下一首播放") } icon: { PisaIcon.image(for: "text.line.first.and.arrowtriangle.forward") }
+            }
+        } label: {
+            PisaIcon(symbol, size: 24)
+                .foregroundStyle(PisaTheme.secondary)
+                .frame(width: 32, height: 44)
+                .contentShape(Rectangle())
+                .accessibilityLabel("更多操作")
+        }
     }
 }

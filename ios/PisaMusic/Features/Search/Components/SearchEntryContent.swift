@@ -14,7 +14,9 @@ struct SearchEntryContent: View {
                         .font(.headline.bold())
                     Spacer()
                     if !history.isEmpty {
-                        Button("清除", systemImage: "trash", action: onClearHistory)
+                        Button(action: onClearHistory) {
+                            Label { Text("清除") } icon: { PisaIcon("trash", size: 17) }
+                        }
                             .font(.caption)
                             .foregroundStyle(PisaTheme.secondary)
                     }
@@ -85,7 +87,7 @@ struct SearchSuggestionsView: View {
     private func suggestion(text: String, subtitle: String, symbol: String) -> some View {
         Button { onSearch(text) } label: {
             HStack(spacing: 14) {
-                Image(systemName: symbol)
+                PisaIcon(symbol, size: 22)
                     .foregroundStyle(PisaTheme.tertiary)
                     .frame(width: 24)
                 Text(subtitle)
@@ -93,8 +95,7 @@ struct SearchSuggestionsView: View {
                     .foregroundStyle(PisaTheme.text)
                     .lineLimit(1)
                 Spacer()
-                Image(systemName: "arrow.up.left")
-                    .font(.caption.weight(.medium))
+                PisaIcon("arrow.up.left", size: 17)
                     .foregroundStyle(PisaTheme.tertiary)
             }
             .frame(minHeight: 46)

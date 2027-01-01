@@ -77,8 +77,12 @@ final class PlaybackStore {
     }
 
     func toggleFavoriteCurrent() {
-        guard let id = currentTrack?.id else { return }
-        service.toggleFavorite(id)
+        guard let track = currentTrack else { return }
+        toggleFavorite(track)
+    }
+
+    func toggleFavorite(_ track: TrackSummary) {
+        service.toggleFavorite(track.id)
         snapshot = service.snapshot
     }
 

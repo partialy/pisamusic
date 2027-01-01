@@ -4,6 +4,8 @@ struct DashboardScroll<Content: View>: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @ViewBuilder var content: () -> Content
 
+    @Environment(\.dockScrollMargin) private var dockScrollMargin
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -14,7 +16,7 @@ struct DashboardScroll<Content: View>: View {
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity)
         }
-        .contentMargins(.bottom, 76, for: .scrollContent)
+        .contentMargins(.bottom, dockScrollMargin, for: .scrollContent)
         .scrollEdgeEffectStyle(.soft, for: .bottom)
         .background { AmbientBackdrop() }
         .foregroundStyle(PisaTheme.text)
@@ -27,8 +29,7 @@ struct FeatureIcon: View {
     var size: CGFloat = 34
 
     var body: some View {
-        Image(systemName: symbol)
-            .font(.system(size: size * 0.5, weight: .semibold))
+        PisaIcon(symbol, size: size * 0.65, weight: .semibold)
             .foregroundStyle(.white)
             .frame(width: size, height: size)
             .background(tone.iconGradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -57,8 +58,7 @@ struct FeatureCard: View {
                 .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 if prominent {
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
+                    PisaIcon("chevron.right", size: 17)
                         .foregroundStyle(tone.accent)
                         .accessibilityHidden(true)
                 }
@@ -112,7 +112,7 @@ struct DashboardSectionHeader: View {
                 NavigationLink(value: destination) {
                     HStack(spacing: 3) {
                         Text("查看更多")
-                        Image(systemName: "chevron.right")
+                        PisaIcon("chevron.right", size: 22)
                     }
                     .font(.caption.weight(.medium))
                     .foregroundStyle(PisaTheme.secondary)
@@ -138,8 +138,7 @@ struct DashboardEmptyState: View {
                         .frame(width: 40, height: 40)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 } else {
-                    Image(systemName: symbol)
-                        .font(.title3)
+                    PisaIcon(symbol, size: 24)
                         .foregroundStyle(PisaTheme.brand)
                         .frame(width: 40, height: 40)
                         .background(PisaTheme.mutedSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))

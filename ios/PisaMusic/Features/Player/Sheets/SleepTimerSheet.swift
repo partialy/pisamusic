@@ -26,7 +26,7 @@ struct SleepTimerSheet: View {
                             .foregroundStyle(.white)
                         Spacer()
                         if selected {
-                            Image(systemName: "checkmark")
+                            PisaIcon("checkmark", size: 22)
                                 .foregroundStyle(Color(red: 0.20, green: 0.83, blue: 0.60))
                                 .fontWeight(.bold)
                         }

@@ -2,11 +2,9 @@ import Foundation
 import Observation
 
 enum SearchScope: String, CaseIterable, Identifiable {
-    case all = "综合"
-    case tracks = "歌曲"
-    case artists = "歌手"
-    case albums = "专辑"
+    case tracks = "单曲"
     case playlists = "歌单"
+    case artists = "歌手"
 
     var id: Self { self }
 }
@@ -15,7 +13,12 @@ enum SearchScope: String, CaseIterable, Identifiable {
 final class SearchViewModel {
     private let catalog: any MusicCatalogRepository
     var query = ""
-    var scope: SearchScope = .all
+    var scope: SearchScope = .tracks
+    var source: MusicSearchSource = .kugou {
+        didSet {
+            if scope == .artists && !source.supportsArtists { scope = .tracks }
+        }
+    }
     private(set) var submittedQuery: String?
 
     init(catalog: any MusicCatalogRepository) {
@@ -25,7 +28,7 @@ final class SearchViewModel {
     var normalizedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
     var showsResults: Bool { !normalizedQuery.isEmpty && normalizedQuery == submittedQuery }
     var hotSearches: [String] { catalog.hotSearches }
-    var results: MusicSearchResults { catalog.search(normalizedQuery) }
+    var results: MusicSearchResults { catalog.search(normalizedQuery, source: source) }
 
     @discardableResult
     func submit(_ term: String? = nil) -> String? {
@@ -33,13 +36,13 @@ final class SearchViewModel {
         guard !value.isEmpty else { return nil }
         query = value
         submittedQuery = value
-        scope = .all
+        scope = .tracks
         return value
     }
 
     func clear() {
         query = ""
         submittedQuery = nil
-        scope = .all
+        scope = .tracks
     }
 }

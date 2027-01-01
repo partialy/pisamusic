@@ -3,6 +3,6 @@ protocol MusicCatalogRepository {
     var home: HomeRecommendationFeed { get }
     var library: LibraryCatalog { get }
     var hotSearches: [String] { get }
-    func search(_ query: String) -> MusicSearchResults
+    func search(_ query: String, source: MusicSearchSource) -> MusicSearchResults
     func collection(_ reference: MusicCollectionReference) -> MusicCollectionDetail?
 }

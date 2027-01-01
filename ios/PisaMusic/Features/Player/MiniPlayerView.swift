@@ -64,10 +64,8 @@ struct MiniPlayerView: View {
                 Button {
                     playback.togglePlayback()
                 } label: {
-                    Image(systemName: playback.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: 20, weight: .semibold))
+                    PlayerPlayPauseIcon(isPlaying: playback.isPlaying, size: 26)
                         .foregroundStyle(playback.canTogglePlayback ? PisaTheme.text : PisaTheme.tertiary)
-                        .contentTransition(.symbolEffect(.replace))
                         .frame(width: 42, height: 42)
                         .contentShape(Rectangle())
                 }
@@ -78,8 +76,7 @@ struct MiniPlayerView: View {
                 Button {
                     playback.playNext()
                 } label: {
-                    Image(systemName: "forward.end.fill")
-                        .font(.system(size: 19, weight: .semibold))
+                    PlayerSkipIcon(direction: .next, size: 20)
                         .foregroundStyle(playback.canPlayNext ? PisaTheme.text : PisaTheme.tertiary)
                         .frame(width: 42, height: 42)
                         .contentShape(Rectangle())

@@ -15,6 +15,7 @@ struct PlayerTransitionOverlay: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.isPhoneLayoutPreview) private var isPhoneLayoutPreview
     @AppStorage(NowPlayingView.lyricsPreferenceKey) private var lyricsExpanded = false
 
     @State private var dragStartProgress: Double = 1.0
@@ -38,7 +39,8 @@ struct PlayerTransitionOverlay: View {
             let controlsRightInset = max(0, anchor.containerRect.maxX - anchor.controlsRect.maxX)
             let controlsTopLocalY = anchor.controlsRect.minY - anchor.containerRect.minY
 
-            let screenCornerRadius: CGFloat = (UIDevice.current.userInterfaceIdiom == .pad || horizontalSizeClass == .regular) ? 24 : 44
+            let wideDevice = !isPhoneLayoutPreview && (UIDevice.current.userInterfaceIdiom == .pad || horizontalSizeClass == .regular)
+            let screenCornerRadius: CGFloat = wideDevice ? 24 : 44
 
             let frame = PlayerJellySpringMath.evaluateMorphFrame(
                 progress: progress,
@@ -90,7 +92,10 @@ struct PlayerTransitionOverlay: View {
                             .fill(palette.base.opacity(0.28 * frame.surfaceBlend))
                             .overlay {
                                 Color.clear
-                                    .nativeGlassSurface(in: RoundedRectangle(cornerRadius: frame.cardCornerRadius, style: .continuous))
+                                    .nativeGlassSurface(
+                                        in: RoundedRectangle(cornerRadius: frame.cardCornerRadius, style: .continuous),
+                                        fallbackFill: PisaTheme.canvas.opacity(0.72)
+                                    )
                                     .opacity(frame.surfaceBlend)
                             }
                             .frame(width: frame.cardBounds.width, height: frame.cardBounds.height)
@@ -102,6 +107,7 @@ struct PlayerTransitionOverlay: View {
                         let controlsX = frame.cardBounds.width - controlsRightInset - controlsSize.width + frame.controlsOffsetX
                         let controlsY = frame.controlsTopY - frame.cardBounds.minY
                         miniControlsGhost
+                            .foregroundStyle(Color.white.mix(with: PisaTheme.text, by: frame.surfaceBlend))
                             .frame(width: controlsSize.width, height: controlsSize.height)
                             .scaleEffect(frame.controlsScale, anchor: .trailing)
                             .position(x: controlsX + controlsSize.width * 0.5, y: controlsY + controlsSize.height * 0.5)
@@ -135,13 +141,14 @@ struct PlayerTransitionOverlay: View {
                         HStack(spacing: 0) {
                             Text(titleText)
                                 .font(.system(size: baseFontSize * frame.titleScale, weight: .bold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(Color.white.mix(with: PisaTheme.text, by: frame.surfaceBlend))
                                 .lineLimit(1)
 
                             if !artistText.isEmpty && frame.artistSuffixAlpha > 0.01 {
                                 Text(" - \(artistText)")
                                     .font(.system(size: 13 * max(0.85, frame.titleScale / 0.72), weight: .regular))
-                                    .foregroundStyle(.white.opacity(0.72 * frame.artistSuffixAlpha))
+                                    .foregroundStyle(Color.white.opacity(0.72).mix(with: PisaTheme.secondary, by: frame.surfaceBlend))
+                                    .opacity(frame.artistSuffixAlpha)
                                     .lineLimit(1)
                             }
                         }
@@ -171,13 +178,9 @@ struct PlayerTransitionOverlay: View {
 
     private var miniControlsGhost: some View {
         HStack(spacing: 0) {
-            Image(systemName: playback.isPlaying ? "pause.fill" : "play.fill")
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(.white)
+            PlayerPlayPauseIcon(isPlaying: playback.isPlaying, size: 26)
                 .frame(width: 42, height: 42)
-            Image(systemName: "forward.end.fill")
-                .font(.system(size: 19, weight: .semibold))
-                .foregroundStyle(.white)
+            PlayerSkipIcon(direction: .next, size: 20)
                 .frame(width: 42, height: 42)
         }
     }

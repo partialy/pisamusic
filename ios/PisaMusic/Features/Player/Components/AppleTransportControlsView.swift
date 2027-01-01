@@ -129,8 +129,7 @@ struct AppleTransportControlsView: View {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 playback.togglePlayMode()
             } label: {
-                Image(systemName: playback.playMode.symbol)
-                    .font(.system(size: 19, weight: .semibold))
+                PisaIcon(playback.playMode.symbol, size: 22, weight: .semibold)
                     .foregroundStyle(playback.playMode == .order ? .white.opacity(0.76) : .white)
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
@@ -141,8 +140,7 @@ struct AppleTransportControlsView: View {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 playback.playPrevious()
             } label: {
-                Image(systemName: "backward.fill")
-                    .font(.system(size: 27, weight: .semibold))
+                PlayerSkipIcon(direction: .previous, size: 28)
                     .foregroundStyle(playback.canPlayNext ? .white : .white.opacity(0.4))
                     .frame(maxWidth: .infinity, minHeight: 50)
             }
@@ -154,10 +152,8 @@ struct AppleTransportControlsView: View {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 playback.togglePlayback()
             } label: {
-                Image(systemName: playback.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.system(size: 38, weight: .bold))
+                PlayerPlayPauseIcon(isPlaying: playback.isPlaying, size: 44)
                     .foregroundStyle(playback.canTogglePlayback ? .white : .white.opacity(0.4))
-                    .contentTransition(.symbolEffect(.replace))
                     .frame(maxWidth: .infinity, minHeight: 60)
             }
             .buttonStyle(PressScaleButtonStyle(pressedScale: 0.86))
@@ -176,8 +172,7 @@ struct AppleTransportControlsView: View {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 playback.playNext()
             } label: {
-                Image(systemName: "forward.fill")
-                    .font(.system(size: 27, weight: .semibold))
+                PlayerSkipIcon(direction: .next, size: 28)
                     .foregroundStyle(playback.canPlayNext ? .white : .white.opacity(0.4))
                     .frame(maxWidth: .infinity, minHeight: 50)
             }
@@ -189,10 +184,9 @@ struct AppleTransportControlsView: View {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 playback.toggleFavoriteCurrent()
             } label: {
-                Image(systemName: isLiked ? "heart.fill" : "heart")
-                    .font(.system(size: 20, weight: .semibold))
+                PisaIcon(isLiked ? "heart.fill" : "heart", size: 24, weight: .semibold)
                     .foregroundStyle(isLiked ? Color(red: 1.0, green: 0.36, blue: 0.42) : .white.opacity(0.76))
-                    .contentTransition(.symbolEffect(.replace))
+                    .contentTransition(.opacity)
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(PressScaleButtonStyle(pressedScale: 0.86))
@@ -271,8 +265,7 @@ struct AppleTransportControlsView: View {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             action()
         } label: {
-            Image(systemName: symbol)
-                .font(.system(size: 18, weight: active ? .semibold : .medium))
+            PisaIcon(symbol, size: 21)
                 .foregroundStyle(active ? Color(red: 0.08, green: 0.09, blue: 0.12) : .white.opacity(0.78))
                 .frame(width: 40, height: 38)
                 .background {

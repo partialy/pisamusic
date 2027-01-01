@@ -24,7 +24,7 @@ struct QualityPickerSheet: View {
                         }
                         Spacer()
                         if selected {
-                            Image(systemName: "checkmark")
+                            PisaIcon("checkmark", size: 22)
                                 .foregroundStyle(PisaTheme.brand)
                                 .fontWeight(.bold)
                         }

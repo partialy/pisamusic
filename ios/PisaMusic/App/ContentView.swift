@@ -6,65 +6,57 @@ struct ContentView: View {
     @State private var router = AppRouter()
     @State private var presentation = PlayerPresentationCoordinator()
     @State private var searchHistory = SearchHistoryStore()
+    @AppStorage(PhoneLayoutPreview.storageKey) private var phonePreviewEnabled = false
     #if DEBUG
     @State private var appliedPreviewTarget = false
     #endif
     @Environment(\.horizontalSizeClass) private var sizeClass
 
+    private var isPhonePreviewActive: Bool {
+        UIDevice.current.userInterfaceIdiom == .pad && phonePreviewEnabled
+    }
+
     private var usesCompactDockLayout: Bool {
-        UIDevice.current.userInterfaceIdiom == .phone || sizeClass == .compact
+        isPhonePreviewActive || UIDevice.current.userInterfaceIdiom == .phone || sizeClass == .compact
     }
 
     var body: some View {
-        @Bindable var router = router
-
-        PlayerPresentationHost {
-            TabView(selection: $router.selectedTab) {
-                Tab(AppTab.home.title, systemImage: AppTab.home.symbol, value: AppTab.home) {
-                    TabNavigationStack(path: $router.homePath, catalog: catalog) {
-                        HomeView(feed: catalog.home)
+        PhoneLayoutPreviewHost(enabled: isPhonePreviewActive, onExit: {
+            phonePreviewEnabled = false
+        }) {
+            PlayerPresentationHost {
+                AppTabNavigation(catalog: catalog, compact: usesCompactDockLayout)
+                    .overlay(alignment: .bottom) {
+                        if usesCompactDockLayout {
+                            FloatingBottomNavigation()
+                        } else {
+                            FloatingMiniPlayerCard()
+                                .frame(maxWidth: 520)
+                                .padding(.horizontal, 24)
+                                .padding(.bottom, 12)
+                                .frame(maxWidth: .infinity)
+                        }
                     }
-                }
-
-                Tab(AppTab.radio.title, systemImage: AppTab.radio.symbol, value: AppTab.radio) {
-                    TabNavigationStack(path: $router.radioPath, catalog: catalog) {
-                        RadioView()
-                    }
-                }
-
-                Tab(AppTab.discover.title, systemImage: AppTab.discover.symbol, value: AppTab.discover) {
-                    TabNavigationStack(path: $router.discoverPath, catalog: catalog) {
-                        DiscoverView()
-                    }
-                }
-
-                Tab(AppTab.library.title, systemImage: AppTab.library.symbol, value: AppTab.library) {
-                    TabNavigationStack(path: $router.libraryPath, catalog: catalog) {
-                        LibraryView(library: catalog.library)
-                    }
-                }
-            }
-            .tabViewStyle(.sidebarAdaptable)
-            .defaultAdaptableTabBarPlacement(.sidebar)
-            .tabBarMinimizeBehavior(.never)
-            .overlay(alignment: .bottom) {
-                // 使用 overlay 悬浮在原生液态玻璃 TabBar 之上，杜绝 safeAreaInset 截断内容露白条。
-                GlassEffectContainer(spacing: 8) {
-                    FloatingMiniPlayerCard()
-                        .frame(maxWidth: usesCompactDockLayout ? 460 : 520)
-                        .padding(.horizontal, usesCompactDockLayout ? 16 : 24)
-                        .padding(.bottom, usesCompactDockLayout ? 60 : 12)
-                }
-                .frame(maxWidth: .infinity)
             }
         }
+        .environment(\.dockScrollMargin, usesCompactDockLayout ? 140 : 76)
         .environment(router)
         .environment(presentation)
         .environment(searchHistory)
+        .onChange(of: isPhonePreviewActive) { _, _ in
+            presentation.dismiss(reduceMotion: true)
+            presentation.anchorGeometry = nil
+            presentation.targetGeometry = nil
+        }
         #if DEBUG
         .task {
-            guard !appliedPreviewTarget, let target = PreviewLaunchTarget.selected else { return }
+            guard !appliedPreviewTarget else { return }
             appliedPreviewTarget = true
+            if UIDevice.current.userInterfaceIdiom == .pad,
+               ProcessInfo.processInfo.arguments.contains("--preview-phone-layout") {
+                phonePreviewEnabled = true
+            }
+            guard let target = PreviewLaunchTarget.selected else { return }
             switch target {
             case .library: router.select(.library)
             case .search: router.open(.search())
@@ -72,6 +64,7 @@ struct ContentView: View {
             case .player: presentation.present()
             case .radio: router.select(.radio)
             case .discover: router.select(.discover)
+            case .settings: router.open(.settings)
             }
         }
         #endif

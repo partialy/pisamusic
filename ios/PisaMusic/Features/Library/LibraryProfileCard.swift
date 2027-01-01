@@ -20,8 +20,7 @@ struct LibraryProfileCard: View {
                             .foregroundStyle(.white.opacity(0.78))
                     }
                     Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
+                    PisaIcon("chevron.right", size: 17)
                         .foregroundStyle(.white.opacity(0.8))
                 }
 
