@@ -8,6 +8,10 @@ struct PlaybackSnapshot {
     var queueHistory: [PlaybackQueueHistoryEntry] = []
     var index: Int? = nil
     var isPlaying = false
+    var wantsPlayback = false
+    var isBuffering = false
+    var failure: PlaybackFailure?
+    var effectiveQualityKey: String?
     var elapsed: TimeInterval = 0
     var updatedAt = Date()
     var playMode: PlayMode = .order
@@ -31,9 +35,17 @@ struct PlaybackSnapshot {
     }
 }
 
-/// 播放状态和命令协议。当前实现模拟进度与队列，后续替换为原生音频服务。
+struct PlaybackFailure: Equatable {
+    let id = UUID()
+    let message: String
+}
+
+/// 播放状态和命令协议，原生引擎主动发布状态，预览使用同步模拟队列。
 protocol PlaybackService {
     var snapshot: PlaybackSnapshot { get }
+    mutating func observe(_ observer: ((PlaybackSnapshot) -> Void)?)
+    mutating func configureIdentity(_ provider: @escaping () -> PlaybackIdentity)
+    var isNative: Bool { get }
     mutating func play(_ track: TrackSummary, queue: [TrackSummary], queueTitle: String?)
     mutating func selectTrack(at index: Int)
     mutating func togglePlayback()
@@ -49,4 +61,11 @@ protocol PlaybackService {
     mutating func setSleepTimer(_ minutes: Int?)
     mutating func setVolume(_ volume: Double)
     mutating func updateFlowBackgroundConfig(_ config: FlowBackgroundConfig)
+}
+
+
+extension PlaybackService {
+    mutating func observe(_ observer: ((PlaybackSnapshot) -> Void)?) {}
+    mutating func configureIdentity(_ provider: @escaping () -> PlaybackIdentity) {}
+    var isNative: Bool { false }
 }

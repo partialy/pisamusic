@@ -16,9 +16,10 @@ struct TrackPlaybackArtwork: View {
     let cornerRadius: CGFloat
     let state: TrackPlaybackState
     var remoteURL: URL? = nil
+    var reference: ArtworkReference? = nil
 
     var body: some View {
-        MusicArtworkView(asset: asset, cornerRadius: cornerRadius, remoteURL: remoteURL)
+        MusicArtworkView(asset: asset, cornerRadius: cornerRadius, remoteURL: remoteURL, reference: reference)
             .overlay {
                 if state.isCurrent {
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)

@@ -134,7 +134,7 @@ struct AppleCoverGalleryView: View {
         let reflectionGap = AppleCoverGalleryMath.reflectionGap
 
         return ZStack(alignment: .center) {
-            AppleCoverReflectionView(asset: track.artwork, cornerRadius: cornerRadius, coverSize: cardSize)
+            AppleCoverReflectionView(asset: track.artwork, cornerRadius: cornerRadius, coverSize: cardSize, remoteURL: track.remoteArtworkURL, reference: track.artworkReference)
                 .offset(y: (cardSize + reflectionHeight) * 0.5 + reflectionGap)
                 .opacity(isCenter ? 0.90 : 0.62)
 
@@ -163,9 +163,7 @@ struct AppleCoverGalleryView: View {
 
     private func galleryArtworkBody(track: TrackSummary, isCenter: Bool) -> some View {
         ZStack {
-            Image(track.artwork)
-                .resizable()
-                .scaledToFill()
+            ArtworkImage(asset: track.artwork, remoteURL: track.remoteArtworkURL, reference: track.artworkReference, pixelSize: 720)
                 .frame(width: cardSize, height: cardSize)
                 .clipped()
 

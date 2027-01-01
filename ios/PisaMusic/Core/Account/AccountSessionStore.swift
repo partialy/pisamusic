@@ -30,6 +30,9 @@ final class AccountSessionStore {
     var isSignedIn: Bool { details != nil }
     var hasRealSession: Bool { session != nil }
     var userID: String? { session?.user.id }
+    var playbackIdentity: PlaybackIdentity {
+        .init(userID: userID, token: userCredentials?.userToken, generation: identityGeneration)
+    }
     var avatarAsset: String { details?.avatarAsset ?? "AccountAppIcon" }
     var avatarURL: URL? { details?.avatarURL }
     var profile: LibraryProfile {

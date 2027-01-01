@@ -8,10 +8,17 @@ final class PlaybackStore {
     private(set) var snapshot: PlaybackSnapshot
     private var accountLibrary: AccountLibraryStore?
     @ObservationIgnored private var favoriteFeedback: ((String, Bool) -> Void)?
+    @ObservationIgnored private var playbackFeedback: ((String) -> Void)?
 
     init(service: any PlaybackService) {
         self.service = service
         snapshot = service.snapshot
+        self.service.observe { [weak self] snapshot in
+            guard let self else { return }
+            let newFailure = snapshot.failure.flatMap { $0.id != self.snapshot.failure?.id ? $0 : nil }
+            self.snapshot = snapshot
+            if let newFailure { self.playbackFeedback?(newFailure.message) }
+        }
     }
 
     var currentTrack: TrackSummary? { snapshot.currentTrack }
@@ -20,6 +27,15 @@ final class PlaybackStore {
     var queueID: UUID { snapshot.queueID }
     var queueHistory: [PlaybackQueueHistoryEntry] { snapshot.queueHistory }
     var isPlaying: Bool { snapshot.isPlaying }
+    var wantsPlayback: Bool { snapshot.wantsPlayback }
+    var isBuffering: Bool { snapshot.isBuffering }
+    var isNative: Bool { service.isNative }
+    var playbackFailure: PlaybackFailure? { snapshot.failure }
+    var effectiveQualityKey: String? { snapshot.effectiveQualityKey }
+    var qualityBadgeText: String {
+        if let key = effectiveQualityKey { return PlaybackQualityRouter.badge(key) }
+        return isNative ? "音质" : selectedQuality.badgeText
+    }
     var canTogglePlayback: Bool { currentTrack != nil }
     var canPlayNext: Bool { queue.count > 1 }
     var playMode: PlayMode { snapshot.playMode }
@@ -31,9 +47,12 @@ final class PlaybackStore {
     var lastSwitchDirection: TrackSwitchDirection { snapshot.lastSwitchDirection }
     var switchRevision: Int { snapshot.switchRevision }
 
-    func configureAccountLibrary(_ library: AccountLibraryStore, feedback: ((String, Bool) -> Void)? = nil) {
+    func configureAccountLibrary(_ library: AccountLibraryStore, playbackFeedback: ((String) -> Void)? = nil, feedback: ((String, Bool) -> Void)? = nil) {
         accountLibrary = library
         favoriteFeedback = feedback
+        self.playbackFeedback = playbackFeedback
+        service.configureIdentity { [weak library] in library?.playbackIdentity ?? .init() }
+        snapshot = service.snapshot
     }
 
     func usesAccountFavorites(for track: TrackSummary?) -> Bool { accountLibrary?.isActive == true && track?.syncID != nil }

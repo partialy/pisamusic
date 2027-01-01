@@ -37,7 +37,7 @@ struct LibraryPlaylistItem: View {
             HStack(spacing: 12) {
                 Button(action: onActivate) {
                     HStack(spacing: 12) {
-                        MusicArtworkView(asset: collection.artwork, cornerRadius: 12, remoteURL: collection.remoteArtworkURL)
+                        MusicArtworkView(asset: collection.artwork, cornerRadius: 12, remoteURL: collection.remoteArtworkURL, reference: collection.artworkReference)
                             .frame(width: 54, height: 54)
                         metadata
                         Spacer(minLength: 4)
@@ -56,7 +56,7 @@ struct LibraryPlaylistItem: View {
     }
 
     private var cover: some View {
-        MusicArtworkView(asset: collection.artwork, cornerRadius: 16, remoteURL: collection.remoteArtworkURL)
+        MusicArtworkView(asset: collection.artwork, cornerRadius: 16, remoteURL: collection.remoteArtworkURL, reference: collection.artworkReference)
             .overlay(alignment: .bottom) {
                 LinearGradient(colors: [.clear, .black.opacity(0.5)], startPoint: .top, endPoint: .bottom)
                     .frame(height: 58)

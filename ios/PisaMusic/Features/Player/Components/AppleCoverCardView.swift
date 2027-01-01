@@ -14,6 +14,8 @@ struct AppleCoverCardView: View {
     var onCoverFrame: ((CGRect, CGFloat) -> Void)? = nil
     var onDoubleTap: (() -> Void)? = nil
     var onLongPress: (() -> Void)? = nil
+    var remoteURL: URL? = nil
+    var reference: ArtworkReference? = nil
 
     private let pausedScale: CGFloat = 0.86
 
@@ -24,7 +26,7 @@ struct AppleCoverCardView: View {
 
         ZStack(alignment: .center) {
             if showReflection {
-                AppleCoverReflectionView(asset: asset, cornerRadius: cornerRadius, coverSize: size)
+                AppleCoverReflectionView(asset: asset, cornerRadius: cornerRadius, coverSize: size, remoteURL: remoteURL, reference: reference)
                     .scaleEffect(x: scale, y: scale, anchor: .top)
                     .offset(y: (size * scale + reflectionHeight) * 0.5 + reflectionGap)
                     .opacity((isPlaying ? 0.94 : 0.68) * reflectionAlpha)
@@ -75,9 +77,7 @@ struct AppleCoverCardView: View {
 
     private var artworkSurface: some View {
         ZStack {
-            Image(asset)
-                .resizable()
-                .scaledToFill()
+            ArtworkImage(asset: asset, remoteURL: remoteURL, reference: reference, pixelSize: 720)
                 .frame(width: size, height: size)
                 .clipped()
 

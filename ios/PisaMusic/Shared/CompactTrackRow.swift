@@ -26,7 +26,7 @@ struct CompactTrackRow: View {
                             .frame(width: 26)
                             .contentTransition(.symbolEffect(.replace))
                     }
-                    TrackPlaybackArtwork(asset: track.artwork, cornerRadius: 7, state: state, remoteURL: track.remoteArtworkURL)
+                    TrackPlaybackArtwork(asset: track.artwork, cornerRadius: 7, state: state, remoteURL: track.remoteArtworkURL, reference: track.artworkReference)
                         .frame(width: librarySource == nil ? 40 : 46, height: librarySource == nil ? 40 : 46)
 
                     VStack(alignment: .leading, spacing: 3) {
@@ -36,7 +36,7 @@ struct CompactTrackRow: View {
                             .lineLimit(1)
                         HStack(spacing: 5) {
                             if let source = librarySource ?? track.sourceTag {
-                                TrackSourceBadge(text: source)
+                                TrackSourceBadge(text: source, source: track.syncSource.flatMap(MusicSource.init(rawValue:)))
                             }
                             if librarySource != nil {
                                 Text(track.qualityLabel)

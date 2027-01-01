@@ -61,8 +61,10 @@ struct AccountLibrarySnapshot {
     private static func playlist(_ record: LibrarySyncRecord, tracks: [TrackSummary], owned: Bool) -> MusicCollectionDetail? {
         guard let data = record.payload else { return nil }
         let count = owned ? tracks.count : max(0, data.song_count ?? 0)
+        let raw = ArtworkReference(raw: data.cover, source: data.source, sizes: data.coverSize)
+        let reference = raw.candidates(size: 480).isEmpty ? tracks.first(where: { $0.artworkReference?.candidates(size: 480).isEmpty == false })?.artworkReference : raw
         return .init(summary: .init(reference: .playlist("account:\(record.itemKey)"), title: data.name ?? "未命名歌单", subtitle: "\(count) 首",
-            artwork: "DefaultPlaylistCover", trackCount: count, remoteArtworkURL: imageURL(data.cover), syncItemKey: record.itemKey, syncItemType: record.itemType), tracks: tracks)
+            artwork: "DefaultPlaylistCover", trackCount: count, remoteArtworkURL: reference?.candidates(size: 480).first, syncItemKey: record.itemKey, syncItemType: record.itemType, artworkReference: reference), tracks: tracks)
     }
 
     private static func track(_ record: LibrarySyncRecord) -> TrackSummary? {
@@ -70,21 +72,20 @@ struct AccountLibrarySnapshot {
         let key = record.itemKey.split(separator: "|", maxSplits: 1).last.map(String.init) ?? record.itemKey
         guard let source = p.source ?? keyParts(key)?.0, let id = p.id ?? keyParts(key)?.1, !id.isEmpty else { return nil }
         return track(source: source, id: id, name: p.name ?? "未知歌曲", singer: p.singer ?? "未知歌手", album: p.album ?? "", cover: p.cover,
-                     duration: p.durationMs.map { $0 / 1000 } ?? (source == "local" ? 0 : p.duration ?? 0), urlParam: p.urlParam)
+                     duration: p.durationMs.map { $0 / 1000 } ?? (source == "local" ? 0 : p.duration ?? 0), urlParam: p.urlParam, coverSize: p.coverSize, extra: p.musicServiceExtra, playable: p.playable)
     }
 
-    private static func track(source: String, id: String, name: String, singer: String, album: String, cover: String?, duration: Double, urlParam: String? = nil) -> TrackSummary {
-        let label = source == "kg-lite" ? "KL" : source.uppercased()
+    private static func track(source: String, id: String, name: String, singer: String, album: String, cover: String?, duration: Double, urlParam: String? = nil, coverSize: ArtworkSizes? = nil, extra: [String: String]? = nil, playable: Bool? = nil) -> TrackSummary {
+        let source = source.lowercased()
+        let label = MusicSource(rawValue: source)?.shortLabel ?? source.uppercased()
+        let reference = ArtworkReference(raw: cover, source: source, sizes: coverSize)
         return .init(id: "account-\(source):\(id)", title: name.isEmpty ? "未知歌曲" : name, artist: singer, album: album, artwork: "DefaultTrackCover",
-            duration: duration.isFinite ? max(0, duration) : 0, sourceTag: label, remoteArtworkURL: imageURL(cover), syncSource: source, syncID: id, syncURLParam: urlParam)
+            duration: duration.isFinite ? max(0, duration) : 0, sourceTag: label, remoteArtworkURL: reference.candidates(size: 480).first, syncSource: source, syncID: id, syncURLParam: urlParam, artworkReference: reference, musicServiceExtra: MusicSource(rawValue: source)?.playbackFields(extra), playable: playable)
     }
 
     private static func keyParts(_ key: String) -> (String, String)? {
         let parts = key.split(separator: ":", maxSplits: 1).map(String.init)
         return parts.count == 2 ? (parts[0], parts[1]) : nil
-    }
-    private static func imageURL(_ value: String?) -> URL? {
-        APIEnvironment.current.avatarURL(value)
     }
 }
 
@@ -103,6 +104,7 @@ final class AccountLibraryStore {
 
     init(account: AccountSessionStore) { self.account = account; api = account.services.library }
     var isActive: Bool { account.hasRealSession }
+    var playbackIdentity: PlaybackIdentity { account.playbackIdentity }
     var current: AccountLibrarySnapshot? { loadedGeneration == account.identityGeneration ? snapshot : nil }
     var favorites: MusicCollectionDetail { current?.favorites ?? AccountLibrarySnapshot.detail(.favorites, title: "我的收藏", artwork: "FavoritesCover", tracks: []) }
     var recent: MusicCollectionDetail { current?.recent ?? AccountLibrarySnapshot.detail(.history, title: "听歌足迹", artwork: "HomeRadarFeature", tracks: []) }
@@ -171,8 +173,8 @@ final class AccountLibraryStore {
             let key = "\(source):\(id)"
             if !enabled { return deletion(type: "favorite_song", key: key) }
             let payload = LibrarySyncPayload(id: id, source: source, name: track.title, singer: track.artist, album: track.album,
-                cover: track.remoteArtworkURL?.absoluteString, urlParam: track.syncURLParam ?? id, duration: track.duration,
-                favoritedAt: Int64(Date().timeIntervalSince1970 * 1000))
+                cover: track.artworkReference?.raw ?? track.remoteArtworkURL?.absoluteString, urlParam: track.syncURLParam ?? id, duration: track.duration,
+                favoritedAt: Int64(Date().timeIntervalSince1970 * 1000), coverSize: track.artworkReference?.sizes, musicServiceExtra: track.musicServiceExtra, playable: track.playable)
             return .init(itemType: "favorite_song", itemKey: key, action: "upsert", payload: payload, baseVersion: nil)
         }
         try await mutate(changes)

@@ -14,6 +14,7 @@ final class PisaNetworkServices {
     let account: AccountAPI
     let profile: AccountProfileAPI
     let library: AccountLibraryAPI
+    let playback: SystemPlaybackLinkResolver
 
     init(environment: APIEnvironment, metadata: DeviceMetadata, signingMaterial: SystemSigningMaterial? = nil) {
         self.environment = environment
@@ -23,9 +24,11 @@ final class PisaNetworkServices {
         self.vault = vault
         self.system = system
         self.device = device
-        gateway = MusicGatewayClient(system: system)
+        let gateway = MusicGatewayClient(system: system)
+        self.gateway = gateway
         account = AccountAPI(system: system, device: device)
         profile = AccountProfileAPI(system: system, device: device)
         library = AccountLibraryAPI(system: system, device: device)
+        playback = SystemPlaybackLinkResolver(system: system, device: device, gateway: gateway)
     }
 }

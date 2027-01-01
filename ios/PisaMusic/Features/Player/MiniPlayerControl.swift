@@ -16,7 +16,7 @@ enum MiniPlayerControl: Hashable {
         switch self {
         case .favorite: playback.isFavorite(playback.currentTrack) ? "取消收藏" : "收藏"
         case .previous: "上一首"
-        case .playPause: playback.isPlaying ? "暂停" : "播放"
+        case .playPause: playback.wantsPlayback ? "暂停" : "播放"
         case .next: "下一首"
         case .mode: "切换播放模式，当前(playback.playMode.title)"
         case .more: "更多操作"
@@ -41,7 +41,7 @@ enum MiniPlayerControl: Hashable {
         case .previous, .next:
             PlayerSkipIcon(direction: self == .previous ? .previous : .next, size: layout.skipIconSize)
         case .playPause:
-            PlayerPlayPauseIcon(isPlaying: playback.isPlaying, size: layout.playIconSize)
+            PlayerPlayPauseIcon(isPlaying: playback.wantsPlayback, size: layout.playIconSize)
         case .mode:
             PisaIcon(playback.playMode.symbol, size: 22, weight: .semibold)
         case .more:

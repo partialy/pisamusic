@@ -6,7 +6,7 @@ struct CollectionTile: View {
     var body: some View {
         AppRouteLink(route: AppRoute.collection(collection)) {
             VStack(alignment: .leading, spacing: 7) {
-                MusicArtworkView(asset: collection.artwork, cornerRadius: 16, remoteURL: collection.remoteArtworkURL)
+                MusicArtworkView(asset: collection.artwork, cornerRadius: 16, remoteURL: collection.remoteArtworkURL, reference: collection.artworkReference)
                 Text(collection.title)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(PisaTheme.text)
@@ -42,7 +42,7 @@ struct CollectionRow: View {
     var body: some View {
         AppRouteLink(route: AppRoute.collection(collection)) {
             HStack(spacing: 12) {
-                MusicArtworkView(asset: collection.artwork, cornerRadius: 12, remoteURL: collection.remoteArtworkURL)
+                MusicArtworkView(asset: collection.artwork, cornerRadius: 12, remoteURL: collection.remoteArtworkURL, reference: collection.artworkReference)
                     .frame(width: 48, height: 48)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(collection.title)

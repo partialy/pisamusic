@@ -93,18 +93,12 @@ struct CollectionHeroArtwork: View {
     let scrollOffset: CGFloat
     var immersive = false
     var remoteURL: URL? = nil
+    var reference: ArtworkReference? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { proxy in
-            Group {
-                if let remoteURL {
-                    AsyncImage(url: remoteURL) { phase in
-                        if let image = phase.image { image.resizable().scaledToFill() }
-                        else { Image(artwork).resizable().scaledToFill() }
-                    }
-                } else { Image(artwork).resizable().scaledToFill() }
-            }
+            ArtworkImage(asset: artwork, remoteURL: remoteURL, reference: reference, pixelSize: 1024)
                 .frame(width: proxy.size.width, height: proxy.size.height + 64)
                 .offset(y: -32 + (reduceMotion ? 0 : min(32, max(0, scrollOffset * 0.12))))
                 .clipped()

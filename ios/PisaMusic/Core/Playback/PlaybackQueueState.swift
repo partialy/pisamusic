@@ -1,17 +1,19 @@
 import Foundation
 
-struct MockPlaybackService: PlaybackService {
+struct PlaybackQueueState: PlaybackService {
     private(set) var snapshot = PlaybackSnapshot()
-    private let historyRepository: MockQueueHistoryRepository?
+    private let historyRepository: PlaybackQueueHistoryRepository?
 
-    init(tracks: [TrackSummary] = [], startsPlaying: Bool = true, historyRepository: MockQueueHistoryRepository? = nil) {
+    init(tracks: [TrackSummary] = [], startsPlaying: Bool = true, historyRepository: PlaybackQueueHistoryRepository? = nil, includeExamples: Bool = true) {
         self.historyRepository = historyRepository
         snapshot.queue = tracks
         snapshot.index = tracks.isEmpty ? nil : 0
         snapshot.isPlaying = startsPlaying && !tracks.isEmpty
         snapshot.elapsed = tracks.first.map { min(42, $0.duration) } ?? 0
         snapshot.queueTitle = "今日歌曲推荐"
-        snapshot.queueHistory = historyRepository?.load() ?? MockQueueHistoryRepository.examples(from: tracks)
+        snapshot.queueHistory = historyRepository?.load() ?? (includeExamples ? PlaybackQueueHistoryRepository.examples(from: tracks) : [])
+        snapshot.wantsPlayback = snapshot.isPlaying
+        if !includeExamples { snapshot.favoriteTrackIDs.removeAll() }
     }
 
     mutating func play(_ track: TrackSummary, queue: [TrackSummary], queueTitle: String?) {
@@ -31,6 +33,7 @@ struct MockPlaybackService: PlaybackService {
         snapshot.elapsed = 0
         snapshot.updatedAt = Date()
         snapshot.isPlaying = true
+        snapshot.wantsPlayback = true
         if let previousIndex, let nextIndex {
             snapshot.lastSwitchDirection = nextIndex < previousIndex ? .previous : .next
         } else {
@@ -47,6 +50,7 @@ struct MockPlaybackService: PlaybackService {
         snapshot.elapsed = 0
         snapshot.updatedAt = Date()
         snapshot.isPlaying = true
+        snapshot.wantsPlayback = true
         snapshot.lastSwitchDirection = index < previous ? .previous : .next
         snapshot.switchRevision += 1
     }
@@ -58,6 +62,7 @@ struct MockPlaybackService: PlaybackService {
         snapshot.elapsed = position >= track.duration && !snapshot.isPlaying ? 0 : position
         snapshot.updatedAt = now
         snapshot.isPlaying.toggle()
+        snapshot.wantsPlayback = snapshot.isPlaying
     }
 
     mutating func skip(by offset: Int) {
@@ -73,6 +78,7 @@ struct MockPlaybackService: PlaybackService {
         snapshot.elapsed = 0
         snapshot.updatedAt = Date()
         snapshot.isPlaying = true
+        snapshot.wantsPlayback = true
         snapshot.lastSwitchDirection = offset < 0 ? .previous : .next
         snapshot.switchRevision += 1
     }
@@ -87,6 +93,7 @@ struct MockPlaybackService: PlaybackService {
         guard let index = snapshot.index, snapshot.currentTrack != nil else {
             play(track, queue: [track], queueTitle: nil)
             snapshot.isPlaying = false
+            snapshot.wantsPlayback = false
             return
         }
         if track.id == snapshot.currentTrack?.id { return }
@@ -125,12 +132,13 @@ struct MockPlaybackService: PlaybackService {
         snapshot.updatedAt = Date()
         snapshot.playMode = entry.playMode
         snapshot.isPlaying = true
+        snapshot.wantsPlayback = true
         snapshot.lastSwitchDirection = .direct
         snapshot.switchRevision += 1
         historyRepository?.save(snapshot.queueHistory)
     }
 
-    private mutating func archiveCurrentQueue(persist: Bool = true) {
+    mutating func archiveCurrentQueue(persist: Bool = true) {
         guard let index = snapshot.index, snapshot.queue.indices.contains(index) else { return }
         let now = Date()
         let entry = PlaybackQueueHistoryEntry(
@@ -142,6 +150,20 @@ struct MockPlaybackService: PlaybackService {
         snapshot.queueHistory.insert(entry, at: 0)
         snapshot.queueHistory = Array(snapshot.queueHistory.prefix(30))
         if persist { historyRepository?.save(snapshot.queueHistory) }
+    }
+
+    mutating func synchronize(position: TimeInterval, duration: TimeInterval? = nil, playing: Bool, requested: Bool, buffering: Bool, failure: PlaybackFailure? = nil, qualityKey: String? = nil) {
+        if let duration, duration.isFinite, duration > 0, let index = snapshot.index, snapshot.queue.indices.contains(index) {
+            snapshot.queue[index].duration = duration
+        }
+        let limit = snapshot.currentTrack?.duration ?? 0
+        snapshot.elapsed = position.isFinite ? max(0, limit > 0 ? min(limit, position) : position) : 0
+        snapshot.updatedAt = .now
+        snapshot.isPlaying = playing
+        snapshot.wantsPlayback = requested
+        snapshot.isBuffering = buffering
+        snapshot.failure = failure
+        snapshot.effectiveQualityKey = qualityKey
     }
 
     mutating func togglePlayMode() {
@@ -186,3 +208,6 @@ struct MockPlaybackService: PlaybackService {
         )
     }
 }
+
+// 静态预览继续沿用同一队列状态机。
+typealias MockPlaybackService = PlaybackQueueState

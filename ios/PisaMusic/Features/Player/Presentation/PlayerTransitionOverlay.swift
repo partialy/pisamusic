@@ -131,9 +131,7 @@ struct PlayerTransitionOverlay: View {
 
                     // 4. 共享封面层（形变期独占显示权，杜绝重影）。
                     if morphActive && frame.hasSharedCover, let cb = frame.coverBounds {
-                        Image(playback.currentTrack?.artwork ?? "DefaultTrackCover")
-                            .resizable()
-                            .scaledToFill()
+                        ArtworkImage(asset: playback.currentTrack?.artwork ?? "DefaultTrackCover", remoteURL: playback.currentTrack?.remoteArtworkURL, reference: playback.currentTrack?.artworkReference, pixelSize: 720)
                             .frame(width: cb.width, height: cb.height)
                             .clipShape(RoundedRectangle(cornerRadius: frame.coverCornerRadius, style: .continuous))
                             .shadow(color: .black.opacity(0.32 * progress), radius: 18 * progress, y: 10 * progress)

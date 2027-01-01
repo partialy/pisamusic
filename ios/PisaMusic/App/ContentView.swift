@@ -86,7 +86,9 @@ struct ContentView: View {
             await accountSession.restore()
         }
         .task(id: accountSession.identityGeneration) {
-            playback.configureAccountLibrary(accountLibrary) { message, success in
+            playback.configureAccountLibrary(accountLibrary, playbackFeedback: { message in
+                cardNotifications.post(.init(title: "播放", message: message, tone: .error))
+            }) { message, success in
                 cardNotifications.post(.init(title: "收藏", message: message, tone: success ? .success : .error))
             }
             await accountLibrary.refresh()

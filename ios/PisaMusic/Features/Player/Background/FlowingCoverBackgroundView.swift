@@ -5,12 +5,15 @@ struct FlowingCoverBackgroundView: View {
     let assetName: String
     var config: FlowBackgroundConfig = FlowBackgroundConfig()
     var isPaused: Bool = false
+    var remoteURL: URL? = nil
+    var reference: ArtworkReference? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var palette: FlowPalette = .fallback
 
     var body: some View {
         let shouldAnimate = !isPaused && !reduceMotion
+        let candidates = reference?.candidates(size: 240) ?? remoteURL.map { [$0] } ?? []
 
         TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !shouldAnimate)) { context in
             let t = shouldAnimate ? context.date.timeIntervalSinceReferenceDate * config.speedMultiplier : 0
@@ -37,19 +40,18 @@ struct FlowingCoverBackgroundView: View {
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)
-        .onAppear {
-            palette = CoverColorExtractor.palette(for: assetName)
-        }
-        .onChange(of: assetName) { _, newValue in
-            let next = CoverColorExtractor.palette(for: newValue)
-            if reduceMotion {
-                palette = next
-            } else {
-                withAnimation(.easeInOut(duration: 1.1)) {
-                    palette = next
-                }
+        .task(id: [assetName] + candidates.map(\.absoluteString)) {
+            let fallback = CoverColorExtractor.palette(for: assetName)
+            applyPalette(fallback)
+            if let image = await ArtworkLoader.shared.image(candidates: candidates, size: 240), !Task.isCancelled {
+                applyPalette(CoverColorExtractor.palette(for: image))
             }
         }
+    }
+
+    private func applyPalette(_ next: FlowPalette) {
+        if reduceMotion { palette = next }
+        else { withAnimation(.easeInOut(duration: 1.1)) { palette = next } }
     }
 
     private func meshPoints(time: TimeInterval, amplitude: Float) -> [SIMD2<Float>] {

@@ -35,9 +35,11 @@ struct PlaybackTuningSheet: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
+                    .disabled(playback.isNative)
                     .onChange(of: pitch) { _, newValue in
                         playback.updateTuning(PlaybackTuning(speed: speed, pitchSemitones: newValue))
                     }
+                    if playback.isNative { Text("独立升降调待接入").font(.caption).foregroundStyle(.secondary) }
                 }
 
                 Section {

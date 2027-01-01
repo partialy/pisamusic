@@ -38,6 +38,11 @@ enum CoverColorExtractor {
         return extracted
     }
 
+    static func palette(for image: UIImage) -> FlowPalette {
+        guard let cgImage = image.cgImage else { return .fallback }
+        return computePalette(from: cgImage)
+    }
+
     private static func computePalette(from image: CGImage) -> FlowPalette {
         let size = 24
         let bytesPerPixel = 4

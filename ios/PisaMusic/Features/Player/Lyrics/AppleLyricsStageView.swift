@@ -83,7 +83,7 @@ struct AppleLyricsStageView: View {
 
     @ViewBuilder
     private var matchedSmallCover: some View {
-        let base = MusicArtworkView(asset: track?.artwork ?? "DefaultTrackCover", cornerRadius: 14)
+        let base = MusicArtworkView(asset: track?.artwork ?? "DefaultTrackCover", cornerRadius: 14, remoteURL: track?.remoteArtworkURL, reference: track?.artworkReference)
             .shadow(color: .black.opacity(0.28), radius: 8, y: 4)
         if let stageNamespace, !hideHeaderIdentity {
             base.matchedGeometryEffect(id: "playerCover", in: stageNamespace)

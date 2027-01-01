@@ -36,7 +36,8 @@ struct MiniPlayerView: View {
                 HStack(spacing: MiniPlayerLayout.artworkSpacing) {
                     MusicArtworkView(
                         asset: playback.currentTrack?.artwork ?? "DefaultTrackCover",
-                        cornerRadius: layout.coverCornerRadius
+                        cornerRadius: layout.coverCornerRadius,
+                        remoteURL: playback.currentTrack?.remoteArtworkURL, reference: playback.currentTrack?.artworkReference
                     )
                     .frame(width: layout.coverSize, height: layout.coverSize)
                     .onGeometryChange(for: CGRect.self) { proxy in
@@ -71,7 +72,7 @@ struct MiniPlayerView: View {
 
     @ViewBuilder
     private var trackMetadata: some View {
-        let artist = playback.currentTrack?.artist ?? ""
+        let artist = playback.isBuffering ? "正在加载" : (playback.playbackFailure != nil ? "播放失败 · 点击重试" : playback.currentTrack?.artist ?? "")
         if layout == .tablet {
             VStack(alignment: .leading, spacing: 2) {
                 title

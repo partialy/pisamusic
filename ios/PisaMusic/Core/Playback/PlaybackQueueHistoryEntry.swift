@@ -14,10 +14,10 @@ struct PlaybackQueueHistoryEntry: Identifiable, Codable {
     var currentTrack: TrackSummary { tracks[currentIndex] }
 }
 
-/// 模拟服务本地队列历史；预览不使用持久化，正式应用跨启动保留历史。
-struct MockQueueHistoryRepository {
+/// 播放队列历史仓库；正式播放历史按账号及环境隔离。
+struct PlaybackQueueHistoryRepository {
     let defaults: UserDefaults
-    private let key = "pisa.mockQueueHistory.v1"
+    var key = "pisa.mockQueueHistory.v1"
 
     func load() -> [PlaybackQueueHistoryEntry]? {
         guard let data = defaults.data(forKey: key) else { return nil }
@@ -50,3 +50,5 @@ struct MockQueueHistoryRepository {
         }
     }
 }
+
+typealias MockQueueHistoryRepository = PlaybackQueueHistoryRepository

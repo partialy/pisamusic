@@ -53,7 +53,7 @@ struct SearchSourceMenu: View {
             }
         } label: {
             HStack(spacing: 5) {
-                TrackSourceBadge(text: source.badge)
+                TrackSourceBadge(text: source.badge, usesFullLabel: true)
                 Text(source.rawValue)
                     .font(.caption.weight(.medium))
                     .lineLimit(1)

@@ -86,7 +86,7 @@ struct AppleTransportControlsView: View {
                     Spacer()
 
                     Button(action: onOpenQuality) {
-                        Text(playback.selectedQuality.badgeText)
+                        Text(playback.qualityBadgeText)
                             .font(.system(size: 10.5, weight: .bold))
                             .foregroundStyle(.white.opacity(0.88))
                             .padding(.horizontal, 9)
@@ -94,7 +94,7 @@ struct AppleTransportControlsView: View {
                             .background(.white.opacity(0.16), in: Capsule())
                     }
                     .buttonStyle(PressScaleButtonStyle(pressedScale: 0.92))
-                    .accessibilityLabel("切换音质，当前\(playback.selectedQuality.title)")
+                    .accessibilityLabel("切换音质，当前\(playback.qualityBadgeText)")
 
                     Spacer()
 
@@ -155,7 +155,7 @@ struct AppleTransportControlsView: View {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 playback.togglePlayback()
             } label: {
-                PlayerPlayPauseIcon(isPlaying: playback.isPlaying, size: roomyTransport ? 48 : 44)
+                PlayerPlayPauseIcon(isPlaying: playback.wantsPlayback, size: roomyTransport ? 48 : 44)
                     .foregroundStyle(playback.canTogglePlayback ? .white : .white.opacity(0.4))
                     .frame(maxWidth: .infinity, minHeight: 60)
             }
@@ -168,7 +168,7 @@ struct AppleTransportControlsView: View {
                     }
             )
             .disabled(!playback.canTogglePlayback)
-            .accessibilityLabel(playback.isPlaying ? "暂停" : "播放")
+            .accessibilityLabel(playback.wantsPlayback ? "暂停" : "播放")
             .accessibilityHint("长按打开倍速与升降调")
 
             Button {

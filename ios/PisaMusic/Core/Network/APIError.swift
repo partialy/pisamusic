@@ -40,6 +40,8 @@ enum APIError: LocalizedError {
         case .storage: "安全凭据存储不可用，请重新打开应用"
         case .server(let status, let code, let key, let message, _):
             switch key {
+            case "GUEST_PLAYBACK_QUOTA_EXCEEDED": Self.localizedServerMessage(message) ?? "游客播放次数已用完，请登录后播放"
+            case "GUEST_PLAYBACK_QUOTA_BUSY": "正在处理播放请求，请稍后重试"
             case "DEVICE_IDENTITY_INVALID": "设备身份已失效，请重试"
             case "DEVICE_LOCKED": "当前设备不可用"
             case "DEVICE_REGISTER_LIMIT_REACHED": "当前设备注册达到上限，请登录已有账号"

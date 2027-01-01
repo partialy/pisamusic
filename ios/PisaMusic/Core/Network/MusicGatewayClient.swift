@@ -4,8 +4,17 @@ struct GatewayBootstrap: Decodable {
     struct MusicSources: Decodable {
         struct Source: Decodable {
             let serviceBaseUrl: String?
+            let enabled: Bool?
+            let capabilities: [String]?
+        }
+        struct Quality: Decodable {
+            let key: String
+            let value: String
+            let label: String
+            let rank: Int
         }
         let sources: [String: Source]?
+        let qualities: [String: [Quality]]?
     }
 
     let endpoints: [String: String]

@@ -9,7 +9,11 @@ struct PisaMusicApp: App {
     init() {
         let catalog = MockMusicCatalog()
         self.catalog = catalog
-        _playback = State(initialValue: PlaybackStore.mock(tracks: catalog.home.tracks, persistsQueueHistory: true))
+        #if DEBUG
+        if PreviewLaunchTarget.selected != nil { _playback = State(initialValue: PlaybackStore.mock(tracks: catalog.home.tracks)); return }
+        #endif
+        let services = PisaNetworkServices.shared
+        _playback = State(initialValue: PlaybackStore(service: NativePlaybackService(resolver: services.playback, environment: services.environment)))
     }
 
     var body: some Scene {

@@ -17,6 +17,19 @@ private struct APIResponseStatus: Decodable {
     let success: Bool?
     let errorKey: String?
     let retryAfterSeconds: Int?
+    struct FailureData: Decodable { let reason: String? }
+    let data: FailureData?
+
+    enum CodingKeys: String, CodingKey { case code, msg, success, errorKey, retryAfterSeconds, data }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        code = try c.decode(Int.self, forKey: .code)
+        msg = (try? c.decode(String.self, forKey: .msg)) ?? ""
+        success = try? c.decode(Bool.self, forKey: .success)
+        errorKey = try? c.decode(String.self, forKey: .errorKey)
+        retryAfterSeconds = try? c.decode(Int.self, forKey: .retryAfterSeconds)
+        data = try? c.decode(FailureData.self, forKey: .data)
+    }
 }
 
 private struct APIResponseEnvelope<Value: Decodable>: Decodable {
@@ -47,6 +60,21 @@ final class SystemAPIClient {
         responseMode: SystemResponseMode = .encrypted,
         as type: Value.Type = Value.self
     ) async throws -> Value {
+        let (data, response) = try await requestRaw(method, path: path, query: query, body: body,
+            credentials: credentials, responseMode: responseMode)
+        let decoder = JSONDecoder()
+        guard let status = try? decoder.decode(APIResponseStatus.self, from: data) else { throw APIError.invalidResponse }
+        guard status.code == 0, status.success != false else { throw serverError(status, response: response) }
+        if Value.self == EmptyAPIResponse.self, let empty = EmptyAPIResponse() as? Value { return empty }
+        guard let value = try? decoder.decode(APIResponseEnvelope<Value>.self, from: data).data else { throw APIError.invalidResponse }
+        return value
+    }
+
+    /// 自有取链代理返回音源原始 JSON，仍统一签名、解密和 HTTP 错误校验。
+    func requestRaw(
+        _ method: HTTPMethod, path: String, query: [URLQueryItem] = [], body: (any Encodable)? = nil,
+        credentials: APIRequestCredentials = .init(), responseMode: SystemResponseMode = .encrypted
+    ) async throws -> (Data, HTTPURLResponse) {
         let url = try environment.systemURL(path: path, query: query)
         var request = URLRequest(url: url)
         request.httpMethod = method.rawValue
@@ -85,24 +113,16 @@ final class SystemAPIClient {
             data = raw
         }
 
-        guard let status = try? decoder.decode(APIResponseStatus.self, from: data) else {
-            if !(200...299).contains(response.statusCode) {
-                throw APIError.server(status: response.statusCode, code: response.statusCode, key: nil, message: "", retryAfter: nil)
-            }
-            throw APIError.invalidResponse
+        guard (200...299).contains(response.statusCode) else {
+            throw serverError(try? decoder.decode(APIResponseStatus.self, from: data), response: response)
         }
-        guard (200...299).contains(response.statusCode), status.code == 0, status.success != false else {
-            throw APIError.server(
-                status: response.statusCode, code: status.code, key: status.errorKey,
-                message: status.msg, retryAfter: status.retryAfterSeconds ?? response.value(forHTTPHeaderField: "Retry-After").flatMap(Int.init)
-            )
-        }
-        // 服务端在解密前拒绝的请求可能返回明文错误；受保护接口的成功响应必须通过信封校验。
         guard responseMode == .plaintext || encrypted?.isEnc == true else { throw APIError.encryption }
-        if Value.self == EmptyAPIResponse.self, let empty = EmptyAPIResponse() as? Value { return empty }
-        guard let value = try? decoder.decode(APIResponseEnvelope<Value>.self, from: data).data else {
-            throw APIError.invalidResponse
-        }
-        return value
+        return (data, response)
+    }
+
+    private func serverError(_ status: APIResponseStatus?, response: HTTPURLResponse) -> APIError {
+        .server(status: response.statusCode, code: status?.code ?? response.statusCode,
+                key: status?.errorKey ?? status?.data?.reason, message: status?.msg ?? "",
+                retryAfter: status?.retryAfterSeconds ?? response.value(forHTTPHeaderField: "Retry-After").flatMap(Int.init))
     }
 }

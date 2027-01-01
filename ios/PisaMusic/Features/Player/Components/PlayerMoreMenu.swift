@@ -31,7 +31,7 @@ struct PlayerMoreMenu: View {
                 }
 
                 Section {
-                    action("音质 · \(playback.selectedQuality.badgeText)", "hifispeaker", .quality)
+                    action("音质 · \(playback.qualityBadgeText)", "hifispeaker", .quality)
                     action("倍速调音", "speedometer", .tuning)
                     action(playback.sleepTimerMinutes.map { "定时关闭 · \($0) 分钟" } ?? "定时关闭", "alarm", .sleepTimer)
                     action("音效", "slider.vertical.3", .effects)

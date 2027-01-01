@@ -5,14 +5,14 @@ struct AppleCoverReflectionView: View {
     let asset: String
     var cornerRadius: CGFloat = 22
     var coverSize: CGFloat
+    var remoteURL: URL? = nil
+    var reference: ArtworkReference? = nil
 
     var body: some View {
         let reflectionHeight = max(44, coverSize * AppleCoverGalleryMath.galleryReflectionHeightRatio)
 
         GeometryReader { _ in
-            Image(asset)
-                .resizable()
-                .scaledToFill()
+            ArtworkImage(asset: asset, remoteURL: remoteURL, reference: reference, pixelSize: 720)
                 .frame(width: coverSize, height: coverSize)
                 .scaleEffect(x: 1, y: -1)
                 // 垂直翻转后原图底边位于顶部，因此必须用 alignment: .top 截取底部镜像条带。

@@ -64,7 +64,8 @@ struct NowPlayingView: View {
                 FlowingCoverBackgroundView(
                     assetName: trackAsset,
                     config: playback.flowBackgroundConfig,
-                    isPaused: isMorphing
+                    isPaused: isMorphing,
+                    remoteURL: activeTrack?.remoteArtworkURL, reference: activeTrack?.artworkReference
                 )
                 .frame(width: size.width, height: size.height)
 
@@ -326,7 +327,8 @@ struct NowPlayingView: View {
                                         withAnimation(.spring(response: 0.42, dampingFraction: 0.84)) {
                                             galleryModeEnabled = true
                                         }
-                                    }
+                                    },
+                                    remoteURL: activeTrack?.remoteArtworkURL, reference: activeTrack?.artworkReference
                                 )
                                 .transition(.opacity)
                             }

@@ -16,17 +16,18 @@ struct TrackRow: View {
                 playback.play(track, queue: queue, queueTitle: queueTitle)
             } label: {
                 HStack(spacing: 11) {
-                    TrackPlaybackArtwork(asset: track.artwork, cornerRadius: 12, state: state, remoteURL: track.remoteArtworkURL)
+                    TrackPlaybackArtwork(asset: track.artwork, cornerRadius: 12, state: state, remoteURL: track.remoteArtworkURL, reference: track.artworkReference)
                         .frame(width: 46, height: 46)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(track.title)
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(state.color(normal: PisaTheme.text))
                             .lineLimit(1)
-                        Text(showsAlbum ? "\(track.artist) · \(track.album)" : track.artist)
-                            .font(.caption)
-                            .foregroundStyle(state.color(normal: PisaTheme.secondary))
-                            .lineLimit(1)
+                        HStack(spacing: 5) {
+                            if let source = track.sourceTag { TrackSourceBadge(text: source, source: track.syncSource.flatMap(MusicSource.init(rawValue:))) }
+                            Text(showsAlbum ? "\(track.artist) · \(track.album)" : track.artist)
+                                .font(.caption).foregroundStyle(state.color(normal: PisaTheme.secondary)).lineLimit(1)
+                        }
                     }
                     Spacer(minLength: 0)
                 }

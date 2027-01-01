@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 模拟音质切换面板。
+/// 期望音质选择；播放引擎按音源配置取链并显示实际生效音质。
 struct QualityPickerSheet: View {
     @Environment(PlaybackStore.self) private var playback
     @Environment(\.dismiss) private var dismiss
@@ -18,7 +18,7 @@ struct QualityPickerSheet: View {
                             Text(option.title)
                                 .font(.body.weight(selected ? .bold : .regular))
                                 .foregroundStyle(.white)
-                            Text(option.detail)
+                            Text(selected && playback.effectiveQualityKey != nil ? "实际生效：\(playback.qualityBadgeText)" : option.detail)
                                 .font(.caption)
                                 .foregroundStyle(.white.opacity(0.62))
                         }

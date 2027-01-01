@@ -15,12 +15,16 @@ struct LibrarySyncPayload: Codable {
     var sortOrder: Int?
     var mode: String?
     var orderedKeys: [String]?
+    var coverSize: ArtworkSizes?
+    var musicServiceExtra: [String: String]?
+    var playable: Bool?
 
     init(id: String? = nil, source: String? = nil, name: String? = nil, singer: String? = nil,
          album: String? = nil, cover: String? = nil, urlParam: String? = nil, duration: Double? = nil,
-         song_count: Int? = nil, favoritedAt: Int64? = nil) {
+         song_count: Int? = nil, favoritedAt: Int64? = nil, coverSize: ArtworkSizes? = nil, musicServiceExtra: [String: String]? = nil, playable: Bool? = nil) {
         self.id = id; self.source = source; self.name = name; self.singer = singer; self.album = album
         self.cover = cover; self.urlParam = urlParam; self.duration = duration; self.song_count = song_count; self.favoritedAt = favoritedAt
+        self.coverSize = coverSize; self.musicServiceExtra = musicServiceExtra; self.playable = playable
     }
 
     init(from decoder: Decoder) throws {
@@ -40,6 +44,16 @@ struct LibrarySyncPayload: Codable {
         song_count = string("song_count", "songCount", "count").flatMap(Int.init)
         favoritedAt = string("favoritedAt").flatMap(Int64.init); sortOrder = string("sortOrder").flatMap(Int.init)
         mode = string("mode"); orderedKeys = try? c.decode([String].self, forKey: Key(stringValue: "orderedKeys"))
+        coverSize = (try? c.decode(ArtworkSizes.self, forKey: Key(stringValue: "coverSize"))) ?? (try? c.decode(ArtworkSizes.self, forKey: Key(stringValue: "cover_size")))
+        if let extra = try? c.nestedContainer(keyedBy: Key.self, forKey: Key(stringValue: "musicServiceExtra")) {
+            var values: [String: String] = [:]
+            for key in extra.allKeys {
+                if let value = try? extra.decode(String.self, forKey: key) { values[key.stringValue] = value }
+                else if let value = try? extra.decode(Int64.self, forKey: key) { values[key.stringValue] = String(value) }
+            }
+            musicServiceExtra = values
+        }
+        playable = try? c.decode(Bool.self, forKey: Key(stringValue: "playable"))
     }
 
     private struct Key: CodingKey {

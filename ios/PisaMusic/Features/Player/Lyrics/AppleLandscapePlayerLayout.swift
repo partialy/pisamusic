@@ -44,7 +44,8 @@ struct AppleLandscapePlayerLayout: View {
                             cornerRadius: layout.coverCornerRadius,
                             showReflection: false,
                             hideCardContent: morphFrame != nil,
-                            onCoverFrame: onCoverFrame
+                            onCoverFrame: onCoverFrame,
+                            remoteURL: playback.currentTrack?.remoteArtworkURL, reference: playback.currentTrack?.artworkReference
                         )
 
                         Spacer(minLength: layout.minimumCoverGap)

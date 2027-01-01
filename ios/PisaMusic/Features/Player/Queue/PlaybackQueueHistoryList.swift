@@ -37,7 +37,7 @@ struct PlaybackQueueHistoryList: View {
                 }
             } label: {
                 HStack(spacing: 11) {
-                    MusicArtworkView(asset: entry.tracks.first?.artwork ?? "DefaultPlaylistCover", cornerRadius: 9)
+                    MusicArtworkView(asset: entry.tracks.first?.artwork ?? "DefaultPlaylistCover", cornerRadius: 9, remoteURL: entry.tracks.first?.remoteArtworkURL, reference: entry.tracks.first?.artworkReference)
                         .frame(width: 48, height: 48)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(entry.title)
