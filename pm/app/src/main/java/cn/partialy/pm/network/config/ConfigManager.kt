@@ -66,6 +66,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -365,8 +366,9 @@ class ConfigManager @Inject constructor(
     ): AndroidStartupData = bootstrapMutex.withLock {
         val attemptGeneration = onlineRuntimeGeneration()
         val discoverySnapshot = serviceDiscoveryManager.currentSnapshot()
+        val account = permissionRequestAccount()
         val response = requestStartup(request, bearerToken)
-        applyStartupResponse(discoverySnapshot, attemptGeneration, response)
+        applyStartupResponse(discoverySnapshot, attemptGeneration, response, account, bearerToken)
     }
 
     /**
@@ -418,6 +420,7 @@ class ConfigManager @Inject constructor(
         saveSnapshotForNotices: Boolean,
     ): AndroidStartupData {
         val attemptGeneration = onlineRuntimeGeneration()
+        val account = permissionRequestAccount()
         val cachedSnapshot = serviceDiscoveryManager.prepareCachedOriginForStartup()
         var usedSnapshot = cachedSnapshot ?: refreshServiceDiscovery()
         var hitCache = cachedSnapshot != null
@@ -435,7 +438,7 @@ class ConfigManager @Inject constructor(
             requestStartup(request, bearerToken)
         }
 
-        val data = applyStartupResponse(usedSnapshot, attemptGeneration, response)
+        val data = applyStartupResponse(usedSnapshot, attemptGeneration, response, account, bearerToken)
         if (saveSnapshotForNotices) {
             startupSnapshotStore.save(data)
         }
@@ -471,6 +474,8 @@ class ConfigManager @Inject constructor(
         discoverySnapshot: ServiceDiscoverySnapshot,
         attemptGeneration: Long,
         response: AndroidStartupResponse,
+        requestAccount: PermissionRequestAccount,
+        bearerToken: String?,
     ): AndroidStartupData {
         if (!response.success || response.code != 0) {
             throw ApiException(response.code, response.msg.ifBlank { "启动配置读取失败" })
@@ -479,6 +484,14 @@ class ConfigManager @Inject constructor(
             response.data.bootstrap.copy(userPermissions = it)
         } ?: response.data.bootstrap
         publishBootstrapData(discoverySnapshot, attemptGeneration, mergedBootstrap)
+        val account = response.data.account
+        if (requestAccount.token == bearerToken?.trim()?.takeIf(String::isNotEmpty)) {
+            purgeKlAutoIfDenied(
+                requestAccount,
+                account?.takeIf { it.status == "refreshed" }?.session?.user?.id,
+                mergedBootstrap.userPermissions,
+            )
+        }
         sidebarMenuRepository.updateFromServer(response.data.sidebarMenu)
         return response.data
     }
@@ -523,20 +536,25 @@ class ConfigManager @Inject constructor(
         }
     }
 
-    private suspend fun refreshUserPermissionsLocked(bearerToken: String?, fromHome: Boolean = false) {
-        if (localMode || !isRuntimeAvailable()) return
+    private suspend fun refreshUserPermissionsLocked(
+        bearerToken: String?,
+        fromHome: Boolean = false,
+        requestAccount: PermissionRequestAccount = permissionRequestAccount(),
+    ): BootstrapUserPermissions? {
+        if (localMode || !isRuntimeAvailable()) return null
         val attemptGeneration = synchronized(runtimeStateLock) {
-            if (localMode || !isRuntimeAvailable()) return
+            if (localMode || !isRuntimeAvailable()) return null
             runtimeGeneration
         }
-        val authorization = bearerToken?.trim()?.takeIf { it.isNotEmpty() }?.let { "Bearer $it" }
+        val token = bearerToken?.trim()?.takeIf(String::isNotEmpty)
+        if (requestAccount.token != token) return null
+        val authorization = token?.let { "Bearer $it" }
         val response = systemCall("用户权限读取失败") {
             systemApiService.getUserPermissions(authorization)
         }
         if (!response.success || response.code != 0 || response.data == null) {
             throw ApiException(response.code, response.msg.ifBlank { "用户权限读取失败" })
         }
-        if (fromHome && bearerToken != cn.partialy.pm.network.auth.TokenManager.getToken()) return
         val payload = response.data
         val nextPermissions = BootstrapUserPermissions(
             policyRevision = payload.policyRevision,
@@ -548,45 +566,70 @@ class ConfigManager @Inject constructor(
         val nextFallback = payload.playbackSourceFallback?.let {
             PlaybackSourcePolicySnapshot.fromDto(it)
         }
-        synchronized(runtimeStateLock) {
-            if (localMode || runtimeGeneration != attemptGeneration) return
-            val current = runtimeBootstrapState.value
-            val nextSources = payload.musicSources?.let { sources ->
-                if (fromHome) sources else sources.copy(
-                    apiRouteMode = current.musicSources?.apiRouteMode,
-                    apiRouteRevision = current.musicSources?.apiRouteRevision,
+        synchronized(AccountSessionStore.libraryBoundary) {
+            if (requestAccount != permissionRequestAccount()) return null
+            synchronized(runtimeStateLock) {
+                if (localMode || runtimeGeneration != attemptGeneration) return null
+                val current = runtimeBootstrapState.value
+                val nextSources = payload.musicSources?.let { sources ->
+                    if (fromHome) sources else sources.copy(
+                        apiRouteMode = current.musicSources?.apiRouteMode,
+                        apiRouteRevision = current.musicSources?.apiRouteRevision,
+                    )
+                } ?: current.musicSources
+                val nextKgLiteBase = MusicSourceRuntime.serviceBaseUrl(
+                    nextSources?.sources?.get("kg-lite")?.serviceBaseUrl,
+                ) ?: UNAVAILABLE_MUSIC_BASE
+                val nextEndpoints = current.endpoints.copy(kgLiteBaseUrl = nextKgLiteBase)
+                runtimeBootstrapState.value = current.copy(
+                    endpoints = nextEndpoints,
+                    gatewayEndpointPrefixes = nextEndpoints.asUrlList()
+                        .map(String::trim)
+                        .filter(String::isNotEmpty)
+                        .toSet(),
+                    userPermissions = nextPermissions,
+                    musicSources = nextSources,
+                    nonVipQualityCount = payload.playbackQuality?.nonVipQualityCount?.takeIf { it in 1..5 } ?: current.nonVipQualityCount,
+                    lowestQualityRouteEnabled = payload.playbackQuality?.lowestQualityRouteEnabled ?: current.lowestQualityRouteEnabled,
+                    wyRealIp = payload.playbackQuality?.wyRealIp?.trim() ?: current.wyRealIp,
+                    playbackSourceFallback = nextFallback ?: current.playbackSourceFallback,
                 )
-            } ?: current.musicSources
-            val nextKgLiteBase = MusicSourceRuntime.serviceBaseUrl(
-                nextSources?.sources?.get("kg-lite")?.serviceBaseUrl,
-            ) ?: UNAVAILABLE_MUSIC_BASE
-            val nextEndpoints = current.endpoints.copy(kgLiteBaseUrl = nextKgLiteBase)
-            runtimeBootstrapState.value = current.copy(
-                endpoints = nextEndpoints,
-                gatewayEndpointPrefixes = nextEndpoints.asUrlList()
-                    .map(String::trim)
-                    .filter(String::isNotEmpty)
-                    .toSet(),
-                userPermissions = nextPermissions,
-                musicSources = nextSources,
-                nonVipQualityCount = payload.playbackQuality?.nonVipQualityCount?.takeIf { it in 1..5 } ?: current.nonVipQualityCount,
-                lowestQualityRouteEnabled = payload.playbackQuality?.lowestQualityRouteEnabled ?: current.lowestQualityRouteEnabled,
-                wyRealIp = payload.playbackQuality?.wyRealIp?.trim() ?: current.wyRealIp,
-                playbackSourceFallback = nextFallback ?: current.playbackSourceFallback,
-            )
-            bootstrapRuntimeCache.readBootstrap()?.let { cached ->
-                bootstrapRuntimeCache.saveBootstrap(
-                    cached.copy(
-                        userPermissions = nextPermissions,
-                        musicSources = nextSources ?: cached.musicSources,
-                        playbackQuality = payload.playbackQuality ?: cached.playbackQuality,
-                        playbackSourceFallback = payload.playbackSourceFallback ?: cached.playbackSourceFallback,
-                    ),
-                )
+                bootstrapRuntimeCache.readBootstrap()?.let { cached ->
+                    bootstrapRuntimeCache.saveBootstrap(
+                        cached.copy(
+                            userPermissions = nextPermissions,
+                            musicSources = nextSources ?: cached.musicSources,
+                            playbackQuality = payload.playbackQuality ?: cached.playbackQuality,
+                            playbackSourceFallback = payload.playbackSourceFallback ?: cached.playbackSourceFallback,
+                        ),
+                    )
+                }
             }
         }
-        if (!bearerToken.isNullOrBlank() && payload.modules?.get("kl_auto") == false) {
-            appContext?.let { cn.partialy.pm.conceptvip.ConceptVipService.purgeAutoData(it) }
+        purgeKlAutoIfDenied(requestAccount, requestAccount.userId, nextPermissions)
+        return nextPermissions
+    }
+
+    private fun permissionRequestAccount(): PermissionRequestAccount =
+        synchronized(AccountSessionStore.libraryBoundary) {
+            val session = appContext?.let(AccountSessionStore::read)?.takeIf { it.loggedIn }
+            PermissionRequestAccount(AccountSessionStore.libraryGeneration, session?.user?.id, session?.token)
+        }
+
+    private suspend fun purgeKlAutoIfDenied(
+        request: PermissionRequestAccount,
+        confirmedUserId: String?,
+        permissions: BootstrapUserPermissions?,
+    ) {
+        val enabled = permissions?.modules?.get("kl_auto")
+        if (enabled != false || confirmedUserId == null) return
+        val context = appContext ?: return
+        withContext(Dispatchers.IO) {
+            synchronized(AccountSessionStore.libraryBoundary) {
+                if (request.shouldPurgeKlAuto(permissionRequestAccount(), confirmedUserId, enabled)) {
+                    cn.partialy.pm.conceptvip.ConceptVipService.purgeAutoData(context)
+                }
+            }
         }
     }
 
@@ -602,14 +645,19 @@ class ConfigManager @Inject constructor(
         if (clean.isEmpty()) return KlAutoLiveCheckResult.UNAUTHENTICATED
         if (localMode || !isRuntimeAvailable()) return KlAutoLiveCheckResult.UNKNOWN
         return try {
-            refreshUserPermissions(clean)
-            if (MusicSourceRuntime.isModuleEnabled("kl_auto")) {
-                KlAutoLiveCheckResult.ALLOWED
-            } else {
-                KlAutoLiveCheckResult.DENIED
+            val requestAccount = permissionRequestAccount()
+            val permissions = playbackPolicyRefreshMutex.withLock {
+                refreshUserPermissionsLocked(clean, requestAccount = requestAccount)
+            }
+            when {
+                permissions == null || requestAccount != permissionRequestAccount() -> KlAutoLiveCheckResult.UNKNOWN
+                permissions.modules?.get("kl_auto") == false -> KlAutoLiveCheckResult.DENIED
+                else -> KlAutoLiveCheckResult.ALLOWED
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (error: ApiException) {
+            if (error.code == 401) KlAutoLiveCheckResult.UNAUTHENTICATED else KlAutoLiveCheckResult.UNKNOWN
         } catch (_: Exception) {
             KlAutoLiveCheckResult.UNKNOWN
         }
@@ -652,10 +700,6 @@ class ConfigManager @Inject constructor(
             }
         }
         check(discoveryAccepted && generationAccepted) { "启动状态已更新，拒绝应用过期配置" }
-        val loggedIn = appContext?.let { cn.partialy.pm.network.auth.AccountSessionStore.read(it).loggedIn } == true
-        if (loggedIn && bootstrapData.userPermissions?.modules?.get("kl_auto") == false) {
-            appContext?.let { cn.partialy.pm.conceptvip.ConceptVipService.purgeAutoData(it) }
-        }
     }
 
     private fun BootstrapConfigData.toRuntimeBootstrapState(): RuntimeBootstrapState {
