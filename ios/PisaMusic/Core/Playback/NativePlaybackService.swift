@@ -16,7 +16,7 @@ final class NativePlaybackService: PlaybackService {
     private var lyricState: PlaybackLyricState = .idle
     private var playbackSessionID: UUID?
     private var clockSampleUptime: TimeInterval?
-    private let audio = AVPlayerAudioEngine()
+    private let audio: AVPlayerAudioEngine
     private let environment: APIEnvironment
     private var observer: ((PlaybackSnapshot) -> Void)?
     private var identityProvider: () -> PlaybackIdentity = { .init() }
@@ -51,14 +51,15 @@ final class NativePlaybackService: PlaybackService {
     }
     var isNative: Bool { true }
 
-    init(resolver: any PlaybackLinkResolving, environment: APIEnvironment, lyrics: (any LyricLoading)? = nil) {
+    init(resolver: any PlaybackLinkResolving, environment: APIEnvironment, lyrics: (any LyricLoading)? = nil, audio: AVPlayerAudioEngine? = nil) {
         self.environment = environment
         self.resolver = resolver
         self.lyrics = lyrics
+        self.audio = audio ?? .init()
         queueState = PlaybackQueueState(startsPlaying: false, historyRepository: .init(defaults: .standard, key: "pisa.queueHistory.\(environment.rawValue).guest"), includeExamples: false)
         queueState.selectQuality(.high)
-        audio.setVolume(snapshot.volume)
-        audio.onEvent = { [weak self] event in self?.handle(event) }
+        self.audio.setVolume(snapshot.volume)
+        self.audio.onEvent = { [weak self] event in self?.handle(event) }
         configureSystemControls()
     }
 
@@ -105,7 +106,9 @@ final class NativePlaybackService: PlaybackService {
             default: publish()
             }
         } else {
-            audio.pause(); audio.deactivateSession(); publish()
+            audio.pause()
+            publish()
+            audio.deactivateSession(after: .milliseconds(350))
         }
     }
 
@@ -269,6 +272,7 @@ final class NativePlaybackService: PlaybackService {
         seekRevision += 1
         let seekID = seekRevision, expected = generation
         seeking = true; pendingSeek = position
+        audio.cancelPendingStart()
         publish(position: position)
         audio.seek(to: position) { [weak self] success in
             guard let self, generation == expected, seekRevision == seekID else { return }
@@ -279,8 +283,16 @@ final class NativePlaybackService: PlaybackService {
     }
 
     private func startAudio() {
-        do { try audio.play(speed: snapshot.tuning.speed); publish() }
-        catch { fail("无法启用音频播放，请重试") }
+        guard requested, phase == .ready, !seeking else { return }
+        // 先刷新播放意图，系统会话激活在后台完成后才启动实际音频。
+        publish()
+        audio.play(speed: snapshot.tuning.speed) { [weak self] result in
+            guard let self, self.requested, self.phase == .ready, !self.seeking else { return }
+            switch result {
+            case .success: self.publish()
+            case .failure: self.fail("无法启用音频播放，请重试")
+            }
+        }
     }
 
     private func fail(_ message: String) {

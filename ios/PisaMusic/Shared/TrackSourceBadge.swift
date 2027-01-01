@@ -4,20 +4,32 @@ struct TrackSourceBadge: View {
     let text: String
     var source: MusicSource? = nil
     var usesFullLabel = false
+    var onPlayer = false
+    var isActive = true
 
-    private var tone: Color {
-        if source == .kgLite { return .purple }
-        if source == .local || text == "L" { return .green }
-        return PisaTheme.brand
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var label: String {
+        usesFullLabel ? (source?.fullLabel ?? text) : (source?.shortLabel ?? MusicSource.shortLabel(for: text))
+    }
+
+    private var palette: TrackSourcePalette {
+        guard isActive, let resolved = source ?? MusicSource.badgeSource(for: text) else {
+            return .fallback(inactive: !isActive)
+        }
+        return .resolve(resolved, scheme: colorScheme, onPlayer: onPlayer)
     }
 
     var body: some View {
-        Text(usesFullLabel ? (source?.fullLabel ?? text) : (source?.shortLabel ?? MusicSource.shortLabel(for: text)))
+        let colors = palette
+        let shape = RoundedRectangle(cornerRadius: 2)
+        Text(label)
             .font(.system(size: 10, weight: .bold).monospaced())
-            .foregroundStyle(tone)
-            .padding(.horizontal, 4)
-            .padding(.vertical, 2)
-            .background(tone.opacity(0.10), in: RoundedRectangle(cornerRadius: 3))
-            .accessibilityLabel(source?.fullLabel ?? text)
+            .foregroundStyle(colors.text)
+            .padding(.horizontal, label.count == 1 ? 0 : 4)
+            .frame(minWidth: 16, minHeight: 16)
+            .background(colors.fill, in: shape)
+            .overlay { shape.strokeBorder(colors.border, lineWidth: 0.5) }
+            .accessibilityLabel((source ?? MusicSource.badgeSource(for: text))?.fullLabel ?? text)
     }
 }

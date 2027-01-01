@@ -77,6 +77,8 @@
 - `Core/Lyrics/LyricRepository.swift` 复用加密启动配置及音乐网关签名，按音源能力获取 KG/KL 的 KRC/LRC、WY 的 YRC/LRC 及各自副歌词、QQ QRC/LRC 结构化响应、其他已启用微服务歌词、云盘受管歌词文本。解析在后台任务完成，`LyricParser` 统一秒级绝对时间、LRC 偏移/多时间戳、KRC 内嵌语言、QQ XML、50ms 精确及 800ms 近邻副行匹配；只缓存当前能力允许的公开歌词文档（16 条/30 分钟），云盘临时地址及歌词不写公共缓存、队列历史或账号数据。
 - 原生播放每次选择曲目或自然重复建立独立 UUID Session，暂停、跳播、倍速及音质重载保留 Session，账号切换立即取消旧取链及歌词任务。AVPlayer 每 200ms 校准实际播放位置，使用单调系统时钟限幅 320ms 外推，缓冲和暂停时停止外推。高频时钟样本独立于可观察 UI 快照，歌词视口仅在当前行或间奏变化时更新跟随，高帧率动画限于活跃行，副歌词和间奏独立限帧。锁屏、控制中心和后台通过原生 AVAudioSession / MPRemoteCommandCenter 共用播放状态；当前 Session UUID 可供后续听歌片段上报使用。
 - 八种歌词样式复用 `PlayerLyricEffectText`。Android 默认色板、逐字开关、字体、透明度、对齐、模糊和帧率设置统一保存于 `PlayerLyricPreferences`，各样式独立配色、扫光、弹跳、辉光、波浪和 Accompanist 跟随位置/圆点参数由 `PlayerLyricStyleParameters` 管理，设置中心及播放器弹层共用预览。无时间轴纯文本只支持手动阅读，歌词加载失败可重试。
+- `Shared/TrackSourceBadge.swift` 与 `TrackSourcePalette.swift` 共用 Android `SongSourceTagBinder` 的 15 种音源浅色、深色列表及播放页三组边框、背景、文字色。真实曲目优先使用同步音源键，历史及模拟短标统一解析；列表、搜索音源按钮及横竖屏播放标题复用。
+- `Core/Playback/PlaybackAudioSession.swift` 在串行后台队列激活和释放系统音频会话。普通暂停立即停止 AVPlayer、发布播放状态与进度，再延迟 350ms 释放 Session；快速恢复取消待释放任务，已经开始的释放与后续激活按顺序执行。切歌、暂停、跳播通过启动版本作废旧激活回调，防止暂停后异步恢复。
 - `Core/Models/ArtworkReference.swift` 统一解析同步封面的原始地址、尺寸模板、coverSize、相对地址和 CDN 尺寸，`Core/Images/ArtworkLoader.swift` 共享封面加载、候选回退、降采样与内存缓存；`ArtworkImage` / `MusicArtworkView` 在列表、详情、迷你条及全屏播放器共用。`MusicSource` 统一完整/短标签，遵循 [客户端音源标签](../agents/CROSS_MODULE.md#客户端音源标签)，同步数据保留原协议键、播放标识和白名单扩展字段。
 
 ## 构建与验收

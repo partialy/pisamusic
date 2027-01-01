@@ -48,6 +48,22 @@ nonisolated enum MusicSource: String, Codable, CaseIterable {
         return allCases.first { $0.fullLabel == raw.uppercased() }?.shortLabel ?? raw
     }
 
+    /// 兼容列表模拟数据、旧短标和完整标签；真实曲目优先使用 syncSource。
+    static func badgeSource(for display: String) -> Self? {
+        let value = display.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        switch value {
+        case "L": return .local
+        case "WN": return .kw
+        case "KC": return .kg
+        case "YC": return .wy
+        case "千": return .qianqian
+        case "J": return .jamendo
+        default:
+            return Self(rawValue: value.lowercased()) ??
+                allCases.first { $0.fullLabel == value || $0.shortLabel == value }
+        }
+    }
+
     func playbackFields(_ values: [String: String]?) -> [String: String]? {
         let allowed: Set<String>
         switch self {

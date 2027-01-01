@@ -14,6 +14,10 @@ final class AVPlayerAudioEngine {
     enum Event { case ready, changed, ended, failed }
 
     private let player = AVPlayer()
+    private let session: PlaybackAudioSession
+    private var startRevision = 0
+    private var desiredSpeed = 1.0
+    private var releaseTask: Task<Void, Never>?
     private var statusObservation: NSKeyValueObservation?
     private var controlObservation: NSKeyValueObservation?
     private var endObserver: NSObjectProtocol?
@@ -21,7 +25,8 @@ final class AVPlayerAudioEngine {
     private var timeObserver: Any?
     var onEvent: ((Event) -> Void)?
 
-    init() {
+    init(session: PlaybackAudioSession? = nil) {
+        self.session = session ?? .init()
         player.actionAtItemEnd = .pause
         player.automaticallyWaitsToMinimizeStalling = true
         controlObservation = player.observe(\.timeControlStatus, options: [.new]) { [weak self] _, _ in
@@ -71,21 +76,46 @@ final class AVPlayerAudioEngine {
         }
     }
 
-    func play(speed: Double) throws {
-        #if canImport(UIKit)
-        let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.playback, mode: .default)
-        try session.setActive(true)
-        #endif
-        player.rate = Float(speed)
+    func play(speed: Double, completion: @escaping (Result<Void, Error>) -> Void) {
+        releaseTask?.cancel()
+        releaseTask = nil
+        startRevision += 1
+        let revision = startRevision
+        desiredSpeed = speed
+        session.activate { [weak self] result in
+            guard let self, self.startRevision == revision else { return }
+            if case .success = result { self.player.rate = Float(self.desiredSpeed) }
+            completion(result)
+        }
     }
-    func pause() { player.pause() }
-    func deactivateSession() {
-        #if canImport(UIKit)
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-        #endif
+
+    func cancelPendingStart() { startRevision += 1 }
+
+    func pause() {
+        cancelPendingStart()
+        player.pause()
     }
-    func updateSpeed(_ speed: Double) { if player.rate > 0 { player.rate = Float(speed) } }
+
+    /// 短时间连续播停时合并系统 Session 切换，普通暂停立即停止 AVPlayer。
+    func deactivateSession(after delay: Duration? = nil) {
+        releaseTask?.cancel()
+        guard let delay else {
+            releaseTask = nil
+            session.deactivate()
+            return
+        }
+        releaseTask = Task { [weak self] in
+            do { try await Task.sleep(for: delay) } catch { return }
+            guard let self, !Task.isCancelled else { return }
+            self.releaseTask = nil
+            self.session.deactivate()
+        }
+    }
+
+    func updateSpeed(_ speed: Double) {
+        desiredSpeed = speed
+        if player.rate > 0 { player.rate = Float(speed) }
+    }
     func setVolume(_ volume: Double) { player.volume = Float(volume) }
 
     func seek(to position: TimeInterval, completion: @escaping (Bool) -> Void) {
@@ -100,7 +130,7 @@ final class AVPlayerAudioEngine {
     }
 
     func stop() {
-        player.pause()
+        pause()
         player.currentItem?.cancelPendingSeeks()
         statusObservation?.invalidate(); statusObservation = nil
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }; endObserver = nil

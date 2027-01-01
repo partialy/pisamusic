@@ -36,7 +36,7 @@ struct CompactTrackRow: View {
                             .lineLimit(1)
                         HStack(spacing: 5) {
                             if let source = librarySource ?? track.sourceTag {
-                                TrackSourceBadge(text: source, source: track.syncSource.flatMap(MusicSource.init(rawValue:)))
+                                TrackSourceBadge(text: source, source: track.syncSource.flatMap(MusicSource.init(rawValue:)), isActive: track.playable != false)
                             }
                             if librarySource != nil {
                                 Text(track.qualityLabel)

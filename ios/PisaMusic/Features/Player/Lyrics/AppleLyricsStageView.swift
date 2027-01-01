@@ -108,12 +108,7 @@ struct AppleLyricsStageView: View {
                     .lineLimit(1)
 
                 if let tag = track?.sourceTag, !tag.isEmpty {
-                    Text(tag)
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.88))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 1.5)
-                        .background(.white.opacity(0.18), in: Capsule())
+                    TrackSourceBadge(text: tag, source: track?.syncSource.flatMap(MusicSource.init(rawValue:)), onPlayer: true)
                 }
             }
         }

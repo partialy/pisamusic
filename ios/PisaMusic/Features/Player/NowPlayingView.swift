@@ -345,6 +345,7 @@ struct NowPlayingView: View {
                             title: activeTrack?.title ?? "暂无播放",
                             artist: activeTrack?.artist ?? "选择音乐开始播放",
                             sourceTag: activeTrack?.sourceTag,
+                            source: activeTrack?.syncSource.flatMap(MusicSource.init(rawValue:)),
                             switchDirection: playback.lastSwitchDirection,
                             switchRevision: playback.switchRevision,
                             canSwipe: !galleryModeEnabled && !isMorphing,
