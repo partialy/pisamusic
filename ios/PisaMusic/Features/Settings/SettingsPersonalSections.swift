@@ -27,7 +27,7 @@ struct SettingsPersonalSections: View {
         if session.isSignedIn {
             Section("个人资料") {
                 HStack(spacing: 14) {
-                    MusicArtworkView(asset: session.avatarAsset, cornerRadius: 28)
+                    MusicArtworkView(asset: session.avatarAsset, cornerRadius: 28, remoteURL: session.avatarURL)
                         .frame(width: 56, height: 56)
                     VStack(alignment: .leading, spacing: 5) {
                         Text(session.profile.name).font(.headline)
@@ -36,8 +36,8 @@ struct SettingsPersonalSections: View {
                             .foregroundStyle(PisaTheme.secondary)
                     }
                 }
-                LabeledContent("等级", value: "Lv \(session.profile.level)")
-                LabeledContent("累计听歌", value: "\(session.profile.listeningMinutes) 分钟")
+                LabeledContent("等级", value: session.hasRealSession ? "待同步" : "Lv \(session.profile.level)")
+                LabeledContent("累计听歌", value: session.hasRealSession ? "待同步" : "\(session.profile.listeningMinutes) 分钟")
                 Button("编辑个人资料", action: openAccount)
             }
         } else {

@@ -39,6 +39,7 @@ struct RootSidebarMenu: View {
                 profile: account.profile,
                 isSignedIn: account.isSignedIn,
                 avatarAsset: account.avatarAsset,
+                avatarURL: account.avatarURL,
                 unreadShortcuts: sidebar.unreadShortcuts,
                 onSelect: select
             )

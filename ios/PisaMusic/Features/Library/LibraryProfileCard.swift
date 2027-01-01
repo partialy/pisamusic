@@ -30,7 +30,7 @@ struct LibraryProfileCard: View {
     private var identity: some View {
         Button(action: openAccount) {
             HStack(spacing: 16) {
-                MusicArtworkView(asset: account.avatarAsset, cornerRadius: 48)
+                MusicArtworkView(asset: account.avatarAsset, cornerRadius: 48, remoteURL: account.avatarURL)
                     .frame(width: layout.isWide ? 78 : 62, height: layout.isWide ? 78 : 62)
                     .overlay { Circle().strokeBorder(PisaTheme.brand.opacity(0.22), lineWidth: 3) }
 
@@ -39,7 +39,7 @@ struct LibraryProfileCard: View {
                         .font(.title2.bold())
                         .foregroundStyle(PisaTheme.text)
                         .lineLimit(1)
-                    Text(account.isSignedIn ? "Lv \(account.profile.level) · 累计听歌 \(account.profile.listeningMinutes) 分钟" : "登录后同步收藏与歌单")
+                    Text(account.hasRealSession ? (account.profile.signature.isEmpty ? "个人账号" : account.profile.signature) : (account.isSignedIn ? "Lv \(account.profile.level) · 累计听歌 \(account.profile.listeningMinutes) 分钟" : "登录后同步收藏与歌单"))
                         .font(.subheadline)
                         .foregroundStyle(PisaTheme.secondary)
                         .fixedSize(horizontal: false, vertical: true)

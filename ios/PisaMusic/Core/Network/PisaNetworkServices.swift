@@ -1,0 +1,27 @@
+import Foundation
+
+/// 应用级服务组。系统请求与音源网关共用连接能力，但分别管理鉴权与签名。
+final class PisaNetworkServices {
+    #if canImport(UIKit)
+    static let shared = PisaNetworkServices(environment: .current, metadata: .current())
+    #endif
+
+    let environment: APIEnvironment
+    let vault: CredentialVault
+    let system: SystemAPIClient
+    let device: DeviceIdentityService
+    let gateway: MusicGatewayClient
+    let account: AccountAPI
+
+    init(environment: APIEnvironment, metadata: DeviceMetadata, signingMaterial: SystemSigningMaterial? = nil) {
+        self.environment = environment
+        let vault = CredentialVault(environment: environment)
+        let system = SystemAPIClient(environment: environment, deviceModel: metadata.model, signingMaterial: signingMaterial)
+        let device = DeviceIdentityService(api: system, metadata: metadata, vault: vault)
+        self.vault = vault
+        self.system = system
+        self.device = device
+        gateway = MusicGatewayClient(system: system)
+        account = AccountAPI(system: system, device: device)
+    }
+}

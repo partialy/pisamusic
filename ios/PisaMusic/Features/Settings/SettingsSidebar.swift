@@ -94,12 +94,12 @@ struct SettingsSidebar: View {
             if session.isSignedIn { select(.account) } else { openAccount() }
         } label: {
             HStack(spacing: 12) {
-                MusicArtworkView(asset: session.avatarAsset, cornerRadius: 24)
+                MusicArtworkView(asset: session.avatarAsset, cornerRadius: 24, remoteURL: session.avatarURL)
                     .frame(width: 48, height: 48)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(session.isSignedIn ? session.profile.name : "登录 / 注册")
                         .font(.headline)
-                    Text(session.isSignedIn ? "个人账号 · Lv \(session.profile.level)" : "登录后同步音乐")
+                    Text(session.isSignedIn ? "个人账号" : "登录后同步音乐")
                         .font(.caption)
                         .foregroundStyle(PisaTheme.secondary)
                 }

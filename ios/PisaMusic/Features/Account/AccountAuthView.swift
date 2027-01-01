@@ -8,6 +8,8 @@ struct AccountAuthView: View {
 
     @State private var form = AccountAuthState()
     @State private var showsPassword = false
+    @State private var operation: Task<Void, Never>?
+    @State private var isSendingCode = false
     @FocusState private var focusedField: Field?
 
     private enum Field: Hashable { case identifier, username, password, code }
@@ -37,6 +39,10 @@ struct AccountAuthView: View {
         .background { PisaTheme.canvas.ignoresSafeArea() }
         .foregroundStyle(PisaTheme.text)
         .onChange(of: form.identifier) { _, _ in form.contactChanged() }
+        .onDisappear {
+            operation?.cancel()
+            form.clearSensitiveInput()
+        }
     }
 
     private var header: some View {
@@ -66,10 +72,12 @@ struct AccountAuthView: View {
                         .nativeGlassSurface(in: Circle(), interactive: true, fallbackFill: PisaTheme.mutedSurface)
                 }
                 .buttonStyle(.plain)
+                .disabled(operation != nil)
                 .accessibilityLabel("返回登录")
                 .accessibilityIdentifier("auth.returnLogin")
             }
             Button {
+                operation?.cancel()
                 focusedField = nil
                 dismiss()
             } label: {
@@ -106,14 +114,17 @@ struct AccountAuthView: View {
                 if form.needsPassword { passwordField }
                 if form.needsCode { codeField }
             }
+            .disabled(operation != nil)
 
             if let message = form.message {
                 PisaMessageText(message: .init(message.text, tone: message.isError ? .error : .info))
                     .accessibilityIdentifier("auth.message")
             }
 
-            PisaActionButton(title: form.page.submitTitle, height: 50, action: submit)
-            .accessibilityIdentifier("auth.submit")
+            PisaActionButton(title: operation != nil && !isSendingCode ? "处理中…" : form.page.submitTitle,
+                             height: 50, action: submit)
+                .disabled(operation != nil)
+                .accessibilityIdentifier("auth.submit")
 
             if form.page == .login {
                 HStack(spacing: 12) {
@@ -126,6 +137,7 @@ struct AccountAuthView: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(PisaTheme.brand)
                 .buttonStyle(.plain)
+                .disabled(operation != nil)
             }
         }
     }
@@ -195,14 +207,14 @@ struct AccountAuthView: View {
             TimelineView(.periodic(from: .now, by: 1)) { timeline in
                 let remaining = form.remainingSeconds(at: timeline.date)
                 Button {
-                    form.sendCode()
+                    sendCode()
                 } label: {
-                    Text(remaining > 0 ? "\(remaining)s" : "获取验证码")
+                    Text(isSendingCode ? "发送中…" : remaining > 0 ? "\(remaining)s" : "获取验证码")
                         .font(.subheadline.weight(.semibold).monospacedDigit())
                         .foregroundStyle(remaining > 0 ? PisaTheme.tertiary : PisaTheme.brand)
                         .frame(minHeight: 44)
                 }
-                .disabled(remaining > 0)
+                .disabled(remaining > 0 || operation != nil)
                 .buttonStyle(.plain)
                 .fixedSize(horizontal: true, vertical: false)
                 .accessibilityIdentifier("auth.sendCode")
@@ -229,7 +241,7 @@ struct AccountAuthView: View {
                     methodButton(method)
                 }
             }
-            Text("当前为本地模拟账号界面")
+            Text(account.services.environment.displayName)
                 .font(.caption2)
                 .foregroundStyle(PisaTheme.tertiary)
         }
@@ -264,6 +276,7 @@ struct AccountAuthView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .disabled(operation != nil)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("auth.method.\(method.rawValue)")
     }
@@ -277,16 +290,49 @@ struct AccountAuthView: View {
     }
 
     private func submit() {
-        guard let result = form.submit() else { return }
+        guard operation == nil, let result = form.submit() else { return }
         focusedField = nil
         showsPassword = false
-        if case .signIn(let displayName) = result {
-            account.signIn(
-                displayName: displayName,
-                email: form.method == .email ? form.identifier.trimmingCharacters(in: .whitespacesAndNewlines) : "",
-                phone: form.method == .phone ? form.identifier.trimmingCharacters(in: .whitespacesAndNewlines) : ""
-            )
-            dismiss()
+        operation = Task {
+            defer { operation = nil }
+            do {
+                switch result {
+                case .authenticate(let request):
+                    let session = try await account.services.account.authenticate(request)
+                    try Task.checkCancellation()
+                    try account.accept(session)
+                    form.clearSensitiveInput()
+                    dismiss()
+                case .resetPassword(let contact, let code, let password):
+                    try await account.services.account.resetPassword(contact: contact, code: code, password: password)
+                    try Task.checkCancellation()
+                    form.completedPasswordReset()
+                }
+            } catch is CancellationError {
+                // 页面关闭时取消网络请求，晚到的认证结果不改变会话。
+            } catch {
+                if !Task.isCancelled { form.showError(error) }
+            }
+        }
+    }
+
+    private func sendCode() {
+        guard operation == nil, let (contact, purpose) = form.codeRequest() else { return }
+        isSendingCode = true
+        operation = Task {
+            defer {
+                isSendingCode = false
+                operation = nil
+            }
+            do {
+                let receipt = try await account.services.account.requestCode(contact: contact, purpose: purpose)
+                try Task.checkCancellation()
+                form.codeSent(receipt)
+                focusedField = .code
+            } catch is CancellationError {
+            } catch {
+                if !Task.isCancelled { form.showError(error, rateLimit: true) }
+            }
         }
     }
 }

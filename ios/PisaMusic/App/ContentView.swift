@@ -77,6 +77,9 @@ struct ContentView: View {
         .environment(thirdPartyAccounts)
         .environment(cardNotifications)
         .environment(contactAuthor)
+        .task {
+            await accountSession.restore()
+        }
         .onChange(of: isPhonePreviewActive, initial: true) { _, preview in
             presentation.configure(style: UIDevice.current.userInterfaceIdiom == .pad && !preview ? .slide : .jelly)
         }
@@ -99,7 +102,7 @@ struct ContentView: View {
             case .discover: router.select(.discover)
             case .settings: router.open(.settings)
             case .redemption:
-                accountSession.signIn()
+                accountSession.signInPreview()
                 router.select(.library)
                 openAccountFeature(.redemption)
             case .thirdPartyAccounts:

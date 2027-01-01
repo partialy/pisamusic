@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>PisaV2SigningMaterial</key>
+    <string>$(PISA_V2_SIGNING_MATERIAL)</string>
+    <key>PisaDebugBaseURL</key>
+    <string>$(PISA_DEBUG_BASE_URL)</string>
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSAllowsArbitraryLoads</key>
+        <true/>
+    </dict>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>连接局域网中的 Pisa Music 调试服务，用于接口联调。</string>
+    <key>CFBundleDisplayName</key>
+    <string>Pisa Music Debug</string>
+</dict>
+</plist>

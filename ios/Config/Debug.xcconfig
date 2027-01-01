@@ -1,0 +1,2 @@
+PISA_DEBUG_BASE_URL = http:/$()/127.0.0.1:53380
+#include? "../build/signing/DebugSigning.xcconfig"

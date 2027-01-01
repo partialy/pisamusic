@@ -51,7 +51,7 @@ private struct AccountProfileContent: View {
                     securitySection
                     informationSection
                     actions
-                    Text("当前为本地模拟资料")
+                    Text(account.hasRealSession ? "账号资料已同步，编辑功能待接入" : "当前为本地模拟资料")
                         .font(.caption)
                         .foregroundStyle(PisaTheme.tertiary)
                         .frame(maxWidth: .infinity)
@@ -134,7 +134,7 @@ private struct AccountProfileContent: View {
                     .nativeGlassSurface(in: Capsule(), interactive: hasChanges, fallbackFill: PisaTheme.canvas)
             }
             .buttonStyle(.plain)
-            .disabled(!hasChanges)
+            .disabled(!hasChanges || account.hasRealSession)
             .accessibilityIdentifier("profile.save")
         }
         .padding(.horizontal, 18)
@@ -152,7 +152,7 @@ private struct AccountProfileContent: View {
                 }
             } label: {
                 ZStack(alignment: .bottom) {
-                    MusicArtworkView(asset: draft.avatarAsset, cornerRadius: 48)
+                    MusicArtworkView(asset: draft.avatarAsset, cornerRadius: 48, remoteURL: draft.avatarURL)
                         .frame(width: 88, height: 88)
                         .overlay { Circle().strokeBorder(.white.opacity(0.75), lineWidth: 2) }
                         .padding(.bottom, 10)
@@ -166,6 +166,7 @@ private struct AccountProfileContent: View {
                     .nativeGlassSurface(in: Capsule(), interactive: true, fallbackFill: PisaTheme.canvas)
                 }
             }
+            .disabled(account.hasRealSession)
             .accessibilityLabel("更换头像")
             .accessibilityIdentifier("profile.avatar")
 
@@ -208,6 +209,7 @@ private struct AccountProfileContent: View {
             } label: {
                 ProfileRowLabel(title: "性别", value: draft.gender.rawValue, symbol: "chevron.right")
             }
+            .disabled(account.hasRealSession)
             .accessibilityIdentifier("profile.gender")
             ProfileRow(
                 title: "生日",
@@ -221,6 +223,7 @@ private struct AccountProfileContent: View {
                     .font(.subheadline)
                     .lineLimit(2...4)
                     .focused($signatureFocused)
+                    .disabled(account.hasRealSession)
                     .accessibilityIdentifier("profile.signature")
                     .padding(12)
                     .background(PisaTheme.mutedSurface, in: RoundedRectangle(cornerRadius: 12))
@@ -250,7 +253,7 @@ private struct AccountProfileContent: View {
     private var informationSection: some View {
         ProfileSection(title: "账号信息", tone: .violet) {
             ProfileRowLabel(title: "注册时间", value: draft.createdAt.formatted(.dateTime.year().month().day().locale(Locale(identifier: "zh_CN"))))
-            ProfileRowLabel(title: "上次登录时间", value: draft.lastLoginAt.formatted(.dateTime.year().month().day().hour().minute().locale(Locale(identifier: "zh_CN"))))
+            ProfileRowLabel(title: "上次登录时间", value: draft.lastLoginAt?.formatted(.dateTime.year().month().day().hour().minute().locale(Locale(identifier: "zh_CN"))) ?? "未知")
         }
     }
 
@@ -282,7 +285,7 @@ private struct AccountProfileContent: View {
                 signatureFocused = false
                 dialog = PisaDialog(
                     title: "退出登录",
-                    message: "退出当前模拟账号，未保存的修改将丢失。",
+                    message: "退出当前账号，未保存的修改将丢失。",
                     confirmTitle: "退出登录",
                     destructive: true,
                     onConfirm: signOut
@@ -293,6 +296,7 @@ private struct AccountProfileContent: View {
     }
 
     private func save() {
+        guard !account.hasRealSession else { return }
         signatureFocused = false
         guard draft.signature.count <= 200 else {
             notice = .init("个性签名最多 200 字。", tone: .error)
@@ -318,6 +322,10 @@ private struct AccountProfileContent: View {
     }
 
     private func openEditor(_ field: AccountProfileEditField) {
+        guard !account.hasRealSession else {
+            notice = .init("资料编辑功能暂未接入", tone: .info)
+            return
+        }
         signatureFocused = false
         editor = field
     }
